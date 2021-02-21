@@ -17,7 +17,22 @@ fetch(
   })
 
 
-const latestMoviesGoogle =
+const getGoogleCardInfos = (elem: HTMLElement) => ({
+    image: (<HTMLElement>elem.querySelector('img'))?.dataset.src,
+    title: elem.querySelector('[role="heading"]')?.textContent?.trim()
+  })
+
+const filterUniqueArray =
+  (func: (obj: any) => string) =>
+    (arr: any[]) =>
+      [...new Set(arr.map(func))]
+        .map(key =>
+          arr.find(item => func(item) === key)
+        )
+
+const findUniqueGoogleResults = filterUniqueArray(({ title }) => title)
+
+const getGoogleLatestMovies = () =>
   fetch(
     'https://encrypted.google.com/search?q=latest+movies&hl=en&gl=en#safe=active&hl=en&gl=en&q=%s',
     {
@@ -43,7 +58,7 @@ const latestMoviesGoogle =
     .then(async res => {
       const doc = new DOMParser().parseFromString(await res.text(), 'text/html')
       const movieElements = [...doc.querySelectorAll('[data-item-card="true"]')]
-      const movieNames = movieElements.map(elem => elem.textContent?.trim())
+      const movieNames = movieElements.map(getGoogleCardInfos)
 
       const scriptElements = [...doc.querySelectorAll('script')]
       const moviesScriptElement = scriptElements.find(elem => elem.textContent?.includes('window.jsl.dh'))
@@ -52,7 +67,18 @@ const latestMoviesGoogle =
       const results =
         Array
           .from(movieScript?.matchAll(/window\.jsl\.dh\('.*?','(.*?)'\);/gm) ?? [])
-          .map(escapedString => escapedString[1].replaceAll(/\\x../gm, hex => String.fromCharCode(parseInt(Number(`0x${hex.slice(2)}`).toString(), 10))))
+          .map(escapedString =>
+            escapedString[1].replaceAll(
+              /\\x../gm,
+              hex =>
+                String.fromCharCode(
+                  parseInt(
+                    Number(`0x${hex.slice(2)}`).toString(),
+                    10
+                  )
+                )
+            )
+          )
           .flatMap(str =>
             [
               ...new DOMParser()
@@ -60,8 +86,8 @@ const latestMoviesGoogle =
                 .querySelectorAll('[data-item-card="true"]')
             ]
           )
-          .map(elem => elem.textContent?.trim())
+          .map(getGoogleCardInfos)
 
-      console.log('movieNames', movieNames)
-      console.log(results)
+      return findUniqueGoogleResults([...movieNames, ...results])
   })
+
