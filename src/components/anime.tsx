@@ -1,25 +1,22 @@
+/** @jsx jsx */
 import React, { Fragment, useEffect, useState } from 'react'
+import { css, jsx, Global } from '@emotion/react'
 
 import { getAnimeSeason } from '../lib/targets/myanimelist'
 
-export default () => {
-  const [animes, setAnimes] = useState()
+const style = css`
+  display: flex;
+  flex-wrap: wrap;
 
-  useEffect(() => {
-    getAnimeSeason().then(setAnimes)
-  }, [])
-  console.log('Anime', animes)
+  > div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    
+    width: 30rem;
+  }
+`
 
-  return (
-    <Fragment>
-      {
-        animes?.map(anime =>
-          <Fragment key={anime.name}>
-            <h3 style={{ color: 'white' }}>{anime.name}</h3>
-            <img src={anime.image}/>
-          </Fragment>
-        )
-    }
-    </Fragment>
-  )
+export default ({ name }) => {
+  return null
 }
