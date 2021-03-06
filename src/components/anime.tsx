@@ -3,6 +3,7 @@ import React, { Fragment, useEffect, useState } from 'react'
 import { css, jsx, Global } from '@emotion/react'
 
 import { getAnimeSeason } from '../lib/targets/myanimelist'
+import { filterWords } from '../lib/utils'
 
 const style = css`
   display: flex;
