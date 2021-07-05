@@ -1,4 +1,4 @@
-import { fetch } from '@oz/package-api'
+import { fetch } from '@banou26/oz-lib'
 import './lib'
 
 fetch(
