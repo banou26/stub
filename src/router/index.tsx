@@ -2,9 +2,8 @@
 import { jsx } from '@emotion/react'
 import { useRoutes  } from 'raviger'
 
-import Home from '../components/home'
-import Animes from '../components/animes'
-import Anime from '../components/anime'
+import Home from './home'
+import Animes from './anime'
 
 export const routes = {
   '/': () => <Home/>,
@@ -12,4 +11,4 @@ export const routes = {
   '/anime/:name': ({ name }) => <Anime name={name}/>
 }
 
-export default () => useRoutes(routes, { basePath: '/sandbox/index.html' })
+export default () => useRoutes(routes, { basePath: '/index.html' })
