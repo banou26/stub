@@ -1,4 +1,4 @@
-// import { fetch } from '@banou26/oz-lib'
+// import { fetch } from '@mfkn/fkn-lib'
 // import './lib'
 
 // fetch(
@@ -20,7 +20,7 @@
   
 
 
-// import { registerServiceWorker } from '@banou26/oz-lib'
+// import { registerServiceWorker } from '@mfkn/fkn-lib'
 
 // registerServiceWorker()
   
