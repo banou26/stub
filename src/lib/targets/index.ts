@@ -32,6 +32,7 @@ export interface SearchResult {
 
 const targets: Target[] = [
   google,
+  myanimelist
 ]
 
 const filterTagets =
@@ -74,7 +75,6 @@ export const getLatest = (
 ) => {
   const filteredTargets = filterGetLatest({ categories, genres })
   const results = filteredTargets.map(target => target.getLatest?.({ categories, genres }))
-
   return (
     Promise
     .allSettled(results)

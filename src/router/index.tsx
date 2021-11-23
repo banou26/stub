@@ -1,21 +1,15 @@
-/** @jsx jsx */
-import { jsx } from '@emotion/react'
-import { useRoutes  } from 'raviger'
+import { useRoutes } from 'raviger'
 
 import { Category } from 'src/lib'
 import Home from './home'
-import Latest from './latest'
-import Animes from './anime'
+import CategoryComponent from './home/category'
 
 export const routes = {
   '/': () => <Home/>,
-  '/latest': () => <Latest/>,
-  '/latest/:category': ({ category }: { category: string }) =>
-    Object.keys(Category).map(str => str.toLowerCase()).includes(category.toLowerCase())
-      ? <Latest category={category as Category}/>
-      : <Latest/>,
-  '/animes': () => <Animes/>,
-  '/anime/:name': ({ name }) => <Anime name={name}/>
+  '/category/movies': () => <CategoryComponent category={Category.MOVIE}/>,
+  '/category/shows': () => <CategoryComponent category={Category.SHOW}/>,
+  '/category/animes': () => <CategoryComponent category={Category.ANIME}/>,
+  '/watch/:name': ({ name }) => <Watch name={name}/>
 }
 
 export default () => useRoutes(routes)
