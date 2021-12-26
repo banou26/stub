@@ -1,4 +1,4 @@
-import type { SearchResult } from 'src/lib/targets'
+// import type { SearchResult } from 'src/lib/targets'
 
 import { Fragment, useEffect, useState } from 'react'
 import { css } from '@emotion/react'
