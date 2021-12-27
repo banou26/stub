@@ -19,6 +19,6 @@ const style = css`
   }
 `
 
-export default ({ name }) => {
-  return null
+export default ({ uri }) => {
+  console.log('uri', uri)
 }
