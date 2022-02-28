@@ -54,9 +54,9 @@ export const getAlignedStringParts = (str: string, str2: string): string[] => {
 	return customResult
 }
 
-console.clear()
-console.log(getAlignedStringParts(
-	'Some Show: Its Subtitle',
-	'Some Show: Its English Subtitle'
-))
+// console.clear()
+// console.log(getAlignedStringParts(
+// 	'Some Show: Its Subtitle',
+// 	'Some Show: Its English Subtitle'
+// ))
 // console.log(getAlignedStringParts('Some Show: Its Subtitle', 'Some Show: Its English Subtitle'))
