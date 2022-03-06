@@ -3,8 +3,8 @@ import { useRoutes } from 'raviger'
 import { Category, fromUri } from 'src/lib'
 import Home from './home'
 import CategoryComponent from './home/category'
-import Title from './home/title'
 import { getRouterRoutePath, Route } from './path'
+import Title from './home/title'
 
 // export const routes = {
 //   '/': () => <Home/>,
@@ -22,7 +22,9 @@ import { getRouterRoutePath, Route } from './path'
 export const routes = {
   [getRouterRoutePath(Route.HOME)]: () => <Home/>,
   [getRouterRoutePath(Route.TITLE)]: ({ uri }) => <Title uri={uri}/>,
-  [getRouterRoutePath(Route.TITLE_EPISODE)]: ({ uri, episodeUri }) => <Title uri={uri} episodeUri={episodeUri}/>
+  [getRouterRoutePath(Route.TITLE_EPISODE)]: ({ uri, episodeUri }) => <Title uri={uri} episodeUri={episodeUri}/>,
+  [getRouterRoutePath(Route.WATCH)]: ({ uri, episodeUri, source }) => <Watch uri={uri} episodeUri={episodeUri} source={source}/>,
+
 }
 
 export default () => useRoutes(routes)
