@@ -2,9 +2,11 @@ import { useRoutes } from 'raviger'
 
 import { Category, fromUri } from 'src/lib'
 import Home from './home'
-import CategoryComponent from './home/category'
+import CategoryComponent from './category'
 import { getRouterRoutePath, Route } from './path'
-import Title from './home/title'
+import Title from './title'
+import Watch from './watch'
+import watch from './watch'
 import { Fragment } from 'react'
 import Header from 'src/components/header'
 
