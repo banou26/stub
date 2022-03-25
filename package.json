@@ -17,7 +17,7 @@
     "copy-seal": "npx --yes copyfiles -u 3 ./node_modules/seal-wasm/build/*.wasm dist",
     "dev2": "concurrently \"npm run bundle\" \"npm run manifest\" \"npm run readme\"",
     "copy-oz-folder": "nodemon -e * --watch \".oz/**/*\" --exec \"xcopy /e /v /S /Y /D .oz dist\"",
-    "manifest": "nodemon --watch src\\manifest.json --exec \"npm run copy-manifest & npm run copy-manifest-windows\"",
+    "manifest-watch": "nodemon -e json --watch src\\manifest.json --exec \"copyfiles -f ./src/manifest.json\"",
     "readme": "nodemon --watch .\\readme.json --exec \"npm run copy-readme & npm run copy-readme-windows\"",
     "copy-manifest": "cp src/manifest.json dist/manifest.json && cp src/manifest.json release/manifest.json",
     "copy-manifest-windows": "copy src\\manifest.json dist\\manifest.json && copy src\\manifest.json release\\manifest.json",
@@ -36,7 +36,7 @@
     "build-index-watch": "node ./build.js -w -s",
     "build": "npm run copy-libass && npm run copy-seal && npm run build-index && npx copyfiles -f ./src/manifest.json ./dist && npm run package-asar && npm run type-check",
     "build-bypass-ts": "npm run copy-libass && npm run build-index && npx copyfiles -f ./src/manifest.json ./dist && npm run package-asar",
-    "watch": "concurrently \"npm run copy-libass\" \"npm run copy-seal\" \"npm run build-index-watch\" \"npm run type-check-watch\" \"npm run package-watch\"",
+    "watch": "concurrently \"npm run copy-libass\" \"npm run copy-seal\" \"npm run manifest-watch\" \"npm run build-index-watch\" \"npm run type-check-watch\" \"npm run package-watch\"",
     "dev": "npm run watch"
   },
   "dependencies": {
