@@ -27,7 +27,7 @@ export default ({ uri, episodeUri, source }: { uri: string, episodeUri: string, 
 
   return (
     <div css={style}>
-      <FKNMediaPlayer id={'test'} size={size} stream={stream}/>
+      <FKNMediaPlayer id={mediaId} size={size} stream={stream}/>
     </div>
   )
 }
