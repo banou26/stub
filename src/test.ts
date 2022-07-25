@@ -1,4 +1,4 @@
-// import { fetch } from '@mfkn/fkn-lib'
+// import { fetch } from '@fkn/lib'
 // import './lib'
 
 // fetch(
@@ -20,7 +20,7 @@
   
 
 
-// import { registerServiceWorker } from '@mfkn/fkn-lib'
+// import { registerServiceWorker } from '@fkn/lib'
 
 // registerServiceWorker()
   
