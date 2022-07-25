@@ -1,3 +1,4 @@
+
 import { css } from '@emotion/react'
 import { useEffect, useMemo, useState } from 'react'
 import FKNMediaPlayer from 'fkn-media-player'
@@ -6,8 +7,15 @@ import DOMPurify from 'dompurify'
 import * as marked from 'marked'
 
 import { getTitle } from '../../../../scannarr/src'
+import { Uri } from '../../../../scannarr/src/utils'
 import { cachedDelayedFetch } from '../utils/fetch'
 import { useObservable } from '../utils/use-observable'
+
+const PROXY_ORIGIN = process.env.PROXY_ORIGIN
+const PROXY_VERSION = process.env.PROXY_VERSION
+
+if (!PROXY_ORIGIN) throw new Error('Missing PROXY_ORIGIN environment variable')
+if (!PROXY_VERSION) throw new Error('Missing PROXY_VERSION environment variable')
 
 const style = css`
   display: grid;
@@ -69,22 +77,19 @@ const style = css`
   }
 `
 
-export default ({ uri, titleUri, sourceUri }: { uri: string, titleUri: string, sourceUri: string }) => {
-  const firstUri = uri.split(',')?.at(0)!
-  // const { data: { title } = {} } = useQuery<GetTitle>(GET_TITLE, { variables: { uri: firstUri } })
-  // const firstEpisodeUri = title?.episodes.at(0)?.uri
-  // const { loading: episodeLoading, data: { episode } = {} } = useQuery<GetEpisode>(GET_EPISODE, { variables: { uri: episodeUri ?? firstEpisodeUri, title }, skip: !firstEpisodeUri || !title })
+export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceUri: Uri }) => {
   const { value: title } = useObservable(() =>
     sourceUri
-      ? console.log('getTitle', sourceUri) || getTitle({ uri: sourceUri }, { fetch: cachedDelayedFetch })
+      ? getTitle({ uri: sourceUri }, { fetch: cachedDelayedFetch })
       : of(undefined),
     [uri]
   )
-  console.log('title', title)
+
   const titleHandle = useMemo(
     () => title?.handles.find(({ uri }) => uri === sourceUri),
     [sourceUri, title]
   )
+
   const comments = useMemo(
     () => (
       titleHandle
