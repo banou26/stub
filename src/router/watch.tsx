@@ -10,12 +10,7 @@ import { getTitle } from '../../../../scannarr/src'
 import { Uri } from '../../../../scannarr/src/utils'
 import { cachedDelayedFetch } from '../utils/fetch'
 import { useObservable } from '../utils/use-observable'
-
-const PROXY_ORIGIN = process.env.PROXY_ORIGIN
-const PROXY_VERSION = process.env.PROXY_VERSION
-
-if (!PROXY_ORIGIN) throw new Error('Missing PROXY_ORIGIN environment variable')
-if (!PROXY_VERSION) throw new Error('Missing PROXY_VERSION environment variable')
+import { useFetch } from 'src/utils/use-fetch'
 
 const style = css`
   display: grid;
