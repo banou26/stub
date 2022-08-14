@@ -11,6 +11,8 @@ import { Uri } from '../../../../scannarr/src/utils'
 import { cachedFetch } from '../utils/fetch'
 import { useObservable } from '../utils/use-observable'
 import { useFetch } from 'src/utils/use-fetch'
+import { AlertCircle, ArrowDown, ArrowUp, Users } from 'react-feather'
+import { getHumanReadableByteString } from '../utils/bytes'
 
 const style = css`
   display: grid;
