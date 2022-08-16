@@ -5,13 +5,14 @@ import FKNMediaPlayer from 'fkn-media-player'
 import { of } from 'rxjs'
 import DOMPurify from 'dompurify'
 import * as marked from 'marked'
+import ReactTooltip from 'react-tooltip'
+import { AlertCircle, ArrowDown, ArrowUp, Users, Server } from 'react-feather'
 
 import { getTitle } from '../../../../scannarr/src'
 import { Uri } from '../../../../scannarr/src/utils'
 import { cachedFetch } from '../utils/fetch'
 import { useObservable } from '../utils/use-observable'
 import { useFetch } from 'src/utils/use-fetch'
-import { AlertCircle, ArrowDown, ArrowUp, Users } from 'react-feather'
 import { getHumanReadableByteString } from '../utils/bytes'
 
 const style = css`
@@ -25,7 +26,8 @@ const style = css`
     & > div {
       height: 100vh;
       & > video, & > div {
-        height: 100vh;
+        height: 100%;
+        max-height: 100vh;
       }
     }
   }
