@@ -642,11 +642,11 @@ export default ({ uri, titleUri }: { uri: string, titleUri?: string }) => {
                       )
                     }
                   >
-                    <div className="senders" title="senders">
+                    <div className="senders" title={`${sourceTag?.value.senders} senders`}>
                       <ChevronUp/>
                       {sourceTag?.value.senders}
                     </div>
-                    <div className="receivers" title="receivers">
+                    <div className="receivers" title={`${sourceTag?.value.receivers} receivers`}>
                       <ChevronDown/>
                       {sourceTag?.value.receivers}
                     </div>
