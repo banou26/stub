@@ -17,17 +17,17 @@ import { getHumanReadableByteString } from '../utils/bytes'
 
 const style = css`
   display: grid;
-  height: 100vh;
+  height: calc(100vh - 6rem);
   grid-template-rows: 100% auto;
   /* overflow: hidden; */
   .player {
-    height: 100vh;
+    height: calc(100vh - 6rem);
     /* width: 100%; */
     & > div {
-      height: 100vh;
+      height: calc(100vh - 6rem);
       & > video, & > div {
         height: 100%;
-        max-height: 100vh;
+        max-height: calc(100vh - 6rem);
       }
     }
   }
@@ -117,7 +117,18 @@ export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceU
   )
 
   const [size, setSize] = useState<number>()
-  const [stream, setStream] = useState<ReadableStream<Uint8Array>>()
+
+  const url = useMemo((): string | undefined => {
+    if (!title || !titleHandle) return
+    const { url, type } =
+      titleHandle
+        .tags
+        ?.find(({ type }) => type === 'source')
+        ?.value
+
+    if (type !== 'stream-file') throw new Error('titleHandle source tag type isn\'t stream-file')
+    return url
+  }, [title])
 
   const descriptionHtml = useMemo(
     () =>
@@ -127,11 +138,19 @@ export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceU
     [titleHandle?.description]
   )
 
+  console.log('NEW CODE')
+
   // todo: add more info on top of the description, e.g url, video infos, download rate, ect...
   return (
     <div css={style}>
       <div className="player">
-        <FKNMediaPlayer id={mediaId} size={size} stream={stream}/>
+        <FKNMediaPlayer
+          size={size}
+          fetch={onFetch}
+          publicPath={'/build/'}
+          workerPath={'/build/worker.js'}
+          libassPath={'/build/subtitles-octopus-worker.js'}
+        />
       </div>
       <div
         className="description"
