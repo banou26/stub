@@ -1,4 +1,5 @@
 
+
 import { css } from '@emotion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { fetch } from '@fkn/lib'
@@ -16,6 +17,8 @@ import { useObservable } from '../utils/use-observable'
 import { useFetch } from 'src/utils/use-fetch'
 import { getHumanReadableByteString } from '../utils/bytes'
 
+// console.log('Buffer', Buffer)
+
 const style = css`
   display: grid;
   height: calc(100vh - 6rem);
@@ -30,6 +33,24 @@ const style = css`
         height: 100%;
         max-height: calc(100vh - 6rem);
       }
+    }
+  }
+
+  .player, .player-overlay {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .player-overlay {
+    display: grid;
+    justify-content: center;
+    align-items: center;
+    div {
+      margin-top: 20rem;
+      position: relative;
+      height: 10rem;
+      width: 10rem;
+      background-color: rgb(35, 35, 35);
     }
   }
 
@@ -219,6 +240,10 @@ export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceU
           workerPath={'/build/worker.js'}
           libassPath={'/build/subtitles-octopus-worker.js'}
         />
+      </div>
+      <div className="player-overlay">
+        <div>
+        </div>
       </div>
       <div
         className="description"
