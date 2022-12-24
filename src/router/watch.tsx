@@ -17,8 +17,6 @@ import { useObservable } from '../utils/use-observable'
 import { useFetch } from 'src/utils/use-fetch'
 import { getHumanReadableByteString } from '../utils/bytes'
 
-// console.log('Buffer', Buffer)
-
 const style = css`
   display: grid;
   height: calc(100vh - 6rem);
@@ -45,11 +43,10 @@ const style = css`
     display: grid;
     justify-content: center;
     align-items: center;
-    div {
-      margin-top: 20rem;
+    & > div {
+      padding: 2.5rem;
+      margin-top: 25rem;
       position: relative;
-      height: 10rem;
-      width: 10rem;
       background-color: rgb(35, 35, 35);
     }
   }
@@ -241,10 +238,14 @@ export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceU
           libassPath={'/build/subtitles-octopus-worker.js'}
         />
       </div>
-      <div className="player-overlay">
-        <div>
-        </div>
-      </div>
+      {
+        undefined === undefined
+          ? (
+            <div className="player-overlay">
+            </div>
+          )
+          : undefined
+      }
       <div
         className="description"
         dangerouslySetInnerHTML={{ __html: descriptionHtml }}
