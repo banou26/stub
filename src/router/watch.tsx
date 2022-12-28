@@ -8,7 +8,7 @@ import { of } from 'rxjs'
 import DOMPurify from 'dompurify'
 import * as marked from 'marked'
 import ReactTooltip from 'react-tooltip'
-import { AlertCircle, ArrowDown, ArrowUp, Users, Server } from 'react-feather'
+import { AlertCircle, ArrowDown, ArrowUp, Users, Server, Globe, Info } from 'react-feather'
 
 import { getTitle } from '../../../../scannarr/src'
 import { Uri } from '../../../../scannarr/src/utils'
@@ -239,7 +239,7 @@ export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceU
         />
       </div>
       {
-        undefined === undefined
+        size === undefined
           ? (
             <div className="player-overlay">
             </div>
