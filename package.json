@@ -75,7 +75,7 @@
     "fkn-media-player": "file:../../fkn-media-player",
     "fp-ts": "^2.12.1",
     "fp-ts-std": "^0.14.2",
-    "graphql": "^16.0.0-experimental-stream-defer.5",
+    "graphql": "^17.0.0-alpha.2",
     "idb": "^7.0.0",
     "laserr": "file:../../laserr",
     "marked": "^4.0.18",
