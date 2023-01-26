@@ -3,7 +3,7 @@
 import { css } from '@emotion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { fetch } from '@fkn/lib'
-import FKNMediaPlayer from 'fkn-media-player'
+import FKNMediaPlayer from '@banou/media-player'
 import { of } from 'rxjs'
 import DOMPurify from 'dompurify'
 import * as marked from 'marked'
@@ -14,7 +14,7 @@ import { getTitle } from '../../../../scannarr/src'
 import { Uri } from '../../../../scannarr/src/utils'
 import { cachedFetch } from '../utils/fetch'
 import { useObservable } from '../utils/use-observable'
-import { useFetch } from 'src/utils/use-fetch'
+import { useFetch } from '../utils/use-fetch'
 import { getHumanReadableByteString } from '../utils/bytes'
 
 const style = css`
