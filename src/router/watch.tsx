@@ -2,7 +2,6 @@
 
 import { css } from '@emotion/react'
 import { useEffect, useMemo, useState } from 'react'
-import { fetch } from '@fkn/lib'
 import FKNMediaPlayer from '@banou/media-player'
 import { of } from 'rxjs'
 import DOMPurify from 'dompurify'
@@ -10,9 +9,8 @@ import * as marked from 'marked'
 import ReactTooltip from 'react-tooltip'
 import { AlertCircle, ArrowDown, ArrowUp, Users, Server, Globe, Info } from 'react-feather'
 
-import { getTitle } from '../../../../scannarr/src'
 import { Uri } from '../../../../scannarr/src/utils'
-import { cachedFetch } from '../utils/fetch'
+import { fetch } from '../utils/fetch'
 import { useObservable } from '../utils/use-observable'
 import { useFetch } from '../utils/use-fetch'
 import { getHumanReadableByteString } from '../utils/bytes'
@@ -145,7 +143,7 @@ export const bufferStream = ({ stream, size: SIZE }: { stream: ReadableStream, s
 export default ({ uri, titleUri, sourceUri }: { uri: Uri, titleUri: Uri, sourceUri: Uri }) => {
   const { value: title } = useObservable(() =>
     sourceUri
-      ? getTitle({ uri: sourceUri }, { fetch: cachedFetch })
+      ? getTitle({ uri: sourceUri }, { fetch })
       : of(undefined),
     [uri]
   )

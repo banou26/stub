@@ -2,7 +2,6 @@
   "name": "@banou/stub",
   "version": "0.0.11",
   "license": "MIT",
-  "type": "module",
   "main": "build/index.js",
   "_main": "src/index.tsx",
   "keywords": [
@@ -13,6 +12,13 @@
     "build"
   ],
   "devDependencies": {
+    "@graphql-codegen/cli": "^3.2.2",
+    "@graphql-codegen/client-preset": "^2.1.1",
+    "@graphql-codegen/introspection": "^3.0.1",
+    "@graphql-codegen/typescript": "^3.0.2",
+    "@graphql-codegen/typescript-document-nodes": "^3.0.2",
+    "@graphql-codegen/typescript-resolvers": "^3.1.1",
+    "@graphql-typed-document-node/core": "^3.2.0",
     "@rollup/plugin-inject": "^5.0.3",
     "@vitejs/plugin-react": "^3.0.0",
     "concurrently": "^7.6.0",
@@ -26,7 +32,11 @@
     "vite": "^4.1.2"
   },
   "scripts": {
-    "dev": "vite --port 4560",
+    "codegen": "concurrently \"npm run _codegen\"",
+    "codegen-watch": "concurrently \"npm run _codegen-watch\"",
+    "_codegen": "node _codegen.mjs && graphql-codegen --config codegen.ts & node _codegen.js",
+    "_codegen-watch": "node _codegen.mjs && graphql-codegen -w --config codegen.ts & node _codegen.js",
+    "dev": "concurrently \"vite --port 4560\" \"npm run _codegen-watch\"",
     "build": "vite build && npm run copy-anitomy && npm run copy-media-player",
     "watch-package-build": "nodemon --watch build -e js,wasm,ts --exec \"npm run package-build\"",
     "package-build": "shx rm build/package.asar & npx asar pack build tmp/package.asar && shx mv tmp/package.asar build/package.asar",
@@ -40,8 +50,8 @@
     "remove-build-deps": "shx rm -rf node_modules/@banou/media-player"
   },
   "dependencies": {
-    "@apollo/client": "^3.7.10",
-    "@apollo/server": "^4.4.1",
+    "@apollo/client": "^3.7.11",
+    "@apollo/server": "^4.5.0",
     "@banou/media-player": "github:Banou26/media-player",
     "@emotion/react": "^11.10.0",
     "@emotion/styled": "^11.10.0",
@@ -59,9 +69,10 @@
     "events": "^3.3.0",
     "fp-ts": "^2.12.1",
     "fp-ts-std": "^0.14.2",
-    "graphql": "^17.0.0-alpha.1.canary.pr.3361.04ab27334641e170ce0e05bc927b972991953882",
+    "graphql": "^16.6.0",
     "graphql-tag": "^2.12.6",
     "idb": "^7.0.0",
+    "laserr": "file:../../laserr",
     "marked": "^4.0.18",
     "osra": "^0.0.8",
     "p-queue": "^7.3.0",
@@ -75,6 +86,7 @@
     "react-tooltip": "^4.2.21",
     "react-use": "^17.4.0",
     "rxjs": "^7.5.5",
+    "scannarr": "file:../../scannarr",
     "tslib": "^2.4.1",
     "url": "^0.11.0",
     "util": "^0.12.4"
