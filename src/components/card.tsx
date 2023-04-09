@@ -114,31 +114,31 @@ screen and (max-height : 1440px) {
 `
 
 // todo: reduce the amount of DOM elements
-export default ({ series }: { series: Series }) => {
+export default ({ media }: { media: Series }) => {
   const popularity = useMemo(() =>
-    series.popularity
-      ? new Intl.NumberFormat('en-US', { notation: 'compact' }).format(series.popularity)
+    media.popularity
+      ? new Intl.NumberFormat('en-US', { notation: 'compact' }).format(media.popularity)
       : undefined,
-    [series.popularity]
+    [media.popularity]
   )
 
   return (
     <div css={style}>
-      <Title series={series} className="title"/>
+      {/* <Title media={media} className="title"/> */}
       <div className="data">
         <div className="head">
-          <Schedule series={series}/>
+          {/* <Schedule media={media}/> */}
           <div className="infos">
             <div className="sources">
-              <Sources handles={series?.handles}/>
+              <Sources handles={media?.handles}/>
             </div>
             <div className="stats">
               <div className="popularity">{popularity}<Users/></div>
               {
-                series?.averageScore
+                media?.averageScore
                   ? (
                     <div className="score">
-                      {(series?.averageScore * 10).toFixed(1)}
+                      {(media?.averageScore * 10).toFixed(1)}
                       <Heart/>
                     </div>
                   )
@@ -148,11 +148,11 @@ export default ({ series }: { series: Series }) => {
           </div>
         </div>
         <div className="synopsis">
-          {series.synopses.at(0)?.synopsis}
+          {media.description}
         </div>
         <div className="genres">
-          {
-            series.genres.map(genre =>
+          {/* {
+            media.genres.map(genre =>
               <span key={genre.name} className={`genre${genre.adult ? ' adult' : ''}`}>
                 {
                   // todo: replace this link with a link to our own genres page
@@ -162,7 +162,7 @@ export default ({ series }: { series: Series }) => {
                 }
               </span>  
             )
-          }
+          } */}
         </div>
       </div>
     </div>
