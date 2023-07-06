@@ -16,7 +16,8 @@ const { client } = makeScannarr({
   policies: {
     Media: {
       description: {
-        originPriority: ['mal', 'anilist', 'cr'],
+        // todo: fix the priority, seems to be fucked
+        originPriority: ['altsrc', 'mal', 'anilist', 'cr'],
         merge: (existing, incoming) => incoming
       }
     }
