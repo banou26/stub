@@ -27,4 +27,8 @@ make use of Taiga's https://github.com/erengy/anime-relations list to try and in
 - https://gist.github.com/Juszoe/4680d0cb18811a459cc7fa83214e499c#gistcomment-3259179
 - https://gist.github.com/NeuroWhAI/ce524cdf6913fae5eee830561bf32f40
 
+IMPL MAL INTEGRATION // https://github.com/prince-ao/myanimelist-oauth/blob/main/lib/malOauth.js
+
+https://unsplash.com/photos/3dnZdTseNKg
+
 -->
