@@ -83,7 +83,6 @@
     "p-queue": "^7.3.0",
     "p-throttle": "^5.0.0",
     "path": "^0.12.7",
-    "querystring": "^0.2.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-feather": "^2.0.10",

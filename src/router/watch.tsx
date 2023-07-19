@@ -1,14 +1,14 @@
 import { useParams, useSearchParams } from 'react-router-dom'
 
-import { gql } from '../generated'
-import { Uri, mergeScannarrUris } from 'scannarr/src/utils'
 import { useQuery } from '@apollo/client'
 import * as Dialog from '@radix-ui/react-dialog'
 import { css } from '@emotion/react'
-import { overlayStyle } from '../components/modal'
 import { useEffect } from 'react'
-import querystring from 'querystring'
+import { Uri, mergeScannarrUris } from 'scannarr/src/utils'
+
+import { gql } from '../generated'
 import { fetch } from '../utils/fetch'
+import { overlayStyle } from '../components/modal'
 
 const style = css`
 overflow: auto;
@@ -95,19 +95,6 @@ export const GET_PLAYBACK_SOURCES = gql(`#graphql
     }
   }
 `)
-
-/**
- * `querystring.stringify` using `escape` instead of encodeURIComponent, since stream
- * clients send non-UTF8 querystrings
- * @param  {Object} obj
- * @return {string}
- */
-export const querystringStringify = obj => {
-  let ret = querystring.stringify(obj, null, null, { encodeURIComponent: escape })
-  ret = ret.replace(/[@*/+]/g, char => // `escape` doesn't encode the characters @*/+ so we do it manually
-  `%${char.charCodeAt(0).toString(16).toUpperCase()}`)
-  return ret
-}
 
 export default () => {
   const { mediaUri, episodeUri } = useParams() as { mediaUri: Uri, episodeUri: Uri }
