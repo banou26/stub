@@ -13,6 +13,7 @@ import { fetch } from '../utils/fetch'
 import { overlayStyle } from '../components/modal'
 import { getHumanReadableByteString } from '../utils/bytes'
 import { Route, getRoutePath } from './path'
+import { GetPlaybackSourcesQuery } from 'src/generated/graphql'
 
 const style = css`
 overflow: auto;
@@ -392,26 +393,18 @@ const SourceRow = ({ raw, source }: { raw, source }) => {
   )
 }
 
-const SourcesModal = ({ uri, mediaUri, episodeUri }: { uri: string, mediaUri: string, episodeUri: String }) => {
+const SourcesModal = (
+) => {
   const [searchParams, setSearchParams] = useSearchParams()
-  const episodeId = episodeUri.split('-')[1]
   const sourcesModalOpen = Boolean(searchParams.get('sources'))
   const displayRawName = searchParams.get('sources') === 'raw'
-  const { error, data: { Page } = {} } = useQuery(
-    GET_PLAYBACK_SOURCES,
-    {
-      variables: { uri, number: Number(episodeId) },
-      skip: !uri
-    }
-  )
-  if (error) console.error(error)
+
 
   const onOverlayClick = (ev) => {
     if (ev.target !== ev.currentTarget) return
     const { sources, ...rest } = searchParams
     setSearchParams(rest)
   }
-
   return (
     <Dialog.Root open={sourcesModalOpen}>
       <Dialog.Portal>
@@ -436,7 +429,7 @@ const SourcesModal = ({ uri, mediaUri, episodeUri }: { uri: string, mediaUri: st
                   </thead>
                   <tbody>
                     {
-                      [...Page?.playbackSource ?? []]
+                      sources
                         ?.map((source) =>
                           <SourceRow
                             key={source.uri}
@@ -460,15 +453,29 @@ export default () => {
   const { mediaUri, episodeUri } = useParams() as { mediaUri: Uri, episodeUri: Uri }
   const [, setSearchParams] = useSearchParams()
   const uri = mergeScannarrUris([mediaUri, episodeUri])
+  const episodeId = episodeUri.split('-')[1]
+  const { error, data: { Page } = {} } = useQuery(
+    GET_PLAYBACK_SOURCES,
+    {
+      variables: { uri, number: Number(episodeId) },
+      skip: !uri
+    }
+  )
+  if (error) console.error(error)
 
   const onSourcesClick = () => {
     setSearchParams({ sources: 'formatted' })
   }
-
+  
   return (
     <div>
       <button onClick={onSourcesClick} type="button">Sources</button>
-      <SourcesModal uri={uri} mediaUri={mediaUri} episodeUri={episodeUri} />
+      <SourcesModal
+        uri={uri}
+        sources={sortedSources}
+        mediaUri={mediaUri}
+        episodeUri={episodeUri}
+      />
     </div>
   )
 }
