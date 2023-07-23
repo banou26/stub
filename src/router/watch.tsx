@@ -1,4 +1,5 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 
 import { makeVar, useQuery, useReactiveVar } from '@apollo/client'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -7,6 +8,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Uri, mergeScannarrUris } from 'scannarr/src/utils'
 import { parse, format } from 'sacha'
 import CountryLanguage from '@ladjs/country-language'
+import FKNMediaPlayer from '@banou/media-player'
+import DOMPurify from 'dompurify'
+import * as marked from 'marked'
 
 import { gql } from '../generated'
 import { fetch } from '../utils/fetch'
@@ -15,7 +19,7 @@ import { getHumanReadableByteString } from '../utils/bytes'
 import { Route, getRoutePath } from './path'
 import { GetPlaybackSourcesQuery } from 'src/generated/graphql'
 
-const style = css`
+const sourceModalStyle = css`
 overflow: auto;
 ${overlayStyle}
 display: flex;
@@ -215,6 +219,85 @@ padding: 5rem;
 
 `
 
+const style = css`
+  display: grid;
+  height: calc(100vh - 6rem);
+  grid-template-rows: 100% auto;
+  /* overflow: hidden; */
+  .player {
+    height: calc(90vh - 6rem);
+    /* width: 90%; */
+    & > div {
+      height: calc(90vh - 6rem);
+      & > video, & > div {
+        height: 100%;
+        max-height: calc(100vh - 6rem);
+      }
+    }
+  }
+
+  .player, .player-overlay {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .player-overlay {
+    display: grid;
+    justify-content: center;
+    align-items: center;
+    & > div {
+      padding: 2.5rem;
+      margin-top: 25rem;
+      position: relative;
+      background-color: rgb(35, 35, 35);
+    }
+  }
+
+  .description {
+    background: rgb(35, 35, 35);
+    text-align: center;
+    padding: 2.5rem;
+    margin: 1.5rem auto;
+    margin-bottom: 0;
+    width: 150rem;
+    white-space: pre-line;
+  }
+
+  .comments {
+    display: grid;
+    margin: 5rem auto;
+
+    .header {
+      text-align: center;
+      padding: 2.5rem;
+    }
+
+    .comment {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      margin: 1.5rem auto;
+      width: 150rem;
+      padding: 1rem;
+      background: rgb(35, 35, 35);
+      overflow: hidden;
+
+      .avatar {
+        height: 12rem;
+        width: 12rem;
+        margin-right: 2.5rem;
+      }
+      .date {
+        margin-left: 2.5rem;
+      }
+      .message {
+        margin-top: 1.5rem;
+        white-space: pre-line;
+      }
+    }
+  }
+
+`
+
 export const GET_PLAYBACK_SOURCES = gql(`#graphql
   query GetPlaybackSources($uri: String, $origin: String, $id: String, $search: String, $name: String, $resolution: String, $season: Int, $number: Float) {
     Page {
@@ -410,7 +493,7 @@ const SourcesModal = (
   return (
     <Dialog.Root open={sourcesModalOpen}>
       <Dialog.Portal>
-        <Dialog.Content css={style} asChild={true}>
+        <Dialog.Content css={sourceModalStyle} asChild={true}>
           <div onClick={onOverlayClick}>
             <div className="modal">
               <div className="trailer">
@@ -450,8 +533,115 @@ const SourcesModal = (
   )
 }
 
+
+const BACKPRESSURE_STREAM_ENABLED = !navigator.userAgent.includes("Firefox")
+const BASE_BUFFER_SIZE = 5_000_000
+
+export const bufferStream = ({ stream, size: SIZE }: { stream: ReadableStream, size: number }) =>
+  new ReadableStream<Uint8Array>({
+    start() {
+      // @ts-ignore
+      this.reader = stream.getReader()
+    },
+    async pull(controller) {
+      // @ts-ignore
+      const { leftOverData }: { leftOverData: Uint8Array | undefined } = this
+
+      const accumulate = async ({ buffer = new Uint8Array(SIZE), currentSize = 0 } = {}): Promise<{ buffer?: Uint8Array, currentSize?: number, done: boolean }> => {
+        // @ts-ignore
+        const { value: newBuffer, done } = await this.reader.read()
+  
+        if (currentSize === 0 && leftOverData) {
+          buffer.set(leftOverData)
+          currentSize += leftOverData.byteLength
+          // @ts-ignore
+          this.leftOverData = undefined
+        }
+  
+        if (done) {
+          return { buffer: buffer.slice(0, currentSize), currentSize, done }
+        }
+  
+        let newSize
+        const slicedBuffer = newBuffer.slice(0, SIZE - currentSize)
+        newSize = currentSize + slicedBuffer.byteLength
+        buffer.set(slicedBuffer, currentSize)
+  
+        if (newSize === SIZE) {
+          // @ts-ignore
+          this.leftOverData = newBuffer.slice(SIZE - currentSize)
+          return { buffer, currentSize: newSize, done: false }
+        }
+        
+        return accumulate({ buffer, currentSize: newSize })
+      }
+      const { buffer, done } = await accumulate()
+      if (buffer?.byteLength) controller.enqueue(buffer)
+      if (done) controller.close()
+    }
+  })
+
+const Player = ({ source }: { source }) => {
+
+  const [size, setSize] = useState<number>()
+
+  const [currentStreamOffset, setCurrentStreamOffset] = useState<number>(0)
+  const [streamReader, setStreamReader] = useState<ReadableStreamDefaultReader<Uint8Array>>()
+
+  useEffect(() => {
+    if (!streamReader) return
+    return () => {
+      streamReader.cancel()
+    }
+  }, [streamReader])
+
+  const setupStream = async (offset: number) => {
+    if (streamReader) {
+      streamReader.cancel()
+    }
+    const streamResponse = await onFetch(offset, undefined, true)
+    if (!streamResponse.body) throw new Error('no body')
+    const stream = bufferStream({ stream: streamResponse.body, size: BASE_BUFFER_SIZE })
+    const reader = stream.getReader()
+    setStreamReader(reader)
+    setCurrentStreamOffset(offset)
+    return reader
+  }
+
+  console.log('source', source)
+
+  console.log('url', url)
+
+  const jassubWorkerUrl = useMemo(() => {
+    const workerUrl = new URL('/build/jassub-worker.js', new URL(window.location.toString()).origin).toString()
+    console.log('jassubWorkerUrl', workerUrl)
+    const blob = new Blob([`importScripts(${JSON.stringify(workerUrl)})`], { type: 'application/javascript' })
+    return URL.createObjectURL(blob)
+  }, [])
+
+  const libavWorkerUrl = useMemo(() => {
+    const workerUrl = new URL('/build/libav.js', new URL(window.location.toString()).origin).toString()
+    console.log('libavWorkerUrl', workerUrl)
+    const blob = new Blob([`importScripts(${JSON.stringify(workerUrl)})`], { type: 'application/javascript' })
+    return URL.createObjectURL(blob)
+  }, [])
+
+  return (
+    <div className="player">
+      <FKNMediaPlayer
+        size={size}
+        fetch={(offset, end) => onFetch(offset, end, !BACKPRESSURE_STREAM_ENABLED)}
+        publicPath={new URL('/build/', new URL(window.location.toString()).origin).toString()}
+        libavWorkerUrl={libavWorkerUrl}
+        libassWorkerUrl={jassubWorkerUrl}
+      />
+    </div>
+  )
+}
+
 export default () => {
-  const { mediaUri, episodeUri } = useParams() as { mediaUri: Uri, episodeUri: Uri }
+  const { mediaUri, episodeUri, sourceUri } = useParams() as { mediaUri: Uri, episodeUri: Uri, sourceUri?: Uri }
+  const navigate = useNavigate()
   const [, setSearchParams] = useSearchParams()
   const uri = mergeScannarrUris([mediaUri, episodeUri])
   const episodeId = episodeUri.split('-')[1]
@@ -463,6 +653,13 @@ export default () => {
     }
   )
   if (error) console.error(error)
+
+  const currentSource = useMemo(
+    () => Page?.playbackSource?.find((source) => source.uri === sourceUri),
+    [Page?.playbackSource, sourceUri]
+  )
+
+  console.log(currentSource)
 
   const onSourcesClick = () => {
     setSearchParams({ sources: 'formatted' })
@@ -476,15 +673,27 @@ export default () => {
     }
   }, [sortedSources])
 
+  // const descriptionHtml = useMemo(
+  //   () =>
+  //     currentSource?.description
+  //       ? DOMPurify.sanitize(marked.parse(currentSource?.description))
+  //       : undefined,
+  //   [currentSource?.description]
+  // )
+
   return (
-    <div>
-      <button onClick={onSourcesClick} type="button">Sources</button>
+    <div css={style}>
+      <Player source={currentSource}/>
+      {/* <div
+        className="description"
+        dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+      ></div> */}
       <SourcesModal
-        uri={uri}
         sources={sortedSources}
-        mediaUri={mediaUri}
-        episodeUri={episodeUri}
       />
+      <div>
+        <button style={{ display: 'inline-block' }} onClick={onSourcesClick}>Select sources manually</button>
+      </div>
     </div>
   )
 }
