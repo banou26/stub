@@ -223,35 +223,6 @@ const style = css`
   display: grid;
   height: calc(100vh - 6rem);
   grid-template-rows: 100% auto;
-  /* overflow: hidden; */
-  .player {
-    height: calc(90vh - 6rem);
-    /* width: 90%; */
-    & > div {
-      height: calc(90vh - 6rem);
-      & > video, & > div {
-        height: 100%;
-        max-height: calc(100vh - 6rem);
-      }
-    }
-  }
-
-  .player, .player-overlay {
-    grid-column: 1;
-    grid-row: 1;
-  }
-
-  .player-overlay {
-    display: grid;
-    justify-content: center;
-    align-items: center;
-    & > div {
-      padding: 2.5rem;
-      margin-top: 25rem;
-      position: relative;
-      background-color: rgb(35, 35, 35);
-    }
-  }
 
   .description {
     background: rgb(35, 35, 35);
@@ -296,6 +267,36 @@ const style = css`
     }
   }
 
+`
+
+
+const playerStyle = css`
+height: calc(90vh - 6rem);
+/* width: 90%; */
+& > div {
+  height: calc(90vh - 6rem);
+  & > video, & > div {
+    height: 100%;
+    max-height: calc(100vh - 6rem);
+  }
+}
+
+grid-column: 1;
+grid-row: 1;
+
+.player-overlay {
+  display: grid;
+  justify-content: center;
+  align-items: center;
+  grid-column: 1;
+  grid-row: 1;
+  & > div {
+    padding: 2.5rem;
+    margin-top: 25rem;
+    position: relative;
+    background-color: rgb(35, 35, 35);
+  }
+}
 `
 
 export const GET_PLAYBACK_SOURCES = gql(`#graphql
@@ -596,6 +597,7 @@ const Player = ({ source }: { source }) => {
   }, [streamReader])
 
   const setupStream = async (offset: number) => {
+    console.log('setupStream', offset)
     if (streamReader) {
       streamReader.cancel()
     }
@@ -608,26 +610,22 @@ const Player = ({ source }: { source }) => {
     return reader
   }
 
-  console.log('source', source)
-
-  console.log('url', url)
-
   const jassubWorkerUrl = useMemo(() => {
     const workerUrl = new URL('/build/jassub-worker.js', new URL(window.location.toString()).origin).toString()
-    console.log('jassubWorkerUrl', workerUrl)
+    // console.log('jassubWorkerUrl', workerUrl)
     const blob = new Blob([`importScripts(${JSON.stringify(workerUrl)})`], { type: 'application/javascript' })
     return URL.createObjectURL(blob)
   }, [])
 
   const libavWorkerUrl = useMemo(() => {
     const workerUrl = new URL('/build/libav.js', new URL(window.location.toString()).origin).toString()
-    console.log('libavWorkerUrl', workerUrl)
+    // console.log('libavWorkerUrl', workerUrl)
     const blob = new Blob([`importScripts(${JSON.stringify(workerUrl)})`], { type: 'application/javascript' })
     return URL.createObjectURL(blob)
   }, [])
 
   return (
-    <div className="player">
+    <div css={playerStyle}>
       <FKNMediaPlayer
         size={size}
         fetch={(offset, end) => onFetch(offset, end, !BACKPRESSURE_STREAM_ENABLED)}
@@ -659,12 +657,14 @@ export default () => {
     [Page?.playbackSource, sourceUri]
   )
 
-  console.log(currentSource)
+  // console.log(currentSource)
 
   const onSourcesClick = () => {
     setSearchParams({ sources: 'formatted' })
   }
   
+  // console.log('sortedSources', sortedSources)
+
   useEffect(() => {
     if (!sortedSources) return
     for (const source of sortedSources) {
