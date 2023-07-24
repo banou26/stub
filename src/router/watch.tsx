@@ -597,7 +597,6 @@ const Player = ({ source }: { source }) => {
   }, [streamReader])
 
   const setupStream = async (offset: number) => {
-    console.log('setupStream', offset)
     if (streamReader) {
       streamReader.cancel()
     }
@@ -612,14 +611,12 @@ const Player = ({ source }: { source }) => {
 
   const jassubWorkerUrl = useMemo(() => {
     const workerUrl = new URL('/build/jassub-worker.js', new URL(window.location.toString()).origin).toString()
-    // console.log('jassubWorkerUrl', workerUrl)
     const blob = new Blob([`importScripts(${JSON.stringify(workerUrl)})`], { type: 'application/javascript' })
     return URL.createObjectURL(blob)
   }, [])
 
   const libavWorkerUrl = useMemo(() => {
     const workerUrl = new URL('/build/libav.js', new URL(window.location.toString()).origin).toString()
-    // console.log('libavWorkerUrl', workerUrl)
     const blob = new Blob([`importScripts(${JSON.stringify(workerUrl)})`], { type: 'application/javascript' })
     return URL.createObjectURL(blob)
   }, [])
@@ -650,21 +647,17 @@ export default () => {
       skip: !uri
     }
   )
-  if (error) console.error(error)
 
   const currentSource = useMemo(
     () => Page?.playbackSource?.find((source) => source.uri === sourceUri),
     [Page?.playbackSource, sourceUri]
   )
 
-  // console.log(currentSource)
 
   const onSourcesClick = () => {
     setSearchParams({ sources: 'formatted' })
   }
   
-  // console.log('sortedSources', sortedSources)
-
   useEffect(() => {
     if (!sortedSources) return
     for (const source of sortedSources) {
