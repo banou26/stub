@@ -1,0 +1,160 @@
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+
+import { useQuery} from '@apollo/client'
+import { css } from '@emotion/react'
+import { useEffect, useMemo, useState } from 'react'
+import { Uri, mergeScannarrUris } from 'scannarr/src/utils'
+
+import { gql } from '../../generated'
+import { fetch } from '../../utils/fetch'
+import { Route, getRoutePath } from '../path'
+
+const style = css`
+  display: grid;
+  height: 100%;
+  grid-template-rows: 100% auto;
+
+  .description {
+    background: rgb(35, 35, 35);
+    text-align: center;
+    padding: 2.5rem;
+    margin: 1.5rem auto;
+    margin-bottom: 0;
+    width: 150rem;
+    white-space: pre-line;
+  }
+
+  .comments {
+    display: grid;
+    margin: 5rem auto;
+
+    .header {
+      text-align: center;
+      padding: 2.5rem;
+    }
+
+    .comment {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      margin: 1.5rem auto;
+      width: 150rem;
+      padding: 1rem;
+      background: rgb(35, 35, 35);
+      overflow: hidden;
+
+      .avatar {
+        height: 12rem;
+        width: 12rem;
+        margin-right: 2.5rem;
+      }
+      .date {
+        margin-left: 2.5rem;
+      }
+      .message {
+        margin-top: 1.5rem;
+        white-space: pre-line;
+      }
+    }
+  }
+
+`
+
+
+export const GET_PLAYBACK_SOURCES = gql(`#graphql
+  query GetPlaybackSources($uri: String, $origin: String, $id: String, $search: String, $name: String, $resolution: String, $season: Int, $number: Float) {
+    Page {
+      playbackSource(uri: $uri, origin: $origin, id: $id, search: $search, name: $name, resolution: $resolution, season: $season, number: $number) {
+        handler
+        origin
+        id
+        uri
+        url
+        type
+        filename
+        title {
+          romanized
+          english
+          native
+        }
+        structure
+        filesCount
+        bytes
+        uploadDate
+        thumbnails
+        team {
+          handler
+          origin
+          id
+          uri
+          url
+          name
+        }
+        resolution
+        hash
+        format
+        episodeRange
+        data
+      }
+    }
+  }
+`)
+
+
+
+const Watch = () => {
+  const { mediaUri, episodeUri, sourceUri } = useParams() as { mediaUri: Uri, episodeUri: Uri, sourceUri?: Uri }
+  const navigate = useNavigate()
+  const [, setSearchParams] = useSearchParams()
+  const uri = mergeScannarrUris([mediaUri, episodeUri])
+  const episodeId = episodeUri.split('-')[1]
+  const { error, data: { Page } = {} } = useQuery(
+    GET_PLAYBACK_SOURCES,
+    {
+      variables: { uri, number: Number(episodeId) },
+      skip: !uri
+    }
+  )
+
+  const currentSource = useMemo(
+    () => Page?.playbackSource?.find((source) => source.uri === sourceUri),
+    [Page?.playbackSource, sourceUri]
+  )
+
+  const onSourcesClick = () => {
+    setSearchParams({ sources: 'formatted' })
+  }
+  
+  useEffect(() => {
+    if (!sortedSources) return
+    for (const source of sortedSources) {
+      if (!source.team?.url) continue
+      getTeamIcon(source.team?.url, true)
+    }
+  }, [sortedSources])
+
+  // const descriptionHtml = useMemo(
+  //   () =>
+  //     currentSource?.description
+  //       ? DOMPurify.sanitize(marked.parse(currentSource?.description))
+  //       : undefined,
+  //   [currentSource?.description]
+  // )
+
+  return (
+    <div css={style}>
+      <Player source={currentSource}/>
+      {/* <div
+        className="description"
+        dangerouslySetInnerHTML={{ __html: descriptionHtml }}
+      ></div> */}
+      <SourcesModal
+        sources={sortedSources}
+      />
+      <div>
+        <button style={{ display: 'inline-block' }} onClick={onSourcesClick}>Select sources manually</button>
+      </div>
+    </div>
+  )
+}
+
+export default Watch
