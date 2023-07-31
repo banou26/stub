@@ -2,10 +2,9 @@ import type { Media } from '../../../../scannarr/src'
 
 import { css } from '@emotion/react'
 import { Link } from 'react-router-dom'
-
-import { targets } from 'laserr'
-import { Route, getRoutePath } from '../router/path'
 import { forwardRef } from 'react'
+
+import { Route, getRoutePath } from '../router/path'
 
 const style = css`
 &.card, .card {
@@ -53,12 +52,6 @@ const style = css`
     margin: .5rem 0;
   }
 
-  /* .description {
-    width: 100%;
-    font-size: 1.7rem;
-    word-wrap: break-word;
-  } */
-
   .information {
     width: 100%;
     text-shadow: rgb(0 0 0 / 80%) 1px 1px 0;
@@ -97,14 +90,6 @@ const style = css`
 `
 
 export default forwardRef<HTMLDivElement, React.ButtonHTMLAttributes<HTMLDivElement> & { media: Media }>(({ media, ...rest }, ref) => {
-  const mediaTargets =
-    targets
-      .filter(target => media.handles.edges.find((handle) => handle.node.origin === target.origin))
-      .map(target => ({
-        target,
-        media: media.handles.edges.find((handle) => handle.node.origin === target.origin)
-      }))
-
   return (
     <div ref={ref} css={style} key={media.uri} className="card category-item" style={{ backgroundImage: `url(${media.coverImage?.at(0)?.default})`, backgroundSize: 'cover' }} {...rest}>
       <Link
@@ -121,15 +106,7 @@ export default forwardRef<HTMLDivElement, React.ButtonHTMLAttributes<HTMLDivElem
                   : media.title?.romanized
               }
             </Link>
-            {/* {
-              mediaTargets.map(({ target, media }) => (
-                <a key={target.origin} href={media.url} className="origin-icon" target="_blank" rel="noopener noreferrer">
-                  <img src={target.icon} alt=""/>
-                </a>
-              ))
-            } */}
           </div>
-        {/* <div className="description">{media.shortDescription?.slice(0, 100)}{media.shortDescription?.length > 100 ? '...' : ''}</div> */}
       </div>
     </div>
   )
