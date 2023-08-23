@@ -68,6 +68,7 @@
     "@radix-ui/react-scroll-area": "^1.0.3",
     "@types/node": "^16.11.6",
     "@types/react": "^17.0.27",
+    "@urql/exchange-graphcache": "^6.3.1",
     "buffer": "^6.0.3",
     "dompurify": "^2.3.9",
     "events": "^3.3.0",
@@ -78,7 +79,7 @@
     "idb": "^7.0.0",
     "laserr": "file:../../laserr",
     "marked": "^4.0.18",
-    "osra": "^0.0.8",
+    "osra": "^0.0.10",
     "p-queue": "^7.3.0",
     "p-throttle": "^5.0.0",
     "path": "^0.12.7",
@@ -95,6 +96,7 @@
     "scannarr": "file:../../scannarr",
     "tslib": "^2.4.1",
     "url": "^0.11.0",
+    "urql": "^4.0.5",
     "util": "^0.12.4"
   }
 }
