@@ -81,7 +81,7 @@
     "jassub": "^1.7.1",
     "laserr": "file:../../laserr",
     "marked": "^4.0.18",
-    "osra": "^0.0.10",
+    "osra": "^0.0.11",
     "p-queue": "^7.3.0",
     "p-throttle": "^5.0.0",
     "path": "^0.12.7",
