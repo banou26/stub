@@ -1,9 +1,8 @@
 {
   "name": "@banou/stub",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "license": "MIT",
   "main": "build/index.js",
-  "_main": "src/index.tsx",
   "keywords": [
     "fkn",
     "fkn-type:app"
@@ -27,6 +26,7 @@
     "node-stdlib-browser": "^1.2.0",
     "nodemon": "^2.0.20",
     "rollup-plugin-polyfill-node": "^0.12.0",
+    "serve": "^14.2.1",
     "shx": "^0.3.4",
     "typescript": "^4.8.3",
     "vite": "^4.1.2",
@@ -38,7 +38,9 @@
     "_codegen": "node _codegen.mjs && graphql-codegen --config codegen.ts & node _codegen.js",
     "_codegen-watch": "node _codegen.mjs && graphql-codegen -w --config codegen.ts & node _codegen.js",
     "dev": "concurrently \"vite --port 4560\" \"npm run _codegen-watch\"",
-    "build": "vite build"
+    "build": "vite build && npm run copy-html",
+    "copy-html": "shx cp src/index.html build/index.html && shx cp package.json build/package.json && shx cp src/app.webmanifest build/app.webmanifest && copyfiles -u 2 ./src/assets/* build/assets",
+    "serve": "serve -s -C -p 4560 build"
   },
   "dependencies": {
     "@apollo/client": "^3.7.11",
@@ -89,5 +91,6 @@
     "url": "^0.11.0",
     "urql": "^4.0.5",
     "util": "^0.12.4"
-  }
+  },
+  "type": "module"
 }
