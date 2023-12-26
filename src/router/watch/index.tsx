@@ -14,6 +14,11 @@ const style = css`
   width: 100%;
   grid-template-rows: 100% auto;
 
+  iframe {
+    height: 100%;
+    width: 100%;
+  }
+
   .description {
     background: rgb(35, 35, 35);
     text-align: center;
@@ -241,18 +246,23 @@ const Watch = () => {
     }
   )
 
-  console.log('Page', Page)
+  // console.log('Page', Page)
 
-  console.log('mediaUri', mediaUri && mediaUri.replace('scannarr:', ''))
-  console.log('episodeUri', episodeUri && episodeUri.replace('scannarr:', ''))
-  console.log('sourceUri', sourceUri && sourceUri?.replace('scannarr:', ''))
+  // console.log('mediaUri', mediaUri && mediaUri.replace('scannarr:', ''))
+  // console.log('episodeUri', episodeUri && episodeUri.replace('scannarr:', ''))
+  // console.log('sourceUri', sourceUri && sourceUri?.replace('scannarr:', ''))
 
   const currentSource = useMemo(
     () => Page?.playbackSource?.find((source) => source.uri === sourceUri),
     [Page?.playbackSource, sourceUri]
   )
+
+  const currentSourceObject = useMemo(
+    () => currentSource && JSON.parse(currentSource?.data),
+    [currentSource]
+  )
   
-  console.log('currentSource', currentSource)
+  // console.log('currentSource', currentSource)
 
   useEffect(() => {
     if (!(currentSource && currentSource.uri !== sourceUri)) return
@@ -279,9 +289,18 @@ const Watch = () => {
   //   [currentSource?.description]
   // )
 
+
   return (
     <div css={style}>
-      <iframe src="https://player.example" frameborder="0"></iframe>
+      {
+        currentSourceObject?.url
+          ? (
+            <iframe
+              src={currentSourceObject?.url}
+            />
+          )
+          : undefined
+      }
       {/* <div
         className="description"
         dangerouslySetInnerHTML={{ __html: descriptionHtml }}
