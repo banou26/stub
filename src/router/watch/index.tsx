@@ -299,6 +299,9 @@ const Watch = () => {
           ? (
             <iframe
               src={currentSourceObject?.url}
+              allow="fullscreen"
+              allowFullScreen
+              frameBorder="0"
             />
           )
           : undefined
