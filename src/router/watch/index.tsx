@@ -235,7 +235,7 @@ const Watch = () => {
   const uri = mergeScannarrUris([mediaUri, episodeUri])
   const episodeId = fromUriEpisodeId(episodeUri).episodeId
   
-  const [{ data: { Media: media } = { Media: undefined } }] = useQuery({
+  const [{ data: { media } = { media: undefined } }] = useQuery({
     query: GET_WATCH_MEDIA,
     variables: { input: { uri: mediaUri! } },
     pause: !mediaUri
