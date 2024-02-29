@@ -83,7 +83,7 @@
     "react-virtualized": "^9.22.5",
     "rxjs": "^7.5.5",
     "sacha": "^0.1.1",
-    "scannarr": "^0.2.1",
+    "scannarr": "^0.2.3",
     "tslib": "^2.4.1",
     "url": "^0.11.0",
     "urql": "^4.0.5",
