@@ -11,12 +11,12 @@
     "build"
   ],
   "devDependencies": {
-    "@graphql-codegen/cli": "^3.2.2",
-    "@graphql-codegen/client-preset": "^2.1.1",
-    "@graphql-codegen/introspection": "^3.0.1",
-    "@graphql-codegen/typescript": "^3.0.2",
-    "@graphql-codegen/typescript-document-nodes": "^3.0.2",
-    "@graphql-codegen/typescript-resolvers": "^3.1.1",
+    "@graphql-codegen/cli": "^5.0.2",
+    "@graphql-codegen/client-preset": "^4.2.4",
+    "@graphql-codegen/introspection": "^4.0.3",
+    "@graphql-codegen/typescript": "^4.0.6",
+    "@graphql-codegen/typescript-document-nodes": "^4.0.6",
+    "@graphql-codegen/typescript-resolvers": "^4.0.6",
     "@graphql-typed-document-node/core": "^3.2.0",
     "@preact/preset-vite": "^2.8.1",
     "@rollup/plugin-inject": "^5.0.3",
@@ -39,6 +39,7 @@
     "_codegen": "node _codegen.mjs && graphql-codegen --config codegen.ts & node _codegen.js",
     "_codegen-watch": "node _codegen.mjs && graphql-codegen -w --config codegen.ts & node _codegen.js",
     "dev": "concurrently \"vite --port 4560\" \"npm run _codegen-watch\"",
+    "_dev": "vite --port 4560",
     "build": "vite build",
     "copy-html": "shx cp src/index.html build/index.html && shx cp package.json build/package.json && shx cp src/app.webmanifest build/app.webmanifest && copyfiles -u 2 ./src/assets/* build/assets",
     "serve": "serve -s -C -p 4560 build"
@@ -86,9 +87,10 @@
     "scannarr": "^0.2.3",
     "tslib": "^2.4.1",
     "url": "^0.11.0",
-    "urql": "^4.0.5",
+    "urql": "^4.0.6",
     "util": "^0.12.4",
     "wouter": "^3.0.0-rc.2",
     "zustand": "^4.4.7"
-  }
+  },
+  "type": "module"
 }
