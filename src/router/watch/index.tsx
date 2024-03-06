@@ -272,6 +272,8 @@ const Watch = () => {
     setSearchParams({ details: currentSource.uri }, { replace: true })
   }, [currentSource, sourceUri])
 
+  // todo: remove this and put in laserr
+
   const onSourcesClick = () => {
     setSearchParams({ sources: 'formatted' })
   }
