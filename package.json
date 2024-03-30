@@ -67,7 +67,7 @@
     "graphql-tag": "^2.12.6",
     "idb": "^7.0.0",
     "jassub": "^1.7.1",
-    "laserr": "^0.4.2",
+    "laserr": "file:../../laserr",
     "marked": "^4.0.18",
     "osra": "^0.0.11",
     "p-queue": "^7.3.0",
@@ -84,13 +84,12 @@
     "react-virtualized": "^9.22.5",
     "rxjs": "^7.5.5",
     "sacha": "^0.1.1",
-    "scannarr": "^0.4.0",
+    "scannarr": "file:../../scannarr",
     "tslib": "^2.4.1",
     "url": "^0.11.0",
     "urql": "^4.0.6",
     "util": "^0.12.4",
     "wouter": "^3.0.0-rc.2",
     "zustand": "^4.4.7"
-  },
-  "type": "module"
+  }
 }
