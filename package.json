@@ -47,7 +47,7 @@
   "dependencies": {
     "@emotion/react": "^11.10.0",
     "@emotion/styled": "^11.10.0",
-    "@fkn/lib": "^0.0.3",
+    "@fkn/lib": "^0.2.1",
     "@floating-ui/react": "^0.23.0",
     "@fortawesome/fontawesome-svg-core": "^6.2.1",
     "@fortawesome/free-regular-svg-icons": "^6.2.1",
