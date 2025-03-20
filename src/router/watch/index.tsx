@@ -291,8 +291,7 @@ const Watch = () => {
             <div className='fullscreen'>
               <iframe
                 src={currentSourceObject?.url}
-                allow="fullscreen"
-                allowFullScreen
+                allow="fullscreen; autoplay *"
               />
               <div>
                 <button className='source' onClick={onSourcesClick}>Select sources manually</button>
