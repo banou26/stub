@@ -1,10 +1,5 @@
-// Reading the source list off a plugin's connection payload.
-//
-// Split out of extractor.ts so it can be tested: that module imports the whole source barrel (and so,
-// transitively, the player components and react), which cannot be loaded outside a browser. Nothing
-// here touches the graph, so it stays importable on its own.
+// nothing here touches the graph or the source barrel, so it stays importable outside a browser
 
-/** A short lowercase token. Origins name things across the store, the UI and the uri grammar. */
 export const PLUGIN_ORIGIN_TOKEN = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 export type PluginSourceInput = {
@@ -18,7 +13,6 @@ export type PluginSourceInput = {
   resolvers?: unknown
 }
 
-/** Everything about a source except its resolvers, which only extractor.ts can build. */
 export type PluginSourceMeta = {
   origin: string
   originUrl: string
@@ -31,19 +25,7 @@ export type PluginSourceMeta = {
 
 export type RejectedSource = { origin: string, reason: string }
 
-/**
- * The sources a payload declares, each validated on its own.
- *
- * A payload is either ONE source, or a `sources` list so a single package can ship a family of them
- * (a package serving several catalogues, say). The single shape stays supported because it
- * is what the example plugin and every plugin written before this sends.
- *
- * A source in a family is an ordinary standalone source that happens to arrive over a shared
- * connection. So a malformed one is REPORTED and skipped, never fatal to its siblings: the same rule
- * the fan-out follows for a failing extractor and the source layer follows for a bad record. Dropping
- * the whole family because one entry is wrong would make a package strictly more fragile than the
- * same sources shipped separately, which is backwards.
- */
+// the single-source shape stays supported: it is what the example plugin and every plugin written before this sends
 export const readPluginSources = (
   payload: PluginSourceInput & { sources?: unknown },
   pluginUri: string
@@ -63,7 +45,6 @@ export const readPluginSources = (
       rejected.push({ origin: origin || '(none)', reason: 'origin must be a short lowercase token' })
       continue
     }
-    // the FIRST claim wins; a repeat is the package's own mistake and only costs that entry
     if (claimed.has(origin)) {
       rejected.push({ origin, reason: `declared twice by '${pluginUri}'` })
       continue
