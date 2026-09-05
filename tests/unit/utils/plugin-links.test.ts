@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'vitest'
+
+import { comparablePluginUri, readPluginUris, writePluginUris } from '../../../src/utils/plugin-links'
+
+// These run on every navigation, so a throw or a non-idempotent write breaks routing, not just the query.
+
+const BASE = 'https://stub.moe/media/anilist:108465'
+const SRC_PLUGIN = 'npm:@banou/stub-plugin'
+const DEV = 'localhost:4599'
+
+describe('writePluginUris', () => {
+  test('a bare path picks up the registered plugins, which is what every <Link> hands over', () => {
+    expect(writePluginUris('/search/mushoku', [SRC_PLUGIN], BASE))
+      .toBe('https://stub.moe/search/mushoku?plugin=npm:@banou/stub-plugin')
+  })
+
+  test('the address is left readable rather than form-encoded', () => {
+    const written = writePluginUris('/', [SRC_PLUGIN], BASE)
+    expect(written).toContain('plugin=npm:@banou/stub-plugin')
+    expect(written).not.toContain('%3A')
+  })
+
+  test('and still round-trips, which is the only thing the encoding has to guarantee', () => {
+    for (const uri of [SRC_PLUGIN, DEV, 'https://stub.plugins.banou.dev', 'npm:a+b', 'npm:a&b=c', 'npm:a b']) {
+      expect(readPluginUris(writePluginUris('/', [uri], BASE))).toEqual([uri])
+    }
+  })
+
+  test('existing params and the hash survive, so this composes with any other route state', () => {
+    expect(writePluginUris('/watch/a/b?t=42#frag', [SRC_PLUGIN], BASE))
+      .toBe('https://stub.moe/watch/a/b?t=42&plugin=npm:@banou/stub-plugin#frag')
+  })
+
+  test('plugins already on the url are replaced, never appended', () => {
+    const once = writePluginUris('/', [SRC_PLUGIN, DEV], BASE)
+    expect(writePluginUris(once, [SRC_PLUGIN, DEV], BASE)).toBe(once)
+    expect(readPluginUris(writePluginUris(once, [DEV], BASE))).toEqual([DEV])
+  })
+
+  test('an empty list strips the param instead of leaving a dangling one', () => {
+    expect(writePluginUris('/search/x?plugin=npm:gone', [], BASE)).toBe('https://stub.moe/search/x')
+    expect(writePluginUris('/search/x?q=1&plugin=npm:gone', [], BASE)).toBe('https://stub.moe/search/x?q=1')
+  })
+
+  test('the query is sorted, so a reordered enabled list does not rewrite the address bar', () => {
+    expect(writePluginUris('/', [DEV, SRC_PLUGIN], BASE)).toBe(writePluginUris('/', [SRC_PLUGIN, DEV], BASE))
+  })
+
+  test('the same url in gives the same url out, which is what stops the sync looping', () => {
+    const settled = writePluginUris(BASE, [SRC_PLUGIN], BASE)
+    expect(writePluginUris(settled, [SRC_PLUGIN], settled)).toBe(settled)
+  })
+
+  test('a cross-origin url is untouched: an outbound link carries no source list', () => {
+    expect(writePluginUris('https://anilist.co/anime/108465', [SRC_PLUGIN], BASE))
+      .toBe('https://anilist.co/anime/108465')
+  })
+
+  test('an unparseable target is passed through rather than throwing mid-navigation', () => {
+    expect(writePluginUris('http://[', [SRC_PLUGIN], BASE)).toBe('http://[')
+    expect(writePluginUris('/media/x', [SRC_PLUGIN], 'not-a-url')).toBe('/media/x')
+  })
+
+  test('a duplicate is written once', () => {
+    expect(readPluginUris(writePluginUris('/', [SRC_PLUGIN, SRC_PLUGIN], BASE))).toEqual([SRC_PLUGIN])
+  })
+})
+
+describe('readPluginUris', () => {
+  test('every plugin param is read, in order', () => {
+    expect(readPluginUris(`https://stub.moe/?plugin=${DEV}&plugin=${SRC_PLUGIN}`)).toEqual([DEV, SRC_PLUGIN])
+  })
+
+  test('no param is no invite, not an empty-string one', () => {
+    expect(readPluginUris('https://stub.moe/media/x')).toEqual([])
+    expect(readPluginUris('https://stub.moe/?plugin=&plugin=%20')).toEqual([])
+  })
+
+  test('a relative url reads against the base it was given', () => {
+    expect(readPluginUris(`/search/x?plugin=${SRC_PLUGIN}`, BASE)).toEqual([SRC_PLUGIN])
+  })
+
+  test('a malformed url reads as no invites rather than throwing on load', () => {
+    expect(readPluginUris('::nonsense')).toEqual([])
+  })
+
+  test('a repeated address is offered once', () => {
+    expect(readPluginUris(`https://stub.moe/?plugin=${SRC_PLUGIN}&plugin=${SRC_PLUGIN}`)).toEqual([SRC_PLUGIN])
+  })
+})
+
+describe('comparablePluginUri', () => {
+  test('a pinned version compares equal to the address it installs as', () => {
+    expect(comparablePluginUri('npm:@banou/stub-plugin@0.1.0')).toBe('npm:@banou/stub-plugin')
+    expect(comparablePluginUri('npm:express@4')).toBe('npm:express')
+  })
+
+  test('a scope is not mistaken for a version', () => {
+    expect(comparablePluginUri('npm:@banou/stub-plugin')).toBe('npm:@banou/stub-plugin')
+  })
+
+  test('a port is not mistaken for a version', () => {
+    expect(comparablePluginUri('localhost:4599')).toBe('localhost:4599')
+  })
+
+  test('surrounding space and a trailing slash do not make a second entry', () => {
+    expect(comparablePluginUri('  https://stub.plugins.banou.dev/  ')).toBe('https://stub.plugins.banou.dev')
+  })
+})
