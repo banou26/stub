@@ -11,12 +11,12 @@ const DEV = 'localhost:4599'
 describe('writePluginUris', () => {
   test('a bare path picks up the registered plugins, which is what every <Link> hands over', () => {
     expect(writePluginUris('/search/mushoku', [SRC_PLUGIN], BASE))
-      .toBe('https://stub.moe/search/mushoku?plugin=npm:@banou/stub-plugin')
+      .toBe('https://stub.moe/search/mushoku?plugins=npm:@banou/stub-plugin')
   })
 
   test('the address is left readable rather than form-encoded', () => {
     const written = writePluginUris('/', [SRC_PLUGIN], BASE)
-    expect(written).toContain('plugin=npm:@banou/stub-plugin')
+    expect(written).toContain('plugins=npm:@banou/stub-plugin')
     expect(written).not.toContain('%3A')
   })
 
@@ -28,7 +28,7 @@ describe('writePluginUris', () => {
 
   test('existing params and the hash survive, so this composes with any other route state', () => {
     expect(writePluginUris('/watch/a/b?t=42#frag', [SRC_PLUGIN], BASE))
-      .toBe('https://stub.moe/watch/a/b?t=42&plugin=npm:@banou/stub-plugin#frag')
+      .toBe('https://stub.moe/watch/a/b?t=42&plugins=npm:@banou/stub-plugin#frag')
   })
 
   test('plugins already on the url are replaced, never appended', () => {
@@ -38,8 +38,8 @@ describe('writePluginUris', () => {
   })
 
   test('an empty list strips the param instead of leaving a dangling one', () => {
-    expect(writePluginUris('/search/x?plugin=npm:gone', [], BASE)).toBe('https://stub.moe/search/x')
-    expect(writePluginUris('/search/x?q=1&plugin=npm:gone', [], BASE)).toBe('https://stub.moe/search/x?q=1')
+    expect(writePluginUris('/search/x?plugins=npm:gone', [], BASE)).toBe('https://stub.moe/search/x')
+    expect(writePluginUris('/search/x?q=1&plugins=npm:gone', [], BASE)).toBe('https://stub.moe/search/x?q=1')
   })
 
   test('the query is sorted, so a reordered enabled list does not rewrite the address bar', () => {
@@ -68,16 +68,16 @@ describe('writePluginUris', () => {
 
 describe('readPluginUris', () => {
   test('every plugin param is read, in order', () => {
-    expect(readPluginUris(`https://stub.moe/?plugin=${DEV}&plugin=${SRC_PLUGIN}`)).toEqual([DEV, SRC_PLUGIN])
+    expect(readPluginUris(`https://stub.moe/?plugins=${DEV}&plugins=${SRC_PLUGIN}`)).toEqual([DEV, SRC_PLUGIN])
   })
 
   test('no param is no invite, not an empty-string one', () => {
     expect(readPluginUris('https://stub.moe/media/x')).toEqual([])
-    expect(readPluginUris('https://stub.moe/?plugin=&plugin=%20')).toEqual([])
+    expect(readPluginUris('https://stub.moe/?plugins=&plugins=%20')).toEqual([])
   })
 
   test('a relative url reads against the base it was given', () => {
-    expect(readPluginUris(`/search/x?plugin=${SRC_PLUGIN}`, BASE)).toEqual([SRC_PLUGIN])
+    expect(readPluginUris(`/search/x?plugins=${SRC_PLUGIN}`, BASE)).toEqual([SRC_PLUGIN])
   })
 
   test('a malformed url reads as no invites rather than throwing on load', () => {
@@ -85,7 +85,7 @@ describe('readPluginUris', () => {
   })
 
   test('a repeated address is offered once', () => {
-    expect(readPluginUris(`https://stub.moe/?plugin=${SRC_PLUGIN}&plugin=${SRC_PLUGIN}`)).toEqual([SRC_PLUGIN])
+    expect(readPluginUris(`https://stub.moe/?plugins=${SRC_PLUGIN}&plugins=${SRC_PLUGIN}`)).toEqual([SRC_PLUGIN])
   })
 })
 
@@ -105,5 +105,46 @@ describe('comparablePluginUri', () => {
 
   test('surrounding space and a trailing slash do not make a second entry', () => {
     expect(comparablePluginUri('  https://stub.plugins.banou.dev/  ')).toBe('https://stub.plugins.banou.dev')
+  })
+})
+
+/**
+ * The parameter was `plugin` until 2026-09-09 and is `plugins` now, which is what it always meant:
+ * `readPluginUris` has always returned a LIST, and an invite routinely carries several.
+ *
+ * An invite is a url someone pasted into a chat, so the old name outlives the rename by however long
+ * that chat does. It is still read, and never written, so a link that arrives under the old name
+ * leaves under the new one instead of carrying both.
+ */
+describe('the parameter rename', () => {
+  const BASE = 'https://stub.moe/'
+  const SRC_PLUGIN = 'https:stub.plugins.banou.dev'
+  const DEV = 'localhost:4599'
+
+  test('a link shared under the old name still offers its sources', () => {
+    expect(readPluginUris(`https://stub.moe/?plugin=${SRC_PLUGIN}`)).toEqual([SRC_PLUGIN])
+    expect(readPluginUris(`https://stub.moe/?plugin=${DEV}&plugin=${SRC_PLUGIN}`)).toEqual([DEV, SRC_PLUGIN])
+  })
+
+  test('and one under either name is the same offer, counted once', () => {
+    expect(readPluginUris(`https://stub.moe/?plugins=${SRC_PLUGIN}&plugin=${SRC_PLUGIN}`)).toEqual([SRC_PLUGIN])
+    expect(readPluginUris(`https://stub.moe/?plugin=${DEV}&plugins=${SRC_PLUGIN}`)).toEqual([DEV, SRC_PLUGIN])
+  })
+
+  test('what is written is the new name, and only the new name', () => {
+    const written = writePluginUris('https://stub.moe/', [SRC_PLUGIN], BASE)
+    expect(written).toContain(`plugins=${SRC_PLUGIN}`)
+    expect(written).not.toMatch(/[?&]plugin=/)
+  })
+
+  test('an old name on the way in is replaced rather than kept alongside', () => {
+    const written = writePluginUris(`https://stub.moe/?plugin=${DEV}`, [SRC_PLUGIN], BASE)
+    expect(written).toBe(`https://stub.moe/?plugins=${SRC_PLUGIN}`)
+    expect(written).not.toContain(DEV)
+  })
+
+  test('and a url carrying only the old name is cleaned when nothing is enabled', () => {
+    expect(writePluginUris(`https://stub.moe/search/x?q=1&plugin=${DEV}`, [], BASE))
+      .toBe('https://stub.moe/search/x?q=1')
   })
 })
