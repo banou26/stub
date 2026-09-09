@@ -126,10 +126,29 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback }: P
         The capabilities are granted HERE because permissions policy is read at navigation and is not
         inherited. The plugin passes the same set down to whatever player frame it nests inside itself,
         and it can only pass on what this frame was granted.
+
+        SANDBOX FLAGS ARE THE SAME STORY and go one worse: a nested frame INHERITS this set and can only
+        add to it, so a player two frames down cannot ask for anything back.
+
+        Measured 2026-09-09 on Chrome 149 driving a three-frame nested player chain and clicking an
+        external-open link inside the nested player frame:
+
+          allow-scripts allow-same-origin            NOTHING HAPPENS. "Blocked opening
+                                                     an external URL in a new
+                                                     window because the request was made in a
+                                                     sandboxed frame whose 'allow-popups' permission
+                                                     is not set", in the console and nowhere else.
+          + allow-popups                             the tab opens, still sandboxed: measured over the
+                                                     same chain, a download is refused and a form
+                                                     submit does nothing.
+          + allow-popups-to-escape-sandbox           the tab opens as an ordinary page, and both work.
+
+        So both flags are load bearing, because the player offers exactly those two links: one opens a
+        page that navigates, the other saves a file.
       */}
       <iframe
         ref={slot}
-        sandbox="allow-scripts allow-same-origin"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         allow="fullscreen; autoplay; encrypted-media; cross-origin-isolated"
       />
       {failed ? <div className="failed">This source could not start playback. {failed}</div> : null}
