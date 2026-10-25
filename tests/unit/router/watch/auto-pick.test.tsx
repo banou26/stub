@@ -14,6 +14,7 @@ const extSrc = (id: string) => ({ uri: `extsrc:${id}`, origin: 'extsrc', url: `p
 const ways = (overrides: Partial<Ways> = {}): Ways => ({
   builtIn: origin => origin === 'cr' || origin === 'amazon',
   selfPlaying: origin => origin === 'extsrc',
+  off: () => false,
   order: ['cr', 'amazon', 'nf'],
   possible: () => true,
   settled: () => false,
@@ -36,6 +37,8 @@ describe('bestSource', () => {
 
   test('a source turned off, a handle with no url and a custom scheme with no plugin player are never picked', () => {
     expect(bestSource([cr], ways({ builtIn: () => false }))).toBeUndefined()
+    expect(bestSource([extSrc('1'), { ...extsrc('2'), embedUrl: 'https://embed.test/2' }, cr], ways({ order: ['extsrc', 'cr'], off: origin => origin === 'extsrc', possible: origin => origin !== 'extsrc' })))
+      .toEqual({ uri: 'cr:GX1', now: true })
     expect(bestSource([{ ...cr, url: null }], ways())).toBeUndefined()
     expect(bestSource([extSrc('1')], ways({ selfPlaying: () => false }))).toBeUndefined()
     expect(bestSource([{ ...extsrc('1'), embedUrl: 'https://embed.test/1' }], ways({ selfPlaying: () => false })))
