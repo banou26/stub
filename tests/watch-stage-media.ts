@@ -9,6 +9,9 @@ export const PLUGIN_SOURCE_ORIGIN = 'spec-plugin'
 export const STAGE_PLUGIN = 'npm:@spec/stage-player'
 export const pluginEpisode = (number: number) => `ag:(anilist:900091-${number})`
 export const pluginWatchPath = (number: number) => `/watch/${PLUGIN_SOURCE_MEDIA}/${pluginEpisode(number)}/${PLUGIN_SOURCE_ORIGIN}:${number}`
+/** The second stream's file marks no ending, and its episode is on Crunchyroll too, at this address and as long. */
+export const CHAPTERLESS_PLUGIN = 2
+export const CHAPTERLESS_ON_CRUNCHYROLL = 'https://www.crunchyroll.com/watch/GPLUGIN2'
 
 /** Where the package's frame (./watch-stage-plugin.ts) and the player it frames (./watch-stage-nested-player.ts) are served. */
 export const PLUGIN_ORIGIN = 'https://plugin.test'
