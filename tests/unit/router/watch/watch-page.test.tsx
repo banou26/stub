@@ -1850,11 +1850,12 @@ test('a stream\'s player is asked once, at PREPARE_AT of the episode, to prepare
   expect(pluginPlayers.prepared).toHaveLength(1)
 })
 
-test('Next opens the next file of the stream playing, which is what is prepared, over the episode\'s first release', async () => {
+test('Next and the episode list open the next file of the stream playing, which is what is prepared, over the episode\'s first release', async () => {
   bridge.duration = 1000
   const pack = handle('extsrc:a-3', 'extsrc', 'plugin-stream://a')
   const { host } = await atTheEnd({ handles: [crunchyroll(3), release('b'), pack] }, 'extsrc:a')
   expect(episodeLinks(host).at(-1)?.[1]).toBe(watchPath(3, 'extsrc:a-3'))
+  expect(listRows(host).at(-1)?.[1]).toBe(watchPath(3, 'extsrc:a-3'))
   await report({ paused: false, time: 900 })
   expect(pluginPlayers.prepared).toEqual([{ uri: 'extsrc:a-3', url: 'plugin-stream://a' }])
 })
