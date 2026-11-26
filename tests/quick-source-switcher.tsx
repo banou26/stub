@@ -37,6 +37,19 @@ const media = {
         { relation: 'SAME_AS', node: { uri: 'cr:GSWITCH1', origin: 'cr', id: 'GSWITCH1', url: 'https://www.crunchyroll.com/watch/GSWITCH1', shortDescriptions: [{ shortDescription: 'Crunchyroll Official' }] } },
         { relation: 'SAME_AS', node: { uri: `${PLUGIN_SOURCE_ORIGIN}:rel1`, origin: PLUGIN_SOURCE_ORIGIN, id: 'rel1', url: 'plugin-stream://rel1', shortDescriptions: [{ shortDescription: 'Release 1' }] } },
         { relation: 'SAME_AS', node: { uri: `${PLUGIN_SOURCE_ORIGIN}:rel2`, origin: PLUGIN_SOURCE_ORIGIN, id: 'rel2', url: 'plugin-stream://stage1', shortDescriptions: [{ shortDescription: 'Release 2' }] } },
+        ...Array.from({ length: 24 }, (_, idx) => {
+          const n = idx + 1
+          return {
+            relation: 'SAME_AS',
+            node: {
+              uri: `spec-archive:item-${n}`,
+              origin: 'spec-archive',
+              id: `item-${n}`,
+              url: `https://archive.spec.test/watch/item-${n}`,
+              shortDescriptions: [{ shortDescription: `Archive Item ${n}` }],
+            },
+          }
+        }),
       ],
     },
     {
@@ -57,6 +70,7 @@ const origins = {
     nodes: [
       { id: 'cr', url: 'https://www.crunchyroll.com', name: 'Crunchyroll', icon: null, color: null, isApiOnly: false },
       { id: PLUGIN_SOURCE_ORIGIN, url: 'https://sources.spec.test', name: 'Spec Source', icon: null, color: null, isApiOnly: false },
+      { id: 'spec-archive', url: 'https://archive.spec.test', name: 'Spec Archive', icon: null, color: null, isApiOnly: false },
     ],
   },
 }
