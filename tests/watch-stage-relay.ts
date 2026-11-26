@@ -1,5 +1,5 @@
 // What tests/watch-stage.spec.ts builds the page with in place of src/utils/fetch.ts, FKN's relay: Crunchyroll's skip
-// events of the chapterless stream's episode, its credits from 20 to 38 s where the other streams' files mark their
+// events of the chapterless plugin episode, its credits from 20 to 38 s where the other plugin files mark their
 // ending, the first episode's from 60 to 90 s with `stageSceneAfterEnding` on the window, and the bucket's 403 for any
 // other, as for an episode with no file.
 const events = (url: string) =>

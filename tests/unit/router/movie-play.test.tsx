@@ -120,7 +120,7 @@ test('a source with several releases of the film shows how many, and opens the w
   origin = 'extsrc'
   const two = {
     uri: 'ag:(extsrc:a)',
-    handles: ['a', 'b'].map(id => ({ relation: 'SAME_AS', node: { uri: `extsrc:${id}`, origin: 'extsrc', url: `https://extsrc.example/view/${id}` } })),
+    handles: ['a', 'b'].map(id => ({ relation: 'SAME_AS', node: { uri: `extsrc:${id}`, origin: 'extsrc', url: `https://source-a.test/view/${id}` } })),
   } as unknown as DetailsEpisode
   const button = render(two).querySelector('a.source')
   expect(button?.querySelector('.count')?.textContent).toBe('2')

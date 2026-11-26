@@ -12,7 +12,7 @@ import { getRouterRoutePath, Route as Routes } from '../src/router/path'
 import { CHAPTERLESS_ON_CRUNCHYROLL, CHAPTERLESS_PLUGIN, STAGE_MEDIA, PLUGIN_SOURCE_MEDIA, PLUGIN_SOURCE_ORIGIN, stageEpisode, pluginEpisode } from './watch-stage-media'
 
 // The watch page tests/watch-stage.spec.ts drives: the real page over a GraphQL client that answers a show of two
-// Crunchyroll episodes and a show of three streams, all out, and nothing else; the second stream's episode is on
+// Crunchyroll episodes and a show of three plugin releases, all out, and nothing else; the second plugin episode is on
 // Crunchyroll too. The embed it frames for the first is ./watch-stage-player.tsx, the package it mounts for the second
 // ./watch-stage-plugin.ts. With `stageHoldMedia` on the window, the shows are answered once `releaseMedia` is called.
 

@@ -94,6 +94,11 @@ const Privacy = () => (
       keeps these posts and shows them to the people you chose there, where you can delete them. Turning the switch off
       stops new posts.
     </p>
+    <p>
+      If you are signed in to FKN Social when you join or host a watch party, stub silently connects to FKN Social in
+      the background and shares your verified FKN Social profile, display name and avatar with other signed-in party
+      participants.
+    </p>
 
     <h2>Network requests &amp; third parties</h2>
     <p>
@@ -123,8 +128,8 @@ const Privacy = () => (
       <li>Anime News Network <span className="host">cdn.animenewsnetwork.com</span></li>
       <li>AnimeThemes <span className="host">graphql.animethemes.moe</span></li>
       <li>
-        AniSkip <span className="host">api.aniskip.com</span>, for where an episode's ending starts: it gets the show's
-        MyAnimeList id, the episode's number and its length
+        AniSkip <span className="host">api.aniskip.com</span>, for where an episode's ending starts when the player does
+        not report chapters: it gets the show's MyAnimeList id, the episode's number and its length
       </li>
       <li>AniZip <span className="host">api.ani.zip</span></li>
       <li>Apple TV <span className="host">uts-api.itunes.apple.com</span></li>
@@ -157,6 +162,11 @@ const Privacy = () => (
       picked there, or else your browser's, and the audio and subtitle languages you picked there or last picked in a player, so they can offer releases in
       them. A source also receives what you enter for it there, such as an access key, and its own code decides where
       that goes.
+    </p>
+    <p>
+      Sources you add in <Link to="/settings#sources">Settings</Link> run their own code in an isolated frame. When a
+      stream plays through an added source or third-party embed, that player or host sees your IP address and handles
+      connections under its own privacy policy.
     </p>
 
     <h2>The optional browser extension</h2>

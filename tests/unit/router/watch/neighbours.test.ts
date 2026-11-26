@@ -114,10 +114,10 @@ test('an origin the other episode lacks, or cannot play there, names no source',
   expect(sourceFor(third, 'extsrc', { ...ways, off: origin => origin === 'extsrc' }), 'an origin turned off').toBeUndefined()
 })
 
-test('the next file of the stream playing comes first, by its url, over a better release elsewhere', () => {
+test('the next episode of the release playing comes first, by its url, over a better release elsewhere', () => {
   const pack = [...third, { uri: 'extsrc:a-3', origin: 'extsrc', url: 'plugin-stream://a' }]
   expect(sourceFor(pack, 'extsrc', ways, 'plugin-stream://a')).toBe('extsrc:a-3')
   expect(sourceFor(pack, 'extsrc', ways), 'the control: with nothing playing, the first release').toBe('extsrc:b')
-  expect(sourceFor(pack, 'extsrc', ways, 'plugin-stream://z'), 'a stream the episode is not in').toBe('extsrc:b')
+  expect(sourceFor(pack, 'extsrc', ways, 'plugin-stream://z'), 'a release the episode is not in').toBe('extsrc:b')
   expect(sourceFor(pack, 'extsrc', { ...ways, selfPlaying: () => false, builtIn: () => false }, 'plugin-stream://a'), 'one that cannot play').toBeUndefined()
 })

@@ -281,11 +281,10 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, sta
         Measured 2026-09-09 on Chrome 149 driving a three-frame nested player chain and clicking an
         external-open link inside the nested player frame:
 
-          allow-scripts allow-same-origin            NOTHING HAPPENS. "Blocked opening
-                                                     an external URL in a new
-                                                     window because the request was made in a
-                                                     sandboxed frame whose 'allow-popups' permission
-                                                     is not set", in the console and nowhere else.
+          allow-scripts allow-same-origin            NOTHING HAPPENS. "Blocked opening external URL in a
+                                                     new window because the request was made in a sandboxed
+                                                     frame whose 'allow-popups' permission is not set", in
+                                                     the console and nowhere else.
           + allow-popups                             the tab opens, still sandboxed: measured over the
                                                      same chain, a download is refused and a form
                                                      submit does nothing.

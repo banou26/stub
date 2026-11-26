@@ -13,7 +13,7 @@ import { PLAYER_ORIGIN, PLUGIN_ORIGIN, STAGE_PLUGIN, PLUGIN_SOURCE_ORIGIN, stage
 // config) frames stub's own Crunchyroll player over a fake video (./watch-stage-player.tsx), which hands its
 // fullscreen to the page. A click on the player's fullscreen button fullscreens the page's stage; the episode then
 // ends, Next opens the next one, whose frame replaces the first, and the stage is still what is fullscreen, with the
-// next player taking the keys. A stream plays two frames down, as stub-plugin plays one in the player: the page mounts a
+// next player taking the keys. A plugin release plays two frames down, as a nested player does: the page mounts a
 // source package (./watch-stage-plugin.ts) that frames its player (./watch-stage-nested-player.ts), and the same holds, with
 // Next offered from the file's own chapters, or for a file that marks no ending from Crunchyroll's credits of the same
 // length, and the keys reaching the player after Next and after a countdown alike.
@@ -94,7 +94,7 @@ const serve = async (page: Page) => {
         : route.fulfill({ path: join(dir, pathname) })
     })
   }
-  // the streams' package added on this device
+  // the plugin's package added on this device
   await page.addInitScript(([origin, uri]) => {
     if (location.origin === origin) localStorage.setItem('stub-enabled-plugins', JSON.stringify([uri]))
   }, [ORIGIN, STAGE_PLUGIN])
@@ -149,7 +149,7 @@ const fullscreenAcrossEpisodes = async (page: Page) => {
   expect(await fullscreenElement(page), 'the stage is still fullscreen with no player in it').toBe('stage')
 }
 
-// the stream's player, two frames down, once its document is up
+// the plugin player, two frames down, once its document is up
 const pluginPlayer = (page: Page) => page.frames().find(frame => frame.url() === `${PLAYER_ORIGIN}/player.html` && !frame.isDetached())
 const heard = async (frame: Frame | undefined) => frame && !frame.isDetached()
   ? await frame.evaluate(() => (window as unknown as { keys: string[] }).keys).catch(() => [])
@@ -463,7 +463,7 @@ const fOnThePage = async (page: Page, path: string, gone: string, button: Locato
 
 for (const [journey, path, gone, button, player] of [
   ['', stageWatchPath(1), stageWatchPath(1).replace('cr:GSTAGE1', 'cr:GSTAGE9'), (page: Page) => page.frameLocator('.stage iframe').locator('button.full-screen'), (page: Page) => page.frames().find(frame => frame.url().startsWith(`${ORIGIN}/embed.html?`))],
-  [' for a stream two frames down', pluginWatchPath(1), pluginWatchPath(1).replace(`${PLUGIN_SOURCE_ORIGIN}:1`, `${PLUGIN_SOURCE_ORIGIN}:9`), (page: Page) => page.frameLocator('.stage iframe').frameLocator('iframe').locator('button.full-screen'), pluginPlayer],
+  [' for a plugin two frames down', pluginWatchPath(1), pluginWatchPath(1).replace(`${PLUGIN_SOURCE_ORIGIN}:1`, `${PLUGIN_SOURCE_ORIGIN}:9`), (page: Page) => page.frameLocator('.stage iframe').frameLocator('iframe').locator('button.full-screen'), pluginPlayer],
 ] as const) {
   const name = `f on the page fullscreens the stage and gives the player the keys, but not typed, with Ctrl or Cmd, or with no player${journey}`
   const run = (page: Page) => fOnThePage(page, path, gone, button(page), () => player(page))
@@ -489,7 +489,7 @@ for (const [journey, path, gone, button, player] of [
   }
 }
 
-for (const [journey, run] of [['', fullscreenAcrossEpisodes], [' for a stream two frames down', pluginAcrossEpisodes]] as const) {
+for (const [journey, run] of [['', fullscreenAcrossEpisodes], [' for a plugin two frames down', pluginAcrossEpisodes]] as const) {
   test(`the stage stays fullscreen across a next episode, and its player takes the keys${journey}, in Chromium`, async ({ browser }) => {
     test.setTimeout(90_000)
     const page = await browser.newPage({ viewport: VIEWPORT })

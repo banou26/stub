@@ -6,6 +6,7 @@ export const SHORT_PATH = '/s/'
 
 // APPEND ONLY, all four. A code names a row by its index, so a row moved or removed reads every link already shared as
 // another address; tests/unit/utils/share-link.test.ts pins what each row reads as.
+// Slot 8 holds a retired origin and stays, so the rows after it keep their indexes.
 const ROUTES = ['title', 'media', 'watch']
 const ORIGINS = [
   '', 'anilist', 'anizip', 'cr', 'jw', 'kitsu', 'mal', 'nf', 'extsrc', 'offline', 'simkl', 'amazon', 'disney', 'tvmaze',

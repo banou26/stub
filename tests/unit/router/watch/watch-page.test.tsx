@@ -211,7 +211,7 @@ vi.mock('../../../../src/party/bridge', () => ({
     return link
   },
 }))
-// the source plugin's play(): it declines a release with no link, and hands over its player otherwise, whose link
+// the extsrc plugin's play(): it declines a release with no stream URL, and hands over its player otherwise, whose link
 // says the file's `chapters` and hands the keys on through the plugin (each player's `focus`); `stages` are where
 // each was put. With `ending`, the plugin relays the player's skip offer: `asked` is what stub said, and `offered`
 // the player's own word, which a test changes when the player would have
@@ -257,7 +257,7 @@ vi.mock('../../../../src/utils/fetch', () => ({
     return typeof value === 'string' ? new Response(value) : Response.json(value)
   },
 }))
-// Crunchyroll's length of each episode, read when a stream plays, and the viewer's own browser, which answers aniskip
+// Crunchyroll's length of each episode, read when a plugin release plays, and the viewer's own browser, which answers aniskip
 const lengths = vi.hoisted(() => ({ byUrl: {} as Record<string, number>, asked: [] as string[] }))
 vi.mock('../../../../src/sources/crunchyroll/relay-check', () => ({
   unlistedRelays: async () => [],
@@ -758,7 +758,7 @@ test('an episode out that lists no source offers Browse sources once every sourc
   expect(button(noSource(host)!, 'Browse sources')).toBeTruthy()
 })
 
-// STUB-396: an address naming a stream plugin's release, opened without the plugin, sat on the episode's still (2026-11-11)
+// STUB-396: an address naming a plugin's release, opened without the plugin, sat on the episode's still (2026-11-11)
 test('an episode out that lists no source offers Browse sources too when the address names a source it does not list, and one listing sources to pick keeps its still', async () => {
   vi.useFakeTimers()
   origins = ['cr']
@@ -1547,7 +1547,7 @@ describe('an address names an episode with few of its rows', () => {
 // history, so after Next one Back moved only the player back, and the page still named the next episode
 // A source package keeps its frame for its next releases instead, putting each in a frame of its own: WebKit lets its
 // document hand the keys on only once the viewer has clicked in it (WebKit 26.4 and 27.2, 2026-10-26)
-test('another episode gets a fresh player, so Back leaves the page rather than the frame, and a stream the same package', async () => {
+test('another episode gets a fresh player, so Back leaves the page rather than the frame, and another release the same package', async () => {
   vi.useFakeTimers()
   origins = ['cr', 'extsrc']
   for (const [origin, player] of [['cr', 'iframe'], ['extsrc', '.plugin-player']] as const) {
@@ -2039,8 +2039,8 @@ test('Cancel gives the keys back to the player', async () => {
   expect(focus).toHaveBeenCalledTimes(1)
 })
 
-// HOR-1014: a stream plays two frames down, the player inside the plugin's frame
-test('a stream\'s own ending brings Next episode a second before what follows it', async () => {
+// HOR-1014: a plugin release plays two frames down, the nested player inside the plugin's frame
+test('a plugin player\'s own ending brings Next episode a second before what follows it', async () => {
   pluginPlayers.chapters = [{ start: 0, end: 1300, title: 'Part A' }, { start: 1300, end: 1370, title: 'ED' }, { start: 1370, end: 1395, title: 'Part B' }]
   bridge.duration = 1395
   const { host } = await atTheEnd({}, 'extsrc:a')
@@ -2053,7 +2053,7 @@ test('a stream\'s own ending brings Next episode a second before what follows it
   expect(host.querySelector('.up-next.counting, .up-next-cancel'), 'no countdown').toBeNull()
 })
 
-// the player offers Skip Ending from a second before it, in Next's corner, 10 px away, so Next takes it only once
+// the nested player offers Skip Ending from a second before it, in Next's corner, 10 px away, so Next takes it only once
 // the player has said Skip Ending is gone
 const ENDS_THE_FILE = [{ start: 0, end: 1300, title: 'Part A' }, { start: 1300, end: 1390, title: 'ED' }]
 const relayedEnding = async (chapters = ENDS_THE_FILE) => {
@@ -2063,7 +2063,7 @@ const relayedEnding = async (chapters = ENDS_THE_FILE) => {
   return { ...await atTheEnd({}, 'extsrc:a'), ending: pluginPlayers.ending }
 }
 
-test('a stream\'s own ending with nothing after it has Next episode take Skip Ending\'s corner a second before it', async () => {
+test('a plugin player\'s own ending with nothing after it has Next episode take Skip Ending\'s corner a second before it', async () => {
   const { host, ending } = await relayedEnding()
   await report({ paused: false, time: 1200 })
   expect(ending.asked, 'as soon as it knows').toEqual([false])
@@ -2211,7 +2211,7 @@ test('after a seek into the last seconds of Crunchyroll\'s credits, Next episode
   await seekNearItsEnd(host)
 })
 
-test('after a seek into the last seconds of a stream\'s ending, Next episode stands above Skip Ending until it goes', async () => {
+test('after a seek into the last seconds of a plugin player\'s ending, Next episode stands above Skip Ending until it goes', async () => {
   pluginPlayers.chapters = [{ start: 0, end: 1300, title: 'Part A' }, { start: 1300, end: 1390, title: 'ED' }, { start: 1390, end: 1420, title: 'Part B' }]
   bridge.duration = 1420
   const { host } = await atTheEnd({}, 'extsrc:a')
@@ -2265,8 +2265,8 @@ test('a player left before its skip offer came takes that offer with it, and Nex
   expect(aboveSkip(host), 'the first player\'s offer would have come 9 s on').toBe(false)
 })
 
-// HOR-1014 step 5: a stream whose file marks no ending takes Crunchyroll's credits when its length is Crunchyroll's,
-// else aniskip's ending. The second episode as a stream of 1395 s whose file's chapters are `chapters`, on a show
+// HOR-1014 step 5: a plugin release whose chapters mark no ending takes Crunchyroll's credits when its length is Crunchyroll's,
+// else aniskip's ending. The second episode as a plugin release of 1395 s whose chapters are `chapters`, on a show
 // MyAnimeList knows as 5, its third episode as given.
 const pluginMediaOf = async (chapters: object[] | undefined, third: object = {}) => {
   pluginPlayers.chapters = chapters
@@ -2280,7 +2280,7 @@ const PARTS = [{ start: 0, end: 700, title: 'Part A' }, { start: 700, end: 1395,
 const CREDITS = { credits: { start: 1300, end: 1390 } }
 const crunchyrollUrl = (n: number) => `https://www.crunchyroll.com/watch/GX${n}`
 
-test('a stream whose chapters mark no ending takes Crunchyroll\'s credits when its length is Crunchyroll\'s', async () => {
+test('a plugin release whose chapters mark no ending takes Crunchyroll\'s credits when its length is Crunchyroll\'s', async () => {
   lengths.byUrl[crunchyrollUrl(2)] = 1394.95
   relay.files[skipEventsUrl('GX2')] = CREDITS
   const { host } = await pluginMediaOf(PARTS)
@@ -2297,7 +2297,7 @@ test('a stream whose chapters mark no ending takes Crunchyroll\'s credits when i
   expect(nextShown(host), 'at 1299 s').toBe('E3 - Title 3')
 })
 
-test('Crunchyroll\'s credits time Next episode on a stream, and are no Skip Ending of its player to stand above', async () => {
+test('Crunchyroll\'s credits time Next episode on a plugin release, and are no Skip Ending of its player to stand above', async () => {
   lengths.byUrl[crunchyrollUrl(2)] = 1420
   relay.files[skipEventsUrl('GX2')] = CREDITS
   const { host } = await pluginMediaOf(PARTS)
@@ -2309,7 +2309,7 @@ test('Crunchyroll\'s credits time Next episode on a stream, and are no Skip Endi
   expect(host.querySelector('.above-skip')).toBeNull()
 })
 
-test('a stream whose own chapters mark its ending asks neither Crunchyroll nor aniskip', async () => {
+test('a plugin release whose own chapters mark its ending asks neither Crunchyroll nor aniskip', async () => {
   lengths.byUrl[crunchyrollUrl(2)] = 1394.95
   relay.files[skipEventsUrl('GX2')] = { credits: { start: 1320, end: 1390 } }
   const { host } = await pluginMediaOf([{ start: 0, end: 1300, title: 'Part A' }, { start: 1300, end: 1390, title: 'ED' }])
@@ -2335,7 +2335,7 @@ test('with no Crunchyroll handle, Crunchyroll is asked nothing and aniskip\'s en
   expect(nextShown(host)).toBe('E3 - Title 3')
 })
 
-test('a stream asks for an ending only once it plays, and once', async () => {
+test('a plugin release asks for an ending only once it plays, and once', async () => {
   lengths.byUrl[crunchyrollUrl(2)] = 1394.95
   await pluginMediaOf(PARTS)
   await report({ paused: true, time: 0 })
@@ -2349,7 +2349,7 @@ test('a stream asks for an ending only once it plays, and once', async () => {
   expect(nonSubtitleUrls(direct.asked), 'aniskip, as Crunchyroll\'s events have no ending').toEqual([aniskipUrl('5', 2, 1395)])
 })
 
-test('a stream with no next episode to offer asks for no ending', async () => {
+test('a plugin release with no next episode to offer asks for no ending', async () => {
   lengths.byUrl[crunchyrollUrl(2)] = 1394.95
   await pluginMediaOf(PARTS, { releaseDate: '2099-01-01' })
   await report({ paused: false, time: 1290 })
@@ -2410,7 +2410,7 @@ test('a non-Crunchyroll built-in embed falls back to AniSkip and late chapters o
   expect(nextShown(host), 'shown immediately on chapter arrival even while paused').toBe('E3 - Title 3')
 })
 
-test('a stream\'s player is asked once, at PREPARE_AT of the episode, to prepare the release Next opens', async () => {
+test('a plugin player is asked once, at PREPARE_AT of the episode, to prepare the release Next opens', async () => {
   bridge.duration = 1000
   await atTheEnd({}, 'extsrc:a')
   await report({ paused: false, time: 1000 * PREPARE_AT - 1 })
@@ -2421,7 +2421,7 @@ test('a stream\'s player is asked once, at PREPARE_AT of the episode, to prepare
   expect(pluginPlayers.prepared).toHaveLength(1)
 })
 
-test('Next and the episode list open the next file of the stream playing, which is what is prepared, over the episode\'s first release', async () => {
+test('Next and the episode list open the next episode of the release playing, which is what is prepared, over the episode\'s first release', async () => {
   bridge.duration = 1000
   const pack = handle('extsrc:a-3', 'extsrc', 'plugin-stream://a')
   const { host } = await atTheEnd({ handles: [crunchyroll(3), release('b'), pack] }, 'extsrc:a')
@@ -2501,13 +2501,13 @@ test('a player that plays on into the next episode brings nothing of the last on
   expect(navigate).toHaveBeenCalledTimes(1)
 })
 
-test('a stream\'s player is put on the stage, which keeps its fullscreen', async () => {
+test('a plugin player is put on the stage, which keeps its fullscreen', async () => {
   const { host } = await atTheEnd({}, 'extsrc:a')
   expect(pluginPlayers.stages).toEqual([host.querySelector('.stage')])
 })
 
 // once it first reports, since Chrome 155 can take a focus given while its frame loads back out of the plugin's document
-test('the next stream\'s player takes the keys through the plugin once it reports; the page\'s first, and keys on a control of the page by then, stay where they are', async () => {
+test('the next plugin player takes the keys through the plugin once it reports; the page\'s first, and keys on a control of the page by then, stay where they are', async () => {
   const { host, rerender } = await atTheEnd({}, 'extsrc:a')
   await report(played)
   expect(pluginPlayers.focus[0], 'the page\'s first player').not.toHaveBeenCalled()
@@ -2536,7 +2536,7 @@ test('the next stream\'s player takes the keys through the plugin once it report
 })
 
 // the package's frame stays for the next release, so keys left in it are still on the page's player
-test('keys left on the stream\'s player go on to the next one', async () => {
+test('keys left on the plugin player go on to the next one', async () => {
   const { host, rerender } = await atTheEnd({}, 'extsrc:a')
   const frame = host.querySelector('.stage .plugin-player')!
   Object.defineProperty(document, 'activeElement', { configurable: true, get: () => frame })
@@ -2552,7 +2552,7 @@ test('keys left on the stream\'s player go on to the next one', async () => {
   }
 })
 
-test('a stream after a Crunchyroll episode takes the keys as well', async () => {
+test('a plugin release after a Crunchyroll episode takes the keys as well', async () => {
   const { rerender } = await atTheEnd()
   params = { ...params, episodeUri: 'ag:(anilist:1-3)', sourceUri: 'extsrc:b' }
   rerender()
@@ -2562,7 +2562,7 @@ test('a stream after a Crunchyroll episode takes the keys as well', async () => 
   expect(pluginPlayers.focus[0]).toHaveBeenCalledTimes(1)
 })
 
-test('Cancel hands the keys back to a stream\'s player through the plugin', async () => {
+test('Cancel hands the keys back to a plugin player through the plugin', async () => {
   const { host } = await atTheEnd({}, 'extsrc:a')
   await report(played, ended)
   await act(() => { host.querySelector<HTMLButtonElement>('.up-next-cancel')!.click() })
@@ -2732,7 +2732,7 @@ test('Next episode while the last one plays past 85% counts the last one only', 
   expect((saved as { entry: { progress: number } }[]).map(({ entry }) => entry.progress)).toEqual([2])
 })
 
-test('a stream\'s player is heard as the page\'s own', async () => {
+test('a plugin player is heard as the page\'s own', async () => {
   vi.useFakeTimers()
   origins = ['cr', 'extsrc']
   tracking = stubOnly
@@ -2940,7 +2940,7 @@ test('an episode counted, then another release of it picked as the media moves t
 const sentSaves = () => (saved as { uri: string, entry: { progress: number } }[]).map(({ uri, entry }) => [uri, entry.progress])
 
 // a guest's page takes the host's address, which can name the same media by more of its sources than its own did
-test('a party guest\'s stream episode counts once as the page follows the host\'s spelling of the media', async () => {
+test('a party guest\'s plugin episode counts once as the page follows the host\'s spelling of the media', async () => {
   for (const at of [100, 900]) {
     bridge.links = []
     bridge.greets = true
@@ -2961,7 +2961,7 @@ test('a party guest\'s stream episode counts once as the page follows the host\'
 })
 
 // the guest's address is the show's, whose details are its first season; the host's is the season's own
-test('a party guest\'s stream episode counts once as the page follows the host to the season its show\'s page was on', async () => {
+test('a party guest\'s plugin episode counts once as the page follows the host to the season its show\'s page was on', async () => {
   const SEASON = 'ag:(tvdb:1-s1)'
   for (const at of [100, 900]) {
     bridge.links = []
@@ -2985,7 +2985,7 @@ test('a party guest\'s stream episode counts once as the page follows the host t
   }
 })
 
-test('another release from the stream\'s package within the episode counts the episode once', async () => {
+test('another release from the same package within the episode counts the episode once', async () => {
   for (const at of [100, 900]) {
     bridge.links = []
     bridge.greets = true

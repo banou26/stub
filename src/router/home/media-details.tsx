@@ -28,6 +28,7 @@ import { getRoutePath, Route } from '../path'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { formatCountdown } from '../../utils/countdown'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
+import { safeHttpUrl } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
 import { useSetting } from '../../utils/use-setting'
 import { canPlay } from '../../sources/playable'
@@ -403,7 +404,7 @@ const watchSources = (
         color: origin.color,
         href: inApp
           ? watchPath
-          : (handle?.url ?? links.find(link => link.node.origin === origin.id)?.node.url ?? undefined),
+          : safeHttpUrl(handle?.url ?? links.find(link => link.node.origin === origin.id)?.node.url),
         external: !inApp,
         active: false,
         releases: handles.length > 1

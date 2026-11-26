@@ -617,7 +617,7 @@ test('a Prime Video row outside Japan plays in stub with the extension, and link
 test('an episode row\'s lone release a browser cannot open goes to the watch page, and one on the web links out', async () => {
   const pluginMedia = {
     uri: 'ag:(anilist:1)',
-    episodes: [['a', 'plugin-stream://a'], ['b', 'https://extsrc.example/view/b']].map(([id, url], index) => ({
+    episodes: [['a', 'plugin-stream://a'], ['b', 'https://source-a.test/view/b']].map(([id, url], index) => ({
       uri: `ag:(extsrc:${id})`, episodeNumber: index + 1, releaseDate: '2023-09-29', titles: [{ title: `Episode ${index + 1}` }],
       handles: [{ relation: 'SAME_AS', node: { uri: `extsrc:${id}`, origin: 'extsrc', url } }],
     })),
@@ -628,7 +628,7 @@ test('an episode row\'s lone release a browser cannot open goes to the watch pag
   await act(() => new Promise(resolve => setTimeout(resolve, 10)))
   expect([...host.querySelectorAll('.episode .src')].map(link => ({ href: link.getAttribute('href'), target: link.getAttribute('target') }))).toEqual([
     { href: '/watch/ag:(anilist:1)/ag:(extsrc:a)/extsrc:a', target: null },
-    { href: 'https://extsrc.example/view/b', target: '_blank' },
+    { href: 'https://source-a.test/view/b', target: '_blank' },
   ])
 })
 
