@@ -753,6 +753,8 @@ type MediaPage {
   afterCurrentPageNodeCount: Int
   """The media page nodes"""
   nodes: [Media!]!
+  """Whether every source asked about this page has settled: answered for the last time, failed, or been out for 30 seconds."""
+  settled: Boolean
 }
 
 """

@@ -56,13 +56,16 @@ const open = (input: object) => {
   const stop = new AbortController()
   const page = (resolvers.Subscription.mediaPage.subscribe as any)(undefined, { input }, { request: { signal: stop.signal } })
   onTestFinished(() => stop.abort())
-  return page as AsyncGenerator<{ uri: string }[]>
+  return page as AsyncGenerator<{ nodes: { uri: string }[], settled?: boolean }>
 }
 
-const drawn = async (page: AsyncGenerator<{ uri: string }[]>) => {
+const drawnPage = async (page: AsyncGenerator<{ nodes: { uri: string }[], settled?: boolean }>) => {
   const next = await Promise.race([page.next(), new Promise<undefined>(resolve => setTimeout(resolve, 300))])
-  return next?.value?.map(media => media.uri)
+  return next?.value ? { uris: next.value.nodes.map(media => media.uri), settled: next.value.settled } : undefined
 }
+
+const drawn = async (page: AsyncGenerator<{ nodes: { uri: string }[], settled?: boolean }>) =>
+  (await drawnPage(page))?.uris
 
 test('a page on the whole store keeps its cards as its sources repeat what the store holds', async () => {
   const page = open({ search: 'the morning show' })
@@ -82,12 +85,12 @@ test('a page drawing its answers draws one the store already holds, which fires 
 
   fanout.answer(['tmdb:93405'])
 
-  expect(await drawn(page)).toEqual(['tmdb:93405', 'tvmaze:83119'])
+  expect(await drawnPage(page), 'still reports settled: false while sources remain out').toEqual({ uris: ['tmdb:93405', 'tvmaze:83119'], settled: false })
 })
 
 test('a listing draws an answer the store already holds, having never drawn the store', async () => {
   const page = open({ categories: ['SERIES'] })
-  expect(await drawn(page)).toEqual([])
+  expect(await drawnPage(page)).toEqual({ uris: [], settled: undefined })
 
   fanout.answer(['tvmaze:83119'])
 
@@ -96,7 +99,7 @@ test('a listing draws an answer the store already holds, having never drawn the 
 
 test('a repeated warm-store search stays whole on partial answers, narrows once settled, and keeps warm cards on empty settle', async () => {
   const page = open({ search: 'the morning show' })
-  expect(await drawn(page)).toEqual(['imdb:tt7203552', 'tmdb:93405', 'tvmaze:83119'])
+  expect(await drawnPage(page)).toEqual({ uris: ['imdb:tt7203552', 'tmdb:93405', 'tvmaze:83119'], settled: false })
 
   let arrived = false
   const pending = page.next().then(result => { arrived = true; return result })
@@ -106,12 +109,16 @@ test('a repeated warm-store search stays whole on partial answers, narrows once 
 
   fanout.settle()
   const narrowed = await pending
-  expect(narrowed.value?.map(media => media.uri), 'narrows to what sources answered once settled').toEqual(['tvmaze:83119'])
+  expect(narrowed.value?.nodes.map(media => media.uri), 'narrows to what sources answered once settled').toEqual(['tvmaze:83119'])
+  expect(narrowed.value?.settled).toBe(true)
 
   const failed = open({ search: 'the morning show' })
-  expect(await drawn(failed)).toEqual(['imdb:tt7203552', 'tmdb:93405', 'tvmaze:83119'])
+  expect(await drawnPage(failed)).toEqual({ uris: ['imdb:tt7203552', 'tmdb:93405', 'tvmaze:83119'], settled: false })
   fanout.settle()
-  expect(await drawn(failed), 'empty settle keeps the warm store instead of wiping to empty').toBeUndefined()
+  expect(await drawnPage(failed), 'empty settle keeps the warm store while reporting settled: true').toEqual({
+    uris: ['imdb:tt7203552', 'tmdb:93405', 'tvmaze:83119'],
+    settled: true,
+  })
 })
 
 test('a browse page waits for its sources rather than leaking the warm store, wakes on known answers, and falls back only on empty settle', async () => {

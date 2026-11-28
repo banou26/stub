@@ -220,7 +220,7 @@ export const resolvers = {
       }
     },
     mediaPage: {
-      resolve: (parent: Media[]) => ({ nodes: parent }),
+      resolve: (parent: { nodes: Media[], settled?: boolean }) => parent,
       subscribe: async function* (_parent, args, ctx: ExtractorServerContext) {
         const page = readStore() === 'graph' ? createPageReader() : undefined
         // THE DEBOUNCE STAYS AT 100 ms and the NAMES are collected beside it, because the debounced
@@ -240,6 +240,7 @@ export const resolvers = {
         let narrowed = !searching
         let fallback = false
         let closed = false
+        let settles = 0
         let settling: ReturnType<typeof createSettling> | undefined
         const { subscriptions, insertedUris, close } =
           proxyRequestToExtractors(
@@ -254,14 +255,13 @@ export const resolvers = {
               ? (settling = createSettling(() => {
                 queueMicrotask(() => {
                   if (closed) return
+                  settles++
                   if (searching) {
-                    if (narrowed || !insertedUris.size) return
-                    narrowed = true
-                    iterator.wake()
+                    if (!narrowed && insertedUris.size) narrowed = true
                   } else if (!insertedUris.size && !fallback) {
                     fallback = true
-                    iterator.wake()
                   }
+                  iterator.wake()
                 })
               }))
               : undefined
@@ -274,18 +274,23 @@ export const resolvers = {
         let seeded = -1
 
         const getPage = async () => {
+          const since = settles
           const uris = [...insertedUris]
           narrowed ||= uris.length > 0
           if ((listing || (browsing && !fallback)) && !uris.length) {
             named.clear()
-            return []
+            return { nodes: [], settled: settling ? settling.settled() && settles === since : undefined }
           }
+          if (page && settling?.settled()) await passSettled()
           if (page) {
             const ids = [...named]
             named.clear()
             const cards = uris.length === seeded ? await page.apply(ids, uris) : await page.read(uris)
             seeded = uris.length
-            return sortPage(cards as unknown as Media[], args.input, uris)
+            return {
+              nodes: await sortPage(cards as unknown as Media[], args.input, uris),
+              settled: settling ? settling.settled() && settles === since : undefined,
+            }
           }
           // Search and empty-settled browse pages still read the filtered store (`applyMediaFilters`)
           // while `uris` is empty, whereas listings never fall back.
@@ -296,7 +301,10 @@ export const resolvers = {
           clusters = hideAttachedContainers(clusters)
           // a container is only hidden when a run cluster in the SAME LIST points at it, which is why
           // the hide runs here and the filter runs inside `sortPage`
-          return sortPage(clusters.map(cluster => aggregateMedia(cluster, location.origin)), args.input, uris)
+          return {
+            nodes: await sortPage(clusters.map(cluster => aggregateMedia(cluster, location.origin)), args.input, uris),
+            settled: settling ? settling.settled() && settles === since : undefined,
+          }
         }
 
         try {

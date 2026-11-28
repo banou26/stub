@@ -1,12 +1,12 @@
 import type { SearchCardFragment } from '../../generated/graphql'
 import type { FilterChoice, SearchFilters } from './params'
 
-import { css } from '@emotion/react'
+import { css, keyframes } from '@emotion/react'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { useLocation, useSearch } from 'wouter'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { Search as SearchIcon, X } from 'lucide-react'
+import { LoaderCircle, Search as SearchIcon, X } from 'lucide-react'
 
 import { gql } from '../../generated'
 import { MediaSort } from '../../generated/graphql'
@@ -84,12 +84,17 @@ export const SEARCH_CARD_FRAGMENT = gql(`
 const SEARCH_MEDIA_PAGE = gql(`
   subscription SearchMediaPage($input: MediaPageInput!, $shortDescriptionInput: MediaShortDescriptionInput!) {
     mediaPage(input: $input) {
+      settled
       nodes {
         ...SearchCard
       }
     }
   }
 `)
+
+const spin = keyframes`
+  to { transform: rotate(360deg); }
+`
 
 const style = css`
   padding: calc(var(--stub-header-height) + 3rem) 3rem 4rem;
@@ -103,11 +108,38 @@ const style = css`
     margin-bottom: 2rem;
   }
 
+  .heading-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1.2rem;
+    min-width: 0;
+  }
+
   .heading {
     margin: 0;
     font-size: 2.4rem;
     font-weight: 600;
     color: rgba(255, 255, 255, 0.85);
+  }
+
+  .searching {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 1.4rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.65);
+    white-space: nowrap;
+
+    & > svg {
+      flex-shrink: 0;
+      animation: ${spin} 1s linear infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      & > svg { animation: none; }
+    }
   }
 
   /* one track per control, wrapping to as many rows as the viewport needs */
@@ -400,7 +432,13 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
     shownData.current = data
     shownInput.current = input
   }
-  const nodes = asked && !pending && shownInput.current === input ? data?.mediaPage?.nodes ?? [] : []
+  const currentPage = asked && !pending && shownInput.current === input ? data?.mediaPage : undefined
+  const nodes = currentPage?.nodes ?? []
+  const pageSettled = currentPage?.settled
+  const searching = !unreadable && (scene
+    ? !sceneAnswer
+    : asked && (pending || !currentPage || pageSettled === false || (pageSettled == null && !nodes.length && !graceElapsed)))
+  const emptySettled = asked && !pending && !nodes.length && (pageSettled === true || (pageSettled == null && graceElapsed))
 
   /**
    * The two label vocabularies the picker offers, and which url key each one writes to.
@@ -482,7 +520,15 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   return (
     <div css={style}>
       <div className="heading-row">
-        <h1 className="heading">{scene ? intl.formatMessage({ id: 'Scene search', defaultMessage: 'Scene search' }) : searchHeading(filters)}</h1>
+        <div className="heading-group">
+          <h1 className="heading">{scene ? intl.formatMessage({ id: 'Scene search', defaultMessage: 'Scene search' }) : searchHeading(filters)}</h1>
+          {searching && (
+            <span className="searching" role="status" aria-live="polite">
+              <LoaderCircle size={16} aria-hidden="true"/>
+              {intl.formatMessage({ id: 'Searching...', defaultMessage: 'Searching...' })}
+            </span>
+          )}
+        </div>
         <DisplayModeToggle mode={displayMode} onChange={pickDisplayMode}/>
       </div>
       {
@@ -622,9 +668,14 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
                   ? <div className={layout.className}>{sceneAnswer.matches.map(match => <SceneItem key={sceneMatchUri(match)} match={match} item={layout.item}/>)}</div>
                   : noResults
             : nodes.length
-              ? <div className={layout.className}>{nodes.map(layout.item)}</div>
+              ? (
+                <div className={layout.className}>
+                  {nodes.map(layout.item)}
+                  {pageSettled === false ? Array.from({ length: 3 }, (_, index) => <Placeholder key={`more-${index}`} className="pending"/>) : undefined}
+                </div>
+              )
               : asked
-                ? graceElapsed
+                ? emptySettled
                   ? noResults
                   : pendingItems
                 : (

@@ -38,7 +38,7 @@ vi.mock('urql', async () => {
     },
   }
 })
-vi.mock('lucide-react', () => ({ Search: () => null, X: () => null, ScanSearch: () => null, LucidePlay: () => null }))
+vi.mock('lucide-react', () => ({ LoaderCircle: () => null, Search: () => null, X: () => null, ScanSearch: () => null, LucidePlay: () => null }))
 // trace.moe as the worker answers it, and the picture's code as the browser computes it
 const scenes = vi.hoisted(() => ({ search: undefined as unknown as Mock<(code: string) => Promise<unknown>> }))
 vi.mock('../../../src/worker', async () => {
@@ -75,8 +75,15 @@ vi.mock('../../../src/components/media-row', () => ({ default: Result }))
 
 const { default: Search, SEARCH_CARD_FRAGMENT } = await import('../../../src/router/search')
 
-const publish = (...nodes: (string | { _id: string, genres: string[], tags: string[] })[]) => act(() => {
-  stream.data = { mediaPage: { nodes: nodes.map(node => typeof node === 'string' ? { _id: node, uri: node } : { ...node, uri: node._id }) } }
+type PublishNode = string | { _id: string, genres: string[], tags: string[] }
+const toPublishNodes = (nodes: PublishNode[]) =>
+  nodes.map(node => typeof node === 'string' ? { _id: node, uri: node } : { ...node, uri: node._id })
+const publish = (...nodes: PublishNode[]) => act(() => {
+  stream.data = { mediaPage: { nodes: toPublishNodes(nodes) } }
+  for (const listener of stream.listeners) listener()
+})
+const publishPage = (nodes: PublishNode[], settled?: boolean) => act(() => {
+  stream.data = { mediaPage: { ...(settled === undefined ? {} : { settled }), nodes: toPublishNodes(nodes) } }
   for (const listener of stream.listeners) listener()
 })
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
@@ -112,6 +119,7 @@ const open = (path: string, covered?: boolean) => {
     history: location.history!,
     results: () => [...host.querySelectorAll('.result')].map(result => result.textContent),
     status: () => host.querySelector('.status')?.textContent,
+    searching: () => host.querySelector('.searching')?.textContent,
     // the placeholder items drawn while the search is out
     pending: () => host.querySelectorAll('.pending').length,
     field: () => field.value,
@@ -222,10 +230,41 @@ describe('the search page', () => {
   test('while the search is out, placeholders stand in the layout picked, and go once the results land', async () => {
     const page = open('/search?q=mushoku')
     expect(page.pending()).toBe(12)
+    expect(page.searching()).toBe('Searching...')
     expect(page.status(), 'no line of text in their place').toBeUndefined()
     await publish('mushoku-1')
     expect(page.results()).toEqual(['mushoku-1'])
     expect(page.pending()).toBe(0)
+    expect(page.searching()).toBeUndefined()
+  })
+
+  test('shows Searching... and trailing placeholders alongside partial results until mediaPage settles', async () => {
+    const page = open('/search?q=mushoku')
+    expect(page.searching()).toBe('Searching...')
+    await publishPage(['mushoku-1'], false)
+    expect(page.results()).toEqual(['mushoku-1'])
+    expect(page.searching()).toBe('Searching...')
+    expect(page.pending(), 'shows trailing placeholders beside partial results while unsettled').toBe(3)
+    expect(hosts.at(-1)!.querySelector('h1.heading')?.textContent).toBe('Results for “mushoku”')
+
+    await publishPage(['mushoku-1', 'mushoku-2'], true)
+    expect(page.results()).toEqual(['mushoku-1', 'mushoku-2'])
+    expect(page.searching()).toBeUndefined()
+    expect(page.pending()).toBe(0)
+  })
+
+  test('declares no results as soon as mediaPage settles empty, and waits past 5s while unsettled', async () => {
+    const page = open('/search?q=zzzzempty')
+    await publishPage([], false)
+    await wait(5_500)
+    expect(page.searching()).toBe('Searching...')
+    expect(page.status()).toBeUndefined()
+    expect(page.pending()).toBe(12)
+
+    await publishPage([], true)
+    expect(page.searching()).toBeUndefined()
+    expect(page.pending()).toBe(0)
+    expect(page.status()).toBe('No results found.')
   })
 
   // outside a season Jikan's "Award Winning" and "Isekai" are genres no source lists by, and AniList lists "Isekai" as a tag
