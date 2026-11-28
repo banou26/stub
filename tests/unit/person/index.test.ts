@@ -300,4 +300,63 @@ describe('fetchPerson and mergePersonCredits', () => {
       ['tvmaze:9', 'series', undefined],
     ])
   })
+
+  test('fetchPersonCreditsPage preserves cursors and hasMore on transient upstream failure', async () => {
+    const failingFetch: FetchLike = async () => ({ ok: false, status: 503, json: async () => ({}) }) as unknown as Response
+    const res = await fetchPersonCreditsPage({ imdbId: 'nm0000434', imdbAfter: 'cursor-9' }, failingFetch)
+    expect(res.credits).toEqual([])
+    expect(res.hasMore).toBe(true)
+    expect(res.cursors).toEqual({ imdbId: 'nm0000434', imdbAfter: 'cursor-9' })
+  })
+
+  test('name fallback uses hintTitle to disambiguate homonyms', async () => {
+    const mockFetch: FetchLike = async (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const body = init?.body ? JSON.parse(String(init.body)) : {}
+      if (url.includes('imdb.com') && body.query?.includes('PersonSearch')) {
+        return jsonResponse({
+          data: {
+            mainSearch: {
+              edges: [
+                {
+                  node: {
+                    entity: {
+                      id: 'nm111',
+                      nameText: { text: 'John Smith' },
+                      knownFor: { edges: [{ node: { title: { id: 'tt1', titleText: { text: 'Other Movie' } } } }] },
+                    },
+                  },
+                },
+                {
+                  node: {
+                    entity: {
+                      id: 'nm222',
+                      nameText: { text: 'John Smith' },
+                      knownFor: { edges: [{ node: { title: { id: 'tt2', titleText: { text: 'Target Movie' } } } }] },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        })
+      }
+      if (url.includes('imdb.com') && body.query?.includes('Person($id')) {
+        return jsonResponse({
+          data: {
+            name: {
+              id: body.variables.id,
+              nameText: { text: 'John Smith' },
+              knownFor: { edges: [] },
+              credits: { pageInfo: { hasNextPage: false, endCursor: null }, edges: [] },
+            },
+          },
+        })
+      }
+      return jsonResponse({ data: null })
+    }
+
+    const profile = await fetchPerson('name:John Smith', mockFetch, 'Target Movie')
+    expect(profile?.uri).toBe('imdb:nm222')
+  })
 })

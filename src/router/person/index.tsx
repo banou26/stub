@@ -496,8 +496,14 @@ const PersonPage = () => {
   const intl = useIntl()
   const rawParams = useParams<PersonParams>()
   const [, navigate] = useLocation()
-  const search = carriedSearch(useSearch())
+  const rawSearch = useSearch()
+  const search = carriedSearch(rawSearch)
   const routeUri = rawParams.uri
+  const decodedRouteUri = useMemo(() => {
+    if (!routeUri) return ''
+    try { return decodeURIComponent(routeUri) } catch { return routeUri }
+  }, [routeUri])
+  const hintTitle = useMemo(() => new URLSearchParams(rawSearch).get('from') ?? undefined, [rawSearch])
 
   const [profile, setProfile] = useState<PersonProfile | null>()
   const [loading, setLoading] = useState(true)
@@ -508,10 +514,16 @@ const PersonPage = () => {
   const [bioOpen, setBioOpen] = useState(false)
   const [bioClamped, setBioClamped] = useState(false)
   const bioRef = useRef<HTMLDivElement>(null)
+  const loadedUriRef = useRef<string | undefined>(undefined)
+  const loadGenRef = useRef(0)
 
   useEffect(() => {
+    if (decodedRouteUri && loadedUriRef.current === decodedRouteUri) return
+    const gen = ++loadGenRef.current
     let cancelled = false
+    loadedUriRef.current = undefined
     setLoading(true)
+    setLoadingMore(false)
     setProfile(undefined)
     setTab('all')
     setQuery('')
@@ -521,14 +533,16 @@ const PersonPage = () => {
       setProfile(null)
       return () => { cancelled = true }
     }
-    fetchPerson(routeUri)
+    fetchPerson(routeUri, hintTitle)
       .then(result => {
-        if (cancelled) return
+        if (cancelled || loadGenRef.current !== gen) return
+        loadedUriRef.current = result?.uri
         setProfile(result)
         setLoading(false)
       })
       .catch(() => {
-        if (cancelled) return
+        if (cancelled || loadGenRef.current !== gen) return
+        loadedUriRef.current = undefined
         setProfile(null)
         setLoading(false)
       })
@@ -592,10 +606,13 @@ const PersonPage = () => {
 
   const onLoadMore = async () => {
     if (!profile?.hasMore || loadingMore) return
+    const gen = loadGenRef.current
+    const targetUri = profile.uri
     setLoadingMore(true)
     try {
       const page = await fetchPersonCreditsPage(profile.cursors)
-      setProfile(prev => prev
+      if (loadGenRef.current !== gen) return
+      setProfile(prev => prev && prev.uri === targetUri
         ? {
             ...prev,
             credits: mergePersonCredits([prev.credits, page.credits]),
@@ -604,7 +621,7 @@ const PersonPage = () => {
           }
         : prev)
     } finally {
-      setLoadingMore(false)
+      if (loadGenRef.current === gen) setLoadingMore(false)
     }
   }
 

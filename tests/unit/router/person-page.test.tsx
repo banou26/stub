@@ -163,4 +163,78 @@ describe('PersonPage', () => {
     const { host } = await openPerson('/person/imdb:nm9999999')
     expect(host.textContent).toContain('404 No page found')
   })
+
+  test('does not re-fetch or wipe credits when canonical rewrite updates route uri', async () => {
+    const resolved: PersonProfile = {
+      ...PROFILE,
+      uri: 'imdb:nm0000434',
+      externalLinks: [{ label: 'IMDb', url: 'https://www.imdb.com/name/nm0000434' }, { label: 'TVmaze', url: 'https://www.tvmaze.com/people/1' }],
+    }
+    workerMock.fetchPerson.mockResolvedValue(resolved)
+
+    const { host, history } = await openPerson('/person/tvmaze:1/mark-hamill')
+    expect(workerMock.fetchPerson).toHaveBeenCalledTimes(1)
+    expect(history.at(-1)).toBe('/person/imdb:nm0000434/mark-hamill')
+    expect(host.querySelector('h1')?.textContent).toBe('Mark Hamill')
+    expect(host.querySelectorAll('.credit-card')).toHaveLength(3)
+  })
+
+  test('ignores stale Load more response after navigating to another person', async () => {
+    let resolvePage!: (value: { credits: PersonProfile['credits'], hasMore: boolean, cursors: PersonProfile['cursors'] }) => void
+    workerMock.fetchPerson
+      .mockResolvedValueOnce(PROFILE)
+      .mockResolvedValueOnce({
+        ...PROFILE,
+        uri: 'anilist:100',
+        name: 'Other Actor',
+        credits: [{
+          id: 'anilist:200:voice',
+          uri: 'anilist:200',
+          title: 'Other Anime',
+          year: 2024,
+          startDate: '2024-01-01',
+          kind: 'anime',
+          department: 'voice',
+        }],
+        hasMore: false,
+        cursors: {},
+      })
+    workerMock.fetchPersonCreditsPage.mockReturnValueOnce(new Promise(resolve => { resolvePage = resolve }))
+
+    vi.stubGlobal('location', { pathname: '/person/imdb:nm0000434/mark-hamill', search: '' })
+    const { hook, searchHook, navigate } = memoryLocation({ path: '/person/imdb:nm0000434/mark-hamill' })
+    const host = mount(withIntl(
+      <Router hook={hook} searchHook={searchHook}>
+        <Route path={getRouterRoutePath(AppRoute.PERSON)} component={PersonPage}/>
+      </Router>,
+    ))
+    hosts.push(host)
+    await flush()
+
+    const loadMore = host.querySelector('.load-more') as HTMLButtonElement
+    loadMore.click()
+
+    await act(async () => {
+      navigate('/person/anilist:100/other-actor')
+      await new Promise(resolve => setTimeout(resolve, 10))
+    })
+
+    await act(async () => {
+      resolvePage({
+        credits: [{
+          id: 'omdb:tt999:acting',
+          uri: 'omdb:tt999',
+          title: 'Stale Movie',
+          kind: 'movie',
+          department: 'acting',
+        }],
+        hasMore: false,
+        cursors: {},
+      })
+      await new Promise(resolve => setTimeout(resolve, 10))
+    })
+
+    expect(host.querySelector('h1')?.textContent).toBe('Other Actor')
+    expect([...host.querySelectorAll('.credit-card .title')].map(el => el.textContent)).toEqual(['Other Anime'])
+  })
 })

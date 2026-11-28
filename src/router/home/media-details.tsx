@@ -881,6 +881,9 @@ const Episode = (
                 data-revealed={String(ratingRevealed)}
                 aria-pressed={ratingRevealed}
                 aria-label={ratingRevealed
+                  ? undefined
+                  : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
+                title={ratingRevealed
                   ? intl.formatMessage({ id: 'Hide episode rating', defaultMessage: 'Hide episode rating' })
                   : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
                 onClick={event => {

@@ -232,3 +232,16 @@ test('aggregateEpisode picks the highest-scored non-null episode averageScore', 
   expect(aggregateEpisode([low, top], 'https://x').averageScore).toBe(91)
   expect(aggregateEpisode([{ ...episode('omdb:e1', 0.8, []), averageScore: null }, low], 'https://x').averageScore).toBe(76)
 })
+
+test('aggregateMedia keeps only the highest-scored non-empty relations list', () => {
+  const first = row('anilist:513', {
+    score: 0.8,
+    relations: [{ relation: 'ADAPTATION', format: 'MANGA', uri: 'anilist:999', origin: 'anilist', id: '999', url: null, status: null, titles: [], covers: [], startDate: null, episodeCount: null }],
+  })
+  const second = row('omdb:tt0092067', {
+    score: 0.3,
+    relations: [{ relation: 'ALTERNATIVE', format: 'MOVIE', uri: 'omdb:tt888', origin: 'omdb', id: 'tt888', url: null, status: null, titles: [], covers: [], startDate: null, episodeCount: null }],
+  })
+  const merged = aggregateMedia([second, first], 'https://stub.moe')
+  expect(merged.relations?.map(r => r.node.uri)).toEqual(['anilist:999'])
+})

@@ -856,7 +856,11 @@ const buildProfile = ({
  * Fetches an actor or staff member profile and their merged filmography across IMDb, AniList, and TVmaze.
  * Secondary sources only join after verifying both name similarity and either an exact birth date or shared credit.
  */
-export const fetchPerson = async (rawUri: string, fetchFn: FetchLike): Promise<PersonProfile | null> => {
+export const fetchPerson = async (
+  rawUri: string,
+  fetchFn: FetchLike,
+  hintTitle?: string,
+): Promise<PersonProfile | null> => {
   const parsed = parsePersonUri(rawUri)
   if (!parsed) return null
 
@@ -907,15 +911,30 @@ export const fetchPerson = async (rawUri: string, fetchFn: FetchLike): Promise<P
 
   // Fallback by name (`name:<person name>`): resolve the best matching upstream record without merging unrelated homonyms.
   const queryName = parsed.name
+  const hintKey = hintTitle ? titleKey(hintTitle) : ''
+  const hints = hintKey.length >= 3 ? new Set([hintKey]) : undefined
   const [imdbSearch, anilistSearch, tvSearch] = await Promise.all([
     imdbQuery<{ mainSearch?: { edges?: ({ node?: { entity?: ImdbNameNode | null } | null } | null)[] | null } | null }>(IMDB_SEARCH_QUERY, { q: queryName }, fetchFn),
     anilistQuery<{ Page?: { staff?: (AnilistStaffNode | null)[] | null } | null }>(ANILIST_SEARCH_QUERY, { q: queryName }, fetchFn),
     tvmazeGet<{ person?: TvmazePerson | null }[]>(`/search/people?q=${encodeURIComponent(queryName)}`, fetchFn),
   ])
 
-  const imdbHit = (imdbSearch?.mainSearch?.edges ?? [])
+  const imdbCandidates = (imdbSearch?.mainSearch?.edges ?? [])
     .map(edge => edge?.node?.entity)
-    .find(entity => entity?.id && namesMatch([queryName], [entity.nameText?.text]))
+    .filter((entity): entity is ImdbNameNode => Boolean(entity?.id && namesMatch([queryName], [entity.nameText?.text])))
+  const anilistCandidates = (anilistSearch?.Page?.staff ?? []).filter((staff): staff is AnilistStaffNode =>
+    Boolean(staff?.id && namesMatch([queryName], [staff.name?.full, staff.name?.native, ...(staff.name?.alternative ?? [])])))
+
+  const imdbHintHit = hints
+    ? imdbCandidates.find(entity => workTitlesOverlap(hints, (entity.knownFor?.edges ?? []).map(e => e?.node?.title?.titleText?.text)))
+    : undefined
+  const anilistHintHit = hints
+    ? anilistCandidates.find(staff => workTitlesOverlap(hints, titlesOfAnilistStaff(staff)))
+    : undefined
+
+  // When a context title hint identifies a specific AniList voice actor (e.g. from an anime page), prefer that
+  // confirmed match over an unconfirmed IMDb homonym, unless IMDb also confirms the work.
+  const imdbHit = imdbHintHit ?? (!anilistHintHit ? imdbCandidates[0] : undefined)
 
   if (imdbHit?.id) {
     const imdb = (await imdbQuery<{ name?: ImdbNameNode | null }>(IMDB_PERSON_QUERY, { id: imdbHit.id, after: null }, fetchFn))?.name
@@ -931,8 +950,7 @@ export const fetchPerson = async (rawUri: string, fetchFn: FetchLike): Promise<P
     }
   }
 
-  const anilistHit = (anilistSearch?.Page?.staff ?? []).find(staff =>
-    staff?.id && namesMatch([queryName], [staff.name?.full, staff.name?.native, ...(staff.name?.alternative ?? [])]))
+  const anilistHit = anilistHintHit ?? anilistCandidates[0]
   if (anilistHit?.id) {
     const anilist = (await anilistQuery<{ Staff?: AnilistStaffNode | null }>(ANILIST_STAFF_QUERY, { id: anilistHit.id, cPage: 1, mPage: 1 }, fetchFn))?.Staff
     if (anilist?.id) {
@@ -942,7 +960,16 @@ export const fetchPerson = async (rawUri: string, fetchFn: FetchLike): Promise<P
     }
   }
 
-  const tvHit = (tvSearch ?? []).find(hit => hit.person?.id && namesMatch([queryName], [hit.person.name]))?.person
+  const tvCandidates = (tvSearch ?? []).map(hit => hit.person).filter((p): p is TvmazePerson => Boolean(p?.id && namesMatch([queryName], [p.name])))
+  if (hints && tvCandidates.length > 1) {
+    for (const candidate of tvCandidates) {
+      const castcredits = (await tvmazeGet<TvmazeCastCredit[]>(`/people/${candidate.id}/castcredits?embed=show`, fetchFn)) ?? []
+      if (workTitlesOverlap(hints, castcredits.map(c => c._embedded?.show?.name))) {
+        return buildProfile({ uri: `tvmaze:${candidate.id}`, tvmaze: { person: candidate, credits: castcredits } })
+      }
+    }
+  }
+  const tvHit = tvCandidates[0]
   if (tvHit?.id) {
     const castcredits = (await tvmazeGet<TvmazeCastCredit[]>(`/people/${tvHit.id}/castcredits?embed=show`, fetchFn)) ?? []
     return buildProfile({ uri: `tvmaze:${tvHit.id}`, tvmaze: { person: tvHit, credits: castcredits } })
@@ -956,11 +983,13 @@ export const fetchPersonCreditsPage = async (
   cursors: PersonCursors,
   fetchFn: FetchLike,
 ): Promise<{ credits: PersonCredit[], hasMore: boolean, cursors: PersonCursors }> => {
+  const askImdb = Boolean(cursors.imdbId && cursors.imdbAfter)
+  const askAnilist = Boolean(cursors.anilistId && (cursors.anilistCharPage || cursors.anilistStaffPage))
   const [imdbPage, anilistPage] = await Promise.all([
-    cursors.imdbId && cursors.imdbAfter
+    askImdb
       ? imdbQuery<{ name?: ImdbNameNode | null }>(IMDB_CREDITS_PAGE_QUERY, { id: cursors.imdbId, after: cursors.imdbAfter }, fetchFn)
       : undefined,
-    cursors.anilistId && (cursors.anilistCharPage || cursors.anilistStaffPage)
+    askAnilist
       ? anilistQuery<{ Staff?: AnilistStaffNode | null }>(
           ANILIST_STAFF_QUERY,
           { id: cursors.anilistId, cPage: cursors.anilistCharPage ?? 1, mPage: cursors.anilistStaffPage ?? 1 },
@@ -982,15 +1011,28 @@ export const fetchPersonCreditsPage = async (
     ? anilistCreditsFromStaff({ staffMedia: alStaff.staffMedia })
     : []
 
-  const nextImdbAfter = imdbPage?.name?.credits?.pageInfo?.hasNextPage
-    ? (imdbPage.name.credits.pageInfo.endCursor ?? null)
-    : null
-  const nextCharPage = cursors.anilistCharPage && alStaff?.characters?.pageInfo?.hasNextPage
-    ? (alStaff.characters.pageInfo.currentPage ?? cursors.anilistCharPage) + 1
-    : null
-  const nextStaffPage = cursors.anilistStaffPage && alStaff?.staffMedia?.pageInfo?.hasNextPage
-    ? (alStaff.staffMedia.pageInfo.currentPage ?? cursors.anilistStaffPage) + 1
-    : null
+  // Preserve the previous cursor on transient upstream failure (`undefined` response) so Load more stays retryable.
+  const nextImdbAfter = !askImdb
+    ? null
+    : imdbPage === undefined
+      ? (cursors.imdbAfter ?? null)
+      : imdbPage.name?.credits?.pageInfo?.hasNextPage
+        ? (imdbPage.name.credits.pageInfo.endCursor ?? null)
+        : null
+  const nextCharPage = !cursors.anilistCharPage
+    ? null
+    : anilistPage === undefined
+      ? cursors.anilistCharPage
+      : alStaff?.characters?.pageInfo?.hasNextPage
+        ? (alStaff.characters.pageInfo.currentPage ?? cursors.anilistCharPage) + 1
+        : null
+  const nextStaffPage = !cursors.anilistStaffPage
+    ? null
+    : anilistPage === undefined
+      ? cursors.anilistStaffPage
+      : alStaff?.staffMedia?.pageInfo?.hasNextPage
+        ? (alStaff.staffMedia.pageInfo.currentPage ?? cursors.anilistStaffPage) + 1
+        : null
 
   const nextCursors: PersonCursors = {
     ...(cursors.imdbId && nextImdbAfter ? { imdbId: cursors.imdbId, imdbAfter: nextImdbAfter } : {}),

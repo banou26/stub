@@ -109,12 +109,19 @@ export type PersonParams = { uri: string, slug?: string }
 
 const PERSON_PAGE_ORIGINS = new Set(['imdb', 'anilist', 'tvmaze'])
 
-/** Builds the `/person/...` link target for any actor or staff entry, falling back to `name:` when no supported source ID is present. */
-export const personPath = ({ uri, name }: { uri?: string | null, name: string }): string => {
+/** Builds the `/person/...` link target for any actor or staff entry, falling back to `name:` with title context when no supported source ID is present. */
+export const personPath = (
+  { uri, name }: { uri?: string | null, name: string },
+  { from, search }: { from?: string, search?: string } = {},
+): string => {
   const colon = uri ? uri.indexOf(':') : -1
   const origin = colon > 0 ? uri!.slice(0, colon) : ''
   const targetUri = uri && PERSON_PAGE_ORIGINS.has(origin) ? uri : `name:${name}`
-  return getRoutePath(Route.PERSON, { uri: targetUri, name })
+  const base = getRoutePath(Route.PERSON, { uri: targetUri, name })
+  const params = new URLSearchParams(search ?? '')
+  if (targetUri.startsWith('name:') && from) params.set('from', from)
+  const query = params.toString()
+  return query ? `${base}?${query}` : base
 }
 
 /**

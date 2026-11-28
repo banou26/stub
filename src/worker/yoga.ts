@@ -126,7 +126,7 @@ export const osraResolvers = {
   trackerFocused: () => stubTrackerLink().then(link => link.focused()),
   // a picture's color code to trace.moe, over the worker's fetch so ./direct-fetch.ts decides the path
   searchScene: (code: string) => searchScene(code, upstreamFetch),
-  fetchPerson: (uri: string) => fetchPerson(uri, upstreamFetch),
+  fetchPerson: (uri: string, hintTitle?: string) => fetchPerson(uri, upstreamFetch, hintTitle),
   fetchPersonCreditsPage: (cursors: PersonCursors) => fetchPersonCreditsPage(cursors, upstreamFetch),
   fetchImdbTitleCredits: (imdbId: string) => fetchImdbTitleCredits(imdbId, upstreamFetch),
 }

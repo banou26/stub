@@ -1034,7 +1034,8 @@ describe('blurred episode score pill', () => {
     act(() => { button.dispatchEvent(Object.assign(new Event('click', { bubbles: true, cancelable: true }), { button: 0 })) })
     expect(history).toEqual(['/'])
     expect(button.getAttribute('data-revealed')).toBe('true')
-    expect(button.getAttribute('aria-label')).toBe('Hide episode rating')
+    expect(button.getAttribute('aria-label')).toBeNull()
+    expect(button.getAttribute('title')).toBe('Hide episode rating')
 
     // Re-render when background source settles and widens the aggregated episode URI
     const grownMedia = {
