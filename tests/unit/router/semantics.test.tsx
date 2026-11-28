@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
+vi.mock('lucide-react', () => ({ ChevronRight: (props: Record<string, unknown>) => <svg {...props}/> }))
 vi.mock('../../../src/router/page-under', () => ({
   useAppLocation: () => ['/', () => {}],
   usePageLocation: () => ['/', () => {}],
@@ -47,6 +48,9 @@ test('RowTitle renders an h2 heading whether linked or plain', () => {
   const h2Linked = linked.querySelector('h2.title')!
   expect(h2Linked).not.toBeNull()
   expect(h2Linked.querySelector('a')?.getAttribute('href')).toBe('/search?season=FALL')
+  const affordance = h2Linked.querySelector('a > .more')
+  expect(affordance?.getAttribute('aria-hidden')).toBe('true')
+  expect(affordance?.querySelector('svg')).not.toBeNull()
   expect(h2Linked.textContent).toBe('Current season')
 
   const plain = mount(withIntl(<Router hook={hook}><RowTitle title="Popular"/></Router>))
@@ -54,6 +58,7 @@ test('RowTitle renders an h2 heading whether linked or plain', () => {
   const h2Plain = plain.querySelector('h2.title')!
   expect(h2Plain).not.toBeNull()
   expect(h2Plain.querySelector('a')).toBeNull()
+  expect(h2Plain.querySelector('.more')).toBeNull()
   expect(h2Plain.textContent).toBe('Popular')
 })
 

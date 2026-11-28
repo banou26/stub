@@ -1,4 +1,5 @@
 import { css } from '@emotion/react'
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'wouter'
 
 const titleStyle = css`
@@ -22,22 +23,100 @@ const titleStyle = css`
   }
 
   a {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
     padding-bottom: 0.5rem;
     color: inherit;
     text-decoration: none;
   }
 
+  a:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.85);
+    outline-offset: 0.4rem;
+    border-radius: 0.4rem;
+  }
+
+  a .more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 3.2rem;
+    height: 3.2rem;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.12);
+    color: rgba(255, 255, 255, 0.9);
+    transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+  }
+
+  a .more svg {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  a:hover .more,
+  a:focus-visible .more {
+    background: rgba(255, 255, 255, 0.24);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #fff;
+    transform: translateX(0.3rem);
+  }
+
+  a:hover .more:dir(rtl),
+  a:focus-visible .more:dir(rtl) {
+    transform: translateX(-0.3rem);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    a .more {
+      transition: none;
+    }
+
+    a:hover .more,
+    a:focus-visible .more,
+    a:hover .more:dir(rtl),
+    a:focus-visible .more:dir(rtl) {
+      transform: none;
+    }
+  }
+
   @media (max-width: 768px) {
     margin-inline-start: 1.5rem;
     font-size: 2.4rem;
+
+    a {
+      gap: 0.6rem;
+    }
+
+    a .more {
+      width: 2.2rem;
+      height: 2.2rem;
+    }
+
+    a .more svg {
+      width: 1.4rem;
+      height: 1.4rem;
+    }
   }
 `
 
-/** A home row's heading, first in the row's flex column: a link to the row's own page when it has one. */
+/** A home row's heading, first in the row's flex column: a link to the row's own page with a chevron cue when it has one. */
 const RowTitle = ({ title, to }: { title: string, to?: string }) => (
   <h2 css={titleStyle} className='title'>
-    {to ? <Link to={to}>{title}</Link> : title}
+    {
+      to
+        ? (
+          <Link to={to}>
+            {title}
+            <span className='more' aria-hidden='true'>
+              <ChevronRight strokeWidth={2.5} aria-hidden='true'/>
+            </span>
+          </Link>
+        )
+        : title
+    }
   </h2>
 )
 
