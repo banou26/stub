@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { expose } from 'osra'
 
 import { CRUNCHYROLL_DOMAINS, CRUNCHYROLL_LOGIN_URL } from '../../../src/sources/crunchyroll/session'
-import { SIGNED_IN_MARKER } from '../../../src/sources/trakt/session'
+import { SIGNED_IN_MARKER, TRAKT_LOGIN_BUTTON, TRAKT_LOGIN_DOMAINS, TRAKT_LOGIN_INTERACTION_REASON } from '../../../src/sources/trakt/session'
 import { CONNECTED_CHANNEL } from '../../../src/tracking/connections'
 import { SESSION_PORT_MESSAGE } from '../../../src/tracking/session-frames'
 import { fakeBroadcastChannel } from './broadcast-channel'
@@ -141,7 +141,7 @@ describe("MyAnimeList's session on this device", () => {
 })
 
 describe("Trakt's session on this device", () => {
-  test("its sign in opens Trakt's app in an FKN window, asking for evaluation up front", async () => {
+  test("its sign in opens Trakt in an FKN window with Google domains, asking for interaction only", async () => {
     const { trackerSignIns } = await load()
     const window = closedWindow()
     attach.mockResolvedValueOnce(window.login)
@@ -149,53 +149,41 @@ describe("Trakt's session on this device", () => {
     expect(await trackerSignIns.trakt!()).toBe('closed')
     expect(attach).toHaveBeenCalledWith({
       window: {},
-      domains: ['app.trakt.tv'],
+      domains: TRAKT_LOGIN_DOMAINS,
       cookies: 'persistent',
-      permissions: [{ category: 'evaluation', reason: 'Read and update your Trakt history, watchlist and ratings with your own app.trakt.tv session' }],
+      permissions: [{ category: 'interaction', reason: TRAKT_LOGIN_INTERACTION_REASON }],
     })
     expect(window.goto).toHaveBeenCalledWith('https://app.trakt.tv/', expect.objectContaining({ waitUntil: 'commit' }))
     expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['trakt'])
   })
 
-  test('its sign in outwaits a 5 s extension CSP evaluate timeout and resolves authed via the signed-in marker', async () => {
-    vi.useFakeTimers()
-    try {
-      const { trackerSignIns } = await load()
-      let endWindow!: () => void
-      const closed = new Promise<void>(resolve => { endWindow = resolve })
-      const cspError = Object.assign(
-        new Error('frame.evaluate: could not run code on this page. Its content security policy blocked the FKN bridge'),
-        { name: 'LocatorDeniedError' },
-      )
-      const close = vi.fn(async () => { endWindow() })
-      const login = {
-        backend: () => 'cloud' as const,
-        goto: vi.fn(async () => {}),
-        closed,
-        close,
-        on: vi.fn(),
-        locator: vi.fn((selector: string) => ({
-          exists: vi.fn(() => new Promise<boolean>(resolve => {
-            setTimeout(() => resolve(selector === SIGNED_IN_MARKER), 50)
-          })),
-        })),
-        evaluate: vi.fn(() => new Promise((_, reject) => {
-          setTimeout(() => reject(cspError), 5_000)
-        })),
-      }
-      attach.mockResolvedValueOnce(login)
-
-      const signingIn = trackerSignIns.trakt!()
-      // Without readTimeoutMs > 5,000 ms, poll 1 times out before evaluate rejects and closing at 6.5 s ends 'closed'.
-      setTimeout(() => { endWindow() }, 6_500)
-      await vi.advanceTimersByTimeAsync(7_000)
-
-      expect(await signingIn).toBe('authed')
-      expect(login.evaluate).toHaveBeenCalledTimes(1)
-      expect(close).toHaveBeenCalledTimes(1)
-    } finally {
-      vi.useRealTimers()
+  test('its sign in clicks the homepage Login button and resolves authed via severity-0 signed-in markers', async () => {
+    const { trackerSignIns } = await load()
+    let endWindow!: () => void
+    const closed = new Promise<void>(resolve => { endWindow = resolve })
+    const close = vi.fn(async () => { endWindow() })
+    let authed = false
+    const click = vi.fn(async () => { authed = true })
+    const evaluate = vi.fn(async () => true)
+    const login = {
+      backend: () => 'cloud' as const,
+      goto: vi.fn(async () => {}),
+      closed,
+      close,
+      on: vi.fn(),
+      locator: vi.fn((selector: string) => ({
+        exists: vi.fn(async () => selector === SIGNED_IN_MARKER ? authed : false),
+        count: vi.fn(async () => selector === TRAKT_LOGIN_BUTTON && !authed ? 1 : 0),
+        first: () => ({ isVisible: vi.fn(async () => selector === TRAKT_LOGIN_BUTTON && !authed), click }),
+      })),
+      evaluate,
     }
+    attach.mockResolvedValueOnce(login)
+
+    expect(await trackerSignIns.trakt!()).toBe('authed')
+    expect(click).toHaveBeenCalledWith({ reason: TRAKT_LOGIN_INTERACTION_REASON })
+    expect(evaluate).not.toHaveBeenCalled()
+    expect(close).toHaveBeenCalledTimes(1)
   })
 
   test('its hidden frame holds /robots.txt on app.trakt.tv and runs the Trakt page script there', async () => {
@@ -246,7 +234,7 @@ describe("Trakt's session on this device", () => {
       closed: new Promise(() => {}),
       close: async () => {},
       on: vi.fn(),
-      locator: () => ({ exists: async () => false }),
+      locator: (selector: string) => ({ exists: async () => selector === SIGNED_IN_MARKER }),
       evaluate: async () => true,
     })
     expect(await signInToTrakt()).toBe('authed')
@@ -275,7 +263,7 @@ describe("Trakt's session on this device", () => {
       closed: new Promise(() => {}),
       close: async () => {},
       on: vi.fn(),
-      locator: () => ({ exists: async () => false }),
+      locator: (selector: string) => ({ exists: async () => selector === SIGNED_IN_MARKER }),
       evaluate: async () => true,
     })
     expect(await signInToTrakt()).toBe('authed')

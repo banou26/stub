@@ -17,18 +17,17 @@ import crunchyrollPageScript from '../sources/crunchyroll/session-page.ts?page-s
 import {
   CRUNCHYROLL_BASE_URL, CRUNCHYROLL_DOMAINS, CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL, CRUNCHYROLL_TRACKER_ID, crunchyrollSignedIn,
 } from '../sources/crunchyroll/session'
-import { signInThroughWindow } from '../sources/login-window'
+import { signInThroughWindow, signInWithAdapter } from '../sources/login-window'
 import malPageScript from '../sources/mal/session-page.ts?page-script'
 import { MAL_DOMAINS, MAL_LOGIN_URL, MAL_ORIGIN, MAL_SESSION_URL, MAL_WINDOW_WIDTH, malSignedIn } from '../sources/mal/session'
 import traktPageScript from '../sources/trakt/session-page.ts?page-script'
 import {
   TRAKT_DOMAINS,
-  TRAKT_LOGIN_URL,
   TRAKT_ORIGIN,
   TRAKT_SESSION_GEN_KEY,
   TRAKT_SESSION_URL,
   TRAKT_SIGN_OUT_DOMAINS,
-  traktSignedIn,
+  createTraktAuthAdapter,
 } from '../sources/trakt/session'
 import { attachCookies, detectBackend, type FknBackend } from '../utils/fkn-backend'
 import { mountHiddenFrame } from '../utils/hidden-frame'
@@ -174,19 +173,12 @@ export const signInToCrunchyroll = (): Promise<WindowSignIn> =>
     { frames, connections },
   ).then(rememberSignIn(siteStatuses, 'crunchyroll'))
 
-/** Opens app.trakt.tv in an FKN window, whose Sign in starts Trakt's own. Call it directly in the click handler. */
+/** Opens app.trakt.tv in an FKN window and drives Trakt login and Google assists. Call it directly in the click handler. */
 export const signInToTrakt = (): Promise<WindowSignIn> => {
   rotateTraktSessionGen()
   return signInAndConnect(
     'trakt',
-    () => signInThroughWindow({
-      url: TRAKT_LOGIN_URL,
-      domains: TRAKT_DOMAINS,
-      permissions: [{ category: 'evaluation', reason: TRAKT_REASON }],
-      isSignedIn: login => traktSignedIn(login, traktPageScript),
-      // above the extension's 5 s evaluate bridge-ready timeout so a CSP refusal reaches traktSignedIn's fallback
-      readTimeoutMs: 8_000,
-    }),
+    () => signInWithAdapter(createTraktAuthAdapter()),
     { frames, connections },
   ).then(rememberSignIn(siteStatuses, 'trakt'))
 }

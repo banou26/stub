@@ -23,7 +23,7 @@ const {
   PERMISSION_DENIED,
   isTerminalError,
 } = await import('@fkn/lib')
-const { signInThroughWindow } = await import('../../../src/sources/login-window')
+const { signInThroughWindow, signInWithAdapter } = await import('../../../src/sources/login-window')
 
 const LOGIN_URL = 'https://sso.crunchyroll.com/authorize?state=%2F'
 const DOMAINS = ['www.crunchyroll.com', 'sso.crunchyroll.com']
@@ -336,6 +336,72 @@ describe('only the signed-in marker closes the window', () => {
 
     expect(await settled(watch(isSignedIn, 10))).toBe('authed')
     expect(isSignedIn).toHaveBeenCalledTimes(3)
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('signInWithAdapter', () => {
+  test('opens attachFrame synchronously, preserves permissions/onDocument/onTick, and ignores transient LocatorUnsupportedError', async () => {
+    const { login, close, goto } = fakeWindow()
+    const unsupported = Object.assign(new Error('the proxied document is not available yet'), { name: LOCATOR_UNSUPPORTED })
+    const docCalls: string[] = []
+    let docListener: ((event: { origin: string }) => void) | undefined
+    login.on = vi.fn((event: string, listener: (payload: { origin: string }) => void) => {
+      if (event === 'document') docListener = listener
+    }) as unknown as WindowFrame['on']
+    attach.mockResolvedValueOnce(login)
+
+    let ticks = 0
+    const pending = signInWithAdapter({
+      id: 'trakt',
+      entryUrl: LOGIN_URL,
+      domains: DOMAINS,
+      permissions: [{ category: 'interaction', reason: 'Help with sign-in' }],
+      pollMs: 1,
+      onDocument: async (_ctx, origin) => {
+        docCalls.push(origin)
+        throw unsupported
+      },
+      onTick: async () => {
+        ticks += 1
+        throw unsupported
+      },
+      isSignedIn: async () => {
+        if (ticks === 0) throw unsupported
+        return ticks >= 2 && docCalls.length > 0
+      },
+    })
+
+    expect(attach).toHaveBeenCalledTimes(1)
+    expect(attach).toHaveBeenCalledWith({
+      window: {},
+      domains: DOMAINS,
+      cookies: 'persistent',
+      permissions: [{ category: 'interaction', reason: 'Help with sign-in' }],
+    })
+    await vi.waitFor(() => expect(docListener).toBeDefined())
+    docListener!({ origin: 'https://accounts.google.com' })
+
+    expect(await pending).toBe('authed')
+    expect(goto).toHaveBeenCalledWith(LOGIN_URL, expect.objectContaining({ waitUntil: 'commit' }))
+    expect(docCalls).toEqual(['https://accounts.google.com'])
+    expect(ticks).toBeGreaterThanOrEqual(2)
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  test('fails fast when onTick or isSignedIn throws PermissionDeniedError or LocatorInvalidError', async () => {
+    const { login, close } = fakeWindow()
+    const denied = Object.assign(new Error('Permission denied: evaluation on example.test'), { name: PERMISSION_DENIED })
+    attach.mockResolvedValueOnce(login)
+
+    await expect(signInWithAdapter({
+      id: 'trakt',
+      entryUrl: LOGIN_URL,
+      domains: DOMAINS,
+      pollMs: 1,
+      isSignedIn: async () => false,
+      onTick: async () => { throw denied },
+    })).rejects.toBe(denied)
     expect(close).toHaveBeenCalledTimes(1)
   })
 })

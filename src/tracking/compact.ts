@@ -84,6 +84,8 @@ export const writable = (answer: CompactAnswer) => answer.tracker.canWrite && WR
 export const whyNot = (answer: CompactAnswer): Said =>
   answer.error || (answer.state === 'PAUSED' ? forPage.formatMessage({ id: 'Paused for a while', defaultMessage: 'Paused for a while' }) : forPage.formatMessage({ id: 'Could not answer', defaultMessage: 'Could not answer' }))
 
+const positiveCount = (count: number | null | undefined) => count != null && count > 0 ? count : null
+
 /** What the row shows: the worker's summary, which covers every listed tracker whether or not the viewer writes to it. */
 export const rowOf = (
   tracking: { summary?: CompactEntry | null, disagreements: readonly string[] } | null | undefined,
@@ -94,12 +96,12 @@ export const rowOf = (
     status: summary?.status ?? null,
     progress: summary?.progress ?? 0,
     score: isScored(summary?.score) ? summary!.score! : null,
-    total: summary?.episodeCount ?? episodeCount ?? null,
+    total: positiveCount(summary?.episodeCount) ?? positiveCount(episodeCount),
     differs: [...(tracking?.disagreements ?? [])],
   }
 }
 
-const countOf = (answer: CompactAnswer) => answer.entry?.episodeCount ?? answer.episodeCount
+const countOf = (answer: CompactAnswer) => positiveCount(answer.entry?.episodeCount) ?? positiveCount(answer.episodeCount)
 
 /**
  * One tracker's own entry as a row, which is what its card shows and changes: counted on the episodes
@@ -109,7 +111,7 @@ export const rowOfEntry = (answer: CompactAnswer, total: number | null): Row => 
   status: answer.entry?.status ?? null,
   progress: answer.entry?.progress ?? 0,
   score: isScored(answer.entry?.score) ? answer.entry!.score! : null,
-  total: countOf(answer) ?? total,
+  total: countOf(answer) ?? positiveCount(total),
   differs: [],
 })
 
@@ -159,7 +161,8 @@ export const targetOf = (answer: CompactAnswer, stored: boolean | undefined): Ta
  */
 export const countDiffers = (answer: CompactAnswer, total: number | null) => {
   const own = countOf(answer)
-  return own != null && total != null && own !== total
+  const expected = positiveCount(total)
+  return own != null && expected != null && own !== expected
 }
 
 /**
@@ -194,7 +197,7 @@ export const patchFor = (answer: CompactAnswer, change: Fields, row: Row): Field
   if (fields.status !== undefined && statuses && !statuses.includes(fields.status)) delete fields.status
   if (fields.progress !== undefined) {
     if (countDiffers(answer, row.total)) delete fields.progress
-    else fields.progress = Math.max(0, Math.min(row.total ?? Infinity, fields.progress))
+    else fields.progress = Math.max(0, Math.min(positiveCount(row.total) ?? Infinity, fields.progress))
   }
   return Object.keys(fields).length ? fields : undefined
 }
@@ -210,7 +213,7 @@ export const syncPatchFor = (answer: CompactAnswer, row: Row, shownScale?: strin
   const targetStatus = answer.state === 'NOT_LISTED' && !statuses ? (row.status ?? 'WATCHING') : row.status
   const wantStatus = targetStatus && (!statuses || statuses.includes(targetStatus)) ? targetStatus : undefined
   const canProgress = !countDiffers(answer, row.total)
-  const targetProgress = Math.max(0, Math.min(row.total ?? Infinity, row.progress))
+  const targetProgress = Math.max(0, Math.min(positiveCount(row.total) ?? Infinity, row.progress))
   const entry = answer.entry
   const fields: Fields = {}
 

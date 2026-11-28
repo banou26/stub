@@ -664,6 +664,42 @@ describe('a movie', () => {
     expect(onSaveFields.mock.calls.find(([targets]) => targets.includes('anilist'))?.[1]).toEqual({ progress: 0, status: 'PLANNING' })
   })
 
+  test('APP-1132: picking Completed on a movie leaves Watched off until progress reaches 1, so clicking Watched marks it watched instead of resetting to Plan to watch', async () => {
+    const { host, onSaveFields } = render({ movie: true, episodeCount: 1, tracking: planned })
+    await pickStatus(host, 'COMPLETED')
+    onSaveFields.mockClear()
+
+    expect(watchedButton(host).getAttribute('aria-pressed')).toBe('false')
+    await click(watchedButton(host))
+    expect(onSaveFields.mock.calls.map(([targets]) => targets).flat().sort()).toEqual(['anilist', 'stub'])
+    for (const [, fields] of onSaveFields.mock.calls) expect(fields).toEqual({ progress: 1, status: 'COMPLETED' })
+  })
+
+  test('APP-1132: Watched stays off when trackers disagree on movie progress or when episodeCount is 0', async () => {
+    const split: CompactTracking = {
+      summary: { status: 'COMPLETED', progress: 1, score: null, episodeCount: 1 },
+      disagreements: ['PROGRESS'],
+      answers: [
+        { ...movieAnilist, entry: { status: 'COMPLETED', progress: 1, score: null, episodeCount: 1 } },
+        { ...stub, state: 'LISTED', entry: { status: 'COMPLETED', progress: 0, score: null, episodeCount: 1 } },
+      ],
+    }
+    const { host: splitHost, onSaveFields: onSaveSplit } = render({ movie: true, episodeCount: 1, tracking: split })
+    expect(watchedButton(splitHost).getAttribute('aria-pressed')).toBe('false')
+    await click(watchedButton(splitHost))
+    for (const [, fields] of onSaveSplit.mock.calls) expect(fields).toEqual({ progress: 1, status: 'COMPLETED' })
+
+    const zeroTotal: CompactTracking = {
+      summary: { status: 'COMPLETED', progress: 0, score: null, episodeCount: 0 },
+      disagreements: [],
+      answers: [{ ...movieAnilist, entry: { status: 'COMPLETED', progress: 0, score: null, episodeCount: 0 } }],
+    }
+    const { host: zeroHost, onSaveFields: onSaveZero } = render({ movie: true, episodeCount: 0, tracking: zeroTotal })
+    expect(watchedButton(zeroHost).getAttribute('aria-pressed')).toBe('false')
+    await click(watchedButton(zeroHost))
+    expect(onSaveZero.mock.calls).toEqual([[['anilist'], { progress: 1, status: 'COMPLETED' }]])
+  })
+
   test("a tracker's card carries the same toggle, writing to that tracker alone", async () => {
     const { host, onSaveFields } = render({ movie: true, episodeCount: 1, tracking: planned })
     const card = await hover(host, 'anilist')

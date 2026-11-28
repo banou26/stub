@@ -122,6 +122,14 @@ describe('patchFor', () => {
     expect(patchFor(answer('a', 'LISTED', {}), { score: null }, row)).toEqual({ score: null })
   })
 
+  test('APP-1132: zero episodeCount/total is treated as unknown rather than clamping progress down to 0', () => {
+    const emptyTotal = aggregateTracking('m', [listed('a', { status: 'COMPLETED', progress: 0, episodeCount: 0 })])
+    expect(rowOf(emptyTotal, 0).total).toBeNull()
+    expect(rowOfEntry(answer('a', 'LISTED', { episodeCount: 0 }, { episodeCount: 0 }), 0).total).toBeNull()
+    expect(patchFor(answer('a', 'LISTED', { status: 'COMPLETED', progress: 0 }), { progress: 1, status: 'COMPLETED' }, { ...row, total: 0 })).toEqual({ progress: 1, status: 'COMPLETED' })
+    expect(syncPatchFor(answer('a', 'LISTED', { status: 'COMPLETED', progress: 0 }), { status: 'COMPLETED', progress: 1, score: null, total: 0, differs: [] })).toEqual({ progress: 1 })
+  })
+
   // Crunchyroll: an episode marked watched there cannot be taken back, so only a change that carries
   // progress may mark one
   describe('to a tracker that keeps only some statuses', () => {

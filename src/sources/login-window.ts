@@ -1,5 +1,5 @@
-import type { CategoryRequest, Frame } from '@fkn/lib'
-import type { CloudCookies } from '@banou/fkn-3p-auth'
+import type { AttachCookies, CategoryRequest, Frame } from '@fkn/lib'
+import type { AuthAdapter, AuthStepContext, CloudCookies } from '@banou/fkn-3p-auth'
 
 import { openAuthWindow } from '@banou/fkn-3p-auth'
 import { attachFrame, isExtensionExposed, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied, isTerminalError } from '@fkn/lib'
@@ -58,48 +58,46 @@ export type WindowSignInOptions = {
   readTimeoutMs?: number
 }
 
+const ignoreTransientUnsupported = <Args extends unknown[], Result>(
+  step: ((...args: Args) => Promise<Result>) | undefined,
+  fallback: Result,
+): ((...args: Args) => Promise<Result>) | undefined =>
+  step && ((...args: Args) => Promise.resolve().then(() => step(...args)).catch(error => {
+    if (isLocatorUnsupported(error)) return fallback
+    throw error
+  }))
+
+const defaultCookies = (cookies: AuthAdapter['cookies']): AttachCookies =>
+  typeof cookies === 'function'
+    ? cookies()
+    : cookies ?? attachCookies(isExtensionExposed() ? 'extension' : 'cloud')
+
 /**
- * Opens `url` in an FKN window and waits for the viewer to sign in there.
+ * Opens an `@banou/fkn-3p-auth` window adapter on FKN and resolves stub's `WindowSignIn` outcome.
  *
- * Call it directly in the click or key handler: the window opens with that event's activation, so it
- * must be opened before anything is awaited. Rejects only on a failure the outcomes do not name.
+ * Call it directly in the click or key handler so `attachFrame` runs before anything is awaited.
+ * Transient cloud render-proxy `LocatorUnsupportedError` failures during document transitions are
+ * ignored while fatal permission and invalid-locator errors continue to fail fast.
  */
-export const signInThroughWindow = ({
-  url,
-  domains,
-  isSignedIn,
-  permissions,
-  cookies,
-  fallbackCookies,
-  width,
-  height,
-  pollMs = 1000,
-  readTimeoutMs = 5000,
-}: WindowSignInOptions): Promise<WindowSignIn> => {
+export const signInWithAdapter = (adapter: AuthAdapter): Promise<WindowSignIn> => {
   let opened = false
+  const wrapped: AuthAdapter = {
+    ...adapter,
+    // with the extension, the browser's own cookies, on which the lib serves no window: that refusal is
+    // `unsupported` below, and the caller's frames then run on the browser's own session for the site
+    cookies: () => defaultCookies(adapter.cookies),
+    ...(adapter.onDocument ? { onDocument: ignoreTransientUnsupported(adapter.onDocument, undefined) } : {}),
+    ...(adapter.onTick ? { onTick: ignoreTransientUnsupported(adapter.onTick, undefined) } : {}),
+    // The cloud render proxy throws LocatorUnsupportedError while its frame or proxied document is still
+    // mounting across redirects (`frame-host-locator.ts`), so treat that as not signed in yet.
+    isSignedIn: (frame, ctx) => Promise.resolve().then(() => adapter.isSignedIn(frame, ctx)).catch(error => {
+      if (isLocatorUnsupported(error)) return false
+      throw error
+    }),
+  }
   // first statement on purpose: an await above it would open the window without the click's activation
   return openAuthWindow(
-    {
-      id: 'stub-login-window',
-      entryUrl: url,
-      domains,
-      // with the extension, the browser's own cookies, on which the lib serves no window: that refusal is
-      // `unsupported` below, and the caller's frames then run on the browser's own session for the site
-      cookies: cookies ?? attachCookies(isExtensionExposed() ? 'extension' : 'cloud'),
-      ...fallbackCookies ? { fallbackCookies } : {},
-      ...(width === undefined && height === undefined
-        ? {}
-        : { window: { ...width === undefined ? {} : { width }, ...height === undefined ? {} : { height } } }),
-      ...permissions ? { permissions } : {},
-      pollMs,
-      readTimeoutMs,
-      // The cloud render proxy throws LocatorUnsupportedError while its frame or proxied document is still
-      // mounting across redirects (`frame-host-locator.ts`), so treat that as not signed in yet.
-      isSignedIn: frame => Promise.resolve().then(() => isSignedIn(frame)).catch(error => {
-        if (isLocatorUnsupported(error)) return false
-        throw error
-      }),
-    },
+    wrapped,
     {
       client: { attachFrame, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied },
       onOpen: () => { opened = true },
@@ -117,3 +115,36 @@ export const signInThroughWindow = ({
     throw outcome.error
   })
 }
+
+/**
+ * Opens `url` in an FKN window and waits for the viewer to sign in there.
+ *
+ * Call it directly in the click or key handler: the window opens with that event's activation, so it
+ * must be opened before anything is awaited. Rejects only on a failure the outcomes do not name.
+ */
+export const signInThroughWindow = ({
+  url,
+  domains,
+  isSignedIn,
+  permissions,
+  cookies,
+  fallbackCookies,
+  width,
+  height,
+  pollMs = 1000,
+  readTimeoutMs = 5000,
+}: WindowSignInOptions): Promise<WindowSignIn> =>
+  signInWithAdapter({
+    id: 'stub-login-window',
+    entryUrl: url,
+    domains,
+    ...cookies ? { cookies } : {},
+    ...fallbackCookies ? { fallbackCookies } : {},
+    ...(width === undefined && height === undefined
+      ? {}
+      : { window: { ...width === undefined ? {} : { width }, ...height === undefined ? {} : { height } } }),
+    ...permissions ? { permissions } : {},
+    pollMs,
+    readTimeoutMs,
+    isSignedIn: (frame: Frame, _ctx: AuthStepContext) => isSignedIn(frame),
+  })

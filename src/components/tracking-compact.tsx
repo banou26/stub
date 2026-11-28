@@ -337,12 +337,13 @@ const Controls = (
     if (progress !== shown.progress) onChange({ progress }, true)
   }
   commitLatest.current = commitDraft
-  // watching it is all there is to a movie: on, it is completed; off, back to the plan
-  const watched = shown.status === 'COMPLETED' || shown.progress >= (total ?? 1)
+  const movieTotal = total != null && total > 0 ? total : 1
+  // watching it is all there is to a movie: on once progress reaches the movie count without a tracker disagreement
+  const watched = shown.progress >= movieTotal && !shown.differs.includes('PROGRESS')
   const toggleWatched = () => onChange(
     watched
       ? { progress: 0, ...shown.status === 'COMPLETED' ? { status: 'PLANNING' } : {} }
-      : { progress: total ?? 1, status: 'COMPLETED' },
+      : { progress: movieTotal, status: 'COMPLETED' },
     true,
   )
 

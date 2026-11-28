@@ -1,7 +1,10 @@
 // Where stub keeps the viewer's app.trakt.tv session open, and how it tells that someone signed in
 // there. Import free apart from types, so tracking/site-sessions.ts wires these and a test pins them.
 
-import type { Frame } from '@fkn/lib'
+import type { AuthAdapter } from '@banou/fkn-3p-auth'
+import type { AttachCookies, Frame, WindowFrame } from '@fkn/lib'
+
+import { createGoogleAuthAdapter } from '@banou/fkn-3p-auth/google'
 
 export const TRAKT_ORIGIN = 'https://app.trakt.tv'
 
@@ -13,20 +16,31 @@ export const TRAKT_ORIGIN = 'https://app.trakt.tv'
 export const TRAKT_SESSION_GEN_KEY = 'stub.trakt.session-gen'
 
 /**
- * `attachFrame`'s domains, the one host stub reads. The sign-in itself crosses auth.trakt.tv and
- * whichever account provider the viewer picks, where a read is refused, which the sign-in poll counts
- * as not signed in yet.
+ * `attachFrame`'s domains for the background session frame, which evaluates stub's page script only on
+ * `app.trakt.tv`. Never include `accounts.google.com` here.
  */
 export const TRAKT_DOMAINS = ['app.trakt.tv']
+
+/**
+ * `attachFrame`'s domains for the interactive sign-in window, adding `accounts.google.com` for
+ * `@banou/fkn-3p-auth/google`'s severity-0 rejected-browser assist (`interaction` only).
+ */
+export const TRAKT_LOGIN_DOMAINS = ['app.trakt.tv', 'accounts.google.com']
 
 /** What a sign out clears: the app's session and Trakt's own sign-in on auth.trakt.tv. */
 export const TRAKT_SIGN_OUT_DOMAINS = ['app.trakt.tv', 'auth.trakt.tv']
 
 /**
- * The app's home, where its header offers Sign in. trakt.tv redirects here (302, measured 2026-10-11),
- * and the sign-in has to start from the app, which keeps the PKCE verifier its callback needs.
+ * The app's home, where its header offers Login (`GUEST_MARKER`). trakt.tv redirects here (302, measured
+ * 2026-10-11), and sign-in has to start from the app, which keeps the PKCE verifier its callback needs.
  */
 export const TRAKT_LOGIN_URL = 'https://app.trakt.tv/'
+
+/** Trakt's homepage header Login control clicked by `createTraktAuthAdapter` to start OIDC sign-in. */
+export const TRAKT_LOGIN_BUTTON = '.trakt-login-button button, .trakt-login-button a'
+
+/** Concise `'interaction'` permission reason for Trakt login navigation and Google sign-in assists. */
+export const TRAKT_LOGIN_INTERACTION_REASON = 'Open Trakt sign-in and help navigate Google sign-in steps'
 
 /**
  * The page the hidden session frame holds: `/robots.txt` (`200 text/plain`, no script, checked live
@@ -68,5 +82,85 @@ export const traktSignedIn = async (login: Frame, pageScript: string): Promise<b
       return await login.locator(SIGNED_IN_MARKER).exists()
     }
     throw error
+  }
+}
+
+/**
+ * Severity-0 sign-in check for the Trakt login window so no `'evaluation'` permission is requested in a
+ * window whose `domains` includes `accounts.google.com`.
+ */
+export const traktWindowSignedIn = async (login: Frame): Promise<boolean> => {
+  if (await login.locator(GUEST_MARKER).exists()) return false
+  return await login.locator(SIGNED_IN_MARKER).exists()
+}
+
+const MAX_LOGIN_CLICKS = 6
+const LOGIN_CLICK_COOLDOWN_MS = 1_500
+const IS_VISIBLE_TIMEOUT_MS = 250
+
+const isVisibleNow = async (frame: WindowFrame, selector: string): Promise<boolean> => {
+  const target = frame.locator(selector)
+  if (await target.count() === 0) return false
+  try {
+    return await target.first().isVisible({ timeout: IS_VISIBLE_TIMEOUT_MS })
+  } catch (error) {
+    if ((error as { name?: unknown } | null)?.name === 'TimeoutError') return false
+    throw error
+  }
+}
+
+/**
+ * Builds the `AuthAdapter` for Trakt sign-in: opens `https://app.trakt.tv/` with `'interaction'`
+ * permission only, clicks `.trakt-login-button` with cooldown retries until navigation leaves `app.trakt.tv`,
+ * applies `@banou/fkn-3p-auth/google` rejected-browser assists on `accounts.google.com`, and resolves
+ * signed-in state via severity-0 `traktWindowSignedIn`.
+ */
+export const createTraktAuthAdapter = (
+  options: { cookies?: AttachCookies, pollMs?: number, readTimeoutMs?: number } = {},
+): AuthAdapter => {
+  const base = createGoogleAuthAdapter({
+    id: 'trakt',
+    entryUrl: TRAKT_LOGIN_URL,
+    domains: [...TRAKT_LOGIN_DOMAINS],
+    loginLinkSelector: '',
+    interactionReason: TRAKT_LOGIN_INTERACTION_REASON,
+    assistRejectedBrowser: 'cloud-only',
+    // above the extension's 5 s bridge timeout for consistency across sign-in adapters
+    readTimeoutMs: options.readTimeoutMs ?? 8_000,
+    ...(options.cookies === undefined ? {} : { cookies: options.cookies }),
+    ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
+    isSignedIn: (frame, ctx) => (
+      ctx.origin !== '' && ctx.origin !== TRAKT_ORIGIN ? Promise.resolve(false) : traktWindowSignedIn(frame)
+    ),
+  })
+  const leftEntry = new WeakSet<WindowFrame>()
+  const loginClicks = new WeakMap<WindowFrame, number>()
+  return {
+    ...base,
+    onDocument: async (ctx, origin) => {
+      if (origin !== '' && origin !== TRAKT_ORIGIN) leftEntry.add(ctx.frame)
+      await base.onDocument?.(ctx, origin)
+    },
+    onTick: async ctx => {
+      await base.onTick?.(ctx)
+      if (leftEntry.has(ctx.frame)) return
+      if (ctx.origin !== '' && ctx.origin !== TRAKT_ORIGIN) return
+      if ((loginClicks.get(ctx.frame) ?? 0) >= MAX_LOGIN_CLICKS) return
+      if (!(await isVisibleNow(ctx.frame, TRAKT_LOGIN_BUTTON))) return
+      try {
+        await ctx.cooldown('trakt-open-login', LOGIN_CLICK_COOLDOWN_MS, async () => {
+          const clicks = loginClicks.get(ctx.frame) ?? 0
+          if (clicks >= MAX_LOGIN_CLICKS) return
+          loginClicks.set(ctx.frame, clicks + 1)
+          await ctx.frame.locator(TRAKT_LOGIN_BUTTON).first().click({ reason: TRAKT_LOGIN_INTERACTION_REASON })
+        })
+      } catch (error) {
+        if ((error as { name?: unknown } | null)?.name === 'PermissionDeniedError') {
+          loginClicks.set(ctx.frame, MAX_LOGIN_CLICKS)
+          return
+        }
+        throw error
+      }
+    },
   }
 }
