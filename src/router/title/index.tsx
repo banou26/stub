@@ -2,7 +2,7 @@ import type { MediaParams } from '../path'
 import type { SourceCredits } from '../../sources/credits'
 
 import { css } from '@emotion/react'
-import { Clapperboard, LucidePlay, Search as SearchIcon, Square, User } from 'lucide-react'
+import { Clapperboard, LucidePlay, Search as SearchIcon, Square } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -390,10 +390,13 @@ const style = css`
     h2 {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
       gap: 1.5rem;
       margin: 0 0 1.5rem;
       font-size: 2rem;
+    }
+
+    [data-characters] > h2 {
+      flex-wrap: wrap;
     }
 
     [data-characters] > h2 > .controls {
@@ -510,13 +513,6 @@ const style = css`
       background-color: rgb(45, 45, 45);
     }
 
-    .face.fallback {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: rgba(255, 255, 255, 0.38);
-    }
-
     .name {
       overflow-wrap: anywhere;
       color: inherit;
@@ -623,11 +619,7 @@ type Credit = { uri?: string | null, name: string, image?: string | null, url?: 
 /** A face and a name, linking to the person page for cast/staff or external source URL for characters. */
 const Person = ({ person, detail, actor, linked, fromTitle, search = '' }: { person: Credit, detail?: string, actor?: boolean, linked?: boolean, fromTitle?: string, search?: string }) => {
   const target = linked ? personPath(person, { from: fromTitle, search }) : undefined
-  const face = person.image
-    ? <img className="face" src={person.image} alt="" loading="lazy"/>
-    : linked
-      ? <div className="face fallback" aria-hidden="true"><User size={20}/></div>
-      : undefined
+  const face = person.image ? <img className="face" src={person.image} alt="" loading="lazy"/> : undefined
 
   return (
     <div className={actor ? 'person actor' : 'person'}>
