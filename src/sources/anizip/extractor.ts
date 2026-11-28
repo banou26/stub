@@ -3,6 +3,7 @@ import type { Resolvers, Media as GQLMedia, MediaHandle as GQLMediaHandle } from
 import { fromAggregatedUri, isAggregatedUri } from '../../utils/uri'
 import { decodeEntities } from '../entities'
 import { dropCredit, makeMedia, makeEpisode, partOf, tmdbLink } from '../utils'
+import { percentScore } from '../average-score'
 import { translatedTitle } from '../translations'
 import { bestLanguage } from '../../i18n/best-language'
 
@@ -151,6 +152,7 @@ export const normalizeMedia = (media: AnimeSeries, language?: string) => {
             absoluteEpisodeNumber: episode.absoluteEpisodeNumber,
             runtime: episode.runtime ?? episode.length,
             releaseDate: airedAt(episode),
+            averageScore: percentScore(episode.rating ? Number(episode.rating) : undefined, 10),
           })
         })
   })

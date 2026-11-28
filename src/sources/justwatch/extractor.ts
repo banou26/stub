@@ -234,7 +234,13 @@ const nodeQuery = (details: string, translated = '') => `
             shortName
             translation(language: $language)
           }
-          productionCountries${details}
+          productionCountries
+          scoring {
+            imdbScore
+            tmdbScore
+            tomatoMeter
+            jwRating
+          }${details}
         }${translated}
         offers(country: $offerCountry, platform: WEB, filter: { bestOnly: true }) {${OFFER}${OFFER_FACTS}
         }
@@ -292,12 +298,6 @@ const DETAILS = `
           runtime
           backdrops(profile: S1920, format: JPG) {
             backdropUrl
-          }
-          scoring {
-            imdbScore
-            tmdbScore
-            tomatoMeter
-            jwRating
           }
           externalIds {
             tmdbId
@@ -444,12 +444,12 @@ interface JWSearchNode {
     externalIds?: { imdbId?: string | null, tmdbId?: string | null } | null
     /** only on a search's answer; see `SEARCH_EXTRA` */
     tmdb?: { tmdbId?: string | null } | null
-    /** these four and `externalIds.tmdbId` only on the title page's answer (`DETAILS`), `backdrops` on `popularQuery`'s too */
+    scoring?: { imdbScore: number | null, tmdbScore: number | null, tomatoMeter: number | null, jwRating: number | null } | null
+    /** these three and `externalIds.tmdbId` only on the title page's answer (`DETAILS`), `backdrops` on `popularQuery`'s too */
     runtime?: number | null
     backdrops?: { backdropUrl: string }[] | null
     /** YouTube's videos for the title, only on `popularQuery`'s answer */
     clips?: { externalId: string }[] | null
-    scoring?: { imdbScore: number | null, tmdbScore: number | null, tomatoMeter: number | null, jwRating: number | null } | null
     credits?: JWCredit[] | null
   }
   /** `TRANSLATED`'s answer, only on a node, listing or search asked for a viewer reading another language than English */

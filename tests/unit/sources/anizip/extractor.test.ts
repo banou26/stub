@@ -243,3 +243,14 @@ test('episode titles put AniZip English at 0.9 and Japanese at 0.15 so English e
     { language: 'ja', title: 'ヤタンの祭司長', score: 0.15 },
   ])
 })
+
+test('maps episode rating string onto averageScore (0-100)', () => {
+  const mapped = normalizeMedia({
+    ...FRIEREN,
+    episodes: {
+      '1': { ...FRIEREN.episodes['1'], rating: '8.7' },
+      '2': { ...FRIEREN.episodes['1'], episodeNumber: 2, episode: '2', rating: undefined },
+    },
+  } as unknown as Parameters<typeof normalizeMedia>[0])
+  expect(mapped.episodes.map(ep => ep.averageScore)).toEqual([87, undefined])
+})

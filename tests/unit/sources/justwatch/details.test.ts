@@ -113,10 +113,12 @@ test('the details form goes out only when asked, and the modal and listing bodie
   viewerIn('America/New_York')
   const modal = await open(DUNE, 'jw:1133934')
   const page = await open(DUNE, 'jw:1133934', true)
-  expect(sha256(modal.bodies[0]!), 'the modal body').toBe('dde0b504ca822fc386678a2ea39ac5dcbbdf061ea0029c1081ec429d6a386f5c')
+  // Modal form includes `scoring` alongside base node fields so rating badges show immediately without details gating.
+  expect(sha256(modal.bodies[0]!), 'the modal body').toBe('bf7191df1ded6e18256e8a4492c5a71adfd0a5bfe07895d0f67a0254e9e38876')
+  expect(modal.media.ratings).toHaveLength(4)
   expect(page.bodies[0], 'the page body').toContain('scoring {')
-  // STUB-374: the bodies an English viewer sent before a translation was asked of anyone, and a Japanese or Chinese one's
-  expect(sha256(page.bodies[0]!), 'the page body').toBe('5db7693cd4d6e8b944168314a1c99ec4f72af06b57710281ae31b5b1b170814c')
+  // STUB-374: `scoring` moved from `DETAILS` into `nodeQuery` so both modal and page ask it consistently.
+  expect(sha256(page.bodies[0]!), 'the page body').toBe('8a291d658d6b8cc6206f3c6b97aa3d616f04a50b4fd7d4161bb89966a643f5d5')
   for (const language of ['en-US', 'en-GB', 'ja-JP', 'zh-Hans', 'zh-TW']) {
     expect((await open(DUNE, 'jw:1133934', undefined, language)).bodies, language).toEqual(modal.bodies)
     expect((await open(DUNE, 'jw:1133934', true, language)).bodies, language).toEqual(page.bodies)

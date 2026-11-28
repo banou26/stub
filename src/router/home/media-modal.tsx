@@ -33,6 +33,7 @@ import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useSettl
 import { filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
+import { ratingChips } from '../title/facts'
 import { useNow } from '../../utils/use-now'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
@@ -571,6 +572,24 @@ scrollbar-gutter: stable;
         font-size: 1.5rem;
       }
 
+      & > .side > .ratings {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem;
+
+        & > .rating-chip {
+          display: inline-flex;
+          align-items: center;
+          height: 2.6rem;
+          padding: 0 1rem;
+          border-radius: 1.3rem;
+          background: rgba(255, 255, 255, 0.1);
+          font-size: 1.25rem;
+          font-weight: 600;
+          white-space: nowrap;
+        }
+      }
+
       & > .side > .chips {
         ${categoriesStyle}
       }
@@ -772,9 +791,15 @@ const Line = ({ media, movie, loading }: { media: DetailsMedia, movie: boolean, 
 const SideFacts = ({ media, movie }: { media: DetailsMedia, movie: boolean }) => {
   const intl = useIntl()
   const { genres, tags, aired, upcoming } = sideFacts(media, movie)
+  const ratings = ratingChips(media)
   return (
     <>
       {media.averageScore ? <StarScore percent={media.averageScore}/> : undefined}
+      {
+        ratings.length
+          ? <div className="ratings">{ratings.map(rating => <span className="rating-chip" key={rating}>{rating}</span>)}</div>
+          : undefined
+      }
       <MediaCategories genres={genres} tags={tags} linked/>
       {aired ? <dl className="facts"><div><dt>{upcoming ? intl.formatMessage({ id: 'Releases#verb', defaultMessage: 'Releases', description: 'verb' }) : intl.formatMessage({ id: 'Aired', defaultMessage: 'Aired' })}</dt><dd>{aired}</dd></div></dl> : undefined}
     </>

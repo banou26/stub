@@ -57,6 +57,7 @@ const ANSWER_SELECTION = `
         episodeNumber
         absoluteEpisodeNumber
         runtime
+        averageScore
         videoQualities
         audioQualities
         audioLanguages

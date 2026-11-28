@@ -37,11 +37,12 @@ export const givenFirst = (name: string): string => {
  * that names no character ("Self", "Himself") is left out, since it would stack every such person
  * under one card.
  */
-export const charactersByName = (parts: { name: string, language: string | null, person: SourcePerson }[]): SourceCharacter[] => {
+export const charactersByName = (parts: { name: string, image?: string, language: string | null, person: SourcePerson }[]): SourceCharacter[] => {
   const characters = new Map<string, SourceCharacter>()
-  for (const { name, language, person } of parts) {
+  for (const { name, image, language, person } of parts) {
     if (/^(self|himself|herself|themselves)\b/i.test(name)) continue
     const character = characters.get(name) ?? characters.set(name, { names: [name], voiceActors: [] }).get(name)!
+    if (image && !character.image) character.image = image
     character.voiceActors.push({ language, person })
   }
   return [...characters.values()]

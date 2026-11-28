@@ -93,6 +93,7 @@ const normalizeToStoreEpisode = (episode: Episode): StoreEpisode => ({
   episodeNumber: episode.episodeNumber ?? null,
   absoluteEpisodeNumber: episode.absoluteEpisodeNumber ?? null,
   runtime: episode.runtime ?? null,
+  averageScore: episode.averageScore ?? null,
   videoQualities: episode.videoQualities ?? null,
   audioQualities: episode.audioQualities ?? null,
   audioLanguages: episode.audioLanguages ?? null,

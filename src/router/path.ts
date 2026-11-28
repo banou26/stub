@@ -6,6 +6,7 @@ export enum Route {
   HOME = 'HOME',
   MEDIA = 'MEDIA',
   TITLE = 'TITLE',
+  PERSON = 'PERSON',
   SEARCH = 'SEARCH',
   SEARCH_LEGACY = 'SEARCH_LEGACY',
   LEGAL = 'LEGAL',
@@ -43,6 +44,8 @@ const ROUTES = {
   // the work's name rides after its uri, which a link without it, or with an old one, still opens (`movedAddress`)
   [Route.MEDIA]: ({ uri, name }: { uri: string, name?: string | null }) => `/media/${uri}${nameSegment(name)}`,
   [Route.TITLE]: ({ uri, name }: { uri: string, name?: string | null }) => `/title/${uri}${nameSegment(name)}`,
+  [Route.PERSON]: ({ uri, name }: { uri: string, name?: string | null }) =>
+    `/person/${uri.startsWith('name:') ? `name:${encodeURIComponent(uri.slice(5))}` : uri}${nameSegment(name)}`,
   // The filters ride in the QUERY STRING, so the href is built by `searchPath` in ./search/params.ts,
   // which knows the param names. This module stays light because the WORKER imports it
   // (store/aggregate.ts builds a media's canonical url with it), so it cannot reach the generated
@@ -72,6 +75,7 @@ const RouterRoutes = {
   [Route.HOME]: '/',
   [Route.MEDIA]: '/media/:uri/:slug?',
   [Route.TITLE]: '/title/:uri/:slug?',
+  [Route.PERSON]: '/person/:uri/:slug?',
   [Route.SEARCH]: '/search',
   [Route.SEARCH_LEGACY]: '/search/:query',
   [Route.LEGAL]: '/legal',
@@ -99,6 +103,19 @@ export const getRoutePath = <
 
 /** What the preview's and the title page's routes hand their page: the uri and the name as the address spells them. */
 export type MediaParams = { uri: string, slug?: string }
+
+/** What the person details route receives: the person uri (`imdb:nm...`, `anilist:...`, `tvmaze:...`, or `name:...`) and optional slug. */
+export type PersonParams = { uri: string, slug?: string }
+
+const PERSON_PAGE_ORIGINS = new Set(['imdb', 'anilist', 'tvmaze'])
+
+/** Builds the `/person/...` link target for any actor or staff entry, falling back to `name:` when no supported source ID is present. */
+export const personPath = ({ uri, name }: { uri?: string | null, name: string }): string => {
+  const colon = uri ? uri.indexOf(':') : -1
+  const origin = colon > 0 ? uri!.slice(0, colon) : ''
+  const targetUri = uri && PERSON_PAGE_ORIGINS.has(origin) ? uri : `name:${name}`
+  return getRoutePath(Route.PERSON, { uri: targetUri, name })
+}
 
 /**
  * The address a preview or a title page replaces its own with, or undefined to keep it. The uri grows to the cluster's

@@ -1,10 +1,13 @@
 import type { MessageDescriptor } from 'react-intl'
+import type { SourceCredits, SourcePerson } from '../../sources/credits'
 
 import { defineMessages } from 'react-intl'
 
 import { intl } from '../../i18n'
+import { nameKey, preferPersonUri } from '../../worker/graph/plugins/credits'
 
-type Person = { name: string, image?: string | null, url?: string | null, language?: string | null }
+type Person = { uri?: string | null, name: string, image?: string | null, url?: string | null, language?: string | null }
+type StaffCredit = { uri?: string | null, name: string, image?: string | null, url?: string | null, roles?: readonly string[] | null }
 type Character = { name: string, image?: string | null, url?: string | null, role?: string | null, voiceActors: readonly Person[] }
 
 /**
@@ -46,4 +49,130 @@ export const languageLabel = (language: string): string => {
   // Intl.DisplayNames writes a name as inside a sentence (French japonais, Russian японский), where CLDR capitalizes a
   // menu's entry; a code it has no name for stays as given
   return name === language ? name : name.charAt(0).toLocaleUpperCase(intl.locale) + name.slice(1)
+}
+
+const foldSearch = (text: string): string =>
+  text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Filters characters by substring match against either character name or any displayed actor name. */
+export const filterCast = <T extends { name: string, actors: readonly { name: string }[] }>(
+  cast: readonly T[],
+  query: string,
+): readonly T[] => {
+  const needle = foldSearch(query.trim())
+  if (!needle) return cast
+  return cast.filter(entry =>
+    foldSearch(entry.name).includes(needle)
+    || entry.actors.some(actor => foldSearch(actor.name).includes(needle)))
+}
+
+/**
+ * Enriches existing live-action characters and staff with missing actor photos, character stills,
+ * external URLs, and IMDb `imdb:nm...` URIs without reordering or duplicating already listed entries.
+ */
+export const enrichTitleCredits = <C extends Character, S extends StaffCredit>(
+  characters: readonly C[],
+  staff: readonly S[],
+  imdbCredits: SourceCredits | undefined,
+): { characters: C[], staff: S[] } => {
+  if (!imdbCredits) return { characters: [...characters], staff: [...staff] }
+
+  const imdbActorsByName = new Map<string, SourcePerson>()
+  for (const imdbChar of imdbCredits.characters) {
+    for (const { person } of imdbChar.voiceActors) {
+      const key = nameKey(person.name)
+      if (key && !imdbActorsByName.has(key)) imdbActorsByName.set(key, person)
+    }
+  }
+
+  const matchedImdbChars = new Set<number>()
+  const enrichedChars: C[] = characters.length
+    ? characters.map(character => {
+        const actorKeys = new Set(character.voiceActors.map(actor => nameKey(actor.name)).filter(Boolean))
+        const charKey = nameKey(character.name)
+        const charIdx = imdbCredits.characters.findIndex(imdbChar =>
+          imdbChar.voiceActors.some(({ person }) => actorKeys.has(nameKey(person.name)))
+          || (charKey && imdbChar.names.some(n => nameKey(n) === charKey)))
+        const matchedChar = charIdx >= 0 ? imdbCredits.characters[charIdx] : undefined
+        if (charIdx >= 0) matchedImdbChars.add(charIdx)
+
+        const voiceActors = character.voiceActors.map(actor => {
+          const aKey = nameKey(actor.name)
+          const imdbPerson =
+            matchedChar?.voiceActors.find(({ person }) => nameKey(person.name) === aKey)?.person
+            ?? (aKey ? imdbActorsByName.get(aKey) : undefined)
+          if (!imdbPerson) return actor
+          return {
+            ...actor,
+            uri: preferPersonUri(actor.uri ?? null, imdbPerson.id),
+            image: actor.image ?? imdbPerson.image ?? null,
+            url: actor.url ?? imdbPerson.url ?? null,
+          }
+        })
+
+        return {
+          ...character,
+          image: character.image ?? matchedChar?.image ?? null,
+          url: character.url ?? matchedChar?.url ?? null,
+          voiceActors,
+        }
+      })
+    : []
+
+  const existingCharKeys = new Set(enrichedChars.map(c => nameKey(c.name)).filter(Boolean))
+  imdbCredits.characters.forEach((imdbChar, index) => {
+    if (matchedImdbChars.has(index)) return
+    const primary = imdbChar.names[0]
+    if (!primary || (characters.length && imdbChar.names.some(n => existingCharKeys.has(nameKey(n))))) return
+    enrichedChars.push({
+      name: primary,
+      image: imdbChar.image ?? null,
+      url: imdbChar.url ?? null,
+      role: imdbChar.role ?? null,
+      voiceActors: imdbChar.voiceActors.map(({ language, person }) => ({
+        uri: person.id ?? null,
+        name: person.name,
+        image: person.image ?? null,
+        url: person.url ?? null,
+        language,
+      })),
+    } as unknown as C)
+  })
+
+  const imdbStaffByName = new Map<string, { person: SourcePerson, roles: string[] }>()
+  for (const item of imdbCredits.staff) {
+    const key = nameKey(item.person.name)
+    if (key && !imdbStaffByName.has(key)) imdbStaffByName.set(key, item)
+  }
+
+  const seenStaffKeys = new Set<string>()
+  const enrichedStaff: S[] = staff.map(person => {
+    const key = nameKey(person.name)
+    if (key) seenStaffKeys.add(key)
+    const imdbItem = key ? imdbStaffByName.get(key) : undefined
+    if (!imdbItem) return person
+    return {
+      ...person,
+      uri: preferPersonUri(person.uri ?? null, imdbItem.person.id),
+      image: person.image ?? imdbItem.person.image ?? null,
+      url: person.url ?? imdbItem.person.url ?? null,
+    }
+  })
+
+  if (!staff.length) {
+    for (const item of imdbCredits.staff) {
+      const key = nameKey(item.person.name)
+      if (!key || seenStaffKeys.has(key)) continue
+      seenStaffKeys.add(key)
+      enrichedStaff.push({
+        uri: item.person.id ?? null,
+        name: item.person.name,
+        image: item.person.image ?? null,
+        url: item.person.url ?? null,
+        roles: item.roles,
+      } as unknown as S)
+    }
+  }
+
+  return { characters: enrichedChars, staff: enrichedStaff }
 }

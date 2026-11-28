@@ -361,3 +361,26 @@ test('similarMedia is null for a show with no episodes and an unknown show, and 
   expect((await answered.next()).done).toBe(false)
   expect((await answered.next()).done).toBe(true)
 })
+
+test('maps episode rating onto averageScore (0-100) when present', async () => {
+  const custom = {
+    id: 88,
+    name: 'Scored Show',
+    premiered: '2024-01-01',
+    externals: { imdb: null },
+    _embedded: {
+      episodes: [
+        { id: 881, name: 'Ep 1', season: 1, number: 1, airdate: '2024-01-01', rating: { average: 8.6 } },
+        { id: 882, name: 'Ep 2', season: 1, number: 2, airdate: '2024-01-08', rating: { average: null } },
+      ],
+    },
+  }
+  const ctx = {
+    key: () => undefined,
+    fetch: async () => ({ ok: true, status: 200, json: async () => custom }),
+    findAggregatedMedia: async () => undefined,
+    listenForMediaChanges: async function* () {},
+  } as never
+  const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri: 'tvmaze:88' } }, ctx).next()
+  expect(value.media.episodes.map((ep: { averageScore?: number }) => ep.averageScore)).toEqual([86, undefined])
+})

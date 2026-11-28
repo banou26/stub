@@ -1,7 +1,24 @@
 import { givenFirst, type SourceCharacter, type SourceCredits, type SourcePerson } from '../../../sources/credits'
 
 /** A person as `MediaPerson` answers it. */
-export type CreditPerson = { name: string, image: string | null, url: string | null, language?: string | null, roles?: string[] }
+export type CreditPerson = { uri: string | null, name: string, image: string | null, url: string | null, language?: string | null, roles?: string[] }
+
+const PERSON_URI_ORDER = ['imdb', 'anilist', 'tvmaze', 'tmdb', 'mal', 'ann', 'jw']
+
+const personUriRank = (uri: string | null | undefined): number => {
+  if (!uri) return PERSON_URI_ORDER.length + 1
+  const colon = uri.indexOf(':')
+  const origin = colon > 0 ? uri.slice(0, colon) : uri
+  const rank = PERSON_URI_ORDER.indexOf(origin)
+  return rank === -1 ? PERSON_URI_ORDER.length : rank
+}
+
+/** Keeps the highest-priority source identifier (`imdb:` > `anilist:` > `tvmaze:` > ...) across merges. */
+export const preferPersonUri = (current: string | null, incoming: string | null | undefined): string | null => {
+  if (!incoming) return current
+  if (!current) return incoming
+  return personUriRank(incoming) < personUriRank(current) ? incoming : current
+}
 
 /** A character as `MediaCharacter` answers it. */
 export type CreditCharacter = {
@@ -22,7 +39,12 @@ const creditsOf = (member: Member): SourceCredits | undefined => {
   return credits && Array.isArray(credits.characters) && Array.isArray(credits.staff) ? credits : undefined
 }
 
-const personOf = (person: SourcePerson): CreditPerson => ({ name: person.name, image: person.image ?? null, url: person.url ?? null })
+const personOf = (person: SourcePerson): CreditPerson => ({
+  uri: person.id ?? null,
+  name: person.name,
+  image: person.image ?? null,
+  url: person.url ?? null,
+})
 
 const jobOf = (role: string) => role.replace(/\s*\([^)]*\)/g, '').trim()
 
@@ -246,9 +268,22 @@ export const mergeCredits = <M extends Member>(
       entry.url ??= character.url ?? null
       entry.role ??= character.role ?? null
       for (const { language, person } of character.voiceActors) {
-        if ((languages.get(language) ?? source) !== source) continue
+        if ((languages.get(language) ?? source) !== source) {
+          const matched = entry.voiceActors.find(actor => actor.language === language && nameKey(actor.name) === nameKey(person.name))
+          if (matched) {
+            matched.image ??= person.image ?? null
+            matched.url ??= person.url ?? null
+            matched.uri = preferPersonUri(matched.uri, person.id)
+          }
+          continue
+        }
         languages.set(language, source)
-        if (!entry.voiceActors.some(actor => actor.language === language && actor.name === person.name)) {
+        const existing = entry.voiceActors.find(actor => actor.language === language && actor.name === person.name)
+        if (existing) {
+          existing.image ??= person.image ?? null
+          existing.url ??= person.url ?? null
+          existing.uri = preferPersonUri(existing.uri, person.id)
+        } else {
           entry.voiceActors.push({ ...personOf(person), language })
         }
       }
@@ -263,6 +298,7 @@ export const mergeCredits = <M extends Member>(
     (entry, { person, roles }) => {
       entry.image ??= person.image ?? null
       entry.url ??= person.url ?? null
+      entry.uri = preferPersonUri(entry.uri, person.id)
       for (const job of roles.map(jobOf)) {
         if (job && !entry.roles.some(known => known.toLowerCase() === job.toLowerCase())) entry.roles.push(job)
       }

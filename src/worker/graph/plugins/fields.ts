@@ -640,11 +640,16 @@ export const aggregateFields = (options: {
   if (linkers.length) row.streamingLinks = linkers.flatMap(member => listOf(member.raw.streamingLinks))
   for (const member of linkers) provenance.push({ field: 'streamingLinks', uri: member.uri, rule: 'concat' })
 
-  // the narrative axis: deduped on the pair, and every edge pointing back inside the cluster dropped,
-  // because a media drawn as its own alternative navigates to the page it is on (`aggregate.ts:243-247`)
+  // the narrative axis: take only the best-ranked claimer that supplied relations (matching `franchise`
+  // so an anime movie clustered with IMDb does not duplicate AniList's cards), deduped on the pair and
+  // with self-edges pointing back inside this cluster dropped.
   const inside = new Set(members.map(member => member.uri))
   const seenRelation = new Set<string>()
-  row.relations = options.relations
+  const relationClaimer = owned.find(member => options.relations.some(edge => edge.claimer === member.origin))?.origin
+  const claimedRelations = relationClaimer
+    ? options.relations.filter(edge => edge.claimer === relationClaimer)
+    : options.relations
+  row.relations = claimedRelations
     .filter(edge => {
       if (inside.has(edge.toUri)) return false
       const key = `${edge.relation}\u0000${edge.toUri}`
@@ -742,7 +747,7 @@ export type EpisodeMemberRow = {
 }
 
 const EPISODE_SCALARS = [
-  'url', 'embedUrl', 'releaseDate', 'seasonNumber', 'absoluteEpisodeNumber', 'runtime',
+  'url', 'embedUrl', 'releaseDate', 'seasonNumber', 'absoluteEpisodeNumber', 'runtime', 'averageScore',
 ] as const
 
 /**

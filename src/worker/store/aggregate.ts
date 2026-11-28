@@ -272,6 +272,7 @@ function episodeToGQL(episode: Episode): GQLEpisode {
     episodeNumber: episode.episodeNumber,
     absoluteEpisodeNumber: episode.absoluteEpisodeNumber,
     runtime: episode.runtime,
+    averageScore: episode.averageScore,
     videoQualities: episode.videoQualities,
     audioQualities: episode.audioQualities,
     audioLanguages: episode.audioLanguages,
@@ -341,7 +342,7 @@ export function aggregateMedia(medias: Media[], locationOrigin: string): GQLMedi
       covers: [...(acc.covers ?? []), ...(media.covers ?? [])],
       banners: [...(acc.banners ?? []), ...(media.banners ?? [])],
       trailers: [...(acc.trailers ?? []), ...(media.trailers ?? [])],
-      relations: [...(acc.relations ?? []), ...(gql.relations ?? [])],
+      relations: acc.relations?.length ? acc.relations : gql.relations,
       // The FIRST source to supply one wins outright, in score order, rather than being merged with
       // another's. A graph is one source's whole account of a series and two of them spliced together
       // would carry edges between nodes only one of them has.
@@ -426,6 +427,7 @@ export function aggregateEpisode(episodes: Episode[], locationOrigin: string): G
       episodeNumber: acc.episodeNumber ?? gql.episodeNumber,
       absoluteEpisodeNumber: acc.absoluteEpisodeNumber ?? gql.absoluteEpisodeNumber,
       runtime: acc.runtime ?? gql.runtime,
+      averageScore: acc.averageScore ?? gql.averageScore,
       titles: [...(acc.titles ?? []), ...(episode.titles ?? [])],
       descriptions: [...(acc.descriptions ?? []), ...(episode.descriptions ?? [])],
       shortDescriptions: [...(acc.shortDescriptions ?? []), ...(episode.shortDescriptions ?? [])],

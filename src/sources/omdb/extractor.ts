@@ -5,6 +5,7 @@ import { extractAggregatedUriOrigin, isAggregatedUri, isUri } from '../../utils/
 import { makeMedia, makeEpisode, makeMovieEpisode, isMovie, desc, img } from '../utils'
 import { percentScore } from '../average-score'
 import { charactersByName, type SourceCredits, type SourcePerson } from '../credits'
+import { CONNECTION_CATEGORIES, imdbThumbUrl, parseImdbRelations, type ConnectionDay, type ConnectionEdgeNode } from './relations'
 import { askedLocale, withTranslation } from '../translation-requests'
 import { bestLanguage, localeOf } from '../../i18n/best-language'
 
@@ -27,13 +28,14 @@ export const isApiOnly = true
 export const supportedUris = ['omdb']
 export const color = '#f5c518'
 
-type Day = { year?: number | null, month?: number | null, day?: number | null } | null
+type Day = ConnectionDay
 type Plot = { plotText?: { plainText?: string | null } | null, language?: { id?: string | null } | null } | null
 type EpisodeNode = {
   id?: string
   titleText?: { text?: string } | null
   plot?: Plot
   releaseDate?: Day
+  ratingsSummary?: { aggregateRating?: number | null } | null
   primaryImage?: { url?: string } | null
   series?: { episodeNumber?: { seasonNumber?: number | null, episodeNumber?: number | null } | null } | null
 }
@@ -47,19 +49,26 @@ type Title = {
   plot?: Plot
   primaryImage?: { url?: string } | null
   episodes?: { seasons?: { number?: number }[] | null, episodes?: { edges?: { node?: EpisodeNode | null }[] | null } | null } | null
+  connections?: { edges?: ({ node?: ConnectionEdgeNode | null } | null)[] | null } | null
   cast?: { edges?: { node?: { name?: Name | null, characters?: { name?: string }[] | null } | null }[] | null } | null
+  stills?: { edges?: { node?: { url?: string | null, names?: { id?: string | null }[] | null } | null }[] | null } | null
   crew?: { category?: { id?: string } | null, credits?: { name?: Name | null }[] | null }[] | null
 }
 type Name = { id?: string, nameText?: { text?: string } | null, primaryImage?: { url?: string } | null }
 
 const TITLE_FIELDS = 'id titleText { text } titleType { id } releaseYear { year } primaryImage { url }'
 const SEARCH_QUERY = `query Search($q: String!) { mainSearch(first: 10, options: { searchTerm: $q, type: TITLE }) { edges { node { entity { ... on Title { ${TITLE_FIELDS} ratingsSummary { aggregateRating voteCount } } } } } } }`
+const CONN_CATS = JSON.stringify(CONNECTION_CATEGORIES)
+const CONN_NODE = `${TITLE_FIELDS} releaseDate { year month day }`
+const CONN_BLOCK = `connections(first: 50, filter: { categories: ${CONN_CATS} }) { edges { node { category { id } associatedTitle { ${CONN_NODE} connections(first: 40, filter: { categories: ${CONN_CATS} }) { edges { node { category { id } associatedTitle { ${CONN_NODE} } } } } } } } }`
 // The first season's episodes ride along, and are kept only when the series has that one season.
-const titleQuery = (details: string) => `query Title($id: ID!) { title(id: $id) { ${TITLE_FIELDS} releaseDate { year month day } ratingsSummary { aggregateRating } plot { plotText { plainText } } episodes { seasons { number } episodes(first: 250, filter: { includeSeasons: ["1"] }) { edges { node { id titleText { text } plot { plotText { plainText } } releaseDate { year month day } primaryImage { url } series { episodeNumber { seasonNumber episodeNumber } } } } } }${details} } }`
+const titleQuery = (details: string) => `query Title($id: ID!) { title(id: $id) { ${TITLE_FIELDS} releaseDate { year month day } ratingsSummary { aggregateRating } plot { plotText { plainText } } episodes { seasons { number } episodes(first: 250, filter: { includeSeasons: ["1"] }) { edges { node { id titleText { text } plot { plotText { plainText } } releaseDate { year month day } ratingsSummary { aggregateRating } primaryImage { url } series { episodeNumber { seasonNumber episodeNumber } } } } } } ${CONN_BLOCK}${details} } }`
 // The relay caches on the whole body, so the modal's leaves out what only the title page's `details` reads
 const TITLE_QUERY = titleQuery('')
 const NAME_FIELDS = 'id nameText { text } primaryImage { url }'
-const TITLE_DETAILS_QUERY = titleQuery(` cast: credits(first: 25, filter: { categories: ["cast"] }) { edges { node { name { ${NAME_FIELDS} } ... on Cast { characters { name } } } } } crew: principalCredits(filter: { categories: ["director", "writer", "creator"] }) { category { id } credits { name { ${NAME_FIELDS} } } }`)
+const CREDITS_SELECTION = `cast: credits(first: 100, filter: { categories: ["cast"] }) { edges { node { name { ${NAME_FIELDS} } ... on Cast { characters { name } } } } } stills: images(first: 100, filter: { types: ["still_frame"] }) { edges { node { url names { id } } } } crew: principalCredits(filter: { categories: ["director", "writer", "creator"] }) { category { id } credits { name { ${NAME_FIELDS} } } }`
+const TITLE_DETAILS_QUERY = titleQuery(` ${CREDITS_SELECTION}`)
+const TITLE_CREDITS_QUERY = `query TitleCredits($id: ID!) { title(id: $id) { ${CREDITS_SELECTION} } }`
 
 const graphql = <T>(query: string, variables: Record<string, string>, ctx: ExtractorServerContext, headers?: Record<string, string>): Promise<T | undefined> =>
   ctx
@@ -127,23 +136,45 @@ const normalizeMedia = (title: Title): GQLMedia | undefined => {
 // tall, 9 KB
 const personOf = (name: Name | null | undefined): SourcePerson | undefined =>
   name?.id && name.nameText?.text
-    ? { id: `imdb:${name.id}`, name: name.nameText.text, image: name.primaryImage?.url?.replace(/\._V1_\.jpg$/, '._V1_UY256_.jpg'), url: `https://www.imdb.com/name/${name.id}` }
+    ? { id: `imdb:${name.id}`, name: name.nameText.text, image: imdbThumbUrl(name.primaryImage?.url), url: `https://www.imdb.com/name/${name.id}` }
     : undefined
 
 /**
- * A title's first 25 actors, each under the first part IMDb lists for them, and its directors, writers
- * and creators as staff. One part only: on a sketch or variety show one actor has hundreds.
+ * A title's first 100 actors, each under the first part IMDb lists for them with solo in-character
+ * still frames when available, and its directors, writers and creators as staff. One part only: on
+ * a sketch or variety show one actor has hundreds.
  */
-export const parseCredits = ({ cast, crew }: Title): SourceCredits => ({
-  characters: charactersByName((cast?.edges ?? []).flatMap(({ node }) => {
-    const person = personOf(node?.name)
-    return person ? (node?.characters ?? []).slice(0, 1).flatMap(({ name }) => (name ? [{ name, language: null, person }] : [])) : []
-  })),
-  staff: (crew ?? []).flatMap(({ category, credits }) => (credits ?? []).flatMap(({ name }) => {
-    const person = personOf(name)
-    return person && category?.id ? [{ person, roles: [category.id.charAt(0).toUpperCase() + category.id.slice(1)] }] : []
-  })),
-})
+export const parseCredits = ({ cast, stills, crew }: Title): SourceCredits => {
+  const soloStills = new Map<string, string>()
+  for (const edge of stills?.edges ?? []) {
+    const names = edge?.node?.names ?? []
+    const thumb = imdbThumbUrl(edge?.node?.url)
+    if (names.length === 1 && names[0]?.id && thumb && !soloStills.has(names[0].id)) {
+      soloStills.set(names[0].id, thumb)
+    }
+  }
+  return {
+    characters: charactersByName((cast?.edges ?? []).flatMap(({ node }) => {
+      const person = personOf(node?.name)
+      const image = node?.name?.id ? soloStills.get(node.name.id) : undefined
+      return person ? (node?.characters ?? []).slice(0, 1).flatMap(({ name }) => (name ? [{ name, image, language: null, person }] : [])) : []
+    })),
+    staff: (crew ?? []).flatMap(({ category, credits }) => (credits ?? []).flatMap(({ name }) => {
+      const person = personOf(name)
+      return person && category?.id ? [{ person, roles: [category.id.charAt(0).toUpperCase() + category.id.slice(1)] }] : []
+    })),
+  }
+}
+
+/** Fetches IMDb cast, solo character stills, and principal crew for a title ID. */
+export const fetchImdbTitleCredits = async (
+  imdbId: string,
+  fetchFn: Pick<ExtractorServerContext, 'fetch'>['fetch'],
+): Promise<SourceCredits | undefined> => {
+  if (!/^tt\d+$/.test(imdbId)) return undefined
+  const data = await graphql<{ title?: Title | null }>(TITLE_CREDITS_QUERY, { id: imdbId }, { fetch: fetchFn } as ExtractorServerContext)
+  return data?.title ? parseCredits(data.title) : undefined
+}
 
 const normalizeEpisode = (node: EpisodeNode, mediaId: string, mediaUri: string): GQLEpisode => {
   const season = node.series?.episodeNumber?.seasonNumber ?? 1
@@ -159,6 +190,7 @@ const normalizeEpisode = (node: EpisodeNode, mediaId: string, mediaUri: string):
     seasonNumber: season,
     episodeNumber: number,
     releaseDate: dayOf(node.releaseDate),
+    averageScore: percentScore(node.ratingsSummary?.aggregateRating, 10),
   })
 }
 
@@ -166,6 +198,9 @@ const getMedia = async (id: string, ctx: ExtractorServerContext, details?: boole
   const title = (await graphql<{ title?: Title | null }>(details ? TITLE_DETAILS_QUERY : TITLE_QUERY, { id }, ctx))?.title
   const media = title ? normalizeMedia(title) : undefined
   if (!title || !media) return undefined
+  const { relations, franchise } = parseImdbRelations(title)
+  if (relations.length) media.relations = relations
+  if (franchise) media.franchise = franchise
   if (details) Object.assign(media, { credits: parseCredits(title) })
   if (isMovie(media)) {
     media.episodes = [makeMovieEpisode(media)]

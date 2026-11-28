@@ -53,14 +53,34 @@ const open = async (answer: unknown, id: string, details?: boolean) => {
   return { bodies, media: value.media }
 }
 
-// the relay caches on the whole body, so the modal's must not move
+// the relay caches on the whole body, so the modal's excludes cast/stills/crew while keeping episode ratings & connections
 test('the credits are asked only by the title page, and the modal\'s body is pinned', async () => {
   const modal = await open(BREAKING_BAD, 'tt0903747')
-  expect(createHash('sha256').update(modal.bodies[0]!).digest('hex')).toBe('4e344bf92eadc3e1c229a569509ee94033d2e55209b552e2d3fd10506adce8f3')
+  expect(createHash('sha256').update(modal.bodies[0]!).digest('hex')).toBe('8fc16d10479a7f07fc74b28438a2fe9932ff5a4b594be1b191345ea2b60a184e')
   expect(modal.media.credits).toBeUndefined()
 
   const page = await open(DUNE, 'tt15239678', true)
-  expect(page.bodies[0]).toContain('cast: credits(')
+  expect(page.bodies[0]).toContain('cast: credits(first: 100')
+  expect(page.bodies[0]).toContain('stills: images(first: 100')
   expect(page.media.credits.characters).toHaveLength(8)
   expect(page.media.episodes, 'a film keeps its one episode').toHaveLength(1)
+})
+
+test('attaches solo still_frame portraits to characters while ignoring multi-person stills', () => {
+  const { characters } = parseCredits({
+    cast: {
+      edges: [
+        { node: { name: { id: 'nm1', nameText: { text: 'Paul Walker' } }, characters: [{ name: "Brian O'Conner" }] } },
+        { node: { name: { id: 'nm2', nameText: { text: 'Vin Diesel' } }, characters: [{ name: 'Dominic Toretto' }] } },
+      ],
+    },
+    stills: {
+      edges: [
+        { node: { url: 'https://m.media-amazon.com/solo._V1_.jpg', names: [{ id: 'nm1' }] } },
+        { node: { url: 'https://m.media-amazon.com/duo._V1_.jpg', names: [{ id: 'nm1' }, { id: 'nm2' }] } },
+      ],
+    },
+  })
+  expect(characters[0]!.image).toBe('https://m.media-amazon.com/solo._V1_UY256_.jpg')
+  expect(characters[1]!.image).toBeUndefined()
 })

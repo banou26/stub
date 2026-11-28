@@ -30,6 +30,7 @@ type Episode {
   absoluteEpisodeNumber: Int
   """Runtime in minutes"""
   runtime: Int
+  averageScore: Int
   """
   What this source's stream offers, as display labels: `4K`, `HD`, `Dolby Vision`, `HDR`. Only what
   the source states before playback; absent when it states nothing. Never merged across sources.

@@ -532,6 +532,7 @@ A person in a title's credits: a staff member with `roles`, or a voice actor wit
 can stand for the same person in several sources, joined only by a shared id.
 """
 type MediaPerson {
+  uri: String
   name: String!
   image: String
   url: String

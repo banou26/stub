@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test'
 
 import { startLanguage } from '../../../../src/i18n'
-import { castIn, creditLanguages, languageLabel, roleLabel } from '../../../../src/router/title/credits'
+import { castIn, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from '../../../../src/router/title/credits'
 
 const actor = (name: string, language: string) => ({ name, language })
 
@@ -73,4 +73,62 @@ test('live action names no language: no picker, and every actor is drawn', () =>
   const languages = creditLanguages(cast)
   expect(languages).toEqual({ options: [], selected: undefined })
   expect(castIn(cast, languages.selected)[0]!.actors.map(({ name }) => name)).toEqual(['Bryan Cranston'])
+})
+
+test('filterCast matches character or actor names case- and diacritic-insensitively', () => {
+  const cast = castIn([
+    { name: 'Café Manager', voiceActors: [{ name: 'José García', language: null }] },
+    { name: 'Jesse Pinkman', voiceActors: [{ name: 'Aaron Paul', language: null }] },
+  ], undefined)
+  expect(filterCast(cast, '').map(c => c.name)).toEqual(['Café Manager', 'Jesse Pinkman'])
+  expect(filterCast(cast, 'cafe').map(c => c.name)).toEqual(['Café Manager'])
+  expect(filterCast(cast, 'garcia').map(c => c.name)).toEqual(['Café Manager'])
+  expect(filterCast(cast, 'aaron').map(c => c.name)).toEqual(['Jesse Pinkman'])
+  expect(filterCast(cast, 'missing')).toEqual([])
+})
+
+test('enrichTitleCredits backfills missing actor photos, character stills, and IMDb URIs without duplicating', () => {
+  const existingChars = [
+    { name: 'Walter White', image: null, url: null, role: null, voiceActors: [{ uri: 'tvmaze:1', name: 'Bryan Cranston', image: null, url: null, language: null }] },
+  ]
+  const existingStaff = [
+    { uri: null, name: 'Vince Gilligan', image: null, url: null, roles: ['Creator'] },
+  ]
+  const imdbCredits = {
+    characters: [
+      {
+        names: ['Walter White'],
+        image: 'https://m.media-amazon.com/walt._V1_UY256_.jpg',
+        voiceActors: [{ language: null, person: { id: 'imdb:nm0186505', name: 'Bryan Cranston', image: 'https://m.media-amazon.com/bryan._V1_UY256_.jpg', url: 'https://www.imdb.com/name/nm0186505' } }],
+      },
+      {
+        names: ['Jesse Pinkman'],
+        voiceActors: [{ language: null, person: { id: 'imdb:nm0666739', name: 'Aaron Paul', image: 'https://m.media-amazon.com/aaron._V1_UY256_.jpg', url: 'https://www.imdb.com/name/nm0666739' } }],
+      },
+    ],
+    staff: [{ person: { id: 'imdb:nm0319213', name: 'Vince Gilligan', image: 'https://m.media-amazon.com/vince._V1_UY256_.jpg', url: 'https://www.imdb.com/name/nm0319213' }, roles: ['Creator'] }],
+  }
+
+  const enriched = enrichTitleCredits(existingChars, existingStaff, imdbCredits)
+  expect(enriched.characters).toHaveLength(2)
+  expect(enriched.characters[0]).toEqual({
+    name: 'Walter White',
+    image: 'https://m.media-amazon.com/walt._V1_UY256_.jpg',
+    url: null,
+    role: null,
+    voiceActors: [{
+      uri: 'imdb:nm0186505',
+      name: 'Bryan Cranston',
+      image: 'https://m.media-amazon.com/bryan._V1_UY256_.jpg',
+      url: 'https://www.imdb.com/name/nm0186505',
+      language: null,
+    }],
+  })
+  expect(enriched.staff[0]).toEqual({
+    uri: 'imdb:nm0319213',
+    name: 'Vince Gilligan',
+    image: 'https://m.media-amazon.com/vince._V1_UY256_.jpg',
+    url: 'https://www.imdb.com/name/nm0319213',
+    roles: ['Creator'],
+  })
 })

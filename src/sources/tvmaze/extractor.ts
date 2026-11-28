@@ -57,6 +57,7 @@ interface TvmazeEpisode {
   airtime?: string | null
   airstamp?: string | null
   summary?: string | null
+  rating?: { average?: number | null }
   image?: TvmazeImage | null
 }
 
@@ -148,6 +149,7 @@ const normalizeEpisode = (episode: TvmazeEpisode, mediaUri: string): GQLEpisode 
     seasonNumber: episode.season,
     episodeNumber: episode.number,
     releaseDate: airedAt(episode),
+    averageScore: percentScore(episode.rating?.average, 10),
   })
 
 /** The earliest airdate among one season's episodes, off the embedded list, no extra request. */

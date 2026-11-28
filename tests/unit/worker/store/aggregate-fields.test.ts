@@ -225,3 +225,10 @@ test('each source\'s episode keeps what its stream offers, and the merged episod
   expect(facts(alone.handles![0]!.node), 'one source, the same').toEqual([['HD'], ['5.1'], ['ja'], ['en']])
   expect(facts(alone)).toEqual([null, null, null, null])
 })
+
+test('aggregateEpisode picks the highest-scored non-null episode averageScore', () => {
+  const top = { ...episode('omdb:e1', 0.8, []), averageScore: 91 }
+  const low = { ...episode('tvmaze:e1', 0.3, []), averageScore: 76 }
+  expect(aggregateEpisode([low, top], 'https://x').averageScore).toBe(91)
+  expect(aggregateEpisode([{ ...episode('omdb:e1', 0.8, []), averageScore: null }, low], 'https://x').averageScore).toBe(76)
+})

@@ -31,9 +31,12 @@ vi.mock('urql', async () => {
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Share2', 'Smile', 'Square', 'Star', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
+  ['Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
     .map(name => [name, () => null])))
-vi.mock('../../../src/worker', () => ({ trackerCheck: async () => {} }))
+vi.mock('../../../src/worker', () => ({
+  trackerCheck: async () => {},
+  fetchImdbTitleCredits: async () => undefined,
+}))
 vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
 vi.mock('../../../src/tracking/site-status', () => ({ recordTrackerAnswers: () => {}, siteStatuses: { record: () => {} } }))
 vi.mock('../../../src/components/yt-minimal-player', () => ({ default: () => null }))
@@ -286,6 +289,21 @@ describe('the preview', () => {
     expect(classes(modal().querySelectorAll('.side > .chips > *'))).toEqual(['chip.genre', 'chip.tag'])
     expect([...modal().querySelectorAll('.side > .chips > *')].map(chip => chip.textContent)).toEqual(['Fantasy', 'Travel'])
     expect(modal().querySelector('.facts'), 'no series facts').toBeNull()
+  })
+
+  test('renders site rating chips in preview sidebar while keeping .side > .score direct', () => {
+    const rated = {
+      ...film(3),
+      averageScore: 84,
+      ratings: [
+        { source: 'IMDb', value: 8.6, scale: 10 },
+        { source: 'Rotten Tomatoes', value: 92, scale: 100 },
+      ],
+    }
+    const { answer } = preview(rated.uri)
+    answer(rated)
+    expect(modal().querySelector('.side > .score')!.textContent).toBe('84%')
+    expect([...modal().querySelectorAll('.side > .ratings > .rating-chip')].map(el => el.textContent)).toEqual(['IMDb 8.6', 'Rotten Tomatoes 92%'])
   })
 
   // STUB-362: the owner, "Genre tags on media-preview/details should be clickable and redirect on genre search"
@@ -559,9 +577,25 @@ describe('the title page', () => {
     expect(attributes('[data-characters] select', 'aria-label')).toEqual(['Language'])
     expect(texts('[data-characters] option')).toEqual(['Japanese', 'English'])
     expect(texts('.person:not(.actor) .detail')).toEqual(['Main', 'Supporting', 'Background', 'Director, Storyboard'])
+    expect(host.querySelector('.person.actor a.name')?.getAttribute('href')).toBe('/person/name:Atsumi%20Tanezaki/atsumi-tanezaki')
+    expect(host.querySelector('[data-staff] .person a.name')?.getAttribute('href')).toBe('/person/name:Keiichirou%20Saitou/keiichirou-saitou')
     expect(texts('[data-themes] .theme > span:not(.toggle)')).toEqual(['OP1', 'Yuusha', 'YOASOBI, Ayase'])
     expect(attributes('[data-themes] button.toggle', 'aria-label')).toEqual(['Play'])
     expect(['aria-label', 'title'].flatMap(name => attributes('.actions .icon', name))).toEqual(['Share', 'Trailer', 'Share', 'Trailer'])
+
+    const searchInput = host.querySelector('[data-characters-search]') as HTMLInputElement
+    act(() => {
+      searchInput.value = 'okamoto'
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect([...host.querySelectorAll('[data-characters] .credits > li')]).toHaveLength(1)
+    expect(host.querySelector('[data-characters] .credits > li .person:not(.actor) .name')?.textContent).toBe('Himmel')
+
+    act(() => {
+      searchInput.value = 'nobody match'
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(host.querySelector('[data-characters] .empty')?.textContent).toBe('No matching characters')
   })
 
   test('renders a theme version badge only for grouped variants', () => {

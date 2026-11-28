@@ -40,7 +40,7 @@ expose<typeof sessionResolvers>(
   }
 )
 
-const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, remoteAccount, remoteCheck, remotePicker, remotePlayer, searchAgain, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportStore, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, setGraphEnabled, setReadStore, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, searchScene } = await expose<WorkerResolvers>(
+const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, remoteAccount, remoteCheck, remotePicker, remotePlayer, searchAgain, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportStore, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, setGraphEnabled, setReadStore, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits } = await expose<WorkerResolvers>(
   {},
   {
     transport: worker,
@@ -115,5 +115,8 @@ export {
   // what only the page sees, for the stub tracker's list
   trackerCheck,
   trackerFocused,
-  searchScene
+  searchScene,
+  fetchPerson,
+  fetchPersonCreditsPage,
+  fetchImdbTitleCredits
 }

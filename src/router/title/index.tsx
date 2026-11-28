@@ -1,11 +1,12 @@
 import type { MediaParams } from '../path'
+import type { SourceCredits } from '../../sources/credits'
 
 import { css } from '@emotion/react'
-import { Clapperboard, LucidePlay, Square } from 'lucide-react'
+import { Clapperboard, LucidePlay, Search as SearchIcon, Square, User } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
-import { useLocation, useParams, useSearch } from 'wouter'
+import { Link, useLocation, useParams, useSearch } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaFranchise from '../../components/media-franchise'
@@ -25,15 +26,16 @@ import { currentMedia, notKept } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import { filmRelease } from '../home/episodes'
 import NotFound from '../not-found'
-import { getRoutePath, movedAddress, Route } from '../path'
+import { getRoutePath, movedAddress, personPath, Route } from '../path'
 import { seasonLabel } from '../search/params'
 import { ANIME_CATALOGUES } from '../../site'
+import { fetchImdbTitleCredits } from '../../worker'
 import { AggregatedUri, matchAggregatedUris, originsOfUri, routeMediaUri } from '../../utils/uri'
 import { titleLanguage } from '../../utils/title-language'
 import { useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
 import { useDocumentTitle } from '../../utils/use-document-title'
-import { castIn, creditLanguages, languageLabel, roleLabel } from './credits'
+import { castIn, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from './credits'
 import { ratingChips, secondTitle, titleChips, titleFacts } from './facts'
 
 // even, so a full page fills the credits' two columns
@@ -388,9 +390,57 @@ const style = css`
     h2 {
       display: flex;
       align-items: center;
+      flex-wrap: wrap;
       gap: 1.5rem;
       margin: 0 0 1.5rem;
       font-size: 2rem;
+    }
+
+    [data-characters] > h2 > .controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.8rem;
+      margin-inline-start: auto;
+    }
+
+    [data-characters] .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+
+      > svg {
+        position: absolute;
+        inset-inline-start: 0.9rem;
+        color: rgba(255, 255, 255, 0.45);
+        pointer-events: none;
+      }
+
+      > input {
+        height: 3.2rem;
+        width: 21rem;
+        max-width: 100%;
+        padding-block: 0;
+        padding-inline: 2.9rem 1rem;
+        border-radius: 0.6rem;
+        border: 0.1rem solid rgba(255, 255, 255, 0.18);
+        background: rgb(30, 30, 30);
+        color: #fff;
+        font: inherit;
+        font-size: 1.4rem;
+
+        &::placeholder {
+          color: rgba(255, 255, 255, 0.45);
+        }
+      }
+    }
+
+    [data-characters] .empty {
+      padding: 1.4rem;
+      border-radius: 0.6rem;
+      background: rgba(255, 255, 255, 0.05);
+      color: rgba(255, 255, 255, 0.6);
+      font-size: 1.4rem;
     }
   }
 
@@ -458,6 +508,13 @@ const style = css`
       border-radius: 0.4rem;
       object-fit: cover;
       background-color: rgb(45, 45, 45);
+    }
+
+    .face.fallback {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: rgba(255, 255, 255, 0.38);
     }
 
     .name {
@@ -561,62 +618,100 @@ const style = css`
   }
 `
 
-type Credit = { name: string, image?: string | null, url?: string | null }
+type Credit = { uri?: string | null, name: string, image?: string | null, url?: string | null }
 
-/** A face and a name, linking to the source's page for the person when it has one. */
-const Person = ({ person, detail, actor }: { person: Credit, detail?: string, actor?: boolean }) => (
-  <div className={actor ? 'person actor' : 'person'}>
-    {person.image ? <img className="face" src={person.image} alt="" loading="lazy"/> : undefined}
-    <div>
-      {person.url ? <a className="name" href={person.url} target="_blank" rel="noreferrer">{person.name}</a> : <div className="name">{person.name}</div>}
-      {detail ? <div className="detail">{detail}</div> : undefined}
+/** A face and a name, linking to the person page for cast/staff or external source URL for characters. */
+const Person = ({ person, detail, actor, linked, search = '' }: { person: Credit, detail?: string, actor?: boolean, linked?: boolean, search?: string }) => {
+  const target = linked ? `${personPath(person)}${search}` : undefined
+  const face = person.image
+    ? <img className="face" src={person.image} alt="" loading="lazy"/>
+    : linked
+      ? <div className="face fallback" aria-hidden="true"><User size={20}/></div>
+      : undefined
+
+  return (
+    <div className={actor ? 'person actor' : 'person'}>
+      {face && target ? <Link to={target} tabIndex={-1} aria-hidden="true">{face}</Link> : face}
+      <div>
+        {
+          target
+            ? <Link className="name" to={target}>{person.name}</Link>
+            : person.url
+              ? <a className="name" href={person.url} target="_blank" rel="noreferrer">{person.name}</a>
+              : <div className="name">{person.name}</div>
+        }
+        {detail ? <div className="detail">{detail}</div> : undefined}
+      </div>
     </div>
-  </div>
-)
+  )
+}
 
 type Character = Credit & { role?: string | null, voiceActors: (Credit & { language?: string | null })[] }
 
-const Characters = ({ characters }: { characters: Character[] }) => {
+const Characters = ({ characters, search }: { characters: Character[], search: string }) => {
   const intl = useIntl()
   const heading = intl.formatMessage({ id: 'Characters', defaultMessage: 'Characters' })
+  const searchLabel = intl.formatMessage({ id: 'Search characters or actors', defaultMessage: 'Search characters or actors' })
   const languages = creditLanguages(characters)
   const [picked, setPicked] = useState<string>()
-  const cast = castIn(characters, picked ?? languages.selected)
+  const [query, setQuery] = useState('')
+  const language = picked ?? languages.selected
+  const cast = filterCast(castIn(characters, language), query)
+  const pageKey = `${language ?? ''}\u0000${query.trim().toLowerCase()}`
   return (
     <section data-characters>
       <h2>
         <span>{heading}</span>
-        {
-          languages.options.length
-            ? (
-              <select aria-label={intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })} value={picked ?? languages.selected} onChange={event => setPicked(event.currentTarget.value)}>
-                {languages.options.map(language => <option key={language} value={language}>{languageLabel(language)}</option>)}
-              </select>
-            )
-            : undefined
-        }
+        <div className="controls">
+          <div className="search-box">
+            <SearchIcon size={15} aria-hidden="true"/>
+            <input
+              type="search"
+              data-characters-search
+              value={query}
+              onInput={event => setQuery(event.currentTarget.value)}
+              placeholder={searchLabel}
+              aria-label={searchLabel}
+            />
+          </div>
+          {
+            languages.options.length
+              ? (
+                <select aria-label={intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })} value={language} onChange={event => setPicked(event.currentTarget.value)}>
+                  {languages.options.map(lang => <option key={lang} value={lang}>{languageLabel(lang)}</option>)}
+                </select>
+              )
+              : undefined
+          }
+        </div>
       </h2>
-      <Paged items={cast} size={PAGE} label={heading}>
-        {(page, offset) => (
-          <ul className="credits">
-            {page.map((character, index) => (
-              <li key={`${character.name}:${offset + index}`}>
-                <Person person={character} detail={roleLabel(character.role)}/>
-                {
-                  character.actors.length
-                    ? <div className="actors">{character.actors.map(actor => <Person key={actor.name} person={actor} actor/>)}</div>
-                    : undefined
-                }
-              </li>
-            ))}
-          </ul>
-        )}
-      </Paged>
+      {
+        cast.length
+          ? (
+            <Paged key={pageKey} items={cast} size={PAGE} label={heading}>
+              {(page, offset) => (
+                <ul className="credits">
+                  {page.map((character, index) => (
+                    <li key={`${character.name}:${offset + index}`}>
+                      <Person person={character} detail={roleLabel(character.role)}/>
+                      {
+                        character.actors.length
+                          ? <div className="actors">{character.actors.map(actor => <Person key={actor.uri ?? actor.name} person={actor} actor linked search={search}/>)}</div>
+                          : undefined
+                      }
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Paged>
+          )
+          : <div className="empty">{intl.formatMessage({ id: 'No matching characters', defaultMessage: 'No matching characters' })}</div>
+      }
     </section>
   )
 }
 
-const Staff = ({ staff }: { staff: (Credit & { roles?: string[] | null })[] }) => {
+const Staff = ({ staff, search }: { staff: (Credit & { roles?: readonly string[] | null })[], search: string }) => {
   const intl = useIntl()
   const heading = intl.formatMessage({ id: 'Staff', defaultMessage: 'Staff' })
   return (
@@ -626,7 +721,7 @@ const Staff = ({ staff }: { staff: (Credit & { roles?: string[] | null })[] }) =
         {(page, offset) => (
           <ul className="credits">
             {page.map((person, index) => (
-              <li key={`${person.name}:${offset + index}`}><Person person={person} detail={person.roles ? intl.formatList(person.roles, NAME_LIST) : undefined}/></li>
+              <li key={`${person.name}:${offset + index}`}><Person person={person} detail={person.roles ? intl.formatList(person.roles, NAME_LIST) : undefined} linked search={search}/></li>
             ))}
           </ul>
         )}
@@ -760,6 +855,7 @@ const TitlePage = () => {
   const [open, setOpen] = useState(false)
   const [clamped, setClamped] = useState(false)
   const descriptionRef = useRef<HTMLDivElement>(null)
+  const [imdbCredits, setImdbCredits] = useState<{ imdbId: string, credits: SourceCredits }>()
   // a layout effect, so Expand is drawn in the frame the description is: a plain one waits a frame, drawing the
   // description alone, a line shorter, and everything under it moves up and back
   useLayoutEffect(() => {
@@ -769,7 +865,34 @@ const TitlePage = () => {
 
   // a relation opens the next title in this same page, so what was opened on the last one closes again, and the
   // lists, keyed on it, open on their first page; the held uri, which a wider spelling of the same work leaves alone
-  useEffect(() => { setOpen(false) }, [uri])
+  useEffect(() => {
+    setOpen(false)
+    setImdbCredits(undefined)
+  }, [uri])
+
+  const imdbId = currentUris
+    .map(handleUri => handleUri.match(/^(?:omdb|imdb):(tt\d+)$/)?.[1])
+    .find((id): id is string => Boolean(id))
+  const hasImdbCredits = Boolean(
+    media?.characters?.some(c => c.voiceActors.some(a => a.uri?.startsWith('imdb:')))
+    || media?.staff?.some(s => s.uri?.startsWith('imdb:')),
+  )
+  useEffect(() => {
+    if (anime || !settled || !imdbId || hasImdbCredits) return
+    let cancelled = false
+    fetchImdbTitleCredits(imdbId)
+      .then(credits => {
+        if (!cancelled && credits) setImdbCredits({ imdbId, credits })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [anime, settled, imdbId, hasImdbCredits])
+
+  const enrichedCredits = enrichTitleCredits(
+    media?.characters ?? [],
+    media?.staff ?? [],
+    imdbId && imdbCredits?.imdbId === imdbId ? imdbCredits.credits : undefined,
+  )
   const trailer = media?.trailers.at(0)?.url
   const trailerLabel = intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })
 
@@ -873,8 +996,8 @@ const TitlePage = () => {
               : undefined
           }
           <MediaRecommendations recommendations={media?.recommendations ?? []} route={Route.TITLE}/>
-          {media?.characters?.length ? <Characters characters={media.characters}/> : undefined}
-          {media?.staff?.length ? <Staff staff={media.staff}/> : undefined}
+          {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} search={search}/> : undefined}
+          {enrichedCredits.staff.length ? <Staff staff={enrichedCredits.staff} search={search}/> : undefined}
           {media?.themes?.length ? <Themes themes={media.themes}/> : undefined}
         </div>
       </div>

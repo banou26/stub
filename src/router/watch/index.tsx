@@ -127,6 +127,7 @@ const GET_WATCH_MEDIA = gql(`
         ...EpisodeFragment
         episodeNumber
         releaseDate
+        averageScore
         titles {
           title
         }

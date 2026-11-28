@@ -201,3 +201,14 @@ test('a recorded show reads as one media with its imdb handle and its one season
   expect(media.episodes[0].releaseDate).toBe('2023-09-29T14:00:00.000Z')
   for (const request of sent) expect(request.headers['trakt-api-key'], request.url).toBe(WEB_APP_CLIENT_ID)
 })
+
+test('maps trakt episode rating onto averageScore (0-100)', async () => {
+  const media = await mediaFor([{
+    number: 1,
+    episodes: [
+      { number: 1, title: 'Pilot', ids: { trakt: 1 }, rating: 8.74 },
+      { number: 2, title: 'Next', ids: { trakt: 2 } },
+    ],
+  }])
+  expect((media.episodes as { averageScore?: number }[]).map(ep => ep.averageScore)).toEqual([87, undefined])
+})

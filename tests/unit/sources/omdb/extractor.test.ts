@@ -198,3 +198,30 @@ test('the source names IMDb, whose data it reads', () => {
   expect(name).toBe('IMDb')
   expect(originUrl).toBe('https://www.imdb.com')
 })
+
+test('maps IMDb episode ratingsSummary.aggregateRating onto episode averageScore (0-100)', async () => {
+  const subscribe = (resolvers.Subscription as any).media.subscribe
+  const ctx = {
+    fetch: async () => ({
+      json: async () => ({
+        data: {
+          title: {
+            id: 'tt9900112',
+            titleText: { text: 'Test Series' },
+            titleType: { id: 'tvSeries' },
+            episodes: {
+              seasons: [{ number: 1 }],
+              episodes: {
+                edges: [
+                  { node: { id: 'tt9900113', titleText: { text: 'Ep 1' }, ratingsSummary: { aggregateRating: 8.8 }, series: { episodeNumber: { seasonNumber: 1, episodeNumber: 1 } } } },
+                ],
+              },
+            },
+          },
+        },
+      }),
+    }),
+  } as never
+  const { value } = await subscribe(undefined, { input: { uri: 'omdb:tt9900112' } }, ctx).next()
+  expect(value.media.episodes[0].averageScore).toBe(88)
+})

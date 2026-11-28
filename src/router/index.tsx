@@ -15,6 +15,7 @@ import PluginNotice from '../components/plugin-notice'
 import Home from './home'
 import MediaModal from './home/media-modal'
 import Title from './title'
+import Person from './person'
 import Search from './search'
 import Legal from './legal'
 import Privacy from './privacy'
@@ -57,6 +58,7 @@ const Pages = () => {
           <WRoute path={getRouterRoutePath(Route.HOME)} component={Home}/>
           <WRoute path={getRouterRoutePath(Route.MEDIA)} component={Home}/>
           <WRoute path={getRouterRoutePath(Route.TITLE)} component={Title}/>
+          <WRoute path={getRouterRoutePath(Route.PERSON)} component={Person}/>
           <WRoute path={getRouterRoutePath(Route.SEARCH)}><Search covered={under !== undefined}/></WRoute>
           <WRoute path={getRouterRoutePath(Route.SEARCH_LEGACY)} component={LegacySearch}/>
           <WRoute path={getRouterRoutePath(Route.LEGAL)} component={Legal}/>

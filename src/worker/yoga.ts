@@ -16,6 +16,8 @@ import { holdViewerLanguages } from '../viewer-languages'
 import { exportStore } from './store/export'
 import { enableGraph, exportAnswers, exportAsks, graphCounts, setMergeOrder, setReadStore, traceAnswer, traceGraph } from './graph'
 import { stubTrackerLink } from '../sources/stub/tracker'
+import { fetchImdbTitleCredits } from '../sources/omdb/extractor'
+import { fetchPerson, fetchPersonCreditsPage, type PersonCursors } from '../person'
 import { searchScene } from '../scene/search'
 import { fetch as upstreamFetch } from './fetch'
 
@@ -123,7 +125,10 @@ export const osraResolvers = {
   trackerCheck: () => stubTrackerLink().then(link => link.check()),
   trackerFocused: () => stubTrackerLink().then(link => link.focused()),
   // a picture's color code to trace.moe, over the worker's fetch so ./direct-fetch.ts decides the path
-  searchScene: (code: string) => searchScene(code, upstreamFetch)
+  searchScene: (code: string) => searchScene(code, upstreamFetch),
+  fetchPerson: (uri: string) => fetchPerson(uri, upstreamFetch),
+  fetchPersonCreditsPage: (cursors: PersonCursors) => fetchPersonCreditsPage(cursors, upstreamFetch),
+  fetchImdbTitleCredits: (imdbId: string) => fetchImdbTitleCredits(imdbId, upstreamFetch),
 }
 
 export type Resolvers = typeof osraResolvers

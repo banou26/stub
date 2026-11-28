@@ -18,10 +18,11 @@ import Paged from '../../components/paged'
 import Loading, { LOADING_ROOM } from '../../components/loading'
 import Placeholder from '../../components/placeholder'
 import TextEllipsis from '../../components/text-ellipsis'
+import { StarScore, starScoreStyle } from '../../components/media-score'
 import OriginIcon from '../../components/origin-icon'
 import SourceSelector, { RouteLink } from '../../components/source-selector'
 import { MEDIA_TRACKING } from '../../components/media-tracking-query'
-import { AggregatedUri, fromAggregatedUri } from '../../utils/uri'
+import { AggregatedUri, fromAggregatedUri, matchAggregatedUris } from '../../utils/uri'
 import { releasedAtOf, scheduledAt, timedAt, unreleasedEpisodes, unreleasedOf } from './episodes'
 import { nextThumbnail } from '../../utils/thumbnails'
 import { getRoutePath, Route } from '../path'
@@ -123,6 +124,7 @@ export const GET_MEDIA_DETAILS = gql(`
         episodeNumber
         releaseDate
         runtime
+        averageScore
         titles {
           title
         }
@@ -194,6 +196,7 @@ export const GET_MEDIA_DETAILS = gql(`
         url
         role
         voiceActors {
+          uri
           name
           image
           url
@@ -201,6 +204,7 @@ export const GET_MEDIA_DETAILS = gql(`
         }
       }
       staff @include(if: $details) {
+        uri
         name
         image
         url
@@ -214,7 +218,7 @@ export const GET_MEDIA_DETAILS = gql(`
         artists
         video
       }
-      ratings @include(if: $details) {
+      ratings {
         source
         value
         scale
@@ -259,7 +263,7 @@ export type DetailsMedia = NonNullable<GetMediaDetailsSubscription['media']>
 export type DetailsEpisode = DetailsMedia['episodes'][number]
 type DetailsHandle = DetailsEpisode['handles'][number]
 /** What an episode row reads, which the watch page's query asks for too. */
-type ListEpisode = Pick<DetailsEpisode, 'uri' | 'episodeNumber' | 'releaseDate' | 'titles' | 'shortDescriptions' | 'thumbnails'>
+type ListEpisode = Pick<DetailsEpisode, 'uri' | 'episodeNumber' | 'releaseDate' | 'averageScore' | 'titles' | 'shortDescriptions' | 'thumbnails'>
   & { handles: { relation: string, node: Pick<DetailsHandle['node'], 'uri' | 'origin' | 'url' | 'releaseDate' | 'titles'> }[] }
 type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount' | 'nextAiringEpisode' | 'airingSchedule'>
   & { episodes: readonly ListEpisode[] }
@@ -654,11 +658,14 @@ const episodesStyle = css`
          the date sits against the end however long the title and description turn out */
       margin-inline-start: auto;
       display: flex;
-      align-items: center;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 0.4rem;
       flex-shrink: 0;
       padding-block: 0;
       padding-inline: 2rem 2.5rem;
-      /* decorative, like the thumbnail above it: the whole row is one link */
+      /* decorative, like the thumbnail above it: the whole row is one link; controls opt back in */
       pointer-events: none;
 
       & > .date {
@@ -667,6 +674,48 @@ const episodesStyle = css`
         color: rgba(255, 255, 255, 0.8);
         white-space: nowrap;
         text-align: end;
+      }
+
+      & > .episode-rating {
+        position: relative;
+        z-index: 1;
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        padding: 0.2rem 0.6rem;
+        border-radius: 0.4rem;
+        border: 0.1rem solid rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.06);
+        color: inherit;
+        font: inherit;
+        font-size: 1.3rem;
+        cursor: pointer;
+
+        &:hover {
+          background: rgba(255, 255, 255, 0.12);
+          border-color: rgba(255, 255, 255, 0.28);
+        }
+
+        &:focus-visible {
+          outline: 2px solid rgba(255, 255, 255, 0.8);
+          outline-offset: 2px;
+        }
+
+        & > .value {
+          display: inline-flex;
+          filter: blur(0.45rem);
+          user-select: none;
+          transition: filter 0.15s ease;
+        }
+
+        &.revealed > .value {
+          filter: none;
+          user-select: auto;
+        }
+
+        .score {
+          ${starScoreStyle}
+        }
       }
     }
   }
@@ -729,6 +778,10 @@ const episodesStyle = css`
       }
 
       .side {
+        flex-direction: row;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.8rem;
         margin-inline-start: 0;
         padding-block: 0.4rem 0;
         padding-inline: 0 1rem;
@@ -747,6 +800,16 @@ const Episode = (
   const intl = useIntl()
   // one thumbnail per source, score first; a host that refuses this viewer must not blank the row
   const [failedThumbnails, setFailedThumbnails] = useState<ReadonlySet<string>>(() => new Set())
+  const [ratingRevealed, setRatingRevealed] = useState(false)
+  const prevUriRef = useRef(episode.uri)
+  useEffect(() => {
+    if (episode.uri !== prevUriRef.current) {
+      if (!matchAggregatedUris(prevUriRef.current as AggregatedUri, episode.uri as AggregatedUri)) {
+        setRatingRevealed(false)
+      }
+      prevUriRef.current = episode.uri
+    }
+  }, [episode.uri])
   const thumbnail = nextThumbnail(episode.thumbnails, failedThumbnails)
   const releasedAt = airingAt ?? scheduled ?? releasedAtOf(episode)
   const airsIn = unreleased && airingAt ? formatCountdown(Date.parse(airingAt) - now) : undefined
@@ -806,6 +869,31 @@ const Episode = (
         {
           released
             ? <time className="date" dateTime={releaseDateAttribute(releasedAt)}>{released}</time>
+            : undefined
+        }
+        {
+          !unreleased && episode.averageScore != null
+            ? (
+              <button
+                type="button"
+                className={ratingRevealed ? 'episode-rating revealed' : 'episode-rating'}
+                data-episode-rating
+                data-revealed={String(ratingRevealed)}
+                aria-pressed={ratingRevealed}
+                aria-label={ratingRevealed
+                  ? intl.formatMessage({ id: 'Hide episode rating', defaultMessage: 'Hide episode rating' })
+                  : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
+                onClick={event => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setRatingRevealed(revealed => !revealed)
+                }}
+              >
+                <span className="value" aria-hidden={!ratingRevealed}>
+                  <StarScore percent={episode.averageScore}/>
+                </span>
+              </button>
+            )
             : undefined
         }
       </div>

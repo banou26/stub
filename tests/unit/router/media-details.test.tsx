@@ -20,7 +20,7 @@ import { viewerIn } from '../sources/justwatch/viewer'
 const fkn = vi.hoisted(() => ({ backend: 'cloud' as FknBackend }))
 vi.mock('../../../src/worker', () => ({}))
 vi.mock('../../../src/utils/fkn-backend', () => ({ detectBackend: async () => fkn.backend }))
-vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null }))
+vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null, Star: () => null }))
 
 const { Episodes, SourceLinks, useTrackingSummary, watchOriginIds } = await import('../../../src/router/home/media-details')
 const { setIconShown } = await import('../../../src/sources/hidden-icons')
@@ -1005,5 +1005,48 @@ describe('in German', () => {
   test('the list\'s pages and an empty list read German', () => {
     expect(render(media).querySelector('nav')?.getAttribute('aria-label')).toBe('Seiten: Folgen')
     expect(render({ uri: 'ag:(anilist:1)', episodes: [], settled: true } as unknown as DetailsMedia).querySelector('.episodes')!.textContent).toBe('Keine Folgen gefunden')
+  })
+})
+
+describe('blurred episode score pill', () => {
+  test('starts blurred and reveals on click without navigating, stays revealed when aggregated uri grows, and hides on unreleased episodes', () => {
+    const { hook, history } = memoryLocation({ path: '/', record: true })
+    const scoredMedia = {
+      uri: 'ag:(anilist:1)',
+      status: 'RELEASING',
+      nextAiringEpisode: { episodeNumber: 2, airingAt: '2099-01-01T00:00:00Z' },
+      episodes: [
+        { ...media.episodes[0]!, uri: 'ag:(omdb:tt1)', episodeNumber: 1, releaseDate: '2024-01-01', averageScore: 87 },
+        { ...media.episodes[1]!, uri: 'ag:(omdb:tt2)', episodeNumber: 2, releaseDate: '2099-01-01', averageScore: 95 },
+      ],
+    } as unknown as DetailsMedia
+
+    const host = mount(withIntl(<Provider value={client()}><Router hook={hook}><Episodes media={scoredMedia}/></Router></Provider>))
+    hosts.push(host)
+
+    const buttons = host.querySelectorAll('[data-episode-rating]')
+    expect(buttons).toHaveLength(1)
+    const button = buttons[0] as HTMLButtonElement
+    expect(button.getAttribute('data-revealed')).toBe('false')
+    expect(button.getAttribute('aria-label')).toBe('Show episode rating')
+    expect(button.textContent).toContain('87%')
+
+    act(() => { button.dispatchEvent(Object.assign(new Event('click', { bubbles: true, cancelable: true }), { button: 0 })) })
+    expect(history).toEqual(['/'])
+    expect(button.getAttribute('data-revealed')).toBe('true')
+    expect(button.getAttribute('aria-label')).toBe('Hide episode rating')
+
+    // Re-render when background source settles and widens the aggregated episode URI
+    const grownMedia = {
+      ...scoredMedia,
+      episodes: [
+        { ...scoredMedia.episodes[0]!, uri: 'ag:(omdb:tt1,tvmaze:10)' },
+        scoredMedia.episodes[1]!,
+      ],
+    } as unknown as DetailsMedia
+    act(() => {
+      render(withIntl(<Provider value={client()}><Router hook={hook}><Episodes media={grownMedia}/></Router></Provider>), host)
+    })
+    expect(host.querySelector('[data-episode-rating]')?.getAttribute('data-revealed')).toBe('true')
   })
 })

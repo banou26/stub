@@ -80,6 +80,6 @@ test('a Spanish viewer is asked Spain\'s Spanish, or Mexico\'s from Latin Americ
 test('an English viewer sends exactly the request every viewer sent before', async () => {
   for (const language of ['en-US', 'en-GB']) {
     const { requests } = await open(language, FRENCH)
-    expect(createHash('sha256').update(JSON.stringify(requests)).digest('hex'), language).toBe('d99d7ebbf3927851dcc614ecf75abd8d095b1fc78ddbc47b579340d86806a332')
+    expect(createHash('sha256').update(JSON.stringify(requests)).digest('hex'), language).toBe('ebecd582a450e37f81423826a09ad4c9f77c6834dcbbe1ffbb146a4a8799b95e')
   }
 })

@@ -3,6 +3,7 @@ import type { Resolvers, Media as GQLMedia, Episode as GQLEpisode } from '../../
 
 import { extractAggregatedUriOrigin, isAggregatedUri, isUri } from '../../utils/uri'
 import { makeMedia, makeEpisode, desc } from '../utils'
+import { percentScore } from '../average-score'
 import { askedLocale, withTranslation } from '../translation-requests'
 import { bestLanguage } from '../../i18n/best-language'
 import {
@@ -109,6 +110,7 @@ const normalizeEpisode = (episode: TraktEpisode, season: number, mediaId: string
     seasonNumber: season,
     episodeNumber: number,
     releaseDate: airedAt(episode.first_aired),
+    averageScore: percentScore(episode.rating, 10),
   })
 }
 

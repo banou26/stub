@@ -34,8 +34,8 @@ test('a person listed under two jobs is one staff entry with both, notes dropped
   })])
 
   expect(merged?.staff).toEqual([
-    { name: 'Shinichirou Watanabe', image: null, url: null, roles: ['Director', 'Storyboard'] },
-    { name: 'Keiko Nobumoto', image: null, url: null, roles: ['Series Composition'] },
+    { uri: 'anilist:97009', name: 'Shinichirou Watanabe', image: null, url: null, roles: ['Director', 'Storyboard'] },
+    { uri: 'anilist:97334', name: 'Keiko Nobumoto', image: null, url: null, roles: ['Series Composition'] },
   ])
 })
 
@@ -127,6 +127,7 @@ test('Bebop: MyAnimeList\'s credits are read after AniList\'s and before ANN\'s,
   })
   expect(merged.staff).toHaveLength(13)
   expect(merged.staff[0]).toEqual({
+    uri: 'anilist:97009',
     name: 'Shinichirou Watanabe',
     image: expect.stringContaining('anilistcdn'),
     url: 'https://anilist.co/staff/97009',
@@ -260,6 +261,7 @@ test('a string reaching an entry only in the other word order joins on an actor 
 test('a staff member both sources list by name is one entry with both sources\' jobs', async () => {
   const { staff } = await both('bebop')
   expect(staff).toEqual([{
+    uri: 'anilist:97009',
     name: 'Shinichirou Watanabe',
     image: expect.stringContaining('anilistcdn'),
     url: 'https://anilist.co/staff/97009',
@@ -422,6 +424,7 @@ test('live action: one part and one person listed by several sources is one entr
     url: 'https://www.tvmaze.com/characters/45529/breaking-bad-walter-white',
     role: null,
     voiceActors: [{
+      uri: 'imdb:nm0186505',
       name: 'Bryan Cranston',
       image: 'https://m.media-amazon.com/images/M/MV5BMTA2NjEyMTY4MTVeQTJeQWpwZ15BbWU3MDQ5NDAzNDc@._V1_UY256_.jpg',
       url: 'https://www.imdb.com/name/nm0186505',
@@ -430,6 +433,7 @@ test('live action: one part and one person listed by several sources is one entr
   }])
   expect(merged.characters.filter(({ name }) => name === 'Jesse Pinkman')).toHaveLength(1)
   expect(merged.staff.filter(({ name }) => name === 'Vince Gilligan')).toEqual([{
+    uri: 'imdb:nm0319213',
     name: 'Vince Gilligan',
     image: 'https://m.media-amazon.com/images/M/MV5BNTUyNzUxOTAxMV5BMl5BanBnXkFtZTcwNzk0MDM0Nw@@._V1_UY256_.jpg',
     url: 'https://www.imdb.com/name/nm0319213',
@@ -450,7 +454,7 @@ test('beside a cast by language, a cast that names none adds no characters, and 
     }),
   ])!
   expect(merged.characters.map(({ name, voiceActors }) => [name, voiceActors.map(({ name }) => name)])).toEqual([['Spike Spiegel', ['Kouichi Yamadera']]])
-  expect(merged.staff).toEqual([{ name: 'Shinichirou Watanabe', image: null, url: null, roles: ['Director', 'Creator'] }])
+  expect(merged.staff).toEqual([{ uri: 'anilist:97009', name: 'Shinichirou Watanabe', image: null, url: null, roles: ['Director', 'Creator'] }])
 })
 
 // An upcoming season: AniList lists the characters before any voice actor. Mutation: test the data for
@@ -571,4 +575,22 @@ test('a part JustWatch writes with a note or a slash meets the one IMDb writes a
     'Peter Parker: Tom Holland', 'E.V.: Naomi Watts', 'Arab: Abdullah Abbas', 'Mac Gargan: Michael Mando', 'Mac Gargan / Scorpion: Josh Brener',
   ])
   expect(merged.characters[0]!.voiceActors[0]!.image).toBe('https://m.media-amazon.com/0._V1_UY256_.jpg')
+})
+
+test('backfills missing actor photo, url, and higher-priority person uri across matched sources without duplicating', () => {
+  const merged = mergeCredits([
+    member('jw:1', {
+      characters: [{ names: ['Walter White'], voiceActors: [{ language: null, person: { id: 'jw:42', name: 'Bryan Cranston' } }] }],
+    }),
+    member('omdb:tt0903747', {
+      characters: [{ names: ['Walter White'], voiceActors: [{ language: null, person: { id: 'imdb:nm0186505', name: 'Bryan Cranston', image: 'https://m.media-amazon.com/bryan._V1_UY256_.jpg', url: 'https://www.imdb.com/name/nm0186505' } }] }],
+    }),
+  ])!
+  expect(merged.characters[0]!.voiceActors).toEqual([{
+    uri: 'imdb:nm0186505',
+    name: 'Bryan Cranston',
+    image: 'https://m.media-amazon.com/bryan._V1_UY256_.jpg',
+    url: 'https://www.imdb.com/name/nm0186505',
+    language: null,
+  }])
 })

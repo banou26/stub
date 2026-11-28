@@ -48,7 +48,7 @@ test('every field the store keeps off an episode is selected', () => {
 
   expect(episodes, 'an unselected episodes field is an episodeInserter that never fires').toBeDefined()
   expect(names(episodes!).sort()).toEqual([
-    'absoluteEpisodeNumber', 'audioLanguages', 'audioQualities', 'descriptions', 'embedUrl', 'episodeNumber', 'id',
+    'absoluteEpisodeNumber', 'audioLanguages', 'audioQualities', 'averageScore', 'descriptions', 'embedUrl', 'episodeNumber', 'id',
     'mediaUri', 'origin', 'releaseDate', 'runtime', 'score', 'seasonNumber', 'shortDescriptions', 'subtitleLanguages',
     'thumbnails', 'titles', 'uri', 'url', 'videoQualities'
   ])
