@@ -994,7 +994,7 @@ test('a Movies click on stub changes the hero at most once', async ({ page }) =>
 // HOR-1026 (stub in the viewer's language): the header's and the search page's own words, by where they are drawn
 const AREA_WORDS = {
   text: [
-    'header nav.sites a', '[role="menu"] a', '.heading-row .heading', '.credit', '.filters .label', '.filters .value',
+    'header nav.sites a', '[role="menu"] a', '.heading-row .heading', '.heading-row .searching', '.credit', '.filters .label', '.filters .value',
     '.chips > button', '.status', '.moment', '[role="listbox"] .option span', '[role="listbox"] .empty',
   ],
   labels: [
@@ -1063,7 +1063,10 @@ const areaDrawn = async (page: Page, width: number) => {
     await page.keyboard.press('Escape')
   }
   await page.goto(at('stub.localhost', '/search?q=frieren&year=2026&season=FALL&status=RELEASING&category=ANIME&format=TV&format=OVA&genre=Action&genre=Science-Fiction&tag=Isekai'))
-  await expect(page.locator('.status')).toBeVisible()
+  await expect(page.locator('.heading-row .searching')).toBeVisible()
+  await read('every filter, searching')
+  // a source that never answers here holds the search to ASK_BOUND_MS (30 s), as a title's 404 does above
+  await expect(page.locator('.status')).toBeVisible({ timeout: 45_000 })
   await read('every filter')
   for (const path of ['/search', '/search?season=SPRING', '/search?year=2026', '/search?category=ANIME']) {
     await page.goto(at('stub.localhost', path))
