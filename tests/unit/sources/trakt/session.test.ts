@@ -4,6 +4,8 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import type { AuthStepContext } from '@banou/fkn-3p-auth'
 import type { Frame, WindowFrame } from '@fkn/lib'
 
+import { GOOGLE_REJECTED_BROWSER_SELECTORS } from '@banou/fkn-3p-auth/google'
+
 import {
   GUEST_MARKER,
   SIGNED_IN_MARKER,
@@ -146,6 +148,9 @@ describe('createTraktAuthAdapter', () => {
     expect(adapter.domains).toEqual(TRAKT_LOGIN_DOMAINS)
     expect(adapter.permissions).toEqual([{ category: 'interaction', reason: TRAKT_LOGIN_INTERACTION_REASON }])
     expect(adapter.readTimeoutMs).toBe(8_000)
+    expect(adapter.cookies).toBeUndefined()
+    expect('cookies' in adapter).toBe(false)
+    expect(createTraktAuthAdapter({ cookies: 'persistent' }).cookies).toBe('persistent')
   })
 
   test('clicks TRAKT_LOGIN_BUTTON on app.trakt.tv with cooldown cap and stops after leaving app.trakt.tv', async () => {
@@ -194,9 +199,11 @@ describe('createTraktAuthAdapter', () => {
     const click = vi.fn(async () => {
       throw Object.assign(new Error('Permission denied: interaction'), { name: 'PermissionDeniedError' })
     })
+    const addStyleTag = vi.fn(async () => {})
     const { ctx } = makeCtx({
       origin: TRAKT_ORIGIN,
       frame: {
+        addStyleTag,
         locator: vi.fn(() => ({
           count: vi.fn(async () => 1),
           first: () => ({ isVisible: vi.fn(async () => true), click }),
@@ -206,6 +213,47 @@ describe('createTraktAuthAdapter', () => {
 
     await expect(adapter.onTick!(ctx)).resolves.toBeUndefined()
     await adapter.onTick!(ctx)
+    expect(click).toHaveBeenCalledTimes(1)
+
+    const googleCtx = { ...ctx, origin: 'https://accounts.google.com' }
+    await expect(adapter.onDocument!(googleCtx, 'https://accounts.google.com')).resolves.toBeUndefined()
+    await expect(adapter.onTick!(googleCtx)).resolves.toBeUndefined()
+    expect(addStyleTag).not.toHaveBeenCalled()
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  test('keeps window alive and reveals Google rejected screen if interaction permission is denied during Google retry', async () => {
+    const adapter = createTraktAuthAdapter()
+    const click = vi.fn(async () => {
+      throw Object.assign(new Error('Permission denied: interaction'), { name: 'PermissionDeniedError' })
+    })
+    const addStyleTag = vi.fn(async () => {})
+    const { ctx } = makeCtx({
+      origin: 'https://accounts.google.com',
+      frame: {
+        addStyleTag,
+        locator: vi.fn(() => ({
+          count: vi.fn(async () => 1),
+          first: () => ({ isVisible: vi.fn(async () => true), click }),
+        })) as unknown as WindowFrame['locator'],
+      },
+    })
+
+    await adapter.onDocument!(ctx, 'https://accounts.google.com')
+    expect(addStyleTag).toHaveBeenCalledWith({
+      content: expect.stringContaining(GOOGLE_REJECTED_BROWSER_SELECTORS.hideCss),
+    })
+
+    await expect(adapter.onTick!(ctx)).resolves.toBeUndefined()
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(addStyleTag).toHaveBeenLastCalledWith({
+      content: GOOGLE_REJECTED_BROWSER_SELECTORS.revealCss,
+    })
+
+    const callsAfterDenial = addStyleTag.mock.calls.length
+    await adapter.onDocument!(ctx, 'https://accounts.google.com')
+    await expect(adapter.onTick!(ctx)).resolves.toBeUndefined()
+    expect(addStyleTag).toHaveBeenCalledTimes(callsAfterDenial)
     expect(click).toHaveBeenCalledTimes(1)
   })
 

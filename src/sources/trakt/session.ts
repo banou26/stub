@@ -1,10 +1,11 @@
 // Where stub keeps the viewer's app.trakt.tv session open, and how it tells that someone signed in
-// there. Import free apart from types, so tracking/site-sessions.ts wires these and a test pins them.
+// there.
 
 import type { AuthAdapter } from '@banou/fkn-3p-auth'
 import type { AttachCookies, Frame, WindowFrame } from '@fkn/lib'
 
-import { createGoogleAuthAdapter } from '@banou/fkn-3p-auth/google'
+import { createGoogleAuthAdapter, GOOGLE_REJECTED_BROWSER_SELECTORS } from '@banou/fkn-3p-auth/google'
+import { isPermissionDenied } from '@fkn/lib'
 
 export const TRAKT_ORIGIN = 'https://app.trakt.tv'
 
@@ -118,7 +119,8 @@ const isVisibleNow = async (frame: WindowFrame, selector: string): Promise<boole
 export const createTraktAuthAdapter = (
   options: { cookies?: AttachCookies, pollMs?: number, readTimeoutMs?: number } = {},
 ): AuthAdapter => {
-  const base = createGoogleAuthAdapter({
+  // Strip createGoogleAuthAdapter's default 'persistent' jar unless overridden so login-window picks 'native' under the extension.
+  const { cookies: _defaultCookies, ...baseAdapter } = createGoogleAuthAdapter({
     id: 'trakt',
     entryUrl: TRAKT_LOGIN_URL,
     domains: [...TRAKT_LOGIN_DOMAINS],
@@ -135,14 +137,28 @@ export const createTraktAuthAdapter = (
   })
   const leftEntry = new WeakSet<WindowFrame>()
   const loginClicks = new WeakMap<WindowFrame, number>()
+  const interactionDenied = new WeakSet<WindowFrame>()
   return {
-    ...base,
+    ...baseAdapter,
+    ...(options.cookies === undefined ? {} : { cookies: options.cookies }),
     onDocument: async (ctx, origin) => {
       if (origin !== '' && origin !== TRAKT_ORIGIN) leftEntry.add(ctx.frame)
-      await base.onDocument?.(ctx, origin)
+      if (interactionDenied.has(ctx.frame)) return
+      await baseAdapter.onDocument?.(ctx, origin)
     },
     onTick: async ctx => {
-      await base.onTick?.(ctx)
+      if (interactionDenied.has(ctx.frame)) return
+      try {
+        await baseAdapter.onTick?.(ctx)
+      } catch (error) {
+        if (isPermissionDenied(error)) {
+          interactionDenied.add(ctx.frame)
+          // Reveal Google's screen in case onDocument/onTick hid it before the denied retry click.
+          await ctx.frame.addStyleTag({ content: GOOGLE_REJECTED_BROWSER_SELECTORS.revealCss }).catch(() => {})
+          return
+        }
+        throw error
+      }
       if (leftEntry.has(ctx.frame)) return
       if (ctx.origin !== '' && ctx.origin !== TRAKT_ORIGIN) return
       if ((loginClicks.get(ctx.frame) ?? 0) >= MAX_LOGIN_CLICKS) return
@@ -155,8 +171,8 @@ export const createTraktAuthAdapter = (
           await ctx.frame.locator(TRAKT_LOGIN_BUTTON).first().click({ reason: TRAKT_LOGIN_INTERACTION_REASON })
         })
       } catch (error) {
-        if ((error as { name?: unknown } | null)?.name === 'PermissionDeniedError') {
-          loginClicks.set(ctx.frame, MAX_LOGIN_CLICKS)
+        if (isPermissionDenied(error)) {
+          interactionDenied.add(ctx.frame)
           return
         }
         throw error

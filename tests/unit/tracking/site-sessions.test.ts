@@ -518,6 +518,18 @@ describe('which jar a session runs on', () => {
     // only the render proxy presents a page without loading it, so the extension's frame is sent there
     expect(attach.mock.lastCall?.[0]).not.toHaveProperty('blank')
     expect(page.goto).toHaveBeenCalledWith('https://anilist.co/terms', { waitUntil: 'commit' })
+
+    const traktWindow = closedWindow()
+    attach.mockResolvedValueOnce(traktWindow.login)
+    await trackerSignIns.trakt!()
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ window: {}, domains: TRAKT_LOGIN_DOMAINS, cookies: 'native' }))
+
+    const traktPage = hiddenFrame()
+    attach.mockResolvedValueOnce(traktPage.frame)
+    await sessionResolvers.call('trakt', 'whoami', {})
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ domains: ['app.trakt.tv'], cookies: 'native' }))
+    expect(attach.mock.lastCall?.[0]).not.toHaveProperty('blank')
+    expect(traktPage.goto).toHaveBeenCalledWith('https://app.trakt.tv/robots.txt', { waitUntil: 'commit' })
   })
 
   test('the control: with no extension, both run on the cloud jar', async () => {
@@ -532,6 +544,11 @@ describe('which jar a session runs on', () => {
     await sessionResolvers.call('anilist', 'whoami', {})
     expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ domains: ['anilist.co'], cookies: 'persistent', blank: { url: 'https://anilist.co/terms' } }))
     expect(page.goto).not.toHaveBeenCalled()
+
+    const traktWindow = closedWindow()
+    attach.mockResolvedValueOnce(traktWindow.login)
+    await trackerSignIns.trakt!()
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ window: {}, domains: TRAKT_LOGIN_DOMAINS, cookies: 'persistent' }))
   })
 })
 
