@@ -814,8 +814,7 @@ const SideFacts = ({ media, movie }: { media: DetailsMedia, movie: boolean }) =>
             <div className="ratings">
               {ratings.map(rating => (
                 <span className="rating-chip" key={rating.label}>
-                  <span className="rating-source">{rating.source}</span>{' '}
-                  <span className="rating-value">{rating.score}</span>
+                  <span className="rating-source">{rating.source}</span> <span className="rating-value">{rating.score}</span>
                 </span>
               ))}
             </div>
