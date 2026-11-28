@@ -304,6 +304,8 @@ describe('the preview', () => {
     answer(rated)
     expect(modal().querySelector('.side > .score')!.textContent).toBe('84%')
     expect([...modal().querySelectorAll('.side > .ratings > .rating-chip')].map(el => el.textContent)).toEqual(['IMDb 8.6', 'Rotten Tomatoes 92%'])
+    expect([...modal().querySelectorAll('.side > .ratings .rating-source')].map(el => el.textContent)).toEqual(['IMDb', 'Rotten Tomatoes'])
+    expect([...modal().querySelectorAll('.side > .ratings .rating-value')].map(el => el.textContent)).toEqual(['8.6', '92%'])
   })
 
   // STUB-362: the owner, "Genre tags on media-preview/details should be clickable and redirect on genre search"

@@ -33,7 +33,7 @@ import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useSettl
 import { filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
-import { ratingChips } from '../title/facts'
+import { ratingItems } from '../title/facts'
 import { useNow } from '../../utils/use-now'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
@@ -575,18 +575,31 @@ scrollbar-gutter: stable;
       & > .side > .ratings {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.6rem;
+        gap: 1rem 1.8rem;
+        padding: 0.9rem 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 
         & > .rating-chip {
           display: inline-flex;
-          align-items: center;
-          height: 2.6rem;
-          padding: 0 1rem;
-          border-radius: 1.3rem;
-          background: rgba(255, 255, 255, 0.1);
-          font-size: 1.25rem;
-          font-weight: 600;
+          flex-direction: column;
+          gap: 0.15rem;
           white-space: nowrap;
+
+          & > .rating-source {
+            font-size: 1.15rem;
+            font-weight: 500;
+            line-height: 1.2;
+            color: rgba(255, 255, 255, 0.55);
+          }
+
+          & > .rating-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            line-height: 1.2;
+            font-variant-numeric: tabular-nums;
+            color: #fff;
+          }
         }
       }
 
@@ -791,13 +804,22 @@ const Line = ({ media, movie, loading }: { media: DetailsMedia, movie: boolean, 
 const SideFacts = ({ media, movie }: { media: DetailsMedia, movie: boolean }) => {
   const intl = useIntl()
   const { genres, tags, aired, upcoming } = sideFacts(media, movie)
-  const ratings = ratingChips(media)
+  const ratings = ratingItems(media)
   return (
     <>
       {media.averageScore ? <StarScore percent={media.averageScore}/> : undefined}
       {
         ratings.length
-          ? <div className="ratings">{ratings.map(rating => <span className="rating-chip" key={rating}>{rating}</span>)}</div>
+          ? (
+            <div className="ratings">
+              {ratings.map(rating => (
+                <span className="rating-chip" key={rating.label}>
+                  <span className="rating-source">{rating.source}</span>{' '}
+                  <span className="rating-value">{rating.score}</span>
+                </span>
+              ))}
+            </div>
+          )
           : undefined
       }
       <MediaCategories genres={genres} tags={tags} linked/>

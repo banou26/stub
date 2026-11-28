@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test'
 import { MediaSeason, MediaStatus, MediaType } from '../../../src/generated/graphql'
 import { startLanguage } from '../../../src/i18n'
 import { getRoutePath, getRouterRoutePath, Route } from '../../../src/router/path'
-import { currentEpisode, playLabel, playTarget, ratingChips, releasedLabel, secondTitle, titleChips, titleFacts, watchedEpisode } from '../../../src/router/title/facts'
+import { currentEpisode, playLabel, playTarget, ratingChips, ratingItems, releasedLabel, secondTitle, titleChips, titleFacts, watchedEpisode } from '../../../src/router/title/facts'
 
 const LANGUAGES = readdirSync(fileURLToPath(new URL('../../../src/locales', import.meta.url)))
   .filter(name => name.endsWith('.json')).map(name => name.slice(0, -'.json'.length))
@@ -107,6 +107,13 @@ test('each site\'s rating is a chip to draw after the score, and not a fact', ()
     { source: 'JustWatch', value: 95, scale: 100 },
   ]
   expect(ratingChips({ ratings })).toEqual(['IMDb 8.0', 'TMDB 8.7', 'Rotten Tomatoes 92%', 'JustWatch 95%'])
+  expect(ratingItems({ ratings })).toEqual([
+    { source: 'IMDb', score: '8.0', label: 'IMDb 8.0' },
+    { source: 'TMDB', score: '8.7', label: 'TMDB 8.7' },
+    { source: 'Rotten Tomatoes', score: '92%', label: 'Rotten Tomatoes 92%' },
+    { source: 'JustWatch', score: '95%', label: 'JustWatch 95%' },
+  ])
+  expect(ratingItems({}), 'no site, no rating item').toEqual([])
   expect(ratingChips({}), 'no site, no chip').toEqual([])
   expect(titleChips({ ...FRIEREN, ratings }), 'apart from the chips before the score').toEqual(titleChips(FRIEREN))
   expect(titleFacts({ sourceMaterial: 'MANGA', genres: ['Drama'], ratings })).toEqual([

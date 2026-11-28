@@ -71,8 +71,12 @@ const sourceLabel = (source: string | null | undefined) =>
 
 const names = (list: readonly string[] | null | undefined) => list ? intl.formatList(list, NAME_LIST) : undefined
 
-const ratingLabel = ({ source, value, scale }: NonNullable<TitleMedia['ratings']>[number]) =>
-  `${source} ${intl.formatNumber(value, scale === 100 ? { style: 'unit', unit: 'percent', maximumFractionDigits: 0 } : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}`
+export type RatingItem = { source: string, score: string, label: string }
+
+const ratingItem = ({ source, value, scale }: NonNullable<TitleMedia['ratings']>[number]): RatingItem => {
+  const score = intl.formatNumber(value, scale === 100 ? { style: 'unit', unit: 'percent', maximumFractionDigits: 0 } : { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return { source, score, label: `${source} ${score}` }
+}
 
 /**
  * The second title under the main one, with its language: the first that reads differently in another language,
@@ -99,8 +103,11 @@ export const titleChips = (media: TitleMedia): string[] =>
   [episodesLabel(media), formatLabel(media.type), statusLabel(media.status)]
     .filter((chip): chip is string => !!chip)
 
+/** Site ratings with separate source name and formatted score for preview displays. */
+export const ratingItems = (media: TitleMedia): RatingItem[] => media.ratings?.map(ratingItem) ?? []
+
 /** The chips after the score: each site's rating, IMDb 8.0 or Rotten Tomatoes 92%. */
-export const ratingChips = (media: TitleMedia): string[] => media.ratings?.map(ratingLabel) ?? []
+export const ratingChips = (media: TitleMedia): string[] => ratingItems(media).map(({ label }) => label)
 
 // one name however a source cased, spaced or punctuated it, or wrote it full width: "Season２" and "Season 2"
 const nameKey = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '')
