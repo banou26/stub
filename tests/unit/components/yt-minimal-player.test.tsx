@@ -7,9 +7,9 @@ import { act } from 'preact/test-utils'
 
 import YoutubeMinimalPlayer from '../../../src/components/yt-minimal-player'
 
-// The trailer player against a fake FTube embed that answers the handshake the way the live one
-// does, measured on anime.fkn.app 2026-10-09: the first `listening` a player gets is answered with
-// `onReady`, and every later one with `alreadyInitialized`, never a second `onReady`.
+// The trailer player against a fake FTube embed. FakeEmbed models the stricter single-onReady
+// behavior (`onReady` once, then `alreadyInitialized`, measured on anime.fkn.app 2026-10-09) so tests
+// pin that `YoutubeMinimalPlayer` never restarts the handshake effect on parent re-renders.
 //
 // linkedom gives an iframe no `contentWindow`, and node has no global `addEventListener` or
 // `location`, so the test supplies exactly those: a fake embed behind each frame, and the linkedom

@@ -173,7 +173,7 @@ for (const [host, fixture] of [['movies.localhost', 'popular-movies'], ['series.
       picked = content
       return Boolean(origin === 'https://youtube.fkn.app' && clip && clip === content?.clips[0]?.externalId)
     }, { message: 'the frame is the shown title\'s first clip on FTube' }).toBe(true)
-    // FTube is refused here, so the frame fails about 10 s after it loads
+    // every off-origin request, including FTube, is aborted by beforeEach, so the frame fails about 10 s after it loads
     const played = new Set<string>()
     await expect.poll(async () => {
       const { content, clip, ownBackdrop } = await shown()

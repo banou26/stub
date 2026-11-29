@@ -99,8 +99,8 @@ export const YoutubeMinimalPlayer = (
   const videoId = youtubeVideoId(url)
   // READ THROUGH A REF, never a dependency: every parent keys its callback on live data the store
   // keeps re-emitting, so a new one arrives long after the embed is ready. Re-running the handshake
-  // for it would hide a playing trailer for good, because the embed answers only the first
-  // `listening` with `onReady` and every later one with `alreadyInitialized` (measured 2026-10-09).
+  // effect would reset `isReady` to false and hide a playing trailer until the frame answers again
+  // (and previously on YouTube, later `listening` calls returned `alreadyInitialized`, not `onReady`).
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
 
