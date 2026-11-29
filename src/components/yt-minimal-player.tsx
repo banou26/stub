@@ -8,33 +8,22 @@ import { useIntl } from 'react-intl'
 
 import { youtubeVideoId } from './youtube-url'
 
-// A YouTube trailer WITHOUT YouTube's script.
+// Trailer playback through FTube (`https://youtube.fkn.app/embed/<id>`) without any external script.
 //
-// This used to be `react-player`, which loads `https://www.youtube.com/iframe_api`. That file is a
-// 400 byte loader: it injects `https://www.youtube.com/s/player/<rotating hash>/www-widgetapi.vflset/
-// www-widgetapi.js`, and all that second file does is create the same iframe this file creates and
-// talk to it over postMessage. So the API buys a wrapper around a protocol the embed already speaks.
-//
-// It is worth removing for one specific reason. A package on the FKN platform runs on a sandbox
-// origin whose content security policy is `script-src 'self'`, which means only the package's own
-// bytes may execute. A third-party script injected into that origin is exactly what the policy
-// refuses, and it would have the app's OPFS, IndexedDB and Cache Storage if it ran. Vendoring
-// YouTube's file instead would pin a build behind a hash they rotate, and it would break silently.
-//
-// The protocol, which is public and is what the widget API uses under the hood: post
-// `{event: 'listening'}` to the embed until it answers, then send `{event: 'command', func, args}`
-// for playback and read `{event: 'onReady' | 'onStateChange' | 'onError'}` back. Both directions are
-// JSON STRINGS, not objects, and both are checked against YouTube's origin.
+// An FKN sandbox tenant enforces `script-src 'self'`, so loading `https://www.youtube.com/iframe_api`
+// or any third-party player script in this frame is refused by policy. FTube implements the same
+// JSON-string `postMessage` widget bridge inside its own cross-origin frame: post
+// `{event: 'listening'}` until FTube answers, send `{event: 'command', func, args}` for playback,
+// and read `{event: 'onReady' | 'onStateChange' | 'onError'}` back, checking `FTUBE_ORIGIN`.
 
-const YOUTUBE_ORIGIN = 'https://www.youtube.com'
+const FTUBE_ORIGIN = 'https://youtube.fkn.app'
 /** ENDED, from the player state enum, the only state this component acts on. */
 const STATE_ENDED = 0
 /** The handshake is not answered until the embed's own script is running, so it is repeated. */
 const LISTEN_INTERVAL_MS = 250
 const LISTEN_ATTEMPTS = 40
 
-// A size container takes no height from its content, so the box it fills (by default its nearest
-// positioned ancestor) has to have one.
+// Absolutely fills its positioned parent so a hidden frame never shifts layout before ready.
 const minimalPlayerStyle = css`
 position: absolute;
 top: 0;
@@ -42,7 +31,6 @@ inset-inline-start: 0;
 width: 100%;
 height: 100%;
 overflow: hidden;
-container-type: size;
 
 /* the frame takes no pointer events, so a redirectTo link has to fill the box itself to be clicked */
 & > a {
@@ -51,17 +39,13 @@ container-type: size;
 }
 `
 
-// The video covers the box at 16:9 on any box shape, and the frame is 80px taller than the video at
-// each end: YouTube letterboxes the video in the middle of its frame and draws the title bar and the
-// logo row within about 70px of the frame's top and bottom edges at every player size (measured
-// 2026-10-10), so they land in bands the wrapper crops off.
-const youtubeStyle = css`
+// FTube's `ui=0&fit=cover` renders chromeless video with object-fit cover inside the frame, so the
+// iframe fills the container box directly without overscan cropping.
+const embedStyle = css`
 position: absolute;
-top: 50%;
-left: 50%;
-translate: -50% -50%;
-width: max(100cqw, 100cqh * 16 / 9);
-height: calc(max(100cqh, 100cqw * 9 / 16) + 160px);
+inset: 0;
+width: 100%;
+height: 100%;
 pointer-events: none;
 border: 0;
 `
@@ -72,25 +56,26 @@ const playerStateOf = (info: unknown): number | null =>
     ? (info as { playerState: number }).playerState
     : null
 
-/** `loop` on a single video does nothing unless `playlist` repeats its id, which is YouTube's own
- *  documented workaround rather than a trick. Muted at load because an unmuted autoplay is refused
- *  by every engine; the real volume is applied over the port once the player answers. */
+/** `loop` on a single video repeats via `playlist`, following the YouTube embed contract FTube
+ *  implements. Muted at load because unmuted autoplay is refused; volume and play/pause apply
+ *  over `postMessage` once FTube answers `onReady`. */
 const embedSrc = (id: string): string => {
   const params = new URLSearchParams({
     enablejsapi: '1',
-    controls: '0',
-    disablekb: '1',
-    modestbranding: '1',
-    rel: '0',
-    playsinline: '1',
-    iv_load_policy: '3',
+    ui: '0',
+    fit: 'cover',
     autoplay: '1',
     mute: '1',
     loop: '1',
     playlist: id,
+    controls: '0',
+    disablekb: '1',
+    iv_load_policy: '3',
+    rel: '0',
+    playsinline: '1',
     origin: location.origin,
   })
-  return `${YOUTUBE_ORIGIN}/embed/${encodeURIComponent(id)}?${params.toString()}`
+  return `${FTUBE_ORIGIN}/embed/${encodeURIComponent(id)}?${params.toString()}`
 }
 
 export const YoutubeMinimalPlayer = (
@@ -122,7 +107,7 @@ export const YoutubeMinimalPlayer = (
   const command = useCallback((func: string, args: unknown[] = []) => {
     frameRef.current?.contentWindow?.postMessage(
       JSON.stringify({ event: 'command', func, args }),
-      YOUTUBE_ORIGIN,
+      FTUBE_ORIGIN,
     )
   }, [])
 
@@ -139,7 +124,7 @@ export const YoutubeMinimalPlayer = (
     if (!videoId || !frame) return
 
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== YOUTUBE_ORIGIN) return
+      if (event.origin !== FTUBE_ORIGIN) return
       if (event.source !== frame.contentWindow) return
       let payload: { event?: string, info?: unknown }
       try {
@@ -176,7 +161,7 @@ export const YoutubeMinimalPlayer = (
       }
       frame.contentWindow?.postMessage(
         JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-        YOUTUBE_ORIGIN,
+        FTUBE_ORIGIN,
       )
     }, LISTEN_INTERVAL_MS)
 
@@ -212,7 +197,7 @@ export const YoutubeMinimalPlayer = (
       // recorded here rather than by a listener the effect adds: effects run after paint, which a busy
       // main thread or a hidden tab delays past a fast `load`, and a missed one never starts the budget
       onLoad={event => { loadedFrameRef.current = event.currentTarget }}
-      css={youtubeStyle}
+      css={embedStyle}
       src={embedSrc(videoId)}
       title={intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })}
       // autoplay has to be granted explicitly to a cross-origin frame, and a nested frame can never

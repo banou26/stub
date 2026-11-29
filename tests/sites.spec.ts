@@ -158,20 +158,22 @@ for (const [host, fixture] of [['movies.localhost', 'popular-movies'], ['series.
         style: document.querySelector<HTMLElement>('.theater .player-wrapper')?.getAttribute('style') ?? '',
       }))
       const content = titles.find(content => content.title === title)
+      const parsed = frame ? new URL(frame) : null
       return {
         content,
-        clip: frame && new URL(frame).pathname.split('/').pop(),
+        origin: parsed?.origin,
+        clip: parsed?.pathname.split('/').pop(),
         ownBackdrop: !!content?.backdrops.some(({ backdropUrl }) => style.includes(`images.justwatch.com${backdropUrl}`)),
       }
     }
     await page.goto(at(host))
     let picked: typeof titles[number] | undefined
     await expect.poll(async () => {
-      const { content, clip } = await shown()
+      const { content, origin, clip } = await shown()
       picked = content
-      return Boolean(clip && clip === content?.clips[0]?.externalId)
-    }, { message: 'the frame is the shown title\'s first clip' }).toBe(true)
-    // YouTube is refused here, so the frame fails about 10 s after it loads
+      return Boolean(origin === 'https://youtube.fkn.app' && clip && clip === content?.clips[0]?.externalId)
+    }, { message: 'the frame is the shown title\'s first clip on FTube' }).toBe(true)
+    // FTube is refused here, so the frame fails about 10 s after it loads
     const played = new Set<string>()
     await expect.poll(async () => {
       const { content, clip, ownBackdrop } = await shown()

@@ -7,20 +7,17 @@ import { build } from 'vite-plus'
 
 // How the trailer sits in its box needs layout, which linkedom does not have. So this builds
 // tests/trailer-crop.tsx with the app's JSX setup and measures the real player in boxes of several
-// shapes, sized here rather than read off the surfaces. Nothing leaves the browser: YouTube's embed is
+// shapes, sized here rather than read off the surfaces. Nothing leaves the browser: FTube's embed is
 // a stub that answers the handshake, which is what shows the frame.
 
 const ROOT = join(import.meta.dirname, '..')
 const ORIGIN = 'http://trailer.test'
-// the margin keeps the box apart from the viewport, which a container unit falls back to
+// the margin keeps the box apart from the viewport
 const MARGIN = 100
 const PAGE = `<!doctype html><body style="margin: ${MARGIN}px"><script type="module" src="/page.js"></script>`
 const EMBED = `<!doctype html><script>addEventListener('message', event => {
   if (JSON.parse(event.data).event === 'listening') parent.postMessage(JSON.stringify({ event: 'onReady' }), '*')
 })</script>`
-
-/** where YouTube's title bar and logo row reach, from the frame's top and bottom edges (measured 2026-10-10) */
-const CHROME = 70
 
 const BOXES = [
   { name: 'a 16:9 box', width: 1000, height: 562.5 },
@@ -53,7 +50,7 @@ test.afterAll(() => {
 test.beforeEach(async ({ page }) => {
   // the last route registered is asked first
   await page.route('**/*', route => route.abort())
-  await page.route('https://www.youtube.com/embed/**', route => route.fulfill({ contentType: 'text/html', body: EMBED }))
+  await page.route('https://youtube.fkn.app/embed/**', route => route.fulfill({ contentType: 'text/html', body: EMBED }))
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
     return pathname === '/'
@@ -63,31 +60,40 @@ test.beforeEach(async ({ page }) => {
 })
 
 for (const { name, width, height, link } of BOXES) {
-  test(`the trailer fills ${name}, with YouTube's chrome cropped off`, async ({ page }) => {
+  test(`the trailer fills ${name} directly`, async ({ page }) => {
     await page.setViewportSize({ width: Math.ceil(width) + 2 * MARGIN, height: Math.ceil(height) + 2 * MARGIN })
     await page.goto(`${ORIGIN}/?width=${width}&height=${height}${link ? '&link' : ''}`)
     const iframe = page.locator('iframe')
     await expect(iframe).toBeVisible()
+    const src = new URL((await iframe.getAttribute('src'))!)
+    expect(src.origin).toBe('https://youtube.fkn.app')
+    expect(src.pathname).toBe('/embed/trailer0000')
+    expect(Object.fromEntries(src.searchParams)).toEqual({
+      enablejsapi: '1',
+      ui: '0',
+      fit: 'cover',
+      autoplay: '1',
+      mute: '1',
+      loop: '1',
+      playlist: 'trailer0000',
+      controls: '0',
+      disablekb: '1',
+      iv_load_policy: '3',
+      rel: '0',
+      playsinline: '1',
+      origin: ORIGIN,
+    })
+
     const box = (await page.locator('#box').boundingBox())!
     const frame = (await iframe.boundingBox())!
+    expect(frame).toEqual({
+      x: expect.closeTo(box.x, 0),
+      y: expect.closeTo(box.y, 0),
+      width: expect.closeTo(box.width, 0),
+      height: expect.closeTo(box.height, 0),
+    })
 
-    // YouTube fits the video inside its frame, so a frame taller than 16:9 shows it at the frame's
-    // full width, centred, with bands above and below
-    const pictureHeight = frame.width * 9 / 16
-    expect(frame.height).toBeGreaterThanOrEqual(pictureHeight)
-    const picture = { left: frame.x, right: frame.x + frame.width, top: frame.y + (frame.height - pictureHeight) / 2, bottom: frame.y + (frame.height + pictureHeight) / 2 }
-    expect(picture.left).toBeLessThanOrEqual(box.x + 0.5)
-    expect(picture.top).toBeLessThanOrEqual(box.y + 0.5)
-    expect(picture.right).toBeGreaterThanOrEqual(box.x + box.width - 0.5)
-    expect(picture.bottom).toBeGreaterThanOrEqual(box.y + box.height - 0.5)
-    // centred, and no bigger than covering takes: the picture meets the box on one axis
-    expect(Math.abs(picture.left + picture.right - (2 * box.x + box.width))).toBeLessThanOrEqual(1)
-    expect(Math.abs(picture.top + picture.bottom - (2 * box.y + box.height))).toBeLessThanOrEqual(1)
-    expect(Math.min(frame.width - box.width, pictureHeight - box.height)).toBeLessThanOrEqual(1)
-    // the bands carry YouTube's chrome, so they have to reach past the box's edges by all of it
-    expect(frame.y).toBeLessThanOrEqual(box.y - CHROME)
-    expect(frame.y + frame.height).toBeGreaterThanOrEqual(box.y + box.height + CHROME)
-    // and what shows of the frame is the box alone: an IntersectionObserver's rect is clipped by every
+    // what shows of the frame is the box alone: an IntersectionObserver's rect is clipped by every
     // ancestor, and the player's own wrapper is the only clip the hero has
     const shown = await iframe.evaluate(element => new Promise<DOMRectInit>(resolve => {
       const observer = new IntersectionObserver(([entry]) => {

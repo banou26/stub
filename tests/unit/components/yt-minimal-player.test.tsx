@@ -7,7 +7,7 @@ import { act } from 'preact/test-utils'
 
 import YoutubeMinimalPlayer from '../../../src/components/yt-minimal-player'
 
-// The trailer player against a fake YouTube embed that answers the handshake the way the live one
+// The trailer player against a fake FTube embed that answers the handshake the way the live one
 // does, measured on anime.fkn.app 2026-10-09: the first `listening` a player gets is answered with
 // `onReady`, and every later one with `alreadyInitialized`, never a second `onReady`.
 //
@@ -15,7 +15,7 @@ import YoutubeMinimalPlayer from '../../../src/components/yt-minimal-player'
 // `location`, so the test supplies exactly those: a fake embed behind each frame, and the linkedom
 // window as the page the embed posts to, which is what the global listener is in a browser.
 
-const YOUTUBE = 'https://www.youtube.com'
+const FTUBE = 'https://youtube.fkn.app'
 const TRAILER = 'https://www.youtube.com/watch?v=phKPnPXm74c'
 const OTHER = 'https://youtu.be/iiuRyNg3giw'
 
@@ -37,7 +37,7 @@ class FakeEmbed {
   constructor (readonly src: string | null) {}
 
   postMessage (message: string, targetOrigin: string) {
-    expect(targetOrigin).toBe(YOUTUBE)
+    expect(targetOrigin).toBe(FTUBE)
     const data = JSON.parse(message) as Posted
     this.posted.push(data)
     if (data.event !== 'listening' || !this.running) return
@@ -50,7 +50,7 @@ class FakeEmbed {
   }
 
   send (payload: object) {
-    window.dispatchEvent(Object.assign(new Event('message'), { origin: YOUTUBE, source: this, data: JSON.stringify(payload) }))
+    window.dispatchEvent(Object.assign(new Event('message'), { origin: FTUBE, source: this, data: JSON.stringify(payload) }))
   }
 }
 
@@ -104,6 +104,25 @@ const commands = (embed: FakeEmbed) => embed.posted.filter(message => message.ev
 // CONTROL: the rig can see a frame go from hidden to shown, and the ready state drive the player.
 test('shows the trailer once the embed answers the handshake with onReady', () => {
   const { frame, embed } = player({ url: TRAILER, volume: 0, onError: () => {} })
+  const src = new URL(frame().getAttribute('src')!)
+  expect(src.origin).toBe(FTUBE)
+  expect(src.pathname).toBe('/embed/phKPnPXm74c')
+  expect(Object.fromEntries(src.searchParams)).toEqual({
+    enablejsapi: '1',
+    ui: '0',
+    fit: 'cover',
+    autoplay: '1',
+    mute: '1',
+    loop: '1',
+    playlist: 'phKPnPXm74c',
+    controls: '0',
+    disablekb: '1',
+    iv_load_policy: '3',
+    rel: '0',
+    playsinline: '1',
+    origin: 'https://anime.fkn.app',
+  })
+  expect(src.searchParams.get('modestbranding')).toBeNull()
   expect(frame().style.display, 'hidden until the embed answers').toBe('none')
 
   elapse(300)
@@ -111,6 +130,26 @@ test('shows the trailer once the embed answers the handshake with onReady', () =
   expect(frame().style.display).toBe('')
   expect(commands(embed())).toEqual(['mute', 'playVideo'])
   expect(frame().getAttribute('title')).toBe('Trailer')
+})
+
+test('ignores messages from www.youtube.com', () => {
+  const onError = vi.fn()
+  const { frame, embed } = player({ url: TRAILER, onError })
+  const dispatchFromYouTube = (payload: object) => {
+    window.dispatchEvent(Object.assign(new Event('message'), {
+      origin: 'https://www.youtube.com',
+      source: embed(),
+      data: JSON.stringify(payload),
+    }))
+  }
+
+  act(() => {
+    dispatchFromYouTube({ event: 'onReady', info: null, channel: 'widget', id: 1 })
+    dispatchFromYouTube({ event: 'onError', info: 150, channel: 'widget', id: 1 })
+  })
+
+  expect(frame().style.display).toBe('none')
+  expect(onError).not.toHaveBeenCalled()
 })
 
 // Every parent's onError is keyed on live data, so a new one arrives after the embed is ready.

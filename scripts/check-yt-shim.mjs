@@ -1,4 +1,4 @@
-// Does the embed actually answer the postMessage protocol this component implements, with NO
+// Does the FTube embed actually answer the postMessage protocol this component implements, with NO
 // YouTube script on the page? Headless and MUTED; the video is muted at load anyway.
 //
 // THE CONTROL is the second arm: the identical page with the handshake NOT sent must never see
@@ -11,22 +11,39 @@ const VIDEO = process.argv[2] ?? 'aqz-KE-bpKQ'   // Big Buck Bunny, embeddable
 // the BUILT bundle, not the source: the source names iframe_api in the comment that explains why it
 // no longer loads it, and a source grep reads that as a failure. The artifact is what ships.
 const assets = new URL('../build/assets/', import.meta.url)
-const bundled = readdirSync(assets).filter(name => name.endsWith('.js'))
-  .filter(name => readFileSync(new URL(name, assets), 'utf8').includes('iframe_api'))
-if (bundled.length) { console.log('FAIL: the build still loads iframe_api:', bundled.join(', ')); process.exit(1) }
-console.log(`checked ${bundled.length === 0 ? readdirSync(assets).filter(n => n.endsWith('.js')).length : 0} built chunks, none names iframe_api`)
+const chunks = readdirSync(assets).filter(name => name.endsWith('.js'))
+const bundled = chunks.filter(name => {
+  const code = readFileSync(new URL(name, assets), 'utf8')
+  return code.includes('iframe_api') || code.includes('www.youtube.com/embed')
+})
+if (bundled.length) { console.log('FAIL: the build still loads iframe_api or www.youtube.com/embed:', bundled.join(', ')); process.exit(1) }
+console.log(`checked ${chunks.length} built chunks, none names iframe_api or www.youtube.com/embed`)
 
 const page = (handshake) => `<!doctype html><meta charset="utf-8"><body>
 <script>
-const YT = 'https://www.youtube.com'
-const params = new URLSearchParams({ enablejsapi:'1', controls:'0', autoplay:'1', mute:'1', loop:'1', playlist:'${VIDEO}', origin: location.origin })
+const FTUBE = 'https://youtube.fkn.app'
+const params = new URLSearchParams({
+  enablejsapi: '1',
+  ui: '0',
+  fit: 'cover',
+  autoplay: '1',
+  mute: '1',
+  loop: '1',
+  playlist: '${VIDEO}',
+  controls: '0',
+  disablekb: '1',
+  iv_load_policy: '3',
+  rel: '0',
+  playsinline: '1',
+  origin: location.origin,
+})
 const f = document.createElement('iframe')
-f.allow = 'autoplay; encrypted-media'
-f.src = YT + '/embed/${VIDEO}?' + params
+f.allow = 'autoplay; encrypted-media; picture-in-picture'
+f.src = FTUBE + '/embed/${VIDEO}?' + params
 document.body.append(f)
 globalThis.__events = []
 addEventListener('message', (e) => {
-  if (e.origin !== YT || e.source !== f.contentWindow) return
+  if (e.origin !== FTUBE || e.source !== f.contentWindow) return
   let p; try { p = typeof e.data === 'string' ? JSON.parse(e.data) : e.data } catch { return }
   if (p && p.event) globalThis.__events.push(p.event)
   // newer embeds report state through infoDelivery rather than onStateChange, so record both
@@ -34,11 +51,11 @@ addEventListener('message', (e) => {
   if (p && p.event === 'onStateChange' && typeof p.info === 'number') globalThis.__states.push(p.info)
 })
 globalThis.__states = []
-${handshake ? `setInterval(() => f.contentWindow?.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}), YT), 250)` : '/* CONTROL: no handshake */'}
-globalThis.__cmd = (func, args=[]) => f.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}), YT)
+${handshake ? `setInterval(() => f.contentWindow?.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}), FTUBE), 250)` : '/* CONTROL: no handshake */'}
+globalThis.__cmd = (func, args=[]) => f.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}), FTUBE)
 </script></body>`
 
-const browser = await chromium.launch({ headless: true, executablePath: '/etc/profiles/per-user/banou/bin/google-chrome', args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] })
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || '/etc/profiles/per-user/banou/bin/google-chrome', args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] })
 for (const handshake of [true, false]) {
   const ctx = await browser.newContext()
   const p = await ctx.newPage()
