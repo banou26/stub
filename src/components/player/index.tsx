@@ -76,6 +76,7 @@ const style = css`
     min-width: 24rem;
     max-width: min(34rem, calc(100vw - 3.2rem));
     max-height: min(36rem, calc(100vh - 12rem));
+    max-height: min(36rem, calc(100dvh - 12rem));
     overflow: hidden;
   }
   .stub-menu.stub-settings {
