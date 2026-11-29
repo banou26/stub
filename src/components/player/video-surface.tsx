@@ -336,33 +336,35 @@ const SelectionMenu = ({ selection, icon, subtitleSettings, footerAction }: {
             ) : (
               <div className="stub-menu__heading">{selection.label}</div>
             )}
-            {choices.map(choice => {
-              const selected = choice.id === selection.selectedId
-              return (
-                <button
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  key={choice.id ?? '__off__'}
-                  className={`stub-menu__item${selected ? ' stub-menu__item--active' : ''}`}
-                  disabled={pending || ('disabled' in choice && choice.disabled)}
-                  onClick={() => select(choice.id)}
-                >
-                  <span className="stub-menu__check">{selected ? <CheckIcon className="media-icon" /> : null}</span>
-                  <span className="stub-menu__label">{choice.label}</span>
-                  {'kind' in choice && choice.kind ? (
-                    <span className={`stub-menu__tag${choice.kind === 'external' ? ' stub-menu__tag--external' : ''}`}>
-                      {choice.kind === 'external'
-                        ? intl.formatMessage({ id: 'External', defaultMessage: 'External' })
-                        : intl.formatMessage({ id: 'Native', defaultMessage: 'Native' })}
-                    </span>
-                  ) : null}
-                  {'description' in choice && choice.description
-                    ? <span className="stub-menu__description">{choice.description}</span>
-                    : null}
-                </button>
-              )
-            })}
+            <div className="stub-menu__items">
+              {choices.map(choice => {
+                const selected = choice.id === selection.selectedId
+                return (
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={selected}
+                    key={choice.id ?? '__off__'}
+                    className={`stub-menu__item${selected ? ' stub-menu__item--active' : ''}`}
+                    disabled={pending || ('disabled' in choice && choice.disabled)}
+                    onClick={() => select(choice.id)}
+                  >
+                    <span className="stub-menu__check">{selected ? <CheckIcon className="media-icon" /> : null}</span>
+                    <span className="stub-menu__label">{choice.label}</span>
+                    {'kind' in choice && choice.kind ? (
+                      <span className={`stub-menu__tag${choice.kind === 'external' ? ' stub-menu__tag--external' : ''}`}>
+                        {choice.kind === 'external'
+                          ? intl.formatMessage({ id: 'External', defaultMessage: 'External' })
+                          : intl.formatMessage({ id: 'Native', defaultMessage: 'Native' })}
+                      </span>
+                    ) : null}
+                    {'description' in choice && choice.description
+                      ? <span className="stub-menu__description">{choice.description}</span>
+                      : null}
+                  </button>
+                )
+              })}
+            </div>
             {footerAction ? (
               <button
                 type="button"

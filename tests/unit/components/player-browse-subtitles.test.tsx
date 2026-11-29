@@ -116,4 +116,35 @@ describe('VideoSurface browseSubtitles and host subtitle selection', () => {
     tell({ tracks: [], browse: false })
     await vi.waitFor(() => expect(host.querySelector('button[aria-label="Subtitles"]')).toBeNull())
   })
+
+  test('renders scrollable choices inside .stub-menu__items while keeping header and footer outside it', async () => {
+    const { remote } = makeRemoteVideo()
+    const host = mount(withIntl(<NetflixVideoJSPlayer remote={remote} frame={frame} />))
+    hosts.push(host)
+    await vi.waitFor(() => expect(host.querySelector('.media-button--mute')).toBeTruthy())
+
+    tell({
+      tracks: Array.from({ length: 12 }, (_, index) => ({
+        id: `pl-${index + 1}`,
+        language: 'en',
+        label: `Subtitle ${index + 1}`,
+        format: 'srt' as const,
+      })),
+      browse: true,
+    })
+    await vi.waitFor(() => expect(host.querySelector('button[aria-label="Subtitles"]')).toBeTruthy())
+
+    act(() => { (host.querySelector('button[aria-label="Subtitles"]') as HTMLButtonElement).click() })
+    await vi.waitFor(() => expect(host.querySelector('.stub-menu')).toBeTruthy())
+
+    const menu = host.querySelector('.stub-menu')!
+    const items = menu.querySelector('.stub-menu__items')
+    const footer = menu.querySelector('.stub-menu__footer-action')
+    expect(items).toBeTruthy()
+    expect(footer).toBeTruthy()
+    expect(items!.querySelectorAll('.stub-menu__item')).toHaveLength(13)
+    expect(items!.contains(footer!)).toBe(false)
+    expect(menu.firstElementChild).toBe(menu.querySelector('.stub-menu__header'))
+    expect(menu.lastElementChild).toBe(footer)
+  })
 })

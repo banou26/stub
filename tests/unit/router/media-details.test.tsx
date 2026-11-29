@@ -1050,4 +1050,41 @@ describe('blurred episode score pill', () => {
     })
     expect(host.querySelector('[data-episode-rating]')?.getAttribute('data-revealed')).toBe('true')
   })
+
+  test('renders episode ratings unblurred and non-interactive when blurring is disabled, and restores blurred button when re-enabled', async () => {
+    const { setBlurEpisodeScores } = await import('../../../src/utils/blur-episode-scores')
+    const stored = new Map<string, string>([['stub.episodes.blur-scores', 'off']])
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => { stored.set(key, value) },
+      removeItem: (key: string) => { stored.delete(key) },
+    })
+    try {
+      const { hook } = memoryLocation({ path: '/', record: true })
+      const scoredMedia = {
+        uri: 'ag:(anilist:1)',
+        episodes: [
+          { ...media.episodes[0]!, uri: 'ag:(omdb:tt1)', episodeNumber: 1, releaseDate: '2024-01-01', averageScore: 87 },
+        ],
+      } as unknown as DetailsMedia
+
+      const host = mount(withIntl(<Provider value={client()}><Router hook={hook}><Episodes media={scoredMedia}/></Router></Provider>))
+      hosts.push(host)
+
+      const rating = host.querySelector('[data-episode-rating]')!
+      expect(rating).toBeTruthy()
+      expect(rating.tagName).toBe('SPAN')
+      expect(rating.getAttribute('data-revealed')).toBe('true')
+      expect(rating.getAttribute('aria-label')).toBeNull()
+      expect(rating.getAttribute('title')).toBeNull()
+      expect(rating.textContent).toContain('87%')
+
+      act(() => { setBlurEpisodeScores(true) })
+      const blurred = host.querySelector('[data-episode-rating]')!
+      expect(blurred.tagName).toBe('BUTTON')
+      expect(blurred.getAttribute('data-revealed')).toBe('false')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

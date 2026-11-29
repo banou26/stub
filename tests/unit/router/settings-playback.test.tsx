@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { startLanguage } from '../../../src/i18n'
 import { OFFERED } from '../../../src/i18n/languages'
 import { ACCOUNT_SETTINGS_KEY } from '../../../src/settings-store'
+import { BLUR_EPISODE_SCORES_KEY, readBlurEpisodeScores } from '../../../src/utils/blur-episode-scores'
 import { OPEN_IN_NEW_TAB_KEY, readOpenInNewTab } from '../../../src/utils/open-in-new-tab'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, keepAudioLanguage, readTrackLanguages, SUBTITLE_LANGUAGE_KEY } from '../../../src/utils/track-languages'
 import { readWatchSourceView, WATCH_SOURCE_VIEW_KEY } from '../../../src/utils/watch-source-view'
@@ -50,11 +51,12 @@ const render = () => {
   const options = (setting: string) => [...select(setting).querySelectorAll('option')].map(option => [option.value, option.textContent])
   const always = () => [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(input => input.closest('label')!.textContent === 'Always show subtitles')!
   const openInNewTab = () => [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(input => input.closest('label')!.textContent === 'Open episodes in a new tab')!
+  const blurEpisodeScores = () => [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find(input => input.closest('label')!.textContent === 'Blur episode ratings')!
   const flip = (input: HTMLInputElement, on: boolean) => act(() => {
     Object.assign(input, { checked: on })
     input.dispatchEvent(new Event('change', { bubbles: true }))
   })
-  return { host, select, pick, options, always, openInNewTab, flip }
+  return { host, select, pick, options, always, openInNewTab, blurEpisodeScores, flip }
 }
 
 test('each language select is labelled, offers Automatic naming the offered language serving the viewer\'s, then its own row, then every offered language by name', () => {
@@ -118,6 +120,22 @@ test('Open episodes in a new tab is off until turned on, writes nothing when off
   expect(openInNewTab().checked).toBe(true)
 })
 
+test('Blur episode ratings is on by default, writes off when disabled, removes the key when enabled, and follows account updates', async () => {
+  const { blurEpisodeScores, flip } = render()
+  expect(blurEpisodeScores().hasAttribute('checked')).toBe(true)
+  expect(readBlurEpisodeScores()).toBe(true)
+  await flip(blurEpisodeScores(), false)
+  expect(stored.get(BLUR_EPISODE_SCORES_KEY)).toBe('off')
+  expect(readBlurEpisodeScores()).toBe(false)
+  await flip(blurEpisodeScores(), true)
+  expect(stored.has(BLUR_EPISODE_SCORES_KEY)).toBe(false)
+  expect(readBlurEpisodeScores()).toBe(true)
+
+  stored.set(ACCOUNT_SETTINGS_KEY, JSON.stringify({ [BLUR_EPISODE_SCORES_KEY]: 'off' }))
+  await act(() => { for (const listener of listeners) listener({ key: ACCOUNT_SETTINGS_KEY }) })
+  expect(blurEpisodeScores().checked).toBe(false)
+})
+
 test('Watch sources view starts on Cards, writes list when picked, removes the key on Cards, and follows account updates', async () => {
   const { host, select, pick, options } = render()
   const label = document.getElementById(select('watch-source-view').getAttribute('aria-labelledby')!)?.textContent
@@ -173,7 +191,7 @@ describe('in French', () => {
   test('the rows read in French, each language named as a menu row writes it, with a capital', () => {
     const { host, options } = render()
     expect([...host.querySelectorAll('h3, label')].map(element => element.textContent)).toEqual([
-      'Lecture automatique de l’épisode suivant', 'Ouvrir les épisodes dans un nouvel onglet', 'Affichage des sources de lecture', 'Langue audio', 'Langue des sous-titres', 'Toujours afficher les sous-titres',
+      'Lecture automatique de l’épisode suivant', 'Ouvrir les épisodes dans un nouvel onglet', 'Flouter les notes des épisodes', 'Affichage des sources de lecture', 'Langue audio', 'Langue des sous-titres', 'Toujours afficher les sous-titres',
     ])
     expect(options('watch-source-view')).toEqual([['cards', 'Cartes'], ['list', 'Liste']])
     expect(options('audio-language').slice(0, 4)).toEqual([['', 'Automatique (Français)'], ['original', 'Version originale'], ['de', 'Allemand'], ['en', 'Anglais']])

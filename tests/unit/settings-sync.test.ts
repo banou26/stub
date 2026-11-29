@@ -12,6 +12,7 @@ import { HIDDEN_ICONS_KEY as ICONS, readHiddenIcons } from '../../src/sources/hi
 import { MERGE_ORDER_KEY as MERGE } from '../../src/sources/merge-order'
 import { PLAY_ORDER_KEY as PLAY, readPlayOrder } from '../../src/sources/play-order'
 import { AUTOPLAY_KEY as AUTOPLAY, readAutoplay, watchAutoplay } from '../../src/utils/autoplay'
+import { BLUR_EPISODE_SCORES_KEY as BLUR_EPISODE_SCORES, readBlurEpisodeScores, watchBlurEpisodeScores } from '../../src/utils/blur-episode-scores'
 import { OPEN_IN_NEW_TAB_KEY as OPEN_NEW_TAB, readOpenInNewTab, watchOpenInNewTab } from '../../src/utils/open-in-new-tab'
 import { readWatchSourceView, WATCH_SOURCE_VIEW_KEY as WATCH_SOURCE_VIEW, watchWatchSourceView } from '../../src/utils/watch-source-view'
 import { PLAYER_VOLUME_KEY as VOLUME } from '../../src/utils/player-volume'
@@ -419,7 +420,7 @@ describe('the page\'s settings', () => {
     vi.stubGlobal('localStorage', storage)
     const world = fknWorld()
     holds(world, 'alice', {
-      [OFF]: '["simkl"]', [ICONS]: '["nf"]', [COUNTRY]: 'JP', [AUTOPLAY]: 'off', [WATCH_SOURCE_VIEW]: 'list',
+      [OFF]: '["simkl"]', [ICONS]: '["nf"]', [COUNTRY]: 'JP', [AUTOPLAY]: 'off', [BLUR_EPISODE_SCORES]: 'off', [WATCH_SOURCE_VIEW]: 'list',
       [DISPLAY_MODE_KEY]: 'list', [COMPACT_PREFS_KEY]: '{"targets":{"anilist":false}}', [PLAY]: '["extsrc","cr"]',
       [AUDIO]: 'Japanese', [SUBTITLES]: 'off', [ALWAYS]: 'on',
     })
@@ -428,10 +429,10 @@ describe('the page\'s settings', () => {
     await sync.check()
     expect(storage.getItem(OFF), 'the control: nothing of this browser\'s own').toBe(null)
     expect({
-      sources: readDisabledSources(), icons: readHiddenIcons(), country: readPickedCountry(), autoplay: readAutoplay(),
+      sources: readDisabledSources(), icons: readHiddenIcons(), country: readPickedCountry(), autoplay: readAutoplay(), blurEpisodeScores: readBlurEpisodeScores(),
       sourceView: readWatchSourceView(), layout: readDisplayMode(), prefs: viewerPrefs.read(), order: readPlayOrder(), languages: readTrackLanguages(),
     }).toEqual({
-      sources: ['simkl'], icons: ['nf'], country: 'JP', autoplay: false, sourceView: 'list', layout: 'list', prefs: { targets: { anilist: false } }, order: ['extsrc', 'cr'],
+      sources: ['simkl'], icons: ['nf'], country: 'JP', autoplay: false, blurEpisodeScores: false, sourceView: 'list', layout: 'list', prefs: { targets: { anilist: false } }, order: ['extsrc', 'cr'],
       languages: { audio: 'Japanese', subtitles: null, alwaysSubtitles: true },
     })
   })
@@ -519,20 +520,22 @@ describe('the page\'s settings', () => {
     expect(other.settings.getItem(LANGUAGE)).toBe('ja')
   })
 
-  test('the worker\'s watcher and the Autoplay, Open episodes in a new tab and Watch sources view settings hear a change a sync step applied', async () => {
+  test('the worker\'s watcher and the Autoplay, Open episodes in a new tab, Blur episode ratings and Watch sources view settings hear a change a sync step applied', async () => {
     const { storage } = memoryStorage()
     vi.stubGlobal('localStorage', storage)
     const world = fknWorld()
-    holds(world, 'alice', { [OFF]: '["simkl"]', [AUTOPLAY]: 'off', [OPEN_NEW_TAB]: 'on', [WATCH_SOURCE_VIEW]: 'list' })
+    holds(world, 'alice', { [OFF]: '["simkl"]', [AUTOPLAY]: 'off', [OPEN_NEW_TAB]: 'on', [BLUR_EPISODE_SCORES]: 'off', [WATCH_SOURCE_VIEW]: 'list' })
     const realm = world.browser({ account: 'alice' }).realm()
     const sync = settingsSync({ settings: pageSettings, cloud: fknTrackerCloud(realm.lib, { timeoutMs: 20 }), onAccountChange: realm.onChange, lock: mutex() })
     const sources = vi.fn()
     const autoplay = vi.fn()
     const openNewTab = vi.fn()
+    const blurEpisodeScores = vi.fn()
     const sourceView = vi.fn()
     watchDisabledSources(sources)
     watchAutoplay(autoplay)
     watchOpenInNewTab(openNewTab)
+    watchBlurEpisodeScores(blurEpisodeScores)
     watchWatchSourceView(sourceView)
     await sync.check()
     expect(sources).toHaveBeenCalledTimes(1)
@@ -541,6 +544,8 @@ describe('the page\'s settings', () => {
     expect(readAutoplay()).toBe(false)
     expect(openNewTab).toHaveBeenCalledTimes(1)
     expect(readOpenInNewTab()).toBe(true)
+    expect(blurEpisodeScores).toHaveBeenCalledTimes(1)
+    expect(readBlurEpisodeScores()).toBe(false)
     expect(sourceView).toHaveBeenCalledTimes(1)
     expect(readWatchSourceView()).toBe('list')
   })

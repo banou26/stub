@@ -28,6 +28,7 @@ import { nextThumbnail } from '../../utils/thumbnails'
 import { getRoutePath, Route } from '../path'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { formatCountdown } from '../../utils/countdown'
+import { readBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-episode-scores'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { safeHttpUrl } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
@@ -679,7 +680,6 @@ const episodesStyle = css`
       & > .episode-rating {
         position: relative;
         z-index: 1;
-        pointer-events: auto;
         display: inline-flex;
         align-items: center;
         padding: 0.2rem 0.6rem;
@@ -689,16 +689,20 @@ const episodesStyle = css`
         color: inherit;
         font: inherit;
         font-size: 1.3rem;
-        cursor: pointer;
 
-        &:hover {
-          background: rgba(255, 255, 255, 0.12);
-          border-color: rgba(255, 255, 255, 0.28);
-        }
+        &:is(button) {
+          pointer-events: auto;
+          cursor: pointer;
 
-        &:focus-visible {
-          outline: 2px solid rgba(255, 255, 255, 0.8);
-          outline-offset: 2px;
+          &:hover {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: rgba(255, 255, 255, 0.28);
+          }
+
+          &:focus-visible {
+            outline: 2px solid rgba(255, 255, 255, 0.8);
+            outline-offset: 2px;
+          }
         }
 
         & > .value {
@@ -791,10 +795,10 @@ const episodesStyle = css`
 `
 
 const Episode = (
-  { episode, index, mediaUri, sourceUri, current, origins, loading, backend, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab = false }:
+  { episode, index, mediaUri, sourceUri, current, origins, loading, backend, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab = false, blurRatings = true }:
   {
     episode: ListEpisode, index: number, mediaUri: string, sourceUri?: string, current: boolean, origins: readonly Origin[], loading: boolean
-    backend: FknBackend | undefined, unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab?: boolean
+    backend: FknBackend | undefined, unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab?: boolean, blurRatings?: boolean
   }
 ) => {
   const intl = useIntl()
@@ -873,30 +877,42 @@ const Episode = (
         }
         {
           !unreleased && episode.averageScore != null
-            ? (
-              <button
-                type="button"
-                className={ratingRevealed ? 'episode-rating revealed' : 'episode-rating'}
-                data-episode-rating
-                data-revealed={String(ratingRevealed)}
-                aria-pressed={ratingRevealed}
-                aria-label={ratingRevealed
-                  ? undefined
-                  : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
-                title={ratingRevealed
-                  ? intl.formatMessage({ id: 'Hide episode rating', defaultMessage: 'Hide episode rating' })
-                  : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
-                onClick={event => {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  setRatingRevealed(revealed => !revealed)
-                }}
-              >
-                <span className="value" aria-hidden={!ratingRevealed}>
-                  <StarScore percent={episode.averageScore}/>
+            ? blurRatings
+              ? (
+                <button
+                  type="button"
+                  className={ratingRevealed ? 'episode-rating revealed' : 'episode-rating'}
+                  data-episode-rating
+                  data-revealed={String(ratingRevealed)}
+                  aria-pressed={ratingRevealed}
+                  aria-label={ratingRevealed
+                    ? undefined
+                    : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
+                  title={ratingRevealed
+                    ? intl.formatMessage({ id: 'Hide episode rating', defaultMessage: 'Hide episode rating' })
+                    : intl.formatMessage({ id: 'Show episode rating', defaultMessage: 'Show episode rating' })}
+                  onClick={event => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    setRatingRevealed(revealed => !revealed)
+                  }}
+                >
+                  <span className="value" aria-hidden={!ratingRevealed}>
+                    <StarScore percent={episode.averageScore}/>
+                  </span>
+                </button>
+              )
+              : (
+                <span
+                  className="episode-rating revealed"
+                  data-episode-rating
+                  data-revealed="true"
+                >
+                  <span className="value">
+                    <StarScore percent={episode.averageScore}/>
+                  </span>
                 </span>
-              </button>
-            )
+              )
             : undefined
         }
       </div>
@@ -1000,6 +1016,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
   const backend = useBackend()
   const positions = usePositions()
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
+  const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
   if (!media.episodes.length) {
     return media.settled
       ? <div className="episodes" css={episodesStyle}><div className="empty">{intl.formatMessage({ id: 'No episodes found', defaultMessage: 'No episodes found' })}</div></div>
@@ -1058,6 +1075,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
                   watched={watchedEpisode(episode.episodeNumber, tracked, media.episodeCount)}
                   progress={saved?.[2] ? saved[1] / saved[2] : undefined}
                   openInNewTab={openInNewTab}
+                  blurRatings={blurEpisodeScores}
                 />
               )
             })}

@@ -73,11 +73,23 @@ const style = css`
   .stub-menu {
     display: flex;
     flex-direction: column;
-    min-width: 18rem;
-    max-height: 32rem;
+    min-width: 24rem;
+    max-width: min(34rem, calc(100vw - 3.2rem));
+    max-height: min(36rem, calc(100vh - 12rem));
+    overflow: hidden;
+  }
+  .stub-menu.stub-settings {
     overflow-y: auto;
   }
+  .stub-menu__items {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
   .stub-menu__heading {
+    flex-shrink: 0;
     padding: 0.6rem 1rem 0.4rem;
     font-size: 1.1rem;
     font-weight: 600;
@@ -86,6 +98,7 @@ const style = css`
     opacity: 0.6;
   }
   .stub-menu__header {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -257,8 +270,7 @@ const style = css`
     font-size: 1.1rem;
   }
   .stub-menu__footer-action {
-    position: sticky;
-    bottom: 0;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -267,7 +279,7 @@ const style = css`
     border: none;
     border-top: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 0 0 0.4rem 0.4rem;
-    background: rgba(28, 28, 28, 0.98);
+    background: #1c1c1c;
     color: inherit;
     font-size: 1.3rem;
     text-align: start;
@@ -275,7 +287,7 @@ const style = css`
 
     &:hover:not(:disabled),
     &:focus-visible {
-      background: rgba(50, 50, 50, 0.98);
+      background: #323232;
       outline: none;
     }
 

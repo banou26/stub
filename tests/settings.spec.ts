@@ -217,32 +217,41 @@ test('on a phone the categories are a row above the panel, the page stays at the
   }
 })
 
-test('Playback has three switches, autoplay on by default, open episodes in a new tab off by default, and changes stay across a reload', async ({ page }) => {
+test('Playback has four switches, autoplay and blur episode ratings on by default, open episodes in a new tab off by default, and changes stay across a reload', async ({ page }) => {
   await page.goto(`${origin}/settings#playback`)
   await expect(panel(page)).toHaveAttribute('data-section', 'playback')
   const autoplay = page.getByRole('switch', { name: 'Autoplay next episode', exact: true })
   const openInNewTab = page.getByRole('switch', { name: 'Open episodes in a new tab', exact: true })
-  await expect(page.getByRole('switch'), 'autoplay, Open episodes in a new tab and Always show subtitles').toHaveCount(3)
+  const blurEpisodeScores = page.getByRole('switch', { name: 'Blur episode ratings', exact: true })
+  await expect(page.getByRole('switch'), 'autoplay, Open episodes in a new tab, Blur episode ratings and Always show subtitles').toHaveCount(4)
   await expect(autoplay).toBeChecked()
   await expect(openInNewTab).not.toBeChecked()
+  await expect(blurEpisodeScores).toBeChecked()
   await expect(panel(page).locator('p'), 'labels only, and the play order is on the source cards').toHaveCount(0)
 
   await autoplay.click()
   await openInNewTab.click()
+  await blurEpisodeScores.click()
   await expect(autoplay).not.toBeChecked()
   await expect(openInNewTab).toBeChecked()
+  await expect(blurEpisodeScores).not.toBeChecked()
   expect(await page.evaluate(() => localStorage.getItem('stub.player.autoplay'))).toBe('off')
   expect(await page.evaluate(() => localStorage.getItem('stub.episodes.open-in-new-tab'))).toBe('on')
+  expect(await page.evaluate(() => localStorage.getItem('stub.episodes.blur-scores'))).toBe('off')
   await page.reload()
   await expect(autoplay, 'kept in this browser').not.toBeChecked()
   await expect(openInNewTab, 'kept in this browser').toBeChecked()
+  await expect(blurEpisodeScores, 'kept in this browser').not.toBeChecked()
 
   await autoplay.click()
   await openInNewTab.click()
+  await blurEpisodeScores.click()
   await expect(autoplay).toBeChecked()
   await expect(openInNewTab).not.toBeChecked()
+  await expect(blurEpisodeScores).toBeChecked()
   expect(await page.evaluate(() => localStorage.getItem('stub.player.autoplay'))).toBeNull()
   expect(await page.evaluate(() => localStorage.getItem('stub.episodes.open-in-new-tab'))).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('stub.episodes.blur-scores'))).toBeNull()
 
   const sourceView = page.getByRole('combobox', { name: 'Watch sources view', exact: true })
   await expect(sourceView.locator('option:checked')).toHaveText('Cards')
