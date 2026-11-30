@@ -19,7 +19,8 @@ same change, using the terms below, and runs `npm run i18n:check`.
   everything under it. The button is a noun phrase in every language for that reason.
 - **Plurals** carry every form the language needs (the check names a missing one): Russian and Polish
   `one, few, many, other`, and Ukrainian too; Czech and Romanian `one, few, other`; Japanese, Korean, Chinese,
-  Indonesian, Malay, Vietnamese and Thai `other` alone; Hindi `one, other`, its `one` taking 0 as well; Arabic
+  Indonesian, Malay and Thai `other` alone; Vietnamese `one, other` with the same text in both, since CLDR 49
+  (Node 26.13) gives it a `one` for 0 and 1 that older Node lacks; Hindi `one, other`, its `one` taking 0 as well; Arabic
   `zero, one, two, few, many, other`; Hebrew `one, two, other`. Romanian puts `de` before a noun from 20 on
   (`{count} de episoade`), and Hungarian keeps the noun singular after a number (`{count} rész`). Arabic and Hebrew write one and two in words (`حلقة واحدة`, `حلقتان`, `פרק אחד`,
   `שני פרקים`), so their `one` and `two` branches hold no `{count}`. A count is written as the English writes it:
