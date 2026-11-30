@@ -9,7 +9,7 @@
 // are content addressed and the manifest is replaced last, so a reader sees the old set or the new one, never a mix.
 
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
@@ -128,9 +128,12 @@ export const mergeVersion = (root, files) => {
 /**
  * Stub's merge as a build and the job run it: `module`, scripts/offline-pick.ts, and `version`, `mergeVersion` over it
  * and every file it loads but the generated ones. Through vite's module runner, since node cannot load those modules
- * on its own (enums, extensionless imports), and after `npm run gql-generate`, whose enums they import.
+ * on its own (enums, extensionless imports), and after `npm run gql-generate`, whose enums they import. `checkout` is
+ * resolved to its real path first: the runner names each file it loads by its real path, so a checkout reached through
+ * a symlink (macOS's /var/folders temp folder, /home on a Mac) would otherwise hash paths climbing out of it (`../`).
  */
-export const loadMerge = async root => {
+export const loadMerge = async checkout => {
+  const root = realpathSync(checkout)
   const { runnerImport } = await import('vite-plus')
   const entry = resolve(root, 'scripts/offline-pick.ts')
   const { module, dependencies } = await runnerImport(entry, { root, configFile: false, logLevel: 'error' })
