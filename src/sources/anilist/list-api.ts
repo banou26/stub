@@ -1,6 +1,7 @@
 // The viewer's AniList list as the AniList tracker reads and writes it: the documents it sends through
 // the viewer's own anilist.co session and how their answers map onto stub's list entries. Import free
-// apart from types, the score scales and the messages it writes, so every mapping is pinned under vitest.
+// apart from types, the score scales, the messages it writes and ./frontend.ts's import free gate check,
+// so every mapping is pinned under vitest.
 
 import type { FuzzyDate, FuzzyDateInput, ListEntry, ListEntryInput, ListItem, ListStatus, MediaStatus, MediaType, Tracker } from '../../generated/schema/types.generated'
 import type { Said } from '../../i18n/said'
@@ -8,6 +9,7 @@ import type { AnilistBody } from './frontend'
 import type { SessionRequest } from './session-page'
 
 import { forPage } from '../../i18n/said'
+import { isGateRejection } from './frontend'
 
 export const ANILIST_TRACKER_ID = 'anilist'
 export const ANILIST_ICON = 'https://anilist.co/img/icons/favicon-32x32.png'
@@ -219,10 +221,18 @@ const errorMessage = (status: number, errors: AnilistError[]) => {
 export const isRateLimited = (status: number, body: AnilistBody | null) =>
   status === 429 || Boolean(body?.errors?.some(error => error.status === 429))
 
+/**
+ * What `readResponse` makes of one answer: a `Read`, or `session-lost` when anilist.co's CSRF gate refused
+ * the request's session itself ("Forbidden. (Use graphql subdomain)", a token with no session cookie it
+ * belongs to). The session page answers that once its copy of the viewer's session cookie has lapsed.
+ */
+export type Answered<T> = Read<T> | { kind: 'session-lost' }
+
 /** AniList reports most failures inside the body, beside whatever status it sent. */
-export const readResponse = <T>(status: number, body: AnilistBody<T> | null): Read<T> => {
+export const readResponse = <T>(status: number, body: AnilistBody<T> | null): Answered<T> => {
   const errors = (body?.errors ?? []) as AnilistError[]
   if (isRateLimited(status, body)) return { kind: 'rate-limited' }
+  if (isGateRejection(status, body ?? undefined)) return { kind: 'session-lost' }
   if (status === 401 || errors.some(error => error.status === 401)) return { kind: 'signed-out' }
   if (errors.length || body?.data == null) return { kind: 'error', message: errorMessage(status, errors) }
   return { kind: 'data', data: body.data }

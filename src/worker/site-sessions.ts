@@ -31,4 +31,5 @@ export const siteSession = <Api extends PageApi>(site: string): SiteSession<Api>
     own.add(listener)
     return () => { own.delete(listener) }
   },
+  reattach: async () => { await (await main).reattach(site) },
 })

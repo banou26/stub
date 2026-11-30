@@ -115,6 +115,7 @@ export const siteSessionResolvers = (frames: SessionFrames<PageApi>, connections
     }
   },
   watch: (site, listener) => { frames.watch(site, () => { listener() }) },
+  reattach: async site => { frames.reattach(site) },
 })
 
 /**

@@ -31,8 +31,9 @@ const RESPONSE = { status: 200, body: { data: { Viewer: { id: 7 } } }, rateLimit
 const fakeFrames = (pages: Record<string, PageApi> = { anilist: { graphql: async () => RESPONSE } }) => {
   const use = vi.fn(async <T>(site: string, call: (api: PageApi) => Promise<T>, _options?: unknown) => call(pages[site]!))
   const reload = vi.fn()
+  const reattach = vi.fn()
   const watch = vi.fn(() => () => {})
-  return { frames: { use, reload, watch } as unknown as SessionFrames<PageApi>, use, reload }
+  return { frames: { use, reload, reattach, watch } as unknown as SessionFrames<PageApi>, use, reload, reattach }
 }
 
 /**
@@ -79,6 +80,15 @@ describe('the sessions the worker reaches', () => {
     connections.connect('anilist')
 
     expect(await siteSessionResolvers(frames, connections).call('anilist', 'graphql', { query: 'query { Viewer { id } }' })).toEqual({ kind: 'not-connected' })
+  })
+
+  // Mutation: reload instead, and every reattach tells the watchers, so every tracker forgets and reads again.
+  test("a reattach drops that site's frame and tells no watcher", async () => {
+    const { frames, reload, reattach } = fakeFrames()
+    await siteSessionResolvers(frames, pageConnections()).reattach('anilist')
+
+    expect(reattach).toHaveBeenCalledWith('anilist')
+    expect(reload).not.toHaveBeenCalled()
   })
 
   test('reject on any other failure of the page, so the tracker says it failed', async () => {

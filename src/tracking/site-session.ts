@@ -38,10 +38,17 @@ export type SiteSession<Api extends PageApi> = {
   ) => Promise<SiteSessionResult<Awaited<ReturnType<Api[M]>>>>
   /** Called when the session changed under stub (a sign in), so every answer read before it is stale. */
   onChange: (listener: () => void) => () => void
+  /**
+   * Loads the site's page again on the next call, telling no `onChange` listener. On the extension the
+   * page holds a copy of the viewer's cookies for the site, made when it is attached, and keeps none the
+   * site sets from inside stub, so a session that lapsed there comes back only with a new copy.
+   */
+  reattach: () => Promise<void>
 }
 
 /** The main thread's half, exposed to the worker on the `sessions` osra key. */
 export type SiteSessionResolvers = {
   call: (site: string, method: string, arg: unknown, options?: CallOptions) => Promise<SiteSessionResult<unknown>>
   watch: (site: string, listener: () => void) => void
+  reattach: (site: string) => Promise<void>
 }

@@ -349,6 +349,22 @@ describe('the session frame', () => {
     expect(attach).toHaveBeenCalledTimes(2)
   })
 
+  // Mutation: tell the watchers, as reload does, and every tracker reads its whole list again.
+  test('reattach drops the frame and tells no watcher, and the next use attaches the page again', async () => {
+    const { frames, attach, removed, listeners, ask } = setup()
+    const watcher = vi.fn()
+    frames.watch('anilist', watcher)
+    await ask('before')
+
+    frames.reattach('anilist')
+    expect(watcher, 'nothing about the session changed for the watchers').not.toHaveBeenCalled()
+    expect(removed).toEqual([1])
+    expect(listeners.size, 'the old frame is no longer listened to').toBe(0)
+
+    expect(await ask('after'), 'attached afresh, which is what copies the viewer cookies in again').toBe('after from document 1')
+    expect(attach).toHaveBeenCalledTimes(2)
+  })
+
   test('a frame that could not attach is tried again on the next use', async () => {
     const { attach, frame, removed, ask } = setup()
     attach.mockRejectedValueOnce(new Error('FKN is not reachable'))

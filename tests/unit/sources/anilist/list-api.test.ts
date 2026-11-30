@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 
 import { listEntryOf, readResponse, saveRequest } from '../../../../src/sources/anilist/list-api'
-import { FRIEREN, FRIEREN_ENTRY, SIGNED_OUT_BODY } from './list-fixtures'
+import { FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, SIGNED_OUT_BODY } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const argumentsOf = (query: string) => /SaveMediaListEntry\(([^)]*)\)/.exec(query)?.[1]?.split(', ').map(arg => arg.split(':')[0])
@@ -93,6 +93,13 @@ describe('what an AniList answer said', () => {
   test('a 401 is signed out, as anilist.co answered a signed-out Viewer', () => {
     expect(readResponse(401, SIGNED_OUT_BODY)).toEqual({ kind: 'signed-out' })
     expect(readResponse(200, { errors: [{ message: 'Unauthorized.', status: 401 }], data: null })).toEqual({ kind: 'signed-out' })
+  })
+
+  // Mutation: read the gate's 403 as an error, and the tracker shows AniList's words with no way back.
+  test("the CSRF gate's 403 is a lost session, not an error", () => {
+    expect(readResponse(403, GATE_REFUSED_BODY)).toEqual({ kind: 'session-lost' })
+    expect(readResponse(403, { errors: [{ message: 'Forbidden.', status: 403 }], data: null }), 'any other 403 is an error')
+      .toEqual({ kind: 'error', message: inEnglish('AniList answered 403: Forbidden.') })
   })
 
   test('a 429 is a rate limit, in the status or in the body', () => {

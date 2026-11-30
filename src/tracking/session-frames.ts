@@ -88,6 +88,11 @@ export type SessionFrames<Api> = {
   ifAttached: <T>(site: string, call: (api: Api) => Promise<T>, timeoutMs?: number) => Promise<T | undefined>
   /** Drops the site's frame, so the next use loads the page afresh (after a sign in), and tells the watchers. */
   reload: (site: string) => void
+  /**
+   * Drops the site's frame without telling the watchers, so the next use attaches the page again: on the
+   * extension that copies the viewer's current cookies for the site into it (only an attach or a goto does).
+   */
+  reattach: (site: string) => void
   /** Called after every `reload` of the site. */
   watch: (site: string, listener: () => void) => () => void
 }
@@ -290,6 +295,8 @@ export const createSessionFrames = <Api>(
     for (const listener of watchers.get(id) ?? []) listener()
   }
 
+  const reattach = (id: string) => { discard(id, entries.get(id)) }
+
   const watch = (id: string, listener: () => void) => {
     const set = watchers.get(id) ?? new Set()
     watchers.set(id, set)
@@ -297,5 +304,5 @@ export const createSessionFrames = <Api>(
     return () => { set.delete(listener) }
   }
 
-  return { use, ifAttached, reload, watch }
+  return { use, ifAttached, reload, reattach, watch }
 }

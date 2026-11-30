@@ -14,7 +14,7 @@ import { ownList } from '../../tracking/lists'
 import {
   ANILIST_TRACKER_ID, DELETE_MUTATION, ENTRY_ID_QUERY, LIST_QUERY, TRACKING_QUERY, VIEWER_QUERY,
   anilistTracker, listEntryOf, listItemOf, readResponse, saveRequest,
-  type AnilistViewer, type DeleteData, type EntryIdData, type ListData, type Read, type SaveData, type TrackingData, type ViewerData,
+  type AnilistViewer, type Answered, type DeleteData, type EntryIdData, type ListData, type Read, type SaveData, type TrackingData, type ViewerData,
 } from './list-api'
 import { createPacer } from './pacing'
 
@@ -94,26 +94,67 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     : target.kind === 'ambiguous' ? forPage.formatMessage({ id: 'This media names {candidates}, and AniList cannot tell which one is meant', defaultMessage: 'This media names {candidates}, and AniList cannot tell which one is meant' }, { candidates: { list: target.candidates, join: 'and' } })
     : undefined
 
-  const ask = async <T>(ctx: AnilistTrackerContext, request: SessionRequest, signal?: AbortSignal): Promise<Read<T>> => {
+  const send = async <T>(ctx: AnilistTrackerContext, request: SessionRequest, signal?: AbortSignal): Promise<Answered<T>> => {
     const result = await pacer.run<SiteSessionResult<SessionResponse>>(
       () => ctx.session<SessionPageApi>(ANILIST_TRACKER_ID).call('graphql', request),
       result => result.kind === 'response' ? result.response : undefined,
       signal,
     )
-    if (result.kind === 'not-connected') return { kind: 'signed-out' }
-    const read = readResponse<T>(result.response.status, result.response.body as never)
-    if (read.kind === 'signed-out') {
-      viewer = undefined
-      forget()
+    return result.kind === 'not-connected' ? { kind: 'signed-out' } : readResponse<T>(result.response.status, result.response.body as never)
+  }
+
+  // the reattaches finished, the one on its way, and how many had finished when the lapse being answered
+  // began: a refusal is judged by the page it was sent to, so one sent before a reattach finished is asked again.
+  // A lapse ends with an answer the gate let through, or a sign in; a rate limit or a fault says neither.
+  let reattached = 0
+  let renewal: Promise<void> | undefined
+  let lapsedAt: number | undefined
+
+  /**
+   * One answer as a `Read`. A session the gate refused (`session-lost`) gets the page attached again,
+   * once for every read that finds the same lapse, which on the extension copies in the viewer's
+   * anilist.co cookies as they are now, and is asked again on it. A page attached during the lapse that
+   * refuses too means the viewer's own session lapsed (AniList keeps one 12 hours): they are signed out to
+   * stub, whose sign in opens anilist.co itself, where AniList can renew it.
+   */
+  const ask = async <T>(ctx: AnilistTrackerContext, request: SessionRequest, signal?: AbortSignal): Promise<Read<T>> => {
+    const settle = (read: Read<T>): Read<T> => {
+      if (read.kind === 'signed-out') {
+        viewer = undefined
+        forget()
+      }
+      return read
     }
-    return read
+    for (;;) {
+      const sentAt = reattached
+      const answered = await send<T>(ctx, request, signal)
+      if (answered.kind !== 'session-lost') {
+        if (answered.kind === 'data' || answered.kind === 'signed-out') lapsedAt = undefined
+        return settle(answered)
+      }
+      if (reattached !== sentAt) continue
+      if (renewal) {
+        await renewal
+        continue
+      }
+      lapsedAt ??= reattached
+      if (reattached > lapsedAt) return settle({ kind: 'signed-out' })
+      renewal = ctx.session(ANILIST_TRACKER_ID).reattach().catch(() => {}).finally(() => {
+        reattached++
+        renewal = undefined
+      })
+      await renewal
+    }
   }
 
   // one watch for the whole tracker, since what it remembers outlives every subscription
   const watchSession = (ctx: AnilistTrackerContext) => {
     if (watching) return
     watching = true
-    ctx.session(ANILIST_TRACKER_ID).onChange(forget)
+    ctx.session(ANILIST_TRACKER_ID).onChange(() => {
+      forget()
+      lapsedAt = undefined
+    })
   }
 
   // forgetting before the write is queued is enough, whatever it answers: the pacer sends every read

@@ -15,6 +15,19 @@ export const SIGNED_OUT_BODY = {
   data: { Viewer: null, Media: null },
 }
 
+/**
+ * RECORDED from anilist.co/graphql on 2026-12-01, HTTP 403: a fresh CSRF token sent with no session cookie,
+ * one error per field. The session page answers it in a frame whose copy of the viewer's session lapsed,
+ * and a cross-site frame answered it for a token it had just read.
+ */
+export const GATE_REFUSED_BODY = {
+  errors: [
+    { message: 'Forbidden. (Use graphql subdomain)', status: 403, locations: [{ line: 1, column: 9 }] },
+    { message: 'Forbidden. (Use graphql subdomain)', status: 403, locations: [{ line: 1, column: 23 }] },
+  ],
+  data: { Viewer: null, Media: null },
+}
+
 export const FRIEREN_PUBLIC = {
   data: {
     Media: {

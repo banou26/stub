@@ -12,7 +12,7 @@ import { LIST_MEMORY_MS, READ_MEMORY_MS, anilistTrackerResolvers } from '../../.
 import { RETRY_MS } from '../../../../src/tracking/collect'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
-import { AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, LISTED_BODY, NOT_LISTED_BODY, SIGNED_OUT_BODY, VIEWER, listBody } from './list-fixtures'
+import { AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, NOT_LISTED_BODY, SIGNED_OUT_BODY, VIEWER, listBody } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const ROWS = [
@@ -38,8 +38,11 @@ const fakeSession = (script: Record<string, Answer>) => {
     const answer = await script[operation]?.(variables) ?? response({ errors: [{ message: `no answer scripted for ${operation}`, status: 500 }] }, 500)
     return answer === 'not-connected' ? { kind: 'not-connected' } : { kind: 'response', response: answer }
   })
+  // the page attached again on the next call, as the session frame's reattach does
+  const reattach = vi.fn(async () => {})
   return {
-    session: { call, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+    session: { call, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }, reattach },
+    reattach,
     script,
     asked,
     operations: () => asked.map(({ operation }) => operation),
@@ -110,6 +113,124 @@ describe('what the AniList tracker answers', () => {
     const { target } = setup({ StubTracking: () => response(SIGNED_OUT_BODY, 401) })
     expect(answerOf(await watch(target, 'ag:(anilist:154587)').next()))
       .toMatchObject({ state: 'SIGNED_OUT', entry: null, tracker: { signedIn: false, canWrite: false, account: null } })
+  })
+
+  // APP-1221: the owner's tracker showed "AniList answered 403: Forbidden. (Use graphql subdomain); Forbidden. (Use
+  // graphql subdomain)", the gate's words for a session cookie gone from the page. Mutation: drop the reattach.
+  test('a session the gate refused gets the page attached again and is asked once more: LISTED when the new copy holds', async () => {
+    const events: string[] = []
+    const { target, reattach } = setup({
+      StubTracking: () => {
+        events.push('ask')
+        return events.includes('reattach') ? response(LISTED_BODY) : response(GATE_REFUSED_BODY, 403)
+      },
+    })
+    reattach.mockImplementation(async () => { events.push('reattach') })
+
+    expect(answerOf(await watch(target, 'ag:(anilist:154587)').next())).toMatchObject({ state: 'LISTED', tracker: { signedIn: true } })
+    expect(events).toEqual(['ask', 'reattach', 'ask'])
+  })
+
+  // Mutation: let the gate's 403 through as an error, which is what the owner saw.
+  test("SIGNED_OUT, not AniList's 403, when the gate refuses the session after the page is attached again", async () => {
+    const { target, reattach, operations } = setup({ StubTracking: () => response(GATE_REFUSED_BODY, 403) })
+
+    const answer = answerOf(await watch(target, 'ag:(anilist:154587)').next())
+    expect(answer).toMatchObject({ state: 'SIGNED_OUT', error: null, tracker: { signedIn: false, canWrite: false } })
+    expect(reattach).toHaveBeenCalledTimes(1)
+    expect(operations()).toEqual(['StubTracking', 'StubTracking'])
+  })
+
+  // Mutation: reattach on every refusal, and a page of titles loads the frame once per title.
+  test('the page is not attached again until an answer shows the session back', async () => {
+    let gate = true
+    const { target, reattach, operations } = setup({ StubTracking: () => gate ? response(GATE_REFUSED_BODY, 403) : response(LISTED_BODY) })
+
+    expect(answerOf(await watch(target, 'ag:(anilist:154587)').next()).state).toBe('SIGNED_OUT')
+    expect(answerOf(await watch(target, 'ag:(anilist:182255)').next()).state).toBe('SIGNED_OUT')
+    expect(reattach, 'one reattach for the lapse').toHaveBeenCalledTimes(1)
+    expect(operations(), 'the first read asked twice, the second once and signed out at once').toEqual(['StubTracking', 'StubTracking', 'StubTracking'])
+
+    gate = false
+    expect(answerOf(await watch(target, 'ag:(anilist:182255,mal:59978)').next()).state).toBe('LISTED')
+    gate = true
+    expect(answerOf(await watch(target, 'ag:(anilist:154587,cr:GG5H5XQX4)').next()).state).toBe('SIGNED_OUT')
+    expect(reattach, 'a lapse after the session came back is attached again').toHaveBeenCalledTimes(2)
+  })
+
+  // Mutations: sign out a read whose refusal was sent before the reattach ended and read after it, as if it were a
+  // second lapse (sent before it ended); start a reattach per refused read rather than share the one on its way
+  // (read while it runs).
+  test.each([
+    ['sent before it ended and read after it', false],
+    ['read while it runs', true],
+  ])('reads refused at the same time share one reattach and are each asked again: the second refusal %s', async (_timing, whileItRuns) => {
+    let gate = true
+    let firstSends = 0
+    let bothSent!: () => void
+    let ended!: () => void
+    const sent = new Promise<void>(resolve => { bothSent = resolve })
+    const reattachEnded = new Promise<void>(resolve => { ended = resolve })
+    const { target, reattach, operations } = setup({
+      StubTracking: async () => {
+        if (!gate) return response(LISTED_BODY)
+        if (++firstSends === 2) {
+          bothSent()
+          if (!whileItRuns) {
+            await reattachEnded
+            await new Promise(resolve => setTimeout(resolve))
+          }
+        }
+        return response(GATE_REFUSED_BODY, 403)
+      },
+    })
+    reattach.mockImplementation(async () => {
+      await sent
+      if (whileItRuns) await new Promise(resolve => setTimeout(resolve, 20))
+      gate = false
+      ended()
+    })
+
+    const answers = await Promise.all([watch(target, 'ag:(anilist:154587)').next(), watch(target, 'ag:(anilist:182255)').next()])
+    expect(answers.map(answer => answerOf(answer).state)).toEqual(['LISTED', 'LISTED'])
+    expect(reattach).toHaveBeenCalledTimes(1)
+    expect(operations()).toHaveLength(4)
+  })
+
+  // Mutation: end the lapse on any answer, and a 429 between two refusals buys a second reattach of the same cookies.
+  test('a rate limit says nothing of the session: one reattach for a lapse with a 429 inside it', async () => {
+    let calls = 0
+    const { target, reattach } = setup({
+      StubTracking: () => ++calls === 2
+        ? response({ errors: [{ message: 'Too Many Requests.', status: 429 }], data: null }, 429)
+        : response(GATE_REFUSED_BODY, 403),
+    })
+
+    expect(answerOf(await watch(target, 'ag:(anilist:154587)').next()).state).toBe('PAUSED')
+    expect(answerOf(await watch(target, 'ag:(anilist:182255)').next()).state).toBe('SIGNED_OUT')
+    expect(reattach).toHaveBeenCalledTimes(1)
+  })
+
+  // Mutation: keep the lapse past a sign in, and the next lapse of the new copy is signed out with no reattach.
+  test('a sign in ends a lapse: the next refusal gets the page attached again', async () => {
+    let gate = true
+    const { target, reattach, changed } = setup({ StubTracking: () => gate ? response(GATE_REFUSED_BODY, 403) : response(LISTED_BODY) })
+    reattach.mockImplementation(async () => { if (reattach.mock.calls.length === 2) gate = false })
+
+    expect(answerOf(await watch(target, 'ag:(anilist:154587)').next()).state).toBe('SIGNED_OUT')
+    changed()
+    expect(answerOf(await watch(target, 'ag:(anilist:182255)').next()).state).toBe('LISTED')
+    expect(reattach).toHaveBeenCalledTimes(2)
+  })
+
+  // Mutation: let a failed reattach reject the read, and a page that could not attach again ends in ERROR.
+  test('a reattach that failed still has the read asked again', async () => {
+    let calls = 0
+    const { target, reattach } = setup({ StubTracking: () => ++calls === 1 ? response(GATE_REFUSED_BODY, 403) : response(LISTED_BODY) })
+    reattach.mockRejectedValueOnce(new Error('FKN is not reachable'))
+
+    expect(answerOf(await watch(target, 'ag:(anilist:154587)').next()).state).toBe('LISTED')
+    expect(reattach).toHaveBeenCalledTimes(1)
   })
 
   test('SIGNED_OUT when the viewer never connected AniList here', async () => {
