@@ -77,6 +77,8 @@ vi.mock('@fkn/lib/packages', () => ({
         return { ok: true, id: 'entry' }
       },
     },
+    // a connection open for the whole test, as @fkn/lib's closed is until the package goes
+    closed: new Promise<void>(() => {}),
   }),
 }))
 

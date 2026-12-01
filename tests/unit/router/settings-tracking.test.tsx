@@ -44,6 +44,8 @@ vi.mock('@fkn/lib/packages', () => ({
           return social.state
         },
       },
+      // a connection open for the whole test, as @fkn/lib's closed is until the package goes
+      closed: new Promise<void>(() => {}),
     }
   },
 }))

@@ -160,7 +160,7 @@
     "@banou/fkn-3p-auth": "^0.1.1",
     "@banou/media-player": "^0.10.70",
     "@banou/ponyfill": "^0.0.18",
-    "@banou/social": "^0.0.15",
+    "@banou/social": "^0.0.16",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@envelop/on-resolve": "^6.0.0",
