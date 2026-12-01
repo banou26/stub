@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import type { CompactAnswer, CompactTracking, Row } from '../../../src/tracking/compact'
 
 import { patchFor } from '../../../src/tracking/compact'
-import { WATCHED_AT, watchedFields, watchedPatches } from '../../../src/tracking/watched'
+import { WATCHED_AT, startedPatches, watchedFields, watchedPatches } from '../../../src/tracking/watched'
 
 const entry = (status: string | null, progress: number, total: number | null = 12) => ({ status, progress, total })
 const at = (episode: number, played = 0.9) => ({ played, episode })
@@ -145,5 +145,45 @@ describe('watchedPatches', () => {
   test('the last episode is read on the tracker\'s own count, else the page\'s', () => {
     expect(watchedPatches(at(12), tracking(answer('stub', 'NOT_LISTED')), {}, 12)).toEqual({ stub: { progress: 12, status: 'COMPLETED' } })
     expect(watchedPatches(at(12), tracking(answer('stub', 'NOT_LISTED')), {}, null)).toEqual({ stub: { progress: 12, status: 'WATCHING' } })
+  })
+})
+
+const planned = { status: 'PLANNING', progress: 0, episodeCount: 12 }
+
+describe('startedPatches', () => {
+  // Mutation: move every listed entry, and a Paused or Watching show is rewritten at the start.
+  test('Watching alone, to each checked tracker whose own entry is Plan to watch', () => {
+    expect(startedPatches(tracking(
+      answer('anilist', 'LISTED', planned),
+      answer('mal', 'LISTED', planned),
+      answer('stub', 'LISTED', planned),
+      answer('kitsu', 'LISTED', { status: 'WATCHING', progress: 3, episodeCount: 12 }),
+      answer('annict', 'LISTED', { status: 'PAUSED', progress: 3, episodeCount: 12 }),
+      answer('simkl', 'LISTED', { status: 'DROPPED', progress: 3, episodeCount: 12 }),
+    ), {}, 12)).toEqual({ anilist: { status: 'WATCHING' }, mal: { status: 'WATCHING' }, stub: { status: 'WATCHING' } })
+  })
+
+  test('nothing to a show on no list, nor to a tracker that cannot write now or is unchecked', () => {
+    expect(startedPatches(tracking(
+      answer('anilist', 'NOT_LISTED'),
+      answer('mal', 'LISTED', planned, { tracker: { id: 'mal', name: 'mal', canWrite: false } }),
+      answer('kitsu', 'PAUSED', planned),
+      answer('stub', 'LISTED', planned),
+    ), { stub: false }, 12)).toEqual({})
+  })
+
+  // Trakt's Watching is a play and Crunchyroll keeps Plan to watch alone: both move with the write at WATCHED_AT
+  test('nothing to Trakt, nor to a tracker that keeps no Watching', () => {
+    expect(startedPatches(tracking(
+      answer('trakt', 'LISTED', planned),
+      answer('crunchyroll', 'LISTED', planned, { tracker: { id: 'crunchyroll', name: 'Crunchyroll', canWrite: true, statuses: ['PLANNING'] } }),
+    ), {}, 12)).toEqual({})
+  })
+
+  test('nothing while the row reads Completed, a rewatch', () => {
+    const answers = [answer('anilist', 'LISTED', { status: 'COMPLETED', progress: 12, episodeCount: 12 }), answer('mal', 'LISTED', planned)]
+    const completed = { summary: { status: 'COMPLETED', progress: 12, episodeCount: 12 }, disagreements: ['STATUS', 'PROGRESS'], answers }
+    expect(startedPatches(completed, {}, 12)).toEqual({})
+    expect(startedPatches({ ...completed, summary: null }, {}, 12), 'the control: the same answers under no Completed row').toEqual({ mal: { status: 'WATCHING' } })
   })
 })

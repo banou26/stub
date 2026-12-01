@@ -17,6 +17,7 @@ import { trackingId } from '../tracking/aggregate'
 import { unlockTracker } from '../tracking/fkn-cloud-live'
 import { isSiteConnected, trackerSignIns } from '../tracking/site-sessions'
 import { recordTrackerAnswers, siteStatuses } from '../tracking/site-status'
+import { RESUME_FROM } from '../utils/watch-positions'
 import { trackerCheck } from '../worker'
 import StubListNotice from './stub-list-notice'
 import TrackingCompact from './tracking-compact'
@@ -118,10 +119,11 @@ type Props = {
 /**
  * How much of `episode` the player has played, from 0 to 1. It counts only while playing, so a seek
  * past the mark while paused is not watching it; a player that does not say its length counts at its
- * end, if it played.
+ * end, if it played. `started` turns true at the first playing report RESUME_FROM seconds in, where the
+ * episode's point starts being kept, length or not.
  */
 const usePlayed = (link: PlaybackLink | undefined, episode: number | null | undefined) => {
-  const [played, setPlayed] = useState({ episode, played: 0 })
+  const [played, setPlayed] = useState({ episode, played: 0, started: false })
   useEffect(() => {
     if (!link) return
     let playing = false
@@ -129,7 +131,11 @@ const usePlayed = (link: PlaybackLink | undefined, episode: number | null | unde
       playing ||= !paused
       const length = link.duration?.() ?? 0
       const share = length > 0 ? (paused ? 0 : time / length) : link.ended?.() ? Number(playing) : 0
-      setPlayed(previous => previous.episode !== episode || share > previous.played ? { episode, played: share } : previous)
+      const started = !paused && time >= RESUME_FROM
+      setPlayed(previous =>
+        previous.episode !== episode ? { episode, played: share, started }
+        : share > previous.played || (started && !previous.started) ? { episode, played: Math.max(share, previous.played), started: previous.started || started }
+        : previous)
     })
   }, [link, episode])
   return played

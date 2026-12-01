@@ -18,7 +18,7 @@ import {
   LIST_STATUSES, activityOf, canRemove, countDiffers, createSaveQueue, holds, patchFor, pickerScale, rowOf, rowOfEntry, shownOf, stepsProgress, syncPatches, targetOf, unsettled, whyNot, writable,
 } from '../tracking/compact'
 import { isScored, nativeScore } from '../tracking/score-scale'
-import { WATCHED_AT, watchedPatches } from '../tracking/watched'
+import { WATCHED_AT, startedPatches, watchedPatches } from '../tracking/watched'
 import OriginIcon from './origin-icon'
 import SaveProblems from './save-problems'
 import ScorePicker from './score-picker'
@@ -617,6 +617,8 @@ const TrackingCompact = (
   }), [])
   const staged = useRef(new Map<string, number>())
   const own = useRef(new Map<string, number | null | undefined>())
+  // the episode each tracker was last moved to Watching on, as the episode started
+  const begun = useRef(new Map<string, number | null | undefined>())
   const counted = kept ?? own.current
   const traktChecked = tracking?.answers.find(answer => answer.tracker.id === 'trakt' && answer.state !== 'NO_ID')
   const traktTarget = traktChecked ? targetOf(traktChecked, prefs.targets.trakt) : undefined
@@ -705,7 +707,19 @@ const TrackingCompact = (
   const auto = watched && tracking && shown.status !== 'COMPLETED' ? watchedPatches({ ...watched, movie }, tracking, prefs.targets, episodeCount) : {}
   const decided = (id: string) => counted.has(id) && counted.get(id) === watched?.episode
   const due = tracking?.answers.filter(({ tracker: { id } }) => auto[id] && !decided(id) && auto[id].progress! > (staged.current.get(id) ?? 0)) ?? []
+  const starts = watched?.started && tracking && shown.status !== 'COMPLETED' ? startedPatches(tracking, prefs.targets, episodeCount) : {}
   useEffect(() => {
+    // each tracker is looked at once per episode, when it first has an answer after the start: Plan to
+    // watch then is moved, and whatever the viewer picks later, Plan to watch too, stays. A tracker the
+    // write at WATCHED_AT already moves is left to it
+    const seen = (id: string) => begun.current.has(id) && begun.current.get(id) === watched?.episode
+    const fresh = watched?.started && tracking ? tracking.answers.filter(answer => writable(answer) && !seen(answer.tracker.id)).map(answer => answer.tracker.id) : []
+    for (const id of fresh) begun.current.set(id, watched?.episode)
+    const begin = fresh.filter(id => starts[id] && !auto[id])
+    if (begin.length) {
+      tell({ ...shown, status: 'WATCHING' })
+      stage(Object.fromEntries(begin.map(id => [id, starts[id]!])), true)
+    }
     const ready = due.filter(writable)
     if (watched && tracking && watched.played >= WATCHED_AT) {
       for (const answer of tracking.answers) {
@@ -740,7 +754,15 @@ const TrackingCompact = (
     if (!fields.remove) setOverrides(previous => ({ ...previous, [scope]: { ...previous[scope], ...fields } }))
   }
 
+  // a status the viewer picks once the episode has started is theirs for the rest of it, so a tracker that
+  // only answers or recovers later is not moved by the start either
+  const keepPick = (ids: readonly string[], fields: Fields) => {
+    if (!watched?.started || fields.status === undefined) return
+    for (const id of ids) begun.current.set(id, watched.episode)
+  }
+
   const change = (fields: Fields, immediate: boolean) => {
+    keepPick(tracking?.answers.map(answer => answer.tracker.id) ?? [], fields)
     remember(ROW, fields)
     const next: Row = { ...shown, ...fields }
     tell(next)
@@ -761,6 +783,7 @@ const TrackingCompact = (
   // one tracker's card, on that tracker's own entry and count
   const changeOne = (answer: CompactAnswer, fields: Fields, immediate: boolean) => {
     const id = answer.tracker.id
+    keepPick([id], fields)
     const values = shownOf(rowOfEntry(answer, row.total), overrides[id])
     remember(id, fields)
     const patch = patchFor(answer, fields, { ...values, ...fields })

@@ -5,8 +5,11 @@ import { countDiffers, rowOf, rowOfEntry, targetOf } from './compact'
 /** The share of an episode played from which it counts as watched. */
 export const WATCHED_AT = 0.85
 
-/** How much of what was played: `played` from 0 to 1, of `episode`, or of a movie. */
-export type Watched = { played: number, episode?: number | null, movie?: boolean }
+/**
+ * How much of what was played: `played` from 0 to 1, of `episode`, or of a movie, and whether the viewer
+ * `started` it: played on past RESUME_FROM seconds (utils/watch-positions.ts), where its point is kept.
+ */
+export type Watched = { played: number, episode?: number | null, movie?: boolean, started?: boolean }
 
 /**
  * What one tracker is written once an episode is watched, from that tracker's own entry, or nothing.
@@ -48,6 +51,33 @@ export const watchedPatches = (
     if (target.kind !== 'check' || !target.checked || countDiffers(answer, row.total)) continue
     const fields = watchedFields(watched, rowOfEntry(answer, row.total))
     if (fields) patches[answer.tracker.id] = fields
+  }
+  return patches
+}
+
+// Trakt keeps no status: its Watching is a play (sources/trakt/list-api.ts statusOf), and it refuses
+// Watching with none, so it moves at WATCHED_AT, with the play
+const WATCHING_IS_A_PLAY = new Set(['trakt'])
+
+/**
+ * What an episode started writes, by tracker id: Watching, and nothing else, to each checked tracker
+ * that can write and whose own entry is Plan to watch. Left out: a tracker that lists nothing, since
+ * there is nothing to move, one that keeps no Watching (`statuses`), one whose Watching is a play, and
+ * every tracker while the row reads Completed, since that is a rewatch.
+ */
+export const startedPatches = (
+  tracking: CompactTracking,
+  stored: Record<string, boolean>,
+  episodeCount?: number | null,
+): Record<string, Fields> => {
+  if (rowOf(tracking, episodeCount).status === 'COMPLETED') return {}
+  const patches: Record<string, Fields> = {}
+  for (const answer of tracking.answers) {
+    const { id, statuses } = answer.tracker
+    if (answer.state !== 'LISTED' || answer.entry?.status !== 'PLANNING' || WATCHING_IS_A_PLAY.has(id)) continue
+    if (statuses && !statuses.includes('WATCHING')) continue
+    const target = targetOf(answer, stored[id])
+    if (target.kind === 'check' && target.sendable) patches[id] = { status: 'WATCHING' }
   }
   return patches
 }
