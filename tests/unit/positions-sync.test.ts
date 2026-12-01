@@ -143,7 +143,7 @@ describe('where you stopped, on the FKN account', () => {
     expect(laptopBrowser.state.reads.length, 'once the file holds it, a flush has nothing to send').toBe(reads + 1)
   })
 
-  test('the 200 newest points are kept after a merge, and as many finished sources beside them', async () => {
+  test(`the ${KEPT_POSITIONS} newest points are kept after a merge, and as many finished sources beside them`, async () => {
     const world = fknWorld()
     const points = (first: number) => Array.from({ length: KEPT_POSITIONS }, (_, index): KeptPosition => [`nf:${first + 2 * index}`, 100, 1400, first + 2 * index])
     const anime = site(world.browser({ account: 'alice' }))

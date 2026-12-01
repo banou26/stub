@@ -2,12 +2,14 @@
 import { mount, unmount } from '../../components/dom'
 
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { render } from 'preact'
 import { act } from 'preact/test-utils'
 
 import type { PlaybackLink } from '../../../../src/party/bridge'
 import type { PlaybackSource } from '../../../../src/party/plugin-link'
 import type { PlaybackState } from '../../../../src/party/protocol'
 
+import { linkMedia } from '../../../../src/party/bridge'
 import { pluginPlaybackLink } from '../../../../src/party/plugin-link'
 import { startOf, useResume, watchFrom } from '../../../../src/router/watch/resume'
 import { WATCH_POSITIONS_KEY } from '../../../../src/utils/watch-positions'
@@ -246,4 +248,80 @@ test('the start rides in the address as whole seconds, and anything else is no s
   expect(startOf('t=272')).toBe(272)
   expect(startOf('t=0')).toBe(0)
   for (const search of ['', 't=', 't=-5', 't=4:32', 't=1e3']) expect(startOf(search), search).toBeUndefined()
+})
+
+// the watch page drawn again as another source of the episode answers, which grows `uris` under the same player
+const growing = ({ link = fakeLink(1400), uri = 'cr:1', guest = false } = {}) => {
+  const host = mount(<Resume link={link} uri={uri} uris={[uri]} guest={guest}/>)
+  hosts.push(host)
+  return { link, grow: (uris: string[]) => act(() => { render(<Resume link={link} uri={uri} uris={uris} guest={guest}/>, host) }) }
+}
+
+// Mutation: look once, at the first report, and the point under a source that answered later is never used.
+test('a point under a source that joins the episode after the first report resumes at its next report', async () => {
+  keep(['extsrc:7-3', 600, 1400])
+  const { link, grow } = growing()
+  await link.report({ time: 2 })
+  expect(link.seek, 'no source of the episode kept a point yet').not.toHaveBeenCalled()
+  grow(['cr:1', 'extsrc:7-3'])
+  await link.report({ time: 7 })
+  expect(seeks(link)).toEqual([600])
+  await link.report({ time: 600 }, { time: 605 })
+  expect(seeks(link), 'once per player').toEqual([600])
+})
+
+test('looking stops once the player is 30 s in, so a source answering later never moves the viewer', async () => {
+  keep(['extsrc:7-3', 600, 1400])
+  const { link, grow } = growing()
+  await link.report({ time: 2 }, { time: 31 })
+  grow(['cr:1', 'extsrc:7-3'])
+  await link.report({ time: 36 })
+  expect(link.seek).not.toHaveBeenCalled()
+})
+
+test('a party guest never seeks, even for a source that answered later', async () => {
+  keep(['extsrc:7-3', 600, 1400])
+  const { link, grow } = growing({ guest: true })
+  await link.report({ time: 2 })
+  grow(['cr:1', 'extsrc:7-3'])
+  await link.report({ time: 7 })
+  expect(link.seek).not.toHaveBeenCalled()
+})
+
+// Mutation: save under the source alone, and a device that does not list it finds no point.
+test('every save keeps the point under the episode\'s catalogue ids too', async () => {
+  const link = page({ uri: 'cr:1', uris: ['cr:1', 'kitsu:52', 'extsrc:7-3', 'anizip:17617-3'] })
+  await link.report({ time: 650 })
+  expect(kept()).toEqual([
+    ['cr:1', 650, 1400, expect.any(Number)],
+    ['anizip:17617-3', 650, 1400, expect.any(Number)],
+    ['kitsu:52', 650, 1400, expect.any(Number)],
+  ])
+})
+
+// Mutation: report on no length event (party/bridge.ts EVENTS), and this player sits at 0 until someone presses play.
+test('a built-in player opened paused, whose length comes after its first report, is resumed as the length comes', async () => {
+  keep(['cr:1', 600, 1400])
+  const target = new EventTarget()
+  // an unknown length as @banou/media-player's remote mirror says it, 0
+  const media = Object.assign(target, { paused: true, ended: false, currentTime: 0, duration: 0, play: async () => {}, pause: () => {} })
+  const link = linkMedia(media)
+  hosts.push(mount(<Resume link={link} uri="cr:1" uris={['cr:1']} guest={false}/>))
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  expect(media.currentTime, 'its first report said no length').toBe(0)
+  media.duration = 1400
+  await act(() => { media.dispatchEvent(new Event('durationchange')) })
+  expect(media.currentTime).toBe(600)
+  expect(media.paused, 'left paused').toBe(true)
+  link.dispose()
+})
+
+// Mutation: give up only at 30 s, and a viewer who went back to the start is pulled to a point found later.
+test('a viewer who moves back before any point is found is left where they went', async () => {
+  keep(['extsrc:7-3', 600, 1400])
+  const { link, grow } = growing()
+  await link.report({ time: 2 }, { time: 25 }, { time: 3 })
+  grow(['cr:1', 'extsrc:7-3'])
+  await link.report({ time: 8 })
+  expect(link.seek).not.toHaveBeenCalled()
 })

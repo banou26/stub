@@ -107,6 +107,25 @@ describe('linkMedia', () => {
     link.dispose()
   })
 
+  // Mutation: leave the length off the events, and a player opened paused is resumed only once someone presses play.
+  test('the length arriving is a report, while paused too, and the length is said from then', async () => {
+    const link = linkMedia(media)
+    const heard = vi.fn()
+    link.onReport(heard)
+    await flush()
+    expect(link.duration?.(), 'no length yet').toBe(0)
+    heard.mockClear()
+    Object.assign(media, { duration: 1440 })
+    media.dispatchEvent(new Event('loadedmetadata'))
+    media.dispatchEvent(new Event('durationchange'))
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ paused: true, time: 0 }))
+    expect(link.duration?.()).toBe(1440)
+    link.dispose()
+    media.dispatchEvent(new Event('durationchange'))
+    expect(heard, 'none after dispose').toHaveBeenCalledTimes(2)
+  })
+
   test('a heartbeat while playing, none while paused, none after dispose', async () => {
     vi.useFakeTimers()
     const link = linkMedia(media)

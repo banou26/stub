@@ -2,7 +2,7 @@
 // as here, in this browser alone; ../positions-sync.test.ts has them on the FKN account.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
-import { newestPosition, readPositions, savePosition, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
+import { episodeKeys, KEPT_POSITIONS, mergePositions, newestKept, newestPosition, playedShare, readPositions, savePosition, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
 
 const stored = new Map<string, string>()
 beforeEach(() => {
@@ -63,20 +63,20 @@ test('a player that never says its length is kept with a length of 0, and only i
   expect(kept()).toEqual([['extsrc:a', 1300, 0, 1_000]])
 })
 
-test('the 200 newest are kept, and as many finished sources beside them', () => {
-  for (let index = 0; index < 201; index++) {
+test(`the ${KEPT_POSITIONS} newest are kept, and as many finished sources beside them`, () => {
+  for (let index = 0; index <= KEPT_POSITIONS; index++) {
     later()
     savePosition(`nf:${index}`, { time: 100, duration: 1400 })
   }
-  expect(kept()).toHaveLength(200)
+  expect(kept()).toHaveLength(KEPT_POSITIONS)
   expect(kept()[0]).toEqual(['nf:1', 100, 1400, 3_000])
-  expect(kept()[199]).toEqual(['nf:200', 100, 1400, 202_000])
-  for (let index = 0; index < 201; index++) {
+  expect(kept()[KEPT_POSITIONS - 1]).toEqual([`nf:${KEPT_POSITIONS}`, 100, 1400, (KEPT_POSITIONS + 2) * 1_000])
+  for (let index = 0; index <= KEPT_POSITIONS; index++) {
     later()
     savePosition(`cr:${index}`, { time: 1400, ended: true })
   }
-  expect(readPositions().filter(entry => entry.length === 4), 'the points stay').toHaveLength(200)
-  expect(readPositions().filter(entry => entry.length === 2).map(([uri]) => uri)).toEqual(Array.from({ length: 200 }, (_, index) => `cr:${index + 1}`))
+  expect(readPositions().filter(entry => entry.length === 4), 'the points stay').toHaveLength(KEPT_POSITIONS)
+  expect(readPositions().filter(entry => entry.length === 2).map(([uri]) => uri)).toEqual(Array.from({ length: KEPT_POSITIONS }, (_, index) => `cr:${index + 1}`))
 })
 
 test('each save reads what is stored, so another tab\'s point is never undone', () => {
@@ -113,4 +113,63 @@ test('storage that holds something else, or throws, reads as empty, and a save t
   expect(readPositions()).toEqual([])
   expect(newestPosition(['nf:1'])).toBeUndefined()
   expect(() => savePosition('nf:1', { time: 700, duration: 1400 })).not.toThrow()
+})
+
+// an episode's SAME_AS handles as a row lists them: the sources that play it and the catalogues that name it
+const EPISODE = ['cr:G1', 'extsrc:7-3', 'kitsu:52', 'anilist:154587-3', 'anizip:17617-3', 'tmdb:9-1-3']
+
+test('an episode is keyed by up to two catalogue ids that name it, the key free ones first, never by its source', () => {
+  expect(episodeKeys(EPISODE, 'extsrc:7-3')).toEqual(['anizip:17617-3', 'kitsu:52'])
+  expect(episodeKeys(['cr:G1', 'tmdb:9-1-3', 'tvmaze:4'], 'cr:G1')).toEqual(['tvmaze:4', 'tmdb:9-1-3'])
+  expect(episodeKeys(['cr:G1', 'nf:2'], 'cr:G1'), 'an episode only its sources name').toEqual([])
+  expect(episodeKeys(['cr:G1', 'jw:222366-3', 'trakt:5'], 'cr:G1'), "JustWatch's origin is jw").toEqual(['jw:222366-3', 'trakt:5'])
+  expect(episodeKeys(['kitsu:52', 'kitsu:52', 'tvmaze:4'], 'cr:G1'), 'a handle listed twice is one key').toEqual(['kitsu:52', 'tvmaze:4'])
+  expect(episodeKeys(['anizip:17617-3', 'kitsu:52'], 'anizip:17617-3'), 'a catalogue playing it is its source, not a key').toEqual(['kitsu:52'])
+})
+
+// Mutation: keep the point under its source alone, and another device without that source finds nothing.
+test('a point is kept under its episode keys too, and found where its source is not listed', () => {
+  savePosition('extsrc:7-3', { time: 300, duration: 1400 }, episodeKeys(EPISODE, 'extsrc:7-3'))
+  expect(kept()).toEqual([['extsrc:7-3', 300, 1400, 1_000], ['anizip:17617-3', 300, 1400, 1_000], ['kitsu:52', 300, 1400, 1_000]])
+  const elsewhere = ['cr:G1', 'kitsu:52', 'anilist:154587-3']
+  expect(newestPosition(elsewhere), 'a device that does not list that source').toEqual(['kitsu:52', 300, 1400, 1_000])
+  expect(newestPosition(['cr:G1']), 'the control: nothing names the episode').toBeUndefined()
+})
+
+test('finished is kept under the episode keys too, and a key already finished stays as it was', () => {
+  savePosition('cr:G1', { time: 1300, duration: 1400 }, ['kitsu:52'])
+  later()
+  savePosition('extsrc:7-3', { time: 1350, duration: 1400 }, ['kitsu:52', 'anizip:17617-3'])
+  expect(kept()).toEqual([['cr:G1', 1_000], ['kitsu:52', 1_000], ['extsrc:7-3', 2_000], ['anizip:17617-3', 2_000]])
+  expect(newestPosition(['kitsu:52']), 'no resume once finished').toBeUndefined()
+})
+
+// what an older version reads: a source and numbers only, as [uri, time, length, when] or [uri, when]
+test('every entry keeps the shape older versions read, so their merge keeps it', () => {
+  savePosition('extsrc:7-3', { time: 300, duration: 1400 }, ['kitsu:52'])
+  later()
+  savePosition('cr:G1', { time: 1400, ended: true }, ['anizip:17617-3'])
+  for (const entry of kept()) {
+    expect(typeof entry[0]).toBe('string')
+    expect([2, 4]).toContain(entry.length)
+    expect(entry.slice(1).every((value: unknown) => typeof value === 'number')).toBe(true)
+  }
+  expect(JSON.parse(mergePositions(stored.get(WATCH_POSITIONS_KEY)!, null)), 'a merge with nothing keeps all four').toHaveLength(4)
+})
+
+test('the newest kept entry, a point or finished, for a row', () => {
+  stored.set(WATCH_POSITIONS_KEY, JSON.stringify([['cr:4', 300, 1200, 1], ['kitsu:4', 2], ['nf:9', 600, 0, 3]]))
+  expect(newestKept(['cr:4', 'kitsu:4'])).toEqual(['kitsu:4', 2])
+  expect(newestKept(['cr:4'])).toEqual(['cr:4', 300, 1200, 1])
+  expect(newestKept(['nf:1'])).toBeUndefined()
+})
+
+// Mutations: draw no bar once finished, or none for a player that never said its length.
+test('a row draws all of a finished episode, a point out of its length, and out of the runtime where no length was said', () => {
+  expect(playedShare(['kitsu:4', 2])).toBe(1)
+  expect(playedShare(['cr:4', 300, 1200, 1])).toBe(0.25)
+  expect(playedShare(['nf:9', 600, 0, 3], 24)).toBe(600 / 1440)
+  expect(playedShare(['nf:9', 600, 0, 3]), 'no length and no runtime: no bar').toBeUndefined()
+  expect(playedShare(['nf:9', 2000, 0, 3], 24), 'past the runtime: a full bar, no more').toBe(1)
+  expect(playedShare(undefined, 24)).toBeUndefined()
 })

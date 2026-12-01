@@ -60,8 +60,11 @@ export type PlaybackLink = {
   dispose: () => void
 }
 
-/** The player events a change of state rides on; a heartbeat while playing covers drift between them. */
-const EVENTS = ['play', 'pause', 'seeked', 'ratechange', 'ended'] as const
+/**
+ * The player events a change of state rides on; a heartbeat while playing covers drift between them. The
+ * length arriving is one too, so a player opened paused is resumed once it knows how long it is.
+ */
+const EVENTS = ['play', 'pause', 'seeked', 'ratechange', 'ended', 'loadedmetadata', 'durationchange'] as const
 
 /** The media surface a link reads and drives: what a `PlayerMedia` and a `RemotePlayer` both are. */
 export type LinkableMedia = EventTarget & {

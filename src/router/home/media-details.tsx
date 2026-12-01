@@ -42,7 +42,7 @@ import { NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { episodeOriginIds } from './episode-origins'
 import { namesSameWork } from './modal-media'
 import { currentEpisode, playTarget, watchedEpisode, type Tracked } from '../title/facts'
-import { newestPosition, usePositions } from '../../utils/watch-positions'
+import { newestKept, playedShare, usePositions } from '../../utils/watch-positions'
 
 export const GET_MEDIA_DETAILS = gql(`
   subscription GetMediaDetails($input: MediaInput!, $descriptionInput: MediaDescriptionInput!, $details: Boolean! = false) {
@@ -264,7 +264,7 @@ export type DetailsMedia = NonNullable<GetMediaDetailsSubscription['media']>
 export type DetailsEpisode = DetailsMedia['episodes'][number]
 type DetailsHandle = DetailsEpisode['handles'][number]
 /** What an episode row reads, which the watch page's query asks for too. */
-type ListEpisode = Pick<DetailsEpisode, 'uri' | 'episodeNumber' | 'releaseDate' | 'averageScore' | 'titles' | 'shortDescriptions' | 'thumbnails'>
+type ListEpisode = Pick<DetailsEpisode, 'uri' | 'episodeNumber' | 'releaseDate' | 'runtime' | 'averageScore' | 'titles' | 'shortDescriptions' | 'thumbnails'>
   & { handles: { relation: string, node: Pick<DetailsHandle['node'], 'uri' | 'origin' | 'url' | 'releaseDate' | 'titles'> }[] }
 type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount' | 'nextAiringEpisode' | 'airingSchedule'>
   & { episodes: readonly ListEpisode[] }
@@ -1055,7 +1055,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
           <div className={settled === undefined ? 'episodes' : 'episodes marks'} css={episodesStyle} ref={rows}>
             {page.map((episode, at) => {
               const index = offset + at
-              const saved = newestPosition(playableUris(episode), positions)
+              const saved = newestKept(playableUris(episode), positions)
               const scheduled = unreleased[index] ? schedule.get(episode.episodeNumber) : undefined
               return (
                 <Episode
@@ -1073,7 +1073,7 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
                   scheduled={scheduled}
                   now={now}
                   watched={watchedEpisode(episode.episodeNumber, tracked, media.episodeCount)}
-                  progress={saved?.[2] ? saved[1] / saved[2] : undefined}
+                  progress={playedShare(saved, episode.runtime)}
                   openInNewTab={openInNewTab}
                   blurRatings={blurEpisodeScores}
                 />

@@ -241,6 +241,16 @@ describe('the bar on an episode\'s thumbnail', () => {
     expect(host.querySelectorAll('.episode .thumbnail > .bar')[2]!.getAttribute('aria-valuenow')).toBe('50')
   })
 
+  // Mutation: draw a point only when it has a length, as before, and both rows below lose their bar.
+  test('is full on an episode played to its end with no tracking, and out of the runtime for a point kept with no length', () => {
+    const timed = { ...media, episodes: media.episodes.map(episode => ({ ...episode, runtime: 24 })) } as DetailsMedia
+    stored.set(WATCH_POSITIONS_KEY, JSON.stringify([['nf:3', 5], ['nf:4', 600, 0, 6]]))
+    const host = render(timed)
+    expect(bars(host)).toEqual([null, null, '100%', `${(600 / 1440) * 100}%`, ...none(8)])
+    expect(host.querySelectorAll('.episode .thumbnail > .bar')[1]!.getAttribute('aria-valuenow')).toBe('42')
+    expect(bars(render(media)), 'the control: no runtime, so the point with no length draws nothing').toEqual([null, null, '100%', ...none(9)])
+  })
+
   test('follows a point saved while the list is open, here, in another tab or by the account', async () => {
     const host = render(media)
     expect(bars(host), 'the control: nothing kept').toEqual(none(12))
