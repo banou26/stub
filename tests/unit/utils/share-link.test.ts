@@ -2,7 +2,8 @@ import { describe, expect, test } from 'vite-plus/test'
 
 import { expandPath, shortenPath, SHORT_PATH } from '../../../src/utils/share-link'
 
-// HOR-1065's own example, then 25 real links from stub's tests and notes (research, 2026-10-29)
+// HOR-1065's example with its added source renamed and its release ids changed, then 25 links from stub's tests and
+// notes (research, 2026-10-29)
 const ISSUE = '/watch/ag:(anilist:212888,anizip:20077,cr:GT00384004-GS00384033,jw:531364-569977,kitsu:50743,mal:64340,nf:82948047-1,extsrc:20077,offline:mal-64340,simkl:3140896)/ag:(amazon:amzn1.dv.gti.8e2d12cc-fec9-458d-975d-2c39a2337794,anizip:20077-1,cr:GT00384004-GS00384033-GE00384228JAJP,disney:e4fcfbfe-1b00-465e-ad8e-0c0c9f44a9db,jw:10465255,kitsu:403761,nf:82948050,extsrc:9166871,extsrc:9166873,extsrc:9166874,extsrc:9166875,extsrc:9166876,extsrc:9166877,extsrc:9166878,extsrc:9166879,extsrc:9166884,extsrc:9166885,extsrc:9166886,extsrc:9166939,extsrc:9166999,extsrc:9167013,extsrc:9167587,extsrc:9167956,extsrc:9168865,extsrc:9169794,extsrc:9169816,simkl:3140896-s1e1)/extsrc:9166874?plugins=https:stub.plugins.banou.dev'
 const CORPUS = [
   ISSUE,
@@ -171,8 +172,9 @@ describe('a code', () => {
     expect(expandPath(code([1, 3, 65, 0, 3, ...suffix, 1, ...suffix]))).toBe(`/title/ag:(anilist:${'b'.repeat(100)},anilist:${'b'.repeat(200)})`)
   })
 
-  // a copy of the tables as links were first shared: a row moved or removed opens those links as another address
-  test('names each row of stub\'s tables as it always has', () => {
+  // a copy of the tables as links were first shared, except slot 8, renamed 2026-12-04 (APP-743): a row moved or removed
+  // opens those links as another address
+  test('names each row of stub\'s tables as it always has, slot 8 apart', () => {
     const origins = [
       'anilist', 'anizip', 'cr', 'jw', 'kitsu', 'mal', 'nf', 'extsrc', 'offline', 'simkl', 'amazon', 'disney', 'tvmaze',
       'animethemes', 'ann', 'livechart', 'hoopla', 'plex', 'tubi', 'omdb', 'watchmode', 'imdb', 'tmdb', 'tvdb', 'trakt',

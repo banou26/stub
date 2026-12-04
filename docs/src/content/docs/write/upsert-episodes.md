@@ -197,12 +197,12 @@ a plugin: `readPluginHandles` (`src/worker/plugin-sources.ts:123-129`) reads a p
 episodes and normalises their handles at **depth 1** (`:126`), against depth 4 for the media's own.
 Its comment says so plainly:
 
-`src/worker/plugin-sources.ts:111-122`
+`src/worker/plugin-sources.ts:222-232`
 
 > A plugin's media with its handles in the shape the store reads.
 >
 > `stub-source@1` plugins were written against `handles: [Media!]!`, a bare list of the rows a media is
-> the same as, and every one of them still sends it: a catalog plugin restates the cluster's handles as
+> the same as, and some still send it: a source plugin may restate the cluster's handles as
 > bare rows. The schema made a handle an edge, `{ node, relation }`, on 2026-09-04 and the worker read
 > `handle.node` from then on, so a bare row was an edge with no node, the unwrap dereferenced it, and
 > the shared insert batch rejected for every extractor in it, first-party sources included

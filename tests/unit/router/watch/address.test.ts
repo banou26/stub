@@ -9,10 +9,10 @@ import { type AggregatedUri, fromAggregatedUri, isAggregatedUri, matchAggregated
 const mediaUri = 'ag:(anilist:178789,kitsu:49002,mal:59193)'
 const own = ['anizip:18104-1', 'cr:GX1', 'kitsu:1036601', 'nf:81']
 // the shape of the link the owner shared: 29 of an added source's releases of one episode, a file of a batch among them
-const releases = [...Array.from({ length: 28 }, (_, at) => `extsrc:${9070689 + at}`), 'extsrc:9115493-2']
+const releases = [...Array.from({ length: 28 }, (_, at) => `altsrc:${9070689 + at}`), 'altsrc:9115493-2']
 const everyId = `ag:(${[...own, ...releases].join(',')})`
 const short = `ag:(${own.join(',')})`
-const playing = 'extsrc:9070695'
+const playing = 'altsrc:9070695'
 
 describe('the episode part of a watch address', () => {
   test('names the episode by stub\'s own sources, not by the 29 releases an added source lists', () => {
@@ -49,7 +49,7 @@ describe('the episode part of a watch address', () => {
 
   test('stays the same as the release playing changes, and as an address already short is written again', () => {
     const on = (sourceUri: string, episodeUri = everyId) => getRoutePath(Route.WATCH, { mediaUri, episodeUri, sourceUri }).split('/')[3]
-    expect(new Set([on('extsrc:9070689'), on(playing), on('cr:GX1'), on(playing, short)])).toEqual(new Set([short]))
+    expect(new Set([on('altsrc:9070689'), on(playing), on('cr:GX1'), on(playing, short)])).toEqual(new Set([short]))
   })
 
   // a party compares addresses as written: a follower reads as away, or as still on its way, on any other spelling
@@ -74,7 +74,7 @@ describe('a share link to a watch address', () => {
 
   test('of an episode only an added source knows round-trips', () => {
     const only = address(`ag:(${releases.join(',')})`)
-    expect(only).toBe(`/watch/${mediaUri}/ag:(extsrc:9070689)/${playing}`)
+    expect(only).toBe(`/watch/${mediaUri}/ag:(altsrc:9070689)/${playing}`)
     expect(expandPath(shortenPath(only)!)).toBe(only)
   })
 

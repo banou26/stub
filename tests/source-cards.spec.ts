@@ -29,7 +29,7 @@ const PAGE = `<!doctype html>
 
 // the link's source, connected with StreamOne and CatalogTwo
 const NO_PLUGINS = `
-  const statuses = [{ uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'ny', name: 'StreamOne' }, { origin: 'filmsrc', name: 'CatalogTwo' }] }]
+  const statuses = [{ uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'streamone', name: 'StreamOne' }, { origin: 'filmsrc', name: 'CatalogTwo' }] }]
   export const pluginStatuses = () => statuses
   export const onPluginsChange = () => () => {}
   export const enabledPluginUris = () => []

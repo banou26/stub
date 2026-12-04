@@ -168,10 +168,9 @@ no idea what else is registered; the collision check and the empty-result throw 
 that can see the rest of the registry. They are drawn together because a plugin author experiences them
 as one list of reasons a source did not appear.
 
-`src/worker/plugin-sources.ts:31-43` states the rule the figure draws:
+`src/worker/plugin-sources.ts:66-76` states the rule the figure draws:
 
-> A payload is either ONE source, or a `sources` list so a single package can ship a family of them
-> (a package serving several catalogues, say). The single shape stays supported because it
+> A payload is either ONE source, or a `sources` list so a single package can ship a family of them. The single shape stays supported because it
 > is what the example plugin and every plugin written before this sends.
 >
 > A source in a family is an ordinary standalone source that happens to arrive over a shared
@@ -283,10 +282,10 @@ identity claims about other origins, and it is checked nowhere.*
 ### The handle shape, and the day it emptied a shared batch
 
 `readPluginHandles` exists because the schema changed under plugins that were already deployed.
-`src/worker/plugin-sources.ts:111-122`:
+`src/worker/plugin-sources.ts:222-232`:
 
 > `stub-source@1` plugins were written against `handles: [Media!]!`, a bare list of the rows a media is
-> the same as, and every one of them still sends it: a catalog plugin restates the cluster's handles as
+> the same as, and some still send it: a source plugin may restate the cluster's handles as
 > bare rows. The schema made a handle an edge, `{ node, relation }`, on 2026-09-04 and the worker read
 > `handle.node` from then on, so a bare row was an edge with no node, the unwrap dereferenced it, and
 > the shared insert batch rejected for every extractor in it, first-party sources included

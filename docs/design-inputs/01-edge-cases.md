@@ -622,7 +622,7 @@ titles rather than rows.
 **Concrete**: "`media.episodeCount = episodes.length` where `episodes` is one entry per RELEASE, up to
 ten per episode: a twelve episode run reported up to 120 ... it is the run length `similar.ts`
 compares a candidate season against, so an inflated one silently retires the veto that stops a longer
-season being folded into the run" (`R "An episode count that counted releases" (2026-09-09)`).
+season being folded into the run" (`R "An episode count that counted ..." (2026-09-09)`).
 
 **Outcome**: fixed in the plugin (unconfirmed which commit; the section is under the
 2026-09-09 `stub-plugin` work).
@@ -842,7 +842,7 @@ arrival-order dependence anywhere in it.
 **Concrete**: "ExtSource indexes on word boundaries, so punctuation INSIDE a word splits the term.
 `Onii-chan` is indexed as `onii` + `chan` and can never match a release named `Oniichan` ...
 Onii-chan wa Oshimai! returns 39 rows from one group under the hyphen and 34 from another under the
-joined form, with zero overlap" (`R "ExtSource splits a name on its punctuation" (2026-08-08)`).
+joined form, with zero overlap" (`R "... splits a name on its punctuation, so both spellings must be asked for" (2026-08-08)`).
 `Re:Zero` to `ReZero` finds 20 across three groups; `Kin'iro` to `Kiniro` finds 72 where the
 apostrophe form finds zero. "Only the JOINING direction is derivable."
 
@@ -856,8 +856,8 @@ derived them.
 **Sources**: extsrc release names against ani.zip aliases.
 
 **Concrete**: "Dividing by the alias alone rejected twelve real releases of one show:
-`[Group] Some Show (Its Subtitle) - S02E13` scores 0.56 against the alias
-`Some Show: Its Subtitle Season 2 (2024)`, because the alias is longer than the name's
+`[Group] Mushoku Tensei (Jobless Reincarnation) - S02E13` scores 0.56 against the alias
+`Mushoku Tensei: Jobless Reincarnation Season 2 (2024)`, because the alias is longer than the name's
 own title candidate. Against `min(self(alias), self(candidate))` it scores 0.92 while the intruders
 stay at 0.26 and 0.28" (`R "The title guard, and the normaliser that decides whether it works"
 (2026-09-09)`). And the markers must come off BOTH sides: ani.zip writes `Spy x Family (2022)` where
