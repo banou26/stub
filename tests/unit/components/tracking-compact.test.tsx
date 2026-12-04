@@ -1152,8 +1152,8 @@ describe('before the trackers have answered at all', () => {
   })
 })
 
-// STUB-58 (publish what you watch to your FKN Social profile): FKN Social hears a save of the row once it lands
-describe("what a save tells the viewer's FKN Social page", () => {
+// STUB-58 (publish what you watch to your Social profile): Social hears a save of the row once it lands
+describe("what a save tells the viewer's Social page", () => {
   const long: CompactTracking = {
     ...tracking,
     summary: { ...tracking.summary!, episodeCount: 28 },

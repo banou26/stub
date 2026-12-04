@@ -8,7 +8,7 @@ import { asAggregatedUri, isAggregatedUri } from '../utils/uri'
 /** Canonical site origin used when stub runs on an ephemeral *.sdbx.app sandbox tenant frame. */
 export const CANONICAL_SANDBOX_ORIGIN = 'https://stub.fkn.app'
 
-/** Resolves the origin used in published FKN Social links so sandbox hosts map to https://stub.fkn.app. */
+/** Resolves the origin used in published Social links so sandbox hosts map to https://stub.fkn.app. */
 export const activityOrigin = (loc: { origin: string, hostname?: string } = globalThis.location): string => {
   const hostname = loc.hostname ?? (() => { try { return new URL(loc.origin).hostname } catch { return '' } })()
   return hostname === 'sdbx.app' || hostname.endsWith('.sdbx.app') ? CANONICAL_SANDBOX_ORIGIN : loc.origin
@@ -17,7 +17,7 @@ export const activityOrigin = (loc: { origin: string, hostname?: string } = glob
 /** The kinds stub asks to post: a show started, an episode count raised, a show completed. */
 export const POSTED_KINDS: Post['kind'][] = ['started', 'watched', 'completed']
 
-// FKN Social's caps: code points after NFC for the text, characters for a link, printable ASCII for the subject
+// Social's caps: code points after NFC for the text, characters for a link, printable ASCII for the subject
 const MAX_TITLE = 150
 const MAX_DETAIL = 40
 const MAX_LINK = 300
@@ -48,7 +48,7 @@ export type Saved = { kind: Activity['kind'], detail?: string, title?: string | 
 
 /**
  * The post a save makes from a page on `origin`, or none: with no title, no stable id for the media, or no https
- * link to its page there, since FKN Social refuses one.
+ * link to its page there, since Social refuses one.
  */
 export const postOf = ({ kind, detail, title, uri, cover }: Saved, origin: string): Post | undefined => {
   const subject = subjectOf(uri)

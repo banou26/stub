@@ -4,8 +4,8 @@ import { mount, unmount, withIntl } from '../components/dom'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
-// STUB-58 (publish what you watch to your FKN Social profile): Settings, Tracking holds the switch that asks FKN
-// Social to take stub's posts, and says where the viewer stands there. FKN Social's package is faked behind fkn.app's
+// STUB-58 (publish what you watch to your Social profile): Settings, Tracking holds the switch that asks
+// Social to take stub's posts, and says where the viewer stands there. Social's package is faked behind fkn.app's
 // broker: `installed` says whether stub installed it, `state` what it answers, `down` makes each call throw.
 
 const social = vi.hoisted(() => ({
@@ -85,9 +85,9 @@ const render = async () => {
   }
 }
 
-test('shown, it reads off and installs nothing; only a press installs FKN Social and asks for the three kinds', async () => {
+test('shown, it reads off and installs nothing; only a press installs Social and asks for the three kinds', async () => {
   const { toggle, on, press, line } = await render()
-  expect(toggle.closest('label')!.textContent).toBe('Post to FKN Social')
+  expect(toggle.closest('label')!.textContent).toBe('Post to Social')
   expect([on(), line()]).toEqual([false, []])
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
   await settle()
@@ -95,14 +95,14 @@ test('shown, it reads off and installs nothing; only a press installs FKN Social
 
   await press(true)
   expect([social.installs, social.asks]).toEqual([1, [{ kinds: ['started', 'watched', 'completed'] }]])
-  expect([on(), line()]).toEqual([true, [['A', 'Allow it on FKN Social.', 'https://social.fkn.app/']]])
+  expect([on(), line()]).toEqual([true, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
 })
 
 test('reads where the viewer stands each time it is shown or comes back into view, asking nothing', async () => {
   social.installed = true
   social.state = { state: 'asked' }
   const { on, line } = await render()
-  expect([on(), line()]).toEqual([true, [['A', 'Allow it on FKN Social.', 'https://social.fkn.app/']]])
+  expect([on(), line()]).toEqual([true, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
   social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
   await settle()
@@ -111,10 +111,10 @@ test('reads where the viewer stands each time it is shown or comes back into vie
 
 test('each answer that stops it reads its own line, with the switch off', async () => {
   const lines: [string, (string | null)[]][] = [
-    ['no-name', ['A', 'Pick a name on FKN Social first.', 'https://social.fkn.app/']],
+    ['no-name', ['A', 'Pick a name on Social first.', 'https://social.fkn.app/']],
     ['locked', ['P', "The FKN account's storage is locked on this device", null]],
     ...['unavailable', 'not-here', 'outdated', 'unsupported'].map((state): [string, (string | null)[]] =>
-      [state, ['P', 'FKN Social is not available right now. Try again later.', null]]),
+      [state, ['P', 'Social is not available right now. Try again later.', null]]),
   ]
   social.installed = true
   for (const [state, shown] of lines) {

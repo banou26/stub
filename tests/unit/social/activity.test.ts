@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 import { activityOrigin, createPoster, postOf } from '../../../src/social/activity'
 import { activityOf } from '../../../src/tracking/compact'
 
-// STUB-58 (publish what you watch to your FKN Social profile): what a save of the tracking row posts, and when.
+// STUB-58 (publish what you watch to your Social profile): what a save of the tracking row posts, and when.
 
 const ORIGIN = 'https://anime.fkn.app'
 const FRIEREN = 'ag:(mal:52991,anilist:154587)'
@@ -39,7 +39,7 @@ describe('the post a save makes', () => {
     })
   })
 
-  test("within FKN Social's caps: 150 code points of title, 40 of detail, an https image of 300 characters at most", () => {
+  test("within Social's caps: 150 code points of title, 40 of detail, an https image of 300 characters at most", () => {
     const capped = postOf({ ...saved, title: `  ${'あ'.repeat(200)}`, detail: 'x'.repeat(60) }, ORIGIN)!
     expect([...capped.title]).toEqual(Array(150).fill('あ'))
     expect(capped.detail).toBe('x'.repeat(40))

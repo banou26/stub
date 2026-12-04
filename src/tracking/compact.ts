@@ -61,7 +61,7 @@ export type Row = {
   differs: string[]
 }
 
-/** What a save of the row tells the viewer's FKN Social page, `episode` being the count a raise reached. */
+/** What a save of the row tells the viewer's Social page, `episode` being the count a raise reached. */
 export type Activity = { kind: 'started' | 'watched' | 'completed', episode?: number }
 
 /** The strongest change from `from` to `to`: Completed, else progress up, else Watching; or nothing to tell. */

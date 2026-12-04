@@ -947,7 +947,7 @@ describe('a follower\'s status', () => {
   })
 })
 
-describe('FKN Social room presence', () => {
+describe('Social room presence', () => {
   const identity = (over: Partial<NonNullable<Participant['identity']>> = {}) => ({
     handle: 'alice#ABCDEFGHJKLMNPQR',
     name: 'alice',

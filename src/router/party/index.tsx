@@ -295,8 +295,8 @@ const Party = () => {
                         {member.name ? <span className="name">{member.name}</span> : null}
                         <span className="id" title={member.id}>{member.id}</span>
                       </>}
-                  {member.identity?.status === 'friend' && <span className="badge friend">{intl.formatMessage({ id: 'friend#a party member who is your FKN Social friend', defaultMessage: 'friend', description: 'a party member who is your FKN Social friend' })}</span>}
-                  {member.identity?.status === 'rekeyed' && <span className="badge warn">{intl.formatMessage({ id: 'new key#a friend whose FKN Social signing key changed', defaultMessage: 'new key', description: 'a friend whose FKN Social signing key changed' })}</span>}
+                  {member.identity?.status === 'friend' && <span className="badge friend">{intl.formatMessage({ id: 'friend#a party member who is your Social friend', defaultMessage: 'friend', description: 'a party member who is your Social friend' })}</span>}
+                  {member.identity?.status === 'rekeyed' && <span className="badge warn">{intl.formatMessage({ id: 'new key#a friend whose Social signing key changed', defaultMessage: 'new key', description: 'a friend whose Social signing key changed' })}</span>}
                   {member.host && <span className="badge">{intl.formatMessage({ id: 'host#the party\'s host', defaultMessage: 'host', description: 'the party\'s host' })}</span>}
                   {member.self && <span className="badge you">{intl.formatMessage({ id: 'you#the viewer, among the party', defaultMessage: 'you', description: 'the viewer, among the party' })}</span>}
                   {state.role === 'host' && !member.self && (

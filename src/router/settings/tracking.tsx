@@ -13,8 +13,8 @@ const style = css`
 `
 
 /**
- * Whether stub posts what the viewer tracks to their FKN Social page, read from FKN Social when shown and when the
- * page comes back into view. Only a press turns it on, which installs FKN Social and asks the viewer there.
+ * Whether stub posts what the viewer tracks to their Social page, read from Social when shown and when the
+ * page comes back into view. Only a press turns it on, which installs Social and asks the viewer there.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
@@ -43,17 +43,17 @@ export const TrackingSection = () => {
   }
 
   const state = current?.state
-  const ask = state === 'asked' ? intl.formatMessage({ id: 'Allow it on FKN Social.', defaultMessage: 'Allow it on FKN Social.' })
-    : state === 'no-name' ? intl.formatMessage({ id: 'Pick a name on FKN Social first.', defaultMessage: 'Pick a name on FKN Social first.' })
+  const ask = state === 'asked' ? intl.formatMessage({ id: 'Allow it on Social.', defaultMessage: 'Allow it on Social.' })
+    : state === 'no-name' ? intl.formatMessage({ id: 'Pick a name on Social first.', defaultMessage: 'Pick a name on Social first.' })
     : undefined
   const refusal = state === 'locked' ? intl.formatMessage({ id: "The FKN account's storage is locked on this device", defaultMessage: "The FKN account's storage is locked on this device" })
-    : state && !ask && state !== 'allowed' && state !== 'off' ? intl.formatMessage({ id: 'FKN Social is not available right now. Try again later.', defaultMessage: 'FKN Social is not available right now. Try again later.' })
+    : state && !ask && state !== 'allowed' && state !== 'off' ? intl.formatMessage({ id: 'Social is not available right now. Try again later.', defaultMessage: 'Social is not available right now. Try again later.' })
     : undefined
 
   return (
     <div css={[switchesStyle, style]} data-setting="social">
       <Switch on={pressed ?? (state === 'allowed' || state === 'asked')} set={press} disabled={pressed !== undefined}>
-        {intl.formatMessage({ id: 'Post to FKN Social', defaultMessage: 'Post to FKN Social' })}
+        {intl.formatMessage({ id: 'Post to Social', defaultMessage: 'Post to Social' })}
       </Switch>
       {ask ? <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer">{ask}</a> : undefined}
       {refusal ? <p className="line note error">{refusal}</p> : undefined}

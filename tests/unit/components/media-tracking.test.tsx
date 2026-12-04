@@ -61,7 +61,7 @@ const remembered = vi.hoisted(() => ({ recordTrackerAnswers: vi.fn(), siteStatus
 vi.mock('../../../src/tracking/site-status', () => remembered)
 // the page's worker, which Unlock asks to check the account again
 vi.mock('../../../src/worker', () => ({ trackerCheck: async () => {} }))
-// FKN Social's package, installed for stub and answering as `state` says
+// Social's package, installed for stub and answering as `state` says
 const social = vi.hoisted(() => ({ state: { state: 'off' } as { state: string, kinds?: string[] }, posted: [] as object[], asked: 0 }))
 vi.mock('@fkn/lib/packages', () => ({
   install: async () => { throw new Error('no install here') },
@@ -503,8 +503,8 @@ describe('a title opened from another title', () => {
   })
 })
 
-// STUB-58 (publish what you watch to your FKN Social profile)
-describe("posting to the viewer's FKN Social page", () => {
+// STUB-58 (publish what you watch to your Social profile)
+describe("posting to the viewer's Social page", () => {
   const FRIEREN = 'ag:(mal:52991,anilist:154587)'
   beforeEach(() => {
     answered.set(FRIEREN, tracking)

@@ -111,7 +111,7 @@ describe('the party page\'s English', () => {
     expect(host.querySelector('.section:last-child button')?.textContent).toBe(' End party')
   })
 
-  test('renders verified FKN Social avatar, username, @handle and friend/rekeyed badges cleanly', async () => {
+  test('renders verified Social avatar, username, @handle and friend/rekeyed badges cleanly', async () => {
     const listeners = new Set<(list: unknown[]) => void>()
     const participants = [
       { memberId: 'host', status: 'friend' as const, identity: { handle: 'host#TAG1', name: 'alice', displayName: 'Alice', avatar: 'data:image/png;base64,AAAA', nickname: 'Ali' }, self: true },

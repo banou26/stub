@@ -174,7 +174,7 @@ describe('the host sees each follower\'s status', () => {
   })
 })
 
-test('follower rows show verified FKN Social avatar and name in grants table', async () => {
+test('follower rows show verified Social avatar and name in grants table', async () => {
   const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host', 'ann'] })
   const participants = [{ memberId: 'ann', status: 'friend' as const, identity: { handle: 'ann#T', name: 'ann', displayName: 'Ann Social', avatar: 'data:image/png;base64,ANN' }, self: false }]
   const social: SocialPresenceApi = {

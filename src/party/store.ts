@@ -76,13 +76,13 @@ export type PartyStore = {
   /** Everyone in the party, names and verified social identities included where known. */
   roster: () => Promise<PartyMember[]>
   /**
-   * What a member is called: friend nickname, verified FKN Social name, self-declared nickname, or
+   * What a member is called: friend nickname, verified Social name, self-declared nickname, or
    * undefined when none is known.
    */
   nameOf: (id: string) => string | undefined
-  /** Verified FKN Social participant for a member, or undefined while silent/unverified. */
+  /** Verified Social participant for a member, or undefined while silent/unverified. */
   identityOf: (id: string) => Participant | undefined
-  /** Subscribes to FKN Social room presence updates (names, avatars, friend badges). */
+  /** Subscribes to Social room presence updates (names, avatars, friend badges). */
   onPresence: (listener: () => void) => () => void
   /** The chat so far, newest last. */
   chat: () => PartyChatLine[]

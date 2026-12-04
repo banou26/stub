@@ -148,7 +148,7 @@ test('a follower with other sources than the host\'s still sees the host\'s poin
   expect(host.querySelector('.tag')?.textContent).toBe('host')
 })
 
-test('ghost cursor shows the host\'s verified FKN Social name and avatar', async () => {
+test('ghost cursor shows the host\'s verified Social name and avatar', async () => {
   const fake = fakeRoom({ self: 'me', owner: 'host', members: ['host', 'me'] })
   const participants = [{ memberId: 'host', status: 'friend' as const, identity: { handle: 'mika#T', name: 'mika', displayName: 'Mika', avatar: 'data:image/png;base64,HOST' }, self: false }]
   const social: SocialPresenceApi = {

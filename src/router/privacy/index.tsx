@@ -86,17 +86,17 @@ const Privacy = () => (
       in your browser, and you sign in and out of them on the sites themselves.
     </p>
 
-    <h2>FKN Social</h2>
+    <h2>Social</h2>
     <p>
-      If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
-      it on FKN Social, stub posts to your FKN Social page each time a save in a title's tracking row starts it, raises
-      its episode count or completes it: the title, its cover, the episode and a link to its page on stub. FKN Social
+      If you turn on Post to Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
+      it on Social, stub posts to your Social page each time a save in a title's tracking row starts it, raises
+      its episode count or completes it: the title, its cover, the episode and a link to its page on stub. Social
       keeps these posts and shows them to the people you chose there, where you can delete them. Turning the switch off
       stops new posts.
     </p>
     <p>
-      If you are signed in to FKN Social when you join or host a watch party, stub silently connects to FKN Social in
-      the background and shares your verified FKN Social profile, display name and avatar with other signed-in party
+      If you are signed in to Social when you join or host a watch party, stub silently connects to Social in
+      the background and shares your verified Social profile, display name and avatar with other signed-in party
       participants.
     </p>
 

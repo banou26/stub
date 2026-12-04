@@ -44,11 +44,11 @@ test('names everything stub keeps, from the list the completeness test pins', ()
   for (const item of STORED) expect(page, item.id).toContain(item.title)
 })
 
-// STUB-58 (publish what you watch to your FKN Social profile)
-test('says what Post to FKN Social and watch party connections share', () => {
+// STUB-58 (publish what you watch to your Social profile)
+test('says what Post to Social and watch party connections share', () => {
   const { host, text: page } = text()
-  expect(page).toContain('stub posts to your FKN Social page each time a save in a title\'s tracking row starts it, raises its episode count or completes it: the title, its cover, the episode and a link to its page on stub.')
-  expect(page).toContain('silently connects to FKN Social in the background and shares your verified FKN Social profile, display name and avatar with other signed-in party participants.')
+  expect(page).toContain('stub posts to your Social page each time a save in a title\'s tracking row starts it, raises its episode count or completes it: the title, its cover, the episode and a link to its page on stub.')
+  expect(page).toContain('silently connects to Social in the background and shares your verified Social profile, display name and avatar with other signed-in party participants.')
   expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).toContain('/settings#tracking')
 })
 

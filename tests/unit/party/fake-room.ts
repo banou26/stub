@@ -36,6 +36,8 @@ export const fakeRoom = ({ self, owner, members = [self] }: { self: string, owne
     limit: vi.fn(async () => {}),
     claim: vi.fn(async () => {}),
     release: vi.fn(async () => {}),
+    setCap: vi.fn(async () => {}),
+    clear: vi.fn(async () => {}),
     usage: vi.fn(async () => null),
     setDefault: vi.fn(async () => {}),
     grant: vi.fn(async () => {}),

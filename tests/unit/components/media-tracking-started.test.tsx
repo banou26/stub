@@ -29,7 +29,7 @@ vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSi
 vi.mock('../../../src/tracking/site-status', () => ({ recordTrackerAnswers: () => {}, siteStatuses: {} }))
 vi.mock('../../../src/tracking/fkn-cloud-live', () => ({ unlockTracker: async () => false }))
 vi.mock('../../../src/worker', () => ({ trackerCheck: async () => {} }))
-// what FKN Social is told the viewer did
+// what Social is told the viewer did
 const posts: { kind: string, detail?: string }[] = []
 vi.mock('../../../src/social', () => ({ postActivity: async ({ kind, detail }: { kind: string, detail?: string }) => { posts.push(detail ? { kind, detail } : { kind }) } }))
 
@@ -267,8 +267,8 @@ test('the next episode on the same page is a start of its own, at 30 s exactly',
   expect(writes()).toEqual([{ trackers: ['anilist'], entry: { status: 'WATCHING' } }, { trackers: ['anilist'], entry: { status: 'WATCHING' } }])
 })
 
-// Mutation: drop the tell at the start, and FKN Social never hears the viewer started the show.
-test('FKN Social hears the start once the save lands, then the episode at 85%', async () => {
+// Mutation: drop the tell at the start, and Social never hears the viewer started the show.
+test('Social hears the start once the save lands, then the episode at 85%', async () => {
   tracking = { summary: summary('PLANNING'), disagreements: [], answers: [entryOf('anilist', 'AniList', 'PLANNING')] }
   const { link, rerender } = page({ link: fakeLink(1440) as Linked, episode: 1 })
   await link.report(playing(31))

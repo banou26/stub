@@ -141,7 +141,7 @@ describe('the chat\'s English', () => {
     expect(host.querySelector('.empty')).toBeNull()
   })
 
-  test('renders verified FKN Social username and avatar in chat and updates lines when presence arrives', async () => {
+  test('renders verified Social username and avatar in chat and updates lines when presence arrives', async () => {
     const fake = fakeRoom({ self: 'me', owner: 'host', members: ['host', 'me', 'alice1'] })
     const map = new Map<string, { memberId: string, status: 'verified', identity: { handle: string, name: string, displayName: string, avatar: string | null }, self: boolean }>()
     const listeners = new Set<(list: unknown[]) => void>()

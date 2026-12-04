@@ -5,7 +5,7 @@ import { expect, test } from 'vite-plus/test'
 import { intl } from '../../../src/i18n'
 import { SETTINGS_SECTIONS, sectionFromHash } from '../../../src/router/settings/sections'
 
-// STUB-58 (publish what you watch to your FKN Social profile) brought Tracking back, holding its switch
+// STUB-58 (publish what you watch to your Social profile) brought Tracking back, holding its switch
 test('four categories, Sources, Tracking, Playback then Language, each with an id a link can name', () => {
   expect(SETTINGS_SECTIONS.map(section => intl.formatMessage(section.title))).toEqual(['Sources', 'Tracking', 'Playback', 'Language'])
   expect(SETTINGS_SECTIONS.map(section => section.id)).toEqual(['sources', 'tracking', 'playback', 'language'])
