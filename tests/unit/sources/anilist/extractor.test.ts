@@ -18,6 +18,8 @@ import { neighbours } from '../../../../src/router/watch/neighbours'
 import BEBOP from '../../../fixtures/credits/anilist-bebop.json'
 import SAMPLES from '../../../fixtures/descriptions/samples.json'
 import MUSHOKU from './__fixtures__/anilist-recommendations-108465.json'
+import TENKI_FILM from './__fixtures__/anilist-movie-106286.json'
+import TENKI_FILM_NORMALIZED from './__fixtures__/anilist-movie-106286.normalized.json'
 
 const ANILIST = 'https://graphql.anilist.co/'
 
@@ -667,4 +669,33 @@ test('STUB-390 & STUB-411: media fallback builds 1-episode specials/movies and m
   })
   const page = await pageSubscribe(undefined, { input: { search: 'Attack' } }, { fetch: browseFetch, similarMedia: async () => undefined }).next()
   expect(page.value.mediaPage.nodes[0].episodes ?? []).toEqual([])
+})
+
+const withoutIds = (value: unknown): unknown =>
+  Array.isArray(value) ? value.map(withoutIds)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== '_id').map(([key, v]) => [key, withoutIds(v)]))
+  : value
+
+const answering = (answer: unknown) => {
+  const bodies: { query: string, variables: Record<string, unknown> }[] = []
+  const fetch = async (_url: string, init?: { body?: string }) => {
+    bodies.push(JSON.parse(init?.body ?? '{}'))
+    return { status: 200, json: async () => answer }
+  }
+  return { ctx: { fetch, similarMedia: async () => undefined } as never, bodies }
+}
+
+const openRecorded = async (answer: { data: { Media: { id: number } } }, details = false) => {
+  const { ctx, bodies } = answering(answer)
+  const subscribe = (resolvers.Subscription as any).media.subscribe
+  const { value } = await subscribe(undefined, { input: { uri: `anilist:${answer.data.Media.id}`, details } }, ctx).next()
+  return { media: value.media, bodies }
+}
+
+// AniList's answer for the film Tenki no Ko (106286, idMal 38826) with its details, read signed out on 2026-12-06, and
+// what the normalizer made of that same answer before AniList's books, each random `_id` left out
+test('an anime answer normalizes field for field as before', async () => {
+  const { media } = await openRecorded(TENKI_FILM, true)
+  expect(JSON.parse(JSON.stringify(withoutIds(media)))).toStrictEqual(TENKI_FILM_NORMALIZED)
+  expect(Object.keys(media).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
 })
