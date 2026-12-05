@@ -10,10 +10,12 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  check:
+    name: type-check and unit tests
     # not latest: ubuntu-latest is moving to 26.04, where Playwright 1.58 installed no browsers (2026-11-17)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # about twice what the job takes
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,7 +39,8 @@ jobs:
       # since a GitHub incident then reds the run over nobody's code. Carrying the script's own build
       # cache between runs gives it the same fallback a local rebuild has. It restores AFTER npm ci
       # because npm ci empties node_modules, and it saves at the end of the job, by which point
-      # data:build has refreshed it whenever the network was fine.
+      # data:build has refreshed it whenever the network was fine. Only this job saves it: the browser
+      # shards only restore, the newest entry an earlier run saved, and would otherwise race to save one key.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -51,10 +54,41 @@ jobs:
       # history is read from the offline-history release, with the same cache fallback as the dump.
       - run: npm run data:build
       - run: npm run type-check
+      - run: npm run test:unit
 
-      # `npm test` is `test:unit && build-test && playwright test`, and the playwright half drives a
-      # real browser, so a runner needs the bundled chromium plus its shared libraries. chromium alone:
-      # playwright.config.ts declares no projects, so the default one is all that runs.
+  browser:
+    # One runner took 38 minutes for the browser suite, so it is split in shards. Playwright cuts shards by test
+    # COUNT, keeping a file's tests together unless the file runs in parallel mode, as title-page.spec.ts and
+    # sites.spec.ts do. The title page's tests are the slow ones and sort last, so the last shard is the long one
+    # and the first ones are short. One more shard is one more entry in the matrix.
+    name: browser tests ${{ matrix.shard }}/${{ strategy.job-total }}
+    runs-on: ubuntu-24.04
+    # about twice the longest shard
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      # the same anime data as the job above, for the same reasons; data:build generates the graphql types first
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            node_modules/.cache/stub-anime-data.json
+            node_modules/.cache/stub-offline-history
+          key: stub-anime-data-${{ github.run_id }}
+          restore-keys: stub-anime-data-
+      - run: npm run data:build
+
+      # chromium alone: playwright.config.ts declares no projects, so the default one is all that runs
       - run: npx playwright install --with-deps chromium
 
       # ubuntu runners restrict unprivileged user namespaces through AppArmor, which is what chromium's
@@ -65,5 +99,6 @@ jobs:
       # The browser specs are CI safe: tests/anilist.ts and tests/jikan.ts drive the extractors through
       # a stub ctx.fetch, tests/crunchyroll-player.ts is pure functions and tests/store.ts is in-memory,
       # so nothing here reaches AniList, MyAnimeList or TMDB and the gate does not ride on their uptime. The
-      # run is headless, which is playwright's default and needs no display.
-      - run: npm test
+      # run is headless, which is playwright's default and needs no display. The list reporter prints each
+      # test's duration, which the dot reporter Playwright picks on CI hides.
+      - run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list
