@@ -2,7 +2,7 @@ import type { ExtractorServerContext } from '../../worker/extractor'
 import { airedDate } from '../aired-date'
 import { percentScore } from '../average-score'
 import { withSeasonPopularity } from '../popularity'
-import type { Resolvers, Media as GQLMedia, MediaPageInput, RequestContext } from '../../generated/schema/types.generated'
+import type { Resolvers, Media as GQLMedia, MediaCategory as GQLMediaCategory, MediaPageInput, RequestContext } from '../../generated/schema/types.generated'
 import { MediaRelation as GQLMediaRelation, MediaStatus as GQLMediaStatus, MediaType as GQLMediaType } from '../../generated/graphql'
 import { extractAggregatedUriOrigin, isAggregatedUri, isUri } from '../../utils/uri'
 import { ExternalLinkType, Maybe, Media, MediaExternalLink, MediaStatus, MediaTag, Page } from './types'
@@ -11,6 +11,7 @@ import { MEDIA_SEASONS, MediaSeasonName } from '../season'
 import { createAnilistFrontendSession } from './frontend'
 import { FRANCHISE_EDGES, foldFranchises, franchiseDate, recommendedPicks } from './franchise'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
+import { BOOK_CATEGORY_OF } from '../../worker/graph/plugins/origins'
 
 export const icon = 'https://anilist.co/img/icons/favicon-32x32.png'
 export const originUrl = 'https://anilist.co'
@@ -178,7 +179,8 @@ const RELATION_NODE_FIELDS = `
 `
 
 /**
- * Relations and external links ride on the SINGLE media query only, never on the browse query.
+ * Relations, external links and a book's counts and country ride on the SINGLE media query only, never on the browse
+ * query.
  *
  * The browse query runs for every card of a season listing, and none of them draws a relation. Asking
  * there would multiply a listing's payload by the size of each franchise for something nothing reads.
@@ -187,9 +189,12 @@ const RELATION_NODE_FIELDS = `
  * where what is now SOURCE was reported as ADAPTATION in the other direction.
  */
 const mediaQuery = (credits: string) => `
-  query GetMedia ($id: Int, $idMal: Int, $type: MediaType) {
-    Media(idMal: $idMal, id: $id, type: $type) {
+  query GetMedia ($id: Int) {
+    Media(id: $id) {
       ${MEDIA_FIELDS.split('\n').join('\n    ')}
+      chapters
+      volumes
+      countryOfOrigin
       externalLinks {
         site
         siteId
@@ -472,13 +477,13 @@ const fallbackEpisodes = (media: Media, normalized: GQLMedia, startDate: string 
 }
 
 const fetchMedia = async (
-  { id, idMal }: { id?: number, idMal?: number },
+  id: number,
   context: ExtractorServerContext,
   requestContext?: RequestContext | null,
   details?: boolean | null
 ): Promise<GQLMedia | undefined> => {
   const query = details ? GET_MEDIA_CREDITS : GET_MEDIA
-  const data = await fetchAnilist<{ Media: Media }>({ query, variables: { id, idMal, type: 'ANIME' } }, context)
+  const data = await fetchAnilist<{ Media: Media }>({ query, variables: { id } }, context)
   if (!data?.Media) return undefined
 
   // The same date `normalizeMedia` publishes, rather than a second one built here. A date hand-rolled
@@ -637,8 +642,8 @@ const normalizeRecommendations = (media: Media) =>
     rating,
     node: makeMedia({
       ...snapshotOf(pick),
-      type: mediaType(pick.format),
-      handles: pick.idMal ? [makeMedia({ origin: 'mal', id: String(pick.idMal), url: `https://myanimelist.net/anime/${pick.idMal}` })] : [],
+      type: kindOf(pick.type).type(pick.format),
+      handles: malHandles(kindOf(pick.type), pick.idMal),
     }),
   }))
 
@@ -761,18 +766,40 @@ const mediaType = (format: Media['format']) =>
   : format === 'ONA' ? GQLMediaType.Ona
   : undefined
 
-const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, extraHandles: GQLMedia[] = []) => {
-  const malHandle =
-    media.idMal
-      ? makeMedia({
-        _id: crypto.randomUUID(),
-        uri: `mal:${media.idMal}`,
-        origin: 'mal',
-        id: media.idMal.toString(),
-        url: `https://myanimelist.net/anime/${media.idMal}`
-      })
-      : undefined
+const bookType = (format: Media['format']) =>
+  format === 'NOVEL' ? GQLMediaType.Novel
+  : format === 'ONE_SHOT' ? GQLMediaType.OneShot
+  : GQLMediaType.Manga
 
+/**
+ * What AniList's own `type` decides about an entry: its stub type, its categories, and the MyAnimeList id space its
+ * `idMal` lives in, since MyAnimeList numbers anime and manga separately. A MANGA entry is a book whatever its format,
+ * a null one included.
+ */
+const KINDS = {
+  ANIME: {
+    type: mediaType,
+    categories: (format: Media['format']): GQLMediaCategory[] => format === 'MOVIE' ? ['ANIME', 'MOVIE'] : ['ANIME', 'SERIES'],
+    malOrigin: 'mal',
+    malPath: 'anime',
+    book: false,
+  },
+  MANGA: {
+    type: bookType,
+    categories: (format: Media['format']) => [BOOK_CATEGORY_OF[bookType(format)] as GQLMediaCategory],
+    malOrigin: 'malmanga',
+    malPath: 'manga',
+    book: true,
+  },
+}
+
+const kindOf = (type: Media['type']) => type === 'MANGA' ? KINDS.MANGA : KINDS.ANIME
+
+const malHandles = (kind: (typeof KINDS)[keyof typeof KINDS], idMal: Media['idMal']) =>
+  idMal ? [makeMedia({ origin: kind.malOrigin, id: idMal.toString(), url: `https://myanimelist.net/${kind.malPath}/${idMal}` })] : []
+
+const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, extraHandles: GQLMedia[] = []) => {
+  const kind = kindOf(media.type)
   const startDate = airedDate(media.startDate, media.airingSchedule, 'first')
   const endDate = airedDate(media.endDate, media.airingSchedule, 'last')
   const credits = normalizeCredits(media)
@@ -783,16 +810,13 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
     origin,
     id: media.id.toString(),
     url: media.siteUrl,
-    categories: media.format === 'MOVIE' ? ['ANIME', 'MOVIE'] : ['ANIME', 'SERIES'],
+    categories: kind.categories(media.format),
     genres: (media.genres ?? []).filter((genre): genre is string => Boolean(genre)),
     tags: (media.tags ?? []).filter(isPublicTag).map(tag => tag.name),
     season: knownSeason(media.season),
     seasonYear: media.seasonYear,
-    type: mediaType(media.format),
-    handles: [
-      ...extraHandles,
-      ...malHandle ? [malHandle] : []
-    ],
+    type: kind.type(media.format),
+    handles: [...extraHandles, ...malHandles(kind, media.idMal)],
     relations: normalizeRelations(media),
     franchise: buildFranchise(media),
     ...media.recommendations ? { recommendations: normalizeRecommendations(media) } : {},
@@ -817,6 +841,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
         : [],
     banners: img(media.bannerImage, BANNER_SCORE),
     episodeCount: media.episodes,
+    ...kind.book ? { chapterCount: media.chapters, volumeCount: media.volumes, countryOfOrigin: media.countryOfOrigin } : {},
     duration: media.duration,
     sourceMaterial: media.source,
     ...media.studios ? { studios: (media.studios.nodes ?? []).flatMap(studio => studio?.name ? [studio.name] : []) } : {},
@@ -921,7 +946,7 @@ export const resolvers: Resolvers = {
         if (!_uri || !(isUri(_uri) || isAggregatedUri(_uri))) return yield { media: null }
         const uri = extractAggregatedUriOrigin(_uri, origin)
         if (!uri) return yield { media: null }
-        const media = await fetchMedia({ id: Number(uri.id) }, ctx, context, details)
+        const media = await fetchMedia(Number(uri.id), ctx, context, details)
         yield {
           media
         }

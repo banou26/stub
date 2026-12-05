@@ -584,14 +584,15 @@ const sha256 = (body: string) => createHash('sha256').update(body).digest('hex')
 // The relay caches on the whole request body, so a change to the modal's or the listing's body sends
 // every title's cached answer cold once. Hashes taken from 0.0.53's GET_MEDIA and BROWSE_QUERY plus the
 // `nextAiringEpisode` field, the listing's `isAdult`, the modal's `upcoming` schedule, and `externalLinks`
-// with what a streaming link needs, moved to the modal's alone since nothing reads them off a listing.
+// with what a streaming link needs, moved to the modal's alone since nothing reads them off a listing, and a book's
+// counts and country, asked by id alone.
 test('the details query goes out only when asked, and the modal and listing bodies are pinned', async () => {
   const { ctx, bodies } = creditsContext()
   await openBebop(ctx)
   await openBebop(ctx, true)
   expect(bodies).toHaveLength(2)
   expect(JSON.parse(bodies[0]!).query, 'the next airing is asked, not read off the schedule').toMatch(/nextAiringEpisode \{\s*airingAt\s*episode\s*\}/)
-  expect(sha256(bodies[0]!), 'the modal body').toBe('d4f99cb31a675fc35d282850848443bfd00935847d52df6d2a8eb20a18231de2')
+  expect(sha256(bodies[0]!), 'the modal body').toBe('7e6dfb048b3543129327079e9efd371af836b96826c17dbb90c881220e5dbe3f')
   expect(bodies[1], 'the page body').toContain('characters(page: 1, perPage: 25')
   expect(bodies[1]).not.toBe(bodies[0])
 
