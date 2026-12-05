@@ -36,7 +36,7 @@ const profileOf = async (uri: string) =>
        n.format AS format, n.workKind AS workKind, n.companion AS companion,
        n.countKind AS countKind, n.countStated AS countStated, n.countDistinct AS countDistinct,
        n.folding AS folding, n.retranslates AS retranslates, n.showLevelOrigin AS showLevelOrigin,
-       n.idParent AS idParent`,
+       n.idParent AS idParent, n.medium AS medium`,
     { uri }
   ))[0]
 
@@ -76,6 +76,11 @@ beforeAll(async () => {
     // a show-level origin, and the two that are NOT show level however container-ish they look
     await answer('media', media('imdb:tt1', { titles: [title('en', 'Frieren')] })),
     await answer('media', media('omdb:tt1', { titles: [title('en', 'Frieren')], type: 'MOVIE', categories: ['MOVIE'] })),
+    // three AniList book types, and a malmanga row that names no type at all
+    await answer('media', media('anilist:7101', { type: 'MANGA', categories: ['MANGA'], titles: [title('en', 'Tenki no Ko')] })),
+    await answer('media', media('anilist:7102', { type: 'ONE_SHOT', categories: ['MANGA'], titles: [title('en', 'One shot')] })),
+    await answer('media', media('anilist:7103', { type: 'NOVEL', categories: ['NOVEL'], titles: [title('en', 'Kumo desu ga')] })),
+    await answer('media', media('malmanga:7104', { titles: [] })),
     // a container reached through PART_OF: the claim stamps it, and the claimer is a source
     await answer('media', media('anilist:1', {
       titles: [title('en', 'Mushoku Tensei Season 2 Part 3'), title('ja', '無職転生 第2期')],
@@ -330,6 +335,19 @@ test('format and work kind follow the merge profile, and a companion marker is r
 
   expect((await profileOf('cr:GX1-GS1'))!.companion, '"Frieren Specials" ends in a measured marker').toBe(true)
   expect((await profileOf('anilist:1'))!.companion, 'the control: a title with no marker').toBe(false)
+})
+
+// THE MEDIUM: a book type, or an origin whose every id is a book, and VIDEO for everything else.
+// Mutation: read the origin alone and the three AniList books read VIDEO; read the type alone and the
+// untyped malmanga row does.
+test('the medium is BOOK for a book type or a book origin, and VIDEO otherwise', async () => {
+  const media = async (uri: string) => (await profileOf(uri))!.medium
+  expect(await media('anilist:7101')).toBe('BOOK')
+  expect(await media('anilist:7102')).toBe('BOOK')
+  expect(await media('anilist:7103')).toBe('BOOK')
+  expect(await media('malmanga:7104'), 'no type, a book by its origin').toBe('BOOK')
+  expect(await media('anilist:1'), 'the control: a series').toBe('VIDEO')
+  expect(await media('omdb:tt1'), 'and a film').toBe('VIDEO')
 })
 
 // (j) THE EPISODE PROFILE. A named day is that day and an instant is floored to its UTC day

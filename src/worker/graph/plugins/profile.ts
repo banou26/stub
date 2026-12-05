@@ -31,11 +31,11 @@ import { stripTitle } from '../../../sources/utils'
 import { mainTitles } from '../../../sources/translations'
 import { COMPANION_MARKERS, mergeType, WORK_KINDS } from '../../store/fuzzy-merge'
 import {
-  DECLARED_COUNT_ORIGINS, FOLDING_ORIGINS, NUMBER_SPACE_ORIGINS, RETRANSLATING_ORIGINS, SHOW_LEVEL_ORIGINS,
+  DECLARED_COUNT_ORIGINS, FOLDING_ORIGINS, mediumOf, NUMBER_SPACE_ORIGINS, RETRANSLATING_ORIGINS, SHOW_LEVEL_ORIGINS,
 } from './origins'
 
 /** The version of 5.1: bumped when a rule below changes, which retracts and recomputes every row. */
-export const PROFILE_VERSION = 2
+export const PROFILE_VERSION = 3
 
 const MS_PER_DAY = 86_400_000
 
@@ -616,6 +616,7 @@ const mediaProfileRow = (
       dateDerivation: date.dateDerivation,
       format,
       workKind: workKindOf(row.type ?? raw.type),
+      medium: mediumOf(row.origin, row.type ?? raw.type),
       companion: companionOf(titles),
       countKind: counts.countKind,
       countStated: counts.countStated,

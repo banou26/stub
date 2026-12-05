@@ -181,3 +181,22 @@ export const NATIVE_ID_SPACES: Record<string, Set<string>> = {
  * simkl, tvdb, omdb or watchmode: they answered nothing that carried one.
  */
 export const ADDRESS_ECHOING_ORIGINS = new Set(['cr', 'nf', 'appletv', 'jw'])
+
+/** What a row is: a work you watch or a work you read. No SAME_AS or PART_OF joins two media. */
+export type Medium = 'VIDEO' | 'BOOK'
+
+/** Origins whose every id names a book. AniList names both media, so its rows are read by type. */
+export const BOOK_ORIGINS = new Set(['malmanga'])
+
+/** A book type, and the category it files under (a one-shot is filed under MANGA). */
+export const BOOK_CATEGORY_OF: Record<string, string> = { MANGA: 'MANGA', ONE_SHOT: 'MANGA', NOVEL: 'NOVEL' }
+
+/** The categories a book is filed under. */
+export const BOOK_CATEGORIES = [...new Set(Object.values(BOOK_CATEGORY_OF))]
+
+/** A row's medium, from its origin and its own `type`. Everything that is not a book is VIDEO. */
+export const mediumOf = (origin: string, type?: unknown): Medium =>
+  BOOK_ORIGINS.has(origin) || (typeof type === 'string' && Object.hasOwn(BOOK_CATEGORY_OF, type)) ? 'BOOK' : 'VIDEO'
+
+/** The media `plugin:title` pairs. */
+export const TITLE_MEDIA = new Set<Medium>(['VIDEO'])

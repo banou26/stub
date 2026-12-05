@@ -120,6 +120,7 @@ export const PLUGIN_NODE_TABLES = [
     datePrecision STRING,          // 'day' | 'month-or-year' | 'none'
     dateDerivation STRING,         // 'published' | 'coerced' | 'declared'
     format STRING, workKind STRING, companion BOOLEAN,
+    medium STRING,                 // 'VIDEO' | 'BOOK', from mediumOf in origins.ts
     countKind STRING,              // 'declared' | 'listLength' | 'none'
     countStated INT64,             // the source's own figure
     countDistinct INT64,           // count(DISTINCT HAS_EPISODE targets) when a list exists, else NULL
