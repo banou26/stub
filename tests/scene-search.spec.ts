@@ -272,6 +272,7 @@ test('at 390 px the bar\'s picture button opens with its field, which stays open
 })
 
 test('the bar\'s picture button is in the field on all four sites, at its end in either direction', async ({ page }) => {
+  await traceMoe(page)
   for (const [language, rtl, label] of [['en', false, 'Search by picture'], ['ar', true, catalogues().ar!['Search by picture']!]] as const) {
     await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
     for (const width of [1440, 390]) {
