@@ -125,11 +125,11 @@ export const readContext = (input: unknown): RequestContext | undefined => {
 
 This is not theoretical. A plugin source runs in another realm and receives its arguments across a
 `MessagePort`, so `RequestContext` is a real GraphQL input type
-(`src/worker/resolvers/media/schema.gql:403-411`) with `token: ID!`, `rootId: ID!`,
+(`src/worker/resolvers/media/schema.gql:674-682`) with `token: ID!`, `rootId: ID!`,
 `operation: RootOperation!` and `chain: [String!]!`, all four of which a plugin can rewrite before
 answering. Rewriting three of them changes nothing.
 
-`src/worker/resolvers/media/schema.gql:396-401`:
+`src/worker/resolvers/media/schema.gql:666-673`:
 
 > What the app asked for at the TOP of the call, so a source can tell a detail view from a listing.
 >
@@ -454,7 +454,7 @@ which keeps the parent's `operation`. So a `similarMedia` ask made from a detail
 position: it says what the policy would be if the funnel ever became its own root.
 
 **`chain` is written and read by nothing.** `descend` grows it (`:93`), the schema declares it
-(`schema.gql:410`), the generated types carry it, and no consumer in `src/` ever inspects it. The cycle
+(`schema.gql:681`), the generated types carry it, and no consumer in `src/` ever inspects it. The cycle
 it is documented to make visible is actually handled elsewhere and differently, by joining an in-flight
 ask rather than by looking at the stack (`src/worker/extractor.ts:336-350`). It is a field kept honest
 for a reader that does not exist yet.

@@ -51,7 +51,7 @@ Eighteen modules keep a module-level `const SCORE` hand-threaded into every `mak
 
 Tiers are lexicographic, never additive (src/worker/store/consensus.ts:36): the best score present decides which claims are read, agreement breaks ties among equals, nothing beneath is consulted. The sum that was tried first, and what it published, is at [the merge](/tldr/merge/).
 
-Nothing normalises an absent score on the way in (`media.score ?? null`, src/worker/store/normalize.ts:18) and the readers disagree: -1 in `byScore` and `selectTitles`, 0 in `tieredConsensus` (consensus.ts:44-45) and the cluster sort. anizip stamps 0.9 per field and passes NO score to `makeMedia`, so it is top tier per field and bottom tier per row at once. Most readings recompute per read; the one that does not, `selectTitles` feeding `sameShow` into `linkSameMediaPairs` (src/worker/store/fuzzy-merge.ts:686), is a union with no inverse ([sources/scores](/sources/scores/)).
+Nothing normalises an absent score on the way in (`media.score ?? null`, src/worker/store/normalize.ts:20) and the readers disagree: -1 in `byScore` and `selectTitles`, 0 in `tieredConsensus` (consensus.ts:44-45) and the cluster sort. anizip stamps 0.9 per field and passes NO score to `makeMedia`, so it is top tier per field and bottom tier per row at once. Most readings recompute per read; the one that does not, `selectTitles` feeding `sameShow` into `linkSameMediaPairs` (src/worker/store/fuzzy-merge.ts:686), is a union with no inverse ([sources/scores](/sources/scores/)).
 
 ## The search gate
 

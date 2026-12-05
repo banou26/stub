@@ -75,7 +75,7 @@ cell 4 runs on a pair, those two clusters are one cluster for the life of the wo
 `resetStore()` in `db.ts`, which empties the whole store and is tests only.
 
 The schema says the same thing to the source that is about to mint the relation,
-`src/worker/resolvers/media/schema.gql:80-85`:
+`src/worker/resolvers/media/schema.gql:93-98`:
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -85,7 +85,7 @@ The schema says the same thing to the source that is about to mint the relation,
 > time because one id was the only thing a source could offer and the only relation was this one.
 :::
 
-Cells 2 and 3 are the answer to that. `schema.gql:89-95`:
+Cells 2 and 3 are the answer to that. `schema.gql:102-108`:
 
 > This media is one PART of what the handle names: a run of that show, a film published under that
 > series, a season of that title.

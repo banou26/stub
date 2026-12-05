@@ -157,7 +157,7 @@ six-field object literal (`src/worker/extractor.ts:72-79`): `id`, `url`, `name`,
 `isApiOnly`. Anything else on the namespace stops there. `metadataOnly` is not in the GraphQL
 schema either, so it cannot reach the page by another route. `official` returns zero hits across
 `src/` outside its own declarations. `categories` has readers everywhere, but every one of them
-reads `media.categories` off a row (`src/worker/store/normalize.ts:20`,
+reads `media.categories` off a row (`src/worker/store/normalize.ts:22`,
 `src/worker/store/filter.ts:65`, `src/worker/store/aggregate.ts:388`), never the module export; each
 extractor restates its categories per media inside `makeMedia({ categories: [...] })`.
 
@@ -244,7 +244,7 @@ but it is a field of the media object it builds, not a resolver, so its episodes
 and never through a second request.
 
 The schema declares five subscription fields in total, across
-`src/worker/resolvers/media/schema.gql:531-543` and
+`src/worker/resolvers/media/schema.gql:819-851` and
 `src/worker/resolvers/origin/schema.gql:54-57`: `media`, `mediaPage`, `similarMedia`, `origin` and
 `originPage`. The last two are the exception to everything above, because their defaults are not
 refusals but **the answer**. `makeExtractor` builds `originData` once from the definition's own

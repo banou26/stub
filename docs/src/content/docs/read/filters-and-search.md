@@ -4,7 +4,7 @@ description: "What a listing decides after the store has been read, the order th
 ---
 
 `Subscription.mediaPage` is the only read in the tree that takes a question. Everything a browse page
-can ask for lives on one input (`schema.gql:429-469`): `search`, `status`, `season`, `seasonYear`,
+can ask for lives on one input (`schema.gql:715-755`): `search`, `status`, `season`, `seasonYear`,
 `categories`, `formats`, `genres`, `tags`, `sorts`. None of it reaches the store. The graph has no
 index on a genre, no notion of a format and no query language: `getPage`
 (`src/worker/resolvers/media/index.ts:110-163`) reads clusters, aggregates them into rows, and only
@@ -382,7 +382,7 @@ for (const sort of sorts) {
 ```
 
 `POPULARITY` puts the **most** popular first. `POPULARITY_DESC` puts the **least** popular first. Read
-the comparators, not the names. The enum has exactly these two members (`schema.gql:424-427`), so
+the comparators, not the names. The enum has exactly these two members (`schema.gql:708-713`), so
 there is no third option and no way to spell "descending" that behaves the way the word does
 elsewhere: AniList's own upstream enum uses `POPULARITY_DESC` to mean most popular first, and stub
 sends it that way (`src/sources/anilist/extractor.ts:726`) while its own field of the same name means
@@ -414,10 +414,10 @@ card is a well-known show that barely matched.
 ## What the input asks for and nothing answers
 
 `MediaPageInput` is wider than the resolver. Read by nothing on this path: `nodes`, `startDate`,
-`endDate`, `at`, `before`, `after` (`schema.gql:432`, `:458-468`). Pagination is declared and not
+`endDate`, `at`, `before`, `after` (`schema.gql:718`, `:744-754`). Pagination is declared and not
 implemented: `mediaPage` resolves as `({ nodes: parent })` (`index.ts:95`), so every cursor and count
 field on the `MediaPage` type is left `undefined` - `firstPageCursor`, `totalNodeCount`,
-`currentPageNodeCount` and the rest (`schema.gql:471-492`). A client reading `totalNodeCount` gets
+`currentPageNodeCount` and the rest (`schema.gql:757-780`). A client reading `totalNodeCount` gets
 null, always, and the array it did receive is the entire answer.
 
 The page also never shrinks on its own. `getPage` re-runs on `media:changed`, debounced 100 ms

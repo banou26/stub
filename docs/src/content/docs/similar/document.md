@@ -91,7 +91,7 @@ flowchart TD
   B -->|"the similarMedia field resolves"| C{"what is the resolved field's named type?<br/><small>getNamedType(info.returnType).name === 'Media'</small>"}
   C -->|"'Media': the answer object the resolver returned"| D["mediaInserter.load(result)<br/><small>the RETURN VALUE, whole. The selection set is never consulted</small>"]
   C -->|"'MediaTitle', 'String': no branch, no else"| X0["nothing happens"]
-  D --> E["normalizeToStoreMedia<br/><small>28 columns out of a 7 name selection, normalize.ts:13-78</small>"]
+  D --> E["normalizeToStoreMedia<br/><small>28 columns out of a 7 name selection, normalize.ts:15-83</small>"]
   E --> F[("graph.set under the label media")]
   E -.->|"there is no episodes key in the field list"| X1["media.episodes is dropped on the floor"]
   B -->|"the episodes field under it"| G{"did the document ask for episodes?<br/><small>episodes is present in SIMILAR_MEDIA_DOCUMENT</small>"}
@@ -115,7 +115,7 @@ Both branches are `useOnResolve` in `src/worker/extractor.ts`, installed by `mak
 into every source's yoga. The three type tests are at `:475`, `:481` and `:487`, and the value each
 inspects is `result`, the resolver's return value. `mediaInserter` is `extractor.ts:106-134` and calls
 `upsertMedia(allUnwrapped.map(normalizeToStoreMedia), handlePairs)` at `:127`.
-`normalizeToStoreMedia` (`src/worker/store/normalize.ts:13-78`) writes twenty eight keys and
+`normalizeToStoreMedia` (`src/worker/store/normalize.ts:15-83`) writes twenty eight keys and
 `episodes` is not one of them, which is literally the "on the floor" in the comment.
 
 The second lane needs a second resolver to exist at all. The default is
@@ -133,10 +133,10 @@ The other nested things a media carries do not depend on being selected. Handles
 `recursivelyUnwrapMediaHandles` (`src/worker/store/aggregate.ts:135-152`) walks the same object, so a
 `SAME_AS` node becomes a row and a claimed pair reaches `upsertMedia` whether or not anybody wrote
 `handles` in a document. Relations and the franchise do not either: `normalizeToStoreMedia` flattens
-them into columns of the parent row at `normalize.ts:42-77`.
+them into columns of the parent row at `normalize.ts:47-82`.
 
 Selecting `relations` does add something, because `MediaRelationEdge.node` is `Media!`
-(`media/schema.gql:170`) and so lands as its own row through the same hook. But the snapshot on the
+(`media/schema.gql:207`) and so lands as its own row through the same hook. But the snapshot on the
 parent row is there regardless, so an unselected `relations` costs a row and never the data.
 `episodes` is the case where the selection is the whole of it: `normalizeToStoreMedia` keeps no
 `episodes` column, so an unselected `episodes` leaves the store with nothing at all about them. That
@@ -163,7 +163,7 @@ flowchart TD
   V -->|"strictly longer: the stored one survives"| Y["result[key] = ex"]
   V -->|"equal length: the incoming one wins the tie"| Z["result[key] = val<br/><small>three titles of one field each replace three complete ones</small>"]
   Z --> AA["crunchyroll's rows lose language and score<br/><small>measured 2026-09-05</small>"]
-  AA --> AB["and every later reader of that row is reading the truncated copy<br/><small>MediaTitle.language is String! at media/schema.gql:323</small>"]
+  AA --> AB["and every later reader of that row is reading the truncated copy<br/><small>MediaTitle.language is String! at media/schema.gql:591</small>"]
   classDef irrev fill:#b03f33,stroke:#e0796f,color:#ffffff
   classDef ratchet fill:#8f5a0e,stroke:#f2b45c,color:#ffffff
   classDef view fill:#4572b5,stroke:#8db0de,color:#ffffff
@@ -219,7 +219,7 @@ afterwards, and it is worth reading closely because it is easy to invert:
 > `MediaTitle.language` is non-null, so a document selecting titles on that row would have errored.
 
 The clause is "a document selecting titles **on that row**". `MediaTitle.language` is `String!`
-(`src/worker/resolvers/media/schema.gql:322-326`), so once the stored titles have no `language`, any
+(`src/worker/resolvers/media/schema.gql:590-595`), so once the stored titles have no `language`, any
 later document that selects it against that row hits a null in a non-null position, which nulls its
 whole parent and takes the rest of the payload with it. Selecting `titles { title }` in the ask itself
 is perfectly valid GraphQL and would not have errored. The failure is downstream, on everybody else's

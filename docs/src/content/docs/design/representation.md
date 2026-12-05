@@ -568,15 +568,15 @@ carry different `anilist`, `mal` and `kitsu` ids and sit about 91 days apart (`f
   2026-09-10); the media inserter never writes `media.episodes` itself.
 - **The hook keys on position as well as type, and ownership decides what a nested node is.** Today
   it keys on `getNamedType(info.returnType).name` alone (`extractor.ts:473-479`), and `MediaHandle.node`
-  and `MediaRelationEdge.node` are both `Media!` (`schema.gql:226-231`, `:170`), so a nested handle
+  and `MediaRelationEdge.node` are both `Media!` (`schema.gql:265`, `:207`), so a nested handle
   node reaches `mediaInserter` as a payload under the answering server's origin (the class in which
   `titles { title }` alone cost Crunchyroll's rows their language and score, 2026-09-05), and so does a
   relation node, which AniList mints as a partial snapshot carrying `episodeCount` and `startDate` for
   a row nobody fetched (`anilist/extractor.ts:440-470`; the schema's own comment calls it "a SNAPSHOT
-  and not necessarily a row this store has ever fetched", `schema.gql:158-160`). Here the answer
+  and not necessarily a row this store has ever fetched", `schema.gql:195`). Here the answer
   positions are a closed list, never a blacklist of one segment: a result is an `Answer` only when its
   path is a root payload (`Subscription.media`, a `MediaPage.nodes` entry, the `similarMedia` result,
-  which is a `Media` today, `schema.gql:551`, and its `media` or `containing` under decision 2) or the
+  which is a `Media` today, `schema.gql:830`, and its `media` or `containing` under decision 2) or the
   `episodes` field directly under one. Every other `Media`- or `Episode`-typed
   result is nested and reaches the graph through its parent's decomposition (4.2 step 6), where one
   test decides what it is: a nested node whose origin equals the answering source's origin is that

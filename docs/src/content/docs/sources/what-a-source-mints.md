@@ -93,7 +93,7 @@ by a `sameAs` stay welded until `resetStore()`, which is tests only.
 What it costs when the id names a show rather than a run is measured, and the schema says so where a
 producer will read it:
 
-`src/worker/resolvers/media/schema.gql:79-86`
+`src/worker/resolvers/media/schema.gql:92-99`
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -214,7 +214,7 @@ Three more things the figure is compressing:
 - **`relations` is a different axis and starts empty.** In `makeMedia`: *Narrative edges, and empty
   unless a source names some. Separate from `handles` on purpose: see `MediaRelation` in
   worker/resolvers/media/schema.gql for why the two axes never mix.* The schema is blunter, at
-  `schema.gql:114-120`: *Nothing here may ever union a cluster. A sequel is a DIFFERENT work, and
+  `schema.gql:155-157`: *Nothing here may ever union a cluster. A sequel is a DIFFERENT work, and
   treating one as the same row is the mistake that merged three Mushoku Tensei seasons when it was
   made with SAME_AS.*
 - **The episode forms are the same shape with one asymmetry.** `makeEpisode` (`utils.ts`) runs
@@ -428,5 +428,5 @@ the file, once as a line comment at `utils.ts:107` and once in the doc block bel
   edge, used by tvmaze, trakt and tvdb: a bare media carrying `scope: 'CONTAINER'`, coerced to
   `sameAs` on the way in and demoted by the store's cross-scope rule on the way out.
 - **The subsystem report cites the SAME_AS schema documentation as `media/schema.gql:20-28`.** That
-  range is the `TV_SHORT` enum member. The `MediaHandleRelation` enum is `schema.gql:78-98`, with the
-  SAME_AS doc at `:79-86` and the PART_OF doc at `:88-96`. The text quoted is otherwise verbatim.
+  range is the `TV_SHORT` enum member. The `MediaHandleRelation` enum is `schema.gql:91-121`, with the
+  SAME_AS doc at `:92-99` and the PART_OF doc at `:101-109`. The text quoted is otherwise verbatim.

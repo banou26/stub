@@ -352,7 +352,7 @@ which side, and the whole `UnionFind` surface is `has`, `find`, `union`, `compon
 `allComponents` (`graph.ts:10-16`). There is no split, no unlink, no disunion anywhere in the repo.
 Once two media are welded they stay welded for the life of the worker.
 
-`src/worker/resolvers/media/schema.gql:80-85`
+`src/worker/resolvers/media/schema.gql:93-98`
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.

@@ -36,12 +36,12 @@ flowchart LR
 | origin | the short name a source publishes under: `anilist`, `cr`, `jw`, `imdb` | `store/db.ts:44` |
 | uri | `origin:id`, naming one source's row. Never a work | `utils/uri.ts:3` |
 | aggregated uri | `ag:(uri,uri)` with an optional `-episodeId` tail, naming a work as a cluster | `utils/uri.ts:95`, `:97` |
-| handle | `{ node, relation }`: one row pointing at another, with a claim attached | `media/schema.gql:226` |
+| handle | `{ node, relation }`: one row pointing at another, with a claim attached | `media/schema.gql:263` |
 | handle relation | `SAME_AS` or `PART_OF`. Only `SAME_AS` unions | `store/types.ts:28` |
 | media relation | thirteen narrative values (`SEQUEL`, `ADAPTATION`, ...). Unions nothing, ever | `store/types.ts:38` |
 | scope | `RUN` or `CONTAINER`: which identity space this row's sameness unions in | `store/types.ts:87`, `db.ts:91` |
-| run | one broadcast run: a cour, a film. The unit a card shows and episodes belong to | `media/schema.gql:107` |
-| container | a show, a series, a franchise page: something several runs are part of | `media/schema.gql:109` |
+| run | one broadcast run: a cour, a film. The unit a card shows and episodes belong to | `media/schema.gql:144` |
+| container | a show, a series, a franchise page: something several runs are part of | `media/schema.gql:146` |
 | claim | a handle flattened to `{ mediaUri, handleUri, relation? }` on its way to the store | `store/db.ts:110` |
 | row | one source's stored `Media`, merged field by field rather than replaced | `store/graph.ts:124`, `:388` |
 | component | a set of KEYS in one union-find. May hold keys no row describes | `store/graph.ts:107` |

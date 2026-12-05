@@ -12,15 +12,15 @@ claims are applied in, and there are two of them, one per scope. So a claim whos
 about scope has no space to union in, and the store does the only honest thing left with it: it writes
 a directed edge from the run to the container and drops the sameness.
 
-`src/worker/resolvers/media/schema.gql:100-105`
+`src/worker/resolvers/media/schema.gql:138-141`
 
 > Which kind of thing a row names, and so which identity space its SAME_AS claims union in.
 >
 > Sameness is only ever asserted within one scope. A claim that crosses scopes is read as PART_OF,
 > whatever the producer asked for: a run is part of its show, never the same thing as it.
 
-The enum itself is `schema.gql:106-111`, and each value carries its own line. `:107`: *One broadcast
-run: a cour, a film. The unit this store aggregates and the unit a card shows.* `:109`: *A show, a
+The enum itself is `schema.gql:143-148`, and each value carries its own line. `:144`: *One broadcast
+run: a cour, a film. The unit this store aggregates and the unit a card shows.* `:146`: *A show, a
 series, a franchise page: something several runs are part of.* The store mirrors the enum rather than
 importing the generated code, at `src/worker/store/types.ts:87-88`, with the same rule restated for a
 reader who is inside the store and never sees the schema (`types.ts:80-85`):
@@ -224,10 +224,10 @@ Eight sites, in the order the figure walks them.
 
    The copy matters twice: the caller's own object is not mutated, and the target can never reach a
    run's union by any later route, because the ratchet holds the stamp.
-4. **`normalizeToStoreMedia`**, `src/worker/store/normalize.ts:39`:
+4. **`normalizeToStoreMedia`**, `src/worker/store/normalize.ts:44`:
    `scope: (media.scope as StoreMedia['scope']) ?? 'RUN',`. The graphql row's `scope` is nullable
-   (`schema.gql:266`: *Which identity space this row lives in. An absent value reads as RUN.*), and this
-   is where the absence becomes a value. `normalize.ts:8-9`: *a source that says nothing about scope is
+   (`schema.gql:355`: *Which identity space this row lives in. An absent value reads as RUN.*), and this
+   is where the absence becomes a value. `normalize.ts:10-11`: *a source that says nothing about scope is
    naming a run, which is what every source did before scope existed.*
 5. **The origin backstop**, `db.ts:42`: `const SHOW_LEVEL_ORIGINS = new Set(['imdb'])`, read through
    `originOf = (uri: string) => uri.slice(0, uri.indexOf(':'))` (`db.ts:44`). Exactly one entry. It is
@@ -268,7 +268,7 @@ The inventory this page was written against lists six deciders: `partOf`, `makeM
 source's own stamp, `SHOW_LEVEL_ORIGINS`, the sticky read and `scopeOfCluster`. Two more are in the
 code and both are load bearing, so the figure above draws eight.
 
-- `normalizeToStoreMedia` (`normalize.ts:39`) is the site that turns an absent graphql `scope` into a
+- `normalizeToStoreMedia` (`normalize.ts:44`) is the site that turns an absent graphql `scope` into a
   stored `'RUN'`. `makeMedia`'s default only covers a row a source built with `makeMedia`; a row that
   reached the worker any other way, including a plugin's payload, is defaulted here.
 - `profileCluster` (`fuzzy-merge.ts`) re-implements `scopeOfCluster` rather than importing it. The

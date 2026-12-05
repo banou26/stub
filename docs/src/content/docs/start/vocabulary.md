@@ -108,7 +108,7 @@ type MediaHandle {
 }
 ```
 
-(`src/worker/resolvers/media/schema.gql:226-231`.) A handle is an **identity claim**, and there are two
+(`src/worker/resolvers/media/schema.gql:263-286`.) A handle is an **identity claim**, and there are two
 completely separate enums in this codebase whose values both get called "relation" in conversation.
 They must never be confused, and this is the figure that keeps them apart.
 
@@ -179,7 +179,7 @@ The store's own statement of the split, `src/worker/store/types.ts:31-37`:
 > union a cluster, because a sequel is a different work. See the enum's own doc in
 > `worker/resolvers/media/schema.gql`.
 
-And the schema's, `src/worker/resolvers/media/schema.gql:116-120`:
+And the schema's, `src/worker/resolvers/media/schema.gql:153-157`:
 
 > That enum answers "are these the same thing", this one answers "how does this story connect to that
 > one", and the schema has kept them apart deliberately since the handle enum was written: PREQUEL says
@@ -197,7 +197,7 @@ that no second copy of the other work enters the store's identity space.
 `disunion` anywhere in the repo, and `union` deletes the record of which members came from which side
 (`graph.ts:82-105`). Once two rows are welded they stay welded for the life of the worker.
 
-The schema says it in one sentence, `schema.gql:80-85`: *"The handle names THIS run. The only relation
+The schema says it in one sentence, `schema.gql:93-98`: *"The handle names THIS run. The only relation
 that unions clusters, in `upsertMedia`, and the union has NO INVERSE: once two media are welded they
 stay welded for the session. Minting this for an id that names a SHOW is the single most expensive
 mistake available here. It merged three Mushoku Tensei seasons, four Demon Slayer films and fifteen
@@ -212,7 +212,7 @@ relation was this one."*
 ## scope, run, container
 
 **Scope** decides which identity space a row's `SAME_AS` claims union in. Two values,
-`mediaScopeEnum = ['RUN', 'CONTAINER']` (`types.ts:87`), documented in `schema.gql:100-111`:
+`mediaScopeEnum = ['RUN', 'CONTAINER']` (`types.ts:87`), documented in `schema.gql:137-148`:
 
 > Which kind of thing a row names, and so which identity space its SAME_AS claims union in.
 >
@@ -220,9 +220,9 @@ relation was this one."*
 > whatever the producer asked for: a run is part of its show, never the same thing as it.
 
 - **RUN**: *"One broadcast run: a cour, a film. The unit this store aggregates and the unit a card
-  shows."* (`schema.gql:107`.)
+  shows."* (`schema.gql:144`.)
 - **CONTAINER**: *"A show, a series, a franchise page: something several runs are part of."*
-  (`schema.gql:109`.)
+  (`schema.gql:146`.)
 
 Scope is not stored per claim. It is read off the uri at write time by `scopeOf`
 (`src/worker/store/db.ts:91-92`), a three-step ladder: `SHOW_LEVEL_ORIGINS.has(originOf(uri))` first,
@@ -376,12 +376,12 @@ An unscored row is its own tier at the bottom, because `claim.score ?? 0` reads 
 | origin | the short name a source publishes under | `db.ts:44` |
 | uri | `origin:id`, naming one source's row | `uri.ts:3` |
 | aggregated uri | `ag:(uri,uri)` with an optional `-episodeId` tail, naming a work | `uri.ts:95`, `:97` |
-| handle | `{ node, relation }`: one row pointing at another, with a claim attached | `schema.gql:226` |
-| handle relation | `SAME_AS` or `PART_OF`. Only `SAME_AS` unions | `types.ts:28`, `schema.gql:78` |
-| media relation | thirteen narrative values. Unions nothing, ever | `types.ts:38`, `schema.gql:113` |
+| handle | `{ node, relation }`: one row pointing at another, with a claim attached | `schema.gql:263` |
+| handle relation | `SAME_AS` or `PART_OF`. Only `SAME_AS` unions | `types.ts:28`, `schema.gql:91` |
+| media relation | thirteen narrative values. Unions nothing, ever | `types.ts:38`, `schema.gql:163` |
 | scope | `RUN` or `CONTAINER`: which identity space a row's sameness unions in | `types.ts:87`, `db.ts:91` |
-| run | one broadcast run: a cour, a film. The unit a card shows | `schema.gql:107` |
-| container | a show, a series, a franchise page | `schema.gql:109` |
+| run | one broadcast run: a cour, a film. The unit a card shows | `schema.gql:144` |
+| container | a show, a series, a franchise page | `schema.gql:146` |
 | claim | a handle flattened to `{ mediaUri, handleUri, relation? }` for the store | `db.ts:110` |
 | row | one source's stored `Media`, merged field by field | `graph.ts:124`, `:388` |
 | component | a set of keys in one union-find. May hold keys with no row | `graph.ts:107` |

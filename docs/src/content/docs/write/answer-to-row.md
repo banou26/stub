@@ -83,7 +83,7 @@ becomes a row at all.
 The subsystem report lists `Subscription.media`, `MediaHandle.node`, `Media.episodes`,
 `EpisodeHandle.node` and `Subscription.origin` as the fields that fire. The schema adds one the report
 does not name. `MediaHandle.node` is `Media!` at
-`src/worker/resolvers/media/schema.gql:228`, and so is `MediaRelationEdge.node`, at `schema.gql:170`.
+`src/worker/resolvers/media/schema.gql:265`, and so is `MediaRelationEdge.node`, at `schema.gql:207`.
 The branch keys on the named type and on nothing else, so a narrative relation's other end reaches
 `mediaInserter` the same way an identity handle's does.
 
@@ -96,7 +96,7 @@ It unions nothing, which is the part the design cares about: the relation node's
 selected, so `recursivelyUnwrapMediaHandles` returns it alone and the pair loop finds nothing to claim.
 But it is a row, and two comments read as though it is not:
 
-`src/worker/store/normalize.ts:40-41`
+`src/worker/store/normalize.ts:45-46`
 
 > Flattened here rather than kept as nested media: the other end is a snapshot the store never
 > clusters on. See `Relation` in ./types.ts.
@@ -277,13 +277,13 @@ decision. Everything on this page runs before that call.
 
 ## What lands: 28 keys, and three things that do not
 
-`normalizeToStoreMedia` (`src/worker/store/normalize.ts:13-78`) is the last step before
+`normalizeToStoreMedia` (`src/worker/store/normalize.ts:15-83`) is the last step before
 `upsertMedia`. It is a hand-written object literal of exactly 28 keys, one per field of the store's
 `Media` type in `src/worker/store/types.ts`.
 
 ```mermaid
 flowchart TD
-  G["the graphql Media the source returned"] --> S{"is there a key for this field in the store row?<br/><small>the object literal at normalize.ts:13-78, 28 keys</small>"}
+  G["the graphql Media the source returned"] --> S{"is there a key for this field in the store row?<br/><small>the object literal at normalize.ts:15-83, 28 keys</small>"}
   S -->|"a scalar with a key"| SC["value ?? null<br/><small>url, score, startDate, episodeCount, isAdult, popularity</small>"]
   S -->|"an array with a key"| AR["value ?? []<br/><small>titles, covers, banners, genres, tags, categories</small>"]
   S -->|"scope"| SCP["(media.scope as StoreMedia['scope']) ?? 'RUN'<br/><small>a source that says nothing is naming a run</small>"]
@@ -311,7 +311,7 @@ flowchart TD
 
 *Every nullable field lands as `null` and every list as `[]`, never `undefined`, and that is what makes the placeholder test in `upsertMedia` decidable at all.*
 
-`src/worker/store/normalize.ts:5-12`
+`src/worker/store/normalize.ts:7-14`
 
 > The graphql row a source produced, as the row the store holds.
 >
@@ -335,7 +335,7 @@ cluster's `_id` is minted per read by `graph.componentId` through `clusterId`
 
 `episodes` is the real one, and the Netflix measurement quoted above is what it costs. Nothing about
 the media path writes an episode row; episodes exist in the store only because `Media.episodes`
-(`src/worker/resolvers/media/schema.gql:319`) is a separately resolved field whose named type is
+(`src/worker/resolvers/media/schema.gql:464`) is a separately resolved field whose named type is
 `Episode`, defaulting to `parent.episodes ?? []` at `extractor.ts:436`. Do not select it and no episode
 row is ever created, however complete the media is.
 

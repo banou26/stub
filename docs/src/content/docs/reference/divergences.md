@@ -51,7 +51,7 @@ flowchart TD
 | 6 | `extractor.ts:499-503` | `maskedErrors.maskError` | logs the error and re-wraps the same message; nothing is masked | the name, not the behaviour |
 | 7 | `plugin-api.ts:17`, `imdb/extractor.ts:17` | `metadataOnly` "keeps it out of the playback paths" | no reader anywhere in `src`; `offline/extractor.ts:27` says so and is right | two comments disagree, offline's is current |
 | 8 | `db.ts:46`, `sources/utils.ts` | episode containment: `EPISODE_PART_OF` and `episodePartOf` | the label is written at `db.ts:411` and read nowhere; the constructor is called nowhere | declared, written, dead |
-| 9 | `schema.gql:471-489` | `MediaPage` has five cursors and four counts | the resolver returns `{ nodes: parent }` and nothing else; all nine resolve null | schema surface with no producer |
+| 9 | `schema.gql:757-780` | `MediaPage` has five cursors and four counts | the resolver returns `{ nodes: parent }` and nothing else; all nine resolve null | schema surface with no producer |
 | 10 | `similar-consumer.ts:276` | the re-ask "is how the answer's episodes reach the store" | since 2026-09-10 the ask's own document selects `episodes`, which is the route that works when a source has no usable `media` path | both routes exist, the doc names the weaker one |
 | 11 | `extractor.ts:230` | "each of the 23 sources" | 25, pinned at `tests/unit/sources/index.test.ts:19-24` | stale count |
 | 12 | `docs/astro.config.mjs:16` | "the flow crosses ~36 sources" | 25 source modules; 36 counts JustWatch's provider mappings | stale count, owned by [reading these diagrams](/start/reading-the-diagrams/) |
@@ -197,7 +197,7 @@ with `yield { media: null }`. No upstream request is made. Walked through branch
 
 The only entry on this page where the behaviour, not the sentence, is the thing that is wrong.
 
-`src/worker/resolvers/media/schema.gql:424-427`
+`src/worker/resolvers/media/schema.gql:708-713`
 
 ```graphql
 enum MediaSort {
@@ -387,7 +387,7 @@ was never `set`, because `find` calls `ensure`. The union-find gains a permanent
 
 ## 9. `MediaPage`'s cursors and counts have no producer
 
-`src/worker/resolvers/media/schema.gql:471-492` declares ten fields on `MediaPage`: five cursors
+`src/worker/resolvers/media/schema.gql:757-780` declares ten fields on `MediaPage`: five cursors
 (`firstPageCursor`, `previousPageCursor`, `currentPageCursor`, `nextPageCursor`, `lastPageCursor`),
 four counts (`currentPageNodeCount`, `totalNodeCount`, `beforeCurrentPageNodeCount`,
 `afterCurrentPageNodeCount`) and `nodes`.
@@ -406,7 +406,7 @@ schema types. The source-side default is the same shape,
 Two of the four counts already carry their own warning in the schema, which is worth reading as the
 intent rather than as a description of anything running today:
 
-`src/worker/resolvers/media/schema.gql:484`
+`src/worker/resolvers/media/schema.gql:770`
 
 > The total number of items. Note: This value is not guaranteed to be accurate, do not rely on this
 > for logic

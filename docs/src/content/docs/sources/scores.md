@@ -70,7 +70,7 @@ flowchart TD
   T30 --> T25["0.25 - watchmode"]
   T25 --> T20["0.2 - appletv, justwatch, offline, paramount, unogs"]
   T20 --> Q{"did the source hand it to makeMedia as the ROW's own score?<br/><small>score: media.score ?? null</small>"}
-  Q -->|"every scored source but anizip: the row carries the constant too"| ROW["a scored Media row<br/><small>store/normalize.ts:18, store/types.ts:106</small>"]
+  Q -->|"every scored source but anizip: the row carries the constant too"| ROW["a scored Media row<br/><small>store/normalize.ts:20, store/types.ts:106</small>"]
   Q -->|"anizip: 0.9 on titles, covers, banners and episodes, nothing on the row"| NONE["an unscored row<br/><small>anizip/extractor.ts:34 passes no score</small>"]
   NONE --> BOT["its own tier, at the bottom<br/><small>claim.score ?? 0 in consensus.ts:44</small>"]
   ROW --> READ["four read-time views<br/><small>aggregate.ts, consensus.ts, similar-consumer.ts</small>"]
@@ -89,7 +89,7 @@ flowchart TD
 *The whole scale, and the one branch in it: a per-item score and a per-row score are set at different
 call sites, so a source can hold two different positions on the ladder at once.*
 
-The score lands on a stored row at `src/worker/store/normalize.ts:18` as `score: media.score ?? null`
+The score lands on a stored row at `src/worker/store/normalize.ts:20` as `score: media.score ?? null`
 and is typed `score: number | null` at `src/worker/store/types.ts:106`. Nothing between the source and
 the store validates it, clamps it, or notices that it is missing.
 

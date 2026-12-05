@@ -339,6 +339,6 @@ stands between the two.
 - **It does not touch numbering.** Two sources counting the same broadcast differently is
   [aligning a numbering](/merge/alignment/), which reads dates and never scores.
 - **It does not validate a score.** Nothing between a source and the store clamps, checks or notices
-  a missing one (`src/worker/store/normalize.ts:18` is `score: media.score ?? null`), and every reader
+  a missing one (`src/worker/store/normalize.ts:20` is `score: media.score ?? null`), and every reader
   decides for itself what an absent score means. The five readings are tabulated on
   [scores, and what they decide](/sources/scores/).

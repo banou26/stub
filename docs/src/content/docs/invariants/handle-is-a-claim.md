@@ -28,7 +28,7 @@ welded for the life of the worker. The only thing that undoes it is `graph.clear
 scalars last-write-wins and arrays longest-wins, with no per-source layer and no provenance, so the
 previous value of a field is simply gone.
 
-`src/worker/resolvers/media/schema.gql:80-85`
+`src/worker/resolvers/media/schema.gql:93-98`
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -40,7 +40,7 @@ previous value of a field is simply gone.
 
 ## The two relations, and the one that costs
 
-There are exactly two, `src/worker/resolvers/media/schema.gql:79-97`, and a source picks between them
+There are exactly two, `src/worker/resolvers/media/schema.gql:92-110`, and a source picks between them
 with two one-line constructors in `src/sources/utils.ts`:
 
 ```ts

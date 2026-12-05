@@ -25,7 +25,7 @@ wrong row. It welds every run of that show into one media for the rest of the se
 ## The two shapes
 
 `MediaScope` has exactly two values, and the schema says what each is for
-(`src/worker/resolvers/media/schema.gql:106-111`):
+(`src/worker/resolvers/media/schema.gql:143-148`):
 
 > **RUN**: One broadcast run: a cour, a film. The unit this store aggregates and the unit a card shows.
 >
@@ -285,7 +285,7 @@ Kitsu is the worked case (`src/sources/kitsu/extractor.ts:83-89`):
 > is spent on no listing.
 
 The schema states both halves of the trade in one place
-(`src/worker/resolvers/media/schema.gql:92-96`, on `PART_OF`):
+(`src/worker/resolvers/media/schema.gql:105-109`, on `PART_OF`):
 
 > It carries the handle's url WITHOUT claiming to be it, so a show-level id is worth keeping instead
 > of being dropped. It never unions, so no number of these can weld two runs together. What it costs
