@@ -213,7 +213,13 @@ test('the New episodes row lands under Current season, headed as it is, and its 
   const first = page.locator('a.card').first()
   const href = (await first.getAttribute('href'))!
   await first.click()
-  await expect(page).toHaveURL(`${origin}${href}`)
+  // the address grows into the title's aggregate once its other sources answer, which can come before the first look
+  const [, uri, slug] = /^\/media\/([^/]+)\/(.+)$/.exec(href)!
+  const member = uri!.replace(/^ag:\(/, '').split(/[,)]/)[0]!
+  await expect(page).toHaveURL(url => {
+    const path = decodeURIComponent(url.pathname)
+    return path.startsWith('/media/') && path.includes(member) && path.endsWith(`/${slug}`)
+  })
   await expect(page.locator('.modal h2.title')).toHaveText(/\S/, { timeout: 30_000 })
 
   // its picks are anime of every format, so it follows the tabs as Popular shows does
