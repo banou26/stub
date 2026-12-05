@@ -2,6 +2,10 @@
   "store": "current",
   "note": "Cases today's store is known to get wrong. Asserted EXACTLY by current-store.test.ts: a case here must still fail, a case not here must pass, so a fix and a regression are both loud. The new store runs with no such list.",
   "cases": {
+    "a-film-and-its-manga-share-every-title-and-stay-apart": "the legacy store has no medium rule, so a book and the work it adapts weld on shared titles and ids",
+    "a-light-novel-and-its-manga-twelve-days-apart-stay-apart": "the legacy store has no medium rule, so a book and the work it adapts weld on shared titles and ids",
+    "a-manga-from-another-catalogue-never-joins-the-film-by-title": "the legacy store has no medium rule, so a book and the work it adapts weld on shared titles and ids",
+    "a-manga-id-claiming-to-be-the-film-is-refused": "the legacy store has no medium rule, so a book and the work it adapts weld on shared titles and ids",
     "anilist-133007": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
     "anilist-202717": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
     "anilist-206521": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
@@ -18,6 +22,7 @@
     "mal-64675": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
     "mal-64682": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
     "mal-64863": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
-    "mal-64867": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)"
+    "mal-64867": "today's store welds a bare Netflix title id found by unogs's title search into this run; the labels say apart (an older film or series sharing the title)",
+    "suzume-the-film-and-its-manga-seventeen-days-apart": "the legacy store has no medium rule, so a book and the work it adapts weld on shared titles and ids"
   }
 }

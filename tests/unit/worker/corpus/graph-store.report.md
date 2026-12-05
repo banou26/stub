@@ -10,7 +10,7 @@ Every line below carries a VERDICT (see Triage), and a line with none fails the 
 
 ## Counts
 
-- cases: 249, of which 196 report nothing at all
+- cases: 254, of which 201 report nothing at all
 - cases with at least one line: 53
 - `PART_OF` lines a source CLAIMED, which is the store's debt: 0
 - `PART_OF` lines no claim carries: 7
@@ -25,7 +25,7 @@ Every line below carries a VERDICT (see Triage), and a line with none fails the 
 | EPISODE_PAIR | 162 | 710 | two rows that are one broadcast episode, or two that must never be one |
 | UNRELATED | 169 | 0 | a row that must stand alone and does not |
 | ORDER | 0 | 0 | the two arrival orders disagreed (invariant I15) |
-| cases reporting nothing | 166 | 196 | the case is fully satisfied, both arrival orders |
+| cases reporting nothing | 166 | 201 | the case is fully satisfied, both arrival orders |
 
 ### What moved, per kind
 
@@ -37,7 +37,7 @@ Every line below carries a VERDICT (see Triage), and a line with none fails the 
   `known-disagreements.graph.json`), and it no longer attaches to it either, which is what every
   `UNRELATED ATTACHED` and `UNRELATED HOLDS` line was.
 - **`SPLIT` 106 to 280, and `EPISODE_PAIR` 162 to 732, while the cases reporting nothing went 166 to
-  196.** The same change, seen from the other side, and the reason the line count rises
+  201.** The same change, seen from the other side, and the reason the line count rises
   while the case count falls: thirty cases that only ever failed through an echo weld now pass
   outright, and the cases that used the echo to HOLD a group now fail visibly instead, each one
   naming every member of the group rather than one pair. `plugin:title` holds a group only when it

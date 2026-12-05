@@ -45,7 +45,7 @@ const digests = (merge: (options: Options) => unknown) =>
   CLUSTERS.map(([name, options]) => `${name} ${createHash('sha256').update(JSON.stringify(merge(options))).digest('hex')}`).join('\n') + '\n'
 
 test('the default order merges byte for byte as before the order existed', async () => {
-  expect(CLUSTERS.length, 'the corpus and the season sample are read').toBe(291)
+  expect(CLUSTERS.length, 'the corpus and the season sample are read').toBe(296)
   await expect(digests(options => aggregateFields(options))).toMatchFileSnapshot('./__snapshots__/merge-default.txt')
 })
 

@@ -1,0 +1,95 @@
+{
+  "name": "a MyAnimeList manga id that claims to be the Tenki no Ko film stays apart from it",
+  "source": {
+    "file": "AniList answers, read 2026-12-06",
+    "test": "APP-1287 step 1"
+  },
+  "why": "Tenki no Ko is a feature film released 2019-07-19, and MyAnimeList manga 123968 is its manga adaptation, a different work. A source that says the manga IS the film is wrong about the works: one is watched and the other is read, so the claim joins nothing and attaches nothing.",
+  "rows": [
+    {
+      "uri": "anilist:106286",
+      "origin": "anilist",
+      "id": "106286",
+      "type": "MOVIE",
+      "categories": [
+        "ANIME",
+        "MOVIE"
+      ],
+      "startDate": "Fri, 19 Jul 2019 00:00:00 GMT",
+      "score": 0.8,
+      "titles": [
+        {
+          "language": "en",
+          "title": "Weathering With You",
+          "score": 0.8
+        },
+        {
+          "language": "jp-en",
+          "title": "Tenki no Ko",
+          "score": 0.8
+        },
+        {
+          "language": "jp",
+          "title": "天気の子",
+          "score": 0.8
+        }
+      ],
+      "scope": "RUN",
+      "episodeCount": 1
+    },
+    {
+      "uri": "malmanga:123968",
+      "origin": "malmanga",
+      "id": "123968",
+      "titles": [
+        {
+          "language": "en",
+          "title": "Weathering With You",
+          "score": 0.8
+        },
+        {
+          "language": "jp-en",
+          "title": "Tenki no Ko",
+          "score": 0.8
+        },
+        {
+          "language": "jp",
+          "title": "天気の子",
+          "score": 0.8
+        }
+      ],
+      "scope": "RUN",
+      "type": "MANGA",
+      "categories": [
+        "MANGA"
+      ],
+      "startDate": "Thu, 25 Jul 2019 00:00:00 GMT"
+    }
+  ],
+  "claims": [
+    {
+      "mediaUri": "malmanga:123968",
+      "handleUri": "anilist:106286",
+      "relation": "SAME_AS"
+    }
+  ],
+  "expect": {
+    "together": [],
+    "apart": [
+      [
+        "anilist:106286",
+        "malmanga:123968"
+      ]
+    ],
+    "unrelated": [
+      "anilist:106286",
+      "malmanga:123968"
+    ]
+  },
+  "checked": {
+    "by": "agent:opus, from AniList public answers",
+    "at": "2026-12-06",
+    "notes": "AniList 106286 is ANIME, format MOVIE, from 2019-07-19. 123968 is the idMal AniList gives for the manga 110218. The malmanga row and its wrong claim are a shape a source mints from step 2 on, when the MyAnimeList manga pages are read: its type, titles and start date are AniList's for the manga, since the MyAnimeList page was not read."
+  },
+  "pending": "new store"
+}

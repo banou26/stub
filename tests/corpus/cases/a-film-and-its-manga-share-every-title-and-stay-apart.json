@@ -1,0 +1,111 @@
+{
+  "name": "Tenki no Ko the film and Tenki no Ko the manga stay apart",
+  "source": {
+    "file": "AniList answers, read 2026-12-06",
+    "test": "APP-1287 step 1"
+  },
+  "why": "Tenki no Ko (Weathering With You) is a feature film released 2019-07-19, and its manga adaptation is a different work, a comic serialised from 2019-07-25. One is watched and the other is read, so no row of the manga is the film, whatever titles and dates they share: the two carry exactly the same three titles six days apart. The manga is one work under two ids, AniList 110218 and the MyAnimeList manga id AniList gives for it.",
+  "rows": [
+    {
+      "uri": "anilist:106286",
+      "origin": "anilist",
+      "id": "106286",
+      "type": "MOVIE",
+      "categories": [
+        "ANIME",
+        "MOVIE"
+      ],
+      "startDate": "Fri, 19 Jul 2019 00:00:00 GMT",
+      "score": 0.8,
+      "titles": [
+        {
+          "language": "en",
+          "title": "Weathering With You",
+          "score": 0.8
+        },
+        {
+          "language": "jp-en",
+          "title": "Tenki no Ko",
+          "score": 0.8
+        },
+        {
+          "language": "jp",
+          "title": "天気の子",
+          "score": 0.8
+        }
+      ],
+      "scope": "RUN",
+      "episodeCount": 1
+    },
+    {
+      "uri": "anilist:110218",
+      "origin": "anilist",
+      "id": "110218",
+      "type": "MANGA",
+      "categories": [
+        "MANGA"
+      ],
+      "startDate": "Thu, 25 Jul 2019 00:00:00 GMT",
+      "score": 0.8,
+      "titles": [
+        {
+          "language": "en",
+          "title": "Weathering With You",
+          "score": 0.8
+        },
+        {
+          "language": "jp-en",
+          "title": "Tenki no Ko",
+          "score": 0.8
+        },
+        {
+          "language": "jp",
+          "title": "天気の子",
+          "score": 0.8
+        }
+      ],
+      "scope": "RUN"
+    },
+    {
+      "uri": "malmanga:123968",
+      "origin": "malmanga",
+      "id": "123968",
+      "titles": [],
+      "scope": "RUN"
+    }
+  ],
+  "claims": [
+    {
+      "mediaUri": "anilist:110218",
+      "handleUri": "malmanga:123968",
+      "relation": "SAME_AS"
+    }
+  ],
+  "expect": {
+    "together": [
+      [
+        "anilist:110218",
+        "malmanga:123968"
+      ]
+    ],
+    "apart": [
+      [
+        "anilist:106286",
+        "anilist:110218"
+      ],
+      [
+        "anilist:106286",
+        "malmanga:123968"
+      ]
+    ],
+    "unrelated": [
+      "anilist:106286"
+    ]
+  },
+  "checked": {
+    "by": "agent:opus, from AniList public answers",
+    "at": "2026-12-06",
+    "notes": "AniList 106286 is ANIME, format MOVIE, from 2019-07-19, idMal 38826. AniList 110218 is MANGA, format MANGA, from 2019-07-25, idMal 123968. The titles are the romaji, english and native titles AniList gives both. The malmanga row is the shape step 1 produces: the id is only named by AniList's book row and nobody answers it, so it carries no type and no title and is a book by its origin alone."
+  },
+  "pending": "new store"
+}

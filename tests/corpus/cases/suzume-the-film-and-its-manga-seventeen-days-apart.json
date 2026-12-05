@@ -1,0 +1,90 @@
+{
+  "name": "Suzume the film and Suzume the manga, seventeen days apart, stay apart",
+  "source": {
+    "file": "AniList answers, read 2026-12-06",
+    "test": "APP-1287 step 1"
+  },
+  "why": "Suzume no Tojimari is a feature film released 2022-11-11, and its manga adaptation is a different work, a comic serialised from 2022-10-25. They share every title and start seventeen days apart, but a film is never a comic, so neither is the other or a part of it.",
+  "rows": [
+    {
+      "uri": "anilist:142770",
+      "origin": "anilist",
+      "id": "142770",
+      "type": "MOVIE",
+      "categories": [
+        "ANIME",
+        "MOVIE"
+      ],
+      "startDate": "Fri, 11 Nov 2022 00:00:00 GMT",
+      "score": 0.8,
+      "titles": [
+        {
+          "language": "en",
+          "title": "Suzume",
+          "score": 0.8
+        },
+        {
+          "language": "jp-en",
+          "title": "Suzume no Tojimari",
+          "score": 0.8
+        },
+        {
+          "language": "jp",
+          "title": "すずめの戸締まり",
+          "score": 0.8
+        }
+      ],
+      "scope": "RUN",
+      "episodeCount": 1
+    },
+    {
+      "uri": "anilist:156544",
+      "origin": "anilist",
+      "id": "156544",
+      "type": "MANGA",
+      "categories": [
+        "MANGA"
+      ],
+      "startDate": "Tue, 25 Oct 2022 00:00:00 GMT",
+      "score": 0.8,
+      "titles": [
+        {
+          "language": "en",
+          "title": "Suzume",
+          "score": 0.8
+        },
+        {
+          "language": "jp-en",
+          "title": "Suzume no Tojimari",
+          "score": 0.8
+        },
+        {
+          "language": "jp",
+          "title": "すずめの戸締まり",
+          "score": 0.8
+        }
+      ],
+      "scope": "RUN"
+    }
+  ],
+  "claims": [],
+  "expect": {
+    "together": [],
+    "apart": [
+      [
+        "anilist:142770",
+        "anilist:156544"
+      ]
+    ],
+    "unrelated": [
+      "anilist:142770",
+      "anilist:156544"
+    ]
+  },
+  "checked": {
+    "by": "agent:opus, from AniList public answers",
+    "at": "2026-12-06",
+    "notes": "AniList 142770 is ANIME, format MOVIE, from 2022-11-11, idMal 50594. AniList 156544 is MANGA, format MANGA, from 2022-10-25, idMal 152974. The titles are the romaji, english and native titles AniList gives both."
+  },
+  "pending": "new store"
+}
