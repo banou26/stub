@@ -80,21 +80,26 @@ export const liveValues = (entry: JournalEntry): { values: Partial<EntryValues>,
 
 export const isListed = (values: Partial<EntryValues>) => LIST_FIELDS.some(field => values[field] != null)
 
-/** Two copies of ONE entry: per field the newer write, the later tombstone, and every id either knows. */
+/**
+ * Two copies of ONE entry: per field the newer write, the later tombstone, and every id either knows. A field this
+ * version does not know is carried the same way, so a field a newer version wrote survives this one's merges.
+ */
 export const mergeEntries = (a: JournalEntry, b: JournalEntry): JournalEntry => {
-  const fields: JournalEntry['fields'] = {}
-  for (const field of FIELDS) {
-    const left = a.fields[field]
-    const right = b.fields[field]
+  const lefts = new Map<string, Stamped<unknown> | undefined>(Object.entries(a.fields))
+  const rights = new Map<string, Stamped<unknown> | undefined>(Object.entries(b.fields))
+  const fields = new Map<string, Stamped<unknown>>()
+  for (const field of new Set([...lefts.keys(), ...rights.keys()])) {
+    const left = lefts.get(field)
+    const right = rights.get(field)
     const kept = !left ? right : !right ? left : compareStamps(left.stamp, right.stamp) >= 0 ? left : right
-    if (kept) (fields as Record<Field, unknown>)[field] = kept
+    if (kept) fields.set(field, kept)
   }
   const deleted = newest(a.deleted, b.deleted)
   return {
     id: a.id,
     ids: [...new Set([...a.ids, ...b.ids])].sort(),
     ...(a.key ?? b.key ? { key: a.key ?? b.key } : {}),
-    fields,
+    fields: Object.fromEntries(fields) as JournalEntry['fields'],
     ...(deleted ? { deleted } : {}),
   }
 }

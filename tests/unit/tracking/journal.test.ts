@@ -4,6 +4,8 @@ import { describe, expect, test } from 'vitest'
 
 import {
   combine,
+  isListed,
+  liveValues,
   mergeEntries,
   mergeFiles,
   openJournal,
@@ -107,6 +109,48 @@ describe('merging copies', () => {
     expect(reopened.find(writable('ag:(anilist:2)')).state, 'the other tab\'s entry is still on disk').toBe('LISTED')
     const found = reopened.find(MEDIA)
     expect(found.state === 'LISTED' && found.values).toEqual({ progress: 4, score: 60 })
+  })
+})
+
+// A newer version may write a field this one has no name for, and every merge here must hand it back.
+describe('a field this version does not know', () => {
+  const stamped = (value: unknown, at: number, by: string) => ({ value, stamp: { at, by } })
+  const entry = (fields: Record<string, unknown>): JournalEntry => ({ id: 'e', ids: ['anilist:1'], fields: fields as JournalEntry['fields'] })
+  const file = (device: string, entries: JournalEntry[]): JournalFile => ({ version: 1, device, clock: 0, entries })
+  const here = entry({ progress: stamped(2, 100, 'a'), progressVolumes: stamped(3, 300, 'a') })
+  const there = entry({ progressVolumes: stamped(1, 200, 'b'), chaptersRead: stamped(40, 250, 'b') })
+
+  test('is kept through a merge in either order, the newer write winning, and is never read as a known field', () => {
+    const merged = mergeEntries(here, there)
+    expect(merged.fields).toEqual({ progress: stamped(2, 100, 'a'), progressVolumes: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
+    expect(mergeEntries(there, here)).toEqual(merged)
+    expect(liveValues(merged).values).toEqual({ progress: 2 })
+    expect(isListed(liveValues(there).values), 'only the known list fields list an entry').toBe(false)
+  })
+
+  test('named __proto__ is kept as an own field and never becomes the prototype', () => {
+    const crafted = JSON.parse('{"id":"e","ids":["anilist:1"],"fields":{"__proto__":{"status":{"value":"COMPLETED","stamp":{"at":100,"by":"a"}}}}}') as JournalEntry
+    const merged = mergeEntries(crafted, entry({}))
+    expect(Object.getPrototypeOf(merged.fields)).toBe(Object.prototype)
+    expect(Object.keys(merged.fields)).toEqual(['__proto__'])
+    expect(liveValues(merged).values).toEqual({})
+  })
+
+  test('is kept through merging two files, in either order', () => {
+    const merged = mergeFiles(file('a', [here]), file('b', [there]))
+    expect(merged.entries[0]!.fields).toMatchObject({ progressVolumes: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
+    expect(mergeFiles(file('b', [there]), file('a', [here])).entries).toEqual(merged.entries)
+  })
+
+  test('is kept when this version writes the entry again', async () => {
+    const store = memoryStore()
+    await store.write(JSON.stringify({ ...file('device-a', [here]), clock: 300 }))
+    const journal = await openJournal(store, { now: clock(400), uuid })
+    await journal.save(MEDIA, { score: 70 })
+
+    const [written] = (JSON.parse(store.text()!) as JournalFile).entries
+    expect(written!.fields).toEqual({ ...here.fields, score: stamped(70, 400, 'device-a') })
+    expect(journal.find(MEDIA)).toMatchObject({ state: 'LISTED', values: { progress: 2, score: 70 } })
   })
 })
 
