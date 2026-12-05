@@ -1,9 +1,9 @@
 import type { AddressInfo } from 'node:net'
 import type { Frame, Locator, Page } from '@playwright/test'
 
-import { chromium, expect, firefox, test } from '@playwright/test'
+import { chromium, expect, firefox, test as base } from '@playwright/test'
 import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
@@ -38,49 +38,51 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
   '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
 }
-let dir: string
-let server: Server
 let origin: string
 
-test.beforeAll(async () => {
-  test.setTimeout(300_000)
-  dir = mkdtempSync(join(tmpdir(), 'stub-title-'))
-  const plugins = join(ROOT, 'src', 'plugins')
-  const fetch = join(ROOT, 'src', 'utils', 'fetch')
-  await build({
-    configFile: join(ROOT, 'vite.config.ts'),
-    root: ROOT,
-    logLevel: 'error',
-    worker: { plugins: workerFakes },
-    // the player page too, which `npm run build` leaves to the lib build
-    build: { outDir: dir, emptyOutDir: true, rollupOptions: { input: { main: join(ROOT, 'index.html'), embed: join(ROOT, 'embed.html') } } },
-    plugins: [offerEveryLanguage(), {
-      name: 'spec-fake-plugins',
-      enforce: 'pre',
-      resolveId: (source, importer) => {
-        const path = importer && resolve(dirname(importer), source)
-        return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
-          : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
-          : undefined
-      },
-    }],
-  })
+// In one worker the file took 26 minutes on CI, so its tests run in parallel, each worker building once. The build is
+// a worker fixture and not a beforeAll: Playwright deals a parallel file with a beforeAll out in one block of tests a
+// worker and a shard, where without one each test goes to the next free worker.
+const test = base.extend<object, { app: void }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright refuses a fixture whose first parameter is not an object pattern
+  app: [async ({}, use) => {
+    const dir = mkdtempSync(join(tmpdir(), 'stub-title-'))
+    const plugins = join(ROOT, 'src', 'plugins')
+    const fetch = join(ROOT, 'src', 'utils', 'fetch')
+    await build({
+      configFile: join(ROOT, 'vite.config.ts'),
+      root: ROOT,
+      logLevel: 'error',
+      worker: { plugins: workerFakes },
+      // the player page too, which `npm run build` leaves to the lib build
+      build: { outDir: dir, emptyOutDir: true, rollupOptions: { input: { main: join(ROOT, 'index.html'), embed: join(ROOT, 'embed.html') } } },
+      plugins: [offerEveryLanguage(), {
+        name: 'spec-fake-plugins',
+        enforce: 'pre',
+        resolveId: (source, importer) => {
+          const path = importer && resolve(dirname(importer), source)
+          return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
+            : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            : undefined
+        },
+      }],
+    })
 
-  server = createServer((request, response) => {
-    const path = decodeURIComponent(new URL(request.url ?? '/', 'http://app').pathname)
-    const file = join(dir, path)
-    const served = !relative(dir, file).startsWith('..') && existsSync(file) && statSync(file).isFile() ? file : join(dir, 'index.html')
-    response.writeHead(200, { 'content-type': TYPES[extname(served)] ?? 'application/octet-stream' })
-    createReadStream(served).pipe(response)
-  })
-  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-  origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    const server = createServer((request, response) => {
+      const path = decodeURIComponent(new URL(request.url ?? '/', 'http://app').pathname)
+      const file = join(dir, path)
+      const served = !relative(dir, file).startsWith('..') && existsSync(file) && statSync(file).isFile() ? file : join(dir, 'index.html')
+      response.writeHead(200, { 'content-type': TYPES[extname(served)] ?? 'application/octet-stream' })
+      createReadStream(served).pipe(response)
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    await use()
+    await new Promise(resolve => server.close(resolve))
+    rmSync(dir, { recursive: true, force: true })
+  }, { scope: 'worker', auto: true, timeout: 300_000 }],
 })
-
-test.afterAll(async () => {
-  await new Promise(resolve => server ? server.close(resolve) : resolve(undefined))
-  if (dir) rmSync(dir, { recursive: true, force: true })
-})
+test.describe.configure({ mode: 'parallel' })
 
 test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
