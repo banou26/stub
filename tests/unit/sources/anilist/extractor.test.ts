@@ -15,11 +15,17 @@ import { resolvers } from '../../../../src/sources/anilist/extractor'
 import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
 import { unreleasedEpisodes } from '../../../../src/router/home/episodes'
 import { neighbours } from '../../../../src/router/watch/neighbours'
+import { mediumOf } from '../../../../src/worker/graph/plugins/origins'
+import { siteMedia } from '../../../../src/worker/store/filter'
+import { legacyKept } from '../../../../src/worker/store/normalize'
 import BEBOP from '../../../fixtures/credits/anilist-bebop.json'
 import SAMPLES from '../../../fixtures/descriptions/samples.json'
 import MUSHOKU from './__fixtures__/anilist-recommendations-108465.json'
 import TENKI_FILM from './__fixtures__/anilist-movie-106286.json'
 import TENKI_FILM_NORMALIZED from './__fixtures__/anilist-movie-106286.normalized.json'
+import TENKI_MANGA from './__fixtures__/anilist-manga-110218.json'
+import KUMO_NOVEL from './__fixtures__/anilist-novel-86406.json'
+import LOOK_BACK from './__fixtures__/anilist-one-shot-136807.json'
 
 const ANILIST = 'https://graphql.anilist.co/'
 
@@ -699,4 +705,48 @@ test('an anime answer normalizes field for field as before', async () => {
   const { media } = await openRecorded(TENKI_FILM, true)
   expect(JSON.parse(JSON.stringify(withoutIds(media)))).toStrictEqual(TENKI_FILM_NORMALIZED)
   expect(Object.keys(media).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
+})
+
+// Read signed out on 2026-12-06: Tenki no Ko's manga (110218, idMal 123968) with its details, Kumo desu ga, Nani ka?'s
+// light novel (86406, idMal 95012) and Look Back (136807, idMal 138673). AniList showed no MANGA entry with a null
+// format, so that one is the manga's answer with its format nulled by hand.
+describe('a book AniList answers', () => {
+  const BOOKS = [
+    [TENKI_MANGA, 'MANGA', ['MANGA'], 'malmanga:123968', 13, 3],
+    [{ data: { Media: { ...TENKI_MANGA.data.Media, format: null } } }, 'MANGA', ['MANGA'], 'malmanga:123968', 13, 3],
+    [KUMO_NOVEL, 'NOVEL', ['NOVEL'], 'malmanga:95012', 384, 16],
+    [LOOK_BACK, 'ONE_SHOT', ['MANGA'], 'malmanga:138673', 1, 1],
+  ] as const
+
+  test('is typed and filed as a book by its AniList type, with its counts, its country and a manga id', async () => {
+    for (const [answer, type, categories, handle, chapterCount, volumeCount] of BOOKS) {
+      const { media } = await openRecorded(answer)
+      const label = `${media.uri} ${answer.data.Media.format}`
+      expect(media, label).toMatchObject({ type, categories, chapterCount, volumeCount, countryOfOrigin: 'JP' })
+      expect(handleUris(media), label).toEqual([handle])
+      expect(media.handles[0].node.url, label).toBe(`https://myanimelist.net/manga/${handle.slice('malmanga:'.length)}`)
+      expect(mediumOf(media.origin, media.type), label).toBe('BOOK')
+    }
+  })
+
+  test('is asked for by its id alone, with no type', async () => {
+    const { bodies } = await openRecorded(TENKI_MANGA)
+    expect(bodies.map(body => body.variables)).toEqual([{ id: 110218 }])
+  })
+
+  // AniList's picks beside a manga are manga, and their `idMal` is a manga id: 53419's is 23419
+  test('a recommended manga carries its MyAnimeList manga id and never an anime one', async () => {
+    const { media } = await openRecorded(TENKI_MANGA, true)
+    const picks: Pick[] = media.recommendations
+    expect(picks.map(({ node }) => [node.uri, node.type, handleUris(node)])).toContainEqual(['anilist:53419', 'MANGA', ['malmanga:23419']])
+    const handles = picks.flatMap(({ node }) => node.handles.map(({ node }) => node as { uri: string, url: string }))
+    expect(handles.length).toBeGreaterThan(0)
+    expect(handles.filter(({ uri, url }) => !uri.startsWith('malmanga:') || !url.includes('/manga/'))).toEqual([])
+  })
+
+  test('is drawn by no site and never reaches the legacy store', async () => {
+    const { media } = await openRecorded(TENKI_MANGA, true)
+    for (const site of ['anime', 'movie', 'series', 'stub'] as const) expect(siteMedia(media, site), site).toBeUndefined()
+    expect(legacyKept([media])).toEqual([])
+  })
 })
