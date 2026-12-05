@@ -27,8 +27,9 @@ export default defineConfig({
     channel: 'chromium',
     launchOptions: {
       executablePath: detectChromePath(),
-      // this is the owner's machine: no run gets to make noise on it, headless or not
-      args: ['--mute-audio'],
+      // this is the owner's machine: no run gets to make noise on it, headless or not. And no page reaches past the test
+      // servers: every other host fails to resolve, whatever a spec's routes miss
+      args: ['--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1'],
     },
   },
   webServer: {

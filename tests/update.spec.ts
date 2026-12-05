@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
 
-import config from '../playwright.config'
 import { layer } from '../src/layers'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { workerFakes } from './worker-fakes'
@@ -22,11 +21,8 @@ import { workerFakes } from './worker-fakes'
 // browser in English gets English.
 
 const expect = baseExpect.configure({ timeout: 30_000 })
-// every request that leaves the server is refused by name, since a route would turn the browser's
-// HTTP cache off and the reload is meant to be served from it. `use` replaces the config's args, so
-// they are spread back in, the mute with them.
-const launchOptions = config.use?.launchOptions
-test.use({ launchOptions: { ...launchOptions, args: [...launchOptions?.args ?? [], '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1'] } })
+// no route here: a route would turn the browser's HTTP cache off, and the reload is meant to be served from it. What
+// leaves the server is refused by name, in playwright.config.ts
 test.describe.configure({ timeout: 180_000 })
 
 const ROOT = join(import.meta.dirname, '..')
