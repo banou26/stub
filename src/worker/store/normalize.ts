@@ -2,6 +2,8 @@ import type { Media, MediaHandle } from '../../generated/schema/types.generated'
 import type { Media as StoreMedia } from './types'
 import type { Uri } from '../../utils/uri'
 
+import { mediumOf } from '../graph/plugins/origins'
+
 /**
  * The graphql row a source produced, as the row the store holds.
  *
@@ -79,6 +81,15 @@ export const normalizeToStoreMedia = (media: Media): StoreMedia => ({
       }
       : null,
 })
+
+const isVideo = (media: Pick<Media, 'origin' | 'type'>) => mediumOf(media.origin, media.type) === 'VIDEO'
+
+/**
+ * The rows the legacy store takes: every video row, without its claims on a book. The legacy store has no medium rule,
+ * so a book row or a claim with a book end never reaches it.
+ */
+export const legacyKept = (medias: Media[]): Media[] =>
+  medias.filter(isVideo).map(media => ({ ...media, handles: media.handles?.filter(handle => !handle?.node || isVideo(handle.node)) }))
 
 /**
  * What rows claim through their handles, one claim per pair and relation.

@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from 'vite-plus/test'
 
 import { aggregateMedia } from '../../../../src/worker/store/aggregate'
 import { resetStore } from '../../../../src/worker/store/db'
-import { handleClaims, normalizeToStoreMedia } from '../../../../src/worker/store/normalize'
+import { handleClaims, legacyKept, normalizeToStoreMedia } from '../../../../src/worker/store/normalize'
 
 const gql = (uri: string, scope?: 'RUN' | 'CONTAINER' | null, fields: Record<string, unknown> = {}) => ({
   _id: uri,
@@ -106,4 +106,34 @@ test('handleClaims says which claims an address rebuilt, one per pair and relati
     { mediaUri: 'jw:1-1', handleUri: 'mal:6', relation: 'SAME_AS', address: true },
     { mediaUri: 'jw:1-1', handleUri: 'mal:6', relation: 'PART_OF', address: false },
   ])
+})
+
+const handle = (node: unknown, relation = 'SAME_AS') => ({ node, relation })
+
+test('legacyKept drops a book row and every claim with a book end, either way round', () => {
+  const film = gql('anilist:106286', 'RUN', { type: 'MOVIE', handles: [handle(gql('mal:38826')), handle(gql('malmanga:123968'))] })
+  const manga = gql('anilist:110218', 'RUN', { type: 'MANGA', handles: [handle(gql('anilist:106286', 'RUN', { type: 'MOVIE' }))] })
+  const novel = gql('anilist:86406', 'RUN', { type: 'NOVEL' })
+  const malManga = gql('malmanga:152974', 'RUN', { handles: [handle(gql('anilist:142770'), 'PART_OF')] })
+  const typedBookNode = gql('kitsu:1', 'RUN', { handles: [handle(gql('anilist:110218', 'RUN', { type: 'ONE_SHOT' }))] })
+
+  const kept = legacyKept([film, manga, novel, malManga, typedBookNode])
+  expect(kept.map(media => media.uri)).toEqual(['anilist:106286', 'kitsu:1'])
+  expect(handleClaims(kept)).toEqual([{ mediaUri: 'anilist:106286', handleUri: 'mal:38826', relation: 'SAME_AS', address: false }])
+})
+
+test('legacyKept keeps a video batch as it was', () => {
+  const batch = [
+    gql('jw:1-1', 'RUN', {
+      type: 'TV',
+      categories: ['SERIES'],
+      handles: [handle(gql('tmdb:1'), 'PART_OF'), { node: gql('mal:6'), relation: 'SAME_AS', provenance: 'address' }, { node: null, relation: 'SAME_AS' }],
+    }),
+    gql('mal:6', 'RUN', { type: 'TV', categories: ['ANIME', 'SERIES'] }),
+    gql('tmdb:1', 'CONTAINER'),
+  ]
+  const kept = legacyKept(batch)
+  expect(kept).toEqual(batch)
+  expect(kept.map(normalizeToStoreMedia)).toEqual(batch.map(normalizeToStoreMedia))
+  expect(handleClaims(kept)).toEqual(handleClaims(batch))
 })

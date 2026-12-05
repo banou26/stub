@@ -27,7 +27,7 @@ import { fetch, fetchWithBackoff } from './fetch'
 import { isAggregatedUri, fromAggregatedUri, type AggregatedUri } from '../utils/uri'
 import { upsertMedia, upsertEpisodes, upsertOrigins, findAggregatedMedia } from './store/db'
 import { aggregateMedia, recursivelyUnwrapMediaHandles } from './store/aggregate'
-import { handleClaims, normalizeToStoreMedia } from './store/normalize'
+import { handleClaims, legacyKept, normalizeToStoreMedia } from './store/normalize'
 import { listenMultipleIterator } from './store/events'
 import {
   askAccount,
@@ -142,8 +142,8 @@ const listenForMediaChangesForContext = async function* (
 }
 
 const mediaInserter = new DataLoader<Media, Media>(async (medias) => {
-  const allUnwrapped = (medias as Media[]).flatMap(recursivelyUnwrapMediaHandles)
-  await upsertMedia(allUnwrapped.map(normalizeToStoreMedia), handleClaims(allUnwrapped))
+  const kept = legacyKept((medias as Media[]).flatMap(recursivelyUnwrapMediaHandles))
+  await upsertMedia(kept.map(normalizeToStoreMedia), handleClaims(kept))
   return medias
 }, {
   cache: false,
