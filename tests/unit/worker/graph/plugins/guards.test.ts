@@ -1,5 +1,5 @@
 /**
- * The nine guards of 5.2, one case each, every one of them with its CONTROL: the pair that differs
+ * The guards of 5.2, one case each, every one of them with its CONTROL: the pair that differs
  * in exactly the fact the guard reads and passes.
  *
  * A guard is a rule about what NOT to write, so a suite without controls would report the same green
@@ -145,6 +145,16 @@ beforeAll(async () => {
     await answer('media', media('anilist:900', { titles: [title('en', 'Nine')], type: 'TV', categories: ['SERIES'] })),
     await answer('media', media('anilist:901', { titles: [title('en', 'Nine')], type: 'TV', categories: ['SERIES'] })),
     await answer('media', media('tmdb:901', { titles: [title('en', 'Nine')], type: 'TV', categories: ['SERIES'] })),
+    // cross-medium: an AniList manga, the malmanga id it names (no type: a book by its origin), and series
+    await answer('media', media('anilist:1100', { titles: [title('en', 'Eleven')], type: 'MANGA', categories: ['MANGA'] })),
+    await answer('media', media('malmanga:1100', { titles: [] })),
+    await answer('media', media('anilist:1101', { titles: [title('en', 'Eleven')], type: 'TV', categories: ['ANIME', 'SERIES'] })),
+    await answer('media', media('anilist:1102', { titles: [title('en', 'Eleven b')], type: 'TV', categories: ['ANIME', 'SERIES'] })),
+    await answer('media', media('kitsu:1102', { titles: [title('en', 'Eleven b')], type: 'TV', categories: ['ANIME', 'SERIES'] })),
+    // a book run facing a video container, and a book container facing a video run
+    await answer('media', media('cr:C1103', { scope: 'CONTAINER', titles: [title('en', 'Eleven c')], type: 'TV', categories: ['ANIME', 'SERIES'] })),
+    await answer('media', media('malmanga:1103', { titles: [] })),
+    await answer('media', media('anilist:1104', { scope: 'CONTAINER', titles: [title('en', 'Eleven d')], type: 'MANGA', categories: ['MANGA'] })),
     // a pair nothing else in this file touches, for the two cases about ORDER rather than about a
     // guard: a containment edge another case wrote would refuse them `contained` before order counts
     await answer('media', media('anilist:1000', { titles: [title('en', 'Ten')] })),
@@ -432,6 +442,34 @@ test('settleLedger excludes pairwise-refused claims while keeping unprofiled own
   expect(ledger.refused4.size).toBe(0)
   expect(ledger.ownClaims.get('kitsu:42337')).toEqual(['mal:39473'])
   expect(ledger.claims.get('kitsu:42337')?.has('mal:39473')).toBe(true)
+})
+
+// A cross-medium claim enters no map of the ledger. Left in `claims` it would still be cut by
+// `sharedCut`, and left in `claimsInto` it would contest the video claim beside it: here the manga's id
+// naming the series' MyAnimeList id would make mal:1 contested and keep anilist:1 out of it.
+// Mutation: move the check down to the pairwise skip, or drop it, and mal:1 is contested.
+test('settleLedger leaves a cross-medium claim out of every map, so it contests nothing', () => {
+  const claim = (claimant: string, target: string) => ({
+    claimant, target, claimer: claimant.slice(0, claimant.indexOf(':')), provenance: 'source',
+  })
+  const profiles = new Map([
+    ['anilist:1', { scope: 'RUN', idParent: null, medium: 'VIDEO' as const }],
+    ['mal:1', { scope: 'RUN', idParent: null, medium: 'VIDEO' as const }],
+    ['malmanga:9', { scope: 'RUN', idParent: null, medium: 'BOOK' as const }],
+    ['anilist:2', { scope: 'RUN', idParent: null, medium: 'BOOK' as const }],
+  ])
+  const ledger = settleLedger(profiles, [
+    claim('anilist:1', 'mal:1'),
+    claim('malmanga:9', 'anilist:2'),
+    claim('malmanga:9', 'mal:1'),
+  ])
+
+  expect(ledger.claims.get('malmanga:9')).toEqual(new Set(['anilist:2']))
+  expect(ledger.ownClaims.get('malmanga:9')).toEqual(['anilist:2'])
+  expect(ledger.claimsInto.get('mal:1')).toEqual([{ claimant: 'anilist:1', claimer: 'anilist' }])
+  expect(ledger.contested.size).toBe(0)
+  expect(ledger.components.membersOf('anilist:1')).toEqual(['anilist:1', 'mal:1'])
+  expect(ledger.components.membersOf('malmanga:9')).toEqual(['anilist:2', 'malmanga:9'])
 })
 
 test('settleLedger keeps a contested row apart when a third show also contests one or both sides', () => {
@@ -730,6 +768,69 @@ test('the partOf guards refuse self, inverted and an unknown scope, and pass RUN
     .toMatchObject({ status: 'active', reason: 'asserted' })
 })
 
+// CROSS-MEDIUM: a book is never the same as a video, and never a part of one, so the refusal writes
+// no downgrade either: a PART_OF would attach the two and draw the book as the video's badge.
+// Mutation: drop the check from `sameAsVerdict` and the first pair welds.
+test('a book is refused as the same as a video, with no downgrade, and two books join', async () => {
+  await propose([sameAs('malmanga:1100', 'anilist:1101'), sameAs('malmanga:1100', 'anilist:1100')])
+
+  const rows = await linksOf()
+  expect(rows.filter(row => row.pair === 'malmanga:1100 anilist:1101' || row.pair === 'anilist:1101 malmanga:1100')).toEqual([{
+    pair: 'malmanga:1100 anilist:1101', kind: 'SAME_AS', status: 'refused', reason: 'cross-medium',
+    evidence: '{"theirs":"VIDEO","ours":"BOOK"}', supports: null, confidence: 1,
+  }])
+  expect(rows.find(row => row.pair === 'malmanga:1100 anilist:1100'), 'the control: two ids of one book')
+    .toMatchObject({ kind: 'SAME_AS', status: 'active', reason: 'asserted' })
+  expect(precedenceClassOf(sameAs('malmanga:1100', 'anilist:1100')), 'a MyAnimeList manga id names one work')
+    .toBe('run-id')
+})
+
+// The medium is weighed before the scopes: a book run facing a video container would otherwise be
+// refused cross-scope and downgraded into a PART_OF that attaches the book to the video.
+// Mutation: move the check in `sameAsVerdict` below the scope guards and a PART_OF appears.
+test('a book run proposed as the same as a video container is refused cross-medium, with no PART_OF', async () => {
+  await propose([sameAs('malmanga:1103', 'cr:C1103')])
+
+  expect((await linksOf()).filter(row => row.pair.includes('malmanga:1103'))).toEqual([{
+    pair: 'malmanga:1103 cr:C1103', kind: 'SAME_AS', status: 'refused', reason: 'cross-medium',
+    evidence: '{"theirs":"VIDEO","ours":"BOOK"}', supports: null, confidence: 1,
+  }])
+})
+
+// Mutation: drop the check from `partOfVerdict` and the manga is attached to the series; move it
+// below `inverted` and the book container is refused as inverted.
+test('the partOf guards refuse a book as a part of a video, and pass a book into a book', async () => {
+  await propose([partOf('anilist:1100', 'anilist:1101'), partOf('malmanga:1100', 'anilist:1100'), partOf('anilist:1104', 'anilist:1101')])
+
+  const rows = await linksOf()
+  expect(rows.find(row => row.pair === 'anilist:1100 anilist:1101')).toMatchObject({
+    kind: 'PART_OF', status: 'refused', reason: 'cross-medium', evidence: '{"theirs":"VIDEO","ours":"BOOK"}',
+  })
+  expect(rows.find(row => row.pair === 'malmanga:1100 anilist:1100'), 'the control')
+    .toMatchObject({ kind: 'PART_OF', status: 'active', reason: 'asserted' })
+  expect(rows.find(row => row.pair === 'anilist:1104 anilist:1101'), 'a book container into a video run')
+    .toMatchObject({ kind: 'PART_OF', status: 'refused', reason: 'cross-medium' })
+})
+
+// THE STICKY RULE meets the medium: a link welded while AniList had not answered is retracted once
+// AniList says the row is a book, by a pass that proposes nothing.
+// Mutation: drop the check from `sameAsVerdict` and the link stays active.
+test('an active link is retracted with no downgrade when one end turns out to be a book', async () => {
+  await propose([sameAs('kitsu:1102', 'anilist:1102')])
+  expect((await linksOf())[0]).toMatchObject({ pair: 'kitsu:1102 anilist:1102', status: 'active' })
+
+  await ingestAnswers([
+    await answer('media', media('anilist:1102', { titles: [title('en', 'Eleven b')], type: 'MANGA', categories: ['MANGA'] })),
+  ])
+  await runProfile()
+  await propose([], { full: false, uris: [], clusters: [], pairs: [] })
+
+  expect(await linksOf()).toEqual([{
+    pair: 'kitsu:1102 anilist:1102', kind: 'SAME_AS', status: 'refused', reason: 'cross-medium',
+    evidence: '{"theirs":"BOOK","ours":"VIDEO"}', supports: null, confidence: 1,
+  }])
+})
+
 // PRECEDENCE (5.2): two proposals reaching one `LINK` key are one row, and the first in class order
 // supplies its reason while every one of them contributes its supports. A title link therefore never
 // beats an id claim into the same target, whichever order the plugin emitted them in.
@@ -872,7 +973,7 @@ test('the batch component read equals the recursive LINK*0..8 walk of 3.5', asyn
 // shape of the failure: an uninvalidated cache is stale in both directions, not just after a delete.
 test('a component snapshot is dropped by a direct write, not only by the writer', async () => {
   // its own pair, and the LINK is written DIRECTLY rather than proposed: what is under test is the
-  // cache's invalidation, so the setup must not also depend on nine guards agreeing to write it
+  // cache's invalidation, so the setup must not also depend on every guard agreeing to write it
   await ingestAnswers([
     await answer('media', media('mal:920', { titles: [title('ja', 'Snapshot Probe')], type: 'TV', categories: ['ANIME', 'SERIES'] })),
     await answer('media', media('kitsu:920', { titles: [title('ja', 'Snapshot Probe')], type: 'TV', categories: ['ANIME', 'SERIES'] })),

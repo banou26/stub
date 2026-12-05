@@ -1,5 +1,5 @@
 /**
- * The nine guards of 5.2, the downgrade they write instead, and the `partOf` guards beside them.
+ * The guards of 5.2, the downgrade they write instead, and the `partOf` guards beside them.
  *
  * Union-find logic lives in `./union-find.ts` and joint Guard 4/5 claim settlement lives in
  * `./ledger.ts`; this module caches the per-epoch snapshots, builds batches for `./writer.ts`,
@@ -21,6 +21,7 @@ import {
   downgradeTo,
   identityOf,
   identitySpaceOf,
+  mediumVerdict,
   originOf,
   postSettlementVerdict,
   runSideLength,
@@ -39,6 +40,7 @@ import {
   type SameAsSubject,
   type SameAsVerdict,
 } from './ledger'
+import type { Medium } from './origins'
 import { apart, componentsOf, pairKey, type Components } from './union-find'
 
 export type {
@@ -68,7 +70,7 @@ export {
 
 /** The guards in the order 5.2 states them. Exported so a test walks the rule rather than a list. */
 export const SAME_AS_GUARDS = [
-  'unknown-scope', 'cross-scope', 'address-only', 'disagreeing-ids', 'contested',
+  'cross-medium', 'unknown-scope', 'cross-scope', 'address-only', 'disagreeing-ids', 'contested',
   'contained', 'count-mismatch', 'no-length', 'kind-mismatch',
 ] as const satisfies readonly Refusal[]
 
@@ -218,7 +220,7 @@ const chunked = <T>(values: T[], size: number): T[][] => {
 
 const CHUNK = 2000
 
-/** Read everything the nine guards need for `subjects`, then answer each of them without a round trip. */
+/** Read everything the guards need for `subjects`, then answer each of them without a round trip. */
 export const prepareGuards = async (query: GuardQuery, subjects: SameAsSubject[]): Promise<GuardPass> => {
   const endpoints = new Set<string>()
   const supports = new Set<string>()
@@ -242,7 +244,7 @@ export const prepareGuards = async (query: GuardQuery, subjects: SameAsSubject[]
        MATCH (p:MediaProfile {uri: u}), (m:Media {uri: u})
        RETURN p.uri AS uri, m.origin AS origin, p.scope AS scope, p.idParent AS idParent,
          p.folding AS folding, p.countStated AS countStated, p.countDistinct AS countDistinct,
-         p.format AS format, p.showLevelOrigin AS showLevelOrigin, m.status AS status`,
+         p.format AS format, p.showLevelOrigin AS showLevelOrigin, p.medium AS medium, m.status AS status`,
       { uris: chunk }
     )
     for (const row of rows) {
@@ -256,6 +258,7 @@ export const prepareGuards = async (query: GuardQuery, subjects: SameAsSubject[]
         countDistinct: asNumber(row.countDistinct),
         format: asText(row.format),
         showLevelOrigin: asBoolean(row.showLevelOrigin),
+        medium: asText(row.medium) as Medium | null,
         status: asText(row.status),
       }))
     }
@@ -320,6 +323,9 @@ const sameAsVerdict = (subject: SameAsSubject, facts: Facts): SameAsVerdict => {
   const a = facts.profileOf(subject.fromUri)
   const b = facts.profileOf(subject.toUri)
 
+  const medium = mediumVerdict(a, b)
+  if (medium) return medium
+
   if (a.scope === null || b.scope === null) {
     return {
       ok: false,
@@ -367,7 +373,7 @@ const sameAsVerdict = (subject: SameAsSubject, facts: Facts): SameAsVerdict => {
 }
 
 /**
- * The `partOf` guards (5.2): `unknown-scope`, `self` and `inverted`.
+ * The `partOf` guards (5.2): `self`, `cross-medium`, `unknown-scope` and `inverted`.
  */
 const partOfVerdict = (part: string, whole: string, profileOf: (uri: string) => ProfileFacts): PartOfVerdict => {
   if (part === whole) {
@@ -375,6 +381,8 @@ const partOfVerdict = (part: string, whole: string, profileOf: (uri: string) => 
   }
   const partFacts = profileOf(part)
   const wholeFacts = profileOf(whole)
+  const medium = mediumVerdict(partFacts, wholeFacts)
+  if (medium) return medium
   if (partFacts.scope === null || wholeFacts.scope === null) {
     return { ok: false, reason: 'unknown-scope', write: false, evidence: { theirs: wholeFacts.scope, ours: partFacts.scope } }
   }

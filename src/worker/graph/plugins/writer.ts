@@ -19,7 +19,7 @@
  * - any row naming a SOURCE table (2.1), whoever declared it,
  * - any row naming a table outside the plugin's own `produces`.
  *
- * WHAT A PROPOSAL MEETS HERE. Every `LinkProposal` passes the nine guards of 5.2 (`./guards.ts`) in
+ * WHAT A PROPOSAL MEETS HERE. Every `LinkProposal` passes the guards of 5.2 (`./guards.ts`) in
  * the precedence order of `./sameness.ts`, and a refusal is WRITTEN rather than dropped: the refused
  * row keeps its reason so it can be queried, and six of the nine also write the downgrade, a
  * `PART_OF` from the run or shorter side to the container or longer side. The guards are asked in one
@@ -411,7 +411,7 @@ const paramsOf = (columns: Column[], desired: DesiredRow): Record<string, unknow
 // The guard hook.
 
 /**
- * The nine guards of 5.2 over the open graph, as the writer asks them.
+ * The guards of 5.2 over the open graph, as the writer asks them.
  *
  * The plugin-facing `Guards` of the contract is this object narrowed: a plugin is told whether a
  * proposal passes and whether a refusal downgrades, and the writer reads the full verdict (the
@@ -470,7 +470,7 @@ export const applyPluginOutput = async (options: {
    * the slice it recomputed. Absent means there is none, which is the first run.
    */
   previous?: PluginOutputIndex
-  /** How the batch of verdicts is built. The default is the nine guards; a test may pass another. */
+  /** How the batch of verdicts is built. The default is the guards of 5.2; a test may pass another. */
   prepare?: GuardsFactory
 }): Promise<WriterReport> => {
   const started = Date.now()

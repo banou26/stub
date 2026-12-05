@@ -1,4 +1,5 @@
 import type { Refusal } from './contract'
+import { mediumOf, type Medium } from './origins'
 import { PER_RUN_ORIGINS, SEASON_SCOPED_ORIGINS } from './sameness'
 import { componentsOf, pairKey, type Components } from './union-find'
 
@@ -25,10 +26,10 @@ export type SameAsVerdict =
   | { ok: true }
   | { ok: false, reason: Refusal, write: boolean, evidence: unknown, downgrade?: Downgrade }
 
-/** The `partOf` guards: `unknown-scope`, `self` and `inverted`, and nothing else (5.2). */
+/** The `partOf` guards: `self`, `cross-medium`, `unknown-scope` and `inverted`, and nothing else (5.2). */
 export type PartOfVerdict =
   | { ok: true }
-  | { ok: false, reason: 'unknown-scope' | 'self' | 'inverted', write: boolean, evidence: unknown }
+  | { ok: false, reason: 'unknown-scope' | 'self' | 'inverted' | 'cross-medium', write: boolean, evidence: unknown }
 
 /** Every fact a guard reads about one row, all of it off `MediaProfile` and its own `Media` row. */
 export type ProfileFacts = {
@@ -41,6 +42,7 @@ export type ProfileFacts = {
   countDistinct: number | null
   format: string | null
   showLevelOrigin: boolean
+  medium: Medium
   /** `Media.status`, which is what the FINISHED gate of guard 7 reads. Not a profile column (2.2). */
   status: string | null
   /**
@@ -108,6 +110,7 @@ export const unknownProfile = (uri: string): ProfileFacts => ({
   countDistinct: null,
   format: null,
   showLevelOrigin: false,
+  medium: mediumOf(originOf(uri)),
   status: null,
   clusterRunLength: null,
 })
@@ -165,6 +168,7 @@ export type ProfileRow = {
   countDistinct?: number | null
   format?: string | null
   showLevelOrigin?: boolean
+  medium?: Medium | null
   status?: string | null
   clusterRunLength?: number | null
 }
@@ -180,9 +184,15 @@ export const toProfileFacts = (uri: string, row?: ProfileRow): ProfileFacts =>
     countDistinct: row.countDistinct ?? null,
     format: row.format ?? null,
     showLevelOrigin: row.showLevelOrigin ?? false,
+    medium: row.medium ?? mediumOf(row.origin ?? originOf(uri)),
     status: row.status ?? null,
     clusterRunLength: row.clusterRunLength ?? null,
   } : unknownProfile(uri)
+
+/** The refusal for two rows of two media. It has no downgrade: a book is never a part of a video. */
+export const mediumVerdict = (a: ProfileFacts, b: ProfileFacts) =>
+  a.medium === b.medium ? undefined
+  : { ok: false as const, reason: 'cross-medium' as const, write: true, evidence: { theirs: b.medium, ours: a.medium } }
 
 /** A guard 4 refusal decided during joint settlement, oriented on the settled pair. */
 export type Guard4Refusal = { from: string, to: string, ours: string, theirs: string }
@@ -468,6 +478,8 @@ export const settleLedger = (
   for (const row of rows) {
     const { claimant, target, claimer, provenance } = row
     if (claimant === target) continue
+    // before any map is filled, so a cross-medium claim neither joins nor contests anything
+    if (mediumVerdict(factsOf(claimant), factsOf(target))) continue
     const held = claims.get(claimant)
     if (held) held.add(target)
     else claims.set(claimant, new Set([target]))
@@ -733,7 +745,7 @@ export const buildLedger = async (query: GuardQuery, contained: ReadonlySet<stri
     `MATCH (p:MediaProfile)
      RETURN p.uri AS uri, p.scope AS scope, p.idParent AS idParent, p.folding AS folding,
        p.countStated AS countStated, p.countDistinct AS countDistinct,
-       p.format AS format, p.showLevelOrigin AS showLevelOrigin`
+       p.format AS format, p.showLevelOrigin AS showLevelOrigin, p.medium AS medium`
   )) {
     const uri = String(row.uri)
     profiles.set(uri, {
@@ -746,6 +758,7 @@ export const buildLedger = async (query: GuardQuery, contained: ReadonlySet<stri
       countDistinct: asNumber(row.countDistinct),
       format: asText(row.format),
       showLevelOrigin: asBoolean(row.showLevelOrigin),
+      medium: asText(row.medium) as Medium | null,
       status: null,
       clusterRunLength: null,
     })

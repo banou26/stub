@@ -36,7 +36,7 @@ const EPISODES = {
 const output = (scope: Scope, parts: Partial<PluginOutput> = {}): PluginOutput =>
   ({ scope, nodes: [], edges: [], links: [], episodeLinks: [], ...parts })
 
-// `acceptEveryPair` rather than the nine guards of 5.2: every case here is about the DIFF, and the
+// `acceptEveryPair` rather than the guards of 5.2: every case here is about the DIFF, and the
 // rows it writes carry no profile, so the real guards would refuse each of them `unknown-scope` and
 // this file would be testing `./guards.ts` instead. The guards have their own suite.
 const apply = (out: PluginOutput) => applyPluginOutput({ ...PLUGIN, output: out, prepare: acceptEveryPair })
@@ -150,7 +150,7 @@ test('an empty desired set inside a scope retracts that scope and leaves the res
 // (d) THE EDGES, and the one trap the engine set: a node that still carries an edge cannot be
 // deleted with a plain DELETE ("has connected edges in table PROFILE_OF", measured 2026-09-12), so a
 // retract has to reach the edge first. The `LINK` here is written through `acceptEveryPair`: what
-// the nine guards do with a proposal is `guards.test.ts`.
+// the guards do with a proposal is `guards.test.ts`.
 // Mutation: change the node delete to a plain `DELETE n` and the retract throws on the profile that
 // still carries ANOTHER plugin's PROFILE_OF; drop `applyEdgeDelete` from the apply order and every
 // retract throws the same way.

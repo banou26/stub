@@ -52,7 +52,7 @@ export type Gate = 'passed' | 'refused' | 'silent'
 export type Refusal =
   | 'unknown-scope' | 'cross-scope' | 'address-only' | 'disagreeing-ids' | 'contested'
   | 'contained' | 'count-mismatch' | 'no-length' | 'kind-mismatch'
-  | 'inverted' | 'self' | 'foreign-includes'
+  | 'inverted' | 'self' | 'foreign-includes' | 'cross-medium'
 
 /**
  * One proposed relation between two source rows.
@@ -128,7 +128,7 @@ export type PluginOutput = {
 /**
  * The one evaluation path for sameness (5.2), exposed so a plugin can ask before it proposes.
  *
- * The writer asks again, so a plugin that does not ask cannot slip a proposal past a guard. The nine
+ * The writer asks again, so a plugin that does not ask cannot slip a proposal past a guard. The
  * guards are `./guards.ts`; the verdict here is the plugin-facing shape (did it pass, and would a
  * refusal be downgraded), while the writer reads the full one, which carries the downgrade's own
  * direction and evidence.
@@ -142,7 +142,7 @@ export type Guards = {
   partOf: (
     part: string,
     whole: string
-  ) => Promise<{ ok: true } | { ok: false, reason: 'unknown-scope' | 'self' | 'inverted' }>
+  ) => Promise<{ ok: true } | { ok: false, reason: 'unknown-scope' | 'self' | 'inverted' | 'cross-medium' }>
 }
 
 /**

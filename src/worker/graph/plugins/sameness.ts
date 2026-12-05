@@ -19,7 +19,7 @@
  * `supports`. A title link therefore never beats an id claim into the same target, whichever order
  * the plugin emitted them in.
  *
- * THE STICKY RULE. An active `SAME_AS` is re-checked against guards 2 and 4 to 9 and retracted only
+ * THE STICKY RULE. An active `SAME_AS` is re-checked against guards 0, 2 and 4 to 9 and retracted only
  * when a guard NOW FAILS, which happens only because evidence changed: a disagreeing id arrived, a
  * containment edge landed, a scope flipped, a count or a date moved, a kind was declared. Profile
  * drift never retracts, and it cannot: no guard reads a title, a key or a score.
@@ -43,9 +43,10 @@ const PRECEDENCE: PrecedenceClass[] = ['run-id', 'season-id', 'ask', 'seed', 'so
 /**
  * The origins whose every id names ONE RUN, so two of their ids agreeing is an identity (5.2 class 0).
  *
- * The list 5.2 states: mal, anilist, kitsu, anizip, anidb, offline and simkl's anime rows.
+ * The list 5.2 states: mal, anilist, kitsu, anizip, anidb, offline and simkl's anime rows, plus
+ * `malmanga`, whose every id names one book.
  */
-export const PER_RUN_ORIGINS = new Set(['mal', 'anilist', 'kitsu', 'anizip', 'anidb', 'offline', 'simkl'])
+export const PER_RUN_ORIGINS = new Set(['mal', 'anilist', 'kitsu', 'anizip', 'anidb', 'offline', 'simkl', 'malmanga'])
 
 /**
  * The origins whose season-scoped form is `<show>-<season>` (5.2 class 1).
