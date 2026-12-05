@@ -1034,3 +1034,91 @@ test('the first stage alone joins across its catalogues in every arrival order',
     expect(JSON.stringify(cluster?.anomalies ?? null), JSON.stringify(plan)).not.toContain('disagreeing-ids')
   }
 })
+
+/**
+ * A ROW'S MEDIUM IS KNOWN ONLY ONCE ITS OWN ORIGIN ANSWERS. An AniList id nobody has answered yet has
+ * no type, so it reads VIDEO, and that opens two windows. The rows are AniList's own answers for
+ * Tenki no Ko (read 2026-12-06): the film is 106286 (idMal 38826), the manga 110218 (idMal 123968).
+ */
+const TENKI = [title('en', 'Weathering With You'), title('jp-en', 'Tenki no Ko'), title('jp', '天気の子')]
+const TENKI_MANGA = () => answer('media', media('anilist:110218', {
+  type: 'MANGA', categories: ['MANGA'], titles: TENKI, startDate: 'Thu, 25 Jul 2019 00:00:00 GMT',
+}))
+
+// The book's claim into AniList's id is refused while that id reads VIDEO, and weighed again once
+// AniList answers MANGA. Mutation: read the medium off the origin alone and AniList's manga stays
+// VIDEO, so the claim is refused for good.
+test('a book naming AniList\'s id before AniList answers ends with AniList\'s book, in either order', async () => {
+  const book = () => answer('media', media('malmanga:123968', {
+    type: 'MANGA', categories: ['MANGA'], titles: TENKI, handles: [sameAs(media('anilist:110218'))],
+  }))
+  const first = await build([[await book()], [await TENKI_MANGA()]])
+  expect(first).toEqual([
+    'cluster anilist:110218 malmanga:123968',
+    'link malmanga:123968 -> anilist:110218 SAME_AS active asserted',
+  ])
+  expect(await build([[await TENKI_MANGA()], [await book()]])).toEqual(first)
+})
+
+// The other window: a video row naming the manga's AniList id joins it until AniList answers, and the
+// pass that lands AniList's answer retracts the link. What outlives it is `Cluster.published`, which
+// only grows so an address handed out during the weld keeps resolving, to the book's cluster.
+// The similar consumer's members are not covered here.
+// Mutation: drop the check from `sameAsVerdict` and the film keeps the manga.
+test('a video row naming a book\'s AniList id is retracted in the pass AniList\'s answer lands', async () => {
+  const film = await answer('media', media('mal:38826', {
+    type: 'MOVIE', categories: ['ANIME', 'MOVIE'], titles: TENKI, startDate: '2019-07-19', episodeCount: 1,
+    handles: [sameAs(media('anilist:110218'))],
+  }))
+  await truncate()
+  resetPassState()
+  startScheduler({ plugins: DEFAULT_PLUGINS, audit: false })
+  await ingestAnswers([film])
+  await passSettled()
+  expect(await shapeOf(), 'the window: AniList has not answered').toEqual([
+    'cluster anilist:110218 mal:38826',
+    'link mal:38826 -> anilist:110218 SAME_AS active asserted',
+  ])
+  const [weld] = await rowsOf('MATCH (c:Cluster) RETURN c.aggUri AS address')
+  expect(weld?.address).toBe('ag:(anilist:110218,mal:38826)')
+  await ingestAnswers([await TENKI_MANGA()])
+  await passSettled()
+  stopScheduler()
+
+  expect(await shapeOf()).toEqual([
+    'cluster anilist:110218',
+    'cluster mal:38826',
+    'link mal:38826 -> anilist:110218 SAME_AS refused cross-medium',
+  ])
+  const published = await rowsOf(
+    'MATCH (m:Media)-[:MEMBER_OF]->(c:Cluster) RETURN m.uri AS uri, c.published AS published ORDER BY uri'
+  )
+  expect(published.map(row => `${String(row.uri)}: ${(row.published as string[]).join(' ')}`), 'the book keeps the weld\'s id').toEqual([
+    'anilist:110218: anilist:110218 mal:38826',
+    'mal:38826: mal:38826',
+  ])
+  clearReadCache()
+  const opened = await resolveMedia(weld!.address as string)
+  expect([opened?._id, opened?.uri], 'the weld\'s address opens the book').toEqual(['cl:anilist:110218', 'ag:(anilist:110218)'])
+})
+
+// A cross-medium claim decides nothing between two videos: the manga's MyAnimeList id naming the
+// series' MyAnimeList id neither contests it nor keeps the series out of it.
+// Mutation: drop the check from `settleLedger` and mal:1 is contested, so anilist:1 stays apart from it.
+test('a book\'s claim on a video\'s id contests nothing, in every arrival order', async () => {
+  const rows: Rows = {
+    series: () => answer('media', media('anilist:1', { type: 'TV', titles: [title('en', 'A Show')], handles: [sameAs(media('mal:1'))] })),
+    book: () => answer('media', media('malmanga:9', { titles: [title('en', 'A Book')], handles: [sameAs(media('anilist:2')), sameAs(media('mal:1'))] })),
+    manga: () => answer('media', media('anilist:2', { type: 'MANGA', categories: ['MANGA'], titles: [title('en', 'A Book')], handles: [sameAs(media('malmanga:9'))] })),
+  }
+  const keys = Object.keys(rows)
+  const plans = [[keys], ...permutations(keys).map(order => order.map(key => [key]))]
+  const first = await buildSettled(rows, plans[0]!)
+  expect(first.filter(line => line.startsWith('cluster'))).toEqual([
+    'cluster anilist:1 mal:1',
+    'cluster anilist:2 malmanga:9',
+  ])
+  for (const plan of plans.slice(1)) {
+    expect(await buildSettled(rows, plan), JSON.stringify(plan)).toEqual(first)
+  }
+})
