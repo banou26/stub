@@ -33,7 +33,7 @@ import { mainTitles } from '../../../sources/translations'
 import { DEFAULT_MERGE, mergeOrder } from '../../../sources/merge-order'
 import { refinesDate } from '../../../utils/release-date'
 import { mergeCredits } from './credits'
-import { COERCING_ORIGINS } from './origins'
+import { BOOK_CATEGORIES, COERCING_ORIGINS, mediumOf } from './origins'
 
 /** Where one field's value came from, and under which rule (6.3's third column). */
 export type FieldProvenance = {
@@ -267,14 +267,11 @@ const valuesOf = (members: readonly MemberRow[], field: string, weigh: Weigh, of
     .sort((a, b) => b.score - a.score || a.place - b.place)
     .map(({ value, score }) => (isRecord(value) && typeof value.score === 'number' && value.score !== score ? { ...value, score } : value))
 
-/** ANIME if present plus exactly one of MOVIE / SERIES, first in score order (`aggregate.ts:8-15`). */
-const reconcileCategories = (categories: string[]): string[] => {
-  const out: string[] = []
-  if (categories.includes('ANIME')) out.push('ANIME')
-  const format = categories.find(category => category === 'MOVIE' || category === 'SERIES')
-  if (format) out.push(format)
-  return out
-}
+const CATEGORY_PICKS: readonly (readonly string[])[] = [['ANIME'], ['MOVIE', 'SERIES'], BOOK_CATEGORIES]
+
+/** At most one category of each pick, the first in score order, so no title lands in two listings of one pick. */
+const reconcileCategories = (categories: string[]): string[] =>
+  CATEGORY_PICKS.flatMap(pick => categories.find(category => pick.includes(category)) ?? [])
 
 /**
  * A merged title's genres, tags or studios, one spelling each, for both read paths (this one and
@@ -407,10 +404,14 @@ const nodeOf = (member: MemberRow): Record<string, unknown> => ({
   recommendations: undefined,
 })
 
+// only a book answers these, so they stay unset where no member has one: a video row gains no key, and stored
+// previews and the merge digests (merge-order.test.ts) stay as they are
+const BOOK_SCALARS = new Set<string>(['chapterCount', 'volumeCount', 'countryOfOrigin'])
+
 const SCALARS = [
   'url', 'type', 'status', 'averageScore', 'popularity', 'followers', 'popularityRank', 'startDate', 'endDate', 'isAdult',
-  'nextAiringEpisode', 'airingSchedule', 'duration', 'sourceMaterial',
-] as const
+  'nextAiringEpisode', 'airingSchedule', 'duration', 'sourceMaterial', ...BOOK_SCALARS,
+]
 
 // kitsu counts its own, smaller following: its user count is about 80 times smaller than MyAnimeList's for the same
 // show (measured on Fall 2026, 2026-10-17) and its rank is out of another catalogue, so they stand in only when no
@@ -531,7 +532,7 @@ export const aggregateFields = (options: {
       ? present.reduce((best, member) =>
         !COERCING_ORIGINS.has(member.origin) && refinesDate(best.raw[field] as string, member.raw[field] as string) ? member : best, first)
       : first
-    row[field] = supplier ? supplier.raw[field] : null
+    if (supplier || !BOOK_SCALARS.has(field)) row[field] = supplier ? supplier.raw[field] : null
     if (supplier) {
       provenance.push({ field, uri: supplier.uri, answerSeq: supplier.fieldSeq[field] ?? null, rule: supplier === first ? 'first-non-null' : 'day-in-partial' })
     }
@@ -574,7 +575,9 @@ export const aggregateFields = (options: {
   }
   if (pairs.size) row.seasonPairs = [...pairs.values()]
 
-  const categories = owned.flatMap(member => stringsOf(member.raw.categories))
+  // a book category counts only from a book row
+  const categories = owned.flatMap(member => stringsOf(member.raw.categories)
+    .filter(category => !BOOK_CATEGORIES.includes(category) || mediumOf(member.origin, member.raw.type) === 'BOOK'))
   const liveAction = owned.some(nonAnimeFilm) && !owned.some(member => ANIME_CATALOGUES.has(member.origin))
   row.categories = reconcileCategories(liveAction ? categories.filter(category => category !== 'ANIME') : categories)
   if (owned.length) provenance.push({ field: 'categories', uri: owned[0]!.uri, rule: 'first-non-null' })

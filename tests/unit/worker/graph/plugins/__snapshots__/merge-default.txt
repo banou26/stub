@@ -1,10 +1,10 @@
 a-cluster-carrying-two-dates-merges-on-the-one-that-agrees.json 0d3d9841bca6e6bf888d47ca94ae4c994a78304fe0d8cde22470827b83e53bef
-a-film-and-its-manga-share-every-title-and-stay-apart.json 23bc208c1a516f841dd642ac289a8289d129dd3c13ee85ca03516fa0867b9545
+a-film-and-its-manga-share-every-title-and-stay-apart.json 364dd8675275f0101c8d8cfbb87dee83c1634384ade4a28d5a13cc94216fa481
 a-first-of-month-coercion-32-days-off.json 3d7f3285726add978b4371d0f864d37b336572e69ce47aa23f76b6f4025c2642
 a-january-first-streaming-cluster-attaches-to-an-october-show.json c3415545039bc47e8bf3a2a335eb1108e97d804f70e39d11ee77cf69cca51666
-a-light-novel-and-its-manga-twelve-days-apart-stay-apart.json d2ce9e30b72bcabc3495489e5e1a71c18b50ccec9a15de96e46e8c73e847e1d0
-a-manga-from-another-catalogue-never-joins-the-film-by-title.json 2f90e52fec4ddb486ca0e9e1a27c056584467e9f0fbaee43444e10df1b6888cd
-a-manga-id-claiming-to-be-the-film-is-refused.json f82e43625246c32b13091d2869e172e5efba06b670d04ad4747d87d2036957f0
+a-light-novel-and-its-manga-twelve-days-apart-stay-apart.json 25a84ae16f7cb39499e87b31c21ad74ae7e78a2d6d40154cd344ffabd01946bf
+a-manga-from-another-catalogue-never-joins-the-film-by-title.json 8070761ec5c5c6c274a6df8f668977a0ee7cde02fa352de64679cd4507c9f81d
+a-manga-id-claiming-to-be-the-film-is-refused.json f841a1016b2334fc3b28c5cc36ecc225cf98b16d7ad849887394a5efab4c1094
 a-member-carrying-another-seasons-date-widens-the-year-set.json 97d19c48160d5cd73456a268635aef783c6aa20aff75033bb48483ed1e72877a
 a-season-nobody-splits-still-brings-its-episodes.json 2c2c3f11540efabd4a82ccccd76cd2af5f9b6698071ccd5815fa4309deaf7f4b
 a-season-scoped-source-id-keeps-two-clusters-apart.json 7edded16f2a1da6af93290bedcaf55a253261a7fd5c53549208decb2c26da663
@@ -245,7 +245,7 @@ one-side-silent-on-the-season-six-months-apart.json 035fd9e80e76e800b52a3fffd314
 oshiri-tantei-first-of-month-premiere.json ffb9a95534b1e478a3d08fb8197a485abbf6bd9f55acaf10d60c59480910a8c6
 run-lists-its-own-episodes-not-the-folded-season.json e2e1ca8af56cf8c398c98aaaaab1fe02b7b6844f40a546beb0de905b3be2adcf
 seasons-in-different-years-are-never-compared.json bc4e4cc08ddaf9021dfc2e6f549bf78ae09c1e11d2f796f91d21889d37573dbc
-suzume-the-film-and-its-manga-seventeen-days-apart.json 16effbc59f6771753db7ed634b808554ce01e245201d6231290f962de5ee2af7
+suzume-the-film-and-its-manga-seventeen-days-apart.json 9ab102a381aaec54db2457db6edee88c0da074163c4cfda8fe50fd067370e9e6
 the-live-mushoku-s1-s3-weld.json 244a4ba66d4893f8fdd4ee6d293045b3c164705bfdafe38e27e8b7b00fdd963b
 the-same-season-when-only-one-side-names-it.json 23d4c415314f0f815391aeee80388c80c8d994f5f04fbb1a7fdeeff1cc48233b
 three-catalogues-one-run-no-handle.json 8afca5da106b5d7e334b0f61aa0e73aef88ecbfa22fce03da53daca3bb9acea8
