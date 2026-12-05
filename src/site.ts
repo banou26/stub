@@ -1,5 +1,7 @@
-// Which of stub's four sites this page or worker serves, read once from its own address. No imports,
-// so the page, the worker and the tests share it.
+// Which of stub's four sites this page or worker serves, read once from its own address. It imports
+// only the import free origin tables, so the page, the worker and the tests share it.
+
+import { BOOK_CATEGORIES } from './worker/graph/plugins/origins'
 
 export type Site = 'anime' | 'movie' | 'series' | 'stub'
 
@@ -47,12 +49,19 @@ export const siteLinksOf = ({ protocol, hostname, port }: Pick<URL, 'protocol' |
 
 export const siteLinks = globalThis.location ? siteLinksOf(globalThis.location) : []
 
+/** The sites where a book's title page answers. */
+const BOOK_PAGES: readonly Site[] = []
+
+const isBook = (categories: readonly string[]) => categories.some(category => BOOK_CATEGORIES.includes(category))
+
 /**
  * Whether a site keeps a title with these categories. Anime keeps anime, film or series; movie keeps
- * every film, anime films included; series keeps every series but anime.
+ * every film, anime films included; series keeps every series but anime. A book is kept only where
+ * its title page answers.
  */
 export const siteAllows = (categories: readonly string[], current: Site = site): boolean =>
-  current === 'anime' ? categories.includes('ANIME')
+  isBook(categories) ? BOOK_PAGES.includes(current)
+  : current === 'anime' ? categories.includes('ANIME')
   : current === 'movie' ? categories.includes('MOVIE')
   : current === 'series' ? categories.includes('SERIES') && !categories.includes('ANIME')
   : true

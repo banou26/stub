@@ -23,6 +23,14 @@ test.each(TABLE)('$title shows on $sites', ({ categories, sites }) => {
   expect(SITES.filter(site => siteAllows(categories, site))).toEqual(sites)
 })
 
+const VIDEO_SETS = [[], ['ANIME'], ['MOVIE'], ['SERIES'], ['ANIME', 'MOVIE'], ['ANIME', 'SERIES'], ['MOVIE', 'SERIES'], ['ANIME', 'MOVIE', 'SERIES']]
+
+test.each(['MANGA', 'NOVEL'])('a %s title is kept on no site, whatever else it is filed under', book => {
+  for (const categories of VIDEO_SETS.map(set => [...set, book])) {
+    expect(SITES.filter(current => siteAllows(categories, current)), categories.join()).toEqual([])
+  }
+})
+
 test('the site is the address\'s first label on fkn.app and localhost, and everything anywhere else', () => {
   expect(siteOf('anime.fkn.app')).toBe('anime')
   expect(siteOf('movies.fkn.app')).toBe('movie')
