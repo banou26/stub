@@ -102,3 +102,12 @@ jobs:
       # run is headless, which is playwright's default and needs no display. The list reporter prints each
       # test's duration, which the dot reporter Playwright picks on CI hides.
       - run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list
+
+      # what a failed test leaves under test-results: a picture of its page and the error's context
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.shard }}
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore

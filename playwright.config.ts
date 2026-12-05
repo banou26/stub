@@ -22,6 +22,10 @@ export default defineConfig({
   use: {
     // the browser's language is what stub's text follows, so a runner's own never changes what a test reads
     locale: 'en-US',
+    // a failed test leaves a picture of its page under test-results, which the Test workflow uploads. Not a trace: with
+    // one recording, the short tap of tests/sites.spec.ts ("on a busy page a long press...") failed in 3 CI runs of 3,
+    // and in none of the 13 before
+    screenshot: 'only-on-failure',
     // the Chromium a viewer's Chrome is, not Playwright's headless shell: that other build makes an empty frame, as FKN's
     // broker frame is in a spec, a Tab stop of its own (Chromium 148, measured 2026-11-02)
     channel: 'chromium',
