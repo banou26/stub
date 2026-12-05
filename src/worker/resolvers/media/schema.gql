@@ -30,6 +30,12 @@ television broadcast"""
   ONA
   """Live action media such as movies or TV show"""
   LIVE_ACTION
+  """A comic told in chapters, whatever its country: manga, manhwa, manhua and webtoons alike"""
+  MANGA
+  """A prose novel, light novels included"""
+  NOVEL
+  """A comic told in a single chapter, filed under the MANGA category"""
+  ONE_SHOT
 }
 
 enum MediaStatus {
@@ -65,6 +71,13 @@ enum MediaCategory {
   """An episodic series (TV / live-action / web)."""
   SERIES
   MOVIE
+  """
+  A comic: a MANGA or ONE_SHOT type. A webtoon is a display kind read from `countryOfOrigin` and the platform, not a
+  category of its own.
+  """
+  MANGA
+  """A prose novel, light novels included."""
+  NOVEL
 }
 
 """
@@ -358,7 +371,7 @@ type Media {
   score: Float
   titles: [MediaTitle!]!
   type: MediaType
-  """Broad categories this media belongs to (anime / series / movie); can be several."""
+  """Broad categories this media belongs to (anime / series / movie / manga / novel); can be several."""
   categories: [MediaCategory!]!
   status: MediaStatus
   shortDescriptions(input: MediaShortDescriptionInput): [MediaShortDescription!]!
@@ -396,6 +409,15 @@ type Media {
   endDate: Date
   isAdult: Boolean
   episodeCount: Int
+  """A book's chapters, as its catalogue counts them. Null for a video, and for a book whose count is not known."""
+  chapterCount: Int
+  """A book's volumes, as its catalogue counts them. Null for a video, and for a book whose count is not known."""
+  volumeCount: Int
+  """
+  The country the work comes from, as AniList names it: an ISO 3166-1 alpha-2 code such as JP, KR or CN. Set only on
+  a book.
+  """
+  countryOfOrigin: String
   """
   The next episode AniList has scheduled, or null.
 

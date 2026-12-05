@@ -1,6 +1,6 @@
 import type { Uri } from '../../utils/uri'
 
-export const mediaTypeEnum = ['TV', 'TV_SHORT', 'MOVIE', 'ANIME', 'SPECIAL', 'OVA', 'ONA', 'LIVE_ACTION'] as const
+export const mediaTypeEnum = ['TV', 'TV_SHORT', 'MOVIE', 'ANIME', 'SPECIAL', 'OVA', 'ONA', 'LIVE_ACTION', 'MANGA', 'NOVEL', 'ONE_SHOT'] as const
 export type MediaType = typeof mediaTypeEnum[number]
 
 /**
@@ -16,7 +16,7 @@ export type MediaSeason = typeof mediaSeasonEnum[number]
 export const mediaStatusEnum = ['FINISHED', 'RELEASING', 'NOT_YET_RELEASED', 'CANCELLED', 'HIATUS'] as const
 export type MediaStatus = typeof mediaStatusEnum[number]
 
-export const mediaCategoryEnum = ['ANIME', 'SERIES', 'MOVIE'] as const
+export const mediaCategoryEnum = ['ANIME', 'SERIES', 'MOVIE', 'MANGA', 'NOVEL'] as const
 export type MediaCategory = typeof mediaCategoryEnum[number]
 
 /**
