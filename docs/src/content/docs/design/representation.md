@@ -87,7 +87,7 @@ Everything in sections 2 to 7 is derived from these.
    termination argument the union-find's monotonicity used to carry
    (`src/worker/resolvers/media/index.ts:55-56`), restored without the union.
 3. **One chokepoint for sameness.** Every `SAME_AS` that can reach a cluster, whether a source handle, a
-   `similarMedia` answer or a title match, passes the same nine guards in the same writer (5.2). A title
+   `similarMedia` answer or a title match, passes the same ten guards in the same writer (5.2). A title
    match also has to clear four gates of its own (format, season, date, companion, 5.4 P3) that an id
    claim never meets, because an id is not a guess: that asymmetry is deliberate and stated, not a
    second path. Today three pair linkers, a scope dispatch and a resolver comment each carry part of
@@ -241,6 +241,7 @@ CREATE NODE TABLE MediaProfile(
   datePrecision STRING,          // 'day' | 'month-or-year' | 'none'
   dateDerivation STRING,         // 'published' | 'coerced' | 'declared'
   format STRING, workKind STRING, companion BOOLEAN,
+  medium STRING,                 // 'VIDEO' | 'BOOK', from mediumOf in origins.ts
   countKind STRING,              // 'declared' | 'listLength' | 'none'
   countStated INT64,             // the source's own figure
   countDistinct INT64,           // count(DISTINCT HAS_EPISODE targets) when a list exists, else NULL
@@ -905,11 +906,11 @@ export type PluginOutput = {
 export type Refusal =
   | 'unknown-scope' | 'cross-scope' | 'address-only' | 'disagreeing-ids' | 'contested'
   | 'contained' | 'count-mismatch' | 'no-length' | 'kind-mismatch'
-  | 'inverted' | 'self' | 'foreign-includes'
+  | 'inverted' | 'self' | 'foreign-includes' | 'cross-medium'
 
 export type Guards = {
   sameAs: (a: string, b: string, proposal: Pick<LinkProposal, 'reason' | 'supports'>) => Promise<{ ok: true } | { ok: false, reason: Refusal, downgrade: boolean }>
-  partOf: (part: string, whole: string) => Promise<{ ok: true } | { ok: false, reason: 'unknown-scope' | 'self' | 'inverted' }>
+  partOf: (part: string, whole: string) => Promise<{ ok: true } | { ok: false, reason: 'unknown-scope' | 'self' | 'inverted' | 'cross-medium' }>
 }
 ```
 
@@ -925,7 +926,7 @@ the contract rather than of each plugin's discipline.
 
 **Precedence.** Within one pass, `SAME_AS` proposals are evaluated in a fixed order of classes, and
 within a class by `(fromUri, toUri)`: (0) a `source` claim between two per-run origins (mal, anilist,
-kitsu, anizip, anidb, offline, simkl anime rows); (1) a `source` claim naming a season-scoped catalogue
+kitsu, anizip, anidb, offline, simkl anime rows, malmanga); (1) a `source` claim naming a season-scoped catalogue
 id (`cr:<series>-<season>`, `nf:<title>-<n>`, `jw:<object>-<seasonObject>`, `appletv:<umc>-s<n>`,
 `tmdb:<id>-s<n>`, `tvmaze:<id>-s<n>`); (2) `ask`; (3) `seed`; (4) a title link. An `address` claim is never a proposal (guard 3). That is determinism without a hash tie-break, and it is what today's
 link sorting does by accident (`fuzzy-merge.ts:631-633`, "the SEQUENCE of unions decides root survival").
@@ -935,6 +936,7 @@ is written as `LINK {status: 'refused', reason}` so it can be queried.
 
 | # | guard | rule | record |
 | --- | --- | --- | --- |
+| 0 | `cross-medium` | one side is a book and the other a video (`mediumOf`, `origins.ts`): refused and written, NOT downgraded, since a book is never a part of a video | **NEW** |
 | 1 | `unknown-scope` | either endpoint's effective scope is NULL: the proposal waits for the next pass; nothing is written | `db.ts:113-123`, the claim that took the RUN default before its row landed |
 | 2 | `cross-scope` | effective scopes differ: downgraded (below). **Re-evaluated for every ACTIVE link every pass**: a link whose endpoints' scopes now differ is retracted and downgraded, which is the justwatch-before-crunchyroll race of `db.ts:113-123` as a fixture rather than a comment | `db.ts:166-169`, the derivation table |
 | 3 | `address-only` | any support is an `address` claim: a pointer, whoever the claimer. Refused and NOT downgraded, because the address asserts nothing about how its uris relate; the target still routes a re-ask (7.1), its owner's own claims and the plugins decide its cluster, and an unrelated address row still renders as a badge (6.2). Decided by the owner, 2026-09-12 | **NEW**; `buildHandlesFromUri` (`src/sources/utils.ts`) stamps no scope in either direction |
@@ -969,11 +971,11 @@ as soon as one agreeing third row exists. The question that works is neither of 
 accepting THIS link make this hub's claimants disagree.** The view is the relation with the target cut
 out and the proposal's own two ends joined, which is the graph the write would leave behind.
 
-**Joint claim-settled ledger for guards 4 and 5 (2026-11-23, STUB-163 / STUB-165 / STUB-116).** Guard 5 cannot read active links without cycling when a contested row claims a row on each side, and guard 5 cannot settle from claims alone without losing contests that only guard 4's refusal made visible (Mebius Dust, where Offline's claim into Kitsu only separates from Kitsu's wrong MAL id once guard 4 cuts that edge). `settleLedger` therefore settles guards 4 and 5 jointly from `CLAIMS`, profiles, `Media.status`, `Cluster.runLength`, and active containment, with Offline's claims ranked first, followed by 5.2 precedence and `pairKey`. Claims already refused by pairwise guards (`unknown-scope`, `cross-scope`, `contained`, `count-mismatch`, `no-length`, `kind-mismatch`) are excluded before settlement so they never join components or contest sibling seasons (for example multi-season Crunchyroll releases under one full-series MAL entry). Contested hubs in the settled ledger are cut before guard 4 weighs either `ledger.components` or `active`, and `plugin:direct` re-proposes previously refused `disagreeing-ids` and `contested` links in scoped passes so newly accepted claims converge without a full pass. Active non-claim links (such as `plugin:title` pairs) contradicting each other in one batch still report through 5.5 (`disagreeing-ids`). A row detached exclusively from one contesting side by an unsettled contest of its own still counts as belonging to that side for the neighbor's contest (`unsettledWithSide`), so a third show claiming one side's row cannot let a contested hub join that row (APP-217, `n10` / `n11`).
+**Joint claim-settled ledger for guards 4 and 5 (2026-11-23, STUB-163 / STUB-165 / STUB-116).** Guard 5 cannot read active links without cycling when a contested row claims a row on each side, and guard 5 cannot settle from claims alone without losing contests that only guard 4's refusal made visible (Mebius Dust, where Offline's claim into Kitsu only separates from Kitsu's wrong MAL id once guard 4 cuts that edge). `settleLedger` therefore settles guards 4 and 5 jointly from `CLAIMS`, profiles, `Media.status`, `Cluster.runLength`, and active containment, with Offline's claims ranked first, followed by 5.2 precedence and `pairKey`. Claims already refused by pairwise guards (`cross-medium`, `unknown-scope`, `cross-scope`, `contained`, `count-mismatch`, `no-length`, `kind-mismatch`) are excluded before settlement so they never join components or contest sibling seasons (for example multi-season Crunchyroll releases under one full-series MAL entry). Contested hubs in the settled ledger are cut before guard 4 weighs either `ledger.components` or `active`, and `plugin:direct` re-proposes previously refused `disagreeing-ids` and `contested` links in scoped passes so newly accepted claims converge without a full pass. Active non-claim links (such as `plugin:title` pairs) contradicting each other in one batch still report through 5.5 (`disagreeing-ids`). A row detached exclusively from one contesting side by an unsettled contest of its own still counts as belonging to that side for the neighbor's contest (`unsettledWithSide`), so a third show claiming one side's row cannot let a contested hub join that row (APP-217, `n10` / `n11`).
 :::
 
 **The downgrade: the RUN versus CONTAINER exchange in one place.** A proposal refused for anything but
-`unknown-scope`, `address-only`, `contained` or a contest the target's own claims settled (guard 5) is
+`cross-medium`, `unknown-scope`, `address-only`, `contained` or a contest the target's own claims settled (guard 5) is
 written instead as `PART_OF` with `reason` set to the refusal, `by` set to the proposing plugin and
 `evidence: {theirs, ours}`: from the run or shorter side to the container or longer side for
 `cross-scope`, `count-mismatch`, `no-length` and `kind-mismatch`; from each claimant toward the shared
@@ -986,7 +988,7 @@ hidden singleton rather than a lost row and a third card (8.6). Fields never cro
 neither part takes MAL's titles, count or cover. The one refusal that costs the badge too is a claim the
 target's own claims say is wrong, since that badge would only point the page at another title.
 
-**The sticky rule.** An active `SAME_AS` is re-checked against guards 2 and 4 to 9 and retracted only
+**The sticky rule.** An active `SAME_AS` is re-checked against guards 0, 2 and 4 to 9 and retracted only
 when a guard now fails, which happens only because evidence changed: a disagreeing id arrived, a
 containment edge landed, a scope flipped, a count or a date moved on a folding origin's row, a kind
 was declared. Profile drift never retracts: a title link whose pair no longer clears 0.9 after a
@@ -1007,7 +1009,8 @@ form runs on the full pass only, and `runPlugin` asserts on the walkthrough grap
 retract the same links. Without the scoping the sticky rule would cost a whole-graph re-check per 50 ms
 flush, against the incrementality rule of 5.3.
 
-**`partOf` guards**: `unknown-scope`, `self` (a run is not part of itself, `db.ts:283-286`), `inverted`
+**`partOf` guards**: `self` (a run is not part of itself, `db.ts:283-286`), `cross-medium` (a book is
+never a part of a video, nor a video of a book), `unknown-scope`, `inverted`
 (a CONTAINER proposed as part of a RUN is refused rather than flipped, `db.ts:244-245`: "a caller that
 got the order wrong may have the scopes wrong too"). A catalogue season as a part of a longer run is
 RUN into RUN, which passes.
@@ -1015,7 +1018,9 @@ RUN into RUN, which passes.
 ```mermaid
 flowchart TD
   DG["LINK PART_OF, reason = the refusal, evidence theirs and ours<br/><small>from the run or shorter side to the container or longer side; the badge and the offer survive, no card is created</small>"]
-  P["a SAME_AS proposal<br/><small>a claim through plugin:direct or a match through plugin:title, in precedence-class order</small>"] --> G1{"do both endpoints have an effective scope?<br/><small>pa.scope IS NULL OR pb.scope IS NULL</small>"}
+  P["a SAME_AS proposal<br/><small>a claim through plugin:direct or a match through plugin:title, in precedence-class order</small>"] --> G0{"is one side a book and the other a video?<br/><small>pa.medium &lt;&gt; pb.medium</small>"}
+  G0 -->|"cross-medium: a book is never a part of a video"| MED["refused, no edge"]
+  G0 -->|"one medium"| G1{"do both endpoints have an effective scope?<br/><small>pa.scope IS NULL OR pb.scope IS NULL</small>"}
   G1 -->|"unknown-scope: the claim edge stays, nothing is written, replayed next pass"| W["waits"]
   G1 -->|"both known"| G2{"one scope, or two?<br/><small>pa.scope &lt;&gt; pb.scope</small>"}
   G2 -->|"cross-scope, re-checked on every active link every pass"| DG
@@ -1036,11 +1041,11 @@ flowchart TD
   classDef ratchet fill:#8f5a0e,stroke:#f2b45c,color:#ffffff
   classDef view fill:#4572b5,stroke:#8db0de,color:#ffffff
   classDef refuse fill:#46464b,stroke:#8b8c93,color:#f2f2f4
-  class W,PTR refuse
+  class W,PTR,MED refuse
   class ACT ratchet
 ```
 
-*Nine guards, one downgrade, and the only sun-coloured node is the accepted link: a one-way door whose key is stated (a guard whose evidence changed), where the same node used to be rose.*
+*Ten guards, one downgrade, and the only sun-coloured node is the accepted link: a one-way door whose key is stated (a guard whose evidence changed), where the same node used to be rose.*
 
 ### 5.3 When plugins run, and how isolation is proven
 
