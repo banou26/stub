@@ -358,6 +358,43 @@ what that covers:
   are different lengths, a new expectation with no `checked` stamp (all five kinds), a stamp whose day
   is not `YYYY-MM-DD`, and an unknown key at each of the seven places one can be typed.
 
+## The book cases and the medium sweep, 2026-12-06
+
+Five cases hold a book: a manga or a light novel, which is read, beside the film it adapts or the
+other book of its title. Each says the book and its neighbour are two works, and each was read off
+AniList's public answers that day. `tests/unit/worker/corpus/medium.test.ts` pins that these five are
+the only cases holding a book row or a book claim target, so the medium rule cannot move any other.
+
+| case | rows | what it states |
+| --- | --- | --- |
+| `a-film-and-its-manga-share-every-title-and-stay-apart` | Tenki no Ko: film `anilist:106286`, manga `anilist:110218`, and `malmanga:123968`, the MyAnimeList id AniList's manga row names, with no answer of its own | the manga's two ids are one book; the film stands alone |
+| `suzume-the-film-and-its-manga-seventeen-days-apart` | Suzume: film `anilist:142770`, manga `anilist:156544` | apart, and both stand alone |
+| `a-manga-from-another-catalogue-never-joins-the-film-by-title` | the Suzume film and `malmanga:152974` with the manga's titles and date, no claims | apart, and both stand alone |
+| `a-manga-id-claiming-to-be-the-film-is-refused` | the Tenki no Ko film and `malmanga:123968` claiming to be it | apart, and both stand alone |
+| `a-light-novel-and-its-manga-twelve-days-apart-stay-apart` | Kumo desu ga, Nani ka?: novel `anilist:86406`, manga `anilist:86952` | apart, and both stand alone |
+
+The last is the real pair the sweep needed: two books of one title, 12 days apart in one year, so no
+medium guard can stand between them and only the title pass skipping books keeps them apart.
+
+Each mutation below was made, the five corpus suites and the graph suites for guards, title,
+profile and arrival order were run (1061 tests), and the file was restored exactly.
+
+| mutation | red |
+| --- | --- |
+| M-sameAs: the check removed from `sameAsVerdict` | `a-manga-id-claiming-to-be-the-film-is-refused` (`WELD`); the guards tests for a book as the same as a video and for a book run as the same as a video container; the sticky test; the arrival test where a video row names a book's AniList id |
+| M-sameAs-after-scope: the check in `sameAsVerdict` moved below the scope guards | the guards test for a book run as the same as a video container (a `cross-scope` refusal and a `PART_OF` downgrade appear) |
+| M-partOf: the check removed from `partOfVerdict` | the guards test for a book as a part of a video |
+| M-partOf-late: the check in `partOfVerdict` moved below `inverted` | the same guards test (the book container is refused as `inverted`) |
+| M-ledger: the `settleLedger` check removed | the ledger test (the claim is in `claims`, `ownClaims` and `claimsInto`, and the video target is contested); the arrival test where a book claims a video's id |
+| M-title: the `profileClusters` skip removed | `a-light-novel-and-its-manga-twelve-days-apart-stay-apart` (`UNRELATED ATTACHED`, `UNRELATED HOLDS`: guard 4 downgrades the title pair); the title test; the video row arrival test (a refused title link appears) |
+| M-all: `mediumOf` answers VIDEO | all five cases; `medium.test.ts`; the guards, profile and title tests; the video row arrival test and the one where a book claims a video's id |
+| M-type-only: `mediumOf` reads the type alone | `a-film-and-its-manga-share-every-title-and-stay-apart` (`SPLIT`), with the guards and profile tests and the arrival test where a book claims a video's id |
+| M-origin-only: `mediumOf` reads the origin alone | `a-film-and-its-manga-share-every-title-and-stay-apart`, `suzume-the-film-and-its-manga-seventeen-days-apart` and `a-light-novel-and-its-manga-twelve-days-apart-stay-apart`; `medium.test.ts`; the three arrival tests; the guards, profile and title tests |
+
+No single mutation of the guard or of the title skip reddens the first three cases, because each
+backs the other there: the title pass skips the book, and a title pair it did propose would meet the
+guard. No case covers PART_OF, because no source emits a book PART_OF yet; its guards test pins it.
+
 ## Known disagreements of the store being replaced
 
 `known-disagreements.json` lists, by slug and with a reason, the cases today's store gets wrong: the
@@ -365,5 +402,6 @@ labels are the truth about the works (decided by hand from the recorded season, 
 where the union-find store disagrees the harness asserts that the disagreement PERSISTS. A case listed
 there must still fail, a case not listed must pass, and a listed slug with no case file fails the run,
 so a fix, a regression and a stale entry are all loud. The replacement store runs with no such list.
-As of 2026-09-12 the list holds seventeen runs: sixteen where today's store welds a bare Netflix title
-id found by a title search into a run whose labels say apart, and one merge it misses.
+The list holds 22 cases: sixteen where today's store welds a bare Netflix title id found by a title
+search into a run whose labels say apart, one merge it misses, and the five book cases, which it
+welds or attaches to their neighbour because it has no medium rule.
