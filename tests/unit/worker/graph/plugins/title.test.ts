@@ -343,6 +343,10 @@ beforeAll(async () => {
     await answer('media', show('anilist:9410', [['Film Probe', 0.8]], dated(1941, 1, 6), { type: 'MOVIE', categories: ['ANIME', 'MOVIE'] })),
     await answer('media', show('jw:filmprobe', [['Film Probe', 0.2]], dated(1941, 7, 6), { type: 'MOVIE', categories: ['MOVIE'] })),
 
+    // 1942, a light novel and its manga: one title, twelve days apart, two works that are both read
+    await answer('media', show('anilist:9420', [['Book Probe', 0.8]], dated(1942, 4, 3), { type: 'NOVEL', categories: ['NOVEL'] })),
+    await answer('media', show('anilist:9421', [['Book Probe', 0.8]], dated(1942, 4, 15), { type: 'MANGA', categories: ['MANGA'] })),
+
     // 1950 and up, one year per permutation so no two permutations can ever be compared with each
     // other: the same component and the same JustWatch row, assembled in 24 different orders
     ...await Promise.all(Array.from({ length: PERMUTATIONS }, (_, permutation) => permutation).flatMap(permutation => {
@@ -871,6 +875,18 @@ test('the exact-key join finds a pair inside one bucket and never one across two
   ).toBe(false)
 })
 
+// A BOOK CLUSTER IS NOT IN THE TITLE PASS: a book joins by its ids alone, so nothing is proposed for
+// it, not even a refusal. Two books of one title share a medium, so no guard of 5.2 would stop them.
+// Mutation: drop the skip in `profileClusters` and the exact scan proposes the pair, which guard 4
+// refuses and downgrades into an attachment.
+test('a light novel and its manga of one title are never paired by title', async () => {
+  expect(await titleLinks('anilist:9420')).toEqual([])
+  expect(await welded('anilist:9420', 'anilist:9421')).toBe(false)
+  const linked = [...(await profilesNow()).values()].map(profile => profile.linkUri)
+  expect(linked.filter(uri => uri === 'anilist:9420' || uri === 'anilist:9421'), 'neither cluster is profiled').toEqual([])
+  expect(linked, 'the control: a film of 1941 is').toContain('anilist:9410')
+})
+
 // THE KNOWN GAP, pinned as the gap it is rather than hidden. Both silent-side vetoes only block on a
 // DISAGREEMENT: "86" names no ordinal and carries a year-only date, so the season gate and the date
 // gate both have nothing to say and the shared label welds it to "86 Part 2". Closing it is the rule
@@ -901,7 +917,8 @@ test('a run decides only the pairs whose clusters moved, and keeps every other v
   const member = (index: number, key: string, fields: Partial<TitleMemberRow> = {}): TitleMemberRow => ({
     cluster: `delta:${String(index).padStart(3, '0')}`, clusterScope: 'RUN', uri: `anilist:${90_000 + index}`,
     memberScope: 'RUN', dateSubject: 'run', titleKeys: titleKeys([key, 0.9]), year: 2031, startDay: 22_400,
-    format: 'SERIES', workKind: 'TV', seasonOrdinal: null, partOrdinal: null, companion: false, categories: null, ...fields,
+    format: 'SERIES', workKind: 'TV', seasonOrdinal: null, partOrdinal: null, companion: false, categories: null, medium: 'VIDEO',
+    ...fields,
   })
   const rows = Array.from({ length: 330 }, (_, index) => member(index, index < 2 ? 'delta probe' : name(index)))
   const scored: string[][] = []

@@ -62,9 +62,10 @@ import {
   SIMILARITY_THRESHOLD, START_DATE_WINDOW_DAYS,
 } from '../../store/fuzzy-merge'
 import { disagree } from './guards'
+import { TITLE_MEDIA, type Medium } from './origins'
 
 /** The version of 5.1: bumped when a rule below changes, which retracts and recomputes every row. */
-export const TITLE_VERSION = 4
+export const TITLE_VERSION = 5
 
 /** The ordinal at which a run stops being the one a show's own date is about. Two, and never one. */
 export const LATER_RUN_ORDINAL = 2
@@ -130,6 +131,7 @@ export type TitleMemberRow = {
   partOrdinal: number | null
   companion: boolean | null
   categories: string[] | null
+  medium: Medium
 }
 
 /**
@@ -269,6 +271,8 @@ export const profileClusters = (rows: TitleMemberRow[]): Map<string, ClusterTitl
 
   const profiles = new Map<string, ClusterTitleProfile>()
   for (const [id, members] of grouped) {
+    // a cluster of another medium is joined by its ids alone
+    if (members.some(member => !TITLE_MEDIA.has(member.medium))) continue
     const scope = members.every(member => member.clusterScope === 'CONTAINER') ? 'CONTAINER' : 'RUN'
     const subject = scope === 'CONTAINER' ? 'container' : 'run'
     const bestScore = new Map<string, number>()
@@ -634,7 +638,7 @@ export const MEMBER_SCAN =
    RETURN c.id AS cluster, c.scope AS clusterScope, m.uri AS uri, p.scope AS memberScope,
      p.dateSubject AS dateSubject, p.titleKeys AS titleKeys, p.year AS year, p.startDay AS startDay,
      p.format AS format, p.workKind AS workKind, p.seasonOrdinal AS seasonOrdinal,
-     p.partOrdinal AS partOrdinal, p.companion AS companion, m.categories AS categories
+     p.partOrdinal AS partOrdinal, p.companion AS companion, m.categories AS categories, p.medium AS medium
    ORDER BY cluster, uri`
 
 /**
