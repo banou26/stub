@@ -2,12 +2,12 @@
 // that set it. Import free, with the store, the clock and the id minting injected, so the merge rules
 // can be pinned under vitest.
 
-import type { FuzzyDate, ListEntryInput, ListStatus, MediaType } from '../generated/schema/types.generated'
+import type { FuzzyDate, ListEntryInput, ListStatus, MediaType, Medium } from '../generated/schema/types.generated'
 import type { Said } from '../i18n/said'
 
 import { forPage } from '../i18n/said'
-import { BOOK_CATEGORY_OF, BOOK_ORIGINS, type Medium } from '../worker/graph/plugins/origins'
-import { entryMatches, newEntryIdentity, type EntryIdentity, type MediaIdentity } from './identity'
+import { BOOK_CATEGORY_OF, mediumOf } from '../worker/graph/plugins/origins'
+import { entryMatches, newEntryIdentity, originOf, OTHER_MEDIUM, type EntryIdentity, type MediaIdentity } from './identity'
 
 /**
  * When a field was written, and by which device. Ordered by `at`, then by `by`, so two devices that
@@ -96,7 +96,11 @@ export const isListed = (values: Partial<EntryValues>) => LIST_FIELDS.some(field
 
 /** A book when its live values name a book type or any id it is known by is a book's. */
 export const entryMedium = (entry: EntryIdentity, values: Partial<EntryValues>): Medium =>
-  values.bookType || [...entry.ids, entry.key].some(id => id && BOOK_ORIGINS.has(id.slice(0, id.indexOf(':')))) ? 'BOOK' : 'VIDEO'
+  values.bookType || [...entry.ids, entry.key ?? ''].some(id => mediumOf(originOf(id)) === 'BOOK') ? 'BOOK' : 'VIDEO'
+
+// older versions stored no medium, so an entry holding no id only a video has may be a book saved by one
+const answersBook = (entry: EntryIdentity, values: Partial<EntryValues>) =>
+  entryMedium(entry, values) === 'BOOK' || !entry.ids.some(id => OTHER_MEDIUM.BOOK.has(originOf(id)))
 
 /**
  * Two copies of ONE entry: per field the newer write, the later tombstone, and every id either knows. A field this
@@ -233,6 +237,18 @@ export type Found =
 
 export type Journal = ReturnType<typeof journalOver>
 
+/** How the entries for one media read together. */
+export const foundOf = (entries: JournalEntry[]): Extract<Found, { entries: JournalEntry[] }> => {
+  const { values, updatedAt } = combine(entries)
+  return { state: isListed(values) ? 'LISTED' : 'NOT_LISTED', entries, values, updatedAt }
+}
+
+/** A video question finds video entries, a book question the entries `answersBook` lets it, and then as `entryMatches` says. */
+const matches = (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>) => (entry: JournalEntry) => {
+  const values = liveValues(entry).values
+  return (identity.medium === 'BOOK' ? answersBook(entry, values) : entryMedium(entry, values) === 'VIDEO') && entryMatches(entry, identity)
+}
+
 const newestFirst = (entries: JournalEntry[]) =>
   [...entries].sort((a, b) => (liveValues(b).updatedAt ?? 0) - (liveValues(a).updatedAt ?? 0))
 
@@ -298,9 +314,7 @@ export const journalOver = (
   const find = (identity: MediaIdentity): Found => {
     if (identity.kind === 'none') return { state: 'NO_ID' }
     if (identity.kind === 'ambiguous') return { state: 'AMBIGUOUS', candidates: identity.candidates }
-    const entries = viewOf().entries.filter(entry => entryMatches(entry, identity))
-    const { values, updatedAt } = combine(entries)
-    return { state: isListed(values) ? 'LISTED' : 'NOT_LISTED', entries, values, updatedAt }
+    return foundOf(viewOf().entries.filter(matches(identity)))
   }
 
   return {
@@ -315,7 +329,8 @@ export const journalOver = (
       commit((own, stamp, list) => {
         // the entry written most recently takes the write, whichever device made it; the others still
         // read through `combine`, and every field this write sets is newer than anything they hold
-        const target = newestFirst(list.entries.filter(entry => entryMatches(entry, identity)))[0]
+        const found = newestFirst(list.entries.filter(matches(identity)))
+        const target = found[0]
         const base = target ? ownCopy(own, target) : { id: uuid(), ...newEntryIdentity(identity), fields: {} }
         const fields = { ...base.fields }
         for (const [field, value] of Object.entries(patch)) {
@@ -326,14 +341,23 @@ export const journalOver = (
         const known = [...base.ids, ...target?.ids ?? []]
         const ids = [...new Set(identity.kind === 'catalogue' ? [...known, ...identity.ids] : known)].sort()
         const written: JournalEntry = { ...base, ids, fields }
-        const entries = [...own.entries.filter(entry => entry.id !== written.id), written]
+        // the other entries a book question found hold no medium of their own (an older version made them,
+        // maybe on another device): they are this book, and say so from here on
+        const marked = identity.medium !== 'BOOK' ? [] : found.slice(1)
+          .filter(entry => entryMedium(entry, liveValues(entry).values) !== 'BOOK')
+          .map(entry => {
+            const copy = ownCopy(own, entry)
+            return { ...copy, ids: [...new Set([...copy.ids, ...ids])].sort(), fields: { ...copy.fields, ...fields.bookType && { bookType: fields.bookType } } }
+          })
+        const rewritten = [written, ...marked]
+        const entries = [...own.entries.filter(entry => !rewritten.some(({ id }) => id === entry.id)), ...rewritten]
         return { file: { ...own, entries }, result: written }
       }),
     /** Tombstone every entry this media is tracked under, on whichever device it was made. */
     remove: (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>) =>
       commit((own, stamp, list) => {
         const byId = new Map(own.entries.map(entry => [entry.id, entry]))
-        for (const entry of list.entries.filter(entry => entryMatches(entry, identity))) {
+        for (const entry of list.entries.filter(matches(identity))) {
           byId.set(entry.id, { ...ownCopy(own, entry), deleted: stamp })
         }
         return { file: { ...own, entries: [...byId.values()] }, result: undefined }

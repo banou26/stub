@@ -43,23 +43,23 @@ type Held = { tracker: Tracker, item: ListItem }
 type Work = { uri: string, held: Held[] }
 
 /**
- * Books have no table, so a book's items are joined on the ids they name: items sharing any id are one
- * work, whatever the order of the lists or the items, at the address of every id the work's items name.
+ * How books are told apart, having no table: `members` sharing any id are one book, whatever their
+ * order, and each group holds every id its members name. Stub's own book list groups its entries so too.
  */
-const bookWorks = (lists: readonly TrackerList[]): Work[] => {
-  let works: { ids: Set<string>, held: Held[] }[] = []
-  for (const { tracker, items } of lists) {
-    for (const item of items) {
-      const ids = item.ids?.length ? item.ids : [item.entry.mediaUri!]
-      const joined = works.filter(work => ids.some(id => work.ids.has(id)))
-      works = [
-        ...works.filter(work => !joined.includes(work)),
-        { ids: new Set([...joined.flatMap(work => [...work.ids]), ...ids]), held: [...joined.flatMap(work => work.held), { tracker, item }] },
-      ]
-    }
-  }
-  return works.map(({ ids, held }) => ({ uri: toAggregatedUri([...ids] as Uri[]), held }))
-}
+export const joinOnIds = <T>(members: readonly T[], idsOf: (member: T) => readonly string[]) =>
+  members.reduce<{ ids: string[], members: T[] }[]>((groups, member) => {
+    const ids = idsOf(member)
+    const joined = groups.filter(group => ids.some(id => group.ids.includes(id)))
+    return [
+      ...groups.filter(group => !joined.includes(group)),
+      { ids: [...new Set([...joined.flatMap(group => group.ids), ...ids])], members: [...joined.flatMap(group => group.members), member] },
+    ]
+  }, [])
+
+/** A book's row is at the address of every id its items name. */
+const bookWorks = (lists: readonly TrackerList[]): Work[] =>
+  joinOnIds(lists.flatMap(({ tracker, items }) => items.map(item => ({ tracker, item }))), ({ item }) => item.ids?.length ? item.ids : [item.entry.mediaUri!])
+    .map(({ ids, members }) => ({ uri: toAggregatedUri(ids as Uri[]), held: members }))
 
 const videoWorks = (lists: readonly TrackerList[], catalog?: CatalogLookup): Work[] => {
   const works = new Map<string, Work>()

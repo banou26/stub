@@ -199,7 +199,11 @@ input SaveListEntryInput {
   cover: String
   episodeCount: Int
   type: MediaType
-  """A named tracker that does not keep this medium is refused, and nothing is sent to it."""
+  """
+  A named tracker that does not keep this medium is refused, and nothing is sent to it.
+  Stub refuses a BOOK save whose entry would hold neither a book type nor a book id, and any other
+  save that carries a book type.
+  """
   medium: Medium
 }
 

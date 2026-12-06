@@ -10,6 +10,8 @@ import { openJournal, type Journal } from '../../../../src/tracking/journal'
 import { stubTrackerResolvers } from '../../../../src/sources/stub/tracker-resolvers'
 import { SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT, DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { memoryStore } from '../../tracking/memory-store'
+import * as old from '../../tracking/journal-0.0.111'
+import * as oldIdentity from '../../tracking/identity-0.0.111'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import { inEnglish } from '../../in-english'
 
@@ -137,9 +139,9 @@ describe('the stub tracker', () => {
 
   test('answers the volumes a book save carries, keeps its type as bookType, and answers no volumes for a video', async () => {
     const { target, store } = stubServer()
-    const saved = await save(target, 'ag:(anilist:30001)', { status: 'WATCHING', progress: 12, progressVolumes: 2 }, { title: 'Monster', type: 'MANGA' })
+    const saved = await save(target, 'ag:(anilist:30001)', { status: 'WATCHING', progress: 12, progressVolumes: 2 }, { title: 'Monster', type: 'MANGA', medium: 'BOOK' })
     expect(saved.data.saveListEntry).toMatchObject([{ tracker: 'stub', outcome: 'SAVED', entry: { progress: 12, progressVolumes: 2 } }])
-    expect(answerOf(await watch(target, 'ag:(anilist:30001)').next()).entry).toMatchObject({ progress: 12, progressVolumes: 2 })
+    expect(answerOf(await watch(target, 'ag:(anilist:30001)', 'BOOK').next()).entry).toMatchObject({ progress: 12, progressVolumes: 2 })
     const [entry] = JSON.parse(store.text()!).entries
     expect(entry.fields).toMatchObject({ bookType: { value: 'MANGA' } })
     expect(entry.fields).not.toHaveProperty('type')
@@ -167,6 +169,118 @@ describe('the stub tracker', () => {
 
     await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri: MONSTER_MANGA, trackers: ['stub'], medium: 'BOOK' } }).toPromise()
     expect(answerOf(await watch(target, MONSTER_ANIME).next()).entry, 'removing the book keeps the anime').toMatchObject({ progress: 3 })
+  })
+
+  test('never loads the bundled anime table for a book question', async () => {
+    let loads = 0
+    const { target } = stubServer(undefined, undefined, async () => { loads += 1; return catalog })
+    await save(target, MONSTER_MANGA, { progress: 12 }, { medium: 'BOOK' })
+    await watch(target, MONSTER_MANGA, 'BOOK').next()
+    await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri: MONSTER_MANGA, trackers: ['stub'], medium: 'BOOK' } }).toPromise()
+    expect(loads).toBe(0)
+
+    await watch(target, 'ag:(anilist:30001)').next()
+    expect(loads, 'the control: a video question').toBe(1)
+  })
+
+  // stub 0.0.113 and older match on ids alone, so an anime address sharing the book's AniList id saves onto the book
+  test('keeps an entry an older tab widened with a video id a book: found, listed and removed by a book question only', async () => {
+    const ANIME = 'ag:(anilist:30001,mal:777)'
+    const { store, target } = stubServer()
+    await save(target, MONSTER_MANGA, { status: 'WATCHING', progress: 12 }, { title: 'Monster', type: 'MANGA', medium: 'BOOK' })
+    const oldTab = await old.openJournal(store, deps)
+    await oldTab.save(oldIdentity.identify(ANIME) as Parameters<typeof oldTab.save>[0], { progress: 3 })
+    expect(JSON.parse(store.text()!).entries.map((entry: { ids: string[] }) => entry.ids)).toEqual([['anilist:30001', 'mal:777', 'malmanga:99']])
+
+    const { target: reloaded } = stubServer(store)
+    const listed = async (medium: string) => {
+      const subscription = subscribe(reloaded, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      return (await subscription.next()).data.viewerLists.lists[0].items.map((item: { entry: { progress: number } }) => item.entry.progress)
+    }
+    const remove = (uri: string, medium?: string) =>
+      yogaClient(reloaded).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['stub'], medium } }).toPromise()
+
+    expect(answerOf(await watch(reloaded, MONSTER_MANGA, 'BOOK').next())).toMatchObject({ state: 'LISTED', entry: { progress: 3 } })
+    expect(answerOf(await watch(reloaded, ANIME).next()).state).toBe('NOT_LISTED')
+    expect(await listed('BOOK')).toEqual([3])
+    expect(await listed('VIDEO')).toEqual([])
+
+    await remove(ANIME)
+    expect(answerOf(await watch(reloaded, MONSTER_MANGA, 'BOOK').next()).state, 'a video remove leaves it').toBe('LISTED')
+    await remove(MONSTER_MANGA, 'BOOK')
+    expect(answerOf(await watch(reloaded, MONSTER_MANGA, 'BOOK').next()).state).toBe('NOT_LISTED')
+  })
+
+  test('refuses a book save whose entry would hold neither a book type nor a book id, and writes nothing', async () => {
+    const { target, open } = stubServer()
+    const saved = await save(target, 'ag:(anilist:30001)', { progress: 12 }, { medium: 'BOOK' })
+    expect(saved.data.saveListEntry).toMatchObject([{ tracker: 'stub', outcome: 'REFUSED', error: inEnglish('This media names no id stub can track') }])
+    expect((await open()).entries()).toEqual([])
+
+    const typed = await save(target, 'ag:(anilist:30001)', { progress: 12 }, { type: 'MANGA', medium: 'BOOK' })
+    expect(typed.data.saveListEntry, 'the control: with its type').toMatchObject([{ tracker: 'stub', outcome: 'SAVED' }])
+    const marked = await save(target, 'ag:(anilist:30001)', { progress: 13 }, { medium: 'BOOK' })
+    expect(marked.data.saveListEntry, 'onto an entry a typed save marked').toMatchObject([{ tracker: 'stub', outcome: 'SAVED' }])
+    const named = await save(target, 'ag:(malmanga:40004)', { progress: 1 }, { medium: 'BOOK' })
+    expect(named.data.saveListEntry, 'from an address that names a book id').toMatchObject([{ tracker: 'stub', outcome: 'SAVED' }])
+  })
+
+  test('refuses a save that names no book medium and carries a book type, and writes nothing', async () => {
+    const { target, open } = stubServer()
+    const saved = await save(target, 'ag:(anilist:1)', { progress: 1 }, { type: 'MANGA' })
+    expect(saved.data.saveListEntry).toMatchObject([{ tracker: 'stub', outcome: 'REFUSED' }])
+    expect((await open()).entries()).toEqual([])
+  })
+
+  test('a book save marks every entry of no known medium its question finds, so the book lists once', async () => {
+    const { store, target, open } = stubServer()
+    const oldTab = await old.openJournal(store, deps)
+    await oldTab.save(oldIdentity.identify('ag:(anilist:30001)') as Parameters<typeof oldTab.save>[0], { status: 'WATCHING', progress: 3 })
+    const journal = await open()
+    journal.absorb(journal.device, [{ version: 1, device: 'phone', clock: 0, entries: [
+      { id: 'made-there', ids: ['anilist:30001'], fields: { progress: { value: 5, stamp: { at: 1, by: 'phone' } } } },
+    ] }])
+    const listed = async (medium: string) => {
+      const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      return (await subscription.next()).data.viewerLists.lists[0].items.map((item: { entry: { progress: number } }) => item.entry.progress)
+    }
+
+    await save(target, 'ag:(anilist:30001)', { progress: 6 }, { type: 'MANGA', medium: 'BOOK' })
+    expect(JSON.parse(store.text()!).entries.map((entry: { fields: { bookType?: { value: string } } }) => entry.fields.bookType?.value)).toEqual(['MANGA', 'MANGA'])
+    expect(await listed('VIDEO')).toEqual([])
+    expect(await listed('BOOK')).toEqual([6])
+  })
+
+  test('stamps the type a book save carries on an entry an old tab saved from the book\'s address, which then lists as a book only', async () => {
+    const { store, target } = stubServer()
+    const oldTab = await old.openJournal(store, deps)
+    await oldTab.save(oldIdentity.identify('ag:(anilist:30001)') as Parameters<typeof oldTab.save>[0], { status: 'WATCHING', progress: 3 })
+    const listed = async (medium: string) => {
+      const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      return (await subscription.next()).data.viewerLists.lists[0].items.map((item: { entry: { progress: number } }) => item.entry.progress)
+    }
+    expect(await listed('VIDEO')).toEqual([3])
+
+    await save(target, 'ag:(anilist:30001)', { progress: 4 }, { type: 'MANGA', medium: 'BOOK' })
+    const entries = JSON.parse(store.text()!).entries
+    expect(entries).toHaveLength(1)
+    expect(entries[0].fields).toMatchObject({ bookType: { value: 'MANGA' } })
+    expect(await listed('VIDEO')).toEqual([])
+    expect(await listed('BOOK')).toEqual([4])
+  })
+
+  test('saves a removed book with its type as a book again', async () => {
+    const { store, target } = stubServer()
+    await save(target, 'ag:(anilist:30001)', { progress: 12 }, { type: 'MANGA', medium: 'BOOK' })
+    await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri: 'ag:(anilist:30001)', trackers: ['stub'], medium: 'BOOK' } }).toPromise()
+    await save(target, 'ag:(anilist:30001)', { progress: 1 }, { type: 'MANGA', medium: 'BOOK' })
+
+    expect(JSON.parse(store.text()!).entries).toHaveLength(1)
+    expect(answerOf(await watch(target, 'ag:(anilist:30001)', 'BOOK').next())).toMatchObject({ state: 'LISTED', entry: { progress: 1 } })
+    expect(answerOf(await watch(target, 'ag:(anilist:30001)').next()).state).toBe('NOT_LISTED')
   })
 
   test('a delete takes the entry off the list', async () => {
@@ -234,7 +348,7 @@ describe("the stub tracker's whole list", () => {
   test('holds the books for a BOOK question, each with its book type, and none of them for a video one', async () => {
     const { target, open } = stubServer()
     await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })
-    await save(target, 'ag:(anilist:30001)', { status: 'WATCHING' }, { title: 'A manga', type: 'MANGA' })
+    await save(target, 'ag:(anilist:30001)', { status: 'WATCHING' }, { title: 'A manga', type: 'MANGA', medium: 'BOOK' })
     const journal = await open()
     journal.absorb(journal.device, [{ version: 1, device: 'phone', clock: 0, entries: [
       { id: 'unstated', ids: ['anilist:40001', 'malmanga:2'], fields: { status: { value: 'PLANNING', stamp: { at: 1e12, by: 'phone' } }, title: { value: 'A book with no type', stamp: { at: 1e12, by: 'phone' } } } },
@@ -267,6 +381,20 @@ describe("the stub tracker's whole list", () => {
 
     expect(await idsOf('BOOK')).toEqual([['anilist:30001', 'malmanga:1']])
     expect(await idsOf('VIDEO')).toEqual([null])
+  })
+
+  // the AniList id alone cannot tell two books apart that name two MyAnimeList ids, and the lists join them on it
+  test('groups the books sharing any id into one, whatever the order of its entries', async () => {
+    const entry = (id: string, ids: string[], bookType?: string) =>
+      ({ id, ids, fields: { status: { value: 'WATCHING', stamp: { at: 100, by: 'device-a' } }, ...bookType ? { bookType: { value: bookType, stamp: { at: 100, by: 'device-a' } } } : {} } })
+    const entries = [entry('c', ['anilist:1'], 'MANGA'), entry('a', ['anilist:1', 'malmanga:1']), entry('b', ['anilist:1', 'malmanga:2'])]
+    for (const order of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const store = memoryStore()
+      await store.write(JSON.stringify({ version: 1, device: 'device-a', clock: 100, entries: order.map(index => entries[index]) }))
+      const subscription = subscribe(stubServer(store).target, LISTS_DOCUMENT, { medium: 'BOOK' })
+      live.push(subscription)
+      expect(itemsOf(await subscription.next()).map(({ ids }: { ids: string[] }) => ids), `order ${order.join()}`).toEqual([['anilist:1', 'malmanga:1', 'malmanga:2']])
+    }
   })
 
   test('lists the manga and the anime with one MyAnimeList number and one title once each, in its own medium', async () => {

@@ -3,14 +3,14 @@
 
 import type { ListEntry, ListItem, Medium, MediaType, Resolvers, Tracker, TrackerAnswer, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { SessionScope } from '../../tracking/account-link'
-import type { Found, Journal, JournalEntry } from '../../tracking/journal'
+import type { Found, Journal, JournalEntry, Patch } from '../../tracking/journal'
 
 import { forPage, type Said } from '../../i18n/said'
 import { answerId, changes, errorAnswer } from '../../tracking/collect'
-import { trackingId } from '../../tracking/aggregate'
-import { catalogFor, entryMatches, entryMediaUri, identify, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
-import { entryMedium, liveValues, patchFrom } from '../../tracking/journal'
-import { ownList } from '../../tracking/lists'
+import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
+import { catalogFor, entryMediaUri, identify, newEntryIdentity, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
+import { entryMedium, foundOf, liveValues, patchFrom } from '../../tracking/journal'
+import { joinOnIds, ownList } from '../../tracking/lists'
 
 export const STUB_TRACKER_ID = 'stub'
 
@@ -84,33 +84,48 @@ type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
 
 /**
  * Every listed media of `medium` in the journal, each as its title row reads it: the entries for one
- * media, from whichever devices, combined, and a book when any of them reads as one. An entry is matched
- * on the ids it keeps, which a save widened through the catalogue already, as a question of `medium`
- * would match it. A book names every id its entries know, so a list can join it on any of them.
+ * media, from whichever devices, combined. A video's entries are those its first entry's ids find, which
+ * a save widened through the catalogue already. A book's are joined as the lists join books, and it names
+ * every id they know, so a list can join it on any of them.
  */
 const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
+  const entries = journal.listEntries().filter(entry => entryMediaUri(entry) && entryMedium(entry, liveValues(entry).values) === medium)
   const seen = new Set<string>()
-  const items: ListItem[] = []
-  for (const entry of journal.listEntries()) {
-    const uri = entryMediaUri(entry)
-    const identity: Writable = entry.ids.length ? { kind: 'catalogue', ids: entry.ids, keys: [], medium } : { kind: 'keys', keys: [entry.key!], medium }
-    if (seen.has(entry.id) || !uri || !entryMatches(entry, identity)) continue
-    const found = journal.find(identity)
-    if (!('entries' in found)) continue
-    for (const one of found.entries) seen.add(one.id)
-    const book = found.entries.some(one => entryMedium(one, found.values) === 'BOOK')
-    const listed = answerFor(uri, found).entry
-    const ids = book ? [...new Set(found.entries.flatMap(one => one.ids))].sort() : null
-    if (listed && medium === (book ? 'BOOK' : 'VIDEO')) items.push({ entry: listed, episodeCount: found.values.episodeCount ?? null, mediaStatus: null, type: found.values.bookType ?? found.values.type ?? null, nextAiringEpisode: null, ids })
-  }
-  return items
+  const groups = medium === 'BOOK'
+    ? joinOnIds(entries, entry => entry.ids.length ? entry.ids : [entry.key!]).map(group => foundOf(group.members))
+    : entries.flatMap(entry => {
+      if (seen.has(entry.id)) return []
+      const found = journal.find(entry.ids.length ? { kind: 'catalogue', ids: entry.ids, keys: [] } : { kind: 'keys', keys: [entry.key!] })
+      if (!('entries' in found)) return []
+      for (const one of found.entries) seen.add(one.id)
+      return [found]
+    })
+  return groups.flatMap(found => found.state === 'LISTED' ? [{
+    entry: listEntryOf(primaryOf(found)!, found),
+    episodeCount: found.values.episodeCount ?? null,
+    mediaStatus: null,
+    type: found.values.bookType ?? found.values.type ?? null,
+    nextAiringEpisode: null,
+    ids: medium === 'BOOK' ? [...new Set(found.entries.flatMap(one => one.ids))].sort() : null,
+  }] : [])
 }
+
+const NO_ID = forPage.formatMessage({ id: 'This media names no id stub can track', defaultMessage: 'This media names no id stub can track' })
 
 /** Why an identity cannot take a write, or undefined when it can. */
 const refusal = (identity: MediaIdentity): Said | undefined =>
-  identity.kind === 'none' ? forPage.formatMessage({ id: 'This media names no id stub can track', defaultMessage: 'This media names no id stub can track' })
+  identity.kind === 'none' ? NO_ID
   : identity.kind === 'ambiguous' ? forPage.formatMessage({ id: 'This media names {candidates}, and stub cannot tell which one is meant', defaultMessage: 'This media names {candidates}, and stub cannot tell which one is meant' }, { candidates: { list: identity.candidates, join: 'and' } })
   : undefined
+
+/** Whether the entry a save writes onto, or the one it creates, reads as a book once written. */
+const leavesBook = (journal: Journal, identity: Writable, patch: Patch) => {
+  const found = journal.find(identity)
+  const target = 'entries' in found ? primaryOf(found) : undefined
+  const stored = target ?? newEntryIdentity(identity)
+  const ids = [...stored.ids, ...identity.kind === 'catalogue' ? identity.ids : []]
+  return entryMedium({ ...stored, ids }, { ...target && liveValues(target).values, ...patch }) === 'BOOK'
+}
 
 export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => Promise<SessionScope> = async () => 'device') => ({
   Subscription: {
@@ -121,7 +136,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
         let identity: MediaIdentity
         try {
           journal = await open()
-          identity = identify(uri, await catalogFor(uri, ctx.catalog), medium)
+          identity = identify(uri, await catalogFor(uri, ctx.catalog, medium), medium)
         } catch (error) {
           yield { tracking: trackingOf(uri, errorAnswer(uri, stubTracker, error instanceof Error ? error.message : String(error), medium), medium) }
           return
@@ -145,7 +160,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
           yield ownList(stubTracker, 'ERROR', [], medium)
           return
         }
-        const list = async () => ownList(stubTrackerAt(await where().catch(() => 'device' as const)), 'LISTED', listItemsOf(journal, medium ?? 'VIDEO'), medium)
+        const list = async () => ownList(stubTrackerAt(await where().catch(() => 'device' as const)), 'LISTED', listItemsOf(journal, mediumOrVideo(medium)), medium)
         yield await list()
         for await (const _ of changes(journal.onChange, { signal: ctx.request.signal })) yield await list()
       }
@@ -158,12 +173,13 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
       ctx: StubTrackerContext
     ): Promise<WriteOutcome[]> => {
       try {
-        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog), input.medium)
+        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog, input.medium), input.medium)
         const why = refusal(identity)
         if (why) return refused(why)
         const patch = patchFrom(input.entry, input)
         if ('error' in patch) return refused(patch.error)
         const journal = await open()
+        if (input.medium === 'BOOK' ? !leavesBook(journal, identity as Writable, patch.patch) : patch.patch.bookType) return refused(NO_ID)
         await journal.save(identity as Writable, patch.patch)
         const found = journal.find(identity)
         return [{ tracker: STUB_TRACKER_ID, outcome: 'SAVED', entry: answerFor(input.uri, found).entry ?? null, error: null }]
@@ -173,7 +189,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
     },
     deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: StubTrackerContext): Promise<WriteOutcome[]> => {
       try {
-        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog), input.medium)
+        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog, input.medium), input.medium)
         const why = refusal(identity)
         if (why) return refused(why)
         await (await open()).remove(identity as Writable)

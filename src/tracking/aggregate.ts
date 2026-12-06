@@ -5,13 +5,16 @@ import type { ListEntry, Medium, Tracking, TrackerAnswer, TrackingField } from '
 
 import { coarser, nativeScore } from './score-scale'
 
+/** The medium a question names, or a tracker keeps: VIDEO when it names none. */
+export const mediumOrVideo = (medium?: Medium | null): Medium => medium ?? 'VIDEO'
+
 const SEGMENTS: Record<Medium, string> = { VIDEO: '', BOOK: 'book:' }
 
 /**
  * What a question's cache ids carry before the work they name, so a BOOK answer and a VIDEO answer about
  * one uri are never one entity. A VIDEO id, or one that names no medium, carries nothing.
  */
-export const mediumSegment = (medium?: Medium | null) => SEGMENTS[medium ?? 'VIDEO']
+export const mediumSegment = (medium?: Medium | null) => SEGMENTS[mediumOrVideo(medium)]
 
 export const trackingId = (uri: string, medium?: Medium | null) => `tracking:${mediumSegment(medium)}${uri}`
 

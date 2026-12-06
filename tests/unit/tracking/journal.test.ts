@@ -19,6 +19,7 @@ import {
 import { identify, type MediaIdentity } from '../../../src/tracking/identity'
 import { memoryStore } from './memory-store'
 import * as old from './journal-0.0.111'
+import * as oldIdentity from './identity-0.0.111'
 
 const clock = (...times: number[]) => {
   let index = 0
@@ -29,6 +30,8 @@ let minted = 0
 const uuid = () => `entry-${++minted}`
 
 const writable = (uri: string, medium?: 'BOOK') => identify(uri, undefined, medium) as Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
+// what an older tab asks: it names no medium, and 0.0.111's identity reads its address
+const oldWritable = (uri: string) => oldIdentity.identify(uri) as Extract<oldIdentity.MediaIdentity, { kind: 'catalogue' | 'keys' }>
 const MEDIA = writable('ag:(anilist:1)')
 
 describe('the hybrid logical clock', () => {
@@ -317,6 +320,20 @@ describe('a book entry', () => {
     expect(values).toEqual({ progress: 5, bookType: 'MANGA', progressVolumes: 1 })
   })
 
+  // the anime under the book's AniList id, as an address that mixed a wrong one could have saved it
+  test('answers a question of its own medium only, whatever ids it shares with an entry of the other', async () => {
+    const store = memoryStore()
+    await store.write(JSON.stringify({ version: 1, device: 'device-a', clock: 0, entries: [
+      { id: 'anime', ids: ['anilist:30001', 'mal:10'], fields: { progress: stamped(3, 100) } },
+      { id: 'book', ids: ['anilist:30001', 'malmanga:10'], fields: { progress: stamped(12, 100) } },
+    ] }))
+    const journal = await openJournal(store, { now: clock(1_000), uuid })
+    const found = (identity: MediaIdentity) => { const result = journal.find(identity); return 'entries' in result ? result.entries.map(entry => entry.id) : [] }
+
+    expect(found(writable('ag:(anilist:30001,malmanga:10)', 'BOOK'))).toEqual(['book'])
+    expect(found(writable('ag:(anilist:30001,mal:10)'))).toEqual(['anime'])
+  })
+
   test('a tombstone clears its book fields', async () => {
     const store = memoryStore()
     const journal = await openJournal(store, { now: clock(1_000, 2_000), uuid })
@@ -338,7 +355,7 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
     await journal.save(MONSTER, bookPatch({ status: 'WATCHING', progress: 12, progressVolumes: 2 }))
 
     const older = await old.openJournal(store, { now: clock(2_000), uuid })
-    const found = older.find(MONSTER)
+    const found = older.find(oldWritable('ag:(anilist:30001)'))
     expect(found.state).toBe('LISTED')
     expect(found.state === 'LISTED' && found.values).toEqual({ status: 'WATCHING', progress: 12, title: 'Monster', episodeCount: 162 })
     expect(old.listedCount({ version: 1, device: 'device-a', clock: 0, entries: older.entries() })).toBe(1)
@@ -361,10 +378,10 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
     const newTab = await openJournal(store, { now: clock(1_000, 5_000), uuid })
     await newTab.save(MONSTER, bookPatch({ status: 'WATCHING', progress: 12, progressVolumes: 2 }))
 
-    await oldTab.save(writable('ag:(anilist:2)'), { status: 'PLANNING' })
+    await oldTab.save(oldWritable('ag:(anilist:2)'), { status: 'PLANNING' })
     expect(onDisk(store).find(entry => entry.id === 'monster')!.fields, 'an entry only on disk is copied whole').toMatchObject({ bookType: stamped('MANGA', 1_000), progressVolumes: stamped(2, 1_000) })
 
-    await oldTab.save(writable('ag:(anilist:2)'), { score: 70 })
+    await oldTab.save(oldWritable('ag:(anilist:2)'), { score: 70 })
     const stripped = onDisk(store).find(entry => entry.id === 'monster')!
     expect(Object.keys(stripped.fields).sort()).toEqual(['episodeCount', 'progress', 'status', 'title'])
     expect(stripped.ids).toEqual(['anilist:30001', 'malmanga:1'])
@@ -386,39 +403,82 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
     await newTab.save(MONSTER, bookPatch({ progress: 12, progressVolumes: 2 }))
     const oldTab = await old.openJournal(store, { now: clock(2_000), uuid })
 
-    await oldTab.save(writable('ag:(anilist:2)'), { status: 'PLANNING' })
+    await oldTab.save(oldWritable('ag:(anilist:2)'), { status: 'PLANNING' })
     const book = onDisk(store).find(entry => entry.ids.includes('anilist:30001'))!
     expect(Object.keys(book.fields).sort()).toEqual(['episodeCount', 'progress', 'title'])
+  })
+
+  test('find an entry holding a manga id from an address of its AniList id alone', async () => {
+    const store = memoryStore()
+    await store.write(JSON.stringify({ version: 1, device: 'device-a', clock: 100, entries: [{ id: 'monster', ids: ['anilist:30001', 'malmanga:1'], fields: { progress: stamped(12, 100) } }] }))
+    const older = await old.openJournal(store, { now: clock(1_000), uuid })
+
+    expect(older.find(oldWritable('ag:(anilist:30001)'))).toMatchObject({ state: 'LISTED', values: { progress: 12 } })
+  })
+
+  test('key an address of a manga id alone on that id, which this version\'s book question finds and a video question cannot ask', async () => {
+    const store = memoryStore()
+    const oldTab = await old.openJournal(store, { now: clock(1_000), uuid })
+    await oldTab.save(oldWritable('ag:(malmanga:1)'), { progress: 3 })
+    expect(onDisk(store).map(({ ids, key }) => ({ ids, key }))).toEqual([{ ids: [], key: 'malmanga:1' }])
+
+    const newTab = await openJournal(store, { now: clock(2_000), uuid })
+    expect(newTab.find(writable('ag:(malmanga:1)', 'BOOK'))).toMatchObject({ state: 'LISTED', values: { progress: 3 } })
+    expect(newTab.find(identify('ag:(malmanga:1)')).state).toBe('NO_ID')
+  })
+
+  test('save from a book\'s address an entry a book question finds, a book save marks and a book remove takes off', async () => {
+    const store = memoryStore()
+    const oldTab = await old.openJournal(store, { now: clock(1_000), uuid })
+    await oldTab.save(oldWritable('ag:(anilist:30001,malmanga:1)'), { status: 'WATCHING', progress: 3, title: 'Monster' })
+    const [saved] = onDisk(store)
+    expect(saved!.ids, 'the manga id was a key there, and a catalogue entry keeps no key').toEqual(['anilist:30001'])
+
+    const newTab = await openJournal(store, { now: clock(2_000, 3_000), uuid })
+    const book = writable('ag:(anilist:30001,malmanga:1)', 'BOOK')
+    expect(newTab.find(book)).toMatchObject({ state: 'LISTED', values: { progress: 3 } })
+    expect(newTab.find(writable('ag:(anilist:30001)')), 'still a video until a book save marks it').toMatchObject({ state: 'LISTED', values: { progress: 3 } })
+
+    await newTab.save(book, bookPatch({ progress: 4 }))
+    const [marked, ...others] = onDisk(store)
+    expect(others).toEqual([])
+    expect(marked!.ids).toEqual(['anilist:30001', 'malmanga:1'])
+    expect(entryMedium(marked!, liveValues(marked!).values)).toBe('BOOK')
+    expect(newTab.find(book)).toMatchObject({ state: 'LISTED', values: { progress: 4, bookType: 'MANGA' } })
+    expect(newTab.find(writable('ag:(anilist:30001)')).state).toBe('NOT_LISTED')
+
+    await newTab.remove(book)
+    expect(newTab.find(book).state).toBe('NOT_LISTED')
   })
 })
 
 describe('this version against files stub 0.0.111 and 0.0.109 wrote', () => {
-  const run = async (journal: Pick<typeof old, 'openJournal' | 'patchFrom'>) => {
+  const run = async (journal: Pick<typeof old, 'openJournal' | 'patchFrom'>, writableOf: (uri: string) => ReturnType<typeof oldWritable> = writable) => {
     const store = memoryStore()
     let made = 0
     const opened = await journal.openJournal(store, { now: clock(1_000, 2_000, 3_000, 4_000), uuid: () => `video-${++made}` })
     const patch = (input: Parameters<typeof old.patchFrom>[0]) => (journal.patchFrom(input, { title: 'Frieren', episodeCount: 28, type: 'MOVIE' }) as { patch: Patch }).patch
-    await opened.save(MEDIA, patch({ status: 'COMPLETED', progress: 1, score: 90, startedAt: { year: 2024, month: 1, day: 2 } }))
-    await opened.save(MEDIA, patch({ progress: null, completedAt: { year: 2024 } }))
-    await opened.save(writable('ag:(jw:5)'), patch({ status: 'PAUSED' }))
-    await opened.remove(writable('ag:(jw:5)'))
+    await opened.save(writableOf('ag:(anilist:1)'), patch({ status: 'COMPLETED', progress: 1, score: 90, startedAt: { year: 2024, month: 1, day: 2 } }))
+    await opened.save(writableOf('ag:(anilist:1)'), patch({ progress: null, completedAt: { year: 2024 } }))
+    await opened.save(writableOf('ag:(jw:5)'), patch({ status: 'PAUSED' }))
+    await opened.remove(writableOf('ag:(jw:5)'))
     return store.text()
   }
 
   // the same JSON, not the same bytes: this merge keeps fields in the order first written, theirs in FIELDS order
   test('writes the same video entry as they do', async () => {
-    expect(JSON.parse((await run({ openJournal, patchFrom }))!)).toEqual(JSON.parse((await run(old))!))
+    expect(JSON.parse((await run({ openJournal, patchFrom }))!)).toEqual(JSON.parse((await run(old, oldWritable))!))
   })
 
   test('reads their file as they do and writes it back keeping their entries byte for byte', async () => {
     const store = memoryStore()
     const older = await old.openJournal(store, { now: clock(1_000, 2_000), uuid })
-    await older.save(MEDIA, { status: 'WATCHING', progress: 3, title: 'Frieren', type: 'TV' })
-    await older.save(writable('ag:(jw:5)'), { status: 'PLANNING' })
+    await older.save(oldWritable('ag:(anilist:1)'), { status: 'WATCHING', progress: 3, title: 'Frieren', type: 'TV' })
+    await older.save(oldWritable('ag:(jw:5)'), { status: 'PLANNING' })
     const before = onDisk(store)
 
     const newer = await openJournal(store, { now: clock(3_000), uuid })
-    expect(newer.find(MEDIA)).toEqual(older.find(MEDIA))
+    expect(newer.find(MEDIA)).toEqual(older.find(oldWritable('ag:(anilist:1)')))
     await newer.save(writable('ag:(anilist:2)'), { score: 50 })
     expect(JSON.stringify(onDisk(store).slice(0, 2))).toBe(JSON.stringify(before))
   })

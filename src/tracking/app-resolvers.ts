@@ -7,7 +7,7 @@ import type { CatalogLookup } from './identity'
 
 import { openFanout, type FanoutEntry } from '../worker/fanout'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../worker/tracking-document'
-import { aggregateTracking } from './aggregate'
+import { aggregateTracking, mediumOrVideo } from './aggregate'
 import { answerCollector, changes, writeToTargets } from './collect'
 import { joinLists, listCollector, viewerListsId } from './lists'
 import { decodeRouteUri, isAggregatedUri, isUri } from '../utils/uri'
@@ -30,7 +30,7 @@ export type TrackerProvider = FanoutEntry & {
  * names and to no other, and one that does not keep the medium is refused.
  */
 export const trackingResolvers = <E extends TrackerProvider>(entries: readonly E[], trackerOf: (entry: E) => Tracker, catalog?: () => Promise<CatalogLookup>) => {
-  const keeping = (medium?: Medium | null) => entries.filter(entry => (entry.extractor.media ?? ['VIDEO']).includes(medium ?? 'VIDEO'))
+  const keeping = (medium?: Medium | null) => entries.filter(entry => (entry.extractor.media ?? [mediumOrVideo()]).includes(mediumOrVideo(medium)))
   const find = (id: string) => entries.find(entry => entry.extractor.origin === id)
   const send = (document: string, input: { medium?: Medium | null }) =>
     async (entry: E, tracker: string) =>
@@ -84,8 +84,9 @@ export const trackingResolvers = <E extends TrackerProvider>(entries: readonly E
         subscribe: async function* (_parent, { medium }, ctx) {
           const asked = keeping(medium)
           const collected = listCollector(asked, trackerOf, medium)
-          // asked beside the trackers rather than before them; without it every entry is its own row
-          const table = catalog?.().catch(() => undefined)
+          // asked beside the trackers rather than before them; without it every entry is its own row. It
+          // holds anime only, so a book list never asks for it
+          const table = medium === 'BOOK' ? undefined : catalog?.().catch(() => undefined)
           const wakes = changes(listener => {
             const stop = collected.subscribe(listener)
             listener()

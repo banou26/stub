@@ -94,6 +94,15 @@ describe('the books', () => {
     expect(rows[0]!.answers.map(answer => answer.tracker.id).sort()).toEqual(['anilist', 'mal', 'stub'])
   })
 
+  test('joined through an item naming one id of each of two works, are one row at every id of both', () => {
+    const rows = joinLists([
+      book('stub', 'anilist:30001', ['anilist:30001', 'malmanga:2'], 12),
+      book('mal', 'malmanga:1', ['anilist:99', 'malmanga:1'], 12),
+      book('anilist', 'anilist:30001', ['anilist:30001', 'malmanga:1'], 12),
+    ], catalog, 'BOOK')
+    expect(rows.map(row => row.uri)).toEqual(['ag:(anilist:30001,anilist:99,malmanga:1,malmanga:2)'])
+  })
+
   test('keep a tracker\'s newest entry once its entries are joined', () => {
     const rows = joinLists([list('stub', [
       item(entry('stub', 'malmanga:1', { progress: 9, updatedAt: '2026-10-01T00:00:00.000Z' }), { ids: ['malmanga:1'] }),

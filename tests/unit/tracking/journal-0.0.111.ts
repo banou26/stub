@@ -1,5 +1,5 @@
 // stub 0.0.111's src/tracking/journal.ts (ec9a79c2), which is byte for byte 0.0.109's (6446b02e), with only its imports
-// pointed at src: what an older tab runs against the file a newer version writes.
+// pointed at src and at 0.0.111's own identity: what an older tab runs against the file a newer version writes.
 
 // Stub's own tracker as data: a journal of entries whose every field carries the stamp of the write
 // that set it. Import free, with the store, the clock and the id minting injected, so the merge rules
@@ -9,7 +9,7 @@ import type { FuzzyDate, ListEntryInput, ListStatus, MediaType } from '../../../
 import type { Said } from '../../../src/i18n/said'
 
 import { forPage } from '../../../src/i18n/said'
-import { entryMatches, newEntryIdentity, type EntryIdentity, type MediaIdentity } from '../../../src/tracking/identity'
+import { entryMatches, newEntryIdentity, type EntryIdentity, type MediaIdentity } from './identity-0.0.111'
 
 /**
  * When a field was written, and by which device. Ordered by `at`, then by `by`, so two devices that

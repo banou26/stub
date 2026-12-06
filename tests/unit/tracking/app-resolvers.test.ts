@@ -326,3 +326,17 @@ test("every tracker's list comes joined, one row per work, beside where each tra
     answers: [{ tracker: { id: 'stub' }, entry: { progress: 3 } }, { tracker: { id: 'listed' }, entry: { progress: 7 } }],
   }])
 })
+
+test('a book list never loads the bundled anime table, and a video list does', async () => {
+  let loads = 0
+  const withTable = providerServer('app', trackingResolvers([entry('listed', listed)], trackerOf, async () => { loads += 1; return { lookup: () => undefined } }))
+  const book = subscribe(withTable, 'subscription { viewerLists(medium: BOOK) { _id } }', {})
+  live.push(book)
+  await book.next()
+  expect(loads).toBe(0)
+
+  const video = subscribe(withTable, LISTS, {})
+  live.push(video)
+  await video.next()
+  expect(loads, 'the control').toBe(1)
+})

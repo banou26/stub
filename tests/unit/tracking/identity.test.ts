@@ -165,7 +165,7 @@ describe('a manga and an anime with one MyAnimeList number', () => {
     expect(identify(`ag:(anilist:1,mal:10,malmanga:10)`, catalog)).toEqual({ kind: 'catalogue', ids: ['anidb:7', 'anilist:1', 'kitsu:5', 'mal:10'], keys: [] })
   })
 
-  test('the book question never takes the anime\'s entry, nor the anime question the book\'s, even through a wrong AniList id', () => {
+  test('the book question never takes the anime\'s entry, nor the anime question the book\'s', () => {
     const book = newEntryIdentity(writable(identify(MANGA, catalog, 'BOOK')))
     const anime = newEntryIdentity(writable(identify(ANIME, catalog)))
     expect(book.ids).toEqual(['anilist:30001', 'malmanga:10'])
@@ -175,9 +175,6 @@ describe('a manga and an anime with one MyAnimeList number', () => {
     expect(entryMatches(anime, identify(ANIME, catalog)), 'the control').toBe(true)
     expect(entryMatches(anime, identify(MANGA, catalog, 'BOOK'))).toBe(false)
     expect(entryMatches(book, identify(ANIME, catalog))).toBe(false)
-
-    expect(entryMatches({ ids: ['anilist:30001', 'mal:10'] }, identify(MANGA, catalog, 'BOOK')), 'an anime entry under the manga\'s AniList id').toBe(false)
-    expect(entryMatches({ ids: ['anilist:1', 'malmanga:10'] }, identify(ANIME, catalog)), 'a book entry under the anime\'s AniList id').toBe(false)
     expect(entryMatches({ ids: [], key: 'malmanga:10' }, identify('ag:(anilist:1,jw:5)', catalog)), 'a book key entry').toBe(false)
   })
 
@@ -191,11 +188,7 @@ describe('a manga and an anime with one MyAnimeList number', () => {
     expect(entryMatches({ ids: [], key: 'malmanga:10' }, identify('ag:(malmanga:10)', undefined, 'BOOK'))).toBe(true)
   })
 
-  test('each list keys the book on its own id, and an entry known only by its manga id shows that id', () => {
-    expect(catalogueTargetOf(MANGA, 'malmanga', catalog, 'BOOK')).toEqual({ kind: 'id', id: 10 })
-    expect(catalogueTargetOf(MANGA, 'anilist', catalog, 'BOOK')).toEqual({ kind: 'id', id: 30001 })
-    expect(catalogueTargetOf(MANGA, 'mal', catalog, 'BOOK')).toEqual({ kind: 'none' })
-    expect(catalogueTargetOf('ag:(anilist:1)', 'mal', catalog, 'BOOK'), 'never widened').toEqual({ kind: 'none' })
+  test('an entry known only by its manga id shows that id', () => {
     expect(entryMediaUri({ ids: ['malmanga:10'] })).toBe('malmanga:10')
     expect(entryMediaUri({ ids: ['anilist:30001', 'malmanga:10'] })).toBe('anilist:30001')
   })

@@ -9,7 +9,7 @@ import * as definitions from '../../../src/sources/trackers'
 import { stubTrackerResolvers } from '../../../src/sources/stub/tracker-resolvers'
 import { trackingResolvers, type TrackerProvider } from '../../../src/tracking/app-resolvers'
 import { openJournal, type Journal } from '../../../src/tracking/journal'
-import { SAVE_LIST_ENTRY_DOCUMENT } from '../../../src/worker/tracking-document'
+import { LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../src/worker/tracking-document'
 import { memoryStore } from './memory-store'
 import { providerServer, subscribe, yogaClient } from '../worker/yoga-client'
 
@@ -17,7 +17,7 @@ const VIDEO = 'ag:(anilist:1)'
 const BOOK = 'ag:(anilist:30001)'
 
 const VIDEO_SAVE = { uri: VIDEO, trackers: ['stub'], entry: { status: 'WATCHING', progress: 3 } }
-const BOOK_SAVE = { uri: BOOK, trackers: ['stub'], entry: { status: 'WATCHING', progress: 12 }, type: 'MANGA' }
+const BOOK_SAVE = { uri: BOOK, trackers: ['stub'], entry: { status: 'WATCHING', progress: 12 }, type: 'MANGA', medium: 'BOOK' }
 
 const VIDEO_IDS = {
   tracking: 'tracking:ag:(anilist:1)',
@@ -31,20 +31,19 @@ const VIDEO_IDS = {
 let asks: [string, string, unknown][] = []
 
 const recorder = (origin: string) => {
-  const ask = (field: string) => ({
-    subscribe: async function* (_parent: unknown, args: unknown) {
-      asks.push([origin, field, args])
-      yield await new Promise<never>(() => {})
-    },
-  })
   const write = (field: string) => (_parent: unknown, args: unknown) => {
     asks.push([origin, field, args])
     return [{ tracker: origin, outcome: 'SAVED', entry: null, error: null }]
   }
-  return providerServer(origin, {
-    Subscription: { tracking: ask('tracking'), viewerLists: ask('viewerLists') },
-    Mutation: { saveListEntry: write('saveListEntry'), deleteListEntry: write('deleteListEntry') },
-  })
+  const client = yogaClient(providerServer(origin, { Mutation: { saveListEntry: write('saveListEntry'), deleteListEntry: write('deleteListEntry') } }))
+  return {
+    ...client,
+    // recorded as the fan-out opens it, and never answered
+    subscription: (query: string, variables: unknown) => {
+      asks.push([origin, query, variables])
+      return { subscribe: () => ({ unsubscribe: () => {} }) }
+    },
+  }
 }
 
 const trackerOf = (entry: TrackerProvider): Tracker =>
@@ -61,7 +60,7 @@ const appWith = async (saves: Record<string, unknown>[]) => {
   )
   for (const input of saves) await yogaClient(stub).mutation(SAVE_LIST_ENTRY_DOCUMENT, { input }).toPromise()
   const entries: TrackerProvider[] = Object.values(definitions).map(definition =>
-    ({ name: definition.origin, extractor: definition, client: yogaClient(definition.origin === 'stub' ? stub : recorder(definition.origin)) }))
+    ({ name: definition.origin, extractor: definition, client: definition.origin === 'stub' ? yogaClient(stub) : recorder(definition.origin) }))
   return providerServer('app', trackingResolvers(entries, trackerOf))
 }
 
@@ -81,12 +80,6 @@ afterEach(() => {
   while (live.length) live.pop()!.close()
   asks = []
 })
-
-// a fake is asked a moment after the fan-out opens, so what it was asked is read once that moment passed
-const settledAsks = async () => {
-  await new Promise(resolve => setTimeout(resolve, 100))
-  return asks
-}
 
 const stateOf = (tracker: string) => tracker === 'stub' ? 'LISTED' : 'LOADING'
 
@@ -155,7 +148,7 @@ test.each(QUESTIONS)('$question reaches its trackers, asks each the same, and an
     summary: { _id: row.ids.summary },
     answers: row.reaches.map(tracker => ({ _id: row.ids.answer(tracker), state: stateOf(tracker), tracker: { id: tracker } })),
   })
-  expect(await settledAsks()).toEqual(row.reaches.filter(tracker => tracker !== 'stub').map(tracker => [tracker, 'tracking', row.tracking]))
+  expect(asks).toEqual(row.reaches.filter(tracker => tracker !== 'stub').map(tracker => [tracker, TRACKING_DOCUMENT, row.tracking]))
 })
 
 test.each(QUESTIONS)("$question asks for the lists of its trackers and joins them under its own ids", async row => {
@@ -169,7 +162,7 @@ test.each(QUESTIONS)("$question asks for the lists of its trackers and joins the
     lists: row.reaches.map(tracker => ({ _id: row.ids.list(tracker), state: stateOf(tracker), tracker: { id: tracker } })),
     rows: row.ids.rows,
   })
-  expect(await settledAsks()).toEqual(row.reaches.filter(tracker => tracker !== 'stub').map(tracker => [tracker, 'viewerLists', row.viewerLists]))
+  expect(asks).toEqual(row.reaches.filter(tracker => tracker !== 'stub').map(tracker => [tracker, LISTS_DOCUMENT, row.viewerLists]))
 })
 
 const idsIn = (value: unknown): string[] =>
@@ -177,8 +170,9 @@ const idsIn = (value: unknown): string[] =>
   : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, field]) => key === '_id' ? [field as string] : idsIn(field))
   : []
 
+// the video entry holds a MyAnimeList anime id, which keeps a book save from writing onto it
 test('a VIDEO and a BOOK question about one uri never share a cache entity', async () => {
-  const app = await appWith([VIDEO_SAVE, { ...BOOK_SAVE, uri: VIDEO }])
+  const app = await appWith([{ ...VIDEO_SAVE, uri: 'ag:(anilist:1,mal:10)' }, { ...BOOK_SAVE, uri: VIDEO }])
   const answered = async (medium: string) => {
     const tracking = subscribe(app, TRACKING, { input: { uri: VIDEO, medium } })
     const lists = subscribe(app, LISTS(`(medium: ${medium})`), {})
@@ -205,7 +199,7 @@ const SAVE = `
 test('a BOOK write to a tracker that keeps no books is refused and never sent, and the same write for VIDEO is', async () => {
   const app = await appWith([])
   const save = async (medium: string) =>
-    (await yogaClient(app).mutation(SAVE, { input: { uri: BOOK, trackers: ['trakt', 'stub'], entry: { progress: 1 }, medium } }).toPromise()).data.saveListEntry
+    (await yogaClient(app).mutation(SAVE, { input: { uri: BOOK, trackers: ['trakt', 'stub'], entry: { progress: 1 }, type: medium === 'BOOK' ? 'MANGA' : undefined, medium } }).toPromise()).data.saveListEntry
 
   expect(await save('BOOK')).toEqual([{ tracker: 'trakt', outcome: 'REFUSED' }, { tracker: 'stub', outcome: 'SAVED' }])
   expect(asks).toEqual([])
