@@ -211,4 +211,24 @@ describe("the stub tracker's whole list", () => {
     const items: { entry: { title: string }, type: string | null }[] = itemsOf(await lists(target).next())
     expect(Object.fromEntries(items.map(({ entry, type }) => [entry.title, type]))).toEqual({ 'A film': 'MOVIE', 'A show': null })
   })
+
+  test('holds the books for a BOOK question, each with its book type, and none of them for a video one', async () => {
+    const { target, open } = stubServer()
+    await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })
+    await save(target, 'ag:(anilist:30001)', { status: 'WATCHING' }, { title: 'A manga', type: 'MANGA' })
+    const journal = await open()
+    journal.absorb(journal.device, [{ version: 1, device: 'phone', clock: 0, entries: [
+      { id: 'unstated', ids: ['anilist:40001', 'malmanga:2'], fields: { status: { value: 'PLANNING', stamp: { at: 1e12, by: 'phone' } }, title: { value: 'A book with no type', stamp: { at: 1e12, by: 'phone' } } } },
+    ] }])
+    const asked = async (medium?: string) => {
+      const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      const items: { entry: { title: string }, type: string | null }[] = itemsOf(await subscription.next())
+      return Object.fromEntries(items.map(({ entry, type }) => [entry.title, type]))
+    }
+
+    expect(await asked('BOOK')).toEqual({ 'A manga': 'MANGA', 'A book with no type': null })
+    expect(await asked('VIDEO')).toEqual({ 'A show': null })
+    expect(await asked()).toEqual({ 'A show': null })
+  })
 })

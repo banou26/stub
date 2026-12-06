@@ -1,7 +1,7 @@
 // The stub tracker's resolvers over a journal it is handed, so a test can serve them over a journal
 // kept in memory. ./tracker.ts hands them this device's.
 
-import type { ListEntry, ListItem, MediaType, Resolvers, Tracker, TrackerAnswer, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { ListEntry, ListItem, Medium, MediaType, Resolvers, Tracker, TrackerAnswer, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { SessionScope } from '../../tracking/account-link'
 import type { Found, Journal, JournalEntry } from '../../tracking/journal'
 
@@ -9,7 +9,7 @@ import { forPage, type Said } from '../../i18n/said'
 import { answerId, changes, errorAnswer } from '../../tracking/collect'
 import { trackingId } from '../../tracking/aggregate'
 import { catalogFor, entryMediaUri, identify, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
-import { liveValues, patchFrom } from '../../tracking/journal'
+import { entryMedium, liveValues, patchFrom } from '../../tracking/journal'
 import { ownList } from '../../tracking/lists'
 
 export const STUB_TRACKER_ID = 'stub'
@@ -64,8 +64,8 @@ const listEntryOf = (entry: JournalEntry, values: Found & { state: 'LISTED' | 'N
 const primaryOf = (found: Found & { state: 'LISTED' | 'NOT_LISTED' }) =>
   [...found.entries].sort((a, b) => (liveValues(b).updatedAt ?? 0) - (liveValues(a).updatedAt ?? 0))[0]
 
-export const answerFor = (uri: string, found: Found, tracker: Tracker = stubTracker): TrackerAnswer => {
-  const base = { _id: answerId(STUB_TRACKER_ID, uri), tracker, entry: null, candidates: [], error: null }
+export const answerFor = (uri: string, found: Found, tracker: Tracker = stubTracker, medium?: Medium | null): TrackerAnswer => {
+  const base = { _id: answerId(STUB_TRACKER_ID, uri, medium), tracker, entry: null, candidates: [], error: null }
   if (found.state === 'NO_ID') return { ...base, state: 'NO_ID' }
   if (found.state === 'AMBIGUOUS') return { ...base, state: 'AMBIGUOUS', candidates: found.candidates }
   const primary = primaryOf(found)
@@ -73,8 +73,8 @@ export const answerFor = (uri: string, found: Found, tracker: Tracker = stubTrac
   return { ...base, state: 'LISTED', entry: listEntryOf(primary, found) }
 }
 
-const trackingOf = (uri: string, answer: TrackerAnswer): Tracking =>
-  ({ _id: trackingId(uri), answers: [answer], summary: null, disagreements: [] })
+const trackingOf = (uri: string, answer: TrackerAnswer, medium?: Medium | null): Tracking =>
+  ({ _id: trackingId(uri, medium), answers: [answer], summary: null, disagreements: [] })
 
 const refused = (error: Said): WriteOutcome[] => [{ tracker: STUB_TRACKER_ID, outcome: 'REFUSED', entry: null, error }]
 const failed = (error: unknown): WriteOutcome[] =>
@@ -83,11 +83,11 @@ const failed = (error: unknown): WriteOutcome[] =>
 type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
 
 /**
- * Every listed media of the journal, each as its title row reads it: the entries for one media, from
- * whichever devices, combined. An entry is matched on the ids it keeps, which a save widened through the
- * catalogue already.
+ * Every listed media of `medium` in the journal, each as its title row reads it: the entries for one
+ * media, from whichever devices, combined, and a book when any of them reads as one. An entry is matched
+ * on the ids it keeps, which a save widened through the catalogue already.
  */
-const listItemsOf = (journal: Journal): ListItem[] => {
+const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
   const seen = new Set<string>()
   const items: ListItem[] = []
   for (const entry of journal.listEntries()) {
@@ -96,8 +96,9 @@ const listItemsOf = (journal: Journal): ListItem[] => {
     const found = journal.find(entry.ids.length ? { kind: 'catalogue', ids: entry.ids, keys: [] } : { kind: 'keys', keys: [entry.key!] })
     if (!('entries' in found)) continue
     for (const one of found.entries) seen.add(one.id)
+    const book = found.entries.some(one => entryMedium(one, found.values) === 'BOOK')
     const listed = answerFor(uri, found).entry
-    if (listed) items.push({ entry: listed, episodeCount: found.values.episodeCount ?? null, mediaStatus: null, type: found.values.type ?? null, nextAiringEpisode: null })
+    if (listed && medium === (book ? 'BOOK' : 'VIDEO')) items.push({ entry: listed, episodeCount: found.values.episodeCount ?? null, mediaStatus: null, type: found.values.bookType ?? found.values.type ?? null, nextAiringEpisode: null })
   }
   return items
 }
@@ -111,37 +112,37 @@ const refusal = (identity: MediaIdentity): Said | undefined =>
 export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => Promise<SessionScope> = async () => 'device') => ({
   Subscription: {
     tracking: {
-      subscribe: async function* (_parent: unknown, { input }: { input: { uri: string } }, ctx: StubTrackerContext) {
-        const { uri } = input
+      subscribe: async function* (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: StubTrackerContext) {
+        const { uri, medium } = input
         let journal: Journal
         let identity: MediaIdentity
         try {
           journal = await open()
           identity = identify(uri, await catalogFor(uri, ctx.catalog))
         } catch (error) {
-          yield { tracking: trackingOf(uri, errorAnswer(uri, stubTracker, error instanceof Error ? error.message : String(error))) }
+          yield { tracking: trackingOf(uri, errorAnswer(uri, stubTracker, error instanceof Error ? error.message : String(error), medium), medium) }
           return
         }
         const answer = async () => {
           const tracker = stubTrackerAt(await where().catch(() => 'device' as const))
-          return answerFor(uri, journal.find(identity), tracker)
+          return answerFor(uri, journal.find(identity), tracker, medium)
         }
-        yield { tracking: trackingOf(uri, await answer()) }
+        yield { tracking: trackingOf(uri, await answer(), medium) }
         for await (const _ of changes(journal.onChange, { signal: ctx.request.signal })) {
-          yield { tracking: trackingOf(uri, await answer()) }
+          yield { tracking: trackingOf(uri, await answer(), medium) }
         }
       }
     },
     viewerLists: {
-      subscribe: async function* (_parent: unknown, _args: unknown, ctx: StubTrackerContext) {
+      subscribe: async function* (_parent: unknown, { medium }: { medium?: Medium | null }, ctx: StubTrackerContext) {
         let journal: Journal
         try {
           journal = await open()
         } catch {
-          yield ownList(stubTracker, 'ERROR')
+          yield ownList(stubTracker, 'ERROR', [], medium)
           return
         }
-        const list = async () => ownList(stubTrackerAt(await where().catch(() => 'device' as const)), 'LISTED', listItemsOf(journal))
+        const list = async () => ownList(stubTrackerAt(await where().catch(() => 'device' as const)), 'LISTED', listItemsOf(journal, medium ?? 'VIDEO'), medium)
         yield await list()
         for await (const _ of changes(journal.onChange, { signal: ctx.request.signal })) yield await list()
       }

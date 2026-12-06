@@ -18,6 +18,7 @@ export const icon = stubTracker.icon
 export const color = stubTracker.color
 export const isApiOnly = true
 export const scoreScale = stubTracker.scoreScale
+export const media = ['VIDEO', 'BOOK'] as const
 
 const deps = { now: Date.now, uuid: () => crypto.randomUUID() }
 
