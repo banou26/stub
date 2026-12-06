@@ -335,7 +335,7 @@ const episodePanel = row => {
       const mark = kind => {
         if (!other) return
         const id = pairKey(episode.uri, other)
-        for (const existing of [...episodeMarks.keys()]) if (existing.startsWith(`${episode.uri}|`)) episodeMarks.delete(existing)
+        for (const existing of episodeMarks.keys()) if (existing.startsWith(`${episode.uri}|`)) episodeMarks.delete(existing)
         if (episodeMarks.get(id) !== kind) episodeMarks.set(id, kind)
         renderRun()
       }
@@ -346,7 +346,7 @@ const episodePanel = row => {
         el('td', {}, el('select', {
           onchange: event => {
             const next = event.target.value
-            for (const existing of [...episodeMarks.keys()]) if (existing.startsWith(`${episode.uri}|`)) episodeMarks.delete(existing)
+            for (const existing of episodeMarks.keys()) if (existing.startsWith(`${episode.uri}|`)) episodeMarks.delete(existing)
             if (next) episodeMarks.set(pairKey(episode.uri, next), state ?? 'pair')
             renderRun()
           },

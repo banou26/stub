@@ -823,7 +823,7 @@ const retain = (
   const deleted = new Set(changes.filter(change => change.operation === 'delete').map(change => `${change.table} ${change.key}`))
   const merge = (table: string, kept: Map<string, PluginRow> | undefined, desired: Map<string, PluginRow>): Map<string, PluginRow> => {
     const rows = new Map(kept ?? [])
-    for (const key of [...rows.keys()]) if (deleted.has(`${table} ${key}`)) rows.delete(key)
+    for (const key of rows.keys()) if (deleted.has(`${table} ${key}`)) rows.delete(key)
     for (const [key, row] of desired) rows.set(key, row)
     return rows
   }

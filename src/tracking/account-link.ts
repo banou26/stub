@@ -315,7 +315,7 @@ export const accountLink = ({
       const id = deviceOf(entry.path)
       return id !== undefined && id !== session.id && listed.has(joinedPath(id))
     })
-    for (const path of [...others.keys()]) if (!theirs.some(entry => entry.path === path)) others.delete(path)
+    for (const path of others.keys()) if (!theirs.some(entry => entry.path === path)) others.delete(path)
     let refusal: Refusal | undefined
     for (const entry of theirs) {
       if (others.get(entry.path)?.updatedAt === entry.updatedAt) continue

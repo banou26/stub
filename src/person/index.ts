@@ -771,9 +771,9 @@ const buildProfile = ({
   const name = imdb?.nameText?.text?.trim() || anilist?.name?.full?.trim() || tvmaze?.person.name?.trim()
   if (!name) return null
 
-  const alternativeNames = [...new Set([
-    ...(anilist?.name?.alternative ?? []).map(s => s?.trim()).filter((s): s is string => Boolean(s)),
-  ])].filter(alt => alt.toLowerCase() !== name.toLowerCase())
+  const alternativeNames = [...new Set(
+    (anilist?.name?.alternative ?? []).map(s => s?.trim()).filter((s): s is string => Boolean(s)),
+  )].filter(alt => alt.toLowerCase() !== name.toLowerCase())
 
   const externalLinks: PersonExternalLink[] = []
   const seenUrls = new Set<string>()

@@ -629,7 +629,7 @@ describe('the Ask log and the ask claim', () => {
     expect(rows[0]!.questionHash, 'the identical question, asked twice').toBe(rows[1]!.questionHash)
     expect(rows[0]!.key, 'and two rows, never one').not.toBe(rows[1]!.key)
     expect(rows[2]!.questionHash, 'five episode titles is a different question').not.toBe(rows[0]!.questionHash)
-    expect(rows.map(row => row.seq)).toEqual([...rows.map(row => row.seq)].sort((a, b) => a - b))
+    expect(rows.map(row => row.seq)).toEqual(rows.map(row => row.seq).sort((a, b) => a - b))
   })
 
   // THE CONTROL. The consumer runs exactly as it does above, an answer and all, and writes nothing:

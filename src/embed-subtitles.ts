@@ -175,7 +175,7 @@ export const watchHostSubtitleControls = (
     if (payload.type === STATE && Array.isArray(payload.tracks)) {
       const tracks = payload.tracks.filter(isTrack)
       const ids = new Set(tracks.map(track => track.id))
-      for (const [requestId, entry] of [...pending.entries()]) {
+      for (const [requestId, entry] of pending.entries()) {
         if (!ids.has(entry.trackId)) {
           pending.delete(requestId)
           entry.reject(new Error('External subtitle track was removed'))

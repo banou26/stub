@@ -194,7 +194,7 @@ export const recordAsk = (ask: Ask): Promise<void> | undefined => {
  */
 export const flushAsks = async (): Promise<void> => {
   while (drafting.size || pending.length || timer !== undefined) {
-    await Promise.all([...drafting])
+    await Promise.all(drafting)
     if (pending.length || timer !== undefined) await fire()
   }
   await writing

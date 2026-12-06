@@ -1014,7 +1014,7 @@ test('the keys a pair was derived from are in a stable order', async () => {
     // their hang, our hang, then the `LINK` keys, which are the part that has to be ordered
     const supports = row.supports as string[]
     expect(supports).toHaveLength(4)
-    expect(supports.slice(2)).toEqual([...supports.slice(2)].sort())
+    expect(supports.slice(2)).toEqual(supports.slice(2).sort())
   }
   const range = (await rangeLinks()).find(row => row.toUri === 'anilist:127720')
   expect(range!.supports as string[]).toEqual([...(range!.supports as string[])].sort())
