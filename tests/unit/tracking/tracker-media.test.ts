@@ -1,6 +1,6 @@
 // Both fan-outs over the real tracker definitions, each served by a fake that records what it is asked,
 // and stub by its own resolvers: which trackers a question reaches, what each is asked, and the cache
-// ids of the answer. The row that names no medium is main's answer, pinned before trackers had media.
+// ids of the answer. The row that names no medium is the answer pinned before trackers had media.
 import { afterEach, expect, test } from 'vite-plus/test'
 
 import type { Tracker } from '../../../src/generated/schema/types.generated'
@@ -14,8 +14,19 @@ import { memoryStore } from './memory-store'
 import { providerServer, subscribe, yogaClient } from '../worker/yoga-client'
 
 const VIDEO = 'ag:(anilist:1)'
+const BOOK = 'ag:(anilist:30001)'
 
 const VIDEO_SAVE = { uri: VIDEO, trackers: ['stub'], entry: { status: 'WATCHING', progress: 3 } }
+const BOOK_SAVE = { uri: BOOK, trackers: ['stub'], entry: { status: 'WATCHING', progress: 12 }, type: 'MANGA' }
+
+const VIDEO_IDS = {
+  tracking: 'tracking:ag:(anilist:1)',
+  summary: 'summary:ag:(anilist:1)',
+  answer: (tracker: string) => `answer:${tracker}:ag:(anilist:1)`,
+  lists: 'viewerLists',
+  list: (tracker: string) => `list:${tracker}`,
+  rows: [{ _id: 'row:anilist:1', uri: 'anilist:1', summary: { _id: 'summary:anilist:1' }, answers: [{ _id: 'answer:stub:anilist:1' }] }],
+}
 
 let asks: [string, string, unknown][] = []
 
@@ -89,13 +100,46 @@ const QUESTIONS = [
     reaches: ['anilist', 'cr', 'mal', 'stub', 'trakt'],
     tracking: { input: { uri: VIDEO } },
     viewerLists: {},
+    ids: VIDEO_IDS,
+  },
+  {
+    question: 'a VIDEO question',
+    saves: [VIDEO_SAVE],
+    uri: VIDEO,
+    input: { medium: 'VIDEO' },
+    lists: '(medium: VIDEO)',
+    reaches: ['anilist', 'cr', 'mal', 'stub', 'trakt'],
+    tracking: { input: { uri: VIDEO, medium: 'VIDEO' } },
+    viewerLists: { medium: 'VIDEO' },
+    ids: VIDEO_IDS,
+  },
+  {
+    question: 'a question that names no medium, beside a book entry',
+    saves: [VIDEO_SAVE, BOOK_SAVE],
+    uri: VIDEO,
+    input: {},
+    lists: '',
+    reaches: ['anilist', 'cr', 'mal', 'stub', 'trakt'],
+    tracking: { input: { uri: VIDEO } },
+    viewerLists: {},
+    ids: VIDEO_IDS,
+  },
+  {
+    question: 'a BOOK question',
+    saves: [VIDEO_SAVE, BOOK_SAVE],
+    uri: BOOK,
+    input: { medium: 'BOOK' },
+    lists: '(medium: BOOK)',
+    reaches: ['stub'],
+    tracking: { input: { uri: BOOK, medium: 'BOOK' } },
+    viewerLists: { medium: 'BOOK' },
     ids: {
-      tracking: 'tracking:ag:(anilist:1)',
-      summary: 'summary:ag:(anilist:1)',
-      answer: (tracker: string) => `answer:${tracker}:ag:(anilist:1)`,
-      lists: 'viewerLists',
-      list: (tracker: string) => `list:${tracker}`,
-      rows: [{ _id: 'row:anilist:1', uri: 'anilist:1', summary: { _id: 'summary:anilist:1' }, answers: [{ _id: 'answer:stub:anilist:1' }] }],
+      tracking: 'tracking:book:ag:(anilist:30001)',
+      summary: 'summary:book:ag:(anilist:30001)',
+      answer: (tracker: string) => `answer:${tracker}:book:ag:(anilist:30001)`,
+      lists: 'book:viewerLists',
+      list: (tracker: string) => `list:book:${tracker}`,
+      rows: [{ _id: 'row:book:anilist:30001', uri: 'anilist:30001', summary: { _id: 'summary:book:anilist:30001' }, answers: [{ _id: 'answer:stub:book:anilist:30001' }] }],
     },
   },
 ]
@@ -126,4 +170,46 @@ test.each(QUESTIONS)("$question asks for the lists of its trackers and joins the
     rows: row.ids.rows,
   })
   expect(await settledAsks()).toEqual(row.reaches.filter(tracker => tracker !== 'stub').map(tracker => [tracker, 'viewerLists', row.viewerLists]))
+})
+
+const idsIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.flatMap(idsIn)
+  : value && typeof value === 'object' ? Object.entries(value).flatMap(([key, field]) => key === '_id' ? [field as string] : idsIn(field))
+  : []
+
+test('a VIDEO and a BOOK question about one uri never share a cache entity', async () => {
+  const app = await appWith([VIDEO_SAVE, { ...BOOK_SAVE, uri: VIDEO }])
+  const answered = async (medium: string) => {
+    const tracking = subscribe(app, TRACKING, { input: { uri: VIDEO, medium } })
+    const lists = subscribe(app, LISTS(`(medium: ${medium})`), {})
+    live.push(tracking, lists)
+    return [
+      ...idsIn((await tracking.until(result => result.data.tracking.answers.some((answer: { state: string }) => answer.state === 'LISTED'))).data),
+      ...idsIn((await lists.until(result => result.data.viewerLists.lists.some((list: { state: string }) => list.state === 'LISTED'))).data),
+    ]
+  }
+  const video = await answered('VIDEO')
+  const book = await answered('BOOK')
+
+  expect(video).toContain('answer:stub:ag:(anilist:1)')
+  expect(book).toContain('answer:stub:book:ag:(anilist:1)')
+  expect(book.filter(id => video.includes(id))).toEqual([])
+})
+
+const SAVE = `
+  mutation ($input: SaveListEntryInput!) {
+    saveListEntry(input: $input) { tracker outcome }
+  }
+`
+
+test('a BOOK write to a tracker that keeps no books is refused and never sent, and the same write for VIDEO is', async () => {
+  const app = await appWith([])
+  const save = async (medium: string) =>
+    (await yogaClient(app).mutation(SAVE, { input: { uri: BOOK, trackers: ['trakt', 'stub'], entry: { progress: 1 }, medium } }).toPromise()).data.saveListEntry
+
+  expect(await save('BOOK')).toEqual([{ tracker: 'trakt', outcome: 'REFUSED' }, { tracker: 'stub', outcome: 'SAVED' }])
+  expect(asks).toEqual([])
+
+  expect(await save('VIDEO'), 'the control').toEqual([{ tracker: 'trakt', outcome: 'SAVED' }, { tracker: 'stub', outcome: 'SAVED' }])
+  expect(asks.map(([tracker, field]) => [tracker, field])).toEqual([['trakt', 'saveListEntry']])
 })
