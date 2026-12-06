@@ -35,8 +35,9 @@ type MalMediumKeys = {
  * What MyAnimeList names each medium: its list and own-list paths, the keys of its list rows and of what
  * add.json and edit.json take, and the finish of a rewatch or a reread. The page reads its paths here and
  * the tracker its keys. VIDEO's are measured. BOOK's were read in MyAnimeList's own script
- * (all-d05ce7e274.js, 2026-12-07) apart from `manga_title`, `manga_url`, `manga_image_path` and
- * `manga_media_type_string`, which are inferred from the anime row's keys: no manga list was read.
+ * (all-d05ce7e274.js, 2026-12-07) apart from the list's address `mangalist` and the row keys
+ * `manga_title`, `manga_url`, `manga_image_path` and `manga_media_type_string`, which are inferred from
+ * the anime list's: no manga list was read.
  */
 export const MAL_MEDIA: Record<Medium, MalMediumKeys> = {
   VIDEO: {
