@@ -126,6 +126,19 @@ describe("MyAnimeList's session on this device", () => {
     expect(page.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: SESSION_PORT_MESSAGE }), 'https://myanimelist.net', expect.any(Array))
   })
 
+  test('its hidden frame lets FKN replace its own frame, and is attached again on the next read', async () => {
+    const { sessionResolvers } = await load()
+    stored.set('stub.sessions', JSON.stringify(['mal']))
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    await sessionResolvers.call('mal', 'whoami', {})
+    const { onClose } = attach.mock.lastCall![0] as { onClose?: () => void }
+
+    onClose?.()
+    attach.mockResolvedValueOnce(hiddenFrame({ whoami: async () => 'the new page answered' }).frame)
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'response', response: 'the new page answered' })
+    expect(attach).toHaveBeenCalledTimes(2)
+  })
+
   test("the control: AniList's frame is its own, on anilist.co", async () => {
     const { sessionResolvers, trackerSignIns } = await load()
     stored.set('stub.sessions', JSON.stringify(['anilist']))

@@ -44,8 +44,11 @@ export type SessionSite = {
 }
 
 export type SessionFramesOptions<Api> = {
-  /** May put the frame on `url` itself (the cloud's blank page); a frame whose `url()` then answers it, as `new URL(url).href`, is sent no goto. */
-  attach: (options: { iframe: HTMLIFrameElement, url: string, domains: string[], permissions: CategoryRequest[] }) => Promise<Frame>
+  /**
+   * May put the frame on `url` itself (the cloud's blank page); a frame whose `url()` then answers it, as `new URL(url).href`, is sent no goto.
+   * `onClose` drops this frame, so the next use attaches again: `attachFrame`'s `onClose` may be handed it.
+   */
+  attach: (options: { iframe: HTMLIFrameElement, url: string, domains: string[], permissions: CategoryRequest[] }, onClose: () => void) => Promise<Frame>
   /** A new iframe in the document, hidden, and how to take it out again. */
   mount: () => { iframe: HTMLIFrameElement, remove: () => void }
   /** The app's end of a port the page serves on, as osra connects it. */
@@ -198,7 +201,10 @@ export const createSessionFrames = <Api>(
     entry.frame = (async () => {
       const { iframe, remove } = mount()
       controller.signal.addEventListener('abort', remove, { once: true })
-      const frame = await attach({ iframe, url: site.url, domains: site.domains, permissions: [{ category: 'evaluation', reason: site.reason }] })
+      const frame = await attach(
+        { iframe, url: site.url, domains: site.domains, permissions: [{ category: 'evaluation', reason: site.reason }] },
+        () => { discard(site.id, entry) },
+      )
       frame.on('document', () => { void settle(entry, site, frame) }, { signal: controller.signal })
       if (frame.url() !== new URL(site.url).href) {
         // a site that cannot be reached commits the browser's error page, where the extension runs nothing,

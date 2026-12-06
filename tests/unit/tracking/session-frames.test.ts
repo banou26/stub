@@ -175,7 +175,7 @@ const setup = ({ serve = true, connectTimeoutMs = 2_000, callTimeoutMs = 2_000, 
     const index = ++mounted
     return { iframe: { index } as unknown as HTMLIFrameElement, remove: () => { removed.push(index) } }
   })
-  const attach = vi.fn(async (_options: unknown) => page.attached())
+  const attach = vi.fn(async (_options: unknown, _onClose?: () => void) => page.attached())
   let keys = 0
   const frames = createSessionFrames<PageApi>([{ ...SITE, url: siteUrl }], {
     attach,
@@ -208,7 +208,7 @@ describe('the session frame', () => {
 
     expect(await ask('hello')).toBe('hello from document 0')
 
-    expect(attach).toHaveBeenCalledWith({ iframe: { index: 1 }, url: 'https://anilist.co/terms', domains: ['anilist.co'], permissions: [{ category: 'evaluation', reason: 'Read your list' }] })
+    expect(attach).toHaveBeenCalledWith({ iframe: { index: 1 }, url: 'https://anilist.co/terms', domains: ['anilist.co'], permissions: [{ category: 'evaluation', reason: 'Read your list' }] }, expect.any(Function))
     expect(goto).toHaveBeenCalledWith('https://anilist.co/terms', { waitUntil: 'commit' })
     expect(installs()).toHaveLength(1)
     expect(evaluate).toHaveBeenCalledWith(SITE.pageScript, { kind: 'serve', appOrigin: 'https://anime.fkn.app', key: 'key-1' })
@@ -362,6 +362,48 @@ describe('the session frame', () => {
     expect(listeners.size, 'the old frame is no longer listened to').toBe(0)
 
     expect(await ask('after'), 'attached afresh, which is what copies the viewer cookies in again').toBe('after from document 1')
+    expect(attach).toHaveBeenCalledTimes(2)
+  })
+
+  test('a frame whose attachment FKN ended drops it, tells no watcher, and the next use attaches again', async () => {
+    const { frames, attach, removed, ask } = setup()
+    const watcher = vi.fn()
+    frames.watch('anilist', watcher)
+    await ask('before')
+
+    attach.mock.lastCall?.[1]?.()
+    expect(removed).toEqual([1])
+    expect(watcher).not.toHaveBeenCalled()
+
+    expect(await ask('after')).toBe('after from document 1')
+    expect(attach).toHaveBeenCalledTimes(2)
+  })
+
+  test('a read in flight when FKN ended the attachment runs again on the next one', async () => {
+    const { attach, hang, leave, reached, ask } = setup()
+    await ask('warm')
+    hang()
+
+    const running = ask('read')
+    await vi.waitFor(() => expect(reached).toContain('read'))
+    attach.mock.lastCall?.[1]?.()
+    // the page reached the network through FKN's frame, so its fetch fails
+    leave()
+
+    expect(await running).toBe('read from document 1')
+    expect(attach).toHaveBeenCalledTimes(2)
+  })
+
+  test('the end of an attachment already dropped leaves the one after it alone', async () => {
+    const { frames, attach, removed, ask } = setup()
+    await ask('before')
+    const ended = attach.mock.lastCall?.[1]
+    frames.reattach('anilist')
+    await ask('after')
+
+    ended?.()
+    expect(removed).toEqual([1])
+    expect(await ask('still')).toBe('still from document 1')
     expect(attach).toHaveBeenCalledTimes(2)
   })
 

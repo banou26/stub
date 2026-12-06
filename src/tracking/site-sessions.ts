@@ -93,7 +93,7 @@ const frames = createSessionFrames<PageApi>(
     // the backend the sign-in picks too, so the frame reads the session the sign-in reached. On the
     // cloud an empty page presented at the url: a goto there adds a history entry, so the browser's Back
     // lands in the hidden frame and leaves it with no page. Only the render proxy can present one.
-    attach: async ({ url, ...options }) => {
+    attach: async ({ url, ...options }, onClose) => {
       const backend = await detectBackend()
       const connectedCount = SESSION_SITE_IDS.filter(id => connections.isConnected(id)).length
       if (connectedCount >= 2 || evaluationPermissionBatch.isHeld()) {
@@ -103,7 +103,7 @@ const frames = createSessionFrames<PageApi>(
           throw Object.assign(new Error('frame.evaluate: the user did not grant evaluation here'), { name: 'LocatorDeniedError' })
         }
       }
-      return attachFrame({ ...options, cookies: attachCookies(backend), ...backend === 'cloud' ? { blank: { url } } : {} })
+      return attachFrame({ ...options, onClose, cookies: attachCookies(backend), ...backend === 'cloud' ? { blank: { url } } : {} })
     },
     mount: () => mountHiddenFrame('Session'),
     connect: port => expose<PageApi>({}, { transport: port }),
