@@ -224,15 +224,15 @@
     "shx": "^0.4.0",
     "tldts": "^7.5.5",
     "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
     "vite-plugin-node-polyfills": "^0.25.0",
-    "vite-plus": "1.4.0"
+    "vite-plus": "1.5.1"
   },
   "overrides": {
     "@graphql-tools/utils": "^12.0.3",
     "lodash": "^4.18.1",
     "minimatch": "^11.0.1",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.4.0",
-    "vitest": "5.0.5"
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
+    "vitest": "5.1.0"
   }
 }
