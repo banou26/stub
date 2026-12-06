@@ -10,8 +10,9 @@ import { defineMessages } from 'react-intl'
 
 import { MediaStatus } from '../../generated/graphql'
 import { intl, NAME_LIST } from '../../i18n'
-import { formatLabel, seasonLabel, statusLabel } from '../search/params'
+import { formatLabel, publishingStatusLabel, seasonLabel, statusLabel } from '../search/params'
 import { releaseDateLabel, releaseDay } from '../../utils/release-date'
+import { workFormatLabel } from '../../utils/relation-labels'
 import { filmRelease } from '../home/episodes'
 import { isMovieMedia } from '../home/movie'
 
@@ -21,6 +22,9 @@ export type TitleMedia = {
   categories?: readonly string[] | null
   status?: MediaStatus | null
   episodeCount?: number | null
+  chapterCount?: number | null
+  volumeCount?: number | null
+  countryOfOrigin?: string | null
   startDate?: string | null
   endDate?: string | null
   season?: MediaSeason | null
@@ -112,6 +116,19 @@ export const ratingChips = (media: TitleMedia): string[] => ratingItems(media).m
 // one name however a source cased, spaced or punctuated it, or wrote it full width: "Season２" and "Season 2"
 const nameKey = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '')
 
+// the titles neither the heading nor the line under it names, each once
+const otherTitles = (titles: TitleMedia['titles']): string[] => {
+  const named = [titles?.[0]?.title, secondTitle(titles)?.title]
+  const seen = new Set(named.flatMap(title => title === undefined ? [] : [nameKey(title)]))
+  const others: string[] = []
+  for (const { title } of titles ?? []) {
+    if (seen.has(nameKey(title))) continue
+    seen.add(nameKey(title))
+    others.push(title)
+  }
+  return others
+}
+
 /**
  * The labelled facts, in reading order. A fact no source gave is left out rather than shown empty, unless `held`
  * (an anime's sources still answering), where it stays with no value, its line kept. A start still ahead reads
@@ -123,14 +140,7 @@ export const titleFacts = (media: TitleMedia, options: ReleaseDateOptions = {}, 
   // while it airs, a source's end is the last scheduled airing
   const airing = media.status === MediaStatus.Releasing || media.status === MediaStatus.NotYetReleased
   const end = airing ? undefined : releaseDateLabel(releaseDay(media.endDate), options)
-  const named = [media.titles?.[0]?.title, secondTitle(media.titles)?.title]
-  const seen = new Set(named.flatMap(title => title === undefined ? [] : [nameKey(title)]))
-  const others: string[] = []
-  for (const { title } of media.titles ?? []) {
-    if (seen.has(nameKey(title))) continue
-    seen.add(nameKey(title))
-    others.push(title)
-  }
+  const others = otherTitles(media.titles)
   const film = isMovieMedia(media)
   const ahead = film ? upcoming : filmRelease({ startDate: media.startDate, status: media.status }).upcoming
   const facts: Fact[] = [
@@ -153,6 +163,81 @@ export const titleFacts = (media: TitleMedia, options: ReleaseDateOptions = {}, 
     { label: intl.formatMessage({ id: 'Also known as', defaultMessage: 'Also known as' }), value: names(others) },
   ]
   return facts.flatMap(({ value, ...fact }) => value ? [{ ...fact, value }] : held ? [fact] : [])
+}
+
+// a comic from Korea or China is read as a webtoon, a word for the reader and not a category of its own
+const WEBTOON_COUNTRIES = ['KR', 'CN']
+
+/** A book's format as a reader names it: Manga, Webtoon, Light Novel or One Shot. */
+export const bookFormatLabel = (media: Pick<TitleMedia, 'type' | 'countryOfOrigin'>): string | undefined =>
+  media.type === 'MANGA' && media.countryOfOrigin && WEBTOON_COUNTRIES.includes(media.countryOfOrigin)
+    ? intl.formatMessage({ id: 'Webtoon', defaultMessage: 'Webtoon' })
+    : workFormatLabel(media.type)
+
+/** A book's chapters as the chips write them ("232 Chapters"), or nothing while AniList counts none. */
+export const chaptersLabel = (count: number | null | undefined) =>
+  count ? intl.formatMessage({ id: '{count, plural, one {{count} Chapter} other {{count} Chapters}}', defaultMessage: '{count, plural, one {{count} Chapter} other {{count} Chapters}}' }, { count }) : undefined
+
+/** A book's volumes as the chips write them ("24 Volumes"), or nothing while AniList counts none. */
+export const volumesLabel = (count: number | null | undefined) =>
+  count ? intl.formatMessage({ id: '{count, plural, one {{count} Volume} other {{count} Volumes}}', defaultMessage: '{count, plural, one {{count} Volume} other {{count} Volumes}}' }, { count }) : undefined
+
+/**
+ * A book's chips under its title: its chapters and volumes where AniList counts them, which it does once a series is
+ * finished, then its format and status. A novel is counted in volumes alone, as it is sold.
+ */
+export const bookChips = (media: TitleMedia): string[] =>
+  [media.type === 'NOVEL' ? undefined : chaptersLabel(media.chapterCount), volumesLabel(media.volumeCount), bookFormatLabel(media), publishingStatusLabel(media.status)]
+    .filter((chip): chip is string => !!chip)
+
+const countryName = (code: string | null | undefined, locale: ReleaseDateOptions['locale']) => {
+  if (!code) return undefined
+  try {
+    return new Intl.DisplayNames(typeof locale === 'string' ? [locale] : [...locale ?? [intl.locale]], { type: 'region' }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
+/** A book's labelled facts in reading order, under the same rules as `titleFacts`. */
+export const bookFacts = (media: TitleMedia, options: ReleaseDateOptions = {}, held = false): Fact[] => {
+  const start = releaseDateLabel(releaseDay(media.startDate), options)
+  const publishing = media.status === MediaStatus.Releasing || media.status === MediaStatus.NotYetReleased
+  const end = publishing ? undefined : releaseDateLabel(releaseDay(media.endDate), options)
+  const ahead = filmRelease({ startDate: media.startDate, status: media.status }).upcoming
+  const facts: Fact[] = [
+    { label: intl.formatMessage({ id: 'Format', defaultMessage: 'Format' }), value: bookFormatLabel(media) },
+    { label: intl.formatMessage({ id: 'Chapters', defaultMessage: 'Chapters' }), value: media.chapterCount ? String(media.chapterCount) : undefined },
+    { label: intl.formatMessage({ id: 'Volumes', defaultMessage: 'Volumes' }), value: media.volumeCount ? String(media.volumeCount) : undefined },
+    { label: intl.formatMessage({ id: 'Status', defaultMessage: 'Status' }), value: publishingStatusLabel(media.status) },
+    {
+      label: ahead ? intl.formatMessage({ id: 'Releases#verb', defaultMessage: 'Releases', description: 'verb' }) : intl.formatMessage({ id: 'Published', defaultMessage: 'Published' }),
+      value: start && end && end !== start ? intl.formatMessage({ id: '{start} to {end}', defaultMessage: '{start} to {end}' }, { start, end }) : start,
+    },
+    { label: intl.formatMessage({ id: 'Country', defaultMessage: 'Country' }), value: countryName(media.countryOfOrigin, options.locale) },
+    { label: intl.formatMessage({ id: 'Source#adapted from', defaultMessage: 'Source', description: 'adapted from' }), value: sourceLabel(media.sourceMaterial) },
+    { label: intl.formatMessage({ id: 'Genres', defaultMessage: 'Genres' }), value: media.genres?.length ? media.genres : undefined, pills: 'genre' },
+    { label: intl.formatMessage({ id: 'Tags', defaultMessage: 'Tags' }), value: media.tags?.length ? media.tags : undefined, pills: 'tag' },
+    { label: intl.formatMessage({ id: 'Also known as', defaultMessage: 'Also known as' }), value: names(otherTitles(media.titles)) },
+  ]
+  return facts.flatMap(({ value, ...fact }) => value ? [{ ...fact, value }] : held ? [fact] : [])
+}
+
+/** One of a book's pages, as `streamingLinks` carries it: an official reader (`reads`), or its publisher's or its own. */
+export type BookLink = { site: string, url: string, icon?: string | null, language?: string | null, reads?: boolean | null }
+
+/**
+ * A book's links as its page draws them: the first official reader in `language` as the big Read on button, none when
+ * no reader is in it, then as icons the other readers, those in `language` first, then the publisher's and official
+ * pages in `language`.
+ */
+export const readOn = <T extends BookLink>(links: readonly T[], language: string): { reader?: T, icons: T[] } => {
+  const spoken = language.split('-')[0]!.toLowerCase()
+  const own = (link: T) => link.language === spoken
+  const readers = links.filter(link => link.reads)
+  const reader = readers.find(own)
+  const others = readers.filter(link => link !== reader)
+  return { reader, icons: [...others.filter(own), ...others.filter(link => !own(link)), ...links.filter(link => !link.reads && own(link))] }
 }
 
 export type PlayLabel = 'Play' | 'Continue' | 'Rewatch'

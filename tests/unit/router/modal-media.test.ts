@@ -33,7 +33,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vite-plus/test'
 
-import { currentMedia, listedMediaFor, namesSameWork, notKept } from '../../../src/router/home/modal-media'
+import { currentMedia, listedMediaFor, mediumOfAddress, namesSameWork, notKept, pageMedium } from '../../../src/router/home/modal-media'
 import { shouldRewriteAddress } from '../../../src/utils/uri'
 
 // The record's own example, read off the running home page on 2026-09-12: the card carries four
@@ -211,4 +211,23 @@ test('the cover fallback in the 16:9 box shows the top of the poster, not its mi
   const y = /background-position: center (\d+)%;/.exec(trailer ?? '')?.[1]
   expect(y, 'the .trailer block names no vertical background position').toBeDefined()
   expect(Number(y)).toBeLessThan(50)
+})
+
+// AniList numbers anime and manga in one space, so an address of its ids alone cannot tell a book until a source files it
+test('an address names a book by a book origin\'s id, a video by any id but AniList\'s, and nothing by AniList ids alone', () => {
+  expect(mediumOfAddress('ag:(anilist:110218,malmanga:123968)')).toBe('BOOK')
+  expect(mediumOfAddress('malmanga:123968')).toBe('BOOK')
+  expect(mediumOfAddress('ag:(anilist:106286,mal:38826)')).toBe('VIDEO')
+  expect(mediumOfAddress('ag:(cr:GX1)')).toBe('VIDEO')
+  expect(mediumOfAddress('ag:(anilist:110218)')).toBeUndefined()
+  expect(mediumOfAddress('anilist:110218')).toBeUndefined()
+  expect(mediumOfAddress(undefined)).toBeUndefined()
+})
+
+test('a page\'s medium is what a source filed it under, else what its address names', () => {
+  expect(pageMedium(['MANGA'], 'ag:(anilist:110218)')).toBe('BOOK')
+  expect(pageMedium(['ANIME', 'SERIES'], 'ag:(anilist:1,malmanga:1)'), 'a source\'s filing over the address').toBe('VIDEO')
+  expect(pageMedium([], 'ag:(anilist:1,malmanga:1)')).toBe('BOOK')
+  expect(pageMedium(undefined, 'ag:(anilist:1,mal:1)')).toBe('VIDEO')
+  expect(pageMedium([], 'ag:(anilist:1)')).toBeUndefined()
 })

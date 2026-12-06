@@ -349,6 +349,43 @@ A book's list (a manga list) names its statuses as a reader's, with Paused as ab
 | `ro` | În curs | Recitire | De citit | Terminat | Abandonat | capitol |
 | `hu` | Olvasom | Újraolvasom | Tervezem | Befejezve | Abbahagyva | fejezet |
 
+## A book's page
+
+A book (a manga, a webtoon, a light novel, a one-shot) is counted in chapters and volumes, as its tracker's list counts
+chapters above, and is published where a video airs: its status is a publishing status, `Published` labels its dates,
+and Cancelled and Hiatus are the airing status's own words. `Read on {name}` is its big button where a video's is Play,
+the reader's name in `{name}` as `Watch on {name}` names a site. Webtoon is the word readers of the language use for a
+Korean or Chinese comic read in a vertical strip.
+
+| | Chapters | Volumes | Published | Publishing | Finished (publishing) | Read on {name} | Webtoon |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `es-419` | Capítulos | Tomos | Publicación | En publicación | Finalizado | Leer en {name} | Webtoon |
+| `pt-BR` | Capítulos | Volumes | Publicação | Em publicação | Finalizado | Ler em {name} | Webtoon |
+| `fr` | Chapitres | Tomes | Publication | En cours | Terminé | Lire sur {name} | Webtoon |
+| `de` | Kapitel | Bände | Erschienen | Erscheint | Abgeschlossen | Auf {name} lesen | Webtoon |
+| `it` | Capitoli | Volumi | Pubblicazione | In corso | Concluso | Leggi su {name} | Webtoon |
+| `ru` | Главы | Тома | Выпуск | Выпускается | Завершено | Читать на {name} | Вебтун |
+| `ja` | 話数 | 巻数 | 連載・刊行 | 連載中 | 完結 | {name} で読む | ウェブトゥーン |
+| `ko` | 화수 | 권수 | 연재 | 연재 중 | 완결 | {name}에서 읽기 | 웹툰 |
+| `zh-Hans` | 话数 | 卷数 | 连载 | 连载中 | 已完结 | 在 {name} 阅读 | 条漫 |
+| `zh-Hant` | 話數 | 卷數 | 連載 | 連載中 | 已完結 | 在 {name} 閱讀 | 條漫 |
+| `tr` | Bölümler | Ciltler | Yayımlanma | Yayımlanıyor | Tamamlandı | {name} üzerinde oku | Webtoon |
+| `pl` | Rozdziały | Tomy | Wydawanie | Wydawane | Zakończone | Czytaj w serwisie {name} | Webtoon |
+| `ar` | الفصول | المجلدات | تاريخ النشر | يُنشر حاليًا | اكتمل | اقرأ على {name} | ويبتون |
+| `he` | פרקים | כרכים | פורסם | מתפרסם | הושלם | קריאה ב-{name} | וובטון |
+| `id` | Bab | Volume | Terbit | Sedang terbit | Tamat | Baca di {name} | Webtoon |
+| `ms` | Bab | Jilid | Diterbitkan | Sedang diterbitkan | Tamat | Baca di {name} | Webtoon |
+| `vi` | Chương | Tập | Phát hành | Đang phát hành | Đã hoàn thành | Đọc trên {name} | Webtoon |
+| `th` | ตอน | เล่ม | ตีพิมพ์ | กำลังตีพิมพ์ | จบแล้ว | อ่านที่ {name} | เว็บตูน |
+| `hi` | चैप्टर | वॉल्यूम | प्रकाशन | प्रकाशित हो रहा है | पूरा हो चुका | {name} पर पढ़ें | वेबटून |
+| `uk` | Розділи | Томи | Видання | Видається | Завершено | Читати на {name} | Вебтун |
+| `nl` | Hoofdstukken | Delen | Verschenen | Verschijnt | Afgerond | Lezen op {name} | Webtoon |
+| `sv` | Kapitel | Volymer | Utgiven | Ges ut | Avslutad | Läs på {name} | Webtoon |
+| `cs` | Kapitoly | Svazky | Vydáváno | Vychází | Dokončeno | Číst na {name} | Webtoon |
+| `el` | Κεφάλαια | Τόμοι | Έκδοση | Εκδίδεται | Ολοκληρώθηκε | Ανάγνωση στο {name} | Webtoon |
+| `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Citiți pe {name} | Webtoon |
+| `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Olvasd itt: {name} | Webtoon |
+
 ## Footer, paging and errors
 
 A long list's controls are named after its heading (`{list} pages`), which arrives in the nominative, so German,

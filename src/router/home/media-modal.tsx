@@ -26,14 +26,14 @@ import TraceLink from '../debug/link'
 import ShareButton from '../../components/share-button'
 import { carriedSearch } from '../debug/trace'
 import { AggregatedUri, matchAggregatedUris, routeMediaUri } from '../../utils/uri'
-import { currentMedia, listedMediaFor, notKept } from './modal-media'
+import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
-import { filmLine, seriesLine, sideFacts } from './preview-facts'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, ReadOn, SourceLinks, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
+import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
-import { ratingItems } from '../title/facts'
+import { ratingItems, readOn } from '../title/facts'
 import { useNow } from '../../utils/use-now'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
@@ -796,14 +796,17 @@ scrollbar-gutter: stable;
 }
 `
 
-const Line = ({ media, movie, loading }: { media: DetailsMedia, movie: boolean, loading: boolean }) => {
+const Line = ({ media, movie, book, loading }: { media: DetailsMedia, movie: boolean, book: boolean, loading: boolean }) => {
   const now = useNow()
-  return <span className="line">{movie ? filmLine(media, new Date(now)) : seriesLine(media)}{loading ? <Loading/> : undefined}</span>
+  return <span className="line">{movie ? filmLine(media, new Date(now)) : book ? bookLine(media) : seriesLine(media)}{loading ? <Loading/> : undefined}</span>
 }
 
-const SideFacts = ({ media, movie }: { media: DetailsMedia, movie: boolean }) => {
+const SideFacts = ({ media, movie, book }: { media: DetailsMedia, movie: boolean, book: boolean }) => {
   const intl = useIntl()
   const { genres, tags, aired, upcoming } = sideFacts(media, movie)
+  const label = upcoming ? intl.formatMessage({ id: 'Releases#verb', defaultMessage: 'Releases', description: 'verb' })
+    : book ? intl.formatMessage({ id: 'Published', defaultMessage: 'Published' })
+    : intl.formatMessage({ id: 'Aired', defaultMessage: 'Aired' })
   const ratings = ratingItems(media)
   return (
     <>
@@ -822,7 +825,7 @@ const SideFacts = ({ media, movie }: { media: DetailsMedia, movie: boolean }) =>
           : undefined
       }
       <MediaCategories genres={genres} tags={tags} linked/>
-      {aired ? <dl className="facts"><div><dt>{upcoming ? intl.formatMessage({ id: 'Releases#verb', defaultMessage: 'Releases', description: 'verb' }) : intl.formatMessage({ id: 'Aired', defaultMessage: 'Aired' })}</dt><dd>{aired}</dd></div></dl> : undefined}
+      {aired ? <dl className="facts"><div><dt>{label}</dt><dd>{aired}</dd></div></dl> : undefined}
     </>
   )
 }
@@ -860,6 +863,9 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   })
   const media = data?.media ?? foundMedia
   const current = currentMedia({ data, operation }, uri)
+  // a book has no episodes, trailer or tracking, and reads on its official readers
+  const book = pageMedium(current?.categories, uri) === 'BOOK'
+  const reading = book ? readOn(data?.media?.streamingLinks ?? [], intl.locale) : undefined
   const title = useMemo(() => media?.titles?.at(0)?.title, [media])
   useDocumentTitle(title)
   useCanonical(media?.uri ?? params.uri, title)
@@ -892,10 +898,10 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const [pinnedTrailerUri, setPinnedTrailerUri] = useState<string>()
   const selectedTrailer = useMemo(
     () => {
-      const trailers = (media?.trailers ?? []).filter((trailer) => !bannedTrailerUris.includes(trailer.uri))
+      const trailers = book ? [] : (media?.trailers ?? []).filter((trailer) => !bannedTrailerUris.includes(trailer.uri))
       return trailers.find(trailer => trailer.uri === pinnedTrailerUri) ?? trailers.at(0)
     },
-    [media?.trailers, bannedTrailerUris, pinnedTrailerUri]
+    [media?.trailers, bannedTrailerUris, pinnedTrailerUri, book]
   )
   const headerUrl = useCoverUrl(selectedTrailer?.url ? undefined : headerImages(media), media)
 
@@ -962,7 +968,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       {/* 7.5's trace, behind `?trace=1`: nothing at all without the flag. The uri is the
           address the store has grown to, which is the one the graph knows this work by. */}
       <TraceLink uri={media?.uri}/>
-      <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)}/>
+      <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons ?? data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
       <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
       <Link className="more" href={`${getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}${search}`}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
     </div>
@@ -991,7 +997,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     <ModalBackdrop data-party-scroll css={style} labelledBy={title ? headingId : undefined} label={fallbackLabel} onClose={() => onOpenChange(false)}>
       {closeButton}
       {/* until the details say it is a film, the preview draws a series' */}
-      <div className={movie ? 'hero film' : 'hero'}>
+      <div className={movie || reading?.reader ? 'hero film' : 'hero'}>
         <div className="trailer" style={!selectedTrailer?.url && headerUrl ? { backgroundImage: `url(${headerUrl})` } : {}}>
           {
             selectedTrailer?.url
@@ -1038,10 +1044,11 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
         <div className="over">
           {coverUrl ? <img className="poster" src={coverUrl} alt=""/> : undefined}
           <div className="stack">
-            {data?.media ? <Line media={data.media} movie={isMovie} loading={!settled}/> : undefined}
+            {data?.media ? <Line media={data.media} movie={isMovie} book={book} loading={!settled}/> : undefined}
             {heading}
           </div>
           {movie ? <MoviePlay {...movie}>{tracking}</MoviePlay> : undefined}
+          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader}/></div></div> : undefined}
         </div>
       </div>
       <div className="content">
@@ -1059,7 +1066,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
             }
           </div>
           <aside ref={side} className="side">
-            {data?.media ? <SideFacts media={data.media} movie={isMovie}/> : undefined}
+            {data?.media ? <SideFacts media={data.media} movie={isMovie} book={book}/> : undefined}
             {links}
           </aside>
         </div>
@@ -1081,7 +1088,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
           href={uri => `${getRoutePath(Route.MEDIA, { uri, name: title })}${search}`}
         />
         {
-          isMovie || !data?.media ? undefined : (
+          isMovie || book || !data?.media ? undefined : (
             <div className="episode-list">
               {current ? <Episodes key={uri} media={current} tracked={tracked} settled={settled}/> : <EpisodesPlaceholder/>}
             </div>

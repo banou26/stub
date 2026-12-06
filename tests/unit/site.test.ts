@@ -25,9 +25,10 @@ test.each(TABLE)('$title shows on $sites', ({ categories, sites }) => {
 
 const VIDEO_SETS = [[], ['ANIME'], ['MOVIE'], ['SERIES'], ['ANIME', 'MOVIE'], ['ANIME', 'SERIES'], ['MOVIE', 'SERIES'], ['ANIME', 'MOVIE', 'SERIES']]
 
-test.each(['MANGA', 'NOVEL'])('a %s title is kept on no site, whatever else it is filed under', book => {
+// The owner's answer of 2026-12-07: a book's page on stub.fkn.app and anime.fkn.app, and no book on movies or series
+test.each(['MANGA', 'NOVEL'])('a %s title is kept on anime and stub alone, whatever else it is filed under', book => {
   for (const categories of VIDEO_SETS.map(set => [...set, book])) {
-    expect(SITES.filter(current => siteAllows(categories, current)), categories.join()).toEqual([])
+    expect(SITES.filter(current => siteAllows(categories, current)), categories.join()).toEqual(['anime', 'stub'])
   }
 })
 

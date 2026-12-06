@@ -6,7 +6,7 @@ import type { WatchSource } from '../../components/source-selector'
 import type { FknBackend } from '../../utils/fkn-backend'
 
 import { css } from '@emotion/react'
-import { LucidePlay } from 'lucide-react'
+import { BookOpen, LucidePlay } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -38,6 +38,7 @@ import { useHiddenIcons } from '../../sources/hidden-icons'
 import { viewerCountry } from '../../sources/country'
 import { detectBackend } from '../../utils/fkn-backend'
 import { STREAMING_ORIGINS } from '../../sources/justwatch/id'
+import { BOOK_ORIGINS } from '../../worker/graph/plugins/origins'
 import { NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { episodeOriginIds } from './episode-origins'
 import { namesSameWork, pageMedium } from './modal-media'
@@ -174,6 +175,9 @@ export const GET_MEDIA_DETAILS = gql(`
         }
       }
       episodeCount
+      chapterCount
+      volumeCount
+      countryOfOrigin
       status
       settled
       seasons {
@@ -245,6 +249,8 @@ export const GET_MEDIA_DETAILS = gql(`
         url
         icon
         country
+        language
+        reads
       }
     }
   }
@@ -304,6 +310,19 @@ export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined })
       <Link className="play" href={getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri: target.episodeUri })}>
         <LucidePlay size={20} fill="currentColor" aria-hidden="true"/>{intl.formatMessage(PLAY_LABELS[target.label])}
       </Link>
+    )
+    : null
+}
+
+/** A book's big button in place of Play: its official reader, opened in a new tab, as a source's page is. */
+export const ReadOn = ({ link }: { link: { site: string, url: string } }) => {
+  const intl = useIntl()
+  const href = safeHttpUrl(link.url)
+  return href
+    ? (
+      <a className="play read" href={href} target="_blank" rel="noreferrer">
+        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name: link.site })}
+      </a>
     )
     : null
 }
@@ -451,15 +470,17 @@ const linksToDraw = (links: readonly StreamingLink[], taken: readonly (string | 
 
 /**
  * The links to each site that names this media but the origins in `except`, as icons, unstyled: each view sizes them
- * itself, then `links` to a site no source icon stands for. Nothing until the worker has answered for the media.
+ * itself, then `links` to a site no source icon stands for, nor `taken`, the pages the view draws elsewhere. Nothing
+ * until the worker has answered for the media.
  */
 export const SourceLinks = (
-  { uri, handles, links, except = [] }:
+  { uri, handles, links, except = [], taken = [] }:
   {
     uri: string | undefined
     handles: readonly { relation: string, node: { origin: string, url?: string | null } }[] | undefined
     links?: readonly StreamingLink[] | null
     except?: readonly string[]
+    taken?: readonly string[]
   }
 ) => {
   const origins = uri ? fromAggregatedUri(uri as AggregatedUri)?.handleUrisValues : undefined
@@ -489,7 +510,9 @@ export const SourceLinks = (
   // known. The answer shown is the last one's until the worker answers for a source just named (the modal's links drew
   // beside no icon, 2026-10-29), and a cold worker's first comes before its sources have said who they are (2026-10-30).
   const asked = operation?.variables.input.ids
-  const ready = answered && ids.every(id => asked?.includes(id)) && originIds.every(id => answered.some(origin => origin.id === id))
+  // a book origin's id (a MyAnimeList manga's) is no source's, so no answer ever names it
+  const ready = answered && ids.every(id => asked?.includes(id))
+    && originIds.every(id => BOOK_ORIGINS.has(id) || answered.some(origin => origin.id === id))
   return (
     <span className="origins">
       {
@@ -522,7 +545,7 @@ export const SourceLinks = (
           .filter(Boolean)
       }
       {
-        ready && linksToDraw(links ?? [], [...answered.map(origin => origin.url), ...handles?.map(handle => handle.node.url) ?? []]).map(link => (
+        ready && linksToDraw(links ?? [], [...answered.map(origin => origin.url), ...handles?.map(handle => handle.node.url) ?? [], ...taken]).map(link => (
           <a className="origin" href={link.url} target="_blank" rel="noreferrer" title={link.site} key={link.host}>
             <OriginIcon icon={link.icon} name={link.site}/>
           </a>

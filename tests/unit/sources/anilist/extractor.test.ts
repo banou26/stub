@@ -785,10 +785,10 @@ describe('a book AniList answers', () => {
     ])
   })
 
-  test('is drawn by no site, listed on none, and never reaches the legacy store', async () => {
+  test('is drawn on anime and stub alone, listed on none, and never reaches the legacy store', async () => {
     const { media } = await openRecorded(TENKI_MANGA, true)
     const sites = ['anime', 'movie', 'series', 'stub'] as const
-    expect(sites.filter(site => siteMedia(media, site))).toEqual([])
+    expect(sites.filter(site => siteMedia(media, site))).toEqual(['anime', 'stub'])
     expect(sites.filter(site => applyMediaFilters([media], {}, site).length)).toEqual([])
     expect(legacyKept([media])).toEqual([])
   })

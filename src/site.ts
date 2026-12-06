@@ -49,8 +49,8 @@ export const siteLinksOf = ({ protocol, hostname, port }: Pick<URL, 'protocol' |
 
 export const siteLinks = globalThis.location ? siteLinksOf(globalThis.location) : []
 
-/** The sites where a book's title page answers. */
-const BOOK_PAGES: readonly Site[] = []
+/** The sites where a book's title page answers: stub.fkn.app, and anime.fkn.app beside the anime it relates to. */
+const BOOK_PAGES: readonly Site[] = ['anime', 'stub']
 
 /** The sites whose listings (search, home rows) draw books. */
 const BOOK_LISTINGS: readonly Site[] = []

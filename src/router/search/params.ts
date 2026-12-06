@@ -90,6 +90,14 @@ export const STATUS_OPTIONS: readonly FilterChoice<MediaStatus>[] = [
   { value: MediaStatus.Hiatus, label: defineMessage({ id: 'Hiatus#airing status', defaultMessage: 'Hiatus', description: 'airing status' }) },
 ]
 
+/** The same statuses in a book's words: Cancelled and Hiatus read alike for both. */
+export const PUBLISHING_STATUS_OPTIONS: readonly FilterChoice<MediaStatus>[] = [
+  { value: MediaStatus.Releasing, label: defineMessage({ id: 'Publishing#publishing status', defaultMessage: 'Publishing', description: 'publishing status' }) },
+  { value: MediaStatus.Finished, label: defineMessage({ id: 'Finished#publishing status', defaultMessage: 'Finished', description: 'publishing status' }) },
+  { value: MediaStatus.NotYetReleased, label: defineMessage({ id: 'Not yet published#publishing status', defaultMessage: 'Not yet published', description: 'publishing status' }) },
+  ...STATUS_OPTIONS.filter(option => option.value === MediaStatus.Cancelled || option.value === MediaStatus.Hiatus),
+]
+
 /**
  * The seasons, each with the two headings it takes as a whole message (`Fall 2026`, `Fall seasons`), so a language
  * orders and inflects them its own way (`2026年秋`, `Herbstsaisons`).
@@ -370,6 +378,9 @@ export const formatLabel = (type: MediaType | null | undefined): string | undefi
 
 /** A release status as the picker labels it ("Airing"). */
 export const statusLabel = (status: MediaStatus | null | undefined): string | undefined => choiceLabel(STATUS_OPTIONS, status)
+
+/** A book's release status in publishing words ("Publishing"). */
+export const publishingStatusLabel = (status: MediaStatus | null | undefined): string | undefined => choiceLabel(PUBLISHING_STATUS_OPTIONS, status)
 
 /**
  * A broadcast window as one label ("Fall 2026"), from whichever half is known.

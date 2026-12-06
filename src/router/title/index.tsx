@@ -21,8 +21,8 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
 import { carriedSearch } from '../debug/trace'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
-import { currentMedia, notKept } from '../home/modal-media'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, ReadOn, SourceLinks, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
+import { currentMedia, notKept, pageMedium } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import { filmRelease } from '../home/episodes'
 import NotFound from '../not-found'
@@ -36,7 +36,7 @@ import { useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { castIn, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from './credits'
-import { ratingChips, secondTitle, titleChips, titleFacts } from './facts'
+import { bookChips, bookFacts, ratingChips, readOn, secondTitle, titleChips, titleFacts } from './facts'
 
 // even, so a full page fills the credits' two columns
 const PAGE = 12
@@ -262,6 +262,14 @@ const style = css`
     }
 
     .play:hover { background: rgba(255, 255, 255, 0.85); }
+
+    /* a reader's name runs longer than Play's words: at least as wide, and as wide as the name */
+    .play.read {
+      flex: 0 0 auto;
+      min-width: 22rem;
+      padding: 0 1.6rem;
+      white-space: nowrap;
+    }
 
     .play-pending {
       flex: 0 1 22rem;
@@ -809,6 +817,8 @@ const TitlePage = () => {
   const media = data?.media
   const currentUris = media?.handles.map(handle => handle.node.uri) ?? []
   const current = currentMedia({ data, operation }, uri)
+  // a book has no episodes, trailer or tracking, and reads on its official readers
+  const book = pageMedium(current?.categories, uri) === 'BOOK'
   const tracked = useTrackingSummary(media?.uri, media?.categories)
 
   // a layout effect, run as the answer is drawn: a plain one waits a frame, and a Back taken in that frame renders this
@@ -839,8 +849,12 @@ const TitlePage = () => {
   const anime = originsOfUri(uri ?? '').some(origin => ANIME_CATALOGUES.includes(origin))
   // the clock at draw time: the label only turns at the release, and Play follows the tick
   const upcoming = isMovie && filmRelease({ startDate: media!.startDate, status: media!.status, episode: media!.episodes.at(0) }).upcoming
-  const facts = titleFacts(media ?? {}, { locale: intl.locale }, anime && !settled, upcoming)
-  const chips = media ? titleChips(media) : []
+  // AniList alone describes a book, so its facts are all in once a source has filed it
+  const facts = book
+    ? bookFacts(media ?? {}, { locale: intl.locale }, anime && !settled && !current?.categories.length)
+    : titleFacts(media ?? {}, { locale: intl.locale }, anime && !settled, upcoming)
+  const chips = media ? book ? bookChips(media) : titleChips(media) : []
+  const reading = book ? readOn(media?.streamingLinks ?? [], intl.locale) : undefined
   const ratings = ratingChips(media ?? {})
   const season = media ? seasonLabel(media.season, media.seasonYear) : undefined
 
@@ -886,7 +900,7 @@ const TitlePage = () => {
     media?.staff ?? [],
     imdbId && imdbCredits?.imdbId === imdbId ? imdbCredits.credits : undefined,
   )
-  const trailer = media?.trailers.at(0)?.url
+  const trailer = book ? undefined : media?.trailers.at(0)?.url
   const trailerLabel = intl.formatMessage({ id: 'Trailer', defaultMessage: 'Trailer' })
 
   if (notKept({ data, operation }, uri)) return <NotFound/>
@@ -903,7 +917,7 @@ const TitlePage = () => {
       <div className="body">
         {coverUrl ? <img className="cover" src={coverUrl} alt=""/> : <div className="cover"/>}
         <div className="heading">
-          {season ? <div className="season">{season}</div> : settled ? undefined : <div className="season"><Placeholder className="pending"/></div>}
+          {season ? <div className="season">{season}</div> : settled || book ? undefined : <div className="season"><Placeholder className="pending"/></div>}
           <h1 lang={title && titleLanguage(title)}>{title?.title ?? (settled ? undefined : <PlaceholderLines count={2} className="pending"/>)}</h1>
           {
             second
@@ -934,14 +948,14 @@ const TitlePage = () => {
             media
               ? (
                 <div className="buttons">
-                  <MediaPlay media={media}/>
+                  {reading ? reading.reader && <ReadOn link={reading.reader}/> : <MediaPlay media={media}/>}
                   <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title?.title })} title={title?.title}/>
                   {
                     trailer
                       ? <a className="icon" href={trailer} target="_blank" rel="noreferrer" aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></a>
                       : undefined
                   }
-                  <SourceLinks uri={media.uri} handles={media.handles} links={media.streamingLinks} except={watchOriginIds(film, media.handles)}/>
+                  <SourceLinks uri={media.uri} handles={media.handles} links={reading?.icons ?? media.streamingLinks} except={watchOriginIds(film, media.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
                 </div>
               )
               : <div className="buttons"><Placeholder className="play-pending"/></div>
@@ -979,7 +993,7 @@ const TitlePage = () => {
             href={uri => `${getRoutePath(Route.TITLE, { uri, name: title?.title })}${search}`}
           />
           {
-            media && !isMovie
+            media && !isMovie && !book
               ? (
                 <section data-episodes>
                   <h2>{intl.formatMessage({ id: 'Episodes', defaultMessage: 'Episodes' })}</h2>

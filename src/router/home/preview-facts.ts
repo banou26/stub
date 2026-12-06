@@ -7,14 +7,14 @@ import { intl, joinFacts } from '../../i18n'
 import { site } from '../../site'
 import { releaseDateLabel } from '../../utils/release-date'
 import { formatLabel } from '../search/params'
-import { episodesLabel, releasedLabel } from '../title/facts'
+import { bookFormatLabel, chaptersLabel, episodesLabel, releasedLabel, volumesLabel } from '../title/facts'
 import { filmRelease } from './episodes'
 import { runtimeText } from './movie'
 
 type FilmEpisode = NonNullable<Parameters<typeof filmRelease>[0]['episode']> & { runtime?: number | null }
 
 /** What the preview's facts read of a media: the details the modal asks for, a film's one episode among them. */
-export type PreviewMedia = Pick<TitleMedia, 'type' | 'categories' | 'status' | 'startDate' | 'season' | 'seasonYear' | 'episodeCount' | 'genres' | 'tags' | 'duration'> & {
+export type PreviewMedia = Pick<TitleMedia, 'type' | 'categories' | 'status' | 'startDate' | 'season' | 'seasonYear' | 'episodeCount' | 'chapterCount' | 'volumeCount' | 'countryOfOrigin' | 'genres' | 'tags' | 'duration'> & {
   episodes?: readonly FilmEpisode[] | null
 }
 
@@ -56,6 +56,10 @@ export const categories = (allGenres: readonly string[] = [], allTags: readonly 
 /** The line over a series' title: its format, its release and its episodes, each left out when no source named it. */
 export const seriesLine = (media: PreviewMedia): string =>
   joinFacts([formatLabel(media.type), releasedLabel(media, { locale: intl.locale }), episodesLabel(media)])
+
+/** The line over a book's title: its format, its release and its chapters, a novel's volumes, each left out when unnamed. */
+export const bookLine = (media: PreviewMedia): string =>
+  joinFacts([bookFormatLabel(media), releasedLabel(media, { locale: intl.locale }), media.type === 'NOVEL' ? volumesLabel(media.volumeCount) : chaptersLabel(media.chapterCount)])
 
 /**
  * The line over a film's title: Movie, its release once it is out as of `now` (by the rule the modal's Play goes by;
