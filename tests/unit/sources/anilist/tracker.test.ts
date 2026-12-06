@@ -1043,22 +1043,42 @@ describe('a BOOK question', () => {
     expect(operations()).toEqual(['StubTracking', 'StubSaveListEntry', 'StubTracking', 'StubListEntryId', 'StubDeleteListEntry', 'StubTracking'])
   })
 
-  // Mutation: forget the anime reads alone on a sign in or a signed-out answer, and a book's page keeps answering
-  // for the account that was there before.
-  test('a sign in, or a read finding the viewer signed out, forgets the reads of both types', async () => {
-    const { target, asked, script, changed } = setup({ StubTracking: () => response(typeOf(asked.at(-1)!.query) === 'MANGA' ? MONSTER_LISTED : LISTED_BODY) })
+  // Mutations: forget the anime reads alone on a sign in or a signed-out answer, and a book's page keeps answering
+  // for the account that was there before; or keep the whole lists through either, and a list opened after it
+  // still shows that account's.
+  test('a sign in, or a read finding the viewer signed out, forgets the reads and the lists of both types', async () => {
+    const { target, asked, script, changed } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([typeOf(asked.at(-1)!.query) === 'MANGA' ? { ...MONSTER_ENTRY, media: MONSTER_LIST_MEDIA } : AIRING_LIST_ENTRY])),
+      StubTracking: () => response(typeOf(asked.at(-1)!.query) === 'MANGA' ? MONSTER_LISTED : LISTED_BODY),
+    })
     const both = async () => [
       (await readOnceAs(target, 'ag:(anilist:154587)')).answers[0].state,
       (await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0].state,
     ]
+    const lists = async () => {
+      const states: string[] = []
+      for (const medium of [undefined, 'BOOK']) {
+        const list = listsAs(target, medium)
+        states.push(listOf(await list.next()).state)
+        list.close()
+      }
+      return states
+    }
+    const sent = () => asked.splice(0).map(({ operation, query }) => [operation, typeOf(query)])
+    const READ = [['StubTracking', 'ANIME'], ['StubTracking', 'MANGA'], ['StubViewer', undefined], ['StubList', 'ANIME'], ['StubViewer', undefined], ['StubList', 'MANGA']]
     expect(await both()).toEqual(['LISTED', 'LISTED'])
+    const listed = await lists()
+    expect(sent()).toEqual(READ)
+    expect([await both(), await lists()]).toEqual([['LISTED', 'LISTED'], listed])
+    expect(sent(), 'the control: all four answer from memory').toEqual([])
     changed()
-    expect(await both()).toEqual(['LISTED', 'LISTED'])
-    expect(asked.map(({ query }) => typeOf(query))).toEqual(['ANIME', 'MANGA', 'ANIME', 'MANGA'])
+    expect([await both(), await lists()]).toEqual([['LISTED', 'LISTED'], listed])
+    expect(sent(), 'a sign in has all four read again').toEqual(READ)
 
-    script.StubTracking = () => response(SIGNED_OUT_BODY, 401)
+    script.StubTracking = script.StubViewer = () => response(SIGNED_OUT_BODY, 401)
     expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('SIGNED_OUT')
-    expect(await both()).toEqual(['SIGNED_OUT', 'SIGNED_OUT'])
+    expect([await both(), await lists()]).toEqual([['SIGNED_OUT', 'SIGNED_OUT'], ['SIGNED_OUT', 'SIGNED_OUT']])
   })
 
   // Mutation: send a BOOK save at any id, and a book's save at an anime's id overwrites the viewer's anime entry.
@@ -1161,16 +1181,23 @@ describe('a BOOK question', () => {
   ])("AniList's 404 for an id of the other type, %s, is named for what is missing, keeps the viewer and every read, and is read again later", async (_body, body) => {
     let missing = false
     const { target, waits, asked, operations } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([typeOf(asked.at(-1)!.query) === 'MANGA' ? { ...MONSTER_ENTRY, media: MONSTER_LIST_MEDIA } : AIRING_LIST_ENTRY])),
       StubTracking: () => missing ? response(body, 404) : response(typeOf(asked.at(-1)!.query) === 'MANGA' ? MONSTER_LISTED : LISTED_BODY),
     }, { holdWaits: true })
-    // an anime, and a manga, read before the 404
+    // an anime, a manga and each type's whole list, read before the 404
     const others = async () => {
       const from = asked.length
       expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('LISTED')
       expect((await readOnceAs(target, 'ag:(anilist:30002)', 'BOOK')).answers[0].state).toBe('LISTED')
+      for (const medium of [undefined, 'BOOK']) {
+        const list = listsAs(target, medium)
+        await list.next()
+        list.close()
+      }
       return operations().slice(from)
     }
-    expect(await others()).toEqual(['StubTracking', 'StubTracking'])
+    expect(await others()).toEqual(['StubTracking', 'StubTracking', 'StubViewer', 'StubList', 'StubViewer', 'StubList'])
 
     missing = true
     const video = watchAs(target, 'ag:(anilist:154587)')
