@@ -115,7 +115,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 import { franchiseTitle, stripTitle, titleSimilarity } from '../src/sources/utils'
 import { isGenericEpisodeTitle, MIN_EPISODE_TITLE_MATCHES } from '../src/sources/similar'

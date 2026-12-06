@@ -3,7 +3,7 @@
 // episodes and the offers, attached to the show by edges. The page used to reach that run because it
 // was welded into the show's cluster; with the two spaces split, nothing read the edges backwards and
 // the page lost its episodes and every offer.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import {
   findAggregatedMedia, findMediaForPage, findPartOfMedia, findRunsOfContainer, preferAttachedRun, resetStore, upsertMedia,

@@ -9,7 +9,7 @@
  * The last case is the 800 recorded rows of one page: 24 sources, nested nodes four deep, and the
  * only shapes here that nobody chose.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { existsSync, readFileSync } from 'node:fs'
 

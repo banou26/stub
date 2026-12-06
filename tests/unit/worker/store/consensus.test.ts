@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import type { Episode, Media } from '../../../../src/worker/store/types'
 import { alignRunEpisodes, alignmentOffset, runEpisodes, runLength, tieredConsensus } from '../../../../src/worker/store/consensus'

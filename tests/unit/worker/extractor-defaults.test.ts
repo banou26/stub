@@ -1,6 +1,6 @@
 // A provider that implements nothing must still ANSWER: a subscription generator that ends without
 // yielding makes yoga respond 204, and the caller then waits instead of reading a refusal.
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { DELETE_LIST_ENTRY_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../src/worker/tracking-document'
 import { payloads, providerServer, yogaClient } from './yoga-client'

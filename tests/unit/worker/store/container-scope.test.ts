@@ -4,7 +4,7 @@
 // spaces, every row carries a scope, and the store derives the relation from the two scopes and the
 // claim: sameness unions within one scope, and a claim across scopes is an edge from the run to the
 // container whatever was asked for.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import {
   findAggregatedMedia, findAllAggregatedMedia, findPartOfMedia,

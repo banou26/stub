@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { catalogRefs, readIndex, rowId, type IndexBundle } from '../../../../src/sources/offline/index-lookup'
 

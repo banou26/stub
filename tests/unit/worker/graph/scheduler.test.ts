@@ -12,7 +12,7 @@
  * clock would let the test decide an ordering the scheduler is supposed to decide, which is the one
  * thing being measured here.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import { existsSync, readFileSync } from 'node:fs'
 

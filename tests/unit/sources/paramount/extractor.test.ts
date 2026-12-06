@@ -7,7 +7,7 @@
 // 24 rows on a 14 episode season page.
 //
 // This source is UNKEYED, unlike tvdb, omdb and trakt which carry the same guard.
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { resolvers } from '../../../../src/sources/paramount/extractor'
 

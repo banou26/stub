@@ -23,7 +23,7 @@
  * and is read under another mints nothing and looks exactly like a rule that found nothing, so the
  * cases assert the column, the pairs and the page, not one of the three.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { enableGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'

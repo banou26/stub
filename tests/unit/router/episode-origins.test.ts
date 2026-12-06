@@ -3,7 +3,7 @@
 // `fromAggregatedUri` returned undefined, the id list came out empty, `originPage` yields nothing at
 // all for an empty list, and the row rendered with no icons while holding a playable url. Netflix is
 // where it showed: an episode only Netflix has had no source on it.
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { episodeOriginIds } from '../../../src/router/home/episode-origins'
 

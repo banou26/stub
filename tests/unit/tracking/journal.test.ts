@@ -1,6 +1,6 @@
 // The stub tracker's journal: per field stamps from a hybrid logical clock, tombstones that clear what
 // they follow, and a read, merge and write that never loses what another tab wrote.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import {
   combine,

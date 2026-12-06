@@ -6,7 +6,7 @@
 //
 // PART_OF is the third option. It rides a directed edge that unions nothing, so the url survives while
 // the claim does not.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import { aggregateMedia, sameAsHandleUris } from '../../../../src/worker/store/aggregate'
 import { findAggregatedMedia, linkSameMediaPairs, resetStore, upsertMedia } from '../../../../src/worker/store/db'

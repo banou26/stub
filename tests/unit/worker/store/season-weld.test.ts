@@ -7,7 +7,7 @@
 // With scope, the two show ids never enter a run's identity space at all: the title match becomes an
 // edge, the media path's claim becomes an edge, and a row for the series id that arrives with no stamp
 // (a stale bookmark, a source that says nothing) finds the stored row already CONTAINER and sticky.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import {
   findAggregatedMedia, findAllAggregatedMedia, findPartOfMedia, hideAttachedContainers, resetStore, upsertMedia,

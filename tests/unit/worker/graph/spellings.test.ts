@@ -9,9 +9,9 @@
  * what proves a refusal is reported as one: without it, a harness that could never express a failure
  * would report nine exercised spellings whatever the engine did.
  */
-import type { TestContext } from 'vitest'
+import type { TestContext } from 'vite-plus/test'
 
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test'
 
 import { closeGraph, openGraph } from '../../../../src/worker/graph/engine'
 

@@ -1,7 +1,7 @@
 // Where stub's own list stands, as the page asks for it: over the real link, with FKN faked at
 // @fkn/lib's surface. The "Add" the page offers is the only way a list kept on a device reaches an
 // account, so the mutation behind it is pinned end to end here.
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test } from 'vite-plus/test'
 
 import { accountLink, journalStoreOver } from '../../../../src/tracking/account-link'
 import { fknTrackerCloud } from '../../../../src/tracking/fkn-cloud'

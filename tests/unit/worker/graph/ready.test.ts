@@ -7,7 +7,7 @@
  * 300 ms into a 470 ms boot and got `Binder exception: Table Answer does not exist`, because
  * `openGraph()` resolves as soon as the connection is up, several awaits before the DDL has run.
  */
-import { afterAll, expect, test } from 'vitest'
+import { afterAll, expect, test } from 'vite-plus/test'
 
 import { closeGraph, setGraphEnabled } from '../../../../src/worker/graph/engine'
 import { exportAnswers } from '../../../../src/worker/graph/answers'

@@ -1,7 +1,7 @@
 // How the sign-in window tells that someone signed in to anilist.co: the nav's free marker first, then
 // the site's own Viewer through the page script.
 import { parseHTML } from 'linkedom'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
 import type { Frame } from '@fkn/lib'
 

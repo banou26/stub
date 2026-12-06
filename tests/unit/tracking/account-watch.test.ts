@@ -1,6 +1,6 @@
 // The page's half of the stub tracker's account link: the worker hears of an account change itself,
 // and the page tells it of the rest, its start, its way back online and its visibility.
-import { expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vite-plus/test'
 
 import { watchTrackerAccount } from '../../../src/tracking/account-watch'
 

@@ -1,6 +1,6 @@
 // The page script's half, as it runs inside a myanimelist.net page: what it asks MyAnimeList, against a
 // fake fetch answering with the site's recorded pages (./list-fixtures.ts says which are hand-made).
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { MAL_SESSION_URL } from '../../../../src/sources/mal/session'
 import { createMalPage, hasViewer, type MalWrite } from '../../../../src/sources/mal/session-page'

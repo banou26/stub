@@ -1,6 +1,6 @@
 // How the sign-in window tells that someone signed in to myanimelist.net: the header's free guest
 // marker first, then the page's own USER_NAME through the page script.
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vite-plus/test'
 
 import type { Frame } from '@fkn/lib'
 

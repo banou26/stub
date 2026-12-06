@@ -1,5 +1,5 @@
 // The AniList tracker's pacing over a fake clock, whose waits advance it rather than spend real time.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import type { Paced } from '../../../../src/sources/anilist/pacing'
 

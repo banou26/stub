@@ -2,7 +2,7 @@
 // were emitting a 0 to 10 rating. jikan is one of them and OUTRANKS AniList in the aggregate, so the
 // common case was a cluster carrying 8 for a show AniList scores 83. Nothing rendered the field until
 // the search page's card and list modes did, and no test read it either, which is why it survived.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { percentScore } from '../../../src/sources/average-score'
 

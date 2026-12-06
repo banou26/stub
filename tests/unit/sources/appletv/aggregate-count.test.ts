@@ -7,7 +7,7 @@
 // What this site exposes is what the picker is HANDED, so that is what is pinned here. Apple vouches
 // for no season count, so its own candidates carry none and the veto has nothing to fire on; the
 // evidence is still the contract, and the next source's candidates do carry counts.
-import { expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vite-plus/test'
 
 import type { ExtractorServerContext } from '../../../../src/worker/extractor'
 import type { RunEvidence } from '../../../../src/sources/similar'

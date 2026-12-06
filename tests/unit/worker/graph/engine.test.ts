@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'vitest'
+import { afterAll, describe, expect, test } from 'vite-plus/test'
 
 import { closeGraph, graphEnabled, openGraph } from '../../../../src/worker/graph/engine'
 

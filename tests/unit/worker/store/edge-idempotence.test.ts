@@ -6,7 +6,7 @@
 // subscribed page, and the sources re-mint constantly: the DataLoader flushes on a 50ms timer and the
 // media page re-asks every origin. So a PART_OF edge that never changes still paid for a full pass
 // each time it was asserted.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import { graph, resetStore, upsertMedia } from '../../../../src/worker/store/db'
 import { listen } from '../../../../src/worker/store/events'

@@ -3,7 +3,7 @@
 // account was used: it applies what it is sent to the list of the step's medium and stamps the entry's
 // updated_at, and each of the ways it can refuse or ignore a write is a switch a test turns on.
 
-import { vi } from 'vitest'
+import { vi } from 'vite-plus/test'
 
 import type { MalListRequest, MalPageAnswer, MalWhoAmI, MalWrite, MalWriteAnswer, MalWriteRequest } from '../../../../src/sources/mal/session-page'
 import type { SiteSessionResult } from '../../../../src/tracking/site-session'

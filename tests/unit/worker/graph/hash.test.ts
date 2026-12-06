@@ -4,7 +4,7 @@
  * No engine here: this is the pure half, and it is the half that decides whether a re-fetch is a
  * no-op. It got a file of its own the day the season walk measured what happens when it is wrong.
  */
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { canonicalJson, contentHash } from '../../../../src/worker/graph/hash'
 

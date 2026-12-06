@@ -10,7 +10,7 @@
  * Every case names the mutation that reddens it, because a claim that lands and is then ignored by
  * every plugin looks exactly like one that works.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { enableGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'

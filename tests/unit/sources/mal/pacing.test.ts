@@ -1,5 +1,5 @@
 // How the MyAnimeList tracker spaces its calls, on a clock the test moves.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { BLOCKED_PAUSE_MS, WRITE_GAP_MS, createMalPacer, createSaveQueue, malPauseAfter, type MalPaced } from '../../../../src/sources/mal/pacing'
 

@@ -8,7 +8,7 @@
 // A bare node is now a placeholder: not stored, and a claim naming it waits for a row that describes
 // the uri. Rows here are built the way worker/extractor.ts builds them, through the real
 // `buildHandlesFromUri`, `recursivelyUnwrapMediaHandles` and `normalizeToStoreMedia`.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import { buildHandlesFromUri, makeMedia, mergeHandles, partOf, sameAs } from '../../../../src/sources/utils'
 import { recursivelyUnwrapMediaHandles } from '../../../../src/worker/store/aggregate'

@@ -1,7 +1,7 @@
 // The stub tracker's OPFS store over a fake @fkn/lib/opfs, one fresh module instance per worker. Two
 // tabs a session restore opens together used to mint two device ids, and the tab whose device.json
 // lost saved to a file nothing read again.
-import { beforeAll, beforeEach, expect, test, vi } from 'vitest'
+import { beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import { accountLink, journalStoreOver } from '../../../../src/tracking/account-link'
 import { fknTrackerCloud } from '../../../../src/tracking/fkn-cloud'

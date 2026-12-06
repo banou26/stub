@@ -6,7 +6,7 @@
  * The flag is set directly rather than through `enableGraph`, because the ask log needs the engine
  * and its schema and nothing else: no answer sink, no ingest, no plugin pass.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test'
 
 import { closeGraph, setGraphEnabled } from '../../../../src/worker/graph/engine'
 import { exportAsks, recordAsk, type Ask } from '../../../../src/worker/graph/asks'

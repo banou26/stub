@@ -4,7 +4,7 @@
 // The failure messages matter as much as the assertions. A merge bug reads as "these two shows are
 // one media", so a bare `expected true to be false` sends the next person back to work out which two
 // and why. Every assertion here names the pair, the case, and the reason the case gives.
-import { beforeEach, describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vite-plus/test'
 
 import type { Episode, Media } from '../../../../src/worker/store/types'
 import { MERGE_CASES, type FixtureMedia, type MergeCase } from './merge-fixtures'

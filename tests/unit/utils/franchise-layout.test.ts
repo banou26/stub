@@ -2,7 +2,7 @@
 // relationship drawn twice because the source published both ends of it, a season placed beside the
 // thing it follows instead of after it, and a cycle that a naive depth-first layering never returns
 // from. All three are arithmetic, so none of them needs a browser.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { canonicalEdges, edgeKey, formatsIn, highlightFor, inStoryOrder, isVideoFormat, layoutFranchise, nodeTitle, onlyFormats } from '../../../src/utils/franchise-layout'
 import type { FranchiseEdge, FranchiseNode } from '../../../src/utils/franchise-layout'

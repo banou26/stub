@@ -7,7 +7,7 @@
 // would take in the store. Every reproduction attempt came back correct (11/12/12/12, cold and warm
 // store, with and against the plugin, on dev and on the live site), so what welds is still unknown and
 // this is where a fix would land when it is.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import { findAggregatedMedia, resetStore, upsertMedia } from '../../../../src/worker/store/db'
 import { fuzzyMergeMediaClusters } from '../../../../src/worker/store/fuzzy-merge'

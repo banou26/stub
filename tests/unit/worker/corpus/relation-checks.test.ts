@@ -5,7 +5,7 @@
 // same reason a store that answered nothing at all would pass. A check nothing can redden is a check
 // nobody should believe, so each one is driven here against a stub store that answers wrongly on
 // purpose, and the adapter's three methods are asked for a positive answer separately.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { checkRelations, type CorpusStore } from '../../../corpus/run'
 import { validateCase, type CorpusCase, type CorpusIncludes } from '../../../corpus/types'

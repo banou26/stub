@@ -1,7 +1,7 @@
 // The follower's whole claim to know where the host is rests on this arithmetic: a playback message
 // carries the host's clock, and a clock two seconds fast is indistinguishable from a message two
 // seconds old until somebody times a round trip.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { bestSample, clockSample, MAX_USABLE_RTT_MS, toHostTime, toLocalTime } from '../../../src/party/clock'
 

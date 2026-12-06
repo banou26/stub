@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { SEASON_PAGE_SIZE, SEASON_PAGES, seasonPageNumbers, seasonQuery } from '../../../../src/sources/kitsu/season-paging'
 

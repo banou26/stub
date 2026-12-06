@@ -13,7 +13,7 @@
  * back as duplicate key errors. `a duplicate primary key part way through a batch` is that case at a
  * size that fits on screen.
  */
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import type { ColumnDecl } from '../../../../../src/worker/graph/cypher/ast'
 import type { EdgeRecord, NodeRecord, RelTable } from '../../../../../src/worker/graph/cypher/storage'

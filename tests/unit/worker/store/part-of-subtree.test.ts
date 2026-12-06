@@ -5,7 +5,7 @@
 //
 // The relation exists precisely so that pointing at a show cannot weld anything. Walking through it
 // hands back the weld it was created to prevent.
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { recursivelyUnwrapMediaHandles } from '../../../../src/worker/store/aggregate'
 

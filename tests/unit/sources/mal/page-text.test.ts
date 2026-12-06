@@ -1,5 +1,5 @@
 // What stub reads out of myanimelist.net's own pages, on the lines the site rendered.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { csrfTokenOf, episodesOf, isBlockPage, userNameOf, writeAccepted } from '../../../../src/sources/mal/page-text'
 import { ABOUT_CSRF_LINE, ABOUT_SIGNED_IN, ABOUT_SIGNED_OUT, ABOUT_USER_LINES, COWBOY_BEBOP_CARD, ERRORS_400, cardOf } from './list-fixtures'

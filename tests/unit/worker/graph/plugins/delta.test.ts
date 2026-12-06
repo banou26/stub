@@ -12,7 +12,7 @@
  * is a property of one graph over time, not of two graphs against each other. A cluster is keyed by
  * its sorted members, which is what a reader actually resolves through.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { existsSync, readFileSync } from 'node:fs'
 

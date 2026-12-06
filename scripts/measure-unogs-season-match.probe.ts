@@ -41,7 +41,7 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { parseSeasonNumber, pickSeasonByEpisodeCount } from '../src/sources/season'
 import { TITLE_MATCH_THRESHOLD, titleSimilarity } from '../src/sources/utils'

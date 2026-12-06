@@ -28,7 +28,7 @@
 // way, "86" against "86 Part 2" both carrying "86 不存在的战区". It needs the two clusters to share an
 // identical title AND share a year, which is why Mushoku Tensei is not affected and why this is narrow
 // rather than routine.
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { upsertMedia, findAggregatedMedia } from '../../../../src/worker/store/db'
 import { fuzzyMergeMediaClusters } from '../../../../src/worker/store/fuzzy-merge'

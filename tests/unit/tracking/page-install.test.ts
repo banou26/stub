@@ -1,6 +1,6 @@
 // The port every page script serves its api on, as it runs inside a site's page: only the app's
 // origin, only this install's key, and one listener per document however often it is installed.
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vite-plus/test'
 
 import { expose } from 'osra'
 

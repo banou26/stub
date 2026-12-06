@@ -10,7 +10,7 @@
  * Every case names the mutation that reddens it, because a rule about what is NOT drawn is exactly
  * the kind that passes while doing nothing.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { existsSync, readFileSync } from 'node:fs'
 

@@ -8,7 +8,7 @@
 // manami carries NO popularity count, so there is nothing honest to sort by except its 1 to 10
 // rating, and only 37 of those 219 records carry one. Ordering by it is a weak proxy and is still
 // strictly better than the alphabet: a rated show is one somebody watched.
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { orderSeasonBucket } from '../../../../scripts/season-order.mjs'
 

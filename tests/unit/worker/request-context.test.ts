@@ -2,7 +2,7 @@
 // today's behaviour when it does, with the whole suite green and the site working, so absence is
 // indistinguishable from success by construction. `contextMisses` is the observable that separates
 // them, and half the tests here exist to prove it moves.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import {
   closeRoot,

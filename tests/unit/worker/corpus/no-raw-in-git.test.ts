@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 
 // Recorded source answers never enter git: the dump under corpus/ is ignored, and a case names the
 // answer keys it was built from (source.answers) rather than carrying the raw rows. Owner's rule,

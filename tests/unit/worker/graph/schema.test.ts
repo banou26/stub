@@ -1,7 +1,7 @@
 // The DDL of section 2, loaded on the real engine. Under node the graph module loads the `nodejs`
 // variant and the browser build loads the default one, so this is the same schema the worker creates
 // at boot, run through the same `query` helper.
-import { afterAll, describe, expect, test } from 'vitest'
+import { afterAll, describe, expect, test } from 'vite-plus/test'
 
 import { closeGraph, openGraph } from '../../../../src/worker/graph/engine'
 import { createGraphSchema, GRAPH_SCHEMA, GRAPH_TABLES, PLUGIN_REL_TABLES, SOURCE_REL_TABLES, tableNameOf } from '../../../../src/worker/graph/schema'

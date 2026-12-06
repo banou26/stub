@@ -24,7 +24,7 @@
  *   It is the control on the other side: a title is a route, never a licence, and the count veto has
  *   to keep this one out of the cluster while the containment edge still carries its offers.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { Media as GQLMedia } from '../../../../src/generated/schema/types.generated'
 

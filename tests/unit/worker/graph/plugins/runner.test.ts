@@ -5,7 +5,7 @@
  * deliberately misbehaves through a handle the facade does not check has to be CAUGHT, because an
  * audit that cannot express the failure would report success unconditionally.
  */
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { Plugin, PluginId, PluginRow } from '../../../../../src/worker/graph/plugins/contract'
 

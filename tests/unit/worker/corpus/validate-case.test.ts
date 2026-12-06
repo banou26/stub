@@ -4,7 +4,7 @@
 // Each failing test mutates a case that passes on the line above it, so a rule that stopped firing
 // shows up here rather than as a corpus that silently accepts a malformed expectation. See
 // tests/corpus/types.ts for the format and tests/corpus/README.md for what the corpus is.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { validateCase } from '../../../corpus/types'
 

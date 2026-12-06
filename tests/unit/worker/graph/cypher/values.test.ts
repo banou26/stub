@@ -22,7 +22,7 @@
  * the trial would pass just as happily over a pool of ASCII, where the two orders cannot be told
  * apart, and it would then survive the removal of the very remap it is there to protect.
  */
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import type { ColumnType } from '../../../../../src/worker/graph/cypher/ast'
 import type { Value } from '../../../../../src/worker/graph/cypher/values'

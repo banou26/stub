@@ -3,7 +3,7 @@
 // replaced the card's DOM node every time a source landed, and the container cut in
 // `findAllAggregatedMedia` gave the same cluster a second id. The id is now hung on the union-find
 // ROOT of the cluster's identity space and carried across unions, so it moves only when `clear` runs.
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test } from 'vite-plus/test'
 
 import { aggregateEpisode, aggregateMedia } from '../../../../src/worker/store/aggregate'
 import {

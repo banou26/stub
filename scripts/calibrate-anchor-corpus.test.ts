@@ -91,7 +91,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vite-plus/test'
 
 import { alignByTitle, MIN_ALIGNED, pairsBySequence } from '../src/worker/graph/plugins/range'
 import type { Anchor, SideEpisode } from '../src/worker/graph/plugins/range'

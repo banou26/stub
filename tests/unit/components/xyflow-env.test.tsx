@@ -1,6 +1,6 @@
 import { mount, unmount } from './dom'
 
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import { ReactFlow } from '@xyflow/react'
 

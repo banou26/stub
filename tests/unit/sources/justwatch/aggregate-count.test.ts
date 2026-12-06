@@ -7,7 +7,7 @@
 // JustWatch reads the cluster twice, on both paths that name a season: the media path for a uri that
 // already carries a `jw:` id, and the search path for one that does not. Both are pinned on what the
 // shared picker is HANDED, which is what each site exposes.
-import { expect, test, vi } from 'vitest'
+import { expect, test, vi } from 'vite-plus/test'
 
 import type { RunEvidence } from '../../../../src/sources/similar'
 

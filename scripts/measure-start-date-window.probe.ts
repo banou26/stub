@@ -33,7 +33,7 @@
  */
 import { readFileSync } from 'node:fs'
 
-import { expect, test } from 'vitest'
+import { expect, test } from 'vite-plus/test'
 
 import type { Media } from '../src/worker/store/types'
 import { findAggregatedMedia, upsertMedia } from '../src/worker/store/db'

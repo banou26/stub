@@ -1,7 +1,7 @@
 // A host scrolling a dialog that locks the page moved no follower at all, and nothing said so: the
 // page's own scrollY never changes, so every message carried 0 and every follower obediently went to
 // the top. These drive a document where the page and a marked container disagree.
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { MAX_SMOOTH_SCREENS, scrollFraction, scrollRoom, scrollTo } from '../../../src/party/scroll'
 

@@ -1,7 +1,7 @@
 // A source publishes under one origin and is addressable by others. Conflating those two sets means a
 // whole class of source is never asked at all: anizip answers from an anidb or a mal id and mints
 // `anizip:` uris, so its own name cannot appear in a cluster until it has already answered.
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vite-plus/test'
 
 import { answersForOrigins, shouldAskOnOrigins } from '../../../src/sources/supported'
 import { supportedUris as anizipSupports, origin as anizipOrigin } from '../../../src/sources/anizip/extractor'
