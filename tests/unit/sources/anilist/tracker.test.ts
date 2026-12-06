@@ -935,12 +935,9 @@ describe('a BOOK question', () => {
     expect(sent()).toEqual([['StubSaveListEntry', undefined], ['StubViewer', undefined], ['StubList', 'ANIME']])
   })
 
-  // Mutation: wake every open list and answer on every write, and a book save has an anime list or answer open past its
-  // memory read the viewer's whole anime list, or the anime, again (and a video save the manga ones).
-  test.each([
-    ['a book save', 'ANIME', 'MANGA'],
-    ['a video save', 'MANGA', 'ANIME'],
-  ] as const)('%s wakes no list or answer of the other type, however long ago it was read', async (_write, open, other) => {
+  // an anime at 212888 and Monster, each listed, read as a list or as a media under its own type; a save moves the
+  // progress of its id's type, and a delete takes the entry's id, which the lookup always finds
+  const bothTypes = () => {
     const progress = { ANIME: 5, MANGA: 40 }
     const { target, asked, advance } = setup({
       StubViewer: () => response(VIEWER_BODY),
@@ -950,15 +947,58 @@ describe('a BOOK question', () => {
       StubTracking: () => response(typeOf(asked.at(-1)!.query) === 'MANGA'
         ? { data: { Viewer: VIEWER, Media: { ...MONSTER, mediaListEntry: { ...MONSTER_ENTRY, progress: progress.MANGA } } } }
         : { data: { Viewer: VIEWER, Media: { ...FRIEREN, id: 212888, mediaListEntry: { ...FRIEREN_ENTRY, progress: progress.ANIME } } } }),
-      StubListEntryId: ({ mediaId }) => response({ data: { Media: { id: mediaId, mediaListEntry: null } } }),
+      StubListEntryId: ({ mediaId }) => response({ data: { Media: { id: mediaId, mediaListEntry: { id: mediaId === 30001 ? MONSTER_ENTRY.id : AIRING_LIST_ENTRY.id } } } }),
       StubSaveListEntry: ({ mediaId, progress: saved }) => {
         const type = mediaId === 30001 ? 'MANGA' : 'ANIME'
         progress[type] = saved as number
         return response({ data: { SaveMediaListEntry: type === 'MANGA' ? { ...MONSTER_ENTRY, progress: saved, media: MONSTER } : { ...AIRING_LIST_ENTRY, progress: saved } } })
       },
+      StubDeleteListEntry: () => response({ data: { DeleteMediaListEntry: { deleted: true } } }),
     })
     const sides = { ANIME: { uri: 'ag:(anilist:212888)', medium: undefined }, MANGA: { uri: BOOK_URI, medium: 'BOOK' } }
-    const write = (type: 'ANIME' | 'MANGA') => saveAs(target, sides[type].uri, { progress: progress[type] + 1 }, sides[type].medium)
+    const write = async (type: 'ANIME' | 'MANGA', kind: 'save' | 'delete') => kind === 'save'
+      ? (await saveAs(target, sides[type].uri, { progress: progress[type] + 1 }, sides[type].medium)).data.saveListEntry
+      : (await removeAs(target, sides[type].uri, sides[type].medium)).data.deleteListEntry
+    return { target, asked, advance, progress, sides, write }
+  }
+
+  // Mutations: let a write keep only the remembered lists of the other type (each book write has the next anime page
+  // read the anime again), or a delete forget both types (and read the viewer's whole anime list again too).
+  test.each([
+    ['a book save', 'ANIME', 'MANGA', 'save'],
+    ['a video save', 'MANGA', 'ANIME', 'save'],
+    ['a book delete', 'ANIME', 'MANGA', 'delete'],
+    ['a video delete', 'MANGA', 'ANIME', 'delete'],
+  ] as const)("%s keeps every read of the other type: its list and its media opened after it ask AniList nothing", async (_write, kept, written, kind) => {
+    const { target, asked, sides, write } = bothTypes()
+    const reopen = async () => {
+      const list = listsAs(target, sides[kept].medium)
+      await list.next()
+      list.close()
+      await readOnceAs(target, sides[kept].uri, sides[kept].medium)
+      return asked.splice(0).map(({ operation, query }) => [operation, typeOf(query)])
+    }
+    const READ = [['StubViewer', undefined], ['StubList', kept], ['StubTracking', kept]]
+    expect(await reopen()).toEqual(READ)
+
+    expect(await write(written, kind)).toMatchObject([{ outcome: 'SAVED' }])
+    asked.splice(0)
+    expect(await reopen(), 'both answer from memory').toEqual([])
+
+    expect(await write(kept, 'save')).toMatchObject([{ outcome: 'SAVED' }])
+    asked.splice(0)
+    expect(await reopen(), 'the control: a write of its own type has both read again').toEqual(READ)
+  })
+
+  // Mutation: wake every open list and answer on every write, and a book write has an anime list or answer open past
+  // its memory read the viewer's whole anime list, or the anime, again (and a video write the manga ones).
+  test.each([
+    ['a book save', 'ANIME', 'MANGA', 'save'],
+    ['a video save', 'MANGA', 'ANIME', 'save'],
+    ['a book delete', 'ANIME', 'MANGA', 'delete'],
+    ['a video delete', 'MANGA', 'ANIME', 'delete'],
+  ] as const)('%s wakes no list or answer of the other type, however long ago it was read', async (_write, open, other, kind) => {
+    const { target, asked, advance, progress, sides, write } = bothTypes()
     const list = listsAs(target, sides[open].medium)
     const answer = watchAs(target, sides[open].uri, sides[open].medium)
     await list.next()
@@ -966,11 +1006,14 @@ describe('a BOOK question', () => {
     advance(LIST_MEMORY_MS)
     asked.splice(0)
 
-    expect((await write(other)).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
-    expect(asked.map(({ operation, query }) => [operation, typeOf(query)]), `no ${open} read again`)
-      .toEqual(other === 'MANGA' ? [['StubListEntryId', 'MANGA'], ['StubSaveListEntry', undefined]] : [['StubSaveListEntry', undefined]])
+    expect(await write(other, kind)).toMatchObject([{ outcome: 'SAVED' }])
+    // a delete looks the entry's id up first, and so does a book save at a manga no read answered
+    const written = kind === 'delete' ? [['StubListEntryId', other], ['StubDeleteListEntry', undefined]]
+      : other === 'MANGA' ? [['StubListEntryId', 'MANGA'], ['StubSaveListEntry', undefined]]
+      : [['StubSaveListEntry', undefined]]
+    expect(asked.map(({ operation, query }) => [operation, typeOf(query)]), `no ${open} read again`).toEqual(written)
 
-    expect((await write(open)).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(await write(open, 'save')).toMatchObject([{ outcome: 'SAVED' }])
     expect(listOf(await list.next()).items[0].entry.progress, 'the first read since is the one after its own type\'s save').toBe(progress[open])
     expect(answerOf(await answer.next()).entry.progress).toBe(progress[open])
   })
@@ -1109,15 +1152,25 @@ describe('a BOOK question', () => {
     expect((await removeAs(nulled.target, 'ag:(anilist:30001)')).data.deleteListEntry).toMatchObject([{ outcome: 'SAVED', error: null }])
   })
 
-  // Mutation: read AniList's 404 for an id it holds as the other type as any fault, and the row says "AniList
-  // answered 404" where the id is simply no manga, or no anime.
+  // Mutations: read AniList's 404 for an id it holds as the other type as any fault, and the row says "AniList
+  // answered 404" where the id is simply no manga, or no anime; or have it forget what was read, and every page open
+  // beside it asks AniList again for what it had.
   test.each([
     ['the body measured signed out', NO_MEDIA_RECORDED],
     ['the one inferred for a signed-in session', NO_MEDIA_TRACKING],
-  ])("AniList's 404 for an id of the other type, %s, is named for what is missing, keeps the viewer, and is read again later", async (_body, body) => {
+  ])("AniList's 404 for an id of the other type, %s, is named for what is missing, keeps the viewer and every read, and is read again later", async (_body, body) => {
     let missing = false
-    const { target, waits } = setup({ StubTracking: () => missing ? response(body, 404) : response(LISTED_BODY) }, { holdWaits: true })
-    expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('LISTED')
+    const { target, waits, asked, operations } = setup({
+      StubTracking: () => missing ? response(body, 404) : response(typeOf(asked.at(-1)!.query) === 'MANGA' ? MONSTER_LISTED : LISTED_BODY),
+    }, { holdWaits: true })
+    // an anime, and a manga, read before the 404
+    const others = async () => {
+      const from = asked.length
+      expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('LISTED')
+      expect((await readOnceAs(target, 'ag:(anilist:30002)', 'BOOK')).answers[0].state).toBe('LISTED')
+      return operations().slice(from)
+    }
+    expect(await others()).toEqual(['StubTracking', 'StubTracking'])
 
     missing = true
     const video = watchAs(target, 'ag:(anilist:154587)')
@@ -1128,8 +1181,10 @@ describe('a BOOK question', () => {
       tracker: { signedIn: true, account: 'viewer' },
     })
     await vi.waitFor(() => expect(waits).toEqual([RETRY_MS]))
+    expect(await others(), 'both answer from memory').toEqual([])
     expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0])
       .toMatchObject({ _id: `answer:anilist:book:${BOOK_URI}`, state: 'ERROR', error: inEnglish('AniList has no manga 30001') })
+    expect(await others(), "and after the manga's 404 too").toEqual([])
   })
 
   // Mutations: leave the medium out of any one of these answers, and a book's state lands on the video row's cache
