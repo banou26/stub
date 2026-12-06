@@ -40,7 +40,7 @@ import { detectBackend } from '../../utils/fkn-backend'
 import { STREAMING_ORIGINS } from '../../sources/justwatch/id'
 import { NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { episodeOriginIds } from './episode-origins'
-import { namesSameWork } from './modal-media'
+import { namesSameWork, pageMedium } from './modal-media'
 import { currentEpisode, playTarget, watchedEpisode, type Tracked } from '../title/facts'
 import { newestKept, playedShare, usePositions } from '../../utils/watch-positions'
 
@@ -272,13 +272,13 @@ type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount
 /**
  * The viewer's tracking of a media, its status and progress, once the worker has answered for that
  * work: urql keeps the last result while a new subscription starts, which after a navigation is the
- * previous work's.
+ * previous work's. Never asked of a book (`pageMedium` of its categories and address).
  */
-export const useTrackingSummary = (uri: string | undefined): Tracked => {
+export const useTrackingSummary = (uri: string | undefined, categories: readonly string[] | null | undefined): Tracked => {
   const [{ data }] = useSubscription({
     query: MEDIA_TRACKING,
     variables: { input: { uri: uri ?? '' } },
-    pause: !uri
+    pause: !uri || pageMedium(categories, uri) === 'BOOK'
   })
   const tracking = data?.tracking
   // `tracking:<uri>`, tracking/aggregate.ts `trackingId`
@@ -294,7 +294,7 @@ const PLAY_LABELS = defineMessages({
 /** The Play button of a media: Play, Continue or Rewatch from the viewer's tracking, opening that episode. Nothing while it is not out at `useNow`'s time, a film by the modal's rule. */
 export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined }) => {
   const intl = useIntl()
-  const tracked = useTrackingSummary(media?.uri)
+  const tracked = useTrackingSummary(media?.uri, media?.categories)
   const now = useNow()
   if (!media) return null
   const unreleased = unreleasedOf(media, new Date(now))

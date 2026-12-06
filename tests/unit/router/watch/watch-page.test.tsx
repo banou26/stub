@@ -27,7 +27,8 @@ const allHandles = [
   handle('extsrc:a', 'extsrc', 'plugin-stream://a'),
 ]
 const episode = { uri: allUri, handles: allHandles }
-const single = { uri: params.mediaUri, handles: [], episodes: [episode], settled: true }
+// filed as an anime by its sources, as the tracking row asks before it draws a value
+const single = { uri: params.mediaUri, categories: ['ANIME', 'SERIES'], handles: [], episodes: [episode], settled: true }
 let media: object = single
 // the other runs the page may ask for, by the uri it asks with, and every uri it asked for besides its own
 let runs: Record<string, object> = {}
@@ -1120,6 +1121,7 @@ const SERIES = 'ag:(anilist:1,tvdb:1)'
 const series = (third: object = {}, sourceUri = 'extsrc:a') => {
   media = {
     uri: SERIES,
+    categories: ['ANIME', 'SERIES'],
     handles: [],
     episodes: [row(1, crunchyroll(1)), row(2, crunchyroll(2), release('a')), { ...row(3, crunchyroll(3), release('b')), ...third }],
   }

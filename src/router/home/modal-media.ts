@@ -2,7 +2,9 @@
 // imports so it can be tested: media-modal.tsx reaches urql, whose CommonJS `require('react')` no
 // alias intercepts, and therefore cannot load under vitest at all.
 
+import { mediumOfCategories } from '../../site'
 import { fromAggregatedUri, isAggregatedUri, isRoutableUri, type AggregatedUri } from '../../utils/uri'
+import { BOOK_ORIGINS } from '../../worker/graph/plugins/origins'
 
 /** Every source handle a uri names: an aggregate's members, or a bare `origin:id` as a cluster of one. */
 const memberUris = (uri: string | undefined): readonly string[] =>
@@ -68,3 +70,21 @@ export const currentMedia = <M>(
  */
 export const notKept = (state: Parameters<typeof currentMedia>[0], uri: string | undefined): boolean =>
   state.operation?.variables?.input?.uri === uri && state.data?.media === null
+
+/**
+ * What an address names: a BOOK when it holds a book origin's id, a VIDEO when it holds the id of any origin but
+ * AniList, which numbers anime and manga in one space, and nothing for an address of AniList ids alone.
+ */
+export const mediumOfAddress = (uri: string | undefined): 'VIDEO' | 'BOOK' | undefined => {
+  const origins = memberUris(uri).map(member => member.slice(0, member.indexOf(':')))
+  return origins.some(origin => BOOK_ORIGINS.has(origin)) ? 'BOOK'
+    : origins.some(origin => origin !== 'anilist') ? 'VIDEO'
+    : undefined
+}
+
+/**
+ * What a page shows: what the media's categories say once a source has filed it, else what its address says, and
+ * nothing while neither can tell. A tracking control and an episode's words wait on a VIDEO here.
+ */
+export const pageMedium = (categories: readonly string[] | null | undefined, address: string | undefined) =>
+  mediumOfCategories(categories) ?? mediumOfAddress(address)

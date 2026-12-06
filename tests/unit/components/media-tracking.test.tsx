@@ -103,7 +103,7 @@ afterEach(() => {
 })
 // `work` is what the page asks its details on, `address` the page's own, `uri` the media its details
 // answered with; `address` is `work` unless given
-type Shown = { work: string | undefined, address?: string, uri: string | undefined }
+type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[] }
 // `show` is the page moving on, or the worker answering, and the row drawn again
 // with the trackers expanded, so the chips these tests read are drawn
 const expandedStore = () => {
@@ -114,9 +114,9 @@ const expandedStore = () => {
 const render = (initial: Shown = { work: 'media:1', uri: 'media:1' }, store = expandedStore()) => {
   let shownBy: (next: Shown) => void = () => {}
   const Harness = () => {
-    const [{ work, address = work, uri }, setShown] = useState(initial)
+    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'] }, setShown] = useState(initial)
     shownBy = setShown
-    return <MediaTracking work={work} address={address} uri={uri} title="A show" episodeCount={12} prefsStore={store}/>
+    return <MediaTracking work={work} address={address} uri={uri} categories={categories} title="A show" episodeCount={12} prefsStore={store}/>
   }
   const host = mount(withIntl(<Harness/>))
   hosts.push(host)
@@ -504,6 +504,37 @@ describe('a title opened from another title', () => {
 })
 
 // STUB-58 (publish what you watch to your Social profile)
+// AniList numbers anime and manga in one space, so a book's id asked as an anime would read and write the viewer's
+// anime entry: until step 2 tracks books, no row, no ask and no write for one
+describe('a book', () => {
+  const MANGA = 'ag:(anilist:110218)'
+  const watching = { status: 'WATCHING', progress: 3, score: 80, episodeCount: 12 }
+
+  test('draws no row and asks no tracker, by its categories or by its MyAnimeList manga id', async () => {
+    answered.set(MANGA, trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', watching)], watching))
+    const { host, show } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'] })
+    expect(host.querySelector('.tracking-compact')).toBeNull()
+    await show({ work: 'ag:(anilist:110218,malmanga:123968)', uri: undefined, categories: [] })
+    expect(host.querySelector('.tracking-compact')).toBeNull()
+    expect(asked).toEqual([])
+  })
+
+  test('an address of AniList ids alone shows nothing to act on until a source files it a video', async () => {
+    vi.useFakeTimers()
+    answered.set(MANGA, trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', watching)], watching))
+    const { host, show } = render({ work: MANGA, uri: MANGA, categories: [] })
+    expect(loadingRow(host)).toEqual({ chips: ['stub loading'], status: '', progress: '0', of: undefined, disabled: true })
+    await more(host)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(sent).toEqual([])
+
+    await show({ work: MANGA, uri: MANGA, categories: ['MANGA'] })
+    expect(host.querySelector('.tracking-compact'), 'filed a book').toBeNull()
+    await show({ work: MANGA, uri: MANGA, categories: ['ANIME', 'SERIES'] })
+    expect(status(host), 'the control: filed an anime').toBe('WATCHING')
+  })
+})
+
 describe("posting to the viewer's Social page", () => {
   const FRIEREN = 'ag:(mal:52991,anilist:154587)'
   beforeEach(() => {

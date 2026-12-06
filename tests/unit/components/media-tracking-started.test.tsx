@@ -89,6 +89,7 @@ const page = ({ link = fakeLink(1000) as Linked, episode = 5, prefs = memory(), 
       cover="https://img.test/a.jpg"
       episodeCount={12}
       movie={movie}
+      categories={movie ? ['ANIME', 'MOVIE'] : ['ANIME', 'SERIES']}
       prefsStore={prefs}
       {...props}
     />,

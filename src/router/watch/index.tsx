@@ -1362,7 +1362,7 @@ const Watch = () => {
   const pickedUri = picked && asAggregatedUri(picked.uri)
   const pickedRun = useRun(pickedUri)
   const listed = picked ? pickedRun : playing
-  const tracked = useTrackingSummary(listed?.uri)
+  const tracked = useTrackingSummary(listed?.uri, listed?.categories)
 
   // an episode no source names ends there too, once every source has answered, unless the address names a source that
   // plays without it
@@ -1484,6 +1484,7 @@ const Watch = () => {
                   work={params.mediaUri}
                   address={params.mediaUri}
                   uri={currentMedia(watchMedia, params.mediaUri)?.uri}
+                  categories={currentMedia(watchMedia, params.mediaUri)?.categories}
                   title={mediaTitle}
                   cover={media?.covers?.at(0)?.url}
                   episodeCount={media?.episodeCount}

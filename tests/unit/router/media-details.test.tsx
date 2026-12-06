@@ -695,7 +695,7 @@ describe('the tracking summary a page reads', () => {
     const Summary = () => {
       const [uri, setUri] = useState(A)
       show = setUri
-      return <span>{useTrackingSummary(uri)?.status ?? 'none'}</span>
+      return <span>{useTrackingSummary(uri, ['ANIME', 'SERIES'])?.status ?? 'none'}</span>
     }
     const host = mount(<Provider value={trackingClient()}><Summary/></Provider>)
     hosts.push(host)
@@ -707,6 +707,35 @@ describe('the tracking summary a page reads', () => {
 
     await act(async () => { show(B) })
     expect(host.textContent).toBe('none')
+  })
+
+  // no tracker is ever asked about a book as if it were an anime, and AniList numbers both in one space
+  test('is never asked of a book, by its categories or its address', async () => {
+    const asked: string[] = []
+    const counting = new Client({
+      url: 'http://test/graphql',
+      exchanges: [subscriptionExchange({
+        forwardSubscription: request => ({
+          subscribe: () => {
+            asked.push((request.variables as { input: { uri: string } }).input.uri)
+            return { unsubscribe: () => {} }
+          },
+        }),
+      })],
+    })
+    const Summary = ({ uri, categories }: { uri: string, categories?: string[] }) => <span>{useTrackingSummary(uri, categories)?.status ?? 'none'}</span>
+    const host = mount(
+      <Provider value={counting}>
+        <Summary uri="ag:(anilist:1)" categories={['MANGA']}/>
+        <Summary uri="ag:(anilist:2)" categories={[]}/>
+        <Summary uri="ag:(anilist:3,malmanga:3)"/>
+        <Summary uri="ag:(anilist:4,mal:4)"/>
+        <Summary uri="ag:(anilist:5)" categories={['ANIME', 'SERIES']}/>
+      </Provider>
+    )
+    hosts.push(host)
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)))
+    expect(asked.sort(), 'a video, and an address no source has filed yet').toEqual(['ag:(anilist:2)', 'ag:(anilist:4,mal:4)', 'ag:(anilist:5)'])
   })
 })
 

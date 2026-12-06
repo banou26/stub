@@ -809,7 +809,7 @@ const TitlePage = () => {
   const media = data?.media
   const currentUris = media?.handles.map(handle => handle.node.uri) ?? []
   const current = currentMedia({ data, operation }, uri)
-  const tracked = useTrackingSummary(media?.uri)
+  const tracked = useTrackingSummary(media?.uri, media?.categories)
 
   // a layout effect, run as the answer is drawn: a plain one waits a frame, and a Back taken in that frame renders this
   // page again before the router moves on, which runs the waiting effect first, and it would grow the address over the
@@ -947,7 +947,7 @@ const TitlePage = () => {
               : <div className="buttons"><Placeholder className="play-pending"/></div>
           }
           <div className="tracking">
-            <MediaTracking work={uri} address={routeUri} uri={current?.uri} title={title?.title} cover={coverUrl} episodeCount={current?.episodeCount} movie={isMovie}/>
+            <MediaTracking work={uri} address={routeUri} uri={current?.uri} categories={current?.categories} title={title?.title} cover={coverUrl} episodeCount={current?.episodeCount} movie={isMovie}/>
           </div>
         </div>
         {

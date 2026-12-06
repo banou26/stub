@@ -870,7 +870,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const movie = isMovie && data?.media
     ? { episode: film, mediaUri: data.media.uri, sources, settled, startDate: data.media.startDate, status: data.media.status }
     : undefined
-  const tracked = useTrackingSummary(data?.media?.uri)
+  const tracked = useTrackingSummary(data?.media?.uri, data?.media?.categories)
   // drawn as HTML as it comes: the worker answers the HTML form sanitized (src/worker/resolvers/utils.ts)
   const description = useMemo(
     () =>
@@ -950,6 +950,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       work={uri}
       address={params.uri}
       uri={current?.uri}
+      categories={current?.categories}
       title={title}
       cover={coverUrl}
       episodeCount={current?.episodeCount}
