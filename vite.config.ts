@@ -36,8 +36,9 @@ export default defineConfig(() => ({
   define: {
     __STUB_VERSION__: JSON.stringify(version),
     // read off index.html's meta: a sha in the js renames the entry on every commit, and every open tab
-    // would take a deploy that changes no code for an update
-    __STUB_COMMIT__: `document.querySelector('meta[name="stub-commit"]')?.content`,
+    // would take a deploy that changes no code for an update. Off globalThis because the dev server runs every
+    // define in each worker too, where there is no document
+    __STUB_COMMIT__: `globalThis.document?.querySelector('meta[name="stub-commit"]')?.content`,
     __STUB_ICON__: JSON.stringify(icon),
   },
   fmt: { semi: false, singleQuote: true },
