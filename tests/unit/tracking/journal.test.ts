@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   combine,
+  entryMedium,
   isListed,
   liveValues,
   mergeEntries,
@@ -118,12 +119,12 @@ describe('a field this version does not know', () => {
   const stamped = (value: unknown, at: number, by: string) => ({ value, stamp: { at, by } })
   const entry = (fields: Record<string, unknown>): JournalEntry => ({ id: 'e', ids: ['anilist:1'], fields: fields as JournalEntry['fields'] })
   const file = (device: string, entries: JournalEntry[]): JournalFile => ({ version: 1, device, clock: 0, entries })
-  const here = entry({ progress: stamped(2, 100, 'a'), progressVolumes: stamped(3, 300, 'a') })
-  const there = entry({ progressVolumes: stamped(1, 200, 'b'), chaptersRead: stamped(40, 250, 'b') })
+  const here = entry({ progress: stamped(2, 100, 'a'), volumeCount: stamped(3, 300, 'a') })
+  const there = entry({ volumeCount: stamped(1, 200, 'b'), chaptersRead: stamped(40, 250, 'b') })
 
   test('is kept through a merge in either order, the newer write winning, and is never read as a known field', () => {
     const merged = mergeEntries(here, there)
-    expect(merged.fields).toEqual({ progress: stamped(2, 100, 'a'), progressVolumes: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
+    expect(merged.fields).toEqual({ progress: stamped(2, 100, 'a'), volumeCount: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
     expect(mergeEntries(there, here)).toEqual(merged)
     expect(liveValues(merged).values).toEqual({ progress: 2 })
     expect(isListed(liveValues(there).values), 'only the known list fields list an entry').toBe(false)
@@ -139,7 +140,7 @@ describe('a field this version does not know', () => {
 
   test('is kept through merging two files, in either order', () => {
     const merged = mergeFiles(file('a', [here]), file('b', [there]))
-    expect(merged.entries[0]!.fields).toMatchObject({ progressVolumes: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
+    expect(merged.entries[0]!.fields).toMatchObject({ volumeCount: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
     expect(mergeFiles(file('b', [there]), file('a', [here])).entries).toEqual(merged.entries)
   })
 
@@ -247,5 +248,80 @@ describe('patchFrom', () => {
     expect(patchFrom({ progress: -1 })).toHaveProperty('error')
     expect(patchFrom({ progress: 1.5 })).toHaveProperty('error')
     expect(patchFrom({ score: 101 })).toHaveProperty('error')
+    expect(patchFrom({ progressVolumes: -1 })).toHaveProperty('error')
+    expect(patchFrom({ progressVolumes: 1.5 })).toHaveProperty('error')
+  })
+
+  test('writes a book type as bookType and never as type, and any other type as type', () => {
+    for (const type of ['MANGA', 'NOVEL', 'ONE_SHOT'] as const) {
+      expect(patchFrom({ progress: 12, progressVolumes: 2 }, { title: 'Monster', type })).toEqual({ patch: { progress: 12, progressVolumes: 2, title: 'Monster', bookType: type } })
+    }
+    expect(patchFrom({ progress: 1 }, { type: 'MOVIE' })).toEqual({ patch: { progress: 1, type: 'MOVIE' } })
+  })
+})
+
+const MONSTER = writable('ag:(anilist:30001)')
+const BOOK_SHOWN = { title: 'Monster', episodeCount: 162, type: 'MANGA' as const }
+const bookPatch = (input: Parameters<typeof patchFrom>[0]) => (patchFrom(input, BOOK_SHOWN) as { patch: Patch }).patch
+const stamped = <T>(value: T, at: number, by = 'device-a') => ({ value, stamp: { at, by } })
+const onDisk = (store: ReturnType<typeof memoryStore>) => (JSON.parse(store.text()!) as JournalFile).entries
+
+describe('a book entry', () => {
+  test('keeps bookType and progressVolumes as stamped fields, and never a type', async () => {
+    const store = memoryStore()
+    const journal = await openJournal(store, { now: clock(1_000), uuid })
+    await journal.save(MONSTER, bookPatch({ status: 'WATCHING', progress: 12, progressVolumes: 2 }))
+
+    const [entry] = onDisk(store)
+    expect(Object.keys(entry!).sort()).toEqual(['fields', 'id', 'ids'])
+    expect(entry!.fields).toEqual({
+      status: stamped('WATCHING', 1_000), progress: stamped(12, 1_000), progressVolumes: stamped(2, 1_000),
+      title: stamped('Monster', 1_000), episodeCount: stamped(162, 1_000), bookType: stamped('MANGA', 1_000),
+    })
+    expect(entryMedium(entry!, liveValues(entry!).values)).toBe('BOOK')
+  })
+
+  test('is listed on its volumes alone', () => {
+    expect(isListed({ progressVolumes: 1 })).toBe(true)
+  })
+
+  test('reads as a book on its bookType or on any book id, and as a video otherwise', () => {
+    expect(entryMedium({ ids: ['anilist:30001'] }, { bookType: 'NOVEL' })).toBe('BOOK')
+    expect(entryMedium({ ids: ['anilist:30001', 'malmanga:1'] }, {})).toBe('BOOK')
+    expect(entryMedium({ ids: [], key: 'malmanga:1' }, {})).toBe('BOOK')
+    expect(entryMedium({ ids: ['anilist:1', 'mal:1'] }, { type: 'TV' })).toBe('VIDEO')
+  })
+
+  test('reads a bookType that names no book type as absent', () => {
+    for (const value of ['FOO', 42, 'TV', 'hasOwnProperty']) {
+      const entry: JournalEntry = { id: 'e', ids: ['anilist:30001'], fields: { progress: stamped(1, 100), bookType: stamped(value, 100) } as JournalEntry['fields'] }
+      expect(liveValues(entry).values).toEqual({ progress: 1 })
+      expect(combine([entry]).values).toEqual({ progress: 1 })
+      expect(entryMedium(entry, liveValues(entry).values)).toBe('VIDEO')
+    }
+  })
+
+  test('a copy without bookType and with newer progress combines with one holding it: a book at the newer progress', () => {
+    const here: JournalEntry = { id: 'e', ids: ['anilist:30001'], fields: { progress: stamped(3, 100, 'a'), bookType: stamped('MANGA', 100, 'a'), progressVolumes: stamped(1, 100, 'a') } }
+    const there: JournalEntry = { id: 'e', ids: ['anilist:30001'], fields: { progress: stamped(5, 200, 'b') } }
+
+    const merged = mergeEntries(here, there)
+    expect(mergeEntries(there, here)).toEqual(merged)
+    expect(liveValues(merged).values).toEqual({ progress: 5, bookType: 'MANGA', progressVolumes: 1 })
+    expect(entryMedium(merged, liveValues(merged).values)).toBe('BOOK')
+    const values = combine([here, { ...there, id: 'f' }]).values
+    expect(values).toEqual({ progress: 5, bookType: 'MANGA', progressVolumes: 1 })
+  })
+
+  test('a tombstone clears its book fields', async () => {
+    const store = memoryStore()
+    const journal = await openJournal(store, { now: clock(1_000, 2_000), uuid })
+    await journal.save(MONSTER, bookPatch({ progress: 12, progressVolumes: 2 }))
+    await journal.remove(MONSTER)
+
+    const [entry] = onDisk(store)
+    expect(liveValues(entry!).values).toEqual({})
+    expect(journal.find(MONSTER).state).toBe('NOT_LISTED')
+    expect(entryMedium(entry!, liveValues(entry!).values)).toBe('VIDEO')
   })
 })

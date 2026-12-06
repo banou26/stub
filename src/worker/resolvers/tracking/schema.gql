@@ -115,6 +115,8 @@ type ListEntry {
   cover: String
   """How many episodes THIS tracker counts for its entry, which need not be the media page's count."""
   episodeCount: Int
+  """Books only: the volumes read, beside `progress` in chapters."""
+  progressVolumes: Int
 }
 
 type TrackerAnswer {
@@ -173,6 +175,7 @@ input ListEntryInput {
   startedAt: FuzzyDateInput
   completedAt: FuzzyDateInput
   rewatchCount: Int
+  progressVolumes: Int
 }
 
 input SaveListEntryInput {

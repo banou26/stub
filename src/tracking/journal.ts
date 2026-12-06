@@ -6,6 +6,7 @@ import type { FuzzyDate, ListEntryInput, ListStatus, MediaType } from '../genera
 import type { Said } from '../i18n/said'
 
 import { forPage } from '../i18n/said'
+import { BOOK_CATEGORY_OF, BOOK_ORIGINS, type Medium } from '../worker/graph/plugins/origins'
 import { entryMatches, newEntryIdentity, type EntryIdentity, type MediaIdentity } from './identity'
 
 /**
@@ -34,16 +35,23 @@ export type EntryValues = {
   startedAt: FuzzyDate | null
   completedAt: FuzzyDate | null
   rewatchCount: number | null
+  progressVolumes: number | null
   // what the page showed, kept so a list can draw the entry without the page
   title: string | null
   cover: string | null
   episodeCount: number | null
   type: MediaType | null
+  /** A book's type, never stored in `type`: stub 0.0.111 and older fail to serialize a book type read from there. */
+  bookType: BookType | null
 }
 
+type BookType = 'MANGA' | 'NOVEL' | 'ONE_SHOT'
+
+const isBookType = (value: unknown): value is BookType => typeof value === 'string' && Object.hasOwn(BOOK_CATEGORY_OF, value)
+
 /** The fields that make an entry listed. The rest describe the media and list nothing on their own. */
-export const LIST_FIELDS = ['status', 'progress', 'score', 'startedAt', 'completedAt', 'rewatchCount'] as const
-const SNAPSHOT_FIELDS = ['title', 'cover', 'episodeCount', 'type'] as const
+export const LIST_FIELDS = ['status', 'progress', 'score', 'startedAt', 'completedAt', 'rewatchCount', 'progressVolumes'] as const
+const SNAPSHOT_FIELDS = ['title', 'cover', 'episodeCount', 'type', 'bookType'] as const
 const FIELDS = [...LIST_FIELDS, ...SNAPSHOT_FIELDS] as const
 
 type Field = keyof EntryValues
@@ -65,13 +73,19 @@ export type JournalFile = {
   entries: JournalEntry[]
 }
 
+const liveField = (entry: JournalEntry, field: Field) => {
+  const stamped = entry.fields[field]
+  if (!stamped || compareStamps(stamped.stamp, entry.deleted) <= 0) return undefined
+  return field !== 'bookType' || isBookType(stamped.value) ? stamped : undefined
+}
+
 /** The fields of an entry its tombstone has not cleared, and when the newest of them was written. */
 export const liveValues = (entry: JournalEntry): { values: Partial<EntryValues>, updatedAt?: number } => {
   const values: Partial<Record<Field, unknown>> = {}
   let updatedAt: number | undefined
   for (const field of FIELDS) {
-    const stamped = entry.fields[field]
-    if (!stamped || compareStamps(stamped.stamp, entry.deleted) <= 0) continue
+    const stamped = liveField(entry, field)
+    if (!stamped) continue
     values[field] = stamped.value
     updatedAt = Math.max(updatedAt ?? 0, stamped.stamp.at)
   }
@@ -79,6 +93,10 @@ export const liveValues = (entry: JournalEntry): { values: Partial<EntryValues>,
 }
 
 export const isListed = (values: Partial<EntryValues>) => LIST_FIELDS.some(field => values[field] != null)
+
+/** A book when its live values name a book type or any id it is known by is a book's. */
+export const entryMedium = (entry: EntryIdentity, values: Partial<EntryValues>): Medium =>
+  values.bookType || [...entry.ids, entry.key].some(id => id && BOOK_ORIGINS.has(id.slice(0, id.indexOf(':')))) ? 'BOOK' : 'VIDEO'
 
 /**
  * Two copies of ONE entry: per field the newer write, the later tombstone, and every id either knows. A field this
@@ -134,9 +152,8 @@ export const combine = (entries: JournalEntry[]) => {
   let updatedAt: number | undefined
   for (const entry of entries) {
     for (const field of FIELDS) {
-      const stamped = entry.fields[field]
-      if (!stamped || compareStamps(stamped.stamp, entry.deleted) <= 0) continue
-      if (compareStamps(stamped.stamp, stamps[field]) <= 0) continue
+      const stamped = liveField(entry, field)
+      if (!stamped || compareStamps(stamped.stamp, stamps[field]) <= 0) continue
       stamps[field] = stamped.stamp
       values[field] = stamped.value
       updatedAt = Math.max(updatedAt ?? 0, stamped.stamp.at)
@@ -162,15 +179,16 @@ export const patchFrom = (
   input: ListEntryInput,
   snapshot: { [K in typeof SNAPSHOT_FIELDS[number]]?: EntryValues[K] } = {}
 ): { patch: Patch } | { error: Said } => {
-  if (!isCount(input.progress)) return { error: NOT_A_PROGRESS }
+  if (!isCount(input.progress) || !isCount(input.progressVolumes)) return { error: NOT_A_PROGRESS }
   if (!isCount(input.rewatchCount)) return { error: NOT_A_REWATCH_COUNT }
   if (input.score != null && !(Number.isInteger(input.score) && input.score >= 0 && input.score <= 100)) return { error: NOT_A_SCORE }
   const patch: Patch = {}
   for (const field of LIST_FIELDS) {
     if (field in input && input[field] !== undefined) (patch as Record<string, unknown>)[field] = input[field] ?? null
   }
+  const shown = isBookType(snapshot.type) ? { ...snapshot, type: null, bookType: snapshot.type } : snapshot
   for (const field of SNAPSHOT_FIELDS) {
-    if (snapshot[field] != null) (patch as Record<string, unknown>)[field] = snapshot[field]
+    if (shown[field] != null) (patch as Record<string, unknown>)[field] = shown[field]
   }
   return { patch }
 }
