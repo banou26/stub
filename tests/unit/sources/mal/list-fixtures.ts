@@ -9,8 +9,8 @@
 // - The hover card is `https://myanimelist.net/includes/ajax.inc.php?t=64&id=1` as it answered that day,
 //   signed out, whole (978 bytes).
 //
-// HAND-MADE, because no MyAnimeList account was used: a rewatching row, a signed-in USER_NAME line, and
-// every answer to a write. The tests never read a write answer's body.
+// HAND-MADE, because no MyAnimeList account was used: a rewatching row, every manga row, a signed-in
+// USER_NAME line, and every answer to a write. The tests never read a write answer's body.
 
 /** status 2 (Completed), score 10, is_rewatching "". */
 export const COWBOY_BEBOP = {
@@ -418,6 +418,51 @@ export const A_CHANNEL = {
 }
 
 export const ROWS = [COWBOY_BEBOP, ONE_PIECE, HACK_SIGN, CLANNAD, BLEACH, AIR_GEAR, A_CHANNEL]
+
+/**
+ * HAND-MADE: no manga list was read. Rows of `/mangalist/<user>/load.json` under the keys MAL_MEDIA.BOOK names, the
+ * inferred ones included. MyAnimeList's manga 1 is Monster, a different work from its anime 1, Cowboy Bebop.
+ */
+export const MONSTER = {
+  "status": 2,
+  "score": 9,
+  "is_rereading": 0,
+  "num_read_chapters": 162,
+  "num_read_volumes": 18,
+  "updated_at": 1600000000,
+  "manga_title": "Monster",
+  "manga_num_chapters": 162,
+  "manga_num_volumes": 18,
+  "manga_publishing_status": 2,
+  "manga_id": 1,
+  "id": 9001,
+  "manga_url": "/manga/1/Monster",
+  "manga_image_path": "https://cdn.myanimelist.net/images/manga/1.jpg",
+  "manga_media_type_string": "Manga",
+}
+
+/** HAND-MADE: status 1 (Reading), still publishing, so MyAnimeList counts no chapters or volumes (0). */
+export const BERSERK = {
+  ...MONSTER,
+  "status": 1,
+  "score": 10,
+  "num_read_chapters": 380,
+  "num_read_volumes": 42,
+  "updated_at": 1700000000,
+  "manga_title": "Berserk",
+  "manga_num_chapters": 0,
+  "manga_num_volumes": 0,
+  "manga_publishing_status": 1,
+  "manga_id": 2,
+  "id": 9002,
+  "manga_url": "/manga/2/Berserk",
+  "manga_image_path": "https://cdn.myanimelist.net/images/manga/2.jpg",
+}
+
+export const MANGA_ROWS = [MONSTER, BERSERK]
+
+/** HAND-MADE: Monster while being reread, as an anime being rewatched is kept: status 2 with the flag set. */
+export const MONSTER_REREADING = { ...MONSTER, is_rereading: 1, num_read_chapters: 3, num_read_volumes: 1, updated_at: 1790000000 }
 
 /** HAND-MADE: Cowboy Bebop while being rewatched, which MyAnimeList keeps as status 2 with the flag set. */
 export const COWBOY_BEBOP_REWATCHING = { ...COWBOY_BEBOP, is_rewatching: 1, num_watched_episodes: 3, updated_at: 1790000000 }

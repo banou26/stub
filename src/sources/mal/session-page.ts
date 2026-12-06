@@ -6,20 +6,64 @@
 // It asks the way MyAnimeList's own client does, measured in its bundles on 2026-09-29: the list page
 // pages `/animelist/<user>/load.json` and stops on an empty page (all-899255d77a.js), and add, edit and
 // the finish of a rewatch are `$.post` calls, the first two with a JSON string for a body, into which
-// header.js's ajaxPrefilter puts the page's csrf_token.
+// header.js's ajaxPrefilter puts the page's csrf_token. A manga list is asked the same way, under the
+// names MAL_MEDIA gives it.
 
+import type { Medium } from '../../generated/schema/types.generated'
 import type { ServeArg } from '../../tracking/session-frames'
 
 import { installSessionServer, randomNonce } from '../../tracking/page-install'
 import { csrfTokenOf, isBlockPage, userNameOf, writeAccepted } from './page-text'
 
-/** A list MyAnimeList serves: 1 watching, 2 completed, 3 on hold, 4 dropped, 6 plan to watch, 7 all. */
+type MalMediumKeys = {
+  /** Stub's origin for the medium's MyAnimeList ids. */
+  origin: 'mal' | 'malmanga'
+  list: string
+  own: string
+  id: string
+  progress: string
+  volumes?: string
+  again: string
+  /** The list page's "Yes, I am done" step: its `t`, and the key the id goes under. */
+  finishAgain: { t: number, key: string }
+  row: { count: string, volumeCount?: string, title: string, url: string, image: string, format: string, status: string }
+  /** Whether a hover card counts an entry the list does not hold. */
+  card: boolean
+}
+
+/**
+ * What MyAnimeList names each medium: its list and own-list paths, the keys of its list rows and of what
+ * add.json and edit.json take, and the finish of a rewatch or a reread. The page reads its paths here and
+ * the tracker its keys. VIDEO's are measured. BOOK's were read in MyAnimeList's own script
+ * (all-d05ce7e274.js, 2026-12-07) apart from `manga_title`, `manga_url`, `manga_image_path` and
+ * `manga_media_type_string`, which are inferred from the anime row's keys: no manga list was read.
+ */
+export const MAL_MEDIA: Record<Medium, MalMediumKeys> = {
+  VIDEO: {
+    origin: 'mal', list: 'animelist', own: 'anime', id: 'anime_id', progress: 'num_watched_episodes', again: 'is_rewatching',
+    finishAgain: { t: 59, key: 'aid' },
+    row: { count: 'anime_num_episodes', title: 'anime_title', url: 'anime_url', image: 'anime_image_path', format: 'anime_media_type_string', status: 'anime_airing_status' },
+    card: true,
+  },
+  BOOK: {
+    origin: 'malmanga', list: 'mangalist', own: 'manga', id: 'manga_id', progress: 'num_read_chapters', volumes: 'num_read_volumes', again: 'is_rereading',
+    finishAgain: { t: 81, key: 'mid' },
+    row: { count: 'manga_num_chapters', volumeCount: 'manga_num_volumes', title: 'manga_title', url: 'manga_url', image: 'manga_image_path', format: 'manga_media_type_string', status: 'manga_publishing_status' },
+    card: false,
+  },
+}
+
+/**
+ * A list MyAnimeList serves: 1 watching, 2 completed, 3 on hold, 4 dropped, 6 plan to watch, 7 all. A
+ * manga list's 1, 2, 3 and 6 were read in its script; its 4 and 7 are inferred from the anime list's.
+ */
 export type MalListStatus = 1 | 2 | 3 | 4 | 6 | 7
 
 /** 1: by title, which pages stably. 5: by `updated_at`, newest first (measured 2026-09-30). */
 export type MalListOrder = 1 | 5
 
-export type MalListRequest = { user: string, status: MalListStatus, order: MalListOrder, offset: number }
+/** One page of the list of `medium`, the anime list when absent. */
+export type MalListRequest = { user: string, status: MalListStatus, order: MalListOrder, offset: number, medium?: Medium }
 
 /** An answer as the page received it. `url` is where it ended after redirects; `retryAfter` in seconds. */
 export type MalPageAnswer = { kind: 'answer', status: number, url: string, text: string, retryAfter: number | null }
@@ -40,19 +84,18 @@ export type MalWhoAmI = {
   retryAfter: number | null
 }
 
-/** What add.json and edit.json take, as MyAnimeList's own client sends them. */
-export type MalEntryFields = {
-  anime_id: number
-  status: number
-  score?: number
-  num_watched_episodes?: number
-  is_rewatching?: 1
-}
+/** What add.json and edit.json take, as MyAnimeList's own client sends them, under the keys MAL_MEDIA names. */
+export type MalEntryFields = { status: number, [key: string]: number }
 
-export type MalWrite =
+/**
+ * A step on the list of `medium`, the anime list when absent. `animeId` is the entry's MyAnimeList id in
+ * that medium, a manga's for a BOOK step.
+ */
+export type MalWrite = (
   | { kind: 'add' | 'edit', fields: MalEntryFields }
   | { kind: 'delete', animeId: number }
   | { kind: 'finish-rewatch', animeId: number }
+) & { medium?: Medium }
 
 /** Steps sent in order, only while the session is `user`'s. */
 export type MalWriteRequest = { user: string, steps: MalWrite[] }
@@ -123,23 +166,25 @@ export const createMalPage = ({ fetch, nonce }: { fetch: PageFetch, nonce: () =>
     fetch(`${path}${path.includes('?') ? '&' : '?'}_=${nonce()}`, { method: 'POST', credentials: 'include', headers, body })
 
   const send = (step: MalWrite, token: string) => {
+    const { own, finishAgain } = MAL_MEDIA[step.medium ?? 'VIDEO']
     switch (step.kind) {
       case 'add':
       case 'edit':
-        return post(`/ownlist/anime/${step.kind}.json`, JSON.stringify({ ...step.fields, csrf_token: token }), { ...XHR, accept: '*/*', 'content-type': FORM })
+        return post(`/ownlist/${own}/${step.kind}.json`, JSON.stringify({ ...step.fields, csrf_token: token }), { ...XHR, accept: '*/*', 'content-type': FORM })
       case 'delete':
-        return post(`/ownlist/anime/${step.animeId}/delete`, `csrf_token=${encodeURIComponent(token)}`, { 'content-type': FORM })
+        // a manga's path is INFERRED from the anime's: only a signed-in edit page shows it
+        return post(`/ownlist/${own}/${step.animeId}/delete`, `csrf_token=${encodeURIComponent(token)}`, { 'content-type': FORM })
       case 'finish-rewatch':
-        // what the list page posts for "Yes, I am done Rewatching", beside t=18 for "Set as Completed"
-        return post('/includes/ajax.inc.php?t=59', `aid=${step.animeId}&csrf_token=${encodeURIComponent(token)}`, { ...XHR, accept: '*/*', 'content-type': FORM })
+        // what the list page posts for "Yes, I am done Rewatching" (or Rereading), beside t=18 for "Set as Completed"
+        return post(`/includes/ajax.inc.php?t=${finishAgain.t}`, `${finishAgain.key}=${step.animeId}&csrf_token=${encodeURIComponent(token)}`, { ...XHR, accept: '*/*', 'content-type': FORM })
     }
   }
 
   return {
     whoami: async () => (await about()).whoami,
-    list: async ({ user, status, order, offset }) =>
+    list: async ({ user, status, order, offset, medium }) =>
       answerOf(await fetch(
-        `/animelist/${encodeURIComponent(user)}/load.json?status=${status}&order=${order}&offset=${offset}&_=${nonce()}`,
+        `/${MAL_MEDIA[medium ?? 'VIDEO'].list}/${encodeURIComponent(user)}/load.json?status=${status}&order=${order}&offset=${offset}&_=${nonce()}`,
         { credentials: 'include', headers: { ...XHR, accept: 'application/json, text/javascript, */*; q=0.01' } },
       )),
     write: async ({ user, steps }) => {

@@ -199,6 +199,60 @@ describe('a write', () => {
   })
 })
 
+// APP-1287 step 2 (books in stub): the same calls on the viewer's manga list, under the names MAL_MEDIA gives it
+describe('a book', () => {
+  // Mutation: build the list path as /animelist/ whatever the medium, and a book's page reads the anime list.
+  test('reads /mangalist/<user>/load.json, and a VIDEO list or one that names no medium reads /animelist/', async () => {
+    const { fetch, calls } = fakeFetch([respond('[]'), respond('[]'), respond('[]')])
+    const page = createMalPage({ fetch, nonce: counter() })
+
+    await page.list({ user: 'a b', status: 7, order: 1, offset: 0, medium: 'BOOK' })
+    await page.list({ user: 'a b', status: 7, order: 5, offset: 0, medium: 'VIDEO' })
+    await page.list({ user: 'a b', status: 2, order: 1, offset: 300 })
+
+    expect(calls.map(call => call.input)).toEqual([
+      '/mangalist/a%20b/load.json?status=7&order=1&offset=0&_=n1',
+      '/animelist/a%20b/load.json?status=7&order=5&offset=0&_=n2',
+      '/animelist/a%20b/load.json?status=2&order=1&offset=300&_=n3',
+    ])
+  })
+
+  // Mutation: post every add and edit to /ownlist/anime/, and a chapter edit lands on the anime of the same number.
+  test("posts a chapter edit to /ownlist/manga/edit.json with the manga's id, its status and its chapters alone, and an add to add.json", async () => {
+    const { fetch, posts } = fakeFetch([signedIn, accepted, accepted])
+    await createMalPage({ fetch, nonce: counter() }).write({
+      user: 'viewer',
+      steps: [
+        { kind: 'edit', fields: { manga_id: 1, status: 1, num_read_chapters: 41 }, medium: 'BOOK' },
+        { kind: 'add', fields: { manga_id: 2, status: 6, score: 0, num_read_chapters: 0, num_read_volumes: 0 }, medium: 'BOOK' },
+      ],
+    })
+
+    const [edit, add] = posts()
+    expect(edit!.input).toBe('/ownlist/manga/edit.json?_=n2')
+    expect(JSON.parse(String(edit!.init?.body))).toEqual({ manga_id: 1, status: 1, num_read_chapters: 41, csrf_token: TOKEN })
+    expect(headersOf(edit!)).toMatchObject({ 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'x-requested-with': 'XMLHttpRequest' })
+    expect(add!.input).toBe('/ownlist/manga/add.json?_=n3')
+  })
+
+  // Mutation: finish every medium with t=59 and aid, and a finished reread is sent as the rewatch of the anime of
+  // the same number.
+  test('ends a reread as the list page\'s "Yes, I am done Rereading" does, t=81 with mid, and deletes under /ownlist/manga/', async () => {
+    const { fetch, posts } = fakeFetch([signedIn, accepted, accepted])
+    await createMalPage({ fetch, nonce: counter() }).write({
+      user: 'viewer',
+      steps: [{ kind: 'finish-rewatch', animeId: 1, medium: 'BOOK' }, { kind: 'delete', animeId: 2, medium: 'BOOK' }],
+    })
+
+    const [finish, remove] = posts()
+    expect(finish!.input).toBe('/includes/ajax.inc.php?t=81&_=n2')
+    expect(finish!.init?.body).toBe(`mid=1&csrf_token=${TOKEN}`)
+    expect(headersOf(finish!)).toMatchObject({ 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'x-requested-with': 'XMLHttpRequest' })
+    expect(remove!.input).toBe('/ownlist/manga/2/delete?_=n3')
+    expect(remove!.init?.body).toBe(`csrf_token=${TOKEN}`)
+  })
+})
+
 test('whether the page names a viewer, from what it rendered alone', () => {
   expect(hasViewer({ MAL: { USER_NAME: 'viewer' } })).toBe(true)
   expect(hasViewer({ MAL: { USER_NAME: '' } })).toBe(false)

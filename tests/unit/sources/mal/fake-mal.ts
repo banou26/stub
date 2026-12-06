@@ -1,16 +1,18 @@
-// A HAND-MADE MyAnimeList behind a fake session, for the tracker tests. Its list rows are the recorded
-// ones (./list-fixtures.ts); how it takes a write is not measured, since no account was used: it
-// applies what it is sent and stamps the entry's updated_at, and each of the ways it can refuse or
-// ignore a write is a switch a test turns on.
+// A HAND-MADE MyAnimeList behind a fake session, for the tracker tests. Its anime rows are the recorded
+// ones (./list-fixtures.ts) and its manga rows hand-made; how it takes a write is not measured, since no
+// account was used: it applies what it is sent to the list of the step's medium and stamps the entry's
+// updated_at, and each of the ways it can refuse or ignore a write is a switch a test turns on.
 
 import { vi } from 'vitest'
 
 import type { MalListRequest, MalPageAnswer, MalWhoAmI, MalWrite, MalWriteAnswer, MalWriteRequest } from '../../../../src/sources/mal/session-page'
 import type { SiteSessionResult } from '../../../../src/tracking/site-session'
 
-import { ROWS, cardOf } from './list-fixtures'
+import { MAL_MEDIA } from '../../../../src/sources/mal/session-page'
+import { MANGA_ROWS, ROWS, cardOf } from './list-fixtures'
 
 export type RawRow = Record<string, unknown> & { anime_id: number, status: number }
+export type RawMangaRow = Record<string, unknown> & { manga_id: number, status: number }
 
 type Handlers = {
   whoami: () => MalWhoAmI
@@ -22,10 +24,11 @@ type Handlers = {
 export type FakeMalOptions = {
   user?: string | null
   rows?: RawRow[]
+  manga?: RawMangaRow[]
   pageSize?: number
   /** A MyAnimeList that ignores `offset` and serves its first page every time. */
   ignoresOffset?: boolean
-  /** A MyAnimeList that ignores `is_rewatching` on edit.json, which no client of its own sends. */
+  /** A MyAnimeList that ignores `is_rewatching` (and `is_rereading`) on edit.json, which no client of its own sends. */
   ignoresRewatchFlag?: boolean
   /** A MyAnimeList that answers the delete and deletes nothing. */
   ignoresDelete?: boolean
@@ -53,11 +56,27 @@ const added = (id: number, episodes: number): RawRow => ({
   updated_at: 0,
 })
 
-export const fakeMal = ({ user = 'viewer', rows = ROWS, pageSize = 300, episodes = {}, ...behaves }: FakeMalOptions = {}) => {
+const addedManga = (id: number): RawMangaRow => ({
+  manga_id: id,
+  status: 6,
+  score: 0,
+  is_rereading: 0,
+  num_read_chapters: 0,
+  num_read_volumes: 0,
+  manga_title: `Manga ${id}`,
+  manga_num_chapters: 20,
+  manga_num_volumes: 2,
+  manga_url: `/manga/${id}/Manga_${id}`,
+  manga_image_path: `https://cdn.myanimelist.net/images/manga/${id}.jpg`,
+  updated_at: 0,
+})
+
+export const fakeMal = ({ user = 'viewer', rows = ROWS, manga = MANGA_ROWS, pageSize = 300, episodes = {}, ...behaves }: FakeMalOptions = {}) => {
   const state = {
     user,
     connected: true,
     rows: new Map<number, RawRow>(rows.map(row => [row.anime_id, { ...row }])),
+    manga: new Map<number, RawMangaRow>(manga.map(row => [row.manga_id, { ...row }])),
     /** unix seconds, past every recorded row */
     clock: 1_790_000_000,
     finishedRewatches: 0,
@@ -70,44 +89,50 @@ export const fakeMal = ({ user = 'viewer', rows = ROWS, pageSize = 300, episodes
   /** Throws, after applying the write or before it, as a page that went away mid call. */
   let interrupt: 'after' | 'before' | undefined
 
-  const stamp = (row: RawRow) => { if (!behaves.keepsUpdatedAt) row.updated_at = ++state.clock }
+  const listOf = (medium: MalWrite['medium']) => (medium === 'BOOK' ? state.manga : state.rows) as Map<number, Record<string, unknown>>
+
+  const stamp = (row: Record<string, unknown>) => { if (!behaves.keepsUpdatedAt) row.updated_at = ++state.clock }
 
   const apply = (step: MalWrite) => {
+    const keys = MAL_MEDIA[step.medium ?? 'VIDEO']
+    const list = listOf(step.medium)
     if (step.kind === 'delete') {
-      if (!behaves.ignoresDelete) state.rows.delete(step.animeId)
+      if (!behaves.ignoresDelete) list.delete(step.animeId)
       return
     }
     if (step.kind === 'finish-rewatch') {
-      const row = state.rows.get(step.animeId)
+      const row = list.get(step.animeId)
       if (row) {
-        row.is_rewatching = 0
+        row[keys.again] = 0
         row.status = 2
         state.finishedRewatches++
         stamp(row)
       }
       return
     }
-    const { anime_id: id, is_rewatching, score, ...fields } = step.fields
-    // an added row counts what the anime's card shows
-    const row = step.kind === 'add' ? added(id, Number(episodes[id]) || 12) : state.rows.get(id)
+    const { [keys.id]: id, [keys.again]: again, score, ...fields } = step.fields
+    if (id === undefined) return
+    // an added anime counts what its card shows
+    const row = step.kind === 'add' ? step.medium === 'BOOK' ? addedManga(id) : added(id, Number(episodes[id]) || 12) : list.get(id)
     if (!row) return
     Object.assign(row, fields)
     if (score !== undefined && !behaves.ignoresScore) row.score = score
-    if (is_rewatching !== undefined && !behaves.ignoresRewatchFlag) row.is_rewatching = is_rewatching
-    state.rows.set(id, row)
+    if (again !== undefined && !behaves.ignoresRewatchFlag) row[keys.again] = again
+    list.set(id, row)
     stamp(row)
   }
 
   const handlers: Handlers = {
     whoami: () => ({ kind: 'whoami', status: 200, url: 'https://myanimelist.net/about.php', page: true, user: state.user, token: true, blocked: false, retryAfter: null }),
-    list: ({ user: owner, status, order, offset }) => {
-      const served = [...state.rows.values()]
+    list: ({ user: owner, status, order, offset, medium }) => {
+      const keys = MAL_MEDIA[medium ?? 'VIDEO']
+      const served = [...listOf(medium).values()]
         .filter(row => status === 7 || row.status === status)
         .sort((a, b) => order === 5
           ? Number(b.updated_at ?? 0) - Number(a.updated_at ?? 0)
-          : String(a.anime_title).localeCompare(String(b.anime_title)))
+          : String(a[keys.row.title]).localeCompare(String(b[keys.row.title])))
       const start = behaves.ignoresOffset ? 0 : offset
-      return answerOf(JSON.stringify(served.slice(start, start + pageSize)), { url: `https://myanimelist.net/animelist/${owner}/load.json` })
+      return answerOf(JSON.stringify(served.slice(start, start + pageSize)), { url: `https://myanimelist.net/${keys.list}/${owner}/load.json` })
     },
     write: ({ user: planned, steps }) => {
       const whoami = handlers.whoami()
@@ -120,10 +145,11 @@ export const fakeMal = ({ user = 'viewer', rows = ROWS, pageSize = 300, episodes
     anime: ({ id }) => answerOf(cardOf(episodes[id] ?? (Number(state.rows.get(id)?.anime_num_episodes) || 'Unknown')), { url: `https://myanimelist.net/includes/ajax.inc.php?t=64&id=${id}` }),
   }
 
+  // a manga list's pages are told apart from the anime list's, which every log before books named `list`
   const describe = (method: string, arg: unknown) => {
     if (method === 'list') {
-      const { status, order, offset } = arg as MalListRequest
-      return `list ${status}/${order}@${offset}`
+      const { status, order, offset, medium } = arg as MalListRequest
+      return `${medium === 'BOOK' ? 'manga ' : ''}list ${status}/${order}@${offset}`
     }
     if (method === 'write') return `write ${(arg as MalWriteRequest).steps.map(step => step.kind).join('+')}`
     if (method === 'anime') return `anime ${(arg as { id: number }).id}`
@@ -159,6 +185,7 @@ export const fakeMal = ({ user = 'viewer', rows = ROWS, pageSize = 300, episodes
     },
     interrupt: (when: 'after' | 'before' | undefined) => { interrupt = when },
     row: (id: number) => state.rows.get(id),
+    mangaRow: (id: number) => state.manga.get(id),
     writes: () => call.mock.calls.filter(([method]) => method === 'write').map(([, arg, options]) => ({ ...(arg as MalWriteRequest), options })),
   }
 }
