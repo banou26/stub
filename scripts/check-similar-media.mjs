@@ -85,7 +85,7 @@ const originOfHost = host => {
 }
 const basename = url => { try { return new URL(url).pathname.split('/').pop() || url } catch { return url } }
 
-const isLine = text => /^similarMedia: /.test(text)
+const isLine = text => text.startsWith('similarMedia: ')
 const ASKED = /^similarMedia: asked (\S+) (\S+) by '([^']*)'/
 const ANSWERED = /^similarMedia: answered (\S+) to '[^']*' for (\S+) (\S+)$/
 const REFUSED = /^similarMedia: refused (\S+) (\S+) to '/

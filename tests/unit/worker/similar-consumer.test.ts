@@ -291,7 +291,7 @@ test('a run with no titles is not asked until a title lands', async () => {
 
   await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
   expect(ask, 'an answer could not be checked against the show').toHaveBeenCalledTimes(0)
-  expect(warn.mock.calls.map(call => String(call[0])).filter(text => /^similarMedia: consumer skipped /.test(text))).toHaveLength(1)
+  expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer skipped '))).toHaveLength(1)
 
   await upsertMedia([media('kitsu:4', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'mal:3', handleUri: 'kitsu:4' }])
   await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
@@ -337,7 +337,7 @@ test('a title landing after a refusal by title asks again, and the English title
   await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
   await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
   expect(ask, 'the romaji title alone refuses the answer, and the same title is not asked again').toHaveBeenCalledTimes(1)
-  expect(warn.mock.calls.map(call => String(call[0])).filter(text => /^similarMedia: consumer refused-by-title /.test(text))).toHaveLength(1)
+  expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer refused-by-title '))).toHaveLength(1)
 
   await upsertMedia(
     [media('anilist:178789', 'RUN', { score: 0.8, titles: [ENGLISH, ROMAJI, NATIVE], startDate: '2026-07-04', episodeCount: 14 })],
@@ -443,7 +443,7 @@ test('the consumer says what it did, one line per decision', async () => {
 
   await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
 
-  expect(warn.mock.calls.map(call => String(call[0])).filter(text => /^similarMedia: consumer/.test(text))).toEqual([
+  expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer'))).toEqual([
     'similarMedia: consumer asked cr X for anilist:1 (ask 1 of 4) with {day:2026-07-04, count:12, ordinals:-, parts:no, titles:1, episodeTitles:2}',
     'similarMedia: consumer claimed cr:X-S3 as SAME_AS of anilist:1',
   ])

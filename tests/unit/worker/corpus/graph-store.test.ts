@@ -467,8 +467,8 @@ test('the corpus against the graph store: every disagreement, counted and named'
     '',
     '| verdict | lines | rules | cases |',
     '| --- | --- | --- | --- |',
-    ...VERDICTS.map(verdict => `| ${verdict} | ${verdictLines(verdict)} | ${byVerdict(verdict).length} | ${[...new Set(byVerdict(verdict).flatMap(casesOf))].length} |`),
-    `| (untriaged) | ${untriaged.length} | 0 | ${[...new Set(untriaged.map(entry => entry.file))].length} |`,
+    ...VERDICTS.map(verdict => `| ${verdict} | ${verdictLines(verdict)} | ${byVerdict(verdict).length} | ${new Set(byVerdict(verdict).flatMap(casesOf)).size} |`),
+    `| (untriaged) | ${untriaged.length} | 0 | ${new Set(untriaged.map(entry => entry.file)).size} |`,
     '',
     ...VERDICTS.flatMap(verdict => [
       `### ${verdict}`,
