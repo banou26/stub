@@ -3,7 +3,7 @@ import type { WatchSourceView } from '../utils/watch-source-view'
 import type { WatchSource } from './source-selector'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, Check, Copy, Download, ExternalLink, Info, LayoutGrid, List, Play, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, ExternalLink, Info, LayoutGrid, List, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 

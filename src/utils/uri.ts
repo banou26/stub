@@ -269,7 +269,7 @@ export const mergeAggregatedUris = (uris: AggregatedUri[]) =>
           ),
         uri => uri.origin
       )
-    ].map(([origin, uris]) =>
+    ].map(([, uris]) =>
       toUri(
         uris
           .sort((a, b) => b.id - a.id)

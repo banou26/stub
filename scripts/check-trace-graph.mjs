@@ -16,7 +16,7 @@
  * in the nix store and fails with "Executable doesn't exist").
  */
 import { execFileSync } from 'node:child_process'
-import { createReadStream, readFileSync, statSync } from 'node:fs'
+import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { chromium } from 'playwright'

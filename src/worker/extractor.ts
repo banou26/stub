@@ -22,7 +22,7 @@ import { merge } from '../utils/merge'
 import { defaultResolvers } from './extractor-defaults'
 import { askEntry, collectUris, leaveFanout, openFanout, rejoinFanout, type Fanout, type Settling } from './fanout'
 import { askable, disabledOrigins, joinOpenFanouts } from './disabled-origins'
-import { answersForOrigins, shouldAskOnOrigins, type Answerable } from '../sources/supported'
+import { shouldAskOnOrigins, type Answerable } from '../sources/supported'
 import { fetch, fetchWithBackoff } from './fetch'
 import { isAggregatedUri, fromAggregatedUri, type AggregatedUri } from '../utils/uri'
 import { upsertMedia, upsertEpisodes, upsertOrigins, findAggregatedMedia } from './store/db'
@@ -570,7 +570,7 @@ export const makeExtractor = (
       ...(ingest ? [ingestPlugin] : [])
     ],
     maskedErrors: {
-      maskError(error, message, isDev) {
+      maskError(error) {
         console.error(`Server Extractor ${extractor.name} GQLError occurred:`, error)
         return new GraphQLError((error as Error).message)
       },

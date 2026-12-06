@@ -187,7 +187,7 @@ export const VolumeControl = (
     setHiddenVolumeArea(false)
   }, [setHiddenVolumeArea])
 
-  const mouseOutBottom: HTMLAttributes<HTMLDivElement>['onMouseOut'] = useCallback((ev) => {
+  const mouseOutBottom: HTMLAttributes<HTMLDivElement>['onMouseOut'] = useCallback(() => {
     setHiddenVolumeArea(true)
   }, [setHiddenVolumeArea])
 

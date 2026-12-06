@@ -1,5 +1,4 @@
 import type { ComponentChildren } from 'preact'
-import type { IntlShape } from 'react-intl'
 import type { SourceAccess } from '../plugin-api'
 
 import { css } from '@emotion/react'

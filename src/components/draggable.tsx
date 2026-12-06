@@ -44,7 +44,7 @@ const Draggable = (
     }
     setIsMouseDown(true)
   }, [setIsMouseDown, setIsDragging, setIsDraggingTimeout, ourRef])
-  const handleDragEnd = useCallback((_: MouseEvent) => {
+  const handleDragEnd = useCallback(() => {
     setIsMouseDown(false)
     setIsDragging(false)
     root.removeEventListener('mousemove', handleDrag)

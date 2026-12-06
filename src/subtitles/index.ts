@@ -2,7 +2,7 @@ import type { RemoteExternalSubtitleTrack } from '@banou/media-player'
 import type { SubtitleQueryContext } from '../plugin-api'
 
 import { fetchAnizipJsonMappings } from '../sources/anizip/extractor'
-import { asAggregatedUri, extractAggregatedUriOrigin, fromUri, isAggregatedUri, isUri, matchAggregatedUris } from '../utils/uri'
+import { asAggregatedUri, extractAggregatedUriOrigin, fromUri, isAggregatedUri, matchAggregatedUris } from '../utils/uri'
 
 import { decodeSubtitle } from './decode'
 import { languagePreferenceIndex, normalizeSubtitleLanguage, subtitleLanguageLabel } from './languages'

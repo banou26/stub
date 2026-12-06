@@ -7,7 +7,6 @@ import {
   clampSubtitleBackgroundOpacity,
   clampSubtitleFontScale,
   clampSubtitleOffset,
-  clampSubtitlePosition,
   isSubtitleFile,
   readDroppedSubtitleFiles,
   type ExternalSubtitleTrack,

@@ -69,7 +69,6 @@ const MOVIE_TYPES = new Set(['movie', 'tvMovie', 'tvSpecial', 'short', 'tvShort'
 const SERIES_TYPES = new Set(['tvSeries', 'tvMiniSeries'])
 const ACTING_CATEGORIES = new Set(['actor', 'actress', 'self'])
 const SKIP_CATEGORIES = new Set(['archive_footage', 'archive_sound', 'thanks'])
-const NON_VOICE_ANIME_STAFF = /\b(director|writer|producer|storyboard|music|composer|animation|key animation|character design)\b/i
 
 const IMDB_PERSON_FIELDS = `
   id

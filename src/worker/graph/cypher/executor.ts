@@ -278,7 +278,7 @@ const expand = (context: Context, binding: Binding, original: Pattern): Binding[
   for (const step of pattern.steps) {
     const next: Binding[] = []
     for (const one of current) {
-      const from = nodeOf(one, pattern, step)
+      const from = nodeOf(one, pattern)
       if (!from) continue
       if (step.rel.range) { next.push(...walkRange(context, one, step, from)); continue }
       for (const { edge, other } of walk(context, from, step.rel)) {
@@ -390,7 +390,7 @@ const startingNodes = (context: Context, binding: Binding, pattern: NodePattern)
   return [...table.rows.values()]
 }
 
-const nodeOf = (binding: Binding, pattern: Pattern, step: Pattern['steps'][number]): NodeRecord | undefined => {
+const nodeOf = (binding: Binding, pattern: Pattern): NodeRecord | undefined => {
   // the node this step walks FROM is whichever node the previous step bound; it is tracked by the
   // `__from` slot rather than by name, because a pattern may name none of its nodes
   const held = binding.get(FROM)

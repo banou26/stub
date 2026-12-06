@@ -40,7 +40,7 @@ import { expect, test } from 'vite-plus/test'
 import type { Media } from '../src/worker/store/types'
 import { findAggregatedMedia, upsertMedia } from '../src/worker/store/db'
 import { fuzzyMergeMediaClusters, profileCluster } from '../src/worker/store/fuzzy-merge'
-import { stripTitle, titleSimilarity } from '../src/sources/utils'
+import { titleSimilarity } from '../src/sources/utils'
 
 type KitsuRecord = { id: number, startDate: string | null, subtype: string, titles: string[] }
 type Entry = {

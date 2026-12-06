@@ -37,7 +37,7 @@ export default defineConfig({
   plugins: lazyPlugins(() => [
     {
       name: 'custom-index-html',
-      transformIndexHtml(html) {
+      transformIndexHtml() {
         return `
           <!DOCTYPE html>
           <html lang="en">
