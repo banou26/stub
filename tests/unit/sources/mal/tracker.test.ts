@@ -929,4 +929,40 @@ describe('a BOOK question', () => {
     expect(await firstAs(target, 'ag:(anilist:30001)', 'BOOK'), 'the manga list was read for viewer').toMatchObject({ state: 'NO_ID', tracker: { account: 'viewer' } })
     expect(await firstAs(target, 'ag:(cr:GG5H5XQX4)'), 'the anime list never was').toMatchObject({ state: 'NO_ID', tracker: { account: null } })
   })
+
+  const BAD_GATEWAY = { kind: 'whoami', status: 502, url: 'https://myanimelist.net/about.php', page: false, user: null, token: false, blocked: false, retryAfter: null } as const
+  const unanswered: [string, FakeMalOptions, (mal: ReturnType<typeof setup>) => void, string][] = [
+    ['signed out', { user: null }, () => {}, 'SIGNED_OUT'],
+    ['a fault', {}, mal => { mal.script.whoami = () => BAD_GATEWAY }, 'ERROR'],
+    ['a read that threw', {}, mal => { mal.script.whoami = () => { throw new TypeError('Load failed') } }, 'ERROR'],
+    ['a refusal', {}, mal => { mal.script.list = () => answerOf('', { status: 429, retryAfter: 90 }) }, 'PAUSED'],
+  ]
+
+  // Mutations: leave the medium out of any one of these answers, and a book's state lands on the video row's cache
+  // entity.
+  test.each(unanswered)('answers %s under the book ids', async (_what, options, arrange, state) => {
+    const mal = setup(options)
+    arrange(mal)
+    mal.holdNextWait()
+    expect((await watchAs(mal.target, MONSTER_URI, 'BOOK').next()).data.tracking)
+      .toMatchObject({ _id: `tracking:book:${MONSTER_URI}`, answers: [{ _id: `answer:mal:book:${MONSTER_URI}`, state }] })
+  })
+
+  test.each(unanswered)('a BOOK list answers %s under the book ids', async (_what, options, arrange, state) => {
+    const mal = setup(options)
+    arrange(mal)
+    mal.holdNextWait()
+    expect(await listsAs(mal.target, 'BOOK')).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:mal', state }] })
+  })
+
+  test('the PAUSED said before a read the pause holds back keeps the book ids, for a media and for the list', async () => {
+    const { target, script, holdNextWait } = setup()
+    script.list = () => answerOf('', { status: 429, retryAfter: 90 })
+    holdNextWait()
+    expect((await firstAs(target, MONSTER_URI, 'BOOK')).state).toBe('PAUSED')
+
+    expect((await watchAs(target, BERSERK_URI, 'BOOK').next()).data.tracking)
+      .toMatchObject({ _id: `tracking:book:${BERSERK_URI}`, answers: [{ _id: `answer:mal:book:${BERSERK_URI}`, state: 'PAUSED' }] })
+    expect(await listsAs(target, 'BOOK')).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:mal', state: 'PAUSED' }] })
+  })
 })

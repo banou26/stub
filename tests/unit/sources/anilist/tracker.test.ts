@@ -901,6 +901,7 @@ describe('a BOOK question', () => {
   const removeAs = (target: ReturnType<typeof setup>['target'], uri: string, medium?: string) =>
     yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['anilist'], medium } }).toPromise()
   const listOf = (result: any) => result.data.viewerLists.lists[0]
+  const BODY_429 = { errors: [{ message: 'Too Many Requests.', status: 429 }] }
 
   // Mutation: forget both types on every write, and each book save reads the viewer's whole anime list again.
   test("a write forgets its own type's reads alone: a book save reads no anime list again, and a video save no manga list", async () => {
@@ -1024,5 +1025,38 @@ describe('a BOOK question', () => {
     await vi.waitFor(() => expect(waits).toEqual([RETRY_MS]))
     expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0])
       .toMatchObject({ _id: `answer:anilist:book:${BOOK_URI}`, state: 'ERROR', error: inEnglish('AniList has no manga 30001') })
+  })
+
+  // Mutations: leave the medium out of any one of these answers, and a book's state lands on the video row's cache
+  // entity.
+  test.each([
+    ['a fault', () => response({ errors: [{ message: 'Bad Gateway', status: 502 }] }, 502), 'ERROR'],
+    ['no manga at the id', () => response(NO_MEDIA_TRACKING, 404), 'ERROR'],
+    ['a 401', () => response(SIGNED_OUT_BODY, 401), 'SIGNED_OUT'],
+    ['no viewer', () => response({ data: { Viewer: null, Media: MONSTER } }), 'SIGNED_OUT'],
+    ['a 429', () => response(BODY_429, 429), 'PAUSED'],
+    ['a read that threw', () => { throw new TypeError('Failed to fetch') }, 'ERROR'],
+  ] as [string, Answer, string][])('answers %s under the book ids', async (_what, answer, state) => {
+    const { target } = setup({ StubTracking: answer }, { holdWaits: true })
+    expect(await readOnceAs(target, BOOK_URI, 'BOOK')).toMatchObject({ _id: `tracking:book:${BOOK_URI}`, answers: [{ _id: `answer:anilist:book:${BOOK_URI}`, state }] })
+  })
+
+  test.each([
+    ['a 401', () => response(SIGNED_OUT_BODY, 401), 'SIGNED_OUT'],
+    ['a fault', () => response({ errors: [{ message: 'Bad Gateway', status: 502 }] }, 502), 'ERROR'],
+    ['a read that threw', () => { throw new TypeError('Failed to fetch') }, 'ERROR'],
+    ['a 429', () => response(BODY_429, 429), 'PAUSED'],
+  ] as [string, Answer, string][])('a BOOK list answers %s under the book ids', async (_what, answer, state) => {
+    const { target } = setup({ StubViewer: answer }, { holdWaits: true })
+    expect((await listsAs(target, 'BOOK').next()).data.viewerLists).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:anilist', state }] })
+  })
+
+  test('the PAUSED said before a read the pause holds back keeps the book ids, for a media and for the list', async () => {
+    const { target } = setup({ StubTracking: () => response(BODY_429, 429) }, { holdWaits: true })
+    expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0].state).toBe('PAUSED')
+
+    expect(await readOnceAs(target, 'ag:(anilist:30002)', 'BOOK'))
+      .toMatchObject({ _id: 'tracking:book:ag:(anilist:30002)', answers: [{ _id: 'answer:anilist:book:ag:(anilist:30002)', state: 'PAUSED' }] })
+    expect((await listsAs(target, 'BOOK').next()).data.viewerLists).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:anilist', state: 'PAUSED' }] })
   })
 })

@@ -426,6 +426,20 @@ describe('a manga', () => {
     expect(planWrite(857, airGear, { progressVolumes: 3 }), 'and a volume alone changes nothing').toEqual({ noop: true })
   })
 
+  // Mutation: read a manga's publishing status off the anime table, and a manga on hiatus shows no status.
+  test("a manga's own publishing statuses: not yet published and on hiatus beside publishing and finished", () => {
+    const page = readListPage(answer(JSON.stringify([
+      { ...BERSERK, manga_id: 3, manga_title: 'Not yet', manga_publishing_status: 3 },
+      { ...BERSERK, manga_id: 4, manga_title: 'Paused', manga_publishing_status: 4 },
+      ...MANGA_ROWS,
+    ])), 'BOOK')
+    if (page.kind !== 'data') throw new Error(page.kind)
+    expect(page.data.map(manga => [manga.animeId, listItemOf('viewer', manga).mediaStatus])).toEqual([
+      [3, 'NOT_YET_RELEASED'], [4, 'HIATUS'], [1, 'FINISHED'], [2, 'RELEASING'],
+    ])
+    expect(listItemOf('viewer', row({ ...COWBOY_BEBOP, anime_airing_status: 4 })).mediaStatus, 'the control: an anime holds no such status').toBeNull()
+  })
+
   // Mutation: carry no volumes in what a save expects, and a volume edit MyAnimeList dropped reads as saved.
   test('what a save expects carries the volumes it named, and other volumes on the list are a save it does not show yet', () => {
     const plan = planWrite(1, { ...monster, status: 1, progress: 100, volumes: 10 }, { progress: 101, progressVolumes: 25 }, 'BOOK')
