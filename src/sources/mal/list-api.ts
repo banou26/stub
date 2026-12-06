@@ -1,15 +1,16 @@
-// The viewer's MyAnimeList list as the MyAnimeList tracker reads and writes it: what each answer the
-// page script hands back means, how a list row maps onto stub's list entries, and which writes a save
-// takes. Import free apart from types, ./page-text.ts and the messages it writes, so every mapping is pinned under
-// vitest.
+// The viewer's MyAnimeList lists, anime and manga, as the MyAnimeList tracker reads and writes them: what
+// each answer the page script hands back means, how a list row maps onto stub's list entries, and which
+// writes a save takes. Import free apart from types, ./page-text.ts, the messages it writes and the page
+// script's MAL_MEDIA table, so every mapping is pinned under vitest.
 
-import type { ListEntry, ListEntryInput, ListItem, ListStatus, MediaStatus, MediaType, Tracker } from '../../generated/schema/types.generated'
+import type { ListEntry, ListEntryInput, ListItem, ListStatus, MediaStatus, MediaType, Medium, Tracker } from '../../generated/schema/types.generated'
 import type { Said, SaidMessage } from '../../i18n/said'
 import type { MalListStatus, MalPageAnswer, MalWhoAmI, MalWrite } from './session-page'
 
 import { forPage } from '../../i18n/said'
 import { isScored, nativeScore } from '../../tracking/score-scale'
 import { episodesOf, isBlockPage } from './page-text'
+import { MAL_MEDIA } from './session-page'
 
 export const MAL_TRACKER_ID = 'mal'
 export const MAL_URL = 'https://myanimelist.net'
@@ -24,17 +25,23 @@ export const MAL_SCORE_SCALE = 'POINT_10'
 export const LIST_PAGE_SIZE = 300
 
 /**
- * One row of load.json as the tracker keeps it. `status` is MyAnimeList's own number, `rewatching` its
- * raw flag whatever the status, `score` 0 to 10 (0 is no score), `updatedAt` unix seconds, `airing`
- * its `anime_airing_status` and `mediaType` its `anime_media_type_string`.
+ * One row of load.json as the tracker keeps it, read off the list of `medium` (absent: the anime list).
+ * `animeId` is its MyAnimeList id in that medium (a manga's in a BOOK row), `progress` and `episodes` what
+ * was read and the count (chapters in a BOOK row), `volumes` and `volumeCount` a BOOK row's volumes.
+ * `status` is MyAnimeList's own number, `rewatching` its raw rewatch or reread flag whatever the status,
+ * `score` 0 to 10 (0 is no score), `updatedAt` unix seconds, `airing` its airing or publishing status and
+ * `mediaType` its media type string.
  */
 export type MalListRow = {
+  medium?: Medium
   animeId: number
   status: number
   rewatching: boolean
   score: number
   progress: number
   episodes: number | null
+  volumes?: number
+  volumeCount?: number | null
   title: string | null
   url: string
   cover: string | null
@@ -49,31 +56,34 @@ const whole = (value: unknown): number | undefined =>
   : undefined
 
 /**
- * A load.json row, read tolerantly. `is_rewatching` came as 0 and as "" (measured), so only 1 or "1"
- * is a rewatch. `anime_num_episodes` 0 is a count MyAnimeList does not know yet. The start and finish
- * dates are never read: two digit years, in a format that may follow a setting of the list's owner.
+ * A load.json row of the list of `medium`, read tolerantly under the keys MAL_MEDIA names. `is_rewatching`
+ * came as 0 and as "" (measured), so only 1 or "1" is a rewatch. `anime_num_episodes` 0 is a count
+ * MyAnimeList does not know yet, as a manga's chapters and volumes are. The start and finish dates are
+ * never read: two digit years, in a format that may follow a setting of the list's owner.
  */
-export const rowOf = (raw: unknown): MalListRow | undefined => {
+export const rowOf = (raw: unknown, medium: Medium = 'VIDEO'): MalListRow | undefined => {
   if (!raw || typeof raw !== 'object') return undefined
   const row = raw as Record<string, unknown>
-  const animeId = whole(row.anime_id)
+  const keys = MAL_MEDIA[medium]
+  const animeId = whole(row[keys.id])
   const status = whole(row.status)
   if (!animeId || status === undefined) return undefined
-  const path = typeof row.anime_url === 'string' && row.anime_url.startsWith('/') ? row.anime_url : `/anime/${animeId}`
-  const title = row.anime_title
+  const { [keys.row.url]: url, [keys.row.title]: title, [keys.row.image]: image, [keys.row.format]: format, [keys.again]: again } = row
   return {
+    ...medium === 'BOOK' ? { medium } : {},
     animeId,
     status,
-    rewatching: row.is_rewatching === 1 || row.is_rewatching === '1',
+    rewatching: again === 1 || again === '1',
     score: Math.min(10, whole(row.score) ?? 0),
-    progress: whole(row.num_watched_episodes) ?? 0,
-    episodes: whole(row.anime_num_episodes) || null,
+    progress: whole(row[keys.progress]) ?? 0,
+    episodes: whole(row[keys.row.count]) || null,
+    ...keys.volumes && keys.row.volumeCount ? { volumes: whole(row[keys.volumes]) ?? 0, volumeCount: whole(row[keys.row.volumeCount]) || null } : {},
     title: typeof title === 'string' ? title : typeof title === 'number' ? String(title) : null,
-    url: `${MAL_URL}${path}`,
-    cover: typeof row.anime_image_path === 'string' && row.anime_image_path ? row.anime_image_path : null,
+    url: `${MAL_URL}${typeof url === 'string' && url.startsWith('/') ? url : `/${keys.own}/${animeId}`}`,
+    cover: typeof image === 'string' && image ? image : null,
     updatedAt: whole(row.updated_at) || null,
-    airing: whole(row.anime_airing_status) ?? null,
-    mediaType: typeof row.anime_media_type_string === 'string' ? row.anime_media_type_string : null,
+    airing: whole(row[keys.row.status]) ?? null,
+    mediaType: typeof format === 'string' ? format : null,
   }
 }
 
@@ -117,14 +127,14 @@ export const readWhoAmI = (answer: MalWhoAmI): MalRead<string> =>
  * One load.json page. JSON is read FIRST: a JSON array is the list whatever text the viewer put in it,
  * so a note saying "request blocked" is data. A body that is not JSON is never a list: a block page,
  * or an interstitial served in its place, which is read as blocked too, since pausing costs one viewer
- * a few minutes where asking again costs everyone on FKN's shared egress.
+ * a few minutes where asking again costs everyone on FKN's shared egress. `medium` is the list's.
  */
-export const readListPage = (answer: MalPageAnswer): MalRead<MalListRow[]> => {
+export const readListPage = (answer: MalPageAnswer, medium?: Medium): MalRead<MalListRow[]> => {
   if (endedSignedOut(answer.url)) return { kind: 'signed-out' }
   if (answer.status === 429) return { kind: 'blocked', retryAfter: answer.retryAfter }
   const body = parsed(answer.text)
   if (body !== NOT_JSON) {
-    if (isOk(answer.status) && Array.isArray(body)) return { kind: 'data', data: body.flatMap(raw => rowOf(raw) ?? []) }
+    if (isOk(answer.status) && Array.isArray(body)) return { kind: 'data', data: body.flatMap(raw => rowOf(raw, medium) ?? []) }
     const said = errorMessageOf(body)
     if (answer.status >= 400 && answer.status < 500 && said) return { kind: 'error', message: refusedWith(answer.status, said) }
     return { kind: 'error', message: forPage.formatMessage({ id: 'MyAnimeList answered {status} with a list it could not read', defaultMessage: 'MyAnimeList answered {status} with a list it could not read' }, { status: answer.status }) }
@@ -189,11 +199,15 @@ export const TO_MAL: Record<ListStatus, Exclude<MalListStatus, 7>> = {
  */
 export const malScore = (score?: number | null): number => isScored(score) ? nativeScore(score, MAL_SCORE_SCALE) : 0
 
-/** One row as a stub list entry. MyAnimeList's dates and rewatch count are not read in this slice. */
+/**
+ * One row as a stub list entry, a BOOK row's with its volumes. MyAnimeList numbers anime and manga apart,
+ * so a manga's `_id` names its list and never meets the anime of the same number; an anime's is what it
+ * always was. MyAnimeList's dates and rewatch count are not read in this slice.
+ */
 export const listEntryOf = (user: string, row: MalListRow): ListEntry => ({
-  _id: `${MAL_TRACKER_ID}:${user}:${row.animeId}`,
+  _id: `${MAL_TRACKER_ID}:${user}:${row.medium === 'BOOK' ? `${MAL_MEDIA.BOOK.own}:` : ''}${row.animeId}`,
   tracker: MAL_TRACKER_ID,
-  mediaUri: `${MAL_TRACKER_ID}:${row.animeId}`,
+  mediaUri: `${MAL_MEDIA[row.medium ?? 'VIDEO'].origin}:${row.animeId}`,
   status: statusOf(row),
   progress: row.progress,
   score: row.score ? row.score * 10 : null,
@@ -205,23 +219,32 @@ export const listEntryOf = (user: string, row: MalListRow): ListEntry => ({
   title: row.title,
   cover: row.cover,
   episodeCount: row.episodes,
+  ...row.medium === 'BOOK' ? { progressVolumes: row.volumes ?? null } : {},
 })
 
 /**
- * `anime_airing_status` as stub's status: 1 airing and 2 finished, the two values 191 Watching rows of a
- * public list held (measured 2026-10-29). Any other is left unsaid.
+ * The airing or publishing status as stub's status. An anime's 1 airing and 2 finished are the two values
+ * 191 Watching rows of a public list held (measured 2026-10-29). A manga's 1, 3 and 4 are what
+ * MyAnimeList's list page words as Publishing, Not Yet Published and On Hiatus; its 2 is inferred. Any
+ * other is left unsaid.
  */
-const AIRING: Record<number, MediaStatus> = { 1: 'RELEASING', 2: 'FINISHED' }
+const RELEASE: Record<Medium, Record<number, MediaStatus>> = {
+  VIDEO: { 1: 'RELEASING', 2: 'FINISHED' },
+  BOOK: { 1: 'RELEASING', 2: 'FINISHED', 3: 'NOT_YET_RELEASED', 4: 'HIATUS' },
+}
 
-/** `anime_media_type_string` as stub's format: the five those rows held. */
-const MEDIA_TYPES: Record<string, MediaType> = { TV: 'TV', Movie: 'MOVIE', OVA: 'OVA', ONA: 'ONA', 'TV Special': 'SPECIAL' }
+/** The media type string as stub's format: the five an anime list's rows held, and a manga's INFERRED (no manga list was read). */
+const MEDIA_TYPES: Record<Medium, Record<string, MediaType>> = {
+  VIDEO: { TV: 'TV', Movie: 'MOVIE', OVA: 'OVA', ONA: 'ONA', 'TV Special': 'SPECIAL' },
+  BOOK: { Manga: 'MANGA', Manhwa: 'MANGA', Manhua: 'MANGA', 'Light Novel': 'NOVEL', Novel: 'NOVEL', 'One-shot': 'ONE_SHOT' },
+}
 
 /** One row as an item of the viewer's whole list. MyAnimeList's list states no schedule. */
 export const listItemOf = (user: string, row: MalListRow): ListItem => ({
   entry: listEntryOf(user, row),
   episodeCount: row.episodes,
-  mediaStatus: row.airing == null ? null : AIRING[row.airing] ?? null,
-  type: row.mediaType ? MEDIA_TYPES[row.mediaType] ?? null : null,
+  mediaStatus: row.airing == null ? null : RELEASE[row.medium ?? 'VIDEO'][row.airing] ?? null,
+  type: row.mediaType ? MEDIA_TYPES[row.medium ?? 'VIDEO'][row.mediaType] ?? null : null,
   nextAiringEpisode: null,
 })
 
@@ -245,31 +268,46 @@ const NOT_A_SCORE = forPage.formatMessage({ id: 'A score is a whole number from 
 
 const isNamed = (input: ListEntryInput, field: keyof ListEntryInput) => field in input && input[field] !== undefined
 
+const isWhole = (value: number | null | undefined) => value == null || (Number.isInteger(value) && value >= 0)
+
+const overCount = (medium: Medium, count: number) =>
+  medium === 'BOOK'
+    ? forPage.formatMessage({ id: 'MyAnimeList counts {count, plural, one {{count} chapter} other {{count} chapters}} for this manga', defaultMessage: 'MyAnimeList counts {count, plural, one {{count} chapter} other {{count} chapters}} for this manga' }, { count })
+    : forPage.formatMessage({ id: 'MyAnimeList counts {count, plural, one {{count} episode} other {{count} episodes}} for this anime', defaultMessage: 'MyAnimeList counts {count, plural, one {{count} episode} other {{count} episodes}} for this anime' }, { count })
+
 /**
- * The writes a save takes on MyAnimeList, or why it takes none.
+ * The writes a save takes on the MyAnimeList list of `medium`, or why it takes none. One rule for both
+ * lists, under the keys MAL_MEDIA names.
  *
- * Only what MyAnimeList's own list page sends goes out: `anime_id` and `status` with the named fields
- * (its partial edits send the status every time), and add.json with all four keys its
- * `addAnimeEntry` sends. No MyAnimeList client sends `is_rewatching` to edit.json, so a rewatch starts
- * only on an entry already Completed, with the flag sent ALONE first: if MyAnimeList ignores it,
- * nothing on the entry changed, and the check after it says so before anything else goes out. A
- * rewatch ends only as Completed, through the list page's own "done rewatching" step, which counts one
+ * Only what MyAnimeList's own list page sends goes out: the id and `status` with the named fields (its
+ * partial edits send the status every time), and add.json with every key its `addAnimeEntry` or
+ * `addMangaEntry` sends. A book's volumes are clamped to its count, as the list page clamps them. No
+ * MyAnimeList client sends `is_rewatching` or `is_rereading` to edit.json, so a rewatch or a reread starts
+ * only on an entry already Completed, with the flag sent ALONE first: if MyAnimeList ignores it, nothing
+ * on the entry changed, and the check after it says so before anything else goes out. It ends only as
+ * Completed, through the list page's own "done rewatching" or "done rereading" step, which counts one
  * finished rewatch. Dates and the rewatch count are refused, null included, so nothing is half written.
  */
-export const planWrite = (animeId: number, row: MalListRow | undefined, input: ListEntryInput): MalPlan => {
-  if (input.progress != null && !(Number.isInteger(input.progress) && input.progress >= 0)) return { error: NOT_A_PROGRESS }
+export const planWrite = (animeId: number, row: MalListRow | undefined, input: ListEntryInput, medium: Medium = 'VIDEO'): MalPlan => {
+  const keys = MAL_MEDIA[medium]
+  if (!isWhole(input.progress) || (keys.volumes && !isWhole(input.progressVolumes))) return { error: NOT_A_PROGRESS }
   if (input.score != null && !(Number.isInteger(input.score) && input.score >= 0 && input.score <= 100)) return { error: NOT_A_SCORE }
   if (isNamed(input, 'startedAt') || isNamed(input, 'completedAt') || isNamed(input, 'rewatchCount')) {
     return { error: forPage.formatMessage({ id: 'MyAnimeList takes status, progress and score from stub', defaultMessage: 'MyAnimeList takes status, progress and score from stub' }) }
   }
   const progress = isNamed(input, 'progress') ? input.progress ?? 0 : undefined
+  const named = keys.volumes && isNamed(input, 'progressVolumes') ? input.progressVolumes ?? 0 : undefined
+  const volumes = named !== undefined && row?.volumeCount ? Math.min(named, row.volumeCount) : named
   const score = isNamed(input, 'score') ? malScore(input.score) : undefined
   // MyAnimeList's list page clamps to its count before it sends; the server takes more, so stub asks it the same
-  if (progress !== undefined && row?.episodes != null && progress > row.episodes) {
-    return { error: forPage.formatMessage({ id: 'MyAnimeList counts {count, plural, one {{count} episode} other {{count} episodes}} for this anime', defaultMessage: 'MyAnimeList counts {count, plural, one {{count} episode} other {{count} episodes}} for this anime' }, { count: row.episodes }) }
-  }
+  if (progress !== undefined && row?.episodes != null && progress > row.episodes) return { error: overCount(medium, row.episodes) }
 
-  const fields = { ...score === undefined ? {} : { score }, ...progress === undefined ? {} : { num_watched_episodes: progress } }
+  const fields = {
+    ...score === undefined ? {} : { score },
+    ...progress === undefined ? {} : { [keys.progress]: progress },
+    ...volumes === undefined || !keys.volumes ? {} : { [keys.volumes]: volumes },
+  }
+  const on = medium === 'BOOK' ? { medium } : {}
   const expectOf = (status: ListStatus): MalExpect =>
     ({ status, ...progress === undefined ? {} : { progress }, ...score === undefined ? {} : { score } })
 
@@ -277,9 +315,10 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
     const status = input.status
     if (!status) return { error: forPage.formatMessage({ id: 'Pick a status to add it to MyAnimeList', defaultMessage: 'Pick a status to add it to MyAnimeList' }) }
     if (status === 'REWATCHING') return { error: REWATCH_FROM_COMPLETED }
+    const added = { [keys.id]: animeId, status: TO_MAL[status], score: score ?? 0, [keys.progress]: progress ?? 0, ...keys.volumes ? { [keys.volumes]: volumes ?? 0 } : {} }
     return {
       phases: [{
-        steps: [{ kind: 'add', fields: { anime_id: animeId, status: TO_MAL[status], score: score ?? 0, num_watched_episodes: progress ?? 0 } }],
+        steps: [{ kind: 'add', fields: added, ...on }],
         expect: { status, progress: progress ?? 0, score: score ?? 0 },
       }],
     }
@@ -298,14 +337,16 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
   if (wanted === 'REWATCHING' && current !== 'REWATCHING' && current !== 'COMPLETED') return { error: REWATCH_FROM_COMPLETED }
 
   const changes = (score !== undefined && score !== row.score) || (progress !== undefined && progress !== row.progress)
+    || (volumes !== undefined && volumes !== row.volumes)
   if (wanted === current && !changes) return { noop: true }
 
-  const edit = (status: number, extra: Record<string, number> = fields): MalWrite => ({ kind: 'edit', fields: { anime_id: animeId, status, ...extra } })
+  const edit = (status: number, extra: Record<string, number> = fields): MalWrite => ({ kind: 'edit', fields: { [keys.id]: animeId, status, ...extra }, ...on })
   if (current === 'REWATCHING' && wanted === 'COMPLETED') {
-    return { phases: [{ steps: [{ kind: 'finish-rewatch', animeId }, edit(2)], expect: expectOf('COMPLETED') }] }
+    return { phases: [{ steps: [{ kind: 'finish-rewatch', animeId, ...on }, edit(2)], expect: expectOf('COMPLETED') }] }
   }
   if (current === 'COMPLETED' && wanted === 'REWATCHING') {
-    const start: MalPhase = { steps: [edit(2, { is_rewatching: 1 })], expect: { status: 'REWATCHING' } }
+    // a reread's flag on edit.json is INFERRED from the rewatch's, which is unmeasured too: the check after it tells
+    const start: MalPhase = { steps: [edit(2, { [keys.again]: 1 })], expect: { status: 'REWATCHING' } }
     return { phases: changes ? [start, { steps: [edit(2)], expect: expectOf('REWATCHING') }] : [start] }
   }
   // a rewatching entry edited as REWATCHING leaves the flag out, as the list page's own edits do
@@ -313,7 +354,7 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
 }
 
 const sameState = (a: MalListRow, b: MalListRow) =>
-  a.status === b.status && a.rewatching === b.rewatching && a.progress === b.progress && a.score === b.score
+  a.status === b.status && a.rewatching === b.rewatching && a.progress === b.progress && a.score === b.score && a.volumes === b.volumes
 
 /** Whether the list shows nothing of a write yet: no entry, or the entry exactly as it was before it. */
 export const showsNoChange = (after: MalListRow | undefined, before: MalListRow | undefined) =>
@@ -323,16 +364,24 @@ export const showsNoChange = (after: MalListRow | undefined, before: MalListRow 
 export const mismatchOf = (expect: MalExpect, after: MalListRow | undefined, before: MalListRow | undefined): Said | undefined => {
   if (!after) return forPage.formatMessage({ id: "MyAnimeList's list does not show this entry after the save", defaultMessage: "MyAnimeList's list does not show this entry after the save" })
   const status = statusOf(after)
+  const book = after.medium === 'BOOK'
   const shown: SaidMessage[] = []
   if (status !== expect.status) {
-    shown.push(forPage.formatMessage({
-      id: 'it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}',
-      defaultMessage: 'it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}',
-    }, { status: status ?? 'unknown' }))
+    shown.push(book
+      ? forPage.formatMessage({
+        id: 'it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}',
+        defaultMessage: 'it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}',
+      }, { status: status ?? 'unknown' })
+      : forPage.formatMessage({
+        id: 'it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}',
+        defaultMessage: 'it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}',
+      }, { status: status ?? 'unknown' }))
   }
   if (expect.progress !== undefined && after.progress !== expect.progress) {
     // `progress`, not `count`: another message than the episode count every page shows, which reads as a total
-    shown.push(forPage.formatMessage({ id: '{progress, plural, one {{progress} episode} other {{progress} episodes}}', defaultMessage: '{progress, plural, one {{progress} episode} other {{progress} episodes}}' }, { progress: after.progress }))
+    shown.push(book
+      ? forPage.formatMessage({ id: '{progress, plural, one {{progress} chapter} other {{progress} chapters}}', defaultMessage: '{progress, plural, one {{progress} chapter} other {{progress} chapters}}' }, { progress: after.progress })
+      : forPage.formatMessage({ id: '{progress, plural, one {{progress} episode} other {{progress} episodes}}', defaultMessage: '{progress, plural, one {{progress} episode} other {{progress} episodes}}' }, { progress: after.progress }))
   }
   if (expect.score !== undefined && after.score !== expect.score) {
     shown.push(after.score

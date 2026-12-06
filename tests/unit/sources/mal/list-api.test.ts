@@ -10,8 +10,8 @@ import {
 } from '../../../../src/sources/mal/list-api'
 import { onScale } from '../../../../src/tracking/score-scale'
 import {
-  AIR_GEAR, A_CHANNEL, BLEACH, CLANNAD, COWBOY_BEBOP, COWBOY_BEBOP_CARD, COWBOY_BEBOP_REWATCHING, ERRORS_400, HACK_SIGN, ONE_PIECE,
-  ROWS, cardOf,
+  AIR_GEAR, A_CHANNEL, BERSERK, BLEACH, CLANNAD, COWBOY_BEBOP, COWBOY_BEBOP_CARD, COWBOY_BEBOP_REWATCHING, ERRORS_400, HACK_SIGN, MANGA_ROWS,
+  MONSTER, MONSTER_REREADING, ONE_PIECE, ROWS, cardOf,
 } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
@@ -319,5 +319,110 @@ describe('the rows the tracker holds', () => {
 
   test('the recorded A-Channel with no dates reads like any row', () => {
     expect(row(A_CHANNEL)).toMatchObject({ animeId: 9776, status: 6, progress: 0, episodes: 12 })
+  })
+})
+
+// APP-1287 step 2 (books in stub): a row of the viewer's manga list, and the writes a save takes on it
+describe('a manga', () => {
+  const monster = rowOf(MONSTER, 'BOOK')! // COMPLETED, 162 of 162 chapters, 18 of 18 volumes, score 9
+  const berserk = rowOf(BERSERK, 'BOOK')! // WATCHING, 380 chapters and 42 volumes, counts not known yet
+  const rereading = rowOf(MONSTER_REREADING, 'BOOK')! // REWATCHING, 3 of 162
+
+  // Mutation: read a manga row under the anime keys, and no row of the reading list reads at all.
+  test("reads under the manga list's keys: its chapters, its volumes and its reread flag", () => {
+    expect(monster).toMatchObject({
+      medium: 'BOOK', animeId: 1, status: 2, score: 9, progress: 162, episodes: 162, volumes: 18, volumeCount: 18, title: 'Monster',
+      url: 'https://myanimelist.net/manga/1/Monster', cover: MONSTER.manga_image_path, airing: 2, mediaType: 'Manga',
+    })
+    expect(berserk, 'a count of 0 is one MyAnimeList does not know yet').toMatchObject({ episodes: null, volumes: 42, volumeCount: null })
+    expect(statusOf(rereading)).toBe('REWATCHING')
+    expect(readListPage(answer(JSON.stringify(MANGA_ROWS)), 'BOOK')).toEqual({ kind: 'data', data: [monster, berserk] })
+    expect(rowOf(MONSTER), 'the control: read as an anime row, it names no anime').toBeUndefined()
+    expect(row(COWBOY_BEBOP), 'an anime row holds no medium and no volumes, as before books').not.toHaveProperty('medium')
+    expect(row(COWBOY_BEBOP)).not.toHaveProperty('volumes')
+  })
+
+  // Mutation: key a manga's entry as an anime's, and Monster's entry and Cowboy Bebop's are one cache entity.
+  test('as a stub entry under its own _id and its malmanga id, never those of the anime of the same number', () => {
+    expect(listEntryOf('viewer', monster)).toEqual({
+      _id: 'mal:viewer:manga:1',
+      tracker: 'mal',
+      mediaUri: 'malmanga:1',
+      status: 'COMPLETED',
+      progress: 162,
+      score: 90,
+      startedAt: null,
+      completedAt: null,
+      rewatchCount: null,
+      updatedAt: new Date(1600000000 * 1_000).toISOString(),
+      url: 'https://myanimelist.net/manga/1/Monster',
+      title: 'Monster',
+      cover: MONSTER.manga_image_path,
+      episodeCount: 162,
+      progressVolumes: 18,
+    })
+    expect(listEntryOf('viewer', row(COWBOY_BEBOP)), 'the control: anime 1').toMatchObject({ _id: 'mal:viewer:1', mediaUri: 'mal:1' })
+    expect(listItemOf('viewer', berserk)).toEqual({
+      entry: expect.objectContaining({ _id: 'mal:viewer:manga:2', mediaUri: 'malmanga:2', progressVolumes: 42 }),
+      episodeCount: null,
+      mediaStatus: 'RELEASING',
+      type: 'MANGA',
+      nextAiringEpisode: null,
+    })
+  })
+
+  // Mutation: fill every key as MyAnimeList's updateMangaEntry does, or name the fields the anime's way.
+  test('a chapter edit sends the manga id, the status and the chapters alone, and a volume edit the volumes alone', () => {
+    expect(planWrite(2, berserk, { progress: 381 }, 'BOOK')).toEqual({
+      phases: [{ steps: [{ kind: 'edit', fields: { manga_id: 2, status: 1, num_read_chapters: 381 }, medium: 'BOOK' }], expect: { status: 'WATCHING', progress: 381 } }],
+    })
+    expect(planWrite(2, berserk, { progressVolumes: 43 }, 'BOOK')).toEqual({
+      phases: [{ steps: [{ kind: 'edit', fields: { manga_id: 2, status: 1, num_read_volumes: 43 }, medium: 'BOOK' }], expect: { status: 'WATCHING' } }],
+    })
+    expect(planWrite(2, berserk, { progressVolumes: 42 }, 'BOOK'), 'the volumes it holds already').toEqual({ noop: true })
+  })
+
+  // Mutation: send the volumes as named, and stub writes past MyAnimeList's count, which its own list page never does.
+  test("volumes past MyAnimeList's count are clamped to it, and chapters past it are refused in a manga's words", () => {
+    const reading = { ...monster, status: 1, progress: 100, volumes: 10 }
+    expect(planWrite(1, reading, { progressVolumes: 25 }, 'BOOK')).toMatchObject({ phases: [{ steps: [{ fields: { num_read_volumes: 18 } }] }] })
+    expect(planWrite(1, reading, { progress: 163 }, 'BOOK')).toEqual({ error: inEnglish('MyAnimeList counts 162 chapters for this manga') })
+    expect(planWrite(2, berserk, { progressVolumes: 99 }, 'BOOK'), 'a count it does not know clamps nothing').toMatchObject({ phases: [{ steps: [{ fields: { num_read_volumes: 99 } }] }] })
+    expect(planWrite(1, reading, { progressVolumes: 1.5 }, 'BOOK')).toMatchObject({ error: inEnglish(expect.stringContaining('whole number')) })
+  })
+
+  test("an add carries all five keys MyAnimeList's own addMangaEntry sends", () => {
+    expect(planWrite(3, undefined, { status: 'PLANNING' }, 'BOOK')).toEqual({
+      phases: [{
+        steps: [{ kind: 'add', fields: { manga_id: 3, status: 6, score: 0, num_read_chapters: 0, num_read_volumes: 0 }, medium: 'BOOK' }],
+        expect: { status: 'PLANNING', progress: 0, score: 0 },
+      }],
+    })
+  })
+
+  // Mutation: leave the medium off the finish, and a finished reread is posted as the rewatch of the anime of the
+  // same number.
+  test('a reread starts with its own flag alone, and ends through the finish of a reread', () => {
+    expect(planWrite(1, monster, { status: 'REWATCHING' }, 'BOOK')).toEqual({
+      phases: [{ steps: [{ kind: 'edit', fields: { manga_id: 1, status: 2, is_rereading: 1 }, medium: 'BOOK' }], expect: { status: 'REWATCHING' } }],
+    })
+    expect(planWrite(1, rereading, { status: 'COMPLETED', progress: 162 }, 'BOOK')).toEqual({
+      phases: [{
+        steps: [{ kind: 'finish-rewatch', animeId: 1, medium: 'BOOK' }, { kind: 'edit', fields: { manga_id: 1, status: 2, num_read_chapters: 162 }, medium: 'BOOK' }],
+        expect: { status: 'COMPLETED', progress: 162 },
+      }],
+    })
+  })
+
+  test("what the list shows apart from a save is said in a reader's words", () => {
+    expect(mismatchOf({ status: 'WATCHING', progress: 3 }, { ...berserk, status: 6, progress: 1 }, berserk)).toEqual(inEnglish('MyAnimeList shows it as Plan to read, 1 chapter'))
+    expect(mismatchOf({ status: 'COMPLETED', progress: 3 }, { ...row(HACK_SIGN), progress: 1 }, row(HACK_SIGN)), 'the control').toEqual(inEnglish('MyAnimeList shows 1 episode'))
+  })
+
+  // Mutation: send volumes for every medium, and a video save gains a key no anime write ever had.
+  test('the control: an anime save naming volumes sends exactly what it sent before books', () => {
+    const airGear = row(AIR_GEAR)
+    expect(planWrite(857, airGear, { progress: 20, progressVolumes: 3 })).toEqual(planWrite(857, airGear, { progress: 20 }))
+    expect(planWrite(857, airGear, { progressVolumes: 3 }), 'and a volume alone changes nothing').toEqual({ noop: true })
   })
 })
