@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList가 Stub에 {time}까지 기다려 달라고 요청했어요",
   "AniList did not delete the entry": "AniList가 항목을 삭제하지 않았어요",
   "AniList has no anime {id}": "AniList에 애니메이션 {id}이(가) 없어요",
+  "AniList has no manga {id}": "AniList에 만화 {id}이(가) 없어요",
   "Animation#genre": "애니메이션",
   "Anime#category": "애니메이션",
   "Anime#source material": "애니메이션",

@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList yêu cầu Stub chờ đến {time}",
   "AniList did not delete the entry": "AniList không xóa mục này",
   "AniList has no anime {id}": "AniList không có anime {id}",
+  "AniList has no manga {id}": "AniList không có manga {id}",
   "Animation#genre": "Hoạt hình",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",

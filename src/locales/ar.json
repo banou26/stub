@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "طلب AniList من Stub الانتظار حتى {time}",
   "AniList did not delete the entry": "لم يحذف AniList الإدخال",
   "AniList has no anime {id}": "لا يوجد في AniList أنمي برقم {id}",
+  "AniList has no manga {id}": "لا يوجد في AniList مانغا برقم {id}",
   "Animation#genre": "رسوم متحركة",
   "Anime#category": "أنمي",
   "Anime#source material": "أنمي",

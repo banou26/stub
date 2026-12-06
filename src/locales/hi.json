@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList ने Stub से {time} तक रुकने को कहा",
   "AniList did not delete the entry": "AniList ने एंट्री नहीं हटाई",
   "AniList has no anime {id}": "AniList पर ऐनिमे {id} नहीं है",
+  "AniList has no manga {id}": "AniList पर मांगा {id} नहीं है",
   "Animation#genre": "ऐनिमेशन",
   "Anime#category": "ऐनिमे",
   "Anime#source material": "ऐनिमे",

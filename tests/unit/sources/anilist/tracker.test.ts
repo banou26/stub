@@ -12,7 +12,10 @@ import { LIST_MEMORY_MS, READ_MEMORY_MS, anilistTrackerResolvers } from '../../.
 import { RETRY_MS } from '../../../../src/tracking/collect'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
-import { AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, NOT_LISTED_BODY, SIGNED_OUT_BODY, VIEWER, listBody } from './list-fixtures'
+import {
+  AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, NOT_LISTED_BODY,
+  SIGNED_OUT_BODY, VIEWER, listBody,
+} from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const ROWS = [
@@ -723,5 +726,171 @@ describe('the whole list', () => {
 
     expect(asked.filter(({ operation }) => operation === 'StubList').map(({ variables }) => variables.chunk)).toEqual([1, 2])
     expect(list.items.map((item: any) => item.entry.mediaUri)).toEqual(['anilist:212888', 'anilist:159559'])
+  })
+})
+
+// APP-1287 step 2 (books in stub): the viewer's MANGA list beside their ANIME list, reached only by a BOOK question
+describe('a BOOK question', () => {
+  const BOOK_URI = 'ag:(anilist:30001,malmanga:1)'
+  const MONSTER_LISTED = { data: { Viewer: VIEWER, Media: { ...MONSTER, mediaListEntry: MONSTER_ENTRY } } }
+  const VIEWER_BODY = { data: { Viewer: VIEWER } }
+  const typeOf = (query: string) => /type: (ANIME|MANGA)/.exec(query)?.[1]
+
+  const watchAs = (target: ReturnType<typeof setup>['target'], uri: string, medium?: string) => {
+    const subscription = subscribe(target, TRACKING_DOCUMENT, { input: { uri, medium } })
+    live.push(subscription)
+    return subscription
+  }
+  const listsAs = (target: ReturnType<typeof setup>['target'], medium?: string) => {
+    const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+    live.push(subscription)
+    return subscription
+  }
+  const readOnceAs = async (target: ReturnType<typeof setup>['target'], uri: string, medium?: string) => {
+    const tracking = watchAs(target, uri, medium)
+    const result = await tracking.next()
+    tracking.close()
+    return result.data.tracking
+  }
+  const saveAs = (target: ReturnType<typeof setup>['target'], uri: string, entry: Record<string, unknown>, medium?: string) =>
+    yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['anilist'], entry, medium } }).toPromise()
+
+  // Mutation: send every read with type ANIME, and a book's page reads the anime list.
+  test('reads the media as a MANGA, and answers its chapters and volumes under the book ids; a VIDEO one reads an ANIME', async () => {
+    const { target, asked } = setup({ StubTracking: () => response(MONSTER_LISTED) })
+
+    const tracking = await readOnceAs(target, BOOK_URI, 'BOOK')
+
+    expect(asked.map(({ operation, variables, query }) => [operation, variables, typeOf(query)])).toEqual([['StubTracking', { mediaId: 30001 }, 'MANGA']])
+    expect(tracking).toMatchObject({
+      _id: `tracking:book:${BOOK_URI}`,
+      answers: [{
+        _id: `answer:anilist:book:${BOOK_URI}`,
+        state: 'LISTED',
+        episodeCount: 162,
+        entry: { _id: 'anilist:398730001', mediaUri: 'anilist:30001', progress: 40, progressVolumes: 5, episodeCount: 162, url: 'https://anilist.co/manga/30001' },
+      }],
+    })
+
+    const video = setup({ StubTracking: () => response(LISTED_BODY) })
+    for (const medium of ['VIDEO', undefined]) {
+      expect((await readOnceAs(video.target, 'ag:(anilist:154587)', medium)).answers[0]._id, 'the control').toBe('answer:anilist:ag:(anilist:154587)')
+    }
+    expect(video.asked.map(({ query }) => typeOf(query))).toEqual(['ANIME'])
+  })
+
+  test("NOT_LISTED with AniList's own chapter count", async () => {
+    const { target } = setup({ StubTracking: () => response({ data: { Viewer: VIEWER, Media: MONSTER } }) })
+    expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0]).toMatchObject({ state: 'NOT_LISTED', episodeCount: 162, entry: null })
+  })
+
+  // Mutation: key the memory on the AniList id alone, and a book's page answers with the anime read before it.
+  test('a book and an anime of the same number never share a remembered read', async () => {
+    const anime = { data: { Viewer: VIEWER, Media: { ...FRIEREN, id: 30001, mediaListEntry: FRIEREN_ENTRY } } }
+    const { target, asked, operations } = setup({ StubTracking: () => response(typeOf(asked.at(-1)!.query) === 'MANGA' ? MONSTER_LISTED : anime) })
+
+    expect((await readOnceAs(target, 'ag:(anilist:30001)', 'VIDEO')).answers[0].entry).toMatchObject({ progress: 12, episodeCount: 28 })
+    expect((await readOnceAs(target, 'ag:(anilist:30001)', 'BOOK')).answers[0].entry).toMatchObject({ progress: 40, episodeCount: 162 })
+    expect(operations()).toEqual(['StubTracking', 'StubTracking'])
+    expect(asked.map(({ query }) => typeOf(query))).toEqual(['ANIME', 'MANGA'])
+
+    expect((await readOnceAs(target, 'ag:(anilist:30001)')).answers[0].entry, 'each read still answers its own medium a while').toMatchObject({ progress: 12 })
+    expect((await readOnceAs(target, 'ag:(anilist:30001,malmanga:1)', 'BOOK')).answers[0].entry).toMatchObject({ progress: 40 })
+    expect(operations()).toEqual(['StubTracking', 'StubTracking'])
+  })
+
+  // Mutations: ask the catalogue for a book (the anime table loads), or key the book as a video (two MyAnimeList
+  // manga ids go unseen, and the AniList id is read and written as if it were the one book).
+  test('is never answered through the anime table, and two MyAnimeList manga ids are AMBIGUOUS', async () => {
+    const catalogue = vi.fn(async () => catalog)
+    const { target, asked } = setup({ StubTracking: () => response(MONSTER_LISTED) }, { catalogue })
+    expect((await readOnceAs(target, 'ag:(mal:52991)', 'BOOK')).answers[0]).toMatchObject({ _id: 'answer:anilist:book:ag:(mal:52991)', state: 'NO_ID' })
+    expect(catalogue).not.toHaveBeenCalled()
+
+    const welded = 'ag:(anilist:30001,malmanga:1,malmanga:2)'
+    expect((await readOnceAs(target, welded, 'BOOK')).answers[0]).toMatchObject({ state: 'AMBIGUOUS', candidates: ['malmanga:1', 'malmanga:2'] })
+    expect((await saveAs(target, welded, { progress: 1 }, 'BOOK')).data.saveListEntry).toMatchObject([{ tracker: 'anilist', outcome: 'REFUSED' }])
+    expect(asked).toEqual([])
+  })
+
+  // Mutation: say "no anime" whatever was asked, and a missing manga is called an anime.
+  test("names a manga AniList does not have as a manga, under the book's id", async () => {
+    const { target } = setup({ StubTracking: () => response({ data: { Viewer: VIEWER, Media: null } }) })
+    expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0])
+      .toMatchObject({ _id: `answer:anilist:book:${BOOK_URI}`, state: 'ERROR', error: inEnglish('AniList has no manga 30001') })
+    const video = setup({ StubTracking: () => response({ data: { Viewer: VIEWER, Media: null } }) })
+    expect((await readOnceAs(video.target, 'ag:(anilist:154587)')).answers[0].error, 'the control').toEqual(inEnglish('AniList has no anime 154587'))
+  })
+
+  // Mutation: leave the medium out of a read that threw, and its answer lands on the video row's cache entity.
+  test("a read that threw answers under the book's id", async () => {
+    const { target } = setup({ StubTracking: () => { throw new TypeError('Failed to fetch') } }, { holdWaits: true })
+    expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0])
+      .toMatchObject({ _id: `answer:anilist:book:${BOOK_URI}`, state: 'ERROR', error: inEnglish('Could not reach AniList, retrying') })
+  })
+
+  // Mutation: send progressVolumes whatever the entry names, and a chapter raise clears the volumes on AniList.
+  test('a save sends progressVolumes only when named, and reads the book back with its chapters and volumes', async () => {
+    const { target, asked } = setup({ StubSaveListEntry: () => response({ data: { SaveMediaListEntry: { ...MONSTER_ENTRY, media: MONSTER } } }) })
+
+    const chapters = await saveAs(target, BOOK_URI, { progress: 41 }, 'BOOK')
+    const volumes = await saveAs(target, BOOK_URI, { progressVolumes: 6 }, 'BOOK')
+
+    expect(asked.map(({ variables }) => variables)).toEqual([{ mediaId: 30001, progress: 41 }, { mediaId: 30001, progressVolumes: 6 }])
+    expect(asked[0]!.query).not.toContain('$progressVolumes')
+    for (const { query } of asked) {
+      for (const field of ['progressVolumes', 'type', 'chapters']) expect(query, `the save reads back ${field}`).toMatch(new RegExp(`^\\s*${field}$`, 'm'))
+    }
+    for (const result of [chapters, volumes]) {
+      expect(result.data.saveListEntry).toMatchObject([{ tracker: 'anilist', outcome: 'SAVED', entry: { mediaUri: 'anilist:30001', progressVolumes: 5, episodeCount: 162 } }])
+    }
+  })
+
+  test("a delete looks the entry up as a MANGA", async () => {
+    const { target, asked } = setup({
+      StubListEntryId: () => response({ data: { Media: { id: 30001, mediaListEntry: { id: 398730001 } } } }),
+      StubDeleteListEntry: () => response({ data: { DeleteMediaListEntry: { deleted: true } } }),
+    })
+    const removed = await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri: BOOK_URI, trackers: ['anilist'], medium: 'BOOK' } }).toPromise()
+    expect(removed.data.deleteListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(asked.map(({ operation, variables, query }) => [operation, variables, typeOf(query)]))
+      .toEqual([['StubListEntryId', { mediaId: 30001 }, 'MANGA'], ['StubDeleteListEntry', { id: 398730001 }, undefined]])
+  })
+
+  // Mutations: read the ANIME list for every medium (a book list of anime), or one memory for both lists (the
+  // book list answers with the anime one).
+  test('the MANGA list is read for a BOOK list alone, each list remembered apart, each item naming its manga ids', async () => {
+    const { target, asked, operations } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(typeOf(asked.at(-1)!.query) === 'MANGA'
+        ? listBody([{ ...MONSTER_ENTRY, media: MONSTER_LIST_MEDIA }])
+        : listBody([AIRING_LIST_ENTRY])),
+    })
+    const once = async (medium?: string) => {
+      const subscription = listsAs(target, medium)
+      const result = (await subscription.next()).data.viewerLists
+      subscription.close()
+      return result
+    }
+
+    const video = await once()
+    expect(asked.filter(({ operation }) => operation === 'StubList').map(({ query }) => typeOf(query)), 'a home visit reads no manga list').toEqual(['ANIME'])
+    expect(video).toMatchObject({ _id: 'viewerLists', lists: [{ _id: 'list:anilist', items: [{ entry: { mediaUri: 'anilist:212888' }, ids: null }] }] })
+
+    const book = await once('BOOK')
+    expect(asked.filter(({ operation }) => operation === 'StubList').map(({ query }) => typeOf(query))).toEqual(['ANIME', 'MANGA'])
+    expect(book).toMatchObject({
+      _id: 'book:viewerLists',
+      lists: [{
+        _id: 'list:book:anilist',
+        state: 'LISTED',
+        items: [{ entry: { mediaUri: 'anilist:30001', progress: 40, progressVolumes: 5, episodeCount: 162 }, episodeCount: 162, type: 'MANGA', ids: ['anilist:30001', 'malmanga:1'] }],
+      }],
+    })
+    expect(book.lists[0].items[0].ids.some((id: string) => id.startsWith('mal:'))).toBe(false)
+
+    expect((await once('VIDEO')).lists[0].items[0].entry.mediaUri).toBe('anilist:212888')
+    expect((await once('BOOK')).lists[0].items[0].entry.mediaUri).toBe('anilist:30001')
+    expect(operations()).toEqual(['StubViewer', 'StubList', 'StubViewer', 'StubList'])
   })
 })

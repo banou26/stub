@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList, Stub'dan şu saate kadar beklemesini istedi: {time}",
   "AniList did not delete the entry": "AniList kaydı silmedi",
   "AniList has no anime {id}": "AniList'te {id} numaralı anime yok",
+  "AniList has no manga {id}": "AniList'te {id} numaralı manga yok",
   "Animation#genre": "Animasyon",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",

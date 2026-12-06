@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList požádal Stub, ať počká do {time}",
   "AniList did not delete the entry": "AniList záznam nesmazal",
   "AniList has no anime {id}": "AniList nemá anime {id}",
+  "AniList has no manga {id}": "AniList nemá mangu {id}",
   "Animation#genre": "Animovaný",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",

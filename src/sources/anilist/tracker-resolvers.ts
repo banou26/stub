@@ -1,7 +1,7 @@
 // The AniList tracker's resolvers over whatever session and clock they are handed, so a test serves
 // them over recorded answers; ./tracker.ts hands them the worker's.
 
-import type { ListItem, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { ListItem, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { CatalogLookup, CatalogueTarget } from '../../tracking/identity'
 import type { PageApi, SiteSession, SiteSessionResult } from '../../tracking/site-session'
 import type { SessionPageApi, SessionRequest, SessionResponse } from './session-page'
@@ -13,9 +13,10 @@ import { catalogFor, catalogueTargetOf } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
 import {
   ANILIST_TRACKER_ID, DELETE_MUTATION, VIEWER_QUERY,
-  anilistTracker, entryIdQuery, listEntryOf, listItemOf, listQuery, readResponse, saveRequest, trackingQuery,
+  anilistTracker, countOf, entryIdQuery, listEntryOf, listItemOf, listQuery, readResponse, saveRequest, trackingQuery,
   type AnilistViewer, type Answered, type DeleteData, type EntryIdData, type ListData, type Read, type SaveData, type TrackingData, type ViewerData,
 } from './list-api'
+import { anilistTypeOf, type AnilistType } from './kinds'
 import { createPacer } from './pacing'
 
 /** What the tracker reads off its request context, beside what every provider gets. */
@@ -44,8 +45,8 @@ type Remembered = { read: Promise<Read<TrackingData>>, at?: number }
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-const trackingOf = (uri: string, answer: TrackerAnswer): { tracking: Tracking } =>
-  ({ tracking: { _id: trackingId(uri), answers: [answer], summary: null, disagreements: [] } })
+const trackingOf = (uri: string, answer: TrackerAnswer, medium?: Medium | null): { tracking: Tracking } =>
+  ({ tracking: { _id: trackingId(uri, medium), answers: [answer], summary: null, disagreements: [] } })
 
 const outcome = (state: WriteOutcome['outcome'], error: Said | null, entry: WriteOutcome['entry'] = null): WriteOutcome[] =>
   [{ tracker: ANILIST_TRACKER_ID, outcome: state, entry, error }]
@@ -66,28 +67,33 @@ const SIGN_IN = forPage.formatMessage({ id: 'Sign in to AniList to save to it', 
  *
  * The media is keyed on the AniList id stub's own tracker keys it on (`catalogueTargetOf`). Wherever
  * that tracker answers AMBIGUOUS so does this one, and nothing is asked or written.
+ *
+ * A BOOK question reads and writes the viewer's MANGA list and any other question their ANIME list. Each
+ * read asks for its type, which an id of the other type answers 404, so each type's reads are remembered
+ * apart. The id alone decides what a save writes: AniList numbers anime and manga in one space.
  */
 export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createPacer({ now, wait })
   let viewer: AnilistViewer | undefined
   // every open answer reads again after a write through this tracker
   const written = new Set<() => void>()
-  // by AniList id, the read on its way or the last one answered with data: a title's address grows a
-  // few times while its modal opens, and each growth subscribes again
-  const remembered = new Map<number, Remembered>()
-  // the whole list, as `remembered` holds one media's read
-  let listed: { read: Promise<Read<ListItem[]>>, at?: number } | undefined
+  // by type and AniList id, the read on its way or the last one answered with data: a title's address
+  // grows a few times while its modal opens, and each growth subscribes again
+  const remembered = new Map<`${AnilistType}:${number}`, Remembered>()
+  // each type's whole list, as `remembered` holds one media's read
+  const listed = new Map<AnilistType, { read: Promise<Read<ListItem[]>>, at?: number }>()
   let watching = false
 
   const forget = () => {
     remembered.clear()
-    listed = undefined
+    listed.clear()
   }
 
-  const answer = (uri: string, state: TrackerState, extra: Partial<TrackerAnswer> = {}): TrackerAnswer =>
-    ({ _id: answerId(ANILIST_TRACKER_ID, uri), tracker: anilistTracker(viewer), state, entry: null, candidates: [], error: null, ...extra })
+  const answer = (uri: string, medium: Medium | null | undefined, state: TrackerState, extra: Partial<TrackerAnswer> = {}): TrackerAnswer =>
+    ({ _id: answerId(ANILIST_TRACKER_ID, uri, medium), tracker: anilistTracker(viewer), state, entry: null, candidates: [], error: null, ...extra })
 
-  const targetOf = async (uri: string, ctx: AnilistTrackerContext) => catalogueTargetOf(uri, 'anilist', await catalogFor(uri, ctx.catalog))
+  const targetOf = async (uri: string, ctx: AnilistTrackerContext, medium?: Medium | null) =>
+    catalogueTargetOf(uri, 'anilist', await catalogFor(uri, ctx.catalog, medium), medium)
 
   const refusalOf = (target: CatalogueTarget) =>
     target.kind === 'none' ? forPage.formatMessage({ id: 'This media names no AniList id', defaultMessage: 'This media names no AniList id' })
@@ -164,9 +170,10 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     return ask<T>(ctx, request)
   }
 
-  const trackingRead = async (ctx: AnilistTrackerContext, mediaId: number): Promise<Read<TrackingData>> => {
+  const trackingRead = async (ctx: AnilistTrackerContext, type: AnilistType, mediaId: number): Promise<Read<TrackingData>> => {
+    const key = `${type}:${mediaId}` as const
     for (;;) {
-      const held = remembered.get(mediaId)
+      const held = remembered.get(key)
       if (!held || (held.at !== undefined && now() - held.at >= READ_MEMORY_MS)) break
       try {
         return await held.read
@@ -175,34 +182,40 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         // reads again, and the others wait on that read
       }
     }
-    const mine: Remembered = { read: ask<TrackingData>(ctx, { query: trackingQuery('ANIME'), variables: { mediaId } }, ctx.request.signal) }
-    remembered.set(mediaId, mine)
-    const drop = () => { if (remembered.get(mediaId) === mine) remembered.delete(mediaId) }
+    const mine: Remembered = { read: ask<TrackingData>(ctx, { query: trackingQuery(type), variables: { mediaId } }, ctx.request.signal) }
+    remembered.set(key, mine)
+    const drop = () => { if (remembered.get(key) === mine) remembered.delete(key) }
     mine.read.then(result => { if (result.kind === 'data' && result.data.Viewer) mine.at = now(); else drop() }, drop)
     return await mine.read
   }
 
-  const read = async (ctx: AnilistTrackerContext, uri: string, mediaId: number): Promise<TrackerAnswer> => {
+  const notFound = (type: AnilistType, id: number) =>
+    type === 'MANGA'
+      ? forPage.formatMessage({ id: 'AniList has no manga {id}', defaultMessage: 'AniList has no manga {id}' }, { id })
+      : forPage.formatMessage({ id: 'AniList has no anime {id}', defaultMessage: 'AniList has no anime {id}' }, { id })
+
+  const read = async (ctx: AnilistTrackerContext, uri: string, medium: Medium | null | undefined, mediaId: number): Promise<TrackerAnswer> => {
+    const type = anilistTypeOf(medium)
     let result: Read<TrackingData>
     try {
-      result = await trackingRead(ctx, mediaId)
+      result = await trackingRead(ctx, type, mediaId)
     } catch (error) {
-      return failedReadAnswer(uri, anilistTracker(viewer), error)
+      return failedReadAnswer(uri, anilistTracker(viewer), error, medium)
     }
-    if (result.kind === 'signed-out') return answer(uri, 'SIGNED_OUT')
-    if (result.kind === 'rate-limited') return answer(uri, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
-    if (result.kind === 'error') return errorAnswer(uri, anilistTracker(viewer), result.message)
+    if (result.kind === 'signed-out') return answer(uri, medium, 'SIGNED_OUT')
+    if (result.kind === 'rate-limited') return answer(uri, medium, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
+    if (result.kind === 'error') return errorAnswer(uri, anilistTracker(viewer), result.message, medium)
     viewer = result.data.Viewer ?? undefined
-    if (!viewer) return answer(uri, 'SIGNED_OUT')
+    if (!viewer) return answer(uri, medium, 'SIGNED_OUT')
     const media = result.data.Media
-    if (!media) return errorAnswer(uri, anilistTracker(viewer), forPage.formatMessage({ id: 'AniList has no anime {id}', defaultMessage: 'AniList has no anime {id}' }, { id: mediaId }))
+    if (!media) return errorAnswer(uri, anilistTracker(viewer), notFound(type, mediaId), medium)
     // AniList's count even with nothing listed, so the row can tell whether progress means the same there
-    const episodeCount = media.episodes ?? null
-    if (!media.mediaListEntry) return answer(uri, 'NOT_LISTED', { episodeCount })
-    return answer(uri, 'LISTED', { episodeCount, entry: listEntryOf(media, media.mediaListEntry) })
+    const episodeCount = countOf(media)
+    if (!media.mediaListEntry) return answer(uri, medium, 'NOT_LISTED', { episodeCount })
+    return answer(uri, medium, 'LISTED', { episodeCount, entry: listEntryOf(media, media.mediaListEntry) })
   }
 
-  const readWholeList = async (ctx: AnilistTrackerContext): Promise<Read<ListItem[]>> => {
+  const readWholeList = async (ctx: AnilistTrackerContext, type: AnilistType): Promise<Read<ListItem[]>> => {
     const who = await ask<ViewerData>(ctx, { query: VIEWER_QUERY }, ctx.request.signal)
     if (who.kind !== 'data') return who
     const found = who.data.Viewer
@@ -211,7 +224,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     // by entry id: a custom list holds entries its status list holds too
     const items = new Map<number, ListItem>()
     for (let chunk = 1; chunk <= MAX_CHUNKS; chunk++) {
-      const page = await ask<ListData>(ctx, { query: listQuery('ANIME'), variables: { userId: found.id, chunk, perChunk: PER_CHUNK } }, ctx.request.signal)
+      const page = await ask<ListData>(ctx, { query: listQuery(type), variables: { userId: found.id, chunk, perChunk: PER_CHUNK } }, ctx.request.signal)
       if (page.kind !== 'data') return page
       const collection = page.data.MediaListCollection
       for (const list of collection?.lists ?? []) {
@@ -223,9 +236,9 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
   }
 
   // one read of the whole list at a time, kept as `trackingRead` keeps one media's
-  const listRead = async (ctx: AnilistTrackerContext): Promise<Read<ListItem[]>> => {
+  const listRead = async (ctx: AnilistTrackerContext, type: AnilistType): Promise<Read<ListItem[]>> => {
     for (;;) {
-      const held = listed
+      const held = listed.get(type)
       if (!held || (held.at !== undefined && now() - held.at >= LIST_MEMORY_MS)) break
       try {
         return await held.read
@@ -233,24 +246,24 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         // given up by the subscription that sent it: read again
       }
     }
-    const mine: { read: Promise<Read<ListItem[]>>, at?: number } = { read: readWholeList(ctx) }
-    listed = mine
-    const drop = () => { if (listed === mine) listed = undefined }
+    const mine: { read: Promise<Read<ListItem[]>>, at?: number } = { read: readWholeList(ctx, type) }
+    listed.set(type, mine)
+    const drop = () => { if (listed.get(type) === mine) listed.delete(type) }
     mine.read.then(result => { if (result.kind === 'data') mine.at = now(); else drop() }, drop)
     return await mine.read
   }
 
-  const readList = async (ctx: AnilistTrackerContext) => {
+  const readList = async (ctx: AnilistTrackerContext, medium?: Medium | null) => {
     let result: Read<ListItem[]>
     try {
-      result = await listRead(ctx)
+      result = await listRead(ctx, anilistTypeOf(medium))
     } catch {
-      return ownList(anilistTracker(viewer), 'ERROR')
+      return ownList(anilistTracker(viewer), 'ERROR', [], medium)
     }
-    if (result.kind === 'signed-out') return ownList(anilistTracker(undefined), 'SIGNED_OUT')
-    if (result.kind === 'rate-limited') return ownList(anilistTracker(viewer), 'PAUSED')
-    if (result.kind === 'error') return ownList(anilistTracker(viewer), 'ERROR')
-    return ownList(anilistTracker(viewer), 'LISTED', result.data)
+    if (result.kind === 'signed-out') return ownList(anilistTracker(undefined), 'SIGNED_OUT', [], medium)
+    if (result.kind === 'rate-limited') return ownList(anilistTracker(viewer), 'PAUSED', [], medium)
+    if (result.kind === 'error') return ownList(anilistTracker(viewer), 'ERROR', [], medium)
+    return ownList(anilistTracker(viewer), 'LISTED', result.data, medium)
   }
 
   const notWritten = (result: Exclude<Read<unknown>, { kind: 'data' }>): WriteOutcome[] =>
@@ -263,21 +276,21 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
   return {
     Subscription: {
       tracking: {
-        subscribe: async function* (_parent: unknown, { input }: { input: { uri: string } }, ctx: AnilistTrackerContext) {
-          const { uri } = input
+        subscribe: async function* (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: AnilistTrackerContext) {
+          const { uri, medium } = input
           let target: CatalogueTarget
           try {
-            target = await targetOf(uri, ctx)
+            target = await targetOf(uri, ctx, medium)
           } catch (error) {
-            yield trackingOf(uri, errorAnswer(uri, anilistTracker(viewer), saidOf(error)))
+            yield trackingOf(uri, errorAnswer(uri, anilistTracker(viewer), saidOf(error), medium), medium)
             return
           }
           if (target.kind === 'none') {
-            yield trackingOf(uri, answer(uri, 'NO_ID'))
+            yield trackingOf(uri, answer(uri, medium, 'NO_ID'), medium)
             return
           }
           if (target.kind === 'ambiguous') {
-            yield trackingOf(uri, answer(uri, 'AMBIGUOUS', { candidates: target.candidates }))
+            yield trackingOf(uri, answer(uri, medium, 'AMBIGUOUS', { candidates: target.candidates }), medium)
             return
           }
           watchSession(ctx)
@@ -295,14 +308,14 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
               // said before the pacer holds the read back, so a paused tracker is not a silent one
               const until = pacer.pausedUntil()
               if (until && last?.state !== 'PAUSED') {
-                last = answer(uri, 'PAUSED', { error: waitMessage(until) })
-                yield trackingOf(uri, last)
+                last = answer(uri, medium, 'PAUSED', { error: waitMessage(until) })
+                yield trackingOf(uri, last, medium)
               }
-              last = await read(ctx, uri, target.id)
+              last = await read(ctx, uri, medium, target.id)
               // asked again once the pause is over, which the pacer waits out. With no pause set nothing
               // would hold the next read back, so it waits like a failed read.
               const retry = last.state === 'PAUSED' && pacer.pausedUntil() !== undefined
-              yield trackingOf(uri, last)
+              yield trackingOf(uri, last, medium)
               if (retry) continue
               if (!await next(last.state === 'PAUSED' || last.state === 'ERROR')) return
             }
@@ -313,7 +326,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       },
       // read and read again exactly as `tracking` is
       viewerLists: {
-        subscribe: async function* (_parent: unknown, _args: unknown, ctx: AnilistTrackerContext) {
+        subscribe: async function* (_parent: unknown, { medium }: { medium?: Medium | null }, ctx: AnilistTrackerContext) {
           watchSession(ctx)
           const session = ctx.session(ANILIST_TRACKER_ID)
           const wakes = changes(listener => {
@@ -327,9 +340,9 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
             for (;;) {
               if (pacer.pausedUntil() && last !== 'PAUSED') {
                 last = 'PAUSED'
-                yield ownList(anilistTracker(viewer), 'PAUSED')
+                yield ownList(anilistTracker(viewer), 'PAUSED', [], medium)
               }
-              const list = await readList(ctx)
+              const list = await readList(ctx, medium)
               last = list.viewerLists.lists[0]!.state
               yield list
               if (last === 'PAUSED' && pacer.pausedUntil() !== undefined) continue
@@ -344,14 +357,14 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     Mutation: {
       saveListEntry: async (
         _parent: unknown,
-        { input }: { input: { uri: string, entry: Parameters<typeof saveRequest>[1] } },
+        { input }: { input: { uri: string, entry: Parameters<typeof saveRequest>[1], medium?: Medium | null } },
         ctx: AnilistTrackerContext,
       ): Promise<WriteOutcome[]> => {
         try {
-          const target = await targetOf(input.uri, ctx)
+          const target = await targetOf(input.uri, ctx, input.medium)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          const built = saveRequest(target.id, input.entry)
+          const built = saveRequest(target.id, input.entry, anilistTypeOf(input.medium))
           if ('error' in built) return outcome('REFUSED', built.error)
           const result = await write<SaveData>(ctx, built.request)
           if (result.kind !== 'data') return notWritten(result)
@@ -363,12 +376,12 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           return outcome('FAILED', saidOf(error))
         }
       },
-      deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string } }, ctx: AnilistTrackerContext): Promise<WriteOutcome[]> => {
+      deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: AnilistTrackerContext): Promise<WriteOutcome[]> => {
         try {
-          const target = await targetOf(input.uri, ctx)
+          const target = await targetOf(input.uri, ctx, input.medium)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          const found = await ask<EntryIdData>(ctx, { query: entryIdQuery('ANIME'), variables: { mediaId: target.id } })
+          const found = await ask<EntryIdData>(ctx, { query: entryIdQuery(anilistTypeOf(input.medium)), variables: { mediaId: target.id } })
           if (found.kind !== 'data') return notWritten(found)
           const id = found.data.Media?.mediaListEntry?.id
           // nothing listed is what a delete asks for

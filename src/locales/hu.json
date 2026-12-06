@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "Az AniList várakozást kért a Stubtól eddig: {time}",
   "AniList did not delete the entry": "Az AniList nem törölte a bejegyzést",
   "AniList has no anime {id}": "Az AniListen nincs ilyen anime: {id}",
+  "AniList has no manga {id}": "Az AniListen nincs ilyen manga: {id}",
   "Animation#genre": "Animáció",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",

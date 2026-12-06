@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList le pidió a Stub que esperara hasta las {time}",
   "AniList did not delete the entry": "AniList no eliminó la entrada",
   "AniList has no anime {id}": "AniList no tiene el anime {id}",
+  "AniList has no manga {id}": "AniList no tiene el manga {id}",
   "Animation#genre": "Animación",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",

@@ -12,5 +12,6 @@ export const icon = ANILIST_ICON
 export const color = null
 export const isApiOnly = true
 export const scoreScale = 'POINT_100'
+export const media = ['VIDEO', 'BOOK'] as const
 
 export const resolvers = anilistTrackerResolvers()

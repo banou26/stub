@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "Το AniList ζήτησε από το Stub να περιμένει έως {time}",
   "AniList did not delete the entry": "Το AniList δεν διέγραψε την καταχώριση",
   "AniList has no anime {id}": "Το AniList δεν έχει anime {id}",
+  "AniList has no manga {id}": "Το AniList δεν έχει manga {id}",
   "Animation#genre": "Κινούμενα σχέδια",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",

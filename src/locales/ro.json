@@ -36,6 +36,7 @@
   "AniList asked stub to wait until {time}": "AniList a cerut ca Stub să aștepte până la {time}",
   "AniList did not delete the entry": "AniList nu a șters intrarea",
   "AniList has no anime {id}": "AniList nu are anime-ul {id}",
+  "AniList has no manga {id}": "AniList nu are manga {id}",
   "Animation#genre": "Animație",
   "Anime#category": "Anime",
   "Anime#source material": "Anime",
