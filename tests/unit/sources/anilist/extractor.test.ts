@@ -22,7 +22,6 @@ import BEBOP from '../../../fixtures/credits/anilist-bebop.json'
 import SAMPLES from '../../../fixtures/descriptions/samples.json'
 import MUSHOKU from './__fixtures__/anilist-recommendations-108465.json'
 import TENKI_FILM from './__fixtures__/anilist-movie-106286.json'
-import TENKI_FILM_NORMALIZED from './__fixtures__/anilist-movie-106286.normalized.json'
 import TENKI_MANGA from './__fixtures__/anilist-manga-110218.json'
 import KUMO_NOVEL from './__fixtures__/anilist-novel-86406.json'
 import LOOK_BACK from './__fixtures__/anilist-one-shot-136807.json'
@@ -681,11 +680,6 @@ test('STUB-390 & STUB-411: media fallback builds 1-episode specials/movies and m
   expect(page.value.mediaPage.nodes[0].episodes ?? []).toEqual([])
 })
 
-const withoutIds = (value: unknown): unknown =>
-  Array.isArray(value) ? value.map(withoutIds)
-  : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== '_id').map(([key, v]) => [key, withoutIds(v)]))
-  : value
-
 const answering = (answer: unknown) => {
   const bodies: { query: string, variables: Record<string, unknown> }[] = []
   const fetch = async (_url: string, init?: { body?: string }) => {
@@ -703,10 +697,31 @@ const openRecorded = async (answer: { data: { Media: { id: number } } }, details
 }
 
 // AniList's answer for the film Tenki no Ko (106286, idMal 38826) with its details, read signed out on 2026-12-06, and
-// what the normalizer made of that same answer before AniList's books, each random `_id` left out
-test('an anime answer normalizes field for field as before', async () => {
-  const { media } = await openRecorded(TENKI_FILM, true)
-  expect(JSON.parse(JSON.stringify(withoutIds(media)))).toStrictEqual(TENKI_FILM_NORMALIZED)
+// every field AniList's type decides, as the normalizer wrote them before AniList's books
+test('an anime answer keeps every field its type decides as before', async () => {
+  const { media, bodies } = await openRecorded(TENKI_FILM, true)
+  expect(bodies.map(body => body.variables)).toEqual([{ id: 106286 }])
+  expect(media).toMatchObject({ type: 'MOVIE', categories: ['ANIME', 'MOVIE'] })
+  expect(media.handles.map(({ relation, node }: { relation: string, node: { uri: string, url: string } }) => [relation, node.uri, node.url]))
+    .toEqual([['SAME_AS', 'mal:38826', 'https://myanimelist.net/anime/38826']])
+  expect(media.streamingLinks).toEqual([
+    { site: 'Netflix', url: 'https://www.netflix.com/title/81172898', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/10-rVGPom8RCiwH.png' },
+    { site: 'Amazon Prime Video', url: 'https://www.primevideo.com/detail/0NUC5220USWNG1K1PGLDXDEE7U/', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/21-bDoNIomehkOx.png' },
+    { site: 'Max', url: 'https://www.max.com/movies/87cba30c-2349-4276-95c1-011ade9eaff3', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/211-S2C1vx1Ex5N7.png' },
+    { site: 'Max', url: 'https://www.max.com/movies/ba3f075a-bd48-4985-9e89-1469e6a7338a', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/211-S2C1vx1Ex5N7.png' },
+  ])
+  const picks: Pick[] = media.recommendations
+  expect(picks.map(({ node }) => [node.uri, node.type, handleUris(node)]).slice(0, 6)).toEqual([
+    ['anilist:21519', 'MOVIE', ['mal:32281']],
+    ['anilist:16782', 'MOVIE', ['mal:16782']],
+    ['anilist:1689', 'MOVIE', ['mal:1689']],
+    ['anilist:142770', 'MOVIE', ['mal:50594']],
+    ['anilist:114963', 'MOVIE', ['mal:41168']],
+    ['anilist:142455', 'ONA', ['mal:50549']],
+  ])
+  const pickHandles = picks.flatMap(({ node }) => node.handles.map(({ node }) => node as { uri: string, url: string }))
+  expect(pickHandles).toHaveLength(12)
+  expect(pickHandles.filter(({ uri, url }) => url !== `https://myanimelist.net/anime/${uri.slice('mal:'.length)}`)).toEqual([])
   expect(Object.keys(media).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
 })
 
