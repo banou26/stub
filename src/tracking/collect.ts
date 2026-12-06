@@ -32,10 +32,10 @@ const messageOf = (error: unknown) =>
  * and the chip says so in stub's words, while the error itself goes to the console: a bug thrown as a
  * TypeError looks the same on the chip. Every tracker reads again after a failed read.
  */
-export const failedReadAnswer = (uri: string, tracker: Tracker, error: unknown): TrackerAnswer => {
-  if (!(error instanceof TypeError)) return errorAnswer(uri, tracker, messageOf(error))
+export const failedReadAnswer = (uri: string, tracker: Tracker, error: unknown, medium?: Medium | null): TrackerAnswer => {
+  if (!(error instanceof TypeError)) return errorAnswer(uri, tracker, messageOf(error), medium)
   console.warn(`tracking: ${tracker.name} read got no answer`, error)
-  return errorAnswer(uri, tracker, forPage.formatMessage({ id: 'Could not reach {name}, retrying', defaultMessage: 'Could not reach {name}, retrying' }, { name: tracker.name }))
+  return errorAnswer(uri, tracker, forPage.formatMessage({ id: 'Could not reach {name}, retrying', defaultMessage: 'Could not reach {name}, retrying' }, { name: tracker.name }), medium)
 }
 
 /**

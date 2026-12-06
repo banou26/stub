@@ -126,6 +126,15 @@ describe('the id of one catalogue a media is kept under', () => {
     expect(catalogueTargetOf('ag:(anilist:2,anilist:1)', 'anilist', catalog)).toEqual({ kind: 'ambiguous', candidates: ['anilist:1', 'anilist:2'] })
     expect(catalogueTargetOf('ag:(mal:10,mal:20)', 'anilist', catalog)).toEqual({ kind: 'ambiguous', candidates: ['mal:10', 'mal:20'] })
   })
+
+  // Mutation: drop the medium, and a book asked by a MyAnimeList anime id reads and writes that anime's AniList entry.
+  test("for a BOOK question, is the book's own AniList id, never one found through an anime's ids", () => {
+    expect(catalogueTargetOf('ag:(anilist:30001,malmanga:1)', 'anilist', catalog, 'BOOK')).toEqual({ kind: 'id', id: 30001 })
+    expect(catalogueTargetOf('ag:(mal:10)', 'anilist', catalog, 'BOOK')).toEqual({ kind: 'none' })
+    expect(catalogueTargetOf('ag:(anilist:1,mal:20)', 'anilist', catalog, 'BOOK'), 'no anime row to weld a book with').toEqual({ kind: 'id', id: 1 })
+    expect(catalogueTargetOf('ag:(anilist:30001,malmanga:1,malmanga:2)', 'anilist', catalog, 'BOOK')).toEqual({ kind: 'ambiguous', candidates: ['malmanga:1', 'malmanga:2'] })
+    expect(catalogueTargetOf('ag:(mal:10)', 'anilist', catalog, 'VIDEO'), 'the control: a VIDEO question is widened as before').toEqual({ kind: 'id', id: 1 })
+  })
 })
 
 describe('the catalogue a media is identified with', () => {

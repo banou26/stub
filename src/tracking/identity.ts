@@ -144,9 +144,10 @@ export type CatalogueTarget = { kind: 'id', id: number } | { kind: 'ambiguous', 
  * entry: the id of `origin` the media names, else the one the offline catalogue pairs with the ids it
  * does name. Ambiguous whenever `identify` is, a cluster that welded two runs included, where the id
  * the media names itself may be the other run's (season 2 reading and writing season 1's entry).
+ * `medium` is the question's, as `identify` reads it: a book's id is never found through an anime's.
  */
-export const catalogueTargetOf = (uri: string, origin: IndexedOrigin, catalog?: CatalogLookup): CatalogueTarget => {
-  const identity = identify(uri, catalog)
+export const catalogueTargetOf = (uri: string, origin: IndexedOrigin, catalog?: CatalogLookup, medium?: Medium | null): CatalogueTarget => {
+  const identity = identify(uri, catalog, medium)
   if (identity.kind === 'ambiguous') return identity
   const id = identity.kind === 'catalogue' ? identity.ids.find(candidate => candidate.startsWith(`${origin}:`)) : undefined
   return id ? { kind: 'id', id: Number(id.slice(origin.length + 1)) } : { kind: 'none' }
