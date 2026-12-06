@@ -13,6 +13,7 @@ import {
   tick,
   type JournalEntry,
   type JournalFile,
+  type Patch,
 } from '../../../src/tracking/journal'
 import { identify, type MediaIdentity } from '../../../src/tracking/identity'
 import { memoryStore } from './memory-store'
@@ -215,6 +216,23 @@ describe('reading a file back', () => {
 
     await expect(openJournal(store, { now: clock(1), uuid })).rejects.toThrow('cannot read')
     expect(store.text(), 'the file is left as it was').toBe('{"version":9}')
+  })
+})
+
+describe('a video entry', () => {
+  test('is written byte for byte as stub 0.0.113 writes it', async () => {
+    const store = memoryStore()
+    let made = 0
+    const journal = await openJournal(store, { now: clock(1_000, 2_000, 3_000, 4_000), uuid: () => `video-${++made}` })
+    const shown = { title: 'Frieren', cover: 'frieren.jpg', episodeCount: 28, type: 'TV' as const }
+    const patch = (input: Parameters<typeof patchFrom>[0]) => (patchFrom(input, shown) as { patch: Patch }).patch
+
+    await journal.save(MEDIA, patch({ score: 80 }))
+    await journal.save(MEDIA, patch({ status: 'WATCHING', progress: 3, rewatchCount: null }))
+    await journal.save(writable('ag:(anilist:2)'), patch({ status: 'PLANNING' }))
+    await journal.remove(writable('ag:(anilist:2)'))
+
+    expect(store.text()).toBe('{"version":1,"device":"device-a","clock":4000,"entries":[{"id":"video-1","ids":["anilist:1"],"fields":{"score":{"value":80,"stamp":{"at":1000,"by":"device-a"}},"title":{"value":"Frieren","stamp":{"at":2000,"by":"device-a"}},"cover":{"value":"frieren.jpg","stamp":{"at":2000,"by":"device-a"}},"episodeCount":{"value":28,"stamp":{"at":2000,"by":"device-a"}},"type":{"value":"TV","stamp":{"at":2000,"by":"device-a"}},"status":{"value":"WATCHING","stamp":{"at":2000,"by":"device-a"}},"progress":{"value":3,"stamp":{"at":2000,"by":"device-a"}},"rewatchCount":{"value":null,"stamp":{"at":2000,"by":"device-a"}}}},{"id":"video-2","ids":["anilist:2"],"fields":{"status":{"value":"PLANNING","stamp":{"at":3000,"by":"device-a"}},"title":{"value":"Frieren","stamp":{"at":3000,"by":"device-a"}},"cover":{"value":"frieren.jpg","stamp":{"at":3000,"by":"device-a"}},"episodeCount":{"value":28,"stamp":{"at":3000,"by":"device-a"}},"type":{"value":"TV","stamp":{"at":3000,"by":"device-a"}}},"deleted":{"at":4000,"by":"device-a"}}]}')
   })
 })
 
