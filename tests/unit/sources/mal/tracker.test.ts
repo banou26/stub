@@ -759,4 +759,163 @@ describe('a BOOK question', () => {
     await save(target, HACK, { score: 90 })
     expect(waits).toEqual([WRITE_GAP_MS])
   })
+
+  // Mutations: bump both lists' epochs on a save, or on a removal, and a book write that lands while the anime list
+  // loads throws that load away and reads the whole anime list again.
+  test.each([
+    ['save', (target: Target) => saveAs(target, BERSERK_URI, { progress: 382 }, 'BOOK'), ['write edit', 'list 7/1@300', 'manga list 7/5@0']],
+    ['removal', (target: Target) => removeAs(target, MONSTER_URI, 'BOOK'), ['write delete', 'list 7/1@300', 'manga list 2/1@0']],
+  ] as const)('a book %s that lands while the anime list loads leaves that load to be kept: the anime list is read once', async (_write, write, during) => {
+    const { target, log, waits, holdNext, holdNextWait } = setup({ rows: LONG_LIST })
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    const gapEnds = holdNextWait()
+    const writing = write(target)
+    await vi.waitFor(() => expect(waits).toEqual([WRITE_GAP_MS]))
+
+    const firstPage = holdNext('list')
+    const from = log.length
+    const tracking = watch(target, HACK)
+    await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0']))
+    gapEnds()
+    firstPage()
+
+    expect(await writing).toMatchObject({ outcome: 'SAVED' })
+    expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { mediaUri: 'mal:48' } })
+    expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0', ...during, 'list 7/1@308'])
+  })
+
+  test('an anime save that lands while the manga list loads leaves that load to be kept: the manga list is read once', async () => {
+    const { target, log, waits, holdNext, holdNextWait } = setup({ pageSize: 1 })
+    expect(await save(target, HACK, { score: 90 })).toMatchObject({ outcome: 'SAVED' })
+    const gapEnds = holdNextWait()
+    const saving = save(target, HACK, { score: 80 })
+    await vi.waitFor(() => expect(waits).toEqual([WRITE_GAP_MS]))
+
+    const firstPage = holdNext('list')
+    const from = log.length
+    const tracking = watchAs(target, BERSERK_URI, 'BOOK')
+    await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0']))
+    gapEnds()
+    firstPage()
+
+    expect(await saving).toMatchObject({ outcome: 'SAVED', entry: { score: 80 } })
+    expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { mediaUri: 'malmanga:2' } })
+    expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0', 'write edit', 'manga list 7/1@1', 'list 7/5@0', 'manga list 7/1@2'])
+  })
+
+  // Mutations: let a book save, or a book removal, bump no epoch, or the anime list's, and a manga read begun before
+  // its write is kept, holding the list as it was before it.
+  test.each([
+    ['save', BERSERK_URI, (target: Target) => saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK'), { state: 'LISTED', entry: { progress: 381 } },
+      ['write edit', 'manga list 7/1@2', 'manga list 7/5@0', ...READ_MANGA]],
+    ['removal', MONSTER_URI, (target: Target) => removeAs(target, MONSTER_URI, 'BOOK'), { state: 'NOT_LISTED' },
+      ['write delete', 'manga list 7/1@2', 'manga list 2/1@0', 'whoami', 'manga list 7/1@0', 'manga list 7/1@1']],
+  ] as const)('a manga read begun before a book %s wrote is never kept after it, and the open answer shows the write', async (_write, uri, write, shown, after) => {
+    const { target, log, waits, changed, holdNext, holdNextWait } = setup()
+    const tracking = watchAs(target, uri, 'BOOK')
+    expect(answerOfResult(await tracking.next()).state).toBe('LISTED')
+    expect(await saveAs(target, MONSTER_URI, { score: 80 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    await tracking.next()
+
+    const gapEnds = holdNextWait()
+    const writing = write(target)
+    await vi.waitFor(() => expect(waits).toEqual([WRITE_GAP_MS]))
+    const firstPage = holdNext('list')
+    const from = log.length
+    // a sign in lands in the write's gap, and the open answer starts a read of the manga list
+    changed()
+    await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0']))
+    gapEnds()
+    firstPage()
+
+    expect(await writing).toMatchObject({ outcome: 'SAVED' })
+    expect(answerOfResult(await tracking.next())).toMatchObject(shown)
+    expect(log.slice(from), 'the read begun before the write ends, is dropped, and is made again').toEqual(['whoami', 'manga list 7/1@0', ...after])
+  })
+
+  // Mutation: let a sign in bump the anime list's epoch alone, and a manga read the session changed under is kept.
+  test('a manga read the session changed under is never kept, and is made again', async () => {
+    const { target, mangaRow, holdNext, changed, log } = setup()
+    const release = holdNext('list')
+    const tracking = watchAs(target, BERSERK_URI, 'BOOK')
+    await vi.waitFor(() => expect(log).toContain('manga list 7/1@0'))
+
+    mangaRow(2)!.score = 9
+    changed()
+    release()
+
+    expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { score: 90 } })
+    expect(log).toEqual([...READ_MANGA, ...READ_MANGA])
+  })
+
+  // Mutation: forget the anime index alone on a sign in, and a book question answers for the account signed in before.
+  test('a sign in forgets the manga index too', async () => {
+    const { target, state, changed, log } = setup()
+    expect((await firstAs(target, MONSTER_URI, 'BOOK')).tracker.account).toBe('viewer')
+    state.user = 'other'
+    changed()
+    expect((await firstAs(target, MONSTER_URI, 'BOOK')).tracker.account).toBe('other')
+    expect(log).toEqual([...READ_MANGA, ...READ_MANGA])
+  })
+
+  // Mutations: bring a book save's rows, or a book removal's, into the anime index, and an anime question answers the
+  // manga of the same number, or loses the anime.
+  test('an anime read after a book save, or a book removal, of the same number still answers the anime', async () => {
+    const { target } = setup()
+    const anime = async () => (await firstAs(target, 'ag:(mal:1)')).entry
+    expect(await anime()).toMatchObject({ _id: 'mal:viewer:1', title: 'Cowboy Bebop', score: 100 })
+    // an anime write before each book write, so both lists have taken as many writes when the book's lands
+    expect(await save(target, HACK, { score: 90 })).toMatchObject({ outcome: 'SAVED' })
+    expect(await saveAs(target, 'ag:(malmanga:1)', { score: 70 }, 'BOOK')).toMatchObject({ outcome: 'SAVED', entry: { _id: 'mal:viewer:manga:1', score: 70 } })
+    expect(await anime()).toMatchObject({ _id: 'mal:viewer:1', title: 'Cowboy Bebop', score: 100 })
+    expect(await save(target, HACK, { score: 80 })).toMatchObject({ outcome: 'SAVED' })
+    expect(await removeAs(target, 'ag:(malmanga:1)', 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    expect(await anime()).toMatchObject({ _id: 'mal:viewer:1', title: 'Cowboy Bebop', score: 100 })
+  })
+
+  // Mutations: mark the anime index stale after a book save, or a book removal, MyAnimeList did not confirm, and the
+  // manga index keeps serving what it held before the write.
+  test('a book save or removal MyAnimeList did not confirm has the manga list read whole again, and leaves the anime list be', async () => {
+    const { target, log, script } = setup()
+    // closed once answered, so no open answer reads the list again behind the test's back
+    const once = async (uri: string, medium?: string) => {
+      const tracking = watchAs(target, uri, medium)
+      const answer = answerOfResult(await tracking.next())
+      tracking.close()
+      return answer
+    }
+    await once(HACK)
+    await once(MONSTER_URI, 'BOOK')
+
+    script.list = ({ medium, order }) => medium === 'BOOK' && order === 5 ? answerOf('', { status: 500 }) : undefined
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'SAVED', entry: null })
+    let from = log.length
+    expect((await once(BERSERK_URI, 'BOOK')).entry).toMatchObject({ progress: 381 })
+    await once(HACK)
+    expect(log.slice(from)).toEqual(READ_MANGA)
+
+    script.list = ({ medium, status }) => medium === 'BOOK' && status === 2 ? answerOf('', { status: 500 }) : undefined
+    expect(await removeAs(target, MONSTER_URI, 'BOOK')).toMatchObject({ outcome: 'FAILED' })
+    delete script.list
+    from = log.length
+    expect((await once(MONSTER_URI, 'BOOK')).state).toBe('NOT_LISTED')
+    await once(HACK)
+    expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0', 'manga list 7/1@1'])
+  })
+
+  // Mutation: look for a book add the recent page does not show in the anime list, and the add reads as failed.
+  test('a book add the recent page does not show is looked for in its own list on the manga list, read whole, and no anime list is read', async () => {
+    const { target, log } = setup({ pageSize: 2, keepsUpdatedAt: true })
+    expect(await saveAs(target, 'ag:(malmanga:3)', { status: 'PLANNING' }, 'BOOK'))
+      .toMatchObject({ outcome: 'SAVED', entry: { _id: 'mal:viewer:manga:3', status: 'PLANNING' } })
+    expect(log).toEqual([...READ_MANGA, 'write add', 'manga list 7/5@0', 'manga list 6/1@0', 'manga list 6/1@1'])
+  })
+
+  // Mutation: name the account an answer gets off the anime index whatever the medium.
+  test('an answer names the account its own list was read for', async () => {
+    const { target } = setup()
+    await firstAs(target, MONSTER_URI, 'BOOK')
+    expect(await firstAs(target, 'ag:(anilist:30001)', 'BOOK'), 'the manga list was read for viewer').toMatchObject({ state: 'NO_ID', tracker: { account: 'viewer' } })
+    expect(await firstAs(target, 'ag:(cr:GG5H5XQX4)'), 'the anime list never was').toMatchObject({ state: 'NO_ID', tracker: { account: null } })
+  })
 })

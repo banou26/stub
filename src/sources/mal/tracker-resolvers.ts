@@ -39,8 +39,11 @@ export const CONFIRM_RETRY_MS = 2_000
 
 type ListIndex = MalRows & { kind: 'list', user: string, fullAt: number, checkedAt: number }
 type Index = ListIndex | { kind: 'signed-out', checkedAt: number }
-/** One medium's list: the index read of it, and the read on its way. */
-type ListState = { index?: Index, loading?: { epoch: number, promise: Promise<MalRead<ListIndex>> } }
+/**
+ * One medium's list: the index read of it, the read on its way, and its epoch, bumped by a sign in and by every write
+ * to that list, so a read of it that started before one is never kept.
+ */
+type ListState = { index?: Index, loading?: { epoch: number, promise: Promise<MalRead<ListIndex>> }, epoch: number }
 
 /** What a write through the page did. `refused`: its first step was not accepted, so nothing changed. */
 type Sent =
@@ -104,15 +107,14 @@ const raced = <T>(promise: Promise<T>, signal?: AbortSignal) =>
  *
  * A BOOK question reads and writes the viewer's manga list, keyed on the media's MyAnimeList manga id,
  * and any other question their anime list. Each list has its own index, read only when its medium is
- * asked, so a visit that asks for no book reads no manga list. The pacer, the save queue and the epoch
- * are the tracker's, since both lists are one site and one session.
+ * asked, so a visit that asks for no book reads no manga list. The pacer and the save queue are the
+ * tracker's, since both lists are one site and one session. Each list has its own epoch, since a write
+ * to one changes nothing the other holds, and a sign in bumps both.
  */
 export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createMalPacer({ now, wait })
   const saves = createSaveQueue({ now, wait })
-  const lists: Record<Medium, ListState> = { VIDEO: {}, BOOK: {} }
-  // bumped by a sign in and by every write, so a read that started before one is never kept
-  let epoch = 0
+  const lists: Record<Medium, ListState> = { VIDEO: { epoch: 0 }, BOOK: { epoch: 0 } }
   let watching = false
   // every open answer reads again after a write through this tracker
   const written = new Set<() => void>()
@@ -142,7 +144,8 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
 
   const forget = () => {
     lists.VIDEO.index = lists.BOOK.index = undefined
-    epoch++
+    lists.VIDEO.epoch++
+    lists.BOOK.epoch++
   }
 
   // read whole again before it serves anything, still naming the account it was read for
@@ -223,7 +226,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     const list = lists[medium]
     const who = await whoami(ctx)
     if (who.kind === 'signed-out') {
-      if (at === epoch) list.index = { kind: 'signed-out', checkedAt: now() }
+      if (at === list.epoch) list.index = { kind: 'signed-out', checkedAt: now() }
       return who
     }
     if (who.kind !== 'data') return who
@@ -243,36 +246,36 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
       const readAt = now()
       next = { kind: 'list', user, ...replaceLists(undefined, [7], whole.data), fullAt: readAt, checkedAt: readAt }
     }
-    if (at === epoch) list.index = next
+    if (at === list.epoch) list.index = next
     return { kind: 'data', data: next }
   }
 
   /**
    * The list of `medium`, read at most `freshWithin` ago. One read at a time, shared by everyone who
    * asks while it runs and owned by none of them: `signal` gives up this caller's wait, never the read.
-   * A read that a sign in or a write overtook is not kept, and is made again.
+   * A read that a sign in or a write to that list overtook is not kept, and is made again.
    */
   const indexOf = async (ctx: MalTrackerContext, medium: Medium, freshWithin: number, signal?: AbortSignal): Promise<MalRead<ListIndex>> => {
     const list = lists[medium]
     for (;;) {
       const held = list.index
       if (held && now() - held.checkedAt < freshWithin) return held.kind === 'list' ? { kind: 'data', data: held } : { kind: 'signed-out' }
-      if (!list.loading || list.loading.epoch !== epoch) {
-        const started = { epoch, promise: load(ctx, medium, epoch) }
+      if (!list.loading || list.loading.epoch !== list.epoch) {
+        const started = { epoch: list.epoch, promise: load(ctx, medium, list.epoch) }
         const done = () => { if (list.loading === started) list.loading = undefined }
         started.promise.then(done, done)
         list.loading = started
       }
       const flight = list.loading
       const result = await raced(flight.promise, signal)
-      if (flight.epoch === epoch || result.kind === 'blocked' || result.kind === 'error') return result
+      if (flight.epoch === list.epoch || result.kind === 'blocked' || result.kind === 'error') return result
     }
   }
 
-  /** Brings rows read after a write into the index of `medium`, unless a sign in or another write came first. */
+  /** Brings rows read after a write into the index of `medium`, unless a sign in or another write to it came first. */
   const patch = (medium: Medium, mine: number, user: string, update: (held: MalRows) => MalRows) => {
     const list = lists[medium]
-    if (epoch === mine && list.index?.kind === 'list' && list.index.user === user) list.index = { ...list.index, ...update(list.index) }
+    if (list.epoch === mine && list.index?.kind === 'list' && list.index.user === user) list.index = { ...list.index, ...update(list.index) }
   }
 
   const read = async (ctx: MalTrackerContext, uri: string, medium: Medium, animeId: number): Promise<TrackerAnswer> => {
@@ -394,7 +397,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     if ('noop' in plan) return outcome('SAVED', null, before ? listEntryOf(user, before) : null)
 
     await turn.ready()
-    const mine = ++epoch
+    const mine = ++lists[medium].epoch
     let sentAny = false
     let accepted = true
     try {
@@ -435,7 +438,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     if (!before) return outcome('SAVED', null)
 
     await turn.ready()
-    const mine = ++epoch
+    const mine = ++lists[medium].epoch
     const sent = await send(ctx, user, [{ kind: 'delete', animeId, ...onList(medium) }])
     turn.wrote()
     if (sent.kind === 'not-sent' || sent.kind === 'refused') return unwritten(sent.read, user)
