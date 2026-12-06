@@ -1062,9 +1062,11 @@ test('a book naming AniList\'s id before AniList answers ends with AniList\'s bo
 
 // The other window: a video row naming the manga's AniList id joins it until AniList answers, and the
 // pass that lands AniList's answer retracts the link. What outlives it is `Cluster.published`, which
-// only grows so an address handed out during the weld keeps resolving, to the book's cluster.
+// only grows, so the book keeps the weld's id. The address handed out during the weld names both, and
+// opens the film it was the page of: a video cluster ranks before a book one.
 // The similar consumer's members are not covered here.
-// Mutation: drop the check from `sameAsVerdict` and the film keeps the manga.
+// Mutation: drop the check from `sameAsVerdict` and the film keeps the manga. Drop the medium rank from
+// `resolveByUris` and the weld's address opens the book, whose key sorts first.
 test('a video row naming a book\'s AniList id is retracted in the pass AniList\'s answer lands', async () => {
   const film = await answer('media', media('mal:38826', {
     type: 'MOVIE', categories: ['ANIME', 'MOVIE'], titles: TENKI, startDate: '2019-07-19', episodeCount: 1,
@@ -1099,7 +1101,8 @@ test('a video row naming a book\'s AniList id is retracted in the pass AniList\'
   ])
   clearReadCache()
   const opened = await resolveMedia(weld!.address as string)
-  expect([opened?._id, opened?.uri], 'the weld\'s address opens the book').toEqual(['cl:anilist:110218', 'ag:(anilist:110218)'])
+  expect([opened?._id, opened?.uri], 'the weld\'s address opens the film').toEqual(['cl:mal:38826', 'ag:(mal:38826)'])
+  expect((await resolveMedia('ag:(anilist:110218)'))?.uri, 'the book\'s own address opens the book').toBe('ag:(anilist:110218)')
 })
 
 // A cross-medium claim decides nothing between two videos: the manga's MyAnimeList id naming the

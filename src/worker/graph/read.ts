@@ -304,12 +304,15 @@ export const createPageReader = () => {
   }
 }
 
-const RESOLVE_COLUMNS =
+const resolveColumns = (mediumRank = '0') =>
   `RETURN DISTINCT c.id AS id, c.scope AS scope, c.preferredRun AS preferredRun, c.key AS key,
+          ${mediumRank} AS mediumRank,
           CASE WHEN c.scope = 'RUN' THEN 0 ELSE 1 END AS scopeRank,
           CASE WHEN c.hidden THEN 1 ELSE 0 END AS hiddenRank
-   ORDER BY scopeRank, hiddenRank, key
+   ORDER BY mediumRank, scopeRank, hiddenRank, key
    LIMIT 1`
+
+const RESOLVE_COLUMNS = resolveColumns()
 
 const clusterOf = (row: Record<string, unknown> | undefined): ResolvedCluster | undefined =>
   row === undefined
@@ -332,12 +335,18 @@ const clusterOf = (row: Record<string, unknown> | undefined): ResolvedCluster | 
  * split that is the fragment that kept the id, since it kept the old key, but a fragment that later
  * takes in a lower uri takes the old address with it. When the lowest is a hidden row, the address
  * opens the visible rest instead.
+ *
+ * A VIDEO CLUSTER RANKS BEFORE A BOOK ONE, above all of that. Every address handed out before books was a video's, and
+ * one naming a manga's AniList id beside a film's ids (a video source's mistake, welded until AniList answers MANGA)
+ * keeps opening the film, where the lowest key would open the book. A book's own address names book ids alone.
  */
 const resolveByUris = async (uris: readonly string[]): Promise<ResolvedCluster | undefined> => {
   if (!uris.length) return undefined
   const { query } = await graphReady()
   const [member] = await query(
-    `UNWIND $uris AS u MATCH (m:Media {uri: u})-[:MEMBER_OF]->(c:Cluster) ${RESOLVE_COLUMNS}`,
+    `UNWIND $uris AS u MATCH (m:Media {uri: u})-[:MEMBER_OF]->(c:Cluster)
+     OPTIONAL MATCH (p:MediaProfile {uri: m.uri})
+     ${resolveColumns(`CASE WHEN p.medium = 'BOOK' THEN 1 ELSE 0 END`)}`,
     { uris: [...uris] }
   )
   if (member) return clusterOf(member)
