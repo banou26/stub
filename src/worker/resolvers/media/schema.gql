@@ -486,7 +486,7 @@ type Media {
   Where the title streams, as each source names it: every member's links, JustWatch's first and AniList's
   next, then the rest in score order. Not deduplicated: a view keeps the viewer's country's, one per site.
   Not a handle and no claim of identity, so a platform no source module knows still shows. Null where no
-  source names one.
+  source names one. A book's are where it reads (`reads`) and its publisher's and official pages.
   """
   streamingLinks: [MediaStreamingLink!]
   """
@@ -526,6 +526,15 @@ type MediaStreamingLink {
   icon: String
   """The ISO 3166 country the link plays in, where the source says; null where nobody does."""
   country: String
+  """
+  The ISO 639 language of the page's text, such as en or ja, where the source says. Set on a book's links only.
+  """
+  language: String
+  """
+  On a book's link, whether the page is an official reader of the work rather than its publisher's or its own page.
+  Null on a video's link.
+  """
+  reads: Boolean
 }
 
 """One rating site's score for a title, out of `scale`: IMDb 8.4 of 10, Rotten Tomatoes 92 of 100."""

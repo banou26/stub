@@ -26,6 +26,9 @@ import TENKI_FILM_NORMALIZED from './__fixtures__/anilist-movie-106286.normalize
 import TENKI_MANGA from './__fixtures__/anilist-manga-110218.json'
 import KUMO_NOVEL from './__fixtures__/anilist-novel-86406.json'
 import LOOK_BACK from './__fixtures__/anilist-one-shot-136807.json'
+import CHAINSAW_MAN from './__fixtures__/anilist-manga-105778.json'
+import OMNISCIENT_READER from './__fixtures__/anilist-webtoon-119257.json'
+import MUSHOKU_NOVEL from './__fixtures__/anilist-novel-85470.json'
 
 const ANILIST = 'https://graphql.anilist.co/'
 
@@ -591,14 +594,14 @@ const sha256 = (body: string) => createHash('sha256').update(body).digest('hex')
 // every title's cached answer cold once. Hashes taken from 0.0.53's GET_MEDIA and BROWSE_QUERY plus the
 // `nextAiringEpisode` field, the listing's `isAdult`, the modal's `upcoming` schedule, and `externalLinks`
 // with what a streaming link needs, moved to the modal's alone since nothing reads them off a listing, and a book's
-// counts and country, asked by id alone.
+// counts, country and each link's language, asked by id alone.
 test('the details query goes out only when asked, and the modal and listing bodies are pinned', async () => {
   const { ctx, bodies } = creditsContext()
   await openBebop(ctx)
   await openBebop(ctx, true)
   expect(bodies).toHaveLength(2)
   expect(JSON.parse(bodies[0]!).query, 'the next airing is asked, not read off the schedule').toMatch(/nextAiringEpisode \{\s*airingAt\s*episode\s*\}/)
-  expect(sha256(bodies[0]!), 'the modal body').toBe('7e6dfb048b3543129327079e9efd371af836b96826c17dbb90c881220e5dbe3f')
+  expect(sha256(bodies[0]!), 'the modal body').toBe('cbfca5b3c704cddc9c5c1ca498b8ed2512d5bc439112cffa5fcc9f086fe4cf5c')
   expect(bodies[1], 'the page body').toContain('characters(page: 1, perPage: 25')
   expect(bodies[1]).not.toBe(bodies[0])
 
@@ -742,6 +745,29 @@ describe('a book AniList answers', () => {
     const handles = picks.flatMap(({ node }) => node.handles.map(({ node }) => node as { uri: string, url: string }))
     expect(handles.length).toBeGreaterThan(0)
     expect(handles.filter(({ uri, url }) => !uri.startsWith('malmanga:') || !url.includes('/manga/'))).toEqual([])
+  })
+
+  // Read signed out on 2026-12-07 with each link's language: Chainsaw Man (105778), finished, Omniscient Reader
+  // (119257), a Korean webtoon still releasing, and Mushoku Tensei's light novel (85470), whose two pages are its
+  // publisher's and its official site
+  test('carries its readers and its publisher\'s pages, each with its language, and a count only once AniList has one', async () => {
+    const chainsaw = (await openRecorded(CHAINSAW_MAN, true)).media
+    expect(chainsaw).toMatchObject({ type: 'MANGA', status: 'FINISHED', chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' })
+    expect(chainsaw.streamingLinks.slice(0, 2)).toEqual([
+      { site: 'Shonen Jump', url: 'https://www.shonenjump.com/j/rensai/chainsaw.html', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/236-6kySTdL3n20h.png', reads: true, language: 'ja' },
+      { site: 'MANGA Plus', url: 'https://mangaplus.shueisha.co.jp/titles/100037', icon: null, reads: true, language: 'en' },
+    ])
+    expect(chainsaw.streamingLinks.filter((link: { reads: boolean }) => !link.reads).map((link: { site: string }) => link.site)).toEqual(['Official Site', 'Official Site', 'Official Site'])
+
+    const webtoon = (await openRecorded(OMNISCIENT_READER, true)).media
+    expect(webtoon).toMatchObject({ type: 'MANGA', categories: ['MANGA'], status: 'RELEASING', chapterCount: null, volumeCount: null, countryOfOrigin: 'KR' })
+
+    const novel = (await openRecorded(MUSHOKU_NOVEL, true)).media
+    expect(novel).toMatchObject({ type: 'NOVEL', categories: ['NOVEL'], chapterCount: 334, volumeCount: 26 })
+    expect(novel.streamingLinks).toEqual([
+      { site: 'Seven Seas Entertainment', url: 'https://sevenseasentertainment.com/series/mushoku-tensei-jobless-reincarnation-light-novel/', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/184-9V3yXRmfN9w3.png', reads: false, language: 'en' },
+      { site: 'Official Site', url: 'https://mfbooks.jp/special/mushoku/mushoku.html', icon: null, reads: false, language: 'ja' },
+    ])
   })
 
   test('is drawn by no site and never reaches the legacy store', async () => {

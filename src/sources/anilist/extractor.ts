@@ -203,6 +203,7 @@ const mediaQuery = (credits: string) => `
         type
         icon
         isDisabled
+        language
       }
       upcoming: airingSchedule(notYetAired: true, perPage: 25) {
         nodes {
@@ -786,6 +787,17 @@ const typed = (kind: Kind, format: Media['format']): { type: GQLMediaType | unde
 const malHandles = (kind: Kind, idMal: Media['idMal']) =>
   idMal ? [makeMedia({ origin: kind.malOrigin, id: idMal.toString(), url: `https://myanimelist.net/${kind.malPath}/${idMal}` })] : []
 
+/**
+ * A book's pages: its official readers, which AniList types STREAMING, and its publisher's and official pages, typed
+ * INFO, each in the language AniList says its text is in. Look Back's MANGA Plus, VIZ and Shonen Jump Plus are
+ * STREAMING, So I'm a Spider, So What?'s Yen Press INFO (read 2026-12-06).
+ */
+const bookLinks = (links: Media['externalLinks']) =>
+  (links ?? []).flatMap(link =>
+    (link?.type === ExternalLinkType.Streaming || link?.type === ExternalLinkType.Info) && !link.isDisabled && link.url
+      ? [{ site: link.site, url: link.url, icon: link.icon, reads: link.type === ExternalLinkType.Streaming, language: link.language ? languageCode(link.language) : undefined }]
+      : [])
+
 const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, extraHandles: GQLMedia[] = []) => {
   const kind = kindOf(media.type)
   const { type, categories } = typed(kind, media.format)
@@ -848,7 +860,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
     endDate,
     // a page and no identity, Crunchyroll's too, which `siteMappings` also turns into a handle; none of the 86 over
     // Fall 2026's 50 most popular names a country or a language (2026-10-29)
-    streamingLinks: (media.externalLinks ?? []).flatMap(link =>
+    streamingLinks: book ? bookLinks(media.externalLinks) : (media.externalLinks ?? []).flatMap(link =>
       link?.type === ExternalLinkType.Streaming && !link.isDisabled && link.url ? [{ site: link.site, url: link.url, icon: link.icon }] : []),
     trailers:
       media.trailer?.site === 'youtube' && media.trailer.id
