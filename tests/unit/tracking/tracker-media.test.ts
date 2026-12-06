@@ -139,7 +139,7 @@ const QUESTIONS = [
       answer: (tracker: string) => `answer:${tracker}:book:ag:(anilist:30001)`,
       lists: 'book:viewerLists',
       list: (tracker: string) => `list:book:${tracker}`,
-      rows: [{ _id: 'row:book:anilist:30001', uri: 'anilist:30001', summary: { _id: 'summary:book:anilist:30001' }, answers: [{ _id: 'answer:stub:book:anilist:30001' }] }],
+      rows: [{ _id: 'row:book:ag:(anilist:30001)', uri: 'ag:(anilist:30001)', summary: { _id: 'summary:book:ag:(anilist:30001)' }, answers: [{ _id: 'answer:stub:book:ag:(anilist:30001)' }] }],
     },
   },
 ]

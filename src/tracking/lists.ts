@@ -6,6 +6,7 @@ import type { ListEntry, ListItem, ListRow, Medium, Tracker, TrackerAnswer, Trac
 import { aggregateTracking, mediumSegment } from './aggregate'
 import { answerId, latestCollector } from './collect'
 import { entryMediaUri, identify, type CatalogLookup } from './identity'
+import { toAggregatedUri, type Uri } from '../utils/uri'
 
 export const viewerListsId = (medium?: Medium | null) => `${mediumSegment(medium)}viewerLists`
 
@@ -39,6 +40,45 @@ const workOf = (own: string, catalog?: CatalogLookup) => {
 }
 
 type Held = { tracker: Tracker, item: ListItem }
+type Work = { uri: string, held: Held[] }
+
+/**
+ * Books have no table, so a book's items are joined on the ids they name: items sharing any id are one
+ * work, whatever the order of the lists or the items, at the address of every id the work's items name.
+ */
+const bookWorks = (lists: readonly TrackerList[]): Work[] => {
+  let works: { ids: Set<string>, held: Held[] }[] = []
+  for (const { tracker, items } of lists) {
+    for (const item of items) {
+      const ids = item.ids?.length ? item.ids : [item.entry.mediaUri!]
+      const joined = works.filter(work => ids.some(id => work.ids.has(id)))
+      works = [
+        ...works.filter(work => !joined.includes(work)),
+        { ids: new Set([...joined.flatMap(work => [...work.ids]), ...ids]), held: [...joined.flatMap(work => work.held), { tracker, item }] },
+      ]
+    }
+  }
+  return works.map(({ ids, held }) => ({ uri: toAggregatedUri([...ids] as Uri[]), held }))
+}
+
+const videoWorks = (lists: readonly TrackerList[], catalog?: CatalogLookup): Work[] => {
+  const works = new Map<string, Work>()
+  for (const { tracker, items } of lists) {
+    for (const item of items) {
+      const { key, uri } = workOf(item.entry.mediaUri!, catalog)
+      works.set(key, { uri: works.get(key)?.uri ?? uri, held: [...works.get(key)?.held ?? [], { tracker, item }] })
+    }
+  }
+  return [...works.values()]
+}
+
+const newestOfEachTracker = (held: Held[]) =>
+  held.reduce<Held[]>((kept, one) => {
+    const twin = kept.findIndex(other => other.tracker.id === one.tracker.id)
+    if (twin === -1) return [...kept, one]
+    if (time(one.item.entry) > time(kept[twin]!.item.entry)) kept[twin] = one
+    return kept
+  }, [])
 
 const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
   const answers: TrackerAnswer[] = held.map(({ tracker, item }) => ({
@@ -71,17 +111,7 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
  * facts (airing, format, schedule) are the first tracker's in `lists` that states them.
  */
 export const joinLists = (lists: readonly TrackerList[], catalog?: CatalogLookup, medium?: Medium | null): ListRow[] => {
-  const works = new Map<string, { uri: string, held: Held[] }>()
-  for (const { tracker, items } of lists) {
-    for (const item of items) {
-      if (!item.entry.mediaUri) continue
-      const { key, uri } = workOf(item.entry.mediaUri, catalog)
-      const work = works.get(key) ?? { uri, held: [] }
-      works.set(key, work)
-      const twin = work.held.findIndex(other => other.tracker.id === tracker.id)
-      if (twin === -1) work.held.push({ tracker, item })
-      else if (time(item.entry) > time(work.held[twin]!.item.entry)) work.held[twin] = { tracker, item }
-    }
-  }
-  return [...works.values()].map(({ uri, held }) => rowOf(uri, held, medium))
+  const placed = lists.map(list => ({ ...list, items: list.items.filter(item => item.entry.mediaUri) }))
+  const works = medium === 'BOOK' ? bookWorks(placed) : videoWorks(placed, catalog)
+  return works.map(({ uri, held }) => rowOf(uri, newestOfEachTracker(held), medium))
 }

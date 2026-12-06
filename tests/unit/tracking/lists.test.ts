@@ -1,6 +1,6 @@
 // HOR-1064 (a My list page): every tracker's whole list joined into one row per work through the
 // bundled id table, each row summarised by the title row's own rule.
-import { expect, test } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 
 import type { ListEntry, ListItem, Tracker, TrackerList } from '../../../src/generated/schema/types.generated'
 import type { CatalogLookup } from '../../../src/tracking/identity'
@@ -71,4 +71,46 @@ test('one tracker holding two entries of one work gives its newest', () => {
   ])], catalog)
   expect(rest).toEqual([])
   expect(row!.answers.map(answer => answer.entry?.progress)).toEqual([9])
+})
+
+// Monster: AniList's manga 30001 is MyAnimeList's manga 1, and MyAnimeList's anime 1 is Cowboy Bebop
+// (AniList 1), a number it shares. Each tracker names a book by the ids it knows: stub's entry here was
+// saved from an address holding the AniList id alone, and MyAnimeList's knows only its own.
+describe('the books', () => {
+  const MONSTER = 'ag:(anilist:30001,malmanga:1)'
+  const book = (tracker: string, mediaUri: string, ids: string[] | null, progress: number) =>
+    list(tracker, [item(entry(tracker, mediaUri, { progress, title: 'Monster' }), { ids, type: 'MANGA' })])
+  const LISTS = [
+    book('anilist', 'anilist:30001', ['anilist:30001', 'malmanga:1'], 12),
+    book('mal', 'malmanga:1', null, 12),
+    book('stub', 'anilist:30001', ['anilist:30001'], 12),
+  ]
+  const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+
+  test.each(ORDERS)('are one row whatever the order of the lists (%i, %i, %i), at every id they name', (...order) => {
+    const rows = joinLists(order.map(index => LISTS[index]!), catalog, 'BOOK')
+    expect(rows.map(row => row.uri)).toEqual([MONSTER])
+    expect(rows[0]!._id).toBe(`row:book:${MONSTER}`)
+    expect(rows[0]!.answers.map(answer => answer.tracker.id).sort()).toEqual(['anilist', 'mal', 'stub'])
+  })
+
+  test('keep a tracker\'s newest entry once its entries are joined', () => {
+    const rows = joinLists([list('stub', [
+      item(entry('stub', 'malmanga:1', { progress: 9, updatedAt: '2026-10-01T00:00:00.000Z' }), { ids: ['malmanga:1'] }),
+      item(entry('stub', 'anilist:30001', { progress: 1, updatedAt: '2026-09-01T00:00:00.000Z' }), { ids: ['anilist:30001'] }),
+    ]), LISTS[0]!], catalog, 'BOOK')
+    expect(rows.map(row => row.answers.map(answer => [answer.tracker.id, answer.entry?.progress]))).toEqual([[['stub', 9], ['anilist', 12]]])
+  })
+
+  test('are never joined with the anime of the same MyAnimeList number and title, nor that anime with them', () => {
+    const anime = [
+      list('anilist', [item(entry('anilist', 'anilist:1', { title: 'Monster' }))]),
+      list('mal', [item(entry('mal', 'mal:1', { title: 'Monster' }))]),
+    ]
+    const catalogue: CatalogLookup = { lookup: (origin, id) => [{ mal: 1, anilist: 1, kitsu: 1, anidb: 23 }].find(row => row[origin] === id) }
+
+    expect(joinLists(anime, catalogue).map(row => [row.uri, row.answers.length])).toEqual([['anilist:1', 2]])
+    expect(joinLists(LISTS, catalogue, 'BOOK').map(row => [row.uri, row.answers.length])).toEqual([[MONSTER, 3]])
+    expect(joinLists([...anime, ...LISTS], catalogue, 'BOOK').map(row => row.uri), 'ids of the two media never meet').toEqual(['ag:(anilist:1)', 'ag:(mal:1)', MONSTER])
+  })
 })
