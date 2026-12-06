@@ -1112,6 +1112,13 @@ describe('a BOOK question', () => {
     expect(await readOnceAs(target, BOOK_URI, 'BOOK')).toMatchObject({ _id: `tracking:book:${BOOK_URI}`, answers: [{ _id: `answer:anilist:book:${BOOK_URI}`, state }] })
   })
 
+  // Mutations: leave the medium out of the answer to an address no id can be read off, or out of its tracking.
+  test.each(['malmanga:1,', 'ag:(,)', 'ag:(,anilist:30001)'])('an address no id can be read off, %s, answers ERROR under the book ids', async uri => {
+    const { target, asked } = setup({})
+    expect(await readOnceAs(target, uri, 'BOOK')).toMatchObject({ _id: `tracking:book:${uri}`, answers: [{ _id: `answer:anilist:book:${uri}`, state: 'ERROR' }] })
+    expect(asked).toEqual([])
+  })
+
   test.each([
     ['a 401', () => response(SIGNED_OUT_BODY, 401), 'SIGNED_OUT'],
     ['a fault', () => response({ errors: [{ message: 'Bad Gateway', status: 502 }] }, 502), 'ERROR'],

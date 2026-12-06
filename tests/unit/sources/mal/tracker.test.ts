@@ -952,6 +952,14 @@ describe('a BOOK question', () => {
     expect(log.slice(from)).toEqual(sides[open].read)
   })
 
+  // Mutations: leave the medium out of the answer to an address no id can be read off, or out of its tracking.
+  test.each(['malmanga:1,', 'ag:(,)', 'ag:(,malmanga:1)'])('an address no id can be read off, %s, answers ERROR under the book ids', async uri => {
+    const { target, log } = setup()
+    expect((await watchAs(target, uri, 'BOOK').next()).data.tracking)
+      .toMatchObject({ _id: `tracking:book:${uri}`, answers: [{ _id: `answer:mal:book:${uri}`, state: 'ERROR' }] })
+    expect(log).toEqual([])
+  })
+
   // Mutation: name the account an answer gets off the anime index whatever the medium.
   test('an answer names the account its own list was read for', async () => {
     const { target } = setup()
