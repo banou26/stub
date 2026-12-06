@@ -51,6 +51,9 @@ export default defineConfig(() => ({
       ...MESSAGE_RULES,
     },
     options: { typeAware: true, typeCheck: true },
+    // docs/ is its own Astro project, left out of tsconfig.json for the same reason: its tsconfig extends
+    // astro/tsconfigs/strict, which only its own install provides, so the type check cannot even load it here
+    ignorePatterns: ['docs/**'],
     overrides: [
       {
         files: ['tests/**', '**/*.spec.ts', '**/*.test.ts', 'examples/**'],
