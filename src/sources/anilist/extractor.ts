@@ -10,6 +10,7 @@ import { desc, img, makeEpisode, makeMedia, makeMovieEpisode, normalizePage } fr
 import { MEDIA_SEASONS, MediaSeasonName } from '../season'
 import { createAnilistFrontendSession } from './frontend'
 import { FRANCHISE_EDGES, foldFranchises, franchiseDate, recommendedPicks } from './franchise'
+import { ANILIST_KINDS, type AnilistType } from './kinds'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
 import { BOOK_CATEGORY_OF } from '../../worker/graph/plugins/origins'
 
@@ -642,7 +643,7 @@ const normalizeRecommendations = (media: Media) =>
     rating,
     node: makeMedia({
       ...snapshotOf(pick),
-      type: kindOf(pick.type).type(pick.format),
+      type: typed(kindOf(pick.type), pick.format).type,
       handles: malHandles(kindOf(pick.type), pick.idMal),
     }),
   }))
@@ -771,35 +772,24 @@ const bookType = (format: Media['format']) =>
   : format === 'ONE_SHOT' ? GQLMediaType.OneShot
   : GQLMediaType.Manga
 
-/**
- * What AniList's own `type` decides about an entry: its stub type, its categories, and the MyAnimeList id space its
- * `idMal` lives in, since MyAnimeList numbers anime and manga separately. A MANGA entry is a book whatever its format,
- * a null one included.
- */
-const KINDS = {
-  ANIME: {
-    type: mediaType,
-    categories: (format: Media['format']): GQLMediaCategory[] => format === 'MOVIE' ? ['ANIME', 'MOVIE'] : ['ANIME', 'SERIES'],
-    malOrigin: 'mal',
-    malPath: 'anime',
-    book: false,
-  },
-  MANGA: {
-    type: bookType,
-    categories: (format: Media['format']) => [BOOK_CATEGORY_OF[bookType(format)] as GQLMediaCategory],
-    malOrigin: 'malmanga',
-    malPath: 'manga',
-    book: true,
-  },
+type Kind = (typeof ANILIST_KINDS)[AnilistType]
+
+const kindOf = (type: Media['type']): Kind => ANILIST_KINDS[type === 'MANGA' ? 'MANGA' : 'ANIME']
+
+/** Stub's type and categories for an entry of `kind`: a book's follow its format, a null one filed as a manga. */
+const typed = (kind: Kind, format: Media['format']): { type: GQLMediaType | undefined, categories: GQLMediaCategory[] } => {
+  if (kind.medium === 'VIDEO') return { type: mediaType(format), categories: format === 'MOVIE' ? ['ANIME', 'MOVIE'] : ['ANIME', 'SERIES'] }
+  const type = bookType(format)
+  return { type, categories: [BOOK_CATEGORY_OF[type] as GQLMediaCategory] }
 }
 
-const kindOf = (type: Media['type']) => type === 'MANGA' ? KINDS.MANGA : KINDS.ANIME
-
-const malHandles = (kind: (typeof KINDS)[keyof typeof KINDS], idMal: Media['idMal']) =>
+const malHandles = (kind: Kind, idMal: Media['idMal']) =>
   idMal ? [makeMedia({ origin: kind.malOrigin, id: idMal.toString(), url: `https://myanimelist.net/${kind.malPath}/${idMal}` })] : []
 
 const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, extraHandles: GQLMedia[] = []) => {
   const kind = kindOf(media.type)
+  const { type, categories } = typed(kind, media.format)
+  const book = kind.medium === 'BOOK'
   const startDate = airedDate(media.startDate, media.airingSchedule, 'first')
   const endDate = airedDate(media.endDate, media.airingSchedule, 'last')
   const credits = normalizeCredits(media)
@@ -810,12 +800,12 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
     origin,
     id: media.id.toString(),
     url: media.siteUrl,
-    categories: kind.categories(media.format),
+    categories,
     genres: (media.genres ?? []).filter((genre): genre is string => Boolean(genre)),
     tags: (media.tags ?? []).filter(isPublicTag).map(tag => tag.name),
     season: knownSeason(media.season),
     seasonYear: media.seasonYear,
-    type: kind.type(media.format),
+    type,
     handles: [...extraHandles, ...malHandles(kind, media.idMal)],
     relations: normalizeRelations(media),
     franchise: buildFranchise(media),
@@ -841,7 +831,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
         : [],
     banners: img(media.bannerImage, BANNER_SCORE),
     episodeCount: media.episodes,
-    ...kind.book ? { chapterCount: media.chapters, volumeCount: media.volumes, countryOfOrigin: media.countryOfOrigin } : {},
+    ...book ? { chapterCount: media.chapters, volumeCount: media.volumes, countryOfOrigin: media.countryOfOrigin } : {},
     duration: media.duration,
     sourceMaterial: media.source,
     ...media.studios ? { studios: (media.studios.nodes ?? []).flatMap(studio => studio?.name ? [studio.name] : []) } : {},
