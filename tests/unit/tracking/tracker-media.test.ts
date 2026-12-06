@@ -123,7 +123,7 @@ const QUESTIONS = [
     uri: BOOK,
     input: { medium: 'BOOK' },
     lists: '(medium: BOOK)',
-    reaches: ['anilist', 'stub'],
+    reaches: ['anilist', 'mal', 'stub'],
     tracking: { input: { uri: BOOK, medium: 'BOOK' } },
     viewerLists: { medium: 'BOOK' },
     ids: {

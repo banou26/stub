@@ -17,5 +17,6 @@ export const icon = MAL_ICON
 export const color = null
 export const isApiOnly = true
 export const scoreScale = MAL_SCORE_SCALE
+export const media = ['VIDEO', 'BOOK'] as const
 
 export const resolvers = malTrackerResolvers()

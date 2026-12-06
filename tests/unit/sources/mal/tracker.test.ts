@@ -9,8 +9,8 @@ import { CONFIRM_RETRY_MS, FULL_TTL_MS, INDEX_TTL_MS, malTrackerResolvers } from
 import { RETRY_MS } from '../../../../src/tracking/collect'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
-import { answerOf, fakeMal, type FakeMalOptions, type RawRow } from './fake-mal'
-import { AIR_GEAR, COWBOY_BEBOP, COWBOY_BEBOP_REWATCHING, ERRORS_400, ROWS } from './list-fixtures'
+import { answerOf, fakeMal, type FakeMalOptions, type RawMangaRow, type RawRow } from './fake-mal'
+import { AIR_GEAR, BERSERK, COWBOY_BEBOP, COWBOY_BEBOP_REWATCHING, ERRORS_400, MONSTER_REREADING, ROWS } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const CATALOGUE = [
@@ -619,5 +619,144 @@ describe('the whole list', () => {
     await save(target, HACK, { status: 'COMPLETED', progress: 26, score: 85 })
     const after = listOf(await list.next())
     expect(after.items.find((item: any) => item.entry.mediaUri === 'mal:48').entry).toMatchObject({ score: 80 })
+  })
+})
+
+// APP-1287 step 2 (books in stub): the viewer's manga list beside their anime list, reached only by a BOOK question
+describe('a BOOK question', () => {
+  const MONSTER_URI = 'ag:(anilist:30001,malmanga:1)'
+  const BERSERK_URI = 'ag:(malmanga:2)'
+  // the two hand-made manga rows, by title, then the empty page that ends the list
+  const READ_MANGA = ['whoami', 'manga list 7/1@0', 'manga list 7/1@2']
+
+  const watchAs = (target: Target, uri: string, medium?: string) => {
+    const subscription = subscribe(target, TRACKING_DOCUMENT, { input: { uri, medium } })
+    live.push(subscription)
+    return subscription
+  }
+  const firstAs = async (target: Target, uri: string, medium?: string) => answerOfResult(await watchAs(target, uri, medium).next())
+  const listsAs = async (target: Target, medium?: string) => {
+    const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+    live.push(subscription)
+    return (await subscription.next()).data.viewerLists
+  }
+  const saveAs = async (target: Target, uri: string, entry: Record<string, unknown>, medium?: string) =>
+    (await yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['mal'], entry, medium } }).toPromise()).data.saveListEntry[0]
+  const removeAs = async (target: Target, uri: string, medium?: string) =>
+    (await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['mal'], medium } }).toPromise()).data.deleteListEntry[0]
+
+  // Mutations: read every medium off the anime list (Monster's page reads Cowboy Bebop's list), or key the book on
+  // its anime id (it names none, so it is NO_ID).
+  test('reads the manga list and never the anime list, and answers under the book ids; a VIDEO one keeps its own', async () => {
+    const { target, log } = setup()
+    const tracking = (await watchAs(target, MONSTER_URI, 'BOOK').next()).data.tracking
+    expect(tracking).toMatchObject({
+      _id: `tracking:book:${MONSTER_URI}`,
+      answers: [{
+        _id: `answer:mal:book:${MONSTER_URI}`,
+        state: 'LISTED',
+        episodeCount: 162,
+        entry: { _id: 'mal:viewer:manga:1', mediaUri: 'malmanga:1', status: 'COMPLETED', progress: 162, progressVolumes: 18, episodeCount: 162, url: 'https://myanimelist.net/manga/1/Monster' },
+      }],
+    })
+    expect(log).toEqual(READ_MANGA)
+
+    const video = setup()
+    const anime = (await watchAs(video.target, BEBOP).next()).data.tracking
+    expect(anime, 'the control').toMatchObject({ _id: `tracking:${BEBOP}`, answers: [{ _id: `answer:mal:${BEBOP}`, entry: { _id: 'mal:viewer:1', mediaUri: 'mal:1', progressVolumes: null } }] })
+    expect(video.log).toEqual(READ_ALL)
+  })
+
+  // Mutation: key a manga's entry on its number alone, and Monster and Cowboy Bebop share one cache entity.
+  test('manga 1 and anime 1 are two entries under distinct ids, each read off its own list once', async () => {
+    const { target, log } = setup()
+    const anime = await firstAs(target, 'ag:(mal:1)', 'VIDEO')
+    const manga = await firstAs(target, 'ag:(malmanga:1)', 'BOOK')
+    expect(anime.entry).toMatchObject({ _id: 'mal:viewer:1', mediaUri: 'mal:1', title: 'Cowboy Bebop' })
+    expect(manga.entry).toMatchObject({ _id: 'mal:viewer:manga:1', mediaUri: 'malmanga:1', title: 'Monster' })
+    await firstAs(target, 'ag:(mal:48)')
+    await firstAs(target, BERSERK_URI, 'BOOK')
+    expect(log, 'each list kept apart, and read once').toEqual([...READ_ALL, ...READ_MANGA])
+  })
+
+  test("a book named by no MyAnimeList manga id is NO_ID and asks nothing: an anime's id or an AniList id never stands in", async () => {
+    const { target, log } = setup()
+    expect(await firstAs(target, 'ag:(anilist:30001)', 'BOOK')).toMatchObject({ _id: 'answer:mal:book:ag:(anilist:30001)', state: 'NO_ID' })
+    expect((await firstAs(target, 'ag:(mal:1)', 'BOOK')).state).toBe('NO_ID')
+    expect(await saveAs(target, 'ag:(mal:1)', { progress: 1 }, 'BOOK')).toMatchObject({ outcome: 'REFUSED', error: inEnglish('This media names no MyAnimeList id') })
+    expect((await firstAs(target, 'ag:(malmanga:1)')).state, 'nor a manga id an anime question').toBe('NO_ID')
+    expect(log).toEqual([])
+  })
+
+  // Mutations: read the lists of no medium as a book's (a home visit reads the manga list), or a book's as a
+  // video's (My list's books are anime).
+  test('a VIDEO viewerLists, or one that names no medium, reads no manga list; a BOOK one reads the manga list alone', async () => {
+    const { target, log } = setup()
+    for (const medium of [undefined, 'VIDEO']) {
+      const video = await listsAs(target, medium)
+      expect(video).toMatchObject({ _id: 'viewerLists', lists: [{ _id: 'list:mal', state: 'LISTED' }] })
+      expect(video.lists[0].items.map((item: any) => item.entry.mediaUri)).toContain('mal:1')
+    }
+    expect(log, 'a home visit reads no manga list').toEqual(READ_ALL)
+
+    const book = await listsAs(target, 'BOOK')
+    expect(book).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:mal', state: 'LISTED', tracker: { id: 'mal', account: 'viewer' } }] })
+    expect(book.lists[0].items.map((item: any) => [item.entry._id, item.entry.mediaUri, item.episodeCount, item.mediaStatus, item.type, item.entry.progressVolumes])).toEqual([
+      ['mal:viewer:manga:2', 'malmanga:2', null, 'RELEASING', 'MANGA', 42],
+      ['mal:viewer:manga:1', 'malmanga:1', 162, 'FINISHED', 'MANGA', 18],
+    ])
+    expect(log).toEqual([...READ_ALL, ...READ_MANGA])
+  })
+
+  // Mutation: name the fields the anime's way, or send the book's step with no medium, and the chapters land on
+  // the anime of the same number.
+  test('a chapter edit sends the manga id, its status and its chapters alone, on the manga list, and reads it back', async () => {
+    const { target, writes, mangaRow, row, log } = setup()
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({
+      tracker: 'mal', outcome: 'SAVED', error: null, entry: { _id: 'mal:viewer:manga:2', mediaUri: 'malmanga:2', progress: 381, progressVolumes: 42 },
+    })
+    expect(writes()).toEqual([{ user: 'viewer', steps: [{ kind: 'edit', fields: { manga_id: 2, status: 1, num_read_chapters: 381 }, medium: 'BOOK' }], options: { once: true } }])
+    expect(mangaRow(2)).toMatchObject({ num_read_chapters: 381, num_read_volumes: 42 })
+    expect(row(48), 'no anime moved').toMatchObject({ num_watched_episodes: 26, score: 7 })
+    expect(log).toEqual([...READ_MANGA, 'write edit', 'manga list 7/5@0'])
+  })
+
+  // Mutation: leave the medium off the finish, and the anime's t=59 finishes the rewatch of Cowboy Bebop instead.
+  test('a reread ends through the finish of a reread, then the edit, in one call, and the anime of the same number is untouched', async () => {
+    const { target, writes, state, row } = setup({ manga: [MONSTER_REREADING as RawMangaRow, BERSERK as RawMangaRow] })
+    expect(await firstAs(target, MONSTER_URI, 'BOOK')).toMatchObject({ entry: { status: 'REWATCHING', progress: 3 } })
+    expect(await saveAs(target, MONSTER_URI, { status: 'COMPLETED', progress: 162 }, 'BOOK')).toMatchObject({ outcome: 'SAVED', entry: { status: 'COMPLETED', progress: 162 } })
+    expect(writes().map(write => write.steps)).toEqual([[
+      { kind: 'finish-rewatch', animeId: 1, medium: 'BOOK' },
+      { kind: 'edit', fields: { manga_id: 1, status: 2, num_read_chapters: 162 }, medium: 'BOOK' },
+    ]])
+    expect(state.finishedRewatches).toBe(1)
+    expect(row(1)).toMatchObject({ status: 2, num_watched_episodes: 26 })
+  })
+
+  // Mutation: ask the hover card for a book too, and an unlisted manga 1 is answered with Cowboy Bebop's 26 episodes.
+  test('a manga the list does not hold is NOT_LISTED with no count, and no hover card is asked for it', async () => {
+    const { target, log } = setup({ manga: [BERSERK as RawMangaRow] })
+    const tracking = watchAs(target, 'ag:(malmanga:1)', 'BOOK')
+    expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'NOT_LISTED', episodeCount: null })
+    await expect(tracking.next(100)).rejects.toThrow('no payload')
+    expect(log).toEqual(['whoami', 'manga list 7/1@0', 'manga list 7/1@1'])
+  })
+
+  test("a delete posts the manga's delete and reads its list whole to see it gone", async () => {
+    const { target, log, writes, mangaRow } = setup()
+    expect(await removeAs(target, BERSERK_URI, 'BOOK')).toMatchObject({ tracker: 'mal', outcome: 'SAVED' })
+    expect(writes().map(write => write.steps)).toEqual([[{ kind: 'delete', animeId: 2, medium: 'BOOK' }]])
+    expect(log.slice(3)).toEqual(['write delete', 'manga list 1/1@0'])
+    expect(mangaRow(2)).toBeUndefined()
+  })
+
+  // Mutation: give each list a save queue of its own, and a book save and an anime save go out back to back.
+  test('saves to both lists go through one queue, WRITE_GAP_MS apart', async () => {
+    const { target, waits } = setup()
+    await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')
+    expect(waits).toEqual([])
+    await save(target, HACK, { score: 90 })
+    expect(waits).toEqual([WRITE_GAP_MS])
   })
 })

@@ -1,14 +1,14 @@
 // The MyAnimeList tracker's resolvers over whatever session and clock they are handed, so a test serves
 // them over a fake MyAnimeList; ./tracker.ts hands them the worker's.
 
-import type { ListEntryInput, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { ListEntryInput, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { CatalogLookup, CatalogueTarget } from '../../tracking/identity'
 import type { PageApi, SiteSession } from '../../tracking/site-session'
 import type { MalListRequest, MalListStatus, MalPageApi, MalWrite } from './session-page'
 import type { SaveTurn } from './pacing'
 
 import { forPage, type Said } from '../../i18n/said'
-import { trackingId } from '../../tracking/aggregate'
+import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../../tracking/collect'
 import { catalogFor, catalogueTargetOf } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
@@ -18,6 +18,7 @@ import {
   type MalExpect, type MalListRow, type MalRead, type MalRows,
 } from './list-api'
 import { createMalPacer, createSaveQueue } from './pacing'
+import { MAL_MEDIA } from './session-page'
 
 /** What the tracker reads off its request context, beside what every provider gets. */
 export type MalTrackerContext = {
@@ -38,6 +39,8 @@ export const CONFIRM_RETRY_MS = 2_000
 
 type ListIndex = MalRows & { kind: 'list', user: string, fullAt: number, checkedAt: number }
 type Index = ListIndex | { kind: 'signed-out', checkedAt: number }
+/** One medium's list: the index read of it, and the read on its way. */
+type ListState = { index?: Index, loading?: { epoch: number, promise: Promise<MalRead<ListIndex>> } }
 
 /** What a write through the page did. `refused`: its first step was not accepted, so nothing changed. */
 type Sent =
@@ -50,8 +53,11 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : S
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-const trackingOf = (uri: string, answer: TrackerAnswer): { tracking: Tracking } =>
-  ({ tracking: { _id: trackingId(uri), answers: [answer], summary: null, disagreements: [] } })
+const trackingOf = (uri: string, medium: Medium, answer: TrackerAnswer): { tracking: Tracking } =>
+  ({ tracking: { _id: trackingId(uri, medium), answers: [answer], summary: null, disagreements: [] } })
+
+// asked of the manga list only when the medium names it, so a video's request is what it always was
+const onList = (medium: Medium) => medium === 'BOOK' ? { medium } : {}
 
 const outcome = (state: WriteOutcome['outcome'], error: Said | null, entry: WriteOutcome['entry'] = null): WriteOutcome[] =>
   [{ tracker: MAL_TRACKER_ID, outcome: state, entry, error }]
@@ -95,12 +101,16 @@ const raced = <T>(promise: Promise<T>, signal?: AbortSignal) =>
  * were never measured, and the read also catches a write that never arrived. The media is keyed on the
  * MyAnimeList id stub's own tracker keys it on (`catalogueTargetOf`). Wherever that tracker answers
  * AMBIGUOUS so does this one, and nothing is asked or written.
+ *
+ * A BOOK question reads and writes the viewer's manga list, keyed on the media's MyAnimeList manga id,
+ * and any other question their anime list. Each list has its own index, read only when its medium is
+ * asked, so a visit that asks for no book reads no manga list. The pacer, the save queue and the epoch
+ * are the tracker's, since both lists are one site and one session.
  */
 export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createMalPacer({ now, wait })
   const saves = createSaveQueue({ now, wait })
-  let index: Index | undefined
-  let loading: { epoch: number, promise: Promise<MalRead<ListIndex>> } | undefined
+  const lists: Record<Medium, ListState> = { VIDEO: {}, BOOK: {} }
   // bumped by a sign in and by every write, so a read that started before one is never kept
   let epoch = 0
   let watching = false
@@ -111,13 +121,17 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
 
   const session = (ctx: MalTrackerContext) => ctx.session<MalPageApi>(MAL_TRACKER_ID)
 
-  const userOf = () => index?.kind === 'list' ? index.user : undefined
+  const userOf = (medium: Medium) => {
+    const { index } = lists[medium]
+    return index?.kind === 'list' ? index.user : undefined
+  }
 
   // `user` null: the answer names nobody, whoever the last read found
-  const answer = (uri: string, state: TrackerState, extra: Partial<TrackerAnswer> = {}, user: string | null = userOf() ?? null): TrackerAnswer =>
-    ({ _id: answerId(MAL_TRACKER_ID, uri), tracker: malTracker(user ?? undefined), state, entry: null, candidates: [], error: null, ...extra })
+  const answer = (uri: string, medium: Medium, state: TrackerState, extra: Partial<TrackerAnswer> = {}, user: string | null = userOf(medium) ?? null): TrackerAnswer =>
+    ({ _id: answerId(MAL_TRACKER_ID, uri, medium), tracker: malTracker(user ?? undefined), state, entry: null, candidates: [], error: null, ...extra })
 
-  const targetOf = async (uri: string, ctx: MalTrackerContext) => catalogueTargetOf(uri, 'mal', await catalogFor(uri, ctx.catalog))
+  const targetOf = async (uri: string, medium: Medium, ctx: MalTrackerContext) =>
+    catalogueTargetOf(uri, MAL_MEDIA[medium].origin, await catalogFor(uri, ctx.catalog, medium), medium)
 
   const refusalOf = (target: CatalogueTarget) =>
     target.kind === 'none' ? forPage.formatMessage({ id: 'This media names no MyAnimeList id', defaultMessage: 'This media names no MyAnimeList id' })
@@ -127,13 +141,14 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
   const changed = () => { for (const listener of written) listener() }
 
   const forget = () => {
-    index = undefined
+    lists.VIDEO.index = lists.BOOK.index = undefined
     epoch++
   }
 
   // read whole again before it serves anything, still naming the account it was read for
-  const stale = () => {
-    if (index?.kind === 'list') index = { ...index, checkedAt: -Infinity, fullAt: -Infinity }
+  const stale = (medium: Medium) => {
+    const list = lists[medium]
+    if (list.index?.kind === 'list') list.index = { ...list.index, checkedAt: -Infinity, fullAt: -Infinity }
   }
 
   // one watch for the whole tracker: a sign in makes everything read before it stale
@@ -158,7 +173,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
   const listPage = (ctx: MalTrackerContext, request: MalListRequest) =>
     paced(async (): Promise<MalRead<MalListRow[]>> => {
       const result = await session(ctx).call('list', request)
-      return result.kind === 'not-connected' ? { kind: 'signed-out' } : readListPage(result.response)
+      return result.kind === 'not-connected' ? { kind: 'signed-out' } : readListPage(result.response, request.medium)
     }, read => read)
 
   /** MyAnimeList's episode count for an anime, or undefined when its card could not be read. */
@@ -177,19 +192,19 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
   }
 
   /** The entries changed most recently, whatever their status: the newest `updated_at` first. */
-  const readRecent = (ctx: MalTrackerContext, user: string) => listPage(ctx, { user, status: 7, order: 5, offset: 0 })
+  const readRecent = (ctx: MalTrackerContext, medium: Medium, user: string) => listPage(ctx, { user, status: 7, order: 5, offset: 0, ...onList(medium) })
 
   /**
    * The whole of each list, by title. Paged the way MyAnimeList's own list page pages it: each offset
    * moves on by the rows the page held, and an empty page ends it. A page that adds no id not already
    * read ends it too, since reading on past an offset MyAnimeList did not honour would never end.
    */
-  const readWhole = async (ctx: MalTrackerContext, user: string, statuses: readonly MalListStatus[]): Promise<MalRead<MalListRow[]>> => {
+  const readWhole = async (ctx: MalTrackerContext, medium: Medium, user: string, statuses: readonly MalListStatus[]): Promise<MalRead<MalListRow[]>> => {
     const rows = new Map<number, MalListRow>()
     for (const status of statuses) {
       const seen = new Set<number>()
       for (let offset = 0; ;) {
-        const page = await listPage(ctx, { user, status, order: 1, offset })
+        const page = await listPage(ctx, { user, status, order: 1, offset, ...onList(medium) })
         if (page.kind !== 'data') return page
         let added = 0
         for (const row of page.data) {
@@ -204,89 +219,92 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     return { kind: 'data', data: [...rows.values()] }
   }
 
-  const load = async (ctx: MalTrackerContext, at: number): Promise<MalRead<ListIndex>> => {
+  const load = async (ctx: MalTrackerContext, medium: Medium, at: number): Promise<MalRead<ListIndex>> => {
+    const list = lists[medium]
     const who = await whoami(ctx)
     if (who.kind === 'signed-out') {
-      if (at === epoch) index = { kind: 'signed-out', checkedAt: now() }
+      if (at === epoch) list.index = { kind: 'signed-out', checkedAt: now() }
       return who
     }
     if (who.kind !== 'data') return who
     const user = who.data
-    const held = index?.kind === 'list' && index.user === user ? index : undefined
+    const held = list.index?.kind === 'list' && list.index.user === user ? list.index : undefined
     let next: ListIndex | undefined
     if (held && held.rows.size > LIST_PAGE_SIZE && now() - held.fullAt < FULL_TTL_MS) {
-      const recent = await readRecent(ctx, user)
+      const recent = await readRecent(ctx, medium, user)
       if (recent.kind !== 'data') return recent
       const last = recent.data.at(-1)
       // with every row of the page changed since the last read, more may have changed beyond it
       if (last && (last.updatedAt ?? 0) < held.watermark) next = { ...held, ...upsertRows(held, recent.data), checkedAt: now() }
     }
     if (!next) {
-      const whole = await readWhole(ctx, user, [7])
+      const whole = await readWhole(ctx, medium, user, [7])
       if (whole.kind !== 'data') return whole
       const readAt = now()
       next = { kind: 'list', user, ...replaceLists(undefined, [7], whole.data), fullAt: readAt, checkedAt: readAt }
     }
-    if (at === epoch) index = next
+    if (at === epoch) list.index = next
     return { kind: 'data', data: next }
   }
 
   /**
-   * The list, read at most `freshWithin` ago. One read at a time, shared by everyone who asks while it
-   * runs and owned by none of them: `signal` gives up this caller's wait, never the read. A read that
-   * a sign in or a write overtook is not kept, and is made again.
+   * The list of `medium`, read at most `freshWithin` ago. One read at a time, shared by everyone who
+   * asks while it runs and owned by none of them: `signal` gives up this caller's wait, never the read.
+   * A read that a sign in or a write overtook is not kept, and is made again.
    */
-  const indexOf = async (ctx: MalTrackerContext, freshWithin: number, signal?: AbortSignal): Promise<MalRead<ListIndex>> => {
+  const indexOf = async (ctx: MalTrackerContext, medium: Medium, freshWithin: number, signal?: AbortSignal): Promise<MalRead<ListIndex>> => {
+    const list = lists[medium]
     for (;;) {
-      const held = index
+      const held = list.index
       if (held && now() - held.checkedAt < freshWithin) return held.kind === 'list' ? { kind: 'data', data: held } : { kind: 'signed-out' }
-      if (!loading || loading.epoch !== epoch) {
-        const started = { epoch, promise: load(ctx, epoch) }
-        const done = () => { if (loading === started) loading = undefined }
+      if (!list.loading || list.loading.epoch !== epoch) {
+        const started = { epoch, promise: load(ctx, medium, epoch) }
+        const done = () => { if (list.loading === started) list.loading = undefined }
         started.promise.then(done, done)
-        loading = started
+        list.loading = started
       }
-      const flight = loading
+      const flight = list.loading
       const result = await raced(flight.promise, signal)
       if (flight.epoch === epoch || result.kind === 'blocked' || result.kind === 'error') return result
     }
   }
 
-  /** Brings rows read after a write into the index, unless a sign in or another write came first. */
-  const patch = (mine: number, user: string, update: (held: MalRows) => MalRows) => {
-    if (epoch === mine && index?.kind === 'list' && index.user === user) index = { ...index, ...update(index) }
+  /** Brings rows read after a write into the index of `medium`, unless a sign in or another write came first. */
+  const patch = (medium: Medium, mine: number, user: string, update: (held: MalRows) => MalRows) => {
+    const list = lists[medium]
+    if (epoch === mine && list.index?.kind === 'list' && list.index.user === user) list.index = { ...list.index, ...update(list.index) }
   }
 
-  const read = async (ctx: MalTrackerContext, uri: string, animeId: number): Promise<TrackerAnswer> => {
+  const read = async (ctx: MalTrackerContext, uri: string, medium: Medium, animeId: number): Promise<TrackerAnswer> => {
     let result: MalRead<ListIndex>
     try {
-      result = await indexOf(ctx, INDEX_TTL_MS, ctx.request.signal)
+      result = await indexOf(ctx, medium, INDEX_TTL_MS, ctx.request.signal)
     } catch (error) {
-      return failedReadAnswer(uri, malTracker(userOf()), error)
+      return failedReadAnswer(uri, malTracker(userOf(medium)), error, medium)
     }
-    if (result.kind === 'signed-out') return answer(uri, 'SIGNED_OUT', {}, null)
-    if (result.kind === 'blocked') return answer(uri, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
-    if (result.kind === 'error') return errorAnswer(uri, malTracker(userOf()), result.message)
+    if (result.kind === 'signed-out') return answer(uri, medium, 'SIGNED_OUT', {}, null)
+    if (result.kind === 'blocked') return answer(uri, medium, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
+    if (result.kind === 'error') return errorAnswer(uri, malTracker(userOf(medium)), result.message, medium)
     const { user, rows } = result.data
     const row = rows.get(animeId)
     return row
-      ? answer(uri, 'LISTED', { entry: listEntryOf(user, row), episodeCount: row.episodes }, user)
-      : answer(uri, 'NOT_LISTED', { episodeCount: cards.get(animeId) ?? null }, user)
+      ? answer(uri, medium, 'LISTED', { entry: listEntryOf(user, row), episodeCount: row.episodes }, user)
+      : answer(uri, medium, 'NOT_LISTED', { episodeCount: MAL_MEDIA[medium].card ? cards.get(animeId) ?? null : null }, user)
   }
 
-  /** The whole list as `viewerLists` answers it, read as `read` reads it. */
-  const readList = async (ctx: MalTrackerContext) => {
+  /** The whole list of `medium` as `viewerLists` answers it, read as `read` reads it. */
+  const readList = async (ctx: MalTrackerContext, medium: Medium) => {
     let result: MalRead<ListIndex>
     try {
-      result = await indexOf(ctx, INDEX_TTL_MS, ctx.request.signal)
+      result = await indexOf(ctx, medium, INDEX_TTL_MS, ctx.request.signal)
     } catch {
-      return ownList(malTracker(userOf()), 'ERROR')
+      return ownList(malTracker(userOf(medium)), 'ERROR', [], medium)
     }
-    if (result.kind === 'signed-out') return ownList(malTracker(), 'SIGNED_OUT')
-    if (result.kind === 'blocked') return ownList(malTracker(userOf()), 'PAUSED')
-    if (result.kind === 'error') return ownList(malTracker(userOf()), 'ERROR')
+    if (result.kind === 'signed-out') return ownList(malTracker(), 'SIGNED_OUT', [], medium)
+    if (result.kind === 'blocked') return ownList(malTracker(userOf(medium)), 'PAUSED', [], medium)
+    if (result.kind === 'error') return ownList(malTracker(userOf(medium)), 'ERROR', [], medium)
     const { user, rows } = result.data
-    return ownList(malTracker(user), 'LISTED', [...rows.values()].map(row => listItemOf(user, row)))
+    return ownList(malTracker(user), 'LISTED', [...rows.values()].map(row => listItemOf(user, row)), medium)
   }
 
   /** Posts one phase of a save, once: a write the page lost is never sent again. */
@@ -333,13 +351,13 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
    * step was accepted; and once more after CONFIRM_RETRY_MS when the list shows nothing of the write
    * yet. A pause is never waited out here: it is reported, and the list is read after it.
    */
-  const confirm = async (ctx: MalTrackerContext, user: string, mine: number, animeId: number, expect: MalExpect, before: MalListRow | undefined, accepted: boolean): Promise<MalRead<MalListRow | undefined>> => {
+  const confirm = async (ctx: MalTrackerContext, medium: Medium, user: string, mine: number, animeId: number, expect: MalExpect, before: MalListRow | undefined, accepted: boolean): Promise<MalRead<MalListRow | undefined>> => {
     try {
       if (pacer.pausedUntil()) return { kind: 'blocked', retryAfter: null }
       const look = async (): Promise<MalRead<MalListRow | undefined>> => {
-        const recent = await readRecent(ctx, user)
+        const recent = await readRecent(ctx, medium, user)
         if (recent.kind !== 'data') return recent
-        patch(mine, user, held => upsertRows(held, recent.data))
+        patch(medium, mine, user, held => upsertRows(held, recent.data))
         return { kind: 'data', data: recent.data.find(row => row.animeId === animeId) }
       }
       const first = await look()
@@ -347,9 +365,9 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
       let after = first.data
       if (!after && accepted) {
         const statuses = listsFor(expect.status)
-        const whole = await readWhole(ctx, user, statuses)
+        const whole = await readWhole(ctx, medium, user, statuses)
         if (whole.kind !== 'data') return whole
-        patch(mine, user, held => replaceLists(held, statuses, whole.data))
+        patch(medium, mine, user, held => replaceLists(held, statuses, whole.data))
         after = whole.data.find(row => row.animeId === animeId)
       }
       if (mismatchOf(expect, after, before) && showsNoChange(after, before)) {
@@ -364,14 +382,14 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     }
   }
 
-  const save = async (ctx: MalTrackerContext, animeId: number, input: ListEntryInput, turn: SaveTurn): Promise<WriteOutcome[]> => {
+  const save = async (ctx: MalTrackerContext, medium: Medium, animeId: number, input: ListEntryInput, turn: SaveTurn): Promise<WriteOutcome[]> => {
     const until = pacer.pausedUntil()
     if (until) return outcome('FAILED', waitMessage(until))
-    const found = await indexOf(ctx, FRESH_FOR_WRITE_MS)
+    const found = await indexOf(ctx, medium, FRESH_FOR_WRITE_MS)
     if (found.kind !== 'data') return notReadable(found)
     const { user } = found.data
     let before = found.data.rows.get(animeId)
-    const plan = planWrite(animeId, before, input)
+    const plan = planWrite(animeId, before, input, medium)
     if ('error' in plan) return outcome('REFUSED', plan.error)
     if ('noop' in plan) return outcome('SAVED', null, before ? listEntryOf(user, before) : null)
 
@@ -388,9 +406,9 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
         }
         sentAny = true
         if (sent.kind !== 'sent' || !sent.complete) accepted = false
-        const after = await confirm(ctx, user, mine, animeId, phase.expect, before, sent.kind === 'sent' && sent.complete)
+        const after = await confirm(ctx, medium, user, mine, animeId, phase.expect, before, sent.kind === 'sent' && sent.complete)
         if (after.kind !== 'data') {
-          stale()
+          stale(medium)
           if (accepted) return outcome('SAVED', null)
           return outcome('FAILED', unconfirmed('save', after))
         }
@@ -406,10 +424,10 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     }
   }
 
-  const remove = async (ctx: MalTrackerContext, animeId: number, turn: SaveTurn): Promise<WriteOutcome[]> => {
+  const remove = async (ctx: MalTrackerContext, medium: Medium, animeId: number, turn: SaveTurn): Promise<WriteOutcome[]> => {
     const until = pacer.pausedUntil()
     if (until) return outcome('FAILED', waitMessage(until))
-    const found = await indexOf(ctx, FRESH_FOR_WRITE_MS)
+    const found = await indexOf(ctx, medium, FRESH_FOR_WRITE_MS)
     if (found.kind !== 'data') return notReadable(found)
     const { user } = found.data
     const before = found.data.rows.get(animeId)
@@ -418,24 +436,24 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
 
     await turn.ready()
     const mine = ++epoch
-    const sent = await send(ctx, user, [{ kind: 'delete', animeId }])
+    const sent = await send(ctx, user, [{ kind: 'delete', animeId, ...onList(medium) }])
     turn.wrote()
     if (sent.kind === 'not-sent' || sent.kind === 'refused') return unwritten(sent.read, user)
     try {
-      // the delete endpoint is known only from MAL-Sync's code of 2021, so an accepted answer proves
-      // nothing: the lists that may serve the entry are read whole
+      // the delete endpoint is known only from MAL-Sync's code of 2021 (a manga's is inferred from it), so
+      // an accepted answer proves nothing: the lists that may serve the entry are read whole
       const statuses = listsHolding(before)
       let whole: MalRead<MalListRow[]>
       try {
-        whole = pacer.pausedUntil() ? { kind: 'blocked', retryAfter: null } : await readWhole(ctx, user, statuses)
+        whole = pacer.pausedUntil() ? { kind: 'blocked', retryAfter: null } : await readWhole(ctx, medium, user, statuses)
       } catch (error) {
         whole = { kind: 'error', message: messageOf(error) }
       }
       if (whole.kind !== 'data') {
-        stale()
+        stale(medium)
         return outcome('FAILED', unconfirmed('removal', whole))
       }
-      patch(mine, user, held => replaceLists(held, statuses, whole.data))
+      patch(medium, mine, user, held => replaceLists(held, statuses, whole.data))
       if (whole.data.some(row => row.animeId === animeId)) return outcome('FAILED', forPage.formatMessage({ id: 'MyAnimeList still lists it', defaultMessage: 'MyAnimeList still lists it' }))
       return outcome('SAVED', null)
     } finally {
@@ -446,21 +464,22 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
   return {
     Subscription: {
       tracking: {
-        subscribe: async function* (_parent: unknown, { input }: { input: { uri: string } }, ctx: MalTrackerContext) {
+        subscribe: async function* (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: MalTrackerContext) {
           const { uri } = input
+          const medium = mediumOrVideo(input.medium)
           let target: CatalogueTarget
           try {
-            target = await targetOf(uri, ctx)
+            target = await targetOf(uri, medium, ctx)
           } catch (error) {
-            yield trackingOf(uri, errorAnswer(uri, malTracker(userOf()), messageOf(error)))
+            yield trackingOf(uri, medium, errorAnswer(uri, malTracker(userOf(medium)), messageOf(error), medium))
             return
           }
           if (target.kind === 'none') {
-            yield trackingOf(uri, answer(uri, 'NO_ID'))
+            yield trackingOf(uri, medium, answer(uri, medium, 'NO_ID'))
             return
           }
           if (target.kind === 'ambiguous') {
-            yield trackingOf(uri, answer(uri, 'AMBIGUOUS', { candidates: target.candidates }))
+            yield trackingOf(uri, medium, answer(uri, medium, 'AMBIGUOUS', { candidates: target.candidates }))
             return
           }
           watchSession(ctx)
@@ -478,22 +497,22 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
               // said before the pacer holds the read back, so a paused tracker is not a silent one
               const pausedUntil = pacer.pausedUntil()
               if (pausedUntil && last?.state !== 'PAUSED') {
-                last = answer(uri, 'PAUSED', { error: waitMessage(pausedUntil) })
-                yield trackingOf(uri, last)
+                last = answer(uri, medium, 'PAUSED', { error: waitMessage(pausedUntil) })
+                yield trackingOf(uri, medium, last)
               }
-              last = await read(ctx, uri, target.id)
+              last = await read(ctx, uri, medium, target.id)
               // asked again once the pause is over, which the pacer waits out. With no pause set nothing
               // would hold the next read back, so it waits like a failed read.
               const retry = last.state === 'PAUSED' && pacer.pausedUntil() !== undefined
-              yield trackingOf(uri, last)
+              yield trackingOf(uri, medium, last)
               if (retry) continue
               // asked once the answer is on screen, so the row can tell whether progress means the same on
-              // MyAnimeList for an anime the list does not hold
-              if (last.state === 'NOT_LISTED' && !cards.has(target.id)) {
+              // MyAnimeList for an anime the list does not hold. A manga has no such card.
+              if (MAL_MEDIA[medium].card && last.state === 'NOT_LISTED' && !cards.has(target.id)) {
                 const episodeCount = await cardCount(ctx, target.id)
                 if (episodeCount != null) {
                   last = { ...last, episodeCount }
-                  yield trackingOf(uri, last)
+                  yield trackingOf(uri, medium, last)
                 }
               }
               if (!await next(last.state === 'PAUSED' || last.state === 'ERROR')) return
@@ -505,7 +524,8 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
       },
       // read and read again exactly as `tracking` is, off the same index
       viewerLists: {
-        subscribe: async function* (_parent: unknown, _args: unknown, ctx: MalTrackerContext) {
+        subscribe: async function* (_parent: unknown, args: { medium?: Medium | null }, ctx: MalTrackerContext) {
+          const medium = mediumOrVideo(args.medium)
           watchSession(ctx)
           const own = session(ctx)
           const wakes = changes(listener => {
@@ -519,9 +539,9 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
             for (;;) {
               if (pacer.pausedUntil() && last !== 'PAUSED') {
                 last = 'PAUSED'
-                yield ownList(malTracker(userOf()), 'PAUSED')
+                yield ownList(malTracker(userOf(medium)), 'PAUSED', [], medium)
               }
-              const list = await readList(ctx)
+              const list = await readList(ctx, medium)
               last = list.viewerLists.lists[0]!.state
               yield list
               if (last === 'PAUSED' && pacer.pausedUntil() !== undefined) continue
@@ -536,26 +556,28 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     Mutation: {
       saveListEntry: async (
         _parent: unknown,
-        { input }: { input: { uri: string, entry: ListEntryInput } },
+        { input }: { input: { uri: string, entry: ListEntryInput, medium?: Medium | null } },
         ctx: MalTrackerContext,
       ): Promise<WriteOutcome[]> => {
         try {
           watchSession(ctx)
-          const target = await targetOf(input.uri, ctx)
+          const medium = mediumOrVideo(input.medium)
+          const target = await targetOf(input.uri, medium, ctx)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => save(ctx, target.id, input.entry, turn))
+          return await saves.run(turn => save(ctx, medium, target.id, input.entry, turn))
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }
       },
-      deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string } }, ctx: MalTrackerContext): Promise<WriteOutcome[]> => {
+      deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: MalTrackerContext): Promise<WriteOutcome[]> => {
         try {
           watchSession(ctx)
-          const target = await targetOf(input.uri, ctx)
+          const medium = mediumOrVideo(input.medium)
+          const target = await targetOf(input.uri, medium, ctx)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => remove(ctx, target.id, turn))
+          return await saves.run(turn => remove(ctx, medium, target.id, turn))
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }
