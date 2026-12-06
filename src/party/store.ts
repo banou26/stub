@@ -707,7 +707,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     }),
     setName: name => {
       ownName = name
-      try { name ? storage?.setItem(PARTY_NAME_KEY, name) : storage?.removeItem(PARTY_NAME_KEY) } catch {}
+      try { if (name) storage?.setItem(PARTY_NAME_KEY, name); else storage?.removeItem(PARTY_NAME_KEY) } catch {}
       if (name) send({ t: 'name', name })
     },
     name: () => ownName,
