@@ -14,6 +14,7 @@ export const packages = {
     const { port1, port2 } = new MessageChannel()
     iframe.contentWindow!.postMessage('stage-plugin', PLUGIN_ORIGIN, [port2])
     const remote = await expose({}, { transport: port1 })
-    return { remote, frame: iframe, unmount: () => port1.close() }
+    const closed = Promise.withResolvers<void>()
+    return { remote, frame: iframe, closed: closed.promise, unmount: () => { port1.close(); closed.resolve() } }
   },
 }

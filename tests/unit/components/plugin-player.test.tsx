@@ -9,14 +9,18 @@ import { PLUGIN_VALUES_KEY } from '../../../src/plugin-list'
 import { setAutoplay } from '../../../src/utils/autoplay'
 import { keepAudioLanguage, keepSubtitleLanguage } from '../../../src/utils/track-languages'
 
-// FKN's mount of a package into the player's frame: each call is one document of the package, serving `source`
-const fkn = vi.hoisted(() => ({ mounts: 0, unmounted: 0, fail: false, source: {} as object }))
+// FKN's mount of a package into the player's frame: each call is one document of the package, serving `source`;
+// `close` settles the last mount's `closed`, as its page starting again does
+const fkn = vi.hoisted(() => ({ mounts: 0, unmounted: 0, fail: false, source: {} as object, close: () => {} }))
 vi.mock('@fkn/lib', () => ({
   packages: {
     mount: async () => {
       fkn.mounts++
       if (fkn.fail) throw new Error('no broker')
-      return { remote: fkn.source, unmount: () => { fkn.unmounted++ } }
+      let close = () => {}
+      const closed = new Promise<void>(resolve => { close = resolve })
+      fkn.close = close
+      return { remote: fkn.source, closed, unmount: () => { fkn.unmounted++; close() } }
     },
   },
 }))
@@ -134,6 +138,56 @@ test('one document of the package plays each release of its source in turn, and 
   unmount(hosts.pop()!)
   await settle()
   expect(fkn.unmounted).toBe(1)
+})
+
+test('a package page that starts again is mounted again and plays the release it was showing', async () => {
+  const { played } = playing()
+  const { host, next } = await shown(1)
+  await next(2)
+  fkn.close()
+  await settle()
+  expect(fkn.mounts).toBe(2)
+  expect(played).toEqual(['extsrc:1', 'extsrc:2', 'extsrc:2'])
+  expect(host.querySelector('.failed')).toBeNull()
+  const [, gone, second, dropped, third] = props.onPlayback.mock.calls.map(([link]) => link)
+  expect(gone).toBeUndefined()
+  expect(dropped, 'the dead page\'s link goes').toBeUndefined()
+  expect(third).not.toBe(second)
+})
+
+test('a page that closes again before the release plays fails rather than loops, and its frame is blanked', async () => {
+  const { played, source } = playing()
+  const { host } = await shown(1)
+  source.play.mockImplementationOnce(() => new Promise<boolean>(() => {}))
+  fkn.close()
+  await settle()
+  fkn.close()
+  await settle()
+  expect(fkn.mounts).toBe(2)
+  expect(fkn.unmounted).toBe(1)
+  expect(played).toEqual(['extsrc:1'])
+  expect(host.querySelector('.failed')).not.toBeNull()
+})
+
+test('a page that starts again after it played again is mounted again each time', async () => {
+  const { played } = playing()
+  const { host } = await shown(1)
+  fkn.close()
+  await settle()
+  fkn.close()
+  await settle()
+  expect(fkn.mounts).toBe(3)
+  expect(played).toEqual(['extsrc:1', 'extsrc:1', 'extsrc:1'])
+  expect(host.querySelector('.failed')).toBeNull()
+})
+
+test('a page closed by the player going away is not mounted again', async () => {
+  playing()
+  await shown(1)
+  unmount(hosts.pop()!)
+  await settle()
+  expect(fkn.unmounted).toBe(1)
+  expect(fkn.mounts).toBe(1)
 })
 
 test('each release has a link of its own, and the last one\'s goes as the next plays', async () => {

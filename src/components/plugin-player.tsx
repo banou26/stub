@@ -150,22 +150,46 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, sta
     const iframe = slot.current
     if (!iframe) return
     let done = false
+    let attempt = 0
+    let closes = 0
     let link: PlaybackLink | undefined
     let stopFullscreen: (() => void) | undefined
     let stopAutoplay: (() => void) | undefined
-    setFailed(false)
-    setActive(undefined)
+    const stop = () => {
+      setActive(undefined)
+      stopFullscreen?.()
+      stopAutoplay?.()
+      if (link) { link.dispose(); callbacks.current.onPlayback?.(undefined) }
+      link = stopFullscreen = stopAutoplay = undefined
+    }
 
     const run = async () => {
+      const own = ++attempt
+      const stale = () => done || own !== attempt
+      setFailed(false)
+      setActive(undefined)
       try {
         // the SAME contract tag the worker connects under. Both are stub asking for `stub-source@1`, and
         // this is the hop that renders the package into stub's own document, so it is the last one that
         // should arrive unnamed: a package reading `protocol` to decide what it serves would otherwise
         // see null here and have to guess.
-        mounted.current ??= packages.mount<PluginPayload>(pluginUri, { iframe, protocol: STUB_SOURCE_PROTOCOL })
+        const mount = mounted.current ??= packages.mount<PluginPayload>(pluginUri, { iframe, protocol: STUB_SOURCE_PROTOCOL })
           .catch(error => { mounted.current = undefined; throw error })
-        const connection = await mounted.current
-        if (done) return
+        const connection = await mount
+        if (stale()) return
+        // the package's page started again (a reload, its own navigation, a library update): its old
+        // connection is dead, so the release is played on a fresh mount. A page that closes again
+        // before it plays is left: its frame is blanked and the player says it failed
+        void connection.closed.then(() => {
+          if (done || mounted.current !== mount) return
+          mounted.current = undefined
+          attempt++
+          stop()
+          if (++closes > 1) {
+            void Promise.resolve(connection.unmount()).catch(() => {})
+            setFailed(true)
+          } else void run()
+        })
         // one package may ship a family of sources, so the one that owns this release is picked by the
         // origin its uri carries. The single-source shape is the same payload without the list, which
         // is what every plugin written before source families sends.
@@ -173,19 +197,20 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, sta
         const payload = connection.remote
         // this document is not the one the worker's connection configured
         if (payload.configure) await handValues(payload.configure, loadPluginValues(pluginUri))
-        if (done) return
+        if (stale()) return
         const source = payload.sources?.find(entry => entry.origin === origin) ?? payload
         const played = await source.play?.({ uri: release.uri, url: release.url, languages: viewerLanguages() })
-        if (done) return
+        if (stale()) return
         // false is the source saying it cannot play THIS release, which is a fallback, not a failure
         if (!played) { callbacks.current.onUnplayable(); return }
         link = pluginPlaybackLink(source, iframe)
         if (link) callbacks.current.onPlayback?.(link)
         if (stage?.current) stopFullscreen = servePluginFullscreen(source, stage.current, window, iframe)
         stopAutoplay = servePluginAutoplay(source)
+        closes = 0
         setActive({ uri: release.uri, url: release.url, source })
       } catch (error) {
-        if (done) return
+        if (stale()) return
         console.warn(`Source '${pluginUri}' could not start playback:`, error)
         setFailed(true)
       }
@@ -194,10 +219,7 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, sta
 
     return () => {
       done = true
-      setActive(undefined)
-      stopFullscreen?.()
-      stopAutoplay?.()
-      if (link) { link.dispose(); callbacks.current.onPlayback?.(undefined) }
+      stop()
     }
   }, [pluginUri, release.uri, release.url])
 
