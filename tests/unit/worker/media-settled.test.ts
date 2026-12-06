@@ -229,6 +229,22 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     expect(await Promise.race([next, quiet().then(() => 'nothing')])).toBe('nothing')
   })
 
+  // A book's address on movies.fkn.app and series.fkn.app ends on the not-found page, even after a first draw the
+  // site kept: no category a later source names makes a book one of its titles
+  test('a page drawn before its title turned out a book answers null once settled, on a site that keeps no books', async () => {
+    graph.on = true
+    setSite('series')
+    cluster.categories = ['SERIES']
+    const [anilist] = sources.asked = [source('anilist')]
+    const media = open()
+    opened.push(media)
+    expect(await media.next()).toBe(false)
+    cluster.categories = ['MANGA']
+    anilist!.end()
+
+    expect(await Promise.race([media.answer(), quiet().then(() => 'nothing')])).toBeNull()
+  })
+
   test('is not settled while one source is still out', async () => {
     const [anilist] = sources.asked = [source('anilist'), source('anizip')]
     const media = open()

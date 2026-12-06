@@ -7,6 +7,7 @@ import { implementsSimilarMedia, proxyRequestToExtractors, similarOutcomeFrom } 
 import { resolveSimilarRuns } from '../../similar-consumer'
 import { findAggregatedMedia, findAllAggregatedMedia, findAggregatedEpisodesForMedia, findMediaForPage, findRunEpisodes, hideAttachedContainers } from '../../store/db'
 import { isListing, siteMedia, sortPage } from '../../store/filter'
+import { mediumOfCategories } from '../../../site'
 import { fuzzyMergeMediaClusters } from '../../store/fuzzy-merge'
 import { aggregateMedia, aggregateEpisode, sameAsHandleUris } from '../../store/aggregate'
 import { askAddressOf, createMediaReader, createPageReader, episodesOf, followedShowAddress, passSettled, readStore } from '../../graph'
@@ -169,7 +170,7 @@ export const resolvers = {
                 console.error(new Error('media: the similar asks failed', { cause: error }))
               }),
             ])
-            return { media: siteMedia(media as unknown as Media), asking }
+            return { media: siteMedia(media as unknown as Media), book: mediumOfCategories(media.categories as string[] | undefined) === 'BOOK', asking }
           }
           // A show whose run is in the store is shown as that run: see `preferAttachedRun` in
           // store/db.ts, where the choice lives so it can be pinned (this module reaches urql and
@@ -178,7 +179,7 @@ export const resolvers = {
           if (!cluster.length) return undefined
           const media = aggregateMedia(cluster, location.origin)
           askUnasked(media.uri, true)
-          return { media: siteMedia(media), asking: askSimilarRuns(cluster) }
+          return { media: siteMedia(media), book: false, asking: askSimilarRuns(cluster) }
         }
 
         let drawn = false
@@ -194,8 +195,9 @@ export const resolvers = {
           if (found && settling.settled()) await found.asking
           const settled = settling.settled() && settles === since
           // Null is a title no source answered or the site does not keep, and only once settled: a category can
-          // arrive late, and a page on a 404 until it does would flash one. A page already drawn stays.
-          if (!found?.media) return settled && !drawn ? null : undefined
+          // arrive late, and a page on a 404 until it does would flash one. A page already drawn stays, unless the
+          // title turned out a book on a site that keeps none, which no later category brings back.
+          if (!found?.media) return settled && (!drawn || found?.book) ? null : undefined
           drawn = true
           return { ...found.media, settled }
         }
