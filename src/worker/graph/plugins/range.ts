@@ -2264,7 +2264,7 @@ export const rangePlugin: Plugin = {
           confidence: verdict.rule === 'dates' ? 1 : verdict.coverage,
           // a sequence range carries the SHAPE of its alignment, since "why these rows" is a
           // different question from "how many", and the two counts behind it are what answer it
-          evidence: { rule: verdict.rule, theirs: total, ours: runLength, ...verdict.sequence ?? {} },
+          evidence: { rule: verdict.rule, theirs: total, ours: runLength, ...verdict.sequence },
           supports: candidate.via,
           range: hull,
         })

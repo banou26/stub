@@ -278,7 +278,7 @@ const episodePanel = row => {
     type: 'number',
     value: range[field] ?? '',
     oninput: event => {
-      const next = { ...(ranges.get(row.uri) ?? {}) }
+      const next = { ...ranges.get(row.uri) }
       next[field] = event.target.value === '' ? undefined : Number(event.target.value)
       ranges.set(row.uri, next)
       renderRun()
