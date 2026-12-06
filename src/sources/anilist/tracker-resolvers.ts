@@ -70,8 +70,9 @@ const SIGN_IN = forPage.formatMessage({ id: 'Sign in to AniList to save to it', 
  *
  * A BOOK question reads and writes the viewer's MANGA list and any other question their ANIME list. Each
  * read asks for its type, which an id of the other type answers 404, so each type's reads are remembered,
- * and read again after a write, apart. The id alone decides what a save writes, AniList numbering anime and manga in one space, so a BOOK
- * save goes out only at an id AniList answered as a manga, asked first when no read of it did.
+ * and read again after a write, apart. The id alone decides what a save writes, AniList numbering anime and
+ * manga in one space, so a BOOK save goes out only at an id AniList answered as a manga, asked first when no
+ * read of it did.
  */
 export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createPacer({ now, wait })
