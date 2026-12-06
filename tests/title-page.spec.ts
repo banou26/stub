@@ -2924,3 +2924,103 @@ test.describe('the watch page in German, Japanese and the pseudo-language', () =
     expect(new Set(englishIn(words, english())).size).toBeGreaterThan(12)
   })
 })
+
+// A book's page, look A of 2026-12-07: its counts as chips where an anime's episodes are, its facts in publishing words,
+// Read on its reader in the viewer's language where Play is, and no episode list, no trailer and no tracking control,
+// which AniList's one id space for anime and manga would otherwise read and write as the viewer's anime entry. The
+// three books are AniList's own answers (tests/fake-fetch.ts), each with a trailer AniList names.
+const CHAINSAW_MAN = 'ag:(anilist:105778)'
+const OMNISCIENT_READER = 'ag:(anilist:119257)'
+const MUSHOKU_NOVEL = 'ag:(anilist:85470)'
+const siteOrigin = (site: string) => origin.replace('127.0.0.1', `${site}.localhost`)
+
+const chipTexts = (page: Page) => page.locator('.heading > .chips > .chip').allTextContents()
+const factLines = (page: Page) => page.locator('.facts > div:not(.pills)').evaluateAll(lines =>
+  lines.map(line => `${line.querySelector('dt')?.textContent}: ${line.querySelector('dd')?.textContent}`))
+
+/** Opens a book's page on `at` and waits for it to settle: every held place let go, its credits drawn. */
+const openBook = async (page: Page, uri: string, at = origin) => {
+  await page.goto(`${at}/title/${uri}`)
+  await expect(page.locator('[data-characters]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.body .pending')).toHaveCount(0, { timeout: 30_000 })
+}
+
+/** What a book's page must never draw: an episode list, a trailer, a Play button, or any tracking control. */
+const expectNoVideoParts = async (page: Page, where: string) => {
+  await expect(page.locator('[data-episodes]'), `${where}: no episode list`).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Trailer' }), `${where}: no trailer`).toHaveCount(0)
+  await expect(page.locator('a.play[href^="/watch/"]'), `${where}: no Play`).toHaveCount(0)
+  await expect(page.locator('.tracking-compact, select[name="compact-status"], [aria-label="Quick tracking"]'), `${where}: no tracking control`).toHaveCount(0)
+}
+
+test('a finished manga draws its counts as chips, its facts and Read on its English reader, and no episode, trailer or tracking, at 1440 and 390 px', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, CHAINSAW_MAN)
+    await expect(heading(page)).toHaveText('Chainsaw Man')
+    expect(await chipTexts(page), `${width} px`).toEqual(['232 Chapters', '24 Volumes', 'Manga', 'Finished', '84%'])
+    expect(await factLines(page), `${width} px`).toEqual([
+      'Format: Manga', 'Chapters: 232', 'Volumes: 24', 'Status: Finished', 'Published: Dec 3, 2018 to Mar 25, 2026', 'Country: Japan', 'Source: Original',
+    ])
+    const read = page.locator('.actions a.play')
+    await expect(read).toHaveText('Read on MANGA Plus')
+    await expect(read).toHaveAttribute('href', 'https://mangaplus.shueisha.co.jp/titles/100037')
+    await expect(read).toHaveAttribute('target', '_blank')
+    await expect(page.locator('.actions .origins > a.origin[title="VIZ"]'), 'another reader is an icon beside it').toHaveCount(1)
+    await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read on opens is not repeated').toHaveCount(0)
+    await expectNoVideoParts(page, `${width} px`)
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+  }
+})
+
+test('a Korean webtoon still releasing reads Webtoon and Publishing, with no count, and Read on its English reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, OMNISCIENT_READER)
+  await expect(heading(page)).toHaveText('Omniscient Reader')
+  expect(await chipTexts(page)).toEqual(['Webtoon', 'Publishing', '86%'])
+  expect(await factLines(page)).toEqual([
+    'Format: Webtoon', 'Status: Publishing', 'Published: May 26, 2020', 'Country: South Korea', 'Source: Other', 'Also known as: 전지적 독자 시점',
+  ])
+  await expect(page.locator('.actions a.play')).toHaveText('Read on WEBTOON')
+  await expectNoVideoParts(page, 'the webtoon')
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('a light novel with no official reader draws no big button, its publisher\'s page an icon, and its volumes as a chip', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, MUSHOKU_NOVEL)
+  await expect(heading(page)).toHaveText('Mushoku Tensei: Jobless Reincarnation')
+  expect(await chipTexts(page)).toEqual(['26 Volumes', 'Light Novel', 'Finished', '85%'])
+  expect(await factLines(page)).toContain('Chapters: 334')
+  await expect(page.locator('.actions a.play')).toHaveCount(0)
+  await expect(page.locator('.actions .origins > a.origin[title="Seven Seas Entertainment"]')).toHaveAttribute('href', /sevenseasentertainment\.com/)
+  await expectNoVideoParts(page, 'the light novel')
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('anime.fkn.app opens a book\'s page too, and its preview draws the book with no episode, trailer or tracking', async ({ page }) => {
+  const anime = siteOrigin('anime')
+  await page.route(url => url.href.startsWith(anime), route => route.continue())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, CHAINSAW_MAN, anime)
+  await expect(heading(page)).toHaveText('Chainsaw Man')
+  await expectNoVideoParts(page, 'anime.fkn.app')
+
+  await page.goto(`${anime}/media/${CHAINSAW_MAN}`)
+  await expect(modal(page).locator('h2.title')).toHaveText('Chainsaw Man', { timeout: 30_000 })
+  await expect(modal(page).locator('.line')).toHaveText('Manga · Dec 3, 2018 · 232 Chapters', { timeout: 30_000 })
+  await expect(modal(page).locator('a.play')).toHaveText('Read on MANGA Plus')
+  await expect(modal(page).locator('.episode-list, .tracking-compact, .player')).toHaveCount(0)
+})
+
+// neither site asks AniList, so the page settles at the bound of the sources it does ask
+test('a book\'s address ends on the not-found page on movies.fkn.app and series.fkn.app', async ({ page }) => {
+  test.setTimeout(180_000)
+  for (const site of ['movies', 'series']) {
+    const at = siteOrigin(site)
+    await page.route(url => url.href.startsWith(at), route => route.continue())
+    await page.goto(`${at}/title/${CHAINSAW_MAN}`)
+    await expect(page.getByText('404 No page found'), site).toBeVisible({ timeout: 75_000 })
+    await expect(heading(page), site).toHaveCount(0)
+  }
+})

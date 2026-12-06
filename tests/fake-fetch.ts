@@ -16,6 +16,9 @@ import FRIEREN_SHOW from './fixtures/tmdb/show-frieren.html?raw'
 import SQUID_GAME_SHOW from './fixtures/tmdb/show-squid-game.html?raw'
 import BEBOP_MAL from './unit/sources/jikan/__fixtures__/mal-anime-1.html?raw'
 import WATCHMODE_BREAKING_BAD from './unit/sources/watchmode/__fixtures__/quick-search-breaking-bad.json'
+import CHAINSAW_MAN from './unit/sources/anilist/__fixtures__/anilist-manga-105778.json'
+import MUSHOKU_NOVEL from './unit/sources/anilist/__fixtures__/anilist-novel-85470.json'
+import OMNISCIENT_READER from './unit/sources/anilist/__fixtures__/anilist-webtoon-119257.json'
 
 const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt22248376' }
 
@@ -150,6 +153,8 @@ const LATE_FILM_NODE = {
   offers: [{ monetizationType: 'FREE', standardWebURL: 'https://tubitv.com/movies/900061', package: { shortName: 'tbv' } }],
 }
 const JUSTWATCH = [[RATED, RATED_NODE], [FILM, FILM_NODE], [PRIME_FILM, PRIME_FILM_NODE], [LATE_FILM, LATE_FILM_NODE]] as const
+// three books as AniList answered them, read signed out on 2026-12-07
+const BOOKS = [CHAINSAW_MAN, OMNISCIENT_READER, MUSHOKU_NOVEL]
 const SEQUEL_THEMES = {
   data: {
     findAnimeByExternalSite: [{
@@ -217,6 +222,9 @@ const TMDB: Record<string, string> = {
 // and answers it five seconds later, with its TMDB id and seven offers;
 // Spec Prime Film (anilist:900070) the same, with Prime Video on amazon.co.jp and Tubi, and Spec Late Film
 // (anilist:900060) with Tubi alone, forty seconds later.
+// AniList answers three books as it did on 2026-12-07: Chainsaw Man (anilist:105778), a finished manga with its counts
+// and readers, Omniscient Reader (anilist:119257), a Korean webtoon still releasing with no counts, and Mushoku Tensei's
+// light novel (anilist:85470), which has its publisher's page and no reader.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
@@ -278,6 +286,8 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
+  const book = BOOKS.find(({ data }) => data.Media.id === variables.id)
+  if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })
   if (variables.id === AIRING.id) {
