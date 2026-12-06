@@ -859,6 +859,23 @@ describe('the streaming links after the source icons', () => {
   const ANILIST = { relation: 'SAME_AS', node: { origin: 'anilist', url: 'https://anilist.co/anime/191656' } }
   const NETFLIX = { relation: 'SAME_AS', node: { origin: 'nf', url: 'https://www.netflix.com/title/82616221' } }
 
+  // A book's address names its MyAnimeList manga id, which no source answers for: its readers drew beside no icon
+  test('a book\'s pages draw though its address names its MyAnimeList manga id, and none Read on draws already', async () => {
+    const MANGA = { relation: 'SAME_AS', node: { origin: 'anilist', url: 'https://anilist.co/manga/105778' } }
+    const host = mount(
+      <Provider value={answering()}>
+        <SourceLinks
+          uri="ag:(anilist:105778,malmanga:116778)"
+          handles={[MANGA, { relation: 'SAME_AS', node: { origin: 'malmanga', url: 'https://myanimelist.net/manga/116778' } }]}
+          links={[{ site: 'MANGA Plus', url: 'https://mangaplus.shueisha.co.jp/titles/200098' }, { site: 'VIZ', url: 'https://www.viz.com/chainsaw-man' }]}
+          taken={['https://mangaplus.shueisha.co.jp/titles/100037']}
+        />
+      </Provider>
+    )
+    hosts.push(host)
+    expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/manga/105778', 'VIZ https://www.viz.com/chainsaw-man'])
+  })
+
   // as JustWatch, AniList and MyAnimeList name Even the Student Council Has Its Holes! for a viewer in Japan, with a
   // Netflix link and a Netflix icon beside
   test('are the viewer\'s country\'s and those naming none, one per site, and none on a source icon\'s site', async () => {
