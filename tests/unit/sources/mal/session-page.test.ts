@@ -199,7 +199,7 @@ describe('a write', () => {
   })
 })
 
-// APP-1287 step 2 (books in stub): the same calls on the viewer's manga list, under the names MAL_MEDIA gives it
+// the same calls on the viewer's manga list, under the names MAL_MEDIA gives it
 describe('a book', () => {
   // Mutation: build the list path as /animelist/ whatever the medium, and a book's page reads the anime list.
   test('reads /mangalist/<user>/load.json, and a VIDEO list or one that names no medium reads /animelist/', async () => {
@@ -230,7 +230,7 @@ describe('a book', () => {
 
     const [edit, add] = posts()
     expect(edit!.input).toBe('/ownlist/manga/edit.json?_=n2')
-    expect(JSON.parse(String(edit!.init?.body))).toEqual({ manga_id: 1, status: 1, num_read_chapters: 41, csrf_token: TOKEN })
+    expect(JSON.parse(edit!.init?.body as string)).toEqual({ manga_id: 1, status: 1, num_read_chapters: 41, csrf_token: TOKEN })
     expect(headersOf(edit!)).toMatchObject({ 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', 'x-requested-with': 'XMLHttpRequest' })
     expect(add!.input).toBe('/ownlist/manga/add.json?_=n3')
   })

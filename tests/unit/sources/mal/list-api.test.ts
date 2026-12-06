@@ -322,7 +322,7 @@ describe('the rows the tracker holds', () => {
   })
 })
 
-// APP-1287 step 2 (books in stub): a row of the viewer's manga list, and the writes a save takes on it
+// a row of the viewer's manga list, and the writes a save takes on it
 describe('a manga', () => {
   const monster = rowOf(MONSTER, 'BOOK')! // COMPLETED, 162 of 162 chapters, 18 of 18 volumes, score 9
   const berserk = rowOf(BERSERK, 'BOOK')! // WATCHING, 380 chapters and 42 volumes, counts not known yet

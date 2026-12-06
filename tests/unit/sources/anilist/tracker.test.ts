@@ -729,7 +729,7 @@ describe('the whole list', () => {
   })
 })
 
-// APP-1287 step 2 (books in stub): the viewer's MANGA list beside their ANIME list, reached only by a BOOK question
+// the viewer's MANGA list beside their ANIME list, reached only by a BOOK question
 describe('a BOOK question', () => {
   const BOOK_URI = 'ag:(anilist:30001,malmanga:1)'
   const MONSTER_LISTED = { data: { Viewer: VIEWER, Media: { ...MONSTER, mediaListEntry: MONSTER_ENTRY } } }
