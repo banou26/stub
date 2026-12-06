@@ -267,7 +267,7 @@ const style = css`
     .play.read {
       flex: 0 0 auto;
       min-width: 22rem;
-      padding: 0 1.6rem;
+      padding: 0 1rem;
       white-space: nowrap;
     }
 
