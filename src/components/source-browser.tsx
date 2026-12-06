@@ -511,7 +511,6 @@ const browserStyle = css`
   }
 `
 
-/** The tag naming what playing a source needs, on its card in Cards: an account with its site, or a paid plan there. */
 const AccessTag = ({ access }: { access?: SourceAccess }) => {
   const intl = useIntl()
   if (access === 'paid') return <span className="access">{intl.formatMessage({ id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' })}</span>

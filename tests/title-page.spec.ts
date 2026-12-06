@@ -2255,13 +2255,22 @@ test.describe('a viewer in Japan', () => {
       const outer = element.closest('.source')!.getBoundingClientRect()
       return Math.max(outer.left - inner.left, inner.right - outer.right, outer.top - inner.top, inner.bottom - outer.bottom)
     })
+    const corner = (tag: Locator) => tag.evaluate(element => {
+      const inner = element.getBoundingClientRect()
+      const outer = element.closest('.source')!.getBoundingClientRect()
+      return Math.max(inner.top - outer.top, outer.right - inner.right)
+    })
     for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await page.setViewportSize({ width, height })
       await expect(card('Prime Video').locator('.access')).toHaveText('Premium')
       await expect(card('3 releases on Spec Paid').locator('.access')).toHaveText('Account')
       await expect(card('3 releases on Spec Free').locator('.access'), 'an added source that needs nothing').toHaveCount(0)
       await expect(sources.locator('.access')).toHaveCount(2)
-      for (const tag of await sources.locator('.access').all()) expect(await outside(tag), `${width} px: ${await tag.textContent()} inside its card`).toBeLessThanOrEqual(0.5)
+      for (const tag of await sources.locator('.access').all()) {
+        expect(await outside(tag), `${width} px: ${await tag.textContent()} inside its card`).toBeLessThanOrEqual(0.5)
+        // a one-row card's tag is a tab in its top corner at the end: in the row it would push the name aside
+        expect(await corner(tag), `${width} px: ${await tag.textContent()} in its card's corner`).toBeLessThanOrEqual(1)
+      }
       const [tagged, bare] = await Promise.all([box(card('3 releases on Spec Paid')), box(card('3 releases on Spec Free'))])
       // the grid's tracks round apart by a fiftieth of a pixel at 1440 px
       expect(tagged.width, `${width} px: the tag takes no room in its card`).toBeCloseTo(bare.width, 1)
