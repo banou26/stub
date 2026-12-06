@@ -56,8 +56,8 @@ export const makeRemoteVideo = () => {
     play: async () => {}, pause: () => {},
     addEventListener: on, removeEventListener: off, dispatchEvent: () => true,
   }, {
-    volume: { configurable: true, enumerable: true, get: () => copy.volume, set: (value: number) => setByHandle('volume', value) },
-    muted: { configurable: true, enumerable: true, get: () => copy.muted, set: (value: boolean) => setByHandle('muted', value) },
+    volume: { configurable: true, enumerable: true, get: () => copy.volume, set: (value: number) => { setByHandle('volume', value) } },
+    muted: { configurable: true, enumerable: true, get: () => copy.muted, set: (value: boolean) => { setByHandle('muted', value) } },
   }) as unknown as RemoteVideoElement
 
   return { remote, video, setByPage }

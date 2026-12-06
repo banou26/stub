@@ -3,7 +3,7 @@ import { expect, test } from 'vite-plus/test'
 import { imdbThumbUrl, parseImdbRelations, type ConnectionTitle } from '../../../../src/sources/omdb/relations'
 import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
 
-const film = (id: string, title: string, year: number, edges: ConnectionTitle['connections'] = undefined): ConnectionTitle => ({
+const film = (id: string, title: string, year: number, edges?: ConnectionTitle['connections']): ConnectionTitle => ({
   id,
   titleText: { text: title },
   titleType: { id: 'movie' },

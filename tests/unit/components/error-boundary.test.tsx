@@ -151,7 +151,7 @@ describe('mounted with no Router above it', () => {
 
     expect(host.textContent).toContain('This page failed to render')
     expect(host.textContent).toContain('unrouted boom')
-    expect((errors.mock.calls[0]?.[0] as Error).message).toContain('/watch/anilist:1')
+    expect((errors.mock.calls[0]![0] as Error).message).toContain('/watch/anilist:1')
   })
 })
 

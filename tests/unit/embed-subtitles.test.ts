@@ -1,4 +1,5 @@
 import type { ExternalSubtitleTrack } from '@banou/media-player'
+import type { HostSubtitleControls } from '../../src/embed-subtitles'
 import type { ExternalSubtitleBundle } from '../../src/subtitles'
 
 import { describe, expect, test, vi } from 'vite-plus/test'
@@ -105,7 +106,7 @@ describe('embed-subtitles postMessage bridge', () => {
       load,
     }
 
-    let latest: ReturnType<typeof Object> | undefined
+    let latest: HostSubtitleControls | undefined
     const stopWatch = watchHostSubtitleControls(controls => { latest = controls }, embedWindow)
     const stopServe = serveEmbedExternalSubtitles(iframe, bundle, {
       host: hostWindow,

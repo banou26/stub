@@ -78,7 +78,7 @@ describe("the page's graphql", () => {
 
     expect(calls.map(call => call.input)).toEqual(['/?_=n1', '/graphql', '/graphql'])
     expect(calls[0]!.init).toMatchObject({ credentials: 'include' })
-    expect(calls.slice(1).map(call => (call.init?.headers as Record<string, string>)['x-csrf-token'])).toEqual([TOKEN, TOKEN])
+    expect(calls.slice(1).map(call => (call.init!.headers as Record<string, string>)['x-csrf-token'])).toEqual([TOKEN, TOKEN])
   })
 
   test('a home page that rendered no token is asked again by the next call, not kept', async () => {
@@ -103,7 +103,7 @@ describe("the page's graphql", () => {
 
     expect(answer.status).toBe(200)
     expect(calls.map(call => call.input)).toEqual(['/graphql', '/?_=n2', '/graphql'])
-    expect((calls[2]!.init?.headers as Record<string, string>)['x-csrf-token']).toBe(FRESH)
+    expect((calls[2]!.init!.headers as Record<string, string>)['x-csrf-token']).toBe(FRESH)
   })
 
   test('hands a second refusal back rather than asking forever', async () => {
