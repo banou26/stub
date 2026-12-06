@@ -14,7 +14,7 @@ import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, T
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import {
   AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, NOT_LISTED_BODY,
-  NO_MEDIA_ENTRY, NO_MEDIA_TRACKING, SIGNED_OUT_BODY, VIEWER, listBody,
+  NO_MEDIA_ENTRY, NO_MEDIA_RECORDED, NO_MEDIA_TRACKING, SIGNED_OUT_BODY, VIEWER, listBody,
 } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
@@ -1031,10 +1031,37 @@ describe('a BOOK question', () => {
     }
   })
 
-  // Mutations: look up before every BOOK save (each chapter a book's row marks costs a second request), or keep no
-  // id the lookup answered (each later save at that manga asks again).
-  test('a BOOK save at a manga a read answered sends the mutation alone, and at one never read sends the lookup first, once', async () => {
+  // Mutation: keep the id of a read of either type as a manga's, and a book save at an anime read before goes out
+  // unasked and writes the viewer's anime entry.
+  test.each([
+    ['the tracking read', (target: ReturnType<typeof setup>['target']) => readOnceAs(target, 'ag:(anilist:154587)')],
+    ['the whole list', async (target: ReturnType<typeof setup>['target']) => {
+      const subscription = listsAs(target)
+      await subscription.next()
+      subscription.close()
+    }],
+    ["a delete's lookup", (target: ReturnType<typeof setup>['target']) => removeAs(target, 'ag:(anilist:154587)')],
+  ] as const)('a BOOK save at an anime %s answered as an anime still asks first, and is refused by name', async (_read, read) => {
     const { target, asked } = setup({
+      StubTracking: () => response(LISTED_BODY),
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([{ ...AIRING_LIST_ENTRY, media: { ...AIRING_LIST_ENTRY.media, id: 154587 } }])),
+      StubListEntryId: () => typeOf(asked.at(-1)!.query) === 'MANGA' ? response(NO_MEDIA_ENTRY, 404) : response({ data: { Media: { id: 154587, mediaListEntry: null } } }),
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: { ...FRIEREN_ENTRY, media: FRIEREN } } }),
+    })
+    await read(target)
+    expect(asked.length, 'the read asked AniList').toBeGreaterThan(0)
+    asked.splice(0)
+
+    expect((await saveAs(target, 'ag:(anilist:154587)', { progress: 41 }, 'BOOK')).data.saveListEntry)
+      .toMatchObject([{ tracker: 'anilist', outcome: 'REFUSED', entry: null, error: inEnglish('AniList has no manga 154587') }])
+    expect(asked.map(({ operation, variables, query }) => [operation, variables, typeOf(query)])).toEqual([['StubListEntryId', { mediaId: 154587 }, 'MANGA']])
+  })
+
+  // Mutations: look up before every BOOK save (each chapter a book's row marks costs a second request), keep no id
+  // the lookup answered (each later save at that manga asks again), or forget them on a sign in.
+  test('a BOOK save at a manga a read answered sends the mutation alone, and at one never read sends the lookup first, once', async () => {
+    const { target, asked, changed } = setup({
       StubTracking: () => response(MONSTER_LISTED),
       StubListEntryId: ({ mediaId }) => response({ data: { Media: { id: mediaId, mediaListEntry: null } } }),
       StubSaveListEntry: ({ mediaId }) => response({ data: { SaveMediaListEntry: { ...MONSTER_ENTRY, media: { ...MONSTER, id: mediaId as number } } } }),
@@ -1050,6 +1077,10 @@ describe('a BOOK question', () => {
     expect(sent()).toEqual([['StubListEntryId', 30002], ['StubSaveListEntry', 30002]])
     expect((await saveAs(target, 'ag:(anilist:30002)', { progress: 2 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
     expect(sent(), 'known since that lookup').toEqual([['StubSaveListEntry', 30002]])
+
+    changed()
+    expect((await saveAs(target, BOOK_URI, { progress: 42 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(sent(), 'an id keeps its type through a sign in').toEqual([['StubSaveListEntry', 30001]])
   })
 
   test("a BOOK save whose lookup failed another way answers as a delete's failed lookup does, and sends no mutation", async () => {
@@ -1080,9 +1111,12 @@ describe('a BOOK question', () => {
 
   // Mutation: read AniList's 404 for an id it holds as the other type as any fault, and the row says "AniList
   // answered 404" where the id is simply no manga, or no anime.
-  test("AniList's 404 for an id of the other type is named for what is missing, keeps the viewer, and is read again later", async () => {
+  test.each([
+    ['the body measured signed out', NO_MEDIA_RECORDED],
+    ['the one inferred for a signed-in session', NO_MEDIA_TRACKING],
+  ])("AniList's 404 for an id of the other type, %s, is named for what is missing, keeps the viewer, and is read again later", async (_body, body) => {
     let missing = false
-    const { target, waits } = setup({ StubTracking: () => missing ? response(NO_MEDIA_TRACKING, 404) : response(LISTED_BODY) }, { holdWaits: true })
+    const { target, waits } = setup({ StubTracking: () => missing ? response(body, 404) : response(LISTED_BODY) }, { holdWaits: true })
     expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('LISTED')
 
     missing = true
