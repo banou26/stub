@@ -19,12 +19,20 @@
  * that this one imports no player, and separate lists drift. `tests/unit/sources/playable.test.ts`
  * compares them and fails if a player is added to one and not the other.
  */
+import type { SourceAccess } from '../plugin-api'
 import type { FknBackend } from '../utils/fkn-backend'
 
 import { isViewersPrime, primePlaysOnCloud, primeSiteOf } from './amazon/session'
 import { readDisabledSources } from './disabled-sources'
 
 export const PLAYABLE_ORIGINS: ReadonlySet<string> = new Set(['cr', 'nf', 'amazon'])
+
+/**
+ * What playing an origin's entries needs. stub's own players are all of paid sites, and any other origin needs what
+ * its added source declared, nothing when it declared nothing.
+ */
+export const sourceAccess = (origin: string, declared: SourceAccess = 'none'): SourceAccess =>
+  PLAYABLE_ORIGINS.has(origin) ? 'paid' : declared
 
 /** Origins whose player works only with the FKN browser extension: on the cloud the watch page asks for it instead of framing the player. */
 export const EXTENSION_ONLY_ORIGINS: ReadonlySet<string> = new Set(['nf'])

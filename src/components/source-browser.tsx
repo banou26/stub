@@ -1,4 +1,4 @@
-import type { CatalogAction, CatalogActionIcon, CatalogActionResult, CatalogItem, CatalogTone } from '../plugin-sdk'
+import type { CatalogAction, CatalogActionIcon, CatalogActionResult, CatalogItem, CatalogTone, SourceAccess } from '../plugin-sdk'
 import type { WatchSourceView } from '../utils/watch-source-view'
 import type { WatchSource } from './source-selector'
 
@@ -105,6 +105,30 @@ const browserStyle = css`
   .catalog {
     grid-column: 1 / -1;
     min-width: 0;
+  }
+
+  /* in a tab at the card's top corner, over its padding and clear of its name and marks, so the card keeps its size */
+  .access {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 0;
+    padding-inline: 0.7rem;
+    border-end-start-radius: 0.6rem;
+    background: rgb(46, 46, 49);
+    color: rgba(255, 255, 255, 0.82);
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1.4rem;
+    white-space: nowrap;
+  }
+
+  .premium {
+    box-shadow: 0 0 1.6rem rgba(243, 156, 18, 0.22);
+
+    .access {
+      background: rgb(62, 48, 28);
+      color: #f8c471;
+    }
   }
 
   &.dialog {
@@ -474,6 +498,14 @@ const browserStyle = css`
     font-size: 1.25rem;
   }
 `
+
+/** The tag naming what playing a source needs, on its card in Cards: an account with its site, or a paid plan there. */
+const AccessTag = ({ access }: { access?: SourceAccess }) => {
+  const intl = useIntl()
+  if (access === 'paid') return <span className="access">{intl.formatMessage({ id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' })}</span>
+  if (access === 'account') return <span className="access">{intl.formatMessage({ id: 'Account#source access', defaultMessage: 'Account', description: 'source access' })}</span>
+  return null
+}
 
 const toneClass = (tone?: CatalogTone) =>
   tone === 'positive' ? 'tone-positive'
@@ -901,12 +933,14 @@ export const SourceBrowser = ({
             {sources.map(source => {
               const releases = source.releases ?? []
               const hasMultiple = releases.length > 1
+              const premium = source.access === 'paid' ? ' premium' : ''
               if (hasMultiple) {
                 const ownedLegacy = Boolean(source.picker && !source.hasCatalog)
                 const head = (
                   <>
                     <SourceIcon source={source} />
                     <span className="name">{source.name}</span>
+                    <AccessTag access={source.access} />
                     <span className="count">{releases.length}</span>
                     <span className={ownedLegacy ? 'chevron' : 'chevron closed'}>
                       {ownedLegacy ? MARKS.picker : MARKS.closed}
@@ -918,7 +952,7 @@ export const SourceBrowser = ({
                   <button
                     key={source.id}
                     type="button"
-                    className={`source${card ? ' detailed' : ''}${source.active ? ' active' : ''}`}
+                    className={`source${card ? ' detailed' : ''}${source.active ? ' active' : ''}${premium}`}
                     aria-current={source.active ? 'true' : undefined}
                     style={{ '--brand': brandColor(source) }}
                     title={intl.formatMessage({
@@ -937,6 +971,7 @@ export const SourceBrowser = ({
                 <>
                   <SourceIcon source={source} />
                   <span className="name">{source.name}</span>
+                  <AccessTag access={source.access} />
                   {source.active
                     ? <span className="playing"><i/><i/><i/></span>
                     : source.external
@@ -951,7 +986,7 @@ export const SourceBrowser = ({
                   <button
                     key={source.id}
                     type="button"
-                    className={`source${source.active ? ' active' : ''}`}
+                    className={`source${source.active ? ' active' : ''}${premium}`}
                     aria-current={source.active ? 'true' : undefined}
                     style={{ '--brand': brandColor(source) }}
                     title={source.name}
@@ -965,7 +1000,7 @@ export const SourceBrowser = ({
               return (
                 <SourceLink
                   key={source.id}
-                  className={`source${card ? ' detailed' : ''}${source.active ? ' active' : ''}`}
+                  className={`source${card ? ' detailed' : ''}${source.active ? ' active' : ''}${premium}`}
                   aria-current={source.active ? 'true' : undefined}
                   style={{ '--brand': brandColor(source) }}
                   href={source.href}

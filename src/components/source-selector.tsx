@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import type { IntlShape } from 'react-intl'
+import type { SourceAccess } from '../plugin-api'
 
 import { css } from '@emotion/react'
 import { useState } from 'preact/hooks'
@@ -58,6 +59,8 @@ export type WatchSource = {
   audioQualities?: readonly string[] | null
   audioLanguages?: readonly string[] | null
   subtitleLanguages?: readonly string[] | null
+  /** What playing the source needs, which its card in Cards names in a tag. */
+  access?: SourceAccess
 }
 
 const BRAND_COLORS: Record<string, string> = {
