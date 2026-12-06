@@ -349,6 +349,50 @@ describe('SourceBrowser', () => {
     }
   })
 
+  // the owner, 2026-12-07: "for the big card, I don't want the premium tag to be on the most top right, it's not very
+  // visible on top of the image, let's have it under/beside the title instead"
+  test('a card that shows what its stream offers has its tag first among those marks, under its name, and a one-row card has it in its corner', () => {
+    const location = memoryLocation({ path: '/watch/m/e/spec-free:1', record: true })
+    const sources: WatchSource[] = [
+      { id: 'cr', name: 'Crunchyroll', href: '/watch/m/e/cr:1', external: false, active: false, access: 'paid', videoQualities: ['1080p'] },
+      { id: 'spec-paid', name: 'Spec Paid', href: '/watch/m/e/spec-paid:1', external: false, active: false, access: 'account', audioLanguages: ['ja'] },
+      { id: 'spec-free', name: 'Spec Free', href: '/watch/m/e/spec-free:1', external: false, active: false, access: 'none', audioLanguages: ['ja'] },
+      { id: 'amazon', name: 'Prime Video', href: '/watch/m/e/amazon:1', external: false, active: false, access: 'paid' },
+    ]
+    const tree = (variant: 'inline' | 'dialog') => withIntl(
+      <Router hook={location.hook}>
+        <SourceBrowser sources={sources} variant={variant} view="cards" onSelectHref={() => {}} onClose={() => {}} />
+      </Router>,
+    )
+    const places = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.list > .source')].map(card => {
+      const tag = card.querySelector('.access')
+      const holder = tag?.parentElement
+      return [card.title, tag?.textContent ?? null, holder ? holder === card ? 'card' : holder.className : null, holder ? holder.firstElementChild === tag : null, card.querySelectorAll('.qualities').length]
+    })
+
+    const inline = mount(tree('inline'))
+    hosts.push(inline)
+    expect(places(inline)).toEqual([
+      ['Crunchyroll', 'Premium', 'qualities', true, 1],
+      // nothing of its own to mark: the row is the tag's
+      ['Spec Paid', 'Account', 'qualities', true, 1],
+      // and a card with no tag gets no empty row
+      ['Spec Free', null, null, null, 0],
+      ['Prime Video', 'Premium', 'card', false, 0],
+    ])
+    expect(inline.querySelectorAll('.head .access').length, 'never in the row of the name').toBe(0)
+
+    // the dialog draws every source as one row
+    const dialog = mount(tree('dialog'))
+    hosts.push(dialog)
+    expect(places(dialog).map(([title, text, holder]) => [title, text, holder])).toEqual([
+      ['Crunchyroll', 'Premium', 'card'],
+      ['Spec Paid', 'Account', 'card'],
+      ['Spec Free', null, null],
+      ['Prime Video', 'Premium', 'card'],
+    ])
+  })
+
   test('supports controlled view prop and clears open folder when externally switched to list', () => {
     const location = memoryLocation({ path: '/watch/m/e/archive:1', record: true })
     const onViewChange = vi.fn()

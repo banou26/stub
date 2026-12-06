@@ -107,7 +107,7 @@ const browserStyle = css`
     min-width: 0;
   }
 
-  /* in a tab at the card's top corner, over its padding and clear of its name and marks, so the card keeps its size */
+  /* on a one-row card, in a tab at its top corner, over its padding and clear of its name and marks, so the card keeps its size */
   .access {
     position: absolute;
     top: 0;
@@ -122,8 +122,20 @@ const browserStyle = css`
     white-space: nowrap;
   }
 
+  /* a card with a picture or what its stream offers has the tag under its name, first of its marks: the owner,
+     2026-12-07, "it's not very visible on top of the image, let's have it under/beside the title instead" */
+  .detailed .access {
+    position: static;
+    padding: 0.1rem 0.6rem;
+    border-radius: 1rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: inherit;
+  }
+
+  /* a thin outline in the tag's amber, which gives way to the brand's on the card being played and under the pointer */
   .premium {
-    box-shadow: 0 0 1.6rem rgba(243, 156, 18, 0.22);
+    border-color: rgba(243, 156, 18, 0.55);
 
     .access {
       background: rgb(62, 48, 28);
@@ -934,20 +946,21 @@ export const SourceBrowser = ({
               const releases = source.releases ?? []
               const hasMultiple = releases.length > 1
               const premium = source.access === 'paid' ? ' premium' : ''
+              const card = variant === 'inline' && detailed(source)
+              const tag = source.access === 'paid' || source.access === 'account' ? <AccessTag access={source.access} /> : undefined
               if (hasMultiple) {
                 const ownedLegacy = Boolean(source.picker && !source.hasCatalog)
                 const head = (
                   <>
                     <SourceIcon source={source} />
                     <span className="name">{source.name}</span>
-                    <AccessTag access={source.access} />
+                    {card ? undefined : tag}
                     <span className="count">{releases.length}</span>
                     <span className={ownedLegacy ? 'chevron' : 'chevron closed'}>
                       {ownedLegacy ? MARKS.picker : MARKS.closed}
                     </span>
                   </>
                 )
-                const card = variant === 'inline' && detailed(source)
                 return (
                   <button
                     key={source.id}
@@ -962,7 +975,7 @@ export const SourceBrowser = ({
                     aria-haspopup={ownedLegacy ? 'dialog' : undefined}
                     onClick={() => ownedLegacy && onOpenPicker ? onOpenPicker(source) : setActiveFolder(source.id)}
                   >
-                    {card ? <Details source={source} head={head} /> : head}
+                    {card ? <Details source={source} head={head} tag={tag} /> : head}
                   </button>
                 )
               }
@@ -971,7 +984,7 @@ export const SourceBrowser = ({
                 <>
                   <SourceIcon source={source} />
                   <span className="name">{source.name}</span>
-                  <AccessTag access={source.access} />
+                  {card ? undefined : tag}
                   {source.active
                     ? <span className="playing"><i/><i/><i/></span>
                     : source.external
@@ -979,7 +992,6 @@ export const SourceBrowser = ({
                       : <span className="play">{MARKS.play}</span>}
                 </>
               )
-              const card = variant === 'inline' && detailed(source)
 
               if (variant === 'dialog' && !source.external && source.href) {
                 return (
@@ -1008,7 +1020,7 @@ export const SourceBrowser = ({
                   title={source.name}
                   onClick={variant === 'dialog' ? onClose : undefined}
                 >
-                  {card ? <Details source={source} head={head} /> : head}
+                  {card ? <Details source={source} head={head} tag={tag} /> : head}
                 </SourceLink>
               )
             })}

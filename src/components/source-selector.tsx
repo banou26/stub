@@ -534,8 +534,8 @@ export const MARKS = { external: '↗', play: '▶', picker: '›', open: '▾',
 export const detailed = (source: WatchSource) =>
   Boolean(source.thumbnails?.length || source.videoQualities?.length || source.audioQualities?.length || source.audioLanguages?.length || source.subtitleLanguages?.length)
 
-/** The watch page's card: the source's picture over its usual row, then what its stream offers. */
-export const Details = ({ source, head }: { source: WatchSource, head: ComponentChildren }) => {
+/** The watch page's card: the source's picture over its usual row, then what its stream offers, after the caller's tag when it has one. */
+export const Details = ({ source, head, tag }: { source: WatchSource, head: ComponentChildren, tag?: ComponentChildren }) => {
   const intl = useIntl()
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   const thumbnail = nextThumbnail(source.thumbnails, failed)
@@ -545,7 +545,7 @@ export const Details = ({ source, head }: { source: WatchSource, head: Component
       {thumbnail ? <img className="thumbnail" src={thumbnail} alt="" loading="lazy" onError={() => setFailed(seen => new Set(seen).add(thumbnail))}/> : undefined}
       <span className="body">
         <span className="head">{head}</span>
-        {qualities.length ? <span className="qualities">{qualities.map(quality => <span key={quality} className="count">{quality}</span>)}</span> : undefined}
+        {tag || qualities.length ? <span className="qualities">{tag}{qualities.map(quality => <span key={quality} className="count">{quality}</span>)}</span> : undefined}
         <Languages label={intl.formatMessage({ id: 'Audio', defaultMessage: 'Audio' })} tags={source.audioLanguages}/>
         <Languages label={intl.formatMessage({ id: 'Subtitles', defaultMessage: 'Subtitles' })} tags={source.subtitleLanguages}/>
       </span>
