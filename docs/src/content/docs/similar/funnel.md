@@ -16,7 +16,7 @@ functions with two separate budgets and two different names in the log. Four cal
 | caller token | who | where |
 | --- | --- | --- |
 | `'app'` | the consumer, on a run's page after aggregation | `src/worker/resolvers/media/index.ts:24` |
-| `'anilist'` | AniList's own Crunchyroll mapping, through `ctx.similarMedia` | `src/sources/anilist/extractor.ts:239` |
+| `'anilist'` | AniList's own Crunchyroll mapping, through `ctx.similarMedia` | `src/sources/anilist/extractor.ts:351` |
 | each source's origin | the `similarMedia` on every source's `ExtractorServerContext` | `src/worker/extractor.ts:537` |
 | a plugin's origin | the same context, handed to third-party code | `src/worker/extractor.ts:620` |
 
@@ -415,11 +415,11 @@ want different things out of it:
 > The same ask as `similarOutcomeFrom`, answering the run or undefined: the contract `ctx.similarMedia`
 > and a plugin's delegate keep, where a source has no use for why it got nothing.
 
-AniList's Crunchyroll mapping is the worked example, `src/sources/anilist/extractor.ts:239-250`: it
+AniList's Crunchyroll mapping is the worked example, `src/sources/anilist/extractor.ts:351-362`: it
 asks `cr` with the series id off its own `externalLinks`, and attaches the answer by identity alone,
 for a reason that belongs on [the document](/similar/document/):
 
-`src/sources/anilist/extractor.ts:246-249`
+`src/sources/anilist/extractor.ts:358-362`
 
 > attached by IDENTITY alone. The funnel's answer is the selection in worker/similar-document.ts,
 > a partial view of crunchyroll's row, and a handle node is written to the store as a row: its

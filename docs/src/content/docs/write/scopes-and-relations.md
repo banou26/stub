@@ -313,7 +313,7 @@ scope: 'RUN',
 | omdb | `film ? 'RUN' : 'CONTAINER'`, applied to the row and to its imdb handle | `omdb/extractor.ts:79`, `:86`, `:87` |
 | simkl | `scopeForType = type === 'tv' ? 'CONTAINER' : 'RUN'`; `imdbScopeForType = type === 'movies' ? 'RUN' : 'CONTAINER'`, so an anime film's imdb handle stays CONTAINER | `simkl/extractor.ts:117`, `:123` |
 | watchmode | `film ? 'RUN' : 'CONTAINER'`, where `film` is the title's own `slugTypeFolder === 'movie'`, never its id | `watchmode/extractor.ts:175`, `:65` |
-| anilist | RUN by default; its `similarMedia` answer is re-minted preserving `answer.scope` | `anilist/extractor.ts:250` |
+| anilist | RUN by default; its `similarMedia` answer is re-minted preserving `answer.scope` | `anilist/extractor.ts:362` |
 | jikan, anizip, kitsu, offline | never set `scope`, so RUN by `makeMedia`'s default | `sources/utils.ts` |
 | disney, amazon, hulu, peacock, hbo, fubo, imdb | never build a media at all | |
 

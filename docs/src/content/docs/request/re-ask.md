@@ -36,11 +36,11 @@ The narrow uri comes from the listing. `src/worker/resolvers/media/index.ts:43-4
 > source contributed its id.
 
 Those two line references have drifted. The split is real and it is still in AniList's source, one
-function apart: the detail path ends `return normalizeMedia(data.Media, handles)` at
-`src/sources/anilist/extractor.ts:367`, where `handles` is the output of the `siteMappings` mappers
-run at `:355`, and the browse path passes `media => normalizeMedia(media as Media)` at
-`src/sources/anilist/extractor.ts:397`, with no second argument at all. A card built by `browse`
-carries `anilist:` and, if `media.idMal` is set, `mal:` (`src/sources/anilist/extractor.ts:581-590`).
+function apart: the detail path builds `normalizeMedia(data.Media, handles)` at
+`src/sources/anilist/extractor.ts:520`, where `handles` is the output of the `siteMappings` mappers
+run at `:507`, and the browse path passes `media => normalizeMedia(media as Media)` at
+`src/sources/anilist/extractor.ts:557`, with no second argument at all. A card built by `browse`
+carries `anilist:` and, if `media.idMal` is set, `mal:` (`src/sources/anilist/extractor.ts:787-788`).
 It carries no `cr:`, because nothing on the listing path ever asked Crunchyroll which season this is.
 
 ```mermaid

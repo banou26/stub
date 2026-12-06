@@ -349,7 +349,7 @@ than failing. They are the loudest group and the least urgent.
 | file:line | level | template |
 | --- | --- | --- |
 | `normalizePage` in `src/sources/utils.ts` | error | `<label>: dropped a record that failed to normalize` plus the reason |
-| `src/sources/anilist/extractor.ts:304` | error | `AniList request failed (HTTP <status>): <reason>` |
+| `src/sources/anilist/extractor.ts:418` | error | `AniList request failed (HTTP <status>): <reason>` |
 | `:307` | error | `AniList returned no data (HTTP <status>)` |
 | `:361` | error | `anilist mapper for siteId <siteId> failed:` |
 | `src/sources/anilist/frontend.ts:146-149` | error | `AniList frontend: no token in <n> bytes of the page (HTTP <status>)`, plus `, the PHP template came back un-rendered` when the html still holds `csrf_token()` |

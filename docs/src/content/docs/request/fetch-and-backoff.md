@@ -259,8 +259,8 @@ this module adds to the platform's request options, and it exists for exactly on
 > every user behind one node. An upstream that ties anything to the address a session was opened
 > from stays on the one node.
 
-One source sets it, and says where it does **not**: **AniList**, `src/sources/anilist/extractor.ts:350`,
-on the public GraphQL API only. The frontend fallback beside it is not spread, at `:348-349`:
+One source sets it, and says where it does **not**: **AniList**, `src/sources/anilist/extractor.ts:406`,
+on the public GraphQL API only. The frontend fallback beside it is not spread, at `:403-405`:
 
 > NOT spread: its CSRF pair was minted through one node and anilist.co may well bind it to the
 > address, which is not something to find out from a gate refusal in production.
@@ -283,7 +283,7 @@ equals `{ spread: true, method: 'GET' }`.
 
 :::caution[The method is never checked, so a POST is retried like anything else]
 `withBackoff` has no idempotence test anywhere in it. AniList's queries go out as
-`method: 'POST'` (`src/sources/anilist/extractor.ts:287`), so a 504 on an AniList query is sent again,
+`method: 'POST'` (`src/sources/anilist/extractor.ts:399`), so a 504 on an AniList query is sent again,
 up to four times. That is safe **only** because every POST in this tree is a GraphQL read, which the
 upstream answers the same way however many times it is asked. Anything added later that writes
 upstream would be retried too, and nothing in the types would stop it.

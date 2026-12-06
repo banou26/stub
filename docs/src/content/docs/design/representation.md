@@ -572,7 +572,7 @@ carry different `anilist`, `mal` and `kitsu` ids and sit about 91 days apart (`f
   node reaches `mediaInserter` as a payload under the answering server's origin (the class in which
   `titles { title }` alone cost Crunchyroll's rows their language and score, 2026-09-05), and so does a
   relation node, which AniList mints as a partial snapshot carrying `episodeCount` and `startDate` for
-  a row nobody fetched (`anilist/extractor.ts:440-470`; the schema's own comment calls it "a SNAPSHOT
+  a row nobody fetched (`anilist/extractor.ts:589-636`; the schema's own comment calls it "a SNAPSHOT
   and not necessarily a row this store has ever fetched", `schema.gql:195`). Here the answer
   positions are a closed list, never a blacklist of one segment: a result is an `Answer` only when its
   path is a root payload (`Subscription.media`, a `MediaPage.nodes` entry, the `similarMedia` result,
@@ -2020,7 +2020,7 @@ minting on read (`graph.ts:234-244`, from `aggregate.ts:294`) and the fuzzy pass
 
 1. **A source answers.** `Answer` rows, owned `Media` rows, `CLAIMS` to placeholders (section 4).
    Example: AniList answers `anilist:108465` with `mal:39535` SAME_AS and, through its own
-   `similarMedia('cr', ...)` ask off its `externalLinks` mapping (`anilist/extractor.ts:227-253`),
+   `similarMedia('cr', ...)` ask off its `externalLinks` mapping (`anilist/extractor.ts:339-365`),
    whatever Crunchyroll answers for cour 1.
 2. **The pass runs.** `profile` stamps scopes; `direct` proposes; the guards decide; `aggregate`
    materializes; `view:changed` names the cluster.
