@@ -852,6 +852,38 @@ describe('a BOOK question', () => {
     expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0', 'write edit', 'list 7/1@7', 'list 7/5@0', ...READ_ALL])
   })
 
+  // Mutation: judge whether the load on its way serves a question by the other list's epoch, and after any book write
+  // each anime question asked while the anime list loads starts a whole read of it of its own.
+  test('after a book save, two anime questions asked while the anime list loads share that one load', async () => {
+    const { target, log, sites, holdNext } = setup()
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    const firstPage = holdNext('list')
+    const from = log.length
+    const hack = watch(target, HACK)
+    await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0']))
+    // a question asks for the session, then reaches the load on its way with nothing to wait on between
+    const before = sites.length
+    const bebop = watch(target, BEBOP)
+    await vi.waitFor(() => expect(sites.length).toBeGreaterThan(before))
+    firstPage()
+
+    expect(answerOfResult(await hack.next()).entry).toMatchObject({ mediaUri: 'mal:48' })
+    expect(answerOfResult(await bebop.next()).entry).toMatchObject({ mediaUri: 'mal:1' })
+    expect(log.slice(from), 'one load for both').toEqual(READ_ALL)
+  })
+
+  // Mutation: keep a signed-out answer by the other list's epoch, and after any book write each anime question asks
+  // MyAnimeList again who is signed in.
+  test('after a book save, a signed-out anime answer is kept for the next anime question', async () => {
+    const { target, log, state } = setup()
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    state.user = null
+    const from = log.length
+    expect((await first(target, HACK)).state).toBe('SIGNED_OUT')
+    expect((await first(target, BEBOP)).state).toBe('SIGNED_OUT')
+    expect(log.slice(from), 'asked once for both').toEqual(['whoami'])
+  })
+
   // Mutations: let a book save, or a book removal, bump no epoch, or the anime list's, and a manga read begun before
   // its write is kept, holding the list as it was before it.
   test.each([
