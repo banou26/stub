@@ -896,6 +896,25 @@ describe('a BOOK question', () => {
     expect(log, 'each read off the index the write brought up to date').toEqual([...READ_MANGA, 'write edit', 'manga list 7/5@0', 'write delete', 'manga list 1/1@0'])
   })
 
+  // Mutation: let a book save that finds somebody else, or nobody, signed in wake the anime answers alone, and a book's
+  // row keeps showing the first account's entry, whose index is already gone.
+  test.each([
+    ['somebody else', 'other', 'MyAnimeList is signed in to another account now', { state: 'LISTED', tracker: { account: 'other' } }],
+    ['nobody', null, 'Sign in to MyAnimeList to save to it', { state: 'SIGNED_OUT', tracker: { account: null } }],
+  ] as const)('a book save that finds %s signed in writes nothing, and the open answers of both lists are read again', async (_who, user, error, shown) => {
+    const { target, state, log } = setup()
+    const anime = watch(target, HACK)
+    const book = watchAs(target, BERSERK_URI, 'BOOK')
+    expect(answerOfResult(await anime.next()).tracker.account).toBe('viewer')
+    expect(answerOfResult(await book.next()).tracker.account).toBe('viewer')
+
+    state.user = user
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'REFUSED', error: inEnglish(error) })
+    expect(answerOfResult(await book.next())).toMatchObject(shown)
+    expect(answerOfResult(await anime.next())).toMatchObject(shown)
+    expect(log.filter(line => line.startsWith('write'))).toEqual(['write edit'])
+  })
+
   // Mutation: let a sign in bump the anime list's epoch alone, and a manga read the session changed under is kept.
   test('a manga read the session changed under is never kept, and is made again', async () => {
     const { target, mangaRow, holdNext, changed, log } = setup()
