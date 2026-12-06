@@ -69,15 +69,16 @@ const SIGN_IN = forPage.formatMessage({ id: 'Sign in to AniList to save to it', 
  * that tracker answers AMBIGUOUS so does this one, and nothing is asked or written.
  *
  * A BOOK question reads and writes the viewer's MANGA list and any other question their ANIME list. Each
- * read asks for its type, which an id of the other type answers 404, so each type's reads are remembered
- * apart. The id alone decides what a save writes, AniList numbering anime and manga in one space, so a BOOK
+ * read asks for its type, which an id of the other type answers 404, so each type's reads are remembered,
+ * and read again after a write, apart. The id alone decides what a save writes, AniList numbering anime and manga in one space, so a BOOK
  * save goes out only at an id AniList answered as a manga, asked first when no read of it did.
  */
 export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createPacer({ now, wait })
   let viewer: AnilistViewer | undefined
-  // every open answer reads again after a write through this tracker
-  const written = new Set<() => void>()
+  // by type, every open answer and list, read again after a write of that type through this tracker: woken by a
+  // write of the other type, one read past its memory would read AniList again for nothing that changed
+  const written: Record<AnilistType, Set<() => void>> = { ANIME: new Set(), MANGA: new Set() }
   // by type and AniList id, the read on its way or the last one answered with data: a title's address
   // grows a few times while its modal opens, and each growth subscribes again
   const remembered = new Map<`${AnilistType}:${number}`, Remembered>()
@@ -300,7 +301,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
 
   const holdsNone = (found: Read<EntryIdData>) => (found.kind === 'error' && found.noMedia === true) || (found.kind === 'data' && !found.data.Media)
 
-  const changed = () => { for (const listener of written) listener() }
+  const changed = (type: AnilistType) => { for (const listener of written[type]) listener() }
 
   return {
     Subscription: {
@@ -324,11 +325,12 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           }
           watchSession(ctx)
           const session = ctx.session(ANILIST_TRACKER_ID)
-          // a sign in, or a write through this tracker, and the answer is read again
+          const type = anilistTypeOf(medium)
+          // a sign in, or a write of its type through this tracker, and the answer is read again
           const wakes = changes(listener => {
             const stop = session.onChange(listener)
-            written.add(listener)
-            return () => { stop(); written.delete(listener) }
+            written[type].add(listener)
+            return () => { stop(); written[type].delete(listener) }
           }, { signal: ctx.request.signal })
           const next = rereads(wakes, wait)
           let last: TrackerAnswer | undefined
@@ -358,10 +360,11 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         subscribe: async function* (_parent: unknown, { medium }: { medium?: Medium | null }, ctx: AnilistTrackerContext) {
           watchSession(ctx)
           const session = ctx.session(ANILIST_TRACKER_ID)
+          const type = anilistTypeOf(medium)
           const wakes = changes(listener => {
             const stop = session.onChange(listener)
-            written.add(listener)
-            return () => { stop(); written.delete(listener) }
+            written[type].add(listener)
+            return () => { stop(); written[type].delete(listener) }
           }, { signal: ctx.request.signal })
           const next = rereads(wakes, wait)
           let last: TrackerState | undefined
@@ -406,7 +409,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           if (result.kind !== 'data') return notWritten(result)
           const saved = result.data.SaveMediaListEntry
           if (!saved) return outcome('FAILED', forPage.formatMessage({ id: 'AniList answered the save with no entry', defaultMessage: 'AniList answered the save with no entry' }))
-          changed()
+          changed(type)
           return outcome('SAVED', null, saved.media ? listEntryOf(saved.media, saved) : null)
         } catch (error) {
           return outcome('FAILED', saidOf(error))
@@ -427,7 +430,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           const deleted = await write<DeleteData>(ctx, type, { query: DELETE_MUTATION, variables: { id } })
           if (deleted.kind !== 'data') return notWritten(deleted)
           if (!deleted.data.DeleteMediaListEntry?.deleted) return outcome('FAILED', forPage.formatMessage({ id: 'AniList did not delete the entry', defaultMessage: 'AniList did not delete the entry' }))
-          changed()
+          changed(type)
           return outcome('SAVED', null)
         } catch (error) {
           return outcome('FAILED', saidOf(error))

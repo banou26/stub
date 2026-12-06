@@ -912,6 +912,12 @@ describe('a BOOK question', () => {
       StubSaveListEntry: ({ mediaId }) => response({ data: { SaveMediaListEntry: savedAt(mediaId) } }),
     })
     const sent = () => asked.splice(0).map(({ operation, query }) => [operation, typeOf(query)])
+    const once = async (medium?: string) => {
+      const subscription = listsAs(target, medium)
+      const list = listOf(await subscription.next())
+      subscription.close()
+      return list
+    }
     const video = listsAs(target)
     const book = listsAs(target, 'BOOK')
     await video.next()
@@ -920,13 +926,78 @@ describe('a BOOK question', () => {
 
     expect((await saveAs(target, BOOK_URI, { progress: 41 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
     expect(listOf(await book.next()).items[0].entry.mediaUri).toBe('anilist:30001')
-    expect(listOf(await video.next()).items[0].entry.mediaUri, 'the anime list answers from memory').toBe('anilist:212888')
+    expect((await once()).items[0].entry.mediaUri, 'the anime list answers from memory').toBe('anilist:212888')
     expect(sent()).toEqual([['StubSaveListEntry', undefined], ['StubViewer', undefined], ['StubList', 'MANGA']])
 
     expect((await saveAs(target, 'anilist:212888', { progress: 6 })).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
     expect(listOf(await video.next()).items[0].entry.mediaUri).toBe('anilist:212888')
-    expect(listOf(await book.next()).items[0].entry.mediaUri, 'the manga list answers from memory').toBe('anilist:30001')
+    expect((await once('BOOK')).items[0].entry.mediaUri, 'the manga list answers from memory').toBe('anilist:30001')
     expect(sent()).toEqual([['StubSaveListEntry', undefined], ['StubViewer', undefined], ['StubList', 'ANIME']])
+  })
+
+  // Mutation: wake every open list and answer on every write, and a book save has an anime list or answer open past its
+  // memory read the viewer's whole anime list, or the anime, again (and a video save the manga ones).
+  test.each([
+    ['a book save', 'ANIME', 'MANGA'],
+    ['a video save', 'MANGA', 'ANIME'],
+  ] as const)('%s wakes no list or answer of the other type, however long ago it was read', async (_write, open, other) => {
+    const progress = { ANIME: 5, MANGA: 40 }
+    const { target, asked, advance } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([typeOf(asked.at(-1)!.query) === 'MANGA'
+        ? { ...MONSTER_ENTRY, progress: progress.MANGA, media: MONSTER_LIST_MEDIA }
+        : { ...AIRING_LIST_ENTRY, progress: progress.ANIME }])),
+      StubTracking: () => response(typeOf(asked.at(-1)!.query) === 'MANGA'
+        ? { data: { Viewer: VIEWER, Media: { ...MONSTER, mediaListEntry: { ...MONSTER_ENTRY, progress: progress.MANGA } } } }
+        : { data: { Viewer: VIEWER, Media: { ...FRIEREN, id: 212888, mediaListEntry: { ...FRIEREN_ENTRY, progress: progress.ANIME } } } }),
+      StubListEntryId: ({ mediaId }) => response({ data: { Media: { id: mediaId, mediaListEntry: null } } }),
+      StubSaveListEntry: ({ mediaId, progress: saved }) => {
+        const type = mediaId === 30001 ? 'MANGA' : 'ANIME'
+        progress[type] = saved as number
+        return response({ data: { SaveMediaListEntry: type === 'MANGA' ? { ...MONSTER_ENTRY, progress: saved, media: MONSTER } : { ...AIRING_LIST_ENTRY, progress: saved } } })
+      },
+    })
+    const sides = { ANIME: { uri: 'ag:(anilist:212888)', medium: undefined }, MANGA: { uri: BOOK_URI, medium: 'BOOK' } }
+    const write = (type: 'ANIME' | 'MANGA') => saveAs(target, sides[type].uri, { progress: progress[type] + 1 }, sides[type].medium)
+    const list = listsAs(target, sides[open].medium)
+    const answer = watchAs(target, sides[open].uri, sides[open].medium)
+    await list.next()
+    await answer.next()
+    advance(LIST_MEMORY_MS)
+    asked.splice(0)
+
+    expect((await write(other)).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(asked.map(({ operation, query }) => [operation, typeOf(query)]), `no ${open} read again`)
+      .toEqual(other === 'MANGA' ? [['StubListEntryId', 'MANGA'], ['StubSaveListEntry', undefined]] : [['StubSaveListEntry', undefined]])
+
+    expect((await write(open)).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(listOf(await list.next()).items[0].entry.progress, 'the first read since is the one after its own type\'s save').toBe(progress[open])
+    expect(answerOf(await answer.next()).entry.progress).toBe(progress[open])
+  })
+
+  // Mutation: let a book write forget the anime reads alone, and an open book answer shows the entry from before it.
+  test('a book save, and a book delete, are followed by a fresh read of the open book answer', async () => {
+    let entry: AnilistEntry | null = MONSTER_ENTRY
+    const { target, operations } = setup({
+      StubTracking: () => response({ data: { Viewer: VIEWER, Media: { ...MONSTER, mediaListEntry: entry } } }),
+      StubSaveListEntry: () => {
+        entry = { ...MONSTER_ENTRY, progress: 41 }
+        return response({ data: { SaveMediaListEntry: { ...entry, media: MONSTER } } })
+      },
+      StubListEntryId: () => response({ data: { Media: { id: 30001, mediaListEntry: entry && { id: entry.id } } } }),
+      StubDeleteListEntry: () => {
+        entry = null
+        return response({ data: { DeleteMediaListEntry: { deleted: true } } })
+      },
+    })
+    const open = watchAs(target, BOOK_URI, 'BOOK')
+    expect(answerOf(await open.next()).entry.progress).toBe(40)
+
+    expect((await saveAs(target, BOOK_URI, { progress: 41 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(answerOf(await open.next()).entry.progress).toBe(41)
+    expect((await removeAs(target, BOOK_URI, 'BOOK')).data.deleteListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(answerOf(await open.next())).toMatchObject({ state: 'NOT_LISTED', entry: null })
+    expect(operations()).toEqual(['StubTracking', 'StubSaveListEntry', 'StubTracking', 'StubListEntryId', 'StubDeleteListEntry', 'StubTracking'])
   })
 
   // Mutation: forget the anime reads alone on a sign in or a signed-out answer, and a book's page keeps answering

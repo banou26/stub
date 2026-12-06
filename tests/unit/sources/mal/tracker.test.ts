@@ -922,6 +922,36 @@ describe('a BOOK question', () => {
     expect(log).toEqual([...READ_MANGA, 'write add', 'manga list 7/5@0', 'manga list 6/1@0', 'manga list 6/1@1'])
   })
 
+  // Mutation: wake every open list and answer on every write, and a write to one list has a list or answer of the other
+  // open past INDEX_TTL_MS read that whole list again.
+  test.each([
+    ['a book save', 'VIDEO', 'BOOK'],
+    ['an anime save', 'BOOK', 'VIDEO'],
+  ] as const)('%s wakes no list or answer of the other medium, however long ago it was read', async (_write, open, other) => {
+    const { target, log, advance } = setup()
+    const sides = {
+      VIDEO: { uri: HACK, medium: undefined, entry: { score: 90 }, mediaUri: 'mal:48', shows: { score: 90 }, read: [...READ_ALL, 'write edit', 'list 7/5@0'] },
+      BOOK: { uri: BERSERK_URI, medium: 'BOOK', entry: { progress: 381 }, mediaUri: 'malmanga:2', shows: { progress: 381 }, read: [...READ_MANGA, 'write edit', 'manga list 7/5@0'] },
+    }
+    const list = subscribe(target, LISTS_DOCUMENT, { medium: sides[open].medium })
+    live.push(list)
+    const answer = watchAs(target, sides[open].uri, sides[open].medium)
+    await list.next()
+    await answer.next()
+    advance(INDEX_TTL_MS)
+
+    let from = log.length
+    expect(await saveAs(target, sides[other].uri, sides[other].entry, sides[other].medium)).toMatchObject({ outcome: 'SAVED' })
+    expect(log.slice(from), `no ${open === 'BOOK' ? 'manga' : 'anime'} list read again`).toEqual(sides[other].read)
+
+    from = log.length
+    expect(await saveAs(target, sides[open].uri, sides[open].entry, sides[open].medium)).toMatchObject({ outcome: 'SAVED' })
+    const item = (await list.next()).data.viewerLists.lists[0].items.find((each: any) => each.entry.mediaUri === sides[open].mediaUri)
+    expect(item.entry, "the first read since is the one after its own list's save").toMatchObject(sides[open].shows)
+    expect(answerOfResult(await answer.next()).entry).toMatchObject(sides[open].shows)
+    expect(log.slice(from)).toEqual(sides[open].read)
+  })
+
   // Mutation: name the account an answer gets off the anime index whatever the medium.
   test('an answer names the account its own list was read for', async () => {
     const { target } = setup()

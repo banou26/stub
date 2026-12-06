@@ -108,16 +108,17 @@ const raced = <T>(promise: Promise<T>, signal?: AbortSignal) =>
  * A BOOK question reads and writes the viewer's manga list, keyed on the media's MyAnimeList manga id,
  * and any other question their anime list. Each list has its own index, read only when its medium is
  * asked, so a visit that asks for no book reads no manga list. The pacer and the save queue are the
- * tracker's, since both lists are one site and one session. Each list has its own epoch, since a write
- * to one changes nothing the other holds, and a sign in bumps both.
+ * tracker's, since both lists are one site and one session. Each list has its own epoch and wakes its own
+ * open answers, since a write to one changes nothing the other holds; a sign in bumps and wakes both.
  */
 export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createMalPacer({ now, wait })
   const saves = createSaveQueue({ now, wait })
   const lists: Record<Medium, ListState> = { VIDEO: { epoch: 0 }, BOOK: { epoch: 0 } }
   let watching = false
-  // every open answer reads again after a write through this tracker
-  const written = new Set<() => void>()
+  // by medium, every open answer and list, read again after a write to that medium's list through this tracker:
+  // woken by a write to the other list, one read past INDEX_TTL_MS would read its whole list again for nothing
+  const written: Record<Medium, Set<() => void>> = { VIDEO: new Set(), BOOK: new Set() }
   // MyAnimeList's count for each anime its list does not hold, off its hover card, once per worker
   const cards = new Map<number, number | null>()
 
@@ -140,7 +141,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     : target.kind === 'ambiguous' ? forPage.formatMessage({ id: 'This media names {candidates}, and MyAnimeList cannot tell which one is meant', defaultMessage: 'This media names {candidates}, and MyAnimeList cannot tell which one is meant' }, { candidates: { list: target.candidates, join: 'and' } })
     : undefined
 
-  const changed = () => { for (const listener of written) listener() }
+  const changed = (...media: Medium[]) => { for (const medium of media) for (const listener of written[medium]) listener() }
 
   const forget = () => {
     lists.VIDEO.index = lists.BOOK.index = undefined
@@ -337,7 +338,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     if (read.kind === 'data' && read.data === user) return outcome('FAILED', forPage.formatMessage({ id: 'MyAnimeList did not take the save: try again', defaultMessage: 'MyAnimeList did not take the save: try again' }))
     // signed out, or somebody else signed in: every answer is read again, for whoever it is now
     forget()
-    changed()
+    changed('VIDEO', 'BOOK')
     return read.kind === 'data'
       ? outcome('REFUSED', forPage.formatMessage({ id: 'MyAnimeList is signed in to another account now', defaultMessage: 'MyAnimeList is signed in to another account now' }))
       : outcome('REFUSED', SIGN_IN)
@@ -423,7 +424,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     } finally {
       turn.wrote()
       // whatever the answer, the open answers read what MyAnimeList holds now
-      if (sentAny) changed()
+      if (sentAny) changed(medium)
     }
   }
 
@@ -460,7 +461,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
       if (whole.data.some(row => row.animeId === animeId)) return outcome('FAILED', forPage.formatMessage({ id: 'MyAnimeList still lists it', defaultMessage: 'MyAnimeList still lists it' }))
       return outcome('SAVED', null)
     } finally {
-      changed()
+      changed(medium)
     }
   }
 
@@ -487,11 +488,11 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
           }
           watchSession(ctx)
           const own = session(ctx)
-          // a sign in, or a write through this tracker, and the answer is read again
+          // a sign in, or a write to its list through this tracker, and the answer is read again
           const wakes = changes(listener => {
             const stop = own.onChange(listener)
-            written.add(listener)
-            return () => { stop(); written.delete(listener) }
+            written[medium].add(listener)
+            return () => { stop(); written[medium].delete(listener) }
           }, { signal: ctx.request.signal })
           const next = rereads(wakes, wait)
           let last: TrackerAnswer | undefined
@@ -533,8 +534,8 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
           const own = session(ctx)
           const wakes = changes(listener => {
             const stop = own.onChange(listener)
-            written.add(listener)
-            return () => { stop(); written.delete(listener) }
+            written[medium].add(listener)
+            return () => { stop(); written[medium].delete(listener) }
           }, { signal: ctx.request.signal })
           const next = rereads(wakes, wait)
           let last: TrackerState | undefined
