@@ -19,7 +19,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { PLAYABLE_ORIGINS, canPlay } from '../../../src/sources/playable'
+import { PLAYABLE_ORIGINS, canPlay, sourceAccess } from '../../../src/sources/playable'
 import { viewerIn } from './justwatch/viewer'
 
 const CR = 'https://www.crunchyroll.com/watch/GX1'
@@ -49,6 +49,17 @@ test('the reader really does find the registry, and really does fail when it can
   expect(registryOrigins(registrySource).length, 'it found entries').toBeGreaterThan(1)
   expect(() => registryOrigins('const notTheRecord = 1'), 'and it refuses rather than answering []')
     .toThrow('could not be found')
+})
+
+test('stub\'s own players need a paid plan whatever is declared, and any other source what its added source declared', () => {
+  for (const origin of ['cr', 'nf', 'amazon']) {
+    expect(sourceAccess(origin), origin).toBe('paid')
+    expect(sourceAccess(origin, 'none'), `${origin}, declared none`).toBe('paid')
+  }
+  expect(sourceAccess('spec-paid', 'account')).toBe('account')
+  expect(sourceAccess('spec-plan', 'paid')).toBe('paid')
+  expect(sourceAccess('spec-free', 'none')).toBe('none')
+  expect(sourceAccess('tubi'), 'a site with no player or package declares nothing').toBe('none')
 })
 
 // a play button stub draws for a source the viewer turned off would load that source's player frame,

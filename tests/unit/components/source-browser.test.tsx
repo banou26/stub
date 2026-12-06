@@ -314,6 +314,41 @@ describe('SourceBrowser', () => {
     expect(document.activeElement).toBe(focusables[focusables.length - 1])
   })
 
+  test('in Cards a card tags what playing its source needs, Premium for a paid plan and Account for an account, and List tags none', () => {
+    const location = memoryLocation({ path: '/watch/m/e/spec-free:1', record: true })
+    const sources: WatchSource[] = [
+      { id: 'cr', name: 'Crunchyroll', href: '/watch/m/e/cr:1', external: false, active: false, access: 'paid' },
+      {
+        id: 'spec-paid', name: 'Spec Paid', href: '/watch/m/e/spec-paid:1', external: false, active: false, access: 'account',
+        releases: [1, 2].map(number => ({ uri: `spec-paid:${number}`, label: `Paid ${number}`, href: `/watch/m/e/spec-paid:${number}`, external: false, active: false })),
+      },
+      { id: 'spec-free', name: 'Spec Free', href: '/watch/m/e/spec-free:1', external: false, active: true, access: 'none' },
+      { id: 'tubi', name: 'Tubi', href: 'https://tubitv.com/movies/1', external: true, active: false },
+    ]
+    const tree = (variant: 'inline' | 'dialog', view: 'cards' | 'list') => withIntl(
+      <Router hook={location.hook}>
+        <SourceBrowser sources={sources} variant={variant} view={view} onSelectHref={() => {}} onClose={() => {}} />
+      </Router>,
+    )
+    const tags = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.list > .source')]
+      .map(card => [card.title, card.querySelector('.access')?.textContent ?? null, card.classList.contains('premium')])
+
+    for (const variant of ['inline', 'dialog'] as const) {
+      const host = mount(tree(variant, 'cards'))
+      hosts.push(host)
+      expect(tags(host), variant).toEqual([
+        ['Crunchyroll', 'Premium', true],
+        ['2 releases on Spec Paid', 'Account', false],
+        ['Spec Free', null, false],
+        ['Tubi', null, false],
+      ])
+
+      act(() => { render(tree(variant, 'list'), host) })
+      expect(host.querySelectorAll('.entry-row').length, `${variant}: the control, List draws every release`).toBe(5)
+      expect(host.querySelectorAll('.access, .premium').length, variant).toBe(0)
+    }
+  })
+
   test('supports controlled view prop and clears open folder when externally switched to list', () => {
     const location = memoryLocation({ path: '/watch/m/e/archive:1', record: true })
     const onViewChange = vi.fn()

@@ -2238,6 +2238,46 @@ test.describe('a viewer in Japan', () => {
     })
   }
 
+  // the owner, 2026-12-06: "we could make the sources have "tags" at the top when on source card display mode with
+  // "Account" "Premium""; Prime Video is a paid site, and the added Spec Paid declares that its releases need an account
+  test('in Cards a source card tags what playing it needs inside its card, Premium and Account, at 1440 and 390 px, and List tags none', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.addInitScript(([plugins, list]) => localStorage.setItem(list, JSON.stringify(plugins)), [[FREE_RELEASES, ACCOUNT_RELEASES], ENABLED_PLUGINS_KEY] as const)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1`)
+    const sources = page.locator('.watch-info.sources')
+    const card = (title: string) => sources.locator(`.list > .source[title="${title}"]`)
+    await expect(card('3 releases on Spec Paid')).toBeVisible({ timeout: 60_000 })
+    await expect(card('3 releases on Spec Free')).toBeVisible()
+    await expect(card('Prime Video')).toBeVisible()
+    const outside = (tag: Locator) => tag.evaluate(element => {
+      const inner = element.getBoundingClientRect()
+      const outer = element.closest('.source')!.getBoundingClientRect()
+      return Math.max(outer.left - inner.left, inner.right - outer.right, outer.top - inner.top, inner.bottom - outer.bottom)
+    })
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(card('Prime Video').locator('.access')).toHaveText('Premium')
+      await expect(card('3 releases on Spec Paid').locator('.access')).toHaveText('Account')
+      await expect(card('3 releases on Spec Free').locator('.access'), 'an added source that needs nothing').toHaveCount(0)
+      await expect(sources.locator('.access')).toHaveCount(2)
+      for (const tag of await sources.locator('.access').all()) expect(await outside(tag), `${width} px: ${await tag.textContent()} inside its card`).toBeLessThanOrEqual(0.5)
+      const [tagged, bare] = await Promise.all([box(card('3 releases on Spec Paid')), box(card('3 releases on Spec Free'))])
+      // the grid's tracks round apart by a fiftieth of a pixel at 1440 px
+      expect(tagged.width, `${width} px: the tag takes no room in its card`).toBeCloseTo(bare.width, 1)
+      expect(tagged.height, `${width} px: the tag takes no room in its card`).toBe(bare.height)
+      expect(await overflowX(page), `${width} px`).toBe(0)
+    }
+
+    await sources.getByRole('button', { name: 'List', exact: true }).click()
+    for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(sources.locator('.entry-row').first(), 'the control: List draws the releases').toBeVisible()
+      await expect(sources.locator('.access')).toHaveCount(0)
+      expect(await overflowX(page), `${width} px in List`).toBe(0)
+    }
+  })
+
   // HOR-1044: the media page links an episode by an address naming its releases, lowest id first, so only the
   // address's last segment says which one Play opened
   for (const [address, episode] of [
