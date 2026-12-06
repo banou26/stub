@@ -19,6 +19,7 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
+import { STREAMING_ORIGINS } from '../../../src/sources/justwatch/id'
 import { PLAYABLE_ORIGINS, canPlay, sourceAccess } from '../../../src/sources/playable'
 import { viewerIn } from './justwatch/viewer'
 
@@ -51,15 +52,27 @@ test('the reader really does find the registry, and really does fail when it can
     .toThrow('could not be found')
 })
 
-test('stub\'s own players need a paid plan whatever is declared, and any other source what its added source declared', () => {
-  for (const origin of ['cr', 'nf', 'amazon']) {
-    expect(sourceAccess(origin), origin).toBe('paid')
+test('a site stub knows needs what stub knows of it whatever is declared, and any other source what its added source declared', () => {
+  for (const origin of PLAYABLE_ORIGINS) {
     expect(sourceAccess(origin, 'none'), `${origin}, declared none`).toBe('paid')
+    expect(sourceAccess(origin, 'account'), `${origin}, declared account`).toBe('paid')
   }
+  expect(sourceAccess('tubi', 'paid'), 'a free site stays free whatever a source says of it').toBe('none')
   expect(sourceAccess('spec-paid', 'account')).toBe('account')
   expect(sourceAccess('spec-plan', 'paid')).toBe('paid')
   expect(sourceAccess('spec-free', 'none')).toBe('none')
-  expect(sourceAccess('tubi'), 'a site with no player or package declares nothing').toBe('none')
+})
+
+// a paid site that reads nothing beside Prime Video's Premium reads as free: every site stub lists is decided here,
+// so a package mapped to a new site fails this until someone says what that site asks
+test('every streaming site says what playing it needs', () => {
+  expect(Object.fromEntries([...STREAMING_ORIGINS].sort().map(origin => [origin, sourceAccess(origin, 'none')]))).toEqual({
+    amazon: 'paid', amcplus: 'paid', appletv: 'paid', cr: 'paid', disney: 'paid', fubo: 'paid', hbo: 'paid', hidive: 'paid',
+    hoopla: 'account', hulu: 'paid', nf: 'paid', paramount: 'paid', peacock: 'paid', philo: 'paid', plex: 'none',
+    pluto: 'none', roku: 'none', starz: 'paid', tubi: 'none',
+  })
+  // the control: a site missing from the table would answer what was declared, which this second ask would show
+  expect([...STREAMING_ORIGINS].filter(origin => sourceAccess(origin, 'none') !== sourceAccess(origin, 'paid'))).toEqual([])
 })
 
 // a play button stub draws for a source the viewer turned off would load that source's player frame,

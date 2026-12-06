@@ -28,11 +28,20 @@ import { readDisabledSources } from './disabled-sources'
 export const PLAYABLE_ORIGINS: ReadonlySet<string> = new Set(['cr', 'nf', 'amazon'])
 
 /**
- * What playing an origin's entries needs. stub's own players are all of paid sites, and any other origin needs what
- * its added source declared, nothing when it declared nothing.
+ * What each streaming site stub knows by itself asks of its viewer. The sites stub plays and the ones it only links
+ * out to are told apart nowhere here: a card that reads nothing beside one that reads Premium says "free". The four
+ * that play with no account read nothing, and hoopla wants its library card.
  */
-export const sourceAccess = (origin: string, declared: SourceAccess = 'none'): SourceAccess =>
-  PLAYABLE_ORIGINS.has(origin) ? 'paid' : declared
+const SITE_ACCESS: Readonly<Record<string, SourceAccess>> = {
+  cr: 'paid', nf: 'paid', amazon: 'paid', disney: 'paid', appletv: 'paid', hulu: 'paid', hbo: 'paid', peacock: 'paid',
+  paramount: 'paid', fubo: 'paid', hidive: 'paid', starz: 'paid', amcplus: 'paid', philo: 'paid',
+  hoopla: 'account',
+  tubi: 'none', roku: 'none', pluto: 'none', plex: 'none',
+}
+
+/** What playing an origin's entries needs: what stub knows of its site, else what its added source declared. */
+export const sourceAccess = (origin: string, declared: SourceAccess): SourceAccess =>
+  SITE_ACCESS[origin] ?? declared
 
 /** Origins whose player works only with the FKN browser extension: on the cloud the watch page asks for it instead of framing the player. */
 export const EXTENSION_ONLY_ORIGINS: ReadonlySet<string> = new Set(['nf'])
