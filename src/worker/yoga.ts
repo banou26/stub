@@ -133,7 +133,7 @@ export const osraResolvers = {
 
 export type Resolvers = typeof osraResolvers
 
-expose<MainThreadResolvers>(
+void expose<MainThreadResolvers>(
   osraResolvers,
   {
     transport: globalThis,

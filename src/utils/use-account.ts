@@ -28,10 +28,10 @@ export const useAccount = () => {
 
   useEffect(() => {
     let cancelled = false
-    const unsubscribe = account.onChange(() => { if (!cancelled) refresh() })
-    refresh()
+    const unsubscribe = account.onChange(() => { if (!cancelled) void refresh() })
+    void refresh()
     // covers a subscription lapsing and anything else the broker does not push
-    const id = window.setInterval(() => { if (!cancelled) refresh() }, 30_000)
+    const id = window.setInterval(() => { if (!cancelled) void refresh() }, 30_000)
     return () => {
       cancelled = true
       window.clearInterval(id)

@@ -23,7 +23,7 @@ const resolvers = { fetch }
 
 export type Resolvers = typeof resolvers
 
-expose<typeof resolvers>(
+void expose<typeof resolvers>(
   resolvers,
   {
     transport: worker,
@@ -32,7 +32,7 @@ expose<typeof resolvers>(
 )
 
 // the trackers' way to a site's page holding the viewer's own session (src/worker/site-sessions.ts)
-expose<typeof sessionResolvers>(
+void expose<typeof sessionResolvers>(
   sessionResolvers,
   {
     transport: worker,

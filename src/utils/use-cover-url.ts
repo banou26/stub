@@ -78,7 +78,7 @@ export const useCoverUrl = (
   useEffect(() => {
     let cancelled = false
     setDrawn(drawn => continues(drawn.owner) ? { ...drawn, url: drawn.url ?? url } : { owner, url })
-    ;(async () => {
+    void (async () => {
       for (const candidate of urls) {
         const loaded = await probe(candidate)
         if (cancelled) return

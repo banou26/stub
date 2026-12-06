@@ -596,7 +596,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
         notifyPresence()
       }, () => {})
     }
-    joined.closed.then(({ reason }) => {
+    void joined.closed.then(({ reason }) => {
       if (room !== joined) return
       detach()
       forget()

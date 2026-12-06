@@ -176,7 +176,7 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
   useEffect(() => {
     if (!iframe) return
     let cancelled = false
-    ;(async () => {
+    void (async () => {
       for (let attempt = 0; !cancelled; attempt++) {
         try {
           // the browser's own cookies, which only the extension serves: the cloud render proxy cannot hand back a RemoteVideoElement
