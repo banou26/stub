@@ -14,7 +14,7 @@ import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, T
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import {
   AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, NOT_LISTED_BODY,
-  NO_MEDIA_TRACKING, SIGNED_OUT_BODY, VIEWER, listBody,
+  NO_MEDIA_ENTRY, NO_MEDIA_TRACKING, SIGNED_OUT_BODY, VIEWER, listBody,
 } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
@@ -831,14 +831,18 @@ describe('a BOOK question', () => {
 
   // Mutation: send progressVolumes whatever the entry names, and a chapter raise clears the volumes on AniList.
   test('a save sends progressVolumes only when named, and reads the book back with its chapters and volumes', async () => {
-    const { target, asked } = setup({ StubSaveListEntry: () => response({ data: { SaveMediaListEntry: { ...MONSTER_ENTRY, media: MONSTER } } }) })
+    const { target, asked } = setup({
+      StubListEntryId: () => response({ data: { Media: { id: 30001, mediaListEntry: { id: 398730001 } } } }),
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: { ...MONSTER_ENTRY, media: MONSTER } } }),
+    })
 
     const chapters = await saveAs(target, BOOK_URI, { progress: 41 }, 'BOOK')
     const volumes = await saveAs(target, BOOK_URI, { progressVolumes: 6 }, 'BOOK')
 
-    expect(asked.map(({ variables }) => variables)).toEqual([{ mediaId: 30001, progress: 41 }, { mediaId: 30001, progressVolumes: 6 }])
-    expect(asked[0]!.query).not.toContain('$progressVolumes')
-    for (const { query } of asked) {
+    const saves = asked.filter(({ operation }) => operation === 'StubSaveListEntry')
+    expect(saves.map(({ variables }) => variables)).toEqual([{ mediaId: 30001, progress: 41 }, { mediaId: 30001, progressVolumes: 6 }])
+    expect(saves[0]!.query).not.toContain('$progressVolumes')
+    for (const { query } of saves) {
       for (const field of ['progressVolumes', 'type', 'chapters']) expect(query, `the save reads back ${field}`).toMatch(new RegExp(`^\\s*${field}$`, 'm'))
     }
     for (const result of [chapters, volumes]) {
@@ -892,6 +896,114 @@ describe('a BOOK question', () => {
     expect((await once('VIDEO')).lists[0].items[0].entry.mediaUri).toBe('anilist:212888')
     expect((await once('BOOK')).lists[0].items[0].entry.mediaUri).toBe('anilist:30001')
     expect(operations()).toEqual(['StubViewer', 'StubList', 'StubViewer', 'StubList'])
+  })
+
+  const removeAs = (target: ReturnType<typeof setup>['target'], uri: string, medium?: string) =>
+    yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['anilist'], medium } }).toPromise()
+  const listOf = (result: any) => result.data.viewerLists.lists[0]
+
+  // Mutation: forget both types on every write, and each book save reads the viewer's whole anime list again.
+  test("a write forgets its own type's reads alone: a book save reads no anime list again, and a video save no manga list", async () => {
+    const savedAt = (mediaId: unknown) => mediaId === 30001 ? { ...MONSTER_ENTRY, media: MONSTER } : { ...AIRING_LIST_ENTRY, progress: 6 }
+    const { target, asked } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(typeOf(asked.at(-1)!.query) === 'MANGA' ? listBody([{ ...MONSTER_ENTRY, media: MONSTER_LIST_MEDIA }]) : listBody([AIRING_LIST_ENTRY])),
+      StubSaveListEntry: ({ mediaId }) => response({ data: { SaveMediaListEntry: savedAt(mediaId) } }),
+    })
+    const sent = () => asked.splice(0).map(({ operation, query }) => [operation, typeOf(query)])
+    const video = listsAs(target)
+    const book = listsAs(target, 'BOOK')
+    await video.next()
+    await book.next()
+    sent()
+
+    expect((await saveAs(target, BOOK_URI, { progress: 41 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(listOf(await book.next()).items[0].entry.mediaUri).toBe('anilist:30001')
+    expect(listOf(await video.next()).items[0].entry.mediaUri, 'the anime list answers from memory').toBe('anilist:212888')
+    expect(sent()).toEqual([['StubSaveListEntry', undefined], ['StubViewer', undefined], ['StubList', 'MANGA']])
+
+    expect((await saveAs(target, 'anilist:212888', { progress: 6 })).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(listOf(await video.next()).items[0].entry.mediaUri).toBe('anilist:212888')
+    expect(listOf(await book.next()).items[0].entry.mediaUri, 'the manga list answers from memory').toBe('anilist:30001')
+    expect(sent()).toEqual([['StubSaveListEntry', undefined], ['StubViewer', undefined], ['StubList', 'ANIME']])
+  })
+
+  // Mutation: forget the anime reads alone on a sign in or a signed-out answer, and a book's page keeps answering
+  // for the account that was there before.
+  test('a sign in, or a read finding the viewer signed out, forgets the reads of both types', async () => {
+    const { target, asked, script, changed } = setup({ StubTracking: () => response(typeOf(asked.at(-1)!.query) === 'MANGA' ? MONSTER_LISTED : LISTED_BODY) })
+    const both = async () => [
+      (await readOnceAs(target, 'ag:(anilist:154587)')).answers[0].state,
+      (await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0].state,
+    ]
+    expect(await both()).toEqual(['LISTED', 'LISTED'])
+    changed()
+    expect(await both()).toEqual(['LISTED', 'LISTED'])
+    expect(asked.map(({ query }) => typeOf(query))).toEqual(['ANIME', 'MANGA', 'ANIME', 'MANGA'])
+
+    script.StubTracking = () => response(SIGNED_OUT_BODY, 401)
+    expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('SIGNED_OUT')
+    expect(await both()).toEqual(['SIGNED_OUT', 'SIGNED_OUT'])
+  })
+
+  // Mutation: send a BOOK save at any id, and a book's save at an anime's id overwrites the viewer's anime entry.
+  test('a BOOK save at an id AniList holds as no manga sends no mutation, and is refused by name', async () => {
+    for (const lookup of [() => response(NO_MEDIA_ENTRY, 404), () => response({ data: { Media: null } })]) {
+      const { target, asked } = setup({
+        StubListEntryId: lookup,
+        StubSaveListEntry: () => response({ data: { SaveMediaListEntry: { ...FRIEREN_ENTRY, media: FRIEREN } } }),
+      })
+      expect((await saveAs(target, 'ag:(anilist:154587)', { progress: 41 }, 'BOOK')).data.saveListEntry)
+        .toMatchObject([{ tracker: 'anilist', outcome: 'REFUSED', entry: null, error: inEnglish('AniList has no manga 154587') }])
+      expect(asked.map(({ operation, variables, query }) => [operation, variables, typeOf(query)])).toEqual([['StubListEntryId', { mediaId: 154587 }, 'MANGA']])
+    }
+  })
+
+  // Mutations: look up before every BOOK save (each chapter a book's row marks costs a second request), or keep no
+  // id the lookup answered (each later save at that manga asks again).
+  test('a BOOK save at a manga a read answered sends the mutation alone, and at one never read sends the lookup first, once', async () => {
+    const { target, asked } = setup({
+      StubTracking: () => response(MONSTER_LISTED),
+      StubListEntryId: ({ mediaId }) => response({ data: { Media: { id: mediaId, mediaListEntry: null } } }),
+      StubSaveListEntry: ({ mediaId }) => response({ data: { SaveMediaListEntry: { ...MONSTER_ENTRY, media: { ...MONSTER, id: mediaId as number } } } }),
+    })
+    const sent = () => asked.splice(0).map(({ operation, variables }) => [operation, variables.mediaId])
+    await readOnceAs(target, BOOK_URI, 'BOOK')
+    sent()
+
+    expect((await saveAs(target, BOOK_URI, { progress: 41 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(sent(), 'the tracking read answered it as a manga').toEqual([['StubSaveListEntry', 30001]])
+
+    expect((await saveAs(target, 'ag:(anilist:30002)', { progress: 1 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(sent()).toEqual([['StubListEntryId', 30002], ['StubSaveListEntry', 30002]])
+    expect((await saveAs(target, 'ag:(anilist:30002)', { progress: 2 }, 'BOOK')).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+    expect(sent(), 'known since that lookup').toEqual([['StubSaveListEntry', 30002]])
+  })
+
+  test("a BOOK save whose lookup failed another way answers as a delete's failed lookup does, and sends no mutation", async () => {
+    const signedOut = setup({ StubListEntryId: () => response(SIGNED_OUT_BODY, 401) })
+    expect((await saveAs(signedOut.target, BOOK_URI, { progress: 41 }, 'BOOK')).data.saveListEntry)
+      .toMatchObject([{ outcome: 'REFUSED', error: inEnglish('Sign in to AniList to save to it') }])
+    const broken = setup({ StubListEntryId: () => response({ errors: [{ message: 'Bad Gateway', status: 502 }] }, 502) })
+    expect((await saveAs(broken.target, BOOK_URI, { progress: 41 }, 'BOOK')).data.saveListEntry)
+      .toMatchObject([{ outcome: 'FAILED', error: inEnglish('AniList answered 502: Bad Gateway') }])
+    expect([...signedOut.operations(), ...broken.operations()]).toEqual(['StubListEntryId', 'StubListEntryId'])
+  })
+
+  // Mutation: answer a BOOK delete's missing manga as before, and a book's row shows AniList's raw 404.
+  test('a BOOK delete at an id AniList holds as no manga is refused by name, and a VIDEO one answers as it did', async () => {
+    for (const lookup of [() => response(NO_MEDIA_ENTRY, 404), () => response({ data: { Media: null } })]) {
+      const { target, operations } = setup({ StubListEntryId: lookup })
+      expect((await removeAs(target, 'ag:(anilist:154587)', 'BOOK')).data.deleteListEntry)
+        .toMatchObject([{ tracker: 'anilist', outcome: 'REFUSED', error: inEnglish('AniList has no manga 154587') }])
+      expect(operations()).toEqual(['StubListEntryId'])
+    }
+
+    const missing = setup({ StubListEntryId: () => response(NO_MEDIA_ENTRY, 404) })
+    expect((await removeAs(missing.target, 'ag:(anilist:30001)')).data.deleteListEntry, 'the control')
+      .toMatchObject([{ outcome: 'FAILED', error: inEnglish('AniList answered 404: Not Found.') }])
+    const nulled = setup({ StubListEntryId: () => response({ data: { Media: null } }) })
+    expect((await removeAs(nulled.target, 'ag:(anilist:30001)')).data.deleteListEntry).toMatchObject([{ outcome: 'SAVED', error: null }])
   })
 
   // Mutation: read AniList's 404 for an id it holds as the other type as any fault, and the row says "AniList

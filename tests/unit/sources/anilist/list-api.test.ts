@@ -249,6 +249,19 @@ describe("a book's requests", () => {
     const built = saveRequest(30001, { progressVolumes: volumes }, 'MANGA')
     expect('error' in built && built.error).toEqual(inEnglish(expect.stringContaining('Progress')))
   })
+
+  // Mutations: send volumes for every type, or check them for every type, and an anime's save gains a field, or a
+  // refusal, it never had.
+  test('the control: an anime save naming volumes sends exactly what it sent before books', () => {
+    for (const progressVolumes of [2, null, -1, 1.5]) {
+      for (const type of [undefined, 'ANIME'] as const) {
+        const built = saveRequest(154587, { progress: 3, progressVolumes }, type)
+        expect(built, `progressVolumes ${progressVolumes}`).toEqual(saveRequest(154587, { progress: 3 }))
+        if ('error' in built) throw new Error(built.error)
+        expect(built.request.variables).toEqual({ mediaId: 154587, progress: 3 })
+      }
+    }
+  })
 })
 
 describe('an AniList book as stub shows it', () => {

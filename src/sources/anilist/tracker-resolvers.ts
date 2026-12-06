@@ -62,15 +62,16 @@ const SIGN_IN = forPage.formatMessage({ id: 'Sign in to AniList to save to it', 
  * The viewer's own AniList list, through the anilist.co page the main thread keeps open with their
  * session. Every call goes through one pacer, and every answer names the viewer the last read found.
  * One read of a media answers every ask for it while on its way, and READ_MEMORY_MS after when AniList
- * answered it for a signed in viewer, unless a write, a sign in or out, or a read finding the viewer
- * signed out came since.
+ * answered it for a signed in viewer, unless a write of its type, a sign in or out, or a read finding the
+ * viewer signed out came since.
  *
  * The media is keyed on the AniList id stub's own tracker keys it on (`catalogueTargetOf`). Wherever
  * that tracker answers AMBIGUOUS so does this one, and nothing is asked or written.
  *
  * A BOOK question reads and writes the viewer's MANGA list and any other question their ANIME list. Each
  * read asks for its type, which an id of the other type answers 404, so each type's reads are remembered
- * apart. The id alone decides what a save writes: AniList numbers anime and manga in one space.
+ * apart. The id alone decides what a save writes, AniList numbering anime and manga in one space, so a BOOK
+ * save goes out only at an id AniList answered as a manga, asked first when no read of it did.
  */
 export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: () => number, wait?: (ms: number) => Promise<void> } = {}) => {
   const pacer = createPacer({ now, wait })
@@ -82,11 +83,23 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
   const remembered = new Map<`${AnilistType}:${number}`, Remembered>()
   // each type's whole list, as `remembered` holds one media's read
   const listed = new Map<AnilistType, { read: Promise<Read<ListItem[]>>, at?: number }>()
+  // the ids AniList answered as a manga: an id never changes type, so nothing clears it
+  const mangas = new Set<number>()
   let watching = false
 
   const forget = () => {
     remembered.clear()
     listed.clear()
+  }
+
+  // a write of one type changes nothing the other type's reads hold
+  const forgetType = (type: AnilistType) => {
+    for (const key of remembered.keys()) if (key.startsWith(`${type}:`)) remembered.delete(key)
+    listed.delete(type)
+  }
+
+  const answeredAs = (type: AnilistType, media: { id: number } | null | undefined) => {
+    if (type === 'MANGA' && media) mangas.add(media.id)
   }
 
   const answer = (uri: string, medium: Medium | null | undefined, state: TrackerState, extra: Partial<TrackerAnswer> = {}): TrackerAnswer =>
@@ -165,8 +178,8 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
 
   // forgetting before the write is queued is enough, whatever it answers: the pacer sends every read
   // asked after it once it has settled
-  const write = <T>(ctx: AnilistTrackerContext, request: SessionRequest): Promise<Read<T>> => {
-    forget()
+  const write = <T>(ctx: AnilistTrackerContext, type: AnilistType, request: SessionRequest): Promise<Read<T>> => {
+    forgetType(type)
     return ask<T>(ctx, request)
   }
 
@@ -185,7 +198,10 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     const mine: Remembered = { read: ask<TrackingData>(ctx, { query: trackingQuery(type), variables: { mediaId } }, ctx.request.signal) }
     remembered.set(key, mine)
     const drop = () => { if (remembered.get(key) === mine) remembered.delete(key) }
-    mine.read.then(result => { if (result.kind === 'data' && result.data.Viewer) mine.at = now(); else drop() }, drop)
+    mine.read.then(result => {
+      if (result.kind === 'data') answeredAs(type, result.data.Media)
+      if (result.kind === 'data' && result.data.Viewer) mine.at = now(); else drop()
+    }, drop)
     return await mine.read
   }
 
@@ -228,7 +244,11 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       if (page.kind !== 'data') return page
       const collection = page.data.MediaListCollection
       for (const list of collection?.lists ?? []) {
-        for (const entry of list.entries ?? []) if (entry.media) items.set(entry.id, listItemOf(entry.media, entry))
+        for (const entry of list.entries ?? []) {
+          if (!entry.media) continue
+          answeredAs(type, entry.media)
+          items.set(entry.id, listItemOf(entry.media, entry))
+        }
       }
       if (!collection?.hasNextChunk) break
     }
@@ -270,6 +290,15 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     result.kind === 'signed-out' ? outcome('REFUSED', SIGN_IN)
     : result.kind === 'rate-limited' ? outcome('FAILED', waitMessage(pacer.pausedUntil()))
     : outcome('FAILED', result.message)
+
+  /** The media's entry id, which a delete takes, asked as `type`: the answer also says whether AniList holds that id as `type`. */
+  const entryOf = async (ctx: AnilistTrackerContext, type: AnilistType, mediaId: number): Promise<Read<EntryIdData>> => {
+    const found = await ask<EntryIdData>(ctx, { query: entryIdQuery(type), variables: { mediaId } })
+    if (found.kind === 'data') answeredAs(type, found.data.Media)
+    return found
+  }
+
+  const holdsNone = (found: Read<EntryIdData>) => (found.kind === 'error' && found.noMedia === true) || (found.kind === 'data' && !found.data.Media)
 
   const changed = () => { for (const listener of written) listener() }
 
@@ -364,9 +393,16 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           const target = await targetOf(input.uri, ctx, input.medium)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          const built = saveRequest(target.id, input.entry, anilistTypeOf(input.medium))
+          const type = anilistTypeOf(input.medium)
+          const built = saveRequest(target.id, input.entry, type)
           if ('error' in built) return outcome('REFUSED', built.error)
-          const result = await write<SaveData>(ctx, built.request)
+          // the mutation keys on the id alone, so a BOOK save at an anime's id would write the viewer's anime entry
+          if (type === 'MANGA' && !mangas.has(target.id)) {
+            const found = await entryOf(ctx, type, target.id)
+            if (holdsNone(found)) return outcome('REFUSED', notFound(type, target.id))
+            if (found.kind !== 'data') return notWritten(found)
+          }
+          const result = await write<SaveData>(ctx, type, built.request)
           if (result.kind !== 'data') return notWritten(result)
           const saved = result.data.SaveMediaListEntry
           if (!saved) return outcome('FAILED', forPage.formatMessage({ id: 'AniList answered the save with no entry', defaultMessage: 'AniList answered the save with no entry' }))
@@ -381,12 +417,14 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           const target = await targetOf(input.uri, ctx, input.medium)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          const found = await ask<EntryIdData>(ctx, { query: entryIdQuery(anilistTypeOf(input.medium)), variables: { mediaId: target.id } })
+          const type = anilistTypeOf(input.medium)
+          const found = await entryOf(ctx, type, target.id)
+          if (type === 'MANGA' && holdsNone(found)) return outcome('REFUSED', notFound(type, target.id))
           if (found.kind !== 'data') return notWritten(found)
           const id = found.data.Media?.mediaListEntry?.id
           // nothing listed is what a delete asks for
           if (id == null) return outcome('SAVED', null)
-          const deleted = await write<DeleteData>(ctx, { query: DELETE_MUTATION, variables: { id } })
+          const deleted = await write<DeleteData>(ctx, type, { query: DELETE_MUTATION, variables: { id } })
           if (deleted.kind !== 'data') return notWritten(deleted)
           if (!deleted.data.DeleteMediaListEntry?.deleted) return outcome('FAILED', forPage.formatMessage({ id: 'AniList did not delete the entry', defaultMessage: 'AniList did not delete the entry' }))
           changed()

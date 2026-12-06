@@ -191,18 +191,20 @@ const NOT_A_REWATCH_COUNT = forPage.formatMessage({ id: 'The rewatch count has t
  *   AniList, so a null one is left as it is.
  * - `private` is never sent, so an entry the viewer keeps private stays private.
  *
- * The mutation keys on `mediaId` alone, AniList numbering anime and manga in one space; `type` only picks
- * the fields the answer reads back.
+ * The mutation keys on `mediaId` alone, AniList numbering anime and manga in one space. `type` picks the
+ * fields the answer reads back, and only a MANGA save sends or checks `progressVolumes`, so an anime's save
+ * is what it was before books whatever the entry names.
  */
 export const saveRequest = (mediaId: number, entry: ListEntryInput, type: AnilistType = 'ANIME'): { request: SessionRequest } | { error: Said } => {
-  if (!isCount(entry.progress) || !isCount(entry.progressVolumes)) return { error: NOT_A_PROGRESS }
+  const book = type === 'MANGA'
+  if (!isCount(entry.progress) || (book && !isCount(entry.progressVolumes))) return { error: NOT_A_PROGRESS }
   if (!isCount(entry.rewatchCount)) return { error: NOT_A_REWATCH_COUNT }
   if (entry.score != null && !(Number.isInteger(entry.score) && entry.score >= 0 && entry.score <= 100)) return { error: NOT_A_SCORE }
   const named = (field: keyof ListEntryInput) => field in entry && entry[field] !== undefined
   const args: [name: string, type: string, value: unknown][] = [['mediaId', 'Int', mediaId]]
   if (entry.status != null) args.push(['status', 'MediaListStatus', TO_ANILIST[entry.status]])
   if (named('progress')) args.push(['progress', 'Int', entry.progress ?? 0])
-  if (named('progressVolumes')) args.push(['progressVolumes', 'Int', entry.progressVolumes ?? 0])
+  if (book && named('progressVolumes')) args.push(['progressVolumes', 'Int', entry.progressVolumes ?? 0])
   if (named('score')) args.push(['scoreRaw', 'Int', entry.score ?? 0])
   if (named('rewatchCount')) args.push(['repeat', 'Int', entry.rewatchCount ?? 0])
   if (named('startedAt')) args.push(['startedAt', 'FuzzyDateInput', dateInput(entry.startedAt)])
