@@ -285,11 +285,13 @@ export const appIconProblems = (pkg, tree) => {
 }
 
 /**
- * The most files a release can carry: the publish signs the package in place, and the signature's file
- * list (fkn.json) is refused past 16,384 bytes. 0.0.61's first publish carried 832 files, the offline
- * history's 768 shards among them, and its fkn.json came to 123,981 bytes, about 149 bytes a file.
+ * The most files a release can carry: the publish signs the package in place, and the signature
+ * (fkn.json) is refused past 16,384 bytes. 0.0.61's first publish carried 832 files, the offline
+ * history's 768 shards among them. Measured on 0.0.112: 100 files made 14,584 bytes, 83 bytes a file
+ * and 6,274 bytes of other fields, which grow too (the sites the app may reach are among them). So 106
+ * files leave about 1,300 bytes for those.
  */
-export const MAX_PACKED_FILES = 100
+export const MAX_PACKED_FILES = 106
 
 /**
  * The paths `npm pack --dry-run --json` would publish. npm 11 answers an array of reports and npm 12
