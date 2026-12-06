@@ -52,7 +52,17 @@ export const siteLinks = globalThis.location ? siteLinksOf(globalThis.location) 
 /** The sites where a book's title page answers. */
 const BOOK_PAGES: readonly Site[] = []
 
+/** The sites whose listings (search, home rows) draw books. */
+const BOOK_LISTINGS: readonly Site[] = []
+
 const isBook = (categories: readonly string[]) => categories.some(category => BOOK_CATEGORIES.includes(category))
+
+/**
+ * What a title with these categories is: a BOOK once a source files it under a book category, a VIDEO under any other,
+ * and nothing while no source has filed it, as a relation no source has described yet.
+ */
+export const mediumOfCategories = (categories: readonly string[] | null | undefined): 'VIDEO' | 'BOOK' | undefined =>
+  !categories?.length ? undefined : isBook(categories) ? 'BOOK' : 'VIDEO'
 
 /**
  * Whether a site keeps a title with these categories. Anime keeps anime, film or series; movie keeps
@@ -65,6 +75,10 @@ export const siteAllows = (categories: readonly string[], current: Site = site):
   : current === 'movie' ? categories.includes('MOVIE')
   : current === 'series' ? categories.includes('SERIES') && !categories.includes('ANIME')
   : true
+
+/** Whether a site's listings draw a title with these categories: what it keeps, books only where it lists them. */
+export const siteLists = (categories: readonly string[], current: Site = site): boolean =>
+  siteAllows(categories, current) && (!isBook(categories) || BOOK_LISTINGS.includes(current))
 
 /** The sources that catalogue anime alone: movie and series never ask them. */
 export const ANIME_CATALOGUES = ['anilist', 'mal', 'kitsu', 'livechart', 'anizip', 'offline', 'cr']

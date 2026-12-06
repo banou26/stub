@@ -6,7 +6,7 @@
 
 import type { Media as GQLMedia } from '../../generated/schema/types.generated'
 
-import { site, siteAllows, type Site } from '../../site'
+import { site, siteAllows, siteLists, type Site } from '../../site'
 import { genreKey } from '../../sources/justwatch/genres'
 import { SEARCH_RELEVANCE_THRESHOLD, searchRelevance, stripTitle, titleSimilarity } from '../../sources/utils'
 import { idParentCandidate } from '../graph/plugins/profile'
@@ -95,7 +95,7 @@ export const applyMediaFilters = <T extends Pick<GQLMedia, 'categories' | 'type'
   const { status, season, seasonYear } = filters
 
   return medias.filter(media => {
-    if (!siteAllows(media.categories ?? [], current)) return false
+    if (!siteLists(media.categories ?? [], current)) return false
     if (categories.length && !(media.categories ?? []).some(category => categories.includes(category))) return false
     if (formats.length && !(media.type && formats.includes(media.type))) return false
     if (status && media.status !== status) return false

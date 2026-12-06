@@ -2,7 +2,7 @@
 // movie, Chinese and Korean animation is anime, and live-action adaptations never are.
 import { expect, test } from 'vite-plus/test'
 
-import { isSiteHost, setSite, site, siteAllows, siteAsks, siteLinksOf, siteOf, type Site } from '../../src/site'
+import { isSiteHost, mediumOfCategories, setSite, site, siteAllows, siteAsks, siteLinksOf, siteLists, siteOf, type Site } from '../../src/site'
 
 const SITES: Site[] = ['anime', 'movie', 'series', 'stub']
 
@@ -29,6 +29,28 @@ test.each(['MANGA', 'NOVEL'])('a %s title is kept on no site, whatever else it i
   for (const categories of VIDEO_SETS.map(set => [...set, book])) {
     expect(SITES.filter(current => siteAllows(categories, current)), categories.join()).toEqual([])
   }
+})
+
+test.each(['MANGA', 'NOVEL'])('a %s title is listed on no site', book => {
+  for (const categories of VIDEO_SETS.map(set => [...set, book])) {
+    expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual([])
+  }
+})
+
+test('a video is listed wherever it is kept', () => {
+  for (const categories of VIDEO_SETS) {
+    expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual(SITES.filter(current => siteAllows(categories, current)))
+  }
+})
+
+test('a title is a book once filed under a book category, a video under any other, and neither while unfiled', () => {
+  expect(mediumOfCategories(['MANGA'])).toBe('BOOK')
+  expect(mediumOfCategories(['NOVEL'])).toBe('BOOK')
+  expect(mediumOfCategories(['ANIME', 'MANGA'])).toBe('BOOK')
+  expect(mediumOfCategories(['ANIME', 'SERIES'])).toBe('VIDEO')
+  expect(mediumOfCategories(['MOVIE'])).toBe('VIDEO')
+  expect(mediumOfCategories([])).toBeUndefined()
+  expect(mediumOfCategories(null)).toBeUndefined()
 })
 
 test('the site is the address\'s first label on fkn.app and localhost, and everything anywhere else', () => {

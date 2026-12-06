@@ -16,7 +16,7 @@ import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
 import { unreleasedEpisodes } from '../../../../src/router/home/episodes'
 import { neighbours } from '../../../../src/router/watch/neighbours'
 import { mediumOf } from '../../../../src/worker/graph/plugins/origins'
-import { siteMedia } from '../../../../src/worker/store/filter'
+import { applyMediaFilters, siteMedia } from '../../../../src/worker/store/filter'
 import { legacyKept } from '../../../../src/worker/store/normalize'
 import BEBOP from '../../../fixtures/credits/anilist-bebop.json'
 import SAMPLES from '../../../fixtures/descriptions/samples.json'
@@ -785,9 +785,11 @@ describe('a book AniList answers', () => {
     ])
   })
 
-  test('is drawn by no site and never reaches the legacy store', async () => {
+  test('is drawn by no site, listed on none, and never reaches the legacy store', async () => {
     const { media } = await openRecorded(TENKI_MANGA, true)
-    for (const site of ['anime', 'movie', 'series', 'stub'] as const) expect(siteMedia(media, site), site).toBeUndefined()
+    const sites = ['anime', 'movie', 'series', 'stub'] as const
+    expect(sites.filter(site => siteMedia(media, site))).toEqual([])
+    expect(sites.filter(site => applyMediaFilters([media], {}, site).length)).toEqual([])
     expect(legacyKept([media])).toEqual([])
   })
 })
