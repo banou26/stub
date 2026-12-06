@@ -57,8 +57,8 @@ export const TRACKING_DOCUMENT = `
 `
 
 export const LISTS_DOCUMENT = `
-  subscription TrackerLists {
-    viewerLists {
+  subscription TrackerLists($medium: Medium) {
+    viewerLists(medium: $medium) {
       _id
       lists {
         _id

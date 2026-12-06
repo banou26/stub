@@ -1,17 +1,25 @@
 // The display-only summary of every tracker's answer about one media. Import free so it can be pinned
 // under vitest. Nothing here is ever written anywhere: a write names its trackers.
 
-import type { ListEntry, Tracking, TrackerAnswer, TrackingField } from '../generated/schema/types.generated'
+import type { ListEntry, Medium, Tracking, TrackerAnswer, TrackingField } from '../generated/schema/types.generated'
 
 import { coarser, nativeScore } from './score-scale'
 
-export const trackingId = (uri: string) => `tracking:${uri}`
+const SEGMENTS: Record<Medium, string> = { VIDEO: '', BOOK: 'book:' }
+
+/**
+ * What a question's cache ids carry before the work they name, so a BOOK answer and a VIDEO answer about
+ * one uri are never one entity. A VIDEO id, or one that names no medium, carries nothing.
+ */
+export const mediumSegment = (medium?: Medium | null) => SEGMENTS[medium ?? 'VIDEO']
+
+export const trackingId = (uri: string, medium?: Medium | null) => `tracking:${mediumSegment(medium)}${uri}`
 
 /**
  * The summary's `_id`. No tracker's entry uses this shape (theirs are `<tracker>:<id>`, and no tracker
  * is called `summary`), so a normalising cache never folds the summary into one tracker's entry.
  */
-export const summaryId = (uri: string) => `summary:${uri}`
+export const summaryId = (uri: string, medium?: Medium | null) => `summary:${mediumSegment(medium)}${uri}`
 
 const time = (entry: ListEntry) => entry.updatedAt ? Date.parse(entry.updatedAt) || 0 : 0
 const byNewest = (a: ListEntry, b: ListEntry) => time(b) - time(a)
@@ -33,7 +41,7 @@ const comparable = (listed: Listed[]): { kept: Listed[], episodeCount: number | 
   }
 }
 
-const summarize = (uri: string, listed: Listed[], episodeCount: number | null): ListEntry | null => {
+const summarize = (uri: string, listed: Listed[], episodeCount: number | null, medium?: Medium | null): ListEntry | null => {
   if (!listed.length) return null
   const entries = listed.map(({ entry }) => entry).sort(byNewest)
   const progresses = entries.filter(entry => entry.progress != null)
@@ -45,7 +53,7 @@ const summarize = (uri: string, listed: Listed[], episodeCount: number | null): 
     ?? null
   const score = entries.find(entry => entry.score != null)?.score ?? null
   return {
-    _id: summaryId(uri),
+    _id: summaryId(uri, medium),
     tracker: 'summary',
     mediaUri: uri,
     status,
@@ -81,15 +89,15 @@ const disagreementsOf = (listed: Listed[]): TrackingField[] => {
  * tracker that keeps only some statuses, only the progress is: its status and score are a whole
  * series' (Crunchyroll's Watchlist and stars), so they say nothing of this media.
  */
-export const aggregateTracking = (uri: string, answers: TrackerAnswer[]): Tracking => {
+export const aggregateTracking = (uri: string, answers: TrackerAnswer[], medium?: Medium | null): Tracking => {
   const listed = answers
     .filter(answer => answer.state === 'LISTED' && answer.entry)
     .map(answer => ({ entry: answer.tracker.statuses ? { ...answer.entry!, status: null, score: null } : answer.entry!, scale: answer.tracker.scoreScale }))
   const { kept, episodeCount } = comparable(listed)
   return {
-    _id: trackingId(uri),
+    _id: trackingId(uri, medium),
     answers,
-    summary: summarize(uri, kept, episodeCount),
+    summary: summarize(uri, kept, episodeCount, medium),
     disagreements: disagreementsOf(kept),
   }
 }

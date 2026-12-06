@@ -2,15 +2,16 @@
 // write sent to exactly the trackers it names. Import free so it can be driven under vitest with fake
 // providers; worker/resolvers/tracking wires it to the real ones.
 
-import type { Tracker, TrackerAnswer, WriteOutcome } from '../generated/schema/types.generated'
+import type { Medium, Tracker, TrackerAnswer, WriteOutcome } from '../generated/schema/types.generated'
 import type { Said } from '../i18n/said'
 
 import { forPage, saidOf } from '../i18n/said'
+import { mediumSegment } from './aggregate'
 
-export const answerId = (tracker: string, uri: string) => `answer:${tracker}:${uri}`
+export const answerId = (tracker: string, uri: string, medium?: Medium | null) => `answer:${tracker}:${mediumSegment(medium)}${uri}`
 
-export const errorAnswer = (uri: string, tracker: Tracker, error: Said): TrackerAnswer => ({
-  _id: answerId(tracker.id, uri),
+export const errorAnswer = (uri: string, tracker: Tracker, error: Said, medium?: Medium | null): TrackerAnswer => ({
+  _id: answerId(tracker.id, uri, medium),
   tracker,
   state: 'ERROR',
   entry: null,
@@ -18,8 +19,8 @@ export const errorAnswer = (uri: string, tracker: Tracker, error: Said): Tracker
   error,
 })
 
-const loadingAnswer = (uri: string, tracker: Tracker): TrackerAnswer =>
-  ({ _id: answerId(tracker.id, uri), tracker, state: 'LOADING', entry: null, candidates: [], error: null })
+const loadingAnswer = (uri: string, tracker: Tracker, medium?: Medium | null): TrackerAnswer =>
+  ({ _id: answerId(tracker.id, uri, medium), tracker, state: 'LOADING', entry: null, candidates: [], error: null })
 
 const messageOf = (error: unknown) =>
   (error as { graphQLErrors?: { message: string }[] })?.graphQLErrors?.[0]?.message ?? saidOf(error)
@@ -132,11 +133,11 @@ export const latestCollector = <E, T>(
 }
 
 /** Each tracker's latest answer about one media, as `latestCollector` gathers them. */
-export const answerCollector = <E>(uri: string, order: readonly E[], trackerOf: (entry: E) => Tracker) => {
+export const answerCollector = <E>(uri: string, order: readonly E[], trackerOf: (entry: E) => Tracker, medium?: Medium | null) => {
   const { latest, ...collector } = latestCollector<E, TrackerAnswer>(order, {
     read: (data: { tracking?: { answers?: TrackerAnswer[] } | null } | null | undefined) => data?.tracking?.answers?.[0],
-    failed: (entry, error) => errorAnswer(uri, trackerOf(entry), messageOf(error)),
-    loading: entry => loadingAnswer(uri, trackerOf(entry)),
+    failed: (entry, error) => errorAnswer(uri, trackerOf(entry), messageOf(error), medium),
+    loading: entry => loadingAnswer(uri, trackerOf(entry), medium),
   })
   return { ...collector, answers: latest }
 }

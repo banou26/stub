@@ -10,6 +10,12 @@ enum ListStatus {
   DROPPED
 }
 
+"""What a work is: watched or read. Absent means VIDEO."""
+enum Medium {
+  VIDEO
+  BOOK
+}
+
 """What one tracker could say about one media."""
 enum TrackerState {
   """The tracker holds an entry for this media."""
@@ -165,6 +171,8 @@ input TrackingInput {
   uri: ID!
   """Only these trackers. Every tracker when absent."""
   trackers: [String!]
+  """Only the trackers that keep this medium are asked."""
+  medium: Medium
 }
 
 """Every field is optional. An absent field is left as it is; an explicit null clears it."""
@@ -191,11 +199,14 @@ input SaveListEntryInput {
   cover: String
   episodeCount: Int
   type: MediaType
+  """A named tracker that does not keep this medium is refused, and nothing is sent to it."""
+  medium: Medium
 }
 
 input DeleteListEntryInput {
   uri: ID!
   trackers: [String!]!
+  medium: Medium
 }
 
 """Whose list stub's own tracker shows and writes on this device."""
@@ -276,7 +287,7 @@ type ViewerLists {
 
 extend type Subscription {
   tracking(input: TrackingInput!): Tracking
-  viewerLists: ViewerLists
+  viewerLists(medium: Medium): ViewerLists
   stubTrackerStorage: StubTrackerStorage!
 }
 

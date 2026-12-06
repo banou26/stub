@@ -1,21 +1,21 @@
 // The viewer's lists: each tracker's whole list, and those lists joined into one row per work. Import free
 // apart from the catalogue readers, so the join is pinned under vitest.
 
-import type { ListEntry, ListItem, ListRow, Tracker, TrackerAnswer, TrackerList, TrackerState, ViewerLists } from '../generated/schema/types.generated'
+import type { ListEntry, ListItem, ListRow, Medium, Tracker, TrackerAnswer, TrackerList, TrackerState, ViewerLists } from '../generated/schema/types.generated'
 
-import { aggregateTracking } from './aggregate'
+import { aggregateTracking, mediumSegment } from './aggregate'
 import { answerId, latestCollector } from './collect'
 import { entryMediaUri, identify, type CatalogLookup } from './identity'
 
-export const VIEWER_LISTS_ID = 'viewerLists'
+export const viewerListsId = (medium?: Medium | null) => `${mediumSegment(medium)}viewerLists`
 
 /** One tracker's list as its own answer to `viewerLists`: the list alone, with no rows. */
-export const ownList = (tracker: Tracker, state: TrackerState, items: ListItem[] = []): { viewerLists: ViewerLists } =>
-  ({ viewerLists: { _id: VIEWER_LISTS_ID, lists: [{ _id: `list:${tracker.id}`, tracker, state, items }], rows: [] } })
+export const ownList = (tracker: Tracker, state: TrackerState, items: ListItem[] = [], medium?: Medium | null): { viewerLists: ViewerLists } =>
+  ({ viewerLists: { _id: viewerListsId(medium), lists: [{ _id: `list:${mediumSegment(medium)}${tracker.id}`, tracker, state, items }], rows: [] } })
 
 /** Each tracker's latest list, as `latestCollector` gathers them. */
-export const listCollector = <E>(order: readonly E[], trackerOf: (entry: E) => Tracker) => {
-  const empty = (entry: E, state: TrackerState) => ownList(trackerOf(entry), state).viewerLists.lists[0]!
+export const listCollector = <E>(order: readonly E[], trackerOf: (entry: E) => Tracker, medium?: Medium | null) => {
+  const empty = (entry: E, state: TrackerState) => ownList(trackerOf(entry), state, [], medium).viewerLists.lists[0]!
   const { latest, ...collector } = latestCollector<E, TrackerList>(order, {
     read: (data: { viewerLists?: { lists?: TrackerList[] } | null } | null | undefined) => data?.viewerLists?.lists?.[0],
     failed: entry => empty(entry, 'ERROR'),
@@ -40,9 +40,9 @@ const workOf = (own: string, catalog?: CatalogLookup) => {
 
 type Held = { tracker: Tracker, item: ListItem }
 
-const rowOf = (uri: string, held: Held[]): ListRow => {
+const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
   const answers: TrackerAnswer[] = held.map(({ tracker, item }) => ({
-    _id: answerId(tracker.id, uri),
+    _id: answerId(tracker.id, uri, medium),
     tracker,
     state: 'LISTED',
     entry: item.entry,
@@ -50,10 +50,10 @@ const rowOf = (uri: string, held: Held[]): ListRow => {
     error: null,
     episodeCount: item.entry.episodeCount ?? null,
   }))
-  const { summary, disagreements } = aggregateTracking(uri, answers)
+  const { summary, disagreements } = aggregateTracking(uri, answers, medium)
   const first = <T>(read: (item: ListItem) => T | null | undefined) => held.map(({ item }) => read(item)).find(value => value != null) ?? null
   return {
-    _id: `row:${uri}`,
+    _id: `row:${mediumSegment(medium)}${uri}`,
     uri,
     answers,
     summary: summary!,
@@ -70,7 +70,7 @@ const rowOf = (uri: string, held: Held[]): ListRow => {
  * (`aggregateTracking`). A tracker holds one entry per work, its newest should it hold two. A work's
  * facts (airing, format, schedule) are the first tracker's in `lists` that states them.
  */
-export const joinLists = (lists: readonly TrackerList[], catalog?: CatalogLookup): ListRow[] => {
+export const joinLists = (lists: readonly TrackerList[], catalog?: CatalogLookup, medium?: Medium | null): ListRow[] => {
   const works = new Map<string, { uri: string, held: Held[] }>()
   for (const { tracker, items } of lists) {
     for (const item of items) {
@@ -83,5 +83,5 @@ export const joinLists = (lists: readonly TrackerList[], catalog?: CatalogLookup
       else if (time(item.entry) > time(work.held[twin]!.item.entry)) work.held[twin] = { tracker, item }
     }
   }
-  return [...works.values()].map(({ uri, held }) => rowOf(uri, held))
+  return [...works.values()].map(({ uri, held }) => rowOf(uri, held, medium))
 }
