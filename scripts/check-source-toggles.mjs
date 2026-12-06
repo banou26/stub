@@ -69,7 +69,7 @@ const search = async (turnedOff) => {
     const members = (href.split('/media/')[1] ?? '').split('?')[0].replace(/^ag:\(|\)$/g, '').split(',')
     for (const member of members) if (member.includes(':')) origins.add(member.split(':')[0])
   }
-  return { cards: hrefs.length, origins: [...origins].sort() }
+  return { cards: hrefs.length, origins: [...origins].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }
 }
 
 const before = await search([])

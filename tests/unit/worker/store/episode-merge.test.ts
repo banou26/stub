@@ -112,7 +112,7 @@ describe('findAggregatedEpisodesForMedia', () => {
     expect(groups).toHaveLength(12)
     // and the titles survived the merge, which is the whole reason for keeping both sources
     for (const group of groups) {
-      expect(group.map((episode: any) => episode.origin).sort()).toEqual(['anizip', 'kitsu'])
+      expect(group.map((episode: any) => episode.origin).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))).toEqual(['anizip', 'kitsu'])
       expect(group.some((episode: any) => episode.titles?.length)).toBe(true)
     }
   })

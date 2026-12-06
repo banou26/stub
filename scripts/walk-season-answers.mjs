@@ -160,6 +160,8 @@ const isRoutableUri = uri => {
   return colon > 0 && !UNROUTABLE_IN_ID.test(uri.slice(colon + 1))
 }
 
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+
 /**
  * The aggregated uri for a set of member uris, as `buildAggregatedIdentity` spells it
  * (src/worker/store/aggregate.ts): routable members only, sorted, joined on ','.
@@ -171,7 +173,7 @@ const isRoutableUri = uri => {
  */
 const aggregatedUriOf = uris => {
   const routable = [...new Set(uris)].filter(isRoutableUri)
-  const sorted = [...(routable.length ? routable : [...new Set(uris)])].sort()
+  const sorted = [...(routable.length ? routable : [...new Set(uris)])].sort(compare)
   return sorted.length ? `ag:(${sorted.join(',')})` : undefined
 }
 
@@ -513,7 +515,7 @@ const main = async () => {
         runs: runs.length,
         rows: rowsWritten,
         bytes: existsSync(ANSWERS_FILE) ? statSync(ANSWERS_FILE).size : 0,
-        origins: [...originsSeen].sort(),
+        origins: [...originsSeen].sort(compare),
       },
       runs,
     }, null, 2)}\n`)
@@ -557,8 +559,8 @@ const main = async () => {
         title: item.title,
         rows: outcome.rows.length,
         newRows: fresh.length,
-        origins: [...origins].sort(),
-        answerOrigins: [...answerOrigins].sort(),
+        origins: [...origins].sort(compare),
+        answerOrigins: [...answerOrigins].sort(compare),
         settleMs: outcome.settleMs,
         capped: outcome.capped,
         error: outcome.error,
@@ -617,7 +619,7 @@ const main = async () => {
   const settleTimes = walked.map(run => run.settleMs).sort((a, b) => a - b)
   log('')
   log(`${SEASON_KEY}: ${runs.length} run(s), ${rowsWritten} rows, ${(bytes / 1e6).toFixed(2)} MB, ${originsSeen.size} origins`)
-  log(`origins: ${[...originsSeen].sort().join(', ')}`)
+  log(`origins: ${[...originsSeen].sort(compare).join(', ')}`)
   if (settleTimes.length) {
     log(`settle: median ${(settleTimes[Math.floor(settleTimes.length / 2)] / 1000).toFixed(1)} s, slowest ${(settleTimes[settleTimes.length - 1] / 1000).toFixed(1)} s, ${runs.filter(run => run.capped).length} capped`)
   }

@@ -46,6 +46,8 @@ const post = (slug: string, body: unknown) =>
 /** The rows the detail returned, flattened out of their origin groups. */
 const rowsOf = (detail: any): any[] => detail.origins.flatMap((group: any) => group.rows)
 
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+
 /** A case the way the UI builds one: the two members are the run, the container holds it. */
 const caseFrom = (detail: any, overrides: Record<string, unknown> = {}) => {
   const rows = rowsOf(detail)
@@ -136,7 +138,7 @@ describe('GET /api/runs/:index', () => {
   test('the one hop reaches the container a member names and the season that names a member', async () => {
     const { body } = await api('/api/runs/0')
     const rows = rowsOf(body)
-    expect(rows.map(row => row.uri).sort()).toEqual(['anilist:1', 'cr:CONTAINER1', 'cr:CONTAINER1-S1', 'kitsu:2'])
+    expect(rows.map(row => row.uri).sort(compare)).toEqual(['anilist:1', 'cr:CONTAINER1', 'cr:CONTAINER1-S1', 'kitsu:2'])
     expect(rows.filter(row => row.isMember).map(row => row.uri)).toEqual(['anilist:1', 'kitsu:2'])
 
     // backwards: the container answered nothing of its own and exists only as a node inside anilist:1
@@ -217,7 +219,7 @@ describe('GET /api/runs/:index/case', () => {
     // one claim per handle, and the fixture's handles all land on a row the case describes
     const handles = rows.flatMap(row => row.handles.map((handle: any) => `${row.uri}|${handle.uri}|${handle.relation}`))
     expect(skeleton.claims.map((claim: any) => `${claim.mediaUri}|${claim.handleUri}|${claim.relation}`).sort())
-      .toEqual(handles.sort())
+      .toEqual(handles.sort(compare))
     expect(skeleton.claims).toContainEqual({ mediaUri: 'anilist:1', handleUri: 'cr:CONTAINER1', relation: 'PART_OF' })
 
     // every episode the view lists, store-shaped rather than as the view names its fields
@@ -410,7 +412,7 @@ describe('GET /api/runs/:index?compact=1', () => {
     const { status, body } = await api('/api/runs/0?compact=1')
     expect(status).toBe(200)
     const rows = rowsOf(body)
-    expect(rows.map(row => row.uri).sort()).toEqual(['anilist:1', 'cr:CONTAINER1', 'cr:CONTAINER1-S1', 'kitsu:2'])
+    expect(rows.map(row => row.uri).sort(compare)).toEqual(['anilist:1', 'cr:CONTAINER1', 'cr:CONTAINER1-S1', 'kitsu:2'])
     for (const row of rows) expect(Object.keys(row).filter(key => !COMPACT_KEYS.includes(key))).toEqual([])
     expect(hasRawKey(body)).toBe(false)
 

@@ -428,7 +428,7 @@ test('the same measurement on manami related pairs', async () => {
     for (const url of record.related) {
       const other = byUrl.get(url)
       if (!other || other === record) continue
-      const key = [record.title, other.title].sort().join(' ')
+      const key = [record.title, other.title].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).join(' ')
       if (seen.has(key)) continue
       seen.add(key)
       if (record.year === null || other.year === null || record.year !== other.year) continue

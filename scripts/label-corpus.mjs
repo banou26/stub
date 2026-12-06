@@ -264,7 +264,7 @@ export const keyMemberOf = members => {
     const found = members.find(uri => uri.startsWith(`${origin}:`))
     if (found) return found
   }
-  return [...members].sort()[0]
+  return [...members].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))[0]
 }
 
 /** `anilist:178789` becomes `anilist-178789`: one case file per run, findable from the run's uri. */
@@ -442,7 +442,7 @@ const runEntry = (dump, casesDir, index) => {
     uri: run.uri,
     title: run.title ?? keyMember,
     members,
-    memberOrigins: [...new Set(members.map(uri => uri.slice(0, uri.indexOf(':'))))].sort(),
+    memberOrigins: [...new Set(members.map(uri => uri.slice(0, uri.indexOf(':'))))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
     answerOrigins: run.answerOrigins ?? [],
     rows: run.rows ?? 0,
     keyMember,

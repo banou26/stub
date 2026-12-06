@@ -132,7 +132,8 @@ const answersArm = async (route, waitMs) => {
       const ms = Math.round(performance.now() - started)
       // the same flush answers both, so the counts can never describe a log the page has not seen
       const counts = typeof window.__stubGraphCounts === 'function' ? await window.__stubGraphCounts() : undefined
-      return { ms, counts, rows: rows.length, bytes: rows.reduce((total, row) => total + row.raw.length, 0), origins: [...new Set(rows.map(row => row.origin))].sort(), kinds: [...new Set(rows.map(row => row.kind))].sort() }
+      const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+      return { ms, counts, rows: rows.length, bytes: rows.reduce((total, row) => total + row.raw.length, 0), origins: [...new Set(rows.map(row => row.origin))].sort(compare), kinds: [...new Set(rows.map(row => row.kind))].sort(compare) }
     } catch (error) {
       return { failed: String(error?.message ?? error) }
     }

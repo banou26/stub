@@ -20,7 +20,7 @@ const node = (uri: string, handles: { node: any, relation: 'SAME_AS' | 'PART_OF'
 const sameAs = (n: any) => ({ node: n, relation: 'SAME_AS' as const })
 const partOf = (n: any) => ({ node: n, relation: 'PART_OF' as const })
 
-const urisOf = (medias: any[]) => medias.map(m => m.uri).sort()
+const urisOf = (medias: any[]) => medias.map(m => m.uri).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 
 const CR_SERIES_URL = 'https://www.crunchyroll.com/series/G24H1N3MP/mushoku-tensei'
 
