@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from 'vite-plus'
 
 /**
  * The start-date window measurement only, and kept out of both other configs on purpose: it reads a

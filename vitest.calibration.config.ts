@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config'
+import { defineConfig } from 'vite-plus'
 
 /**
  * The calibration harness only. Kept out of vitest.config.ts's include list on purpose: it reads a
