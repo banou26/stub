@@ -34,6 +34,8 @@ export type FakeMalOptions = {
   ignoresDelete?: boolean
   /** A MyAnimeList that keeps every field of an edit but the score. */
   ignoresScore?: boolean
+  /** A MyAnimeList that keeps every field of a manga's edit but its volumes. */
+  ignoresVolumes?: boolean
   /** A MyAnimeList that writes without moving the entry's updated_at, so the recent page does not lead with it. */
   keepsUpdatedAt?: boolean
   /** The count each anime's hover card shows; else a listed row's, else `Unknown`. */
@@ -115,6 +117,7 @@ export const fakeMal = ({ user = 'viewer', rows = ROWS, manga = MANGA_ROWS, page
     // an added anime counts what its card shows
     const row = step.kind === 'add' ? step.medium === 'BOOK' ? addedManga(id) : added(id, Number(episodes[id]) || 12) : list.get(id)
     if (!row) return
+    if (behaves.ignoresVolumes && keys.volumes) delete fields[keys.volumes]
     Object.assign(row, fields)
     if (score !== undefined && !behaves.ignoresScore) row.score = score
     if (again !== undefined && !behaves.ignoresRewatchFlag) row[keys.again] = again

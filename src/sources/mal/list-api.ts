@@ -248,8 +248,8 @@ export const listItemOf = (user: string, row: MalListRow): ListItem => ({
   nextAiringEpisode: null,
 })
 
-/** What the list should show once a phase of a save landed. */
-export type MalExpect = { status: ListStatus, progress?: number, score?: number }
+/** What the list should show once a phase of a save landed, its volumes only when the save named them. */
+export type MalExpect = { status: ListStatus, progress?: number, score?: number, volumes?: number }
 
 /** Steps sent together, then checked against the list before anything after them goes out. */
 export type MalPhase = { steps: MalWrite[], expect: MalExpect }
@@ -262,6 +262,7 @@ const ON_THE_SITE = {
   flagged: forPage.formatMessage({ id: 'MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net', defaultMessage: 'MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net' }),
   rewatching: forPage.formatMessage({ id: 'MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net', defaultMessage: 'MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net' }),
 }
+const NOT_SHOWN_YET = forPage.formatMessage({ id: "MyAnimeList's list does not show the save yet", defaultMessage: "MyAnimeList's list does not show the save yet" })
 
 const NOT_A_PROGRESS = forPage.formatMessage({ id: 'Progress has to be a whole number of episodes', defaultMessage: 'Progress has to be a whole number of episodes' })
 const NOT_A_SCORE = forPage.formatMessage({ id: 'A score is a whole number from 0 to 100', defaultMessage: 'A score is a whole number from 0 to 100' })
@@ -308,8 +309,9 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
     ...volumes === undefined || !keys.volumes ? {} : { [keys.volumes]: volumes },
   }
   const on = medium === 'BOOK' ? { medium } : {}
+  const volumesSent = volumes === undefined ? {} : { volumes }
   const expectOf = (status: ListStatus): MalExpect =>
-    ({ status, ...progress === undefined ? {} : { progress }, ...score === undefined ? {} : { score } })
+    ({ status, ...progress === undefined ? {} : { progress }, ...score === undefined ? {} : { score }, ...volumesSent })
 
   if (!row) {
     const status = input.status
@@ -319,7 +321,7 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
     return {
       phases: [{
         steps: [{ kind: 'add', fields: added, ...on }],
-        expect: { status, progress: progress ?? 0, score: score ?? 0 },
+        expect: { status, progress: progress ?? 0, score: score ?? 0, ...volumesSent },
       }],
     }
   }
@@ -388,11 +390,12 @@ export const mismatchOf = (expect: MalExpect, after: MalListRow | undefined, bef
       ? forPage.formatMessage({ id: 'a score of {score} / 10', defaultMessage: 'a score of {score} / 10' }, { score: after.score })
       : forPage.formatMessage({ id: 'no score', defaultMessage: 'no score' }))
   }
-  if (!shown.length) return undefined
+  // volumes have no words of their own: other volumes than the save's are a save the list does not show yet
+  if (!shown.length) return expect.volumes === undefined || after.volumes === expect.volumes ? undefined : NOT_SHOWN_YET
   if (expect.status === 'REWATCHING' && before && statusOf(before) === 'COMPLETED' && status === 'COMPLETED') {
     return forPage.formatMessage({ id: 'MyAnimeList kept it as Completed, so the rewatch did not start', defaultMessage: 'MyAnimeList kept it as Completed, so the rewatch did not start' })
   }
-  if (before && sameState(after, before)) return forPage.formatMessage({ id: "MyAnimeList's list does not show the save yet", defaultMessage: "MyAnimeList's list does not show the save yet" })
+  if (before && sameState(after, before)) return NOT_SHOWN_YET
   return forPage.formatMessage({ id: 'MyAnimeList shows {shown}', defaultMessage: 'MyAnimeList shows {shown}' }, { shown: { list: shown, join: 'names' } })
 }
 

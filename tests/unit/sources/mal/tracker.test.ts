@@ -760,6 +760,17 @@ describe('a BOOK question', () => {
     expect(waits).toEqual([WRITE_GAP_MS])
   })
 
+  // Mutation: confirm a save on its status, chapters and score alone, and a volume edit MyAnimeList dropped reads as saved.
+  test('a volumes-only save MyAnimeList did not apply is not saved, after one more look', async () => {
+    const { target, mangaRow, waits } = setup({ ignoresVolumes: true })
+    expect(await saveAs(target, BERSERK_URI, { progressVolumes: 43 }, 'BOOK')).toMatchObject({ outcome: 'FAILED', error: inEnglish("MyAnimeList's list does not show the save yet") })
+    expect(waits).toEqual([CONFIRM_RETRY_MS])
+    expect(mangaRow(2)).toMatchObject({ num_read_volumes: 42 })
+
+    const control = setup()
+    expect(await saveAs(control.target, BERSERK_URI, { progressVolumes: 43 }, 'BOOK')).toMatchObject({ outcome: 'SAVED', entry: { progressVolumes: 43 } })
+  })
+
   // Mutations: bump both lists' epochs on a save, or on a removal, and a book write that lands while the anime list
   // loads throws that load away and reads the whole anime list again.
   test.each([

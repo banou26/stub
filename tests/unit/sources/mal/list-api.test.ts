@@ -377,7 +377,7 @@ describe('a manga', () => {
       phases: [{ steps: [{ kind: 'edit', fields: { manga_id: 2, status: 1, num_read_chapters: 381 }, medium: 'BOOK' }], expect: { status: 'WATCHING', progress: 381 } }],
     })
     expect(planWrite(2, berserk, { progressVolumes: 43 }, 'BOOK')).toEqual({
-      phases: [{ steps: [{ kind: 'edit', fields: { manga_id: 2, status: 1, num_read_volumes: 43 }, medium: 'BOOK' }], expect: { status: 'WATCHING' } }],
+      phases: [{ steps: [{ kind: 'edit', fields: { manga_id: 2, status: 1, num_read_volumes: 43 }, medium: 'BOOK' }], expect: { status: 'WATCHING', volumes: 43 } }],
     })
     expect(planWrite(2, berserk, { progressVolumes: 42 }, 'BOOK'), 'the volumes it holds already').toEqual({ noop: true })
   })
@@ -424,5 +424,25 @@ describe('a manga', () => {
     const airGear = row(AIR_GEAR)
     expect(planWrite(857, airGear, { progress: 20, progressVolumes: 3 })).toEqual(planWrite(857, airGear, { progress: 20 }))
     expect(planWrite(857, airGear, { progressVolumes: 3 }), 'and a volume alone changes nothing').toEqual({ noop: true })
+  })
+
+  // Mutation: carry no volumes in what a save expects, and a volume edit MyAnimeList dropped reads as saved.
+  test('what a save expects carries the volumes it named, and other volumes on the list are a save it does not show yet', () => {
+    const plan = planWrite(1, { ...monster, status: 1, progress: 100, volumes: 10 }, { progress: 101, progressVolumes: 25 }, 'BOOK')
+    expect(plan).toMatchObject({ phases: [{ expect: { status: 'WATCHING', progress: 101, volumes: 18 } }] })
+    expect(planWrite(3, undefined, { status: 'PLANNING', progressVolumes: 2 }, 'BOOK')).toMatchObject({ phases: [{ expect: { volumes: 2 } }] })
+    const chapters = planWrite(2, berserk, { progress: 381 }, 'BOOK')
+    expect('phases' in chapters && chapters.phases[0]!.expect, 'none named, none expected').toEqual({ status: 'WATCHING', progress: 381 })
+
+    expect(mismatchOf({ status: 'WATCHING', volumes: 43 }, berserk, berserk)).toEqual(inEnglish("MyAnimeList's list does not show the save yet"))
+    expect(mismatchOf({ status: 'WATCHING', volumes: 43 }, { ...berserk, volumes: 43 }, berserk), 'the control').toBeUndefined()
+    expect(mismatchOf({ status: 'WATCHING' }, { ...berserk, volumes: 43 }, berserk), 'no volumes asked').toBeUndefined()
+  })
+
+  // Mutation: leave the volumes out of what counts as a change, and a volume edit the list shows is looked at again
+  // as if nothing had moved.
+  test('other volumes alone are a change on the list', () => {
+    expect(showsNoChange({ ...berserk, volumes: 43 }, berserk)).toBe(false)
+    expect(showsNoChange({ ...berserk }, berserk), 'the control').toBe(true)
   })
 })
