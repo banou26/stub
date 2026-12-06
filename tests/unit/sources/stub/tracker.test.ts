@@ -132,6 +132,19 @@ describe('the stub tracker', () => {
     expect(answerOf(await tracking.until(result => answerOf(result).state === 'LISTED')).tracker.account).toEqual(inEnglish('FKN account'))
   })
 
+  test('answers the volumes a book save carries, keeps its type as bookType, and answers no volumes for a video', async () => {
+    const { target, store } = stubServer()
+    const saved = await save(target, 'ag:(anilist:30001)', { status: 'WATCHING', progress: 12, progressVolumes: 2 }, { title: 'Monster', type: 'MANGA' })
+    expect(saved.data.saveListEntry).toMatchObject([{ tracker: 'stub', outcome: 'SAVED', entry: { progress: 12, progressVolumes: 2 } }])
+    expect(answerOf(await watch(target, 'ag:(anilist:30001)').next()).entry).toMatchObject({ progress: 12, progressVolumes: 2 })
+    const [entry] = JSON.parse(store.text()!).entries
+    expect(entry.fields).toMatchObject({ bookType: { value: 'MANGA' } })
+    expect(entry.fields).not.toHaveProperty('type')
+
+    await save(target, 'ag:(anilist:1)', { progress: 3 })
+    expect(answerOf(await watch(target, 'ag:(anilist:1)').next()).entry).toMatchObject({ progress: 3, progressVolumes: null })
+  })
+
   test('answers NO_ID for a media it cannot key', async () => {
     const { target } = stubServer()
     expect(answerOf(await watch(target, 'ag:(offline:unknown)').next()).state).toBe('NO_ID')

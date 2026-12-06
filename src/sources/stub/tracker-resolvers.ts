@@ -50,6 +50,7 @@ const listEntryOf = (entry: JournalEntry, values: Found & { state: 'LISTED' | 'N
   startedAt: values.values.startedAt ?? null,
   completedAt: values.values.completedAt ?? null,
   rewatchCount: values.values.rewatchCount ?? null,
+  progressVolumes: values.values.progressVolumes ?? null,
   updatedAt: iso(values.updatedAt),
   url: null,
   title: values.values.title ?? null,

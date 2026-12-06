@@ -23,6 +23,7 @@ const ENTRY = `
   title
   cover
   episodeCount
+  progressVolumes
 `
 
 const TRACKER = `
