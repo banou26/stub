@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'vite-plus/test'
 
 import { entryIdQuery, listEntryOf, listItemOf, listQuery, readResponse, saveRequest, trackingQuery } from '../../../../src/sources/anilist/list-api'
-import { AIRING_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, SIGNED_OUT_BODY } from './list-fixtures'
+import {
+  AIRING_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, NO_MEDIA_RECORDED, NO_MEDIA_TRACKING, SIGNED_OUT_BODY,
+} from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const argumentsOf = (query: string) => /SaveMediaListEntry\(([^)]*)\)/.exec(query)?.[1]?.split(', ').map(arg => arg.split(':')[0])
@@ -115,6 +117,19 @@ describe('what an AniList answer said', () => {
 
   test('data is data', () => {
     expect(readResponse(200, { data: { Viewer: { id: 1 } } })).toEqual({ kind: 'data', data: { Viewer: { id: 1 } } })
+  })
+
+  // Mutation: mark every 404, and an outage's 404 page reads as an id AniList holds as no media of its type.
+  test('a 404 with Media null is AniList holding no media of that type at the id, and no other answer is', () => {
+    const message = inEnglish('AniList answered 404: Not Found.')
+    const errors = [{ message: 'Not Found.', status: 404 }]
+    expect(readResponse(404, NO_MEDIA_RECORDED)).toEqual({ kind: 'error', message, noMedia: true })
+    expect(readResponse(404, NO_MEDIA_TRACKING), 'its nulled Viewer is no signed-out viewer').toEqual({ kind: 'error', message, noMedia: true })
+    expect(readResponse(404, null), 'a page that is no JSON').toEqual({ kind: 'error', message: inEnglish('AniList answered 404 with nothing to read') })
+    expect(readResponse(404, { errors })).toEqual({ kind: 'error', message })
+    expect(readResponse(404, { errors, data: null })).toEqual({ kind: 'error', message })
+    expect(readResponse(404, { errors, data: { Viewer: null } }), 'no Media asked').toEqual({ kind: 'error', message })
+    expect(readResponse(200, { errors, data: { Media: null } }), 'not a 404').toEqual({ kind: 'error', message: inEnglish('AniList answered 200: Not Found.') })
   })
 })
 

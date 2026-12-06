@@ -204,7 +204,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     }
     if (result.kind === 'signed-out') return answer(uri, medium, 'SIGNED_OUT')
     if (result.kind === 'rate-limited') return answer(uri, medium, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
-    if (result.kind === 'error') return errorAnswer(uri, anilistTracker(viewer), result.message, medium)
+    if (result.kind === 'error') return errorAnswer(uri, anilistTracker(viewer), result.noMedia ? notFound(type, mediaId) : result.message, medium)
     viewer = result.data.Viewer ?? undefined
     if (!viewer) return answer(uri, medium, 'SIGNED_OUT')
     const media = result.data.Media

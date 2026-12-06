@@ -78,7 +78,8 @@ const FIELDS: Record<AnilistType, { entry: string, media: string }> = {
  * The viewer and their entry for one media of `type`, in one request. Signed out, AniList answers the whole
  * of it 401 with `Media` null too (measured on anilist.co/graphql, 2026-09-27), so the Viewer cannot be
  * asked beside a read that has to survive without it. `Media` asked by an id of the other type answers 404
- * with `Media` null (measured alone on graphql.anilist.co, signed out, 2026-12-06).
+ * with `Media` null (measured alone on graphql.anilist.co, signed out, 2026-12-06), nulling `Viewer` too
+ * (`readResponse` says what of that was measured).
  */
 export const trackingQuery = (type: AnilistType) => `
   query StubTracking($mediaId: Int) {
@@ -219,12 +220,15 @@ export const saveRequest = (mediaId: number, entry: ListEntryInput, type: Anilis
 
 type AnilistError = NonNullable<AnilistBody['errors']>[number] & { validation?: Record<string, string[]> }
 
-/** What one answer said, before it means anything about a media. */
+/**
+ * What one answer said, before it means anything about a media. `noMedia`: the error is AniList saying it holds no
+ * media of the asked type at the id a `Media` read named (`readResponse`).
+ */
 export type Read<T> =
   | { kind: 'data', data: T }
   | { kind: 'signed-out' }
   | { kind: 'rate-limited' }
-  | { kind: 'error', message: Said }
+  | { kind: 'error', message: Said, noMedia?: true }
 
 // `said` is AniList's own words
 const errorMessage = (status: number, errors: AnilistError[]) => {
@@ -247,13 +251,28 @@ export const isRateLimited = (status: number, body: AnilistBody | null) =>
  */
 export type Answered<T> = Read<T> | { kind: 'session-lost' }
 
-/** AniList reports most failures inside the body, beside whatever status it sent. */
+const nullsMedia = (body: AnilistBody | null) => {
+  const data = body?.data
+  return typeof data === 'object' && data !== null && (data as { Media?: unknown }).Media === null
+}
+
+/**
+ * AniList reports most failures inside the body, beside whatever status it sent.
+ *
+ * An id AniList holds under no media of the asked type is answered 404 with `Media` null and every other field of
+ * `data` nulled too: measured signed out on graphql.anilist.co on 2026-12-07, `GenreCollection` beside
+ * `Media(id: 30001, type: ANIME)`, and inferred for the signed-in `Viewer` beside it. That answer alone, a 404
+ * whose `data` holds `Media` null, is marked `noMedia`; its nulled `Viewer` says nothing of the session.
+ */
 export const readResponse = <T>(status: number, body: AnilistBody<T> | null): Answered<T> => {
   const errors = (body?.errors ?? []) as AnilistError[]
   if (isRateLimited(status, body)) return { kind: 'rate-limited' }
   if (isGateRejection(status, body ?? undefined)) return { kind: 'session-lost' }
   if (status === 401 || errors.some(error => error.status === 401)) return { kind: 'signed-out' }
-  if (errors.length || body?.data == null) return { kind: 'error', message: errorMessage(status, errors) }
+  if (errors.length || body?.data == null) {
+    const message = errorMessage(status, errors)
+    return status === 404 && nullsMedia(body) ? { kind: 'error', message, noMedia: true } : { kind: 'error', message }
+  }
   return { kind: 'data', data: body.data }
 }
 

@@ -118,3 +118,17 @@ export const MONSTER_LIST_MEDIA = { ...MONSTER, status: 'FINISHED', format: 'MAN
 
 /** SHAPED from the schema (`MediaList.progressVolumes: Int`, introspected 2026-12-06): a book's entry. */
 export const MONSTER_ENTRY: AnilistEntry = { ...FRIEREN_ENTRY, id: 398_730_001, progress: 40, progressVolumes: 5 }
+
+/**
+ * RECORDED from graphql.anilist.co on 2026-12-07, signed out, HTTP 404: `GenreCollection` beside
+ * `Media(id: 30001, type: ANIME)`, an id AniList holds as a manga. Every field of `data` comes back null.
+ */
+export const NO_MEDIA_RECORDED = { errors: [{ message: 'Not Found.', status: 404 }], data: { GenreCollection: null, Media: null } }
+
+/**
+ * INFERRED from it, for a signed-in session no test here holds: the tracking query's answer, `Viewer` where
+ * `GenreCollection` was, and the entry id lookup's, which asks `Media` alone (that answered 404 with `Media` null
+ * signed out on 2026-12-06).
+ */
+export const NO_MEDIA_TRACKING = { errors: [{ message: 'Not Found.', status: 404 }], data: { Viewer: null, Media: null } }
+export const NO_MEDIA_ENTRY = { errors: [{ message: 'Not Found.', status: 404 }], data: { Media: null } }

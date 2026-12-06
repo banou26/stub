@@ -14,7 +14,7 @@ import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, T
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import {
   AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, LISTED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, NOT_LISTED_BODY,
-  SIGNED_OUT_BODY, VIEWER, listBody,
+  NO_MEDIA_TRACKING, SIGNED_OUT_BODY, VIEWER, listBody,
 } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
@@ -892,5 +892,25 @@ describe('a BOOK question', () => {
     expect((await once('VIDEO')).lists[0].items[0].entry.mediaUri).toBe('anilist:212888')
     expect((await once('BOOK')).lists[0].items[0].entry.mediaUri).toBe('anilist:30001')
     expect(operations()).toEqual(['StubViewer', 'StubList', 'StubViewer', 'StubList'])
+  })
+
+  // Mutation: read AniList's 404 for an id it holds as the other type as any fault, and the row says "AniList
+  // answered 404" where the id is simply no manga, or no anime.
+  test("AniList's 404 for an id of the other type is named for what is missing, keeps the viewer, and is read again later", async () => {
+    let missing = false
+    const { target, waits } = setup({ StubTracking: () => missing ? response(NO_MEDIA_TRACKING, 404) : response(LISTED_BODY) }, { holdWaits: true })
+    expect((await readOnceAs(target, 'ag:(anilist:182255)')).answers[0].state).toBe('LISTED')
+
+    missing = true
+    const video = watchAs(target, 'ag:(anilist:154587)')
+    expect(answerOf(await video.next())).toMatchObject({
+      _id: 'answer:anilist:ag:(anilist:154587)',
+      state: 'ERROR',
+      error: inEnglish('AniList has no anime 154587'),
+      tracker: { signedIn: true, account: 'viewer' },
+    })
+    await vi.waitFor(() => expect(waits).toEqual([RETRY_MS]))
+    expect((await readOnceAs(target, BOOK_URI, 'BOOK')).answers[0])
+      .toMatchObject({ _id: `answer:anilist:book:${BOOK_URI}`, state: 'ERROR', error: inEnglish('AniList has no manga 30001') })
   })
 })
