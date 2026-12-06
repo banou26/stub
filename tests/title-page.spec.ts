@@ -187,8 +187,10 @@ test('on the page, a relation card and a series graph node open the work\'s page
   await page.goto(`${origin}/`)
   const card = page.locator('a[href^="/media/"]').first()
   await expect(card).toBeVisible({ timeout: 30_000 })
-  await page.goto(`${origin}${(await card.getAttribute('href'))!.replace('/media/', '/title/')}?store=graph`)
+  const address = `${origin}${(await card.getAttribute('href'))!.replace('/media/', '/title/')}?store=graph`
+  await page.goto(address)
 
+  await expect(page.locator('[data-franchise-open]'), `the series graph's button on ${address}`).toBeVisible({ timeout: 30_000 })
   await page.locator('[data-franchise-open]').click()
   await expect(page.locator('.work-node[title="Spec Sequel"]')).toHaveAttribute('href', `/title/${SEQUEL}/spec-sequel?store=graph`)
   await page.keyboard.press('Escape')
