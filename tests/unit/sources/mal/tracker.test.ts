@@ -793,6 +793,10 @@ describe('a BOOK question', () => {
     expect(await writing).toMatchObject({ outcome: 'SAVED' })
     expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { mediaUri: 'mal:48' } })
     expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0', ...during, 'list 7/1@308'])
+
+    const kept = log.length
+    expect((await first(target, BEBOP)).entry).toMatchObject({ mediaUri: 'mal:1' })
+    expect(log.slice(kept), 'the load was kept, so another anime reads no list').toEqual([])
   })
 
   test('an anime save that lands while the manga list loads leaves that load to be kept: the manga list is read once', async () => {
@@ -812,6 +816,33 @@ describe('a BOOK question', () => {
     expect(await saving).toMatchObject({ outcome: 'SAVED', entry: { score: 80 } })
     expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { mediaUri: 'malmanga:2' } })
     expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0', 'write edit', 'manga list 7/1@1', 'list 7/5@0', 'manga list 7/1@2'])
+
+    const kept = log.length
+    expect((await firstAs(target, MONSTER_URI, 'BOOK')).entry).toMatchObject({ mediaUri: 'malmanga:1' })
+    expect(log.slice(kept), 'the load was kept, so another book reads no list').toEqual([])
+  })
+
+  // Mutation: judge a load by the other list's epoch, and an anime load an anime save landed in is kept whenever both
+  // lists have taken as many writes, so the open answer shows the list from before the save.
+  test('an anime load an anime save landed in is dropped, with both lists at as many writes', async () => {
+    const { target, log, waits, advance, holdNext, holdNextWait } = setup()
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    expect(await save(target, HACK, { score: 90 })).toMatchObject({ outcome: 'SAVED' })
+    const gapEnds = holdNextWait()
+    const saving = save(target, HACK, { score: 80 })
+    await vi.waitFor(() => expect(waits).toEqual([WRITE_GAP_MS, WRITE_GAP_MS]))
+
+    advance(INDEX_TTL_MS)
+    const firstPage = holdNext('list')
+    const from = log.length
+    const tracking = watch(target, HACK)
+    await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0']))
+    gapEnds()
+    firstPage()
+
+    expect(await saving).toMatchObject({ outcome: 'SAVED', entry: { score: 80 } })
+    expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { score: 80 } })
+    expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0', 'write edit', 'list 7/1@7', 'list 7/5@0', ...READ_ALL])
   })
 
   // Mutations: let a book save, or a book removal, bump no epoch, or the anime list's, and a manga read begun before
@@ -914,12 +945,17 @@ describe('a BOOK question', () => {
     expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0', 'manga list 7/1@1'])
   })
 
-  // Mutation: look for a book add the recent page does not show in the anime list, and the add reads as failed.
+  // Mutations: look for a book add the recent page does not show in the anime list (the add reads as failed), or bring
+  // what that whole read found into the anime index (the manga index never holds the add).
   test('a book add the recent page does not show is looked for in its own list on the manga list, read whole, and no anime list is read', async () => {
     const { target, log } = setup({ pageSize: 2, keepsUpdatedAt: true })
     expect(await saveAs(target, 'ag:(malmanga:3)', { status: 'PLANNING' }, 'BOOK'))
       .toMatchObject({ outcome: 'SAVED', entry: { _id: 'mal:viewer:manga:3', status: 'PLANNING' } })
     expect(log).toEqual([...READ_MANGA, 'write add', 'manga list 7/5@0', 'manga list 6/1@0', 'manga list 6/1@1'])
+
+    const from = log.length
+    expect(await firstAs(target, 'ag:(malmanga:3)', 'BOOK')).toMatchObject({ state: 'LISTED', entry: { _id: 'mal:viewer:manga:3', status: 'PLANNING' } })
+    expect(log.slice(from), 'the manga index holds the add').toEqual([])
   })
 
   // Mutation: wake every open list and answer on every write, and a write to one list has a list or answer of the other
