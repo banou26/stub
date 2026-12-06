@@ -53,6 +53,9 @@ jobs:
       # src/sources/offline/extractor.ts imports the first two, so tsc reports TS2307 on them otherwise. The
       # history is read from the offline-history release, with the same cache fallback as the dump.
       - run: npm run data:build
+      # after data:build: lint type-checks the tree as tsc does and needs the same generated files. vp lint exits 1
+      # on an error and 0 on warnings alone, so only an error fails the run
+      - run: npm run lint
       - run: npm run type-check
       - run: npm run test:unit
 
