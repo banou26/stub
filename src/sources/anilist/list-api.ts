@@ -1,7 +1,7 @@
 // The viewer's AniList list as the AniList tracker reads and writes it: the documents it sends through
 // the viewer's own anilist.co session and how their answers map onto stub's list entries. Import free
-// apart from types, the score scales, the messages it writes and ./frontend.ts's import free gate check,
-// so every mapping is pinned under vitest.
+// apart from types, the score scales, the messages it writes, ./kinds.ts and ./frontend.ts's import free
+// gate check, so every mapping is pinned under vitest.
 
 import type { FuzzyDate, FuzzyDateInput, ListEntry, ListEntryInput, ListItem, ListStatus, MediaStatus, MediaType, Tracker } from '../../generated/schema/types.generated'
 import type { Said } from '../../i18n/said'
@@ -10,6 +10,7 @@ import type { SessionRequest } from './session-page'
 
 import { forPage } from '../../i18n/said'
 import { isGateRejection } from './frontend'
+import { ANILIST_KINDS, type AnilistType } from './kinds'
 
 export const ANILIST_TRACKER_ID = 'anilist'
 export const ANILIST_ICON = 'https://anilist.co/img/icons/favicon-32x32.png'
@@ -28,6 +29,8 @@ export type AnilistEntry = {
   completedAt: AnilistDate
   /** Unix seconds. */
   updatedAt: number | null
+  /** Asked of a book only. */
+  progressVolumes?: number | null
 }
 
 export type AnilistMedia = {
@@ -36,6 +39,10 @@ export type AnilistMedia = {
   siteUrl: string | null
   title: { userPreferred: string | null } | null
   coverImage: { large: string | null } | null
+  /** Asked of a book only, so a media read without it is an anime. */
+  type?: string | null
+  chapters?: number | null
+  idMal?: number | null
 }
 
 export type AnilistViewer = { id: number, name: string, mediaListOptions: { scoreFormat: string | null } | null }
@@ -60,17 +67,25 @@ const MEDIA_FIELDS = `
   coverImage { large }
 `
 
+// what each type's reads ask: a book's adds its volumes, chapters, type and MyAnimeList id, and an anime's is
+// what it always was, so its requests stay byte for byte the same
+const FIELDS: Record<AnilistType, { entry: string, media: string }> = {
+  ANIME: { entry: ENTRY_FIELDS, media: MEDIA_FIELDS },
+  MANGA: { entry: `${ENTRY_FIELDS}  progressVolumes\n`, media: `${MEDIA_FIELDS}  type\n  chapters\n  idMal\n` },
+}
+
 /**
- * The viewer and their entry for one anime, in one request. Signed out, AniList answers the whole of
- * it 401 with `Media` null too (measured on anilist.co/graphql, 2026-09-27), so the Viewer cannot be
- * asked beside a read that has to survive without it.
+ * The viewer and their entry for one media of `type`, in one request. Signed out, AniList answers the whole
+ * of it 401 with `Media` null too (measured on anilist.co/graphql, 2026-09-27), so the Viewer cannot be
+ * asked beside a read that has to survive without it. `Media` asked by an id of the other type answers 404
+ * with `Media` null (measured alone on graphql.anilist.co, signed out, 2026-12-06).
  */
-export const TRACKING_QUERY = `
+export const trackingQuery = (type: AnilistType) => `
   query StubTracking($mediaId: Int) {
     Viewer { id name mediaListOptions { scoreFormat } }
-    Media(id: $mediaId, type: ANIME) {
-      ${MEDIA_FIELDS}
-      mediaListEntry { ${ENTRY_FIELDS} }
+    Media(id: $mediaId, type: ${type}) {
+      ${FIELDS[type].media}
+      mediaListEntry { ${FIELDS[type].entry} }
     }
   }
 `
@@ -86,19 +101,19 @@ export const VIEWER_QUERY = `
 export type ViewerData = { Viewer: AnilistViewer | null }
 
 /**
- * One chunk of the viewer's whole anime list, every status and custom list, with the media's airing
+ * One chunk of the viewer's whole list of `type`, every status and custom list, with the media's airing
  * status, format and next episode beside each entry. A list of 125 entries came in one chunk with
  * `hasNextChunk` false (a public list, 2026-10-29); the chunks after the first were not measured.
  */
-export const LIST_QUERY = `
+export const listQuery = (type: AnilistType) => `
   query StubList($userId: Int, $chunk: Int, $perChunk: Int) {
-    MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: $perChunk) {
+    MediaListCollection(userId: $userId, type: ${type}, chunk: $chunk, perChunk: $perChunk) {
       hasNextChunk
       lists {
         entries {
-          ${ENTRY_FIELDS}
+          ${FIELDS[type].entry}
           media {
-            ${MEDIA_FIELDS}
+            ${FIELDS[type].media}
             status
             format
             nextAiringEpisode { episode airingAt }
@@ -120,10 +135,10 @@ export type ListData = {
   MediaListCollection: { hasNextChunk: boolean | null, lists: { entries: (AnilistEntry & { media: AnilistListMedia })[] | null }[] | null } | null
 }
 
-/** DeleteMediaListEntry takes the entry's own id, not the anime's, so a delete looks it up first. */
-export const ENTRY_ID_QUERY = `
+/** DeleteMediaListEntry takes the entry's own id, not the media's, so a delete looks it up first. */
+export const entryIdQuery = (type: AnilistType) => `
   query StubListEntryId($mediaId: Int) {
-    Media(id: $mediaId, type: ANIME) { id mediaListEntry { id } }
+    Media(id: $mediaId, type: ${type}) { id mediaListEntry { id } }
   }
 `
 
@@ -174,15 +189,19 @@ const NOT_A_REWATCH_COUNT = forPage.formatMessage({ id: 'The rewatch count has t
  * - An explicit null clears: a score or a count to 0, a date to no date. A status has no clearing on
  *   AniList, so a null one is left as it is.
  * - `private` is never sent, so an entry the viewer keeps private stays private.
+ *
+ * The mutation keys on `mediaId` alone, AniList numbering anime and manga in one space; `type` only picks
+ * the fields the answer reads back.
  */
-export const saveRequest = (mediaId: number, entry: ListEntryInput): { request: SessionRequest } | { error: Said } => {
-  if (!isCount(entry.progress)) return { error: NOT_A_PROGRESS }
+export const saveRequest = (mediaId: number, entry: ListEntryInput, type: AnilistType = 'ANIME'): { request: SessionRequest } | { error: Said } => {
+  if (!isCount(entry.progress) || !isCount(entry.progressVolumes)) return { error: NOT_A_PROGRESS }
   if (!isCount(entry.rewatchCount)) return { error: NOT_A_REWATCH_COUNT }
   if (entry.score != null && !(Number.isInteger(entry.score) && entry.score >= 0 && entry.score <= 100)) return { error: NOT_A_SCORE }
   const named = (field: keyof ListEntryInput) => field in entry && entry[field] !== undefined
   const args: [name: string, type: string, value: unknown][] = [['mediaId', 'Int', mediaId]]
   if (entry.status != null) args.push(['status', 'MediaListStatus', TO_ANILIST[entry.status]])
   if (named('progress')) args.push(['progress', 'Int', entry.progress ?? 0])
+  if (named('progressVolumes')) args.push(['progressVolumes', 'Int', entry.progressVolumes ?? 0])
   if (named('score')) args.push(['scoreRaw', 'Int', entry.score ?? 0])
   if (named('rewatchCount')) args.push(['repeat', 'Int', entry.rewatchCount ?? 0])
   if (named('startedAt')) args.push(['startedAt', 'FuzzyDateInput', dateInput(entry.startedAt)])
@@ -190,8 +209,8 @@ export const saveRequest = (mediaId: number, entry: ListEntryInput): { request: 
   const query = `
   mutation StubSaveListEntry(${args.map(([name, type]) => `$${name}: ${type}`).join(', ')}) {
     SaveMediaListEntry(${args.map(([name]) => `${name}: $${name}`).join(', ')}) {
-      ${ENTRY_FIELDS}
-      media { ${MEDIA_FIELDS} }
+      ${FIELDS[type].entry}
+      media { ${FIELDS[type].media} }
     }
   }
 `
@@ -243,37 +262,55 @@ export const scoreFormatOf = (viewer: AnilistViewer | undefined) => viewer?.medi
 const fuzzyDate = (date: AnilistDate): FuzzyDate | null =>
   date?.year ? { year: date.year, month: date.month ?? null, day: date.day ?? null } : null
 
-/** One AniList entry as a stub list entry: its own id, its own episode count, the score on 0 to 100. */
-export const listEntryOf = (media: AnilistMedia, entry: AnilistEntry): ListEntry => ({
-  _id: `${ANILIST_TRACKER_ID}:${entry.id}`,
-  tracker: ANILIST_TRACKER_ID,
-  mediaUri: `${ANILIST_TRACKER_ID}:${media.id}`,
-  status: (entry.status && FROM_ANILIST[entry.status]) || null,
-  progress: entry.progress ?? null,
-  score: entry.scoreRaw ? Math.round(entry.scoreRaw) : null,
-  startedAt: fuzzyDate(entry.startedAt),
-  completedAt: fuzzyDate(entry.completedAt),
-  rewatchCount: entry.repeat ?? null,
-  updatedAt: entry.updatedAt ? new Date(entry.updatedAt * 1_000).toISOString() : null,
-  url: media.siteUrl ?? `https://anilist.co/anime/${media.id}`,
-  title: media.title?.userPreferred ?? null,
-  cover: media.coverImage?.large ?? null,
-  episodeCount: media.episodes ?? null,
-})
+const kindOf = (media: AnilistMedia) => ANILIST_KINDS[media.type === 'MANGA' ? 'MANGA' : 'ANIME']
+
+/** What AniList counts the media in: its episodes, or a book's chapters. */
+export const countOf = (media: AnilistMedia) => media[kindOf(media).count] ?? null
+
+/**
+ * One AniList entry as a stub list entry: its own id, its own count, the score on 0 to 100. A book's
+ * entry carries its volumes too.
+ */
+export const listEntryOf = (media: AnilistMedia, entry: AnilistEntry): ListEntry => {
+  const kind = kindOf(media)
+  return {
+    _id: `${ANILIST_TRACKER_ID}:${entry.id}`,
+    tracker: ANILIST_TRACKER_ID,
+    mediaUri: `${ANILIST_TRACKER_ID}:${media.id}`,
+    status: (entry.status && FROM_ANILIST[entry.status]) || null,
+    progress: entry.progress ?? null,
+    score: entry.scoreRaw ? Math.round(entry.scoreRaw) : null,
+    startedAt: fuzzyDate(entry.startedAt),
+    completedAt: fuzzyDate(entry.completedAt),
+    rewatchCount: entry.repeat ?? null,
+    updatedAt: entry.updatedAt ? new Date(entry.updatedAt * 1_000).toISOString() : null,
+    url: media.siteUrl ?? `https://anilist.co/${kind.malPath}/${media.id}`,
+    title: media.title?.userPreferred ?? null,
+    cover: media.coverImage?.large ?? null,
+    episodeCount: countOf(media),
+    ...kind.medium === 'BOOK' ? { progressVolumes: entry.progressVolumes ?? null } : {},
+  }
+}
 
 const MEDIA_STATUSES = new Set<string>(['FINISHED', 'RELEASING', 'NOT_YET_RELEASED', 'CANCELLED', 'HIATUS'])
-const ANIME_TYPES = new Set<string>(['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA'])
 
-/** One entry of the whole list as an item, with what AniList says of its media. */
-export const listItemOf = (media: AnilistListMedia, entry: AnilistEntry): ListItem => ({
-  entry: listEntryOf(media, entry),
-  episodeCount: media.episodes ?? null,
-  mediaStatus: media.status && MEDIA_STATUSES.has(media.status) ? media.status as MediaStatus : null,
-  type: media.format && ANIME_TYPES.has(media.format) ? media.format as MediaType : null,
-  nextAiringEpisode: media.nextAiringEpisode
-    ? { episodeNumber: media.nextAiringEpisode.episode, airingAt: new Date(media.nextAiringEpisode.airingAt * 1_000).toISOString() }
-    : null,
-})
+/**
+ * One entry of the whole list as an item, with what AniList says of its media. A book's item names every
+ * id it is known by, its MyAnimeList manga id included, so the lists join it on any of them.
+ */
+export const listItemOf = (media: AnilistListMedia, entry: AnilistEntry): ListItem => {
+  const kind = kindOf(media)
+  return {
+    entry: listEntryOf(media, entry),
+    episodeCount: countOf(media),
+    mediaStatus: media.status && MEDIA_STATUSES.has(media.status) ? media.status as MediaStatus : null,
+    type: media.format && (kind.formats as readonly string[]).includes(media.format) ? media.format as MediaType : null,
+    nextAiringEpisode: media.nextAiringEpisode
+      ? { episodeNumber: media.nextAiringEpisode.episode, airingAt: new Date(media.nextAiringEpisode.airingAt * 1_000).toISOString() }
+      : null,
+    ...kind.medium === 'BOOK' ? { ids: [`${ANILIST_TRACKER_ID}:${media.id}`, ...media.idMal ? [`${kind.malOrigin}:${media.idMal}`] : []] } : {},
+  }
+}
 
 /** The tracker as its answers name it, from the viewer the last read found (none: signed out). */
 export const anilistTracker = (viewer: AnilistViewer | undefined): Tracker => ({

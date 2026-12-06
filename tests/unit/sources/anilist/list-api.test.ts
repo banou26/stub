@@ -1,8 +1,8 @@
 // How an AniList answer becomes a stub list entry, and a stub write an AniList one.
 import { describe, expect, test } from 'vite-plus/test'
 
-import { listEntryOf, readResponse, saveRequest } from '../../../../src/sources/anilist/list-api'
-import { FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, SIGNED_OUT_BODY } from './list-fixtures'
+import { entryIdQuery, listEntryOf, listItemOf, listQuery, readResponse, saveRequest, trackingQuery } from '../../../../src/sources/anilist/list-api'
+import { AIRING_LIST_ENTRY, FRIEREN, FRIEREN_ENTRY, GATE_REFUSED_BODY, MONSTER, MONSTER_ENTRY, MONSTER_LIST_MEDIA, SIGNED_OUT_BODY } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const argumentsOf = (query: string) => /SaveMediaListEntry\(([^)]*)\)/.exec(query)?.[1]?.split(', ').map(arg => arg.split(':')[0])
@@ -115,5 +115,160 @@ describe('what an AniList answer said', () => {
 
   test('data is data', () => {
     expect(readResponse(200, { data: { Viewer: { id: 1 } } })).toEqual({ kind: 'data', data: { Viewer: { id: 1 } } })
+  })
+})
+
+// main's documents at 0.0.114, copied whole, so a change to an anime's request shows here
+const MAIN_ENTRY_FIELDS = `
+  id
+  status
+  progress
+  scoreRaw: score(format: POINT_100)
+  repeat
+  private
+  startedAt { year month day }
+  completedAt { year month day }
+  updatedAt
+`
+const MAIN_MEDIA_FIELDS = `
+  id
+  episodes
+  siteUrl
+  title { userPreferred }
+  coverImage { large }
+`
+const MAIN_TRACKING_QUERY = `
+  query StubTracking($mediaId: Int) {
+    Viewer { id name mediaListOptions { scoreFormat } }
+    Media(id: $mediaId, type: ANIME) {
+      ${MAIN_MEDIA_FIELDS}
+      mediaListEntry { ${MAIN_ENTRY_FIELDS} }
+    }
+  }
+`
+const MAIN_LIST_QUERY = `
+  query StubList($userId: Int, $chunk: Int, $perChunk: Int) {
+    MediaListCollection(userId: $userId, type: ANIME, chunk: $chunk, perChunk: $perChunk) {
+      hasNextChunk
+      lists {
+        entries {
+          ${MAIN_ENTRY_FIELDS}
+          media {
+            ${MAIN_MEDIA_FIELDS}
+            status
+            format
+            nextAiringEpisode { episode airingAt }
+          }
+        }
+      }
+    }
+  }
+`
+const MAIN_ENTRY_ID_QUERY = `
+  query StubListEntryId($mediaId: Int) {
+    Media(id: $mediaId, type: ANIME) { id mediaListEntry { id } }
+  }
+`
+const MAIN_SAVE = `
+  mutation StubSaveListEntry($mediaId: Int, $status: MediaListStatus, $progress: Int, $scoreRaw: Int) {
+    SaveMediaListEntry(mediaId: $mediaId, status: $status, progress: $progress, scoreRaw: $scoreRaw) {
+      ${MAIN_ENTRY_FIELDS}
+      media { ${MAIN_MEDIA_FIELDS} }
+    }
+  }
+`
+
+describe("an anime's requests", () => {
+  test('are byte for byte the ones main sent', () => {
+    expect(trackingQuery('ANIME')).toBe(MAIN_TRACKING_QUERY)
+    expect(listQuery('ANIME')).toBe(MAIN_LIST_QUERY)
+    expect(entryIdQuery('ANIME')).toBe(MAIN_ENTRY_ID_QUERY)
+    for (const built of [saveRequest(154587, { status: 'REWATCHING', progress: 3, score: 85 }), saveRequest(154587, { status: 'REWATCHING', progress: 3, score: 85 }, 'ANIME')]) {
+      if ('error' in built) throw new Error(built.error)
+      expect(built.request).toEqual({ query: MAIN_SAVE, variables: { mediaId: 154587, status: 'REPEATING', progress: 3, scoreRaw: 85 } })
+    }
+  })
+})
+
+describe("a book's requests", () => {
+  // Mutation: build every query with type ANIME, and a book is read from the anime list.
+  test('ask for a MANGA by its id, its list of MANGA, with its volumes, chapters, type and MyAnimeList id', () => {
+    for (const query of [trackingQuery('MANGA'), entryIdQuery('MANGA')]) {
+      expect(query).toContain('Media(id: $mediaId, type: MANGA)')
+      expect(query).not.toContain('ANIME')
+    }
+    expect(listQuery('MANGA')).toContain('MediaListCollection(userId: $userId, type: MANGA, chunk: $chunk, perChunk: $perChunk)')
+    expect(listQuery('MANGA')).not.toContain('ANIME')
+    for (const query of [trackingQuery('MANGA'), listQuery('MANGA')]) {
+      for (const field of ['progressVolumes', 'type', 'chapters', 'idMal']) expect(query).toMatch(new RegExp(`^\\s*${field}$`, 'm'))
+    }
+  })
+
+  // Mutation: send progressVolumes whatever the entry names, and a chapter raise clears AniList's volumes.
+  test('send progressVolumes only when the entry names it, an explicit null as 0', () => {
+    const chapters = saveRequest(30001, { progress: 41 }, 'MANGA')
+    if ('error' in chapters) throw new Error(chapters.error)
+    expect(chapters.request.variables).toEqual({ mediaId: 30001, progress: 41 })
+    expect(chapters.request.query).not.toContain('$progressVolumes')
+
+    const volumes = saveRequest(30001, { progressVolumes: 6 }, 'MANGA')
+    if ('error' in volumes) throw new Error(volumes.error)
+    expect(volumes.request.variables).toEqual({ mediaId: 30001, progressVolumes: 6 })
+    expect(argumentsOf(volumes.request.query)).toEqual(['mediaId', 'progressVolumes'])
+    expect(volumes.request.query).toContain('$progressVolumes: Int')
+
+    const cleared = saveRequest(30001, { progressVolumes: null }, 'MANGA')
+    if ('error' in cleared) throw new Error(cleared.error)
+    expect(cleared.request.variables).toEqual({ mediaId: 30001, progressVolumes: 0 })
+  })
+
+  test('read back the fields a book is shown with, and keep the mutation on the media id alone', () => {
+    const built = saveRequest(30001, { status: 'WATCHING' }, 'MANGA')
+    if ('error' in built) throw new Error(built.error)
+    expect(built.request.query).toContain('progressVolumes\n')
+    expect(built.request.query).toMatch(/media \{[\s\S]*\n {2}chapters\n/)
+    expect(argumentsOf(built.request.query)).toEqual(['mediaId', 'status'])
+  })
+
+  test.each([[-1], [2.5]])('refuse a volume count of %s before anything is sent', volumes => {
+    const built = saveRequest(30001, { progressVolumes: volumes }, 'MANGA')
+    expect('error' in built && built.error).toEqual(inEnglish(expect.stringContaining('Progress')))
+  })
+})
+
+describe('an AniList book as stub shows it', () => {
+  // Mutation: read the episode count for every kind, and a manga reads as 0 chapters long.
+  test("counts its chapters, carries its volumes and links AniList's manga page", () => {
+    expect(listEntryOf(MONSTER, MONSTER_ENTRY)).toMatchObject({
+      _id: 'anilist:398730001',
+      mediaUri: 'anilist:30001',
+      progress: 40,
+      progressVolumes: 5,
+      episodeCount: 162,
+      url: 'https://anilist.co/manga/30001',
+      title: 'MONSTER',
+    })
+    expect(listEntryOf({ ...MONSTER, siteUrl: null }, MONSTER_ENTRY).url).toBe('https://anilist.co/manga/30001')
+  })
+
+  test('an anime entry carries no volume field, as before', () => {
+    expect(listEntryOf(FRIEREN, { ...FRIEREN_ENTRY, progressVolumes: 3 })).not.toHaveProperty('progressVolumes')
+  })
+
+  // Mutation: name a book by its MyAnimeList id under `mal`, and Monster joins Cowboy Bebop (mal:1).
+  test('a list item names its AniList id and its MyAnimeList manga id, never an anime one, and its book format', () => {
+    const item = listItemOf(MONSTER_LIST_MEDIA, MONSTER_ENTRY)
+    expect(item).toMatchObject({ episodeCount: 162, type: 'MANGA', mediaStatus: 'FINISHED', ids: ['anilist:30001', 'malmanga:1'] })
+    expect(item.ids!.some(id => id.startsWith('mal:'))).toBe(false)
+    expect(listItemOf({ ...MONSTER_LIST_MEDIA, format: 'NOVEL' }, MONSTER_ENTRY).type).toBe('NOVEL')
+    expect(listItemOf({ ...MONSTER_LIST_MEDIA, format: 'ONE_SHOT' }, MONSTER_ENTRY).type).toBe('ONE_SHOT')
+    expect(listItemOf({ ...MONSTER_LIST_MEDIA, format: 'TV' }, MONSTER_ENTRY).type, 'an anime format is no book format').toBeNull()
+    expect(listItemOf({ ...MONSTER_LIST_MEDIA, idMal: null }, MONSTER_ENTRY).ids).toEqual(['anilist:30001'])
+  })
+
+  test('the control: an anime list item names no ids and no book format', () => {
+    const item = listItemOf(AIRING_LIST_ENTRY.media, AIRING_LIST_ENTRY)
+    expect(item).not.toHaveProperty('ids')
+    expect(listItemOf({ ...AIRING_LIST_ENTRY.media, format: 'MANGA' }, AIRING_LIST_ENTRY).type).toBeNull()
   })
 })

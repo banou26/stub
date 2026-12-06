@@ -90,3 +90,31 @@ export const FINISHED_LIST_ENTRY = {
 
 export const listBody = (entries: unknown[], hasNextChunk = false) =>
   ({ data: { MediaListCollection: { hasNextChunk, lists: [{ entries }] } } })
+
+/**
+ * RECORDED from graphql.anilist.co on 2026-12-06, signed out: `Media(id: 30001, type: MANGA)` with a book's
+ * media fields, Monster, whose MyAnimeList manga id is 1 (MyAnimeList's anime 1 is Cowboy Bebop).
+ */
+export const MONSTER_PUBLIC = {
+  data: {
+    Media: {
+      id: 30001,
+      episodes: null,
+      siteUrl: 'https://anilist.co/manga/30001',
+      title: { userPreferred: 'MONSTER' },
+      coverImage: { large: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/medium/bx30001-Knby7l1jevE7.jpg' },
+      type: 'MANGA',
+      chapters: 162,
+      idMal: 1,
+      mediaListEntry: null,
+    },
+  },
+}
+
+export const MONSTER: AnilistMedia = MONSTER_PUBLIC.data.Media
+
+/** RECORDED there the same day: the list read's other media fields, for the same book. */
+export const MONSTER_LIST_MEDIA = { ...MONSTER, status: 'FINISHED', format: 'MANGA', nextAiringEpisode: null }
+
+/** SHAPED from the schema (`MediaList.progressVolumes: Int`, introspected 2026-12-06): a book's entry. */
+export const MONSTER_ENTRY: AnilistEntry = { ...FRIEREN_ENTRY, id: 398_730_001, progress: 40, progressVolumes: 5 }

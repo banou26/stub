@@ -12,8 +12,8 @@ import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../..
 import { catalogFor, catalogueTargetOf } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
 import {
-  ANILIST_TRACKER_ID, DELETE_MUTATION, ENTRY_ID_QUERY, LIST_QUERY, TRACKING_QUERY, VIEWER_QUERY,
-  anilistTracker, listEntryOf, listItemOf, readResponse, saveRequest,
+  ANILIST_TRACKER_ID, DELETE_MUTATION, VIEWER_QUERY,
+  anilistTracker, entryIdQuery, listEntryOf, listItemOf, listQuery, readResponse, saveRequest, trackingQuery,
   type AnilistViewer, type Answered, type DeleteData, type EntryIdData, type ListData, type Read, type SaveData, type TrackingData, type ViewerData,
 } from './list-api'
 import { createPacer } from './pacing'
@@ -35,7 +35,7 @@ export const LIST_MEMORY_MS = 10 * 60_000
 /**
  * A whole list is read 500 entries a chunk, chunks counted from 1, and at most 20 chunks, so an answer that
  * always says there is more cannot read on for ever. Neither the size nor the count from 1 was measured: only
- * a first chunk was (LIST_QUERY).
+ * a first chunk was (listQuery).
  */
 const PER_CHUNK = 500
 const MAX_CHUNKS = 20
@@ -175,7 +175,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         // reads again, and the others wait on that read
       }
     }
-    const mine: Remembered = { read: ask<TrackingData>(ctx, { query: TRACKING_QUERY, variables: { mediaId } }, ctx.request.signal) }
+    const mine: Remembered = { read: ask<TrackingData>(ctx, { query: trackingQuery('ANIME'), variables: { mediaId } }, ctx.request.signal) }
     remembered.set(mediaId, mine)
     const drop = () => { if (remembered.get(mediaId) === mine) remembered.delete(mediaId) }
     mine.read.then(result => { if (result.kind === 'data' && result.data.Viewer) mine.at = now(); else drop() }, drop)
@@ -211,7 +211,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     // by entry id: a custom list holds entries its status list holds too
     const items = new Map<number, ListItem>()
     for (let chunk = 1; chunk <= MAX_CHUNKS; chunk++) {
-      const page = await ask<ListData>(ctx, { query: LIST_QUERY, variables: { userId: found.id, chunk, perChunk: PER_CHUNK } }, ctx.request.signal)
+      const page = await ask<ListData>(ctx, { query: listQuery('ANIME'), variables: { userId: found.id, chunk, perChunk: PER_CHUNK } }, ctx.request.signal)
       if (page.kind !== 'data') return page
       const collection = page.data.MediaListCollection
       for (const list of collection?.lists ?? []) {
@@ -368,7 +368,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           const target = await targetOf(input.uri, ctx)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          const found = await ask<EntryIdData>(ctx, { query: ENTRY_ID_QUERY, variables: { mediaId: target.id } })
+          const found = await ask<EntryIdData>(ctx, { query: entryIdQuery('ANIME'), variables: { mediaId: target.id } })
           if (found.kind !== 'data') return notWritten(found)
           const id = found.data.Media?.mediaListEntry?.id
           // nothing listed is what a delete asks for
