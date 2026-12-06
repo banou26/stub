@@ -799,11 +799,18 @@ describe('a BOOK question', () => {
     expect(log.slice(kept), 'the load was kept, so another anime reads no list').toEqual([])
   })
 
-  test('an anime save that lands while the manga list loads leaves that load to be kept: the manga list is read once', async () => {
+  // Mutations: bump both lists' epochs on an anime save, or on an anime removal, and an anime write that lands while the
+  // manga list loads throws that load away and reads the whole manga list again.
+  test.each([
+    ['save', (target: Target) => save(target, HACK, { score: 80 }), { outcome: 'SAVED', entry: { score: 80 } },
+      ['whoami', 'manga list 7/1@0', 'write edit', 'manga list 7/1@1', 'list 7/5@0', 'manga list 7/1@2']],
+    ['removal', (target: Target) => remove(target, HACK), { outcome: 'SAVED', entry: null },
+      ['whoami', 'manga list 7/1@0', 'write delete', 'manga list 7/1@1', 'list 2/1@0', 'manga list 7/1@2', 'list 2/1@1', 'list 2/1@2']],
+  ] as const)('an anime %s that lands while the manga list loads leaves that load to be kept: the manga list is read once', async (_write, write, answered, read) => {
     const { target, log, waits, holdNext, holdNextWait } = setup({ pageSize: 1 })
     expect(await save(target, HACK, { score: 90 })).toMatchObject({ outcome: 'SAVED' })
     const gapEnds = holdNextWait()
-    const saving = save(target, HACK, { score: 80 })
+    const writing = write(target)
     await vi.waitFor(() => expect(waits).toEqual([WRITE_GAP_MS]))
 
     const firstPage = holdNext('list')
@@ -813,9 +820,9 @@ describe('a BOOK question', () => {
     gapEnds()
     firstPage()
 
-    expect(await saving).toMatchObject({ outcome: 'SAVED', entry: { score: 80 } })
+    expect(await writing).toMatchObject(answered)
     expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'LISTED', entry: { mediaUri: 'malmanga:2' } })
-    expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0', 'write edit', 'manga list 7/1@1', 'list 7/5@0', 'manga list 7/1@2'])
+    expect(log.slice(from)).toEqual(read)
 
     const kept = log.length
     expect((await firstAs(target, MONSTER_URI, 'BOOK')).entry).toMatchObject({ mediaUri: 'malmanga:1' })
@@ -873,6 +880,20 @@ describe('a BOOK question', () => {
     expect(await writing).toMatchObject({ outcome: 'SAVED' })
     expect(answerOfResult(await tracking.next())).toMatchObject(shown)
     expect(log.slice(from), 'the read begun before the write ends, is dropped, and is made again').toEqual(['whoami', 'manga list 7/1@0', ...after])
+  })
+
+  // Mutation: let a book save, or a book removal, wake the anime answers alone, and an open book answer shows the entry
+  // from before it.
+  test('a book save, and a book removal, are followed by a fresh read of the open book answer', async () => {
+    const { target, log } = setup()
+    const open = watchAs(target, BERSERK_URI, 'BOOK')
+    expect(answerOfResult(await open.next()).entry).toMatchObject({ progress: 380 })
+
+    expect(await saveAs(target, BERSERK_URI, { progress: 381 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    expect(answerOfResult(await open.next()).entry).toMatchObject({ progress: 381 })
+    expect(await removeAs(target, BERSERK_URI, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
+    expect(answerOfResult(await open.next())).toMatchObject({ state: 'NOT_LISTED', entry: null })
+    expect(log, 'each read off the index the write brought up to date').toEqual([...READ_MANGA, 'write edit', 'manga list 7/5@0', 'write delete', 'manga list 1/1@0'])
   })
 
   // Mutation: let a sign in bump the anime list's epoch alone, and a manga read the session changed under is kept.
@@ -961,13 +982,22 @@ describe('a BOOK question', () => {
   // Mutation: wake every open list and answer on every write, and a write to one list has a list or answer of the other
   // open past INDEX_TTL_MS read that whole list again.
   test.each([
-    ['a book save', 'VIDEO', 'BOOK'],
-    ['an anime save', 'BOOK', 'VIDEO'],
-  ] as const)('%s wakes no list or answer of the other medium, however long ago it was read', async (_write, open, other) => {
+    ['a book save', 'VIDEO', 'BOOK', 'save'],
+    ['an anime save', 'BOOK', 'VIDEO', 'save'],
+    ['a book removal', 'VIDEO', 'BOOK', 'removal'],
+    ['an anime removal', 'BOOK', 'VIDEO', 'removal'],
+  ] as const)('%s wakes no list or answer of the other medium, however long ago it was read', async (_write, open, other, kind) => {
     const { target, log, advance } = setup()
+    // what each write sends, its list read first since nothing read it yet, and the removal's read of the lists that held it
     const sides = {
-      VIDEO: { uri: HACK, medium: undefined, entry: { score: 90 }, mediaUri: 'mal:48', shows: { score: 90 }, read: [...READ_ALL, 'write edit', 'list 7/5@0'] },
-      BOOK: { uri: BERSERK_URI, medium: 'BOOK', entry: { progress: 381 }, mediaUri: 'malmanga:2', shows: { progress: 381 }, read: [...READ_MANGA, 'write edit', 'manga list 7/5@0'] },
+      VIDEO: {
+        uri: HACK, medium: undefined, entry: { score: 90 }, mediaUri: 'mal:48', shows: { score: 90 },
+        save: [...READ_ALL, 'write edit', 'list 7/5@0'], removal: [...READ_ALL, 'write delete', 'list 2/1@0', 'list 2/1@2'],
+      },
+      BOOK: {
+        uri: BERSERK_URI, medium: 'BOOK', entry: { progress: 381 }, mediaUri: 'malmanga:2', shows: { progress: 381 },
+        save: [...READ_MANGA, 'write edit', 'manga list 7/5@0'], removal: [...READ_MANGA, 'write delete', 'manga list 1/1@0'],
+      },
     }
     const list = subscribe(target, LISTS_DOCUMENT, { medium: sides[open].medium })
     live.push(list)
@@ -977,15 +1007,18 @@ describe('a BOOK question', () => {
     advance(INDEX_TTL_MS)
 
     let from = log.length
-    expect(await saveAs(target, sides[other].uri, sides[other].entry, sides[other].medium)).toMatchObject({ outcome: 'SAVED' })
-    expect(log.slice(from), `no ${open === 'BOOK' ? 'manga' : 'anime'} list read again`).toEqual(sides[other].read)
+    const written = kind === 'save'
+      ? await saveAs(target, sides[other].uri, sides[other].entry, sides[other].medium)
+      : await removeAs(target, sides[other].uri, sides[other].medium)
+    expect(written).toMatchObject({ outcome: 'SAVED' })
+    expect(log.slice(from), `no ${open === 'BOOK' ? 'manga' : 'anime'} list read again`).toEqual(sides[other][kind])
 
     from = log.length
     expect(await saveAs(target, sides[open].uri, sides[open].entry, sides[open].medium)).toMatchObject({ outcome: 'SAVED' })
     const item = (await list.next()).data.viewerLists.lists[0].items.find((each: any) => each.entry.mediaUri === sides[open].mediaUri)
     expect(item.entry, "the first read since is the one after its own list's save").toMatchObject(sides[open].shows)
     expect(answerOfResult(await answer.next()).entry).toMatchObject(sides[open].shows)
-    expect(log.slice(from)).toEqual(sides[open].read)
+    expect(log.slice(from)).toEqual(sides[open].save)
   })
 
   // Mutations: leave the medium out of the answer to an address no id can be read off, or out of its tracking.
