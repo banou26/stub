@@ -251,6 +251,24 @@ describe("the stub tracker's whole list", () => {
     expect(await asked()).toEqual({ 'A show': null })
   })
 
+  test('names a book by every id its entries on each device know, and a video by none', async () => {
+    const { target, open } = stubServer()
+    await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })
+    await save(target, 'ag:(anilist:30001)', { status: 'WATCHING' }, { title: 'Monster', type: 'MANGA', medium: 'BOOK' })
+    const journal = await open()
+    journal.absorb(journal.device, [{ version: 1, device: 'phone', clock: 0, entries: [
+      { id: 'made-there', ids: ['anilist:30001', 'malmanga:1'], fields: { progress: { value: 9, stamp: { at: 1e12, by: 'phone' } } } },
+    ] }])
+    const idsOf = async (medium: string) => {
+      const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      return itemsOf(await subscription.next()).map(({ ids }: { ids: string[] | null }) => ids)
+    }
+
+    expect(await idsOf('BOOK')).toEqual([['anilist:30001', 'malmanga:1']])
+    expect(await idsOf('VIDEO')).toEqual([null])
+  })
+
   test('lists the manga and the anime with one MyAnimeList number and one title once each, in its own medium', async () => {
     const { target } = stubServer()
     await save(target, MONSTER_ANIME, { status: 'WATCHING', progress: 3 }, { title: 'Monster' })

@@ -86,7 +86,7 @@ type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
  * Every listed media of `medium` in the journal, each as its title row reads it: the entries for one
  * media, from whichever devices, combined, and a book when any of them reads as one. An entry is matched
  * on the ids it keeps, which a save widened through the catalogue already, as a question of `medium`
- * would match it.
+ * would match it. A book names every id its entries know, so a list can join it on any of them.
  */
 const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
   const seen = new Set<string>()
@@ -100,7 +100,8 @@ const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
     for (const one of found.entries) seen.add(one.id)
     const book = found.entries.some(one => entryMedium(one, found.values) === 'BOOK')
     const listed = answerFor(uri, found).entry
-    if (listed && medium === (book ? 'BOOK' : 'VIDEO')) items.push({ entry: listed, episodeCount: found.values.episodeCount ?? null, mediaStatus: null, type: found.values.bookType ?? found.values.type ?? null, nextAiringEpisode: null })
+    const ids = book ? [...new Set(found.entries.flatMap(one => one.ids))].sort() : null
+    if (listed && medium === (book ? 'BOOK' : 'VIDEO')) items.push({ entry: listed, episodeCount: found.values.episodeCount ?? null, mediaStatus: null, type: found.values.bookType ?? found.values.type ?? null, nextAiringEpisode: null, ids })
   }
   return items
 }

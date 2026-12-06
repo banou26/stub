@@ -70,6 +70,7 @@ export const LISTS_DOCUMENT = `
           mediaStatus
           type
           nextAiringEpisode { episodeNumber airingAt }
+          ids
         }
       }
     }

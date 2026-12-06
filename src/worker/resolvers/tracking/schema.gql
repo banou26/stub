@@ -245,6 +245,8 @@ type ListItem {
   type: MediaType
   """AniList's next scheduled episode, which rides in its list read."""
   nextAiringEpisode: MediaAiringEpisode
+  """Book items only: every id this tracker names the work by."""
+  ids: [String!]
 }
 
 """One tracker's whole list, or where it stands when it has none to give."""
