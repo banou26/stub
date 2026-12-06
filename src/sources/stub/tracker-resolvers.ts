@@ -8,7 +8,7 @@ import type { Found, Journal, JournalEntry } from '../../tracking/journal'
 import { forPage, type Said } from '../../i18n/said'
 import { answerId, changes, errorAnswer } from '../../tracking/collect'
 import { trackingId } from '../../tracking/aggregate'
-import { catalogFor, entryMediaUri, identify, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
+import { catalogFor, entryMatches, entryMediaUri, identify, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
 import { entryMedium, liveValues, patchFrom } from '../../tracking/journal'
 import { ownList } from '../../tracking/lists'
 
@@ -85,15 +85,17 @@ type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
 /**
  * Every listed media of `medium` in the journal, each as its title row reads it: the entries for one
  * media, from whichever devices, combined, and a book when any of them reads as one. An entry is matched
- * on the ids it keeps, which a save widened through the catalogue already.
+ * on the ids it keeps, which a save widened through the catalogue already, as a question of `medium`
+ * would match it.
  */
 const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
   const seen = new Set<string>()
   const items: ListItem[] = []
   for (const entry of journal.listEntries()) {
     const uri = entryMediaUri(entry)
-    if (seen.has(entry.id) || !uri) continue
-    const found = journal.find(entry.ids.length ? { kind: 'catalogue', ids: entry.ids, keys: [] } : { kind: 'keys', keys: [entry.key!] })
+    const identity: Writable = entry.ids.length ? { kind: 'catalogue', ids: entry.ids, keys: [], medium } : { kind: 'keys', keys: [entry.key!], medium }
+    if (seen.has(entry.id) || !uri || !entryMatches(entry, identity)) continue
+    const found = journal.find(identity)
     if (!('entries' in found)) continue
     for (const one of found.entries) seen.add(one.id)
     const book = found.entries.some(one => entryMedium(one, found.values) === 'BOOK')
@@ -118,7 +120,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
         let identity: MediaIdentity
         try {
           journal = await open()
-          identity = identify(uri, await catalogFor(uri, ctx.catalog))
+          identity = identify(uri, await catalogFor(uri, ctx.catalog), medium)
         } catch (error) {
           yield { tracking: trackingOf(uri, errorAnswer(uri, stubTracker, error instanceof Error ? error.message : String(error), medium), medium) }
           return
@@ -151,11 +153,11 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
   Mutation: {
     saveListEntry: async (
       _parent: unknown,
-      { input }: { input: { uri: string, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null } },
+      { input }: { input: { uri: string, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, medium?: Medium | null } },
       ctx: StubTrackerContext
     ): Promise<WriteOutcome[]> => {
       try {
-        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog))
+        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog), input.medium)
         const why = refusal(identity)
         if (why) return refused(why)
         const patch = patchFrom(input.entry, input)
@@ -168,9 +170,9 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
         return failed(error)
       }
     },
-    deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string } }, ctx: StubTrackerContext): Promise<WriteOutcome[]> => {
+    deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: StubTrackerContext): Promise<WriteOutcome[]> => {
       try {
-        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog))
+        const identity = identify(input.uri, await catalogFor(input.uri, ctx.catalog), input.medium)
         const why = refusal(identity)
         if (why) return refused(why)
         await (await open()).remove(identity as Writable)

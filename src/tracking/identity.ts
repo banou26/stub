@@ -2,9 +2,11 @@
 // so the rules can be pinned under vitest.
 
 import type { CatalogRow, IndexedOrigin } from '../sources/offline/index-lookup'
+import type { Medium } from '../worker/graph/plugins/origins'
 
 import { catalogRefs, INDEXED_ORIGINS } from '../sources/offline/index-lookup'
 import { origin as offlineOrigin } from '../sources/offline/normalize'
+import { BOOK_ORIGINS } from '../worker/graph/plugins/origins'
 import { fromAggregatedUri, fromUri, isAggregatedUri, isUri, type UriValues } from '../utils/uri'
 
 /** The part of the offline catalogue the identity reads: one row per run, one id per catalogue. */
@@ -13,7 +15,7 @@ export type CatalogLookup = { lookup: (origin: IndexedOrigin, id: number) => Cat
 /**
  * How a media is addressed in the stub tracker.
  *
- * - `catalogue`: the media names at least one catalogue id (anilist, mal, kitsu, anidb). Every
+ * - `catalogue`: the media names at least one catalogue id (anilist, mal, kitsu, anidb, malmanga). Every
  *   catalogue keeps one entry per RUN, so these are the ids an entry is matched on. `ids` is widened
  *   through the offline catalogue, so a media known by its MyAnimeList id finds the entry saved under
  *   its AniList one. `keys` is only there to find an entry saved before the media had any.
@@ -25,10 +27,13 @@ export type CatalogLookup = { lookup: (origin: IndexedOrigin, id: number) => Cat
  *   other, or catalogue ids the offline catalogue places in two different runs: a cluster that welded
  *   season 1's AniList id to season 2's MyAnimeList id.
  * - `none`: nothing to key on.
+ *
+ * `medium` is the question's, VIDEO when absent: an entry holding an id only the other medium has never
+ * matches, since a MyAnimeList manga and anime can share one number.
  */
 export type MediaIdentity =
-  | { kind: 'catalogue', ids: string[], keys: string[] }
-  | { kind: 'keys', keys: string[] }
+  | { kind: 'catalogue', ids: string[], keys: string[], medium?: Medium | null }
+  | { kind: 'keys', keys: string[], medium?: Medium | null }
   | { kind: 'ambiguous', candidates: string[] }
   | { kind: 'none' }
 
@@ -56,13 +61,29 @@ const mostSpecific = (ids: string[]): { id: string } | { ambiguous: string[] } =
 
 const CATALOGUE = new Set<string>(INDEXED_ORIGINS)
 
-export const identify = (uri: string, catalog?: CatalogLookup): MediaIdentity => {
-  const handles = handlesOf(uri)
+const originOf = (id: string) => id.slice(0, id.indexOf(':'))
+
+/** The origins whose ids only a work of the other medium has. AniList names both. */
+const OTHER_MEDIUM: Record<Medium, Set<string>> = {
+  VIDEO: BOOK_ORIGINS,
+  BOOK: new Set(INDEXED_ORIGINS.filter(origin => origin !== 'anilist')),
+}
+
+/**
+ * A question never names an id only the other medium has, and a book question is never widened through
+ * the bundled table, which holds anime only.
+ */
+export const identify = (uri: string, catalog?: CatalogLookup, medium?: Medium | null): MediaIdentity => {
+  const other = OTHER_MEDIUM[medium ?? 'VIDEO']
+  const handles = handlesOf(uri).filter(handle => !other.has(handle.origin))
 
   // the catalogue ids the media names itself, including the offline source's borrowed `offline:mal-1`
-  const refs = catalogRefs(handles, offlineOrigin)
-  const own = new Map<IndexedOrigin, Set<number>>()
-  for (const ref of refs) own.set(ref.origin, (own.get(ref.origin) ?? new Set()).add(ref.id))
+  const refs = catalogRefs(handles, offlineOrigin).filter(ref => !other.has(ref.origin))
+  const bookRefs = handles
+    .filter(handle => BOOK_ORIGINS.has(handle.origin) && /^[1-9]\d*$/.test(handle.id))
+    .map(handle => ({ origin: handle.origin, id: Number(handle.id) }))
+  const own = new Map<string, Set<number>>()
+  for (const ref of [...refs, ...bookRefs]) own.set(ref.origin, (own.get(ref.origin) ?? new Set()).add(ref.id))
   for (const [origin, ids] of own) {
     if (ids.size > 1) return { kind: 'ambiguous', candidates: [...ids].sort((a, b) => a - b).map(id => `${origin}:${id}`) }
   }
@@ -82,24 +103,24 @@ export const identify = (uri: string, catalog?: CatalogLookup): MediaIdentity =>
 
   if (own.size) {
     const named = [...own].map(([origin, set]) => ({ origin, id: [...set][0]! }))
-    const rows = refs.flatMap(ref => catalog?.lookup(ref.origin, ref.id) ?? [])
+    const rows = medium === 'BOOK' ? [] : refs.flatMap(ref => catalog?.lookup(ref.origin, ref.id) ?? [])
     const row = rows[0]
     // The catalogue holds every id in one row only (24,077 rows, no id in two, measured 2026-09-27), so
     // two rows, or a row naming another id for a catalogue the media names, are two runs in one
     // cluster. Keeping both would link them in the entry for good, and every later save widens it.
     const welded = rows.some(other => INDEXED_ORIGINS.some(origin => other[origin] !== row![origin]))
-      || Boolean(row && named.some(({ origin, id }) => row[origin] && row[origin] !== id))
+      || Boolean(row && named.some(({ origin, id }) => row[origin as IndexedOrigin] && row[origin as IndexedOrigin] !== id))
     if (welded) return { kind: 'ambiguous', candidates: named.map(({ origin, id }) => `${origin}:${id}`).sort() }
     // WIDENED, and only where the media is silent: the row fills in the catalogues it does not name
     const ids = [
       ...named.map(({ origin, id }) => `${origin}:${id}`),
       ...row ? INDEXED_ORIGINS.filter(origin => row[origin] && !own.has(origin)).map(origin => `${origin}:${row[origin]}`) : [],
     ].sort()
-    return { kind: 'catalogue', ids, keys }
+    return { kind: 'catalogue', ids, keys, medium }
   }
 
   if (ambiguousKeys.length) return { kind: 'ambiguous', candidates: ambiguousKeys.flat() }
-  if (keys.length) return { kind: 'keys', keys }
+  if (keys.length) return { kind: 'keys', keys, medium }
   return { kind: 'none' }
 }
 
@@ -122,8 +143,8 @@ export type CatalogueTarget = { kind: 'id', id: number } | { kind: 'ambiguous', 
  * does name. Ambiguous whenever `identify` is, a cluster that welded two runs included, where the id
  * the media names itself may be the other run's (season 2 reading and writing season 1's entry).
  */
-export const catalogueTargetOf = (uri: string, origin: IndexedOrigin, catalog?: CatalogLookup): CatalogueTarget => {
-  const identity = identify(uri, catalog)
+export const catalogueTargetOf = (uri: string, origin: IndexedOrigin | 'malmanga', catalog?: CatalogLookup, medium?: Medium | null): CatalogueTarget => {
+  const identity = identify(uri, catalog, medium)
   if (identity.kind === 'ambiguous') return identity
   const id = identity.kind === 'catalogue' ? identity.ids.find(candidate => candidate.startsWith(`${origin}:`)) : undefined
   return id ? { kind: 'id', id: Number(id.slice(origin.length + 1)) } : { kind: 'none' }
@@ -137,16 +158,18 @@ export type EntryIdentity = { ids: string[], key?: string }
  *
  * An entry that carries catalogue ids is matched on those alone. An entry saved while its media had
  * none carries only its key, and is matched by that key's equality with the media's most specific id
- * of the same origin, whatever the media has gained since.
+ * of the same origin, whatever the media has gained since. A book entry naming another id of an origin
+ * the book question names is another book: books have no table to catch a wrong pairing with.
  */
 export const entryMatches = (entry: EntryIdentity, identity: MediaIdentity): boolean => {
-  if (identity.kind === 'catalogue') {
-    return entry.ids.length
-      ? entry.ids.some(id => identity.ids.includes(id))
-      : Boolean(entry.key && identity.keys.includes(entry.key))
-  }
+  if (identity.kind !== 'catalogue' && identity.kind !== 'keys') return false
+  const other = OTHER_MEDIUM[identity.medium ?? 'VIDEO']
+  if ([...entry.ids, entry.key].some(id => id && other.has(originOf(id)))) return false
   if (identity.kind === 'keys') return Boolean(entry.key && identity.keys.includes(entry.key))
-  return false
+  if (identity.medium === 'BOOK' && entry.ids.some(id => !identity.ids.includes(id) && identity.ids.some(own => originOf(own) === originOf(id)))) return false
+  return entry.ids.length
+    ? entry.ids.some(id => identity.ids.includes(id))
+    : Boolean(entry.key && identity.keys.includes(entry.key))
 }
 
 /** What a new entry for this media stores. Only for an identity that can hold one. */
@@ -155,7 +178,7 @@ export const newEntryIdentity = (identity: Extract<MediaIdentity, { kind: 'catal
     ? { ids: identity.ids }
     : { ids: [], key: identity.keys[0] }
 
-const SHOWN_FIRST = ['anilist', 'mal', 'kitsu', 'anidb']
+const SHOWN_FIRST = ['anilist', 'mal', 'malmanga', 'kitsu', 'anidb']
 
 /** The id an entry is shown as keyed on, for `ListEntry.mediaUri`. */
 export const entryMediaUri = (entry: EntryIdentity): string | null => {

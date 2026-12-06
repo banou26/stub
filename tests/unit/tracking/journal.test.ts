@@ -28,7 +28,7 @@ const clock = (...times: number[]) => {
 let minted = 0
 const uuid = () => `entry-${++minted}`
 
-const writable = (uri: string) => identify(uri) as Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
+const writable = (uri: string, medium?: 'BOOK') => identify(uri, undefined, medium) as Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
 const MEDIA = writable('ag:(anilist:1)')
 
 describe('the hybrid logical clock', () => {
@@ -261,7 +261,7 @@ describe('patchFrom', () => {
   })
 })
 
-const MONSTER = writable('ag:(anilist:30001)')
+const MONSTER = writable('ag:(anilist:30001)', 'BOOK')
 const BOOK_SHOWN = { title: 'Monster', episodeCount: 162, type: 'MANGA' as const }
 const bookPatch = (input: Parameters<typeof patchFrom>[0]) => (patchFrom(input, BOOK_SHOWN) as { patch: Patch }).patch
 const stamped = <T>(value: T, at: number, by = 'device-a') => ({ value, stamp: { at, by } })

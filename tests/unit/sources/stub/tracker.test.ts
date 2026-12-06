@@ -32,13 +32,16 @@ const stubServer = (store = memoryStore(), where?: () => Promise<'device' | 'acc
 const live: { close: () => void }[] = []
 afterEach(() => { while (live.length) live.pop()!.close() })
 
-const watch = (target: ReturnType<typeof stubServer>['target'], uri: string) => {
-  const subscription = subscribe(target, TRACKING_DOCUMENT, { input: { uri } })
+const watch = (target: ReturnType<typeof stubServer>['target'], uri: string, medium?: 'BOOK') => {
+  const subscription = subscribe(target, TRACKING_DOCUMENT, { input: { uri, medium } })
   live.push(subscription)
   return subscription
 }
 
 const answerOf = (result: any) => result.data.tracking.answers[0]
+
+const MONSTER_ANIME = 'ag:(anilist:30001,mal:99)'
+const MONSTER_MANGA = 'ag:(anilist:30001,malmanga:99)'
 
 const save = (target: ReturnType<typeof stubServer>['target'], uri: string, entry: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
   yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['stub'], entry, ...extra } }).toPromise()
@@ -150,6 +153,22 @@ describe('the stub tracker', () => {
     expect(answerOf(await watch(target, 'ag:(offline:unknown)').next()).state).toBe('NO_ID')
   })
 
+  // MyAnimeList numbers its manga apart from its anime, so the two can share a number, and here a title.
+  // The anime was saved under the manga's AniList id, as an address that mixed the two could.
+  test('keeps a manga and an anime with one MyAnimeList number and one title apart, in both directions', async () => {
+    const { target, open } = stubServer()
+    await save(target, MONSTER_ANIME, { status: 'WATCHING', progress: 3 }, { title: 'Monster' })
+    expect(answerOf(await watch(target, MONSTER_MANGA, 'BOOK').next()).state, 'the book finds no entry of the anime').toBe('NOT_LISTED')
+
+    await save(target, MONSTER_MANGA, { status: 'WATCHING', progress: 12 }, { title: 'Monster', type: 'MANGA', medium: 'BOOK' })
+    expect((await open()).entries().map(entry => entry.ids)).toEqual([['anilist:30001', 'mal:99'], ['anilist:30001', 'malmanga:99']])
+    expect(answerOf(await watch(target, MONSTER_MANGA, 'BOOK').next()).entry).toMatchObject({ progress: 12 })
+    expect(answerOf(await watch(target, MONSTER_ANIME).next()).entry, 'the anime finds no entry of the book').toMatchObject({ progress: 3 })
+
+    await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri: MONSTER_MANGA, trackers: ['stub'], medium: 'BOOK' } }).toPromise()
+    expect(answerOf(await watch(target, MONSTER_ANIME).next()).entry, 'removing the book keeps the anime').toMatchObject({ progress: 3 })
+  })
+
   test('a delete takes the entry off the list', async () => {
     const { target } = stubServer()
     await save(target, 'ag:(anilist:1)', { status: 'COMPLETED', progress: 28 })
@@ -230,5 +249,19 @@ describe("the stub tracker's whole list", () => {
     expect(await asked('BOOK')).toEqual({ 'A manga': 'MANGA', 'A book with no type': null })
     expect(await asked('VIDEO')).toEqual({ 'A show': null })
     expect(await asked()).toEqual({ 'A show': null })
+  })
+
+  test('lists the manga and the anime with one MyAnimeList number and one title once each, in its own medium', async () => {
+    const { target } = stubServer()
+    await save(target, MONSTER_ANIME, { status: 'WATCHING', progress: 3 }, { title: 'Monster' })
+    await save(target, MONSTER_MANGA, { status: 'WATCHING', progress: 12 }, { title: 'Monster', type: 'MANGA', medium: 'BOOK' })
+    const asked = async (medium: string) => {
+      const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      return itemsOf(await subscription.next()).map(({ entry }: { entry: { title: string, progress: number } }) => [entry.title, entry.progress])
+    }
+
+    expect(await asked('BOOK')).toEqual([['Monster', 12]])
+    expect(await asked('VIDEO')).toEqual([['Monster', 3]])
   })
 })

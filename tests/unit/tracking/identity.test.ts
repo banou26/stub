@@ -3,7 +3,7 @@
 // rule that matches on SHARED MEMBERS files season 2 under season 1's entry.
 import { describe, expect, test } from 'vite-plus/test'
 
-import { catalogFor, catalogueTargetOf, entryMatches, identify, newEntryIdentity, type CatalogLookup, type MediaIdentity } from '../../../src/tracking/identity'
+import { catalogFor, catalogueTargetOf, entryMatches, entryMediaUri, identify, newEntryIdentity, type CatalogLookup, type MediaIdentity } from '../../../src/tracking/identity'
 
 const ROWS = [
   { mal: 10, anilist: 1, kitsu: 5, anidb: 7 },
@@ -137,5 +137,66 @@ describe('the catalogue a media is identified with', () => {
     expect(await catalogFor('ag:(jw:1,mal:10)', load)).toBe(catalog)
     expect(await catalogFor('ag:(offline:mal-10)', load), "the offline source's borrowed id").toBe(catalog)
     expect(loads).toHaveLength(2)
+  })
+})
+
+// MyAnimeList numbers its manga apart from its anime: manga 10 and anime 10 (the catalogue's anilist:1)
+// are two works, here with one title, Monster. An AniList id names one medium only, but an address can
+// carry a wrong one (AniList's idMal is sometimes wrong), and entries saved before books were told
+// apart can hold one.
+describe('a manga and an anime with one MyAnimeList number', () => {
+  const MANGA = 'ag:(anilist:30001,malmanga:10)'
+  const ANIME = 'ag:(anilist:1,mal:10)'
+
+  test('a book question names the manga id beside the AniList one, keeps it as a key, and is never widened', () => {
+    const lookups: string[] = []
+    const watched: CatalogLookup = { lookup: (origin, id) => { lookups.push(`${origin}:${id}`); return catalog.lookup(origin, id) } }
+
+    expect(identify(MANGA, watched, 'BOOK')).toEqual({ kind: 'catalogue', ids: ['anilist:30001', 'malmanga:10'], keys: ['malmanga:10'], medium: 'BOOK' })
+    expect(identify('ag:(anilist:1)', watched, 'BOOK')).toEqual({ kind: 'catalogue', ids: ['anilist:1'], keys: [], medium: 'BOOK' })
+    expect(lookups).toEqual([])
+    expect(identify('ag:(anilist:1)', watched), 'the control: a video question is widened').toMatchObject({ ids: ['anidb:7', 'anilist:1', 'kitsu:5', 'mal:10'] })
+    expect(identify('ag:(malmanga:1,malmanga:2)', undefined, 'BOOK')).toEqual({ kind: 'ambiguous', candidates: ['malmanga:1', 'malmanga:2'] })
+  })
+
+  test('a question never names an id only the other medium has', () => {
+    expect(identify(`ag:(anilist:30001,mal:10,malmanga:10)`, catalog, 'BOOK')).toMatchObject({ ids: ['anilist:30001', 'malmanga:10'] })
+    expect(identify(`ag:(anilist:30001,offline:mal-10)`, catalog, 'BOOK'), "the offline source's borrowed id").toMatchObject({ ids: ['anilist:30001'] })
+    expect(identify(`ag:(anilist:1,mal:10,malmanga:10)`, catalog)).toEqual({ kind: 'catalogue', ids: ['anidb:7', 'anilist:1', 'kitsu:5', 'mal:10'], keys: [] })
+  })
+
+  test('the book question never takes the anime\'s entry, nor the anime question the book\'s, even through a wrong AniList id', () => {
+    const book = newEntryIdentity(writable(identify(MANGA, catalog, 'BOOK')))
+    const anime = newEntryIdentity(writable(identify(ANIME, catalog)))
+    expect(book.ids).toEqual(['anilist:30001', 'malmanga:10'])
+    expect(anime.ids).toEqual(['anidb:7', 'anilist:1', 'kitsu:5', 'mal:10'])
+
+    expect(entryMatches(book, identify(MANGA, catalog, 'BOOK')), 'the control').toBe(true)
+    expect(entryMatches(anime, identify(ANIME, catalog)), 'the control').toBe(true)
+    expect(entryMatches(anime, identify(MANGA, catalog, 'BOOK'))).toBe(false)
+    expect(entryMatches(book, identify(ANIME, catalog))).toBe(false)
+
+    expect(entryMatches({ ids: ['anilist:30001', 'mal:10'] }, identify(MANGA, catalog, 'BOOK')), 'an anime entry under the manga\'s AniList id').toBe(false)
+    expect(entryMatches({ ids: ['anilist:1', 'malmanga:10'] }, identify(ANIME, catalog)), 'a book entry under the anime\'s AniList id').toBe(false)
+    expect(entryMatches({ ids: [], key: 'malmanga:10' }, identify('ag:(anilist:1,jw:5)', catalog)), 'a book key entry').toBe(false)
+  })
+
+  test('a book entry naming another manga id is another book', () => {
+    expect(entryMatches({ ids: ['anilist:30001', 'malmanga:10'] }, identify('ag:(anilist:30001,malmanga:2)', undefined, 'BOOK'))).toBe(false)
+    expect(entryMatches({ ids: ['anilist:30001', 'malmanga:10'] }, identify('ag:(anilist:30001)', undefined, 'BOOK')), 'the control').toBe(true)
+  })
+
+  test('a book key entry an older version stored is still found', () => {
+    expect(entryMatches({ ids: [], key: 'malmanga:10' }, identify(MANGA, catalog, 'BOOK'))).toBe(true)
+    expect(entryMatches({ ids: [], key: 'malmanga:10' }, identify('ag:(malmanga:10)', undefined, 'BOOK'))).toBe(true)
+  })
+
+  test('each list keys the book on its own id, and an entry known only by its manga id shows that id', () => {
+    expect(catalogueTargetOf(MANGA, 'malmanga', catalog, 'BOOK')).toEqual({ kind: 'id', id: 10 })
+    expect(catalogueTargetOf(MANGA, 'anilist', catalog, 'BOOK')).toEqual({ kind: 'id', id: 30001 })
+    expect(catalogueTargetOf(MANGA, 'mal', catalog, 'BOOK')).toEqual({ kind: 'none' })
+    expect(catalogueTargetOf('ag:(anilist:1)', 'mal', catalog, 'BOOK'), 'never widened').toEqual({ kind: 'none' })
+    expect(entryMediaUri({ ids: ['malmanga:10'] })).toBe('malmanga:10')
+    expect(entryMediaUri({ ids: ['anilist:30001', 'malmanga:10'] })).toBe('anilist:30001')
   })
 })
