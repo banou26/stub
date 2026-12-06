@@ -168,7 +168,6 @@ describe('built-in player external subtitles & Native/External tags', () => {
     const { remote, emit } = makeSubtitledRemote()
     let nativeSelected: string | null = 'en'
     const nativeCalls: (string | null)[] = []
-    let renderTree!: () => ReturnType<typeof withIntl>
     const host = document.createElement('div')
     document.body.appendChild(host)
     hosts.push(host)
@@ -187,7 +186,7 @@ describe('built-in player external subtitles & Native/External tags', () => {
     })
 
     const { render } = await import('preact')
-    renderTree = () => withIntl(<NetflixVideoJSPlayer remote={remote} frame={frame} capabilities={capabilities()} />)
+    const renderTree = () => withIntl(<NetflixVideoJSPlayer remote={remote} frame={frame} capabilities={capabilities()} />)
     act(() => { render(renderTree(), host) })
 
     loadResponder = id => (id === 'os:fr:1'

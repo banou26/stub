@@ -10,8 +10,6 @@ type Listener = (event: MessageEvent) => void
 const makeWindowPair = (origin = 'https://stub.fkn.app') => {
   const hostListeners = new Set<Listener>()
   const embedListeners = new Set<Listener>()
-  let hostWindow: Window
-  let embedWindow: Window
 
   const dispatch = (listeners: Set<Listener>, source: Window, data: unknown, targetOrigin: string) => {
     if (targetOrigin !== origin) return
@@ -19,14 +17,14 @@ const makeWindowPair = (origin = 'https://stub.fkn.app') => {
     for (const listener of [...listeners]) listener(event)
   }
 
-  hostWindow = {
+  const hostWindow = {
     location: { origin },
     addEventListener: (_type: string, fn: Listener) => hostListeners.add(fn),
     removeEventListener: (_type: string, fn: Listener) => hostListeners.delete(fn),
     postMessage: (data: unknown, targetOrigin: string) => dispatch(hostListeners, embedWindow, data, targetOrigin),
   } as unknown as Window
 
-  embedWindow = {
+  const embedWindow = {
     location: { origin },
     get parent() { return hostWindow },
     addEventListener: (_type: string, fn: Listener) => embedListeners.add(fn),

@@ -1178,8 +1178,7 @@ const Watch = () => {
     }
     if (guest || !playbackLink) return
     let stopped = false
-    let stop: (() => void) | undefined
-    stop = playbackLink.onReport(state => {
+    const stop = playbackLink.onReport(state => {
       if (stopped || playbackLink.ended?.()) return
       stopped = true
       stop?.()
