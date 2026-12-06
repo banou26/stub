@@ -445,4 +445,21 @@ describe('a manga', () => {
     expect(showsNoChange({ ...berserk, volumes: 43 }, berserk)).toBe(false)
     expect(showsNoChange({ ...berserk }, berserk), 'the control').toBe(true)
   })
+
+  // Mutation: give a book the video words, and a reader is told about a rewatch.
+  test("a book's refusals speak of a reread, and an anime's still of a rewatch", () => {
+    const reading = { ...monster, status: 1, progress: 100 }
+    expect(planWrite(1, reading, { status: 'REWATCHING' }, 'BOOK')).toEqual({ error: inEnglish('MyAnimeList starts a reread on a completed entry: save it as Completed first') })
+    expect(planWrite(3, undefined, { status: 'REWATCHING' }, 'BOOK')).toEqual({ error: inEnglish('MyAnimeList starts a reread on a completed entry: save it as Completed first') })
+    expect(planWrite(1, { ...reading, rewatching: true }, { status: 'COMPLETED' }, 'BOOK')).toEqual({ error: inEnglish('MyAnimeList keeps a reread flag on this entry: change it on myanimelist.net') })
+    expect(planWrite(1, rereading, { status: 'WATCHING' }, 'BOOK')).toEqual({ error: inEnglish('MyAnimeList ends a reread as Completed: save it as Completed, or change it on myanimelist.net') })
+    expect(mismatchOf({ status: 'REWATCHING' }, monster, monster)).toEqual(inEnglish('MyAnimeList kept it as Completed, so the reread did not start'))
+
+    const watching = row(ONE_PIECE)
+    expect(planWrite(21, watching, { status: 'REWATCHING' })).toEqual({ error: inEnglish('MyAnimeList starts a rewatch on a completed entry: save it as Completed first') })
+    expect(planWrite(9999, undefined, { status: 'REWATCHING' }, 'VIDEO')).toEqual({ error: inEnglish('MyAnimeList starts a rewatch on a completed entry: save it as Completed first') })
+    expect(planWrite(21, { ...watching, rewatching: true }, { status: 'COMPLETED' })).toEqual({ error: inEnglish('MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net') })
+    expect(planWrite(1, row(COWBOY_BEBOP_REWATCHING), { status: 'WATCHING' })).toEqual({ error: inEnglish('MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net') })
+    expect(mismatchOf({ status: 'REWATCHING' }, row(HACK_SIGN), row(HACK_SIGN))).toEqual(inEnglish('MyAnimeList kept it as Completed, so the rewatch did not start'))
+  })
 })

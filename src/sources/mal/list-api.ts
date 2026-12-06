@@ -256,13 +256,23 @@ export type MalPhase = { steps: MalWrite[], expect: MalExpect }
 
 export type MalPlan = { phases: MalPhase[] } | { noop: true } | { error: Said }
 
-const REWATCH_FROM_COMPLETED = forPage.formatMessage({ id: 'MyAnimeList starts a rewatch on a completed entry: save it as Completed first', defaultMessage: 'MyAnimeList starts a rewatch on a completed entry: save it as Completed first' })
-const ON_THE_SITE = {
-  unknown: forPage.formatMessage({ id: 'MyAnimeList lists it under a status stub does not know: change it on myanimelist.net', defaultMessage: 'MyAnimeList lists it under a status stub does not know: change it on myanimelist.net' }),
-  flagged: forPage.formatMessage({ id: 'MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net', defaultMessage: 'MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net' }),
-  rewatching: forPage.formatMessage({ id: 'MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net', defaultMessage: 'MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net' }),
-}
+const UNKNOWN_STATUS = forPage.formatMessage({ id: 'MyAnimeList lists it under a status stub does not know: change it on myanimelist.net', defaultMessage: 'MyAnimeList lists it under a status stub does not know: change it on myanimelist.net' })
 const NOT_SHOWN_YET = forPage.formatMessage({ id: "MyAnimeList's list does not show the save yet", defaultMessage: "MyAnimeList's list does not show the save yet" })
+
+const AGAIN: Record<Medium, { fromCompleted: Said, flagged: Said, ends: Said, kept: Said }> = {
+  VIDEO: {
+    fromCompleted: forPage.formatMessage({ id: 'MyAnimeList starts a rewatch on a completed entry: save it as Completed first', defaultMessage: 'MyAnimeList starts a rewatch on a completed entry: save it as Completed first' }),
+    flagged: forPage.formatMessage({ id: 'MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net', defaultMessage: 'MyAnimeList keeps a rewatch flag on this entry: change it on myanimelist.net' }),
+    ends: forPage.formatMessage({ id: 'MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net', defaultMessage: 'MyAnimeList ends a rewatch as Completed: save it as Completed, or change it on myanimelist.net' }),
+    kept: forPage.formatMessage({ id: 'MyAnimeList kept it as Completed, so the rewatch did not start', defaultMessage: 'MyAnimeList kept it as Completed, so the rewatch did not start' }),
+  },
+  BOOK: {
+    fromCompleted: forPage.formatMessage({ id: 'MyAnimeList starts a reread on a completed entry: save it as Completed first', defaultMessage: 'MyAnimeList starts a reread on a completed entry: save it as Completed first' }),
+    flagged: forPage.formatMessage({ id: 'MyAnimeList keeps a reread flag on this entry: change it on myanimelist.net', defaultMessage: 'MyAnimeList keeps a reread flag on this entry: change it on myanimelist.net' }),
+    ends: forPage.formatMessage({ id: 'MyAnimeList ends a reread as Completed: save it as Completed, or change it on myanimelist.net', defaultMessage: 'MyAnimeList ends a reread as Completed: save it as Completed, or change it on myanimelist.net' }),
+    kept: forPage.formatMessage({ id: 'MyAnimeList kept it as Completed, so the reread did not start', defaultMessage: 'MyAnimeList kept it as Completed, so the reread did not start' }),
+  },
+}
 
 const NOT_A_PROGRESS = forPage.formatMessage({ id: 'Progress has to be a whole number of episodes', defaultMessage: 'Progress has to be a whole number of episodes' })
 const NOT_A_SCORE = forPage.formatMessage({ id: 'A score is a whole number from 0 to 100', defaultMessage: 'A score is a whole number from 0 to 100' })
@@ -316,7 +326,7 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
   if (!row) {
     const status = input.status
     if (!status) return { error: forPage.formatMessage({ id: 'Pick a status to add it to MyAnimeList', defaultMessage: 'Pick a status to add it to MyAnimeList' }) }
-    if (status === 'REWATCHING') return { error: REWATCH_FROM_COMPLETED }
+    if (status === 'REWATCHING') return { error: AGAIN[medium].fromCompleted }
     const added = { [keys.id]: animeId, status: TO_MAL[status], score: score ?? 0, [keys.progress]: progress ?? 0, ...keys.volumes ? { [keys.volumes]: volumes ?? 0 } : {} }
     return {
       phases: [{
@@ -328,15 +338,15 @@ export const planWrite = (animeId: number, row: MalListRow | undefined, input: L
 
   const current = statusOf(row)
   const wanted = input.status ?? current
-  if (!wanted) return { error: ON_THE_SITE.unknown }
+  if (!wanted) return { error: UNKNOWN_STATUS }
   // MyAnimeList's own edit form hides the checkbox without clearing it, so the flag can sit under any status
   if (row.rewatching && row.status !== 2 && (wanted === 'COMPLETED' || wanted === 'REWATCHING')) {
-    return { error: ON_THE_SITE.flagged }
+    return { error: AGAIN[medium].flagged }
   }
   if (current === 'REWATCHING' && wanted !== 'REWATCHING' && wanted !== 'COMPLETED') {
-    return { error: ON_THE_SITE.rewatching }
+    return { error: AGAIN[medium].ends }
   }
-  if (wanted === 'REWATCHING' && current !== 'REWATCHING' && current !== 'COMPLETED') return { error: REWATCH_FROM_COMPLETED }
+  if (wanted === 'REWATCHING' && current !== 'REWATCHING' && current !== 'COMPLETED') return { error: AGAIN[medium].fromCompleted }
 
   const changes = (score !== undefined && score !== row.score) || (progress !== undefined && progress !== row.progress)
     || (volumes !== undefined && volumes !== row.volumes)
@@ -393,7 +403,7 @@ export const mismatchOf = (expect: MalExpect, after: MalListRow | undefined, bef
   // volumes have no words of their own: other volumes than the save's are a save the list does not show yet
   if (!shown.length) return expect.volumes === undefined || after.volumes === expect.volumes ? undefined : NOT_SHOWN_YET
   if (expect.status === 'REWATCHING' && before && statusOf(before) === 'COMPLETED' && status === 'COMPLETED') {
-    return forPage.formatMessage({ id: 'MyAnimeList kept it as Completed, so the rewatch did not start', defaultMessage: 'MyAnimeList kept it as Completed, so the rewatch did not start' })
+    return AGAIN[book ? 'BOOK' : 'VIDEO'].kept
   }
   if (before && sameState(after, before)) return NOT_SHOWN_YET
   return forPage.formatMessage({ id: 'MyAnimeList shows {shown}', defaultMessage: 'MyAnimeList shows {shown}' }, { shown: { list: shown, join: 'names' } })
