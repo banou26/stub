@@ -37,7 +37,8 @@ type MalMediumKeys = {
  * the tracker its keys. VIDEO's are measured. BOOK's were read in MyAnimeList's own script
  * (all-d05ce7e274.js, 2026-12-07) apart from the list's address `mangalist` and the row keys
  * `manga_title`, `manga_url`, `manga_image_path` and `manga_media_type_string`, which are inferred from
- * the anime list's: no manga list was read.
+ * the anime list's: no manga list was read. So is `updated_at` on a manga row, which the tracker reads
+ * outside this table and the script never names.
  */
 export const MAL_MEDIA: Record<Medium, MalMediumKeys> = {
   VIDEO: {
@@ -60,7 +61,10 @@ export const MAL_MEDIA: Record<Medium, MalMediumKeys> = {
  */
 export type MalListStatus = 1 | 2 | 3 | 4 | 6 | 7
 
-/** 1: by title, which pages stably. 5: by `updated_at`, newest first (measured 2026-09-30). */
+/**
+ * 1: by title, which pages stably. 5: by `updated_at`, newest first (measured 2026-09-30 on the anime list, and
+ * INFERRED for the manga list).
+ */
 export type MalListOrder = 1 | 5
 
 /** One page of the list of `medium`, the anime list when absent. */

@@ -19,8 +19,9 @@ export const MAL_ICON = 'https://cdn.myanimelist.net/images/favicon.ico'
 export const MAL_SCORE_SCALE = 'POINT_10'
 
 /**
- * How many rows one load.json page held (300, measured 2026-09-29). Only a cost rule reads it: a list
- * that fits in one page is read whole rather than by its recent changes. Paging never relies on it.
+ * How many rows one load.json page held (300, measured 2026-09-29 on the anime list, and INFERRED for the
+ * manga list). Only a cost rule reads it: a list that fits in one page is read whole rather than by its
+ * recent changes. Paging never relies on it.
  */
 export const LIST_PAGE_SIZE = 300
 
