@@ -97,7 +97,6 @@ Grouped by what a file does, not by where it sits. Line counts are the working t
 | `src/router/search/index.tsx`, `params.ts`, `display.ts` | the search page and its url params | `params.ts` and `display.ts` are split out with the testability reason stated in each |
 | `src/sources/players.ts` | the origin to player-component map (`cr`, `nf`) | the only module under `src/sources/` that imports a `.tsx`, and no extractor imports it |
 | `src/plugins.ts` | `connectPlugin`, the reconnect loop, `RECONNECT_DELAY_MS = 3_000` | page-side, because a plugin connects over `@fkn/lib` packages |
-| `src/store-export.ts` | `window.__stubExportStore`, attached only under `?export=store` | see its header: the flag's absence is what tells the exporter the flag never arrived |
 
 ### The worker boundary
 
@@ -105,7 +104,7 @@ Grouped by what a file does, not by where it sits. Line counts are the working t
 |---|---|---|
 | `src/worker.ts` (49L) | the osra `expose` on the page side, and one resolver back to the worker: `fetch` | `cloud.fetch` runs on the page, so every source request crosses back to it |
 | `src/worker/index.ts` (3L) | the worker entry: `./polyfills`, `./yoga`, `./store` | three imports, in that order |
-| `src/worker/yoga.ts` (75L) | the app-level yoga, `maskedErrors: false`, and the osra resolver surface (`registerRemoteSource`, `exportStore`, ...) | reaches `extractor.ts`, so it cannot be tested |
+| `src/worker/yoga.ts` (75L) | the app-level yoga, `maskedErrors: false`, and the osra resolver surface (`registerRemoteSource`, `exportAnswers`, ...) | reaches `extractor.ts`, so it cannot be tested |
 | `src/worker/fetch.ts` (18L) | `fetch` and `fetchWithBackoff`, over osra | calls `expose()` at module scope, which needs a transport that does not exist under node |
 | `src/worker/backoff.ts` (80L) | `withBackoff`, `RETRYABLE_STATUSES`, `MAX_RETRIES`, `retry-after` parsing | split out of `fetch.ts` with **no imports**, for the reason above |
 | `src/utils/fetch.ts` (6L) | `cloud.fetch` from `@fkn/lib` | the outermost hop, page side |
@@ -183,9 +182,8 @@ else on the write path.
 | `src/worker/store/consensus.ts` (291L) | `tieredConsensus`, `runLength`, `alignmentOffset`, `alignRunEpisodes`, `runEpisodes` | every one of these is a view: it renumbers a copy and never the stored node |
 | `src/worker/store/fuzzy-merge.ts` (670L) | `fuzzyMergeMediaClusters`, `SIMILARITY_THRESHOLD = 0.9`, `MAX_TITLES_PER_CLUSTER = 6`, the five gates | a read that writes unions, which is why it is drawn dashed everywhere |
 | `src/worker/store/filter.ts` (80L) | `applyMediaFilters` and `MediaPageFilters` | kept out of `resolvers/media/index.ts` so it can be tested |
-| `src/worker/store/export.ts` (109L) | `exportStore`: asserted adjacency only, never the unions | it reads and never writes, and says so |
 | `src/worker/store/anomalies.ts` (71L) | ways a cluster can be visibly wrong about itself, with no expected answer needed | so the rules can be swept over a whole corpus |
-| `src/worker/store/index.ts` (5L) | the barrel: types, events, db, aggregate, export | |
+| `src/worker/store/index.ts` (4L) | the barrel: types, events, db, aggregate | |
 
 ### Shared
 
@@ -193,7 +191,7 @@ else on the write path.
 |---|---|---|
 | `src/utils/uri.ts` (281L) | the grammar: `toUri`, `isUri`, `isAggregatedUri`, `isRoutableUri`, `fromAggregatedUri`, `originsOfUri`, `mostSpecific`, `extractAggregatedUriOrigin`, `decodeRouteUri`, `shouldRewriteAddress` | one import, `./group-by` |
 | `src/utils/merge.ts` | the deep merge `makeExtractor` builds each source's resolver map with | `mergeArrays: true, uniqueArrayItems: true, allowUndefinedOverrides: true` |
-| `src/utils/export-flag.ts` | `readExportFlag`, `readAnswersExportFlag`, `readQueryProbeFlag`, `readsLegacyStore`, `readTraceFlag` | read on the page, which owns the url |
+| `src/utils/export-flag.ts` | `readAnswersExportFlag`, `readQueryProbeFlag`, `readsLegacyStore`, `readTraceFlag` | read on the page, which owns the url |
 | `src/utils/settled-order.ts`, `src/utils/theater.ts` | a listing's stable order, and which media the hero can be built from | both split out with **no app imports** so a test can reach them |
 | `src/generated/schema/` | `typeDefs.generated.ts` and `types.generated.ts` | the same generated schema the app serves and every private yoga is built from |
 

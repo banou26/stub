@@ -5,7 +5,7 @@ description: "Every read recomputes its answer from the graph and persists nothi
 
 A read is a **view**. `aggregateMedia`, `alignRunEpisodes` and `runEpisodes` run on every yield and store none of their output: a wrong aggregate is fixed by changing code, never by repairing data.
 
-## Five entry points
+## Four entry points
 
 | entry point | asked by | the cluster it answers with |
 | --- | --- | --- |
@@ -13,9 +13,8 @@ A read is a **view**. `aggregateMedia`, `alignRunEpisodes` and `runEpisodes` run
 | `Subscription.mediaPage` (`media/index.ts:94`) | listings, search, season pages | `findAllAggregatedMedia`, over the whole store until a source answers |
 | `Media.episodes` (`media/index.ts:180`) | the episode rows under a media | `findRunEpisodes`, off the first SAME_AS handle that resolves |
 | `ctx.findAggregatedMedia` (`worker/extractor.ts:81`) | a source asking what the store already holds | first non-empty handle cluster, never `preferAttachedRun` |
-| `exportStore` (`store/export.ts:24`) | the season walk | asserted adjacency, never `graph.cluster` |
 
-The first four mint an id: `clusterId` calls `graph.componentId`, which writes a `crypto.randomUUID()` into `componentIds` for a never-aggregated component (`store/graph.ts:234-244`), removable only by `graph.clear`. Only `exportStore` marks nothing, so the [read/write line](/invariants/view-or-write/) is not where the names put it.
+All four mint an id: `clusterId` calls `graph.componentId`, which writes a `crypto.randomUUID()` into `componentIds` for a never-aggregated component (`store/graph.ts:234-244`), removable only by `graph.clear`, so the [read/write line](/invariants/view-or-write/) is not where the names put it.
 
 `Subscription.media` refuses a non-uri before any of this runs, and that refusal is indistinguishable from a slow read ([the gate](/tldr/ask/)). `isUri` throws rather than refusing when an id carries a comma (`utils/uri.ts:77`), so `foo:a,b` never reaches it.
 
@@ -115,9 +114,5 @@ Six of seven axes get rows from sources that never heard the question (search 14
 ## The read that is a write
 
 `mediaPage` unions clusters mid-read: `if (await fuzzyMergeMediaClusters(clusters))` calls `graph.link`, then re-reads the store (`media/index.ts:127-129`). Opening a listing permanently changes what every later read answers, including reads that never asked for a listing. The gate is `SIMILARITY_THRESHOLD` 0.9 (`store/fuzzy-merge.ts:7`), where the 0.7 above only hides a card: [what the merge is allowed to do](/tldr/merge/). The whole-store fallback one line up is load bearing for its own reason, at [/tldr/write/](/tldr/write/).
-
-## Export
-
-`exportStore` never calls `graph.cluster`: it walks `ASSERTED_LABELS`, an adjacency-only record of every pair a source claimed through a handle (`db.ts:56-64`), because one identity label carries both handle and fuzzy unions, and a union-find cannot say what a component would be with a node removed. So a fuzzy union is invisible to the export. An origin in `excludeOrigins` is not walked through, so a bridge only that origin supplied splits. `exportedAt` is a fresh `toISOString()` (`export.ts:86`), so a whole-payload diff always reports a change while `clusters` is byte-identical: [export](/read/export/).
 
 The one write hiding in that read is the fuzzy pass, and what it is allowed to weld is [the merge](/tldr/merge/).

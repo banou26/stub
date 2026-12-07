@@ -124,7 +124,7 @@ flowchart LR
 | how one uri becomes 25 subscriptions, and how a source decides it is not being asked | [/tldr/ask/](/tldr/ask/) | the fan-out, self-selection, the re-ask lane, the request context and the backoff |
 | what a source is allowed to mint, and what the search gate makes it prove first | [/tldr/sources/](/tldr/sources/) | `sameAs` against `partOf`, run ids, per-source scores, the 0.9 and 45-day gates |
 | what happens between a resolver returning and a row existing | [/tldr/write/](/tldr/write/) | `upsertMedia`'s five gates, what each scope pair writes, `pendingClaims`, `upsertEpisodes` |
-| how a cluster is found, aggregated and filtered, and why a read can write | [/tldr/read/](/tldr/read/) | `preferAttachedRun`, `aggregateMedia`, `Media.episodes`, filters, `exportStore` |
+| how a cluster is found, aggregated and filtered, and why a read can write | [/tldr/read/](/tldr/read/) | `preferAttachedRun`, `aggregateMedia`, `Media.episodes`, filters |
 | when two clusters that share no handle are welded anyway | [/tldr/merge/](/tldr/merge/) | the fuzzy pass, its vetoes, the tiered consensus, alignment and windowing |
 | how the precise run is asked for once `partOf` refused to guess it | [/tldr/similar/](/tldr/similar/) | the `similarMedia` funnel, its rules, the ask ledger and its brakes |
 | the rules that hold across all of it, and the constants in one place | [/tldr/rules/](/tldr/rules/) | identity spaces, view against write, the refusal index, uri grammar, determinism |
