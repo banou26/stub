@@ -720,6 +720,34 @@ describe("a book's activity", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     await vi.waitFor(() => expect(social.posted).toHaveLength(1))
   })
+
+  // each change alone, so no burst folds it into a stronger kind, and the same change on a show posts that kind
+  const choose = (host: HTMLElement, value: string) => {
+    const select = host.querySelector<HTMLSelectElement>('select[name="compact-status"]')!
+    Object.defineProperty(select, 'value', { value, configurable: true })
+    return act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })) })
+  }
+  const raise = (host: HTMLElement) => act(async () => { host.querySelector<HTMLButtonElement>('.row > .edit button.more')!.click() })
+  test.each([
+    { change: 'a book added to the list as Reading', kind: 'started', listed: null, act: (host: HTMLElement) => choose(host, 'WATCHING'), saved: { status: 'WATCHING' } },
+    { change: 'a chapter raised by its +', kind: 'watched', listed: { status: 'WATCHING', progress: 3, episodeCount: 232 }, act: raise, saved: { progress: 4 } },
+  ])('posts nothing to Social for $change, where a show posts $kind', async ({ kind, listed, act: change, saved }) => {
+    vi.useFakeTimers()
+    const answers = (uri: string) => [listed ? answer('stub', uri, 'LISTED', listed) : answer('stub', uri, 'NOT_LISTED')]
+    answered.set(MANGA, { ...trackingFor(MANGA, answers(MANGA), listed), _id: `tracking:book:${MANGA}` })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24 } })
+    await change(host)
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(saves()).toEqual([[MANGA, expect.objectContaining(saved)]])
+    expect([social.asked, social.posted]).toEqual([0, []])
+
+    while (hosts.length) unmount(hosts.pop()!)
+    answered.set('media:1', trackingFor('media:1', answers('media:1'), listed))
+    const show = render()
+    await change(show.host)
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    await vi.waitFor(() => expect(social.posted).toEqual([expect.objectContaining({ kind })]))
+  })
 })
 
 // the watch page, which only a video has: its player's box sits on this row, so a row that came late moved it
