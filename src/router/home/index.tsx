@@ -104,6 +104,14 @@ const ROWS: Record<Site, Row[]> = {
 }
 const rows = ROWS[site]
 
+// the rows a tab draws, which its banner draws on
+const SHOWN: Record<Row, (tab: HomeTab) => boolean> = {
+  season: tab => tab !== 'BOOKS',
+  movies: tab => !tab || tab === MediaCategory.Movie,
+  shows: tab => !tab || tab === MediaCategory.Series,
+  books: tab => !tab || tab === 'BOOKS',
+}
+
 /** One row's listing, asked only on a site that shows the row. */
 const useRow = (input: MediaPageInput, row: Row) => {
   const [{ data }] = useSubscription({
@@ -168,10 +176,11 @@ const Index = () => {
     shows: useRow(POPULAR_SHOWS, 'shows'),
     books: useRow(POPULAR_BOOKS, 'books'),
   }
+  const shown = rows.filter(row => SHOWN[row](category))
 
   return (
     <div css={style}>
-      <HomeTheater mediaNodes={nodes[rows[0]!]} />
+      <HomeTheater listings={shown.map(row => nodes[row])} tab={category}/>
       {
         site === 'stub'
           ? (
@@ -181,16 +190,16 @@ const Index = () => {
           )
           : undefined
       }
-      {rows.includes('season') && !books && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
+      {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
       {/*
         the trackers keep anime alone; under the season, which they would push down when the lists answer. AniList's
         picks are anime of every format, so neither the Series nor the Movies tab's
       */}
       {(site === 'anime' || site === 'stub') && !books ? <><NewEpisodes/>{(!category || category === MediaCategory.Anime) && <Recommended/>}</> : undefined}
-      {rows.includes('movies') && (!category || category === MediaCategory.Movie) && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
-      {rows.includes('shows') && (!category || category === MediaCategory.Series) && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
+      {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
+      {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all */}
-      {rows.includes('books') && (!category || books) && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular books', defaultMessage: 'Popular books' })} mediaNodes={nodes.books} optional/>}
+      {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular books', defaultMessage: 'Popular books' })} mediaNodes={nodes.books} optional/>}
       {matchMediaRoute && <MediaModal mediaNodes={[...nodes.season, ...nodes.movies, ...nodes.shows, ...nodes.books]} />}
     </div>
   )

@@ -1,7 +1,8 @@
 import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
+import type { HomeTab } from '../../components/category-tabs'
 
 import { css } from '@emotion/react'
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'preact/compat'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'preact/compat'
 import { LucidePause, LucidePlay } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -12,11 +13,12 @@ import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
 import VolumeControl from '../../components/volume-control'
 import TextEllipsis from '../../components/text-ellipsis'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
-import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, slowConnection, theaterCandidates, theaterKey, type ConnectionReading } from '../../utils/theater'
+import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading } from '../../utils/theater'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { asAggregatedUri } from '../../utils/uri'
 import { onPluginsChange, pluginStatuses } from '../../plugins'
 import { firstSeasonRedirect } from '../../components/media-seasons'
+import { mediumOfCategories, site } from '../../site'
 import { getRouterRoutePath, Route } from '../path'
 import { GET_MEDIA_DETAILS, MediaPlay } from './media-details'
 import { currentMedia } from './modal-media'
@@ -203,7 +205,15 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
   return <MediaPlay media={media}/>
 }
 
-const HomeHeader = ({ mediaNodes }: { mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes'] }) => {
+/** Whether a home tab lists a title of these categories: All every title, Books every book, another tab its category's. */
+const tabLists = (tab: HomeTab, categories: readonly string[]) =>
+  !tab || (tab === 'BOOKS' ? mediumOfCategories(categories) === 'BOOK' : categories.includes(tab))
+
+/**
+ * The home's banner, drawn from `listings`, the rows `tab` shows: on stub.fkn.app mixed by `mixedCandidates`, and on
+ * the other sites from their one row as `theaterCandidates` selects.
+ */
+const HomeHeader = ({ listings, tab = null }: { listings: readonly GetReleasingMediaPageSubscription['mediaPage']['nodes'][], tab?: HomeTab }) => {
   const intl = useIntl()
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
   const [waiting, setWaiting] = useState(true)
@@ -211,15 +221,16 @@ const HomeHeader = ({ mediaNodes }: { mediaNodes: GetReleasingMediaPageSubscript
     const timer = setTimeout(() => setWaiting(false), THEATER_WAIT_MS)
     return () => clearTimeout(timer)
   }, [])
+  const [start] = useState(Math.random)
+  const listing = listings.flat()
   // selected on the fields the hero renders, and for `THEATER_WAIT_MS` on a good source having filled them
-  const candidates = useMemo(
-    () => theaterCandidates(mediaNodes).filter(media => !waiting || fromGoodSource(media)),
-    [mediaNodes, waiting]
-  )
+  const candidates = (site === 'stub' ? mixedCandidates(listings, start, waiting) : theaterCandidates(listing))
+    .filter(media => !waiting || fromGoodSource(media))
   // held as shown once a good source has filled it, so later merges change nothing on screen, see `holdTheaterPick`
   const held = useRef<typeof candidates[number] | undefined>(undefined)
-  held.current = holdTheaterPick(candidates, held.current, undefined, mediaNodes)
-  const media = held.current
+  held.current = holdTheaterPick(candidates, held.current, undefined, listing)
+  // a pick held while a tab's listings fill is shown only where the tab lists its kind, so an empty Books tab shows none
+  const media = held.current && tabLists(tab, held.current.categories) ? held.current : undefined
 
   const title = media?.titles?.at(0)?.title
   const shortDescription = media?.shortDescriptions?.at(0)?.shortDescription
@@ -237,7 +248,7 @@ const HomeHeader = ({ mediaNodes }: { mediaNodes: GetReleasingMediaPageSubscript
     }
   }, [starting])
   // the show as listed now, since banners and trailers merge in after the pick
-  const listed = media && mediaNodes.find(node => isSameShow(node, media))
+  const listed = media && listing.find(node => isSameShow(node, media))
   // a failed trailer gives way to the show's next one, or to none, never to another show: with YouTube
   // unreachable every embed fails, and re-picking on each one cycled the hero every 10 s (measured 2026-10-10).
   // The pick's own come first, then the listing's: in 2 of 8 loads the pick held only Kitsu's trailer,

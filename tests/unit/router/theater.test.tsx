@@ -7,6 +7,8 @@ import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
+import { MediaCategory } from '../../../src/generated/graphql'
+
 vi.mock('lucide-react', () => Object.fromEntries(
   ['LucidePause', 'LucidePlay', 'Volume', 'Volume1', 'Volume2', 'VolumeX'].map(name => [name, () => null])))
 
@@ -82,8 +84,10 @@ const connection = (reading: { effectiveType?: string, saveData?: boolean }) => 
 const { default: HomeHeader } = await import('../../../src/router/home/theater')
 const { SOURCES_WAIT_MS, THEATER_WAIT_MS } = await import('../../../src/utils/theater')
 const { startLanguage } = await import('../../../src/i18n')
+const { setSite } = await import('../../../src/site')
 
-type Nodes = Parameters<typeof HomeHeader>[0]['mediaNodes']
+type Listings = Parameters<typeof HomeHeader>[0]['listings']
+type HomeTab = Parameters<typeof HomeHeader>[0]['tab']
 
 const show = (id: string, { title = `${id} title`, description = `${id} description`, trailers = [id], score = 0.8, banners = [`https://img.test/${id}-banner.jpg`] } = {}) => ({
   _id: `cl:${id}`,
@@ -99,24 +103,29 @@ const show = (id: string, { title = `${id} title`, description = `${id} descript
 const hosts: HTMLElement[] = []
 // linkedom has no Image, which the cover probe (utils/use-cover-url.ts) loads each banner with
 beforeEach(() => { vi.stubGlobal('Image', class { onload?: () => void; set src (_: string) { setTimeout(() => this.onload?.()) } }) })
+// the banner anime.fkn.app, movies.fkn.app and series.fkn.app draw from their one row; stub.fkn.app's mix is below
+beforeEach(() => { setSite('anime') })
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   answer.details = {}
   answer.tracking = undefined
   sources.states = []
+  setSite('stub')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-const hero = (nodes: object[]) => {
+/** The banner over `listings`, a home's rows, under the All tab, which `tab` moves to another tab with its rows. */
+const hero = (...listings: object[][]) => {
   const { hook } = memoryLocation({ path: '/' })
-  const tree = (next: object[]) => withIntl(<Router hook={hook}><HomeHeader mediaNodes={next as Nodes}/></Router>)
-  const host = mount(tree(nodes))
+  const tree = (next: object[][], tab: HomeTab = null) => withIntl(<Router hook={hook}><HomeHeader listings={next as Listings} tab={tab}/></Router>)
+  const host = mount(tree(listings))
   hosts.push(host)
   return {
     host,
-    update: (next: object[]) => act(() => { render(tree(next), host) }),
+    update: (...next: object[][]) => act(() => { render(tree(next), host) }),
+    tab: (tab: HomeTab, ...next: object[][]) => act(() => { render(tree(next, tab), host) }),
     shown: () => ({
       title: host.querySelector('.title')?.textContent,
       description: host.querySelector('.short-description')?.textContent,
@@ -680,4 +689,50 @@ test('holds the playing series and trailer when a trailerless season card replac
     random.mockRestore()
     vi.useRealTimers()
   }
+})
+
+// stub.fkn.app's banner draws on every row its tab shows, as src/router/home/index.tsx passes them
+const book = (id: string, { banners = [`https://img.test/${id}-banner.jpg`] } = {}) => ({ ...show(id, { trailers: [], banners }), categories: ['MANGA'] })
+
+test('on stub.fkn.app a load lands on one row or another: the anime, its trailer playing with Play, or the books', () => {
+  setSite('stub')
+  answer.details[uriOf('frieren')] = details('frieren')
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0)
+  const anime = hero([show('frieren')], [book('chainsaw')])
+  expect(anime.shown().trailer).toBe('https://www.youtube.com/watch?v=frieren')
+  expect(anime.controls()).toBe(true)
+  expect(anime.play()).toEqual({ label: 'Play', href: `/watch/${uriOf('frieren')}/ag:(anilist:frieren-1)` })
+
+  random.mockReturnValue(0.99)
+  expect(hero([show('frieren')], [book('chainsaw')]).shown().title).toBe('chainsaw title')
+})
+
+test('on stub.fkn.app a title with neither trailer nor banner is skipped, where the other sites draw its cover', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  expect(hero([show('bare', { trailers: [], banners: [] }), show('art', { trailers: [], banners: ['https://img.test/art.jpg'] })]).shown().title).toBe('art title')
+  expect(hero([book('bare', { banners: [] })]).shown().title, 'a book with no banner').toBe('')
+
+  setSite('anime')
+  const other = hero([show('bare', { trailers: [], banners: [] })])
+  expect(other.shown().title).toBe('bare title')
+  expect(other.backdrop()).toContain('https://img.test/bare-cover.jpg')
+})
+
+// the home's Books tab drew the anime the All tab had picked, its trailer and Play, over an empty row
+test('a tab keeps the title it is filling over only where it lists its kind, so an empty Books tab draws none', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const anime = { ...show('frieren'), categories: ['ANIME', 'SERIES'] }
+  const { shown, tab } = hero([anime], [], [], [])
+  expect(shown().title).toBe('frieren title')
+
+  tab(MediaCategory.Anime, [])
+  expect(shown().title, 'the control: the Anime tab keeps it while its row fills').toBe('frieren title')
+
+  tab('BOOKS', [])
+  expect(shown()).toEqual({ title: '', description: '', trailer: undefined })
+
+  tab('BOOKS', [book('chainsaw')])
+  expect(shown().title).toBe('chainsaw title')
 })

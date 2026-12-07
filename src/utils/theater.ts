@@ -8,6 +8,7 @@ export type TheaterCandidate = {
   titles?: readonly { title?: string | null, score?: number | null }[] | null
   shortDescriptions?: readonly { shortDescription?: string | null, score?: number | null }[] | null
   trailers?: readonly unknown[] | null
+  banners?: readonly unknown[] | null
   handles?: readonly { relation: string, node: { uri: string } }[] | null
 }
 
@@ -55,6 +56,21 @@ export const theaterCandidates = <T extends TheaterCandidate>(mediaNodes: readon
   const usable = mediaNodes.filter(media => media.titles?.length && media.shortDescriptions?.length)
   const withTrailer = usable.filter(media => media.trailers?.length)
   return withTrailer.length ? withTrailer : usable
+}
+
+/**
+ * The media the hero picks from on stub.fkn.app, which draws on several listings, one per kind: each listing's
+ * `theaterCandidates` that have a trailer or a banner (a book often has no trailer, and a poster stretched across the hero
+ * is no banner), from the listing `start` (a fraction in [0, 1), drawn once per load) lands on, then the others in turn.
+ * So each kind leads as many loads however many titles each lists, and a kind that lists none gives way to the next.
+ * While the hero waits for a good source, the leading listing alone: every source of movies and series reads below one
+ * (`fromGoodSource`), so the anime or the books would otherwise take nearly every load.
+ */
+export const mixedCandidates = <T extends TheaterCandidate>(listings: readonly (readonly T[])[], start: number, waiting: boolean): T[] => {
+  const first = Math.floor(start * listings.length)
+  return [...listings.slice(first), ...listings.slice(0, first)]
+    .slice(0, waiting ? 1 : undefined)
+    .flatMap(listing => theaterCandidates(listing).filter(media => media.trailers?.length || media.banners?.length))
 }
 
 /** What the hero reads of the browser's `navigator.connection`, where it has one. */
