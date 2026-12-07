@@ -517,6 +517,11 @@ export const SourceLinks = (
   // a book origin's id (a MyAnimeList manga's) is no source's, so no answer ever names it
   const ready = answered && ids.every(id => asked?.includes(id))
     && originIds.every(id => BOOK_ORIGINS.has(id) || answered.some(origin => origin.id === id))
+  // Once drawn, the links stay while the address only grows, so none is drawn, removed and drawn again as each source
+  // joins it; one on the site of a new source's handle still goes at once, as it is left out by its url
+  const drawnFor = useRef<readonly string[]>([])
+  if (ready) drawnFor.current = originIds
+  const drawn = answered && (ready || (drawnFor.current.length > 0 && drawnFor.current.every(id => originIds.includes(id))))
   return (
     <span className="origins">
       {
@@ -549,7 +554,7 @@ export const SourceLinks = (
           .filter(Boolean)
       }
       {
-        ready && linksToDraw(links ?? [], [...answered.map(origin => origin.url), ...handles?.map(handle => handle.node.url) ?? [], ...taken]).map(link => (
+        drawn && linksToDraw(links ?? [], [...answered.map(origin => origin.url), ...handles?.map(handle => handle.node.url) ?? [], ...taken]).map(link => (
           <a className="origin" href={link.url} target="_blank" rel="noreferrer" title={link.site} key={link.host}>
             <OriginIcon icon={link.icon} name={link.site}/>
           </a>

@@ -970,6 +970,46 @@ test('the source row links the TMDB, TheTVDB and IMDb ids AniZip names', async (
   await expect(origins.locator('a[title="IMDb"]')).toHaveAttribute('href', 'https://www.imdb.com/title/tt22248376')
 })
 
+const STREAMING_LINKS = '.origins > a.origin[title="Bilibili TV"], .origins > a.origin[title="iQ"]'
+
+/**
+ * Every streaming link icon of Spec Rated drawn, from the first frame of each page loaded after this: a check that waits
+ * for the icons cannot see one that went and came back.
+ */
+const countStreamingLinks = (page: Page) => page.addInitScript(selector => {
+  const drawn: string[] = []
+  Object.assign(window, { streamingLinksDrawn: drawn })
+  new MutationObserver(records => {
+    for (const node of records.flatMap(record => [...record.addedNodes])) {
+      if (!(node instanceof Element)) continue
+      for (const link of [node, ...node.querySelectorAll(selector)]) if (link.matches(selector)) drawn.push(link.getAttribute('title')!)
+    }
+  }).observe(document, { subtree: true, childList: true })
+}, STREAMING_LINKS)
+
+// AniList names Bilibili TV and iQ for Spec Rated, and its address grows as AniZip and AnimeThemes answer, then JustWatch
+// five seconds later. Each growth after their first drawing removed them and drew them again (2026-12-08).
+test('the streaming links are drawn once as the address grows, opened or reached in the app, on the page and in the preview', async ({ page }) => {
+  test.setTimeout(120_000)
+  await countStreamingLinks(page)
+  for (const view of ['title', 'media']) {
+    for (const reached of ['opened', 'reached in the app']) {
+      if (reached === 'opened') {
+        await page.goto(`${origin}/${view}/anilist:900040`)
+      } else {
+        await page.goto(`${origin}/title/${SEQUEL}`)
+        await expect(heading(page)).toHaveText(/\S/, { timeout: 30_000 })
+        await page.evaluate(path => history.pushState(null, '', path), `/${view}/anilist:900040`)
+      }
+      // the address is rewritten right after the drawing that grew it, so the control waits out a link that drawing removed
+      await expect(page, `${view}, ${reached}: JustWatch has answered`).toHaveURL(/jw:900040/, { timeout: 30_000 })
+      await expect(page.locator(STREAMING_LINKS), `${view}, ${reached}: the control: drawn at rest`).toHaveCount(2)
+      const drawn = await page.evaluate(() => (window as unknown as { streamingLinksDrawn: string[] }).streamingLinksDrawn)
+      expect(drawn.sort(), `${view}, ${reached}`).toEqual(['Bilibili TV', 'iQ'])
+    }
+  }
+})
+
 test('an icon hidden in Settings leaves the row beside Play', async ({ page }) => {
   await openModal(page)
   await modal(page).getByRole('link', { name: 'More details' }).click()
