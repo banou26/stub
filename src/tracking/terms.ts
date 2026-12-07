@@ -1,6 +1,8 @@
 // The words and counts a tracking row reads in, by what it tracks: a video is watched in episodes, a book read in
 // chapters and volumes. Import free but for the message descriptors, so every rule here is pinned under vitest.
 
+import type { Fields } from './compact'
+
 import { defineMessages, type MessageDescriptor } from 'react-intl'
 
 const WORDS = defineMessages({
@@ -28,6 +30,9 @@ const WORDS = defineMessages({
 
 /** A count a row or a card edits: the entry's field it reads and writes, the row's total it runs to, its word and its +. */
 export type Count = { field: 'progress' | 'progressVolumes', total: 'total' | 'volumeTotal', word: MessageDescriptor, more: MessageDescriptor }
+
+/** A count set to `value`, as the fields it writes. */
+export const changeOf = (count: Count, value: number): Fields => count.field === 'progress' ? { progress: value } : { progressVolumes: value }
 
 export const EPISODES: Count = { field: 'progress', total: 'total', word: WORDS.episodes, more: WORDS.oneEpisode }
 export const CHAPTERS: Count = { field: 'progress', total: 'total', word: WORDS.chapters, more: WORDS.oneChapter }

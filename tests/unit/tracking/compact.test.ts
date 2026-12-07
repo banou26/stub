@@ -4,7 +4,7 @@ import type { TrackerAnswer } from '../../../src/generated/schema/types.generate
 import type { CompactAnswer, Fields, Outcome, Row } from '../../../src/tracking/compact'
 
 import { aggregateTracking } from '../../../src/tracking/aggregate'
-import { createSaveQueue, patchFor, pickerScale, rowOf, rowOfEntry, syncPatchFor, syncPatches, targetOf, written } from '../../../src/tracking/compact'
+import { createSaveQueue, patchFor, pickerScale, rowOf, rowOfEntry, singleToggle, syncPatchFor, syncPatches, targetOf, written } from '../../../src/tracking/compact'
 import { inEnglish } from '../in-english'
 
 const answer = (id: string, state: string, entry?: CompactAnswer['entry'], extra: Partial<CompactAnswer> = {}): CompactAnswer =>
@@ -254,6 +254,24 @@ describe("a book's volumes", () => {
     expect(syncPatchFor(answer('a', 'LISTED', { status: 'WATCHING', progress: 97, score: 80, progressVolumes: 11 }), book)).toBeUndefined()
     expect(syncPatchFor(answer('a', 'NOT_LISTED'), book)).toEqual({ status: 'WATCHING', progress: 97, progressVolumes: 11, score: 80 })
     expect(syncPatchFor(answer('a', 'NOT_LISTED'), { ...book, status: null, progress: 0, score: null, progressVolumes: 2 }), 'volumes alone are something to sync').toEqual({ status: 'WATCHING', progress: 0, progressVolumes: 2 })
+  })
+})
+
+// a film's Watched on its page, and a one-shot's Read on its page and on My list
+describe('singleToggle', () => {
+  const one: Row = { status: 'PLANNING', progress: 0, score: null, total: 1, differs: [] }
+
+  test('is done once progress reaches the count, one when nothing counts it, and not while the lists disagree on it', () => {
+    expect(singleToggle(one).done).toBe(false)
+    expect(singleToggle({ ...one, progress: 1 }).done).toBe(true)
+    expect(singleToggle({ ...one, progress: 1, total: null }).done, 'no count: one').toBe(true)
+    expect(singleToggle({ ...one, progress: 1, differs: ['PROGRESS'] }).done).toBe(false)
+  })
+
+  test('marks the whole count and Completed, and pressed again takes the progress back and a Completed back to the plan', () => {
+    expect(singleToggle({ ...one, total: 2 }).change).toEqual({ progress: 2, status: 'COMPLETED' })
+    expect(singleToggle({ ...one, status: 'COMPLETED', progress: 1 }).change).toEqual({ progress: 0, status: 'PLANNING' })
+    expect(singleToggle({ ...one, status: 'WATCHING', progress: 1 }).change, 'any other status stays').toEqual({ progress: 0 })
   })
 })
 

@@ -132,6 +132,17 @@ export const rowOfEntry = (answer: CompactAnswer, total: number | null, volumeTo
   ...volumesOf(answer.entry?.progressVolumes, volumeTotal),
 })
 
+/**
+ * A work in one part, a film or a one-shot, as its toggle reads it: done once its progress reaches its count, one when
+ * nothing counts it, with no tracker disagreeing on it. A press of a done one takes the progress back to none and a
+ * Completed back to the plan, and of one not done marks the whole count and Completed.
+ */
+export const singleToggle = (row: Pick<Row, 'status' | 'progress' | 'total' | 'differs'>): { done: boolean, change: Fields } => {
+  const total = positiveCount(row.total) ?? 1
+  const done = row.progress >= total && !row.differs.includes('PROGRESS')
+  return { done, change: done ? { progress: 0, ...row.status === 'COMPLETED' ? { status: 'PLANNING' } : {} } : { progress: total, status: 'COMPLETED' } }
+}
+
 /** A row with the viewer's own values over it, while the trackers have not answered with them. */
 export const shownOf = (row: Row, mine: Fields = {}): Row => ({
   ...row,

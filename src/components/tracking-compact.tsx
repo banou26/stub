@@ -16,10 +16,10 @@ import type { Watched } from '../tracking/watched'
 import { NAME_LIST, wordsOf } from '../i18n'
 import { forPage } from '../i18n/said'
 import {
-  LIST_STATUSES, activityOf, canRemove, countDiffers, createSaveQueue, holds, patchFor, pickerScale, rowOf, rowOfEntry, shownOf, stepsProgress, syncPatches, targetOf, unsettled, whyNot, writable,
+  LIST_STATUSES, activityOf, canRemove, countDiffers, createSaveQueue, holds, patchFor, pickerScale, rowOf, rowOfEntry, shownOf, singleToggle, stepsProgress, syncPatches, targetOf, unsettled, whyNot, writable,
 } from '../tracking/compact'
 import { isScored, nativeScore } from '../tracking/score-scale'
-import { countingOf } from '../tracking/terms'
+import { changeOf, countingOf } from '../tracking/terms'
 import { WATCHED_AT, startedPatches, watchedPatches } from '../tracking/watched'
 import OriginIcon from './origin-icon'
 import SaveProblems from './save-problems'
@@ -308,9 +308,6 @@ const Badge = ({ answer, failed }: { answer: CompactAnswer, failed?: unknown }) 
   : answer.state === 'PAUSED' ? <span className="badge amber" data-badge="amber"/>
   : null
 
-// a count's change as the fields it writes
-const countChange = (count: Count, value: number): Fields => count.field === 'progress' ? { progress: value } : { progressVolumes: value }
-
 /**
  * One count: its word, the number, which a + raises by one or the viewer types, and the total it runs to. A typed
  * number goes a second after the last key, or on Enter or leaving the field, and Escape drops it.
@@ -340,7 +337,7 @@ const CountField = (
     setDraft(undefined)
     if (draft.trim() === '' || !Number.isFinite(typed)) return
     const next = Math.max(0, Math.min(total ?? Infinity, Math.floor(typed)))
-    if (next !== value) onChange(countChange(count, next), true)
+    if (next !== value) onChange(changeOf(count, next), true)
   }
   commitLatest.current = commitDraft
 
@@ -378,7 +375,7 @@ const CountField = (
         className="more"
         aria-label={intl.formatMessage(count.more)}
         disabled={disabled || (total != null && value >= total)}
-        onClick={() => onChange(countChange(count, value + 1), false)}
+        onClick={() => onChange(changeOf(count, value + 1), false)}
       >
         <Plus size={14} aria-hidden="true"/>
       </button>
@@ -424,15 +421,7 @@ const Controls = (
   const [first] = counts as [Count]
   const total = totalOf(first)
   const progress = valueOf(first)
-  const singleTotal = total != null && total > 0 ? total : 1
-  // that is all there is to a work in one part: on once progress reaches its count without a tracker disagreement
-  const done = progress >= singleTotal && !shown.differs.includes('PROGRESS')
-  const toggleDone = () => onChange(
-    done
-      ? { ...countChange(first, 0), ...shown.status === 'COMPLETED' ? { status: 'PLANNING' } : {} }
-      : { ...countChange(first, singleTotal), status: 'COMPLETED' },
-    true,
-  )
+  const { done, change: toggled } = singleToggle(shown)
 
   return (
     <div className={`group edit${named ? ' named' : ''}`}>
@@ -465,7 +454,7 @@ const Controls = (
       {single
         ? (
           <>
-            <button type="button" className={`watched${done ? ' on' : ''}`} aria-pressed={done} disabled={disabled} onClick={toggleDone}>
+            <button type="button" className={`watched${done ? ' on' : ''}`} aria-pressed={done} disabled={disabled} onClick={() => onChange(toggled, true)}>
               <Check size={14} aria-hidden="true"/>{intl.formatMessage(terms.single)}
             </button>
             {dots.PROGRESS}
@@ -487,7 +476,7 @@ const Controls = (
         ? <button type="button" onClick={() => onChange({ status: 'COMPLETED' }, true)}>{intl.formatMessage({ id: 'Mark completed', defaultMessage: 'Mark completed' })}</button>
         : undefined}
       {!single && !disabled && total && shown.status === 'COMPLETED' && progress < total
-        ? <button type="button" onClick={() => onChange(countChange(first, total), true)}>{intl.formatMessage({ id: 'Set {total} / {total}', defaultMessage: 'Set {total} / {total}' }, { total })}</button>
+        ? <button type="button" onClick={() => onChange(changeOf(first, total), true)}>{intl.formatMessage({ id: 'Set {total} / {total}', defaultMessage: 'Set {total} / {total}' }, { total })}</button>
         : undefined}
     </div>
   )
