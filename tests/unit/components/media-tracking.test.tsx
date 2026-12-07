@@ -628,6 +628,52 @@ describe('a book', () => {
     expect([...card.querySelectorAll('input[type="number"]')].every(input => input.hasAttribute('disabled'))).toBe(true)
   })
 
+  // an address naming a book's id and a show's, which the details file as one or the other: until the trackers have
+  // answered for the medium the page now shows, the row offers nothing, so no answer about the other is written to it
+  describe("never acts on the other medium's answer when the details file the address as the other", () => {
+    const listed = { status: 'COMPLETED', progress: 12, episodeCount: 12 }
+    const tryEverything = async (host: HTMLElement) => {
+      host.querySelector<HTMLButtonElement>('.row > .edit button.more')?.click()
+      // one more, waited out alone: a Remove pressed in the same wait takes its place, and would hide what it sends
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+      expect(sent, 'by one more').toEqual([])
+      const select = host.querySelector<HTMLSelectElement>('select[name="compact-status"]')
+      if (select) {
+        Object.defineProperty(select, 'value', { value: 'REMOVE', configurable: true })
+        await act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })) })
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    }
+
+    test('a book the details file as a show', async () => {
+      vi.useFakeTimers()
+      const BOTH = 'ag:(anilist:105778,mal:5114,malmanga:116778)'
+      const SHOW = 'ag:(anilist:5114,mal:5114)'
+      answered.set(BOTH, asBook(BOTH, [answer('stub', BOTH, 'LISTED', reading), answer('anilist', BOTH, 'LISTED', reading)], reading))
+      const { host, show } = render({ work: BOTH, uri: undefined, categories: [], book: manga })
+      expect(askedAs).toEqual([`BOOK ${BOTH}`])
+      answered.set(SHOW, trackingFor(SHOW, [answer('stub', SHOW, 'LOADING'), answer('anilist', SHOW, 'LOADING')]))
+      await show({ work: BOTH, uri: SHOW, categories: ['ANIME', 'SERIES'] })
+      expect(askedAs).toEqual([`BOOK ${BOTH}`, `no medium ${SHOW}`])
+      expect([status(host), progress(host)], "none of the book's values").toEqual(['', '0'])
+      await tryEverything(host)
+      expect(sent).toEqual([])
+    })
+
+    test('a show the details file as a book', async () => {
+      vi.useFakeTimers()
+      const ADDRESS = 'ag:(anilist:105778,kitsu:99999)'
+      answered.set(ADDRESS, trackingFor(ADDRESS, [answer('stub', ADDRESS, 'LISTED', listed), answer('trakt', ADDRESS, 'LISTED', listed)], listed))
+      const { host, show } = render({ work: ADDRESS, uri: undefined, categories: [] })
+      await show({ work: ADDRESS, uri: MANGA, categories: ['MANGA'], book: manga })
+      expect(askedAs).toEqual([`no medium ${ADDRESS}`, `BOOK ${MANGA}`])
+      expect(chips(host), "none of the show's trackers").not.toContain('trakt')
+      expect(status(host), 'nor its values').not.toBe('COMPLETED')
+      await tryEverything(host)
+      expect(sent).toEqual([])
+    })
+  })
+
   test("a tracker's card edits the chapters and volumes of its own entry, each with its word", async () => {
     vi.useFakeTimers()
     answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))

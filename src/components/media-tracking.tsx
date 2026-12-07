@@ -228,8 +228,9 @@ const WorkTracking = (
  * the address keeps and a navigation to another work replaces; `uri` is the media's own once the
  * details have answered for `work`. The trackers are asked on `work` until then, so they have answered
  * by the time the row draws, and on `uri` from then on, so they are asked again as the media gains
- * ids. A row starts afresh on a new `work`, where `uri` is unknown again, and on a move to a media
- * that is not a growth of the one asked before (`useMediaKey`), so a change made on one media is saved
+ * ids. A row starts afresh on a new `work`, where `uri` is unknown again, on a move to a media
+ * that is not a growth of the one asked before (`useMediaKey`), and on a change of medium, as an address
+ * naming a book's id and a show's that the details file as the show, so a change made on one media is saved
  * to it and urql's last result, kept while a new subscription starts, is never drawn under another.
  * Until the details have answered, and while `address`, the page's own, names another work than `work`
  * (the render after a navigation, before the page has moved `work` to it), the row is drawn with every
@@ -254,7 +255,7 @@ const MediaTracking = (props: Props) => {
   marks.current = { work: props.work, uri: props.uri, counted: sameWork ? counted : new Map() }
   const medium = pageMedium(props.categories, props.uri ?? props.work)
   if (props.held ? medium === 'BOOK' : !medium) return null
-  return <WorkTracking key={`${props.work} ${media}`} {...props} sameWork={sameWork} counted={marks.current.counted}/>
+  return <WorkTracking key={`${props.work} ${media} ${medium}`} {...props} sameWork={sameWork} counted={marks.current.counted}/>
 }
 
 export default MediaTracking
