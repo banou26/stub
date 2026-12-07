@@ -2946,6 +2946,21 @@ const openBook = async (page: Page, uri: string, at = origin) => {
   await expect(page.locator('.body .pending')).toHaveCount(0, { timeout: 30_000 })
 }
 
+/**
+ * Every page and heading a tracking row was drawn under, from the first frame of each page loaded after this: a check
+ * that waits for a row to go cannot see one that came and went.
+ */
+const watchTrackingRows = (page: Page) => page.addInitScript(() => {
+  const seen: [string, string][] = []
+  Object.assign(window, { trackingRowsSeen: seen })
+  new MutationObserver(() => {
+    if (!document.querySelector('.tracking-compact')) return
+    const at: [string, string] = [location.pathname, document.querySelector('h1')?.textContent ?? '']
+    if (!seen.some(([path, heading]) => path === at[0] && heading === at[1])) seen.push(at)
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+})
+const trackingRowsSeen = (page: Page) => page.evaluate(() => (window as unknown as { trackingRowsSeen: [string, string][] }).trackingRowsSeen)
+
 /** What a book's page must never draw: an episode list, a trailer, a Play button, or any tracking control. */
 const expectNoVideoParts = async (page: Page, where: string) => {
   await expect(page.locator('[data-episodes]'), `${where}: no episode list`).toHaveCount(0)
@@ -3032,6 +3047,7 @@ test('a book\'s address ends on the not-found page on movies.fkn.app and series.
 const ADAPTED = 'ag:(anilist:900150)'
 
 test('an anime\'s Relations row shows its manga and its novel as cards of their kind, and the manga opens its book page, at 1440 and 390 px', async ({ page }) => {
+  await watchTrackingRows(page)
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(`${origin}/title/${ADAPTED}`)
@@ -3054,5 +3070,9 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
     await expect(heading(page)).toHaveText('Chainsaw Man', { timeout: 30_000 })
     await expect(page.locator('.actions a.play')).toHaveText('Read on MANGA Plus', { timeout: 30_000 })
     await expectNoVideoParts(page, `${width} px, the book opened from the row`)
+    // the card links to the manga's AniList id alone, and its copy files no category until AniList answers
+    const seen = await trackingRowsSeen(page)
+    expect(seen.some(([path]) => path.includes('900150')), `${width} px, the control: the anime's row was seen`).toBe(true)
+    expect(seen.filter(([path, under]) => path.includes('105778') && under !== 'Spec Adapted'), `${width} px: a row under the book`).toEqual([])
   }
 })
