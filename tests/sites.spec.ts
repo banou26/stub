@@ -328,6 +328,98 @@ test('stub.fkn.app\'s Popular books row draws nothing once AniList, off, has lis
   await expect(row(page, 'Popular books'), 'Books').toHaveCount(0)
 })
 
+// The owner's answer of 2026-12-07: stub.fkn.app's banner mixes the anime, series, movies and books its rows list, and a
+// tab keeps to its kind. Math.random is held so the banner lands on the listing and the title a test names
+const holdRandom = (page: Page, value: number) => page.addInitScript(value => { Math.random = () => value }, value)
+const banner = (page: Page) => page.locator('.theater')
+
+// AniList's books come with a trailer each, which plays as a show's does; this rig refuses FTube, so its frame fails about
+// 10 s after it loads, and the banner turns to the book's own picture
+test('stub.fkn.app\'s Books tab draws a book in the banner, its picture once its trailer is refused, with no pause or mute, and Read on as its page has it, at 1440 and 390 px', async ({ page }) => {
+  await holdRandom(page, 0)
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('stub.localhost'))
+    await expect(banner(page).locator('.information > .title'), `${width} px: the control, a title under All`).not.toBeEmpty()
+    const bar = await page.locator('.category-bar').boundingBox()
+    await tab(page, 'Books').click()
+    await expect(page.locator('.category-bar .tab.active')).toHaveText('Books')
+    await expect(banner(page).locator('.information > .title'), `${width} px`).toHaveText('Chainsaw Man')
+    const read = banner(page).locator('.actions > a.play.read')
+    await expect(read, `${width} px`).toHaveText('Read on MANGA Plus')
+    await expect(read).toHaveAttribute('href', /^https:\/\/mangaplus\.shueisha\.co\.jp\//)
+    await expect(banner(page).locator('.player-wrapper'), `${width} px: AniList's banner in the trailer's place`)
+      .toHaveAttribute('style', /s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/banner\/105778-/, { timeout: 45_000 })
+    await expect(banner(page).locator('.player-controls, iframe'), `${width} px: no pause or mute over a still`).toHaveCount(0)
+    expect(await page.locator('.category-bar').boundingBox(), `${width} px: the tabs keep their place as the banner turns to a book`).toEqual(bar)
+    expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
+    const box = await read.boundingBox()
+    expect(box!.x + box!.width, `${width} px: Read on inside the screen`).toBeLessThanOrEqual(width)
+    // the longest reader AniList names a book's, Spec Long Reader's in tests/fake-fetch.ts
+    await read.locator('span').evaluate(span => { span.textContent = 'Read on MANGA Plus by SHUEISHA Global Reading Service' })
+    const long = await read.boundingBox()
+    expect(long!.x + long!.width, `${width} px: a long name cut short inside the screen`).toBeLessThanOrEqual(width)
+    expect(await scrolled(page), `${width} px: a long name scrolls nothing sideways`).toBe(0)
+  }
+  const href = await banner(page).locator('.actions > a.play.read').getAttribute('href')
+  await page.goto(at('stub.localhost', '/title/anilist:105778'))
+  await expect(page.locator('.actions a.play.read'), 'the book\'s page reads the same reader').toHaveText('Read on MANGA Plus')
+  await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', href!)
+})
+
+const BOOKS = /^(Chainsaw Man|Omniscient Reader|Mushoku Tensei: Jobless Reincarnation)$/
+const seasonTitles = () => (SEASONS.seasons[seasonKey(mediaSeasonNow())] ?? []).map(record => record.t)
+
+test('stub.fkn.app\'s banner under All lands on a book or a film by the load, past the season\'s titles with neither trailer nor banner, the tabs where they were', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const title = banner(page).locator('.information > .title')
+  const bars = new Set<string>()
+  // each init script runs on every load in turn, so the last one held is the one Math.random keeps
+  await holdRandom(page, 0.99)
+  await page.goto(at('stub.localhost'))
+  await expect(title, 'a load landing on the books, last of the four rows').toHaveText(BOOKS)
+  await expect(banner(page).locator('.actions > a')).toBeVisible()
+  bars.add(JSON.stringify(await page.locator('.category-bar').boundingBox()))
+
+  await holdRandom(page, 0)
+  await page.goto(at('stub.localhost'))
+  // the bundled catalogue answers the season here, with a poster and no banner or trailer, so the films come next
+  await expect(title, 'one landing on the season').toHaveText(/^(Backrooms|Obsession|The End of Oak Street|Practical Magic)$/)
+  await expect(banner(page).locator('.actions > a.play:not(.read)')).toHaveText('Play')
+  bars.add(JSON.stringify(await page.locator('.category-bar').boundingBox()))
+  expect(bars.size, 'the tabs in one place whatever the banner draws').toBe(1)
+  expect(await scrolled(page)).toBe(0)
+})
+
+test('stub.fkn.app\'s Books tab with no book listed reads one line in the row\'s place, and its banner draws nothing, at 1440 and 390 px', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', '["anilist"]'))
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('stub.localhost'))
+    await expect(banner(page).locator('.information > .title'), `${width} px: the control, a title under All`).not.toBeEmpty()
+    await tab(page, 'Books').click()
+    await expect(page.locator('.category-bar .tab.active')).toHaveText('Books')
+    await expect(page.getByText('No results found.', { exact: true }), `${width} px`).toBeVisible({ timeout: 10_000 })
+    await expect(row(page, 'Popular books'), `${width} px`).toHaveCount(0)
+    await expect(banner(page).locator('.information > .title'), `${width} px: no title of the All tab's`).toBeEmpty()
+    await expect(banner(page).locator('.actions > *, iframe, .player-controls'), `${width} px`).toHaveCount(0)
+    expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
+  }
+})
+
+test('anime.fkn.app\'s banner draws on its season alone, with Play, where stub.fkn.app\'s same load lands on a book', async ({ page }) => {
+  const title = banner(page).locator('.information > .title')
+  await holdRandom(page, 0.99)
+  await page.goto(at('stub.localhost'))
+  await expect(title, 'the control: stub.fkn.app lands on its books').toHaveText(BOOKS)
+  await page.goto(at('anime.localhost'))
+  // a season's title with a poster alone, which stub.fkn.app's banner passes over
+  await expect(title).not.toBeEmpty()
+  expect(seasonTitles()).toContain(await title.textContent())
+  await expect(banner(page).locator('.actions > a.play:not(.read)')).toHaveText('Play')
+  await expect(page.locator('.category-bar')).toHaveCount(0)
+})
+
 test('no other site has a Books tab or a Popular books row', async ({ page }) => {
   for (const [host, own] of Object.entries(BOOK_SITES_ROW)) {
     await page.goto(at(host))
