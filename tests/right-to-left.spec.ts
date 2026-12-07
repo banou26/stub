@@ -102,6 +102,8 @@ for (const language of ['ar', 'he']) {
         test.setTimeout(300_000)
         await page.setViewportSize({ width, height: 844 })
         const overflow: Record<string, number> = {}
+        // stub's banner lands on one of its rows by Math.random: held at 0 on the home page, it lands on a row with a Play
+        await page.addInitScript(() => { if (location.pathname === '/') Math.random = () => 0 })
         const drawn = async (path: string, selector: string) => {
           await page.goto(at(path))
           await expect(page.locator(selector).first()).toBeVisible({ timeout: 45_000 })

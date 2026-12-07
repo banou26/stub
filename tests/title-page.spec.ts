@@ -2769,6 +2769,8 @@ const homeWords = async (page: Page, width: number) => {
     words.push(...(await wordsIn(page, HOME_WORDS)).flatMap(text => text.split(' · ')))
     words.push(...(await wordsIn(page, { text: ['.detail .meta'], labels: [] })).flatMap(text => text.split(' • ')))
   }
+  // stub's banner lands on one of its rows by Math.random: held at 0 on the home page, it lands on a row with a Play
+  await page.addInitScript(() => { if (location.pathname === '/') Math.random = () => 0 })
   await page.goto(`${origin}/`)
   await expect(page.locator('.theater .actions .play')).toBeVisible({ timeout: 30_000 })
   await read()
