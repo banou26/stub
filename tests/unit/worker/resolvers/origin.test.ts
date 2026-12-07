@@ -47,13 +47,19 @@ describe('the origin page', { timeout: 5_000 }, () => {
   })
 
   // A plugin's origin has no seed: its row lands only once the ingest has its answer.
-  // Mutation: drop the ingest's `origin:changed` and this page never answers again, so the test times out.
-  test('answers again once a later origin row lands', async () => {
-    const next = open(['site', 'plugin'])
+  // Mutation: drop the ingest's `origin:changed` and this page never answers again, so the test times out. End the
+  // listener's loop after its first wake and the second row answers without itself.
+  test('answers again each time a later origin row lands', async () => {
+    await ingestAnswers([await answer('origin', SITE)])
+    const next = open(['site', 'plugin', 'other'])
     expect(await next()).toEqual(['site'])
 
-    const again = next()
+    const second = next()
     await ingestAnswers([await answer('origin', origin('plugin', false))])
-    expect(await again).toEqual(['site', 'plugin'])
+    expect(await second).toEqual(['site', 'plugin'])
+
+    const third = next()
+    await ingestAnswers([await answer('origin', origin('other', false))])
+    expect(await third).toEqual(['site', 'plugin', 'other'])
   })
 })
