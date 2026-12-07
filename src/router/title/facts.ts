@@ -231,7 +231,7 @@ export const bookFacts = (media: TitleMedia, options: ReleaseDateOptions = {}, h
 export type BookLink = { site: string, url: string, icon?: string | null, language?: string | null, reads?: boolean | null }
 
 /**
- * A book's links as its page draws them: the first official reader in `language` as the big Read on button, none when
+ * A book's links as its page draws them: the first official reader in `language` as the big Read button, none when
  * no reader is in it, then as icons the other readers, those in `language` first, then the publisher's and official
  * pages in `language`.
  */

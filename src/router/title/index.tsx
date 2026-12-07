@@ -264,19 +264,6 @@ const style = css`
     .play:hover { background: rgba(255, 255, 255, 0.85); }
     .play:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
 
-    /* a reader's name runs longer than Play's words: at least as wide, as wide as the name, and cut short of the row's
-       width, its whole name in its title */
-    .play.read {
-      flex: 0 0 auto;
-      min-width: 22rem;
-      max-width: 100%;
-      padding: 0 1rem;
-      white-space: nowrap;
-
-      & > svg { flex: none; }
-      & > span { overflow: hidden; text-overflow: ellipsis; }
-    }
-
     .play-pending {
       flex: 0 1 22rem;
       height: 4.4rem;

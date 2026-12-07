@@ -315,15 +315,17 @@ export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined })
     : null
 }
 
-/** A book's big button in place of Play: its official reader, opened in a new tab, as a source's page is. */
+/**
+ * A book's big button in place of Play, reading Read as a show's reads Play: its official reader, opened in a new tab,
+ * as a source's page is, and named in the button's tooltip.
+ */
 export const ReadOn = ({ link }: { link: { site: string, url: string } }) => {
   const intl = useIntl()
   const href = safeHttpUrl(link.url)
-  const label = intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name: link.site })
   return href
     ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer" title={label}>
-        <BookOpen size={20} aria-hidden="true"/><span>{label}</span>
+      <a className="play read" href={href} target="_blank" rel="noreferrer" title={intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name: link.site })}>
+        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Read#start reading', defaultMessage: 'Read', description: 'start reading' })}
       </a>
     )
     : null

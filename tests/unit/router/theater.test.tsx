@@ -145,6 +145,7 @@ const hero = (...listings: Row[]) => {
       const link = host.querySelector('.actions > .play')
       return link && { label: link.textContent, href: link.getAttribute('href') }
     },
+    tooltip: () => host.querySelector('.actions > .play')?.getAttribute('title'),
     actions: () => host.querySelector('.information > .actions') !== null,
   }
 }
@@ -709,15 +710,16 @@ const MANGA_PLUS = { site: 'MANGA Plus', url: 'https://mangaplus.shueisha.co.jp/
 const JUMP_PLUS = { site: 'Shonen Jump Plus', url: 'https://shonenjumpplus.com/episode/10834108156650024834', language: 'ja', reads: true }
 const SEVEN_SEAS = { site: 'Seven Seas Entertainment', url: 'https://sevenseasentertainment.com/series/mushoku-tensei', language: 'en' }
 
-test('a book in the banner draws a still with no pause or mute, reads Read on its reader as its page does, and asks no tracking', () => {
+test('a book in the banner draws a still with no pause or mute, reads Read as its page does, its reader in the tooltip, and asks no tracking', () => {
   setSite('stub')
   answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [JUMP_PLUS, MANGA_PLUS])
   vi.spyOn(Math, 'random').mockReturnValue(0.99)
-  const { shown, backdrop, controls, play } = hero([show('frieren')], [book('chainsaw')])
+  const { shown, backdrop, controls, play, tooltip } = hero([show('frieren')], [book('chainsaw')])
   expect(shown()).toEqual({ title: 'chainsaw title', description: 'chainsaw description', trailer: undefined })
   expect(backdrop()).toContain('https://img.test/chainsaw-banner.jpg')
   expect(controls()).toBe(false)
-  expect(play()).toEqual({ label: 'Read on MANGA Plus', href: MANGA_PLUS.url })
+  expect(play()).toEqual({ label: 'Read', href: MANGA_PLUS.url })
+  expect(tooltip()).toBe('Read on MANGA Plus')
   expect(answer.asked.map(({ name }) => name), 'the control: the book\'s details are asked').toContain('GetMediaDetails')
   expect(answer.asked.map(({ name }) => name), 'no tracking is asked of a book').not.toContain('MediaTracking')
 })
@@ -730,8 +732,8 @@ test('a book with no reader in the viewer\'s language opens its page, More detai
   expect(play()).toEqual({ label: 'More details', href: `/title/${uriOf('mushoku')}/mushoku-title` })
 })
 
-// the banner read More details from a book's first answer, which named no reader yet, and Read on once AniList's came
-test('a book draws no button before a reader is known, then Read on its reader, never More details first', () => {
+// the banner read More details from a book's first answer, which named no reader yet, and Read once AniList's came
+test('a book draws no button before a reader is known, then Read, never More details first', () => {
   setSite('stub')
   vi.spyOn(Math, 'random').mockReturnValue(0)
   answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [], false)
@@ -740,17 +742,17 @@ test('a book draws no button before a reader is known, then Read on its reader, 
   answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [JUMP_PLUS, MANGA_PLUS])
   update([book('chainsaw')])
   labels.push(play()?.label)
-  expect(labels).toEqual([undefined, 'Read on MANGA Plus'])
+  expect(labels).toEqual([undefined, 'Read'])
   expect(actions(), 'its place held all along').toBe(true)
 })
 
 // where a source never ends, as a refused one does not for some seconds, a reader already known is not kept waiting
-test('a book whose reader is known draws Read on before its details settle', () => {
+test('a book whose reader is known draws Read before its details settle', () => {
   setSite('stub')
   vi.spyOn(Math, 'random').mockReturnValue(0)
   answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [JUMP_PLUS, MANGA_PLUS], false)
   const { play } = hero([book('chainsaw')])
-  expect(play()?.label).toBe('Read on MANGA Plus')
+  expect(play()?.label).toBe('Read')
 })
 
 test('a book with no reader draws More details once its details settle, and nothing before', () => {

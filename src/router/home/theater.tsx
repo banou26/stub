@@ -161,15 +161,6 @@ height: 70vh;
 
   .play:hover { background: rgba(255, 255, 255, 0.85); }
   .play:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
-
-  /* a reader's name runs longer than Play's words: one line, cut short of the banner's width, its whole name in its title */
-  .play.read {
-    max-width: 100%;
-    white-space: nowrap;
-
-    & > svg { flex: none; }
-    & > span { overflow: hidden; text-overflow: ellipsis; }
-  }
 }
 
 @media (max-width: 768px) {
@@ -214,7 +205,7 @@ const TheaterSeasonPlay = ({ uri }: { uri: string }) => {
 }
 
 /**
- * The show's Play, Continue or Rewatch, or a book's Read on as its page draws it, else More details to that page, once
+ * The show's Play, Continue or Rewatch, or a book's Read as its page draws it, else More details to that page, once
  * its details have settled. Keyed by the show, since urql keeps the last show's answer when the uri changes.
  */
 const TheaterPlay = ({ uri }: { uri: string }) => {
@@ -228,7 +219,7 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
   if (media && pageMedium(media.categories, uri) === 'BOOK') {
     const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
     if (reader) return <ReadOn link={reader}/>
-    // a book's first answer can come before its readers: More details drawn then would turn to Read on under the pointer
+    // a book's first answer can come before its readers: More details drawn then would turn to Read under the pointer
     if (!settled) return null
     return (
       <Link className="play" href={getRoutePath(Route.TITLE, { uri: media.uri, name: media.titles.at(0)?.title })}>

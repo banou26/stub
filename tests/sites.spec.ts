@@ -377,7 +377,7 @@ const lowestContrast = (color: string, ground: number[][]) => {
 
 // AniList's books come with a trailer each, which plays as a show's does; this rig refuses FTube, so its frame fails about
 // 10 s after it loads, and the banner turns to the book's own picture
-test('stub.fkn.app\'s Books tab draws a book in the banner, its picture once its trailer is refused, with no pause or mute, and Read on as its page has it, at 1440 and 390 px', async ({ page }) => {
+test('stub.fkn.app\'s Books tab draws a book in the banner, its picture once its trailer is refused, with no pause or mute, and Read as its page has it, at 1440 and 390 px', async ({ page }) => {
   await holdRandom(page, 0)
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
@@ -388,7 +388,8 @@ test('stub.fkn.app\'s Books tab draws a book in the banner, its picture once its
     await expect(page.locator('.category-bar .tab.active')).toHaveText('Books')
     await expect(banner(page).locator('.information > .title'), `${width} px`).toHaveText('Chainsaw Man')
     const read = banner(page).locator('.actions > a.play.read')
-    await expect(read, `${width} px`).toHaveText('Read on MANGA Plus')
+    await expect(read, `${width} px`).toHaveText('Read')
+    await expect(read, `${width} px: its reader named in its tooltip`).toHaveAttribute('title', 'Read on MANGA Plus')
     await expect(read).toHaveAttribute('href', /^https:\/\/mangaplus\.shueisha\.co\.jp\//)
     await expect(banner(page).locator('.player-wrapper'), `${width} px: AniList's banner in the trailer's place`)
       .toHaveAttribute('style', /s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/banner\/105778-/, { timeout: 45_000 })
@@ -396,18 +397,13 @@ test('stub.fkn.app\'s Books tab draws a book in the banner, its picture once its
     expect(await page.locator('.category-bar').boundingBox(), `${width} px: the tabs keep their place as the banner turns to a book`).toEqual(bar)
     expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
     const box = await read.boundingBox()
-    expect(box!.x + box!.width, `${width} px: Read on inside the screen`).toBeLessThanOrEqual(width)
+    expect(box!.x + box!.width, `${width} px: Read inside the screen`).toBeLessThanOrEqual(width)
     expect(await keyboardRing(read), `${width} px: the focus ring the book's page draws`).toEqual([true, 'solid', '2px'])
-    // the longest reader AniList names a book's, Spec Long Reader's in tests/fake-fetch.ts
-    await read.locator('span').evaluate(span => { span.textContent = 'Read on MANGA Plus by SHUEISHA Global Reading Service' })
-    const long = await read.boundingBox()
-    expect(long!.x + long!.width, `${width} px: a long name cut short inside the screen`).toBeLessThanOrEqual(width)
-    expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size beside a long name`).toBe(20)
-    expect(await scrolled(page), `${width} px: a long name scrolls nothing sideways`).toBe(0)
+    expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size`).toBe(20)
   }
   const href = await banner(page).locator('.actions > a.play.read').getAttribute('href')
   await page.goto(at('stub.localhost', '/title/anilist:105778'))
-  await expect(page.locator('.actions a.play.read'), 'the book\'s page reads the same reader').toHaveText('Read on MANGA Plus')
+  await expect(page.locator('.actions a.play.read'), 'the book\'s page reads Read too').toHaveText('Read')
   await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', href!)
 })
 

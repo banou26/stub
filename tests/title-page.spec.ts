@@ -2931,7 +2931,7 @@ test.describe('the watch page in German, Japanese and the pseudo-language', () =
 })
 
 // A book's page, look A of 2026-12-07: its counts as chips where an anime's episodes are, its facts in publishing words,
-// Read on its reader in the viewer's language where Play is, and no episode list and no trailer. Its tracking row, row B
+// Read where Play is, opening its reader in the viewer's language, and no episode list and no trailer. Its tracking row, row B
 // of the owner's answer of 2026-12-07, asks only the lists that keep books, and as a book, since AniList's one id space
 // for anime and manga would otherwise read and write the viewer's anime entry. The books are AniList's own answers
 // (tests/fake-fetch.ts), each with a trailer AniList names.
@@ -2998,7 +2998,7 @@ const oneLine = (row: Locator) => row.locator('.row > .edit > *').evaluateAll(el
   return Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom))
 })
 
-test('a finished manga draws its counts as chips, its facts, Read on its English reader and its tracking row in chapters, and no episode or trailer, at 1440 and 390 px', async ({ page }) => {
+test('a finished manga draws its counts as chips, its facts, Read to its English reader and its tracking row in chapters, and no episode or trailer, at 1440 and 390 px', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await openBook(page, CHAINSAW_MAN)
@@ -3008,18 +3008,19 @@ test('a finished manga draws its counts as chips, its facts, Read on its English
       'Format: Manga', 'Chapters: 232', 'Volumes: 24', 'Status: Finished', 'Published: Dec 3, 2018 to Mar 25, 2026', 'Country: Japan', 'Source: Original',
     ])
     const read = page.locator('.actions a.play')
-    await expect(read).toHaveText('Read on MANGA Plus')
+    await expect(read).toHaveText('Read')
+    await expect(read, 'its reader named in its tooltip').toHaveAttribute('title', 'Read on MANGA Plus')
     await expect(read).toHaveAttribute('href', 'https://mangaplus.shueisha.co.jp/titles/100037')
     await expect(read).toHaveAttribute('target', '_blank')
     await expect(page.locator('.actions .origins > a.origin[title="VIZ"]'), 'another reader is an icon beside it').toHaveCount(1)
-    await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read on opens is not repeated').toHaveCount(0)
+    await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read opens is not repeated').toHaveCount(0)
     await expectNoVideoParts(page, `${width} px`)
     expect(await bookRow(titleRow(page)), `${width} px`).toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232', toggle: null })
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
   }
 })
 
-test('a Korean webtoon still releasing reads Webtoon and Publishing, with no count, and Read on its English reader', async ({ page }) => {
+test('a Korean webtoon still releasing reads Webtoon and Publishing, with no count, and Read to its English reader', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openBook(page, OMNISCIENT_READER)
   await expect(heading(page)).toHaveText('Omniscient Reader')
@@ -3027,7 +3028,8 @@ test('a Korean webtoon still releasing reads Webtoon and Publishing, with no cou
   expect(await factLines(page)).toEqual([
     'Format: Webtoon', 'Status: Publishing', 'Published: May 26, 2020', 'Country: South Korea', 'Source: Other', 'Also known as: 전지적 독자 시점',
   ])
-  await expect(page.locator('.actions a.play')).toHaveText('Read on WEBTOON')
+  await expect(page.locator('.actions a.play')).toHaveText('Read')
+  await expect(page.locator('.actions a.play')).toHaveAttribute('title', 'Read on WEBTOON')
   await expectNoVideoParts(page, 'the webtoon')
   expect(await bookRow(titleRow(page)), 'chapters, with no total').toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: null, toggle: null })
   expect(await overflowX(page)).toBe(0)
@@ -3058,7 +3060,7 @@ test('anime.fkn.app opens a book\'s page too, with its tracking row, and its pre
   await page.goto(`${anime}/media/${CHAINSAW_MAN}`)
   await expect(modal(page).locator('h2.title')).toHaveText('Chainsaw Man', { timeout: 30_000 })
   await expect(modal(page).locator('.line')).toHaveText('Manga · Dec 3, 2018 · 232 Chapters', { timeout: 30_000 })
-  await expect(modal(page).locator('a.play')).toHaveText('Read on MANGA Plus')
+  await expect(modal(page).locator('a.play')).toHaveText('Read')
   await expect(modal(page).locator('.episode-list, .player')).toHaveCount(0)
   expect(await bookRow(modal(page).locator('.tracking-compact')), 'the preview\'s row').toMatchObject({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232' })
 })
@@ -3102,7 +3104,7 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
     await cards.first().click()
     await expect(page).toHaveURL(`${origin}/title/ag:(anilist:105778)/chainsaw-man`)
     await expect(heading(page)).toHaveText('Chainsaw Man', { timeout: 30_000 })
-    await expect(page.locator('.actions a.play')).toHaveText('Read on MANGA Plus', { timeout: 30_000 })
+    await expect(page.locator('.actions a.play')).toHaveText('Read', { timeout: 30_000 })
     await expectNoVideoParts(page, `${width} px, the book opened from the row`)
     // the card links to the manga's AniList id alone, and its copy files no category until AniList answers
     const seen = await trackingRowsSeen(page)
@@ -3114,25 +3116,20 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
 })
 
 // Spec Long Reader (tests/fake-fetch.ts) has no MyAnimeList id, so its address names AniList ids alone, and its English
-// reader a long name
+// reader a long name, which only the button's tooltip spells
 const SPEC_LONG_READER = 'ag:(anilist:900160)'
 
-test('a book at an address of AniList ids alone draws a book\'s row alone, once AniList files it, and Read on a long name stays inside a phone, at 390 and 360 px', async ({ page }) => {
+test('a book at an address of AniList ids alone draws a book\'s row alone, once AniList files it, and Read is as Play is on a phone, at 390 and 360 px', async ({ page }) => {
   await watchTrackingRows(page)
-  const label = 'Read on MANGA Plus by SHUEISHA Global Reading Service'
+  const reader = 'Read on MANGA Plus by SHUEISHA Global Reading Service'
   for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await page.setViewportSize({ width, height })
     await openBook(page, SPEC_LONG_READER)
     await expect(heading(page)).toHaveText('Spec Long Reader')
     const read = page.locator('.actions a.play.read')
-    await expect(read).toHaveText(label)
-    await expect(read, `${width} px: its whole name`).toHaveAttribute('title', label)
-    const { right, cut } = await read.evaluate(element => {
-      const name = element.querySelector('span')!
-      return { right: element.getBoundingClientRect().right, cut: name.scrollWidth > name.clientWidth }
-    })
-    expect(right, `${width} px: inside the screen`).toBeLessThanOrEqual(width)
-    expect(cut, `${width} px: the name cut short`).toBe(true)
+    await expect(read).toHaveText('Read')
+    await expect(read, `${width} px: its reader's whole name`).toHaveAttribute('title', reader)
+    expect(await read.evaluate(element => element.getBoundingClientRect().right), `${width} px: inside the screen`).toBeLessThanOrEqual(width)
     expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size`).toBe(20)
     const ring = await read.evaluate(element => {
       element.focus()
@@ -3145,20 +3142,17 @@ test('a book at an address of AniList ids alone draws a book\'s row alone, once 
     expect(seen.length, `${width} px: its row`).toBeGreaterThan(0)
     expect(seen.filter(([, , word]) => word !== 'Reading'), `${width} px: never a video's row, from the first frame`).toEqual([])
 
-    // the preview's Read on is the same link in a narrower row
+    // the preview's Read is the same link in a narrower row
     await page.goto(`${origin}/media/${SPEC_LONG_READER}`)
     const preview = modal(page).locator('.actions a.play.read')
-    await expect(preview, `${width} px: the preview's`).toHaveAttribute('title', label)
-    const inside = await preview.evaluate(element => {
-      const name = element.querySelector('span')!
+    await expect(preview, `${width} px: the preview's`).toHaveText('Read')
+    await expect(preview, `${width} px: the preview's`).toHaveAttribute('title', reader)
+    const past = await preview.evaluate(element => {
       const row = element.parentElement!.getBoundingClientRect()
       const box = element.getBoundingClientRect()
-      return { past: Math.max(box.right - row.right, row.left - box.left), tall: name.getBoundingClientRect().height - box.height, cut: name.scrollWidth > name.clientWidth }
+      return Math.max(box.right - row.right, row.left - box.left)
     })
-    expect(inside.past, `${width} px: the preview's inside its row`).toBeLessThanOrEqual(0.5)
-    // a name on several lines ran past the top and bottom of the button, whose height is fixed
-    expect(inside.tall, `${width} px: the preview's name inside its button`).toBeLessThanOrEqual(0)
-    expect(inside.cut, `${width} px: the preview's name cut short`).toBe(true)
+    expect(past, `${width} px: the preview's inside its row`).toBeLessThanOrEqual(0.5)
     expect(await preview.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the preview's icon at its size`).toBe(20)
     expect(await overflowX(page), `${width} px: the preview scrolls nowhere sideways`).toBe(0)
   }
