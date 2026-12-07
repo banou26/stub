@@ -369,7 +369,7 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
     expect(old.listedCount({ version: 1, device: 'device-a', clock: 0, entries: older.entries() })).toBe(1)
   })
 
-  // APP-1311: what My list writes of a book, its volumes raised by its + and the country its page named
+  // what My list writes of a book, its volumes raised by its + and the country its page named
   test('read a book entry holding its country and volumes as a listed entry, and drop both as they drop its type, which its page writes back', async () => {
     const store = memoryStore()
     const shown = { ...BOOK_SHOWN, countryOfOrigin: 'KR' }

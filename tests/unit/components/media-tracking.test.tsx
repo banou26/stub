@@ -579,7 +579,7 @@ describe('a book', () => {
     expect(sent.map(({ input: { entry, episodeCount } }) => [entry, episodeCount])).toEqual([[{ progress: 98 }, null]])
   })
 
-  // APP-1311: stub's own list keeps it, so My list reads a Korean comic as a webtoon as its page does
+  // stub's own list keeps it, so My list reads a Korean comic as a webtoon as its page does
   test("a book's save names the country its page shows, and a show's names none", async () => {
     vi.useFakeTimers()
     answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))

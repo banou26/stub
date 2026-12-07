@@ -90,7 +90,7 @@ describe('the +', () => {
   })
 })
 
-// APP-1311 (tracking a book), My list B of the owner's answer of 2026-12-07: All, Watch and Read, and a book's card A
+// tracking a book, My list B of the owner's answer of 2026-12-07: All, Watch and Read, and a book's card A
 describe('a list of shows and books', () => {
   const book = (title: string, type: string, summary: Partial<ListedRow['summary']> = {}, answers?: CompactAnswer[]): ListedRow =>
     ({ ...row(title, { episodeCount: null, ...summary }, answers), episodeCount: summary.episodeCount ?? null, type, book: true })

@@ -182,7 +182,7 @@ test('a list that could not be read says so in one line', () => {
   expect([...host.querySelectorAll('.unread')].map(line => line.textContent)).toEqual(['Could not read the list on MyAnimeList'])
 })
 
-// APP-1311 (tracking a book): My list B and a book's card A of the owner's answer of 2026-12-07, books asked of the
+// tracking a book: My list B and a book's card A of the owner's answer of 2026-12-07, books asked of the
 // reading lists on stub.fkn.app alone
 const book = (uri: string, title: string, type: string, status: string, progress: number, { episodeCount = null, progressVolumes = null }: { episodeCount?: number | null, progressVolumes?: number | null } = {}, answers?: unknown[]) => {
   const base = row(uri, title, status, progress, answers ?? [answer('stub', 'Stub', { status, progress, episodeCount, progressVolumes })])

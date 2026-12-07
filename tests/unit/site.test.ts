@@ -39,7 +39,7 @@ test.each(['MANGA', 'NOVEL'])('a %s title is listed on stub alone', book => {
   }
 })
 
-// APP-1311 (tracking a book): My list holds the reading lists on stub.fkn.app alone, and anime.fkn.app has no My list of books
+// tracking a book: My list holds the reading lists on stub.fkn.app alone, and anime.fkn.app has no My list of books
 test("only stub's My list asks the viewer's reading lists", () => {
   expect(SITES.filter(current => listsBooks(current))).toEqual(['stub'])
 })

@@ -380,7 +380,7 @@ describe('a manga', () => {
     })
   })
 
-  // APP-1311: My list reads a Korean or Chinese comic as a webtoon, as its page does
+  // My list reads a Korean or Chinese comic as a webtoon, as its page does
   test('a manhwa or a manhua names its country, a manga none, and an anime\'s item has no country at all', () => {
     expect(['Manhwa', 'Manhua', 'Manga'].map(type => listItemOf('viewer', { ...berserk, mediaType: type }))).toMatchObject([
       { type: 'MANGA', countryOfOrigin: 'KR' }, { type: 'MANGA', countryOfOrigin: 'CN' }, { type: 'MANGA', countryOfOrigin: null },

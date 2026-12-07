@@ -365,7 +365,7 @@ describe("the stub tracker's whole list", () => {
     expect(await asked()).toEqual({ 'A show': null })
   })
 
-  // APP-1311: My list reads a Korean or Chinese comic as a webtoon, as its page does
+  // My list reads a Korean or Chinese comic as a webtoon, as its page does
   test("holds the country a book's save named, and none for a video", async () => {
     const { target } = stubServer()
     await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })
