@@ -160,6 +160,12 @@ const BROWSED_BOOKS = BOOKS.map(({ data: { Media: { relations, recommendations, 
 // a relation's node as AniList names a book beside an anime
 const bookNode = ({ data: { Media: { id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate } } }: (typeof BOOKS)[number]) =>
   ({ id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate })
+// Chainsaw Man with no MyAnimeList id, as many webtoons and novels have, so its address stays one of AniList ids alone,
+// and its English reader under a long name
+const SPEC_LONG_READER = { data: { Media: {
+  ...CHAINSAW_MAN.data.Media, id: 900160, idMal: null, title: { ...CHAINSAW_MAN.data.Media.title, english: 'Spec Long Reader' },
+  externalLinks: CHAINSAW_MAN.data.Media.externalLinks.map(link => link.site === 'MANGA Plus' ? { ...link, site: 'MANGA Plus by SHUEISHA Global Reading Service' } : link),
+} } }
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
 const ADAPTED = { id: 900150, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Adapted' } }
 const ADAPTED_RELATIONS = [
@@ -238,6 +244,7 @@ const TMDB: Record<string, string> = {
 // and readers, Omniscient Reader (anilist:119257), a Korean webtoon still releasing with no counts, and Mushoku Tensei's
 // light novel (anilist:85470), which has its publisher's page and no reader; a browse of books lists those of them its
 // formats and search name, and Spec Adapted (anilist:900150), a show, names the manga as its source and the novel beside it.
+// Spec Long Reader (anilist:900160) is Chainsaw Man with no MyAnimeList id and a reader of a long name, listed by no browse.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
@@ -304,7 +311,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
-  const book = BOOKS.find(({ data }) => data.Media.id === variables.id)
+  const book = [...BOOKS, SPEC_LONG_READER].find(({ data }) => data.Media.id === variables.id)
   if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })

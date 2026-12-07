@@ -3076,3 +3076,28 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
     expect(seen.filter(([path, under]) => path.includes('105778') && under !== 'Spec Adapted'), `${width} px: a row under the book`).toEqual([])
   }
 })
+
+// Spec Long Reader (tests/fake-fetch.ts) has no MyAnimeList id, so its address names AniList ids alone, and its English
+// reader a long name
+const SPEC_LONG_READER = 'ag:(anilist:900160)'
+
+test('a book at an address of AniList ids alone never draws a tracking row, and Read on a long name stays inside a phone, at 390 and 360 px', async ({ page }) => {
+  await watchTrackingRows(page)
+  const label = 'Read on MANGA Plus by SHUEISHA Global Reading Service'
+  for (const [width, height] of [[390, 844], [360, 740]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, SPEC_LONG_READER)
+    await expect(heading(page)).toHaveText('Spec Long Reader')
+    const read = page.locator('.actions a.play.read')
+    await expect(read).toHaveText(label)
+    await expect(read, `${width} px: its whole name`).toHaveAttribute('title', label)
+    const { right, cut } = await read.evaluate(element => {
+      const name = element.querySelector('span')!
+      return { right: element.getBoundingClientRect().right, cut: name.scrollWidth > name.clientWidth }
+    })
+    expect(right, `${width} px: inside the screen`).toBeLessThanOrEqual(width)
+    expect(cut, `${width} px: the name cut short`).toBe(true)
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+    expect(await trackingRowsSeen(page), `${width} px: no tracking row, from the first frame`).toEqual([])
+  }
+})

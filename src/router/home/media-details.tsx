@@ -319,10 +319,11 @@ export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined })
 export const ReadOn = ({ link }: { link: { site: string, url: string } }) => {
   const intl = useIntl()
   const href = safeHttpUrl(link.url)
+  const label = intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name: link.site })
   return href
     ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer">
-        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name: link.site })}
+      <a className="play read" href={href} target="_blank" rel="noreferrer" title={label}>
+        <BookOpen size={20} aria-hidden="true"/><span>{label}</span>
       </a>
     )
     : null
