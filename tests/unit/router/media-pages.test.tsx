@@ -275,13 +275,13 @@ describe('the preview', () => {
   })
 
   // the owner, 2026-10-30: "for the movie, I think in the end I actually prefer the same as series, so 1: cinematic"
-  test('draws a film\'s title over its trailer with Play and the tracking on one row under it, its services atop its description', () => {
+  test('draws a film\'s title over its trailer with Play and the tracking on one row under it, its services under its description', () => {
     const { answer } = preview(film(3).uri)
     answer(film(3))
     expect(classes(modal().querySelector('.hero.film > .over')!.children)).toEqual(['stack', 'movie'])
     expect(modal().querySelector('.over > .stack > .title')!.textContent).toBe('Spirited Away')
     expect(classes(modal().querySelector('.over > .movie > .actions')!.children)).toEqual(['play-pending', 'tracking-compact'])
-    expect(classes(modal().querySelector('.content > .columns > .main')!.children)).toEqual(['sources', 'description'])
+    expect(classes(modal().querySelector('.content > .columns > .main')!.children)).toEqual(['description', 'sources'])
     expect(classes(modal().querySelector('.content > .columns > .side')!.children)).toEqual(['chips', 'links'])
   })
 
@@ -362,7 +362,7 @@ describe('the preview', () => {
     const late = { ...partial(3), type: 'MOVIE' }
     const { answer } = preview(late.uri)
     answer(late)
-    expect(pending(modal()), 'the control: held while a source is out').toEqual(['title-pending', 'play-pending', ...Array<string>(3).fill('source-pending'), 'description.pending'])
+    expect(pending(modal()), 'the control: held while a source is out').toEqual(['title-pending', 'play-pending', 'description.pending', ...Array<string>(3).fill('source-pending')])
 
     answer({ ...late, settled: true })
     expect(pending(modal())).toEqual([])

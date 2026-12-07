@@ -1857,14 +1857,14 @@ const cardLines = (cards: Locator) => cards.evaluateAll(cards => {
 // HOR-830: design 3's service cards atop the description, smaller (the owner, 2026-10-30: "change the sources row to be
 // the same as the 3: service cards please? but make them a bit smaller, not the same size as they are on the 3")
 // 769 px is the narrowest window with the facts beside the description, 768 the widest with them under it
-test('a film\'s preview draws every place to watch it atop its description as cards naming the site each opens, never fewer than two to a line, and with none in stub holds no Play', async ({ page }) => {
+test('a film\'s preview draws every place to watch it under its description as cards naming the site each opens, never fewer than two to a line, and with none in stub holds no Play', async ({ page }) => {
   // four loads, each given the 30 s its wait for the cards allows: JustWatch alone holds each 5 s (tests/fake-fetch.ts),
   // so the four took 24.5 s here, and on half a CPU ran out of the default 30 for the whole test at 768 px (2026-11-02)
   test.setTimeout(120_000)
   for (const [width, height, counts] of [[1440, 900, [4, 3]], [769, 1024, [2, 2, 2, 1]], [768, 1024, [4, 3]], [390, 844, [2, 2, 2, 1]]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(`${origin}/media/${FILM}`)
-    const cards = modal(page).locator('.columns > .main > .sources:first-child a.source')
+    const cards = modal(page).locator('.columns > .main > .description + .sources:last-child a.source')
     await expect(cards, `${width}`).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await cards.locator('.name').allTextContents()).sort()).toEqual(FILM_SOURCES)
     const card = (name: string) => cards.filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
@@ -1889,13 +1889,14 @@ test('a film\'s preview holds three cards\' place while JustWatch has not answer
     const slots = list.locator('.source-pending')
     const cards = list.locator('a.source')
     const description = '.modal .columns > .main > .description'
+    const below = '.modal [data-relations]'
     await expect(page.locator(`${description}:not(.pending)`), `${width}`).toBeVisible({ timeout: 30_000 })
     await expect(slots, `${width}: the control: held while JustWatch has not answered`).toHaveCount(3)
     await expect(modal(page).locator('.movie > .actions > .play-pending'), `${width}: the control: and Play's place`).toBeVisible()
     const slot = await box(slots.first())
     const heldLines = (await cardLines(slots)).counts.length
-    const held = { list: await height(list), content: await onPage(content), description: await onPage(page.locator(description)) }
-    const tops = await everyFrame(page, description)
+    const held = { list: await height(list), content: await onPage(content), description: await onPage(page.locator(description)), below: await onPage(page.locator(below)) }
+    const tops = await everyFrame(page, below)
     await expect(cards, `${width}`).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     await page.evaluate(() => new Promise(requestAnimationFrame))
     await expect(slots).toHaveCount(0)
@@ -1908,7 +1909,8 @@ test('a film\'s preview holds three cards\' place while JustWatch has not answer
     // its own line under the poster on a phone
     const shift = await onPage(content) - held.content
     if (width === 1440) expect(shift, 'Play\'s place going over the trailer moves nothing under it').toBe(0)
-    expect(await tops(), `${width}: the description moves once`).toEqual([held.description, held.description + grow + shift])
+    expect(await onPage(page.locator(description)), `${width}: the description, over the cards, keeps its place`).toBe(held.description + shift)
+    expect(await tops(), `${width}: what is under the cards moves once`).toEqual([held.below, held.below + grow + shift])
   }
 })
 

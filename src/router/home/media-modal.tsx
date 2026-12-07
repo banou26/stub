@@ -1067,7 +1067,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       <div className="content">
         <div className="columns">
           <div className="main">
-            {movie ? <FilmSources {...movie}/> : tracking}
+            {movie ? undefined : tracking}
             {
               description
                 ? (
@@ -1077,6 +1077,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
                 )
                 : settled ? undefined : <PlaceholderLines count={5} className="description pending"/>
             }
+            {movie ? <FilmSources {...movie}/> : undefined}
           </div>
           <aside ref={side} className="side">
             {data?.media ? <SideFacts media={data.media} movie={isMovie} book={book}/> : undefined}
