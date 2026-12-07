@@ -202,6 +202,7 @@ test('with no book on the lists, the page is the one a site listing no book draw
   const html = show().innerHTML
   expect(urql.asked, 'stub.fkn.app asks the reading lists').toContain('BOOK')
   expect(html).not.toContain('class="medium"')
+  expect(hosts[0]!.querySelector('.heading-row')?.firstElementChild?.outerHTML, 'its heading as it was, in no box of its own').toBe('<h1 class="heading">My list</h1>')
   setSite('anime')
   urql.asked.length = 0
   expect(show().innerHTML).toBe(html)
@@ -226,8 +227,8 @@ test('a list of shows and books lists All, Watch and Read with their counts, eac
   expect(titles(host)).toEqual(['Chainsaw Man', 'Look Back', 'Mushoku Tensei'])
 })
 
-test('anime.fkn.app never asks the reading lists, so it lists no book and draws no medium control', () => {
-  setSite('anime')
+test.each([{ other: 'anime', host: 'anime.fkn.app' }, { other: 'movie', host: 'movies.fkn.app' }, { other: 'series', host: 'series.fkn.app' }] as const)('$host never asks the reading lists, so it lists no book and draws no medium control', ({ other }) => {
+  setSite(other)
   const host = show(undefined, [FRIEREN, BEBOP], BOOKS)
   expect(urql.asked).not.toContain('BOOK')
   expect(host.querySelector('.medium')).toBeNull()

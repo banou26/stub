@@ -243,6 +243,14 @@ describe("a book's row", () => {
     ])
   })
 
+  test("the mark where its trackers' statuses differ names each in a reader's words", () => {
+    const planned = { ...kitsu, entry: { status: 'PLANNING', progress: 0, score: null, episodeCount: 232 } }
+    const differing = { summary: { status: 'WATCHING', progress: 97, episodeCount: 232 }, disagreements: ['STATUS'], answers: [manga, planned] }
+    const mark = (book?: { type: string, volumeCount: number }) => row({ tracking: differing, episodeCount: 232, book }).querySelector('[data-differs="STATUS"]')?.getAttribute('title')
+    expect(mark({ type: 'MANGA', volumeCount: 24 })).toBe('AniList Reading, Kitsu Plan to read')
+    expect(mark(), "the control: a show's").toBe('AniList Watching, Kitsu Plan to watch')
+  })
+
   test('a save of its chapters that did not land names no episode', () => {
     const queue = { retry: () => {}, dismiss: () => {} } as unknown as SaveQueue
     const line = (fields: Fields, book?: boolean) => words(shown(<SaveProblems answer={anilist} state={{ busy: false, failed: { fields, error: 'AniList answered 502' } }} queue={queue} book={book}/>))[0]
