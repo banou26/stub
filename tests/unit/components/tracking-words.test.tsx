@@ -9,7 +9,7 @@ import { act } from 'preact/test-utils'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 
 import type { WindowSignIn } from '../../../src/sources/login-window'
-import type { CompactAnswer, CompactTracking, QueueState, SaveQueue } from '../../../src/tracking/compact'
+import type { CompactAnswer, CompactTracking, Fields, QueueState, SaveQueue } from '../../../src/tracking/compact'
 
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(
@@ -217,6 +217,44 @@ describe('the tracking row', () => {
   })
 })
 
+// a book's row and cards: a reader's statuses, its chapters, a light novel's volumes, and a one-shot's Read
+describe("a book's row", () => {
+  const manga = { ...anilist, entry: { status: 'WATCHING', progress: 97, score: 60, episodeCount: 232, progressVolumes: 11 } }
+  const reading = (summary: CompactTracking['summary']) => ({ summary, disagreements: [], answers: [manga, stub] })
+
+  test('a manga\'s, a light novel\'s and a one-shot\'s row, and a manga\'s card', async () => {
+    const at = (summary: CompactTracking['summary']) => reading({ episodeCount: 232, ...summary })
+    expect([
+      ...words(row({ tracking: at({ status: 'WATCHING', progress: 97, progressVolumes: 11 }), episodeCount: 232, book: { type: 'MANGA', volumeCount: 24 } }).querySelector('.row > .edit')!),
+      ...words(row({ tracking: at({ status: 'COMPLETED', progress: 334, progressVolumes: 26 }), episodeCount: 334, book: { type: 'NOVEL', volumeCount: 26 } }).querySelector('.row > .edit')!),
+      ...words(row({ tracking: at({ status: 'COMPLETED', progress: 1 }), episodeCount: 1, book: { type: 'ONE_SHOT', volumeCount: 1 } }).querySelector('.row > .edit')!),
+    ]).toEqual([
+      'Score, none', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Chapters', '/ 232', 'One chapter more',
+      'Score, none', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Volumes', '/ 26', 'One volume more',
+      'Score, none', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused', 'Dropped', 'Remove from list',
+      'Read',
+    ])
+    const host = row({ tracking: at({ status: 'WATCHING', progress: 97, progressVolumes: 11 }), episodeCount: 232, book: { type: 'MANGA', volumeCount: 24 } })
+    expect(words(await cardOf(host, 'anilist'))).toEqual([
+      'AniList', 'A', 'banou', 'Score, 6 out of 10', '6', 'Status', 'Reading', 'Rereading', 'Plan to read', 'Completed', 'Paused',
+      'Dropped', 'Remove from list', 'Chapters', '/ 232', 'One chapter more', 'Volumes', '/ 24', 'One volume more',
+    ])
+  })
+
+  test('a save of its chapters that did not land names no episode', () => {
+    const queue = { retry: () => {}, dismiss: () => {} } as unknown as SaveQueue
+    const line = (fields: Fields, book?: boolean) => words(shown(<SaveProblems answer={anilist} state={{ busy: false, failed: { fields, error: 'AniList answered 502' } }} queue={queue} book={book}/>))[0]
+    expect([line({ progress: 5 }, true), line({ status: 'WATCHING', progressVolumes: 2 }, true), line({ status: 'WATCHING' }, true), line({ progress: 5 })]).toEqual([
+      'AniList did not save: AniList answered 502',
+      'AniList did not save: AniList answered 502',
+      'AniList did not save the status: AniList answered 502',
+      'AniList did not save episode 5: AniList answered 502',
+    ])
+  })
+})
+
 describe('the score menu', () => {
   test('on each scale, mixed, with the score it holds', async () => {
     const menus: string[][] = []
@@ -328,6 +366,15 @@ describe('in German', () => {
       .toEqual(['AniList hat den Status und Folge 5 nicht gespeichert: AniList nicht erreichbar, neuer Versuch läuft', 'Erneut versuchen'])
   })
 
+  test("a book's row, its card and a one-shot's toggle read German", async () => {
+    const reading = { summary: { status: 'WATCHING', progress: 97, episodeCount: 232, progressVolumes: 11 }, disagreements: [], answers: [anilist] }
+    const host = row({ tracking: reading, episodeCount: 232, book: { type: 'NOVEL', volumeCount: 26 } })
+    expect(words(host.querySelector('.row > .edit')!)).toEqual(expect.arrayContaining(['Am Lesen', 'Erneut lesen', 'Geplant', 'Beendet', 'Bände', 'Ein Band mehr']))
+    expect(words(await cardOf(host, 'anilist'))).toEqual(expect.arrayContaining(['Kapitel', 'Ein Kapitel mehr', 'Bände', 'Ein Band mehr']))
+    const read = row({ tracking: { ...reading, summary: { status: 'COMPLETED', progress: 1, episodeCount: 1 } }, episodeCount: 1, book: { type: 'ONE_SHOT', volumeCount: 1 } })
+    expect(read.querySelector('button.watched')!.textContent).toBe('Gelesen')
+  })
+
   test('what MyAnimeList shows apart from a save, and a site\'s own words, as they came', () => {
     const before = { animeId: 1, status: 2, rewatching: false, score: 8, progress: 3, episodes: 12, title: null, url: '', cover: null, updatedAt: null, airing: null, mediaType: null }
     expect(wordsOf(mismatchOf({ status: 'WATCHING', progress: 3, score: 8 }, { ...before, status: 3, progress: 2, score: 7 }, before)!))
@@ -377,12 +424,13 @@ describe('in every language', () => {
     .filter(file => file.endsWith('.json')).map(file => file.slice(0, -'.json'.length))
 
   // the toggle is on exactly when the status beside it reads Completed
-  test.each(LANGUAGES)('%s: a completed film reads its status and its Watched toggle in two different words', async language => {
+  test.each(LANGUAGES)('%s: a completed film and a read one-shot read their status and their toggle in two different words', async language => {
     await startLanguage({ language, languages: [language] })
-    const film = { ...tracking, summary: { status: 'COMPLETED', progress: 1, episodeCount: 1 }, disagreements: [], answers: [anilist] } as CompactTracking
-    const host = row({ tracking: film, movie: true, episodeCount: 1 })
-    const toggle = host.querySelector('button.watched')!
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(toggle.textContent).not.toBe(host.querySelector('option[value="COMPLETED"]')!.textContent)
+    const done = { ...tracking, summary: { status: 'COMPLETED', progress: 1, episodeCount: 1 }, disagreements: [], answers: [anilist] } as CompactTracking
+    for (const host of [row({ tracking: done, movie: true, episodeCount: 1 }), row({ tracking: done, episodeCount: 1, book: { type: 'ONE_SHOT', volumeCount: 1 } })]) {
+      const toggle = host.querySelector('button.watched')!
+      expect(toggle.getAttribute('aria-pressed')).toBe('true')
+      expect(toggle.textContent).not.toBe(host.querySelector('option[value="COMPLETED"]')!.textContent)
+    }
   })
 })

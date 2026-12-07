@@ -55,6 +55,7 @@ const summarize = (uri: string, listed: Listed[], episodeCount: number | null, m
     ?? entries.find(entry => entry.status)?.status
     ?? null
   const score = entries.find(entry => entry.score != null)?.score ?? null
+  const volumes = entries.flatMap(entry => entry.progressVolumes ?? [])
   return {
     _id: summaryId(uri, medium),
     tracker: 'summary',
@@ -67,6 +68,8 @@ const summarize = (uri: string, listed: Listed[], episodeCount: number | null, m
     title: entries.find(entry => entry.title)?.title ?? null,
     cover: entries.find(entry => entry.cover)?.cover ?? null,
     episodeCount,
+    // a video's summary keeps the shape it always had
+    ...mediumOrVideo(medium) === 'BOOK' ? { progressVolumes: volumes.length ? Math.max(...volumes) : null } : {},
   }
 }
 

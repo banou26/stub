@@ -11,6 +11,8 @@ export type CompactEntry = {
   progress?: number | null
   score?: number | null
   episodeCount?: number | null
+  /** A book's volumes read, beside `progress` in chapters. */
+  progressVolumes?: number | null
 }
 
 export type CompactAnswer = {
@@ -49,7 +51,7 @@ export const LIST_STATUSES = ['WATCHING', 'REWATCHING', 'PLANNING', 'COMPLETED',
  * The fields a change touched. A null score clears it; an absent key is left as the tracker has it.
  * `remove` takes the entry off the tracker's list instead, and never travels with fields.
  */
-export type Fields = { status?: string, progress?: number, score?: number | null, remove?: true }
+export type Fields = { status?: string, progress?: number, progressVolumes?: number, score?: number | null, remove?: true }
 
 export type Row = {
   status: string | null
@@ -59,6 +61,9 @@ export type Row = {
   total: number | null
   /** Which of the row's three fields the listed trackers hold differently. */
   differs: string[]
+  /** A book's volumes read, and the volumes it counts, null when nothing says; a video's row has neither. */
+  progressVolumes?: number
+  volumeTotal?: number | null
 }
 
 /** What a save of the row tells the viewer's Social page, `episode` being the count a raise reached. */
@@ -85,11 +90,20 @@ export const whyNot = (answer: CompactAnswer): Said =>
   answer.error || (answer.state === 'PAUSED' ? forPage.formatMessage({ id: 'Paused for a while', defaultMessage: 'Paused for a while' }) : forPage.formatMessage({ id: 'Could not answer', defaultMessage: 'Could not answer' }))
 
 const positiveCount = (count: number | null | undefined) => count != null && count > 0 ? count : null
+const clamped = (count: number, total: number | null | undefined) => Math.max(0, Math.min(positiveCount(total) ?? Infinity, count))
 
-/** What the row shows: the worker's summary, which covers every listed tracker whether or not the viewer writes to it. */
+// a book's volumes, which no tracker counts apart from the book itself, so every row and card runs to the book's count
+const volumesOf = (progressVolumes: number | null | undefined, volumeCount: number | null | undefined) =>
+  volumeCount === undefined ? {} : { progressVolumes: progressVolumes ?? 0, volumeTotal: positiveCount(volumeCount) }
+
+/**
+ * What the row shows: the worker's summary, which covers every listed tracker whether or not the viewer writes to it.
+ * A book passes `volumeCount`, null when it counts none, and its row holds its volumes beside its chapters.
+ */
 export const rowOf = (
   tracking: { summary?: CompactEntry | null, disagreements: readonly string[] } | null | undefined,
   episodeCount?: number | null,
+  volumeCount?: number | null,
 ): Row => {
   const summary = tracking?.summary
   return {
@@ -98,6 +112,7 @@ export const rowOf = (
     score: isScored(summary?.score) ? summary!.score! : null,
     total: positiveCount(summary?.episodeCount) ?? positiveCount(episodeCount),
     differs: [...(tracking?.disagreements ?? [])],
+    ...volumesOf(summary?.progressVolumes, volumeCount),
   }
 }
 
@@ -105,14 +120,16 @@ const countOf = (answer: CompactAnswer) => positiveCount(answer.entry?.episodeCo
 
 /**
  * One tracker's own entry as a row, which is what its card shows and changes: counted on the episodes
- * that tracker counts, so progress there means what it means on that tracker.
+ * that tracker counts, so progress there means what it means on that tracker. A book's holds its volumes, out of
+ * `volumeTotal`.
  */
-export const rowOfEntry = (answer: CompactAnswer, total: number | null): Row => ({
+export const rowOfEntry = (answer: CompactAnswer, total: number | null, volumeTotal?: number | null): Row => ({
   status: answer.entry?.status ?? null,
   progress: answer.entry?.progress ?? 0,
   score: isScored(answer.entry?.score) ? answer.entry!.score! : null,
   total: countOf(answer) ?? positiveCount(total),
   differs: [],
+  ...volumesOf(answer.entry?.progressVolumes, volumeTotal),
 })
 
 /** A row with the viewer's own values over it, while the trackers have not answered with them. */
@@ -120,6 +137,7 @@ export const shownOf = (row: Row, mine: Fields = {}): Row => ({
   ...row,
   ...(mine.status !== undefined ? { status: mine.status } : {}),
   ...(mine.progress !== undefined ? { progress: mine.progress } : {}),
+  ...(mine.progressVolumes !== undefined ? { progressVolumes: mine.progressVolumes } : {}),
   ...(mine.score !== undefined ? { score: mine.score } : {}),
 })
 
@@ -128,6 +146,7 @@ export const unsettled = (mine: Fields, row: Row): Fields => {
   const left = { ...mine }
   if (left.status === row.status) delete left.status
   if (left.progress === row.progress) delete left.progress
+  if (left.progressVolumes === row.progressVolumes) delete left.progressVolumes
   if (left.score !== undefined && (left.score ?? null) === row.score) delete left.score
   return left
 }
@@ -180,7 +199,8 @@ export const canRemove = (answer: CompactAnswer) => answer.state === 'LISTED' &&
  * none). A tracker that keeps only some statuses gets exactly the fields changed too, listed or not,
  * less a status it keeps no place for: its fields stand alone, and filling in the row's progress would
  * change episodes when the viewer did not touch progress. Progress is held back from a tracker that counts other
- * episodes. A removal goes only where `canRemove` says.
+ * episodes. A book's volumes go as its chapters do, clamped to the book's volume count. A removal goes only where
+ * `canRemove` says.
  */
 export const patchFor = (answer: CompactAnswer, change: Fields, row: Row): Fields | undefined => {
   if (change.remove) return canRemove(answer) ? { remove: true } : undefined
@@ -191,35 +211,40 @@ export const patchFor = (answer: CompactAnswer, change: Fields, row: Row): Field
     : {
       status: change.status ?? row.status ?? 'WATCHING',
       progress: change.progress ?? row.progress,
+      ...(row.progressVolumes === undefined ? {} : { progressVolumes: change.progressVolumes ?? row.progressVolumes }),
       // nothing to clear on an entry that does not exist yet
       ...(isScored(score) ? { score } : {}),
     }
   if (fields.status !== undefined && statuses && !statuses.includes(fields.status)) delete fields.status
   if (fields.progress !== undefined) {
     if (countDiffers(answer, row.total)) delete fields.progress
-    else fields.progress = Math.max(0, Math.min(positiveCount(row.total) ?? Infinity, fields.progress))
+    else fields.progress = clamped(fields.progress, row.total)
   }
+  if (fields.progressVolumes !== undefined) fields.progressVolumes = clamped(fields.progressVolumes, row.volumeTotal)
   return Object.keys(fields).length ? fields : undefined
 }
 
 /**
  * The fields needed to bring one checked writable tracker in line with `row`, or undefined when it
- * already matches what the row shows (within its own scale, status set, and episode count).
+ * already matches what the row shows (within its own scale, status set, and episode count). A book's volumes are
+ * brought in line as its chapters are.
  */
 export const syncPatchFor = (answer: CompactAnswer, row: Row, shownScale?: string | null): Fields | undefined => {
   if (!writable(answer)) return undefined
-  if (!row.status && row.progress === 0 && !isScored(row.score)) return undefined
+  if (!row.status && row.progress === 0 && !row.progressVolumes && !isScored(row.score)) return undefined
   const { statuses, scoreScale, canClearScore } = answer.tracker
   const targetStatus = answer.state === 'NOT_LISTED' && !statuses ? (row.status ?? 'WATCHING') : row.status
   const wantStatus = targetStatus && (!statuses || statuses.includes(targetStatus)) ? targetStatus : undefined
   const canProgress = !countDiffers(answer, row.total)
-  const targetProgress = Math.max(0, Math.min(positiveCount(row.total) ?? Infinity, row.progress))
+  const targetProgress = clamped(row.progress, row.total)
+  const targetVolumes = row.progressVolumes === undefined ? undefined : clamped(row.progressVolumes, row.volumeTotal)
   const entry = answer.entry
   const fields: Fields = {}
 
   if (answer.state === 'NOT_LISTED' && !statuses) {
     if (wantStatus) fields.status = wantStatus
     if (canProgress) fields.progress = targetProgress
+    if (targetVolumes !== undefined) fields.progressVolumes = targetVolumes
     if (isScored(row.score)) fields.score = onScale(row.score, scoreScale)
     return Object.keys(fields).length ? fields : undefined
   }
@@ -231,6 +256,7 @@ export const syncPatchFor = (answer: CompactAnswer, row: Row, shownScale?: strin
       fields.progress = targetProgress
     }
   }
+  if (targetVolumes !== undefined && (entry?.progressVolumes ?? 0) !== targetVolumes) fields.progressVolumes = targetVolumes
   const currentScore = isScored(entry?.score) ? entry!.score : null
   const compareScale = coarser(scoreScale, shownScale ?? scoreScale)
   if (isScored(row.score)) {

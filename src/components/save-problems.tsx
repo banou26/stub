@@ -27,18 +27,22 @@ const style = css`
   }
 `
 
-// what did not save, as its line's select names it: `removal`, `status`, `status_episode` and so on
-const whatOf = ({ remove, status, progress, score }: Fields) => remove ? 'removal' : [
-  status !== undefined && 'status',
-  progress !== undefined && 'episode',
-  score !== undefined && 'score',
-].filter(Boolean).join('_')
+// what did not save, as its line's select names it: `removal`, `status`, `status_episode` and so on. The lines name
+// episodes, so a book's chapters or volumes take the line that names no field
+const whatOf = ({ remove, status, progress, progressVolumes, score }: Fields, book: boolean) =>
+  remove ? 'removal'
+  : book && (progress !== undefined || progressVolumes !== undefined) ? 'other'
+  : [
+    status !== undefined && 'status',
+    progress !== undefined && 'episode',
+    score !== undefined && 'score',
+  ].filter(Boolean).join('_')
 
 /**
  * One tracker's saves that did not land, a line each: a failure with Retry, which waits until the
  * tracker can write again, and a refusal with Dismiss.
  */
-const SaveProblems = ({ answer, state: { failed, refused }, queue }: { answer: CompactAnswer, state: QueueState, queue: SaveQueue }) => {
+const SaveProblems = ({ answer, state: { failed, refused }, queue, book = false }: { answer: CompactAnswer, state: QueueState, queue: SaveQueue, book?: boolean }) => {
   const intl = useIntl()
   const { id, name } = answer.tracker
   return (
@@ -49,7 +53,7 @@ const SaveProblems = ({ answer, state: { failed, refused }, queue }: { answer: C
             {intl.formatMessage({
               id: '{what, select, removal {{name} did not save the removal: {error}} status {{name} did not save the status: {error}} episode {{name} did not save episode {episode}: {error}} score {{name} did not save the score: {error}} status_episode {{name} did not save the status and episode {episode}: {error}} status_score {{name} did not save the status and the score: {error}} episode_score {{name} did not save episode {episode} and the score: {error}} status_episode_score {{name} did not save the status and episode {episode} and the score: {error}} other {{name} did not save: {error}}}',
               defaultMessage: '{what, select, removal {{name} did not save the removal: {error}} status {{name} did not save the status: {error}} episode {{name} did not save episode {episode}: {error}} score {{name} did not save the score: {error}} status_episode {{name} did not save the status and episode {episode}: {error}} status_score {{name} did not save the status and the score: {error}} episode_score {{name} did not save episode {episode} and the score: {error}} status_episode_score {{name} did not save the status and episode {episode} and the score: {error}} other {{name} did not save: {error}}}',
-            }, { what: whatOf(failed.fields), name, episode: failed.fields.progress ?? '', error: wordsOf(failed.error) })}
+            }, { what: whatOf(failed.fields, book), name, episode: failed.fields.progress ?? '', error: wordsOf(failed.error) })}
             <button type="button" disabled={!writable(answer)} onClick={() => queue.retry(id)}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>
           </div>
         )

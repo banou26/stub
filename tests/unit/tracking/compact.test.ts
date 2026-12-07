@@ -220,6 +220,43 @@ describe('syncPatchFor and syncPatches', () => {
   })
 })
 
+// a book counts chapters in `progress` and its volumes beside them, out of the book's own volume count, which no
+// tracker counts apart
+describe("a book's volumes", () => {
+  const reading = (id: string, progress: number, progressVolumes: number | null) =>
+    listed(id, { status: 'WATCHING', progress, progressVolumes, episodeCount: 232, updatedAt: '2026-12-07T00:00:00Z' })
+  const book: Row = { ...row, total: 232, progress: 97, progressVolumes: 11, volumeTotal: 24 }
+
+  test('the row reads the furthest any list has, out of the book\'s count, and a video\'s row has none', () => {
+    const tracking = aggregateTracking('m', [reading('a', 97, 9), reading('b', 90, 11), reading('c', 97, null)], 'BOOK')
+    expect(tracking.summary).toMatchObject({ progress: 97, progressVolumes: 11, _id: 'summary:book:m' })
+    expect(rowOf(tracking, 232, 24)).toEqual({ status: 'WATCHING', progress: 97, score: null, total: 232, differs: ['PROGRESS'], progressVolumes: 11, volumeTotal: 24 })
+    expect(rowOf(aggregateTracking('m', [], 'BOOK'), 232, null)).toMatchObject({ progressVolumes: 0, volumeTotal: null })
+    expect(Object.keys(aggregateTracking('m', [reading('a', 3, null)]).summary!), 'the control: a video summary keeps its shape').not.toContain('progressVolumes')
+    expect(Object.keys(rowOf(aggregateTracking('m', [reading('a', 3, 4)]), 12))).not.toContain('progressVolumes')
+  })
+
+  test("a card reads its tracker's own volumes, out of the book's count", () => {
+    expect(rowOfEntry(answer('a', 'LISTED', { progress: 97, progressVolumes: 11, episodeCount: 232 }), 232, 24)).toMatchObject({ progress: 97, total: 232, progressVolumes: 11, volumeTotal: 24 })
+    expect(rowOfEntry(answer('a', 'NOT_LISTED'), 232, null)).toMatchObject({ progressVolumes: 0, volumeTotal: null })
+  })
+
+  test('a change goes as only the volumes to a listed tracker, clamped to the count, and with the whole row to one that lists nothing', () => {
+    expect(patchFor(answer('a', 'LISTED', { progress: 97 }), { progressVolumes: 12 }, book)).toEqual({ progressVolumes: 12 })
+    expect(patchFor(answer('a', 'LISTED', {}), { progressVolumes: 99 }, book)).toEqual({ progressVolumes: 24 })
+    expect(patchFor(answer('a', 'LISTED', {}), { progressVolumes: 99 }, { ...book, volumeTotal: null }), 'no count: as typed').toEqual({ progressVolumes: 99 })
+    expect(patchFor(answer('a', 'NOT_LISTED'), { progress: 98 }, book)).toEqual({ status: 'WATCHING', progress: 98, progressVolumes: 11, score: 80 })
+    expect(patchFor(answer('a', 'NOT_LISTED'), { progress: 14 }, row), 'the control: a video\'s row sends no volumes').toEqual({ status: 'WATCHING', progress: 14, score: 80 })
+  })
+
+  test('Sync all brings a tracker\'s volumes in line beside its chapters', () => {
+    expect(syncPatchFor(answer('a', 'LISTED', { status: 'WATCHING', progress: 97, score: 80, progressVolumes: 9 }), book)).toEqual({ progressVolumes: 11 })
+    expect(syncPatchFor(answer('a', 'LISTED', { status: 'WATCHING', progress: 97, score: 80, progressVolumes: 11 }), book)).toBeUndefined()
+    expect(syncPatchFor(answer('a', 'NOT_LISTED'), book)).toEqual({ status: 'WATCHING', progress: 97, progressVolumes: 11, score: 80 })
+    expect(syncPatchFor(answer('a', 'NOT_LISTED'), { ...book, status: null, progress: 0, score: null, progressVolumes: 2 }), 'volumes alone are something to sync').toEqual({ status: 'WATCHING', progress: 0, progressVolumes: 2 })
+  })
+})
+
 describe('pickerScale', () => {
   test('takes the coarsest scale among the trackers written to', () => {
     expect(pickerScale(['POINT_100', 'POINT_10'])).toEqual({ scale: 'POINT_10', mixed: true })

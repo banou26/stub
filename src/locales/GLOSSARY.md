@@ -318,36 +318,39 @@ are short first-person phrases (`Το τελείωσα`, `Το παράτησα`
 | `ro` | tracker | listă, intrare | scor | În curs | Revizionare | De văzut | Terminat | În pauză | Abandonat | Urmărire rapidă |
 | `hu` | tracker | lista, bejegyzés | pontszám | Nézem | Újranézem | Tervezem | Befejezve | Szüneteltetve | Abbahagyva | Gyors követés |
 
-A book's list (a manga list) names its statuses as a reader's, with Paused as above, and counts chapters.
+A book's list (a manga list) names its statuses as a reader's, with Paused as above, and counts chapters, a light
+novel's row its volumes. Each status is a message of its own (`Completed#book list status`), since a language words a
+finished book apart from a finished show. A one-shot's Read toggle sits beside the status and is on exactly when it reads
+Completed, so the two are different words, as a film's Watched is.
 
-| | Reading | Rereading | Plan to read | Completed | Dropped | chapter |
-| --- | --- | --- | --- | --- | --- | --- |
-| `es-419` | Leyendo | Releyendo | Por leer | Completado | Abandonado | capítulo |
-| `pt-BR` | Lendo | Relendo | Para ler | Completo | Abandonado | capítulo |
-| `fr` | En cours | Relecture | À lire | Terminé | Abandonné | chapitre |
-| `de` | Am Lesen | Erneut lesen | Geplant | Beendet | Abgebrochen | Kapitel |
-| `it` | In corso | Rileggendo | Da leggere | Completato | Abbandonato | capitolo |
-| `ru` | Читаю | Перечитываю | В планах | Прочитано | Брошено | глава |
-| `ja` | 読書中 | 再読中 | 読書予定 | 読了 | 読書中止 | 話 |
-| `ko` | 읽는 중 | 다시 읽는 중 | 읽을 예정 | 완료 | 중단 | 화 |
-| `zh-Hans` | 在读 | 重读中 | 想读 | 读过 | 抛弃 | 话 |
-| `zh-Hant` | 在讀 | 重讀中 | 想讀 | 讀過 | 拋棄 | 話 |
-| `tr` | Okunuyor | Yine okunuyor | Okunacak | Tamamlandı | Bırakıldı | bölüm |
-| `pl` | Czytam | Czytam ponownie | Planuję | Przeczytane | Porzucone | rozdział |
-| `ar` | أقرؤه | أعيد قراءته | سأقرؤه | مكتمل | متروك | فصل |
-| `he` | בקריאה | קריאה חוזרת | מתוכנן | הושלם | ננטש | פרק |
-| `id` | Membaca | Dibaca ulang | Akan dibaca | Selesai | Berhenti | bab |
-| `ms` | Membaca | Baca semula | Akan dibaca | Selesai | Digugurkan | bab |
-| `vi` | Đang đọc | Đang đọc lại | Dự định đọc | Đã đọc xong | Bỏ dở | chương |
-| `th` | กำลังอ่าน | อ่านซ้ำ | วางแผนจะอ่าน | อ่านจบแล้ว | เลิกอ่าน | ตอน |
-| `hi` | पढ़ रहे हैं | फिर से पढ़ रहे हैं | पढ़ने की योजना | पूरा हुआ | छोड़ दिया | चैप्टर |
-| `uk` | Читаю | Перечитую | У планах | Прочитано | Покинуто | розділ |
-| `nl` | Aan het lezen | Herlezen | Wil ik lezen | Voltooid | Gestopt | hoofdstuk |
-| `sv` | Läser | Läser om | Planerad | Klar | Avbruten | kapitel |
-| `cs` | Čtu | Znovu čtu | Plánuji | Dokončeno | Zahozeno | kapitola |
-| `el` | Το διαβάζω | Το ξαναδιαβάζω | Θα το διαβάσω | Το τελείωσα | Το παράτησα | κεφάλαιο |
-| `ro` | În curs | Recitire | De citit | Terminat | Abandonat | capitol |
-| `hu` | Olvasom | Újraolvasom | Tervezem | Befejezve | Abbahagyva | fejezet |
+| | Reading | Rereading | Plan to read | Completed | Dropped | chapter | volume | Read (a one-shot's toggle) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `es-419` | Leyendo | Releyendo | Por leer | Completado | Abandonado | capítulo | tomo | Leído |
+| `pt-BR` | Lendo | Relendo | Para ler | Completo | Abandonado | capítulo | volume | Lido |
+| `fr` | En cours | Relecture | À lire | Terminé | Abandonné | chapitre | tome | Lu |
+| `de` | Am Lesen | Erneut lesen | Geplant | Beendet | Abgebrochen | Kapitel | Band | Gelesen |
+| `it` | In corso | Rileggendo | Da leggere | Completato | Abbandonato | capitolo | volume | Letto |
+| `ru` | Читаю | Перечитываю | В планах | Прочитано | Брошено | глава | том | Читали |
+| `ja` | 読書中 | 再読中 | 読書予定 | 読了 | 読書中止 | 話 | 巻 | 既読 |
+| `ko` | 읽는 중 | 다시 읽는 중 | 읽을 예정 | 완료 | 중단 | 화 | 권 | 읽음 |
+| `zh-Hans` | 在读 | 重读中 | 想读 | 读过 | 抛弃 | 话 | 卷 | 已读 |
+| `zh-Hant` | 在讀 | 重讀中 | 想讀 | 讀過 | 拋棄 | 話 | 卷 | 已讀 |
+| `tr` | Okunuyor | Yine okunuyor | Okunacak | Tamamlandı | Bırakıldı | bölüm | cilt | Okundu |
+| `pl` | Czytam | Czytam ponownie | Planuję | Przeczytane | Porzucone | rozdział | tom | Przeczytano |
+| `ar` | أقرؤه | أعيد قراءته | سأقرؤه | مكتمل | متروك | فصل | مجلد | تمت القراءة |
+| `he` | בקריאה | קריאה חוזרת | מתוכנן | הושלם | ננטש | פרק | כרך | נקרא |
+| `id` | Membaca | Dibaca ulang | Akan dibaca | Selesai | Berhenti | bab | volume | Sudah dibaca |
+| `ms` | Membaca | Baca semula | Akan dibaca | Selesai | Digugurkan | bab | jilid | Sudah dibaca |
+| `vi` | Đang đọc | Đang đọc lại | Dự định đọc | Đã đọc xong | Bỏ dở | chương | tập | Đã đọc |
+| `th` | กำลังอ่าน | อ่านซ้ำ | วางแผนจะอ่าน | อ่านจบแล้ว | เลิกอ่าน | ตอน | เล่ม | อ่านแล้ว |
+| `hi` | पढ़ रहे हैं | फिर से पढ़ रहे हैं | पढ़ने की योजना | पूरा हुआ | छोड़ दिया | चैप्टर | वॉल्यूम | पढ़ लिया |
+| `uk` | Читаю | Перечитую | У планах | Прочитано | Покинуто | розділ | том | Читали |
+| `nl` | Aan het lezen | Herlezen | Wil ik lezen | Voltooid | Gestopt | hoofdstuk | deel | Gelezen |
+| `sv` | Läser | Läser om | Planerad | Klar | Avbruten | kapitel | volym | Läst |
+| `cs` | Čtu | Znovu čtu | Plánuji | Dokončeno | Zahozeno | kapitola | svazek | Přečteno |
+| `el` | Το διαβάζω | Το ξαναδιαβάζω | Θα το διαβάσω | Το τελείωσα | Το παράτησα | κεφάλαιο | τόμος | Το διάβασα |
+| `ro` | În curs | Recitire | De citit | Terminat | Abandonat | capitol | volum | Citit |
+| `hu` | Olvasom | Újraolvasom | Tervezem | Befejezve | Abbahagyva | fejezet | kötet | Elolvasva |
 
 ## A book's page
 

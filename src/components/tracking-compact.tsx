@@ -4,12 +4,13 @@ import { css } from '@emotion/react'
 import { autoUpdate, flip, offset, safePolygon, shift, useClick, useDismiss, useFloating, useFocus, useHover, useInteractions } from '@floating-ui/react'
 import { Check, ChevronsLeftRight, ChevronsRightLeft, LoaderCircle, Minus, Plus } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { defineMessages, useIntl, type IntlShape } from 'react-intl'
+import { useIntl, type IntlShape } from 'react-intl'
 
 import type { Said } from '../i18n/said'
 import type { WindowSignIn } from '../sources/login-window'
 import type { CompactPrefs } from '../tracking/compact-prefs'
 import type { Activity, CompactAnswer, CompactTracking, Fields, Row, Settled, Target, TrackerOutcome } from '../tracking/compact'
+import type { Book, Count, Terms } from '../tracking/terms'
 import type { Watched } from '../tracking/watched'
 
 import { NAME_LIST, wordsOf } from '../i18n'
@@ -18,6 +19,7 @@ import {
   LIST_STATUSES, activityOf, canRemove, countDiffers, createSaveQueue, holds, patchFor, pickerScale, rowOf, rowOfEntry, shownOf, stepsProgress, syncPatches, targetOf, unsettled, whyNot, writable,
 } from '../tracking/compact'
 import { isScored, nativeScore } from '../tracking/score-scale'
+import { countingOf } from '../tracking/terms'
 import { WATCHED_AT, startedPatches, watchedPatches } from '../tracking/watched'
 import OriginIcon from './origin-icon'
 import SaveProblems from './save-problems'
@@ -31,19 +33,13 @@ const SIGN_IN_NOTES: Partial<Record<WindowSignIn, (name: string) => Said>> = {
   unsupported: name => forPage.formatMessage({ id: 'Sign in to {name} in this browser, then press Log in again.', defaultMessage: 'Sign in to {name} in this browser, then press Log in again.' }, { name }),
 }
 
-const LIST_STATUS = defineMessages({
-  WATCHING: { id: 'Watching#list status', defaultMessage: 'Watching', description: 'list status' },
-  REWATCHING: { id: 'Rewatching#list status', defaultMessage: 'Rewatching', description: 'list status' },
-  PLANNING: { id: 'Plan to watch#list status', defaultMessage: 'Plan to watch', description: 'list status' },
-  COMPLETED: { id: 'Completed#list status', defaultMessage: 'Completed', description: 'list status' },
-  PAUSED: { id: 'Paused#list status', defaultMessage: 'Paused', description: 'list status' },
-  DROPPED: { id: 'Dropped#list status', defaultMessage: 'Dropped', description: 'list status' },
-})
-
-const statusLabel = (intl: IntlShape, status: string) => {
-  const label = LIST_STATUS[status as keyof typeof LIST_STATUS]
+const statusLabel = (intl: IntlShape, terms: Terms, status: string) => {
+  const label = terms.statuses[status]
   return label ? intl.formatMessage(label) : status
 }
+
+/** The narrowest window a book's card keeps to one line at, its two counts named, in every language. */
+export const BOOK_CARD_ONE_LINE = 760
 
 const style = css`
   margin-top: 2rem;
@@ -223,8 +219,15 @@ const style = css`
     white-space: nowrap;
   }
 
+  /* a book's card names its counts at every width: on one line where the longest language's fit (tests/tracking-card.spec.ts
+     measures them), and narrower each on a line of its own under the score and the status */
+  @media (max-width: ${BOOK_CARD_ONE_LINE - 1}px) {
+    .edit.named { display: grid; grid-template-columns: auto auto; justify-content: start; }
+    .edit.named > .progress-field, .edit.named > button { grid-column: 1 / -1; justify-self: start; }
+  }
+
   @media (max-width: 600px) {
-    .progress-field .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+    .edit:not(.named) > .progress-field .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
     .platforms { gap: 0.8rem; }
     .chip { gap: 0.4rem; padding: 0 0.4rem; }
     .chip > label { margin: 0 -0.4rem; padding: 0 0.4rem; }
@@ -295,18 +298,102 @@ const Badge = ({ answer, failed }: { answer: CompactAnswer, failed?: unknown }) 
   : answer.state === 'PAUSED' ? <span className="badge amber" data-badge="amber"/>
   : null
 
+// a count's change as the fields it writes
+const countChange = (count: Count, value: number): Fields => count.field === 'progress' ? { progress: value } : { progressVolumes: value }
+
 /**
- * A score, a status and an episode count, or for a movie a Watched toggle in place of the count. The
- * row feeds it the summary and writes to every checked tracker; a tracker's card feeds it that
- * tracker's own entry and writes to that tracker alone.
+ * One count: its word, the number, which a + raises by one or the viewer types, and the total it runs to. A typed
+ * number goes a second after the last key, or on Enter or leaving the field, and Escape drops it.
+ */
+const CountField = (
+  { name, count, value, total, disabled, dot, onChange }:
+  {
+    /** The input's id and name, one per instance on the page. */
+    name: string
+    count: Count
+    value: number
+    total: number | null
+    disabled: boolean
+    dot?: ComponentChild
+    onChange: (fields: Fields, immediate: boolean) => void
+  }
+) => {
+  const intl = useIntl()
+  const [draft, setDraft] = useState<string>()
+  const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const commitLatest = useRef(() => {})
+
+  const commitDraft = () => {
+    clearTimeout(draftTimer.current)
+    if (draft === undefined) return
+    const typed = Number(draft)
+    setDraft(undefined)
+    if (draft.trim() === '' || !Number.isFinite(typed)) return
+    const next = Math.max(0, Math.min(total ?? Infinity, Math.floor(typed)))
+    if (next !== value) onChange(countChange(count, next), true)
+  }
+  commitLatest.current = commitDraft
+
+  return (
+    <span className="progress-field">
+      <label for={name} className="word">{intl.formatMessage(count.word)}</label>
+      <input
+        id={name}
+        type="number"
+        inputMode="numeric"
+        name={name}
+        min={0}
+        max={total ?? undefined}
+        disabled={disabled}
+        value={draft ?? value}
+        onInput={event => {
+          setDraft(event.currentTarget.value)
+          clearTimeout(draftTimer.current)
+          draftTimer.current = setTimeout(() => commitLatest.current(), 1000)
+        }}
+        onBlur={commitDraft}
+        onKeyDown={event => {
+          if (event.key === 'Enter') commitDraft()
+          if (event.key === 'Escape') {
+            clearTimeout(draftTimer.current)
+            setDraft(undefined)
+            event.stopPropagation()
+          }
+        }}
+      />
+      {total ? <span className="of">{intl.formatMessage({ id: '/ {total}', defaultMessage: '/ {total}' }, { total })}</span> : undefined}
+      {dot}
+      <button
+        type="button"
+        className="more"
+        aria-label={intl.formatMessage(count.more)}
+        disabled={disabled || (total != null && value >= total)}
+        onClick={() => onChange(countChange(count, value + 1), false)}
+      >
+        <Plus size={14} aria-hidden="true"/>
+      </button>
+    </span>
+  )
+}
+
+/**
+ * A score, a status and a count of episodes, chapters or volumes, or for a work in one part, a film or a one-shot, a
+ * toggle in place of the count. The row feeds it the summary and writes to every checked tracker; a tracker's card
+ * feeds it that tracker's own entry and writes to that tracker alone.
  */
 const Controls = (
-  { name, shown, scale, mixed, disabled, listed, removable, onChange, dots = {}, movie = false, statuses, clearable }:
+  { name, shown, scale, mixed, disabled, listed, removable, onChange, dots = {}, terms, counts, single = false, named = false, statuses, clearable }:
   {
-    /** Prefixes the field names and the episode input's id, one per instance on the page. */
+    /** Prefixes the field names and the count inputs' ids, one per instance on the page. */
     name: string
-    /** A movie: one Watched toggle instead of an episode count. */
-    movie?: boolean
+    /** The words of what it tracks: its statuses and its toggle. */
+    terms: Terms
+    /** The counts it edits, the first of which a toggle or Mark completed reads. */
+    counts: readonly Count[]
+    /** A work in one part: one toggle instead of the counts. */
+    single?: boolean
+    /** Its counts keep their words at every width, and on a phone each takes a line of its own: a book's card. */
+    named?: boolean
     /** The statuses offered, when the tracker keeps only some. */
     statuses?: readonly string[] | null
     /** Whether the score can be cleared once given. */
@@ -322,33 +409,23 @@ const Controls = (
   }
 ) => {
   const intl = useIntl()
-  const [draft, setDraft] = useState<string>()
-  const draftTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const commitLatest = useRef(() => {})
-  const total = shown.total
-
-  const commitDraft = () => {
-    clearTimeout(draftTimer.current)
-    if (draft === undefined) return
-    const value = Number(draft)
-    setDraft(undefined)
-    if (draft.trim() === '' || !Number.isFinite(value)) return
-    const progress = Math.max(0, Math.min(total ?? Infinity, Math.floor(value)))
-    if (progress !== shown.progress) onChange({ progress }, true)
-  }
-  commitLatest.current = commitDraft
-  const movieTotal = total != null && total > 0 ? total : 1
-  // watching it is all there is to a movie: on once progress reaches the movie count without a tracker disagreement
-  const watched = shown.progress >= movieTotal && !shown.differs.includes('PROGRESS')
-  const toggleWatched = () => onChange(
-    watched
-      ? { progress: 0, ...shown.status === 'COMPLETED' ? { status: 'PLANNING' } : {} }
-      : { progress: movieTotal, status: 'COMPLETED' },
+  const valueOf = (count: Count) => shown[count.field] ?? 0
+  const totalOf = (count: Count) => shown[count.total] ?? null
+  const [first] = counts as [Count]
+  const total = totalOf(first)
+  const progress = valueOf(first)
+  const singleTotal = total != null && total > 0 ? total : 1
+  // that is all there is to a work in one part: on once progress reaches its count without a tracker disagreement
+  const done = progress >= singleTotal && !shown.differs.includes('PROGRESS')
+  const toggleDone = () => onChange(
+    done
+      ? { ...countChange(first, 0), ...shown.status === 'COMPLETED' ? { status: 'PLANNING' } : {} }
+      : { ...countChange(first, singleTotal), status: 'COMPLETED' },
     true,
   )
 
   return (
-    <div className="group edit">
+    <div className={`group edit${named ? ' named' : ''}`}>
       <ScorePicker
         score={shown.score}
         scale={scale}
@@ -371,64 +448,36 @@ const Controls = (
         {shown.status ? undefined : <option value="" disabled>{intl.formatMessage({ id: 'Add to list', defaultMessage: 'Add to list' })}</option>}
         {LIST_STATUSES
           .filter(value => !statuses || statuses.includes(value))
-          .map(value => <option key={value} value={value}>{statusLabel(intl, value)}</option>)}
+          .map(value => <option key={value} value={value}>{statusLabel(intl, terms, value)}</option>)}
         {removable ? <option value={REMOVE}>{intl.formatMessage({ id: 'Remove from list', defaultMessage: 'Remove from list' })}</option> : undefined}
       </select>
       {dots.STATUS}
-      {movie
+      {single
         ? (
           <>
-            <button type="button" className={`watched${watched ? ' on' : ''}`} aria-pressed={watched} disabled={disabled} onClick={toggleWatched}>
-              <Check size={14} aria-hidden="true"/>{intl.formatMessage({ id: 'Watched#marked as seen', defaultMessage: 'Watched', description: 'marked as seen' })}
+            <button type="button" className={`watched${done ? ' on' : ''}`} aria-pressed={done} disabled={disabled} onClick={toggleDone}>
+              <Check size={14} aria-hidden="true"/>{intl.formatMessage(terms.single)}
             </button>
             {dots.PROGRESS}
           </>
         )
-        : (
-      <span className="progress-field">
-        <label for={`${name}-progress`} className="word">{intl.formatMessage({ id: 'Episodes', defaultMessage: 'Episodes' })}</label>
-        <input
-          id={`${name}-progress`}
-          type="number"
-          inputMode="numeric"
-          name={`${name}-progress`}
-          min={0}
-          max={total ?? undefined}
-          disabled={disabled}
-          value={draft ?? shown.progress}
-          onInput={event => {
-            setDraft(event.currentTarget.value)
-            clearTimeout(draftTimer.current)
-            draftTimer.current = setTimeout(() => commitLatest.current(), 1000)
-          }}
-          onBlur={commitDraft}
-          onKeyDown={event => {
-            if (event.key === 'Enter') commitDraft()
-            if (event.key === 'Escape') {
-              clearTimeout(draftTimer.current)
-              setDraft(undefined)
-              event.stopPropagation()
-            }
-          }}
-        />
-        {total ? <span className="of">{intl.formatMessage({ id: '/ {total}', defaultMessage: '/ {total}' }, { total })}</span> : undefined}
-        {dots.PROGRESS}
-        <button
-          type="button"
-          className="more"
-          aria-label={intl.formatMessage({ id: 'One episode more', defaultMessage: 'One episode more' })}
-          disabled={disabled || (total != null && shown.progress >= total)}
-          onClick={() => onChange({ progress: shown.progress + 1 }, false)}
-        >
-          <Plus size={14} aria-hidden="true"/>
-        </button>
-      </span>
-        )}
-      {!movie && !disabled && total && shown.progress === total && shown.status !== 'COMPLETED' && (!statuses || statuses.includes('COMPLETED'))
+        : counts.map(count => (
+          <CountField
+            key={count.field}
+            name={`${name}-${count.field}`}
+            count={count}
+            value={valueOf(count)}
+            total={totalOf(count)}
+            disabled={disabled}
+            dot={count === first ? dots.PROGRESS : undefined}
+            onChange={onChange}
+          />
+        ))}
+      {!single && !disabled && total && progress === total && shown.status !== 'COMPLETED' && (!statuses || statuses.includes('COMPLETED'))
         ? <button type="button" onClick={() => onChange({ status: 'COMPLETED' }, true)}>{intl.formatMessage({ id: 'Mark completed', defaultMessage: 'Mark completed' })}</button>
         : undefined}
-      {!movie && !disabled && total && shown.status === 'COMPLETED' && shown.progress < total
-        ? <button type="button" onClick={() => onChange({ progress: total }, true)}>{intl.formatMessage({ id: 'Set {total} / {total}', defaultMessage: 'Set {total} / {total}' }, { total })}</button>
+      {!single && !disabled && total && shown.status === 'COMPLETED' && progress < total
+        ? <button type="button" onClick={() => onChange(countChange(first, total), true)}>{intl.formatMessage({ id: 'Set {total} / {total}', defaultMessage: 'Set {total} / {total}' }, { total })}</button>
         : undefined}
     </div>
   )
@@ -502,6 +551,8 @@ const Chip = (
 /**
  * The way to track a media: a score, a status and an episode count, written at once to every tracker
  * whose chip is checked, and on each chip a card with the same controls over that tracker's own entry.
+ * A `book` reads its statuses as a reader's and counts in chapters, a light novel's row in volumes, and each
+ * card edits both counts (tracking/terms.ts `countingOf`).
  * The trackers come first, as a grid of small tiles naming each one's state, until the viewer expands
  * them into their chips (`prefs.expanded`), and the controls end the row. While they are folded, a note
  * that sends the viewer to a chip's Log in or card carries that action itself.
@@ -525,12 +576,14 @@ const Chip = (
  * hears the strongest change since the last one it heard (`activityOf`): a burst of + presses is one.
  */
 const TrackingCompact = (
-  { tracking, episodeCount, movie = false, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, prefs, onPrefs }:
+  { tracking, episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, prefs, onPrefs }:
   {
     tracking: CompactTracking | null | undefined
+    /** The episodes a video counts, the chapters a book does. */
     episodeCount?: number | null
     /** A movie: a Watched toggle in place of the episode count, in the row and in every card. */
     movie?: boolean
+    book?: Book
     /** What the watch page's player has played of the episode. */
     watched?: Omit<Watched, 'movie'>
     /** The episode each tracker last decided on, kept by the caller across the rows it draws for one work. */
@@ -554,8 +607,10 @@ const TrackingCompact = (
   // one card at a time: a card holding focus stays open when the pointer leaves, so a second card
   // opened beside it would be drawn under it
   const [openCard, setOpenCard] = useState<string>()
-  const latest = useRef({ onSaveFields, onRemove, onActivity, tracking, episodeCount })
-  latest.current = { onSaveFields, onRemove, onActivity, tracking, episodeCount }
+  const counting = countingOf(book, movie)
+  const volumeCount = book ? book.volumeCount ?? null : undefined
+  const latest = useRef({ onSaveFields, onRemove, onActivity, tracking, episodeCount, volumeCount })
+  latest.current = { onSaveFields, onRemove, onActivity, tracking, episodeCount, volumeCount }
   const mounted = useRef(true)
   const signInTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   useEffect(() => {
@@ -593,9 +648,9 @@ const TrackingCompact = (
         ?? { outcome: 'FAILED', error: forPage.formatMessage({ id: 'The write did not reach the trackers', defaultMessage: 'The write did not reach the trackers' }) }
     },
     shape: (tracker, fields) => {
-      const { tracking, episodeCount } = latest.current
+      const { tracking, episodeCount, volumeCount } = latest.current
       const answer = tracking?.answers.find(candidate => candidate.tracker.id === tracker)
-      return answer && patchFor(answer, fields, { ...rowOf(tracking, episodeCount), ...fields })
+      return answer && patchFor(answer, fields, { ...rowOf(tracking, episodeCount, volumeCount), ...fields })
     },
     steps: tracker => stepsProgress(latest.current.tracking, tracker),
     onChange: (settled?: Settled) => {
@@ -687,10 +742,10 @@ const TrackingCompact = (
     }
   }, [])
 
-  const row = rowOf(tracking, episodeCount)
+  const row = rowOf(tracking, episodeCount, volumeCount)
   const entryOf = (id: string) => {
     const answer = tracking?.answers.find(candidate => candidate.tracker.id === id)
-    return answer && rowOfEntry(answer, row.total)
+    return answer && rowOfEntry(answer, row.total, row.volumeTotal)
   }
   // the viewer's own values show from the first click, until the trackers say the same or have all answered
   useEffect(() => {
@@ -784,7 +839,7 @@ const TrackingCompact = (
   const changeOne = (answer: CompactAnswer, fields: Fields, immediate: boolean) => {
     const id = answer.tracker.id
     keepPick([id], fields)
-    const values = shownOf(rowOfEntry(answer, row.total), overrides[id])
+    const values = shownOf(rowOfEntry(answer, row.total, row.volumeTotal), overrides[id])
     remember(id, fields)
     const patch = patchFor(answer, fields, { ...values, ...fields })
     if (patch) stage({ [id]: patch }, immediate, true)
@@ -902,14 +957,17 @@ const TrackingCompact = (
     if (target.kind === 'login') return <>{head}<span className="why">{intl.formatMessage({ id: 'Signed out', defaultMessage: 'Signed out' })}</span>{loginButton(answer)}</>
     if (target.kind === 'cannot') return <>{head}<span className="why">{cannotTrack(name, target.reason)}</span></>
     const canWrite = writable(answer)
-    const entry = rowOfEntry(answer, row.total)
+    const entry = rowOfEntry(answer, row.total, row.volumeTotal)
     const scale = pickerScale([answer.tracker.scoreScale])!
     return (
       <>
         {head}
         <Controls
           name={`card-${id}`}
-          movie={movie}
+          terms={counting.terms}
+          counts={counting.card}
+          single={counting.single}
+          named={Boolean(book) && !counting.single}
           statuses={answer.tracker.statuses}
           clearable={answer.tracker.canClearScore !== false}
           shown={shownOf(entry, overrides[id])}
@@ -934,6 +992,7 @@ const TrackingCompact = (
   }), NAME_LIST)
   const differs = (field: string, read: (answer: CompactAnswer) => string | undefined) =>
     row.differs.includes(field) ? <span className="differs" data-differs={field} title={valuesOf(read)}/> : undefined
+  const byProgress = counting.row.field === 'progress'
 
   return (
     <section css={style} className="tracking-compact" aria-label={intl.formatMessage({ id: 'Quick tracking', defaultMessage: 'Quick tracking' })}>
@@ -1029,7 +1088,9 @@ const TrackingCompact = (
         </div>
         <Controls
           name="compact"
-          movie={movie}
+          terms={counting.terms}
+          counts={[counting.row]}
+          single={counting.single}
           shown={shown}
           scale={picker?.scale ?? 'POINT_100'}
           mixed={picker?.mixed ?? false}
@@ -1039,8 +1100,9 @@ const TrackingCompact = (
           onChange={change}
           dots={{
             SCORE: differs('SCORE', answer => isScored(answer.entry?.score) ? scoreText(intl, answer.entry.score, answer.tracker.scoreScale) : undefined),
-            STATUS: differs('STATUS', answer => answer.entry?.status ? statusLabel(intl, answer.entry.status) : undefined),
-            PROGRESS: differs('PROGRESS', answer => answer.entry?.progress != null ? String(answer.entry.progress) : undefined),
+            STATUS: differs('STATUS', answer => answer.entry?.status ? statusLabel(intl, counting.terms, answer.entry.status) : undefined),
+            // the trackers' chapters, which say nothing of the volumes a light novel's row counts
+            PROGRESS: byProgress ? differs('PROGRESS', answer => answer.entry?.progress != null ? String(answer.entry.progress) : undefined) : undefined,
           }}
         />
       </div>
@@ -1052,8 +1114,8 @@ const TrackingCompact = (
             notes[id] && (answer.state === 'SIGNED_OUT' || isReconnectableError(answer))
               ? <div key={`${id}-sign-in`} className="note" data-note={id}>{wordsOf(notes[id])}{expanded ? undefined : (isReconnectableError(answer) ? reconnectButton(answer) : loginButton(answer))}</div>
               : undefined,
-            <SaveProblems key={`${id}-problems`} answer={answer} state={stateOf(answer)} queue={queue}/>,
-            target.kind === 'check' && target.sendable && countDiffers(answer, row.total)
+            <SaveProblems key={`${id}-problems`} answer={answer} state={stateOf(answer)} queue={queue} book={Boolean(book)}/>,
+            byProgress && target.kind === 'check' && target.sendable && countDiffers(answer, row.total)
               ? (
                 <div key={`${id}-count`} className="note" data-note={id}>
                   {intl.formatMessage({ id: '{name}: set progress on its card', defaultMessage: '{name}: set progress on its card' }, { name })}
