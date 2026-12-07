@@ -100,6 +100,13 @@ describe('books in the search', () => {
     expect(parseSearchFilters('format=MANGA&format=NOVEL', AT, 'anime').formats).toEqual([])
   })
 
+  // a stub.fkn.app address shared to anime.fkn.app listed airing anime under Airing
+  test('a status beside a book format a site lists no book of is dropped with it', () => {
+    expect(parseSearchFilters('format=NOVEL&status=RELEASING', AT, 'anime')).toMatchObject({ formats: [], status: null })
+    expect(parseSearchFilters('format=NOVEL&status=RELEASING', AT, 'stub'), 'the control: where books list').toMatchObject({ formats: ['NOVEL'], status: 'RELEASING' })
+    expect(parseSearchFilters('format=TV&status=RELEASING', AT, 'anime'), 'the control: beside a video format').toMatchObject({ formats: ['TV'], status: 'RELEASING' })
+  })
+
   test('an address naming both media reads as its first format\'s', () => {
     expect(parseSearchFilters('format=TV&format=MANGA&format=MOVIE', AT, 'stub').formats).toEqual(['TV', 'MOVIE'])
     expect(parseSearchFilters('format=ONE_SHOT&format=TV&format=MANGA', AT, 'stub').formats).toEqual(['ONE_SHOT', 'MANGA'])

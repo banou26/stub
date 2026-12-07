@@ -283,7 +283,7 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
 
 /**
  * The filters a query string names, with everything unrecognised dropped: a book format on a site whose listings draw
- * no book, the formats of a second medium (`readsBooks`), and a season beside a book format.
+ * no book and the status beside it, the formats of a second medium (`readsBooks`), and a season beside a book format.
  *
  * Takes the string WITHOUT its leading `?`, which is what wouter's `useSearch` returns. That is not
  * `location.search.slice(1)`: wouter applies `decodeURI` on the way out, so one extra decode happens
@@ -300,11 +300,12 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
  */
 export const parseSearchFilters = (search: string, now = new Date(), current: Site = site): SearchFilters => {
   const params = new URLSearchParams(search)
-  const formats = oneMedium(membersOf(formatOptions(current).map(option => option.value), params.getAll(SEARCH_PARAMS.format)))
+  const named = params.getAll(SEARCH_PARAMS.format)
+  const formats = oneMedium(membersOf(formatOptions(current).map(option => option.value), named))
   return {
     query: (params.get(SEARCH_PARAMS.query) ?? '').trim(),
     category: memberOf(CATEGORY_VALUES, params.get(SEARCH_PARAMS.category)),
-    status: memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
+    status: readsBooks(named) && !readsBooks(formats) ? null : memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
     // a book is published, never broadcast in a season
     season: readsBooks(formats) ? null : memberOf(SEASON_VALUES, params.get(SEARCH_PARAMS.season)),
     year: parseYear(params.get(SEARCH_PARAMS.year), now),
