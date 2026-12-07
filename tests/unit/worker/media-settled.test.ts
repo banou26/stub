@@ -245,6 +245,49 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     expect(await Promise.race([media.answer(), quiet().then(() => 'nothing')])).toBeNull()
   })
 
+  // an address handed out for Tenki no Ko's film (anilist:106286) naming its manga's AniList id (110218) by mistake, on
+  // a device holding the manga's row and not yet the film's
+  describe('an address naming an id its book leaves out', () => {
+    const MISTAKEN = 'ag:(anilist:106286,anilist:110218)'
+    const filed = (uri: string, categories: string[]) => Object.assign(cluster, { uri, categories })
+
+    test('draws nothing while a source is out, and the book once none is', async () => {
+      graph.on = true
+      filed('ag:(anilist:110218)', ['MANGA'])
+      const [anilist] = sources.asked = [source('anilist')]
+      const media = open(MISTAKEN)
+      opened.push(media)
+      const next = media.answer()
+      expect(await Promise.race([next, quiet().then(() => 'nothing')]), "the film's row may still come").toBe('nothing')
+
+      anilist!.end()
+      expect(await next).toMatchObject({ uri: 'ag:(anilist:110218)', settled: true })
+    })
+
+    test('opens the film once its row is in, and never draws the book before it', async () => {
+      graph.on = true
+      filed('ag:(anilist:110218)', ['MANGA'])
+      sources.asked = [source('anilist')]
+      const media = open(MISTAKEN)
+      opened.push(media)
+      const next = media.answer()
+      await quiet()
+
+      filed('ag:(anilist:106286)', ['ANIME', 'MOVIE'])
+      emit('view:changed', { clusters: ['cl:1'], uris: [] })
+      expect(await next).toMatchObject({ uri: 'ag:(anilist:106286)', settled: false })
+    })
+
+    test('the control: a book at its own address draws while a source is out', async () => {
+      graph.on = true
+      filed('ag:(anilist:110218)', ['MANGA'])
+      sources.asked = [source('anilist')]
+      const media = open('ag:(anilist:110218)')
+      opened.push(media)
+      expect(await media.answer()).toMatchObject({ uri: 'ag:(anilist:110218)', settled: false })
+    })
+  })
+
   test('is not settled while one source is still out', async () => {
     const [anilist] = sources.asked = [source('anilist'), source('anizip')]
     const media = open()

@@ -182,6 +182,11 @@ export const resolvers = {
           return { media: siteMedia(media), book: false, asking: askSimilarRuns(cluster) }
         }
 
+        const holdsAddress = (mediaUri: string) => {
+          const own = new Set(handleUrisOf(mediaUri))
+          return handleUrisOf(requestedUri).every(uri => own.has(uri))
+        }
+
         let drawn = false
         const answer = async () => {
           // A read under way as the last ask ends holds neither that answer's rows nor the asks they lead
@@ -198,6 +203,10 @@ export const resolvers = {
           // arrive late, and a page on a 404 until it does would flash one. A page already drawn stays, unless the
           // title turned out a book on a site that keeps none, which no later category brings back.
           if (!found?.media) return settled && (!drawn || found?.book) ? null : undefined
+          // A book leaving out an id the address names waits for that id's row while anything is left to ask: an
+          // address handed out for a film can name a manga's AniList id by mistake, and the film's row, once in, ranks
+          // first (`resolveByUris`). With nothing left to ask, the book draws.
+          if (found.book && !settled && !holdsAddress(found.media.uri)) return undefined
           drawn = true
           return { ...found.media, settled }
         }
