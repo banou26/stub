@@ -3097,6 +3097,12 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
     })
     expect(right, `${width} px: inside the screen`).toBeLessThanOrEqual(width)
     expect(cut, `${width} px: the name cut short`).toBe(true)
+    const ring = await read.evaluate(element => {
+      element.focus()
+      const { outlineStyle, outlineWidth } = getComputedStyle(element)
+      return [element.matches(':focus-visible'), outlineStyle, outlineWidth]
+    })
+    expect(ring, `${width} px: the preview's focus ring`).toEqual([true, 'solid', '2px'])
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
     expect(await trackingRowsSeen(page), `${width} px: no tracking row, from the first frame`).toEqual([])
   }
