@@ -266,7 +266,7 @@ Nothing is broken by that. It is worth knowing because the two refusals do not c
 pause never leaves the page, while an empty `ids` list opens a subscription, crosses osra, and takes
 the `origin` resolver's own fan-out with it, which is one of the two loops that is not
 `proxyRequestToExtractors` and stamps no request context on anything
-(`src/worker/resolvers/origin/index.ts:50-55`). See [the fan-out](/request/fan-out/) and
+(`src/worker/resolvers/origin/index.ts:21-26`). See [the fan-out](/request/fan-out/) and
 [the request context](/request/request-context/).
 
 Both origin documents pass `filters: [OriginFilter.IsNotApiOnly]`, which is the only thing keeping
@@ -378,5 +378,5 @@ the top left instead of from a bad link.
 | the fan-out driver, and the uri gate | `src/worker/resolvers/media/index.ts:30-93` |
 | one yoga and one urql client per source | `src/worker/extractor.ts:411-549` |
 | the fan-out itself | `src/worker/extractor.ts:777-851` |
-| the origin resolvers, and their own fan-out | `src/worker/resolvers/origin/index.ts:12-73` |
+| the origin resolver, and its own fan-out | `src/worker/resolvers/origin/index.ts:12-53` |
 | `shouldRewriteAddress` and `decodeRouteUri` | `src/utils/uri.ts:130-175` |

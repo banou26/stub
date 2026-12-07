@@ -34,7 +34,7 @@ flowchart LR
   D2{"what named type did the resolver return?<br/><small>getNamedType(info.returnType).name</small>"}
   NO["nothing inserted<br/><small>MediaHandle, MediaTitle, and every other type</small>"]
   NM["src/worker/store/normalize.ts<br/><small>normalizeToStoreMedia: the field list the store keeps</small>"]
-  DB["src/worker/store/db.ts<br/><small>upsertMedia, upsertEpisodes, upsertOrigins</small>"]
+  DB["src/worker/store/db.ts<br/><small>upsertMedia, upsertEpisodes</small>"]
   D3{"do both ends sit in the same scope?<br/><small>mediaScope !== handleScope</small>"}
   GL["src/worker/store/graph.ts<br/><small>graph.link: union-find, no inverse</small>"]
   GE["src/worker/store/graph.ts<br/><small>graph.edge run -&gt; container</small>"]
@@ -129,7 +129,7 @@ Grouped by what a file does, not by where it sits. Line counts are the working t
 | `src/worker/resolvers/media/index.ts` (260L) | `Subscription.media`, `Subscription.mediaPage`, `Media.episodes` | reaches `extractor.ts`; three of its rules were moved elsewhere so they could be tested |
 | `src/worker/resolvers/media/schema.gql` (543L) | the wire types, including `input RequestContext` and `MediaHandleRelation` | the same generated `typeDefs` is served by the app and by all 25 private yogas |
 | `src/worker/resolvers/episode/index.ts` (55L) | episode description parsing | |
-| `src/worker/resolvers/origin/index.ts` (82L) | `Subscription.origin` and `Subscription.originPage`, which build their **own** fan-out loop with no `stamp` and no `fanouts` entry | |
+| `src/worker/resolvers/origin/index.ts` (53L) | `Subscription.originPage`, which builds its **own** fan-out loop with no `stamp` and no `fanouts` entry, and reads the graph's `Origin` rows (`originsOf`) | |
 | `src/worker/resolvers/*/fragment.ts` | `MediaFragment`, `EpisodeFragment`, `OriginFragment` | shared by the page documents |
 
 ### Sources
@@ -152,7 +152,7 @@ Grouped by what a file does, not by where it sits. Line counts are the working t
 
 | file | what it owns | why it lives where it does |
 |---|---|---|
-| `src/worker/store/db.ts` (546L) | `upsertMedia`, `upsertEpisodes`, `upsertOrigins`, `IDENTITY_FIELDS`, `pendingClaims`, `SHOW_LEVEL_ORIGINS` at `:42`, and every read below | the one module both halves of the store go through |
+| `src/worker/store/db.ts` (538L) | `upsertMedia`, `upsertEpisodes`, `IDENTITY_FIELDS`, `pendingClaims`, `SHOW_LEVEL_ORIGINS` at `:42`, and every read below | the one module both halves of the store go through |
 | `src/worker/store/graph.ts` (400L) | `createGraph`, `createUnionFind`, `set`, `link`, `connect`, `edge`, `cluster`, `componentId`, `lastWriteLongestArray` at `:388` | pure data structure, no store vocabulary in it |
 | `src/worker/store/normalize.ts` (78L) | `normalizeToStoreMedia`, `normalizeToStoreEpisode`, `normalizeOrigin` | pulled out of `extractor.ts` so a dropped field would not go unpinned |
 | `src/worker/store/types.ts` (160L) | `Media`, `Episode`, `Origin`, `MediaScope`, and the enums the schema mirrors | |

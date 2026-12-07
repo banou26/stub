@@ -109,7 +109,7 @@ flowchart LR
 *Three exports lead to a dim terminal, and that is not a drawing convenience: nothing in `src/` reads them.*
 
 The three decisions above are the only places a declared field changes what happens. The origin
-filter is in `findOrigins` (`src/worker/store/db.ts`), reached from `src/worker/resolvers/origin/index.ts:57`
+filter is in `originsOf` (`src/worker/graph/read.ts`), reached from `src/worker/resolvers/origin/index.ts:28`
 and passed `OriginFilter.IsNotApiOnly` by all three consumers
 (`useOrigins` and `SourceLinks` in `src/router/home/media-details.tsx`, `src/router/watch/index.tsx:334`).
 `answersForOrigins` is `src/sources/supported.ts:27-29`, called from `askOrigins` at
@@ -243,14 +243,12 @@ in that module's `extractor.ts`. anizip has an `episodes:` at `src/sources/anizi
 but it is a field of the media object it builds, not a resolver, so its episodes arrive with the row
 and never through a second request.
 
-The schema declares five subscription fields in total, across
-`src/worker/resolvers/media/schema.gql:819-851` and
-`src/worker/resolvers/origin/schema.gql:54-57`: `media`, `mediaPage`, `similarMedia`, `origin` and
-`originPage`. The last two are the exception to everything above, because their defaults are not
-refusals but **the answer**. `makeExtractor` builds `originData` once from the definition's own
+Of the subscription fields a source serves (`src/worker/resolvers/media/schema.gql:819-851` and
+`src/worker/resolvers/origin/schema.gql:50-52`), `originPage` is the exception to everything above,
+because its default is not a refusal but **the answer**. `makeExtractor` builds `originData` once from the definition's own
 `origin`, `originUrl`, `name`, `icon`, `color` and `isApiOnly` (`src/worker/extractor.ts:509`) and
-serves it from both (`defaultResolvers` in `src/worker/extractor-defaults.ts`), so no source declares them and none should: a source overriding
-`Subscription.origin` would be answering a question about itself that the registry already answered.
+serves it (`defaultResolvers` in `src/worker/extractor-defaults.ts`), so no source declares it and none should: a source overriding
+`Subscription.originPage` would be answering a question about itself that the registry already answered.
 
 Two things are **not** per-source resolvers, and looking for them is a common wrong turn.
 `Subscription.episode` does not exist anywhere in the schema; episodes reach the store through the
@@ -481,7 +479,7 @@ nothing." The resolver still decides what the source *answers*; `supportedUris` 
 it is *asked*.
 
 The same file's neighbouring comment about `db.ts:144-146` resolving the `IsNotApiOnly` filter is
-stale in a smaller way: that filter is at `src/worker/store/db.ts:539-543` in the current tree.
+stale in a smaller way: that filter is in `originsOf` (`src/worker/graph/read.ts`) in the current tree.
 `db.ts:144-146` today is the scope ratchet.
 :::
 

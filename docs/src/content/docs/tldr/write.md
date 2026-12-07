@@ -13,7 +13,6 @@ An envelop `useOnResolve` hook fires on the resolver's **return value**, keyed o
 | --- | --- | --- | --- |
 | `mediaInserter` | 250 (worker/extractor.ts:132), also the blast radius of one `graph.set` throw | `setTimeout(callback, 50)` | `cache: false` (worker/extractor.ts:130) |
 | `episodeInserter` | 250 (worker/extractor.ts:150) | 50ms | `cache: false` |
-| `originInserter` | 50 (worker/extractor.ts:160) | 50ms | `cache: false` |
 
 Write queues, not caches: an identical row arriving twice writes twice, or a correction is lost. `recursivelyUnwrapMediaHandles` flattens the handle tree into the batch and stops at a `PART_OF` node, storing a copy with its subtree cut, `[{ ...handle.node, handles: [] }]` (aggregate.ts:145-147): carry a container's handles through and two runs hanging `PART_OF` off one show contribute a `SAME_AS` pair rooted at it, welding season 1 to season 3.
 
