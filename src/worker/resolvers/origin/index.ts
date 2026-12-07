@@ -4,7 +4,8 @@ import type { Origin, Resolvers } from '../../../generated/schema/types.generate
 // @ts-expect-error
 import _schema from './schema.gql?raw'
 import { extractors } from '../../extractor'
-import { findOrigin, findOrigins } from '../../store/db'
+import { originsOf } from '../../graph/read'
+import { findOrigin } from '../../store/db'
 import { listenIterator } from '../../store/events'
 
 export const schema = _schema as string
@@ -56,17 +57,17 @@ export const resolvers = {
 
         const filters = args.input.filters?.map(f => f as 'IS_API_ONLY' | 'IS_NOT_API_ONLY') ?? undefined
 
-        yield await findOrigins(args.input.ids, filters)
+        yield await originsOf(args.input.ids, filters)
 
         const originListener = listenIterator('origin:changed', { abortSignal: ctx.request.signal })
 
         try {
           for await (const _ of originListener) {
-            yield await findOrigins(args.input.ids, filters)
+            yield await originsOf(args.input.ids, filters)
           }
         } finally {
           await Promise.allSettled(subscriptions.map(subscription => subscription.unsubscribe()))
-          return yield await findOrigins(args.input.ids, filters)
+          return yield await originsOf(args.input.ids, filters)
         }
       }
     }

@@ -836,8 +836,7 @@ const ingestBatch = async (rows: AnswerRow[]): Promise<IngestReport> => {
       })))
   }
 
-  // ORIGINS. `origin:changed` is deliberately NOT emitted here: the old store still owns that event
-  // while the tee runs, and firing a second one would wake every origin subscription twice.
+  // ORIGINS. Only a row whose content moved is written, and only such a write wakes `originPage` (`origin:changed`)
   const originRows: Record<string, unknown>[] = []
   for (const [id, draft] of batch.origins) {
     const existing = existingOrigins.get(id)
@@ -1121,6 +1120,7 @@ const ingestBatch = async (rows: AnswerRow[]): Promise<IngestReport> => {
     emit('graph:changed', { seq: commitSeq, uris: changed.media, episodes: changed.episodes, claims: changed.claims })
   }
   if (changed.raw.length) emit('row:changed', { uris: changed.raw })
+  if (originRows.length) emit('origin:changed', {})
 
   return report()
 }

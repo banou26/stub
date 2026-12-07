@@ -25,6 +25,7 @@
  *   and `applyMediaSorts` are the caller's, unchanged, and run over the cards this hands back.
  */
 import type { AggregatedEpisode, AggregatedMedia, ClusterCard, MemberRow } from './plugins/fields'
+import type { Origin } from '../store/types'
 
 import {
   isAggregatedUri, isRoutableUri, isUri, fromAggregatedUri, toAggregatedUri,
@@ -814,6 +815,24 @@ export const askAddressOf = async (clusterId: string, mediaUri: string): Promise
   // false, and this list is the one place a uri nobody validated arrives
   const uris = [...new Set(named.filter(uri => isRoutableUri(uri) && isUri(uri)))] as Uri[]
   return uris.length ? toAggregatedUri(uris) : ''
+}
+
+/**
+ * The `Origin` rows of `ids` that pass every filter, in the order of `ids`: an id asked twice answers twice, and one
+ * with no row answers nothing. Empty in, empty out.
+ *
+ * NOT IN A TURN, unlike a page read. `Origin` is a source table that the ingest writes and no pass ever does
+ * (`plugins/runner.ts` `AUDITED`), so a read during a pass sees no half state, and a turn would hold the source links
+ * until the pass in flight ends.
+ */
+export const originsOf = async (ids: readonly string[], filters: readonly ('IS_API_ONLY' | 'IS_NOT_API_ONLY')[] = []): Promise<Origin[]> => {
+  if (!ids.length) return []
+  const { query } = await graphReady()
+  const rows = await query('UNWIND $ids AS i MATCH (o:Origin {id: i}) RETURN o.id AS id, o.raw AS raw', { ids: [...new Set(ids)] })
+  const byId = new Map(rows.map(row => [String(row.id), parse<Origin>(row.raw)]))
+  return ids
+    .flatMap(id => byId.get(id) ?? [])
+    .filter(origin => filters.every(filter => filter === 'IS_API_ONLY' ? origin.isApiOnly : !origin.isApiOnly))
 }
 
 /** Every member uri of the named clusters, sorted and deduplicated. Empty in, empty out. */
