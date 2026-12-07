@@ -3114,10 +3114,11 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
       const name = element.querySelector('span')!
       const row = element.parentElement!.getBoundingClientRect()
       const box = element.getBoundingClientRect()
-      return { past: Math.max(box.right - row.right, row.left - box.left), lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)), cut: name.scrollWidth > name.clientWidth }
+      return { past: Math.max(box.right - row.right, row.left - box.left), tall: name.getBoundingClientRect().height - box.height, cut: name.scrollWidth > name.clientWidth }
     })
     expect(inside.past, `${width} px: the preview's inside its row`).toBeLessThanOrEqual(0.5)
-    expect(inside.lines, `${width} px: the preview's on one line`).toBe(1)
+    // a name on several lines ran past the top and bottom of the button, whose height is fixed
+    expect(inside.tall, `${width} px: the preview's name inside its button`).toBeLessThanOrEqual(0)
     expect(inside.cut, `${width} px: the preview's name cut short`).toBe(true)
     expect(await overflowX(page), `${width} px: the preview scrolls nowhere sideways`).toBe(0)
   }
