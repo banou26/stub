@@ -357,34 +357,34 @@ and Cancelled and Hiatus are the airing status's own words. `Read on {name}` is 
 the reader's name in `{name}` as `Watch on {name}` names a site. Webtoon is the word readers of the language use for a
 Korean or Chinese comic read in a vertical strip.
 
-| | Chapters | Volumes | Published | Publishing | Finished (publishing) | Read on {name} | Webtoon |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `es-419` | Capítulos | Tomos | Publicación | En publicación | Finalizado | Leer en {name} | Webtoon |
-| `pt-BR` | Capítulos | Volumes | Publicação | Em publicação | Finalizado | Ler em {name} | Webtoon |
-| `fr` | Chapitres | Tomes | Publication | En cours | Terminé | Lire sur {name} | Webtoon |
-| `de` | Kapitel | Bände | Erschienen | Erscheint | Abgeschlossen | Auf {name} lesen | Webtoon |
-| `it` | Capitoli | Volumi | Pubblicazione | In corso | Concluso | Leggi su {name} | Webtoon |
-| `ru` | Главы | Тома | Выпуск | Выпускается | Завершено | Читать на {name} | Вебтун |
-| `ja` | 話数 | 巻数 | 連載・刊行 | 連載中 | 完結 | {name} で読む | ウェブトゥーン |
-| `ko` | 화수 | 권수 | 연재 | 연재 중 | 완결 | {name}에서 읽기 | 웹툰 |
-| `zh-Hans` | 话数 | 卷数 | 连载 | 连载中 | 已完结 | 在 {name} 阅读 | 条漫 |
-| `zh-Hant` | 話數 | 卷數 | 連載 | 連載中 | 已完結 | 在 {name} 閱讀 | 條漫 |
-| `tr` | Bölümler | Ciltler | Yayımlanma | Yayımlanıyor | Tamamlandı | {name} üzerinde oku | Webtoon |
-| `pl` | Rozdziały | Tomy | Wydawanie | Wydawane | Zakończone | Czytaj w serwisie {name} | Webtoon |
-| `ar` | الفصول | المجلدات | تاريخ النشر | يُنشر حاليًا | اكتمل | اقرأ على {name} | ويبتون |
-| `he` | פרקים | כרכים | פורסם | מתפרסם | הושלם | קריאה ב-{name} | וובטון |
-| `id` | Bab | Volume | Terbit | Sedang terbit | Tamat | Baca di {name} | Webtoon |
-| `ms` | Bab | Jilid | Diterbitkan | Sedang diterbitkan | Tamat | Baca di {name} | Webtoon |
-| `vi` | Chương | Tập | Phát hành | Đang phát hành | Đã hoàn thành | Đọc trên {name} | Webtoon |
-| `th` | ตอน | เล่ม | ตีพิมพ์ | กำลังตีพิมพ์ | จบแล้ว | อ่านที่ {name} | เว็บตูน |
-| `hi` | चैप्टर | वॉल्यूम | प्रकाशन | प्रकाशित हो रहा है | पूरा हो चुका | {name} पर पढ़ें | वेबटून |
-| `uk` | Розділи | Томи | Видання | Видається | Завершено | Читати на {name} | Вебтун |
-| `nl` | Hoofdstukken | Delen | Verschenen | Verschijnt | Afgerond | Lezen op {name} | Webtoon |
-| `sv` | Kapitel | Volymer | Utgiven | Ges ut | Avslutad | Läs på {name} | Webtoon |
-| `cs` | Kapitoly | Svazky | Vydáváno | Vychází | Dokončeno | Číst na {name} | Webtoon |
-| `el` | Κεφάλαια | Τόμοι | Έκδοση | Εκδίδεται | Ολοκληρώθηκε | Ανάγνωση στο {name} | Webtoon |
-| `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Citiți pe {name} | Webtoon |
-| `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Olvasd itt: {name} | Webtoon |
+| | Chapters | Volumes | Published | Publishing | Finished (publishing) | Not yet published (publishing) | Read on {name} | Webtoon |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `es-419` | Capítulos | Tomos | Publicación | En publicación | Finalizado | Aún no publicado | Leer en {name} | Webtoon |
+| `pt-BR` | Capítulos | Volumes | Publicação | Em publicação | Finalizado | Ainda não publicado | Ler em {name} | Webtoon |
+| `fr` | Chapitres | Tomes | Publication | En cours | Terminé | Pas encore publié | Lire sur {name} | Webtoon |
+| `de` | Kapitel | Bände | Erschienen | Erscheint | Abgeschlossen | Noch nicht erschienen | Auf {name} lesen | Webtoon |
+| `it` | Capitoli | Volumi | Pubblicazione | In corso | Concluso | Non ancora pubblicato | Leggi su {name} | Webtoon |
+| `ru` | Главы | Тома | Выпуск | Выпускается | Завершено | Ещё не издано | Читать на {name} | Вебтун |
+| `ja` | 話数 | 巻数 | 連載・刊行 | 連載中 | 完結 | 刊行前 | {name} で読む | ウェブトゥーン |
+| `ko` | 화수 | 권수 | 연재 | 연재 중 | 완결 | 연재 예정 | {name}에서 읽기 | 웹툰 |
+| `zh-Hans` | 话数 | 卷数 | 连载 | 连载中 | 已完结 | 未发行 | 在 {name} 阅读 | 条漫 |
+| `zh-Hant` | 話數 | 卷數 | 連載 | 連載中 | 已完結 | 未發行 | 在 {name} 閱讀 | 條漫 |
+| `tr` | Bölümler | Ciltler | Yayımlanma | Yayımlanıyor | Tamamlandı | Henüz yayımlanmadı | {name} üzerinde oku | Webtoon |
+| `pl` | Rozdziały | Tomy | Wydawanie | Wydawane | Zakończone | Jeszcze nie wydane | Czytaj w serwisie {name} | Webtoon |
+| `ar` | الفصول | المجلدات | تاريخ النشر | يُنشر حاليًا | اكتمل | لم يُنشر بعد | اقرأ على {name} | ويبتون |
+| `he` | פרקים | כרכים | פורסם | מתפרסם | הושלם | טרם פורסם | קריאה ב-{name} | וובטון |
+| `id` | Bab | Volume | Terbit | Sedang terbit | Tamat | Belum terbit | Baca di {name} | Webtoon |
+| `ms` | Bab | Jilid | Diterbitkan | Sedang diterbitkan | Tamat | Belum diterbitkan | Baca di {name} | Webtoon |
+| `vi` | Chương | Tập | Phát hành | Đang phát hành | Đã hoàn thành | Chưa phát hành | Đọc trên {name} | Webtoon |
+| `th` | ตอน | เล่ม | ตีพิมพ์ | กำลังตีพิมพ์ | จบแล้ว | ยังไม่ตีพิมพ์ | อ่านที่ {name} | เว็บตูน |
+| `hi` | चैप्टर | वॉल्यूम | प्रकाशन | प्रकाशित हो रहा है | पूरा हो चुका | अभी प्रकाशित नहीं हुआ | {name} पर पढ़ें | वेबटून |
+| `uk` | Розділи | Томи | Видання | Видається | Завершено | Ще не видано | Читати на {name} | Вебтун |
+| `nl` | Hoofdstukken | Delen | Verschenen | Verschijnt | Afgerond | Nog niet verschenen | Lezen op {name} | Webtoon |
+| `sv` | Kapitel | Volymer | Utgiven | Ges ut | Avslutad | Inte utgiven än | Läs på {name} | Webtoon |
+| `cs` | Kapitoly | Svazky | Vydáváno | Vychází | Dokončeno | Zatím nevydáno | Číst na {name} | Webtoon |
+| `el` | Κεφάλαια | Τόμοι | Έκδοση | Εκδίδεται | Ολοκληρώθηκε | Δεν έχει εκδοθεί ακόμη | Ανάγνωση στο {name} | Webtoon |
+| `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Încă nepublicat | Citiți pe {name} | Webtoon |
+| `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Még nem jelent meg | Olvasd itt: {name} | Webtoon |
 
 Home's Books tab, on stub.fkn.app, comes after Movies in the plural the other tabs use, and names every book at once: a
 manga, a light novel and a one-shot. `Popular books` is its row, written as `Popular movies` and `Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`,
