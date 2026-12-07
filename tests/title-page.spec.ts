@@ -3241,3 +3241,137 @@ test('an address of a MyAnimeList manga id alone opens its book\'s page, with it
   await expect(page).toHaveURL(/anilist:105778/)
   expect(await bookRow(titleRow(page))).toMatchObject({ reading: 'Reading', words: ['Chapters'], of: '/ 232' })
 })
+
+// My list B and a book's card A of the owner's answer of 2026-12-07: once a book is on the list, stub.fkn.app's My list
+// lists All, Watch and Read with their counts, under All in words that fit both, and a book's card counts what its row
+// does. anime.fkn.app keeps a book's page but lists no book on My list. The list is stub's own, written through the pages
+const SPEC_RATED = 'ag:(anilist:900040,mal:900040)'
+const OMNISCIENT = 'ag:(anilist:119257)'
+
+/** Raises a title's count by one through its page's row, or presses a one-shot's Read, and waits for stub to save it. */
+const trackOnPage = async (page: Page, at: string, uri: string) => {
+  await page.goto(`${at}/title/${uri}`)
+  const row = titleRow(page)
+  await expect(row.locator('[data-tile]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(row.locator('[data-tile].loading')).toHaveCount(0, { timeout: 30_000 })
+  await row.locator('.row > .edit .more, .row > .edit button.watched').first().click()
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub', { timeout: 30_000 })
+  return (await heading(page).textContent())!
+}
+
+const mediumControl = (page: Page) => page.locator('.heading-row .medium button')
+const listTabs = (page: Page) => page.locator('.tabs .tab')
+const listedTitles = async (page: Page) => (await page.locator('.item .title').allTextContents()).sort()
+const card = (page: Page, title: string) => page.locator('.item', { has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }) })
+const cardFacts = (page: Page, title: string) => card(page, title).locator('.facts > *').evaluateAll(parts => parts.map(part => part.getAttribute('aria-label') ?? part.textContent))
+
+/** Where My list's heading, its medium control and its layout toggle sit: the heading on one line, the control beside it. */
+const headingLine = (page: Page) => page.evaluate(() => {
+  const [title, control, toggle] = ['h1.heading', '.heading-row .medium', '.heading-row > [role="group"]'].map(selector => document.querySelector(selector)!.getBoundingClientRect())
+  const range = document.createRange()
+  range.selectNodeContents(document.querySelector('h1.heading')!)
+  return { lines: range.getClientRects().length, beside: control!.top < title!.bottom && control!.left >= title!.right, clear: control!.right <= toggle!.left }
+})
+
+test('stub.fkn.app\'s My list lists shows and books under All, Watch and Read, each in its own words, and a book\'s + is kept over a reload', async ({ page }) => {
+  test.setTimeout(300_000)
+  const stub = siteOrigin('stub')
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const show = await trackOnPage(page, stub, SPEC_RATED)
+  await page.goto(`${stub}/list`)
+  await expect(listTabs(page)).toHaveText(['Watching1', 'Plan to watch0', 'Completed0', 'Paused0', 'Dropped0', 'All1'], { timeout: 30_000 })
+  await expect(mediumControl(page), 'no book, no control').toHaveCount(0)
+
+  const books = { manga: await trackOnPage(page, stub, CHAINSAW_MAN), novel: await trackOnPage(page, stub, MUSHOKU_NOVEL), webtoon: await trackOnPage(page, stub, OMNISCIENT), oneShot: await trackOnPage(page, stub, LOOK_BACK) }
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 740]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${stub}/list`)
+    const where = `${width} px`
+    await expect(mediumControl(page), where).toHaveText(['All5', 'Watch1', 'Read4'], { timeout: 30_000 })
+    await expect(mediumControl(page).first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(listTabs(page), where).toHaveText(['In progress4', 'Planned0', 'Completed1', 'Paused0', 'Dropped0', 'All5'])
+    expect(await listedTitles(page), where).toEqual([show, books.manga, books.novel, books.webtoon].sort())
+    expect(await headingLine(page), `${where}: the heading on one line, the control beside it`).toEqual({ lines: 1, beside: true, clear: true })
+    expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+
+    await mediumControl(page).filter({ hasText: 'Watch' }).click()
+    await expect(listTabs(page), where).toHaveText(['Watching1', 'Plan to watch0', 'Completed0', 'Paused0', 'Dropped0', 'All1'])
+    expect(await listedTitles(page), where).toEqual([show])
+    await mediumControl(page).filter({ hasText: 'Read' }).click()
+    await expect(listTabs(page), where).toHaveText(['Reading3', 'Plan to read0', 'Completed1', 'Paused0', 'Dropped0', 'All4'])
+    expect(await listedTitles(page), where).toEqual([books.manga, books.novel, books.webtoon].sort())
+    await listTabs(page).last().click()
+    expect(await listedTitles(page), where).toEqual(Object.values(books).sort())
+  }
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${stub}/list`)
+  await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
+  await listTabs(page).last().click()
+  await expect.poll(() => cardFacts(page, books.manga)).toEqual(['1/ 232', 'Manga', 'One chapter more'])
+  expect(await cardFacts(page, books.novel), 'a light novel by its volumes').toEqual(['1', 'Light Novel', 'One volume more'])
+  expect(await cardFacts(page, books.webtoon), 'a Korean comic as its page reads it').toEqual(['1', 'Webtoon', 'One chapter more'])
+  expect(await cardFacts(page, books.oneShot)).toEqual(['Read', 'One Shot'])
+  await expect(card(page, books.oneShot).locator('button.read')).toHaveAttribute('aria-pressed', 'true')
+  // the + is pressed again once the list holds what it showed
+  for (const [title, more, raised] of [[books.manga, 'One chapter more', '2/ 232'], [books.novel, 'One volume more', '2']] as const) {
+    await card(page, title).getByRole('button', { name: more }).click()
+    await expect(card(page, title).getByRole('button', { name: more })).toBeEnabled()
+    await expect(card(page, title).locator('.progress')).toHaveText(raised)
+  }
+  await page.reload()
+  await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
+  await listTabs(page).last().click()
+  await expect(card(page, books.manga).locator('.progress'), 'its chapter, kept').toHaveText('2/ 232', { timeout: 30_000 })
+  await expect(card(page, books.novel).locator('.progress'), 'its volume, kept').toHaveText('2')
+})
+
+test('anime.fkn.app keeps a book\'s page and row, but its My list lists no book and draws no medium control', async ({ page }) => {
+  test.setTimeout(180_000)
+  const anime = siteOrigin('anime')
+  await page.route(url => url.href.startsWith(anime), route => route.continue())
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const show = await trackOnPage(page, anime, SPEC_RATED)
+  await trackOnPage(page, anime, CHAINSAW_MAN)
+  await page.goto(`${anime}/list`)
+  await expect(listTabs(page)).toHaveText(['Watching1', 'Plan to watch0', 'Completed0', 'Paused0', 'Dropped0', 'All1'], { timeout: 30_000 })
+  await expect(mediumControl(page)).toHaveCount(0)
+  await listTabs(page).last().click()
+  expect(await listedTitles(page)).toEqual([show])
+})
+
+test('My list\'s medium control, tabs and book cards in German, Japanese and the pseudo-language hold none of their words in English, and scroll nowhere sideways at 390 px', async ({ page }) => {
+  test.setTimeout(240_000)
+  const stub = siteOrigin('stub')
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await page.setViewportSize({ width: 390, height: 844 })
+  await trackOnPage(page, stub, SPEC_RATED)
+  await trackOnPage(page, stub, MUSHOKU_NOVEL)
+  await trackOnPage(page, stub, LOOK_BACK)
+  const code = english()
+  const words = async () => {
+    const read: string[] = []
+    for (const index of [0, 1, 2]) {
+      await mediumControl(page).nth(index).click()
+      await listTabs(page).last().click()
+      read.push(...await page.locator('.heading-row .medium button > span:first-child, .tabs .tab > span:first-child, .item .facts > span:not(.progress), .item .read').allTextContents())
+      read.push(...await page.locator('.item .more').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')!)))
+    }
+    return read
+  }
+  for (const language of [PSEUDO, 'de', 'ja']) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    await page.goto(`${stub}/list`)
+    await expect(page.locator('html')).toHaveAttribute('lang', language, { timeout: 30_000 })
+    await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
+    const drawn = await words()
+    expect(drawn.length, `${language}: the control, the page's words were read`).toBeGreaterThan(25)
+    expect(englishIn(drawn, code, language === PSEUDO ? undefined : catalogues()[language]), language).toEqual([])
+    expect(await overflowX(page), `${language}: nothing scrolls sideways`).toBe(0)
+  }
+  await page.evaluate(key => localStorage.removeItem(key), LANGUAGE_KEY)
+  await page.goto(`${stub}/list`)
+  await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
+  expect(englishIn(await words(), code).length, 'the control: in English the same reading finds the new words').toBeGreaterThan(10)
+})
