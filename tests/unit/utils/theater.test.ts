@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { mixedCandidates, slowConnection, theaterCandidates } from '../../../src/utils/theater'
+import { mixedCandidates, slowConnection, theaterCandidates, type TheaterListing } from '../../../src/utils/theater'
 
 const media = (
   { title = true, description = true, trailer = false, score }:
@@ -49,39 +49,50 @@ describe('mixedCandidates', () => {
     trailers: trailer ? [{ url: `https://youtube.com/watch?v=${name}` }] : [],
     banners: banner ? [{ url: `https://img.test/${name}.jpg` }] : [],
   })
-  const listing = (kind: string, count: number, art: { trailer?: boolean, banner?: boolean, score?: number }) =>
-    Array.from({ length: count }, (_, index) => titled(`${kind}-${index}`, art))
+  const listing = (kind: string, count: number, art: { trailer?: boolean, banner?: boolean, score?: number }, final = false) =>
+    ({ nodes: Array.from({ length: count }, (_, index) => titled(`${kind}-${index}`, art)), final })
+  const uris = (listings: TheaterListing<ReturnType<typeof titled>>[], start: number, waiting: boolean) =>
+    mixedCandidates(listings, start, waiting).map(media => media.uri)
   const firsts = (listings: ReturnType<typeof listing>[], starts: number[]) =>
     starts.map(start => mixedCandidates(listings, start, false)[0]?.uri)
 
   // stub.fkn.app's season lists about 150 anime and AniList's books page 50, against a handful of a kind elsewhere
   test('each listing leads an equal share of loads, however many titles another lists', () => {
     const anime = listing('anime', 150, { trailer: true })
-    const movies = listing('movie', 4, { trailer: true, score: 0.2 })
+    const movies = listing('movie', 4, { trailer: true, score: 0.2 }, true)
     const books = listing('book', 3, { banner: true })
     expect(firsts([anime, movies, books], [0, 0.32, 0.34, 0.65, 0.67, 0.99])).toEqual(['anime-0', 'anime-0', 'movie-0', 'movie-0', 'book-0', 'book-0'])
-    expect(mixedCandidates([anime, movies, books], 0.5, false).slice(0, 10).map(media => media.uri), 'then the others in turn')
+    expect(uris([anime, movies, books], 0.5, false).slice(0, 10), 'then the others in turn')
       .toEqual(['movie-0', 'movie-1', 'movie-2', 'movie-3', 'book-0', 'book-1', 'book-2', 'anime-0', 'anime-1', 'anime-2'])
   })
 
   test('a listing with no title gives way to the next', () => {
-    expect(firsts([listing('anime', 5, { trailer: true }), [], listing('book', 2, { banner: true })], [0.4])).toEqual(['book-0'])
+    expect(firsts([listing('anime', 5, { trailer: true }), listing('movie', 0, {}), listing('book', 2, { banner: true })], [0.4])).toEqual(['book-0'])
   })
 
   // a book has no trailer, so it is drawn as its banner; a cover is a poster, never stretched across the banner
   test('a title with a trailer or a banner is kept, one with neither skipped', () => {
-    const books = [titled('bare'), titled('art', { banner: true }), titled('clip', { trailer: true })]
-    expect(mixedCandidates([books], 0, false).map(media => media.uri)).toEqual(['clip'])
-    expect(mixedCandidates([[titled('bare'), titled('art', { banner: true })]], 0, false).map(media => media.uri)).toEqual(['art'])
-    expect(mixedCandidates([[titled('bare')]], 0, false)).toEqual([])
+    expect(uris([{ nodes: [titled('bare'), titled('art', { banner: true }), titled('clip', { trailer: true })] }], 0, false)).toEqual(['clip'])
+    expect(uris([{ nodes: [titled('bare'), titled('art', { banner: true })] }], 0, false)).toEqual(['art'])
+    expect(uris([{ nodes: [titled('bare')] }], 0, false)).toEqual([])
   })
 
   // every source of a movie or a series reads below a good one, so with the others there the hero would never land on one
   test('while the hero waits for a good source, only the listing landed on', () => {
     const anime = listing('anime', 3, { trailer: true })
-    const movies = listing('movie', 2, { trailer: true, score: 0.2 })
-    expect(mixedCandidates([anime, movies], 0.6, true).map(media => media.uri)).toEqual(['movie-0', 'movie-1'])
-    expect(mixedCandidates([anime, movies], 0.6, false).map(media => media.uri), 'the control: after it').toEqual(['movie-0', 'movie-1', 'anime-0', 'anime-1', 'anime-2'])
+    const movies = listing('movie', 2, { trailer: true, score: 0.2 }, true)
+    expect(uris([anime, movies], 0.6, true)).toEqual(['movie-0', 'movie-1'])
+    expect(uris([anime, movies], 0.6, false), 'the control: after it').toEqual(['movie-0', 'movie-1', 'anime-0', 'anime-1', 'anime-2'])
+  })
+
+  // JustWatch alone fills Popular movies and Popular shows: on about half of stub.fkn.app's loads the banner drew nothing
+  // for the whole wait over one of them that had answered
+  test('while the hero waits, a final listing draws what it has, and one a better source can still fill waits for it', () => {
+    expect(uris([listing('movie', 2, { trailer: true, score: 0.2 }, true)], 0, true)).toEqual(['movie-0', 'movie-1'])
+    expect(uris([listing('movie', 2, { trailer: true, score: 0.2 })], 0, true), 'one not final').toEqual([])
+    expect(uris([listing('book', 2, { banner: true, score: 0.3 })], 0, true), 'Kitsu\'s, which AniList can still fill').toEqual([])
+    expect(uris([listing('book', 2, { banner: true })], 0, true), 'the control: once AniList has').toEqual(['book-0', 'book-1'])
+    expect(uris([listing('book', 2, { banner: true, score: 0.3 })], 0, false), 'and Kitsu\'s once the wait is over').toEqual(['book-0', 'book-1'])
   })
 })
 

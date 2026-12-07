@@ -59,18 +59,26 @@ export const theaterCandidates = <T extends TheaterCandidate>(mediaNodes: readon
 }
 
 /**
+ * One listing the hero on stub.fkn.app draws on: `final` when no source better than the ones that filled it can come,
+ * as for a listing JustWatch alone fills, so the hero does not wait for one.
+ */
+export type TheaterListing<T> = { nodes: readonly T[], final?: boolean }
+
+/**
  * The media the hero picks from on stub.fkn.app, which draws on several listings, one per kind: each listing's
  * `theaterCandidates` that have a trailer or a banner (a book often has no trailer, and a poster stretched across the hero
  * is no banner), from the listing `start` (a fraction in [0, 1), drawn once per load) lands on, then the others in turn.
  * So each kind leads as many loads however many titles each lists, and a kind that lists none gives way to the next.
- * While the hero waits for a good source, the leading listing alone: every source of movies and series reads below one
- * (`fromGoodSource`), so the anime or the books would otherwise take nearly every load.
+ * While the hero is `waiting` for a good source, the leading listing alone, and of it only what a good source filled
+ * (`fromGoodSource`) unless it is `final`: every source of movies and series reads below a good one, so the anime or the
+ * books would otherwise take nearly every load, and a final listing would draw nothing until the wait ends.
  */
-export const mixedCandidates = <T extends TheaterCandidate>(listings: readonly (readonly T[])[], start: number, waiting: boolean): T[] => {
+export const mixedCandidates = <T extends TheaterCandidate>(listings: readonly TheaterListing<T>[], start: number, waiting: boolean): T[] => {
   const first = Math.floor(start * listings.length)
   return [...listings.slice(first), ...listings.slice(0, first)]
     .slice(0, waiting ? 1 : undefined)
-    .flatMap(listing => theaterCandidates(listing).filter(media => media.trailers?.length || media.banners?.length))
+    .flatMap(({ nodes, final }) => theaterCandidates(nodes)
+      .filter(media => (media.trailers?.length || media.banners?.length) && (!waiting || final || fromGoodSource(media))))
 }
 
 /** What the hero reads of the browser's `navigator.connection`, where it has one. */

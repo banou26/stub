@@ -273,6 +273,7 @@ const style = css`
       padding: 0 1rem;
       white-space: nowrap;
 
+      & > svg { flex: none; }
       & > span { overflow: hidden; text-overflow: ellipsis; }
     }
 

@@ -325,6 +325,7 @@ scrollbar-gutter: stable;
         max-width: 100%;
         white-space: nowrap;
 
+        & > svg { flex: none; }
         & > span { overflow: hidden; text-overflow: ellipsis; }
       }
 

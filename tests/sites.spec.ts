@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { expect as baseExpect, test as base } from '@playwright/test'
 import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -332,6 +332,48 @@ test('stub.fkn.app\'s Popular books row draws nothing once AniList, off, has lis
 // tab keeps to its kind. Math.random is held so the banner lands on the listing and the title a test names
 const holdRandom = (page: Page, value: number) => page.addInitScript(value => { Math.random = () => value }, value)
 const banner = (page: Page) => page.locator('.theater')
+/** Whether `link`, focused by the keyboard, which is when a ring is drawn, draws it, with its style and width. */
+const keyboardRing = async (link: Locator) => {
+  await link.focus()
+  await link.page().keyboard.press('Shift+Tab')
+  await link.page().keyboard.press('Tab')
+  return link.evaluate(element => [element.matches(':focus-visible'), getComputedStyle(element).outlineStyle, getComputedStyle(element).outlineWidth])
+}
+
+type Box = { x: number, y: number, width: number, height: number }
+/** In the page: an element's text colour, and the whole pixels its text is drawn on, inside its box, which clips the lines it clamps. */
+const textBox = (element: Element) => {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  const text = range.getBoundingClientRect()
+  const own = element.getBoundingClientRect()
+  const x = Math.ceil(Math.max(text.left, own.left))
+  const y = Math.ceil(Math.max(text.top, own.top))
+  return { color: getComputedStyle(element).color, box: { x, y, width: Math.floor(Math.min(text.right, own.right)) - x, height: Math.floor(Math.min(text.bottom, own.bottom)) - y } }
+}
+/** The distinct colours of a screenshot, each [r, g, b], decoded in the page. */
+const drawnPixels = (page: Page, png: Buffer) => page.evaluate(async base64 => {
+  const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), char => char.charCodeAt(0))], { type: 'image/png' }))
+  const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+  context.drawImage(bitmap, 0, 0)
+  const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+  const colours = new Set<string>()
+  for (let index = 0; index < data.length; index += 4) colours.add(`${data[index]},${data[index + 1]},${data[index + 2]}`)
+  return [...colours].map(colour => colour.split(',').map(Number))
+}, png.toString('base64'))
+/** WCAG 2's contrast of text of a CSS `color` (rgb or rgba) laid over each of `ground`'s colours, the lowest. */
+const lowestContrast = (color: string, ground: number[][]) => {
+  const [red, green, blue, alpha = 1] = color.match(/[\d.]+/g)!.map(Number)
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  return Math.min(...ground.map(under => {
+    const text = luminance([red!, green!, blue!].map((value, index) => alpha * value + (1 - alpha) * under[index]!))
+    const back = luminance(under)
+    return (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05)
+  }))
+}
 
 // AniList's books come with a trailer each, which plays as a show's does; this rig refuses FTube, so its frame fails about
 // 10 s after it loads, and the banner turns to the book's own picture
@@ -355,16 +397,62 @@ test('stub.fkn.app\'s Books tab draws a book in the banner, its picture once its
     expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
     const box = await read.boundingBox()
     expect(box!.x + box!.width, `${width} px: Read on inside the screen`).toBeLessThanOrEqual(width)
+    expect(await keyboardRing(read), `${width} px: the focus ring the book's page draws`).toEqual([true, 'solid', '2px'])
     // the longest reader AniList names a book's, Spec Long Reader's in tests/fake-fetch.ts
     await read.locator('span').evaluate(span => { span.textContent = 'Read on MANGA Plus by SHUEISHA Global Reading Service' })
     const long = await read.boundingBox()
     expect(long!.x + long!.width, `${width} px: a long name cut short inside the screen`).toBeLessThanOrEqual(width)
+    expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size beside a long name`).toBe(20)
     expect(await scrolled(page), `${width} px: a long name scrolls nothing sideways`).toBe(0)
   }
   const href = await banner(page).locator('.actions > a.play.read').getAttribute('href')
   await page.goto(at('stub.localhost', '/title/anilist:105778'))
   await expect(page.locator('.actions a.play.read'), 'the book\'s page reads the same reader').toHaveText('Read on MANGA Plus')
   await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', href!)
+})
+
+test('stub.fkn.app\'s Books tab draws a book with no reader with More details, to its page', async ({ page }) => {
+  await holdRandom(page, 0.99)
+  await page.goto(at('stub.localhost'))
+  await expect(banner(page).locator('.information > .title'), 'the control, a title under All').not.toBeEmpty()
+  await tab(page, 'Books').click()
+  // the light novel, which AniList names its publisher's page for and no reader
+  await expect(banner(page).locator('.information > .title')).toHaveText('Mushoku Tensei: Jobless Reincarnation')
+  const details = banner(page).locator('.actions > a.play')
+  // drawn once the book's details settle, which the rig's refused sources hold back for half a minute
+  await expect(details).toHaveText('More details', { timeout: 90_000 })
+  await expect(details).toHaveAttribute('href', /^\/title\/[^/]*anilist:85470[^/]*\/[^/]+$/)
+})
+
+// The worst still a banner can draw under its white text is a white one, served here for Chainsaw Man's. What is drawn
+// under each text is read off a screenshot of its box taken with every text transparent, and the text's computed colour
+// is laid over each of its pixels
+test('stub.fkn.app\'s banner dims a white still so its title, description and tabs read at 4.5 to 1 or more, at 1440 and 390 px', async ({ page }) => {
+  await holdRandom(page, 0)
+  await page.route(/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/banner\/105778-/, route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="100%" height="100%" fill="#fff"/></svg>',
+  }))
+  const texts = (page: Page) => [banner(page).locator('.information > .title'), banner(page).locator('.short-description'), ...[0, 1, 2, 3, 4].map(index => page.locator('.category-bar .tab').nth(index))]
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('stub.localhost'))
+    await expect(banner(page).locator('.information > .title'), `${width} px: the control, a title under All`).not.toBeEmpty()
+    await tab(page, 'Books').click()
+    await expect(banner(page).locator('.information > .title'), `${width} px`).toHaveText('Chainsaw Man')
+    await expect(banner(page).locator('.player-wrapper'), `${width} px: the still in the refused trailer's place`).toHaveAttribute('style', /105778-/, { timeout: 45_000 })
+    const read = await Promise.all(texts(page).map(async text => ({ name: (await text.textContent())!.slice(0, 20), ...await text.evaluate(textBox) })))
+    await page.addStyleTag({ content: '.theater .information *, .category-bar .tab { color: transparent !important; text-shadow: none !important; transition: none !important; }' })
+    const under = (box: Box) => page.screenshot({ clip: box }).then(png => drawnPixels(page, png))
+    // the still loads after its address is set, so the title's ground is read until it is the white still, dimmed
+    await expect.poll(async () => (await under(read[0]!.box)).map(rgb => rgb.join()), { message: `${width} px: a quarter of white under the title` })
+      .toEqual([expect.stringMatching(/^(6[0-8]),\1,\1$/)])
+    for (const { name, color, box } of read) {
+      expect(lowestContrast(color, await under(box)), `${width} px: ${name}`).toBeGreaterThanOrEqual(4.5)
+    }
+    await page.addStyleTag({ content: '.player-wrapper.still::before { display: none; }' })
+    expect(lowestContrast(read[0]!.color, await under(read[0]!.box)), `${width} px, the control: the title over the still undimmed`).toBeLessThan(1.5)
+  }
 })
 
 const BOOKS = /^(Chainsaw Man|Omniscient Reader|Mushoku Tensei: Jobless Reincarnation)$/
@@ -378,7 +466,8 @@ test('stub.fkn.app\'s banner under All lands on a book or a film by the load, pa
   await holdRandom(page, 0.99)
   await page.goto(at('stub.localhost'))
   await expect(title, 'a load landing on the books, last of the four rows').toHaveText(BOOKS)
-  await expect(banner(page).locator('.actions > a')).toBeVisible()
+  // a book with no reader gets its button once its details settle, half a minute in the rig
+  await expect(banner(page).locator('.actions > a')).toBeVisible({ timeout: 90_000 })
   bars.add(JSON.stringify(await page.locator('.category-bar').boundingBox()))
 
   await holdRandom(page, 0)

@@ -13,7 +13,7 @@ import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
 import VolumeControl from '../../components/volume-control'
 import TextEllipsis from '../../components/text-ellipsis'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
-import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading } from '../../utils/theater'
+import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading, type TheaterListing } from '../../utils/theater'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { asAggregatedUri } from '../../utils/uri'
 import { onPluginsChange, pluginStatuses } from '../../plugins'
@@ -48,6 +48,15 @@ height: 70vh;
         rgba(15, 15, 15, 0.5) calc(100% - 10rem),
         rgba(15, 15, 15, 0) 100%
       );
+  }
+
+  /* a picture at a quarter of its brightness: over a white one the tabs' 60% white reads at 4.9 to 1 where nothing
+     else darkens it, as at 390 px, and at a dim of 0.55 at 2.8 to 1 */
+  &.still::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.75);
   }
 }
 
@@ -151,12 +160,14 @@ height: 70vh;
   }
 
   .play:hover { background: rgba(255, 255, 255, 0.85); }
+  .play:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
 
   /* a reader's name runs longer than Play's words: one line, cut short of the banner's width, its whole name in its title */
   .play.read {
     max-width: 100%;
     white-space: nowrap;
 
+    & > svg { flex: none; }
     & > span { overflow: hidden; text-overflow: ellipsis; }
   }
 }
@@ -213,18 +224,17 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
     variables: { input: { uri }, descriptionInput: { type: MediaDescriptionContentType.Html } },
   })
   const media = currentMedia(result, uri)
-  // a book's first answer can come before its readers, which would draw More details and then turn it to Read on
   const settled = useSettledOnce(uri, media?.settled)
   if (media && pageMedium(media.categories, uri) === 'BOOK') {
-    if (!settled) return null
     const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
-    return reader
-      ? <ReadOn link={reader}/>
-      : (
-        <Link className="play" href={getRoutePath(Route.TITLE, { uri: media.uri, name: media.titles.at(0)?.title })}>
-          <Info size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
-        </Link>
-      )
+    if (reader) return <ReadOn link={reader}/>
+    // a book's first answer can come before its readers: More details drawn then would turn to Read on under the pointer
+    if (!settled) return null
+    return (
+      <Link className="play" href={getRoutePath(Route.TITLE, { uri: media.uri, name: media.titles.at(0)?.title })}>
+        <Info size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
+      </Link>
+    )
   }
   const currentUris = media ? [media.uri, ...(media.handles ?? []).map(handle => handle.node.uri)] : []
   const firstSeason = firstSeasonRedirect(media?.seasons, currentUris)
@@ -238,9 +248,9 @@ const tabLists = (tab: HomeTab, categories: readonly string[]) =>
 
 /**
  * The home's banner, drawn from `listings`, the rows `tab` shows: on stub.fkn.app mixed by `mixedCandidates`, and on
- * the other sites from their one row as `theaterCandidates` selects.
+ * the other sites from their one row as `theaterCandidates` selects, where `final` changes nothing.
  */
-const HomeHeader = ({ listings, tab = null }: { listings: readonly GetReleasingMediaPageSubscription['mediaPage']['nodes'][], tab?: HomeTab }) => {
+const HomeHeader = ({ listings, tab = null }: { listings: readonly TheaterListing<GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]>[], tab?: HomeTab }) => {
   const intl = useIntl()
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
   const [waiting, setWaiting] = useState(true)
@@ -249,10 +259,11 @@ const HomeHeader = ({ listings, tab = null }: { listings: readonly GetReleasingM
     return () => clearTimeout(timer)
   }, [])
   const [start] = useState(Math.random)
-  const listing = listings.flat()
+  const listing = listings.flatMap(({ nodes }) => nodes)
   // selected on the fields the hero renders, and for `THEATER_WAIT_MS` on a good source having filled them
-  const candidates = (site === 'stub' ? mixedCandidates(listings, start, waiting) : theaterCandidates(listing))
-    .filter(media => !waiting || fromGoodSource(media))
+  const candidates = site === 'stub'
+    ? mixedCandidates(listings, start, waiting)
+    : theaterCandidates(listing).filter(media => !waiting || fromGoodSource(media))
   // held as shown once a good source has filled it, so later merges change nothing on screen, see `holdTheaterPick`
   const held = useRef<typeof candidates[number] | undefined>(undefined)
   held.current = holdTheaterPick(candidates, held.current, undefined, listing)
@@ -311,9 +322,11 @@ const HomeHeader = ({ listings, tab = null }: { listings: readonly GetReleasingM
     if (trailer) setDeadTrailers(dead => [...dead, trailer.uri])
   }, [trailer])
 
+  const still = !trailer?.url && backdrop
   return (
     <div css={style} className='theater'>
-      <div className="player-wrapper" style={!trailer?.url && backdrop ? { backgroundImage: `url(${backdrop})` } : undefined}>
+      {/* dimmed on stub.fkn.app alone, whose mix draws a book's or a film's picture under the text by design */}
+      <div className={still && site === 'stub' ? 'player-wrapper still' : 'player-wrapper'} style={still ? { backgroundImage: `url(${backdrop})` } : undefined}>
         {
           trailer?.url && (
             <YoutubeMinimalPlayer

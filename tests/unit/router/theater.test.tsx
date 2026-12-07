@@ -25,7 +25,7 @@ vi.mock('../../../src/components/yt-minimal-player', async () => {
 
 // The details of a show by its uri, and the viewer's tracking. Like urql 4.2.2's `computeNextState`, a
 // subscription keeps its last answer when its variables change.
-const answer = vi.hoisted(() => ({ details: {} as Record<string, unknown>, tracking: undefined as unknown, asked: [] as (string | undefined)[] }))
+const answer = vi.hoisted(() => ({ details: {} as Record<string, unknown>, tracking: undefined as unknown, asked: [] as { name?: string, variables: unknown }[] }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
@@ -35,7 +35,7 @@ vi.mock('urql', async () => {
     ) => {
       const last = useRef<{ data?: unknown, operation: { variables: { input: { uri: string } } } } | undefined>(undefined)
       const name = query.definitions[0]?.name?.value
-      if (!pause) answer.asked.push(name)
+      if (!pause) answer.asked.push({ name, variables })
       const data = pause ? undefined
         : name === 'GetMediaDetails' ? answer.details[variables.input.uri] && { media: answer.details[variables.input.uri] }
         : name === 'MediaTracking' ? answer.tracking && { tracking: answer.tracking }
@@ -118,22 +118,28 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** A home's row as the banner is given it, its nodes alone or with `final`. */
+type Row = object[] | { nodes: object[], final: boolean }
+
 /** The banner over `listings`, a home's rows, under the All tab, which `tab` moves to another tab with its rows. */
-const hero = (...listings: object[][]) => {
+const hero = (...listings: Row[]) => {
   const { hook } = memoryLocation({ path: '/' })
-  const tree = (next: object[][], tab: HomeTab = null) => withIntl(<Router hook={hook}><HomeHeader listings={next as Listings} tab={tab}/></Router>)
+  const tree = (next: Row[], tab: HomeTab = null) => withIntl(
+    <Router hook={hook}><HomeHeader listings={next.map(row => Array.isArray(row) ? { nodes: row } : row) as Listings} tab={tab}/></Router>
+  )
   const host = mount(tree(listings))
   hosts.push(host)
   return {
     host,
-    update: (...next: object[][]) => act(() => { render(tree(next), host) }),
-    tab: (tab: HomeTab, ...next: object[][]) => act(() => { render(tree(next, tab), host) }),
+    update: (...next: Row[]) => act(() => { render(tree(next), host) }),
+    tab: (tab: HomeTab, ...next: Row[]) => act(() => { render(tree(next, tab), host) }),
     shown: () => ({
       title: host.querySelector('.title')?.textContent,
       description: host.querySelector('.short-description')?.textContent,
       trailer: host.querySelector('[data-trailer]')?.getAttribute('data-trailer'),
     }),
     backdrop: () => (host.querySelector('.player-wrapper') as HTMLElement | null)?.getAttribute('style') ?? '',
+    dimmed: () => host.querySelector('.player-wrapper')?.classList.contains('still'),
     controls: () => host.querySelector('.player-controls') !== null,
     play: () => {
       const link = host.querySelector('.actions > .play')
@@ -712,7 +718,8 @@ test('a book in the banner draws a still with no pause or mute, reads Read on it
   expect(backdrop()).toContain('https://img.test/chainsaw-banner.jpg')
   expect(controls()).toBe(false)
   expect(play()).toEqual({ label: 'Read on MANGA Plus', href: MANGA_PLUS.url })
-  expect(answer.asked, 'no tracking is asked of a book').not.toContain('MediaTracking')
+  expect(answer.asked.map(({ name }) => name), 'the control: the book\'s details are asked').toContain('GetMediaDetails')
+  expect(answer.asked.map(({ name }) => name), 'no tracking is asked of a book').not.toContain('MediaTracking')
 })
 
 test('a book with no reader in the viewer\'s language opens its page, More details', () => {
@@ -724,7 +731,7 @@ test('a book with no reader in the viewer\'s language opens its page, More detai
 })
 
 // the banner read More details from a book's first answer, which named no reader yet, and Read on once AniList's came
-test('a book draws no button until its details settle, then Read on its reader, never More details first', () => {
+test('a book draws no button before a reader is known, then Read on its reader, never More details first', () => {
   setSite('stub')
   vi.spyOn(Math, 'random').mockReturnValue(0)
   answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [], false)
@@ -737,6 +744,15 @@ test('a book draws no button until its details settle, then Read on its reader, 
   expect(actions(), 'its place held all along').toBe(true)
 })
 
+// where a source never ends, as a refused one does not for some seconds, a reader already known is not kept waiting
+test('a book whose reader is known draws Read on before its details settle', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [JUMP_PLUS, MANGA_PLUS], false)
+  const { play } = hero([book('chainsaw')])
+  expect(play()?.label).toBe('Read on MANGA Plus')
+})
+
 test('a book with no reader draws More details once its details settle, and nothing before', () => {
   setSite('stub')
   vi.spyOn(Math, 'random').mockReturnValue(0)
@@ -747,6 +763,59 @@ test('a book with no reader draws More details once its details settle, and noth
   answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS, SEVEN_SEAS])
   update([book('mushoku')])
   expect(play()).toEqual({ label: 'More details', href: `/title/${uriOf('mushoku')}/mushoku-title` })
+})
+
+// white text over a bright picture read at about 1 to 1; tests/sites.spec.ts measures it over a white one
+test('on stub.fkn.app the banner dims a picture drawn in a trailer\'s place, and neither a trailer nor another site\'s picture', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const stub = hero([show('tougen', { trailers: ['upBWYExYoYc'] })])
+  expect(stub.dimmed(), 'a trailer').toBe(false)
+  act(() => { player.fail() })
+  expect(stub.backdrop()).toContain('https://img.test/tougen-banner.jpg')
+  expect(stub.dimmed()).toBe(true)
+
+  setSite('anime')
+  const anime = hero([show('kaiju', { trailers: [] })])
+  expect(anime.backdrop()).toContain('https://img.test/kaiju-banner.jpg')
+  expect(anime.dimmed()).toBe(false)
+})
+
+// the banner's details query is the one every site's banner asks with, so a change made for stub.fkn.app's books is read
+// here before it reaches the other three
+test('on anime.fkn.app the banner asks its show\'s details with its uri and the description as HTML, nothing more', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  answer.details[uriOf('frieren')] = details('frieren')
+  const { play } = hero([show('frieren')])
+  expect(play()?.label, 'the control: the answer reached the banner').toBe('Play')
+  const asked = answer.asked.filter(({ name }) => name === 'GetMediaDetails').map(({ variables }) => JSON.stringify(variables))
+  expect([...new Set(asked)].map(variables => JSON.parse(variables))).toEqual([{ input: { uri: uriOf('frieren') }, descriptionInput: { type: 'HTML' } }])
+})
+
+// JustWatch alone fills Popular movies and Popular shows, so on about half of stub.fkn.app's loads the banner drew nothing
+// for the full wait over a row that had answered
+test('on stub.fkn.app a final row draws at once, where a row a better source can still fill waits for it', () => {
+  vi.useFakeTimers()
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const film = show('film', { score: 0.2 })
+  expect(hero({ nodes: [film], final: true }).shown().title).toBe('film title')
+  const waits = hero({ nodes: [show('kitsu', { score: 0.3 })], final: false })
+  expect(waits.shown().title, 'the control').toBe('')
+
+  act(() => { vi.advanceTimersByTime(THEATER_WAIT_MS) })
+  expect(waits.shown().title).toBe('kitsu title')
+})
+
+test('on movies.fkn.app the banner waits as it always has, its one row final or not', () => {
+  vi.useFakeTimers()
+  setSite('movie')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const { shown } = hero({ nodes: [show('film', { score: 0.2 })], final: true })
+  expect(shown().title).toBe('')
+
+  act(() => { vi.advanceTimersByTime(THEATER_WAIT_MS) })
+  expect(shown().title).toBe('film title')
 })
 
 test('on stub.fkn.app a load lands on one row or another: the anime, its trailer playing with Play, or the books', () => {

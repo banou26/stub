@@ -111,6 +111,8 @@ const SHOWN: Record<Row, (tab: HomeTab) => boolean> = {
   shows: tab => !tab || tab === MediaCategory.Series,
   books: tab => !tab || tab === 'BOOKS',
 }
+// JustWatch alone fills these, so the banner has no better source to wait for once they answer (`TheaterListing`)
+const FINAL: Row[] = ['movies', 'shows']
 
 /** One row's listing, asked only on a site that shows the row. */
 const useRow = (input: MediaPageInput, row: Row) => {
@@ -180,7 +182,7 @@ const Index = () => {
 
   return (
     <div css={style}>
-      <HomeTheater listings={shown.map(row => nodes[row])} tab={category}/>
+      <HomeTheater listings={shown.map(row => ({ nodes: nodes[row], final: FINAL.includes(row) }))} tab={category}/>
       {
         site === 'stub'
           ? (

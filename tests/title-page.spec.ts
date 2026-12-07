@@ -3099,6 +3099,7 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
     })
     expect(right, `${width} px: inside the screen`).toBeLessThanOrEqual(width)
     expect(cut, `${width} px: the name cut short`).toBe(true)
+    expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size`).toBe(20)
     const ring = await read.evaluate(element => {
       element.focus()
       const { outlineStyle, outlineWidth } = getComputedStyle(element)
@@ -3122,6 +3123,7 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
     // a name on several lines ran past the top and bottom of the button, whose height is fixed
     expect(inside.tall, `${width} px: the preview's name inside its button`).toBeLessThanOrEqual(0)
     expect(inside.cut, `${width} px: the preview's name cut short`).toBe(true)
+    expect(await preview.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the preview's icon at its size`).toBe(20)
     expect(await overflowX(page), `${width} px: the preview scrolls nowhere sideways`).toBe(0)
   }
 })
