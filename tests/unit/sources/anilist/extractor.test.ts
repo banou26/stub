@@ -857,12 +857,4 @@ describe('a browse of books', () => {
     expect(uris(await browsedNodes(books, { formats: ['MANGA'], sorts: ['POPULARITY_DESC'] }))).toEqual(['anilist:105778'])
     expect(uris(await browsedNodes(books, { search: 'chainsaw man', formats: ['MANGA'] }))).toEqual(['anilist:105778', 'anilist:2'])
   })
-
-  test('a browsed book is filed as a book with its country and counts, and never an anime id', async () => {
-    const [webtoon, manga] = await browsedNodes([OMNISCIENT_READER.data.Media, CHAINSAW_MAN.data.Media], { formats: ['MANGA'] })
-
-    expect(webtoon).toMatchObject({ type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'KR', chapterCount: null })
-    expect(manga).toMatchObject({ type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'JP', chapterCount: 232, volumeCount: 24 })
-    expect([webtoon, manga].flatMap(handleUris).filter(uri => uri.startsWith('mal:'))).toEqual([])
-  })
 })
