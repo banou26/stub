@@ -14,13 +14,14 @@ import { share } from '../components/share'
 // The preview and the title page against the details the worker has answered for each uri, the origins `origins`
 // answers for each list of ids (undefined while that answer is out), and nothing for every other subscription. As urql
 // 4.2.2's `computeNextState` does, a subscription keeps its last answer, and the operation it answered, while a new one
-// starts.
-const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined }))
+// starts. `tracked` is every uri a tracking subscription was asked on, unpaused.
+const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[] }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
     useSubscription: ({ query, variables, pause }: { query: { definitions: { name?: { value: string } }[] }, variables: { input?: { uri?: string, ids?: string[] } }, pause?: boolean }) => {
       const last = useRef<{ data?: unknown, operation?: unknown }>({})
+      if (!pause && query.definitions[0]?.name?.value === 'MediaTracking') answers.tracked.push(variables.input?.uri ?? '')
       const nodes = !pause && query.definitions[0]?.name?.value === 'GetMediaOrigins' ? answers.origins(variables.input?.ids ?? []) : undefined
       if (nodes) last.current = { data: { originPage: { nodes } }, operation: { variables } }
       const media = !pause && query.definitions[0]?.name?.value === 'GetMediaDetails' ? answers.byUri[variables.input?.uri ?? ''] : undefined
@@ -112,6 +113,7 @@ afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   answers.byUri = {}
   answers.origins = () => undefined
+  answers.tracked = []
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -720,6 +722,33 @@ describe('the title page', () => {
     expect([...host.querySelectorAll('.heading > .watch a .name')].map(name => name.textContent), 'the control: the buttons name them').toEqual(['Hoopla', 'Tubi'])
     expect(row()).toEqual(['AniList'])
   })
+})
+
+// AniList numbers anime and manga in one space, and a book with no MyAnimeList id (many webtoons and novels) has an
+// address of AniList ids alone, as every relation card links to, whose copy files no category until AniList answers
+describe('a book opened at an address of AniList ids alone', () => {
+  const book = { ...work(119257, 'Omniscient Reader'), categories: ['MANGA'], type: 'MANGA', episodes: [], episodeCount: null, streamingLinks: [] }
+  const copy = { ...book, titles: book.titles.slice(0, 1), descriptions: [], categories: [], type: null }
+  const anime = work(1, 'Frieren')
+
+  for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
+    test(`${name} draws no tracking row and asks no tracker, as the relation's copy or once filed a manga`, () => {
+      const { host, answer } = open(book.uri)
+      expect(root(host).querySelector('.tracking-compact'), 'before any answer').toBeNull()
+      answer(copy)
+      expect(root(host).querySelector('.tracking-compact'), "the relation's copy").toBeNull()
+      answer({ ...book, settled: true })
+      expect(root(host).querySelector('.tracking-compact'), 'filed a manga').toBeNull()
+      expect(answers.tracked).toEqual([])
+    })
+
+    test(`${name} draws an anime's tracking row and asks the trackers once its source files it, at the same kind of address`, () => {
+      const { host, answer } = open(anime.uri)
+      answer(anime)
+      expect(root(host).querySelector('.tracking-compact')).not.toBeNull()
+      expect(answers.tracked).toContain(anime.uri)
+    })
+  }
 })
 
 describe('after a navigation, before the next work has answered', () => {
