@@ -3,7 +3,7 @@ import { mount, unmount, withIntl } from '../components/dom'
 
 import type { FragmentDefinitionNode } from 'graphql'
 
-import { afterAll, afterEach, describe, expect, test, vi, type Mock } from 'vite-plus/test'
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi, type Mock } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
@@ -331,6 +331,41 @@ describe('the search page', () => {
   })
 })
 
+// The owner's answer of 2026-12-07: stub.fkn.app's Format gains Manga, Light Novel and One Shot. With one picked the
+// browse asks for books, the status reads in publishing words, the season filter goes away, and no video format stays
+describe('books on stub.fkn.app', () => {
+  const options = (label: string) => (stream.pickers[label]!.options as { value: string, label: string }[]).map(option => option.label)
+  const text = (selector: string) => [...hosts.at(-1)!.querySelectorAll(selector)].map(element => element.textContent)
+  // each picker drawn, by its label, so the labels of one page are read alone
+  beforeEach(() => { stream.pickers = {} })
+  afterEach(() => { stream.pickers = {} })
+
+  test('a book format asks for books, with a Status in publishing words and no Season', () => {
+    open('/search?format=MANGA&status=RELEASING')
+    expect(stream.started.at(-1)).toEqual({ sorts: ['POPULARITY_DESC'], status: 'RELEASING', formats: ['MANGA'] })
+    expect(options('Status')).toEqual(['Publishing', 'Finished', 'Not yet published', 'Cancelled', 'Hiatus'])
+    expect(text('.chips > button')).toEqual(['Publishing', 'Manga', 'Clear filters'])
+  })
+
+  test('the filters drawn are those of a book: no Season, and Status in place of Airing Status', () => {
+    open('/search?format=NOVEL')
+    expect(Object.keys(stream.pickers)).toEqual(['Genres & Tags', 'Year', 'Format', 'Status', 'Category'])
+    stream.pickers = {}
+    open('/search?format=TV')
+    expect(Object.keys(stream.pickers), 'the control: a video format').toEqual(['Genres & Tags', 'Year', 'Season', 'Format', 'Airing Status', 'Category'])
+  })
+
+  test('picking a book format drops the video formats and the season, and picking a video format drops the books', () => {
+    const page = open('/search?season=FALL&year=2026&format=TV&format=MOVIE')
+    act(() => stream.pickers['Format']!.onChange(['TV', 'MOVIE', 'MANGA']))
+    expect(page.history.at(-1)).toBe('/search?year=2026&format=MANGA')
+    act(() => stream.pickers['Format']!.onChange(['MANGA', 'NOVEL']))
+    expect(page.history.at(-1)).toBe('/search?year=2026&format=MANGA&format=NOVEL')
+    act(() => stream.pickers['Format']!.onChange(['MANGA', 'NOVEL', 'OVA']))
+    expect(page.history.at(-1)).toBe('/search?year=2026&format=OVA')
+  })
+})
+
 // HOR-1026 (stub in the viewer's language): the page's English on stub.fkn.app, pinned before it moves into messages
 describe('its English', () => {
   const options = (label: string) => (stream.pickers[label]!.options as { value: string, label: string }[]).map(option => [option.value, option.label])
@@ -340,7 +375,10 @@ describe('its English', () => {
     open('/search')
     expect(Object.keys(stream.pickers)).toEqual(['Genres & Tags', 'Year', 'Season', 'Format', 'Airing Status', 'Category'])
     expect(options('Season')).toEqual([['WINTER', 'Winter'], ['SPRING', 'Spring'], ['SUMMER', 'Summer'], ['FALL', 'Fall']])
-    expect(options('Format')).toEqual([['TV', 'TV Show'], ['MOVIE', 'Movie'], ['TV_SHORT', 'TV Short'], ['SPECIAL', 'Special'], ['OVA', 'OVA'], ['ONA', 'ONA']])
+    expect(options('Format')).toEqual([
+      ['TV', 'TV Show'], ['MOVIE', 'Movie'], ['TV_SHORT', 'TV Short'], ['SPECIAL', 'Special'], ['OVA', 'OVA'], ['ONA', 'ONA'],
+      ['MANGA', 'Manga'], ['NOVEL', 'Light Novel'], ['ONE_SHOT', 'One Shot'],
+    ])
     expect(options('Airing Status')).toEqual([
       ['RELEASING', 'Airing'], ['FINISHED', 'Finished'], ['NOT_YET_RELEASED', 'Not yet aired'], ['CANCELLED', 'Cancelled'], ['HIATUS', 'Hiatus'],
     ])

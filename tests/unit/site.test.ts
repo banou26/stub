@@ -32,9 +32,10 @@ test.each(['MANGA', 'NOVEL'])('a %s title is kept on anime and stub alone, whate
   }
 })
 
-test.each(['MANGA', 'NOVEL'])('a %s title is listed on no site', book => {
+// the owner's answer of 2026-12-07: search and home list books on stub.fkn.app, and anime.fkn.app shows them as relations
+test.each(['MANGA', 'NOVEL'])('a %s title is listed on stub alone', book => {
   for (const categories of VIDEO_SETS.map(set => [...set, book])) {
-    expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual([])
+    expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual(['stub'])
   }
 })
 

@@ -50,3 +50,8 @@ test('the legal page credits TVmaze, whose values the offline data can carry, wi
   expect(links.TVmaze).toBe('https://www.tvmaze.com/')
   expect(links['CC BY-SA']).toBe('https://creativecommons.org/licenses/by-sa/4.0/')
 })
+
+// stub.fkn.app lists manga and light novels since 2026-12-07, and a book's page links out to where it is read
+test('the legal page says a book is read on its publisher\'s own site, which stub links to', () => {
+  expect(rendered().text).toContain('and a manga or a novel is read on its publisher’s own site, which stub links to.')
+})

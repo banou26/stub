@@ -4,8 +4,9 @@ import { MediaCategory, MediaSeason, MediaStatus, MediaType } from '../../../src
 import { startLanguage } from '../../../src/i18n'
 import {
   EMPTY_SEARCH_FILTERS, SITE_GENRES, YEAR_MIN,
-  formatLabel, genreLabel, hasSearchFilters, legacySearchTerm, namesAQuery, parseSearchFilters, sceneOf, scenePath,
-  searchFiltersQuery, searchHeading, searchPath, seasonLabel, seasonValue, statusLabel, yearMax,
+  choiceLabel, formatLabel, formatOptions, genreLabel, hasSearchFilters, legacySearchTerm, namesAQuery, parseSearchFilters, pickFormats,
+  readsBooks, sceneOf, scenePath, searchFiltersQuery, searchHeading, searchPath, seasonLabel, seasonValue, statusLabel, statusOptions,
+  workStatusLabel, yearMax,
 } from '../../../src/router/search/params'
 import type { SearchFilters } from '../../../src/router/search/params'
 import { writePluginUris } from '../../../src/utils/plugin-links'
@@ -51,7 +52,7 @@ describe('parseSearchFilters', () => {
   })
 
   test('an enum value this build does not know is dropped rather than sent to the sources', () => {
-    const filters = parseSearchFilters('season=AUTUMN&status=PENDING&category=BOOK&format=MANGA&format=TV', AT)
+    const filters = parseSearchFilters('season=AUTUMN&status=PENDING&category=BOOK&format=WEBTOON&format=TV', AT)
     expect(filters.season).toBeNull()
     expect(filters.status).toBeNull()
     expect(filters.category).toBeNull()
@@ -83,6 +84,54 @@ describe('parseSearchFilters', () => {
 // consumes. Pinned rather than fixed: making the writer double-encode would produce a query string
 // that is only correct after wouter's decode, which is a worse trap than a mangled "%41".
 const throughAddressBar = (query: string) => decodeURI(query)
+
+// The owner's answer of 2026-12-07: stub.fkn.app's Format gains Manga, Light Novel and One Shot, and one AniList browse
+// asks for one type, so a book format and a video format are never picked together
+describe('books in the search', () => {
+  const values = (site: 'anime' | 'movie' | 'series' | 'stub') => formatOptions(site).map(option => option.value)
+
+  test('stub.fkn.app offers the three book formats after the video ones, and no other site offers one', () => {
+    expect(values('stub')).toEqual(['TV', 'MOVIE', 'TV_SHORT', 'SPECIAL', 'OVA', 'ONA', 'MANGA', 'NOVEL', 'ONE_SHOT'])
+    for (const site of ['anime', 'movie', 'series'] as const) expect(values(site), site).toEqual(['TV', 'MOVIE', 'TV_SHORT', 'SPECIAL', 'OVA', 'ONA'])
+  })
+
+  test('a book format reads on stub.fkn.app and is dropped on anime.fkn.app', () => {
+    expect(parseSearchFilters('format=MANGA&format=NOVEL', AT, 'stub').formats).toEqual(['MANGA', 'NOVEL'])
+    expect(parseSearchFilters('format=MANGA&format=NOVEL', AT, 'anime').formats).toEqual([])
+  })
+
+  test('an address naming both media reads as its first format\'s', () => {
+    expect(parseSearchFilters('format=TV&format=MANGA&format=MOVIE', AT, 'stub').formats).toEqual(['TV', 'MOVIE'])
+    expect(parseSearchFilters('format=ONE_SHOT&format=TV&format=MANGA', AT, 'stub').formats).toEqual(['ONE_SHOT', 'MANGA'])
+  })
+
+  test('a season beside a book format is dropped, since a book is published in none, and its year and status stay', () => {
+    const filters = parseSearchFilters('format=MANGA&season=SUMMER&year=2019&status=RELEASING', AT, 'stub')
+    expect([filters.season, filters.year, filters.status]).toEqual([null, 2019, 'RELEASING'])
+    expect(parseSearchFilters('format=TV&season=SUMMER', AT, 'stub').season).toBe('SUMMER')
+  })
+
+  test('a format just picked takes the place of every one of the other medium, and the rest stay as picked', () => {
+    expect(pickFormats([MediaType.Tv, MediaType.Movie], [MediaType.Tv, MediaType.Movie, MediaType.Manga])).toEqual(['MANGA'])
+    expect(pickFormats([MediaType.Manga, MediaType.Novel], [MediaType.Manga, MediaType.Novel, MediaType.Ova])).toEqual(['OVA'])
+    expect(pickFormats([MediaType.Manga], [MediaType.Manga, MediaType.OneShot])).toEqual(['MANGA', 'ONE_SHOT'])
+    expect(pickFormats([MediaType.Tv], [MediaType.Tv, MediaType.Ona])).toEqual(['TV', 'ONA'])
+    expect(pickFormats([MediaType.Manga, MediaType.Novel], [MediaType.Novel]), 'one taken off').toEqual(['NOVEL'])
+    expect(readsBooks(['MANGA']) && readsBooks(['NOVEL']) && readsBooks(['ONE_SHOT']) && !readsBooks(['TV', 'MOVIE']) && !readsBooks([])).toBe(true)
+  })
+
+  test('the statuses read in publishing words while a book format is picked', () => {
+    const labels = (formats: string[]) => statusOptions(formats).map(option => choiceLabel(statusOptions(formats), option.value))
+    expect(labels(['MANGA'])).toEqual(['Publishing', 'Finished', 'Not yet published', 'Cancelled', 'Hiatus'])
+    expect(labels(['TV'])).toEqual(['Airing', 'Finished', 'Not yet aired', 'Cancelled', 'Hiatus'])
+    expect(labels([])).toEqual(['Airing', 'Finished', 'Not yet aired', 'Cancelled', 'Hiatus'])
+  })
+
+  test('a work\'s status reads in its kind\'s words', () => {
+    expect([workStatusLabel(MediaStatus.Releasing, 'MANGA'), workStatusLabel(MediaStatus.Releasing, 'NOVEL'), workStatusLabel(MediaStatus.Releasing, 'TV'), workStatusLabel(MediaStatus.Releasing, null)])
+      .toEqual(['Publishing', 'Publishing', 'Airing', 'Airing'])
+  })
+})
 
 describe('the round trip through wouter, which decodes once more than URLSearchParams', () => {
   test('ordinary text, separators and non-ASCII all survive', () => {

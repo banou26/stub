@@ -785,11 +785,84 @@ describe('a book AniList answers', () => {
     ])
   })
 
-  test('is drawn on anime and stub alone, listed on none, and never reaches the legacy store', async () => {
+  test('is drawn on anime and stub alone, listed on stub alone, and never reaches the legacy store', async () => {
     const { media } = await openRecorded(TENKI_MANGA, true)
     const sites = ['anime', 'movie', 'series', 'stub'] as const
     expect(sites.filter(site => siteMedia(media, site))).toEqual(['anime', 'stub'])
-    expect(sites.filter(site => applyMediaFilters([media], {}, site).length)).toEqual([])
+    expect(sites.filter(site => applyMediaFilters([media], {}, site).length)).toEqual(['stub'])
     expect(legacyKept([media])).toEqual([])
+  })
+})
+
+// stub.fkn.app's search with a book format picked, and home's Popular books row
+describe('a browse of books', () => {
+  // the bodies 0.0.115's extractor sent for an anime search and a filtered anime browse of three pages (2026-12-07):
+  // the books' document is another one, so an anime browse asks AniList exactly what it asked before books
+  test('an anime search and an anime browse ask exactly what they asked before', async () => {
+    const sha = (input: Record<string, unknown>) => {
+      const { ctx, requests } = browseContext({ lastPage: 3 })
+      return openMediaPage(ctx, input).then(() => requests.map(request => sha256(JSON.stringify(request))))
+    }
+    expect(await sha({ search: 'frieren', formats: ['TV'], status: 'RELEASING' }))
+      .toEqual(['386b14225b41a113fc15b91e824aa8d6d55630a7cafb6a15f5605d12df54c29e'])
+    expect(await sha({ formats: ['TV', 'MOVIE'], status: 'FINISHED', genres: ['Action'], seasonYear: 2026 })).toEqual([
+      'c519dbaab4581803e9cf8e4b529baf6c0f2ae69b2f0e098a5605b4b18f8de4d3',
+      '88398cce6c60bb65569cd4ebae3104d40bac7dbfcf53ca301654a3233cff2cde',
+      '73ee804cefd5fe474ad3b646ca7cebbf05b4fe0959f2e73c8d18f1c06e3a301a',
+    ])
+  })
+
+  test('a book format asks for MANGA with the book formats alone, a year as a start date and no season', async () => {
+    const { ctx, requests } = browseContext({ lastPage: 12 })
+
+    await openMediaPage(ctx, { formats: ['MANGA', 'NOVEL'], status: 'RELEASING', season: 'SUMMER', seasonYear: 2019, genres: ['Action'], tags: ['Isekai'] })
+
+    expect(requests.map(request => request.variables)).toEqual([1, 2, 3].map(page => ({
+      startDate_like: '2019%',
+      format_in: ['MANGA', 'NOVEL'],
+      status: 'RELEASING',
+      genre_in: ['Action'],
+      tag_in: ['Isekai'],
+      sort: ['POPULARITY_DESC'],
+      page,
+    })))
+    expect(requests[0]!.query).toContain('type: MANGA')
+    expect(requests[0]!.query, 'no season\'s most followed to measure a book against').not.toContain('top: Page')
+    expect(requests[0]!.query, 'the card tags a Korean manga Webtoon').toMatch(/\bcountryOfOrigin\b/)
+  })
+
+  test('a search for a book asks one page of MANGA, ranked by SEARCH_MATCH', async () => {
+    const { ctx, requests } = browseContext({ lastPage: 12 })
+
+    await openMediaPage(ctx, { search: 'chainsaw man', formats: ['MANGA'] })
+
+    expect(requests.map(request => request.variables)).toEqual([{ search: 'chainsaw man', format_in: ['MANGA'], sort: ['SEARCH_MATCH'], page: 1 }])
+    expect(requests[0]!.query).toContain('type: MANGA')
+  })
+
+  // the search page never sends one, since one AniList browse asks for one type
+  test('a format of each medium asks for the books alone', async () => {
+    const { ctx, requests } = browseContext({ lastPage: 1 })
+
+    await openMediaPage(ctx, { formats: ['TV', 'MANGA', 'ONE_SHOT'] })
+
+    expect(requests[0]!.variables.format_in).toEqual(['MANGA', 'ONE_SHOT'])
+    expect(requests[0]!.query).toContain('type: MANGA')
+  })
+
+  test('a listing of books leaves out what AniList marks adult, and a search for one keeps it', async () => {
+    const books = [{ ...CHAINSAW_MAN.data.Media, isAdult: false }, { ...CHAINSAW_MAN.data.Media, id: 2, isAdult: true }]
+    const uris = (nodes: { uri: string }[]) => nodes.map(node => node.uri)
+
+    expect(uris(await browsedNodes(books, { formats: ['MANGA'], sorts: ['POPULARITY_DESC'] }))).toEqual(['anilist:105778'])
+    expect(uris(await browsedNodes(books, { search: 'chainsaw man', formats: ['MANGA'] }))).toEqual(['anilist:105778', 'anilist:2'])
+  })
+
+  test('a browsed book is filed as a book with its country and counts, and never an anime id', async () => {
+    const [webtoon, manga] = await browsedNodes([OMNISCIENT_READER.data.Media, CHAINSAW_MAN.data.Media], { formats: ['MANGA'] })
+
+    expect(webtoon).toMatchObject({ type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'KR', chapterCount: null })
+    expect(manga).toMatchObject({ type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'JP', chapterCount: 232, volumeCount: 24 })
+    expect([webtoon, manga].flatMap(handleUris).filter(uri => uri.startsWith('mal:'))).toEqual([])
   })
 })
