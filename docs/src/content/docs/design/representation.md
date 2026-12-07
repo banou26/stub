@@ -572,7 +572,7 @@ carry different `anilist`, `mal` and `kitsu` ids and sit about 91 days apart (`f
   node reaches `mediaInserter` as a payload under the answering server's origin (the class in which
   `titles { title }` alone cost Crunchyroll's rows their language and score, 2026-09-05), and so does a
   relation node, which AniList mints as a partial snapshot carrying `episodeCount` and `startDate` for
-  a row nobody fetched (`anilist/extractor.ts:589-636`; the schema's own comment calls it "a SNAPSHOT
+  a row nobody fetched (`anilist/extractor.ts:591-638`; the schema's own comment calls it "a SNAPSHOT
   and not necessarily a row this store has ever fetched", `schema.gql:195`). Here the answer
   positions are a closed list, never a blacklist of one segment: a result is an `Answer` only when its
   path is a root payload (`Subscription.media`, a `MediaPage.nodes` entry, the `similarMedia` result,

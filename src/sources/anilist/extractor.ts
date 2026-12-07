@@ -12,7 +12,7 @@ import { createAnilistFrontendSession } from './frontend'
 import { FRANCHISE_EDGES, foldFranchises, franchiseDate, recommendedPicks } from './franchise'
 import { ANILIST_KINDS, type AnilistType } from './kinds'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
-import { BOOK_CATEGORY_OF } from '../../worker/graph/plugins/origins'
+import { BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
 
 export const icon = 'https://anilist.co/img/icons/favicon-32x32.png'
 export const originUrl = 'https://anilist.co'
@@ -523,8 +523,8 @@ const fetchMedia = async (
   return media
 }
 
-const fetchBrowsePage = (variables: BrowseVariables, page: number, context: ExtractorServerContext) =>
-  fetchAnilist<{ Page: Page, top?: Page }>({ query: BROWSE_QUERY, variables: { ...variables, page } }, context)
+const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: number, context: ExtractorServerContext) =>
+  fetchAnilist<{ Page: Page, top?: Page }>({ query: BROWSE_QUERIES[type], variables: { ...variables, page } }, context)
 
 /**
  * One browse, paged.
@@ -536,24 +536,26 @@ const fetchBrowsePage = (variables: BrowseVariables, page: number, context: Extr
  * since its own ranking already puts the answer on the first page.
  *
  * A season listed without a search leaves out what AniList marks adult, after the read, as the bundled
- * season does with the same 150 (scripts/season-popularity.mjs). A browse of one season sets
- * `popularity` over the season's `top`, never over its own first row: a genre's or a format's most
- * followed work is not the season's, and a share of it would overstate every row.
+ * season does with the same 150 (scripts/season-popularity.mjs), and so does a listing of books without a search,
+ * which home's Popular books row is. A browse of one season sets `popularity` over the season's `top`, never over its
+ * own first row: a genre's or a format's most followed work is not the season's, and a share of it would overstate
+ * every row.
  */
-const browse = async (variables: BrowseVariables, context: ExtractorServerContext) => {
-  const data = await fetchBrowsePage({ ...variables, top: Boolean(variables.season && variables.seasonYear) }, 1, context)
+const browse = async ({ type, variables }: Browse, context: ExtractorServerContext) => {
+  const data = await fetchBrowsePage(type, type === 'ANIME' ? { ...variables, top: Boolean(variables.season && variables.seasonYear) } : variables, 1, context)
   const lastPage = data?.Page?.pageInfo?.lastPage
   const most = data?.top?.media?.[0]?.popularity
+  const listing = !variables.search && (Boolean(variables.season) || type === 'MANGA')
 
   const rows = await normalizePage(
     [
       ...data?.Page?.media ?? [],
       ...!variables.search && lastPage
         ? (await Promise.all(
-          Array.from({ length: Math.min(2, lastPage - 1) }, (_, i) => fetchBrowsePage(variables, i + 2, context).then(data => data?.Page?.media ?? []))
+          Array.from({ length: Math.min(2, lastPage - 1) }, (_, i) => fetchBrowsePage(type, variables, i + 2, context).then(data => data?.Page?.media ?? []))
         )).flat()
         : []
-    ].filter(media => !(variables.season && !variables.search && media?.isAdult)),
+    ].filter(media => !(listing && media?.isAdult)),
     media => normalizeMedia(media as Media),
     'AniList browse'
   )
@@ -876,18 +878,13 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
   })
 }
 
-// stub's MediaType is AniList's MediaFormat plus two members it has no format for: ANIME names a
-// category and LIVE_ACTION names a catalogue this one does not carry. Sending either is an invalid
-// enum value, which fails the WHOLE document, so they are dropped rather than passed on.
-const ANILIST_FORMATS = ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA'] as const
-type AnilistFormat = (typeof ANILIST_FORMATS)[number]
-
-/** The arguments BROWSE_QUERY declares, spelled as AniList spells them. */
+/** The arguments the browse documents declare, spelled as AniList spells them. */
 type BrowseVariables = {
   search?: string
   season?: MediaSeasonName
   seasonYear?: number
-  format_in?: AnilistFormat[]
+  startDate_like?: string
+  format_in?: string[]
   status?: string
   genre_in?: string[]
   tag_in?: string[]
@@ -895,15 +892,18 @@ type BrowseVariables = {
   top?: boolean
 }
 
+/** A browse: the AniList type it asks for, which picks its document (`BROWSE_QUERIES`), and its variables. */
+type Browse = { type: AnilistType, variables: BrowseVariables }
+
 /**
  * The browse a `mediaPage` input asks for, or nothing when it names none this source can answer.
  *
  * Answering nothing is the honest reply to an unfiltered page: AniList is asked for a listing, never
- * for the catalogue.
+ * for the catalogue. A book format makes it a browse of MANGA, which the search page never pairs with a video format.
  */
-const browseVariables = (
+const browseOf = (
   input: Pick<MediaPageInput, 'search' | 'status' | 'season' | 'seasonYear' | 'formats' | 'genres' | 'tags'>
-): BrowseVariables | undefined => {
+): Browse | undefined => {
   const search = input.search || undefined
   const namesABrowse =
     Boolean(input.status)
@@ -921,25 +921,78 @@ const browseVariables = (
   // one caller that is ruined by it: picking Airing on the search page asked AniList which shows are
   // in this season rather than which are releasing, so no long-running show could ever match, and the
   // page came back byte for byte identical to an unfiltered season.
-  const formats = (input.formats ?? []).filter((format): format is AnilistFormat => (ANILIST_FORMATS as readonly string[]).includes(format))
+  const type: AnilistType = input.formats?.some(format => bookCategoryOf(format)) ? 'MANGA' : 'ANIME'
+  // stub's MediaType holds two members AniList has no format for: ANIME names a category and LIVE_ACTION names a
+  // catalogue this one does not carry. Sending either, or a format of the other type, is an invalid value, which fails
+  // the WHOLE document, so they are dropped rather than passed on.
+  const kept: readonly string[] = ANILIST_KINDS[type].formats
+  const formats = (input.formats ?? []).filter(format => kept.includes(format))
 
   return {
-    search,
-    season: input.season ?? undefined,
-    seasonYear: input.seasonYear ?? undefined,
-    // an empty list is not a filter: every format the caller named is one AniList has no name for
-    format_in: formats.length ? formats : undefined,
-    status: input.status ?? undefined,
-    genre_in: input.genres?.length ? input.genres : undefined,
-    tag_in: input.tags?.length ? input.tags : undefined,
-    // A season browse must say POPULARITY_DESC: AniList orders by id otherwise, which makes the three
-    // page window an arbitrary slice of a ~400 title season rather than its most popular 150.
-    // SEARCH_MATCH is carried across because the old search query held it as a literal, not because a
-    // search is broken without it: measured on anilist.co/graphql, an unsorted search still answers
-    // sensibly. Saying it keeps the ranking a property of this file rather than of a server default.
-    sort: search ? ['SEARCH_MATCH'] : ['POPULARITY_DESC']
+    type,
+    variables: {
+      search,
+      ...type === 'MANGA'
+        ? { startDate_like: input.seasonYear ? `${input.seasonYear}%` : undefined }
+        : { season: input.season ?? undefined, seasonYear: input.seasonYear ?? undefined },
+      // an empty list is not a filter: every format the caller named is one AniList has no name for
+      format_in: formats.length ? formats : undefined,
+      status: input.status ?? undefined,
+      genre_in: input.genres?.length ? input.genres : undefined,
+      tag_in: input.tags?.length ? input.tags : undefined,
+      // A season browse must say POPULARITY_DESC: AniList orders by id otherwise, which makes the three
+      // page window an arbitrary slice of a ~400 title season rather than its most popular 150.
+      // SEARCH_MATCH is carried across because the old search query held it as a literal, not because a
+      // search is broken without it: measured on anilist.co/graphql, an unsorted search still answers
+      // sensibly. Saying it keeps the ranking a property of this file rather than of a server default.
+      sort: search ? ['SEARCH_MATCH'] : ['POPULARITY_DESC']
+    }
   }
 }
+
+/**
+ * The same browse for books: AniList dates a manga by its start and lists it in no season, so a year is a start date
+ * like `2019%` and there is no season's most followed to measure against. A book's counts and country ride along, for
+ * the card that tags a Korean or Chinese comic Webtoon.
+ */
+const BOOK_BROWSE_QUERY = `
+  query (
+    $search: String
+    $startDate_like: String
+    $format_in: [MediaFormat]
+    $status: MediaStatus
+    $genre_in: [String]
+    $tag_in: [String]
+    $sort: [MediaSort]
+    $page: Int
+  ) {
+    Page(page: $page) {
+      pageInfo {
+        lastPage
+        hasNextPage
+        total
+      }
+      media(
+        type: MANGA
+        search: $search
+        startDate_like: $startDate_like
+        format_in: $format_in
+        status: $status
+        genre_in: $genre_in
+        tag_in: $tag_in
+        sort: $sort
+      ) {
+        isAdult
+        ${MEDIA_FIELDS.split('\n').join('\n      ')}
+        chapters
+        volumes
+        countryOfOrigin
+      }
+    }
+  }
+`
+
+const BROWSE_QUERIES: Record<AnilistType, string> = { ANIME: BROWSE_QUERY, MANGA: BOOK_BROWSE_QUERY }
 
 export const resolvers: Resolvers = {
   Subscription: {
@@ -956,11 +1009,11 @@ export const resolvers: Resolvers = {
     },
     mediaPage: {
       subscribe: async function*(_, { input }, ctx: ExtractorServerContext) {
-        const variables = browseVariables(input)
-        if (!variables) return yield { mediaPage: { nodes: [] } }
+        const asked = browseOf(input)
+        if (!asked) return yield { mediaPage: { nodes: [] } }
         yield {
           mediaPage: {
-            nodes: await browse(variables, ctx)
+            nodes: await browse(asked, ctx)
           }
         }
       }

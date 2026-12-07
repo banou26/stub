@@ -319,15 +319,15 @@ What separates them is recoverability.
   `SIMILAR_MEDIA_TIMEOUT_MS` before `firstSimilarMedia` gives up.
 
 **Where this page corrects the brief:** lanes A and C are the same mechanism at two layers, not two
-mechanisms, and lane C has exactly one first-party instance today. `src/sources/anilist/extractor.ts:960`
-ends `Subscription.mediaPage` without yielding when `browseVariables` refuses an unfiltered listing:
+mechanisms, and lane C has exactly one first-party instance today. `src/sources/anilist/extractor.ts:1013`
+ends `Subscription.mediaPage` without yielding when `browseOf` refuses an unfiltered listing:
 
 ```ts
-const variables = browseVariables(input)
-if (!variables) return
+const asked = browseOf(input)
+if (!asked) return
 ```
 
-`anilist/extractor.ts:899-904` argues the refusal itself, and the argument is right:
+`anilist/extractor.ts:899-902` argues the refusal itself, and the argument is right:
 
 > The browse a `mediaPage` input asks for, or nothing when it names none this source can answer.
 >
@@ -411,7 +411,7 @@ asking another source has nothing to do with a `ceiling` that it did not cause.
 | `continue` (as `return`) | `worker/extractor.ts:762` | the subscription constructor threw | the other sources keep answering |
 | generator `return` | `worker/resolvers/media/index.ts:37` | `!requestedUri \|\| !(isUri \|\| isAggregatedUri)` | 204, stream closed, one warn logged |
 | generator `return` | `worker/resolvers/origin/index.ts:19`, `:48` | `!args.input.id`, empty `ids` | 204, stream closed, nothing logged |
-| generator `return` | `sources/anilist/extractor.ts:960` | `if (!variables) return` | 204 to the fan-out, no uri contributed |
+| generator `return` | `sources/anilist/extractor.ts:1013` | `if (!asked) return` | 204 to the fan-out, no uri contributed |
 | `yield` null | `worker/extractor.ts:457`, `:458`, `:463` | the merged defaults, for any resolver a source omits | reads the refusal off the first payload |
 | `yield` null | `sources/anizip/extractor.ts:121`, `:124` | not aggregated, no `mal` handle | same |
 | `yield` null | `sources/crunchyroll/extractor.ts:573`, `:577` | not a uri, not aggregated | same |
