@@ -1,5 +1,6 @@
-// What src/worker.ts hands the worker before the page's first question, and again on every change: here, the merge
-// order (src/sources/merge-order.ts) and the languages a source added in Settings is handed (src/viewer-languages.ts).
+// What src/worker.ts hands the worker before the page's first question, and again on every change: here, the store it
+// reads, the merge order (src/sources/merge-order.ts) and the languages a source added in Settings is handed
+// (src/viewer-languages.ts).
 import { expect, test, vi } from 'vite-plus/test'
 
 const stored = new Map<string, string>()
@@ -9,7 +10,8 @@ vi.stubGlobal('localStorage', {
   removeItem: (key: string) => { stored.delete(key) },
 })
 vi.stubGlobal('navigator', { languages: ['fr-FR'] })
-vi.stubGlobal('location', new URL('http://localhost/'))
+// the older store's opt out, which a page ignores
+vi.stubGlobal('location', new URL('http://localhost/title/ag:(anilist:1)?store=legacy'))
 
 // every call the page makes on the worker's api, by name
 const handed = vi.hoisted(() => [] as [string, unknown[]][])
@@ -28,6 +30,12 @@ const { writeMergeOrder } = await import('../../src/sources/merge-order')
 
 const languagesHanded = () => handed.filter(([name]) => name === 'setViewerLanguages').map(([, [languages]]) => languages)
 const mergeOrdersHanded = () => handed.filter(([name]) => name === 'setMergeOrder').map(([, [order]]) => order)
+
+// Mutation: hand `setGraphEnabled(false)` again when `readsLegacyStore(location.href)`, and this address asks for no
+// engine and reads the older store.
+test('a page reads the graph, an address carrying ?store=legacy included', () => {
+  expect(handed.filter(([name]) => name === 'setReadStore' || name === 'setGraphEnabled')).toEqual([['setReadStore', ['graph']]])
+})
 
 test('the merge order reaches the worker at start, and again on each change', () => {
   expect(mergeOrdersHanded()).toEqual([[]])
