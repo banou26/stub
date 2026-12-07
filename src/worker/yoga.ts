@@ -9,11 +9,10 @@ import { expose } from 'osra'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { resolvers } from './resolvers'
-import { configureRemoteExtractor, extractors, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
+import { configureRemoteExtractor, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
 import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
-import { exportStore } from './store/export'
 import { enableGraph, exportAnswers, exportAsks, graphCounts, setMergeOrder, setReadStore, traceAnswer, traceGraph } from './graph'
 import { stubTrackerLink } from '../sources/stub/tracker'
 import { fetchImdbTitleCredits } from '../sources/omdb/extractor'
@@ -79,18 +78,9 @@ export const osraResolvers = {
   },
   unregisterRemoteSource: (pluginUri: string) => unregisterRemoteExtractor(pluginUri),
   configureRemoteSource: (pluginUri: string, values: PluginValues) => configureRemoteExtractor(pluginUri, values),
-  // the plugin origins are derived HERE rather than taken from the caller, so a caller cannot decline
-  // to exclude them: a plugin's rows are that user's, never the product's.
-  exportStore: (options?: { excludeOrigins?: string[] }) =>
-    exportStore({
-      excludeOrigins: [
-        ...(options?.excludeOrigins ?? []),
-        ...extractors.filter(entry => entry.pluginUri).map(entry => entry.extractor.origin),
-      ],
-    }),
   // The answer log has no options: it is the whole log, ordered by seq, and a caller that wants a
-  // subset filters it. Unlike `exportStore` there is nothing to exclude, because a plugin source's
-  // answers are rows about that user's own plugin and the export is the user's own.
+  // subset filters it. A plugin source's answers stay in it, since they are rows about that user's
+  // own plugin and the export is the user's own.
   exportAnswers: () => exportAnswers(),
   // The questions the app's own consumer asked through `similarMedia`, ordered by seq. Beside the
   // answer log because they answer opposite halves of one question: the answers say what a source

@@ -1,5 +1,4 @@
 export const EXPORT_PARAM = 'export'
-export const EXPORT_VALUE = 'store'
 export const EXPORT_ANSWERS_VALUE = 'answers'
 
 const asks = (url: string, value: string, base?: string): boolean => {
@@ -11,18 +10,9 @@ const asks = (url: string, value: string, base?: string): boolean => {
 }
 
 /**
- * Whether this url asks for the store export hook. Exactly `?export=store`, never mere presence, so a
- * stray `?export=1` in a shared link cannot attach anything. Never throws: an unparseable url reads
- * false. `base` resolves a relative url, the same way `readPluginUris` takes one.
- */
-export const readExportFlag = (url: string, base?: string): boolean => asks(url, EXPORT_VALUE, base)
-
-/**
- * Whether this url asks for the ANSWER LOG export hook, exactly `?export=answers`.
- *
- * A separate value on the same param, so one page can carry both (`?export=store&export=answers`)
- * and neither reads the other's flag. The log itself only fills behind `?graph=1`; this flag decides
- * whether the page publishes a way to read it.
+ * Whether this url asks for the ANSWER LOG export hook. Exactly `?export=answers`, never mere presence,
+ * so a stray `?export=1` in a shared link cannot attach anything. Never throws: an unparseable url
+ * reads false. `base` resolves a relative url, the same way `readPluginUris` takes one.
  */
 export const readAnswersExportFlag = (url: string, base?: string): boolean => asks(url, EXPORT_ANSWERS_VALUE, base)
 
@@ -31,8 +21,8 @@ export const EXPORT_QUERY_VALUE = 'query'
 /**
  * Whether this url asks for the GRAPHQL PROBE hook, exactly `?export=query`.
  *
- * Its own value on the same param, so a page can carry it beside the other two and none reads
- * another's flag. What it publishes is a way to put a document through the worker exactly as the
+ * Its own value on the same param, so a page can carry it beside the answer log's and neither reads
+ * the other's flag. What it publishes is a way to put a document through the worker exactly as the
  * app's own client does, which is the only way to compare the two read stores on what they ANSWER
  * rather than on what a page happens to render.
  */

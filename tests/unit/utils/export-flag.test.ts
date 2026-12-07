@@ -1,40 +1,35 @@
 import { expect, test } from 'vite-plus/test'
 
 import {
-  EXPORT_ANSWERS_VALUE, EXPORT_PARAM, EXPORT_VALUE, readAnswersExportFlag, readExportFlag, readsLegacyStore,
+  EXPORT_ANSWERS_VALUE, EXPORT_PARAM, readAnswersExportFlag, readQueryProbeFlag, readsLegacyStore,
 } from '../../../src/utils/export-flag'
 
-test('the flag is exactly ?export=store', () => {
+test('the answer log flag is exactly ?export=answers', () => {
   expect(EXPORT_PARAM).toBe('export')
-  expect(EXPORT_VALUE).toBe('store')
-  expect(readExportFlag('https://anime.fkn.app/?export=store')).toBe(true)
-  expect(readExportFlag('https://anime.fkn.app/media/anilist:1?plugin=x&export=store')).toBe(true)
-})
-
-// The answer log is a second value on the same param, so a page may carry both and neither reads the
-// other's flag: `?export=store` must not install the answer hook, or a store walk would publish a
-// function whose engine was never enabled.
-test('the answer log flag is exactly ?export=answers, and the two values are independent', () => {
   expect(EXPORT_ANSWERS_VALUE).toBe('answers')
   expect(readAnswersExportFlag('https://anime.fkn.app/?export=answers')).toBe(true)
   expect(readAnswersExportFlag('https://anime.fkn.app/media/mal:1?graph=1&export=answers')).toBe(true)
-  expect(readAnswersExportFlag('https://anime.fkn.app/?export=store')).toBe(false)
-  expect(readExportFlag('https://anime.fkn.app/?export=answers')).toBe(false)
-
-  const both = 'https://anime.fkn.app/?export=store&export=answers'
-  expect([readExportFlag(both), readAnswersExportFlag(both)]).toEqual([true, true])
 })
 
-test('anything else reads false, including an unparseable url', () => {
-  expect(readExportFlag('https://anime.fkn.app/?export=1')).toBe(false)
-  expect(readExportFlag('https://anime.fkn.app/?plugin=x')).toBe(false)
-  expect(readExportFlag('https://anime.fkn.app/')).toBe(false)
-  expect(readExportFlag('not a url')).toBe(false)
+// `?export=store` attached the older store's export, which is gone: a link or a walk still carrying it attaches nothing.
+// Mutation: read the param's presence rather than its value and the first url attaches both hooks.
+test('anything else reads false, ?export=store and an unparseable url included', () => {
+  for (const url of ['https://anime.fkn.app/?export=store', 'https://anime.fkn.app/?export=1', 'https://anime.fkn.app/?plugin=x', 'https://anime.fkn.app/', 'not a url']) {
+    expect(readAnswersExportFlag(url), url).toBe(false)
+    expect(readQueryProbeFlag(url), url).toBe(false)
+  }
+})
+
+test('the two values on the one param are read apart', () => {
+  const both = 'https://anime.fkn.app/?export=answers&export=query'
+  expect([readAnswersExportFlag(both), readQueryProbeFlag(both)]).toEqual([true, true])
+  expect(readQueryProbeFlag('https://anime.fkn.app/?export=answers')).toBe(false)
+  expect(readAnswersExportFlag('https://anime.fkn.app/?export=query')).toBe(false)
 })
 
 test('a relative url resolves against the base', () => {
-  expect(readExportFlag('/?export=store', 'https://x')).toBe(true)
-  expect(readExportFlag('/', 'https://x')).toBe(false)
+  expect(readAnswersExportFlag('/?export=answers', 'https://x')).toBe(true)
+  expect(readAnswersExportFlag('/', 'https://x')).toBe(false)
 })
 
 // THE STORE FLIP of 2026-09-13: the graph became the default and `?store=legacy` the only way back.
