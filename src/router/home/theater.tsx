@@ -3,10 +3,10 @@ import type { HomeTab } from '../../components/category-tabs'
 
 import { css } from '@emotion/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'preact/compat'
-import { LucidePause, LucidePlay } from 'lucide-react'
+import { Info, LucidePause, LucidePlay } from 'lucide-react'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
-import { useRoute } from 'wouter'
+import { Link, useRoute } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
@@ -19,9 +19,10 @@ import { asAggregatedUri } from '../../utils/uri'
 import { onPluginsChange, pluginStatuses } from '../../plugins'
 import { firstSeasonRedirect } from '../../components/media-seasons'
 import { mediumOfCategories, site } from '../../site'
-import { getRouterRoutePath, Route } from '../path'
-import { GET_MEDIA_DETAILS, MediaPlay } from './media-details'
-import { currentMedia } from './modal-media'
+import { getRoutePath, getRouterRoutePath, Route } from '../path'
+import { readOn } from '../title/facts'
+import { GET_MEDIA_DETAILS, MediaPlay, ReadOn } from './media-details'
+import { currentMedia, pageMedium } from './modal-media'
 
 const style = css`
 height: 70vh;
@@ -128,6 +129,7 @@ height: 70vh;
   /* reserved before the button arrives, since the block is centred and would otherwise move up */
   .actions {
     height: 4.4rem;
+    max-width: 100%;
   }
 
   .play {
@@ -149,6 +151,14 @@ height: 70vh;
   }
 
   .play:hover { background: rgba(255, 255, 255, 0.85); }
+
+  /* a reader's name runs longer than Play's words: one line, cut short of the banner's width, its whole name in its title */
+  .play.read {
+    max-width: 100%;
+    white-space: nowrap;
+
+    & > span { overflow: hidden; text-overflow: ellipsis; }
+  }
 }
 
 @media (max-width: 768px) {
@@ -192,13 +202,27 @@ const TheaterSeasonPlay = ({ uri }: { uri: string }) => {
   return <MediaPlay media={currentMedia(result, uri)}/>
 }
 
-/** The show's Play, Continue or Rewatch. Keyed by the show, since urql keeps the last show's answer when the uri changes. */
+/**
+ * The show's Play, Continue or Rewatch, or a book's Read on as its page draws it, else More details to that page. Keyed
+ * by the show, since urql keeps the last show's answer when the uri changes.
+ */
 const TheaterPlay = ({ uri }: { uri: string }) => {
+  const intl = useIntl()
   const [result] = useSubscription({
     query: GET_MEDIA_DETAILS,
     variables: { input: { uri }, descriptionInput: { type: MediaDescriptionContentType.Html } },
   })
   const media = currentMedia(result, uri)
+  if (media && pageMedium(media.categories, uri) === 'BOOK') {
+    const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
+    return reader
+      ? <ReadOn link={reader}/>
+      : (
+        <Link className="play" href={getRoutePath(Route.TITLE, { uri: media.uri, name: media.titles.at(0)?.title })}>
+          <Info size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
+        </Link>
+      )
+  }
   const currentUris = media ? [media.uri, ...(media.handles ?? []).map(handle => handle.node.uri)] : []
   const firstSeason = firstSeasonRedirect(media?.seasons, currentUris)
   if (firstSeason) return <TheaterSeasonPlay key={firstSeason} uri={asAggregatedUri(firstSeason)}/>

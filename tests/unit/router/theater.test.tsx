@@ -10,7 +10,7 @@ import { memoryLocation } from 'wouter/memory-location'
 import { MediaCategory } from '../../../src/generated/graphql'
 
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['LucidePause', 'LucidePlay', 'Volume', 'Volume1', 'Volume2', 'VolumeX'].map(name => [name, () => null])))
+  ['BookOpen', 'Info', 'LucidePause', 'LucidePlay', 'Volume', 'Volume1', 'Volume2', 'VolumeX'].map(name => [name, () => null])))
 
 const player = vi.hoisted(() => ({ fail: () => {} }))
 vi.mock('../../../src/components/yt-minimal-player', async () => {
@@ -25,7 +25,7 @@ vi.mock('../../../src/components/yt-minimal-player', async () => {
 
 // The details of a show by its uri, and the viewer's tracking. Like urql 4.2.2's `computeNextState`, a
 // subscription keeps its last answer when its variables change.
-const answer = vi.hoisted(() => ({ details: {} as Record<string, unknown>, tracking: undefined as unknown }))
+const answer = vi.hoisted(() => ({ details: {} as Record<string, unknown>, tracking: undefined as unknown, asked: [] as (string | undefined)[] }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
@@ -35,6 +35,7 @@ vi.mock('urql', async () => {
     ) => {
       const last = useRef<{ data?: unknown, operation: { variables: { input: { uri: string } } } } | undefined>(undefined)
       const name = query.definitions[0]?.name?.value
+      if (!pause) answer.asked.push(name)
       const data = pause ? undefined
         : name === 'GetMediaDetails' ? answer.details[variables.input.uri] && { media: answer.details[variables.input.uri] }
         : name === 'MediaTracking' ? answer.tracking && { tracking: answer.tracking }
@@ -109,6 +110,7 @@ afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   answer.details = {}
   answer.tracking = undefined
+  answer.asked = []
   sources.states = []
   setSite('stub')
   vi.restoreAllMocks()
@@ -693,6 +695,30 @@ test('holds the playing series and trailer when a trailerless season card replac
 
 // stub.fkn.app's banner draws on every row its tab shows, as src/router/home/index.tsx passes them
 const book = (id: string, { banners = [`https://img.test/${id}-banner.jpg`] } = {}) => ({ ...show(id, { trailers: [], banners }), categories: ['MANGA'] })
+// what a book's page asks of it: no episode, and its readers and publisher's pages as AniList names them
+const bookDetails = (id: string, streamingLinks: object[]) => ({ ...book(id), descriptions: [], episodes: [], seasons: [], streamingLinks })
+const MANGA_PLUS = { site: 'MANGA Plus', url: 'https://mangaplus.shueisha.co.jp/titles/100191', language: 'en', reads: true }
+const JUMP_PLUS = { site: 'Shonen Jump Plus', url: 'https://shonenjumpplus.com/episode/10834108156650024834', language: 'ja', reads: true }
+
+test('a book in the banner draws a still with no pause or mute, reads Read on its reader as its page does, and asks no tracking', () => {
+  setSite('stub')
+  answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [JUMP_PLUS, MANGA_PLUS])
+  vi.spyOn(Math, 'random').mockReturnValue(0.99)
+  const { shown, backdrop, controls, play } = hero([show('frieren')], [book('chainsaw')])
+  expect(shown()).toEqual({ title: 'chainsaw title', description: 'chainsaw description', trailer: undefined })
+  expect(backdrop()).toContain('https://img.test/chainsaw-banner.jpg')
+  expect(controls()).toBe(false)
+  expect(play()).toEqual({ label: 'Read on MANGA Plus', href: MANGA_PLUS.url })
+  expect(answer.asked, 'no tracking is asked of a book').not.toContain('MediaTracking')
+})
+
+test('a book with no reader in the viewer\'s language opens its page, More details', () => {
+  setSite('stub')
+  answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS, { site: 'Seven Seas Entertainment', url: 'https://sevenseasentertainment.com/series/mushoku-tensei', language: 'en' }])
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const { play } = hero([book('mushoku')])
+  expect(play()).toEqual({ label: 'More details', href: `/title/${uriOf('mushoku')}/mushoku-title` })
+})
 
 test('on stub.fkn.app a load lands on one row or another: the anime, its trailer playing with Play, or the books', () => {
   setSite('stub')
