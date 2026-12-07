@@ -9,6 +9,7 @@ import { MediaCategory, MediaSeason, MediaStatus, MediaType } from '../../genera
 import { intl } from '../../i18n'
 import { JUSTWATCH_GENRES, genreKey } from '../../sources/justwatch/genres'
 import { site, type Site } from '../../site'
+import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 
 import { isSceneCode } from '../../scene/search'
 
@@ -381,6 +382,10 @@ export const statusLabel = (status: MediaStatus | null | undefined): string | un
 
 /** A book's release status in publishing words ("Publishing"). */
 export const publishingStatusLabel = (status: MediaStatus | null | undefined): string | undefined => choiceLabel(PUBLISHING_STATUS_OPTIONS, status)
+
+/** A work's release status in the words of its kind: publishing words for a book `type` (or relation format), else airing. */
+export const workStatusLabel = (status: MediaStatus | null | undefined, type: string | null | undefined): string | undefined =>
+  bookCategoryOf(type) ? publishingStatusLabel(status) : statusLabel(status)
 
 /**
  * A broadcast window as one label ("Fall 2026"), from whichever half is known.

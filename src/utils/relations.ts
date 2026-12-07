@@ -1,5 +1,7 @@
 import type { GetMediaDetailsSubscription } from '../generated/graphql'
 
+import { site, siteAllows, type Site } from '../site'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { isVideoFormat } from './franchise-layout'
 import { relationRank } from './relation-labels'
 
@@ -14,11 +16,11 @@ export const sortRelations = (edges: readonly RelationEdge[]): RelationEdge[] =>
   [...edges].sort((a, b) => relationRank(a.relation) - relationRank(b.relation))
 
 /**
- * Only the works this app can actually play.
- *
- * Stub aggregates VIDEO. A source novel and a manga are real relations and genuinely interesting, but
- * neither is something you can open here, so a card for one is a dead end: it navigates to a page with
- * no episodes and no way to read it. They come back when there is a product to hand them to.
+ * The related works a card can open on `current`: every work you watch, and a manga, a novel or a one-shot where the
+ * site keeps a book's page (src/site.ts). A format that is neither, which no page here draws, is left out.
  */
-export const watchableRelations = (edges: readonly RelationEdge[]): RelationEdge[] =>
-  edges.filter(edge => isVideoFormat(edge.format))
+export const shownRelations = (edges: readonly RelationEdge[], current: Site = site): RelationEdge[] =>
+  edges.filter(edge => {
+    const book = bookCategoryOf(edge.format)
+    return book ? siteAllows([book], current) : isVideoFormat(edge.format)
+  })

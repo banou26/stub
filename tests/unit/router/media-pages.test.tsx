@@ -889,7 +889,7 @@ describe('Relations', () => {
   const related = (relation: string, format: string, id: number, title: string) =>
     ({ relation, format, node: { _id: `anilist:${id}`, uri: `anilist:${id}`, titles: [{ title }], covers: [] } })
   // The Apothecary Diaries season 3's relations as AniList names them, 2026-10-17: a prequel, a sequel and three more
-  // that play, and the novel and manga it adapts, which do not
+  // that play, and the novel and manga it adapts, each a card where the site keeps a book's page
   const apothecary = [
     related('ADAPTATION', 'NOVEL', 99026, 'The Apothecary Diaries'),
     related('PREQUEL', 'TV', 176301, 'The Apothecary Diaries Season 2'),
@@ -908,7 +908,7 @@ describe('Relations', () => {
     [...root.querySelectorAll('[data-relations] nav[aria-label="Relations pages"] button[aria-label^="Page "]')].map(button => button.textContent)
   const current = (root: Element) => root.querySelector('[data-relations] nav button[aria-current="page"]')?.textContent
 
-  for (const [name, relations, pages] of [['The Apothecary Diaries season 3', apothecary, ['1', '2']], ['One Piece', onePiece, ['1', '2', '3', '4', '5', '…', '21']]] as const) {
+  for (const [name, relations, pages] of [['The Apothecary Diaries season 3', apothecary, ['1', '2', '3']], ['One Piece', onePiece, ['1', '2', '3', '4', '5', '…', '21']]] as const) {
     test(`the preview draws ${name}'s as the title page does: a page of three in its order, and page buttons`, () => {
       const media = { ...work(1, name), relations }
       const { host, answer } = titlePage(media.uri)
@@ -922,12 +922,27 @@ describe('Relations', () => {
     })
   }
 
-  test('ranked by what the relation is, a sequel beside the prequel, and only works that play', () => {
-    // out of rank order, under the novel linked as the source, which ranks first and does not play
-    const relations = [...apothecary.slice(1), related('SOURCE', 'NOVEL', 99026, 'The Apothecary Diaries')].reverse()
-    const media = { ...work(1, 'The Apothecary Diaries Season 3'), relations }
+  // out of rank order, under the novel linked as the source, which ranks first
+  const ranked = [...apothecary.slice(1), related('SOURCE', 'NOVEL', 99026, 'The Apothecary Diaries')].reverse()
+
+  test('ranked by what the relation is, the source novel first and a sequel beside the prequel', () => {
+    const media = { ...work(1, 'The Apothecary Diaries Season 3'), relations: ranked }
     preview(media.uri).answer(media)
-    expect(titles(modal())).toEqual(['The Apothecary Diaries Season 2', 'Kusuriya no Hitorigoto 3rd Season Part 2', 'The Apothecary Diaries: The Late Lady’s Treasure'])
+    expect(titles(modal())).toEqual(['The Apothecary Diaries', 'The Apothecary Diaries Season 2', 'Kusuriya no Hitorigoto 3rd Season Part 2'])
+    expect([...modal().querySelectorAll('[data-relations] .relation-card .meta')].map(meta => meta.textContent).at(0)).toBe('Light Novel')
+  })
+
+  // the owner's answer of 2026-12-07: movies.fkn.app and series.fkn.app keep no book, so a card would open nothing
+  test('on movies.fkn.app, only the works that play', async () => {
+    const { setSite } = await import('../../../src/site')
+    setSite('movie')
+    try {
+      const media = { ...work(1, 'The Apothecary Diaries Season 3'), relations: ranked }
+      preview(media.uri).answer(media)
+      expect(titles(modal())).toEqual(['The Apothecary Diaries Season 2', 'Kusuriya no Hitorigoto 3rd Season Part 2', 'The Apothecary Diaries: The Late Lady’s Treasure'])
+    } finally {
+      setSite('stub')
+    }
   })
 
   test('another work opened in the preview starts its relations on their first page', () => {

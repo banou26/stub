@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { sortRelations, watchableRelations, type RelationEdge } from '../../../src/utils/relations'
+import { shownRelations, sortRelations, type RelationEdge } from '../../../src/utils/relations'
 
-const edge = (relation: string, id: string, format = 'TV'): RelationEdge =>
+const edge = (relation: string, id: string, format: string | null = 'TV'): RelationEdge =>
   ({ relation, format, node: { uri: `anilist:${id}`, titles: [{ title: id }] } } as unknown as RelationEdge)
 
 const uris = (edges: readonly RelationEdge[]) => edges.map(e => e.node.uri)
@@ -14,9 +14,30 @@ describe('sortRelations', () => {
   })
 })
 
-describe('watchableRelations', () => {
-  test('keeps the works this app can play and drops a novel or a manga', () => {
-    expect(uris(watchableRelations([edge('SOURCE', 'novel', 'NOVEL'), edge('PREQUEL', 'season'), edge('ALTERNATIVE', 'manga', 'MANGA')])))
-      .toEqual(['anilist:season'])
+// Mushoku Tensei's relations as AniList names them: its source light novel, its sequel, its manga and a one-shot, a
+// music video, an untyped work, and a format no page here draws
+const MUSHOKU = [
+  edge('SOURCE', 'novel', 'NOVEL'),
+  edge('SEQUEL', 'cour-2'),
+  edge('ALTERNATIVE', 'manga', 'MANGA'),
+  edge('SIDE_STORY', 'one-shot', 'ONE_SHOT'),
+  edge('OTHER', 'music', 'MUSIC'),
+  edge('OTHER', 'untyped', null),
+  edge('OTHER', 'game', 'GAME'),
+]
+
+describe('shownRelations', () => {
+  // the owner's answer of 2026-12-07: books in the Relations row by default, on the sites that keep a book's page
+  test('keeps the novel, the manga and the one-shot beside the works you watch on stub and anime', () => {
+    for (const site of ['stub', 'anime'] as const) {
+      expect(uris(shownRelations(MUSHOKU, site)), site)
+        .toEqual(['anilist:novel', 'anilist:cour-2', 'anilist:manga', 'anilist:one-shot', 'anilist:music', 'anilist:untyped'])
+    }
+  })
+
+  test('keeps only the works you watch on movies and series, which keep no book', () => {
+    for (const site of ['movie', 'series'] as const) {
+      expect(uris(shownRelations(MUSHOKU, site)), site).toEqual(['anilist:cour-2', 'anilist:music', 'anilist:untyped'])
+    }
   })
 })

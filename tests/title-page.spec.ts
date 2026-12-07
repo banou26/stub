@@ -745,8 +745,9 @@ test('in the modal, a relation card and a series graph node still open the modal
   await expect(page.locator('.work-node[title="Spec Sequel"]')).toHaveAttribute('href', `/media/${SEQUEL}/spec-sequel`)
 })
 
-// The Apothecary Diaries season 3's relations, five that play, and One Piece's 61 (tests/fake-fetch.ts)
-const RELATED = [['ag:(anilist:900020)', 2], ['ag:(anilist:900030)', 21]] as const
+// The Apothecary Diaries season 3's relations, five that play and the novel and manga it adapts, and One Piece's 61
+// (tests/fake-fetch.ts)
+const RELATED = [['ag:(anilist:900020)', 3], ['ag:(anilist:900030)', 21]] as const
 
 test('in the modal, Relations are even rows of three a page, one card a row on a phone', async ({ page }) => {
   test.setTimeout(120_000)
@@ -3022,5 +3023,36 @@ test('a book\'s address ends on the not-found page on movies.fkn.app and series.
     await page.goto(`${at}/title/${CHAINSAW_MAN}`)
     await expect(page.getByText('404 No page found'), site).toBeVisible({ timeout: 75_000 })
     await expect(heading(page), site).toHaveCount(0)
+  }
+})
+
+// The owner's answer of 2026-12-07: an anime's Relations row shows its manga, novels and one-shots by default, each a
+// card of its kind opening the book's page. Spec Adapted names Chainsaw Man's manga as its source and Mushoku Tensei's
+// light novel beside it (tests/fake-fetch.ts), and this origin is stub.fkn.app's
+const ADAPTED = 'ag:(anilist:900150)'
+
+test('an anime\'s Relations row shows its manga and its novel as cards of their kind, and the manga opens its book page, at 1440 and 390 px', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${origin}/title/${ADAPTED}`)
+    await expect(heading(page)).toHaveText('Spec Adapted', { timeout: 30_000 })
+    const cards = page.locator('[data-relations] a.relation-card')
+    await expect(cards.first()).toBeVisible({ timeout: 30_000 })
+    const read = (card: Locator) => card.evaluate(element => [...element.querySelectorAll('.relation, .title, .meta')].map(line => line.textContent))
+    expect(await read(cards.first()), `${width} px: the source first`).toEqual(['Source', 'Chainsaw Man', 'Manga · Finished'])
+    if (width > 768) {
+      expect(await Promise.all((await cards.all()).map(read)), `${width} px`).toEqual([
+        ['Source', 'Chainsaw Man', 'Manga · Finished'],
+        ['Sequel', 'Spec Sequel', 'TV · Finished'],
+        ['Side story', 'Mushoku Tensei: Jobless Reincarnation', 'Light Novel · Finished'],
+      ])
+    }
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+
+    await cards.first().click()
+    await expect(page).toHaveURL(`${origin}/title/ag:(anilist:105778)/chainsaw-man`)
+    await expect(heading(page)).toHaveText('Chainsaw Man', { timeout: 30_000 })
+    await expect(page.locator('.actions a.play')).toHaveText('Read on MANGA Plus', { timeout: 30_000 })
+    await expectNoVideoParts(page, `${width} px, the book opened from the row`)
   }
 })

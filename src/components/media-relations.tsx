@@ -12,9 +12,9 @@ import { joinFacts } from '../i18n'
 import { getRoutePath, Route } from '../router/path'
 import { carriedSearch } from '../router/debug/trace'
 import { asAggregatedUri } from '../utils/uri'
-import { sortRelations, watchableRelations, type RelationEdge } from '../utils/relations'
+import { shownRelations, sortRelations, type RelationEdge } from '../utils/relations'
 import { relationLabel, workFormatLabel } from '../utils/relation-labels'
-import { statusLabel } from '../router/search/params'
+import { workStatusLabel } from '../router/search/params'
 import { releaseDateLabel } from '../utils/release-date'
 import { useCoverUrl } from '../utils/use-cover-url'
 
@@ -201,9 +201,10 @@ const WorkCards = (
 }
 
 /**
- * A work's relations, on the title page and in the preview alike: the related works this app can play, ranked by what
- * the relation is. `action` sits beside the heading, a card opens on `route`, and `pending` holds a full page's place
- * while a source that names relations has yet to answer.
+ * A work's relations, on the title page and in the preview alike: the related works a card can open on this site
+ * (`shownRelations`), ranked by what the relation is, each with its kind and its status in that kind's words. `action`
+ * sits beside the heading, a card opens on `route`, and `pending` holds a full page's place while a source that names
+ * relations has yet to answer.
  */
 const MediaRelations = (
   { relations, action, route = Route.MEDIA, pending = false }:
@@ -213,13 +214,13 @@ const MediaRelations = (
   // Nothing at all rather than an empty heading: only some sources name relations, so most media have
   // none and a "Relations" heading over blank space reads as a page that failed to load. The action
   // goes with it: whatever it opens is built from the same source that named these.
-  const cards = sortRelations(watchableRelations(relations)).map(edge => ({
+  const cards = sortRelations(shownRelations(relations)).map(edge => ({
     key: `${edge.relation}:${edge.node.uri}`,
     node: edge.node,
     label: relationLabel(edge.relation),
     // `format` rides on the EDGE rather than the node because `MediaType` is anime formats only and a
     // franchise's relations are mostly not anime. See the schema's own note on the field.
-    meta: joinFacts([workFormatLabel(edge.format), statusLabel(edge.node.status)]),
+    meta: joinFacts([workFormatLabel(edge.format), workStatusLabel(edge.node.status, edge.format)]),
   }))
   return <WorkCards name="relations" heading={heading} cards={cards} action={action} route={route} pending={pending}/>
 }
@@ -237,7 +238,7 @@ export const MediaRecommendations = (
     key: node.uri,
     node,
     label: joinFacts([workFormatLabel(node.type), releaseDateLabel(node.startDate?.slice(0, 4), { locale: intl.locale })]),
-    meta: statusLabel(node.status),
+    meta: workStatusLabel(node.status, node.type),
   }))
   return <WorkCards name="recommendations" heading={heading} cards={cards} route={route} pending={false}/>
 }

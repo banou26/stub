@@ -155,6 +155,16 @@ const LATE_FILM_NODE = {
 const JUSTWATCH = [[RATED, RATED_NODE], [FILM, FILM_NODE], [PRIME_FILM, PRIME_FILM_NODE], [LATE_FILM, LATE_FILM_NODE]] as const
 // three books as AniList answered them, read signed out on 2026-12-07
 const BOOKS = [CHAINSAW_MAN, OMNISCIENT_READER, MUSHOKU_NOVEL]
+// a relation's node as AniList names a book beside an anime
+const bookNode = ({ data: { Media: { id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate } } }: (typeof BOOKS)[number]) =>
+  ({ id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate })
+// a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
+const ADAPTED = { id: 900150, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Adapted' } }
+const ADAPTED_RELATIONS = [
+  { relationType: 'SEQUEL', node: SEQUEL },
+  { relationType: 'SOURCE', node: bookNode(CHAINSAW_MAN) },
+  { relationType: 'SIDE_STORY', node: bookNode(MUSHOKU_NOVEL) },
+]
 const SEQUEL_THEMES = {
   data: {
     findAnimeByExternalSite: [{
@@ -224,7 +234,8 @@ const TMDB: Record<string, string> = {
 // (anilist:900060) with Tubi alone, forty seconds later.
 // AniList answers three books as it did on 2026-12-07: Chainsaw Man (anilist:105778), a finished manga with its counts
 // and readers, Omniscient Reader (anilist:119257), a Korean webtoon still releasing with no counts, and Mushoku Tensei's
-// light novel (anilist:85470), which has its publisher's page and no reader.
+// light novel (anilist:85470), which has its publisher's page and no reader, and Spec Adapted (anilist:900150), a show,
+// names the manga as its source and the novel beside it.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
@@ -283,7 +294,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   if (described) return Response.json({ data: { Media: { ...described, ...credits } } })
   if (variables.id === YEAR_FILM.id || variables.idMal === YEAR_FILM.idMal) return Response.json({ data: { Media: { ...YEAR_FILM, ...credits } } })
   if (variables.id === MERGE.id || variables.idMal === MERGE.idMal) return Response.json({ data: { Media: { ...MERGE, ...credits } } })
-  for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS]] as const) {
+  for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
   const book = BOOKS.find(({ data }) => data.Media.id === variables.id)

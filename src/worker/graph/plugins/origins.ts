@@ -194,9 +194,13 @@ export const BOOK_CATEGORY_OF: Record<string, string> = { MANGA: 'MANGA', ONE_SH
 /** The categories a book is filed under. */
 export const BOOK_CATEGORIES = [...new Set(Object.values(BOOK_CATEGORY_OF))]
 
+/** The category a book `type` (or a relation's format, AniList's same words) files under, and nothing for any other. */
+export const bookCategoryOf = (type: unknown): string | undefined =>
+  typeof type === 'string' && Object.hasOwn(BOOK_CATEGORY_OF, type) ? BOOK_CATEGORY_OF[type] : undefined
+
 /** A row's medium, from its origin and its own `type`. Everything that is not a book is VIDEO. */
 export const mediumOf = (origin: string, type?: unknown): Medium =>
-  BOOK_ORIGINS.has(origin) || (typeof type === 'string' && Object.hasOwn(BOOK_CATEGORY_OF, type)) ? 'BOOK' : 'VIDEO'
+  BOOK_ORIGINS.has(origin) || bookCategoryOf(type) ? 'BOOK' : 'VIDEO'
 
 /** The media `plugin:title` pairs. */
 export const TITLE_MEDIA = new Set<Medium>(['VIDEO'])
