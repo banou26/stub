@@ -288,6 +288,14 @@ describe('a book entry', () => {
     expect(entryMedium(entry!, liveValues(entry!).values)).toBe('BOOK')
   })
 
+  test("keeps the country its page showed as a stamped field, which a save naming none leaves alone", async () => {
+    const store = memoryStore()
+    const journal = await openJournal(store, { now: clock(1_000, 2_000), uuid })
+    await journal.save(MONSTER, (patchFrom({ progress: 1 }, { ...BOOK_SHOWN, countryOfOrigin: 'KR' }) as { patch: Patch }).patch)
+    await journal.save(MONSTER, bookPatch({ progress: 2 }))
+    expect(onDisk(store)[0]!.fields).toMatchObject({ countryOfOrigin: stamped('KR', 1_000), progress: stamped(2, 2_000) })
+  })
+
   test('is listed on its volumes alone', () => {
     expect(isListed({ progressVolumes: 1 })).toBe(true)
   })
@@ -359,6 +367,26 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
     expect(found.state).toBe('LISTED')
     expect(found.state === 'LISTED' && found.values).toEqual({ status: 'WATCHING', progress: 12, title: 'Monster', episodeCount: 162 })
     expect(old.listedCount({ version: 1, device: 'device-a', clock: 0, entries: older.entries() })).toBe(1)
+  })
+
+  // APP-1311: what My list writes of a book, its volumes raised by its + and the country its page named
+  test('read a book entry holding its country and volumes as a listed entry, and drop both as they drop its type, which its page writes back', async () => {
+    const store = memoryStore()
+    const shown = { ...BOOK_SHOWN, countryOfOrigin: 'KR' }
+    const journal = await openJournal(store, { now: clock(1_000, 2_000, 5_000), uuid })
+    await journal.save(MONSTER, (patchFrom({ status: 'WATCHING', progress: 1 }, shown) as { patch: Patch }).patch)
+    await journal.save(MONSTER, bookPatch({ progressVolumes: 3 }))
+
+    const older = await old.openJournal(store, { now: clock(3_000), uuid })
+    expect(older.find(oldWritable('ag:(anilist:30001)'))).toMatchObject({ state: 'LISTED', values: { status: 'WATCHING', progress: 1, title: 'Monster' } })
+    expect(old.listedCount({ version: 1, device: 'device-a', clock: 0, entries: older.entries() })).toBe(1)
+    await older.save(oldWritable('ag:(anilist:2)'), { status: 'PLANNING' })
+    const book = () => onDisk(store).find(entry => entry.ids.includes('anilist:30001'))!
+    expect(Object.keys(book().fields).sort()).toEqual(['episodeCount', 'progress', 'status', 'title'])
+
+    const reopened = await openJournal(store, { now: clock(6_000), uuid })
+    await reopened.save(MONSTER, (patchFrom({ progress: 2 }, shown) as { patch: Patch }).patch)
+    expect(liveValues(book()).values).toMatchObject({ progress: 2, bookType: 'MANGA', countryOfOrigin: 'KR' })
   })
 
   test('merge it with a copy of their own: an entry in one file only is kept whole, one in both loses its book fields', () => {

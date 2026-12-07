@@ -973,6 +973,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       chapterCount={current?.chapterCount}
       volumeCount={current?.volumeCount}
       type={current?.type}
+      countryOfOrigin={current?.countryOfOrigin}
     />
   )
   const links = (

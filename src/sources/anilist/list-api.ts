@@ -43,6 +43,7 @@ export type AnilistMedia = {
   type?: string | null
   chapters?: number | null
   idMal?: number | null
+  countryOfOrigin?: string | null
 }
 
 export type AnilistViewer = { id: number, name: string, mediaListOptions: { scoreFormat: string | null } | null }
@@ -67,11 +68,11 @@ const MEDIA_FIELDS = `
   coverImage { large }
 `
 
-// what each type's reads ask: a book's adds its volumes, chapters, type and MyAnimeList id, and an anime's is
+// what each type's reads ask: a book's adds its volumes, chapters, type, MyAnimeList id and country, and an anime's is
 // what it always was, so its requests stay byte for byte the same
 const FIELDS: Record<AnilistType, { entry: string, media: string }> = {
   ANIME: { entry: ENTRY_FIELDS, media: MEDIA_FIELDS },
-  MANGA: { entry: `${ENTRY_FIELDS}  progressVolumes\n`, media: `${MEDIA_FIELDS}  type\n  chapters\n  idMal\n` },
+  MANGA: { entry: `${ENTRY_FIELDS}  progressVolumes\n`, media: `${MEDIA_FIELDS}  type\n  chapters\n  idMal\n  countryOfOrigin\n` },
 }
 
 /**
@@ -317,7 +318,7 @@ const MEDIA_STATUSES = new Set<string>(['FINISHED', 'RELEASING', 'NOT_YET_RELEAS
 
 /**
  * One entry of the whole list as an item, with what AniList says of its media. A book's item names every
- * id it is known by, its MyAnimeList manga id included, so the lists join it on any of them.
+ * id it is known by, its MyAnimeList manga id included, so the lists join it on any of them, and its country.
  */
 export const listItemOf = (media: AnilistListMedia, entry: AnilistEntry): ListItem => {
   const kind = kindOf(media)
@@ -329,7 +330,7 @@ export const listItemOf = (media: AnilistListMedia, entry: AnilistEntry): ListIt
     nextAiringEpisode: media.nextAiringEpisode
       ? { episodeNumber: media.nextAiringEpisode.episode, airingAt: new Date(media.nextAiringEpisode.airingAt * 1_000).toISOString() }
       : null,
-    ...kind.medium === 'BOOK' ? { ids: [`${ANILIST_TRACKER_ID}:${media.id}`, ...media.idMal ? [`${kind.malOrigin}:${media.idMal}`] : []] } : {},
+    ...kind.medium === 'BOOK' ? { ids: [`${ANILIST_TRACKER_ID}:${media.id}`, ...media.idMal ? [`${kind.malOrigin}:${media.idMal}`] : []], countryOfOrigin: media.countryOfOrigin ?? null } : {},
   }
 }
 

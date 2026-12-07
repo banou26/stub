@@ -112,6 +112,8 @@ type Props = {
   chapterCount?: number | null
   volumeCount?: number | null
   type?: MediaType | null
+  /** A book's country of origin, kept with its entry so a list reads a Korean or Chinese comic as a webtoon. */
+  countryOfOrigin?: string | null
   /** The categories of the media `uri` names, which tell a video from a book. */
   categories?: readonly string[] | null
   /**
@@ -153,7 +155,7 @@ const usePlayed = (link: PlaybackLink | undefined, episode: number | null | unde
 }
 
 const WorkTracking = (
-  { work, address, uri, title, cover, episodeCount, movie, chapterCount, volumeCount, type, categories, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
+  { work, address, uri, title, cover, episodeCount, movie, chapterCount, volumeCount, type, countryOfOrigin, categories, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
   Props & { sameWork: boolean, counted: Map<string, number | null | undefined> }
 ) => {
   const intl = useIntl()
@@ -167,7 +169,7 @@ const WorkTracking = (
   shown.current = heldOf(askedOn(shown.current, asked!, book?.medium), latest)
   const ready = Boolean(medium && uri && namesSameWork(work, address))
   const count = book ? chapterCount : episodeCount
-  const onSaveFields = useSaveEntry({ uri: uri!, title, cover, episodeCount: count, type: movie ? MediaType.Movie : book ? type : undefined, ...book })
+  const onSaveFields = useSaveEntry({ uri: uri!, title, cover, episodeCount: count, type: movie ? MediaType.Movie : book ? type : undefined, ...book && { ...book, countryOfOrigin } })
   const [, remove] = useMutation(DELETE_LIST_ENTRY)
   const [{ data: storage }] = useSubscription({ query: STUB_TRACKER_STORAGE, pause: !notice })
   const [, addHeld] = useMutation(ADD_HELD_STUB_ENTRIES)

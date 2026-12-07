@@ -240,6 +240,9 @@ const MEDIA_TYPES: Record<Medium, Record<string, MediaType>> = {
   BOOK: { Manga: 'MANGA', Manhwa: 'MANGA', Manhua: 'MANGA', 'Light Novel': 'NOVEL', Novel: 'NOVEL', 'One-shot': 'ONE_SHOT' },
 }
 
+// a manga's media type naming where it comes from, as MyAnimeList's list words a Korean or Chinese comic (INFERRED)
+const COUNTRY_OF: Record<string, string> = { Manhwa: 'KR', Manhua: 'CN' }
+
 /** One row as an item of the viewer's whole list. MyAnimeList's list states no schedule. */
 export const listItemOf = (user: string, row: MalListRow): ListItem => ({
   entry: listEntryOf(user, row),
@@ -247,6 +250,7 @@ export const listItemOf = (user: string, row: MalListRow): ListItem => ({
   mediaStatus: row.airing == null ? null : RELEASE[row.medium ?? 'VIDEO'][row.airing] ?? null,
   type: row.mediaType ? MEDIA_TYPES[row.medium ?? 'VIDEO'][row.mediaType] ?? null : null,
   nextAiringEpisode: null,
+  ...row.medium === 'BOOK' ? { countryOfOrigin: row.mediaType && COUNTRY_OF[row.mediaType] || null } : {},
 })
 
 /** What the list should show once a phase of a save landed, its volumes only when the save named them. */

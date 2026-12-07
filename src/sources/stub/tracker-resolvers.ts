@@ -105,6 +105,7 @@ const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
     episodeCount: found.values.episodeCount ?? null,
     mediaStatus: null,
     type: found.values.bookType ?? found.values.type ?? null,
+    countryOfOrigin: found.values.countryOfOrigin ?? null,
     nextAiringEpisode: null,
     ids: medium === 'BOOK' ? [...new Set(found.entries.flatMap(one => one.ids))].sort() : null,
   }] : [])
@@ -169,7 +170,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
   Mutation: {
     saveListEntry: async (
       _parent: unknown,
-      { input }: { input: { uri: string, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, medium?: Medium | null } },
+      { input }: { input: { uri: string, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, countryOfOrigin?: string | null, medium?: Medium | null } },
       ctx: StubTrackerContext
     ): Promise<WriteOutcome[]> => {
       try {

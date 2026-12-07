@@ -25,7 +25,7 @@ const tracking = {
   }],
 }
 // every mutation the page sends, by operation name
-const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number } }[] = []
+const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number, countryOfOrigin?: string } }[] = []
 // a write answers once this settles, so a test can keep one in flight
 let held: Promise<unknown> = Promise.resolve()
 const mutate = (operation: string) => async ({ input }: { input: (typeof sent)[number]['input'] }) => {
@@ -87,7 +87,7 @@ vi.mock('@fkn/lib/packages', () => ({
 }))
 
 const { default: MediaTracking } = await import('../../../src/components/media-tracking')
-type Book = { type: MediaType, chapterCount: number, volumeCount: number }
+type Book = { type: MediaType, chapterCount: number, volumeCount: number, countryOfOrigin: string }
 const { useMediaKey } = await import('../../../src/components/media-tracking-query')
 const { createCompactPrefs } = await import('../../../src/tracking/compact-prefs')
 
@@ -566,6 +566,19 @@ describe('a book', () => {
       ['SaveListEntry', MANGA, { progress: 98 }, 'BOOK', 'MANGA', 232],
       ['SaveListEntry', MANGA, { progress: 120 }, 'BOOK', 'MANGA', 232],
     ])
+  })
+
+  // APP-1311: stub's own list keeps it, so My list reads a Korean comic as a webtoon as its page does
+  test("a book's save names the country its page shows, and a show's names none", async () => {
+    vi.useFakeTimers()
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
+    const { host } = showBook(MANGA, { ...manga, countryOfOrigin: 'KR' })
+    await press(host, 'One chapter more')
+    answered.set('media:1', trackingFor('media:1', [answer('stub', 'media:1', 'LISTED', { status: 'WATCHING', progress: 3 })]))
+    const show = render()
+    await press(show.host, 'One episode more')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(sent.map(({ input }) => input.countryOfOrigin)).toEqual(['KR', undefined])
   })
 
   test('Remove from list deletes the entry as a book', async () => {

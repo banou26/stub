@@ -199,6 +199,8 @@ input SaveListEntryInput {
   cover: String
   episodeCount: Int
   type: MediaType
+  """A book's country of origin, which reads a Korean or Chinese comic as a webtoon."""
+  countryOfOrigin: String
   """
   A named tracker that does not keep this medium is refused, and nothing is sent to it.
   Stub refuses a BOOK save whose entry would hold neither a book type nor a book id, and any other
@@ -247,6 +249,8 @@ type ListItem {
   """Whether the media still airs, as the tracker states it. Null when it does not say."""
   mediaStatus: MediaStatus
   type: MediaType
+  """A book's country of origin, where the tracker names it."""
+  countryOfOrigin: String
   """AniList's next scheduled episode, which rides in its list read."""
   nextAiringEpisode: MediaAiringEpisode
   """Book items only: every id this tracker names the work by."""
@@ -278,6 +282,8 @@ type ListRow {
   episodeCount: Int
   mediaStatus: MediaStatus
   type: MediaType
+  """A book's country of origin, the first its trackers name: a Korean or Chinese comic reads as a webtoon."""
+  countryOfOrigin: String
   nextAiringEpisode: MediaAiringEpisode
 }
 

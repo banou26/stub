@@ -101,6 +101,7 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
     episodeCount: summary?.episodeCount ?? first(item => item.episodeCount),
     mediaStatus: first(item => item.mediaStatus),
     type: first(item => item.type),
+    countryOfOrigin: first(item => item.countryOfOrigin),
     nextAiringEpisode: first(item => item.nextAiringEpisode),
   }
 }

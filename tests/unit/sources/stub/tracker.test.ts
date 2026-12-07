@@ -365,6 +365,21 @@ describe("the stub tracker's whole list", () => {
     expect(await asked()).toEqual({ 'A show': null })
   })
 
+  // APP-1311: My list reads a Korean or Chinese comic as a webtoon, as its page does
+  test("holds the country a book's save named, and none for a video", async () => {
+    const { target } = stubServer()
+    await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })
+    await save(target, 'ag:(anilist:119257)', { status: 'WATCHING' }, { title: 'Omniscient Reader', type: 'MANGA', countryOfOrigin: 'KR', medium: 'BOOK' })
+    const countries = async (medium: string) => {
+      const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
+      live.push(subscription)
+      const items: { entry: { title: string }, countryOfOrigin: string | null }[] = itemsOf(await subscription.next())
+      return Object.fromEntries(items.map(({ entry, countryOfOrigin }) => [entry.title, countryOfOrigin]))
+    }
+    expect(await countries('BOOK')).toEqual({ 'Omniscient Reader': 'KR' })
+    expect(await countries('VIDEO')).toEqual({ 'A show': null })
+  })
+
   test('names a book by every id its entries on each device know, and a video by none', async () => {
     const { target, open } = stubServer()
     await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })

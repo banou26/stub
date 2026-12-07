@@ -967,7 +967,7 @@ const TitlePage = () => {
               : <div className="buttons"><Placeholder className="play-pending"/></div>
           }
           <div className="tracking">
-            <MediaTracking work={uri} address={routeUri} uri={current?.uri} categories={current?.categories} title={title?.title} cover={coverUrl} episodeCount={current?.episodeCount} movie={isMovie} chapterCount={current?.chapterCount} volumeCount={current?.volumeCount} type={current?.type}/>
+            <MediaTracking work={uri} address={routeUri} uri={current?.uri} categories={current?.categories} title={title?.title} cover={coverUrl} episodeCount={current?.episodeCount} movie={isMovie} chapterCount={current?.chapterCount} volumeCount={current?.volumeCount} type={current?.type} countryOfOrigin={current?.countryOfOrigin}/>
           </div>
         </div>
         {

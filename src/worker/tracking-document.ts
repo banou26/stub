@@ -69,6 +69,7 @@ export const LISTS_DOCUMENT = `
           episodeCount
           mediaStatus
           type
+          countryOfOrigin
           nextAiringEpisode { episodeNumber airingAt }
           ids
         }
