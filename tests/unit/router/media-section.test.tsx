@@ -44,15 +44,16 @@ const show = (_id: string, title: string, { covers = [`https://images.justwatch.
   handles: handles.map(handle => ({ relation: handle.split(' ')[0], node: { uri: handle.split(' ')[1] } })),
 })
 
-const row = async (nodes: object[], optional = false) => {
+const row = async (nodes: object[], optional = false, empty?: string) => {
   const { hook } = memoryLocation({ path: '/' })
-  const tree = (next: object[]) => withIntl(<Router hook={hook}><MediaSection name="shows" title="Popular shows" mediaNodes={next as Nodes} optional={optional}/></Router>)
+  const tree = (next: object[]) => withIntl(<Router hook={hook}><MediaSection name="shows" title="Popular shows" mediaNodes={next as Nodes} optional={optional} empty={empty}/></Router>)
   const host = mount(tree(nodes))
   hosts.push(host)
   const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 10)))
   await settle()
   return {
     title: () => host.querySelector('.title:not(.hidden)')?.textContent,
+    line: () => host.querySelector('.home-row > .empty')?.textContent,
     held: () => host.querySelectorAll('.list-container > .pending > [aria-hidden]').length,
     posters: () => [...host.querySelectorAll<HTMLElement>('.category-item')]
       .map(card => [card.textContent, card.getAttribute('style')?.match(/url\(([^)]*)\)/)?.[1]]),
@@ -103,6 +104,20 @@ test('an optional row no card lands in draws nothing once it stops holding their
   const kept = await row([])
   act(() => { vi.advanceTimersByTime(5_000) })
   expect(kept.title(), 'the control: a row not optional keeps its title').toBe('Popular shows')
+})
+
+// the Books tab, whose only row Popular books is, drew a bare page under the banner
+test('an optional row with a line draws that line alone in its place once it stops holding them, and its cards once one lands', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const empty = await row([], true, 'No results found.')
+  expect(empty.line(), 'held until then').toBeUndefined()
+  act(() => { vi.advanceTimersByTime(5_000) })
+  expect(empty.line()).toBe('No results found.')
+  expect(empty.title()).toBeUndefined()
+
+  await empty.update([show('cl:anilist:105778', 'Chainsaw Man')])
+  expect(empty.line()).toBeUndefined()
+  expect(empty.posters().map(([title]) => title)).toEqual(['Chainsaw Man'])
 })
 
 // Measured live on series.fkn.app, 2026-10-13: JustWatch's show was hidden 6.8 s in by its Apple TV

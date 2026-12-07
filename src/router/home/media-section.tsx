@@ -36,6 +36,13 @@ position: relative;
   & > * { flex: 0 0 ${ROW_CARD.width}px; height: ${ROW_CARD.height}px; border-radius: 1rem; }
 }
 
+& > .empty {
+  margin: 0;
+  padding-inline: var(--card-gutter);
+  font-size: 1.8rem;
+  color: rgba(255, 255, 255, 0.5);
+}
+
 @media (max-width: 768px) {
   --card-gutter: 1.5rem;
 
@@ -121,13 +128,15 @@ const CellComponent = (
 }
 
 export const MediaSection = (
-  { name, title, titleTo, mediaNodes, optional = false }: {
+  { name, title, titleTo, mediaNodes, optional = false, empty }: {
     name: string
     title: string
     titleTo?: string
     mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes']
     /** Draws nothing once it has waited with no card, rather than its title over an empty row, until a card lands. */
     optional?: boolean
+    /** With `optional`, the line it draws in its place rather than nothing. */
+    empty?: string
   }
 ) => {
   // held as long as the search page waits before it finds nothing, so a row whose sources answer nothing ends empty
@@ -137,7 +146,7 @@ export const MediaSection = (
     return () => clearTimeout(timer)
   }, [])
 
-  if (optional && waited && !mediaNodes.length) return null
+  if (optional && waited && !mediaNodes.length) return empty ? <div css={style} className='home-row'><p className='empty'>{empty}</p></div> : null
 
   return (
     <div css={style} className='home-row'>
