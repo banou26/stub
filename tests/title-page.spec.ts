@@ -3105,5 +3105,20 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
     expect(ring, `${width} px: the preview's focus ring`).toEqual([true, 'solid', '2px'])
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
     expect(await trackingRowsSeen(page), `${width} px: no tracking row, from the first frame`).toEqual([])
+
+    // the preview's Read on is the same link in a narrower row
+    await page.goto(`${origin}/media/${SPEC_LONG_READER}`)
+    const preview = modal(page).locator('.actions a.play.read')
+    await expect(preview, `${width} px: the preview's`).toHaveAttribute('title', label)
+    const inside = await preview.evaluate(element => {
+      const name = element.querySelector('span')!
+      const row = element.parentElement!.getBoundingClientRect()
+      const box = element.getBoundingClientRect()
+      return { past: Math.max(box.right - row.right, row.left - box.left), lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)), cut: name.scrollWidth > name.clientWidth }
+    })
+    expect(inside.past, `${width} px: the preview's inside its row`).toBeLessThanOrEqual(0.5)
+    expect(inside.lines, `${width} px: the preview's on one line`).toBe(1)
+    expect(inside.cut, `${width} px: the preview's name cut short`).toBe(true)
+    expect(await overflowX(page), `${width} px: the preview scrolls nowhere sideways`).toBe(0)
   }
 })

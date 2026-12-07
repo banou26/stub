@@ -320,6 +320,14 @@ scrollbar-gutter: stable;
       & > .play:hover { background: rgba(255, 255, 255, 0.85); }
       & > .play:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
 
+      /* a reader's name runs longer than Play's words: one line, cut short of the row's width, its whole name in its title */
+      & > .play.read {
+        max-width: 100%;
+        white-space: nowrap;
+
+        & > span { overflow: hidden; text-overflow: ellipsis; }
+      }
+
       /* Play's place while a source may still bring it */
       & > .play-pending {
         width: 11rem;
