@@ -2,6 +2,8 @@ import { css } from '@emotion/react'
 import { useIntl } from 'react-intl'
 
 import { MediaCategory, MediaType } from '../generated/graphql'
+import { bookFormatLabel } from '../router/title/facts'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 
 const SERIES_TYPES: readonly (string | null | undefined)[] = [MediaType.Tv, MediaType.TvShort, MediaType.Ona, MediaType.Ova, MediaType.Special]
 
@@ -9,6 +11,7 @@ const SERIES_TYPES: readonly (string | null | undefined)[] = [MediaType.Tv, Medi
 export type Kinded = {
   type?: string | null
   categories?: readonly string[] | null
+  countryOfOrigin?: string | null
   handles?: readonly { node: { origin?: string | null } }[] | null
 }
 
@@ -45,20 +48,19 @@ const style = css`
   pointer-events: none;
 `
 
-/** A small tag reading Movie or Series, or nothing while no source names the media's format (`kindOf`). */
+/**
+ * A small tag reading Movie or Series, or nothing while no source names the media's format (`kindOf`). A book's reads
+ * its format as its page does: Manga, Webtoon for a Korean or Chinese one, Light Novel or One Shot.
+ */
 export const KindTag = ({ media }: { media: Kinded }) => {
   const intl = useIntl()
   const kind = kindOf(media)
-  if (!kind) return null
-  return (
-    <span css={style} className="kind-tag">
-      {
-        kind === 'MOVIE'
-          ? intl.formatMessage({ id: 'Movie', defaultMessage: 'Movie' })
-          : intl.formatMessage({ id: 'Series#a title that is not a movie', defaultMessage: 'Series', description: 'a title that is not a movie' })
-      }
-    </span>
-  )
+  const label = bookCategoryOf(media.type) ? bookFormatLabel({ type: media.type as MediaType, countryOfOrigin: media.countryOfOrigin })
+    : kind === 'MOVIE' ? intl.formatMessage({ id: 'Movie', defaultMessage: 'Movie' })
+    : kind === 'SERIES' ? intl.formatMessage({ id: 'Series#a title that is not a movie', defaultMessage: 'Series', description: 'a title that is not a movie' })
+    : undefined
+  if (!label) return null
+  return <span css={style} className="kind-tag">{label}</span>
 }
 
 export default KindTag

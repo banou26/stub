@@ -1,6 +1,7 @@
 import type { HTMLAttributes, Ref } from 'react'
 
 import type { Media } from '../generated/schema/types.generated'
+import type { MediaType } from '../generated/graphql'
 import type { CoverOwner } from '../utils/use-cover-url'
 
 import { css } from '@emotion/react'
@@ -10,6 +11,8 @@ import { useCallback, useMemo, useState } from 'preact/hooks'
 
 import { getRoutePath, Route } from '../router/path'
 import { isMovieMedia } from '../router/home/movie'
+import { bookCount } from '../router/title/facts'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import YoutubeMinimalPlayer from './yt-minimal-player'
 import { useCoverUrl } from '../utils/use-cover-url'
 import TextEllipsis from '../components/text-ellipsis'
@@ -103,14 +106,20 @@ a {
 }
 `
 
-export const MediaPreview = ({ ref, media, ...rest }: HTMLAttributes<HTMLDivElement> & { ref: Ref<HTMLDivElement>, media: Pick<Media, '_id' | 'uri' | 'titles' | 'shortDescriptions' | 'trailers' | 'covers' | 'episodeCount'> & CoverOwner & Kinded }) => {
+/**
+ * A listing card's hover card: the title's trailer or its cover, its title, its count and kind, and its description. A
+ * book plays no trailer and counts its chapters, a novel its volumes, once AniList counts them.
+ */
+export const MediaPreview = ({ ref, media, ...rest }: HTMLAttributes<HTMLDivElement> & { ref: Ref<HTMLDivElement>, media: Pick<Media, '_id' | 'uri' | 'titles' | 'shortDescriptions' | 'trailers' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'> & CoverOwner & Kinded }) => {
   const intl = useIntl()
   const title = useMemo(() => media?.titles?.at(0)?.title, [media])
   const shortDescription = useMemo(() => media?.shortDescriptions?.at(0)?.shortDescription, [media])
   const cover = useCoverUrl(media?.covers, media)
+  const book = Boolean(bookCategoryOf(media.type))
+  const count = book ? bookCount({ ...media, type: media.type as MediaType }) : undefined
 
   const [bannedTrailerUris, setBannedTrailerUris] = useState<string[]>([])
-  const selectedTrailer = useMemo(() => media?.trailers.filter((trailer) => !bannedTrailerUris.includes(trailer.uri)).at(0), [bannedTrailerUris])
+  const selectedTrailer = useMemo(() => book ? undefined : media?.trailers.filter((trailer) => !bannedTrailerUris.includes(trailer.uri)).at(0), [bannedTrailerUris, book])
 
   const onTrailerError = useCallback(() => {
     if (!selectedTrailer) return
@@ -154,7 +163,8 @@ export const MediaPreview = ({ ref, media, ...rest }: HTMLAttributes<HTMLDivElem
           </div>
           <div className="top">
             {
-              isMovieMedia(media) ? undefined : (
+              book ? count && <span className="episodes">{count}</span>
+              : isMovieMedia(media) ? undefined : (
                 <span className="episodes">
                   {
                     media.episodeCount != null

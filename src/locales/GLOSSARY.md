@@ -386,6 +386,39 @@ Korean or Chinese comic read in a vertical strip.
 | `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Citiți pe {name} | Webtoon |
 | `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Olvasd itt: {name} | Webtoon |
 
+Home's Books tab, on stub.fkn.app, comes after Movies in the plural the other tabs use, and names every book at once: a
+manga, a light novel and a one-shot. `Popular books` is its row, written as `Popular movies` and `Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`,
+`Light Novel`, `One Shot`), and its status by the publishing words above.
+
+| | Books (home's tab) | Popular books | Manga | Light Novel | One Shot |
+| --- | --- | --- | --- | --- | --- |
+| `es-419` | Libros | Libros populares | Manga | Novela ligera | One shot |
+| `pt-BR` | Livros | Livros populares | Mangá | Light novel | One-shot |
+| `fr` | Livres | Livres populaires | Manga | Light novel | One shot |
+| `de` | Bücher | Beliebte Bücher | Manga | Light Novel | One-Shot |
+| `it` | Libri | Libri popolari | Manga | Light novel | One shot |
+| `ru` | Книги | Популярные книги | Манга | Ранобэ | Ваншот |
+| `ja` | 本 | 人気の本 | 漫画 | ライトノベル | 読み切り |
+| `ko` | 도서 | 인기 도서 | 만화 | 라이트 노벨 | 단편 |
+| `zh-Hans` | 书籍 | 热门书籍 | 漫画 | 轻小说 | 短篇 |
+| `zh-Hant` | 書籍 | 熱門書籍 | 漫畫 | 輕小說 | 短篇 |
+| `tr` | Kitaplar | Popüler kitaplar | Manga | Light novel | Tek bölümlük |
+| `pl` | Książki | Popularne książki | Manga | Light novel | One-shot |
+| `ar` | كتب | كتب رائجة | مانغا | رواية خفيفة | قصة قصيرة |
+| `he` | ספרים | ספרים פופולריים | מנגה | לייט נובל | וואן שוט |
+| `id` | Buku | Buku populer | Manga | Light novel | One shot |
+| `ms` | Buku | Buku popular | Manga | Light novel | One shot |
+| `vi` | Sách | Sách nổi bật | Manga | Light novel | One shot |
+| `th` | หนังสือ | หนังสือยอดนิยม | มังงะ | ไลต์โนเวล | วันช็อต |
+| `hi` | किताबें | लोकप्रिय किताबें | मांगा | लाइट नॉवल | वन शॉट |
+| `uk` | Книги | Популярні книги | Манга | Ранобе | Ваншот |
+| `nl` | Boeken | Populaire boeken | Manga | Light novel | One-shot |
+| `sv` | Böcker | Populära böcker | Manga | Light novel | One shot |
+| `cs` | Knihy | Oblíbené knihy | Manga | Light novel | One shot |
+| `el` | Βιβλία | Δημοφιλή βιβλία | Manga | Light novel | One shot |
+| `ro` | Cărți | Cărți populare | Manga | Light novel | One shot |
+| `hu` | Könyvek | Népszerű könyvek | Manga | Light novel | One shot |
+
 ## Footer, paging and errors
 
 A long list's controls are named after its heading (`{list} pages`), which arrives in the nominative, so German,

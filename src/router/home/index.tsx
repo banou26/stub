@@ -4,7 +4,7 @@ import { useState, useMemo, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { gql } from '../../generated'
-import { MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
+import { MediaCategory, MediaSort, MediaType, type MediaPageInput } from '../../generated/graphql'
 import HomeTheater from './theater'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
@@ -12,7 +12,7 @@ import Recommended from './recommended-row'
 import { useRoute } from 'wouter'
 import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
-import CategoryTabs from '../../components/category-tabs'
+import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
 import { orderKeys, settledOrder } from '../../utils/settled-order'
 import { searchPath, seasonValue } from '../search/params'
 import { mediaSeasonNow } from '../../sources/season'
@@ -55,6 +55,9 @@ const GET_RELEASING_MEDIA_PAGE = gql(`
         }
         popularity
         followers
+        countryOfOrigin
+        chapterCount
+        volumeCount
       }
     }
   }
@@ -87,14 +90,17 @@ const CURRENT_SEASON_SEARCH = searchPath(CURRENT_SEASON)
 
 const POPULAR_MOVIES = { categories: [MediaCategory.Movie] }
 const POPULAR_SHOWS = { categories: [MediaCategory.Series] }
+// AniList's most followed books, the only source that lists them
+const POPULAR_BOOKS = { formats: [MediaType.Manga, MediaType.Novel, MediaType.OneShot], sorts: [MediaSort.PopularityDesc] }
 
-type Row = 'season' | 'movies' | 'shows'
+type Row = 'season' | 'movies' | 'shows' | 'books'
 
+// books on stub.fkn.app alone, as src/site.ts lists them
 const ROWS: Record<Site, Row[]> = {
   anime: ['season'],
   movie: ['movies'],
   series: ['shows'],
-  stub: ['season', 'movies', 'shows'],
+  stub: ['season', 'movies', 'shows', 'books'],
 }
 const rows = ROWS[site]
 
@@ -142,7 +148,8 @@ const useRow = (input: MediaPageInput, row: Row) => {
 const Index = () => {
   const intl = useIntl()
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
-  const [category, setCategory] = useState<MediaCategory | null>(null)
+  const [category, setCategory] = useState<HomeTab>(null)
+  const books = category === 'BOOKS'
   const nodes = {
     season: useRow({
       // THE SEASON, NAMED. This asked `status: RELEASING` until the search page arrived, and every
@@ -154,11 +161,12 @@ const Index = () => {
       season: CURRENT_SEASON.season,
       seasonYear: CURRENT_SEASON.year,
       sorts: [MediaSort.PopularityDesc],
-      ...(category ? { categories: [category] } : {})
+      ...(category && !books ? { categories: [category] } : {})
     }, 'season'),
     // no sort: JustWatch answers most popular first and carries no popularity of its own to sort by
     movies: useRow(POPULAR_MOVIES, 'movies'),
     shows: useRow(POPULAR_SHOWS, 'shows'),
+    books: useRow(POPULAR_BOOKS, 'books'),
   }
 
   return (
@@ -173,15 +181,16 @@ const Index = () => {
           )
           : undefined
       }
-      {rows.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
+      {rows.includes('season') && !books && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
       {/*
         the trackers keep anime alone; under the season, which they would push down when the lists answer. AniList's
         picks are anime of every format, so neither the Series nor the Movies tab's
       */}
-      {site === 'anime' || site === 'stub' ? <><NewEpisodes/>{(!category || category === MediaCategory.Anime) && <Recommended/>}</> : undefined}
+      {(site === 'anime' || site === 'stub') && !books ? <><NewEpisodes/>{(!category || category === MediaCategory.Anime) && <Recommended/>}</> : undefined}
       {rows.includes('movies') && (!category || category === MediaCategory.Movie) && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
       {rows.includes('shows') && (!category || category === MediaCategory.Series) && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
-      {matchMediaRoute && <MediaModal mediaNodes={[...nodes.season, ...nodes.movies, ...nodes.shows]} />}
+      {rows.includes('books') && (!category || books) && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular books', defaultMessage: 'Popular books' })} mediaNodes={nodes.books}/>}
+      {matchMediaRoute && <MediaModal mediaNodes={[...nodes.season, ...nodes.movies, ...nodes.shows, ...nodes.books]} />}
     </div>
   )
 }

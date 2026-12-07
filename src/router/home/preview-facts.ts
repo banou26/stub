@@ -7,7 +7,7 @@ import { intl, joinFacts } from '../../i18n'
 import { site } from '../../site'
 import { releaseDateLabel } from '../../utils/release-date'
 import { formatLabel } from '../search/params'
-import { bookFormatLabel, chaptersLabel, episodesLabel, releasedLabel, volumesLabel } from '../title/facts'
+import { bookCount, bookFormatLabel, episodesLabel, releasedLabel } from '../title/facts'
 import { filmRelease } from './episodes'
 import { runtimeText } from './movie'
 
@@ -59,7 +59,7 @@ export const seriesLine = (media: PreviewMedia): string =>
 
 /** The line over a book's title: its format, its release and its chapters, a novel's volumes, each left out when unnamed. */
 export const bookLine = (media: PreviewMedia): string =>
-  joinFacts([bookFormatLabel(media), releasedLabel(media, { locale: intl.locale }), media.type === 'NOVEL' ? volumesLabel(media.volumeCount) : chaptersLabel(media.chapterCount)])
+  joinFacts([bookFormatLabel(media), releasedLabel(media, { locale: intl.locale }), bookCount(media)])
 
 /**
  * The line over a film's title: Movie, its release once it is out as of `now` (by the rule the modal's Play goes by;

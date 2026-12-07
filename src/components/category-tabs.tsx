@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from 'react-intl'
+
 import { css } from '@emotion/react'
 import { defineMessages, useIntl } from 'react-intl'
 
@@ -8,14 +10,19 @@ const LABELS = defineMessages({
   anime: { id: 'Anime#category', defaultMessage: 'Anime', description: 'category' },
   series: { id: 'Series#category', defaultMessage: 'Series', description: 'category' },
   movies: { id: 'Movies#category', defaultMessage: 'Movies', description: 'category' },
+  books: { id: 'Books#category', defaultMessage: 'Books', description: 'category' },
 })
 
-const TABS = [
+/** What a tab picks: a category, every book (a manga, a light novel or a one-shot), or everything (`null`). */
+export type HomeTab = MediaCategory | 'BOOKS' | null
+
+const TABS: readonly { label: MessageDescriptor, value: HomeTab }[] = [
   { label: LABELS.all, value: null },
   { label: LABELS.anime, value: MediaCategory.Anime },
   { label: LABELS.series, value: MediaCategory.Series },
   { label: LABELS.movies, value: MediaCategory.Movie },
-] as const
+  { label: LABELS.books, value: 'BOOKS' },
+]
 
 const style = css`
   display: flex;
@@ -43,8 +50,8 @@ const style = css`
 `
 
 type Props = {
-  value: MediaCategory | null
-  onChange: (value: MediaCategory | null) => void
+  value: HomeTab
+  onChange: (value: HomeTab) => void
 }
 
 const CategoryTabs = ({ value, onChange }: Props) => {

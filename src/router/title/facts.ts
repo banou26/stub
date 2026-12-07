@@ -182,6 +182,10 @@ export const chaptersLabel = (count: number | null | undefined) =>
 export const volumesLabel = (count: number | null | undefined) =>
   count ? intl.formatMessage({ id: '{count, plural, one {{count} Volume} other {{count} Volumes}}', defaultMessage: '{count, plural, one {{count} Volume} other {{count} Volumes}}' }, { count }) : undefined
 
+/** How much of a book there is in one count: a novel's volumes, as it is sold, else its chapters; nothing while uncounted. */
+export const bookCount = (media: Pick<TitleMedia, 'type' | 'chapterCount' | 'volumeCount'>): string | undefined =>
+  media.type === 'NOVEL' ? volumesLabel(media.volumeCount) : chaptersLabel(media.chapterCount)
+
 /**
  * A book's chips under its title: its chapters and volumes where AniList counts them, which it does once a series is
  * finished, then its format and status. A novel is counted in volumes alone, as it is sold.
