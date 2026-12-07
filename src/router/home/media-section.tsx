@@ -121,7 +121,14 @@ const CellComponent = (
 }
 
 export const MediaSection = (
-  { name, title, titleTo, mediaNodes }: { name: string, title: string, titleTo?: string, mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes'] }
+  { name, title, titleTo, mediaNodes, optional = false }: {
+    name: string
+    title: string
+    titleTo?: string
+    mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes']
+    /** Draws nothing once it has waited with no card, rather than its title over an empty row, until a card lands. */
+    optional?: boolean
+  }
 ) => {
   // held as long as the search page waits before it finds nothing, so a row whose sources answer nothing ends empty
   const [waited, setWaited] = useState(false)
@@ -129,6 +136,8 @@ export const MediaSection = (
     const timer = setTimeout(() => setWaited(true), 5_000)
     return () => clearTimeout(timer)
   }, [])
+
+  if (optional && waited && !mediaNodes.length) return null
 
   return (
     <div css={style} className='home-row'>

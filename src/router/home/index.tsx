@@ -189,7 +189,8 @@ const Index = () => {
       {(site === 'anime' || site === 'stub') && !books ? <><NewEpisodes/>{(!category || category === MediaCategory.Anime) && <Recommended/>}</> : undefined}
       {rows.includes('movies') && (!category || category === MediaCategory.Movie) && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
       {rows.includes('shows') && (!category || category === MediaCategory.Series) && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
-      {rows.includes('books') && (!category || books) && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular books', defaultMessage: 'Popular books' })} mediaNodes={nodes.books}/>}
+      {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all */}
+      {rows.includes('books') && (!category || books) && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular books', defaultMessage: 'Popular books' })} mediaNodes={nodes.books} optional/>}
       {matchMediaRoute && <MediaModal mediaNodes={[...nodes.season, ...nodes.movies, ...nodes.shows, ...nodes.books]} />}
     </div>
   )

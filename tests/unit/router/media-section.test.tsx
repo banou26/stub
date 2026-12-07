@@ -44,9 +44,9 @@ const show = (_id: string, title: string, { covers = [`https://images.justwatch.
   handles: handles.map(handle => ({ relation: handle.split(' ')[0], node: { uri: handle.split(' ')[1] } })),
 })
 
-const row = async (nodes: object[]) => {
+const row = async (nodes: object[], optional = false) => {
   const { hook } = memoryLocation({ path: '/' })
-  const tree = (next: object[]) => withIntl(<Router hook={hook}><MediaSection name="shows" title="Popular shows" mediaNodes={next as Nodes}/></Router>)
+  const tree = (next: object[]) => withIntl(<Router hook={hook}><MediaSection name="shows" title="Popular shows" mediaNodes={next as Nodes} optional={optional}/></Router>)
   const host = mount(tree(nodes))
   hosts.push(host)
   const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 10)))
@@ -86,6 +86,23 @@ test('a row no card lands in stops holding their places as the search page stops
 
   act(() => { vi.advanceTimersByTime(200) })
   expect(held()).toBe(0)
+})
+
+// Popular books, AniList's alone, whose answer failed or came back empty: its title stayed over a blank row
+test('an optional row no card lands in draws nothing once it stops holding their places, and draws once one lands', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const empty = await row([], true)
+  expect(empty.title(), 'held until then').toBe('Popular shows')
+  act(() => { vi.advanceTimersByTime(5_000) })
+  expect(empty.title()).toBeUndefined()
+
+  await empty.update([show('cl:jw:224087', 'Ted Lasso')])
+  expect(empty.title()).toBe('Popular shows')
+  expect(empty.posters().map(([title]) => title)).toEqual(['Ted Lasso'])
+
+  const kept = await row([])
+  act(() => { vi.advanceTimersByTime(5_000) })
+  expect(kept.title(), 'the control: a row not optional keeps its title').toBe('Popular shows')
 })
 
 // Measured live on series.fkn.app, 2026-10-13: JustWatch's show was hidden 6.8 s in by its Apple TV

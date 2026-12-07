@@ -316,6 +316,18 @@ test('stub.fkn.app\'s home has a Books tab after Movies and a Popular books row,
   }
 })
 
+// AniList alone lists books: a books answer that failed or came back empty left the row's title over a blank row
+test('stub.fkn.app\'s Popular books row draws nothing once AniList, off, has listed none, under All and under Books', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', '["anilist"]'))
+  await page.goto(at('stub.localhost'))
+  await expect(row(page, 'Popular books'), 'the control: its places held while AniList may answer').toBeVisible()
+  await expect(cards(page, 'Popular movies').first(), 'the control: the other rows fill').toBeVisible()
+  await expect(row(page, 'Popular books')).toHaveCount(0, { timeout: 10_000 })
+  await tab(page, 'Books').click()
+  await expect(page.locator('.category-bar .tab.active')).toHaveText('Books')
+  await expect(row(page, 'Popular books'), 'Books').toHaveCount(0)
+})
+
 test('no other site has a Books tab or a Popular books row', async ({ page }) => {
   for (const [host, own] of Object.entries(BOOK_SITES_ROW)) {
     await page.goto(at(host))
