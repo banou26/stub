@@ -179,6 +179,8 @@ const RELATION_NODE_FIELDS = `
   }
 `
 
+type AskedBy = 'id' | 'idMal'
+
 /**
  * Relations, external links and a book's counts and country ride on the SINGLE media query only, never on the browse
  * query.
@@ -188,10 +190,13 @@ const RELATION_NODE_FIELDS = `
  *
  * `relationType(version: 2)` rather than the bare field: version 1 is AniList's older vocabulary,
  * where what is now SOURCE was reported as ADAPTATION in the other direction.
+ *
+ * Asked by AniList's id, or by a MyAnimeList manga id, which only `type: MANGA` keeps from naming the anime that
+ * MyAnimeList numbers the same.
  */
-const mediaQuery = (credits: string) => `
-  query GetMedia ($id: Int) {
-    Media(id: $id) {
+const mediaQuery = (credits: string, by: AskedBy = 'id') => `
+  query GetMedia ($${by}: Int) {
+    Media(${by === 'id' ? 'id: $id' : 'idMal: $idMal, type: MANGA'}) {
       ${MEDIA_FIELDS.split('\n').join('\n    ')}
       chapters
       volumes
@@ -231,14 +236,12 @@ const mediaQuery = (credits: string) => `
   }
 `
 
-const GET_MEDIA = mediaQuery('')
-
 /**
  * The title page's form, a different body from the modal's, so the modal never pays for it: 85 KB
  * against 23 KB on Frieren. AniList pages credits at 25 and the page asks no more. No language
  * argument on `voiceActors`, so every dub comes back.
  */
-const GET_MEDIA_CREDITS = mediaQuery(`
+const CREDITS = `
       characters(page: 1, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
         edges {
           role
@@ -303,7 +306,10 @@ const GET_MEDIA_CREDITS = mediaQuery(`
             }
           }
         }
-      }`)
+      }`
+
+const GET_MEDIA: Record<AskedBy, string> = { id: mediaQuery(''), idMal: mediaQuery('', 'idMal') }
+const GET_MEDIA_CREDITS: Record<AskedBy, string> = { id: mediaQuery(CREDITS), idMal: mediaQuery(CREDITS, 'idMal') }
 
 /**
  * One score for every field, deliberately BELOW jikan and anizip, which both sit at 0.9.
@@ -479,13 +485,13 @@ const fallbackEpisodes = (media: Media, normalized: GQLMedia, startDate: string 
 }
 
 const fetchMedia = async (
-  id: number,
+  [by, id]: [AskedBy, number],
   context: ExtractorServerContext,
   requestContext?: RequestContext | null,
   details?: boolean | null
 ): Promise<GQLMedia | undefined> => {
-  const query = details ? GET_MEDIA_CREDITS : GET_MEDIA
-  const data = await fetchAnilist<{ Media: Media }>({ query, variables: { id } }, context)
+  const query = (details ? GET_MEDIA_CREDITS : GET_MEDIA)[by]
+  const data = await fetchAnilist<{ Media: Media }>({ query, variables: { [by]: id } }, context)
   if (!data?.Media) return undefined
 
   // The same date `normalizeMedia` publishes, rather than a second one built here. A date hand-rolled
@@ -999,9 +1005,12 @@ export const resolvers: Resolvers = {
     media: {
       subscribe: async function*(_, { input: { uri: _uri, context, details } }, ctx: ExtractorServerContext) {
         if (!_uri || !(isUri(_uri) || isAggregatedUri(_uri))) return yield { media: null }
+        // a book only MyAnimeList names, as a row of its reading list, is asked by that manga id. `malmanga` stays out
+        // of `supportedUris`: it joins a cluster from this source's own answer, and a re-ask then would ask again
         const uri = extractAggregatedUriOrigin(_uri, origin)
-        if (!uri) return yield { media: null }
-        const media = await fetchMedia(Number(uri.id), ctx, context, details)
+        const manga = uri ? undefined : extractAggregatedUriOrigin(_uri, 'malmanga')
+        if (!uri && !manga) return yield { media: null }
+        const media = await fetchMedia(uri ? ['id', Number(uri.id)] : ['idMal', Number(manga!.id)], ctx, context, details)
         yield {
           media
         }

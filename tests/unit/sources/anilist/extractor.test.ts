@@ -11,7 +11,8 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { createHash } from 'node:crypto'
 
 import { closeRoot, openRoot } from '../../../../src/worker/request-context'
-import { resolvers } from '../../../../src/sources/anilist/extractor'
+import { origin, resolvers, supportedUris } from '../../../../src/sources/anilist/extractor'
+import { shouldAskOnOrigins } from '../../../../src/sources/supported'
 import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
 import { unreleasedEpisodes } from '../../../../src/router/home/episodes'
 import { neighbours } from '../../../../src/router/watch/neighbours'
@@ -750,6 +751,40 @@ describe('a book AniList answers', () => {
   test('is asked for by its id alone, with no type', async () => {
     const { bodies } = await openRecorded(TENKI_MANGA)
     expect(bodies.map(body => body.variables)).toEqual([{ id: 110218 }])
+  })
+
+  // a row of MyAnimeList's reading list that AniList has not joined names the book by its MyAnimeList manga id alone
+  describe('at an address of its MyAnimeList manga id', () => {
+    const ask = async (uri: string, details = false) => {
+      const { ctx, bodies } = answering(CHAINSAW_MAN)
+      const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri, details } }, ctx).next()
+      return { media: value.media, bodies }
+    }
+
+    test('is asked for once by that id as a manga, and answers as the book with its AniList id', async () => {
+      for (const [uri, details] of [['malmanga:116778', false], ['ag:(malmanga:116778)', true]] as const) {
+        const { media, bodies } = await ask(uri, details)
+        expect(bodies.map(body => body.variables), uri).toEqual([{ idMal: 116778 }])
+        expect(bodies[0]!.query, uri).toContain('Media(idMal: $idMal, type: MANGA)')
+        expect(bodies[0]!.query.includes('characters('), uri).toBe(details)
+        expect(media, uri).toMatchObject({ uri: 'anilist:105778', type: 'MANGA', categories: ['MANGA'], chapterCount: 232, volumeCount: 24 })
+        expect(handleUris(media), uri).toEqual(['malmanga:116778'])
+      }
+    })
+
+    test('an address naming its AniList id too is asked by the AniList id alone', async () => {
+      const { bodies } = await ask('ag:(anilist:105778,malmanga:116778)')
+      expect(bodies.map(body => body.variables)).toEqual([{ id: 105778 }])
+      expect(bodies[0]!.query).toContain('Media(id: $id)')
+    })
+
+    test('a MyAnimeList anime id asks nothing, and the manga id joining the cluster asks AniList no second time', async () => {
+      const { media, bodies } = await ask('ag:(mal:116778)')
+      expect(media).toBeNull()
+      expect(bodies).toEqual([])
+      expect(shouldAskOnOrigins({ origin, supportedUris }, ['malmanga'])).toBe(false)
+      expect(shouldAskOnOrigins({ origin, supportedUris }, ['anilist']), 'the control: its own id joining').toBe(true)
+    })
   })
 
   // AniList's picks beside a manga are manga, and their `idMal` is a manga id: 53419's is 23419
