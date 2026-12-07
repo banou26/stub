@@ -29,15 +29,9 @@
  * in summer 2026), tens once compressed, and belongs in a release asset; this script only leaves the
  * layout ready for one.
  *
- * HOW THE SEASON IS ENUMERATED, reusing what already knows:
- *
- *   current season   the LIVE home listing, opened with `?export=store` and settled. Every cluster is
- *                    one run, ordered by its most popular member, and its aggregated uri is built
- *                    from its members the way `buildAggregatedIdentity` does (worker/store/aggregate.ts).
- *   another season   the bundled catalogue, `src/generated/anime-seasons.ts`, which is what the
- *                    offline source ships. The listing only ever shows the season the clock is in
- *                    (src/router/home/index.tsx pins it to `mediaSeasonNow()`), so a past or future
- *                    season has no live enumeration to reuse.
+ * HOW THE SEASON IS ENUMERATED: from the bundled catalogue, `src/generated/anime-seasons.ts`, which is
+ * what the offline source ships, ordered by popularity. In the season the clock is in, a show the
+ * bundle does not hold yet is therefore not walked.
  *
  * THE CONTROL. The first page of a walk must yield rows about the WORK from at least 3 distinct
  * origins, or the walk stops and says the recording path is not working. A walk that records nothing
@@ -114,11 +108,6 @@ const CAP_MS = Number(flag('cap-ms', 45_000))
 const POLL_MS = Number(flag('poll-ms', 1_000))
 const HOOK_TIMEOUT_MS = 20_000
 const PACE_MS = 3_000
-// the listing is enumeration, not corpus, so it gets a shorter quiet and cap than these
-const LISTING_QUIET_MS = 3_000
-const LISTING_FLOOR_MS = 12_000
-const LISTING_CAP_MS = 30_000
-const MIN_LISTING_CLUSTERS = 20
 /** The control: a first page that reaches fewer origins than this has not recorded a fan-out. */
 const MIN_CONTROL_ORIGINS = 3
 
@@ -136,7 +125,6 @@ const SEASON = flag('season', undefined) === undefined ? CURRENT : parseSeason(f
 const seasonKeyOf = ({ season, year }) => `${year}-${season.toUpperCase()}`
 const SEASON_KEY = seasonKeyOf(SEASON)
 const SEASON_DIR = `${SEASON.season}-${SEASON.year}`
-const IS_CURRENT = SEASON_KEY === seasonKeyOf(CURRENT)
 
 const OUT_DIR = resolve(OUT_BASE, SEASON_DIR)
 const ANSWERS_FILE = resolve(OUT_DIR, 'answers.jsonl')
@@ -299,66 +287,7 @@ const settleOn = async (page, read, { quietMs, floorMs, capMs, pollMs }) => {
 }
 
 /**
- * The live listing's clusters, ranked by popularity, plus the commit of the bytes that answered.
- *
- * The home page is opened with `?export=store` alone: this load enumerates, it does not record. Every
- * media page re-runs the listing fan-out anyway (the media route renders the home listing), so the
- * listing's own answers reach the corpus through the runs.
- */
-const enumerateFromListing = async (browser, origin, appHost) => {
-  const context = await browser.newContext()
-  await installRoutes(context, appHost)
-  const page = await context.newPage()
-  try {
-    await page.goto(`${origin}/?export=store`, { waitUntil: 'domcontentloaded' })
-    const hooked = await page
-      .waitForFunction(() => typeof window.__stubExportStore === 'function', { timeout: HOOK_TIMEOUT_MS })
-      .then(() => true, () => false)
-    if (!hooked) die('CONTROL FAILED: window.__stubExportStore never appeared on the listing, so the flag never reached the app and the season could not be enumerated.')
-
-    const footer = await readFooter(page)
-
-    const read = async () => {
-      const snapshot = await page
-        .evaluate(() => window.__stubExportStore({ excludeOrigins: [] }))
-        .catch(error => ({ failed: String(error?.message ?? error) }))
-      if (snapshot?.failed) return { failed: snapshot.failed }
-      const clusters = snapshot?.clusters ?? []
-      return {
-        filled: clusters.length > 0,
-        signature: JSON.stringify(clusters.map(cluster => cluster.members.map(member => member.uri).sort())),
-      }
-    }
-    const settled = await settleOn(page, read, {
-      quietMs: LISTING_QUIET_MS, floorMs: LISTING_FLOOR_MS, capMs: LISTING_CAP_MS, pollMs: POLL_MS,
-    })
-
-    const snapshot = await page.evaluate(() => window.__stubExportStore({ excludeOrigins: [] })).catch(() => undefined)
-    const clusters = snapshot?.clusters ?? []
-    log(`listing: ${clusters.length} clusters in ${settled.ms} ms${settled.capped ? ' (capped)' : ''}`)
-    if (clusters.length < MIN_LISTING_CLUSTERS) {
-      die(`CONTROL FAILED: the listing exported ${clusters.length} clusters, under ${MIN_LISTING_CLUSTERS}. It never answered, so there is no season to walk.`)
-    }
-
-    const popularity = cluster => cluster.members.reduce((highest, member) => Math.max(highest, member.popularity ?? -1), -1)
-    const items = []
-    const seen = new Set()
-    for (const cluster of [...clusters].sort((a, b) => popularity(b) - popularity(a))) {
-      const members = cluster.members.map(member => member.uri).sort()
-      const uri = aggregatedUriOf(members)
-      if (!uri || seen.has(uri)) continue
-      seen.add(uri)
-      items.push({ uri, members, title: cluster.members.find(member => member.titles?.length)?.titles?.[0]?.title })
-    }
-    return { items, commit: footer?.[1] ?? 'unknown', appVersion: footer?.[0] ?? 'unknown' }
-  } finally {
-    await page.close().catch(() => {})
-    await context.close().catch(() => {})
-  }
-}
-
-/**
- * The bundled catalogue's season bucket, for a season the live listing cannot show.
+ * The bundled catalogue's season bucket.
  *
  * The bundle names a run by its mal, anilist and kitsu ids; the offline source itself joins the
  * cluster as `offline:<runKey>` (src/sources/offline/index-lookup.ts `rowId`), so that member is
@@ -522,10 +451,8 @@ const main = async () => {
   }
 
   try {
-    const found = IS_CURRENT
-      ? await enumerateFromListing(browser, origin, appHost)
-      : await enumerateFromBundle(browser, origin, appHost)
-    enumeration = { kind: IS_CURRENT ? 'listing' : 'bundle', commit: found.commit, appVersion: found.appVersion }
+    const found = await enumerateFromBundle(browser, origin, appHost)
+    enumeration = { kind: 'bundle', commit: found.commit, appVersion: found.appVersion }
     log(`${SEASON_KEY}: ${found.items.length} runs from the ${enumeration.kind}, app v${found.appVersion} ${found.commit}`)
     if (!found.items.length) die(`CONTROL FAILED: ${SEASON_KEY} enumerated no runs.`)
 
