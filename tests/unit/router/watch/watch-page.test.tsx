@@ -3067,8 +3067,9 @@ test('on a move to another media, the row waits for its details rather than offe
     const { host, rerender } = await atTheEnd()
     const plus = () => host.querySelector<HTMLButtonElement>('.watch-info button[aria-label="One episode more"]')!
     expect(plus().disabled, 'the control').toBe(false)
-    // the subscription still holds the media before, as urql keeps it until the new one answers
-    params = { ...params, mediaUri: 'ag:(anilist:9)' }
+    // the subscription still holds the media before, as urql keeps it until the new one answers; a MyAnimeList id
+    // tells a video, where an address of AniList ids alone draws no row until its details file it
+    params = { ...params, mediaUri: 'ag:(anilist:9,mal:9)' }
     media = undefined as unknown as object
     rerender()
     await settle()

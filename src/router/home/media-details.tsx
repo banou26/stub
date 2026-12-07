@@ -278,13 +278,14 @@ type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount
 /**
  * The viewer's tracking of a media, its status and progress, once the worker has answered for that
  * work: urql keeps the last result while a new subscription starts, which after a navigation is the
- * previous work's. Never asked of a book (`pageMedium` of its categories and address).
+ * previous work's. Asked of a VIDEO alone (`pageMedium` of its categories and address), so never of a book nor of a
+ * title nothing has filed yet.
  */
 export const useTrackingSummary = (uri: string | undefined, categories: readonly string[] | null | undefined): Tracked => {
   const [{ data }] = useSubscription({
     query: MEDIA_TRACKING,
     variables: { input: { uri: uri ?? '' } },
-    pause: !uri || pageMedium(categories, uri) === 'BOOK'
+    pause: !uri || pageMedium(categories, uri) !== 'VIDEO'
   })
   const tracking = data?.tracking
   // `tracking:<uri>`, tracking/aggregate.ts `trackingId`

@@ -519,19 +519,21 @@ describe('a book', () => {
     expect(asked).toEqual([])
   })
 
-  test('an address of AniList ids alone shows nothing to act on until a source files it a video', async () => {
-    vi.useFakeTimers()
+  // a relation's card links to its AniList id alone, and its copy files no category
+  test('an address of AniList ids alone draws no row and asks no tracker until a source files it a video', async () => {
     answered.set(MANGA, trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', watching)], watching))
-    const { host, show } = render({ work: MANGA, uri: MANGA, categories: [] })
-    expect(loadingRow(host)).toEqual({ chips: ['stub loading'], status: '', progress: '0', of: undefined, disabled: true })
-    await more(host)
-    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    expect(sent).toEqual([])
+    const { host, show } = render({ work: MANGA, uri: undefined, categories: [] })
+    expect(host.querySelector('.tracking-compact'), 'before the details').toBeNull()
+    await show({ work: MANGA, uri: MANGA, categories: [] })
+    expect(host.querySelector('.tracking-compact'), 'a copy filing no category').toBeNull()
+    expect(asked).toEqual([])
 
     await show({ work: MANGA, uri: MANGA, categories: ['MANGA'] })
     expect(host.querySelector('.tracking-compact'), 'filed a book').toBeNull()
+    expect(asked).toEqual([])
     await show({ work: MANGA, uri: MANGA, categories: ['ANIME', 'SERIES'] })
     expect(status(host), 'the control: filed an anime').toBe('WATCHING')
+    expect(asked).toEqual([MANGA])
   })
 })
 

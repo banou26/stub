@@ -710,7 +710,7 @@ describe('the tracking summary a page reads', () => {
   })
 
   // no tracker is ever asked about a book as if it were an anime, and AniList numbers both in one space
-  test('is never asked of a book, by its categories or its address', async () => {
+  test('is never asked of a book, by its categories or its address, nor of an address no source has filed yet', async () => {
     const asked: string[] = []
     const counting = new Client({
       url: 'http://test/graphql',
@@ -735,7 +735,7 @@ describe('the tracking summary a page reads', () => {
     )
     hosts.push(host)
     await act(() => new Promise(resolve => setTimeout(resolve, 10)))
-    expect(asked.sort(), 'a video, and an address no source has filed yet').toEqual(['ag:(anilist:2)', 'ag:(anilist:4,mal:4)', 'ag:(anilist:5)'])
+    expect(asked.sort(), 'a video, by its address or its categories').toEqual(['ag:(anilist:4,mal:4)', 'ag:(anilist:5)'])
   })
 })
 
