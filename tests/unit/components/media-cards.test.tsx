@@ -13,6 +13,12 @@ vi.mock('lucide-react', async () => {
   return { Check: () => null, Share2: () => null, Star: (props: object) => h('svg', props) }
 })
 
+// the trailer's frame reads the page's own address, which the test document has none of
+vi.mock('../../../src/components/yt-minimal-player', async () => {
+  const { h } = await import('preact')
+  return { default: ({ className }: { className?: string }) => h('div', { className }) }
+})
+
 const { default: CategoryTabs } = await import('../../../src/components/category-tabs')
 const { MediaCategory } = await import('../../../src/generated/graphql')
 const { default: MediaCard } = await import('../../../src/components/media-card')
@@ -145,12 +151,42 @@ test('a row\'s preview shares a short link to the work\'s title page', async () 
   expect(opens).toBe('https://anime.fkn.app/title/anilist:21/one-piece?plugins=https:stub.plugins.banou.dev')
 })
 
-test('the home page\'s category tabs read in English, each handing its category', () => {
+test('the home page\'s category tabs read in English, each handing its category, Books every book', () => {
   const picked: unknown[] = []
   const tabs = draw(<CategoryTabs value={null} onChange={value => picked.push(value)}/>)
-  expect(tabs.text('.tab')).toEqual(['All', 'Anime', 'Series', 'Movies'])
+  expect(tabs.text('.tab')).toEqual(['All', 'Anime', 'Series', 'Movies', 'Books'])
   for (const tab of tabs.host.querySelectorAll<HTMLButtonElement>('.tab')) tab.click()
-  expect(picked).toEqual([null, MediaCategory.Anime, MediaCategory.Series, MediaCategory.Movie])
+  expect(picked).toEqual([null, MediaCategory.Anime, MediaCategory.Series, MediaCategory.Movie, 'BOOKS'])
+})
+
+// AniList's answers of 2026-12-07: Chainsaw Man, a finished manga with its counts, Omniscient Reader, a Korean webtoon
+// still releasing with none, and Mushoku Tensei's light novel, each with a trailer AniList names
+const BOOK = { ...FINISHED, categories: ['MANGA'], season: null, seasonYear: null, nextAiringEpisode: null, episodeCount: null, trailers: [{ uri: 'yt:x', url: 'https://www.youtube.com/watch?v=x' }] }
+const CHAINSAW_MAN = { ...BOOK, type: 'MANGA', countryOfOrigin: 'JP', chapterCount: 232, volumeCount: 24 }
+const OMNISCIENT_READER = { ...BOOK, type: 'MANGA', countryOfOrigin: 'KR', status: 'RELEASING', chapterCount: null, volumeCount: null }
+const NOVEL = { ...BOOK, type: 'NOVEL', categories: ['NOVEL'], countryOfOrigin: 'JP', chapterCount: 334, volumeCount: 26 }
+
+test('a book\'s home card is tagged Manga, a Korean one Webtoon, a novel Light Novel', () => {
+  expect([CHAINSAW_MAN, OMNISCIENT_READER, NOVEL, { ...BOOK, type: 'ONE_SHOT', countryOfOrigin: 'JP' }].map(tagOf))
+    .toEqual([['Manga'], ['Webtoon'], ['Light Novel'], ['One Shot']])
+})
+
+test('a book\'s preview plays no trailer and counts its chapters, a novel its volumes, and nothing while uncounted', () => {
+  const drawn = (media: object) => draw(<MediaPreview ref={{ current: null }} media={media as never}/>)
+  for (const book of [CHAINSAW_MAN, OMNISCIENT_READER, NOVEL]) {
+    expect(drawn(book).host.querySelector('.title-hovercard-player'), book.type).toBeNull()
+  }
+  expect(drawn({ ...AIRING, trailers: BOOK.trailers }).host.querySelector('.title-hovercard-player'), 'the control: a show plays its trailer').not.toBeNull()
+  expect([drawn(CHAINSAW_MAN).text('.episodes'), drawn(OMNISCIENT_READER).text('.episodes'), drawn(NOVEL).text('.episodes')])
+    .toEqual([['232 Chapters'], [], ['26 Volumes']])
+})
+
+test('a book\'s search card and row name its format and its status in publishing words', () => {
+  const state = (media: object) => draw(<MediaCard media={media as never} to="/media/anilist:1"/>).text('.airing-value')
+  expect([card(CHAINSAW_MAN), card(OMNISCIENT_READER), card(NOVEL)]).toEqual([['Manga'], ['Webtoon'], ['Light Novel']])
+  expect([state(CHAINSAW_MAN), state(OMNISCIENT_READER)]).toEqual([['Finished'], ['Publishing']])
+  expect(draw(<MediaRow media={OMNISCIENT_READER as never} to="/media/anilist:1"/>).text('.format > span, .column:not(.score):not(.format) > span'))
+    .toEqual(['Webtoon', 'Publishing'])
 })
 
 test('right to left, each part of a card\'s line is isolated', async () => {
@@ -182,7 +218,7 @@ describe('in German', () => {
   })
 
   test('the home page\'s category tabs read German', () => {
-    expect(draw(<CategoryTabs value={null} onChange={() => {}}/>).text('.tab')).toEqual(['Alle', 'Anime', 'Serien', 'Filme'])
+    expect(draw(<CategoryTabs value={null} onChange={() => {}}/>).text('.tab')).toEqual(['Alle', 'Anime', 'Serien', 'Filme', 'Bücher'])
   })
 
   // one title, so not the tabs' plural Serien

@@ -1,6 +1,6 @@
 import { expect, test } from 'vite-plus/test'
 
-import { aggregateFields, type MemberRow } from '../../../../../src/worker/graph/plugins/fields'
+import { aggregateFields, cardOf, type MemberRow } from '../../../../../src/worker/graph/plugins/fields'
 
 const member = (uri: string, score: number, raw: Record<string, unknown>): MemberRow => {
   const origin = uri.slice(0, uri.indexOf(':'))
@@ -70,4 +70,15 @@ test('a book\'s chapters, volumes and country reach the row', () => {
 test('a video row gains no key for the book fields', () => {
   const row = merge(member('anilist:1', 0.8, { categories: ['ANIME', 'SERIES'], episodeCount: 12 }))
   expect(Object.keys(row).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
+})
+
+// home's Popular books row draws listing cards, which carry only their closed set: a Korean manga is tagged Webtoon by
+// its country, and its preview counts its chapters
+test('a book\'s listing card carries its country and counts, and a video\'s card gains no key for them', () => {
+  const book = cardOf(merge(member('anilist:119257', 0.8, { type: 'MANGA', categories: ['MANGA'], chapterCount: null, countryOfOrigin: 'KR' })), ['anilist:119257'])
+  expect([book.countryOfOrigin, book.chapterCount]).toEqual(['KR', undefined])
+  const manga = cardOf(merge(member('anilist:105778', 0.8, { type: 'MANGA', categories: ['MANGA'], chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' })), ['anilist:105778'])
+  expect([manga.countryOfOrigin, manga.chapterCount, manga.volumeCount]).toEqual(['JP', 232, 24])
+  const show = cardOf(merge(member('anilist:1', 0.8, { categories: ['ANIME', 'SERIES'], episodeCount: 12 })), ['anilist:1'])
+  expect(Object.keys(show).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
 })

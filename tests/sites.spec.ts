@@ -255,6 +255,70 @@ test('search offers Category on stub alone, and Season and Format on anime and s
 
 const results = (page: Page) => page.locator('.grid a.title-text').allTextContents()
 
+// The owner's answers of 2026-12-07: stub.fkn.app's Format gains Manga, Light Novel and One Shot, which no other site
+// offers, and its home a Books tab after Movies and a Popular books row. AniList lists Chainsaw Man and Omniscient
+// Reader as manga and Mushoku Tensei as a light novel (tests/fake-fetch.ts)
+const BOOK_SITES_ROW = { 'anime.localhost': 'Current season', 'movies.localhost': 'Popular movies', 'series.localhost': 'Popular shows' }
+const scrolled = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+test('stub.fkn.app\'s search finds the manga once Manga is picked in place of TV Show, in publishing words and with no Season, at 1440 and 390 px', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('stub.localhost', '/search?format=TV'))
+    await page.getByRole('combobox', { name: 'Format', exact: true }).click()
+    await expect(page.getByRole('option')).toHaveText(['TV Show', 'Movie', 'TV Short', 'Special', 'OVA', 'ONA', 'Manga', 'Light Novel', 'One Shot'])
+    await page.getByRole('option', { name: 'Manga', exact: true }).click()
+    await expect(page, `${width} px: a book format takes the video format's place`).toHaveURL(/\/search\?format=MANGA$/)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => results(page), { message: `${width} px` }).toEqual(['Chainsaw Man', 'Omniscient Reader'])
+    await expect(page.locator('.filters .label')).toHaveText(['Search', 'Genres & Tags', 'Year', 'Format', 'Status', 'Category'])
+    await page.getByRole('combobox', { name: 'Status', exact: true }).click()
+    await expect(page.getByRole('option')).toHaveText(['Publishing', 'Finished', 'Not yet published', 'Cancelled', 'Hiatus'])
+    await page.keyboard.press('Escape')
+    expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
+  }
+})
+
+test('anime.fkn.app offers no book format, and an address naming one asks for nothing', async ({ page }) => {
+  await openPicker(page, 'anime.localhost', 'Format')
+  await expect(page.getByRole('option')).toHaveText(['TV Show', 'Movie', 'TV Short', 'Special', 'OVA', 'ONA'])
+  await page.goto(at('anime.localhost', '/search?format=MANGA'))
+  await expect(page.getByText('Search by title, or pick a filter.')).toBeVisible()
+  await expect(page.locator('.chips > .chip')).toHaveCount(0)
+})
+
+test('stub.fkn.app\'s home has a Books tab after Movies and a Popular books row, each card tagged by its kind, at 1440 and 390 px', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('stub.localhost'))
+    await expect(row(page, 'Popular books')).toBeVisible()
+    const shelf = row(page, 'Popular books').locator('xpath=..')
+    await expect(shelf.locator('.category-item').first()).toBeVisible()
+    const drawn = await shelf.locator('.category-item').evaluateAll(items => items.map(item => [item.querySelector('.title-text')?.textContent, item.querySelector('.kind-tag')?.textContent]))
+    const books = [['Chainsaw Man', 'Manga'], ['Omniscient Reader', 'Webtoon'], ['Mushoku Tensei: Jobless Reincarnation', 'Light Novel']]
+    expect(drawn, `${width} px: AniList's most followed first, the cards drawn of them`).toEqual(books.slice(0, drawn.length))
+    expect(drawn.length, `${width} px`).toBeGreaterThanOrEqual(width > 768 ? 3 : 1)
+    await expect(page.locator('.category-bar .tab')).toHaveText(['All', 'Anime', 'Series', 'Movies', 'Books'])
+    expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
+
+    await tab(page, 'Books').click()
+    await expect(row(page, 'Popular books')).toBeVisible()
+    for (const other of ['Current season', 'Popular movies', 'Popular shows']) await expect(row(page, other), `${width} px, Books: ${other}`).toHaveCount(0)
+    await tab(page, 'Anime').click()
+    await expect(row(page, 'Current season')).toBeVisible()
+    await expect(row(page, 'Popular books'), `${width} px, Anime`).toHaveCount(0)
+  }
+})
+
+test('no other site has a Books tab or a Popular books row', async ({ page }) => {
+  for (const [host, own] of Object.entries(BOOK_SITES_ROW)) {
+    await page.goto(at(host))
+    await expect(row(page, own), `${host}: the control, its own row`).toBeVisible()
+    await expect(row(page, 'Popular books'), host).toHaveCount(0)
+    await expect(tab(page, 'Books'), host).toHaveCount(0)
+  }
+})
+
 test('movies.fkn.app and series.fkn.app list a genre by JustWatch\'s most popular titles of it', async ({ page }) => {
   await page.goto(at('movies.localhost', '/search?genre=Comedy'))
   await expect.poll(() => results(page)).toEqual(['Practical Magic'])

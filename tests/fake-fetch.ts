@@ -155,6 +155,8 @@ const LATE_FILM_NODE = {
 const JUSTWATCH = [[RATED, RATED_NODE], [FILM, FILM_NODE], [PRIME_FILM, PRIME_FILM_NODE], [LATE_FILM, LATE_FILM_NODE]] as const
 // three books as AniList answered them, read signed out on 2026-12-07
 const BOOKS = [CHAINSAW_MAN, OMNISCIENT_READER, MUSHOKU_NOVEL]
+// each as a browse lists it, with the fields of a listing and none of a page's
+const BROWSED_BOOKS = BOOKS.map(({ data: { Media: { relations, recommendations, characters, staff, studios, externalLinks, upcoming, ...listed } } }) => listed)
 // a relation's node as AniList names a book beside an anime
 const bookNode = ({ data: { Media: { id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate } } }: (typeof BOOKS)[number]) =>
   ({ id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate })
@@ -234,8 +236,8 @@ const TMDB: Record<string, string> = {
 // (anilist:900060) with Tubi alone, forty seconds later.
 // AniList answers three books as it did on 2026-12-07: Chainsaw Man (anilist:105778), a finished manga with its counts
 // and readers, Omniscient Reader (anilist:119257), a Korean webtoon still releasing with no counts, and Mushoku Tensei's
-// light novel (anilist:85470), which has its publisher's page and no reader, and Spec Adapted (anilist:900150), a show,
-// names the manga as its source and the novel beside it.
+// light novel (anilist:85470), which has its publisher's page and no reader; a browse of books lists those of them its
+// formats and search name, and Spec Adapted (anilist:900150), a show, names the manga as its source and the novel beside it.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
@@ -283,7 +285,12 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     return Response.json(BREAKING_BAD_ANSWER)
   }
   if (input !== 'https://graphql.anilist.co/' || typeof init?.body !== 'string') return undefined
-  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number } }
+  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string } }
+  if (query.includes('Page(') && query.includes('type: MANGA')) {
+    const media = BROWSED_BOOKS.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
+      && (!variables.search || Object.values(book.title).some(title => title?.toLowerCase().includes(variables.search!.toLowerCase()))))
+    return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
+  }
   if (query.includes('Page(')) return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media: [] } } })
   const { characters, staff, studios } = BEBOP
   const credits = query.includes('characters(') ? { characters, staff, studios } : {}
