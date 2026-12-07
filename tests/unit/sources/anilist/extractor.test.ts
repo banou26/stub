@@ -792,6 +792,14 @@ describe('a book AniList answers', () => {
     expect(sites.filter(site => applyMediaFilters([media], {}, site).length)).toEqual(['stub'])
     expect(legacyKept([media])).toEqual([])
   })
+
+  // AniList's start as the normalizer writes it, a UTC date string (`Mon, 03 Dec 2018 00:00:00 GMT`): a Year picked
+  // beside a book format on stub.fkn.app's search listed no book
+  test('is listed under the year it started', async () => {
+    const { media } = await openRecorded(CHAINSAW_MAN)
+    expect(applyMediaFilters([media], { seasonYear: 2018, formats: ['MANGA'] }, 'stub').map(row => row.uri)).toEqual(['anilist:105778'])
+    expect(applyMediaFilters([media], { seasonYear: 2019, formats: ['MANGA'] }, 'stub'), 'the control: another year').toEqual([])
+  })
 })
 
 // stub.fkn.app's search with a book format picked, and home's Popular books row

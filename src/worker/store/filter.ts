@@ -8,6 +8,7 @@ import type { Media as GQLMedia } from '../../generated/schema/types.generated'
 
 import { site, siteAllows, siteLists, type Site } from '../../site'
 import { genreKey } from '../../sources/justwatch/genres'
+import { parseReleaseDate } from '../../utils/release-date'
 import { SEARCH_RELEVANCE_THRESHOLD, searchRelevance, stripTitle, titleSimilarity } from '../../sources/utils'
 import { idParentCandidate } from '../graph/plugins/profile'
 
@@ -34,6 +35,10 @@ export type SeasonPair = { season: string | null, seasonYear: number | null, pop
 
 type Seasoned = Pick<GQLMedia, 'categories' | 'season' | 'seasonYear' | 'popularity' | 'startDate'> & { seasonPairs?: readonly SeasonPair[] }
 
+/** The year a start names: a date written year first as it reads, AniList's (`Mon, 03 Dec 2018 00:00:00 GMT`) in UTC. */
+const startYear = (date: string | null | undefined) =>
+  date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : parseReleaseDate(date)?.getUTCFullYear()
+
 /**
  * The pair a season or a year filter matches: on the graph store any a member was listed in, the row's own first when
  * a year alone matches two, and else the row's own. A year alone matches a film or a show as the live-action sources
@@ -45,7 +50,7 @@ const listedIn = (media: Seasoned, { season, seasonYear }: MediaPageFilters, cur
   const pairs = media.seasonPairs?.length ? [...media.seasonPairs].sort((a, b) => own(b) - own(a)) : [media]
   const byStart = !season && (current === 'movie' || !media.categories?.includes('ANIME'))
   return pairs.find(pair => (!season || pair.season === season) && (!seasonYear || pair.seasonYear === seasonYear))
-    ?? (byStart && media.startDate?.slice(0, 4) === String(seasonYear) ? media : undefined)
+    ?? (byStart && startYear(media.startDate) === seasonYear ? media : undefined)
 }
 
 const labelSet = (labels: readonly string[] | null | undefined, key = (label: string) => label.toLowerCase()): Set<string> =>

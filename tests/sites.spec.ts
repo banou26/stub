@@ -279,6 +279,12 @@ test('stub.fkn.app\'s search finds the manga once Manga is picked in place of TV
   }
 })
 
+// AniList writes a start as a UTC date string, which the year filter read as `Mon,`
+test('stub.fkn.app\'s search lists a manga under the year it started', async ({ page }) => {
+  await page.goto(at('stub.localhost', '/search?format=MANGA&year=2018'))
+  await expect.poll(() => results(page)).toEqual(['Chainsaw Man'])
+})
+
 test('anime.fkn.app offers no book format, and an address naming one asks for nothing', async ({ page }) => {
   await openPicker(page, 'anime.localhost', 'Format')
   await expect(page.getByRole('option')).toHaveText(['TV Show', 'Movie', 'TV Short', 'Special', 'OVA', 'ONA'])
