@@ -237,11 +237,12 @@ const style = css`
     .chip .login-button { padding: 0 0.6rem; }
   }
 
-  /* an unscored star, the status and 97 / 232 took 337 px of a 360 px phone's 328 (2026-12-07), and this tighter 321;
-     a score given still wraps the count */
+  /* an unscored star, the status and 97 / 232 took 337 px of a 360 px phone's 328 on the title page and 316 in the
+     preview (2026-12-07), and this tighter 309 (2026-12-08); a score given still wraps the count */
   @media (max-width: 380px) {
-    .row > .edit { column-gap: 0.8rem; }
-    .row > .edit .progress-field { gap: 0.4rem; padding: 0 0.8rem; }
+    .row > .edit { column-gap: 0.6rem; }
+    .row > .edit .star { padding: 0 0.8rem; }
+    .row > .edit .progress-field { gap: 0.4rem; padding: 0 0.6rem; }
   }
 `
 

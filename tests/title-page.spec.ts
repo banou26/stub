@@ -3173,8 +3173,8 @@ const watchRowHeights = (page: Page) => page.addInitScript(() => {
 })
 const rowHeights = (page: Page) => page.evaluate(() => [...new Set((window as unknown as { rowHeights: number[] }).rowHeights)])
 
-test('a book\'s row keeps its score, status and count on one line at 390 and 360 px, as tall from its first draw, with nothing scrolling sideways', async ({ page }) => {
-  test.setTimeout(180_000)
+test('a book\'s row keeps its score, status and count on one line at 390 and 360 px, in its preview too and as a show\'s does, as tall from its first draw, with nothing scrolling sideways', async ({ page }) => {
+  test.setTimeout(240_000)
   await watchRowHeights(page)
   for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await page.setViewportSize({ width, height })
@@ -3191,6 +3191,16 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
       expect(await rowHeights(page), `${where}: the row's heights from its first draw`).toHaveLength(1)
       expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
     }
+    // the preview's row, narrower than the page's by the modal's insets, and a show's row on its page
+    await page.goto(`${origin}/media/${CHAINSAW_MAN}`)
+    const preview = modal(page).locator('.tracking-compact')
+    expect(await bookRow(preview), `the preview at ${width} px`).toMatchObject({ of: '/ 232' })
+    expect(await oneLine(preview), `the preview at ${width} px: one line`).toBe(true)
+    await page.goto(`${origin}/title/${SPEC_RATED}`)
+    await expect(titleRow(page).locator('[data-tile]').first()).toBeVisible({ timeout: 30_000 })
+    await expect(titleRow(page).locator('[data-tile].loading')).toHaveCount(0, { timeout: 30_000 })
+    await expect(titleRow(page).locator('.row > .edit .of')).toHaveText('/ 26')
+    expect(await oneLine(titleRow(page)), `a show at ${width} px: one line`).toBe(true)
   }
 })
 
