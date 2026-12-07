@@ -712,6 +712,7 @@ describe('a uri that reached no cluster', () => {
     }
 
     expect(said['not-enabled'], 'the flag is off, so it says how to turn it on').toContain('?graph')
+    expect(said['not-enabled'], 'every page reads the graph, ?store=legacy included').not.toContain('store=legacy')
     expect(said['graph-empty']).toContain('empty')
     expect(said['graph-empty'], 'and says why a cold link finds it so').toContain('one tab')
     // NO MESSAGE ADVISES THE ACTION THAT PRODUCES ANOTHER OF THESE STATES: `not-enabled` used to say
