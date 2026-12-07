@@ -836,7 +836,9 @@ const ingestBatch = async (rows: AnswerRow[]): Promise<IngestReport> => {
       })))
   }
 
-  // ORIGINS. Only a row whose content moved is written, and only such a write wakes `originPage` (`origin:changed`)
+  // ORIGINS. Only a row whose content moved is written, and only such a write wakes `originPage` (`origin:changed`).
+  // The wake goes out at the write, not with the events below: a later statement that throws would
+  // otherwise leave the row unannounced, and a retry finds the same hash and writes nothing.
   const originRows: Record<string, unknown>[] = []
   for (const [id, draft] of batch.origins) {
     const existing = existingOrigins.get(id)
@@ -854,6 +856,7 @@ const ingestBatch = async (rows: AnswerRow[]): Promise<IngestReport> => {
        ON CREATE SET o.raw = r.raw, o.hash = r.hash, o.seq = cast(r.seq AS INT64)
        ON MATCH SET o.raw = r.raw, o.hash = r.hash, o.seq = cast(r.seq AS INT64)`,
       originRows)
+    emit('origin:changed', {})
   }
 
   // MEDIA. The owner's merged row first, then every uri this batch merely named, as a placeholder.
@@ -1120,7 +1123,6 @@ const ingestBatch = async (rows: AnswerRow[]): Promise<IngestReport> => {
     emit('graph:changed', { seq: commitSeq, uris: changed.media, episodes: changed.episodes, claims: changed.claims })
   }
   if (changed.raw.length) emit('row:changed', { uris: changed.raw })
-  if (originRows.length) emit('origin:changed', {})
 
   return report()
 }
