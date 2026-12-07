@@ -89,6 +89,14 @@ describe('what an answer says', () => {
     expect(readListPage(answer('<html><body>Request blocked</body></html>'))).toEqual({ kind: 'blocked', retryAfter: null })
   })
 
+  // the manga list's keys are inferred: a page of rows under other keys must not read as an empty list
+  test('a page none of whose rows it can read is an error, a page with none is an empty list', () => {
+    const renamed = MANGA_ROWS.map(({ manga_id, ...rest }) => ({ ...rest, id: manga_id }))
+    expect(readListPage(answer(JSON.stringify(renamed)), 'BOOK')).toEqual({ kind: 'error', message: inEnglish('MyAnimeList answered 200 with a list it could not read') })
+    expect(readListPage(answer(JSON.stringify(MANGA_ROWS)), 'BOOK'), 'the control').toMatchObject({ kind: 'data', data: [{ animeId: 1 }, { animeId: 2 }] })
+    expect(readListPage(answer('[]'), 'BOOK')).toEqual({ kind: 'data', data: [] })
+  })
+
   test("MyAnimeList's JSON refusal is an error in its own words", () => {
     expect(readListPage(answer(ERRORS_400, { status: 400 }))).toEqual({ kind: 'error', message: inEnglish('MyAnimeList answered 400: invalid request') })
   })

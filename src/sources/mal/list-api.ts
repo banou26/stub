@@ -135,7 +135,11 @@ export const readListPage = (answer: MalPageAnswer, medium?: Medium): MalRead<Ma
   if (answer.status === 429) return { kind: 'blocked', retryAfter: answer.retryAfter }
   const body = parsed(answer.text)
   if (body !== NOT_JSON) {
-    if (isOk(answer.status) && Array.isArray(body)) return { kind: 'data', data: body.flatMap(raw => rowOf(raw, medium) ?? []) }
+    if (isOk(answer.status) && Array.isArray(body)) {
+      const rows = body.flatMap(raw => rowOf(raw, medium) ?? [])
+      // a page none of whose rows reads under the keys MAL_MEDIA names (the manga list's are inferred) is no list, never an empty one
+      if (rows.length || !body.length) return { kind: 'data', data: rows }
+    }
     const said = errorMessageOf(body)
     if (answer.status >= 400 && answer.status < 500 && said) return { kind: 'error', message: refusedWith(answer.status, said) }
     return { kind: 'error', message: forPage.formatMessage({ id: 'MyAnimeList answered {status} with a list it could not read', defaultMessage: 'MyAnimeList answered {status} with a list it could not read' }, { status: answer.status }) }

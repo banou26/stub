@@ -10,7 +10,7 @@ import { RETRY_MS } from '../../../../src/tracking/collect'
 import { DELETE_LIST_ENTRY_DOCUMENT, LISTS_DOCUMENT, SAVE_LIST_ENTRY_DOCUMENT, TRACKING_DOCUMENT } from '../../../../src/worker/tracking-document'
 import { providerServer, subscribe, yogaClient } from '../../worker/yoga-client'
 import { answerOf, fakeMal, type FakeMalOptions, type RawMangaRow, type RawRow } from './fake-mal'
-import { AIR_GEAR, BERSERK, COWBOY_BEBOP, COWBOY_BEBOP_REWATCHING, ERRORS_400, MONSTER_REREADING, ROWS } from './list-fixtures'
+import { AIR_GEAR, BERSERK, COWBOY_BEBOP, COWBOY_BEBOP_REWATCHING, ERRORS_400, MANGA_ROWS, MONSTER_REREADING, ROWS } from './list-fixtures'
 import { inEnglish } from '../../in-english'
 
 const CATALOGUE = [
@@ -741,6 +741,22 @@ describe('a BOOK question', () => {
     expect(answerOfResult(await tracking.next())).toMatchObject({ state: 'NOT_LISTED', episodeCount: null })
     await expect(tracking.next(100)).rejects.toThrow('no payload')
     expect(log).toEqual(['whoami', 'manga list 7/1@0', 'manga list 7/1@1'])
+  })
+
+  // its keys are inferred: read as an empty list, Monster would show as not listed, and a save would add it over the
+  // entry the viewer holds there
+  test('a manga list whose rows it cannot read is an error on the chip and on My list, and a save sends nothing', async () => {
+    const { target, script, log } = setup()
+    const renamed = JSON.stringify(MANGA_ROWS.map(({ manga_id, ...rest }) => ({ ...rest, id: manga_id })))
+    script.list = ({ medium }) => medium === 'BOOK' ? answerOf(renamed) : undefined
+    const unread = inEnglish('MyAnimeList answered 200 with a list it could not read')
+    expect(await firstAs(target, MONSTER_URI, 'BOOK')).toMatchObject({ state: 'ERROR', entry: null, error: unread })
+    expect((await listsAs(target, 'BOOK')).lists).toMatchObject([{ state: 'ERROR', items: [] }])
+    expect(await saveAs(target, MONSTER_URI, { status: 'WATCHING', progress: 98 }, 'BOOK')).not.toMatchObject({ outcome: 'SAVED' })
+    expect(log.filter(call => call.startsWith('write'))).toEqual([])
+
+    const control = setup()
+    expect(await firstAs(control.target, MONSTER_URI, 'BOOK')).toMatchObject({ state: 'LISTED' })
   })
 
   test("a delete posts the manga's delete and reads its list whole to see it gone", async () => {
