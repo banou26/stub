@@ -657,7 +657,7 @@ const Watch = () => {
     [episode?.uri]
   )
 
-  // an origin contributing several handles repeats in the aggregated uri, and findOrigins maps ids positionally, so without this the same origin renders once per handle
+  // an origin contributing several handles repeats in the aggregated uri, and originsOf maps ids positionally, so without this the same origin renders once per handle
   const originIds = useMemo(
     () => origins && [...new Set([...origins, ...episodeHandles].map(o => o.origin))],
     [origins, episodeHandles]

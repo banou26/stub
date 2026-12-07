@@ -1,7 +1,7 @@
 import type { Plugin, YogaInitialContext } from 'graphql-yoga'
 import type { Exchange } from 'urql'
 
-import type { Episode, Media, Origin, Resolvers, SimilarMediaInput } from '../generated/schema/types.generated'
+import type { Episode, Media, Resolvers, SimilarMediaInput } from '../generated/schema/types.generated'
 import type { Uri } from 'src/utils/uri'
 import type { Episode as StoreEpisode, Origin as StoreOrigin, ClaimedRelation } from './store/types'
 import type { CatalogActionResult, CatalogItem, CatalogQueryContext, PluginSettingField, PluginValues, SourceAccount, SourceCheck, StubSource, SubtitleQueryContext, ViewerLanguages } from '../plugin-api'
@@ -25,7 +25,7 @@ import { askable, disabledOrigins, joinOpenFanouts } from './disabled-origins'
 import { shouldAskOnOrigins, type Answerable } from '../sources/supported'
 import { fetch, fetchWithBackoff } from './fetch'
 import { isAggregatedUri, fromAggregatedUri, type AggregatedUri } from '../utils/uri'
-import { upsertMedia, upsertEpisodes, upsertOrigins, findAggregatedMedia } from './store/db'
+import { upsertMedia, upsertEpisodes, findAggregatedMedia } from './store/db'
 import { aggregateMedia, recursivelyUnwrapMediaHandles } from './store/aggregate'
 import { handleClaims, legacyKept, normalizeToStoreMedia } from './store/normalize'
 import { listenMultipleIterator } from './store/events'
@@ -167,16 +167,6 @@ const episodeInserter = new DataLoader<Episode, Episode>(async (episodes) => {
   cache: false,
   batch: true,
   maxBatchSize: 250,
-  batchScheduleFn: (callback) => setTimeout(callback, 50)
-})
-
-const originInserter = new DataLoader<Origin, Origin>(async (origins) => {
-  await upsertOrigins((origins as Origin[]).map(o => normalizeOrigin({ ...o, url: o.url ?? null, icon: o.icon ?? null, color: o.color ?? null })))
-  return origins
-}, {
-  cache: false,
-  batch: true,
-  maxBatchSize: 50,
   batchScheduleFn: (callback) => setTimeout(callback, 50)
 })
 
@@ -546,12 +536,6 @@ export const makeExtractor = (
               await episodeInserter.loadMany(result as Episode[])
             } else if (result) {
               await episodeInserter.load(result as Episode)
-            }
-          } else if (named === 'Origin') {
-            if (Array.isArray(result)) {
-              await originInserter.loadMany(result as Origin[])
-            } else if (result) {
-              await originInserter.load(result as Origin)
             }
           }
           await logged

@@ -1,4 +1,4 @@
-import type { Media, Episode, Origin, ClaimedRelation, MediaScope } from './types'
+import type { Media, Episode, ClaimedRelation, MediaScope } from './types'
 import { createGraph, lastWriteLongestArray } from './graph'
 import { emit } from './events'
 import { alignRunEpisodes, runEpisodes } from './consensus'
@@ -85,7 +85,6 @@ export const ASSERTED_LABELS = {
 const MEDIA_PART_OF = 'media:part_of'
 
 export const graph = createGraph<Media | Episode>()
-const originMap = new Map<string, Origin>()
 
 graph.registerLabel('media', { merge: lastWriteLongestArray })
 graph.registerLabel('episode', { merge: lastWriteLongestArray })
@@ -535,39 +534,5 @@ export const mergeByEpisodeNumber = (groups: Episode[][]): Episode[][] => {
  */
 export function resetStore() {
   graph.clear()
-  originMap.clear()
   pendingClaims.clear()
-}
-
-export async function upsertOrigins(newOrigins: Origin[]) {
-  for (const origin of newOrigins) {
-    const existing = originMap.get(origin.id)
-    originMap.set(origin.id, existing ? lastWriteLongestArray(origin, existing) : origin)
-  }
-  emit('origin:changed', {})
-}
-
-export async function findOrigin(id: string): Promise<Origin | null> {
-  return originMap.get(id) ?? null
-}
-
-export async function findOrigins(
-  ids: string[],
-  filters?: ('IS_API_ONLY' | 'IS_NOT_API_ONLY')[]
-): Promise<Origin[]> {
-  let result: Origin[]
-
-  if (ids.length > 0) {
-    result = ids.map(id => originMap.get(id)).filter((o): o is Origin => o != null)
-  } else {
-    result = [...originMap.values()].sort((a, b) => a.name.localeCompare(b.name))
-  }
-
-  if (filters?.length) {
-    result = result.filter(o =>
-      filters.every(f => f === 'IS_API_ONLY' ? o.isApiOnly : !o.isApiOnly)
-    )
-  }
-
-  return result
 }

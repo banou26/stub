@@ -950,9 +950,9 @@ describe('the streaming links after the source icons', () => {
     expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/anime/191656', 'Netflix https://www.netflix.com/title/82616221'])
   })
 
-  // A worker just started answers before its sources have said who they are, then again once they have, on their 50 ms
-  // batch (src/worker/store/db.ts findOrigins, src/worker/extractor.ts originInserter); the title page drew its links
-  // before its icons that way (tests/title-page.spec.ts, 2026-10-30)
+  // A worker can answer before a source has said who it is, then again once it has: a plugin's row lands with the ingest's
+  // batch (src/worker/graph/ingest.ts); the title page drew its links before its icons that way (tests/title-page.spec.ts,
+  // 2026-10-30)
   test('wait for every source\'s row, so none is drawn before the icons or on a source\'s own site', async () => {
     const later: (() => void)[] = []
     const cold = new Client({
