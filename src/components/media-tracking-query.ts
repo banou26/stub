@@ -74,11 +74,11 @@ export const SAVE_LIST_ENTRY = gql(`
 /**
  * Writes one media's entry to the trackers named, exactly as given: an absent key leaves that field as
  * the tracker has it, a null clears it. A write that reached no tracker answers one FAILED outcome
- * naming none. A book's names its medium, its type, its format, and its country, which stub's own list keeps.
+ * naming none. A book's names its medium, its type, its format, and its country and volume count, which stub's own list keeps.
  */
 export const useSaveEntry = (
-  { uri, title, cover, episodeCount, type, countryOfOrigin, medium }:
-  { uri: string, title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, countryOfOrigin?: string | null, medium?: Medium },
+  { uri, title, cover, episodeCount, type, countryOfOrigin, volumeCount, medium }:
+  { uri: string, title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, countryOfOrigin?: string | null, volumeCount?: number | null, medium?: Medium },
 ) => {
   const [, save] = useMutation(SAVE_LIST_ENTRY)
   return async (trackers: string[], entry: Fields): Promise<TrackerOutcome[]> => {
@@ -92,6 +92,7 @@ export const useSaveEntry = (
         episodeCount: episodeCount ?? null,
         type: type ?? null,
         ...countryOfOrigin ? { countryOfOrigin } : {},
+        ...volumeCount ? { volumeCount } : {},
         ...medium ? { medium } : {},
       },
     })

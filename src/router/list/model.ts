@@ -12,6 +12,8 @@ export type ListedRow = CompactTracking & {
   uri: string
   episodeCount?: number | null
   type?: string | null
+  /** A book's volume count, where a list names one. */
+  volumeCount?: number | null
   /** A row of the viewer's reading lists, which the page asked apart from the watched ones. */
   book?: boolean
   summary: {
@@ -63,12 +65,12 @@ export const SORTS = ['updated', 'title', 'score', 'progress'] as const
 export type Sort = typeof SORTS[number]
 
 /**
- * How a row is counted: a video in episodes, a book in chapters, a light novel in volumes, which no list counts the
- * total of (tracking/terms.ts `countingOf`). `single` is a film or a one-shot, `value` how far the lists say it is.
+ * How a row is counted: a video in episodes, a book in chapters, a light novel in volumes, out of the count a list names
+ * (tracking/terms.ts `countingOf`). `single` is a film or a one-shot, `value` how far the lists say it is.
  */
 export const countOfRow = (row: ListedRow) => {
   const counting = countingOf(row.book ? { type: row.type } : undefined, isMovieMedia(row))
-  const current = rowOf(row, row.episodeCount, row.book ? null : undefined)
+  const current = rowOf(row, row.episodeCount, row.book ? row.volumeCount ?? null : undefined)
   return { ...counting, current, value: current[counting.row.field] ?? 0, total: current[counting.row.total] ?? null }
 }
 

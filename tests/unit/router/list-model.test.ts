@@ -126,7 +126,9 @@ describe('a list of shows and books', () => {
     expect(countOfRow(novel).row.more.defaultMessage).toBe('One volume more')
     expect(oneMore(novel, {})).toEqual({ anilist: { progressVolumes: 13 }, stub: { progressVolumes: 13 } })
     expect(oneMore(novel, {}, 14), 'on from what the page shows').toEqual({ anilist: { progressVolumes: 15 }, stub: { progressVolumes: 15 } })
-    expect(offersOneMore(novel), 'nothing counts a light novel\'s volumes, so it has no last one').toBe(true)
+    expect(offersOneMore(novel), 'a light novel no list names the volumes of has no last one').toBe(true)
+    const counted = { ...novel, volumeCount: 26 }
+    expect([offersOneMore(counted, 25), offersOneMore(counted, 26)], 'one a list names them of stops at its last').toEqual([true, false])
     expect(offersOneMore(manga, 232), 'a manga stops at its last chapter').toBe(false)
   })
 

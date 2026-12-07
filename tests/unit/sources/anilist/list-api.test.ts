@@ -215,7 +215,7 @@ describe("a book's requests", () => {
     expect(listQuery('MANGA')).toContain('MediaListCollection(userId: $userId, type: MANGA, chunk: $chunk, perChunk: $perChunk)')
     expect(listQuery('MANGA')).not.toContain('ANIME')
     for (const query of [trackingQuery('MANGA'), listQuery('MANGA')]) {
-      for (const field of ['progressVolumes', 'type', 'chapters', 'idMal', 'countryOfOrigin']) expect(query).toMatch(new RegExp(`^\\s*${field}$`, 'm'))
+      for (const field of ['progressVolumes', 'type', 'chapters', 'volumes', 'idMal', 'countryOfOrigin']) expect(query).toMatch(new RegExp(`^\\s*${field}$`, 'm'))
     }
   })
 
@@ -293,12 +293,14 @@ describe('an AniList book as stub shows it', () => {
     expect(listItemOf({ ...MONSTER_LIST_MEDIA, format: 'TV' }, MONSTER_ENTRY).type, 'an anime format is no book format').toBeNull()
     expect(listItemOf({ ...MONSTER_LIST_MEDIA, idMal: null }, MONSTER_ENTRY).ids).toEqual(['anilist:30001'])
     expect(listItemOf({ ...MONSTER_LIST_MEDIA, countryOfOrigin: 'KR' }, MONSTER_ENTRY).countryOfOrigin, 'its country, which reads a Korean comic as a webtoon').toBe('KR')
+    expect([18, null].map(volumes => listItemOf({ ...MONSTER_LIST_MEDIA, volumes }, MONSTER_ENTRY).volumeCount), 'its volumes, which stop a list\'s + at the last').toEqual([18, null])
   })
 
   test('the control: an anime list item names no ids and no book format', () => {
     const item = listItemOf({ ...AIRING_LIST_ENTRY.media, countryOfOrigin: 'KR' }, AIRING_LIST_ENTRY)
     expect(item).not.toHaveProperty('ids')
     expect(item).not.toHaveProperty('countryOfOrigin')
+    expect(item).not.toHaveProperty('volumeCount')
     expect(listItemOf({ ...AIRING_LIST_ENTRY.media, format: 'MANGA' }, AIRING_LIST_ENTRY).type).toBeNull()
   })
 })

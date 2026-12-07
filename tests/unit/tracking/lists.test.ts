@@ -111,10 +111,12 @@ describe('the books', () => {
     expect(rows.map(row => row.answers.map(answer => [answer.tracker.id, answer.entry?.progress]))).toEqual([[['stub', 9], ['anilist', 12]]])
   })
 
-  test("carry the country the first of their trackers names, which reads a Korean comic as a webtoon", () => {
-    const [stub, anilist] = [list('stub', [item(entry('stub', 'anilist:119257'), { ids: ['anilist:119257'], type: 'MANGA' })]), list('anilist', [item(entry('anilist', 'anilist:119257'), { ids: ['anilist:119257'], type: 'MANGA', countryOfOrigin: 'KR' })])]
-    expect(joinLists([stub, anilist], catalog, 'BOOK').map(row => row.countryOfOrigin)).toEqual(['KR'])
-    expect(joinLists([stub], catalog, 'BOOK').map(row => row.countryOfOrigin)).toEqual([null])
+  test("carry the country the first of their trackers names, a webtoon's, and the largest volume count any names, a light novel's last", () => {
+    const [stub, anilist] = [list('stub', [item(entry('stub', 'anilist:119257'), { ids: ['anilist:119257'], type: 'MANGA' })]), list('anilist', [item(entry('anilist', 'anilist:119257'), { ids: ['anilist:119257'], type: 'MANGA', countryOfOrigin: 'KR', volumeCount: 12 })])]
+    expect(joinLists([stub, anilist], catalog, 'BOOK').map(row => [row.countryOfOrigin, row.volumeCount])).toEqual([['KR', 12]])
+    expect(joinLists([stub], catalog, 'BOOK').map(row => [row.countryOfOrigin, row.volumeCount])).toEqual([[null, null]])
+    const older = list('stub', [item(entry('stub', 'anilist:119257'), { ids: ['anilist:119257'], type: 'MANGA', volumeCount: 11 })])
+    expect(joinLists([older, anilist], catalog, 'BOOK').map(row => row.volumeCount), 'a count stub kept from an older save').toEqual([12])
   })
 
   test('are never joined with the anime of the same MyAnimeList number and title, nor that anime with them', () => {

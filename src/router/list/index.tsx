@@ -340,15 +340,15 @@ const byFields = (patches: Record<string, Fields>) => {
 const Item = ({ row }: { row: Row }) => {
   const intl = useIntl()
   const counted = countOfRow(row)
-  const book = row.book ? { type: row.type, countryOfOrigin: row.countryOfOrigin, medium: Medium.Book } : {}
+  const book = row.book ? { type: row.type, countryOfOrigin: row.countryOfOrigin, volumeCount: row.volumeCount, medium: Medium.Book } : {}
   const save = useSaveEntry({ uri: row.uri, title: row.summary.title, cover: row.summary.cover, episodeCount: row.episodeCount, ...book })
   const own = counted.value
   // the + shows from the click, until the lists hold it or a tracker did not take it
   const [pending, setPending] = useState<number>()
   const [missed, setMissed] = useState<(TrackerOutcome & { name: string })[]>([])
   const progress = pending ?? own
-  // a video's or a book's chapters run to the count the lists give the row; nothing counts a light novel's volumes
-  const total = counted.row.total === 'total' ? row.episodeCount : null
+  // a video's episodes, a book's chapters and a light novel's volumes run to the count the lists give the row
+  const total = counted.row.total === 'total' ? row.episodeCount : row.volumeCount
   // a work in one part shows no count: a film nothing in its place, a one-shot its Read toggle
   const single = counted.single
   const toggle = row.book && single ? singleToggle(counted.current) : undefined

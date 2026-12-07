@@ -44,6 +44,7 @@ export type EntryValues = {
   /** A book's type, never stored in `type`: stub 0.0.111 and older fail to serialize a book type read from there. */
   bookType: BookType | null
   countryOfOrigin: string | null
+  volumeCount: number | null
 }
 
 type BookType = 'MANGA' | 'NOVEL' | 'ONE_SHOT'
@@ -52,7 +53,7 @@ const isBookType = (value: unknown): value is BookType => typeof value === 'stri
 
 /** The fields that make an entry listed. The rest describe the media and list nothing on their own. */
 export const LIST_FIELDS = ['status', 'progress', 'score', 'startedAt', 'completedAt', 'rewatchCount', 'progressVolumes'] as const
-const SNAPSHOT_FIELDS = ['title', 'cover', 'episodeCount', 'type', 'bookType', 'countryOfOrigin'] as const
+const SNAPSHOT_FIELDS = ['title', 'cover', 'episodeCount', 'type', 'bookType', 'countryOfOrigin', 'volumeCount'] as const
 const FIELDS = [...LIST_FIELDS, ...SNAPSHOT_FIELDS] as const
 
 type Field = keyof EntryValues

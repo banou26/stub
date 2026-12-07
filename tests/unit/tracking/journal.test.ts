@@ -123,12 +123,12 @@ describe('a field this version does not know', () => {
   const stamped = (value: unknown, at: number, by: string) => ({ value, stamp: { at, by } })
   const entry = (fields: Record<string, unknown>): JournalEntry => ({ id: 'e', ids: ['anilist:1'], fields: fields as JournalEntry['fields'] })
   const file = (device: string, entries: JournalEntry[]): JournalFile => ({ version: 1, device, clock: 0, entries })
-  const here = entry({ progress: stamped(2, 100, 'a'), volumeCount: stamped(3, 300, 'a') })
-  const there = entry({ volumeCount: stamped(1, 200, 'b'), chaptersRead: stamped(40, 250, 'b') })
+  const here = entry({ progress: stamped(2, 100, 'a'), pageCount: stamped(3, 300, 'a') })
+  const there = entry({ pageCount: stamped(1, 200, 'b'), chaptersRead: stamped(40, 250, 'b') })
 
   test('is kept through a merge in either order, the newer write winning, and is never read as a known field', () => {
     const merged = mergeEntries(here, there)
-    expect(merged.fields).toEqual({ progress: stamped(2, 100, 'a'), volumeCount: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
+    expect(merged.fields).toEqual({ progress: stamped(2, 100, 'a'), pageCount: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
     expect(mergeEntries(there, here)).toEqual(merged)
     expect(liveValues(merged).values).toEqual({ progress: 2 })
     expect(isListed(liveValues(there).values), 'only the known list fields list an entry').toBe(false)
@@ -144,7 +144,7 @@ describe('a field this version does not know', () => {
 
   test('is kept through merging two files, in either order', () => {
     const merged = mergeFiles(file('a', [here]), file('b', [there]))
-    expect(merged.entries[0]!.fields).toMatchObject({ volumeCount: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
+    expect(merged.entries[0]!.fields).toMatchObject({ pageCount: stamped(3, 300, 'a'), chaptersRead: stamped(40, 250, 'b') })
     expect(mergeFiles(file('b', [there]), file('a', [here])).entries).toEqual(merged.entries)
   })
 
@@ -372,7 +372,7 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
   // what My list writes of a book, its volumes raised by its + and the country its page named
   test('read a book entry holding its country and volumes as a listed entry, and drop both as they drop its type, which its page writes back', async () => {
     const store = memoryStore()
-    const shown = { ...BOOK_SHOWN, countryOfOrigin: 'KR' }
+    const shown = { ...BOOK_SHOWN, countryOfOrigin: 'KR', volumeCount: 18 }
     const journal = await openJournal(store, { now: clock(1_000, 2_000, 5_000), uuid })
     await journal.save(MONSTER, (patchFrom({ status: 'WATCHING', progress: 1 }, shown) as { patch: Patch }).patch)
     await journal.save(MONSTER, bookPatch({ progressVolumes: 3 }))
@@ -386,7 +386,7 @@ describe('stub 0.0.111 and 0.0.109 against a file holding a book entry', () => {
 
     const reopened = await openJournal(store, { now: clock(6_000), uuid })
     await reopened.save(MONSTER, (patchFrom({ progress: 2 }, shown) as { patch: Patch }).patch)
-    expect(liveValues(book()).values).toMatchObject({ progress: 2, bookType: 'MANGA', countryOfOrigin: 'KR' })
+    expect(liveValues(book()).values).toMatchObject({ progress: 2, bookType: 'MANGA', countryOfOrigin: 'KR', volumeCount: 18 })
   })
 
   test('merge it with a copy of their own: an entry in one file only is kept whole, one in both loses its book fields', () => {

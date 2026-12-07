@@ -92,6 +92,7 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
   }))
   const { summary, disagreements } = aggregateTracking(uri, answers, medium)
   const first = <T>(read: (item: ListItem) => T | null | undefined) => held.map(({ item }) => read(item)).find(value => value != null) ?? null
+  const volumes = held.flatMap(({ item }) => item.volumeCount ?? [])
   return {
     _id: `row:${mediumSegment(medium)}${uri}`,
     uri,
@@ -102,6 +103,8 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
     mediaStatus: first(item => item.mediaStatus),
     type: first(item => item.type),
     countryOfOrigin: first(item => item.countryOfOrigin),
+    // the largest: a list's count of a novel still coming out can be an older one, and + must reach the newest volume
+    volumeCount: volumes.length ? Math.max(...volumes) : null,
     nextAiringEpisode: first(item => item.nextAiringEpisode),
   }
 }
@@ -109,7 +112,7 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
 /**
  * Every listed entry of `lists`, one row per work, each summarised by the title row's own rule
  * (`aggregateTracking`). A tracker holds one entry per work, its newest should it hold two. A work's
- * facts (airing, format, schedule) are the first tracker's in `lists` that states them.
+ * facts (airing, format, schedule) are the first tracker's in `lists` that states them, and its volume count the largest stated.
  */
 export const joinLists = (lists: readonly TrackerList[], catalog?: CatalogLookup, medium?: Medium | null): ListRow[] => {
   const placed = lists.map(list => ({ ...list, items: list.items.filter(item => item.entry.mediaUri) }))

@@ -254,7 +254,7 @@ export const listItemOf = (user: string, row: MalListRow): ListItem => ({
   mediaStatus: row.airing == null ? null : RELEASE[row.medium ?? 'VIDEO'][row.airing] ?? null,
   type: row.mediaType ? MEDIA_TYPES[row.medium ?? 'VIDEO'][row.mediaType] ?? null : null,
   nextAiringEpisode: null,
-  ...row.medium === 'BOOK' ? { countryOfOrigin: row.mediaType && COUNTRY_OF[row.mediaType] || null } : {},
+  ...row.medium === 'BOOK' ? { countryOfOrigin: row.mediaType && COUNTRY_OF[row.mediaType] || null, volumeCount: row.volumeCount ?? null } : {},
 })
 
 /** What the list should show once a phase of a save landed, its volumes only when the save named them. */

@@ -20,6 +20,7 @@ export const VIEWER_LISTS = gql(`
         mediaStatus
         type
         countryOfOrigin
+        volumeCount
         nextAiringEpisode { episodeNumber airingAt }
         disagreements
         summary { _id status progress progressVolumes score episodeCount updatedAt title cover }

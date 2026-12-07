@@ -377,7 +377,9 @@ describe('a manga', () => {
       type: 'MANGA',
       nextAiringEpisode: null,
       countryOfOrigin: null,
+      volumeCount: null,
     })
+    expect(listItemOf('viewer', monster).volumeCount, 'the volumes it counts, which stop a list\'s + at the last').toBe(18)
   })
 
   // My list reads a Korean or Chinese comic as a webtoon, as its page does

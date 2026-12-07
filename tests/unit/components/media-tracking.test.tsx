@@ -25,7 +25,7 @@ const tracking = {
   }],
 }
 // every mutation the page sends, by operation name
-const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number | null, countryOfOrigin?: string } }[] = []
+const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number | null, countryOfOrigin?: string, volumeCount?: number } }[] = []
 // a write answers once this settles, so a test can keep one in flight
 let held: Promise<unknown> = Promise.resolve()
 const mutate = (operation: string) => async ({ input }: { input: (typeof sent)[number]['input'] }) => {
@@ -580,7 +580,7 @@ describe('a book', () => {
   })
 
   // stub's own list keeps it, so My list reads a Korean comic as a webtoon as its page does
-  test("a book's save names the country its page shows, and a show's names none", async () => {
+  test("a book's save names the country and the volume count its page shows, and a show's names neither", async () => {
     vi.useFakeTimers()
     answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
     const { host } = showBook(MANGA, { ...manga, countryOfOrigin: 'KR' })
@@ -589,7 +589,7 @@ describe('a book', () => {
     const show = render()
     await press(show.host, 'One episode more')
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
-    expect(sent.map(({ input }) => input.countryOfOrigin)).toEqual(['KR', undefined])
+    expect(sent.map(({ input }) => [input.countryOfOrigin, input.volumeCount])).toEqual([['KR', 24], [undefined, undefined]])
   })
 
   test('Remove from list deletes the entry as a book', async () => {

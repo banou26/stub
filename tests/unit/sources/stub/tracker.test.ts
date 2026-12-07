@@ -365,19 +365,20 @@ describe("the stub tracker's whole list", () => {
     expect(await asked()).toEqual({ 'A show': null })
   })
 
-  // My list reads a Korean or Chinese comic as a webtoon, as its page does
-  test("holds the country a book's save named, and none for a video", async () => {
+  // My list reads a Korean or Chinese comic as a webtoon, as its page does, and stops a light novel's + at its last volume
+  test("holds the country and the volume count a book's save named, and neither for a video", async () => {
     const { target } = stubServer()
     await save(target, 'ag:(anilist:1)', { status: 'WATCHING' }, { title: 'A show' })
     await save(target, 'ag:(anilist:119257)', { status: 'WATCHING' }, { title: 'Omniscient Reader', type: 'MANGA', countryOfOrigin: 'KR', medium: 'BOOK' })
-    const countries = async (medium: string) => {
+    await save(target, 'ag:(anilist:85470)', { status: 'WATCHING' }, { title: 'Mushoku Tensei', type: 'NOVEL', volumeCount: 26, medium: 'BOOK' })
+    const named = async (medium: string) => {
       const subscription = subscribe(target, LISTS_DOCUMENT, { medium })
       live.push(subscription)
-      const items: { entry: { title: string }, countryOfOrigin: string | null }[] = itemsOf(await subscription.next())
-      return Object.fromEntries(items.map(({ entry, countryOfOrigin }) => [entry.title, countryOfOrigin]))
+      const items: { entry: { title: string }, countryOfOrigin: string | null, volumeCount: number | null }[] = itemsOf(await subscription.next())
+      return Object.fromEntries(items.map(({ entry, countryOfOrigin, volumeCount }) => [entry.title, [countryOfOrigin, volumeCount]]))
     }
-    expect(await countries('BOOK')).toEqual({ 'Omniscient Reader': 'KR' })
-    expect(await countries('VIDEO')).toEqual({ 'A show': null })
+    expect(await named('BOOK')).toEqual({ 'Omniscient Reader': ['KR', null], 'Mushoku Tensei': [null, 26] })
+    expect(await named('VIDEO')).toEqual({ 'A show': [null, null] })
   })
 
   test('names a book by every id its entries on each device know, and a video by none', async () => {

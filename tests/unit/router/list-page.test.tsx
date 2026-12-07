@@ -13,7 +13,7 @@ const urql = vi.hoisted(() => ({
   data: undefined as unknown,
   books: undefined as unknown,
   asked: [] as string[],
-  saves: [] as { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, episodeCount?: number | null, countryOfOrigin?: string }[],
+  saves: [] as { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, episodeCount?: number | null, countryOfOrigin?: string, volumeCount?: number | null }[],
   answer: { outcome: 'SAVED' } as { outcome: string },
   reply: undefined as undefined | ((trackers: string[]) => unknown[]),
   rerender: new Set<() => void>(),
@@ -32,8 +32,8 @@ vi.mock('urql', async () => {
       urql.asked.push(variables?.medium ?? 'VIDEO')
       return [{ data: variables?.medium === 'BOOK' ? urql.books : urql.data }]
     },
-    useMutation: () => [{}, async ({ input }: { input: { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, episodeCount?: number | null, countryOfOrigin?: string } }) => {
-      urql.saves.push({ trackers: input.trackers, entry: input.entry, ...input.medium ? { medium: input.medium, type: input.type, episodeCount: input.episodeCount } : {}, ...input.countryOfOrigin ? { countryOfOrigin: input.countryOfOrigin } : {} })
+    useMutation: () => [{}, async ({ input }: { input: { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, episodeCount?: number | null, countryOfOrigin?: string, volumeCount?: number | null } }) => {
+      urql.saves.push({ trackers: input.trackers, entry: input.entry, ...input.medium ? { medium: input.medium, type: input.type, episodeCount: input.episodeCount } : {}, ...input.countryOfOrigin ? { countryOfOrigin: input.countryOfOrigin } : {}, ...input.volumeCount ? { volumeCount: input.volumeCount } : {} })
       return { data: { saveListEntry: urql.reply?.(input.trackers) ?? input.trackers.map(tracker => ({ tracker, ...urql.answer })) } }
     }],
   }
@@ -249,6 +249,16 @@ test("a book's card reads its count and its format, and its + adds one of what i
     { trackers: ['stub'], entry: { progress: 98 }, medium: 'BOOK', type: 'MANGA', episodeCount: 232 },
     { trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL', episodeCount: null },
   ])
+})
+
+test('a light novel a list names the volumes of reads them as its total, its + stops at the last, and a save keeps the count', async () => {
+  const host = show(undefined, [FRIEREN], [{ ...MUSHOKU, volumeCount: 26 }, { ...book('ag:(anilist:1)', 'Finished', 'NOVEL', 'WATCHING', 0, { progressVolumes: 26 }), volumeCount: 26 }])
+  expect(facts(host, 'Mushoku Tensei')).toEqual(['12/ 26', '8.5', 'Light Novel', 'One volume more'])
+  expect(item(host, 'Mushoku Tensei').querySelector('.bar')).not.toBeNull()
+  expect(facts(host, 'Finished'), 'at its last volume').toEqual(['26/ 26', '8.5', 'Light Novel'])
+  click(item(host, 'Mushoku Tensei').querySelector('.more'))
+  await settle()
+  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL', episodeCount: null, volumeCount: 26 }])
 })
 
 test("a one-shot's card reads Read where its count would be, and pressed, it is saved Completed", async () => {

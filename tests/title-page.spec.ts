@@ -3310,12 +3310,12 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch and Read, e
   await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
   await listTabs(page).last().click()
   await expect.poll(() => cardFacts(page, books.manga)).toEqual(['1/ 232', 'Manga', 'One chapter more'])
-  expect(await cardFacts(page, books.novel), 'a light novel by its volumes').toEqual(['1', 'Light Novel', 'One volume more'])
+  expect(await cardFacts(page, books.novel), 'a light novel by its volumes, of the count its page saved').toEqual(['1/ 26', 'Light Novel', 'One volume more'])
   expect(await cardFacts(page, books.webtoon), 'a Korean comic as its page reads it').toEqual(['1', 'Webtoon', 'One chapter more'])
   expect(await cardFacts(page, books.oneShot)).toEqual(['Read', 'One Shot'])
   await expect(card(page, books.oneShot).locator('button.read')).toHaveAttribute('aria-pressed', 'true')
   // the + is pressed again once the list holds what it showed
-  for (const [title, more, raised] of [[books.manga, 'One chapter more', '2/ 232'], [books.novel, 'One volume more', '2']] as const) {
+  for (const [title, more, raised] of [[books.manga, 'One chapter more', '2/ 232'], [books.novel, 'One volume more', '2/ 26']] as const) {
     await card(page, title).getByRole('button', { name: more }).click()
     await expect(card(page, title).getByRole('button', { name: more })).toBeEnabled()
     await expect(card(page, title).locator('.progress')).toHaveText(raised)
@@ -3324,7 +3324,7 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch and Read, e
   await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
   await listTabs(page).last().click()
   await expect(card(page, books.manga).locator('.progress'), 'its chapter, kept').toHaveText('2/ 232', { timeout: 30_000 })
-  await expect(card(page, books.novel).locator('.progress'), 'its volume, kept').toHaveText('2')
+  await expect(card(page, books.novel).locator('.progress'), 'its volume, kept').toHaveText('2/ 26')
 })
 
 test('anime.fkn.app keeps a book\'s page and row, but its My list lists no book and draws no medium control', async ({ page }) => {
