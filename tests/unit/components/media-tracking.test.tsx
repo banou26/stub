@@ -103,7 +103,7 @@ afterEach(() => {
 })
 // `work` is what the page asks its details on, `address` the page's own, `uri` the media its details
 // answered with; `address` is `work` unless given
-type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[] }
+type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean }
 // `show` is the page moving on, or the worker answering, and the row drawn again
 // with the trackers expanded, so the chips these tests read are drawn
 const expandedStore = () => {
@@ -114,9 +114,9 @@ const expandedStore = () => {
 const render = (initial: Shown = { work: 'media:1', uri: 'media:1' }, store = expandedStore()) => {
   let shownBy: (next: Shown) => void = () => {}
   const Harness = () => {
-    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'] }, setShown] = useState(initial)
+    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held }, setShown] = useState(initial)
     shownBy = setShown
-    return <MediaTracking work={work} address={address} uri={uri} categories={categories} title="A show" episodeCount={12} prefsStore={store}/>
+    return <MediaTracking work={work} address={address} uri={uri} categories={categories} held={held} title="A show" episodeCount={12} prefsStore={store}/>
   }
   const host = mount(withIntl(<Harness/>))
   hosts.push(host)
@@ -534,6 +534,35 @@ describe('a book', () => {
     await show({ work: MANGA, uri: MANGA, categories: ['ANIME', 'SERIES'] })
     expect(status(host), 'the control: filed an anime').toBe('WATCHING')
     expect(asked).toEqual([MANGA])
+  })
+})
+
+// the watch page, which only a video has: its player's box sits on this row, so a row that came late moved it
+describe('a held row', () => {
+  const ANIME = 'ag:(anilist:110218)'
+  const watching = { status: 'WATCHING', progress: 3, score: 80, episodeCount: 12 }
+
+  test('keeps its place while nothing tells the medium, asking no tracker and with nothing to act on, then reads once it is a video', async () => {
+    answered.set(ANIME, trackingFor(ANIME, [answer('stub', ANIME, 'LISTED', watching)], watching))
+    const { host, show } = render({ work: ANIME, uri: undefined, categories: [], held: true })
+    expect(host.querySelector('.tracking-compact'), 'drawn before the details').not.toBeNull()
+    expect(loadingRow(host).disabled, 'nothing to act on').toBe(true)
+    await show({ work: ANIME, uri: ANIME, categories: [], held: true })
+    expect(host.querySelector('.tracking-compact'), 'a copy filing no category').not.toBeNull()
+    expect(loadingRow(host).disabled, 'still nothing to act on').toBe(true)
+    expect(asked, 'no tracker asked while the medium is unknown').toEqual([])
+
+    await show({ work: ANIME, uri: ANIME, categories: ['ANIME', 'SERIES'], held: true })
+    expect(status(host), 'filed an anime').toBe('WATCHING')
+    expect(asked).toEqual([ANIME])
+  })
+
+  test('goes once the title proves a book, having asked and written nothing', async () => {
+    const { host, show } = render({ work: ANIME, uri: undefined, categories: [], held: true })
+    expect(host.querySelector('.tracking-compact')).not.toBeNull()
+    await show({ work: ANIME, uri: ANIME, categories: ['MANGA'], held: true })
+    expect(host.querySelector('.tracking-compact')).toBeNull()
+    expect(asked).toEqual([])
   })
 })
 

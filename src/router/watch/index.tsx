@@ -1485,6 +1485,7 @@ const Watch = () => {
                   address={params.mediaUri}
                   uri={currentMedia(watchMedia, params.mediaUri)?.uri}
                   categories={currentMedia(watchMedia, params.mediaUri)?.categories}
+                  held
                   title={mediaTitle}
                   cover={media?.covers?.at(0)?.url}
                   episodeCount={media?.episodeCount}

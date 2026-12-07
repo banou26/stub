@@ -110,6 +110,11 @@ type Props = {
   movie?: boolean
   /** The categories of the media `uri` names, which tell a video, the only medium tracked here, from a book. */
   categories?: readonly string[] | null
+  /**
+   * On a page only a video has, the watch page: the row keeps its place while nothing tells the medium yet, loading,
+   * with no tracker asked and nothing to act on, so the player's box above it never moves when the row comes.
+   */
+  held?: boolean
   prefsStore?: CompactPrefsStore
   /** Whether the lines about stub's own list (StubListNotice) show under the row. */
   notice?: boolean
@@ -144,16 +149,17 @@ const usePlayed = (link: PlaybackLink | undefined, episode: number | null | unde
 }
 
 const WorkTracking = (
-  { work, address, uri, title, cover, episodeCount, movie, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
+  { work, address, uri, title, cover, episodeCount, movie, categories, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
   Props & { sameWork: boolean, counted: Map<string, number | null | undefined> }
 ) => {
   const intl = useIntl()
   const asked = uri ?? work
-  const [{ data }] = useSubscription({ query: MEDIA_TRACKING, variables: { input: { uri: asked! } }, pause: !asked })
+  const video = pageMedium(categories, asked) === 'VIDEO'
+  const [{ data }] = useSubscription({ query: MEDIA_TRACKING, variables: { input: { uri: asked! } }, pause: !asked || !video })
   const latest = useMemo(() => askedOn(data?.tracking, asked!), [data?.tracking, asked])
   const shown = useRef<Tracking>(undefined)
   shown.current = heldOf(askedOn(shown.current, asked!), latest)
-  const ready = Boolean(uri && namesSameWork(work, address))
+  const ready = Boolean(video && uri && namesSameWork(work, address))
   const onSaveFields = useSaveEntry({ uri: uri!, title, cover, episodeCount, type: movie ? MediaType.Movie : undefined })
   const [, remove] = useMutation(DELETE_LIST_ENTRY)
   const [{ data: storage }] = useSubscription({ query: STUB_TRACKER_STORAGE, pause: !notice })
@@ -225,7 +231,7 @@ const WorkTracking = (
  * afresh, and hears only a player that comes up after it. Only a VIDEO is tracked (`pageMedium` of
  * `categories` and the address): a book draws no row and asks no tracker, and neither does a page whose
  * medium nothing tells yet, as an address of AniList ids alone before a source files it, since AniList
- * numbers anime and manga in one space.
+ * numbers anime and manga in one space. A `held` row is drawn through that wait, loading and asking nothing.
  */
 const MediaTracking = (props: Props) => {
   const media = useMediaKey(props.uri ?? props.work)
@@ -233,7 +239,8 @@ const MediaTracking = (props: Props) => {
   const { work, uri, counted } = marks.current
   const sameWork = work === props.work || namesSameWork(work, props.work) || namesSameWork(uri, props.work)
   marks.current = { work: props.work, uri: props.uri, counted: sameWork ? counted : new Map() }
-  if (pageMedium(props.categories, props.uri ?? props.work) !== 'VIDEO') return null
+  const medium = pageMedium(props.categories, props.uri ?? props.work)
+  if (medium === 'BOOK' || (medium !== 'VIDEO' && !props.held)) return null
   return <WorkTracking key={`${props.work} ${media}`} {...props} sameWork={sameWork} counted={marks.current.counted}/>
 }
 
