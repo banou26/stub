@@ -52,8 +52,8 @@ export const siteLinks = globalThis.location ? siteLinksOf(globalThis.location) 
 /** The sites where a book's title page answers: stub.fkn.app, and anime.fkn.app beside the anime it relates to. */
 const BOOK_PAGES: readonly Site[] = ['anime', 'stub']
 
-/** The sites whose listings (search, home rows) draw books. */
-const BOOK_LISTINGS: readonly Site[] = []
+/** The sites whose listings (search, home rows) draw books: stub.fkn.app alone, anime.fkn.app drawing them as relations. */
+const BOOK_LISTINGS: readonly Site[] = ['stub']
 
 const isBook = (categories: readonly string[]) => categories.some(category => BOOK_CATEGORIES.includes(category))
 

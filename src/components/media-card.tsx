@@ -5,9 +5,9 @@ import { css } from '@emotion/react'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
-import { airsIn, episodesLabel } from './listed-media'
+import { airsIn, episodesLabel, listedFormat, listedStatus } from './listed-media'
 import { joinFacts } from '../i18n'
-import { formatLabel, seasonLabel, statusLabel } from '../router/search/params'
+import { seasonLabel } from '../router/search/params'
 import { accentVars } from '../utils/color'
 import { formatCountdown } from '../utils/countdown'
 import { releaseDateLabel } from '../utils/release-date'
@@ -148,10 +148,10 @@ const MediaCard = ({ media, to }: { media: ListedMedia, to: Path }) => {
 
   const countdown = formatCountdown(airsIn(media, now) ?? 0)
   const episode = media.nextAiringEpisode?.episodeNumber
-  const format = formatLabel(media.type)
+  const format = listedFormat(media)
   const season = seasonLabel(media.season, media.seasonYear)
   const meta = joinFacts([format, episodesLabel(media)], ' • ')
-  const state = statusLabel(media.status) ?? (season ? undefined : releaseDateLabel(media.startDate?.slice(0, 4), { locale: intl.locale }))
+  const state = listedStatus(media) ?? (season ? undefined : releaseDateLabel(media.startDate?.slice(0, 4), { locale: intl.locale }))
 
   return (
     <Link to={to} css={style} style={accentVars(accent)}>

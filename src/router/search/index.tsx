@@ -12,9 +12,9 @@ import { gql } from '../../generated'
 import { MediaSort } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
 import {
-  CATEGORY_OPTIONS, FORMAT_OPTIONS, SEASON_OPTIONS, SITE_GENRES, STATUS_OPTIONS,
-  YEAR_MIN, choiceLabel, genreLabel, hasSearchFilters, namesAQuery, parseSearchFilters, sceneOf, searchFiltersQuery,
-  searchHeading, searchPath, yearMax,
+  CATEGORY_OPTIONS, SEASON_OPTIONS, SITE_GENRES,
+  YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, namesAQuery, parseSearchFilters, pickFormats, readsBooks, sceneOf,
+  searchFiltersQuery, searchHeading, searchPath, statusOptions, yearMax,
 } from './params'
 import { SAUCENAO_ORIGIN } from '../../scene/saucenao'
 import { sceneMatchUri } from '../../scene/search'
@@ -31,6 +31,8 @@ import { site } from '../../site'
 import { genreKey } from '../../sources/justwatch/genres'
 
 const LIVE_ACTION_SITE = site === 'movie' || site === 'series'
+// the site's own, read once as LIVE_ACTION_SITE is
+const FORMATS = formatOptions()
 
 /** What each of the page's three layouts draws of a media, for a text search and a scene search (./scene.tsx) alike. */
 export const SEARCH_CARD_FRAGMENT = gql(`
@@ -71,6 +73,7 @@ export const SEARCH_CARD_FRAGMENT = gql(`
     status
     type
     categories
+    countryOfOrigin
     season
     seasonYear
     startDate
@@ -351,6 +354,8 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const search = useSearch()
   const [, navigate] = useLocation()
   const filters = useMemo(() => parseSearchFilters(search), [search])
+  const books = readsBooks(filters.formats)
+  const statuses = statusOptions(filters.formats)
   const liveAction = site === 'movie' || site === 'series'
   const scene = sceneOf(search)
   const sceneAnswer = useScene(scene)
@@ -503,11 +508,11 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const chips: { key: string, label: string, clear: Partial<SearchFilters> }[] = [
     ...filters.year ? [{ key: 'year', label: String(filters.year), clear: { year: null } }] : [],
     ...filters.season ? [{ key: 'season', label: choiceLabel(SEASON_OPTIONS, filters.season)!, clear: { season: null } }] : [],
-    ...filters.status ? [{ key: 'status', label: choiceLabel(STATUS_OPTIONS, filters.status)!, clear: { status: null } }] : [],
+    ...filters.status ? [{ key: 'status', label: choiceLabel(statuses, filters.status)!, clear: { status: null } }] : [],
     ...filters.category ? [{ key: 'category', label: choiceLabel(CATEGORY_OPTIONS, filters.category)!, clear: { category: null } }] : [],
     ...filters.formats.map(format => ({
       key: `format:${format}`,
-      label: choiceLabel(FORMAT_OPTIONS, format)!,
+      label: choiceLabel(FORMATS, format)!,
       clear: { formats: filters.formats.filter(entry => entry !== format) },
     })),
     ...filters.genres.map(genre => ({ key: `genre:${genre}`, label: genreLabel(genre), clear: { genres: filters.genres.filter(entry => entry !== genre) } })),
@@ -601,22 +606,27 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
         />
         {LIVE_ACTION_SITE ? undefined : (
           <>
-            <FilterSelect
-              label={intl.formatMessage({ id: 'Season#broadcast season', defaultMessage: 'Season', description: 'broadcast season' })}
-              options={choices(SEASON_OPTIONS)}
-              selected={filters.season ? [filters.season] : []}
-              onChange={picked => setFilters({ season: (picked[0] as SearchFilters['season']) ?? null })}
-            />
+            {books ? undefined : (
+              <FilterSelect
+                label={intl.formatMessage({ id: 'Season#broadcast season', defaultMessage: 'Season', description: 'broadcast season' })}
+                options={choices(SEASON_OPTIONS)}
+                selected={filters.season ? [filters.season] : []}
+                onChange={picked => setFilters({ season: (picked[0] as SearchFilters['season']) ?? null })}
+              />
+            )}
             <FilterSelect
               label={intl.formatMessage({ id: 'Format', defaultMessage: 'Format' })}
-              options={choices(FORMAT_OPTIONS)}
+              options={choices(FORMATS)}
               selected={filters.formats}
-              onChange={picked => setFilters({ formats: picked as SearchFilters['formats'] })}
+              onChange={picked => {
+                const formats = pickFormats(filters.formats, picked as SearchFilters['formats'])
+                setFilters({ formats, ...readsBooks(formats) ? { season: null } : {} })
+              }}
               multiple
             />
             <FilterSelect
-              label={intl.formatMessage({ id: 'Airing Status', defaultMessage: 'Airing Status' })}
-              options={choices(STATUS_OPTIONS)}
+              label={books ? intl.formatMessage({ id: 'Status', defaultMessage: 'Status' }) : intl.formatMessage({ id: 'Airing Status', defaultMessage: 'Airing Status' })}
+              options={choices(statuses)}
               selected={filters.status ? [filters.status] : []}
               onChange={picked => setFilters({ status: (picked[0] as SearchFilters['status']) ?? null })}
             />

@@ -5,8 +5,7 @@ import { css } from '@emotion/react'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
-import { airsIn, episodesLabel } from './listed-media'
-import { formatLabel, statusLabel } from '../router/search/params'
+import { airsIn, episodesLabel, listedFormat, listedStatus } from './listed-media'
 import { accentVars } from '../utils/color'
 import { formatCountdown } from '../utils/countdown'
 import { useCoverUrl } from '../utils/use-cover-url'
@@ -119,11 +118,11 @@ const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
         }
       </div>
       <div className="column format">
-        <span>{formatLabel(media.type)}</span>
+        <span>{listedFormat(media)}</span>
         {episodes && <span className="secondary">{episodes}</span>}
       </div>
       <div className="column">
-        <span>{statusLabel(media.status)}</span>
+        <span>{listedStatus(media)}</span>
         {
           countdown && episode != null &&
             <span className="secondary airing">{intl.formatMessage({ id: 'Ep {episode} airing in {countdown}', defaultMessage: 'Ep {episode} airing in {countdown}' }, { episode, countdown })}</span>

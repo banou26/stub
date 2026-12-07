@@ -8,7 +8,7 @@ import { defineMessage, defineMessages } from 'react-intl'
 import { MediaCategory, MediaSeason, MediaStatus, MediaType } from '../../generated/graphql'
 import { intl } from '../../i18n'
 import { JUSTWATCH_GENRES, genreKey } from '../../sources/justwatch/genres'
-import { site, type Site } from '../../site'
+import { site, siteLists, type Site } from '../../site'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 
 import { isSceneCode } from '../../scene/search'
@@ -76,6 +76,33 @@ export const FORMAT_OPTIONS: readonly FilterChoice<MediaType>[] = [
   { value: MediaType.Ona, label: defineMessage({ id: 'ONA', defaultMessage: 'ONA' }) },
 ]
 
+/** The book formats, after the video ones, in the words a relation's kind is written in. */
+export const BOOK_FORMAT_OPTIONS: readonly FilterChoice<MediaType>[] = [
+  { value: MediaType.Manga, label: defineMessage({ id: 'Manga', defaultMessage: 'Manga' }) },
+  { value: MediaType.Novel, label: defineMessage({ id: 'Light Novel', defaultMessage: 'Light Novel' }) },
+  { value: MediaType.OneShot, label: defineMessage({ id: 'One Shot', defaultMessage: 'One Shot' }) },
+]
+
+/** The formats a site's picker offers: the video ones, then the book ones where its listings draw books (src/site.ts). */
+export const formatOptions = (current: Site = site): readonly FilterChoice<MediaType>[] =>
+  [...FORMAT_OPTIONS, ...BOOK_FORMAT_OPTIONS.filter(({ value }) => siteLists([bookCategoryOf(value)!], current))]
+
+/**
+ * Whether formats ask for books. One AniList browse asks for one type, so a search asks for books or for videos and
+ * never both: a book format and a video format are not picked together (`pickFormats`).
+ */
+export const readsBooks = (formats: readonly string[]): boolean => formats.some(format => bookCategoryOf(format))
+
+/** The formats of `formats`' first one's medium, so a url naming both reads as its first. */
+const oneMedium = <T extends string>(formats: readonly T[]): T[] =>
+  formats.filter(format => readsBooks([format]) === readsBooks(formats.slice(0, 1)))
+
+/** What the picker keeps once `picked` replaces `shown`: a format just added takes the place of every one of the other medium. */
+export const pickFormats = <T extends string>(shown: readonly T[], picked: readonly T[]): T[] => {
+  const added = picked.find(format => !shown.includes(format))
+  return added === undefined ? [...picked] : picked.filter(format => readsBooks([format]) === readsBooks([added]))
+}
+
 /**
  * The statuses the page offers.
  *
@@ -98,6 +125,10 @@ export const PUBLISHING_STATUS_OPTIONS: readonly FilterChoice<MediaStatus>[] = [
   { value: MediaStatus.NotYetReleased, label: defineMessage({ id: 'Not yet published#publishing status', defaultMessage: 'Not yet published', description: 'publishing status' }) },
   ...STATUS_OPTIONS.filter(option => option.value === MediaStatus.Cancelled || option.value === MediaStatus.Hiatus),
 ]
+
+/** The statuses offered beside `formats`: in publishing words while they ask for books. */
+export const statusOptions = (formats: readonly string[]): readonly FilterChoice<MediaStatus>[] =>
+  readsBooks(formats) ? PUBLISHING_STATUS_OPTIONS : STATUS_OPTIONS
 
 /**
  * The seasons, each with the two headings it takes as a whole message (`Fall 2026`, `Fall seasons`), so a language
@@ -230,7 +261,6 @@ const membersOf = <T extends string>(values: readonly T[], raw: string[]): T[] =
 export const seasonValue = (name: string | null | undefined): MediaSeason | null =>
   SEASON_OPTIONS.map(option => option.value).find(value => value === name) ?? null
 
-const FORMAT_VALUES = FORMAT_OPTIONS.map(option => option.value)
 const STATUS_VALUES = STATUS_OPTIONS.map(option => option.value)
 const SEASON_VALUES = SEASON_OPTIONS.map(option => option.value)
 const CATEGORY_VALUES = CATEGORY_OPTIONS.map(option => option.value)
@@ -252,7 +282,8 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
 }
 
 /**
- * The filters a query string names, with everything unrecognised dropped.
+ * The filters a query string names, with everything unrecognised dropped: a book format on a site whose listings draw
+ * no book, the formats of a second medium (`readsBooks`), and a season beside a book format.
  *
  * Takes the string WITHOUT its leading `?`, which is what wouter's `useSearch` returns. That is not
  * `location.search.slice(1)`: wouter applies `decodeURI` on the way out, so one extra decode happens
@@ -269,13 +300,15 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
  */
 export const parseSearchFilters = (search: string, now = new Date(), current: Site = site): SearchFilters => {
   const params = new URLSearchParams(search)
+  const formats = oneMedium(membersOf(formatOptions(current).map(option => option.value), params.getAll(SEARCH_PARAMS.format)))
   return {
     query: (params.get(SEARCH_PARAMS.query) ?? '').trim(),
     category: memberOf(CATEGORY_VALUES, params.get(SEARCH_PARAMS.category)),
     status: memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
-    season: memberOf(SEASON_VALUES, params.get(SEARCH_PARAMS.season)),
+    // a book is published, never broadcast in a season
+    season: readsBooks(formats) ? null : memberOf(SEASON_VALUES, params.get(SEARCH_PARAMS.season)),
     year: parseYear(params.get(SEARCH_PARAMS.year), now),
-    formats: membersOf(FORMAT_VALUES, params.getAll(SEARCH_PARAMS.format)),
+    formats,
     // an old stub.fkn.app link's `genre=Sport` reads as its Sports
     genres: dedupeLabels(params.getAll(SEARCH_PARAMS.genre).map(genre => siteGenre(genre, current) ?? genre)),
     tags: dedupeLabels(params.getAll(SEARCH_PARAMS.tag)),

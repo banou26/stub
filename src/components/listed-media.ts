@@ -2,6 +2,9 @@ import type { Media } from '../generated/graphql'
 
 import { intl } from '../i18n'
 import { isMovieMedia } from '../router/home/movie'
+import { formatLabel, workStatusLabel } from '../router/search/params'
+import { bookFormatLabel } from '../router/title/facts'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 
 /**
  * A media as the search page's card and list modes read it.
@@ -12,7 +15,7 @@ import { isMovieMedia } from '../router/home/movie'
 export type ListedMedia = Pick<Media,
   '_id' | 'uri' | 'titles' | 'covers' | 'genres' | 'shortDescriptions'
   | 'averageScore' | 'popularity' | 'followers' | 'episodeCount' | 'type' | 'categories' | 'status' | 'season' | 'seasonYear' | 'startDate'
-  | 'nextAiringEpisode'
+  | 'nextAiringEpisode' | 'countryOfOrigin'
 >
 
 /** The countdown a media's schedule still has ahead of `now`, in milliseconds, or nothing. */
@@ -27,3 +30,10 @@ export const airsIn = (media: Pick<ListedMedia, 'nextAiringEpisode'>, now: numbe
 export const episodesLabel = (media: Partial<Pick<ListedMedia, 'episodeCount' | 'type' | 'categories'>>): string | undefined =>
   media.episodeCount == null || isMovieMedia(media) ? undefined
   : intl.formatMessage({ id: '{count, plural, one {{count} episode} other {{count} episodes}}', defaultMessage: '{count, plural, one {{count} episode} other {{count} episodes}}' }, { count: media.episodeCount })
+
+/** A media's format as a listing names it: a book's as its page does (Webtoon for a Korean or Chinese manga). */
+export const listedFormat = (media: Partial<Pick<ListedMedia, 'type' | 'countryOfOrigin'>>): string | undefined =>
+  bookCategoryOf(media.type) ? bookFormatLabel(media) : formatLabel(media.type)
+
+/** A media's release status as a listing names it, a book's in publishing words. */
+export const listedStatus = (media: Partial<Pick<ListedMedia, 'type' | 'status'>>): string | undefined => workStatusLabel(media.status, media.type)
