@@ -14,10 +14,6 @@ type Origin {
   isApiOnly: Boolean!
 }
 
-input OriginInput {
-  id: ID!
-}
-
 enum OriginFilter {
   IS_API_ONLY
   IS_NOT_API_ONLY
@@ -52,6 +48,5 @@ type OriginPage {
 }
 
 extend type Subscription {
-  origin(input: OriginInput!): Origin
   originPage(input: OriginPageInput!): OriginPage!
 }

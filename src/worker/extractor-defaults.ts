@@ -45,10 +45,6 @@ export const defaultResolvers = (originData: Origin) => ({
     deleteListEntry: () => [],
   },
   Subscription: {
-    origin: {
-      resolve: () => originData,
-      subscribe: async function*() { return yield originData }
-    },
     originPage: {
       resolve: () => ({ nodes: [originData] }),
       subscribe: async function* () { yield [originData] }

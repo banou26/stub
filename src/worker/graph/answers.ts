@@ -49,8 +49,7 @@ export type AnswerRow = {
  * path is one of these, and everything else is a nested node that reaches the graph through its
  * parent's decomposition (4.2 step 6, which is step 1b).
  *
- * The value is the GraphQL type the position must return. Position AND type, so `Media.origin`, a
- * String field that happens to be named like the `origin` root, can never be mistaken for one.
+ * The value is the GraphQL type the position must return.
  *
  * `similarMedia` is a `Media` today (`schema.gql:551`). When decision 2 lands and it answers a
  * payload, its `media` and `containing` join this list, and so do their `episodes`.
@@ -68,7 +67,6 @@ const ANSWER_POSITIONS: Record<string, string> = {
   'similarMedia': 'Media',
   'containingMedia': 'Media',
   'mediaPage.nodes': 'Media',
-  'origin': 'Origin',
   'originPage.nodes': 'Origin',
   'media.episodes': 'Episode',
   'similarMedia.episodes': 'Episode',

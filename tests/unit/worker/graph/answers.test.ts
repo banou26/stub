@@ -38,7 +38,6 @@ const mediaFixture = (title: string) => ({
   }],
 })
 
-const ORIGIN = { id: 'mal', url: 'https://myanimelist.net', name: 'MyAnimeList', icon: null, color: null, isApiOnly: false }
 const PAGE_ORIGIN = { id: 'kitsu', url: 'https://kitsu.app', name: 'Kitsu', icon: null, color: null, isApiOnly: false }
 
 // the other three answer positions each answer a row of their own, because a position writes a row
@@ -86,7 +85,6 @@ const server = createYoga({
         mediaPage: { subscribe: async function* () { yield { mediaPage: { nodes: [PAGE_NODE] } } } },
         similarMedia: { subscribe: async function* () { yield { similarMedia: SIMILAR_NODE } } },
         containingMedia: { subscribe: async function* () { yield { containingMedia: CONTAINING_NODE } } },
-        origin: { subscribe: async function* () { yield { origin: ORIGIN } } },
         originPage: { subscribe: async function* () { yield { originPage: { nodes: [PAGE_ORIGIN] } } } },
       },
     } as never,
@@ -104,9 +102,8 @@ const server = createYoga({
 /**
  * Drives one subscription document to completion and returns its payloads, errors and all.
  *
- * `carriesContext` is false for the origin documents: `OriginInput` has no `context` field today
- * (`origin/schema.gql:17-19`), so an origin answer reaches the hook with no root operation to read,
- * which is what `UNKNOWN` records.
+ * `carriesContext` is false for the origin document: `OriginPageInput` has no `context` field, so an
+ * origin answer reaches the hook with no root operation to read, which is what `UNKNOWN` records.
  */
 const run = async (document: string, operation: RootOperation, input: Record<string, unknown>, carriesContext = true) => {
   const root = openRoot(operation)
@@ -158,11 +155,6 @@ const CONTAINING_DOCUMENT = `
       titles { language title score }
       episodes { uri origin id mediaUri episodeNumber }
     }
-  }`
-
-const ORIGIN_DOCUMENT = `
-  subscription Origin($input: OriginInput!) {
-    origin(input: $input) { id name url isApiOnly }
   }`
 
 const ORIGIN_PAGE_DOCUMENT = `
@@ -244,20 +236,18 @@ describe('the Answer log', () => {
 
     await run(MEDIA_PAGE_DOCUMENT, 'MEDIA_PAGE', { nodes: [{ uri: 'mal:2' }] })
     await run(SIMILAR_DOCUMENT, 'SIMILAR_MEDIA', { showId: 'GRJ' })
-    await run(ORIGIN_DOCUMENT, 'MEDIA', { id: 'mal' }, false)
     await run(ORIGIN_PAGE_DOCUMENT, 'MEDIA', { ids: ['kitsu'] }, false)
 
     const added = (await exportAnswers()).filter(row => !before.has(row.key))
-    // an origin row is keyed on its id, which is its only address; the two origin documents carry no
-    // request context, so their operation is UNKNOWN rather than a guess
+    // an origin row is keyed on its id, which is its only address; the origin document carries no
+    // request context, so its operation is UNKNOWN rather than a guess
     expect(added.map(row => [row.kind, row.uri, row.operation])).toEqual([
       ['media', 'mal:2', 'MEDIA_PAGE'],
       ['media', 'cr:GRJ', 'SIMILAR_MEDIA'],
-      ['origin', 'mal', 'UNKNOWN'],
       ['origin', 'kitsu', 'UNKNOWN'],
     ])
     expect(added[0]!.selection).toEqual(['id', 'origin', 'titles', 'uri'])
-    expect(JSON.parse(added[2]!.raw)).toEqual(ORIGIN)
+    expect(JSON.parse(added[2]!.raw)).toEqual(PAGE_ORIGIN)
   })
 
   // FINDING 3 OF THE 2026-09-13 REVIEW. `containingMedia` was not in the whitelist, so a season a
