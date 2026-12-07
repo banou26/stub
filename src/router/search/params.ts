@@ -305,7 +305,7 @@ export const parseSearchFilters = (search: string, now = new Date(), current: Si
   return {
     query: (params.get(SEARCH_PARAMS.query) ?? '').trim(),
     category: memberOf(CATEGORY_VALUES, params.get(SEARCH_PARAMS.category)),
-    status: readsBooks(named) && !readsBooks(formats) ? null : memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
+    status: readsBooks(named) && !formats.length ? null : memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
     // a book is published, never broadcast in a season
     season: readsBooks(formats) ? null : memberOf(SEASON_VALUES, params.get(SEARCH_PARAMS.season)),
     year: parseYear(params.get(SEARCH_PARAMS.year), now),
