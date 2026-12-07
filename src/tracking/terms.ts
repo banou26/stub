@@ -34,7 +34,7 @@ const WORDS = defineMessages({
 })
 
 /** A count a row or a card edits: the entry's field it reads and writes, the row's total it runs to, its word and its +. */
-export type Count = { field: 'progress' | 'progressVolumes', total: 'total' | 'volumeTotal', word: MessageDescriptor, more: MessageDescriptor }
+export type Count = { field: 'progress' | 'progressVolumes', total: 'total' | 'volumeTotal', word?: MessageDescriptor, more: MessageDescriptor }
 
 /** A count set to `value`, as the fields it writes. */
 export const changeOf = (count: Count, value: number): Fields => count.field === 'progress' ? { progress: value } : { progressVolumes: value }
@@ -42,6 +42,8 @@ export const changeOf = (count: Count, value: number): Fields => count.field ===
 export const EPISODES: Count = { field: 'progress', total: 'total', word: WORDS.episodes, more: WORDS.oneEpisode }
 export const CHAPTERS: Count = { field: 'progress', total: 'total', word: WORDS.chapters, more: WORDS.oneChapter }
 export const VOLUMES: Count = { field: 'progressVolumes', total: 'volumeTotal', word: WORDS.volumes, more: WORDS.oneVolume }
+// a book's count before its format is known, with no word, which may yet turn out to be Volumes
+const UNTOLD: Count = { field: 'progress', total: 'total', more: WORDS.oneChapter }
 
 /** A medium's words: the six statuses by the list's own names for them, and the toggle of a work in one part. */
 export type Terms = { statuses: Record<string, MessageDescriptor>, single: MessageDescriptor }
@@ -65,8 +67,8 @@ export const EITHER: Terms['statuses'] = {
 /** The count a book's row carries, by its format: a light novel's page leads with its volumes, every other book is read by the chapter. */
 export const ROW_COUNT: Record<string, Count> = { MANGA: CHAPTERS, ONE_SHOT: CHAPTERS, NOVEL: VOLUMES }
 
-/** A book as its tracking reads it: its format, and how many volumes it has, null while nothing counts them. */
-export type Book = { type: string, volumeCount?: number | null }
+/** A book as its tracking reads it: its format, none until its details tell it, and how many volumes it has, null while nothing counts them. */
+export type Book = { type?: string | null, volumeCount?: number | null }
 
 /** What a work's tracking reads and edits. */
 export type Counting = {
@@ -85,6 +87,6 @@ export type Counting = {
  */
 export const countingOf = (book: Book | undefined, movie = false): Counting => {
   if (!book) return { terms: TERMS.VIDEO, row: EPISODES, card: [EPISODES], single: movie }
-  const row = ROW_COUNT[book.type] ?? CHAPTERS
+  const row = book.type ? ROW_COUNT[book.type] ?? CHAPTERS : UNTOLD
   return { terms: TERMS.BOOK, row, card: book.volumeCount || row === VOLUMES ? [CHAPTERS, VOLUMES] : [CHAPTERS], single: book.type === 'ONE_SHOT' }
 }

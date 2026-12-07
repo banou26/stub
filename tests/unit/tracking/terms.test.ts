@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import { CHAPTERS, EITHER, EPISODES, ROW_COUNT, TERMS, VOLUMES, countingOf } from '../../../src/tracking/terms'
 import { catalogues } from '../../languages'
 
-const words = (counts: readonly { word: { defaultMessage?: unknown } }[]) => counts.map(count => count.word.defaultMessage)
+const words = (counts: readonly { word?: { defaultMessage?: unknown } }[]) => counts.map(count => count.word?.defaultMessage)
 
 describe('what a tracking row counts', () => {
   test('a video its episodes, in the row and in every card, a film with its Watched toggle', () => {
@@ -17,6 +17,7 @@ describe('what a tracking row counts', () => {
     expect(Object.fromEntries(Object.entries(ROW_COUNT).map(([type, count]) => [type, count.field]))).toEqual({ MANGA: 'progress', ONE_SHOT: 'progress', NOVEL: 'progressVolumes' })
     expect(['MANGA', 'ONE_SHOT', 'NOVEL'].map(type => countingOf({ type, volumeCount: 3 }).row)).toEqual([CHAPTERS, CHAPTERS, VOLUMES])
     expect(countingOf({ type: 'MANGA' }).terms, 'a reader\'s words').toBe(TERMS.BOOK)
+    expect(words([countingOf({ type: null }).row]), 'no word before its details tell its format').toEqual([undefined])
   })
 
   test('each card edits a book\'s chapters, then its volumes where it counts some', () => {

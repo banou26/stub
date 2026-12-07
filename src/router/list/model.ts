@@ -67,7 +67,7 @@ export type Sort = typeof SORTS[number]
  * total of (tracking/terms.ts `countingOf`). `single` is a film or a one-shot, `value` how far the lists say it is.
  */
 export const countOfRow = (row: ListedRow) => {
-  const counting = countingOf(row.book ? { type: row.type ?? '' } : undefined, isMovieMedia(row))
+  const counting = countingOf(row.book ? { type: row.type } : undefined, isMovieMedia(row))
   const current = rowOf(row, row.episodeCount, row.book ? null : undefined)
   return { ...counting, current, value: current[counting.row.field] ?? 0, total: current[counting.row.total] ?? null }
 }

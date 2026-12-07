@@ -614,6 +614,19 @@ describe('a book', () => {
     expect(saves()).toEqual([[NOVEL, { progressVolumes: 13 }]])
   })
 
+  // a MyAnimeList manga id tells a book before its details tell a light novel, which counts volumes
+  test('names no count until its details tell its format, then the one its row carries', async () => {
+    const MAL_ONLY = 'ag:(malmanga:70261)'
+    const words = (host: HTMLElement) => [...host.querySelectorAll('.row > .edit .word')].map(word => word.textContent)
+    const { host, show } = render({ work: MAL_ONLY, uri: undefined, categories: [] })
+    const named = (host: HTMLElement) => host.querySelector('.row > .edit input[type="number"]')?.getAttribute('aria-label')
+    expect(words(host), 'its place held, with no word').toEqual([''])
+    expect(named(host), 'the field still named to a screen reader').toBe('Progress')
+    await show({ work: MAL_ONLY, uri: NOVEL, categories: ['NOVEL'], book: { type: MediaType.Novel, chapterCount: 334, volumeCount: 26 } })
+    expect(words(host)).toEqual(['Volumes'])
+    expect(named(host), 'then by its word alone').toBeNull()
+  })
+
   test('a one-shot reads Read where the count would be, and on, it saves Completed', async () => {
     const planned = { status: 'PLANNING', progress: 0, episodeCount: 1 }
     answered.set(ONE_SHOT, asBook(ONE_SHOT, [answer('stub', ONE_SHOT, 'LISTED', planned)], planned))

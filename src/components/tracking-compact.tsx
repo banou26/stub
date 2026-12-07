@@ -343,9 +343,10 @@ const CountField = (
 
   return (
     <span className="progress-field">
-      <label for={name} className="word">{intl.formatMessage(count.word)}</label>
+      <label for={name} className="word">{count.word && intl.formatMessage(count.word)}</label>
       <input
         id={name}
+        aria-label={count.word ? undefined : intl.formatMessage({ id: 'Progress', defaultMessage: 'Progress' })}
         type="number"
         inputMode="numeric"
         name={name}
