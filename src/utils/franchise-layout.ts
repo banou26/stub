@@ -72,6 +72,12 @@ export const VIDEO_FORMATS = new Set(['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA
 export const isVideoFormat = (format: string | null | undefined): boolean =>
   !format || VIDEO_FORMATS.has(format)
 
+/**
+ * The formats a series graph shows at first: the video ones. A book beside an anime is a card in its Relations row and
+ * stays behind the graph's checkboxes here, as the owner chose on 2026-12-07, though its page reads where books show.
+ */
+export const initiallyShown = (formats: readonly string[]): ReadonlySet<string> => new Set(formats.filter(isVideoFormat))
+
 /** Every distinct format in a graph, in a stable order, so a filter can offer exactly what is there. */
 export const formatsIn = (franchise: Franchise): string[] =>
   [...new Set((franchise.nodes ?? []).map(node => node.format ?? '').filter(Boolean))].sort()

@@ -14,7 +14,7 @@ import { Link, useSearch } from 'wouter'
 import { getRoutePath, Route } from '../router/path'
 import { carriedSearch } from '../router/debug/trace'
 import { asAggregatedUri } from '../utils/uri'
-import { formatsIn, isVideoFormat, layoutFranchise, onlyFormats } from '../utils/franchise-layout'
+import { formatsIn, initiallyShown, isVideoFormat, layoutFranchise, onlyFormats } from '../utils/franchise-layout'
 import type { HoverTarget } from '../utils/franchise-layout'
 import { franchiseFlowGraph, NODE_H, NODE_W } from '../utils/franchise-flow'
 import type { FranchiseFlowEdge, FranchiseFlowNode } from '../utils/franchise-flow'
@@ -410,9 +410,7 @@ const Graph = (
     [route, search],
   )
   const formats = useMemo(() => formatsIn(franchise), [franchise])
-  // Video by default. Stub aggregates things you watch, so a novel or a manga is context rather than
-  // somewhere to go: its page here has no episodes and nothing to read.
-  const [shown, setShown] = useState<ReadonlySet<string>>(() => new Set(formats.filter(isVideoFormat)))
+  const [shown, setShown] = useState(() => initiallyShown(formats))
 
   /**
    * Which layout, decided by what is on screen rather than by a second control.

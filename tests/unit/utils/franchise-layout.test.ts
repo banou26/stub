@@ -4,7 +4,7 @@
 // from. All three are arithmetic, so none of them needs a browser.
 import { describe, expect, test } from 'vite-plus/test'
 
-import { canonicalEdges, edgeKey, formatsIn, highlightFor, inStoryOrder, isVideoFormat, layoutFranchise, nodeTitle, onlyFormats } from '../../../src/utils/franchise-layout'
+import { canonicalEdges, edgeKey, formatsIn, highlightFor, initiallyShown, inStoryOrder, isVideoFormat, layoutFranchise, nodeTitle, onlyFormats } from '../../../src/utils/franchise-layout'
 import type { FranchiseEdge, FranchiseNode } from '../../../src/utils/franchise-layout'
 
 const node = (uri: string, extra: Partial<FranchiseNode> = {}): FranchiseNode =>
@@ -244,6 +244,12 @@ describe('formatsIn', () => {
   })
 })
 
+// the owner's answer of 2026-12-07: books beside an anime show in its Relations row, and stay off in the series graph
+describe('initiallyShown', () => {
+  test('is every video format there, and no book format', () => {
+    expect([...initiallyShown(['MANGA', 'MOVIE', 'NOVEL', 'ONE_SHOT', 'OVA', 'TV'])]).toEqual(['MOVIE', 'OVA', 'TV'])
+  })
+})
 
 describe('inStoryOrder', () => {
   test('earliest first, and an undated work last', () => {
