@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { build } from 'vite-plus'
 
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
+import { drawMontserrat } from './montserrat'
 
 // Where a tracker's card and its score menu land, and what a pointer or a finger does on a chip, need
 // layout and real event bubbling, which linkedom has neither of. So this builds tests/tracking-card.tsx
@@ -437,6 +438,98 @@ test('in Firefox too, the tiles are two high before the controls that end the ro
   }
 })
 
+// The owner's answer of 2026-12-07 (tests/tracking-card.tsx `?book`): on a wide screen a book's card keeps its score, its
+// status, its chapters and its volumes on one line, and on a phone each count takes a line of its own, both words kept
+/** The line each control of a tracker's card sits on, by its middle, and the word each count shows. */
+const cardLines = (page: Page, id: string) => card(page, id).locator('.edit').evaluate(edit => {
+  const middles = [...edit.children].map(child => child.getBoundingClientRect()).map(box => box.top + box.height / 2)
+  const lines = [...middles].sort((a, b) => a - b).filter((middle, index, sorted) => index === 0 || middle - sorted[index - 1]! > 4)
+  return {
+    lines: middles.map(middle => lines.findLastIndex(line => middle >= line - 4)),
+    words: [...edit.querySelectorAll('.word')].map(word => word.getBoundingClientRect().width > 1 ? word.textContent : ''),
+  }
+})
+
+test("a book's card keeps its status, chapters and volumes on one line on a wide screen, and on a phone each count on a line of its own", async ({ page }) => {
+  for (const [width, lines] of [[1440, [0, 0, 0, 0]], [390, [0, 0, 1, 2]], [360, [0, 0, 1, 2]]] as const) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`${ORIGIN}/?top=100&book`)
+    await logo(page, 'anilist').click()
+    expect(await cardLines(page, 'anilist'), `${width} px`).toEqual({ lines, words: ['Chapters', 'Volumes'] })
+    await expect(card(page, 'anilist').locator('.of')).toHaveText(['/ 232', '/ 24'])
+    const shown = (await card(page, 'anilist').boundingBox())!
+    expect([shown.x >= 0, shown.x + shown.width <= width], `${width} px: on screen`).toEqual([true, true])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width} px: nothing scrolls sideways`).toBe(0)
+  }
+})
+
+test("a book AniList counts no volumes for yet has none on its card, and no total", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${ORIGIN}/?top=100&book=webtoon`)
+  await logo(page, 'anilist').click()
+  expect(await cardLines(page, 'anilist')).toEqual({ lines: [0, 0, 1], words: ['Chapters'] })
+  await expect(card(page, 'anilist').locator('.of')).toHaveCount(0)
+})
+
+// the window the card stops keeping one line at, as the page's own style sheet names it
+const oneLineFrom = (page: Page) => page.evaluate(() => {
+  const rule = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).find(rule => rule instanceof CSSMediaRule && rule.cssText.includes('.edit.named'))
+  return Number((rule as CSSMediaRule).media.mediaText.match(/max-width: (\d+)px/)![1]) + 1
+})
+
+test("a book's card keeps one line at the narrowest window it does in every catalogue, and a pixel narrower its counts take lines of their own", async ({ page }) => {
+  test.setTimeout(240_000)
+  await drawMontserrat(page)
+  await page.goto(`${ORIGIN}/?top=100&book`)
+  await expect(logo(page, 'anilist')).toBeVisible()
+  const from = await oneLineFrom(page)
+  expect(from, 'the control: under it a phone, over it a tablet').toBeGreaterThan(430)
+  for (const language of ['en', ...Object.keys(catalogues())]) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    for (const [width, lines] of [[from, [0, 0, 0, 0]], [from - 1, [0, 0, 1, 2]]] as const) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(`${ORIGIN}/?top=100&book`)
+      await expect(page.locator('html')).toHaveAttribute('lang', language)
+      // the app's own font, src/base-text.ts, which draws wider than this page's
+      await page.addStyleTag({ content: 'body { font-family: Montserrat, system-ui, sans-serif !important }' })
+      await logo(page, 'anilist').click()
+      expect(await cardLines(page, 'anilist'), `${language} at ${width} px`).toMatchObject({ lines })
+    }
+  }
+})
+
+test("a volume changed on a book's card goes to its tracker alone, and the row's + and a typed number to its chapters", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${ORIGIN}/?top=100&book`)
+  await logo(page, 'anilist').click()
+  await card(page, 'anilist').getByRole('button', { name: 'One volume more' }).click()
+  await expect.poll(() => writes(page)).toEqual([[['anilist'], { progressVolumes: 12 }]])
+  await page.keyboard.press('Escape')
+  await expect(card(page, 'anilist')).toBeHidden()
+
+  // the row's volumes stay the trackers' own, AniList's 11, as this page's trackers never answer anew
+  const sent = async () => (await writes(page) as [string[], unknown][]).slice(1).map(([targets, fields]) => [targets[0], fields])
+  await page.locator('.row > .edit .more').click()
+  await expect.poll(sent).toEqual([['anilist', { progress: 98 }], ['stub', { status: 'WATCHING', progress: 98, progressVolumes: 11, score: 70 }]])
+  const input = page.locator('input[name="compact-progress"]')
+  await expect(input).toHaveValue('98')
+  await input.fill('120')
+  await input.press('Enter')
+  await expect.poll(async () => (await sent()).slice(2)).toEqual([['anilist', { progress: 120 }], ['stub', { status: 'WATCHING', progress: 120, progressVolumes: 11, score: 70 }]])
+})
+
+test("a light novel's row counts its volumes, and its + raises them", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${ORIGIN}/?top=100&book=NOVEL`)
+  await expect(page.locator('.row > .edit .word')).toHaveText(['Volumes'])
+  await expect(page.locator('.row > .edit .of')).toHaveText('/ 24')
+  await page.locator('.row > .edit').getByRole('button', { name: 'One volume more' }).click()
+  await expect.poll(async () => (await writes(page) as [string[], unknown][]).map(([targets, fields]) => [targets[0], fields])).toEqual([
+    ['anilist', { progressVolumes: 12 }],
+    ['stub', { status: 'WATCHING', progress: 97, progressVolumes: 12, score: 70 }],
+  ])
+})
+
 // HOR-1026 (stub in the viewer's language): every word the row, its cards, its score menus, its notes and the lines about
 // stub's own list draw (tests/tracking-card.tsx's `?words`), and every name they give a screen reader
 const WORDS = ['anilist', 'kitsu', 'mal', 'stub', 'shiki', 'simkl', 'trakt', 'annict']
@@ -478,6 +571,10 @@ const wordsOf = async (page: Page, width: number) => {
   }
   await row.locator('.row > .edit .star').click()
   reads.push(await readOf(page, '[data-words] .menu'))
+  await page.keyboard.press('Escape')
+  const book = page.locator('[data-words] [data-book] .tracking-compact')
+  await book.locator('[data-chip="anilist"] .logo-button').click()
+  reads.push(await readOf(page, '[data-words] [data-book] [data-card="anilist"]'))
   await page.keyboard.press('Escape')
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   return { words: reads.flatMap(read => read.words), past: reads.flatMap(read => read.past), unfitted: reads.flatMap(read => read.unfitted), overflow }

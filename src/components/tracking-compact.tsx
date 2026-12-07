@@ -38,8 +38,11 @@ const statusLabel = (intl: IntlShape, terms: Terms, status: string) => {
   return label ? intl.formatMessage(label) : status
 }
 
-/** The narrowest window a book's card keeps to one line at, its two counts named, in every language. */
-export const BOOK_CARD_ONE_LINE = 760
+/**
+ * The narrowest window a book's card keeps to one line at, its two counts named, in every language: Dutch's, the longest,
+ * measured 669 px wide in Montserrat on 2026-12-07, beside the 16 px it keeps from the window's edges.
+ */
+const BOOK_CARD_ONE_LINE = 690
 
 const style = css`
   margin-top: 2rem;

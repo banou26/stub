@@ -4,6 +4,7 @@ import { RawIntlProvider } from 'react-intl'
 
 import type { CompactPrefs } from '../src/tracking/compact-prefs'
 import type { CompactAnswer, CompactTracking, Fields, SaveQueue } from '../src/tracking/compact'
+import type { Book } from '../src/tracking/terms'
 
 import ModalBackdrop from '../src/components/modal-backdrop'
 import SaveProblems from '../src/components/save-problems'
@@ -15,7 +16,9 @@ import { startLanguage } from '../src/i18n'
 // and one that lists nothing, `?top=` pixels down the page, and with `?clip=` in a box that many pixels
 // tall that clips what overflows it, as the modal does. With `?modal` it sits in the media modal's
 // backdrop instead, with `?cr` Crunchyroll is one episode ahead of AniList and holds 4 stars, with
-// `?long` AniList counts twice the row's episodes, and with `?waiting` none of the trackers has answered yet. The trackers start expanded into their chips,
+// `?long` AniList counts twice the row's episodes, and with `?waiting` none of the trackers has answered yet. With `?book` the
+// row is a finished manga's, 232 chapters in 24 volumes that AniList holds 97 and 11 of, with `?book=NOVEL` a light novel's
+// and with `?book=webtoon` a manga's that counts neither yet. The trackers start expanded into their chips,
 // and with `?tiles` folded into tiles as the app starts them. Every write is kept on `window.writes`, and
 // a close of the modal sets `window.dismissed`. `?words` draws every state the area has words for, one row under the
 // other, in the language setting's language, which tests/tracking-card.spec.ts's build offers.
@@ -24,12 +27,17 @@ const writes: [string[], Fields | 'remove'][] = []
 Object.assign(window, { writes, dismissed: false })
 
 const tracker = (id: string, name: string, scoreScale: string) => ({ id, name, canWrite: true, scoreScale })
+const webtoon = query.get('book') === 'webtoon'
+const book = query.has('book') ? { type: webtoon ? 'MANGA' : query.get('book') || 'MANGA', volumeCount: webtoon ? null : 24 } : undefined
+const count = book ? webtoon ? null : 232 : 24
 const answers: CompactAnswer[] = [
   {
     state: 'LISTED',
     candidates: [],
     tracker: tracker('anilist', 'AniList', 'POINT_10'),
-    entry: { status: 'WATCHING', progress: 3, score: 70, episodeCount: query.has('long') ? 48 : 24 },
+    entry: book
+      ? { status: 'WATCHING', progress: 97, score: 70, episodeCount: count, progressVolumes: 11 }
+      : { status: 'WATCHING', progress: 3, score: 70, episodeCount: query.has('long') ? 48 : 24 },
   },
   { state: 'SIGNED_OUT', candidates: [], tracker: tracker('mal', 'MyAnimeList', 'POINT_10'), entry: null },
   { state: 'NOT_LISTED', candidates: [], tracker: tracker('stub', 'Stub', 'POINT_100'), entry: null },
@@ -37,7 +45,7 @@ const answers: CompactAnswer[] = [
     ? [{ state: 'LISTED', candidates: [], tracker: { ...tracker('cr', 'Crunchyroll', 'POINT_5'), statuses: ['PLANNING'], canClearScore: false }, entry: { progress: 4, score: 80 } }]
     : [],
 ]
-const summary = { ...answers[0]!.entry, episodeCount: 24 }
+const summary = { ...answers[0]!.entry, episodeCount: count }
 const tracking: CompactTracking = query.has('cr')
   ? { summary: { ...summary, progress: 4 }, disagreements: ['PROGRESS'], answers }
   : { summary, disagreements: [], answers }
@@ -47,7 +55,8 @@ const Page = () => {
   return (
     <TrackingCompact
       tracking={query.has('waiting') ? undefined : tracking}
-      episodeCount={24}
+      episodeCount={count}
+      book={book}
       onSaveFields={async (targets, fields) => {
         writes.push([targets, fields])
         return targets.map(id => ({ tracker: id, outcome: 'SAVED' }))
@@ -75,13 +84,14 @@ const every: CompactAnswer[] = [
   { state: 'ERROR', candidates: [], error: { message: 'Could not reach {name}, retrying', values: { name: 'Annict' } }, tracker: tracker('annict', 'Annict', 'POINT_10'), entry: null },
 ]
 const queue = { retry: () => {}, dismiss: () => {} } as unknown as SaveQueue
-const Row = ({ tracking, expanded = true, movie = false, episodeCount = 24 }: { tracking: CompactTracking, expanded?: boolean, movie?: boolean, episodeCount?: number }) => {
+const Row = ({ tracking, expanded = true, movie = false, episodeCount = 24, book }: { tracking: CompactTracking, expanded?: boolean, movie?: boolean, episodeCount?: number, book?: Book }) => {
   const [prefs, setPrefs] = useState<CompactPrefs>({ targets: {}, expanded })
   return (
     <TrackingCompact
       tracking={tracking}
       episodeCount={episodeCount}
       movie={movie}
+      book={book}
       onSaveFields={async targets => targets.map(id => ({ tracker: id, outcome: 'SAVED' }))}
       onRemove={async targets => targets.map(id => ({ tracker: id, outcome: 'SAVED' }))}
       signIns={{ mal: () => new Promise(() => {}) }}
@@ -103,6 +113,11 @@ const Words = () => {
       <Row tracking={one({ status: 'COMPLETED', progress: 12, score: 70, episodeCount: 24 })}/>
       <Row tracking={one({ status: 'PLANNING', progress: 0, score: null, episodeCount: 1 })} movie episodeCount={1}/>
       <Row tracking={one({ status: 'WATCHING', progress: 3, score: 70, episodeCount: 24 }, { status: 'WATCHING', progress: 3, score: 70, episodeCount: 48 })} expanded={false}/>
+      <div data-book>
+        <Row tracking={one({ status: 'WATCHING', progress: 97, score: 70, episodeCount: 232, progressVolumes: 11 })} episodeCount={232} book={{ type: 'MANGA', volumeCount: 24 }}/>
+      </div>
+      <Row tracking={one({ status: 'REWATCHING', progress: 120, score: 70, episodeCount: 334, progressVolumes: 12 })} episodeCount={334} book={{ type: 'NOVEL', volumeCount: 26 }}/>
+      <Row tracking={one({ status: 'COMPLETED', progress: 1, score: null, episodeCount: 1 })} episodeCount={1} book={{ type: 'ONE_SHOT', volumeCount: 1 }}/>
       <SaveProblems answer={answers[0]!} state={{ busy: false, failed: { fields: { status: 'WATCHING', progress: 5, score: 70 }, error: unreachable } }} queue={queue}/>
       <SaveProblems answer={answers[0]!} state={{ busy: false, refused: { message: 'Sign in to AniList to save to it' } }} queue={queue}/>
       <StubListNotice storage={{ location: 'ACCOUNT', signedIn: true, locked: true, waiting: false, held: 0 }} onUnlock={async () => {}} onAdd={async () => {}}/>
