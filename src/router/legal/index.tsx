@@ -6,7 +6,7 @@ import LegalDoc from '../../components/legal-doc'
 const Legal = () => (
   <LegalDoc>
     <h1>Legal &amp; Terms</h1>
-    <div className="updated">Last updated 31 October 2026</div>
+    <div className="updated">Last updated 7 December 2026</div>
 
     <p>
       stub is an independent, non-commercial personal project, provided “as is” without
@@ -17,7 +17,8 @@ const Legal = () => (
     <p>
       stub hosts, stores, and distributes no media of its own. Titles, descriptions,
       artwork, ratings, and playback streams are retrieved on demand from third-party
-      services (including AniList, MyAnimeList, Crunchyroll, JustWatch, and Netflix). So that
+      services (including AniList, MyAnimeList, Crunchyroll, JustWatch, and Netflix), and a
+      manga or a novel is read on its publisher’s own site, which stub links to. So that
       titles still show when those services are unreachable, stub’s files also carry titles,
       artwork addresses, and descriptions compiled from the anime-offline-database, AniDB,
       Kitsu, and those services. All of it remains the property of its respective owners. You
