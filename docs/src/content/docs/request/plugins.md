@@ -517,7 +517,7 @@ excludeOrigins: [
 ```
 
 `exportStore` takes `excludeOrigins` to mean more than "leave these rows out". Its header
-(`src/worker/store/export.ts:16-17`) says so:
+(`src/worker/store/export.ts` lines 16-17, release 0.0.118, deleted since) says so:
 
 > It refuses to walk THROUGH an excluded origin, so a bridge only an excluded source supplied splits
 > rather than surviving.

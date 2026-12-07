@@ -14,7 +14,7 @@ no code, and two of them differ by one line that changes which show a page draws
 | 2 | `Subscription.mediaPage` | `index.ts:94` | filters, search, sorts | a stream of `Media[]` | none, it always yields |
 | 3 | `Media.episodes` | `index.ts:180` | a resolved `Media` | `Episode[]` | `parent.episodes ?? []` |
 | 4 | `findAggregatedMediaForContext` | `src/worker/extractor.ts:81` | one uri, from a **source** | one `Media` or `undefined` | `undefined` |
-| 5 | `exportStore` | `src/worker/store/export.ts:24` | an exclusion list | a whole `StoreExport` | a seed is skipped, never the walk |
+| 5 | `exportStore` | `src/worker/store/export.ts` line 24 (release 0.0.118, deleted since) | an exclusion list | a whole `StoreExport` | a seed is skipped, never the walk |
 
 Reads 1, 2, 3 and 5 answer something outside the worker. Read 4 answers a **source**: it is handed to
 every extractor as `ctx.findAggregatedMedia` at `extractor.ts:535`, which is how a source asks the
@@ -143,7 +143,7 @@ resolver is handed.
 
 ### 5. `exportStore` exists only on a page that asked for it
 
-`src/store-export.ts:1-6`:
+`src/store-export.ts` lines 1-6 (release 0.0.118, deleted since):
 
 > The store export reaches a page ONLY through `?export=store`, and only as a window function: the
 > schema has no field that answers "every cluster in the store" (`Subscription.mediaPage` fuzzy

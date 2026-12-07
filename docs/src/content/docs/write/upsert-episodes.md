@@ -88,7 +88,7 @@ Every column on the right reads "none", and that is the page.
 Some of those absences are honest. An episode has no scope, so there is nothing to ratchet. The
 shadow record has nothing to answer either: `exportStore` reaches an episode through `HAS_EPISODE`
 off each cluster member and filters it by its own origin, `excluded.has(originOf(episodeUri))` at
-`src/worker/store/export.ts:71`, so it never has to ask what an episode component would look like
+`src/worker/store/export.ts` line 71 (release 0.0.118, deleted since), so it never has to ask what an episode component would look like
 with a member removed. Three of the absences do have observable consequences.
 
 ```mermaid

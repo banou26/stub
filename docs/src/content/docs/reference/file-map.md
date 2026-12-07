@@ -151,7 +151,7 @@ Grouped by what a file does, not by where it sits. Line counts are the working t
 
 | file | what it owns | why it lives where it does |
 |---|---|---|
-| `src/worker/store/db.ts` (538L) | `upsertMedia`, `upsertEpisodes`, `IDENTITY_FIELDS`, `pendingClaims`, `SHOW_LEVEL_ORIGINS` at `:42`, and every read below | the one module both halves of the store go through |
+| `src/worker/store/db.ts` (510L) | `upsertMedia`, `upsertEpisodes`, `IDENTITY_FIELDS`, `pendingClaims`, `SHOW_LEVEL_ORIGINS` at `:47`, and every read below | the one module both halves of the store go through |
 | `src/worker/store/graph.ts` (400L) | `createGraph`, `createUnionFind`, `set`, `link`, `connect`, `edge`, `cluster`, `componentId`, `lastWriteLongestArray` at `:388` | pure data structure, no store vocabulary in it |
 | `src/worker/store/normalize.ts` (78L) | `normalizeToStoreMedia`, `normalizeToStoreEpisode`, `normalizeOrigin` | pulled out of `extractor.ts` so a dropped field would not go unpinned |
 | `src/worker/store/types.ts` (160L) | `Media`, `Episode`, `Origin`, `MediaScope`, and the enums the schema mirrors | |
@@ -177,7 +177,7 @@ else on the write path.
 
 | file | what it owns | why it lives where it does |
 |---|---|---|
-| `src/worker/store/db.ts` | `findMediaForPage`, `findAggregatedMedia`, `findAllAggregatedMedia`, `preferAttachedRun` at `:334`, `findRunsOfContainer`, `findPartOfMedia`, `hideAttachedContainers`, `findAggregatedEpisodesForMedia`, `mergeByEpisodeNumber` at `:475`, `findRunEpisodes` | `preferAttachedRun` is here rather than in the resolver so it can be pinned |
+| `src/worker/store/db.ts` | `findMediaForPage`, `findAggregatedMedia`, `findAllAggregatedMedia`, `preferAttachedRun` at `:326`, `findRunsOfContainer`, `findPartOfMedia`, `hideAttachedContainers`, `findAggregatedEpisodesForMedia`, `mergeByEpisodeNumber` at `:473`, `findRunEpisodes` | `preferAttachedRun` is here rather than in the resolver so it can be pinned |
 | `src/worker/store/aggregate.ts` (451L) | `aggregateMedia`, `aggregateEpisode`, `recursivelyUnwrapMediaHandles` at `:135`, `sameAsHandleUris` at `:103` | `sameAsHandleUris` was exported out of `Media.episodes` for the reason quoted below |
 | `src/worker/store/consensus.ts` (291L) | `tieredConsensus`, `runLength`, `alignmentOffset`, `alignRunEpisodes`, `runEpisodes` | every one of these is a view: it renumbers a copy and never the stored node |
 | `src/worker/store/fuzzy-merge.ts` (670L) | `fuzzyMergeMediaClusters`, `SIMILARITY_THRESHOLD = 0.9`, `MAX_TITLES_PER_CLUSTER = 6`, the five gates | a read that writes unions, which is why it is drawn dashed everywhere |
@@ -265,7 +265,7 @@ flowchart LR
   subgraph pulled["files a test can open"]
     direction TB
     SAH["sameAsHandleUris<br/><small>store/aggregate.ts:103</small>"]
-    PAR["preferAttachedRun<br/><small>store/db.ts:334</small>"]
+    PAR["preferAttachedRun<br/><small>store/db.ts:326</small>"]
     FIL["applyMediaFilters<br/><small>store/filter.ts</small>"]
     NRM["normalizeToStoreMedia<br/><small>store/normalize.ts</small>"]
     SUP["answersForOrigins<br/><small>sources/supported.ts</small>"]

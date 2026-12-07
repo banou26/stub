@@ -247,7 +247,7 @@ one line at `export.ts:28`, and the container hop reads
 `graph.neighbours(uri, ASSERTED_LABELS.CONTAINER)` at `export.ts:62`, which is the second identity
 space's mirror doing the same job for shows. Its promise is in the file header:
 
-`src/worker/store/export.ts:13-16`
+`src/worker/store/export.ts` lines 13-16 (release 0.0.118, deleted since)
 
 > Every run-space cluster the store holds, built from ASSERTED sameness only.
 >

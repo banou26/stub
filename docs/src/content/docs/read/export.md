@@ -3,7 +3,7 @@ title: Exporting
 description: "The one read that ignores every union: a BFS over the adjacency a source asserted, the origin it refuses to walk through, and why the fuzzy pass is invisible to it."
 ---
 
-`exportStore` (`src/worker/store/export.ts:24`) is the fifth read, and it shares no code with the
+`exportStore` (`src/worker/store/export.ts` line 24, release 0.0.118, deleted since) is the fifth read, and it shares no code with the
 other four. It never calls `graph.cluster`, never touches `media:same_as`, never aggregates anything,
 and hands back the stored `Media` and `Episode` rows themselves rather than a computed `GQLMedia`.
 It walks a second, redundant adjacency that `upsertMedia` maintains alongside the identity spaces,
@@ -70,7 +70,7 @@ Three consequences fall straight out of that figure.
 **A fuzzy union is invisible to the export.** `linkSameMediaPairs` (`db.ts:216-224`),
 `linkSameContainerPairs` (`db.ts:231-239`) and `linkPartOfPairs` (`db.ts:247-255`) write the identity
 labels only. No handle backed those pairs, so there is nothing to assert. The test states it as a
-control and its opposite in one place, `tests/unit/worker/store/export.test.ts:56-61`: after
+control and its opposite in one place, `tests/unit/worker/store/export.test.ts` lines 56-61 (release 0.0.118, deleted since): after
 `linkSameMediaPairs([['anilist:1', 'kitsu:2']])`, `findAggregatedMedia('anilist:1')` answers a
 two-member cluster and `exportStore` answers `[['anilist:1'], ['kitsu:2']]`.
 
@@ -160,7 +160,7 @@ only containers; it holds whatever a source pointed at without claiming to be.
 
 `excludeOrigins` is for an origin whose word is not trusted, a plugin. Its rows are left out and the
 walk never crosses them, so a bridge only that origin supplied splits rather than surviving. The test
-builds exactly that, `tests/unit/worker/store/export.test.ts:63-69`: a plugin row `p:1` whose handles
+builds exactly that, `tests/unit/worker/store/export.test.ts` lines 63-69 (release 0.0.118, deleted since): a plugin row `p:1` whose handles
 name `anilist:1` and `mal:2` exports one cluster of three with nothing excluded, and
 `[['anilist:1'], ['mal:2']]` with `p` excluded.
 
@@ -183,7 +183,7 @@ rows stay in that user's store and its bridges never become anybody else's ident
 
 The export has exactly one door into it, and the door is a flag:
 
-`src/store-export.ts:1-6`
+`src/store-export.ts` lines 1-6 (release 0.0.118, deleted since)
 
 > The store export reaches a page ONLY through `?export=store`, and only as a window function: the
 > schema has no field that answers "every cluster in the store" (`Subscription.mediaPage` fuzzy
@@ -204,7 +204,7 @@ rather than an empty export, at `:311`:
 
 The contract promises repeatability:
 
-`src/worker/store/export.ts:13-19`
+`src/worker/store/export.ts` lines 13-19 (release 0.0.118, deleted since)
 
 > Every run-space cluster the store holds, built from ASSERTED sameness only.
 >
