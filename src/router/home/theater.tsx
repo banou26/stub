@@ -21,7 +21,7 @@ import { firstSeasonRedirect } from '../../components/media-seasons'
 import { mediumOfCategories, site } from '../../site'
 import { getRoutePath, getRouterRoutePath, Route } from '../path'
 import { readOn } from '../title/facts'
-import { GET_MEDIA_DETAILS, MediaPlay, ReadOn } from './media-details'
+import { GET_MEDIA_DETAILS, MediaPlay, ReadOn, useSettledOnce } from './media-details'
 import { currentMedia, pageMedium } from './modal-media'
 
 const style = css`
@@ -203,8 +203,8 @@ const TheaterSeasonPlay = ({ uri }: { uri: string }) => {
 }
 
 /**
- * The show's Play, Continue or Rewatch, or a book's Read on as its page draws it, else More details to that page. Keyed
- * by the show, since urql keeps the last show's answer when the uri changes.
+ * The show's Play, Continue or Rewatch, or a book's Read on as its page draws it, else More details to that page, once
+ * its details have settled. Keyed by the show, since urql keeps the last show's answer when the uri changes.
  */
 const TheaterPlay = ({ uri }: { uri: string }) => {
   const intl = useIntl()
@@ -213,7 +213,10 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
     variables: { input: { uri }, descriptionInput: { type: MediaDescriptionContentType.Html } },
   })
   const media = currentMedia(result, uri)
+  // a book's first answer can come before its readers, which would draw More details and then turn it to Read on
+  const settled = useSettledOnce(uri, media?.settled)
   if (media && pageMedium(media.categories, uri) === 'BOOK') {
+    if (!settled) return null
     const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
     return reader
       ? <ReadOn link={reader}/>

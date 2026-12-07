@@ -695,10 +695,13 @@ test('holds the playing series and trailer when a trailerless season card replac
 
 // stub.fkn.app's banner draws on every row its tab shows, as src/router/home/index.tsx passes them
 const book = (id: string, { banners = [`https://img.test/${id}-banner.jpg`] } = {}) => ({ ...show(id, { trailers: [], banners }), categories: ['MANGA'] })
-// what a book's page asks of it: no episode, and its readers and publisher's pages as AniList names them
-const bookDetails = (id: string, streamingLinks: object[]) => ({ ...book(id), descriptions: [], episodes: [], seasons: [], streamingLinks })
+// what a book's page asks of it: no episode, and its readers and publisher's pages as AniList names them, `settled` once
+// every source has answered
+const bookDetails = (id: string, streamingLinks: object[], settled = true) =>
+  ({ ...book(id), descriptions: [], episodes: [], seasons: [], streamingLinks, settled })
 const MANGA_PLUS = { site: 'MANGA Plus', url: 'https://mangaplus.shueisha.co.jp/titles/100191', language: 'en', reads: true }
 const JUMP_PLUS = { site: 'Shonen Jump Plus', url: 'https://shonenjumpplus.com/episode/10834108156650024834', language: 'ja', reads: true }
+const SEVEN_SEAS = { site: 'Seven Seas Entertainment', url: 'https://sevenseasentertainment.com/series/mushoku-tensei', language: 'en' }
 
 test('a book in the banner draws a still with no pause or mute, reads Read on its reader as its page does, and asks no tracking', () => {
   setSite('stub')
@@ -714,9 +717,35 @@ test('a book in the banner draws a still with no pause or mute, reads Read on it
 
 test('a book with no reader in the viewer\'s language opens its page, More details', () => {
   setSite('stub')
-  answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS, { site: 'Seven Seas Entertainment', url: 'https://sevenseasentertainment.com/series/mushoku-tensei', language: 'en' }])
+  answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS, SEVEN_SEAS])
   vi.spyOn(Math, 'random').mockReturnValue(0)
   const { play } = hero([book('mushoku')])
+  expect(play()).toEqual({ label: 'More details', href: `/title/${uriOf('mushoku')}/mushoku-title` })
+})
+
+// the banner read More details from a book's first answer, which named no reader yet, and Read on once AniList's came
+test('a book draws no button until its details settle, then Read on its reader, never More details first', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [], false)
+  const { play, update, actions } = hero([book('chainsaw')])
+  const labels = [play()?.label]
+  answer.details[uriOf('chainsaw')] = bookDetails('chainsaw', [JUMP_PLUS, MANGA_PLUS])
+  update([book('chainsaw')])
+  labels.push(play()?.label)
+  expect(labels).toEqual([undefined, 'Read on MANGA Plus'])
+  expect(actions(), 'its place held all along').toBe(true)
+})
+
+test('a book with no reader draws More details once its details settle, and nothing before', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS], false)
+  const { play, update } = hero([book('mushoku')])
+  expect(play()).toBeNull()
+
+  answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS, SEVEN_SEAS])
+  update([book('mushoku')])
   expect(play()).toEqual({ label: 'More details', href: `/title/${uriOf('mushoku')}/mushoku-title` })
 })
 
