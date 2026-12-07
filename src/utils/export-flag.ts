@@ -32,7 +32,8 @@ export const STORE_PARAM = 'store'
 export const STORE_LEGACY_VALUE = 'legacy'
 
 /**
- * Which store this url reads. THE GRAPH IS THE DEFAULT, and `?store=legacy` is the only way back.
+ * Whether this url carries the old store's opt out, `?store=legacy`. NO PAGE READS IT: every page
+ * reads the graph, whatever its url, and this goes with the `?store` and `?graph` flags.
  *
  * It was inverted until 2026-09-13, when the graph became the store the app ships on: `?store=graph`
  * was the switch and its absence meant the old store. Anything written before that date describing
