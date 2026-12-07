@@ -13,7 +13,7 @@ const urql = vi.hoisted(() => ({
   data: undefined as unknown,
   books: undefined as unknown,
   asked: [] as string[],
-  saves: [] as { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, countryOfOrigin?: string }[],
+  saves: [] as { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, episodeCount?: number | null, countryOfOrigin?: string }[],
   answer: { outcome: 'SAVED' } as { outcome: string },
   reply: undefined as undefined | ((trackers: string[]) => unknown[]),
   rerender: new Set<() => void>(),
@@ -32,8 +32,8 @@ vi.mock('urql', async () => {
       urql.asked.push(variables?.medium ?? 'VIDEO')
       return [{ data: variables?.medium === 'BOOK' ? urql.books : urql.data }]
     },
-    useMutation: () => [{}, async ({ input }: { input: { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, countryOfOrigin?: string } }) => {
-      urql.saves.push({ trackers: input.trackers, entry: input.entry, ...input.medium ? { medium: input.medium, type: input.type } : {}, ...input.countryOfOrigin ? { countryOfOrigin: input.countryOfOrigin } : {} })
+    useMutation: () => [{}, async ({ input }: { input: { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, episodeCount?: number | null, countryOfOrigin?: string } }) => {
+      urql.saves.push({ trackers: input.trackers, entry: input.entry, ...input.medium ? { medium: input.medium, type: input.type, episodeCount: input.episodeCount } : {}, ...input.countryOfOrigin ? { countryOfOrigin: input.countryOfOrigin } : {} })
       return { data: { saveListEntry: urql.reply?.(input.trackers) ?? input.trackers.map(tracker => ({ tracker, ...urql.answer })) } }
     }],
   }
@@ -245,8 +245,8 @@ test("a book's card reads its count and its format, and its + adds one of what i
   expect(item(host, 'Chainsaw Man').querySelector('.progress')?.textContent).toBe('98/ 232')
   await settle()
   expect(urql.saves).toEqual([
-    { trackers: ['stub'], entry: { progress: 98 }, medium: 'BOOK', type: 'MANGA' },
-    { trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL' },
+    { trackers: ['stub'], entry: { progress: 98 }, medium: 'BOOK', type: 'MANGA', episodeCount: 232 },
+    { trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL', episodeCount: null },
   ])
 })
 
@@ -260,7 +260,7 @@ test("a one-shot's card reads Read where its count would be, and pressed, it is 
   click(read)
   expect(read.getAttribute('aria-pressed'), 'on from the press').toBe('true')
   await settle()
-  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progress: 1, status: 'COMPLETED' }, medium: 'BOOK', type: 'ONE_SHOT' }])
+  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progress: 1, status: 'COMPLETED' }, medium: 'BOOK', type: 'ONE_SHOT', episodeCount: 1 }])
 })
 
 test("a book's mark reads its trackers' statuses and chapters in a reader's words", () => {
@@ -287,5 +287,5 @@ test('a Korean or Chinese comic reads Webtoon on its card, as on its page, and i
   expect(facts(host, 'Chainsaw Man')[2]).toBe('Manga')
   click(item(host, 'Omniscient Reader').querySelector('.more'))
   await settle()
-  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progress: 13 }, medium: 'BOOK', type: 'MANGA', countryOfOrigin: 'KR' }])
+  expect(urql.saves, 'and no chapter count, still coming out, never 0').toEqual([{ trackers: ['stub'], entry: { progress: 13 }, medium: 'BOOK', type: 'MANGA', episodeCount: null, countryOfOrigin: 'KR' }])
 })

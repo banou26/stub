@@ -25,7 +25,7 @@ const tracking = {
   }],
 }
 // every mutation the page sends, by operation name
-const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number, countryOfOrigin?: string } }[] = []
+const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number | null, countryOfOrigin?: string } }[] = []
 // a write answers once this settles, so a test can keep one in flight
 let held: Promise<unknown> = Promise.resolve()
 const mutate = (operation: string) => async ({ input }: { input: (typeof sent)[number]['input'] }) => {
@@ -87,7 +87,7 @@ vi.mock('@fkn/lib/packages', () => ({
 }))
 
 const { default: MediaTracking } = await import('../../../src/components/media-tracking')
-type Book = { type: MediaType, chapterCount: number, volumeCount: number, countryOfOrigin: string }
+type Book = { type: MediaType, chapterCount: number | null, volumeCount: number, countryOfOrigin: string }
 const { useMediaKey } = await import('../../../src/components/media-tracking-query')
 const { createCompactPrefs } = await import('../../../src/tracking/compact-prefs')
 
@@ -566,6 +566,17 @@ describe('a book', () => {
       ['SaveListEntry', MANGA, { progress: 98 }, 'BOOK', 'MANGA', 232],
       ['SaveListEntry', MANGA, { progress: 120 }, 'BOOK', 'MANGA', 232],
     ])
+  })
+
+  // a chapter count of 0 would be taken as the book's own, and every list would read it out of 0
+  test('a book still coming out, which counts no chapters yet, is saved with no chapter count, never 0', async () => {
+    vi.useFakeTimers()
+    const releasing = { ...reading, episodeCount: null }
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', releasing)], releasing))
+    const { host } = showBook(MANGA, { ...manga, chapterCount: null })
+    await press(host, 'One chapter more')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(sent.map(({ input: { entry, episodeCount } }) => [entry, episodeCount])).toEqual([[{ progress: 98 }, null]])
   })
 
   // APP-1311: stub's own list keeps it, so My list reads a Korean comic as a webtoon as its page does
