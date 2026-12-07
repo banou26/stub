@@ -3229,6 +3229,8 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
     }
     // the preview's row, narrower than the page's by the modal's insets, and a show's row on its page
     await page.goto(`${origin}/media/${CHAINSAW_MAN}`)
+    // a phone's scrollbar lies over the preview; a desktop browser's on Linux, which the runner is, takes 15 px of it
+    await page.addStyleTag({ content: '* { scrollbar-width: none; }' })
     const preview = modal(page).locator('.tracking-compact')
     expect(await bookRow(preview), `the preview at ${width} px`).toMatchObject({ of: '/ 232' })
     expect(await oneLine(preview), `the preview at ${width} px: one line`).toBe(true)
