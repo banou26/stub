@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { CHAPTERS, EPISODES, ROW_COUNT, TERMS, VOLUMES, countingOf } from '../../../src/tracking/terms'
+import { CHAPTERS, EITHER, EPISODES, ROW_COUNT, TERMS, VOLUMES, countingOf } from '../../../src/tracking/terms'
+import { catalogues } from '../../languages'
 
 const words = (counts: readonly { word: { defaultMessage?: unknown } }[]) => counts.map(count => count.word.defaultMessage)
 
@@ -39,5 +40,18 @@ describe('what a tracking row counts', () => {
     expect(Object.keys(TERMS.BOOK.statuses)).toEqual(Object.keys(TERMS.VIDEO.statuses))
     const shared = Object.entries(TERMS.BOOK.statuses).filter(([status, words]) => words.id === TERMS.VIDEO.statuses[status]?.id)
     expect(shared.map(([status]) => status)).toEqual(['PAUSED'])
+  })
+
+  // My list B of the owner's answer of 2026-12-07: under All, In progress and Planned, and the rest in words fitting both
+  test('a list of shows and books names its tabs in words fitting either, a message of their own but Paused', () => {
+    expect(Object.values(EITHER).map(words => words.defaultMessage)).toEqual(['In progress', 'Planned', 'Completed', 'Paused', 'Dropped'])
+    const own = Object.entries(EITHER).filter(([status, words]) => words.id !== TERMS.VIDEO.statuses[status]!.id && words.id !== TERMS.BOOK.statuses[status]!.id)
+    expect(own.map(([status]) => status)).toEqual(['WATCHING', 'PLANNING', 'COMPLETED', 'DROPPED'])
+    // where a language words a finished show apart from a finished book, its Completed under All is neither
+    const apart = Object.entries(catalogues()).filter(([, words]) => words[TERMS.VIDEO.statuses.COMPLETED!.id!] !== words[TERMS.BOOK.statuses.COMPLETED!.id!])
+    expect(apart.map(([language]) => language).sort()).toEqual(['ja', 'pl', 'ru', 'th', 'uk', 'vi', 'zh-Hans', 'zh-Hant'])
+    for (const [language, words] of apart) {
+      expect([TERMS.VIDEO, TERMS.BOOK].map(terms => words[terms.statuses.COMPLETED!.id!]), language).not.toContain(words[EITHER.COMPLETED!.id!])
+    }
   })
 })

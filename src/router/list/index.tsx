@@ -1,39 +1,38 @@
-import type { IntlShape } from 'react-intl'
+import type { IntlShape, MessageDescriptor } from 'react-intl'
 import type { ViewerListsSubscription } from '../../generated/graphql'
 import type { DisplayMode } from '../search/display'
 import type { Fields, TrackerOutcome } from '../../tracking/compact'
-import type { Sort, Tab } from './model'
+import type { ListedRow, Shown, Sort, Tab } from './model'
 
 import { css } from '@emotion/react'
-import { Plus, Search as SearchIcon, Star } from 'lucide-react'
+import { Check, Plus, Search as SearchIcon, Star } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link } from 'wouter'
 
-import { isMovieMedia } from '../home/movie'
+import { Medium } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
-import { formatLabel } from '../search/params'
-import DisplayModeToggle from '../../components/display-mode-toggle'
+import DisplayModeToggle, { segmented } from '../../components/display-mode-toggle'
 import FilterSelect, { FilterField } from '../../components/filter-select'
+import { listedFormat } from '../../components/listed-media'
 import Paged from '../../components/paged'
 import Placeholder from '../../components/placeholder'
 import { useSaveEntry } from '../../components/media-tracking-query'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
 import { NAME_LIST, wordsOf } from '../../i18n'
+import { listsBooks } from '../../site'
+import { singleToggle } from '../../tracking/compact'
 import { viewerPrefs } from '../../tracking/compact-prefs'
-import { SORTS, TABS, offersOneMore, oneMore, shownRows, tabCounts } from './model'
+import { EITHER, TERMS } from '../../tracking/terms'
+import { MEDIA, SORTS, TABS, countOfRow, mediumCounts, offersOneMore, oneMore, patchesOf, rowsOf, shownRows, tabCounts } from './model'
 
-type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
+type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number] & Pick<ListedRow, 'book'>
 
-const STATUS_LABELS = defineMessages({
-  WATCHING: { id: 'Watching#list status', defaultMessage: 'Watching', description: 'list status' },
-  REWATCHING: { id: 'Rewatching#list status', defaultMessage: 'Rewatching', description: 'list status' },
-  PLANNING: { id: 'Plan to watch#list status', defaultMessage: 'Plan to watch', description: 'list status' },
-  COMPLETED: { id: 'Completed#list status', defaultMessage: 'Completed', description: 'list status' },
-  PAUSED: { id: 'Paused#list status', defaultMessage: 'Paused', description: 'list status' },
-  DROPPED: { id: 'Dropped#list status', defaultMessage: 'Dropped', description: 'list status' },
+const MEDIUM_LABELS: Record<Shown, MessageDescriptor> = defineMessages({
   ALL: { id: 'All#list status', defaultMessage: 'All', description: 'list status' },
+  VIDEO: { id: 'Watch#works watched', defaultMessage: 'Watch', description: 'works watched' },
+  BOOK: { id: 'Read#works read', defaultMessage: 'Read', description: 'works read' },
 })
 
 const SORT_LABELS = defineMessages({
@@ -266,13 +265,60 @@ const style = css`
   }
 `
 
+// what a list holding books adds, apart from `style` so that a list holding none is drawn as it was: the medium control
+// beside the heading, and a one-shot's Read toggle, which reads as the title row's Watched does
+const withBooks = css`
+  .heading-row { align-items: flex-start; }
+  /* the control goes under the heading only where a language's words leave it no room beside it */
+  .titled { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.6rem; min-width: 0; }
+  .heading { white-space: nowrap; }
+  /* words, unlike the layout toggle's icons, so lighter where not pressed: 6:1 for the count over the control */
+  .medium button { width: auto; gap: 0.6rem; padding: 0 1.2rem; color: rgba(255, 255, 255, 0.75); font: inherit; font-size: 1.4rem; }
+  .medium button:hover, .medium button[aria-pressed='true'] { color: #fff; }
+  .medium .count { font-variant-numeric: tabular-nums; opacity: 0.75; }
+
+  /* the heading, the control and the layout toggle on one line of a 360 px phone (English measured 2026-12-07) */
+  @media (max-width: 480px) {
+    .heading-row, .titled { column-gap: 0.8rem; }
+    .medium { padding: 0.3rem; gap: 0.2rem; }
+    .medium button { gap: 0.3rem; padding: 0 0.7rem; font-size: 1.3rem; }
+  }
+  @media (max-width: 380px) {
+    .heading { font-size: 1.8rem; }
+    .medium button { padding: 0 0.5rem; }
+  }
+
+  .read {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 2.6rem;
+    padding: 0 0.9rem;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 1.3rem;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.8);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .read svg { opacity: 0.35; }
+  .read[aria-pressed='true'] { border-color: rgba(74, 222, 128, 0.5); background: rgba(74, 222, 128, 0.12); color: #4ade80; }
+  .read[aria-pressed='true'] svg { opacity: 1; }
+  .read:disabled { opacity: 0.4; cursor: default; }
+`
+
 /** Each tracker's own value of each field the row's trackers differ on, a line per field, and none where it holds none. */
 const differences = (intl: IntlShape, row: Row) => {
-  const valueOf = (field: string, entry: Row['answers'][number]['entry']) =>
-    field === 'STATUS' ? (entry?.status ? intl.formatMessage(STATUS_LABELS[entry.status]) : undefined)
-    : field === 'PROGRESS' ? (entry?.progress != null ? intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: entry.progress }) : undefined)
-    : entry?.score != null ? intl.formatMessage({ id: '{score, number} / {max, number}', defaultMessage: '{score, number} / {max, number}' }, { score: entry.score / 10, max: 10 })
-    : undefined
+  const valueOf = (field: string, entry: Row['answers'][number]['entry']) => {
+    const status = entry?.status && TERMS[row.book ? 'BOOK' : 'VIDEO'].statuses[entry.status]
+    return field === 'STATUS' ? (status ? intl.formatMessage(status) : undefined)
+      : field === 'PROGRESS' ? (entry?.progress == null ? undefined : row.book
+        ? intl.formatMessage({ id: '{progress, plural, one {{progress} chapter} other {{progress} chapters}}', defaultMessage: '{progress, plural, one {{progress} chapter} other {{progress} chapters}}' }, { progress: entry.progress })
+        : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: entry.progress }))
+      : entry?.score != null ? intl.formatMessage({ id: '{score, number} / {max, number}', defaultMessage: '{score, number} / {max, number}' }, { score: entry.score / 10, max: 10 })
+      : undefined
+  }
   return row.disagreements.map(field => intl.formatList(row.answers.map(({ tracker: { name }, entry }) => {
     const value = valueOf(field, entry)
     return value === undefined
@@ -293,23 +339,29 @@ const byFields = (patches: Record<string, Fields>) => {
 
 const Item = ({ row }: { row: Row }) => {
   const intl = useIntl()
-  const save = useSaveEntry({ uri: row.uri, title: row.summary.title, cover: row.summary.cover, episodeCount: row.episodeCount })
-  const own = row.summary.progress ?? 0
+  const counted = countOfRow(row)
+  const book = row.book ? { type: row.type, countryOfOrigin: row.countryOfOrigin, medium: Medium.Book } : {}
+  const save = useSaveEntry({ uri: row.uri, title: row.summary.title, cover: row.summary.cover, episodeCount: row.episodeCount, ...book })
+  const own = counted.value
   // the + shows from the click, until the lists hold it or a tracker did not take it
   const [pending, setPending] = useState<number>()
   const [missed, setMissed] = useState<(TrackerOutcome & { name: string })[]>([])
-  useEffect(() => { if (pending !== undefined && own >= pending) setPending(undefined) }, [own, pending])
-
   const progress = pending ?? own
-  const total = row.episodeCount
-  const film = isMovieMedia(row)
+  // a video's or a book's chapters run to the count the lists give the row; nothing counts a light novel's volumes
+  const total = counted.row.total === 'total' ? row.episodeCount : null
+  // a work in one part shows no count: a film nothing in its place, a one-shot its Read toggle
+  const single = counted.single
+  const toggle = row.book && single ? singleToggle(counted.current) : undefined
   const to = getRoutePath(Route.MEDIA, { uri: row.uri, name: row.summary.title })
   const title = row.summary.title ?? row.uri
   const score = row.summary.score
-  const patches = oneMore(row, viewerPrefs.read().targets, progress)
+  const targets = viewerPrefs.read().targets
+  const patches = toggle ? patchesOf(row, targets, toggle.change) : oneMore(row, targets, progress)
+  // a toggle's shows until the lists hold it exactly, since turning it off goes down
+  useEffect(() => { if (pending !== undefined && (toggle ? own === pending : own >= pending)) setPending(undefined) }, [own, pending])
 
-  const more = async () => {
-    setPending(progress + 1)
+  const write = async (shows?: number) => {
+    setPending(shows)
     setMissed([])
     // a write that reached no tracker answers one outcome naming none, for every tracker it went to
     const outcomes = (await Promise.all(byFields(patches).map(async ({ fields, trackers }) => {
@@ -330,7 +382,17 @@ const Item = ({ row }: { row: Row }) => {
       <Link to={to} className="title">{title}</Link>
       <div className="facts">
         {
-          film ? undefined : (
+          toggle ? (
+            <button
+              type="button"
+              className="read"
+              aria-pressed={pending === undefined ? toggle.done : !toggle.done}
+              disabled={pending !== undefined || !Object.keys(patches).length}
+              onClick={() => write(toggle.change.progress)}
+            >
+              <Check size={12} aria-hidden="true"/>{intl.formatMessage(counted.terms.single)}
+            </button>
+          ) : single ? undefined : (
             <span className="progress">
               <span>{progress}</span>
               {total != null ? <span>{intl.formatMessage({ id: '/ {total}', defaultMessage: '/ {total}' }, { total })}</span> : undefined}
@@ -338,17 +400,17 @@ const Item = ({ row }: { row: Row }) => {
           )
         }
         {score != null ? <span className="score"><Star size={12} aria-hidden="true"/>{intl.formatNumber(score / 10, { maximumFractionDigits: 1 })}</span> : undefined}
-        {row.type ? <span>{formatLabel(row.type)}</span> : undefined}
+        {row.type ? <span>{listedFormat(row)}</span> : undefined}
         {row.disagreements.length ? <span className="differs" role="img" title={differences(intl, row)} aria-label={differences(intl, row)}/> : undefined}
         {
-          !film && offersOneMore(row, progress)
+          !single && offersOneMore(row, progress)
             ? (
               <button
                 type="button"
                 className="more"
-                aria-label={intl.formatMessage({ id: 'One episode more', defaultMessage: 'One episode more' })}
+                aria-label={intl.formatMessage(counted.row.more)}
                 disabled={pending !== undefined || !Object.keys(patches).length}
-                onClick={more}
+                onClick={() => write(progress + 1)}
               >
                 <Plus size={14} aria-hidden="true"/>
               </button>
@@ -356,7 +418,7 @@ const Item = ({ row }: { row: Row }) => {
             : undefined
         }
       </div>
-      {total && !film ? <div className="bar"><span style={{ width: `${Math.min(100, (progress / total) * 100)}%` }}/></div> : undefined}
+      {total && !single ? <div className="bar"><span style={{ width: `${Math.min(100, (progress / total) * 100)}%` }}/></div> : undefined}
       {missed.map(({ name, outcome, error }) => (
         <div key={name} className="missed">
           {
@@ -370,32 +432,65 @@ const Item = ({ row }: { row: Row }) => {
   )
 }
 
+/** The lists' rows, a book's marked as one, and each list as it stands. */
+const useLists = () => {
+  const [{ data: watched }] = useSubscription({ query: VIEWER_LISTS })
+  const [{ data: read }] = useSubscription({ query: VIEWER_LISTS, variables: { medium: Medium.Book }, pause: !listsBooks() })
+  const books = useMemo(() => (read?.viewerLists?.rows ?? []).map((row): Row => ({ ...row, book: true })), [read])
+  const rows = useMemo(() => books.length ? [...watched?.viewerLists?.rows ?? [], ...books] : watched?.viewerLists?.rows ?? [], [watched, books])
+  return { rows, books: books.length > 0, video: watched, read }
+}
+
 const List = () => {
   const intl = useIntl()
-  const [{ data }] = useSubscription({ query: VIEWER_LISTS })
+  const { rows: listed, books, video, read } = useLists()
+  const [medium, setMedium] = useState<Shown>('ALL')
   const [tab, setTab] = useState<Tab>('WATCHING')
   const [term, setTerm] = useState('')
   const [sort, setSort] = useState<Sort>('updated')
   const [mode, setMode] = useState<DisplayMode>('grid')
 
-  const rows = data?.viewerLists?.rows ?? []
-  const lists = data?.viewerLists?.lists ?? []
+  // with no book on the lists, the page is the watched lists' alone, as it was before books
+  const showing = books ? medium : 'VIDEO'
+  const rows = useMemo(() => rowsOf(listed, showing), [listed, showing])
+  const media = useMemo(() => mediumCounts(listed), [listed])
+  const lists = [
+    ...showing === 'BOOK' ? [] : video?.viewerLists?.lists ?? [],
+    ...showing === 'VIDEO' ? [] : read?.viewerLists?.lists ?? [],
+  ]
+  const words = showing === 'ALL' ? EITHER : TERMS[showing].statuses
   const counts = useMemo(() => tabCounts(rows), [rows])
   const shown = useMemo(() => shownRows(rows, { tab, term, sort, locale: intl.locale }), [rows, tab, term, sort, intl.locale])
-  const reading = !data || lists.some(list => list.state === 'LOADING')
+  const reading = !video || lists.some(list => list.state === 'LOADING')
   const layout = mode === 'list' ? 'rows' : 'grid'
   const label = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })
+  // a tracker that could not read its watched list nor its reading one is named once
+  const unread = [...new Map(lists.filter(list => list.state === 'ERROR' || list.state === 'PAUSED').map(list => [list.tracker.id, list])).values()]
 
   return (
-    <div css={style}>
+    <div css={books ? [style, withBooks] : style}>
       <div className="heading-row">
-        <h1 className="heading">{label}</h1>
+        {
+          books ? (
+            <div className="titled">
+              <h1 className="heading">{label}</h1>
+              <div css={segmented} className="medium" role="group" aria-label={intl.formatMessage({ id: 'Category', defaultMessage: 'Category' })}>
+                {MEDIA.map(value => (
+                  <button key={value} type="button" aria-pressed={medium === value} onClick={() => setMedium(value)}>
+                    <span>{intl.formatMessage(MEDIUM_LABELS[value])}</span>
+                    <span className="count">{media[value]}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : <h1 className="heading">{label}</h1>
+        }
         <DisplayModeToggle mode={mode} modes={MODES} onChange={setMode}/>
       </div>
       <div className="tabs">
         {TABS.map(value => (
           <button key={value} type="button" className="tab" aria-pressed={tab === value} onClick={() => setTab(value)}>
-            <span>{intl.formatMessage(STATUS_LABELS[value])}</span>
+            <span>{intl.formatMessage(value === 'ALL' ? MEDIUM_LABELS.ALL : words[value]!)}</span>
             <span className="count">{counts[value]}</span>
           </button>
         ))}
@@ -420,7 +515,7 @@ const List = () => {
           onChange={([picked]) => setSort((picked as Sort | undefined) ?? 'updated')}
         />
       </div>
-      {lists.filter(list => list.state === 'ERROR' || list.state === 'PAUSED').map(list => (
+      {unread.map(list => (
         <div key={list._id} className="unread">
           {intl.formatMessage({ id: 'Could not read the list on {name}', defaultMessage: 'Could not read the list on {name}' }, { name: list.tracker.name })}
         </div>
@@ -428,7 +523,7 @@ const List = () => {
       {
         shown.length
           ? (
-            <Paged key={`${tab} ${sort} ${term}`} items={shown} size={PAGE_SIZE} label={label}>
+            <Paged key={`${showing} ${tab} ${sort} ${term}`} items={shown} size={PAGE_SIZE} label={label}>
               {page => <div className={layout}>{page.map(row => <Item key={row._id} row={row}/>)}</div>}
             </Paged>
           )

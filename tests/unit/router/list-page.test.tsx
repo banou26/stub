@@ -11,7 +11,9 @@ import { memoryLocation } from 'wouter/memory-location'
 
 const urql = vi.hoisted(() => ({
   data: undefined as unknown,
-  saves: [] as { trackers: string[], entry: Record<string, unknown> }[],
+  books: undefined as unknown,
+  asked: [] as string[],
+  saves: [] as { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, countryOfOrigin?: string }[],
   answer: { outcome: 'SAVED' } as { outcome: string },
   reply: undefined as undefined | ((trackers: string[]) => unknown[]),
   rerender: new Set<() => void>(),
@@ -19,17 +21,19 @@ const urql = vi.hoisted(() => ({
 vi.mock('urql', async () => {
   const { useEffect, useState } = await import('preact/hooks')
   return {
-    useSubscription: () => {
+    useSubscription: ({ variables, pause }: { variables?: { medium?: string }, pause?: boolean }) => {
       const [, setRenders] = useState(0)
       useEffect(() => {
         const render = () => setRenders(count => count + 1)
         urql.rerender.add(render)
         return () => { urql.rerender.delete(render) }
       }, [])
-      return [{ data: urql.data }]
+      if (pause) return [{}]
+      urql.asked.push(variables?.medium ?? 'VIDEO')
+      return [{ data: variables?.medium === 'BOOK' ? urql.books : urql.data }]
     },
-    useMutation: () => [{}, async ({ input }: { input: { trackers: string[], entry: Record<string, unknown> } }) => {
-      urql.saves.push({ trackers: input.trackers, entry: input.entry })
+    useMutation: () => [{}, async ({ input }: { input: { trackers: string[], entry: Record<string, unknown>, medium?: string, type?: string | null, countryOfOrigin?: string } }) => {
+      urql.saves.push({ trackers: input.trackers, entry: input.entry, ...input.medium ? { medium: input.medium, type: input.type } : {}, ...input.countryOfOrigin ? { countryOfOrigin: input.countryOfOrigin } : {} })
       return { data: { saveListEntry: urql.reply?.(input.trackers) ?? input.trackers.map(tracker => ({ tracker, ...urql.answer })) } }
     }],
   }
@@ -39,6 +43,7 @@ vi.mock('lucide-react', () => Object.fromEntries(
 ))
 
 const { default: List } = await import('../../../src/router/list')
+const { setSite, site } = await import('../../../src/site')
 
 const tracker = (id: string, name: string) => ({ id, name, icon: null, color: null, canWrite: true, statuses: null, scoreScale: 'POINT_100', canClearScore: null })
 const answer = (id: string, name: string, entry: Record<string, unknown>) =>
@@ -61,8 +66,12 @@ const FRIEREN = row('anilist:154587', 'Frieren', 'WATCHING', 5, [
 ], ['PROGRESS'])
 const BEBOP = row('anilist:1', 'Cowboy Bebop', 'COMPLETED', 12, [answer('mal', 'MyAnimeList', { status: 'COMPLETED', progress: 12 })])
 
-const show = (lists: { state: string, name: string }[] = [{ state: 'LISTED', name: 'AniList' }], rows: unknown[] = [FRIEREN, BEBOP]) => {
-  urql.data = { viewerLists: { _id: 'viewerLists', lists: lists.map(({ state, name }) => ({ _id: `list:${name}`, state, tracker: { id: name, name } })), rows } }
+const listsOf = (id: string, lists: { state: string, name: string }[], rows: unknown[]) =>
+  ({ viewerLists: { _id: id, lists: lists.map(({ state, name }) => ({ _id: `list:${id}:${name}`, state, tracker: { id: name, name } })), rows } })
+
+const show = (lists: { state: string, name: string }[] = [{ state: 'LISTED', name: 'AniList' }], rows: unknown[] = [FRIEREN, BEBOP], books: unknown[] = [], bookLists = lists) => {
+  urql.data = listsOf('viewerLists', lists, rows)
+  urql.books = listsOf('book:viewerLists', bookLists, books)
   const location = memoryLocation({ path: '/list' })
   const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}><List/></Router>))
   hosts.push(host)
@@ -70,8 +79,11 @@ const show = (lists: { state: string, name: string }[] = [{ state: 'LISTED', nam
 }
 
 const hosts: HTMLElement[] = []
+const stub = site
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
+  setSite(stub)
+  urql.asked.length = 0
   urql.saves.length = 0
   urql.answer = { outcome: 'SAVED' }
   urql.reply = undefined
@@ -168,4 +180,112 @@ test('a + that reached no tracker says so of every tracker it went to', async ()
 test('a list that could not be read says so in one line', () => {
   const host = show([{ state: 'LISTED', name: 'AniList' }, { state: 'ERROR', name: 'MyAnimeList' }, { state: 'SIGNED_OUT', name: 'Stub' }])
   expect([...host.querySelectorAll('.unread')].map(line => line.textContent)).toEqual(['Could not read the list on MyAnimeList'])
+})
+
+// APP-1311 (tracking a book): My list B and a book's card A of the owner's answer of 2026-12-07, books asked of the
+// reading lists on stub.fkn.app alone
+const book = (uri: string, title: string, type: string, status: string, progress: number, { episodeCount = null, progressVolumes = null }: { episodeCount?: number | null, progressVolumes?: number | null } = {}, answers?: unknown[]) => {
+  const base = row(uri, title, status, progress, answers ?? [answer('stub', 'Stub', { status, progress, episodeCount, progressVolumes })])
+  return { ...base, _id: `row:book:${uri}`, type, episodeCount, summary: { ...base.summary, episodeCount, progressVolumes } }
+}
+const CHAINSAW_MAN = book('ag:(anilist:105778)', 'Chainsaw Man', 'MANGA', 'WATCHING', 97, { episodeCount: 232 })
+const MUSHOKU = book('ag:(anilist:85470)', 'Mushoku Tensei', 'NOVEL', 'WATCHING', 120, { progressVolumes: 12 })
+const LOOK_BACK = book('ag:(anilist:136807)', 'Look Back', 'ONE_SHOT', 'PLANNING', 0, { episodeCount: 1 })
+const BOOKS = [CHAINSAW_MAN, MUSHOKU, LOOK_BACK]
+
+const medium = (host: HTMLElement) => [...host.querySelectorAll('.medium button')].map(button => [button.textContent, button.getAttribute('aria-pressed')])
+const pick = (host: HTMLElement, name: string) => click([...host.querySelectorAll('.medium button')].find(button => button.firstElementChild?.textContent === name))
+const item = (host: HTMLElement, title: string) => [...host.querySelectorAll('.item')].find(item => item.querySelector('.title')?.textContent === title)!
+const facts = (host: HTMLElement, title: string) => [...item(host, title).querySelectorAll('.facts > *')].map(part => part.getAttribute('aria-label') ?? part.textContent)
+
+test('with no book on the lists, the page is the one a site listing no book draws, with no medium control', () => {
+  const html = show().innerHTML
+  expect(urql.asked, 'stub.fkn.app asks the reading lists').toContain('BOOK')
+  expect(html).not.toContain('class="medium"')
+  setSite('anime')
+  urql.asked.length = 0
+  expect(show().innerHTML).toBe(html)
+  expect(urql.asked, 'anime.fkn.app never does').not.toContain('BOOK')
+  setSite(stub)
+  expect(show(undefined, [FRIEREN, BEBOP], [CHAINSAW_MAN]).firstElementChild!.className, 'the look books add is drawn with them alone').not.toBe(hosts[0]!.firstElementChild!.className)
+})
+
+test('a list of shows and books lists All, Watch and Read with their counts, each with its own tab words', () => {
+  const host = show(undefined, [FRIEREN, BEBOP], BOOKS)
+  expect(medium(host)).toEqual([['All5', 'true'], ['Watch2', 'false'], ['Read3', 'false']])
+  expect(host.querySelector('.medium')?.getAttribute('aria-label')).toBe('Category')
+  expect(tabs(host)).toEqual(['In progress3', 'Planned1', 'Completed1', 'Paused0', 'Dropped0', 'All5'])
+  expect(titles(host)).toEqual(['Chainsaw Man', 'Frieren', 'Mushoku Tensei'])
+  pick(host, 'Watch')
+  expect(tabs(host)).toEqual(['Watching1', 'Plan to watch0', 'Completed1', 'Paused0', 'Dropped0', 'All2'])
+  expect(titles(host)).toEqual(['Frieren'])
+  pick(host, 'Read')
+  expect(tabs(host)).toEqual(['Reading2', 'Plan to read1', 'Completed0', 'Paused0', 'Dropped0', 'All3'])
+  expect(titles(host)).toEqual(['Chainsaw Man', 'Mushoku Tensei'])
+  click([...host.querySelectorAll('.tab')].at(-1))
+  expect(titles(host)).toEqual(['Chainsaw Man', 'Look Back', 'Mushoku Tensei'])
+})
+
+test('anime.fkn.app never asks the reading lists, so it lists no book and draws no medium control', () => {
+  setSite('anime')
+  const host = show(undefined, [FRIEREN, BEBOP], BOOKS)
+  expect(urql.asked).not.toContain('BOOK')
+  expect(host.querySelector('.medium')).toBeNull()
+  click([...host.querySelectorAll('.tab')].at(-1))
+  expect(titles(host)).toEqual(['Cowboy Bebop', 'Frieren'])
+})
+
+test("a book's card reads its count and its format, and its + adds one of what its row counts, saved as a book", async () => {
+  const host = show(undefined, [FRIEREN], BOOKS)
+  expect(facts(host, 'Chainsaw Man')).toEqual(['97/ 232', '8.5', 'Manga', 'One chapter more'])
+  expect(facts(host, 'Mushoku Tensei'), 'a light novel by its volumes, which nothing counts the total of').toEqual(['12', '8.5', 'Light Novel', 'One volume more'])
+  expect(item(host, 'Mushoku Tensei').querySelector('.bar')).toBeNull()
+  click(item(host, 'Chainsaw Man').querySelector('.more'))
+  click(item(host, 'Mushoku Tensei').querySelector('.more'))
+  expect(item(host, 'Chainsaw Man').querySelector('.progress')?.textContent).toBe('98/ 232')
+  await settle()
+  expect(urql.saves).toEqual([
+    { trackers: ['stub'], entry: { progress: 98 }, medium: 'BOOK', type: 'MANGA' },
+    { trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL' },
+  ])
+})
+
+test("a one-shot's card reads Read where its count would be, and pressed, it is saved Completed", async () => {
+  const host = show(undefined, [FRIEREN], BOOKS)
+  pick(host, 'Read')
+  click([...host.querySelectorAll('.tab')].at(-1))
+  const read = item(host, 'Look Back').querySelector<HTMLButtonElement>('.read')!
+  expect(facts(host, 'Look Back')).toEqual(['Read', '8.5', 'One Shot'])
+  expect(read.getAttribute('aria-pressed')).toBe('false')
+  click(read)
+  expect(read.getAttribute('aria-pressed'), 'on from the press').toBe('true')
+  await settle()
+  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progress: 1, status: 'COMPLETED' }, medium: 'BOOK', type: 'ONE_SHOT' }])
+})
+
+test("a book's mark reads its trackers' statuses and chapters in a reader's words", () => {
+  const differing = book('ag:(anilist:105778)', 'Chainsaw Man', 'MANGA', 'WATCHING', 97, { episodeCount: 232 }, [
+    answer('anilist', 'AniList', { status: 'WATCHING', progress: 97 }),
+    answer('stub', 'Stub', { status: 'PLANNING', progress: 1 }),
+  ])
+  const host = show(undefined, [FRIEREN], [{ ...differing, disagreements: ['STATUS', 'PROGRESS'] }])
+  expect(item(host, 'Chainsaw Man').querySelector('.differs')?.getAttribute('title')).toBe('AniList Reading, Stub Plan to read\nAniList 97 chapters, Stub 1 chapter')
+})
+
+test('a tracker that could read neither its watched list nor its reading one is named once', () => {
+  const lists = [{ state: 'LISTED', name: 'Stub' }, { state: 'ERROR', name: 'MyAnimeList' }]
+  const host = show(lists, [FRIEREN], BOOKS)
+  expect([...host.querySelectorAll('.unread')].map(line => line.textContent)).toEqual(['Could not read the list on MyAnimeList'])
+  pick(host, 'Read')
+  expect([...host.querySelectorAll('.unread')].map(line => line.textContent)).toEqual(['Could not read the list on MyAnimeList'])
+})
+
+test('a Korean or Chinese comic reads Webtoon on its card, as on its page, and its + saves its country with it', async () => {
+  const webtoon = { ...book('ag:(anilist:119257)', 'Omniscient Reader', 'MANGA', 'WATCHING', 12), countryOfOrigin: 'KR' }
+  const host = show(undefined, [FRIEREN], [webtoon, { ...CHAINSAW_MAN, countryOfOrigin: 'JP' }])
+  expect(facts(host, 'Omniscient Reader')).toEqual(['12', '8.5', 'Webtoon', 'One chapter more'])
+  expect(facts(host, 'Chainsaw Man')[2]).toBe('Manga')
+  click(item(host, 'Omniscient Reader').querySelector('.more'))
+  await settle()
+  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progress: 13 }, medium: 'BOOK', type: 'MANGA', countryOfOrigin: 'KR' }])
 })

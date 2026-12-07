@@ -4,7 +4,8 @@ import { describe, expect, test } from 'vite-plus/test'
 import type { CompactAnswer } from '../../../src/tracking/compact'
 import type { ListedRow } from '../../../src/router/list/model'
 
-import { offersOneMore, oneMore, shownRows, tabCounts, tabOf } from '../../../src/router/list/model'
+import { countOfRow, mediumCounts, offersOneMore, oneMore, patchesOf, rowsOf, shownRows, tabCounts, tabOf } from '../../../src/router/list/model'
+import { singleToggle } from '../../../src/tracking/compact'
 
 const answer = (id: string, entry: CompactAnswer['entry'], extra: Partial<CompactAnswer> = {}): CompactAnswer => ({
   state: 'LISTED',
@@ -86,5 +87,57 @@ describe('the +', () => {
     expect(offersOneMore(row('A', { progress: 12 }))).toBe(false)
     expect(offersOneMore(two, 12), 'nor once the page shows the last one').toBe(false)
     expect(offersOneMore({ ...row('A', { episodeCount: null }), episodeCount: null }), 'a count nobody knows has no last episode').toBe(true)
+  })
+})
+
+// APP-1311 (tracking a book), My list B of the owner's answer of 2026-12-07: All, Watch and Read, and a book's card A
+describe('a list of shows and books', () => {
+  const book = (title: string, type: string, summary: Partial<ListedRow['summary']> = {}, answers?: CompactAnswer[]): ListedRow =>
+    ({ ...row(title, { episodeCount: null, ...summary }, answers), episodeCount: summary.episodeCount ?? null, type, book: true })
+  const rows = [row('Frieren'), row('Bebop', { status: 'COMPLETED' }), book('Chainsaw Man', 'MANGA'), book('Mushoku Tensei', 'NOVEL'), book('Look Back', 'ONE_SHOT', { status: 'PLANNING' })]
+
+  test('counts each place of the medium control, and lists in each the rows of its own medium', () => {
+    expect(mediumCounts(rows)).toEqual({ ALL: 5, VIDEO: 2, BOOK: 3 })
+    expect(titles([...rowsOf(rows, 'VIDEO')])).toEqual(['Frieren', 'Bebop'])
+    expect(titles([...rowsOf(rows, 'BOOK')])).toEqual(['Chainsaw Man', 'Mushoku Tensei', 'Look Back'])
+    expect(rowsOf(rows, 'ALL')).toBe(rows)
+    expect(tabCounts([...rowsOf(rows, 'BOOK')]), 'the tabs count what is listed').toEqual({ WATCHING: 2, PLANNING: 1, COMPLETED: 0, PAUSED: 0, DROPPED: 0, ALL: 3 })
+    expect(mediumCounts([row('Frieren')]), 'a list of shows alone').toEqual({ ALL: 1, VIDEO: 1, BOOK: 0 })
+  })
+
+  test('are searched and sorted together', () => {
+    const found = shownRows(rows, { tab: 'ALL', term: 'o', sort: 'title', locale: 'en' })
+    expect(titles(found)).toEqual(['Bebop', 'Look Back', 'Mushoku Tensei'])
+  })
+
+  test('sorts each by how far along its own count is: a light novel by its volumes', () => {
+    const far = [row('Frieren', { progress: 10 }), book('Mushoku Tensei', 'NOVEL', { progress: 300, progressVolumes: 4 }), book('Chainsaw Man', 'MANGA', { progress: 97 })]
+    expect(titles(shownRows(far, { tab: 'ALL', term: '', sort: 'progress', locale: 'en' }))).toEqual(['Chainsaw Man', 'Frieren', 'Mushoku Tensei'])
+  })
+
+  test('a manga\'s + writes one chapter more, a light novel\'s one volume more, to each tracker as the title row would', () => {
+    const manga = book('Chainsaw Man', 'MANGA', { progress: 97, episodeCount: 232 }, [answer('anilist', { status: 'WATCHING', progress: 97, episodeCount: 232 })])
+    expect(countOfRow(manga).row.more.defaultMessage).toBe('One chapter more')
+    expect(oneMore(manga, {})).toEqual({ anilist: { progress: 98 } })
+    const novel = book('Mushoku Tensei', 'NOVEL', { progress: 120, progressVolumes: 12 }, [
+      answer('anilist', { status: 'WATCHING', progress: 120, progressVolumes: 12 }),
+      answer('stub', { status: 'WATCHING', progress: 120, progressVolumes: 11 }),
+    ])
+    expect(countOfRow(novel).row.more.defaultMessage).toBe('One volume more')
+    expect(oneMore(novel, {})).toEqual({ anilist: { progressVolumes: 13 }, stub: { progressVolumes: 13 } })
+    expect(oneMore(novel, {}, 14), 'on from what the page shows').toEqual({ anilist: { progressVolumes: 15 }, stub: { progressVolumes: 15 } })
+    expect(offersOneMore(novel), 'nothing counts a light novel\'s volumes, so it has no last one').toBe(true)
+    expect(offersOneMore(manga, 232), 'a manga stops at its last chapter').toBe(false)
+  })
+
+  test('a one-shot\'s Read marks it Completed in one chapter, and pressed again takes it back to the plan', () => {
+    const lookBack = book('Look Back', 'ONE_SHOT', { status: 'PLANNING', progress: 0, episodeCount: 1 }, [answer('stub', { status: 'PLANNING', progress: 0 })])
+    const counted = countOfRow(lookBack)
+    expect([counted.single, counted.terms.single.defaultMessage]).toEqual([true, 'Read'])
+    const off = singleToggle(counted.current)
+    expect(off).toEqual({ done: false, change: { progress: 1, status: 'COMPLETED' } })
+    expect(patchesOf(lookBack, {}, off.change)).toEqual({ stub: { progress: 1, status: 'COMPLETED' } })
+    const read = book('Look Back', 'ONE_SHOT', { status: 'COMPLETED', progress: 1, episodeCount: 1 }, [answer('stub', { status: 'COMPLETED', progress: 1 })])
+    expect(singleToggle(countOfRow(read).current)).toEqual({ done: true, change: { progress: 0, status: 'PLANNING' } })
   })
 })

@@ -2,7 +2,7 @@
 // movie, Chinese and Korean animation is anime, and live-action adaptations never are.
 import { expect, test } from 'vite-plus/test'
 
-import { isSiteHost, mediumOfCategories, setSite, site, siteAllows, siteAsks, siteLinksOf, siteLists, siteOf, type Site } from '../../src/site'
+import { isSiteHost, listsBooks, mediumOfCategories, setSite, site, siteAllows, siteAsks, siteLinksOf, siteLists, siteOf, type Site } from '../../src/site'
 
 const SITES: Site[] = ['anime', 'movie', 'series', 'stub']
 
@@ -37,6 +37,11 @@ test.each(['MANGA', 'NOVEL'])('a %s title is listed on stub alone', book => {
   for (const categories of VIDEO_SETS.map(set => [...set, book])) {
     expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual(['stub'])
   }
+})
+
+// APP-1311 (tracking a book): My list holds the reading lists on stub.fkn.app alone, and anime.fkn.app has no My list of books
+test("only stub's My list asks the viewer's reading lists", () => {
+  expect(SITES.filter(current => listsBooks(current))).toEqual(['stub'])
 })
 
 test('a video is listed wherever it is kept', () => {

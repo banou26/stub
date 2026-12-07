@@ -352,6 +352,41 @@ Completed, so the two are different words, as a film's Watched is.
 | `ro` | În curs | Recitire | De citit | Terminat | Abandonat | capitol | volum | Citit |
 | `hu` | Olvasom | Újraolvasom | Tervezem | Befejezve | Abbahagyva | fejezet | kötet | Elolvasva |
 
+My list holding both a show and a book has a control of what it lists, `All`, `Watch` and `Read` (the works watched
+and the works read, a noun or a verb's base form, never a past participle as a one-shot's Read toggle), each with its
+count. Under `All` the tabs name a status in words that fit a show and a book alike, a message of their own
+(`Completed#list status, watched or read`) where a language words them apart (Russian `Завершено` for `Просмотрено` and
+`Прочитано`); Paused is shared as above. Under `Watch` the tabs read the video words, under `Read` the book words.
+
+| | Watch | Read | In progress | Planned | Completed | Dropped |
+| --- | --- | --- | --- | --- | --- | --- |
+| `es-419` | Ver | Leer | En curso | Planeado | Completado | Abandonado |
+| `pt-BR` | Assistir | Ler | Em andamento | Planejado | Completo | Abandonado |
+| `fr` | Regarder | Lire | En cours | Prévu | Terminé | Abandonné |
+| `de` | Schauen | Lesen | Angefangen | Geplant | Beendet | Abgebrochen |
+| `it` | Visione | Lettura | In corso | In programma | Completato | Abbandonato |
+| `ru` | Просмотр | Чтение | В процессе | В планах | Завершено | Брошено |
+| `ja` | 視聴 | 読書 | 進行中 | 予定 | 完了 | 中止 |
+| `ko` | 시청 | 독서 | 진행 중 | 예정 | 완료 | 중단 |
+| `zh-Hans` | 观看 | 阅读 | 进行中 | 计划中 | 已完成 | 已放弃 |
+| `zh-Hant` | 觀看 | 閱讀 | 進行中 | 計畫中 | 已完成 | 已放棄 |
+| `tr` | İzleme | Okuma | Devam ediyor | Planlandı | Tamamlandı | Bırakıldı |
+| `pl` | Oglądanie | Czytanie | W trakcie | Planuję | Ukończone | Porzucone |
+| `ar` | مشاهدة | قراءة | قيد المتابعة | في الخطة | مكتمل | متروك |
+| `he` | צפייה | קריאה | בתהליך | מתוכנן | הושלם | ננטש |
+| `id` | Tonton | Baca | Sedang diikuti | Direncanakan | Selesai | Berhenti |
+| `ms` | Tonton | Baca | Sedang diikuti | Dirancang | Selesai | Digugurkan |
+| `vi` | Xem | Đọc | Đang theo dõi | Dự định | Đã xong | Bỏ dở |
+| `th` | ดู | อ่าน | กำลังติดตาม | วางแผนไว้ | จบแล้ว | เลิกแล้ว |
+| `hi` | देखना | पढ़ना | जारी है | योजना में | पूरा हुआ | छोड़ दिया |
+| `uk` | Перегляд | Читання | У процесі | У планах | Завершено | Покинуто |
+| `nl` | Kijken | Lezen | Bezig | Gepland | Voltooid | Gestopt |
+| `sv` | Titta | Läsa | Pågående | Planerad | Klar | Avbruten |
+| `cs` | Sledování | Čtení | Probíhá | Plánuji | Dokončeno | Zahozeno |
+| `el` | Παρακολούθηση | Ανάγνωση | Σε εξέλιξη | Στα σχέδια | Το τελείωσα | Το παράτησα |
+| `ro` | Vizionare | Lectură | În curs | Planificat | Terminat | Abandonat |
+| `hu` | Nézés | Olvasás | Folyamatban | Tervezem | Befejezve | Abbahagyva |
+
 ## A book's page
 
 A book (a manga, a webtoon, a light novel, a one-shot) is counted in chapters and volumes, as its tracker's list counts

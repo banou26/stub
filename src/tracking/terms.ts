@@ -18,6 +18,11 @@ const WORDS = defineMessages({
   planToRead: { id: 'Plan to read#book list status', defaultMessage: 'Plan to read', description: 'book list status' },
   completedBook: { id: 'Completed#book list status', defaultMessage: 'Completed', description: 'book list status' },
   droppedBook: { id: 'Dropped#book list status', defaultMessage: 'Dropped', description: 'book list status' },
+  // a list of both's, worded for a show and a book alike (Russian Завершено, where a show's is Просмотрено)
+  inProgress: { id: 'In progress#list status, watched or read', defaultMessage: 'In progress', description: 'list status, watched or read' },
+  planned: { id: 'Planned#list status, watched or read', defaultMessage: 'Planned', description: 'list status, watched or read' },
+  completedEither: { id: 'Completed#list status, watched or read', defaultMessage: 'Completed', description: 'list status, watched or read' },
+  droppedEither: { id: 'Dropped#list status, watched or read', defaultMessage: 'Dropped', description: 'list status, watched or read' },
   watched: { id: 'Watched#marked as seen', defaultMessage: 'Watched', description: 'marked as seen' },
   read: { id: 'Read#marked as read', defaultMessage: 'Read', description: 'marked as read' },
   episodes: { id: 'Episodes', defaultMessage: 'Episodes' },
@@ -50,6 +55,11 @@ export const TERMS: Record<'VIDEO' | 'BOOK', Terms> = {
     statuses: { WATCHING: WORDS.reading, REWATCHING: WORDS.rereading, PLANNING: WORDS.planToRead, COMPLETED: WORDS.completedBook, PAUSED: WORDS.paused, DROPPED: WORDS.droppedBook },
     single: WORDS.read,
   },
+}
+
+/** The statuses of a list holding shows and books alike, as My list's tabs read while it shows both. */
+export const EITHER: Terms['statuses'] = {
+  WATCHING: WORDS.inProgress, PLANNING: WORDS.planned, COMPLETED: WORDS.completedEither, PAUSED: WORDS.paused, DROPPED: WORDS.droppedEither,
 }
 
 /** The count a book's row carries, by its format: a light novel's page leads with its volumes, every other book is read by the chapter. */

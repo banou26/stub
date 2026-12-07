@@ -55,6 +55,12 @@ const BOOK_PAGES: readonly Site[] = ['anime', 'stub']
 /** The sites whose listings (search, home rows) draw books: stub.fkn.app alone, anime.fkn.app drawing them as relations. */
 const BOOK_LISTINGS: readonly Site[] = ['stub']
 
+/** The sites whose My list holds the viewer's reading lists beside the watched ones: stub.fkn.app alone. */
+const BOOK_LISTS: readonly Site[] = ['stub']
+
+/** Whether a site's My list asks the viewer's reading lists, and so lists books. */
+export const listsBooks = (current: Site = site): boolean => BOOK_LISTS.includes(current)
+
 const isBook = (categories: readonly string[]) => categories.some(category => BOOK_CATEGORIES.includes(category))
 
 /**

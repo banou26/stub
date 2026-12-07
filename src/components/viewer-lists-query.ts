@@ -1,9 +1,12 @@
 import { gql } from '../generated'
 
-/** Every tracker's whole list, joined one row per work: what the My list page and home's new episodes read. */
+/**
+ * Every tracker's whole list, joined one row per work: what the My list page and home's new episodes read. The
+ * watched lists unless `medium` names BOOK, the reading lists, which only My list asks.
+ */
 export const VIEWER_LISTS = gql(`
-  subscription ViewerLists {
-    viewerLists {
+  subscription ViewerLists($medium: Medium) {
+    viewerLists(medium: $medium) {
       _id
       lists {
         _id
@@ -16,16 +19,17 @@ export const VIEWER_LISTS = gql(`
         episodeCount
         mediaStatus
         type
+        countryOfOrigin
         nextAiringEpisode { episodeNumber airingAt }
         disagreements
-        summary { _id status progress score episodeCount updatedAt title cover }
+        summary { _id status progress progressVolumes score episodeCount updatedAt title cover }
         answers {
           _id
           state
           candidates
           episodeCount
           tracker { id name icon color canWrite statuses scoreScale canClearScore }
-          entry { _id status progress score episodeCount updatedAt }
+          entry { _id status progress progressVolumes score episodeCount updatedAt }
         }
       }
     }

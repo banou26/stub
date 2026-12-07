@@ -15,7 +15,8 @@ const LABELS = defineMessages({
   list: { id: 'List#result layout', defaultMessage: 'List', description: 'result layout' },
 })
 
-const style = css`
+/** The look of a row of buttons of which one is pressed, as this control draws it. */
+export const segmented = css`
   display: inline-flex;
   gap: 0.4rem;
   padding: 0.4rem;
@@ -48,7 +49,7 @@ const style = css`
 const DisplayModeToggle = ({ mode, modes = DISPLAY_MODES, onChange }: { mode: DisplayMode, modes?: readonly DisplayMode[], onChange: (mode: DisplayMode) => void }) => {
   const intl = useIntl()
   return (
-    <div css={style} role="group" aria-label={intl.formatMessage({ id: 'Result layout', defaultMessage: 'Result layout' })}>
+    <div css={segmented} role="group" aria-label={intl.formatMessage({ id: 'Result layout', defaultMessage: 'Result layout' })}>
       {modes.map(value => {
         const Icon = ICONS[value]
         const label = intl.formatMessage(LABELS[value])
