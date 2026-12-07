@@ -1,7 +1,8 @@
 # Stub
 
-Anime, shows and movies in one place. stub gathers the sites you would otherwise check one by one into
-a single page per title, then plays and tracks it on your own accounts. It runs on the
+Anime, shows, movies, manga and light novels in one place. stub gathers the sites you would otherwise check one by
+one into a single page per title, then plays and tracks the videos on your own accounts and opens the books where they
+are published. It runs on the
 [FKN platform](https://fkn.app), which carries its requests, installs the sources you add and holds the
 rooms for watch parties, so stub has no server of its own.
 
