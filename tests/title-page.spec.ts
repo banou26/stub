@@ -2929,12 +2929,14 @@ test.describe('the watch page in German, Japanese and the pseudo-language', () =
 })
 
 // A book's page, look A of 2026-12-07: its counts as chips where an anime's episodes are, its facts in publishing words,
-// Read on its reader in the viewer's language where Play is, and no episode list, no trailer and no tracking control,
-// which AniList's one id space for anime and manga would otherwise read and write as the viewer's anime entry. The
-// three books are AniList's own answers (tests/fake-fetch.ts), each with a trailer AniList names.
+// Read on its reader in the viewer's language where Play is, and no episode list and no trailer. Its tracking row, row B
+// of the owner's answer of 2026-12-07, asks only the lists that keep books, and as a book, since AniList's one id space
+// for anime and manga would otherwise read and write the viewer's anime entry. The books are AniList's own answers
+// (tests/fake-fetch.ts), each with a trailer AniList names.
 const CHAINSAW_MAN = 'ag:(anilist:105778)'
 const OMNISCIENT_READER = 'ag:(anilist:119257)'
 const MUSHOKU_NOVEL = 'ag:(anilist:85470)'
+const LOOK_BACK = 'ag:(anilist:136807)'
 const siteOrigin = (site: string) => origin.replace('127.0.0.1', `${site}.localhost`)
 
 const chipTexts = (page: Page) => page.locator('.heading > .chips > .chip').allTextContents()
@@ -2949,29 +2951,52 @@ const openBook = async (page: Page, uri: string, at = origin) => {
 }
 
 /**
- * Every page and heading a tracking row was drawn under, from the first frame of each page loaded after this: a check
- * that waits for a row to go cannot see one that came and went.
+ * Every page and heading a tracking row was drawn under, from the first frame of each page loaded after this, with the
+ * word its first draw there gave Watching's place, a video's or a book's: a check that waits for a row to go cannot see
+ * one that came and went.
  */
 const watchTrackingRows = (page: Page) => page.addInitScript(() => {
-  const seen: [string, string][] = []
+  const seen: [string, string, string][] = []
   Object.assign(window, { trackingRowsSeen: seen })
   new MutationObserver(() => {
-    if (!document.querySelector('.tracking-compact')) return
-    const at: [string, string] = [location.pathname, document.querySelector('h1')?.textContent ?? '']
+    const row = document.querySelector('.tracking-compact')
+    if (!row) return
+    const at: [string, string, string] = [location.pathname, document.querySelector('h1')?.textContent ?? '', row.querySelector('option[value="WATCHING"]')?.textContent ?? '']
     if (!seen.some(([path, heading]) => path === at[0] && heading === at[1])) seen.push(at)
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
 })
-const trackingRowsSeen = (page: Page) => page.evaluate(() => (window as unknown as { trackingRowsSeen: [string, string][] }).trackingRowsSeen)
+const trackingRowsSeen = (page: Page) => page.evaluate(() => (window as unknown as { trackingRowsSeen: [string, string, string][] }).trackingRowsSeen)
 
-/** What a book's page must never draw: an episode list, a trailer, a Play button, or any tracking control. */
+/** What a book's page must never draw: an episode list, a trailer or a Play button. */
 const expectNoVideoParts = async (page: Page, where: string) => {
   await expect(page.locator('[data-episodes]'), `${where}: no episode list`).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Trailer' }), `${where}: no trailer`).toHaveCount(0)
   await expect(page.locator('a.play[href^="/watch/"]'), `${where}: no Play`).toHaveCount(0)
-  await expect(page.locator('.tracking-compact, select[name="compact-status"], [aria-label="Quick tracking"]'), `${where}: no tracking control`).toHaveCount(0)
 }
 
-test('a finished manga draws its counts as chips, its facts and Read on its English reader, and no episode, trailer or tracking, at 1440 and 390 px', async ({ page }) => {
+/**
+ * A book's tracking row once its trackers have answered: the lists it asked, the word in Watching's place, and its count's
+ * word and total, or its toggle's word.
+ */
+const bookRow = async (row: Locator) => {
+  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  return row.evaluate(row => ({
+    tiles: [...row.querySelectorAll('[data-tile]')].map(tile => tile.getAttribute('data-tile')),
+    reading: row.querySelector('select[name="compact-status"] option[value="WATCHING"]')?.textContent,
+    words: [...row.querySelectorAll('.row > .edit .word')].map(word => word.textContent),
+    of: row.querySelector('.row > .edit .of')?.textContent ?? null,
+    toggle: row.querySelector('.row > .edit button.watched')?.textContent ?? null,
+  }))
+}
+const titleRow = (page: Page) => page.locator('.actions .tracking-compact')
+
+/** Whether the row's score, status and count are on one line: each overlaps every other one vertically. */
+const oneLine = (row: Locator) => row.locator('.row > .edit > *').evaluateAll(elements => {
+  const boxes = elements.map(element => element.getBoundingClientRect())
+  return Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom))
+})
+
+test('a finished manga draws its counts as chips, its facts, Read on its English reader and its tracking row in chapters, and no episode or trailer, at 1440 and 390 px', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await openBook(page, CHAINSAW_MAN)
@@ -2987,6 +3012,7 @@ test('a finished manga draws its counts as chips, its facts and Read on its Engl
     await expect(page.locator('.actions .origins > a.origin[title="VIZ"]'), 'another reader is an icon beside it').toHaveCount(1)
     await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read on opens is not repeated').toHaveCount(0)
     await expectNoVideoParts(page, `${width} px`)
+    expect(await bookRow(titleRow(page)), `${width} px`).toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232', toggle: null })
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
   }
 })
@@ -3001,6 +3027,7 @@ test('a Korean webtoon still releasing reads Webtoon and Publishing, with no cou
   ])
   await expect(page.locator('.actions a.play')).toHaveText('Read on WEBTOON')
   await expectNoVideoParts(page, 'the webtoon')
+  expect(await bookRow(titleRow(page)), 'chapters, with no total').toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: null, toggle: null })
   expect(await overflowX(page)).toBe(0)
 })
 
@@ -3013,22 +3040,25 @@ test('a light novel with no official reader draws no big button, its publisher\'
   await expect(page.locator('.actions a.play')).toHaveCount(0)
   await expect(page.locator('.actions .origins > a.origin[title="Seven Seas Entertainment"]')).toHaveAttribute('href', /sevenseasentertainment\.com/)
   await expectNoVideoParts(page, 'the light novel')
+  expect(await bookRow(titleRow(page)), 'its volumes, as its page leads with them').toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Volumes'], of: '/ 26', toggle: null })
   expect(await overflowX(page)).toBe(0)
 })
 
-test('anime.fkn.app opens a book\'s page too, and its preview draws the book with no episode, trailer or tracking', async ({ page }) => {
+test('anime.fkn.app opens a book\'s page too, with its tracking row, and its preview draws the book and its row with no episode or trailer', async ({ page }) => {
   const anime = siteOrigin('anime')
   await page.route(url => url.href.startsWith(anime), route => route.continue())
   await page.setViewportSize({ width: 1440, height: 900 })
   await openBook(page, CHAINSAW_MAN, anime)
   await expect(heading(page)).toHaveText('Chainsaw Man')
   await expectNoVideoParts(page, 'anime.fkn.app')
+  expect(await bookRow(titleRow(page))).toMatchObject({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', of: '/ 232' })
 
   await page.goto(`${anime}/media/${CHAINSAW_MAN}`)
   await expect(modal(page).locator('h2.title')).toHaveText('Chainsaw Man', { timeout: 30_000 })
   await expect(modal(page).locator('.line')).toHaveText('Manga · Dec 3, 2018 · 232 Chapters', { timeout: 30_000 })
   await expect(modal(page).locator('a.play')).toHaveText('Read on MANGA Plus')
-  await expect(modal(page).locator('.episode-list, .tracking-compact, .player')).toHaveCount(0)
+  await expect(modal(page).locator('.episode-list, .player')).toHaveCount(0)
+  expect(await bookRow(modal(page).locator('.tracking-compact')), 'the preview\'s row').toMatchObject({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232' })
 })
 
 // neither site asks AniList, so the page settles at the bound of the sources it does ask
@@ -3074,8 +3104,10 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
     await expectNoVideoParts(page, `${width} px, the book opened from the row`)
     // the card links to the manga's AniList id alone, and its copy files no category until AniList answers
     const seen = await trackingRowsSeen(page)
-    expect(seen.some(([path]) => path.includes('900150')), `${width} px, the control: the anime's row was seen`).toBe(true)
-    expect(seen.filter(([path, under]) => path.includes('105778') && under !== 'Spec Adapted'), `${width} px: a row under the book`).toEqual([])
+    expect(seen.filter(([path]) => path.includes('900150')).map(([, , word]) => word), `${width} px, the control: the anime's row`).toContain('Watching')
+    const book = seen.filter(([path, under]) => path.includes('105778') && under !== 'Spec Adapted')
+    expect(book.length, `${width} px: a row under the book`).toBeGreaterThan(0)
+    expect(book.filter(([, , word]) => word !== 'Reading'), `${width} px: never a video's row under the book`).toEqual([])
   }
 })
 
@@ -3083,7 +3115,7 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
 // reader a long name
 const SPEC_LONG_READER = 'ag:(anilist:900160)'
 
-test('a book at an address of AniList ids alone never draws a tracking row, and Read on a long name stays inside a phone, at 390 and 360 px', async ({ page }) => {
+test('a book at an address of AniList ids alone draws a book\'s row alone, once AniList files it, and Read on a long name stays inside a phone, at 390 and 360 px', async ({ page }) => {
   await watchTrackingRows(page)
   const label = 'Read on MANGA Plus by SHUEISHA Global Reading Service'
   for (const [width, height] of [[390, 844], [360, 740]] as const) {
@@ -3107,7 +3139,9 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
     })
     expect(ring, `${width} px: the preview's focus ring`).toEqual([true, 'solid', '2px'])
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
-    expect(await trackingRowsSeen(page), `${width} px: no tracking row, from the first frame`).toEqual([])
+    const seen = await trackingRowsSeen(page)
+    expect(seen.length, `${width} px: its row`).toBeGreaterThan(0)
+    expect(seen.filter(([, , word]) => word !== 'Reading'), `${width} px: never a video's row, from the first frame`).toEqual([])
 
     // the preview's Read on is the same link in a narrower row
     await page.goto(`${origin}/media/${SPEC_LONG_READER}`)
@@ -3126,4 +3160,84 @@ test('a book at an address of AniList ids alone never draws a tracking row, and 
     expect(await preview.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the preview's icon at its size`).toBe(20)
     expect(await overflowX(page), `${width} px: the preview scrolls nowhere sideways`).toBe(0)
   }
+})
+
+/** The tracking row's height at every change of the page from its first draw, which a row that grows as its trackers answer moves what is under it by. */
+const watchRowHeights = (page: Page) => page.addInitScript(() => {
+  const heights: number[] = []
+  Object.assign(window, { rowHeights: heights })
+  new MutationObserver(() => {
+    const row = document.querySelector('.actions .tracking-compact')
+    if (row) heights.push(row.getBoundingClientRect().height)
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+})
+const rowHeights = (page: Page) => page.evaluate(() => [...new Set((window as unknown as { rowHeights: number[] }).rowHeights)])
+
+test('a book\'s row keeps its score, status and count on one line at 390 and 360 px, as tall from its first draw, with nothing scrolling sideways', async ({ page }) => {
+  test.setTimeout(180_000)
+  await watchRowHeights(page)
+  for (const [width, height] of [[390, 844], [360, 740]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const [uri, row] of [
+      [CHAINSAW_MAN, { words: ['Chapters'], of: '/ 232', toggle: null }],
+      [MUSHOKU_NOVEL, { words: ['Volumes'], of: '/ 26', toggle: null }],
+      [OMNISCIENT_READER, { words: ['Chapters'], of: null, toggle: null }],
+      [LOOK_BACK, { words: [], of: null, toggle: 'Read' }],
+    ] as const) {
+      await openBook(page, uri)
+      const where = `${uri} at ${width} px`
+      expect(await bookRow(titleRow(page)), where).toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', ...row })
+      expect(await oneLine(titleRow(page)), `${where}: one line`).toBe(true)
+      expect(await rowHeights(page), `${where}: the row's heights from its first draw`).toHaveLength(1)
+      expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+    }
+  }
+})
+
+test('a chapter raised by + and a number typed are kept on stub\'s list, and a volume changed on its card, over a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, CHAINSAW_MAN)
+  const row = titleRow(page)
+  await bookRow(row)
+  await row.locator('.row > .edit .more').click()
+  await expect(row.locator('select[name="compact-status"]'), 'a list that held nothing reads Reading').toHaveValue('WATCHING')
+  const input = row.locator('input[name="compact-progress"]')
+  await input.fill('120')
+  await input.press('Enter')
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub')
+  await row.locator('.expand').click()
+  await row.locator('[data-chip="stub"] .logo-button').click()
+  const card = row.locator('[data-card="stub"]')
+  await expect(card.locator('.word')).toHaveText(['Chapters', 'Volumes'])
+  await card.getByRole('button', { name: 'One volume more' }).click()
+  await expect(card.locator('input[name="card-stub-progressVolumes"]')).toHaveValue('1')
+  await expect(row.locator('[data-chip="stub"][aria-busy]')).toHaveCount(0)
+
+  await page.reload()
+  await expect(titleRow(page).locator('input[name="compact-progress"]')).toHaveValue('120', { timeout: 30_000 })
+  await titleRow(page).locator('[data-chip="stub"] .logo-button').click()
+  await expect.poll(() => titleRow(page).locator('[data-card="stub"] input[type="number"]').evaluateAll(inputs => inputs.map(input => (input as HTMLInputElement).value)), 'its chapters and volumes').toEqual(['120', '1'])
+  await expect(titleRow(page).locator('select[name="compact-status"]')).toHaveValue('WATCHING')
+})
+
+test('a one-shot reads Read where a count would be, and pressed, its status reads Completed, kept over a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openBook(page, LOOK_BACK)
+  const toggle = titleRow(page).locator('.row > .edit button.watched')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false', { timeout: 30_000 })
+  await toggle.click()
+  await expect(titleRow(page).locator('select[name="compact-status"]')).toHaveValue('COMPLETED')
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(titleRow(page).getByRole('status')).toHaveText('Saved to Stub')
+  await page.reload()
+  await expect(titleRow(page).locator('.row > .edit button.watched')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
+})
+
+// a row of MyAnimeList's reading list that AniList has not joined links to its MyAnimeList manga id alone
+test('an address of a MyAnimeList manga id alone opens its book\'s page, with its row', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, 'ag:(malmanga:116778)')
+  await expect(heading(page)).toHaveText('Chainsaw Man')
+  await expect(page).toHaveURL(/anilist:105778/)
+  expect(await bookRow(titleRow(page))).toMatchObject({ reading: 'Reading', words: ['Chapters'], of: '/ 232' })
 })

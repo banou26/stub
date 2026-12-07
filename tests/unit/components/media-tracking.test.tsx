@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/tes
 import { act } from 'preact/test-utils'
 import { useState } from 'preact/hooks'
 
+import { MediaType } from '../../../src/generated/graphql'
 import { typeDefs } from '../../../src/generated/schema/typeDefs.generated'
 
 vi.mock('lucide-react', () => Object.fromEntries(
@@ -24,7 +25,7 @@ const tracking = {
   }],
 }
 // every mutation the page sends, by operation name
-const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown> } }[] = []
+const sent: { operation: string, input: { uri?: string, trackers: string[], entry?: Record<string, unknown>, medium?: string, type?: string, episodeCount?: number } }[] = []
 // a write answers once this settles, so a test can keep one in flight
 let held: Promise<unknown> = Promise.resolve()
 const mutate = (operation: string) => async ({ input }: { input: (typeof sent)[number]['input'] }) => {
@@ -39,16 +40,19 @@ const mutate = (operation: string) => async ({ input }: { input: (typeof sent)[n
 // subscription answers.
 const schema = buildASTSchema(typeDefs)
 const answered = new Map<string, unknown>()
-// every uri the tracking was asked on, in order
+// every uri the tracking was asked on, in order, and the medium each ask named
 const asked: string[] = []
+const askedAs: string[] = []
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
-    useSubscription: ({ query, variables, pause }: { query: DocumentNode, variables?: { input: { uri?: string } }, pause?: boolean }) => {
+    useSubscription: ({ query, variables, pause }: { query: DocumentNode, variables?: { input: { uri?: string, medium?: string } }, pause?: boolean }) => {
       const kept = useRef<unknown>(undefined)
       if (!variables) return [{ data: executeSync({ schema, document: query, rootValue: {} }).data }]
       const uri = variables.input.uri
       if (!pause && uri && asked.at(-1) !== uri) asked.push(uri)
+      const as = `${variables.input.medium ?? 'no medium'} ${uri}`
+      if (!pause && uri && askedAs.at(-1) !== as) askedAs.push(as)
       if (!pause && uri && answered.has(uri)) kept.current = executeSync({ schema, document: query, rootValue: { tracking: answered.get(uri) }, variableValues: variables }).data
       return [{ data: kept.current }]
     },
@@ -83,6 +87,7 @@ vi.mock('@fkn/lib/packages', () => ({
 }))
 
 const { default: MediaTracking } = await import('../../../src/components/media-tracking')
+type Book = { type: MediaType, chapterCount: number, volumeCount: number }
 const { useMediaKey } = await import('../../../src/components/media-tracking-query')
 const { createCompactPrefs } = await import('../../../src/tracking/compact-prefs')
 
@@ -98,12 +103,13 @@ afterEach(() => {
   vi.useRealTimers()
   sent.length = 0
   asked.length = 0
+  askedAs.length = 0
   answered.clear()
   held = Promise.resolve()
 })
 // `work` is what the page asks its details on, `address` the page's own, `uri` the media its details
 // answered with; `address` is `work` unless given
-type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean }
+type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book> }
 // `show` is the page moving on, or the worker answering, and the row drawn again
 // with the trackers expanded, so the chips these tests read are drawn
 const expandedStore = () => {
@@ -114,9 +120,9 @@ const expandedStore = () => {
 const render = (initial: Shown = { work: 'media:1', uri: 'media:1' }, store = expandedStore()) => {
   let shownBy: (next: Shown) => void = () => {}
   const Harness = () => {
-    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held }, setShown] = useState(initial)
+    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book }, setShown] = useState(initial)
     shownBy = setShown
-    return <MediaTracking work={work} address={address} uri={uri} categories={categories} held={held} title="A show" episodeCount={12} prefsStore={store}/>
+    return <MediaTracking work={work} address={address} uri={uri} categories={categories} held={held} title="A show" episodeCount={12} prefsStore={store} {...book}/>
   }
   const host = mount(withIntl(<Harness/>))
   hosts.push(host)
@@ -504,36 +510,156 @@ describe('a title opened from another title', () => {
 })
 
 // STUB-58 (publish what you watch to your Social profile)
-// AniList numbers anime and manga in one space, so a book's id asked as an anime would read and write the viewer's
-// anime entry: until step 2 tracks books, no row, no ask and no write for one
+// AniList numbers anime and manga in one space, so a book's id asked or written as an anime would read and write the
+// viewer's anime entry: a book's row asks its trackers and writes to them as a BOOK, and a title whose medium nothing
+// tells yet asks nothing
 describe('a book', () => {
-  const MANGA = 'ag:(anilist:110218)'
-  const watching = { status: 'WATCHING', progress: 3, score: 80, episodeCount: 12 }
+  const MANGA = 'ag:(anilist:105778)'
+  const NOVEL = 'ag:(anilist:85470)'
+  const ONE_SHOT = 'ag:(anilist:136807)'
+  const reading = { status: 'WATCHING', progress: 97, score: 80, episodeCount: 232, progressVolumes: 11 }
+  const asBook = (uri: string, answers: ReturnType<typeof answer>[], summary: Record<string, unknown> | null = null) =>
+    ({ ...trackingFor(uri, answers, summary), _id: `tracking:book:${uri}`, ...summary ? { summary: { _id: `summary:book:${uri}`, ...summary } } : {} })
+  const manga: Partial<Book> = { type: MediaType.Manga, chapterCount: 232, volumeCount: 24 }
+  const showBook = (uri: string, book: Partial<Book> = manga, categories = ['MANGA']) => render({ work: uri, uri, categories, book })
+  const press = (host: HTMLElement, label: string) => act(async () => { host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click() })
 
-  test('draws no row and asks no tracker, by its categories or by its MyAnimeList manga id', async () => {
-    answered.set(MANGA, trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', watching)], watching))
-    const { host, show } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'] })
-    expect(host.querySelector('.tracking-compact')).toBeNull()
-    await show({ work: 'ag:(anilist:110218,malmanga:123968)', uri: undefined, categories: [] })
-    expect(host.querySelector('.tracking-compact')).toBeNull()
-    expect(asked).toEqual([])
+  test('draws its row and asks its trackers as a book, by its categories or by its MyAnimeList manga id', async () => {
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
+    const { host, show } = showBook(MANGA)
+    expect(status(host)).toBe('WATCHING')
+    expect(host.querySelector('select[name="compact-status"] option[value="WATCHING"]')?.textContent).toBe('Reading')
+    expect([...host.querySelectorAll('.row > .edit .word')].map(word => word.textContent)).toEqual(['Chapters'])
+    expect(host.querySelector('.row > .edit .of')?.textContent).toBe('/ 232')
+    await show({ work: 'ag:(malmanga:116778)', uri: undefined, categories: [] })
+    expect(askedAs).toEqual([`BOOK ${MANGA}`, 'BOOK ag:(malmanga:116778)'])
   })
 
   // a relation's card links to its AniList id alone, and its copy files no category
-  test('an address of AniList ids alone draws no row and asks no tracker until a source files it a video', async () => {
-    answered.set(MANGA, trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', watching)], watching))
+  test('an address of AniList ids alone draws no row and asks no tracker until a source files it, then asks as what it is', async () => {
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
     const { host, show } = render({ work: MANGA, uri: undefined, categories: [] })
     expect(host.querySelector('.tracking-compact'), 'before the details').toBeNull()
     await show({ work: MANGA, uri: MANGA, categories: [] })
     expect(host.querySelector('.tracking-compact'), 'a copy filing no category').toBeNull()
     expect(asked).toEqual([])
 
-    await show({ work: MANGA, uri: MANGA, categories: ['MANGA'] })
-    expect(host.querySelector('.tracking-compact'), 'filed a book').toBeNull()
-    expect(asked).toEqual([])
+    await show({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: manga })
+    expect(status(host), 'filed a book').toBe('WATCHING')
     await show({ work: MANGA, uri: MANGA, categories: ['ANIME', 'SERIES'] })
-    expect(status(host), 'the control: filed an anime').toBe('WATCHING')
-    expect(asked).toEqual([MANGA])
+    expect(askedAs, 'the control: filed an anime, asked as one names no medium').toEqual([`BOOK ${MANGA}`, `no medium ${MANGA}`])
+  })
+
+  test('a chapter raised by its + and a number typed are saved as a book, with its format and its chapter count', async () => {
+    vi.useFakeTimers()
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
+    const { host } = showBook(MANGA)
+    await press(host, 'One chapter more')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    const input = host.querySelector<HTMLInputElement>('input[name="compact-progress"]')!
+    await act(async () => {
+      input.value = '120'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(sent.map(({ operation, input: { uri, entry, medium, type, episodeCount } }) => [operation, uri, entry, medium, type, episodeCount])).toEqual([
+      ['SaveListEntry', MANGA, { progress: 98 }, 'BOOK', 'MANGA', 232],
+      ['SaveListEntry', MANGA, { progress: 120 }, 'BOOK', 'MANGA', 232],
+    ])
+  })
+
+  test('Remove from list deletes the entry as a book', async () => {
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
+    const { host } = showBook(MANGA)
+    const select = host.querySelector<HTMLSelectElement>('select[name="compact-status"]')!
+    Object.defineProperty(select, 'value', { value: 'REMOVE', configurable: true })
+    await act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(sent).toEqual([{ operation: 'DeleteListEntry', input: { uri: MANGA, trackers: ['stub'], medium: 'BOOK' } }])
+  })
+
+  test('a light novel\'s row counts its volumes, and its + raises them', async () => {
+    vi.useFakeTimers()
+    const novel = { status: 'WATCHING', progress: 120, episodeCount: 334, progressVolumes: 12 }
+    answered.set(NOVEL, asBook(NOVEL, [answer('stub', NOVEL, 'LISTED', novel)], novel))
+    const { host } = showBook(NOVEL, { type: MediaType.Novel, chapterCount: 334, volumeCount: 26 }, ['NOVEL'])
+    expect([...host.querySelectorAll('.row > .edit .word')].map(word => word.textContent)).toEqual(['Volumes'])
+    expect(host.querySelector<HTMLInputElement>('input[name="compact-progressVolumes"]')?.getAttribute('value')).toBe('12')
+    expect(host.querySelector('.row > .edit .of')?.textContent).toBe('/ 26')
+    await press(host, 'One volume more')
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(saves()).toEqual([[NOVEL, { progressVolumes: 13 }]])
+  })
+
+  test('a one-shot reads Read where the count would be, and on, it saves Completed', async () => {
+    const planned = { status: 'PLANNING', progress: 0, episodeCount: 1 }
+    answered.set(ONE_SHOT, asBook(ONE_SHOT, [answer('stub', ONE_SHOT, 'LISTED', planned)], planned))
+    const { host } = showBook(ONE_SHOT, { type: MediaType.OneShot, chapterCount: 1, volumeCount: 1 })
+    const toggle = host.querySelector<HTMLButtonElement>('.row > .edit button.watched')!
+    expect([toggle.textContent, toggle.getAttribute('aria-pressed')]).toEqual(['Read', 'false'])
+    expect(host.querySelector('.row > .edit .progress-field')).toBeNull()
+    await act(async () => { toggle.click() })
+    expect(saves()).toEqual([[ONE_SHOT, { progress: 1, status: 'COMPLETED' }]])
+  })
+
+  test('a tracker that refuses the book shows its own words on its chip and card, and no count of its own', async () => {
+    const refused = { ...answer('anilist', MANGA, 'ERROR'), error: { message: 'AniList has no manga {id}', values: { id: 105778 } } }
+    answered.set(MANGA, asBook(MANGA, [refused, answer('stub', MANGA, 'LISTED', reading)], reading))
+    const { host } = showBook(MANGA)
+    expect(host.querySelector('[data-chip="anilist"] [data-badge="red"]')).not.toBeNull()
+    expect(host.querySelector('#compact-hint-anilist')?.textContent).toBe('AniList has no manga 105778')
+    expect(progress(host), 'the row reads the tracker that answered').toBe('97')
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-chip="anilist"] .logo-button')!.click() })
+    const card = host.querySelector('[data-card="anilist"]')!
+    expect(card.querySelector('.why')?.textContent).toBe('AniList has no manga 105778')
+    expect([...card.querySelectorAll('input[type="number"]')].map(input => input.getAttribute('value')), 'nothing it counted').toEqual(['0', '0'])
+    expect([...card.querySelectorAll('input[type="number"]')].every(input => input.hasAttribute('disabled'))).toBe(true)
+  })
+
+  test("a tracker's card edits the chapters and volumes of its own entry, each with its word", async () => {
+    vi.useFakeTimers()
+    answered.set(MANGA, asBook(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading))
+    const { host } = showBook(MANGA)
+    await act(async () => { host.querySelector<HTMLButtonElement>('[data-chip="stub"] .logo-button')!.click() })
+    const card = host.querySelector('[data-card="stub"]')!
+    expect(card.querySelector('.edit')?.classList.contains('named')).toBe(true)
+    expect([...card.querySelectorAll('.word')].map(word => word.textContent)).toEqual(['Chapters', 'Volumes'])
+    expect([...card.querySelectorAll('.of')].map(of => of.textContent)).toEqual(['/ 232', '/ 24'])
+    await act(async () => { card.querySelector<HTMLButtonElement>('[aria-label="One volume more"]')!.click() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(saves()).toEqual([[MANGA, { progressVolumes: 12 }]])
+  })
+})
+
+describe("a book's activity", () => {
+  const MANGA = 'ag:(anilist:105778,malmanga:116778)'
+  beforeEach(() => {
+    social.posted.length = 0
+    social.asked = 0
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    vi.stubGlobal('location', { origin: 'https://stub.fkn.app' })
+  })
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  test('posts nothing to Social, a status changed nor a chapter raised, while posting is allowed', async () => {
+    vi.useFakeTimers()
+    const reading = { status: 'WATCHING', progress: 3, episodeCount: 232 }
+    answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading), _id: `tracking:book:${MANGA}` })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, volumeCount: 24 } })
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="One chapter more"]')!.click() })
+    const select = host.querySelector<HTMLSelectElement>('select[name="compact-status"]')!
+    Object.defineProperty(select, 'value', { value: 'COMPLETED', configurable: true })
+    await act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })) })
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(saves(), 'both saved').toEqual([[MANGA, { progress: 4, status: 'COMPLETED' }]])
+    expect([social.asked, social.posted]).toEqual([0, []])
+
+    // the control: a show's raise on the same rig posts
+    while (hosts.length) unmount(hosts.pop()!)
+    answered.set('media:1', tracking)
+    const show = render()
+    await act(async () => { show.host.querySelector<HTMLButtonElement>('[aria-label="One episode more"]')!.click() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
   })
 })
 

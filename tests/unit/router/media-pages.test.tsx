@@ -14,14 +14,17 @@ import { share } from '../components/share'
 // The preview and the title page against the details the worker has answered for each uri, the origins `origins`
 // answers for each list of ids (undefined while that answer is out), and nothing for every other subscription. As urql
 // 4.2.2's `computeNextState` does, a subscription keeps its last answer, and the operation it answered, while a new one
-// starts. `tracked` is every uri a tracking subscription was asked on, unpaused.
-const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[] }))
+// starts. `tracked` is every uri a tracking subscription was asked on, unpaused, and `trackedAs` the medium each named.
+const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[] }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
-    useSubscription: ({ query, variables, pause }: { query: { definitions: { name?: { value: string } }[] }, variables: { input?: { uri?: string, ids?: string[] } }, pause?: boolean }) => {
+    useSubscription: ({ query, variables, pause }: { query: { definitions: { name?: { value: string } }[] }, variables: { input?: { uri?: string, ids?: string[], medium?: string } }, pause?: boolean }) => {
       const last = useRef<{ data?: unknown, operation?: unknown }>({})
-      if (!pause && query.definitions[0]?.name?.value === 'MediaTracking') answers.tracked.push(variables.input?.uri ?? '')
+      if (!pause && query.definitions[0]?.name?.value === 'MediaTracking') {
+        answers.tracked.push(variables.input?.uri ?? '')
+        answers.trackedAs.push(variables.input?.medium ?? 'no medium')
+      }
       const nodes = !pause && query.definitions[0]?.name?.value === 'GetMediaOrigins' ? answers.origins(variables.input?.ids ?? []) : undefined
       if (nodes) last.current = { data: { originPage: { nodes } }, operation: { variables } }
       const media = !pause && query.definitions[0]?.name?.value === 'GetMediaDetails' ? answers.byUri[variables.input?.uri ?? ''] : undefined
@@ -114,6 +117,7 @@ afterEach(() => {
   answers.byUri = {}
   answers.origins = () => undefined
   answers.tracked = []
+  answers.trackedAs = []
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -732,21 +736,24 @@ describe('a book opened at an address of AniList ids alone', () => {
   const anime = work(1, 'Frieren')
 
   for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
-    test(`${name} draws no tracking row and asks no tracker, as the relation's copy or once filed a manga`, () => {
+    test(`${name} draws no tracking row and asks no tracker as the relation's copy, and a book's row, asked as a book, once filed a manga`, () => {
       const { host, answer } = open(book.uri)
       expect(root(host).querySelector('.tracking-compact'), 'before any answer').toBeNull()
       answer(copy)
       expect(root(host).querySelector('.tracking-compact'), "the relation's copy").toBeNull()
-      answer({ ...book, settled: true })
-      expect(root(host).querySelector('.tracking-compact'), 'filed a manga').toBeNull()
       expect(answers.tracked).toEqual([])
+      answer({ ...book, settled: true })
+      expect(root(host).querySelector('.tracking-compact option[value="WATCHING"]')?.textContent, 'filed a manga').toBe('Reading')
+      expect(answers.tracked).toContain(book.uri)
+      expect([...new Set(answers.trackedAs)]).toEqual(['BOOK'])
     })
 
     test(`${name} draws an anime's tracking row and asks the trackers once its source files it, at the same kind of address`, () => {
       const { host, answer } = open(anime.uri)
       answer(anime)
-      expect(root(host).querySelector('.tracking-compact')).not.toBeNull()
+      expect(root(host).querySelector('.tracking-compact option[value="WATCHING"]')?.textContent).toBe('Watching')
       expect(answers.tracked).toContain(anime.uri)
+      expect([...new Set(answers.trackedAs)], 'asked as it always was').toEqual(['no medium'])
     })
   }
 })

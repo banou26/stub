@@ -8,7 +8,7 @@ import { useMutation, useSubscription } from 'urql'
 
 import { gql } from '../generated'
 import { forPage } from '../i18n/said'
-import { MediaType, TrackerState } from '../generated/graphql'
+import { MediaType, Medium, TrackerState } from '../generated/graphql'
 import { namesSameWork, pageMedium } from '../router/home/modal-media'
 import { postActivity } from '../social'
 import { MEDIA_TRACKING, useMediaKey, useSaveEntry } from './media-tracking-query'
@@ -86,8 +86,8 @@ const ambiguous = (answer: { state: string }) => answer.state === TrackerState.A
  * same object, and the subscription's is converted once per result: the row lets go of the viewer's own
  * values on a new object (tracking-compact.tsx).
  */
-const askedOn = (tracking: Tracking | null | undefined, uri: string) =>
-  tracking && tracking._id !== trackingId(uri) && tracking.answers.some(ambiguous)
+const askedOn = (tracking: Tracking | null | undefined, uri: string, medium: Medium | undefined) =>
+  tracking && tracking._id !== trackingId(uri, medium) && tracking.answers.some(ambiguous)
     ? { ...tracking, answers: tracking.answers.map(answer => ambiguous(answer) ? { ...answer, state: TrackerState.Loading } : answer) }
     : tracking
 
@@ -108,7 +108,11 @@ type Props = {
   cover?: string | null
   episodeCount?: number | null
   movie?: boolean
-  /** The categories of the media `uri` names, which tell a video, the only medium tracked here, from a book. */
+  /** A book's counts, and its type, its format, which tells what its row counts. */
+  chapterCount?: number | null
+  volumeCount?: number | null
+  type?: MediaType | null
+  /** The categories of the media `uri` names, which tell a video from a book. */
   categories?: readonly string[] | null
   /**
    * On a page only a video has, the watch page: the row keeps its place while nothing tells the medium yet, loading,
@@ -149,18 +153,21 @@ const usePlayed = (link: PlaybackLink | undefined, episode: number | null | unde
 }
 
 const WorkTracking = (
-  { work, address, uri, title, cover, episodeCount, movie, categories, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
+  { work, address, uri, title, cover, episodeCount, movie, chapterCount, volumeCount, type, categories, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
   Props & { sameWork: boolean, counted: Map<string, number | null | undefined> }
 ) => {
   const intl = useIntl()
   const asked = uri ?? work
-  const video = pageMedium(categories, asked) === 'VIDEO'
-  const [{ data }] = useSubscription({ query: MEDIA_TRACKING, variables: { input: { uri: asked! } }, pause: !asked || !video })
-  const latest = useMemo(() => askedOn(data?.tracking, asked!), [data?.tracking, asked])
+  const medium = pageMedium(categories, asked)
+  // a video is asked as it always was, with no medium named, so the summary's subscription on the same page is this one
+  const book = medium === 'BOOK' ? { medium: Medium.Book } : undefined
+  const [{ data }] = useSubscription({ query: MEDIA_TRACKING, variables: { input: { uri: asked!, ...book } }, pause: !asked || !medium })
+  const latest = useMemo(() => askedOn(data?.tracking, asked!, book?.medium), [data?.tracking, asked, book?.medium])
   const shown = useRef<Tracking>(undefined)
-  shown.current = heldOf(askedOn(shown.current, asked!), latest)
-  const ready = Boolean(video && uri && namesSameWork(work, address))
-  const onSaveFields = useSaveEntry({ uri: uri!, title, cover, episodeCount, type: movie ? MediaType.Movie : undefined })
+  shown.current = heldOf(askedOn(shown.current, asked!, book?.medium), latest)
+  const ready = Boolean(medium && uri && namesSameWork(work, address))
+  const count = book ? chapterCount : episodeCount
+  const onSaveFields = useSaveEntry({ uri: uri!, title, cover, episodeCount: count, type: movie ? MediaType.Movie : book ? type : undefined, ...book })
   const [, remove] = useMutation(DELETE_LIST_ENTRY)
   const [{ data: storage }] = useSubscription({ query: STUB_TRACKER_STORAGE, pause: !notice })
   const [, addHeld] = useMutation(ADD_HELD_STUB_ENTRIES)
@@ -179,7 +186,7 @@ const WorkTracking = (
   }
 
   const onRemove = async (targets: string[]): Promise<TrackerOutcome[]> => {
-    const result = await remove({ input: { uri: uri!, trackers: targets } })
+    const result = await remove({ input: { uri: uri!, trackers: targets, ...book } })
     return result.data?.deleteListEntry ?? failed(result.error?.message)
   }
 
@@ -196,13 +203,15 @@ const WorkTracking = (
     <>
       <TrackingCompact
         tracking={ready ? shown.current : loadingOf(shown.current)}
-        episodeCount={ready ? episodeCount : undefined}
+        episodeCount={ready ? count : undefined}
         movie={movie}
+        book={book && { type: type ?? MediaType.Manga, volumeCount: ready ? volumeCount : undefined }}
         watched={watched}
         counted={counted}
         onSaveFields={onSaveFields}
         onRemove={onRemove}
-        onActivity={onActivity}
+        // nothing about a book reaches Social until it has switches of its own for what is posted
+        onActivity={book ? undefined : onActivity}
         signIns={trackerSignIns}
         prefs={prefs}
         onPrefs={onPrefs}
@@ -228,10 +237,12 @@ const WorkTracking = (
  * same `work` (a show's details that turn out to be its first season), or on a `work` naming a source
  * of the one before or of the media the row was on (a party guest taking the host's address), hears the
  * player already up, and shares what was counted with the row before it. A row on another `work` counts
- * afresh, and hears only a player that comes up after it. Only a VIDEO is tracked (`pageMedium` of
- * `categories` and the address): a book draws no row and asks no tracker, and neither does a page whose
- * medium nothing tells yet, as an address of AniList ids alone before a source files it, since AniList
- * numbers anime and manga in one space. A `held` row is drawn through that wait, loading and asking nothing.
+ * afresh, and hears only a player that comes up after it. The trackers are asked, and written, about the
+ * medium `pageMedium` reads off `categories` and the address: a book as a BOOK, so only the lists that keep books
+ * answer and none is asked or written about the anime AniList numbers the same, and a video as before. A page whose
+ * medium nothing tells yet, as an address of AniList ids alone before a source files it, draws no row and asks no
+ * tracker. A `held` row, on the watch page that only a video has, is drawn through that wait, loading and asking
+ * nothing, and goes if the title proves a book.
  */
 const MediaTracking = (props: Props) => {
   const media = useMediaKey(props.uri ?? props.work)
@@ -240,7 +251,7 @@ const MediaTracking = (props: Props) => {
   const sameWork = work === props.work || namesSameWork(work, props.work) || namesSameWork(uri, props.work)
   marks.current = { work: props.work, uri: props.uri, counted: sameWork ? counted : new Map() }
   const medium = pageMedium(props.categories, props.uri ?? props.work)
-  if (medium === 'BOOK' || (medium !== 'VIDEO' && !props.held)) return null
+  if (props.held ? medium === 'BOOK' : !medium) return null
   return <WorkTracking key={`${props.work} ${media}`} {...props} sameWork={sameWork} counted={marks.current.counted}/>
 }
 

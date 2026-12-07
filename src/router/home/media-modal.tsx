@@ -970,6 +970,9 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       cover={coverUrl}
       episodeCount={current?.episodeCount}
       movie={isMovie}
+      chapterCount={current?.chapterCount}
+      volumeCount={current?.volumeCount}
+      type={current?.type}
     />
   )
   const links = (

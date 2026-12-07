@@ -1,4 +1,4 @@
-import type { ListStatus, MediaType } from '../generated/graphql'
+import type { ListStatus, Medium, MediaType } from '../generated/graphql'
 import type { Fields, TrackerOutcome } from '../tracking/compact'
 
 import { useRef } from 'preact/hooks'
@@ -20,6 +20,7 @@ export const MEDIA_TRACKING = gql(`
         progress
         score
         episodeCount
+        progressVolumes
       }
       answers {
         _id
@@ -44,6 +45,7 @@ export const MEDIA_TRACKING = gql(`
           progress
           score
           episodeCount
+          progressVolumes
         }
       }
     }
@@ -63,6 +65,7 @@ export const SAVE_LIST_ENTRY = gql(`
         progress
         score
         episodeCount
+        progressVolumes
       }
     }
   }
@@ -71,10 +74,10 @@ export const SAVE_LIST_ENTRY = gql(`
 /**
  * Writes one media's entry to the trackers named, exactly as given: an absent key leaves that field as
  * the tracker has it, a null clears it. A write that reached no tracker answers one FAILED outcome
- * naming none.
+ * naming none. A book's names its medium and its type, its format, which stub's own list keeps.
  */
 export const useSaveEntry = (
-  { uri, title, cover, episodeCount, type }: { uri: string, title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null },
+  { uri, title, cover, episodeCount, type, medium }: { uri: string, title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, medium?: Medium },
 ) => {
   const [, save] = useMutation(SAVE_LIST_ENTRY)
   return async (trackers: string[], entry: Fields): Promise<TrackerOutcome[]> => {
@@ -87,6 +90,7 @@ export const useSaveEntry = (
         cover: cover ?? null,
         episodeCount: episodeCount ?? null,
         type: type ?? null,
+        ...medium ? { medium } : {},
       },
     })
     return result.data?.saveListEntry ?? [{

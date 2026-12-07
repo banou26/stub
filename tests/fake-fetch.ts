@@ -19,6 +19,7 @@ import WATCHMODE_BREAKING_BAD from './unit/sources/watchmode/__fixtures__/quick-
 import CHAINSAW_MAN from './unit/sources/anilist/__fixtures__/anilist-manga-105778.json'
 import MUSHOKU_NOVEL from './unit/sources/anilist/__fixtures__/anilist-novel-85470.json'
 import OMNISCIENT_READER from './unit/sources/anilist/__fixtures__/anilist-webtoon-119257.json'
+import ONE_SHOT from './unit/sources/anilist/__fixtures__/anilist-one-shot-136807.json'
 
 const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt22248376' }
 
@@ -166,6 +167,8 @@ const SPEC_LONG_READER = { data: { Media: {
   ...CHAINSAW_MAN.data.Media, id: 900160, idMal: null, title: { ...CHAINSAW_MAN.data.Media.title, english: 'Spec Long Reader' },
   externalLinks: CHAINSAW_MAN.data.Media.externalLinks.map(link => link.site === 'MANGA Plus' ? { ...link, site: 'MANGA Plus by SHUEISHA Global Reading Service' } : link),
 } } }
+// Look Back, read without its credits, with Chainsaw Man's, so its page settles as the others' do
+const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSAW_MAN.data.Media.characters, staff: CHAINSAW_MAN.data.Media.staff } } }
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
 const ADAPTED = { id: 900150, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Adapted' } }
 const ADAPTED_RELATIONS = [
@@ -245,6 +248,8 @@ const TMDB: Record<string, string> = {
 // light novel (anilist:85470), which has its publisher's page and no reader; a browse of books lists those of them its
 // formats and search name, and Spec Adapted (anilist:900150), a show, names the manga as its source and the novel beside it.
 // Spec Long Reader (anilist:900160) is Chainsaw Man with no MyAnimeList id and a reader of a long name, listed by no browse.
+// Look Back (anilist:136807), a one-shot read signed out on 2026-12-06, answers by id alone with Chainsaw Man's credits,
+// listed by no browse. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
@@ -293,6 +298,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   }
   if (input !== 'https://graphql.anilist.co/' || typeof init?.body !== 'string') return undefined
   const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string } }
+  const manga = variables.idMal !== undefined && query.includes('idMal: $idMal, type: MANGA')
   if (query.includes('Page(') && query.includes('type: MANGA')) {
     const media = BROWSED_BOOKS.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
       && (!variables.search || Object.values(book.title).some(title => title?.toLowerCase().includes(variables.search!.toLowerCase()))))
@@ -311,7 +317,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
-  const book = [...BOOKS, SPEC_LONG_READER].find(({ data }) => data.Media.id === variables.id)
+  const book = [...BOOKS, SPEC_LONG_READER, LOOK_BACK].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
   if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })
