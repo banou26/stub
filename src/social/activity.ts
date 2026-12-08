@@ -23,6 +23,13 @@ const MAX_LINK = 300
 const SUBJECT = /^[\x20-\x7e]{1,64}$/
 const MAX_POSTS_AN_HOUR = 10
 const HOUR = 3_600_000
+/**
+ * How often one title's reads are posted. A chapter takes minutes and Social keeps 10 posts an hour from an app, so a
+ * reader raising one chapter after another would fill the hour, and the book's Finished and any episode watched in it
+ * would be dropped. A title's first read posts at once; a later one within this long is held, the latest in place of
+ * the one before, and posts when the time is up while the page is still open.
+ */
+export const READ_EVERY = HOUR / 2
 
 /** The id stub's own tracker shows a media's entry as keyed on (AniList's first), which a cluster's growth keeps. */
 const subjectOf = (uri: string) => {
@@ -65,8 +72,9 @@ export const postOf = ({ kind, detail, title, uri, cover }: Saved, origin: strin
 
 /**
  * Posts a save while the viewer allowed it and its kind, and the viewer's choices as they stand then post it
- * (`isPosted`), at most 10 an hour from this page. Nothing is kept: a post refused, kept out or over the cap is
- * dropped, and Social is not asked about one the choices keep out. Never throws, so the tracking row never hears of it.
+ * (`isPosted`), at most 10 an hour from this page, and one title's reads at most every `READ_EVERY`. Nothing is kept:
+ * a post refused, kept out or over the cap is dropped, and Social is not asked about one the choices keep out. Never
+ * throws, so the tracking row never hears of it.
  */
 export const createPoster = (
   calls: { publishing: () => Promise<PublishingState>, publish: (post: Post) => Promise<unknown> },
@@ -75,7 +83,9 @@ export const createPoster = (
   choices = readSocialChoices,
 ) => {
   const sent: number[] = []
-  return async (saved: Saved): Promise<void> => {
+  // each title's last read posted, and the read held since, by the id its posts are kept under
+  const reads = new Map<string, { at: number, held?: Saved }>()
+  const send = async (saved: Saved): Promise<void> => {
     try {
       if (!isPosted(choices(), saved.kind, saved)) return
       const post = postOf(saved, origin())
@@ -88,5 +98,27 @@ export const createPoster = (
       sent.push(at)
       await calls.publish(post)
     } catch {}
+  }
+  return async (saved: Saved): Promise<void> => {
+    const title = subjectOf(saved.uri) ?? saved.uri
+    const paced = reads.get(title)
+    // a book finished says what its last chapters would have
+    if (saved.kind === 'completed' && paced) paced.held = undefined
+    if (saved.kind !== 'read') return send(saved)
+    const wait = paced ? paced.at + READ_EVERY - now() : 0
+    if (!paced || wait <= 0) {
+      reads.set(title, { at: now() })
+      return send(saved)
+    }
+    if (!paced.held) {
+      setTimeout(() => {
+        const { held } = paced
+        paced.held = undefined
+        if (!held) return
+        paced.at = now()
+        void send(held)
+      }, wait)
+    }
+    paced.held = saved
   }
 }

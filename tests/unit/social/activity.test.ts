@@ -2,7 +2,7 @@ import type { Post, PublishAnswer, PublishingState } from '@banou/social'
 
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-import { activityOrigin, createPoster, postOf } from '../../../src/social/activity'
+import { activityOrigin, createPoster, postOf, READ_EVERY } from '../../../src/social/activity'
 import { readSocialChoices, type SocialChoices } from '../../../src/social/choices'
 import { activityOf, holds } from '../../../src/tracking/compact'
 
@@ -54,6 +54,8 @@ describe('what a save of the tracking row tells', () => {
     expect(holds({ progress: 11 }, { kind: 'read', chapter: 12 })).toBe(false)
     expect(holds({ progressVolumes: 3 }, { kind: 'read', volume: 3 })).toBe(true)
     expect(holds({ progress: 3 }, { kind: 'read', volume: 3 }), "a chapter's save is not the volume's").toBe(false)
+    expect(holds({ progressVolumes: 2 }, { kind: 'read', volume: 3 }), "a slower tracker's earlier volume").toBe(false)
+    expect(holds({ status: 'WATCHING' }, { kind: 'read', volume: 3 }), 'a status alone').toBe(false)
     expect(holds({ progress: 12 }, { kind: 'watched', episode: 12 }), 'the control: an episode').toBe(true)
   })
 })
@@ -137,7 +139,7 @@ describe('the poster', () => {
   const CHAINSAW_MAN = { title: 'Chainsaw Man', uri: 'ag:(anilist:105778,malmanga:116778)', categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'JP', labels: { genres: [], tags: [], adult: false } }
   const books = (): SocialChoices => ({ ...readSocialChoices(), posted: { ...readSocialChoices().posted, manga: true } })
 
-  test("a book's start and completion are posted only with its switch on, as a show's are, and a chapter raised never", async () => {
+  test("a book's start and completion are posted only with its switch on, as a show's are, and never as a watch", async () => {
     const allowed = { state: 'allowed', kinds: ['started', 'watched', 'completed'] } as PublishingState
     const off = fake(allowed)
     for (const kind of ['started', 'completed', 'watched'] as const) await createPoster(off, () => ORIGIN)({ kind, ...CHAINSAW_MAN })
@@ -150,6 +152,82 @@ describe('the poster', () => {
     expect(on.posted).toStrictEqual(['started', 'completed'].map(kind => ({
       kind, title: 'Chainsaw Man', link: 'https://anime.fkn.app/title/ag:(anilist:105778)/chainsaw-man', subject: 'anilist:105778',
     })))
+  })
+
+  // a chapter takes minutes, and Social keeps 10 posts an hour from an app: a reader raising one chapter after another
+  // would fill the hour, and the book's Finished and any episode watched in it would be dropped
+  describe("a title's reads", () => {
+    const READS = { state: 'allowed', kinds: ['started', 'watched', 'read', 'completed'] } as PublishingState
+    const read = (chapter: number) => ({ kind: 'read' as const, detail: `Chapter ${chapter}`, ...CHAINSAW_MAN })
+    const settle = () => vi.advanceTimersByTimeAsync(0)
+
+    test('the first posts at once, and those raised within half an hour are held: the latest alone posts when the time is up', async () => {
+      vi.useFakeTimers()
+      const calls = fake(READS)
+      const post = createPoster(calls, () => ORIGIN, Date.now, books)
+      await post(read(3))
+      expect(calls.posted.map(({ detail }) => detail)).toEqual(['Chapter 3'])
+      for (const chapter of [4, 5, 6]) {
+        await vi.advanceTimersByTimeAsync(4 * 60_000)
+        await post(read(chapter))
+      }
+      await vi.advanceTimersByTimeAsync(READ_EVERY - 12 * 60_000 - 1)
+      expect(calls.posted, 'held').toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(calls.posted.map(({ detail }) => detail), 'one post for the three').toEqual(['Chapter 3', 'Chapter 6'])
+      // that post starts the next half hour
+      await post(read(7))
+      await settle()
+      expect(calls.posted, 'held again').toHaveLength(2)
+      await vi.advanceTimersByTimeAsync(READ_EVERY)
+      expect(calls.posted.map(({ detail }) => detail)).toEqual(['Chapter 3', 'Chapter 6', 'Chapter 7'])
+      // and with nothing held, a read after the time is up posts at once
+      await vi.advanceTimersByTimeAsync(READ_EVERY)
+      await post(read(8))
+      expect(calls.posted.at(-1)?.detail).toBe('Chapter 8')
+      vi.useRealTimers()
+    })
+
+    test('a book finished drops the read held, and its completion posts at once', async () => {
+      vi.useFakeTimers()
+      const calls = fake(READS)
+      const post = createPoster(calls, () => ORIGIN, Date.now, books)
+      await post(read(96))
+      await post(read(97))
+      await post({ kind: 'completed', ...CHAINSAW_MAN })
+      await vi.advanceTimersByTimeAsync(READ_EVERY)
+      expect(calls.posted.map(({ kind, detail }) => [kind, detail])).toEqual([['read', 'Chapter 96'], ['completed', undefined]])
+      vi.useRealTimers()
+    })
+
+    test('another title is paced by itself, under whatever address its cluster has grown to, and a watch is never held', async () => {
+      vi.useFakeTimers()
+      const calls = fake(READS)
+      const post = createPoster(calls, () => ORIGIN, Date.now, books)
+      const OTHER = { ...CHAINSAW_MAN, title: 'Look Back', uri: 'ag:(anilist:132029)' }
+      await post(read(3))
+      await post({ kind: 'read', detail: 'Chapter 1', ...OTHER })
+      await post({ ...read(4), uri: 'ag:(anilist:105778,kitsu:99999,malmanga:116778)' })
+      for (const episode of [5, 6, 7]) await post({ ...saved, detail: `Episode ${episode}` })
+      await settle()
+      expect(calls.posted.map(({ title, detail }) => `${title}: ${detail}`)).toEqual(['Chainsaw Man: Chapter 3', 'Look Back: Chapter 1', 'Frieren: Episode 5', 'Frieren: Episode 6', 'Frieren: Episode 7'])
+      await vi.advanceTimersByTimeAsync(READ_EVERY)
+      expect(calls.posted.at(-1)?.detail, 'the grown address is the same title').toBe('Chapter 4')
+      vi.useRealTimers()
+    })
+
+    test('a read held is posted by the choices as they stand when its time is up', async () => {
+      vi.useFakeTimers()
+      let choices = books()
+      const calls = fake(READS)
+      const post = createPoster(calls, () => ORIGIN, Date.now, () => choices)
+      await post(read(3))
+      await post(read(4))
+      choices = { ...choices, posted: { ...choices.posted, manga: false } }
+      await vi.advanceTimersByTimeAsync(READ_EVERY)
+      expect(calls.posted.map(({ detail }) => detail), 'Manga turned off meanwhile').toEqual(['Chapter 3'])
+      vi.useRealTimers()
+    })
   })
 
   test('a title the choices keep out is dropped without asking Social, and a change applies from the next save', async () => {
