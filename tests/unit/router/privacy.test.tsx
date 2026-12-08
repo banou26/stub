@@ -52,6 +52,14 @@ test('says what Post to Social and watch party connections share', () => {
   expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).toContain('/settings#tracking')
 })
 
+test("says which titles Post to Social posts: a book's start and end, the categories under the switch, and the genres and tags kept out", () => {
+  const { text: page } = text()
+  expect(page).toContain('A book is posted when it is started or completed, never for a chapter or a volume.')
+  expect(page).toContain('Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga, Webtoons and Light Novels once you turn them on, and the genres and tags whose titles are never posted, where 18+ stands for every title AniList marks adult.')
+  expect(page).toContain('While you keep any out, a title is posted only once its genres and tags are known.')
+  expect(page).toContain('Turning the switch off stops new posts, and a change under it applies from the next post.')
+})
+
 test('says the site sign-ins are kept by FKN for every fkn.app app, and where to sign out', () => {
   const { host, text: page } = text()
   expect(page).toContain('every fkn.app app')

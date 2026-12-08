@@ -93,7 +93,11 @@ describe('what stub keeps per viewer', () => {
     expect(byId('player').what).toContain('whether it was muted')
     expect(byId('player').what).toContain('Speed is not kept')
     expect(byId('player').what).not.toContain('language')
-    expect(byId('settings').what).toContain('the audio and subtitle languages you picked in Settings or last picked in a player, and whether subtitles always show')
+    expect(byId('settings').what).toContain('the audio and subtitle languages you picked in Settings or last picked in a player, whether subtitles always show')
+  })
+
+  test('names what Post to Social posts among the settings that follow the account', () => {
+    expect(byId('settings').what).toContain('and the categories Post to Social posts and the genres and tags it never posts.')
   })
 
   // HOR-1026 (stub in the viewer's language): the Language setting follows the account as the country does
