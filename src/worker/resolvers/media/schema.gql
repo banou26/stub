@@ -701,6 +701,8 @@ input MediaInput {
   context: RequestContext
   """Asks the sources for credits, themes and ratings too: a larger request, so only a title's own page sends it."""
   details: Boolean
+  """Asks the reading platforms for a book's units: only a book's preview and page send it."""
+  units: Boolean
 }
 
 """
