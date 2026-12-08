@@ -195,10 +195,8 @@ const WorkTracking = (
     return result.data?.deleteListEntry ?? failed(result.error?.message)
   }
 
-  const onActivity = (activity: Activity) => {
+  const onActivity = ({ kind, episode }: Activity) => {
     if (!uri) return
-    // a book posts no chapter read, so the chapter that puts it on a list is its start, as Reading picked is
-    const { kind, episode }: Activity = book && activity.added ? { kind: 'started' } : activity
     const detail = episode === undefined ? undefined : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: episode })
     void postActivity({ kind, detail, title, uri, cover, categories, type, countryOfOrigin, labels })
   }

@@ -18,12 +18,24 @@ describe('what a save of the tracking row tells', () => {
     expect(activityOf({ status: 'WATCHING', progress: 4 }, { status: 'WATCHING', progress: 5 })).toEqual({ kind: 'watched', episode: 5 })
     expect(activityOf({ status: 'WATCHING', progress: 11 }, { status: 'COMPLETED', progress: 12 })).toEqual({ kind: 'completed' })
     expect(activityOf({ status: 'PLANNING', progress: 0 }, { status: 'WATCHING', progress: 0 })).toEqual({ kind: 'started' })
-    expect(activityOf({ status: null, progress: 0 }, { status: 'WATCHING', progress: 1 }), 'the first episode of a show not listed').toEqual({ kind: 'watched', episode: 1, added: true })
+    expect(activityOf({ status: null, progress: 0 }, { status: 'WATCHING', progress: 1 }), 'the first episode of a show not listed').toStrictEqual({ kind: 'watched', episode: 1 })
     expect(activityOf({ status: null, progress: 1 }, { status: null, progress: 2 }), 'a second raise before the trackers answer').toStrictEqual({ kind: 'watched', episode: 2 })
     expect(activityOf({ status: 'PLANNING', progress: 0 }, { status: 'PLANNING', progress: 1 }), 'a raise of a work already listed').toStrictEqual({ kind: 'watched', episode: 1 })
     expect(activityOf({ status: 'WATCHING', progress: 5 }, { status: 'WATCHING', progress: 3 }), 'a count lowered').toBeUndefined()
     expect(activityOf({ status: 'COMPLETED', progress: 12 }, { status: 'COMPLETED', progress: 12 }), 'a score alone').toBeUndefined()
     expect(activityOf({ status: 'WATCHING', progress: 3 }, { status: 'PAUSED', progress: 3 })).toBeUndefined()
+  })
+
+  // a book's row counts volumes beside its chapters, and posts no chapter or volume read
+  test("a book's: raised from nothing, by a chapter or a volume, it is started, as Reading picked is, and only from nothing", () => {
+    const nothing = { status: null, progress: 0, progressVolumes: 0 }
+    expect(activityOf(nothing, { ...nothing, progress: 1 }), 'its first chapter').toStrictEqual({ kind: 'started' })
+    expect(activityOf(nothing, { ...nothing, progressVolumes: 1 }), 'its first volume').toStrictEqual({ kind: 'started' })
+    expect(activityOf(nothing, { ...nothing, status: 'WATCHING' }), 'Reading picked').toStrictEqual({ kind: 'started' })
+    expect(activityOf(nothing, { ...nothing, status: 'COMPLETED', progress: 1 }), 'a one-shot read').toStrictEqual({ kind: 'completed' })
+    expect(activityOf({ ...nothing, progress: 1 }, { ...nothing, progress: 2 }), 'a second raise before the trackers answer').toStrictEqual({ kind: 'watched', episode: 2 })
+    expect(activityOf({ ...nothing, progressVolumes: 1 }, { ...nothing, progressVolumes: 2 }), 'a second volume').toBeUndefined()
+    expect(activityOf({ ...nothing, status: 'PLANNING' }, { ...nothing, status: 'PLANNING', progress: 1 }), 'raised from Plan to read').toStrictEqual({ kind: 'watched', episode: 1 })
   })
 })
 

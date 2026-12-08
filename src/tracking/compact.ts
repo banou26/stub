@@ -66,17 +66,21 @@ export type Row = {
   volumeTotal?: number | null
 }
 
-/**
- * What a save of the row tells the viewer's Social page, `episode` being the count a raise reached, and `added` that
- * the raise put the work on the viewer's lists: from no status and nothing counted, so a second raise before the
- * trackers answer is not one.
- */
-export type Activity = { kind: 'started' | 'watched' | 'completed', episode?: number, added?: true }
+/** What a save of the row tells the viewer's Social page, `episode` being the count a raise reached. */
+export type Activity = { kind: 'started' | 'watched' | 'completed', episode?: number }
 
-/** The strongest change from `from` to `to`: Completed, else progress up, else Watching; or nothing to tell. */
-export const activityOf = (from: Pick<Row, 'status' | 'progress'>, to: Pick<Row, 'status' | 'progress'>): Activity | undefined =>
+type Counted = Pick<Row, 'status' | 'progress' | 'progressVolumes'>
+
+/**
+ * The strongest change from `from` to `to`: Completed, else progress up, else Watching; or nothing to tell. A book's
+ * row (the one counting volumes) raised from no status and nothing read is the book started, as Reading picked is: the
+ * raise puts it on the viewer's lists at Reading (`patchFor`), chapters or volumes alike, and only from nothing, so a
+ * second raise before the trackers answer is a raise again.
+ */
+export const activityOf = (from: Counted, to: Counted): Activity | undefined =>
   to.status === 'COMPLETED' && from.status !== 'COMPLETED' ? { kind: 'completed' }
-  : to.progress > from.progress ? { kind: 'watched', episode: to.progress, ...!from.status && !from.progress && { added: true as const } }
+  : to.progressVolumes !== undefined && !from.status && !from.progress && !from.progressVolumes && (to.progress || to.progressVolumes) ? { kind: 'started' }
+  : to.progress > from.progress ? { kind: 'watched', episode: to.progress }
   : to.status === 'WATCHING' && from.status !== 'WATCHING' ? { kind: 'started' }
   : undefined
 

@@ -820,6 +820,35 @@ describe("a book's activity", () => {
     await vi.waitFor(() => expect(social.posted).toHaveLength(1))
     expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }])
   })
+
+  test('with Light Novels on, a light novel put on a list by its first volume posts Started once, with no volume', async () => {
+    vi.useFakeTimers()
+    setPosted('novels', true)
+    const NOVEL = 'ag:(anilist:85470)'
+    answered.set(NOVEL, { ...trackingFor(NOVEL, [answer('stub', NOVEL, 'NOT_LISTED')]), _id: `tracking:book:${NOVEL}` })
+    const { host } = render({ work: NOVEL, uri: NOVEL, categories: ['NOVEL'], book: { type: MediaType.Novel, chapterCount: null, volumeCount: 26, countryOfOrigin: 'JP' }, labels: SETTLED })
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    await raise(host)
+    await settle()
+    await raise(host)
+    await settle()
+    expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progressVolumes: 1 }), expect.objectContaining({ progressVolumes: 2 })])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
+    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)', subject: 'anilist:85470' }])
+  })
+
+  // a raise leaves a status a tracker holds as it is, so Plan to read stays and the book has not started
+  test('with Manga on, a book in Plan to read raised posts nothing, its status left as it was', async () => {
+    vi.useFakeTimers()
+    setPosted('manga', true)
+    const planned = { status: 'PLANNING', progress: 0, episodeCount: 232 }
+    answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', planned)], planned), _id: `tracking:book:${MANGA}` })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' }, labels: SETTLED })
+    await raise(host)
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(saves()).toEqual([[MANGA, { progress: 1 }]])
+    expect([social.asked, social.posted]).toEqual([0, []])
+  })
 })
 
 // the watch page, which only a video has: its player's box sits on this row, so a row that came late moved it
