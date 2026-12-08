@@ -27,16 +27,17 @@ export type PostCategory = 'anime' | 'series' | 'movies' | 'manga' | 'webtoons' 
 
 /**
  * The categories a title is posted under, in Settings' order: each one's word, whether it is posted until the viewer
- * says otherwise, the same for everyone, and the kinds of post it makes. Nothing about a book is posted until its
- * category is turned on, and someone who posted before these switches posts as before.
+ * says otherwise, the same for everyone, the kinds of post it makes, and whether AniList files its titles, the one
+ * source of the adult mark. Nothing about a book is posted until its category is turned on, and someone who posted
+ * before these switches posts as before.
  */
-export const POST_CATEGORIES: readonly { id: PostCategory, label: MessageDescriptor, on: boolean, kinds: readonly Post['kind'][] }[] = [
-  { id: 'anime', label: LABELS.anime, on: true, kinds: VIDEO },
-  { id: 'series', label: LABELS.series, on: true, kinds: VIDEO },
-  { id: 'movies', label: LABELS.movies, on: true, kinds: VIDEO },
-  { id: 'manga', label: LABELS.manga, on: false, kinds: BOOK },
-  { id: 'webtoons', label: LABELS.webtoons, on: false, kinds: BOOK },
-  { id: 'novels', label: LABELS.novels, on: false, kinds: BOOK },
+export const POST_CATEGORIES: readonly { id: PostCategory, label: MessageDescriptor, on: boolean, kinds: readonly Post['kind'][], anilist: boolean }[] = [
+  { id: 'anime', label: LABELS.anime, on: true, kinds: VIDEO, anilist: true },
+  { id: 'series', label: LABELS.series, on: true, kinds: VIDEO, anilist: false },
+  { id: 'movies', label: LABELS.movies, on: true, kinds: VIDEO, anilist: false },
+  { id: 'manga', label: LABELS.manga, on: false, kinds: BOOK, anilist: true },
+  { id: 'webtoons', label: LABELS.webtoons, on: false, kinds: BOOK, anilist: true },
+  { id: 'novels', label: LABELS.novels, on: false, kinds: BOOK, anilist: true },
 ]
 
 // a title's category by the first of these its sources file it under: a book's before a video's, as
@@ -46,8 +47,8 @@ const FILED: readonly [string, PostCategory][] = [['NOVEL', 'novels'], ['MANGA',
 /** The pick that keeps out every title a source marks adult (AniList's `isAdult`), whatever its genres and tags. */
 export const ADULT = '18+'
 
-/** A title's genres, its tags and whether a source marks it adult, as its details answered them. */
-export type Labels = { genres: readonly string[], tags: readonly string[], adult: boolean }
+/** A title's genres, its tags and whether AniList marks it adult, as its details answered them: no mark until AniList has. */
+export type Labels = { genres: readonly string[], tags: readonly string[], adult?: boolean }
 
 /** A title as the rule reads it: how its sources file it, and its labels once its details have answered. */
 export type PostedTitle = {
@@ -69,13 +70,14 @@ export type SocialChoices = { posted: Readonly<Record<PostCategory, boolean>>, n
 /**
  * Whether a post of `kind` about `title` is made: its category is posted and makes that kind, and none of its genres
  * or tags, in any letter case, nor its adult mark, is one the viewer keeps out. While anything is kept out, a title
- * whose labels are not known is not posted; with nothing kept out, nothing waits on them.
+ * whose labels are not known is not posted, nor one AniList files before AniList itself has answered its mark, which
+ * a failed, slow or turned off AniList never does; with nothing kept out, nothing waits on them.
  */
 export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], title: PostedTitle): boolean => {
   const category = POST_CATEGORIES.find(({ id }) => id === categoryOf(title))
   if (!category || !posted[category.id] || !category.kinds.includes(kind)) return false
   if (!never.length) return true
-  if (!title.labels) return false
+  if (!title.labels || (category.anilist && title.labels.adult === undefined)) return false
   const out = new Set(never.map(genreKey))
   const { genres, tags, adult } = title.labels
   return ![...genres, ...tags, ...adult ? [ADULT] : []].some(label => out.has(genreKey(label)))
@@ -83,7 +85,7 @@ export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], t
 
 /** A title's labels from the details a page holds, once every source asked has answered, and none before. */
 export const labelsOf = (media: { settled?: boolean | null, genres?: readonly string[] | null, tags?: readonly string[] | null, isAdult?: boolean | null } | null | undefined): Labels | undefined =>
-  media?.settled ? { genres: media.genres ?? [], tags: media.tags ?? [], adult: media.isAdult === true } : undefined
+  media?.settled ? { genres: media.genres ?? [], tags: media.tags ?? [], adult: media.isAdult ?? undefined } : undefined
 
 /** The setting holding the categories the viewer switched from their default, a JSON object of each to whether it is posted. */
 export const SOCIAL_CATEGORIES_KEY = 'stub.social.categories'

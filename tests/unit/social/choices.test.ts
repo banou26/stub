@@ -100,7 +100,7 @@ describe('the genres and tags never posted', () => {
   test('18+ keeps out a title a source marks adult, and only that: an unmarked live action film is posted', () => {
     const adult = choices({}, [ADULT])
     expect(isPosted(adult, 'started', labelled(FRIEREN, { genres: ['Hentai'], adult: true }))).toBe(false)
-    expect(isPosted(adult, 'started', labelled(OPPENHEIMER, { genres: ['Drama', 'History'] }))).toBe(true)
+    expect(isPosted(adult, 'started', labelled(OPPENHEIMER, { genres: ['Drama', 'History'], adult: undefined }))).toBe(true)
     expect(isPosted(DEFAULTS, 'started', labelled(FRIEREN, { adult: true })), 'nothing kept out until the viewer picks').toBe(true)
   })
 
@@ -110,11 +110,27 @@ describe('the genres and tags never posted', () => {
     expect(isPosted(DEFAULTS, 'started', FRIEREN)).toBe(true)
   })
 
-  test("a title's labels are known once every source asked has answered, its adult mark read as unmarked when none says", () => {
+  test("a title's labels are known once every source asked has answered, with no adult mark until AniList gives one", () => {
     expect(labelsOf(undefined)).toBeUndefined()
     expect(labelsOf({ settled: false, genres: ['Drama'], tags: ['Gore'], isAdult: true })).toBeUndefined()
     expect(labelsOf({ settled: true, genres: ['Drama'], tags: ['Gore'], isAdult: true })).toEqual({ genres: ['Drama'], tags: ['Gore'], adult: true })
-    expect(labelsOf({ settled: true, genres: null, tags: null, isAdult: null })).toEqual({ genres: [], tags: [], adult: false })
+    expect(labelsOf({ settled: true, genres: ['Drama'], tags: [], isAdult: false })).toEqual({ genres: ['Drama'], tags: [], adult: false })
+    expect(labelsOf({ settled: true, genres: null, tags: null, isAdult: null })).toEqual({ genres: [], tags: [], adult: undefined })
+  })
+
+  // settled is also true when a source failed or was out for 30 seconds, and AniList alone gives tags and the mark
+  test('with anything picked, a title AniList files waits on its mark: AniList failed, slow or turned off keeps it out', () => {
+    const unanswered = { genres: ['Hentai'], tags: [], adult: undefined }
+    for (const never of [[ADULT], ['Gore']]) {
+      expect(isPosted(choices({}, never), 'started', labelled(FRIEREN, unanswered)), `anime, ${never[0]}`).toBe(false)
+      expect(isPosted(choices({ manga: true }, never), 'completed', labelled(CHAINSAW_MAN, unanswered)), `manga, ${never[0]}`).toBe(false)
+      expect(isPosted(choices({ webtoons: true }, never), 'started', labelled(OMNISCIENT_READER, unanswered)), `webtoon, ${never[0]}`).toBe(false)
+      expect(isPosted(choices({ novels: true }, never), 'started', labelled(MUSHOKU_NOVEL, unanswered)), `novel, ${never[0]}`).toBe(false)
+      expect(isPosted(choices({}, never), 'started', labelled(FRIEREN, { adult: false })), `anime answered, ${never[0]}`).toBe(true)
+    }
+    expect(isPosted(choices({}, [ADULT]), 'started', labelled(OPPENHEIMER, { adult: undefined })), 'a live action film, known once settled').toBe(true)
+    expect(isPosted(choices({}, ['Gore']), 'watched', labelled(BREAKING_BAD, { adult: undefined })), 'a live action series').toBe(true)
+    expect(isPosted(DEFAULTS, 'started', labelled(FRIEREN, unanswered)), 'nothing picked, nothing waits').toBe(true)
   })
 })
 
