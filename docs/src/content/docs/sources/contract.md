@@ -16,10 +16,10 @@ export * as anizip from './anizip/extractor'
 export * as watchmode from './watchmode/extractor'
 ```
 
-`src/worker/extractor.ts:551` turns that file into the live list:
+`src/worker/extractor.ts:610` turns that file, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
 
 ```ts
-export const extractors = Object.values(extractorDefinitions).map(makeExtractor)
+export const extractors = sourceList.map(definition => makeExtractor(definition))
 ```
 
 Two consequences follow from that one line, and both matter later.
@@ -30,7 +30,7 @@ file exists:
 
 `tests/unit/sources/index.test.ts:1-3`
 
-> `worker/extractor.ts` builds the live source list as `Object.values(extractorDefinitions)`, so what
+> `worker/extractor.ts` builds the live source list from `sourceList`, this module's exports flattened once, so what
 > this module exports IS what runs. A source is disabled by not being exported here, which is a
 > deletion of one line and therefore silently undone by anyone adding one back.
 

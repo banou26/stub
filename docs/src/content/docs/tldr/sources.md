@@ -3,7 +3,7 @@ title: What a source may claim
 description: "What a source module exports, which claims it may mint and which it may never mint, how a score is spent, the gate a search hit must clear, and the 25 modules that ship."
 ---
 
-A source is an ES module namespace re-exported from `src/sources/index.ts`, and that export line is the on switch: `export const extractors = Object.values(extractorDefinitions).map(makeExtractor)` (src/worker/extractor.ts:551). No enable flag, no config, no allowlist. Disabling a source is deleting one line, so the count and every name are pinned by test (tests/unit/sources/index.test.ts:24).
+A source is an ES module namespace re-exported from `src/sources/index.ts`, and that export line is the on switch: `export const extractors = sourceList.map(definition => makeExtractor(definition))` (src/worker/extractor.ts:610), over `sourceList`, the barrel flattened once (src/sources/list.ts). No enable flag, no config, no allowlist. Disabling a source is deleting one line, so the count and every name are pinned by test (tests/unit/sources/index.test.ts:24).
 
 | export | who reads it | what it decides |
 | --- | --- | --- |

@@ -319,8 +319,8 @@ Note what a failed join does **not** do: it does not mark the source as failed. 
 the next page open builds a fresh `Fanout` and asks it again.
 
 :::caution[`extractors` is a mutable module singleton]
-`export const extractors = Object.values(extractorDefinitions).map(makeExtractor)`
-(`src/worker/extractor.ts:551`) is built once at module load, and plugin registration mutates it in
+`export const extractors = sourceList.map(definition => makeExtractor(definition))`
+(`src/worker/extractor.ts:610`) is built once at module load, and plugin registration mutates it in
 place: `extractors.push(entry)` at `:683`, `extractors.splice(index, 1)` at `:719`. So "every
 registered source" means *every source registered at the instant the loop runs*, and the set can differ
 between two fan-outs opened seconds apart. `close()` (`src/worker/extractor.ts:856`) removes the fan-out

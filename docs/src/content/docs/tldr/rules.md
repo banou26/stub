@@ -93,7 +93,7 @@ that argues each rule, and in full in [Constants](/reference/constants/).
 | `useResponseCache` ttl | `15 * 60 * 1000` | `worker/extractor.ts:470` | **nothing.** It hooks `onExecute` and every operation on this path is a subscription |
 | `CONNECT_TIMEOUT_MS` | `45_000` | `src/plugins.ts:56` | the deadline on both halves of a plugin handshake, the connect and the registration |
 | `RECONNECT_DELAY_MS` / `RECONNECT_MAX_MS` | `3_000` / `30_000` | `plugins.ts:9`, `:66` | `Math.min(RECONNECT_DELAY_MS * attempt, RECONNECT_MAX_MS)`, computed at `:72` |
-| built-in sources | `25` | `src/sources/index.ts`, pinned by `expect(names).toHaveLength(25)` at `tests/unit/sources/index.test.ts:24` | the live list is `Object.values(extractorDefinitions)` (`worker/extractor.ts:551`), so the barrel IS what runs and a source is disabled by deleting one line |
+| built-in sources | `25` | `src/sources/index.ts`, pinned by `expect(names).toHaveLength(25)` at `tests/unit/sources/index.test.ts:24` | the live list is `sourceList`, the barrel flattened once (`worker/extractor.ts:610`), so the barrel IS what runs and a source is disabled by deleting one line |
 | playback origins | `2` | `src/sources/players.ts:12-13` | `cr` and `nf`. Playback is a lookup keyed by origin, not a flag on the module |
 | `OFFER_COUNTRIES` | `{ primary: COUNTRY, extra: 'JP' }`, `COUNTRY = 'US'` | `src/sources/justwatch/extractor.ts:40`, `:26` | which catalogues are read. Mushoku Tensei has no US Netflix offer, so US alone is blind to Netflix for most of this catalogue |
 

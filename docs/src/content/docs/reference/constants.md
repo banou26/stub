@@ -194,7 +194,7 @@ Every window in the tree:
 | `IDENTITY_FIELDS` | 4 entries | `src/worker/store/db.ts:104` | `new Set(['uri', 'origin', 'id', 'scope'])`: the fields that name a row rather than describe it |
 | `MAX_TITLES_PER_CLUSTER` | `6` | `src/worker/store/fuzzy-merge.ts:12` | titles kept per cluster profile. The comparison is a square, so this is 36 alignments per pair |
 | `MAX_SIMILAR_MEDIA_PER_CALLER` | `8` | `src/worker/extractor.ts:227` | one caller's share of the global ceiling, so a plugin can only waste its own budget |
-| built-in sources | `25` | `src/sources/index.ts`, pinned at `tests/unit/sources/index.test.ts:24` | the live source list is `Object.values(extractorDefinitions)`, so the barrel IS what runs |
+| built-in sources | `25` | `src/sources/index.ts`, pinned at `tests/unit/sources/index.test.ts:24` | the live source list is `sourceList`, the barrel flattened once, so the barrel IS what runs |
 | `MAX_CONCURRENT_SIMILAR_MEDIA` | `32` | `src/worker/extractor.ts:216` | the global ceiling on `similarMedia` asks in flight, the blunt half of the cycle bound |
 | origin `maxBatchSize` | `50` | `src/worker/extractor.ts:160` | origins arrive in far smaller batches than media do |
 | episode titles per ask | `200` | `src/worker/similar-consumer.ts:175` | `dedupe(episodeTitles).slice(0, 200)`, the evidence sent with one ask |

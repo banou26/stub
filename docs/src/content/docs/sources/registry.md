@@ -5,17 +5,17 @@ description: Every built-in source module, the id spaces each one can be asked w
 
 There are **25** built-in source modules. `src/sources/index.ts` is the whole registry and every line
 in it is `export * as <name> from './<dir>/extractor'`, so a source module is an ES module namespace
-object and nothing more. `src/worker/extractor.ts:551` turns the barrel into the live list:
+object and nothing more. `src/worker/extractor.ts:610` turns the barrel, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
 
 ```ts
-export const extractors = Object.values(extractorDefinitions).map(makeExtractor)
+export const extractors = sourceList.map(definition => makeExtractor(definition))
 ```
 
 Which means the export line **is** the on switch, and the test file says so before it asserts anything:
 
 `tests/unit/sources/index.test.ts:1-3`
 
-> `worker/extractor.ts` builds the live source list as `Object.values(extractorDefinitions)`, so what
+> `worker/extractor.ts` builds the live source list from `sourceList`, this module's exports flattened once, so what
 > this module exports IS what runs. A source is disabled by not being exported here, which is a
 > deletion of one line and therefore silently undone by anyone adding one back.
 
