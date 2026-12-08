@@ -183,7 +183,7 @@ type AskedBy = 'id' | 'idMal'
 
 /**
  * Relations, external links and a book's counts and country ride on the SINGLE media query only, never on the browse
- * query.
+ * query. So does the adult mark, which Post to Social's 18+ reads, where the browse asks it for itself.
  *
  * The browse query runs for every card of a season listing, and none of them draws a relation. Asking
  * there would multiply a listing's payload by the size of each franchise for something nothing reads.
@@ -201,6 +201,7 @@ const mediaQuery = (credits: string, by: AskedBy = 'id') => `
       chapters
       volumes
       countryOfOrigin
+      isAdult
       externalLinks {
         site
         siteId
@@ -826,6 +827,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
     season: knownSeason(media.season),
     seasonYear: media.seasonYear,
     type,
+    isAdult: media.isAdult,
     handles: [...extraHandles, ...malHandles(kind, media.idMal)],
     relations: normalizeRelations(media),
     franchise: buildFranchise(media),

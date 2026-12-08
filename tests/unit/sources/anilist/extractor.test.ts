@@ -593,15 +593,15 @@ const sha256 = (body: string) => createHash('sha256').update(body).digest('hex')
 // The relay caches on the whole request body, so a change to the modal's or the listing's body sends
 // every title's cached answer cold once. Hashes taken from 0.0.53's GET_MEDIA and BROWSE_QUERY plus the
 // `nextAiringEpisode` field, the listing's `isAdult`, the modal's `upcoming` schedule, and `externalLinks`
-// with what a streaming link needs, moved to the modal's alone since nothing reads them off a listing, and a book's
-// counts, country and each link's language, asked by id alone.
+// with what a streaming link needs, moved to the modal's alone since nothing reads them off a listing, a book's
+// counts, country and each link's language, asked by id alone, and the modal's `isAdult`.
 test('the details query goes out only when asked, and the modal and listing bodies are pinned', async () => {
   const { ctx, bodies } = creditsContext()
   await openBebop(ctx)
   await openBebop(ctx, true)
   expect(bodies).toHaveLength(2)
   expect(JSON.parse(bodies[0]!).query, 'the next airing is asked, not read off the schedule').toMatch(/nextAiringEpisode \{\s*airingAt\s*episode\s*\}/)
-  expect(sha256(bodies[0]!), 'the modal body').toBe('cbfca5b3c704cddc9c5c1ca498b8ed2512d5bc439112cffa5fcc9f086fe4cf5c')
+  expect(sha256(bodies[0]!), 'the modal body').toBe('2450938415f8fdbe961463bd939d163ed7a8a7f2e1d021c132a115f8bc2548ec')
   expect(bodies[1], 'the page body').toContain('characters(page: 1, perPage: 25')
   expect(bodies[1]).not.toBe(bodies[0])
 
@@ -724,6 +724,16 @@ test('an anime answer keeps every field its type decides as before', async () =>
   expect(pickHandles).toHaveLength(12)
   expect(pickHandles.filter(({ uri, url }) => url !== `https://myanimelist.net/anime/${uri.slice('mal:'.length)}`)).toEqual([])
   expect(Object.keys(media).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
+})
+
+// Post to Social's 18+ keeps out what AniList marks adult, read off the details a title page and the preview already ask
+test("a title's details ask AniList's adult mark and keep it, true or false", async () => {
+  const adult = { data: { Media: { ...TENKI_FILM.data.Media, isAdult: true } } }
+  const unmarked = { data: { Media: { ...TENKI_MANGA.data.Media, isAdult: false } } }
+  const marked = await openRecorded(adult)
+  expect(marked.bodies[0]!.query).toMatch(/\n\s*isAdult\n/)
+  expect(marked.media.isAdult).toBe(true)
+  expect((await openRecorded(unmarked)).media.isAdult).toBe(false)
 })
 
 // Read signed out on 2026-12-06: Tenki no Ko's manga (110218, idMal 123968) with its details, Kumo desu ga, Nani ka?'s
