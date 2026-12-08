@@ -86,6 +86,14 @@ vi.mock('@fkn/lib/packages', () => ({
   }),
 }))
 
+// each save gets a poster of its own, so no test meets the cap of 10 posts an hour that the tests before it filled; the
+// cap is pinned in tests/unit/social/activity.test.ts
+vi.mock('../../../src/social', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../src/social')>()
+  const { activityOrigin, createPoster } = await import('../../../src/social/activity')
+  return { ...actual, postActivity: (saved: Parameters<typeof actual.postActivity>[0]) => createPoster(actual.social, () => activityOrigin())(saved) }
+})
+
 const { default: MediaTracking } = await import('../../../src/components/media-tracking')
 const { setNeverPosted, setPosted } = await import('../../../src/social/choices')
 type Book = { type: MediaType, chapterCount: number | null, volumeCount: number, countryOfOrigin: string }
@@ -110,7 +118,7 @@ afterEach(() => {
 })
 // `work` is what the page asks its details on, `address` the page's own, `uri` the media its details
 // answered with; `address` is `work` unless given
-type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book>, labels?: { genres: string[], tags: string[], adult: boolean } }
+type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book>, labels?: { genres: string[], tags: string[], adult: boolean }, movie?: boolean }
 // `show` is the page moving on, or the worker answering, and the row drawn again
 // with the trackers expanded, so the chips these tests read are drawn
 const expandedStore = () => {
@@ -121,9 +129,9 @@ const expandedStore = () => {
 const render = (initial: Shown = { work: 'media:1', uri: 'media:1' }, store = expandedStore()) => {
   let shownBy: (next: Shown) => void = () => {}
   const Harness = () => {
-    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book, labels }, setShown] = useState(initial)
+    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book, labels, movie }, setShown] = useState(initial)
     shownBy = setShown
-    return <MediaTracking work={work} address={address} uri={uri} categories={categories} labels={labels} held={held} title="A show" episodeCount={12} prefsStore={store} {...book}/>
+    return <MediaTracking work={work} address={address} uri={uri} categories={categories} labels={labels} held={held} title="A show" episodeCount={movie ? 1 : 12} movie={movie} prefsStore={store} {...book}/>
   }
   const host = mount(withIntl(<Harness/>))
   hosts.push(host)
@@ -835,6 +843,23 @@ describe("a book's activity", () => {
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progressVolumes: 1 }), expect.objectContaining({ progressVolumes: 2 })])
     await vi.waitFor(() => expect(social.posted).toHaveLength(1))
     expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)', subject: 'anilist:85470' }])
+  })
+
+  // a work in one part is read or watched whole, so its toggle completes it
+  test.each([
+    { name: "with Manga on, a one-shot's Read", uri: 'ag:(anilist:136807)', categories: ['MANGA'], book: { type: MediaType.OneShot, chapterCount: 1, volumeCount: 1, countryOfOrigin: 'JP' }, movie: false },
+    { name: "a film's Watched", uri: 'ag:(jw:tm1)', categories: ['MOVIE'], book: undefined, movie: true },
+  ])('$name completes it and posts Completed', async ({ uri, categories, book, movie }) => {
+    vi.useFakeTimers()
+    setPosted('manga', true)
+    answered.set(uri, { ...trackingFor(uri, [answer('stub', uri, 'NOT_LISTED')]), ...book ? { _id: `tracking:book:${uri}` } : {} })
+    const { host } = render({ work: uri, uri, categories, book, movie, labels: SETTLED })
+    await act(async () => { host.querySelector<HTMLButtonElement>('.row > .edit button.watched')!.click() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    expect(saves()).toEqual([[uri, expect.objectContaining({ progress: 1, status: 'COMPLETED' })]])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
+    const subject = uri.slice('ag:('.length, -1)
+    expect(social.posted).toStrictEqual([{ kind: 'completed', title: 'A show', link: `https://stub.fkn.app/title/${uri}`, subject }])
   })
 
   // a raise leaves a status a tracker holds as it is, so Plan to read stays and the book has not started
