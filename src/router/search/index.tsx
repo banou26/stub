@@ -6,7 +6,7 @@ import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { useLocation, useSearch } from 'wouter'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { LoaderCircle, Search as SearchIcon, X } from 'lucide-react'
+import { LoaderCircle, Search as SearchIcon } from 'lucide-react'
 
 import { gql } from '../../generated'
 import { MediaSort } from '../../generated/graphql'
@@ -25,7 +25,7 @@ import MediaCard from '../../components/media-card'
 import MediaRow from '../../components/media-row'
 import Placeholder from '../../components/placeholder'
 import DisplayModeToggle from '../../components/display-mode-toggle'
-import FilterSelect, { FilterField } from '../../components/filter-select'
+import FilterSelect, { chipsStyle, FilterChip, FilterField } from '../../components/filter-select'
 import { readDisplayMode, writeDisplayMode, type DisplayMode } from './display'
 import { site } from '../../site'
 import { genreKey } from '../../sources/justwatch/genres'
@@ -227,30 +227,9 @@ const style = css`
 
   /* the filters' own row, not the genre pills a card or row draws below it */
   & > .chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.6rem;
     margin-bottom: 2.5rem;
     min-height: 3rem;
   }
-
-  & > .chips > .chip {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding-block: 0.4rem;
-    padding-inline: 1.1rem 0.6rem;
-    border-radius: 2rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(255, 255, 255, 0.06);
-    color: rgba(255, 255, 255, 0.85);
-    font-size: 1.4rem;
-    font-family: inherit;
-    cursor: pointer;
-  }
-
-  & > .chips > .chip:hover { border-color: rgba(255, 255, 255, 0.4); color: #fff; }
 
   .chip-clear {
     padding: 0.4rem 1.1rem;
@@ -642,19 +621,8 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
         ) : undefined}
       </div>
 
-      <div className="chips">
-        {chips.map(chip => (
-          <button
-            key={chip.key}
-            type="button"
-            className="chip"
-            aria-label={intl.formatMessage({ id: 'Remove {filter}', defaultMessage: 'Remove {filter}' }, { filter: chip.label })}
-            onClick={() => setFilters(chip.clear)}
-          >
-            {chip.label}
-            <X size={14}/>
-          </button>
-        ))}
+      <div className="chips" css={chipsStyle}>
+        {chips.map(chip => <FilterChip key={chip.key} label={chip.label} onRemove={() => setFilters(chip.clear)}/>)}
         {chips.length > 1 && (
           <button
             type="button"

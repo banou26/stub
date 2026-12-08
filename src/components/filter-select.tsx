@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 
 import { css } from '@emotion/react'
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useIntl } from 'react-intl'
 
 import { NAME_LIST } from '../i18n'
@@ -347,6 +347,48 @@ const FilterSelect = ({
         )
       }
     </div>
+  )
+}
+
+/** The row of picked filters under a bar, for FilterChip: a selector of its own, which a page's button rule does not outweigh. */
+export const chipsStyle = css`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+
+  .chip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0.4rem;
+    padding-inline: 1.1rem 0.6rem;
+    border-radius: 2rem;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.85);
+    font-size: 1.4rem;
+    font-weight: 400;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .chip:hover { border-color: rgba(255, 255, 255, 0.4); color: #fff; }
+`
+
+/** A picked filter as a chip in a row drawn with `chipsStyle`, which a click removes. */
+export const FilterChip = ({ label, onRemove }: { label: string, onRemove: () => void }) => {
+  const intl = useIntl()
+  return (
+    <button
+      type="button"
+      className="chip"
+      aria-label={intl.formatMessage({ id: 'Remove {filter}', defaultMessage: 'Remove {filter}' }, { filter: label })}
+      onClick={onRemove}
+    >
+      {label}
+      <X size={14}/>
+    </button>
   )
 }
 

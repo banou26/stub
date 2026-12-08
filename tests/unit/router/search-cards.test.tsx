@@ -26,7 +26,8 @@ vi.mock('urql', async () => {
 vi.mock('lucide-react', () => Object.fromEntries(['Frown', 'LoaderCircle', 'LucidePlay', 'Meh', 'ScanSearch', 'Search', 'Smile', 'X'].map(name => [name, () => null])))
 vi.mock('../../../src/worker', () => ({ searchScene: async () => ({ matches: [] }) }))
 vi.mock('../../../src/components/display-mode-toggle', () => ({ default: () => null }))
-vi.mock('../../../src/components/filter-select', () => ({
+vi.mock('../../../src/components/filter-select', async importOriginal => ({
+  ...await importOriginal<object>(),
   default: () => null,
   FilterField: ({ children }: { children: unknown }) => children,
 }))

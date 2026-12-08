@@ -61,7 +61,8 @@ vi.mock('../../../src/scene/code', () => ({
 }))
 const CODE = 'gwebWzth7oPe2UIubOJmozi1NDFp'
 vi.mock('../../../src/components/display-mode-toggle', () => ({ default: () => null }))
-vi.mock('../../../src/components/filter-select', () => ({
+vi.mock('../../../src/components/filter-select', async importOriginal => ({
+  ...await importOriginal<object>(),
   default: (props: { label: string, options: { value: string }[], onChange: (labels: string[]) => void }) => {
     stream.pickers[props.label] = props
     return null
