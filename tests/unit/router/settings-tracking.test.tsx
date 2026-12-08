@@ -9,7 +9,8 @@ vi.mock('lucide-react', () => Object.fromEntries(['Check', 'ChevronDown', 'Searc
 
 // STUB-58 (publish what you watch to your Social profile): Settings, Tracking holds the switch that asks
 // Social to take stub's posts, and says where the viewer stands there. Social's package is faked behind fkn.app's
-// broker: `installed` says whether stub installed it, `state` what it answers, `down` makes each call throw.
+// broker: `installed` says whether stub installed it, `state` what it answers, `down` makes each call throw, and a read
+// of where the viewer stands answers once `answered` settles.
 
 const social = vi.hoisted(() => ({
   installed: false,
@@ -19,6 +20,7 @@ const social = vi.hoisted(() => ({
   read: 0,
   asks: [] as object[],
   stops: 0,
+  answered: Promise.resolve(),
 }))
 vi.mock('@fkn/lib/packages', () => ({
   install: async (_uri: string, options: { noConfirm?: boolean }) => {
@@ -33,6 +35,7 @@ vi.mock('@fkn/lib/packages', () => ({
         hello: async () => ({ protocol: 2, min: 1 }),
         publishing: async () => {
           if (social.down) throw new Error('down')
+          await social.answered
           social.read++
           return social.state
         },
@@ -74,7 +77,7 @@ beforeEach(async () => {
   // a call that throws drops the one connection the page keeps, so each test connects afresh
   social.down = true
   await publishing.publishing()
-  Object.assign(social, { installed: false, down: false, state: { state: 'off' }, installs: 0, read: 0, asks: [], stops: 0 })
+  Object.assign(social, { installed: false, down: false, state: { state: 'off' }, installs: 0, read: 0, asks: [], stops: 0, answered: Promise.resolve() })
 })
 
 const hosts: HTMLElement[] = []
@@ -180,6 +183,18 @@ describe('what is posted, under Post to Social', () => {
       expect(picker(host).textContent, 'nothing picked').toBe('None')
       expect(chips(host)).toEqual([])
     }
+  })
+
+  test('are hidden, with Post to Social off, while Social has not answered yet, and shown once it says allowed', async () => {
+    social.installed = true
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    let answer = () => {}
+    social.answered = new Promise<void>(resolve => { answer = resolve })
+    const { host, on } = await render()
+    expect([on(), host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')]).toEqual([false, null, null])
+    answer()
+    await settle()
+    expect([on(), switches(host).length], 'the control').toEqual([true, 6])
   })
 
   test('shown at once when pressed on, and gone when pressed off', async () => {
