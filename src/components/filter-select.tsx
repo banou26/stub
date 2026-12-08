@@ -55,7 +55,7 @@ const style = css`
     white-space: nowrap;
   }
 
-  .control .value.any { color: rgba(255, 255, 255, 0.4); }
+  .control .value.any { color: rgba(255, 255, 255, 0.5); }
 
   .control .chevron {
     flex-shrink: 0;
@@ -64,6 +64,10 @@ const style = css`
   }
 
   .control.open .chevron { transform: rotate(180deg); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .control, .control .chevron { transition: none; }
+  }
 `
 
 const menuStyle = css`
