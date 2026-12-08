@@ -33,9 +33,9 @@ const listed = async (category: 'MOVIE' | 'SERIES', page: unknown, objectId: str
   return value.mediaPage.nodes.find((media: { id: string }) => media.id === objectId)
 }
 
-// JustWatch as the worker asks it: `cluster` is what the graph holds for the address, and `later` what it holds
-// after the first change, if one ever comes
-const askJustWatch = async (uri: string, cluster?: unknown, later?: unknown) => {
+// JustWatch as the worker asks it: `cluster` is what the graph holds for the address, `later` what it holds after the
+// first change, if one ever comes, and `slug` the name the page's address spells
+const askJustWatch = async (uri: string, cluster?: unknown, later?: unknown, slug?: string) => {
   const asked: string[] = []
   let listened = false
   let held = cluster
@@ -54,7 +54,7 @@ const askJustWatch = async (uri: string, cluster?: unknown, later?: unknown) => 
       return { json: async () => ({ data: { node: NODES[nodeId] ?? null } }) }
     },
   }
-  const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri } }, context).next()
+  const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri, slug } }, context).next()
   return { asked, listened, ...drawn(value.media) }
 }
 
@@ -140,14 +140,45 @@ test('a site that keeps films and shows, opened cold: a film whose id names no s
   vi.useRealTimers()
 })
 
-// a show opened cold on such a site still answers nothing: no cluster says which of its seasons the page means, and
-// its number may name a film too
-test('a site that keeps films and shows, opened cold: a show is still not answered', async () => {
+// a show opened cold on such a site at an address with no name still answers nothing: no cluster says which of its
+// seasons the page means, and its number may name a film too
+test('a site that keeps films and shows, opened cold with no name: a show is still not answered', async () => {
   current.site = 'stub'
   vi.useFakeTimers()
   const pending = askJustWatch('ag:(jw:224087)')
   // the wait for a format, then the wait for the season the cluster means
   await vi.advanceTimersByTimeAsync(60_000)
   expect(await pending).toEqual({ asked: ['ts224087'], listened: true, uri: null, scope: null, categories: null, title: null })
+  vi.useRealTimers()
+})
+
+// the name the address spells picks between the id's two nodes at once, where the cluster's format never comes
+test('a site that keeps films and shows, opened cold with its name: a show is the show its home row lists, at once', async () => {
+  current.site = 'stub'
+  const secondSeason = { categories: ['SERIES'], titles: [{ title: 'Ted Lasso' }], startDate: '2021-07-23', episodeCount: 12 }
+  expect(await askJustWatch('ag:(jw:224087,tvmaze:44458)', undefined, secondSeason, 'ted-lasso'), 'the control: an address naming another source too waits for what it answers')
+    .toEqual({ asked: ['ts224087'], listened: true, uri: 'jw:224087-274066', scope: 'RUN', categories: ['SERIES'], title: 'Ted Lasso' })
+  const listing = await listed('SERIES', POPULAR_SHOWS, '224087')
+  expect(await askJustWatch('ag:(jw:224087)', undefined, undefined, 'ted-lasso')).toEqual({ asked: ['ts224087', 'tm224087'], listened: false, ...drawn(listing) })
+})
+
+// `tm403680` is the film Penguin Highway and `ts403680` the show The Numbers: each name opens its own title
+test('a site that keeps films and shows, opened cold with its name: an id naming a film and a show is the one named', async () => {
+  current.site = 'stub'
+  expect(await askJustWatch('ag:(jw:1465819)', await listed('MOVIE', POPULAR_MOVIES, '1465819'), undefined, 'the-end-of-oak-street'), 'the control: from the home row one node is asked')
+    .toEqual({ asked: ['tm1465819'], listened: false, uri: 'jw:1465819', scope: 'RUN', categories: ['MOVIE'], title: 'The End of Oak Street' })
+  expect(await askJustWatch('ag:(jw:403680)', undefined, undefined, 'penguin-highway'))
+    .toEqual({ asked: ['ts403680', 'tm403680'], listened: false, uri: 'jw:403680', scope: 'RUN', categories: ['ANIME', 'MOVIE'], title: 'Penguin Highway' })
+  expect(await askJustWatch('ag:(jw:403680)', undefined, undefined, 'the-numbers'))
+    .toEqual({ asked: ['ts403680', 'tm403680'], listened: false, uri: 'jw:403680', scope: 'CONTAINER', categories: ['SERIES'], title: 'The Numbers' })
+})
+
+// neither node titled so, it goes on as with no name: the show the id names first, and no season of it established
+test('a site that keeps films and shows, opened cold with a name neither node has: as with no name', async () => {
+  current.site = 'stub'
+  vi.useFakeTimers()
+  const pending = askJustWatch('ag:(jw:403680)', undefined, undefined, 'ted-lasso')
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await pending).toEqual({ asked: ['ts403680', 'tm403680', 'ts403680'], listened: true, uri: null, scope: null, categories: null, title: null })
   vi.useRealTimers()
 })

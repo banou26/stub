@@ -1476,6 +1476,12 @@ test('the ratings are chips after the score, one row at 1024 px as at 1440 px, w
   await expect(chips).toHaveText(RATED_CHIPS.slice(4))
 })
 
+// opened cold, nothing but the address's name says whether JustWatch's number is the show or the film of it
+test('a show\'s page opened cold at an address naming JustWatch alone draws the show its name spells', async ({ page }) => {
+  await page.goto(`${origin}/title/ag:(jw:900040)/spec-rated`)
+  await expect(heading(page)).toHaveText('Spec Rated', { timeout: 30_000 })
+})
+
 // Spec Late (anilist:900010) has three genres and thirty tags (tests/fake-fetch.ts).
 const LATE = 'ag:(anilist:900010,mal:900010)'
 

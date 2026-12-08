@@ -2,6 +2,7 @@ import type { ExtractorServerContext } from '../../worker/extractor'
 import type { Resolvers, Media as GQLMedia, Episode as GQLEpisode , MediaHandle as GQLMediaHandle, MediaCategory, MediaPageInput, MediaRating, MediaStreamingLink as GQLMediaStreamingLink, SimilarMediaInput } from '../../generated/schema/types.generated'
 import { extractAggregatedUriOrigin, isAggregatedUri, isUri, originsOfUri, toUri } from '../../utils/uri'
 import { site, type Site } from '../../site'
+import { slugOf } from '../../utils/slug'
 import { resolveEpisodeToSeriesId } from '../crunchyroll/extractor'
 import { crunchyrollId } from '../crunchyroll/season-id'
 import { PACKAGE_ORIGIN_MAP, WATCHABLE, extractContentId, extractRealUrl, jwId, providerContentId, showRequiresSeason, splitJwId } from './id'
@@ -1159,6 +1160,19 @@ const seasonLinks = (node: JWShowNode): GQLMedia['seasons'] =>
 // The End of Oak Street was asked as the show `ts1465819`, which does not exist (2026-10-19).
 const SITE_NODES: Partial<Record<Site, 'tm' | 'ts'>> = { movie: 'tm', series: 'ts' }
 
+const formatted = <M extends { categories?: readonly string[] | null }>(media?: M | null) =>
+  ['MOVIE', 'SERIES'].some(category => media?.categories?.includes(category)) ? media : undefined
+
+// On a site keeping films and shows, an address naming the bare id alone that no cluster holds yet, as a page opened
+// cold, has nothing but its name to say which of the id's two titles it means: the one whose title it spells, when only
+// one is. Without it, the cluster's format is waited for 15 s, and never comes.
+const namedNode = async (uri: string, objectId: string, ctx: ExtractorServerContext, details?: boolean | null, slug?: string | null) => {
+  if (!slug || SITE_NODES[site] || formatted(await ctx.findAggregatedMedia(uri))) return undefined
+  const nodes = await Promise.all(['ts', 'tm'].map(async kind => (await getNodeDetails(`${kind}${objectId}`, ctx, details)).data?.node))
+  const [named, ...others] = nodes.filter(node => node && [node.content.title, node.translated?.title].some(title => slugOf(title) === slug))
+  return others.length ? undefined : named
+}
+
 // `ts<id>` and `tm<id>` are two unrelated titles behind one bare id, and the cluster's format only says
 // which to ask first: a film can read as a series (a source stamping SERIES on every row, or MAL's ONA
 // where JustWatch files a film), so the other is asked when the first is not titled like the cluster.
@@ -1166,7 +1180,7 @@ const SITE_NODES: Partial<Record<Site, 'tm' | 'ts'>> = { movie: 'tm', series: 't
 const bareNode = async (uri: string, objectId: string, ctx: ExtractorServerContext, details?: boolean | null) => {
   const kept = SITE_NODES[site]
   if (kept) return (await getNodeDetails(`${kept}${objectId}`, ctx, details)).data?.node
-  const cluster = await waitForMedia(uri, ctx, media => ['MOVIE', 'SERIES'].some(category => media?.categories?.includes(category)) ? media : undefined)
+  const cluster = await waitForMedia(uri, ctx, formatted)
   const titles: string[] = (cluster?.titles ?? []).map((title: { title: string }) => title.title)
   const titled = async (node?: JWShowNode | null) => Boolean(node && (await rankByTitle(titles, [node], node => node.content?.title)).length)
   const [first, second] = cluster?.categories?.includes('MOVIE') ? ['tm', 'ts'] : ['ts', 'tm']
@@ -1180,17 +1194,21 @@ const bareNode = async (uri: string, objectId: string, ctx: ExtractorServerConte
   return await titled(other) ? other : guess
 }
 
-const resolveMedia = async (uri: string, ctx: ExtractorServerContext, details?: boolean | null): Promise<GQLMedia | null> => {
+const resolveMedia = async (uri: string, ctx: ExtractorServerContext, details?: boolean | null, slug?: string | null): Promise<GQLMedia | null> => {
   const jwUri = extractAggregatedUriOrigin(uri, origin)
   if (jwUri) {
     const { objectId, seasonObjectId } = splitJwId(jwUri.id)
-    const node = seasonObjectId == null && isAggregatedUri(uri)
+    const bare = seasonObjectId == null && isAggregatedUri(uri)
+    const alone = originsOfUri(uri).every(member => member === origin)
+    const named = bare && alone ? await namedNode(uri, objectId, ctx, details, slug) : undefined
+    const node = named ?? (bare
       ? await bareNode(uri, objectId, ctx, details)
-      : (await getNodeDetails(`ts${objectId}`, ctx, details)).data?.node
+      : (await getNodeDetails(`ts${objectId}`, ctx, details)).data?.node)
     if (!node) return null
     // a show its address names alone has no run to pick, so it is the show, as the home row answers it; only on
-    // series.fkn.app, since elsewhere the node is the cluster's guess at which of two titles the id names
-    if (site === 'series' && seasonObjectId == null && originsOfUri(uri).every(member => member === origin)) {
+    // series.fkn.app or where the address's name picked it, since elsewhere the node is the cluster's guess at which
+    // of two titles the id names
+    if (seasonObjectId == null && alone && (site === 'series' || (named && showRequiresSeason(named.objectType)))) {
       const show = await showAsContainer(node, ctx, UNKNOWN_POLICY, true)
       return show && { ...show, seasons: seasonLinks(node) }
     }
@@ -1219,9 +1237,9 @@ export const resolvers: Resolvers = {
       }
     },
     media: {
-      subscribe: async function* (_, { input: { uri: _uri, details } }, ctx: ExtractorServerContext) {
+      subscribe: async function* (_, { input: { uri: _uri, details, slug } }, ctx: ExtractorServerContext) {
         if (!_uri || !(isUri(_uri) || isAggregatedUri(_uri))) return yield { media: null }
-        yield { media: await resolveMedia(_uri, ctx, details) }
+        yield { media: await resolveMedia(_uri, ctx, details, slug) }
       }
     },
     mediaPage: {

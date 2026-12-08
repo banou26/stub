@@ -238,7 +238,8 @@ const TMDB: Record<string, string> = {
 // AniList schedules Spec Airing (anilist:900080, mal:900080) from its 4th episode a day out, weekly, when asked for
 // its schedule, and AniZip dates its first 3 episodes and lists 4 to 6 undated.
 // AniList answers Spec Rated (anilist:900040, mal:900040) with its score, its official site and two places it streams,
-// and JustWatch finds its show by that title and answers it five seconds later, with four ratings. AniList answers
+// and JustWatch finds its show by that title and answers it five seconds later, with four ratings, and no film of its
+// number. AniList answers
 // Spec Film (anilist:900050), a film with a description and one relation, and JustWatch finds its film by that title
 // and answers it five seconds later, with its TMDB id and seven offers;
 // Spec Prime Film (anilist:900070) the same, with Prime Video on amazon.co.jp and Tubi, and Spec Late Film
@@ -285,6 +286,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
       await new Promise(resolve => setTimeout(resolve, node === LATE_FILM_NODE ? 40_000 : 5_000))
       return Response.json({ data: { node } })
     }
+    if (variables?.nodeId === `tm${RATED_NODE.objectId}`) return Response.json({ data: { node: null } })
   }
   if (typeof input === 'string' && input.startsWith('https://gateway.watchmode.com/trpc/gateway.quickSearch?')
     && JSON.parse(new URL(input).searchParams.get('input') ?? '{}')[0]?.json?.q === 'breaking bad') {
