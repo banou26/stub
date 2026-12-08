@@ -1,0 +1,168 @@
+// What Post to Social posts: a switch per category of title, on for videos and off for books until the viewer says,
+// and the genres and tags (18+ for AniList's adult mark) whose titles are never posted, kept in the settings that
+// follow the FKN account.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+
+import {
+  ADULT, categoryOf, isPosted, labelsOf, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, SOCIAL_CATEGORIES_KEY,
+  SOCIAL_NEVER_KEY, watchSocialChoices, type PostedTitle, type SocialChoices,
+} from '../../../src/social/choices'
+
+const stored = new Map<string, string>()
+beforeEach(() => {
+  stored.clear()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value) },
+    removeItem: (key: string) => { stored.delete(key) },
+  })
+})
+afterEach(() => { vi.unstubAllGlobals() })
+
+// as AniList, JustWatch and the store file them
+const FRIEREN: PostedTitle = { categories: ['ANIME', 'SERIES'], type: 'TV' }
+const SUZUME: PostedTitle = { categories: ['ANIME', 'MOVIE'], type: 'MOVIE' }
+const BREAKING_BAD: PostedTitle = { categories: ['SERIES'], type: 'LIVE_ACTION' }
+const OPPENHEIMER: PostedTitle = { categories: ['MOVIE'], type: 'MOVIE' }
+const CHAINSAW_MAN: PostedTitle = { categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'JP' }
+const OMNISCIENT_READER: PostedTitle = { categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'KR' }
+const TALES_OF_DEMONS: PostedTitle = { categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'CN' }
+const KOREAN_ONE_SHOT: PostedTitle = { categories: ['MANGA'], type: 'ONE_SHOT', countryOfOrigin: 'KR' }
+const LOOK_BACK: PostedTitle = { categories: ['MANGA'], type: 'ONE_SHOT', countryOfOrigin: 'JP' }
+const MUSHOKU_NOVEL: PostedTitle = { categories: ['NOVEL'], type: 'NOVEL', countryOfOrigin: 'JP' }
+
+const DEFAULTS: SocialChoices = { posted: { anime: true, series: true, movies: true, manga: false, webtoons: false, novels: false }, never: [] }
+const choices = (change: Partial<SocialChoices['posted']> = {}, never: string[] = []): SocialChoices => ({ posted: { ...DEFAULTS.posted, ...change }, never })
+const labelled = (title: PostedTitle, labels: Partial<NonNullable<PostedTitle['labels']>> = {}): PostedTitle =>
+  ({ ...title, labels: { genres: [], tags: [], adult: false, ...labels } })
+
+describe('one title, one switch', () => {
+  test('by how its sources file it: anime with its films, else a film or a series, and a book by its format and country', () => {
+    expect([FRIEREN, SUZUME, BREAKING_BAD, OPPENHEIMER, CHAINSAW_MAN, OMNISCIENT_READER, TALES_OF_DEMONS, KOREAN_ONE_SHOT, LOOK_BACK, MUSHOKU_NOVEL].map(categoryOf))
+      .toEqual(['anime', 'anime', 'series', 'movies', 'manga', 'webtoons', 'webtoons', 'manga', 'manga', 'novels'])
+  })
+
+  test('a title no source has filed yet has none, and is never posted', () => {
+    for (const title of [{}, { categories: [] }, { categories: null, type: 'TV' }] as PostedTitle[]) {
+      expect(categoryOf(title)).toBeUndefined()
+      expect(isPosted(DEFAULTS, 'started', title)).toBe(false)
+    }
+  })
+
+  test("Settings' order, and the defaults everyone gets: Anime, Series and Movies on, the three of books off", () => {
+    expect(POST_CATEGORIES.map(({ id, on }) => [id, on])).toEqual([['anime', true], ['series', true], ['movies', true], ['manga', false], ['webtoons', false], ['novels', false]])
+    expect(readSocialChoices()).toEqual(DEFAULTS)
+  })
+})
+
+describe('what is posted', () => {
+  test('with the defaults, every kind of a video is, as before the switches, and nothing about a book', () => {
+    for (const title of [FRIEREN, SUZUME, BREAKING_BAD, OPPENHEIMER]) {
+      for (const kind of ['started', 'watched', 'completed'] as const) expect(isPosted(DEFAULTS, kind, title), `${categoryOf(title)} ${kind}`).toBe(true)
+    }
+    for (const title of [CHAINSAW_MAN, OMNISCIENT_READER, MUSHOKU_NOVEL]) {
+      for (const kind of ['started', 'watched', 'completed'] as const) expect(isPosted(DEFAULTS, kind, title), `${categoryOf(title)} ${kind}`).toBe(false)
+    }
+  })
+
+  test("each switch posts its own category alone, and one turned off stops that category's posts alone", () => {
+    const titles = { anime: FRIEREN, series: BREAKING_BAD, movies: OPPENHEIMER, manga: CHAINSAW_MAN, webtoons: OMNISCIENT_READER, novels: MUSHOKU_NOVEL }
+    for (const { id } of POST_CATEGORIES) {
+      const only = choices(Object.fromEntries(POST_CATEGORIES.map(category => [category.id, category.id === id])))
+      const allBut = choices(Object.fromEntries(POST_CATEGORIES.map(category => [category.id, category.id !== id])))
+      expect(Object.entries(titles).filter(([, title]) => isPosted(only, 'started', title)).map(([category]) => category), id).toEqual([id])
+      expect(Object.entries(titles).filter(([, title]) => !isPosted(allBut, 'completed', title)).map(([category]) => category), id).toEqual([id])
+    }
+  })
+
+  // Social has no kind for a read yet
+  test('a book with its switch on posts its start and its completion, and never a chapter raised', () => {
+    const books = choices({ manga: true, webtoons: true, novels: true })
+    for (const title of [CHAINSAW_MAN, OMNISCIENT_READER, LOOK_BACK, MUSHOKU_NOVEL]) {
+      expect([isPosted(books, 'started', title), isPosted(books, 'completed', title), isPosted(books, 'watched', title)], categoryOf(title)).toEqual([true, true, false])
+    }
+  })
+})
+
+describe('the genres and tags never posted', () => {
+  test('a title carrying a genre or a tag picked is never posted, whatever its switch, in any letter case', () => {
+    const never = choices({}, ['ecchi', 'NUDITY'])
+    expect(isPosted(never, 'watched', labelled(FRIEREN, { genres: ['Adventure', 'Ecchi'] })), 'a genre').toBe(false)
+    expect(isPosted(never, 'watched', labelled(FRIEREN, { tags: ['Nudity'] })), 'a tag').toBe(false)
+    expect(isPosted(never, 'watched', labelled(FRIEREN, { genres: ['Adventure', 'Drama'], tags: ['Elf'] })), 'neither').toBe(true)
+    expect(isPosted(choices({ manga: true }, ['Gore']), 'completed', labelled(CHAINSAW_MAN, { tags: ['gore'] })), 'a book').toBe(false)
+  })
+
+  test("a genre JustWatch and AniList spell two ways is one pick, as the search page's picker reads it", () => {
+    expect(isPosted(choices({}, ['Sports']), 'started', labelled(BREAKING_BAD, { genres: ['Sport'] }))).toBe(false)
+  })
+
+  test('18+ keeps out a title a source marks adult, and only that: an unmarked live action film is posted', () => {
+    const adult = choices({}, [ADULT])
+    expect(isPosted(adult, 'started', labelled(FRIEREN, { genres: ['Hentai'], adult: true }))).toBe(false)
+    expect(isPosted(adult, 'started', labelled(OPPENHEIMER, { genres: ['Drama', 'History'] }))).toBe(true)
+    expect(isPosted(DEFAULTS, 'started', labelled(FRIEREN, { adult: true })), 'nothing kept out until the viewer picks').toBe(true)
+  })
+
+  test('with anything picked, a title whose labels are not known yet is not posted; with nothing picked, nothing waits', () => {
+    expect(isPosted(choices({}, ['Gore']), 'started', FRIEREN)).toBe(false)
+    expect(isPosted(choices({}, [ADULT]), 'started', OPPENHEIMER)).toBe(false)
+    expect(isPosted(DEFAULTS, 'started', FRIEREN)).toBe(true)
+  })
+
+  test("a title's labels are known once every source asked has answered, its adult mark read as unmarked when none says", () => {
+    expect(labelsOf(undefined)).toBeUndefined()
+    expect(labelsOf({ settled: false, genres: ['Drama'], tags: ['Gore'], isAdult: true })).toBeUndefined()
+    expect(labelsOf({ settled: true, genres: ['Drama'], tags: ['Gore'], isAdult: true })).toEqual({ genres: ['Drama'], tags: ['Gore'], adult: true })
+    expect(labelsOf({ settled: true, genres: null, tags: null, isAdult: null })).toEqual({ genres: [], tags: [], adult: false })
+  })
+})
+
+describe('kept in the settings that follow the account', () => {
+  test('each switch is kept as the viewer set it, and one set back to its default is kept as nothing', () => {
+    setPosted('series', false)
+    setPosted('manga', true)
+    expect(JSON.parse(stored.get(SOCIAL_CATEGORIES_KEY)!)).toEqual({ series: false, manga: true })
+    expect(readSocialChoices().posted).toEqual({ ...DEFAULTS.posted, series: false, manga: true })
+    setPosted('series', true)
+    setPosted('manga', false)
+    expect(stored.has(SOCIAL_CATEGORIES_KEY)).toBe(false)
+    expect(readSocialChoices()).toEqual(DEFAULTS)
+  })
+
+  test('the picks are kept in order, and none kept as nothing', () => {
+    setNeverPosted(['Nudity', ADULT])
+    expect(stored.get(SOCIAL_NEVER_KEY)).toBe('["Nudity","18+"]')
+    expect(readSocialChoices().never).toEqual(['Nudity', ADULT])
+    setNeverPosted([])
+    expect(stored.has(SOCIAL_NEVER_KEY)).toBe(false)
+  })
+
+  test('what a later version may keep there, or text that is no JSON, reads as the defaults it does not change', () => {
+    stored.set(SOCIAL_CATEGORIES_KEY, '{"series":false,"music":true,"anime":"off"}')
+    stored.set(SOCIAL_NEVER_KEY, '["Gore",7,{"tag":"x"}]')
+    expect(readSocialChoices()).toEqual({ posted: { ...DEFAULTS.posted, series: false }, never: ['Gore'] })
+    stored.set(SOCIAL_CATEGORIES_KEY, 'not json')
+    stored.set(SOCIAL_NEVER_KEY, '{"Gore":true}')
+    expect(readSocialChoices()).toEqual(DEFAULTS)
+  })
+
+  test('storage that throws reads as the defaults, and a write to it throws nothing', () => {
+    const blocked = () => { throw new Error('blocked') }
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+    expect(readSocialChoices()).toEqual(DEFAULTS)
+    expect(() => setPosted('anime', false)).not.toThrow()
+    expect(() => setNeverPosted(['Gore'])).not.toThrow()
+  })
+
+  test('a change to a switch or to the picks is heard, and nothing once the watch stops', () => {
+    const heard = vi.fn()
+    const stop = watchSocialChoices(heard)
+    setPosted('webtoons', true)
+    setNeverPosted(['Gore'])
+    expect(heard).toHaveBeenCalledTimes(2)
+    stop()
+    setPosted('webtoons', false)
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+})

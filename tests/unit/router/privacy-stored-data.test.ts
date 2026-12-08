@@ -26,6 +26,7 @@ import { BLUR_EPISODE_SCORES_KEY } from '../../../src/utils/blur-episode-scores'
 import { OPEN_IN_NEW_TAB_KEY } from '../../../src/utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from '../../../src/utils/watch-source-view'
 import { ACCOUNT_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
+import { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from '../../../src/social/choices'
 import { STORED } from '../../../src/router/privacy/stored-data'
 
 const byId = (id: string) => {
@@ -41,7 +42,7 @@ describe('what stub keeps per viewer', () => {
     expect(byId('tab-source-settings').keys).toEqual({ store: 'session', names: [TAB_VALUES_KEY] })
     expect(byId('settings').keys).toEqual({
       store: 'local',
-      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, ACCOUNT_SETTINGS_KEY],
+      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, ACCOUNT_SETTINGS_KEY],
     })
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })

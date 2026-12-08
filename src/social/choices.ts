@@ -1,0 +1,136 @@
+// What Post to Social posts: a switch per category of title and the genres and tags whose titles are never posted,
+// settings that follow the FKN account (src/settings-store.ts), and the one rule each post is held to.
+
+import type { Post } from '@banou/social'
+import type { MessageDescriptor } from 'react-intl'
+
+import { defineMessages } from 'react-intl'
+
+import { settings } from '../settings-store'
+import { genreKey } from '../sources/justwatch/genres'
+import { isWebtoon } from '../worker/graph/plugins/origins'
+
+const LABELS = defineMessages({
+  anime: { id: 'Anime#category', defaultMessage: 'Anime', description: 'category' },
+  series: { id: 'Series#category', defaultMessage: 'Series', description: 'category' },
+  movies: { id: 'Movies#category', defaultMessage: 'Movies', description: 'category' },
+  manga: { id: 'Manga#category', defaultMessage: 'Manga', description: 'category' },
+  webtoons: { id: 'Webtoons#category', defaultMessage: 'Webtoons', description: 'category' },
+  novels: { id: 'Light Novels#category', defaultMessage: 'Light Novels', description: 'category' },
+})
+
+const VIDEO: readonly Post['kind'][] = ['started', 'watched', 'completed']
+// a chapter or a volume raised posts nothing: Social has no kind for a read yet
+const BOOK: readonly Post['kind'][] = ['started', 'completed']
+
+export type PostCategory = 'anime' | 'series' | 'movies' | 'manga' | 'webtoons' | 'novels'
+
+/**
+ * The categories a title is posted under, in Settings' order: each one's word, whether it is posted until the viewer
+ * says otherwise, the same for everyone, and the kinds of post it makes. Nothing about a book is posted until its
+ * category is turned on, and someone who posted before these switches posts as before.
+ */
+export const POST_CATEGORIES: readonly { id: PostCategory, label: MessageDescriptor, on: boolean, kinds: readonly Post['kind'][] }[] = [
+  { id: 'anime', label: LABELS.anime, on: true, kinds: VIDEO },
+  { id: 'series', label: LABELS.series, on: true, kinds: VIDEO },
+  { id: 'movies', label: LABELS.movies, on: true, kinds: VIDEO },
+  { id: 'manga', label: LABELS.manga, on: false, kinds: BOOK },
+  { id: 'webtoons', label: LABELS.webtoons, on: false, kinds: BOOK },
+  { id: 'novels', label: LABELS.novels, on: false, kinds: BOOK },
+]
+
+// a title's category by the first of these its sources file it under: a book's before a video's, as
+// `mediumOfCategories` reads a title filed under both, and anime before a film or a series, its films and series included
+const FILED: readonly [string, PostCategory][] = [['NOVEL', 'novels'], ['MANGA', 'manga'], ['ANIME', 'anime'], ['MOVIE', 'movies'], ['SERIES', 'series']]
+
+/** The pick that keeps out every title a source marks adult (AniList's `isAdult`), whatever its genres and tags. */
+export const ADULT = '18+'
+
+/** A title's genres, its tags and whether a source marks it adult, as its details answered them. */
+export type Labels = { genres: readonly string[], tags: readonly string[], adult: boolean }
+
+/** A title as the rule reads it: how its sources file it, and its labels once its details have answered. */
+export type PostedTitle = {
+  categories?: readonly string[] | null
+  type?: string | null
+  countryOfOrigin?: string | null
+  labels?: Labels
+}
+
+/** The category a title is posted under, and none while no source has filed it. A Korean or Chinese comic is a webtoon. */
+export const categoryOf = (title: PostedTitle): PostCategory | undefined => {
+  const category = FILED.find(([filed]) => title.categories?.includes(filed))?.[1]
+  return category === 'manga' && isWebtoon(title) ? 'webtoons' : category
+}
+
+/** Whether each category is posted, and the genres and tags (and ADULT) whose titles never are. */
+export type SocialChoices = { posted: Readonly<Record<PostCategory, boolean>>, never: readonly string[] }
+
+/**
+ * Whether a post of `kind` about `title` is made: its category is posted and makes that kind, and none of its genres
+ * or tags, in any letter case, nor its adult mark, is one the viewer keeps out. While anything is kept out, a title
+ * whose labels are not known is not posted; with nothing kept out, nothing waits on them.
+ */
+export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], title: PostedTitle): boolean => {
+  const category = POST_CATEGORIES.find(({ id }) => id === categoryOf(title))
+  if (!category || !posted[category.id] || !category.kinds.includes(kind)) return false
+  if (!never.length) return true
+  if (!title.labels) return false
+  const out = new Set(never.map(genreKey))
+  const { genres, tags, adult } = title.labels
+  return ![...genres, ...tags, ...adult ? [ADULT] : []].some(label => out.has(genreKey(label)))
+}
+
+/** A title's labels from the details a page holds, once every source asked has answered, and none before. */
+export const labelsOf = (media: { settled?: boolean | null, genres?: readonly string[] | null, tags?: readonly string[] | null, isAdult?: boolean | null } | null | undefined): Labels | undefined =>
+  media?.settled ? { genres: media.genres ?? [], tags: media.tags ?? [], adult: media.isAdult === true } : undefined
+
+/** The setting holding the categories the viewer switched from their default, a JSON object of each to whether it is posted. */
+export const SOCIAL_CATEGORIES_KEY = 'stub.social.categories'
+
+/** The setting holding the genres and tags, and ADULT, whose titles are never posted, a JSON array. */
+export const SOCIAL_NEVER_KEY = 'stub.social.never'
+
+const parsed = (key: string): unknown => {
+  try { return JSON.parse(settings.getItem(key) ?? 'null') } catch { return null }
+}
+
+// the switches the viewer set, each to a boolean; anything else kept there is read as unset
+const switched = (): Partial<Record<PostCategory, boolean>> => {
+  const kept = parsed(SOCIAL_CATEGORIES_KEY) as Record<string, unknown> | null
+  return Object.fromEntries(POST_CATEGORIES.flatMap(({ id }) => typeof kept?.[id] === 'boolean' ? [[id, kept[id]]] : []))
+}
+
+/** The viewer's choices, the defaults where nothing is kept or storage cannot be read. */
+export const readSocialChoices = (): SocialChoices => {
+  const set = switched()
+  const never = parsed(SOCIAL_NEVER_KEY)
+  return {
+    posted: Object.fromEntries(POST_CATEGORIES.map(({ id, on }) => [id, set[id] ?? on])) as Record<PostCategory, boolean>,
+    never: Array.isArray(never) ? never.filter((label): label is string => typeof label === 'string') : [],
+  }
+}
+
+/** Posts a category or stops posting it, and tells every watcher. A switch back to its default is kept as unset. */
+export const setPosted = (category: PostCategory, on: boolean) => {
+  const set = { ...switched(), [category]: on }
+  if (on === POST_CATEGORIES.find(({ id }) => id === category)!.on) delete set[category]
+  try {
+    if (Object.keys(set).length) settings.setItem(SOCIAL_CATEGORIES_KEY, JSON.stringify(set))
+    else settings.removeItem(SOCIAL_CATEGORIES_KEY)
+  } catch {}
+}
+
+/** Keeps the genres and tags whose titles are never posted, and tells every watcher. */
+export const setNeverPosted = (labels: readonly string[]) => {
+  try {
+    if (labels.length) settings.setItem(SOCIAL_NEVER_KEY, JSON.stringify(labels))
+    else settings.removeItem(SOCIAL_NEVER_KEY)
+  } catch {}
+}
+
+/** Calls `listener` whenever a choice changes, in this tab, in another one, or on the account. */
+export const watchSocialChoices = (listener: () => void): () => void => {
+  const stops = [settings.watch(SOCIAL_CATEGORIES_KEY, listener), settings.watch(SOCIAL_NEVER_KEY, listener)]
+  return () => { for (const stop of stops) stop() }
+}

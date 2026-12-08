@@ -21,6 +21,7 @@ import { COUNTRY_KEY as COUNTRY, readPickedCountry } from '../../src/sources/cou
 import { CARRIED_LANGUAGE_KEY, LANGUAGE_KEY as LANGUAGE, pickLanguage, readPickedLanguage, resumeLanguagePick } from '../../src/i18n/languages'
 import { DISPLAY_MODE_KEY, readDisplayMode } from '../../src/router/search/display'
 import { COMPACT_PREFS_KEY, viewerPrefs } from '../../src/tracking/compact-prefs'
+import { SOCIAL_CATEGORIES_KEY as POSTED, SOCIAL_NEVER_KEY as NEVER } from '../../src/social/choices'
 import { fknTrackerCloud } from '../../src/tracking/fkn-cloud'
 import { fknWorld, mutex } from './tracking/fkn-fake'
 
@@ -40,12 +41,12 @@ const memoryStorage = () => {
 }
 
 /** A tab of one of stub's sites in `browser`: the site's storage and lock, which its tabs share, and the tab's own @fkn/lib realm. */
-const tab = (browser: Browser, shared = { ...memoryStorage(), lock: mutex() }, wrap = (lib: FknStorage) => lib) => {
+const tab = (browser: Browser, shared = { ...memoryStorage(), lock: mutex() }, wrap = (lib: FknStorage) => lib, keys?: readonly string[]) => {
   const realm = browser.realm()
   const settings = createSettings(() => shared.storage)
   const heard: string[] = []
   for (const key of SETTINGS_KEYS) settings.watch(key, () => heard.push(key))
-  const sync = settingsSync({ settings, cloud: fknTrackerCloud(wrap(realm.lib), { timeoutMs: 20 }), onAccountChange: realm.onChange, lock: shared.lock })
+  const sync = settingsSync({ settings, cloud: fknTrackerCloud(wrap(realm.lib), { timeoutMs: 20 }), onAccountChange: realm.onChange, lock: shared.lock, keys })
   // a write queues a step; the test waits for it, which the page never has to
   const set = async (key: string, value: string | null) => {
     if (value === null) settings.removeItem(key)
@@ -409,6 +410,35 @@ describe('settings on the FKN account', () => {
     await other.sync.check()
     expect(other.settings.getItem(AUTOPLAY)).toBe('off')
     expect(fileOf(world, 'alice')).toEqual({ [OFF]: '["simkl"]', [COUNTRY]: 'GB', [AUTOPLAY]: 'off' })
+  })
+
+  // the keys 0.0.119 synced, from before Post to Social's switches and genres and tags: a tab of it still open, or
+  // another device on it, runs this same step over its own list, which names neither of theirs
+  const KEYS_0_0_119 = [
+    'stub.sources.disabled', 'stub.sources.hidden-icons', 'stub.country', 'stub.language', 'stub.player.autoplay',
+    'stub.episodes.open-in-new-tab', 'stub.episodes.blur-scores', 'stub.watch.source-view', 'stub-search-display-mode',
+    'stub.tracking.compact', 'stub.sources.play-order', 'stub.sources.merge-order', 'stub.player.audio-language',
+    'stub.player.subtitle-language', 'stub.player.always-subtitles',
+  ]
+
+  test("what Post to Social posts follows the account, and a version from before it keeps it on the account and in its copy", async () => {
+    const world = fknWorld()
+    const anime = site(world.browser({ account: 'alice' }))
+    await anime.sync.check()
+    await anime.set(POSTED, '{"series":false,"manga":true}')
+    await anime.set(NEVER, '["Gore","18+"]')
+    const choices = { [POSTED]: '{"series":false,"manga":true}', [NEVER]: '["Gore","18+"]' }
+    expect(fileOf(world, 'alice')).toEqual(choices)
+
+    const older = tab(world.browser({ account: 'alice' }), undefined, undefined, KEYS_0_0_119)
+    await older.sync.check()
+    await older.set(AUTOPLAY, 'off')
+    expect(fileOf(world, 'alice'), 'its own edit written beside them').toEqual({ ...choices, [AUTOPLAY]: 'off' })
+    expect(JSON.parse(older.items.get(ACCOUNT_SETTINGS_KEY)!), "this browser's copy of the account's").toEqual({ ...choices, [AUTOPLAY]: 'off' })
+    expect(older.settings.getItem(AUTOPLAY)).toBe('off')
+
+    await anime.sync.check()
+    expect([POSTED, NEVER, AUTOPLAY].map(key => anime.settings.getItem(key))).toEqual([choices[POSTED], choices[NEVER], 'off'])
   })
 })
 

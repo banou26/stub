@@ -457,6 +457,41 @@ manga, a light novel and a one-shot. `Popular books` is its row, written as `Pop
 | `ro` | Cărți | Cărți populare | Manga | Light novel | One shot |
 | `hu` | Könyvek | Népszerű könyvek | Manga | Light novel | One shot |
 
+## Posting to Social
+
+Under Post to Social in Settings, a switch per category names the kinds of title posted: Anime, Series and Movies are
+the category tabs' own words, and Manga, Webtoons and Light Novels the plural of the format words above, which home
+may reuse as tabs.
+
+| | Manga (category) | Webtoons | Light Novels |
+| --- | --- | --- | --- |
+| `es-419` | Manga | Webtoons | Novelas ligeras |
+| `pt-BR` | Mangás | Webtoons | Light novels |
+| `fr` | Mangas | Webtoons | Light novels |
+| `de` | Manga | Webtoons | Light Novels |
+| `it` | Manga | Webtoon | Light novel |
+| `ru` | Манга | Вебтуны | Ранобэ |
+| `ja` | 漫画 | ウェブトゥーン | ライトノベル |
+| `ko` | 만화 | 웹툰 | 라이트 노벨 |
+| `zh-Hans` | 漫画 | 条漫 | 轻小说 |
+| `zh-Hant` | 漫畫 | 條漫 | 輕小說 |
+| `tr` | Mangalar | Webtoon'lar | Light novel'lar |
+| `pl` | Mangi | Webtoony | Light novele |
+| `ar` | مانغا | ويبتون | روايات خفيفة |
+| `he` | מנגה | וובטונים | לייט נובלות |
+| `id` | Manga | Webtoon | Light novel |
+| `ms` | Manga | Webtoon | Light novel |
+| `vi` | Manga | Webtoon | Light novel |
+| `th` | มังงะ | เว็บตูน | ไลต์โนเวล |
+| `hi` | मांगा | वेबटून | लाइट नॉवल |
+| `uk` | Манга | Вебтуни | Ранобе |
+| `nl` | Manga’s | Webtoons | Light novels |
+| `sv` | Manga | Webtoons | Light novels |
+| `cs` | Manga | Webtoony | Light novely |
+| `el` | Manga | Webtoon | Light novel |
+| `ro` | Manga | Webtoonuri | Light novel-uri |
+| `hu` | Mangák | Webtoonok | Light novelek |
+
 ## Footer, paging and errors
 
 A long list's controls are named after its heading (`{list} pages`), which arrives in the nominative, so German,

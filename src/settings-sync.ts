@@ -10,6 +10,7 @@ import { LANGUAGE_KEY } from './i18n/languages'
 import { accountGeneration } from './tracking/account-link'
 import { parseList } from './plugin-list'
 import { parseValues, type Settings, type SettingValues } from './settings-store'
+import { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from './social/choices'
 import { COUNTRY_KEY } from './sources/country'
 import { DISABLED_SOURCES_KEY } from './sources/disabled-sources'
 import { HIDDEN_ICONS_KEY } from './sources/hidden-icons'
@@ -37,7 +38,7 @@ export const POSITIONS_PACE_MS = 30_000
 const LISTS = [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY]
 
 /** Every setting that follows the account. The volume, the tracking sites' sessions and the party stay on the device. */
-export const SETTINGS_KEYS: readonly string[] = [...LISTS, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY]
+export const SETTINGS_KEYS: readonly string[] = [...LISTS, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY]
 
 const same = (a: SettingValues, b: SettingValues) => JSON.stringify(a) === JSON.stringify(b)
 
