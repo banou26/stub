@@ -19,12 +19,10 @@ Which means the export line **is** the on switch, and the test file says so befo
 > this module exports IS what runs. A source is disabled by not being exported here, which is a
 > deletion of one line and therefore silently undone by anyone adding one back.
 
-The count is pinned by name and by length at `tests/unit/sources/index.test.ts:19-24`, ending in
-`expect(names).toHaveLength(25)`. If you have seen the figure 36 anywhere, that is JustWatch's
-provider mapping table, not this: `PACKAGE_ORIGIN_MAP` (`src/sources/justwatch/id.ts`) has 13
-package keys pointing at 9 origins, and none of those 13 is a source module.
+The count is pinned by name and by length at `tests/unit/sources/index.test.ts:32-40`, ending in
+`expect(names).toHaveLength(36)`.
 
-One trap before the tables. **The module name is not the origin.** Four of the 25 publish under a
+One trap before the tables. **The module name is not the origin.** Four of them publish under a
 prefix that is not what the export is called: `jikan` publishes `mal:`, `crunchyroll` publishes `cr:`,
 `unogs` publishes `nf:`, `justwatch` publishes `jw:`. Grepping for `nf:` finds the Netflix source;
 grepping for `netflix` finds nothing.
