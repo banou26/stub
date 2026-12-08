@@ -140,9 +140,14 @@ test('the New episodes row lands under Current season, headed as it is, and its 
 
   await page.goto(`${origin}/`)
   const cards = page.locator('a[href^="/media/"]')
+  // Current season's cards, waited for and tried first: the popular rows draw their cards a few frames sooner, and
+  // none of theirs is a work tracked by episode
+  const seasonal = season(page).locator('xpath=..').locator('a[href^="/media/"]')
+  await expect(seasonal.nth(WATCHED - 1)).toBeVisible({ timeout: 60_000 })
   await expect(cards.nth(2 * WATCHED)).toBeVisible({ timeout: 60_000 })
   expect(recommendedAsked, 'nothing asked of AniList for Recommended for you while the lists are empty').toEqual([])
-  const uris = [...new Set(await cards.evaluateAll(links => links.map(link => link.getAttribute('href')!.slice('/media/'.length))))]
+  const hrefs = (links: Locator) => links.evaluateAll(links => links.map(link => link.getAttribute('href')!.slice('/media/'.length)))
+  const uris = [...new Set([...await hrefs(seasonal), ...await hrefs(cards)])]
   let watched = 0
   for (const uri of uris) if (watched < WATCHED && await watch(page, uri)) watched++
   expect(watched, 'the control: enough works tracked by episode').toBe(WATCHED)
