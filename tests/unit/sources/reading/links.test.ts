@@ -1,0 +1,72 @@
+import { readFileSync } from 'node:fs'
+import { expect, test } from 'vite-plus/test'
+
+import { readingHandles, type ReadingLink } from '../../../../src/sources/reading/links'
+
+/** A work's format and links, as AniList's single media answer recorded them. */
+const recorded = (file: string) =>
+  (JSON.parse(readFileSync(new URL(`../anilist/__fixtures__/${file}`, import.meta.url), 'utf-8')) as {
+    data: { Media: { format: string, externalLinks: ReadingLink[] } }
+  }).data.Media
+
+const handlesOf = (file: string) => {
+  const { externalLinks, format } = recorded(file)
+  return readingHandles(externalLinks, format)
+}
+
+const link = (url: string, fields: Partial<ReadingLink> = {}): ReadingLink => ({ url, type: 'STREAMING', isDisabled: false, ...fields })
+
+test('Omniscient Reader\'s seven WEBTOON editions, each in the language its path names', () => {
+  expect(handlesOf('anilist-webtoon-119257.json')).toEqual([
+    ['en', 2154, 'en/action/omniscient-reader'], ['th', 2106, 'th/fantasy/omniscient-reader'], ['zh', 2089, 'zh-hant/fantasy/duzhe'],
+    ['es', 2208, 'es/fantasy/omniscient-reader'], ['fr', 2175, 'fr/fantasy/omniscient-reader'],
+    ['de', 2582, 'de/fantasy/omniscient-reader'], ['id', 2109, 'id/fantasy/omniscient-reader'],
+  ].map(([language, id, path]) => ({
+    origin: 'webtoon', id: `${language}.${id}`, url: `https://www.webtoons.com/${path}/list?title_no=${id}`, scope: 'RUN',
+  })))
+})
+
+test('Chainsaw Man\'s two parts on Shonen Jump+, and no handle for its MANGA Plus, VIZ or Naver links', () => {
+  expect(handlesOf('anilist-manga-105778.json')).toEqual([
+    { origin: 'jumpplus', id: 'ja.e10834108156650024834', url: 'https://shonenjumpplus.com/episode/10834108156650024834', scope: 'RUN' },
+    { origin: 'jumpplus', id: 'ja.e3270375685341574016', url: 'https://shonenjumpplus.com/episode/3270375685341574016', scope: 'RUN' },
+  ])
+})
+
+test('a one-shot counts, and a link AniList names no language for is still Japanese on the shared reader', () => {
+  expect(handlesOf('anilist-one-shot-136807.json').map(handle => `${handle.origin}:${handle.id}`)).toEqual(['jumpplus:ja.e3269754496401369355'])
+})
+
+// Hand-made links in the shapes the design read on AniList: Frieren's Sunday Webry detail page and NANA's Jump+ volume
+test('a detail page, a volume, a link of another kind, a disabled one and one on no reading site mint nothing', () => {
+  expect(readingHandles([
+    link('https://www.sunday-webry.com/detail.php?title_id=1056'),
+    link('https://shonenjumpplus.com/volume/3270375685313427890'),
+    link('https://shonenjumpplus.com/episode/1', { type: 'INFO' }),
+    link('https://shonenjumpplus.com/episode/2', { isDisabled: true }),
+    link('https://www.webtoons.com/list?title_no=3'),
+    link('https://mangaplus.shueisha.co.jp/titles/100037'),
+    link('not a url'),
+    null,
+  ], 'MANGA')).toEqual([])
+})
+
+test('only a format a site lists its works in: no novel and no anime', () => {
+  const links = [link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'), link('https://shonenjumpplus.com/episode/10834108156650024834')]
+  expect(readingHandles(links, 'NOVEL')).toEqual([])
+  expect(readingHandles(links, 'TV')).toEqual([])
+  expect(readingHandles(links, null)).toEqual([])
+  expect(readingHandles(links, 'MANGA'), 'the control').toHaveLength(2)
+})
+
+test('an id named by several links is minted once, from the first', () => {
+  expect(readingHandles([
+    link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'),
+    link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'),
+    link('https://www.webtoons.com/en/action/another-work/list?title_no=2155'),
+    link('https://m.webtoons.com/en/action/omniscient-reader/list?title_no=2154&page=2'),
+  ], 'MANGA').map(handle => [handle.id, handle.url])).toEqual([
+    ['en.2154', 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'],
+    ['en.2155', 'https://www.webtoons.com/en/action/another-work/list?title_no=2155'],
+  ])
+})
