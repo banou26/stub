@@ -739,7 +739,7 @@ describe("a book's activity", () => {
   beforeEach(() => {
     social.posted.length = 0
     social.asked = 0
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'read', 'completed'] }
     vi.stubGlobal('location', { origin: 'https://stub.fkn.app' })
     stubSettings()
   })
@@ -795,8 +795,7 @@ describe("a book's activity", () => {
     await vi.waitFor(() => expect(social.posted).toEqual([expect.objectContaining({ kind })]))
   })
 
-  // Social has no kind for a read yet, so a chapter raised posts nothing even with the book's switch on
-  test("with Manga on, a book's start and completion post with its title and page, and a chapter raised posts nothing", async () => {
+  test("with Manga on, a book's start, a chapter read and its completion post with its title and page", async () => {
     vi.useFakeTimers()
     setPosted('manga', true)
     answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
@@ -809,12 +808,30 @@ describe("a book's activity", () => {
     await choose(host, 'COMPLETED')
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING' }), expect.objectContaining({ progress: 1 }), expect.objectContaining({ status: 'COMPLETED' })])
-    await vi.waitFor(() => expect(social.posted).toHaveLength(2))
-    expect(social.posted).toStrictEqual(['started', 'completed'].map(kind => ({ kind, title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' })))
+    await vi.waitFor(() => expect(social.posted).toHaveLength(3))
+    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }
+    expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Chapter 1' }, { kind: 'completed', ...post }])
   })
 
-  // a show's first episode raised puts it on a list and posts that episode; a book's posts its start, once
-  test('with Manga on, a book put on a list by its first chapter posts Started once, with no chapter', async () => {
+  // someone who allowed stub before it posted reads, and has not answered Social's card for them
+  test('with Manga on and reads not allowed on Social, a chapter raised posts nothing, and the start still does', async () => {
+    vi.useFakeTimers()
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    setPosted('manga', true)
+    answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' }, labels: SETTLED })
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    await choose(host, 'WATCHING')
+    await settle()
+    await raise(host)
+    await settle()
+    expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING' }), expect.objectContaining({ progress: 1 })])
+    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }])
+  })
+
+  // a show's first episode raised puts it on a list and posts that episode; a book's posts its start, once, and the
+  // chapters after it as reads
+  test('with Manga on, a book put on a list by its first chapter posts Started once with no chapter, then each chapter raised', async () => {
     vi.useFakeTimers()
     setPosted('manga', true)
     answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
@@ -825,11 +842,12 @@ describe("a book's activity", () => {
     await raise(host)
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progress: 1 }), expect.objectContaining({ progress: 2 })])
-    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
-    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(2))
+    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }
+    expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Chapter 2' }])
   })
 
-  test('with Light Novels on, a light novel put on a list by its first volume posts Started once, with no volume', async () => {
+  test('with Light Novels on, a light novel put on a list by its first volume posts Started once with no volume, then each volume raised', async () => {
     vi.useFakeTimers()
     setPosted('novels', true)
     const NOVEL = 'ag:(anilist:85470)'
@@ -841,8 +859,9 @@ describe("a book's activity", () => {
     await raise(host)
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progressVolumes: 1 }), expect.objectContaining({ progressVolumes: 2 })])
-    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
-    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)', subject: 'anilist:85470' }])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(2))
+    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)', subject: 'anilist:85470' }
+    expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Volume 2' }])
   })
 
   // a work in one part is read or watched whole, so its toggle completes it
@@ -862,8 +881,9 @@ describe("a book's activity", () => {
     expect(social.posted).toStrictEqual([{ kind: 'completed', title: 'A show', link: `https://stub.fkn.app/title/${uri}`, subject }])
   })
 
-  // a raise leaves a status a tracker holds as it is, so Plan to read stays and the book has not started
-  test('with Manga on, a book in Plan to read raised posts nothing, its status left as it was', async () => {
+  // a raise leaves a status a tracker holds as it is, so Plan to read stays and the book has not started: its chapter
+  // is read all the same, as a planned show's episode raised is watched
+  test('with Manga on, a book in Plan to read raised posts the chapter read and no start, its status left as it was', async () => {
     vi.useFakeTimers()
     setPosted('manga', true)
     const planned = { status: 'PLANNING', progress: 0, episodeCount: 232 }
@@ -872,7 +892,8 @@ describe("a book's activity", () => {
     await raise(host)
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(saves()).toEqual([[MANGA, { progress: 1 }]])
-    expect([social.asked, social.posted]).toEqual([0, []])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
+    expect(social.posted).toStrictEqual([{ kind: 'read', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778', detail: 'Chapter 1' }])
   })
 })
 

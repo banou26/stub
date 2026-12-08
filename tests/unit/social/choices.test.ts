@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import {
-  ADULT, categoryOf, isPosted, labelsOf, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, SOCIAL_CATEGORIES_KEY,
+  ADULT, categoryOf, isPosted, kindsAsked, labelsOf, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, SOCIAL_CATEGORIES_KEY,
   SOCIAL_NEVER_KEY, watchSocialChoices, type PostedTitle, type SocialChoices,
 } from '../../../src/social/choices'
 
@@ -76,12 +76,27 @@ describe('what is posted', () => {
     }
   })
 
-  // Social has no kind for a read yet
-  test('a book with its switch on posts its start and its completion, and never a chapter raised', () => {
+  test('a book with its switch on posts its start, its reads and its completion, and a video posts no read', () => {
     const books = choices({ manga: true, webtoons: true, novels: true })
     for (const title of [CHAINSAW_MAN, OMNISCIENT_READER, LOOK_BACK, MUSHOKU_NOVEL]) {
-      expect([isPosted(books, 'started', title), isPosted(books, 'completed', title), isPosted(books, 'watched', title)], categoryOf(title)).toEqual([true, true, false])
+      expect((['started', 'read', 'completed', 'watched'] as const).map(kind => isPosted(books, kind, title)), categoryOf(title)).toEqual([true, true, true, false])
     }
+    for (const title of [FRIEREN, SUZUME, BREAKING_BAD, OPPENHEIMER]) expect(isPosted(books, 'read', title), categoryOf(title)).toBe(false)
+    expect(isPosted(DEFAULTS, 'read', CHAINSAW_MAN), 'the control: its switch off').toBe(false)
+  })
+})
+
+// Social shows the viewer a card for each kind an app asks for and lacks: someone who never turned a book's switch on
+// is asked nothing about reading
+describe('the kinds stub asks Social for', () => {
+  test("a video's three with the defaults, as before the switches, whatever a video's own switch says", () => {
+    expect(kindsAsked(DEFAULTS)).toEqual(['started', 'watched', 'completed'])
+    expect(kindsAsked(choices({ anime: false, series: false, movies: false }))).toEqual(['started', 'watched', 'completed'])
+  })
+
+  test('and a read once any of the three of books is on', () => {
+    for (const id of ['manga', 'webtoons', 'novels'] as const) expect(kindsAsked(choices({ [id]: true })), id).toEqual(['started', 'watched', 'completed', 'read'])
+    expect(kindsAsked(choices({ manga: true, webtoons: true, novels: true })), 'each kind once').toEqual(['started', 'watched', 'completed', 'read'])
   })
 })
 

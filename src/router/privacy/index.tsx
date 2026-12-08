@@ -92,7 +92,8 @@ const Privacy = () => (
       it on Social, stub posts to your Social page each time a save in a title's tracking row starts it, raises
       its episode count or completes it: the title, its cover, the episode and a link to its page on stub. A book is
       posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no status,
-      with no chapter or volume in the post, and when it is completed; a chapter or a volume raised is never posted.
+      with no chapter or volume in the post, and when it is completed; a chapter or a volume raised after that is
+      posted with its number, once you allowed reading posts on Social.
       Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga,
       Webtoons and Light Novels once you turn them on, and the genres and tags whose titles are never posted, where 18+
       stands for every title AniList marks adult. While a category of its kind, videos or books, is off, or you keep

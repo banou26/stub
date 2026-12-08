@@ -19,8 +19,8 @@ const LABELS = defineMessages({
   novels: { id: 'Light Novels#category', defaultMessage: 'Light Novels', description: 'category' },
 })
 
-// a chapter or a volume raised posts nothing: Social has no kind for a read yet
-const KINDS: Record<Medium, readonly Post['kind'][]> = { VIDEO: ['started', 'watched', 'completed'], BOOK: ['started', 'completed'] }
+// a chapter or a volume raised is a read, as an episode raised is a watch
+const KINDS: Record<Medium, readonly Post['kind'][]> = { VIDEO: ['started', 'watched', 'completed'], BOOK: ['started', 'read', 'completed'] }
 
 export type PostCategory = 'anime' | 'series' | 'movies' | 'manga' | 'webtoons' | 'novels'
 
@@ -94,6 +94,14 @@ export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], t
   const out = new Set(never.map(pickKey))
   return ![...labels.genres, ...labels.tags, ...labels.adult ? [ADULT] : []].some(label => out.has(pickKey(label)))
 }
+
+/**
+ * The kinds stub asks Social to let it post: a video's always, so that someone who posted before these switches is
+ * asked nothing new, and a book's once one of its categories is posted. Social asks the viewer about the kinds an app
+ * already allowed lacks, and the app keeps posting the others meanwhile.
+ */
+export const kindsAsked = ({ posted }: Pick<SocialChoices, 'posted'>): Post['kind'][] =>
+  [...new Set(POST_CATEGORIES.flatMap(({ id, medium }) => medium === 'VIDEO' || posted[id] ? KINDS[medium] : []))]
 
 type Details = { settled?: boolean | null, genres?: readonly string[] | null, tags?: readonly string[] | null, spoilerTags?: readonly string[] | null, isAdult?: boolean | null }
 

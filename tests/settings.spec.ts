@@ -1268,6 +1268,30 @@ test('each switch under Post to Social is kept across a reload', async ({ page }
   expect(await postSwitches(page), 'kept').toEqual(switched)
 })
 
+// someone who allowed stub before it posted reads: Social asks them about reads once a book's switch is turned on, and
+// until they answer there the page says where
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`at ${width} px a book's switch on with reads not allowed on Social shows where to allow them, inside the page, and none once Social allows them`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await tracking(page, ALLOWED, { 'stub.social.categories': '{"manga":true}' })
+    const line = posts(page).locator('a.link')
+    await expect(line).toHaveText('Allow reading posts on Social.')
+    expect([await line.getAttribute('href'), await line.getAttribute('target')]).toEqual(['https://social.fkn.app/', '_blank'])
+    const { master, rows } = await socialRows(page)
+    // the six switches, the line, then the tags never posted
+    expect(rows).toHaveLength(8)
+    expect(rows[6]!.right, 'inside Post to Social').toBeLessThanOrEqual(master.right + 0.5)
+    expect(rows[6]!.top, 'under the last switch').toBeGreaterThanOrEqual(rows[5]!.bottom)
+    expect(rows[7]!.top, 'over the tags never posted').toBeGreaterThanOrEqual(rows[6]!.bottom)
+    for (const ratio of await contrasts(page, '[data-setting="social"] .posts a.link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
+    expect(await overflowX(page)).toBe(0)
+    // the fake Social allows an ask at once, as the viewer allowing it there would
+    await posts(page).getByRole('switch', { name: 'Webtoons', exact: true }).click()
+    await expect(line).toHaveCount(0)
+    expect(JSON.parse((await readLocal(page))['spec.social']!).kinds.sort()).toEqual(['completed', 'read', 'started', 'watched'])
+  })
+}
+
 test('the picker reads None, 18+ and a typed tag picked are chips, the picks are kept across a reload, and each chip removes its own', async ({ page }) => {
   await tracking(page)
   await expect(picker(page)).toHaveText('None')

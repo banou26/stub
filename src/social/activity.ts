@@ -16,9 +16,6 @@ export const activityOrigin = (loc: { origin: string, hostname?: string } = glob
   return inFknSandbox({ hostname }) ? CANONICAL_SANDBOX_ORIGIN : loc.origin
 }
 
-/** The kinds stub asks to post: a show started, an episode count raised, a show completed. */
-export const POSTED_KINDS: Post['kind'][] = ['started', 'watched', 'completed']
-
 // Social's caps: code points after NFC for the text, characters for a link, printable ASCII for the subject
 const MAX_TITLE = 150
 const MAX_DETAIL = 40

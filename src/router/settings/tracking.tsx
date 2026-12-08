@@ -7,8 +7,7 @@ import { useIntl } from 'react-intl'
 import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-select'
 import { site } from '../../site'
 import { social, SOCIAL_SITE } from '../../social'
-import { POSTED_KINDS } from '../../social/activity'
-import { ADULT, ADULT_WORD, pickKey, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices } from '../../social/choices'
+import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
 import { Switch, switchesStyle } from './playback'
@@ -24,7 +23,8 @@ const style = css`
  * What stub posts to the viewer's Social page. Post to Social is read from Social when shown and when the page comes
  * back into view; only a press turns it on, which installs Social and asks the viewer there. While it is on, a switch
  * per category of title and the genres and tags whose titles are never posted show under it, with the search page's
- * picker offering 18+ first, then the genres the search page offers, and any tag typed.
+ * picker offering 18+ first, then the genres the search page offers, and any tag typed. Turning a book's category on
+ * is the press that asks Social for reads, and a line says so while Social has not allowed them.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
@@ -47,10 +47,18 @@ export const TrackingSection = () => {
 
   const press = (on: boolean) => {
     setPressed(on)
-    void (on ? social.allowPublishing({ kinds: POSTED_KINDS }) : social.stopPublishing()).then(state => {
+    void (on ? social.allowPublishing({ kinds: kindsAsked(readSocialChoices()) }) : social.stopPublishing()).then(state => {
       setCurrent(state)
       setPressed(undefined)
     })
+  }
+
+  // a category turned on may post a kind Social has not allowed stub yet: asked on this press and on no other, since
+  // each ask shows the viewer Social's card again
+  const post = (category: PostCategory, value: boolean) => {
+    setPosted(category, value)
+    const kinds = kindsAsked(readSocialChoices())
+    if (value && current?.state === 'allowed' && kinds.some(kind => !current.kinds.includes(kind))) void social.allowPublishing({ kinds }).then(setCurrent)
   }
 
   const labelOf = (value: string) => value === ADULT ? intl.formatMessage({ id: '18+#a title for adults only', defaultMessage: '18+', description: 'a title for adults only' }) : genreLabel(value)
@@ -68,6 +76,7 @@ export const TrackingSection = () => {
   const ask = state === 'asked' ? intl.formatMessage({ id: 'Allow it on Social.', defaultMessage: 'Allow it on Social.' })
     : state === 'no-name' ? intl.formatMessage({ id: 'Pick a name on Social first.', defaultMessage: 'Pick a name on Social first.' })
     : undefined
+  const unread = current?.state === 'allowed' && kindsAsked({ posted }).includes('read') && !current.kinds.includes('read')
   const refusal = state === 'locked' ? intl.formatMessage({ id: "The FKN account's storage is locked on this device", defaultMessage: "The FKN account's storage is locked on this device" })
     : state && !ask && state !== 'allowed' && state !== 'off' ? intl.formatMessage({ id: 'Social is not available right now. Try again later.', defaultMessage: 'Social is not available right now. Try again later.' })
     : undefined
@@ -82,8 +91,13 @@ export const TrackingSection = () => {
       {on ? (
         <div className="posts">
           {POST_CATEGORIES.map(({ id, label }) => (
-            <Switch key={id} on={posted[id]} set={value => setPosted(id, value)}>{intl.formatMessage(label)}</Switch>
+            <Switch key={id} on={posted[id]} set={value => post(id, value)}>{intl.formatMessage(label)}</Switch>
           ))}
+          {unread ? (
+            <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer">
+              {intl.formatMessage({ id: 'Allow reading posts on Social.', defaultMessage: 'Allow reading posts on Social.' })}
+            </a>
+          ) : undefined}
           <div className="row" data-setting="social-never">
             <FilterSelect
               label={intl.formatMessage({ id: 'Never post titles tagged', defaultMessage: 'Never post titles tagged' })}

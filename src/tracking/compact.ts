@@ -67,7 +67,7 @@ export type Row = {
 }
 
 /** What a save of the row tells the viewer's Social page, `episode` being the count a raise reached. */
-export type Activity = { kind: 'started' | 'watched' | 'completed', episode?: number }
+export type Activity = { kind: 'started' | 'watched' | 'read' | 'completed', episode?: number, chapter?: number, volume?: number }
 
 type Counted = Pick<Row, 'status' | 'progress' | 'progressVolumes'>
 
@@ -75,18 +75,21 @@ type Counted = Pick<Row, 'status' | 'progress' | 'progressVolumes'>
  * The strongest change from `from` to `to`: Completed, else progress up, else Watching; or nothing to tell. A book's
  * row (the one counting volumes) raised from no status and nothing read is the book started, as Reading picked is: the
  * raise puts it on the viewer's lists at Reading (`patchFor`), chapters or volumes alike, and only from nothing, so a
- * second raise before the trackers answer is a raise again.
+ * second raise before the trackers answer is a raise again. Raised from there, it is a read of the chapter it now
+ * counts, or of the volume when only its volumes rose.
  */
 export const activityOf = (from: Counted, to: Counted): Activity | undefined =>
   to.status === 'COMPLETED' && from.status !== 'COMPLETED' ? { kind: 'completed' }
   : to.progressVolumes !== undefined && !from.status && !from.progress && !from.progressVolumes && (to.progress || to.progressVolumes) ? { kind: 'started' }
-  : to.progress > from.progress ? { kind: 'watched', episode: to.progress }
+  : to.progress > from.progress ? to.progressVolumes === undefined ? { kind: 'watched', episode: to.progress } : { kind: 'read', chapter: to.progress }
+  : to.progressVolumes !== undefined && to.progressVolumes > (from.progressVolumes ?? 0) ? { kind: 'read', volume: to.progressVolumes }
   : to.status === 'WATCHING' && from.status !== 'WATCHING' ? { kind: 'started' }
   : undefined
 
 /** Whether a save's fields hold `activity`'s change, so that the save landing is the change landing. */
 export const holds = (fields: Fields, activity: Activity) =>
-  activity.kind === 'watched' ? fields.progress === activity.episode
+  activity.volume !== undefined ? fields.progressVolumes === activity.volume
+  : activity.kind === 'watched' || activity.kind === 'read' ? fields.progress === (activity.episode ?? activity.chapter)
   : fields.status === (activity.kind === 'completed' ? 'COMPLETED' : 'WATCHING')
 
 const WRITABLE_STATES = new Set(['LISTED', 'NOT_LISTED'])

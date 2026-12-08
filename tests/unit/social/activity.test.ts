@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { activityOrigin, createPoster, postOf } from '../../../src/social/activity'
 import { readSocialChoices, type SocialChoices } from '../../../src/social/choices'
-import { activityOf } from '../../../src/tracking/compact'
+import { activityOf, holds } from '../../../src/tracking/compact'
 
 // STUB-58 (publish what you watch to your Social profile): what a save of the tracking row posts, and when.
 
@@ -26,16 +26,35 @@ describe('what a save of the tracking row tells', () => {
     expect(activityOf({ status: 'WATCHING', progress: 3 }, { status: 'PAUSED', progress: 3 })).toBeUndefined()
   })
 
-  // a book's row counts volumes beside its chapters, and posts no chapter or volume read
+  // a book's row counts volumes beside its chapters: raised past its start, each is a read
   test("a book's: raised from nothing, by a chapter or a volume, it is started, as Reading picked is, and only from nothing", () => {
     const nothing = { status: null, progress: 0, progressVolumes: 0 }
     expect(activityOf(nothing, { ...nothing, progress: 1 }), 'its first chapter').toStrictEqual({ kind: 'started' })
     expect(activityOf(nothing, { ...nothing, progressVolumes: 1 }), 'its first volume').toStrictEqual({ kind: 'started' })
     expect(activityOf(nothing, { ...nothing, status: 'WATCHING' }), 'Reading picked').toStrictEqual({ kind: 'started' })
     expect(activityOf(nothing, { ...nothing, status: 'COMPLETED', progress: 1 }), 'a one-shot read').toStrictEqual({ kind: 'completed' })
-    expect(activityOf({ ...nothing, progress: 1 }, { ...nothing, progress: 2 }), 'a second raise before the trackers answer').toStrictEqual({ kind: 'watched', episode: 2 })
-    expect(activityOf({ ...nothing, progressVolumes: 1 }, { ...nothing, progressVolumes: 2 }), 'a second volume').toBeUndefined()
-    expect(activityOf({ ...nothing, status: 'PLANNING' }, { ...nothing, status: 'PLANNING', progress: 1 }), 'raised from Plan to read').toStrictEqual({ kind: 'watched', episode: 1 })
+    expect(activityOf({ ...nothing, progress: 1 }, { ...nothing, progress: 2 }), 'a second raise before the trackers answer').toStrictEqual({ kind: 'read', chapter: 2 })
+    expect(activityOf({ ...nothing, progressVolumes: 1 }, { ...nothing, progressVolumes: 2 }), 'a second volume').toStrictEqual({ kind: 'read', volume: 2 })
+    expect(activityOf({ ...nothing, status: 'PLANNING' }, { ...nothing, status: 'PLANNING', progress: 1 }), 'raised from Plan to read').toStrictEqual({ kind: 'read', chapter: 1 })
+  })
+
+  test("a book's chapter or volume raised is a read of it, the chapter where both rose, and a show's episode stays a watch", () => {
+    const reading = { status: 'WATCHING', progress: 11, progressVolumes: 2 }
+    expect(activityOf(reading, { ...reading, progress: 12 })).toStrictEqual({ kind: 'read', chapter: 12 })
+    expect(activityOf(reading, { ...reading, progressVolumes: 3 })).toStrictEqual({ kind: 'read', volume: 3 })
+    expect(activityOf(reading, { ...reading, progress: 20, progressVolumes: 3 }), 'both').toStrictEqual({ kind: 'read', chapter: 20 })
+    expect(activityOf(reading, { ...reading, progress: 10, progressVolumes: 1 }), 'lowered').toBeUndefined()
+    expect(activityOf(reading, { ...reading, status: 'COMPLETED', progress: 12 }), 'finished wins').toStrictEqual({ kind: 'completed' })
+    expect(activityOf({ status: 'WATCHING', progress: 11 }, { status: 'WATCHING', progress: 12 }), 'the control: a show').toStrictEqual({ kind: 'watched', episode: 12 })
+  })
+
+  // a slower tracker's earlier save, or a card's save of another field, is not the read landing
+  test('a save holds a read when it carries that chapter, or that volume', () => {
+    expect(holds({ progress: 12 }, { kind: 'read', chapter: 12 })).toBe(true)
+    expect(holds({ progress: 11 }, { kind: 'read', chapter: 12 })).toBe(false)
+    expect(holds({ progressVolumes: 3 }, { kind: 'read', volume: 3 })).toBe(true)
+    expect(holds({ progress: 3 }, { kind: 'read', volume: 3 }), "a chapter's save is not the volume's").toBe(false)
+    expect(holds({ progress: 12 }, { kind: 'watched', episode: 12 }), 'the control: an episode').toBe(true)
   })
 })
 

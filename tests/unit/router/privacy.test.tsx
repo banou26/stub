@@ -52,9 +52,9 @@ test('says what Post to Social and watch party connections share', () => {
   expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).toContain('/settings#tracking')
 })
 
-test("says which titles Post to Social posts: a book's start and end, the categories under the switch, and the genres and tags kept out", () => {
+test("says which titles Post to Social posts: a book's start, reads and end, the categories under the switch, and the genres and tags kept out", () => {
   const { text: page } = text()
-  expect(page).toContain('A book is posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no status, with no chapter or volume in the post, and when it is completed; a chapter or a volume raised is never posted.')
+  expect(page).toContain('A book is posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no status, with no chapter or volume in the post, and when it is completed; a chapter or a volume raised after that is posted with its number, once you allowed reading posts on Social.')
   expect(page).toContain('Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga, Webtoons and Light Novels once you turn them on, and the genres and tags whose titles are never posted, where 18+ stands for every title AniList marks adult.')
   expect(page).toContain('While a category of its kind, videos or books, is off, or you keep any genre or tag out, a save made before a title\'s details are known is not posted, and while you keep any out, an anime or a book is posted only once AniList has answered for it.')
   expect(page).toContain('Turning the switch off stops new posts, and a change under it applies from the next post.')
