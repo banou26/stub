@@ -91,12 +91,15 @@ const Privacy = () => (
       If you turn on Post to Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
       it on Social, stub posts to your Social page each time a save in a title's tracking row starts it, raises
       its episode count or completes it: the title, its cover, the episode and a link to its page on stub. A book is
-      posted when it is started or completed, never for a chapter or a volume. Under the switch you choose the categories
-      posted, Anime, Series and Movies until you change them, and Manga, Webtoons and Light Novels once you turn them on,
-      and the genres and tags whose titles are never posted, where 18+ stands for every title AniList marks adult. While
-      you keep any out, a title is posted only once its genres and tags are known. Social keeps these posts and shows
-      them to the people you chose there, where you can delete them. Turning the switch off stops new posts, and a
-      change under it applies from the next post.
+      posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no status,
+      with no chapter or volume in the post, and when it is completed; a chapter or a volume raised is never posted.
+      Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga,
+      Webtoons and Light Novels once you turn them on, and the genres and tags whose titles are never posted, where 18+
+      stands for every title AniList marks adult. While a category of its kind, videos or books, is off, or you keep
+      any genre or tag out, a save made before a title's details are known is not posted, and while you keep any out, an
+      anime or a book is posted only once AniList has answered for it. Social keeps these posts and shows them to the people you
+      chose there, where you can delete them. Turning the switch off stops new posts, and a change under it applies
+      from the next post.
     </p>
     <p>
       If you are signed in to Social when you join or host a watch party, stub silently connects to Social in
