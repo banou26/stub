@@ -709,8 +709,9 @@ input MediaInput {
   """Asks the reading platforms for a book's units: only a book's preview and page send it."""
   units: Boolean
   """
-  The name the page's address spells the title by, its last segment. Only for a source whose id names two titles to
-  pick the one so named, when nothing else says which: stored nowhere, and no other source reads it.
+  The name the page's address spells the title by, its last segment. Every source is handed it with the rest of the
+  input, a plugin's included, and stub stores it nowhere. Of stub's own sources only JustWatch reads it, to pick which of
+  the two titles one of its ids names when nothing else says which.
   """
   slug: String
 }
