@@ -23,6 +23,7 @@
 import type { LinkProposal, Plugin, PluginContext, PluginOutput } from './contract'
 
 import { filterFlippedRefusals } from './guards'
+import { READING_ORIGINS } from './origins'
 import { claimEndpoints } from './profile'
 
 /**
@@ -210,8 +211,8 @@ const proposal = (
  * | any, `provenance = address` | | never consumed here (3.3) |
  * | `INCLUDES` | `fromOrigin = toOrigin` and `toParent = fromUri` | `PART_OF(toUri, fromUri)` reason `asserted` |
  * | `INCLUDES` | otherwise | refused `foreign-includes`, no downgrade |
- * | any, `fromOrigin = toOrigin` | `toUri = fromParent` or `fromUri = toParent` | `PART_OF` from the extending id to its prefix, reason `prefix` |
- * | any, `fromOrigin = toOrigin` | otherwise | refused `disagreeing-ids` and downgraded |
+ * | any, `fromOrigin = toOrigin`, no reading platform | `toUri = fromParent` or `fromUri = toParent` | `PART_OF` from the extending id to its prefix, reason `prefix` |
+ * | any, `fromOrigin = toOrigin`, no reading platform | otherwise | refused `disagreeing-ids` and downgraded |
  * | `PART_OF` | RUN into RUN, or RUN into CONTAINER | `PART_OF` as claimed, reason `asserted` (an `ask` claim carries `containing`) |
  * | `PART_OF` | CONTAINER into RUN | refused `inverted` |
  * | `SAME_AS` | equal | propose `SAME_AS`: the writer's guards decide |
@@ -244,7 +245,8 @@ export const decide = (candidate: Candidate): LinkProposal[] => {
     return [proposal(candidate, 'INCLUDES', fromUri, toUri, 'foreign-includes', { status: 'refused' })]
   }
 
-  if (fromOrigin === toOrigin) {
+  // a reading platform's ids are an id space each (an edition, a part), so two of them are no two precisions of one
+  if (fromOrigin === toOrigin && !READING_ORIGINS.has(fromOrigin)) {
     // specificity is PREFIX EXTENSION, never length (`src/utils/uri.ts:23-34`, fc36ffc)
     if (toUri === fromParent) return [proposal(candidate, 'PART_OF', fromUri, toUri, 'prefix')]
     if (fromUri === toParent) return [proposal(candidate, 'PART_OF', toUri, fromUri, 'prefix')]

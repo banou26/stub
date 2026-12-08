@@ -1,7 +1,9 @@
 /**
  * A book's ids on a reading platform: what the engine joins and what it refuses, on hand-built rows.
  *
- * A reading origin names a book, so a video naming one of its ids is refused like a video naming a manga.
+ * One book has several ids on one platform, an edition per language and a series per part, so two of them in one
+ * cluster do not disagree. Two works still never join through one: their AniList ids do. And a reading origin names a
+ * book, so a video naming one of its ids is refused like a video naming a manga.
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
@@ -21,6 +23,14 @@ const linksOf = async (uri: string) =>
     { uri }
   )).map(row => `${String(row.fromUri)} ${String(row.toUri)} ${String(row.status)} ${String(row.reason)}`)
 
+// Omniscient Reader's seven WEBTOON editions, and Chainsaw Man's two parts on Shonen Jump+, as AniList links them
+const EDITIONS = ['en.2154', 'th.2106', 'zh.2089', 'es.2208', 'fr.2175', 'de.2582', 'id.2109'].map(id => `webtoon:${id}`)
+const PARTS = ['ja.e10834108156650024834', 'ja.e3270375685341574016'].map(id => `jumpplus:${id}`)
+
+const manga = (uri: string, name: string, claims: string[]) => media(uri, {
+  type: 'MANGA', categories: ['MANGA'], titles: [title('en', name)], handles: claims.map(claim => sameAs(media(claim))),
+})
+
 const clusterOf = async (uri: string) =>
   (await rowsOf(
     `MATCH (m:Media {uri: $uri})-[:MEMBER_OF]->(c:Cluster)<-[:MEMBER_OF]-(other:Media)
@@ -31,6 +41,14 @@ const clusterOf = async (uri: string) =>
 beforeAll(async () => {
   await enableGraph(true)
   await ingestAnswers([
+    await answer('media', manga('anilist:119257', 'Omniscient Reader', EDITIONS)),
+    await answer('media', manga('anilist:105778', 'Chainsaw Man', PARTS)),
+    // a platform's own answer naming its other part, as one answer for a work in two parts does
+    await answer('media', manga('anilist:903', 'Nine hundred and three', ['jumpplus:ja.e6', 'jumpplus:ja.e7'])),
+    await answer('media', manga('jumpplus:ja.e6', 'Part one', ['jumpplus:ja.e7'])),
+    // two works naming one edition
+    await answer('media', manga('anilist:500', 'Five hundred', ['webtoon:en.500'])),
+    await answer('media', manga('anilist:501', 'Five hundred and one', ['webtoon:en.500'])),
     // an anime naming an Omniscient Reader edition, which only the WEBTOON origin says is a book
     await answer('media', media('kitsu:9', {
       type: 'TV', categories: ['ANIME', 'SERIES'], titles: [title('en', 'Nine')],
@@ -43,6 +61,29 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await closeGraph()
+})
+
+test('a book\'s seven editions on one platform are one cluster, with no disagreeing ids', async () => {
+  expect(await clusterOf('anilist:119257')).toEqual(['anilist:119257', ...EDITIONS].sort())
+  expect((await linksOf('anilist:119257')).filter(link => !link.endsWith('active asserted'))).toEqual([])
+  const [cluster] = await rowsOf('MATCH (m:Media {uri: \'anilist:119257\'})-[:MEMBER_OF]->(c:Cluster) RETURN c.anomalies AS anomalies')
+  expect(String(cluster!.anomalies)).toBe('[]')
+})
+
+test('and so are a work\'s two parts on one platform', async () => {
+  expect(await clusterOf('anilist:105778')).toEqual(['anilist:105778', ...PARTS].sort())
+})
+
+test('a part naming the work\'s other part is the same work, not a disagreement', async () => {
+  expect(await clusterOf('anilist:903')).toEqual(['anilist:903', 'jumpplus:ja.e6', 'jumpplus:ja.e7'])
+  expect((await linksOf('jumpplus:ja.e6')).filter(link => !link.endsWith('active asserted'))).toEqual([])
+  const [cluster] = await rowsOf('MATCH (m:Media {uri: \'anilist:903\'})-[:MEMBER_OF]->(c:Cluster) RETURN c.anomalies AS anomalies')
+  expect(String(cluster!.anomalies)).toBe('[]')
+})
+
+test('two works naming one edition stay two', async () => {
+  expect(await clusterOf('anilist:500')).not.toContain('anilist:501')
+  expect(await clusterOf('anilist:501')).not.toContain('anilist:500')
 })
 
 test('a video naming a reading platform\'s id is refused cross-medium, and stays apart from it', async () => {

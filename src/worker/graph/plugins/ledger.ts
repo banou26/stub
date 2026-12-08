@@ -1,5 +1,5 @@
 import type { Refusal } from './contract'
-import { mediumOf, type Medium } from './origins'
+import { mediumOf, READING_ORIGINS, type Medium } from './origins'
 import { PER_RUN_ORIGINS, SEASON_SCOPED_ORIGINS } from './sameness'
 import { componentsOf, pairKey, type Components } from './union-find'
 
@@ -97,8 +97,15 @@ export const identityOf = (uri: string): string => {
   return borrowed ? `${borrowed[1]}:${borrowed[2]}` : uri
 }
 
-/** The space a uri's id is unique in: its origin, or the catalogue an `offline` id borrows from. */
-export const identitySpaceOf = (uri: string): string => originOf(identityOf(uri))
+/**
+ * The space a uri's id is unique in: its origin, or the catalogue an `offline` id borrows from.
+ *
+ * A reading platform's id is a space of its own, because one book has several on one platform (an edition per
+ * language, a series per part), so two of them in one cluster never disagree. Two works still never join through
+ * one, since their own catalogue ids do disagree.
+ */
+export const identitySpaceOf = (uri: string): string =>
+  READING_ORIGINS.has(originOf(uri)) ? uri : originOf(identityOf(uri))
 
 export const unknownProfile = (uri: string): ProfileFacts => ({
   uri,
