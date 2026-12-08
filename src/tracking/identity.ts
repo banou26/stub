@@ -6,7 +6,7 @@ import type { CatalogRow, IndexedOrigin } from '../sources/offline/index-lookup'
 
 import { catalogRefs, INDEXED_ORIGINS } from '../sources/offline/index-lookup'
 import { origin as offlineOrigin } from '../sources/offline/normalize'
-import { BOOK_ORIGINS } from '../worker/graph/plugins/origins'
+import { BOOK_ORIGINS, READING_ORIGINS } from '../worker/graph/plugins/origins'
 import { fromAggregatedUri, fromUri, isAggregatedUri, isUri, type UriValues } from '../utils/uri'
 import { mediumOrVideo } from './aggregate'
 
@@ -94,7 +94,8 @@ export const identify = (uri: string, catalog?: CatalogLookup, medium?: Medium |
   const ambiguousKeys: string[][] = []
   const byOrigin = new Map<string, string[]>()
   for (const handle of handles) {
-    if (CATALOGUE.has(handle.origin) || handle.origin === offlineOrigin) continue
+    // a reading platform's id names an edition or a part, several to a work, so none is a key
+    if (CATALOGUE.has(handle.origin) || handle.origin === offlineOrigin || READING_ORIGINS.has(handle.origin)) continue
     byOrigin.set(handle.origin, [...byOrigin.get(handle.origin) ?? [], handle.id])
   }
   for (const [origin, ids] of [...byOrigin].sort(([a], [b]) => a.localeCompare(b))) {
