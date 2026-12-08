@@ -8,7 +8,7 @@ import { defineMessages } from 'react-intl'
 
 import { settings } from '../settings-store'
 import { genreKey } from '../sources/justwatch/genres'
-import { isWebtoon } from '../worker/graph/plugins/origins'
+import { isWebtoon, type Medium } from '../worker/graph/plugins/origins'
 
 const LABELS = defineMessages({
   anime: { id: 'Anime#category', defaultMessage: 'Anime', description: 'category' },
@@ -19,25 +19,25 @@ const LABELS = defineMessages({
   novels: { id: 'Light Novels#category', defaultMessage: 'Light Novels', description: 'category' },
 })
 
-const VIDEO: readonly Post['kind'][] = ['started', 'watched', 'completed']
 // a chapter or a volume raised posts nothing: Social has no kind for a read yet
-const BOOK: readonly Post['kind'][] = ['started', 'completed']
+const KINDS: Record<Medium, readonly Post['kind'][]> = { VIDEO: ['started', 'watched', 'completed'], BOOK: ['started', 'completed'] }
 
 export type PostCategory = 'anime' | 'series' | 'movies' | 'manga' | 'webtoons' | 'novels'
 
 /**
  * The categories a title is posted under, in Settings' order: each one's word, whether it is posted until the viewer
- * says otherwise, the same for everyone, the kinds of post it makes, and whether AniList files its titles, the one
- * source of the adult mark. Nothing about a book is posted until its category is turned on, and someone who posted
- * before these switches posts as before.
+ * says otherwise, the same for everyone, its medium, which tells the kinds of post it makes and the categories a title
+ * may still move between while its sources answer, and whether AniList files its titles, the one source of the adult
+ * mark. Nothing about a book is posted until its category is turned on, and someone who posted before these switches
+ * posts as before.
  */
-export const POST_CATEGORIES: readonly { id: PostCategory, label: MessageDescriptor, on: boolean, kinds: readonly Post['kind'][], anilist: boolean }[] = [
-  { id: 'anime', label: LABELS.anime, on: true, kinds: VIDEO, anilist: true },
-  { id: 'series', label: LABELS.series, on: true, kinds: VIDEO, anilist: false },
-  { id: 'movies', label: LABELS.movies, on: true, kinds: VIDEO, anilist: false },
-  { id: 'manga', label: LABELS.manga, on: false, kinds: BOOK, anilist: true },
-  { id: 'webtoons', label: LABELS.webtoons, on: false, kinds: BOOK, anilist: true },
-  { id: 'novels', label: LABELS.novels, on: false, kinds: BOOK, anilist: true },
+export const POST_CATEGORIES: readonly { id: PostCategory, label: MessageDescriptor, on: boolean, medium: Medium, anilist: boolean }[] = [
+  { id: 'anime', label: LABELS.anime, on: true, medium: 'VIDEO', anilist: true },
+  { id: 'series', label: LABELS.series, on: true, medium: 'VIDEO', anilist: false },
+  { id: 'movies', label: LABELS.movies, on: true, medium: 'VIDEO', anilist: false },
+  { id: 'manga', label: LABELS.manga, on: false, medium: 'BOOK', anilist: true },
+  { id: 'webtoons', label: LABELS.webtoons, on: false, medium: 'BOOK', anilist: true },
+  { id: 'novels', label: LABELS.novels, on: false, medium: 'BOOK', anilist: true },
 ]
 
 // a title's category by the first of these its sources file it under: a book's before a video's, as
@@ -69,18 +69,21 @@ export type SocialChoices = { posted: Readonly<Record<PostCategory, boolean>>, n
 
 /**
  * Whether a post of `kind` about `title` is made: its category is posted and makes that kind, and none of its genres
- * or tags, in any letter case, nor its adult mark, is one the viewer keeps out. While anything is kept out, a title
- * whose labels are not known is not posted, nor one AniList files before AniList itself has answered its mark, which
- * a failed, slow or turned off AniList never does; with nothing kept out, nothing waits on them.
+ * or tags, in any letter case, nor its adult mark, is one the viewer keeps out. Before its details settle (no
+ * `labels`), a post goes only when no answer still to come could change that: nothing is kept out, and every category
+ * of its medium is posted, since its sources may yet file it under another. Once they settle, while anything is kept
+ * out, a title AniList files waits on AniList's own answer for its mark, which a failed, slow or turned off AniList
+ * never gives.
  */
 export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], title: PostedTitle): boolean => {
   const category = POST_CATEGORIES.find(({ id }) => id === categoryOf(title))
-  if (!category || !posted[category.id] || !category.kinds.includes(kind)) return false
+  if (!category || !posted[category.id] || !KINDS[category.medium].includes(kind)) return false
+  const { labels } = title
+  if (!labels) return !never.length && POST_CATEGORIES.every(({ id, medium }) => medium !== category.medium || posted[id])
   if (!never.length) return true
-  if (!title.labels || (category.anilist && title.labels.adult === undefined)) return false
+  if (category.anilist && labels.adult === undefined) return false
   const out = new Set(never.map(genreKey))
-  const { genres, tags, adult } = title.labels
-  return ![...genres, ...tags, ...adult ? [ADULT] : []].some(label => out.has(genreKey(label)))
+  return ![...labels.genres, ...labels.tags, ...labels.adult ? [ADULT] : []].some(label => out.has(genreKey(label)))
 }
 
 /** A title's labels from the details a page holds, once every source asked has answered, and none before. */

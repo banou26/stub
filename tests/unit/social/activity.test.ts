@@ -94,7 +94,7 @@ describe('the poster', () => {
   })
 
   // the viewer's choices as they stand when each save lands, the defaults unless given
-  const CHAINSAW_MAN = { title: 'Chainsaw Man', uri: 'ag:(anilist:105778,malmanga:116778)', categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'JP' }
+  const CHAINSAW_MAN = { title: 'Chainsaw Man', uri: 'ag:(anilist:105778,malmanga:116778)', categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'JP', labels: { genres: [], tags: [], adult: false } }
   const books = (): SocialChoices => ({ ...readSocialChoices(), posted: { ...readSocialChoices().posted, manga: true } })
 
   test("a book's start and completion are posted only with its switch on, as a show's are, and a chapter raised never", async () => {

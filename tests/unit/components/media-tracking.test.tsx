@@ -726,6 +726,8 @@ const stubSettings = () => {
 
 describe("a book's activity", () => {
   const MANGA = 'ag:(anilist:105778,malmanga:116778)'
+  // its details settled, with nothing kept out: a book posts before that only while all three reading switches are on
+  const SETTLED = { genres: [], tags: [], adult: false }
   beforeEach(() => {
     social.posted.length = 0
     social.asked = 0
@@ -790,7 +792,7 @@ describe("a book's activity", () => {
     vi.useFakeTimers()
     setPosted('manga', true)
     answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
-    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' } })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' }, labels: SETTLED })
     const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     await choose(host, 'WATCHING')
     await settle()
@@ -808,7 +810,7 @@ describe("a book's activity", () => {
     vi.useFakeTimers()
     setPosted('manga', true)
     answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
-    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' } })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' }, labels: SETTLED })
     const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     await raise(host)
     await settle()

@@ -66,7 +66,8 @@ describe('what is posted', () => {
   })
 
   test("each switch posts its own category alone, and one turned off stops that category's posts alone", () => {
-    const titles = { anime: FRIEREN, series: BREAKING_BAD, movies: OPPENHEIMER, manga: CHAINSAW_MAN, webtoons: OMNISCIENT_READER, novels: MUSHOKU_NOVEL }
+    const titles = Object.fromEntries(Object.entries({ anime: FRIEREN, series: BREAKING_BAD, movies: OPPENHEIMER, manga: CHAINSAW_MAN, webtoons: OMNISCIENT_READER, novels: MUSHOKU_NOVEL })
+      .map(([category, title]) => [category, labelled(title)]))
     for (const { id } of POST_CATEGORIES) {
       const only = choices(Object.fromEntries(POST_CATEGORIES.map(category => [category.id, category.id === id])))
       const allBut = choices(Object.fromEntries(POST_CATEGORIES.map(category => [category.id, category.id !== id])))
@@ -104,10 +105,18 @@ describe('the genres and tags never posted', () => {
     expect(isPosted(DEFAULTS, 'started', labelled(FRIEREN, { adult: true })), 'nothing kept out until the viewer picks').toBe(true)
   })
 
-  test('with anything picked, a title whose labels are not known yet is not posted; with nothing picked, nothing waits', () => {
-    expect(isPosted(choices({}, ['Gore']), 'started', FRIEREN)).toBe(false)
-    expect(isPosted(choices({}, [ADULT]), 'started', OPPENHEIMER)).toBe(false)
-    expect(isPosted(DEFAULTS, 'started', FRIEREN)).toBe(true)
+  // JustWatch files a co-produced anime as a series alone until AniList or TVmaze answer, and a comic's country comes late
+  test('before its details settle, a post goes only with nothing picked and every switch its medium could take on', () => {
+    const SERIES_FOR_NOW: PostedTitle = { categories: ['SERIES'], type: 'TV' }
+    expect(isPosted(DEFAULTS, 'watched', SERIES_FOR_NOW), 'the defaults: a video at once').toBe(true)
+    expect(isPosted(choices({ anime: false }), 'watched', SERIES_FOR_NOW), 'Anime off: it may yet be anime').toBe(false)
+    expect(isPosted(choices({ anime: false }), 'watched', labelled(SERIES_FOR_NOW)), 'settled a series').toBe(true)
+    expect(isPosted(choices({ movies: false }), 'started', FRIEREN), 'any video switch off').toBe(false)
+    expect(isPosted(choices({ manga: true }), 'started', CHAINSAW_MAN), 'a book, Webtoons and Light Novels off').toBe(false)
+    expect(isPosted(choices({ manga: true }), 'started', labelled(CHAINSAW_MAN)), 'settled a manga').toBe(true)
+    expect(isPosted(choices({ manga: true, webtoons: true, novels: true }), 'started', CHAINSAW_MAN), 'every reading switch on').toBe(true)
+    expect(isPosted(choices({}, ['Gore']), 'started', FRIEREN), 'a genre picked').toBe(false)
+    expect(isPosted(choices({}, [ADULT]), 'started', OPPENHEIMER), '18+ picked').toBe(false)
   })
 
   test("a title's labels are known once every source asked has answered, with no adult mark until AniList gives one", () => {
