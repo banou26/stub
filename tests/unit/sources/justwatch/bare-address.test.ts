@@ -34,9 +34,11 @@ const listed = async (category: 'MOVIE' | 'SERIES', page: unknown, objectId: str
 }
 
 // JustWatch as the worker asks it: `cluster` is what the graph holds for the address, `later` what it holds after the
-// first change, if one ever comes, and `slug` the name the page's address spells
-const askJustWatch = async (uri: string, cluster?: unknown, later?: unknown, slug?: string) => {
+// first change, if one ever comes, `slug` the name the page's address spells, `nodes` what JustWatch answers, and
+// `failing` the nodes whose first ask fails
+const askJustWatch = async (uri: string, cluster?: unknown, later?: unknown, slug?: string, { nodes = NODES, failing = [] as string[] } = {}) => {
   const asked: string[] = []
+  const failed = new Set(failing)
   let listened = false
   let held = cluster
   const context = {
@@ -51,7 +53,8 @@ const askJustWatch = async (uri: string, cluster?: unknown, later?: unknown, slu
       if (url !== JW_API) throw new Error(`no recorded answer for ${url}`)
       const { nodeId } = JSON.parse(init?.body ?? '{}').variables
       asked.push(nodeId)
-      return { json: async () => ({ data: { node: NODES[nodeId] ?? null } }) }
+      if (failed.delete(nodeId)) throw new TypeError('Failed to fetch')
+      return { json: async () => ({ data: { node: nodes[nodeId] ?? null } }) }
     },
   }
   const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri, slug } }, context).next()
@@ -173,12 +176,33 @@ test('a site that keeps films and shows, opened cold with its name: an id naming
     .toEqual({ asked: ['ts403680', 'tm403680'], listened: false, uri: 'jw:403680', scope: 'CONTAINER', categories: ['SERIES'], title: 'The Numbers' })
 })
 
-// neither node titled so, it goes on as with no name: the show the id names first, and no season of it established
+// asked with the clock run past every wait: the cluster's format's, then the season's
+const askCold = async (...ask: Parameters<typeof askJustWatch>) => {
+  vi.useFakeTimers()
+  const pending = askJustWatch(...ask)
+  await vi.advanceTimersByTimeAsync(60_000)
+  const answer = await pending
+  vi.useRealTimers()
+  return answer
+}
+
+// neither node titled so, it goes on as with no name, asking neither node again: the show the id names first, and no
+// season of it established; the film whose number names no show
 test('a site that keeps films and shows, opened cold with a name neither node has: as with no name', async () => {
   current.site = 'stub'
-  vi.useFakeTimers()
-  const pending = askJustWatch('ag:(jw:403680)', undefined, undefined, 'ted-lasso')
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(await pending).toEqual({ asked: ['ts403680', 'tm403680', 'ts403680'], listened: true, uri: null, scope: null, categories: null, title: null })
-  vi.useRealTimers()
+  const show = await askCold('ag:(jw:403680)')
+  expect(show, 'the control: no name').toEqual({ asked: ['ts403680'], listened: true, uri: null, scope: null, categories: null, title: null })
+  expect(await askCold('ag:(jw:403680)', undefined, undefined, 'ted-lasso')).toEqual({ ...show, asked: ['ts403680', 'tm403680'] })
+  const film = await askCold('ag:(jw:1465819)')
+  expect(film, 'the control: no name').toEqual({ asked: ['ts1465819', 'tm1465819'], listened: true, uri: 'jw:1465819', scope: 'RUN', categories: ['MOVIE'], title: 'The End of Oak Street' })
+  expect(await askCold('ag:(jw:1465819)', undefined, undefined, 'ted-lasso')).toEqual(film)
+})
+
+// a node whose ask failed says nothing of whether it is titled so too, and is asked again once the wait is over
+test('a site that keeps films and shows, opened cold with its name: a node failing to answer is as with no name', async () => {
+  current.site = 'stub'
+  const film = { listened: true, uri: 'jw:1465819', scope: 'RUN', categories: ['MOVIE'], title: 'The End of Oak Street' }
+  expect(await askCold('ag:(jw:1465819)'), 'the control: no name').toEqual({ asked: ['ts1465819', 'tm1465819'], ...film })
+  expect(await askCold('ag:(jw:1465819)', undefined, undefined, 'the-end-of-oak-street', { failing: ['ts1465819'] }))
+    .toEqual({ asked: ['ts1465819', 'tm1465819', 'ts1465819'], ...film })
 })

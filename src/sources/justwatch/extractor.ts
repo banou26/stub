@@ -1163,12 +1163,28 @@ const SITE_NODES: Partial<Record<Site, 'tm' | 'ts'>> = { movie: 'tm', series: 't
 const formatted = <M extends { categories?: readonly string[] | null }>(media?: M | null) =>
   ['MOVIE', 'SERIES'].some(category => media?.categories?.includes(category)) ? media : undefined
 
+type NodeOf = (kind: 'ts' | 'tm') => Promise<JWShowNode | undefined>
+
+// The id's nodes as one answer asks them, each once: `deduplicatedFetch` only joins an ask still in flight. A failed ask
+// is not kept, so whoever asks that node next asks it again.
+const nodesOf = (objectId: string, ctx: ExtractorServerContext, details?: boolean | null): NodeOf => {
+  const asked = new Map<string, Promise<JWShowNode | undefined>>()
+  return kind => {
+    const known = asked.get(kind)
+    if (known) return known
+    const node = getNodeDetails(`${kind}${objectId}`, ctx, details).then(response => response.data?.node)
+    asked.set(kind, node)
+    node.catch(() => asked.delete(kind))
+    return node
+  }
+}
+
 // On a site keeping films and shows, an address naming the bare id alone that no cluster holds yet, as a page opened
 // cold, has nothing but its name to say which of the id's two titles it means: the one whose title it spells, when only
-// one is. Without it, the cluster's format is waited for 15 s, and never comes.
-const namedNode = async (uri: string, objectId: string, ctx: ExtractorServerContext, details?: boolean | null, slug?: string | null) => {
+// one is, and both nodes answered. Without it, the cluster's format is waited for 15 s, and never comes.
+const namedNode = async (uri: string, nodeOf: NodeOf, ctx: ExtractorServerContext, slug?: string | null) => {
   if (!slug || SITE_NODES[site] || formatted(await ctx.findAggregatedMedia(uri))) return undefined
-  const nodes = await Promise.all(['ts', 'tm'].map(async kind => (await getNodeDetails(`${kind}${objectId}`, ctx, details)).data?.node))
+  const nodes = await Promise.all([nodeOf('ts'), nodeOf('tm')]).catch(() => [])
   const [named, ...others] = nodes.filter(node => node && [node.content.title, node.translated?.title].some(title => slugOf(title) === slug))
   return others.length ? undefined : named
 }
@@ -1177,20 +1193,19 @@ const namedNode = async (uri: string, objectId: string, ctx: ExtractorServerCont
 // which to ask first: a film can read as a series (a source stamping SERIES on every row, or MAL's ONA
 // where JustWatch files a film), so the other is asked when the first is not titled like the cluster.
 // Penguin Highway's `ts403680` is The Numbers, measured 2026-10-19.
-const bareNode = async (uri: string, objectId: string, ctx: ExtractorServerContext, details?: boolean | null) => {
+const bareNode = async (uri: string, nodeOf: NodeOf, ctx: ExtractorServerContext) => {
   const kept = SITE_NODES[site]
-  if (kept) return (await getNodeDetails(`${kept}${objectId}`, ctx, details)).data?.node
+  if (kept) return nodeOf(kept)
   const cluster = await waitForMedia(uri, ctx, formatted)
   const titles: string[] = (cluster?.titles ?? []).map((title: { title: string }) => title.title)
   const titled = async (node?: JWShowNode | null) => Boolean(node && (await rankByTitle(titles, [node], node => node.content?.title)).length)
-  const [first, second] = cluster?.categories?.includes('MOVIE') ? ['tm', 'ts'] : ['ts', 'tm']
-  const guess = (await getNodeDetails(`${first}${objectId}`, ctx, details)).data?.node
-  const theOther = async () => (await getNodeDetails(`${second}${objectId}`, ctx, details)).data?.node
+  const [first, second] = cluster?.categories?.includes('MOVIE') ? ['tm', 'ts'] as const : ['ts', 'tm'] as const
+  const guess = await nodeOf(first)
   // nothing named the title, as on a page opened cold: the node the id names, the show's where it names two. A film
   // whose number no show has was asked as that show, and its page read No page found (2026-12-08)
-  if (!titles.length) return guess ?? await theOther()
+  if (!titles.length) return guess ?? await nodeOf(second)
   if (await titled(guess)) return guess
-  const other = await theOther()
+  const other = await nodeOf(second)
   return await titled(other) ? other : guess
 }
 
@@ -1198,12 +1213,11 @@ const resolveMedia = async (uri: string, ctx: ExtractorServerContext, details?: 
   const jwUri = extractAggregatedUriOrigin(uri, origin)
   if (jwUri) {
     const { objectId, seasonObjectId } = splitJwId(jwUri.id)
+    const nodeOf = nodesOf(objectId, ctx, details)
     const bare = seasonObjectId == null && isAggregatedUri(uri)
     const alone = originsOfUri(uri).every(member => member === origin)
-    const named = bare && alone ? await namedNode(uri, objectId, ctx, details, slug) : undefined
-    const node = named ?? (bare
-      ? await bareNode(uri, objectId, ctx, details)
-      : (await getNodeDetails(`ts${objectId}`, ctx, details)).data?.node)
+    const named = bare && alone ? await namedNode(uri, nodeOf, ctx, slug) : undefined
+    const node = named ?? (bare ? await bareNode(uri, nodeOf, ctx) : await nodeOf('ts'))
     if (!node) return null
     // a show its address names alone has no run to pick, so it is the show, as the home row answers it; only on
     // series.fkn.app or where the address's name picked it, since elsewhere the node is the cluster's guess at which
