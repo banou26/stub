@@ -53,10 +53,11 @@ import { readAnomalies } from './anomalies'
 import { attachmentsOf, listingIndexOf, listingVerdict, preferredRunOf } from './containment'
 import { aggregateEpisodeFields, aggregateFields, byScoreThenUri, cardOf } from './fields'
 import { readComponents } from './guards'
+import { READING_ORIGINS } from './origins'
 import { ownShift } from './range'
 
 /** The version of 5.1: bumped when a rule below changes, which retracts and recomputes every row. */
-export const AGGREGATE_VERSION = 15
+export const AGGREGATE_VERSION = 16
 
 /** The id every minted cluster carries, so an id is readable as one at a glance in a trace. */
 const ID_PREFIX = 'cl:'
@@ -98,6 +99,10 @@ type EpisodeRow = {
   raw: Record<string, unknown>
   fieldSeq: Record<string, number>
   hasEpisodeKey: string
+  /** A book's unit, the number its platform shows and whether that number is the platform's own sequence. */
+  unit: string | null
+  unitNumber: number | null
+  unitSequence: boolean
 }
 
 type ContainmentRow = {
@@ -196,18 +201,26 @@ const readContainment = async (ctx: PluginContext): Promise<ContainmentRow[]> =>
 /** One episode row of either scan, with its own numbering and the key it hangs by. */
 const episodeRowOf = (row: Record<string, unknown>): EpisodeRow => {
   const raw = parseRecord(row.raw)
+  const origin = String(row.origin ?? '')
+  // only a reading platform's row is a unit, so a video row that sets `unit` keys as every video row does
+  const reading = READING_ORIGINS.has(origin)
+  const unit = reading ? asText(raw.unit) : null
   return {
     mediaUri: String(row.mediaUri),
     uri: String(row.uri),
-    origin: String(row.origin ?? ''),
+    origin,
     id: String(row.id ?? ''),
-    number: asNumber(row.episodeNumber),
+    // a unit has no episode number: one set by mistake would number its slot and reach the trim and the counts
+    number: unit ? null : asNumber(row.episodeNumber),
     seasonNumber: asNumber(row.seasonNumber),
     numberSpace: asText(row.numberSpace) ?? 'season',
     score: asNumber(raw.score),
     raw,
     fieldSeq: numbersOf(row.fieldSeq),
     hasEpisodeKey: String(row.hasEpisodeKey ?? ''),
+    unit,
+    unitNumber: reading ? asNumber(raw.unitNumber) : null,
+    unitSequence: reading && raw.unitSequence === true,
   }
 }
 
@@ -612,13 +625,23 @@ const grouping = () => {
 
 const isPositiveWhole = (value: number | null): value is number => value !== null && Number.isInteger(value) && value >= 1
 
+/**
+ * What a book's numbered unit joins on: its unit and its number, and for a platform's own sequence its list too, so
+ * that list joins no other. A unit with no number is a special, which joins nothing.
+ */
+const unitKeyOf = (episode: EpisodeRow): string | undefined =>
+  episode.unit && episode.unitNumber !== null
+    ? `${episode.unit}:${episode.unitSequence ? `${episode.mediaUri}:` : ''}${episode.unitNumber}`
+    : undefined
+
 /** One row filling a slot: how it got there, at what number, and the keys that prove it (3.2). */
 type Filled = { row: EpisodeRow, number: number | null, via: 'member' | 'aligned', supports: string[] }
 
-/** One slot as this pass computed it, with the rows that fill it. */
+/** One slot as this pass computed it, with the rows that fill it, and the book's unit it is when it is one. */
 type BuiltSlot = {
   id: string
   number: number | null
+  unit?: { unit: string, unitNumber: number | null, unitSequence: boolean }
   rows: Filled[]
 }
 
@@ -642,7 +665,9 @@ const countingOn = (episodes: readonly EpisodeRow[], runLength: number): Set<str
 
 /**
  * The slots of one cluster: its member episodes grouped by `EPISODE_LINK` component and then by
- * positive whole number, inside this one cluster (5.4 P5).
+ * positive whole number, inside this one cluster (5.4 P5). A book's unit groups by `unitKeyOf` instead, into a slot
+ * whose id carries that key and whose `number` stays NULL, so its number, a decimal maybe, never reaches a number
+ * column. The source gives a number once per list, so two rows of one key always come from two members.
  *
  * `mergeByEpisodeNumber` is "safe ONLY because its input is one run" (`db.ts:465-468`), and that is
  * exactly the fence here: the input is the cluster's own member episodes and nothing else, so two
@@ -669,13 +694,14 @@ const slotsOf = (options: {
     if (inCluster.has(link.fromUri) && inCluster.has(link.toUri)) groups.union(link.fromUri, link.toUri)
   }
   const numberOf = (episode: EpisodeRow): number | null => options.renumber.get(episode.uri)?.number ?? episode.number
-  const byNumber = new Map<number, string>()
+  const byKey = new Map<string, string>()
   for (const episode of episodes) {
     const number = numberOf(episode)
-    if (!isPositiveWhole(number)) continue
-    const first = byNumber.get(number)
+    const key = unitKeyOf(episode) ?? (isPositiveWhole(number) ? String(number) : undefined)
+    if (key === undefined) continue
+    const first = byKey.get(key)
     if (first) groups.union(first, episode.uri)
-    else byNumber.set(number, episode.uri)
+    else byKey.set(key, episode.uri)
   }
 
   const members = new Map<string, EpisodeRow[]>()
@@ -690,9 +716,12 @@ const slotsOf = (options: {
     // with no pair in the graph every row of a group already carries one number, so the choice only
     // decides which of two numberings a proven renumbering publishes: the run's own, the lowest
     const number = numbers.length ? Math.min(...numbers) : null
+    const unitRow = rows.find(row => row.unit)
+    const unitKey = unitRow && unitKeyOf(unitRow)
     slots.push({
-      id: number === null ? `${clusterId}#s:${root}` : `${clusterId}#${number}`,
+      id: unitKey ? `${clusterId}#${unitKey}` : number === null ? `${clusterId}#s:${root}` : `${clusterId}#${number}`,
       number,
+      ...unitRow?.unit ? { unit: { unit: unitRow.unit, unitNumber: unitRow.unitNumber, unitSequence: unitRow.unitSequence } } : {},
       rows: rows.map(row => {
         // `via` says where the NUMBER came from (3.2): a member row a pair renumbered is `aligned`
         // and names that pair beside its own hang, which is 8.2's Crunchyroll 13 to 20 onto 1 to 8
@@ -706,9 +735,11 @@ const slotsOf = (options: {
       }),
     })
   }
+  // a unit slot states no `number`, so it is placed by its unit's
+  const orderOf = (slot: BuiltSlot): number | null => slot.number ?? slot.unit?.unitNumber ?? null
   return slots.sort((a, b) =>
-    (a.number === null ? 1 : 0) - (b.number === null ? 1 : 0)
-    || (a.number ?? 0) - (b.number ?? 0)
+    (orderOf(a) === null ? 1 : 0) - (orderOf(b) === null ? 1 : 0)
+    || (orderOf(a) ?? 0) - (orderOf(b) ?? 0)
     || compare(a.id, b.id))
 }
 

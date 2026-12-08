@@ -115,7 +115,7 @@ let counters = { wakes: 0, passes: 0, audits: 0, totalMs: 0, longestMs: 0 }
 // of those keys rather than out of a second query per change.
 const KEY_SEPARATOR = '\u0000'
 
-/** A `Slot` id is `<clusterId>#<number>` or `<clusterId>#s:<uri>` (2.2), so the cluster is its head. */
+/** A `Slot` id is `<clusterId>#<number>`, `<clusterId>#<unit>:<number>` or `<clusterId>#s:<uri>` (2.2), so the cluster is its head. */
 const clusterOfSlot = (id: string): string => {
   const hash = id.indexOf('#')
   return hash < 0 ? id : id.slice(0, hash)

@@ -328,7 +328,7 @@ export type PassTrigger = {
 // it names by splitting that key rather than by a second query per change.
 const KEY_SEPARATOR = '\u0000'
 
-/** A `Slot` id is `<clusterId>#<number>` or `<clusterId>#s:<uri>` (2.2), so the cluster is its head. */
+/** A `Slot` id is `<clusterId>#<number>`, `<clusterId>#<unit>:<number>` or `<clusterId>#s:<uri>` (2.2), so the cluster is its head. */
 const clusterOfSlot = (id: string): string => {
   const hash = id.indexOf('#')
   return hash < 0 ? id : id.slice(0, hash)

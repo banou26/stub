@@ -160,7 +160,8 @@ export const PLUGIN_NODE_TABLES = [
   )`,
   'CREATE NODE TABLE IF NOT EXISTS Alias(id STRING PRIMARY KEY, clusterId STRING, by STRING, version INT64)',
   `CREATE NODE TABLE IF NOT EXISTS Slot(
-    id STRING PRIMARY KEY,         // '<clusterId>#<number>', or '<clusterId>#s:<lowest uri>' for a special
+    id STRING PRIMARY KEY,         // '<clusterId>#<number>', '<clusterId>#<unit>:<number>' for a book's unit, or
+                                   // '<clusterId>#s:<lowest uri>' for a special
     by STRING, version INT64, clusterId STRING, number INT64,
     episode JSON                   // the aggregated Episode with provenance (6.4)
   )`,
