@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "+18",
   "404 No page found": "404 Sayfa bulunamadı",
   "? Episodes": "? bölüm",
   "A score is a whole number from 0 to 100": "Puan 0 ile 100 arasında bir tam sayıdır",
@@ -278,6 +279,7 @@
   "Native": "Yerel",
   "Needs the FKN browser extension.": "FKN tarayıcı uzantısı gerekir.",
   "Netflix playback currently needs the FKN browser extension.": "Netflix oynatma şu anda FKN tarayıcı uzantısını gerektiriyor.",
+  "Never post titles tagged": "Bu etiketleri taşıyan başlıkları asla paylaşma",
   "Newest": "En yeni",
   "Next": "Sonraki",
   "Next episode": "Sonraki bölüm",
@@ -296,6 +298,7 @@
   "No sources yet": "Henüz kaynak yok",
   "No subtitles found.": "Altyazı bulunamadı.",
   "Nobody has joined yet.": "Henüz kimse katılmadı.",
+  "None#no genre or tag picked": "Hiçbiri",
   "Not connected": "Bağlı değil",
   "Not set#a party track": "Ayarlanmadı",
   "Not yet aired#airing status": "Henüz yayınlanmadı",

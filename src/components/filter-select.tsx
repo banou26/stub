@@ -36,6 +36,7 @@ const style = css`
     background: rgba(255, 255, 255, 0.04);
     color: rgba(255, 255, 255, 0.85);
     font-size: 1.5rem;
+    font-weight: 400;
     font-family: inherit;
     cursor: pointer;
     text-align: start;
@@ -155,6 +156,8 @@ type Props = {
   searchable?: string
   /** Offer values the option list does not contain, so a url can carry a genre this build never saw. */
   allowCustom?: boolean
+  /** What the control reads while nothing is picked: Any unless given. */
+  empty?: string
 }
 
 /**
@@ -168,7 +171,7 @@ type Props = {
  */
 const FilterSelect = ({
   label, options, selected, onChange,
-  multiple = false, searchable, allowCustom = false,
+  multiple = false, searchable, allowCustom = false, empty,
 }: Props) => {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
@@ -292,7 +295,7 @@ const FilterSelect = ({
         aria-activedescendant={searchable === undefined ? activeDescendant : undefined}
       >
         <span className={selected.length ? 'value' : 'value any'}>
-          {selected.length ? summary : intl.formatMessage({ id: 'Any#no filter picked', defaultMessage: 'Any', description: 'no filter picked' })}
+          {selected.length ? summary : empty ?? intl.formatMessage({ id: 'Any#no filter picked', defaultMessage: 'Any', description: 'no filter picked' })}
         </span>
         <ChevronDown size={16} className="chevron"/>
       </button>

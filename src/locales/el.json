@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Η σελίδα δεν βρέθηκε",
   "? Episodes": "? επεισόδια",
   "A score is a whole number from 0 to 100": "Η βαθμολογία είναι ακέραιος αριθμός από 0 έως 100",
@@ -278,6 +279,7 @@
   "Native": "Εγγενείς",
   "Needs the FKN browser extension.": "Απαιτεί την επέκταση προγράμματος περιήγησης FKN.",
   "Netflix playback currently needs the FKN browser extension.": "Η αναπαραγωγή από το Netflix απαιτεί προς το παρόν την επέκταση προγράμματος περιήγησης FKN.",
+  "Never post titles tagged": "Να μη δημοσιεύονται ποτέ τίτλοι με ετικέτες",
   "Newest": "Νεότερα",
   "Next": "Επόμενο",
   "Next episode": "Επόμενο επεισόδιο",
@@ -296,6 +298,7 @@
   "No sources yet": "Καμία πηγή ακόμη",
   "No subtitles found.": "Δεν βρέθηκαν υπότιτλοι.",
   "Nobody has joined yet.": "Δεν έχει συμμετάσχει κανείς ακόμη.",
+  "None#no genre or tag picked": "Κανένα",
   "Not connected": "Χωρίς συσχέτιση",
   "Not set#a party track": "Δεν έχει οριστεί",
   "Not yet aired#airing status": "Δεν έχει προβληθεί ακόμη",

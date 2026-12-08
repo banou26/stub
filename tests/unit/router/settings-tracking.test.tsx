@@ -2,7 +2,10 @@
 import { mount, unmount, withIntl } from '../components/dom'
 
 import { act } from 'preact/test-utils'
-import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+
+// lucide-react is CommonJS and requires react under node; no behaviour here
+vi.mock('lucide-react', () => Object.fromEntries(['Check', 'ChevronDown', 'Search', 'X'].map(name => [name, () => null])))
 
 // STUB-58 (publish what you watch to your Social profile): Settings, Tracking holds the switch that asks
 // Social to take stub's posts, and says where the viewer stands there. Social's package is faked behind fkn.app's
@@ -52,6 +55,19 @@ vi.mock('@fkn/lib/packages', () => ({
 
 const { TrackingSection } = await import('../../../src/router/settings/tracking')
 const { social: publishing } = await import('../../../src/social')
+const { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } = await import('../../../src/social/choices')
+
+// the settings that follow the account, where the switches under Post to Social and the picks are kept
+const stored = new Map<string, string>()
+beforeEach(() => {
+  stored.clear()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value) },
+    removeItem: (key: string) => { stored.delete(key) },
+  })
+})
+afterEach(() => { vi.unstubAllGlobals() })
 
 beforeEach(async () => {
   // a call that throws drops the one connection the page keeps, so each test connects afresh
@@ -132,4 +148,84 @@ test('turning it off stops the posts', async () => {
   expect(on()).toBe(true)
   await press(false)
   expect([social.stops, social.asks, on()]).toEqual([1, [], false])
+})
+
+// under Post to Social, indented, a switch per category and the genres and tags never posted
+describe('what is posted, under Post to Social', () => {
+  const CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons', 'Light Novels']
+  const switches = (host: HTMLElement) => [...host.querySelectorAll<HTMLInputElement>('.posts input[role="switch"]')]
+    .map(toggle => [toggle.closest('label')!.textContent, (toggle.checked as boolean | undefined) ?? toggle.hasAttribute('checked')])
+  const flip = async (host: HTMLElement, name: string, on: boolean) => {
+    const toggle = [...host.querySelectorAll<HTMLInputElement>('.posts input[role="switch"]')].find(input => input.closest('label')!.textContent === name)!
+    await act(() => {
+      Object.assign(toggle, { checked: on })
+      toggle.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+  const picker = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-setting="social-never"] .control')!
+  const chips = (host: HTMLElement) => [...host.querySelectorAll('[data-setting="social-never"] .chip')].map(chip => [chip.textContent, chip.getAttribute('aria-label')])
+
+  test('are hidden while it is off, refused or unknown, and shown while it is on or asked, the switches in order with their defaults', async () => {
+    social.installed = true
+    for (const state of ['off', 'unavailable', 'locked']) {
+      social.state = { state }
+      const { host } = await render()
+      expect([host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')], state).toEqual([null, null])
+    }
+    for (const state of [{ state: 'allowed', kinds: ['started', 'watched', 'completed'] }, { state: 'asked' }]) {
+      social.state = state
+      const { host } = await render()
+      expect(switches(host), state.state).toEqual(CATEGORIES.map((name, at) => [name, at < 3]))
+      expect(picker(host).textContent, 'nothing picked').toBe('None')
+      expect(chips(host)).toEqual([])
+    }
+  })
+
+  test('shown at once when pressed on, and gone when pressed off', async () => {
+    const { host, press } = await render()
+    expect(host.querySelector('.posts')).toBeNull()
+    await press(true)
+    expect(switches(host).map(([name]) => name)).toEqual(CATEGORIES)
+    await press(false)
+    expect(host.querySelector('.posts')).toBeNull()
+  })
+
+  test('each switch is kept in the settings that follow the account, and one set back to its default is kept as nothing', async () => {
+    social.installed = true
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    const { host } = await render()
+    await flip(host, 'Series', false)
+    await flip(host, 'Webtoons', true)
+    expect(JSON.parse(stored.get(SOCIAL_CATEGORIES_KEY)!)).toEqual({ series: false, webtoons: true })
+    expect(switches(host)).toEqual([['Anime', true], ['Series', false], ['Movies', true], ['Manga', false], ['Webtoons', true], ['Light Novels', false]])
+    await flip(host, 'Series', true)
+    await flip(host, 'Webtoons', false)
+    expect(stored.has(SOCIAL_CATEGORIES_KEY)).toBe(false)
+    expect(social.asks, 'a switch under it asks Social nothing').toEqual([])
+  })
+
+  test("the picker offers 18+ first, then the search page's genres; a pick and a tag typed are chips, and a chip removes its own", async () => {
+    social.installed = true
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    const { host } = await render()
+    expect(host.querySelector('[data-setting="social-never"] .label')?.textContent).toBe('Never post titles tagged')
+    await act(() => { picker(host).click() })
+    const options = () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+    expect(options().slice(0, 4).map(option => option.textContent)).toEqual(['18+', 'Action', 'Action & Adventure', 'Adventure'])
+    await act(() => { options()[0]!.click() })
+    const filter = document.body.querySelector<HTMLInputElement>('.filter input')!
+    await act(() => {
+      filter.value = 'Gore'
+      filter.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(() => { options().find(option => option.textContent === 'Gore')!.click() })
+    expect(stored.get(SOCIAL_NEVER_KEY)).toBe('["18+","Gore"]')
+    expect(picker(host).textContent).toBe('18+, Gore')
+    expect(chips(host)).toEqual([['18+', 'Remove 18+'], ['Gore', 'Remove Gore']])
+
+    await act(() => { host.querySelector<HTMLButtonElement>('[aria-label="Remove 18+"]')!.click() })
+    expect([chips(host), stored.get(SOCIAL_NEVER_KEY)]).toEqual([[['Gore', 'Remove Gore']], '["Gore"]'])
+    await act(() => { host.querySelector<HTMLButtonElement>('[aria-label="Remove Gore"]')!.click() })
+    expect([chips(host), stored.has(SOCIAL_NEVER_KEY), picker(host).textContent]).toEqual([[], false, 'None'])
+  })
 })

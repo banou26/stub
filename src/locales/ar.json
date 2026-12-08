@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 الصفحة غير موجودة",
   "? Episodes": "؟ حلقات",
   "A score is a whole number from 0 to 100": "التقييم عدد صحيح من 0 إلى 100",
@@ -278,6 +279,7 @@
   "Native": "أصلية",
   "Needs the FKN browser extension.": "يتطلب إضافة FKN للمتصفح.",
   "Netflix playback currently needs the FKN browser extension.": "يتطلب تشغيل Netflix حاليًا إضافة FKN للمتصفح.",
+  "Never post titles tagged": "عدم نشر العناوين ذات هذه الوسوم أبدًا",
   "Newest": "الأحدث",
   "Next": "التالي",
   "Next episode": "الحلقة التالية",
@@ -296,6 +298,7 @@
   "No sources yet": "لا توجد مصادر بعد",
   "No subtitles found.": "لم يُعثر على ترجمات.",
   "Nobody has joined yet.": "لم ينضم أحد بعد.",
+  "None#no genre or tag picked": "لا شيء",
   "Not connected": "غير متصل",
   "Not set#a party track": "غير محدد",
   "Not yet aired#airing status": "لم يُعرض بعد",

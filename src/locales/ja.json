@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18禁",
   "404 No page found": "ページが見つかりません（404）",
   "? Episodes": "全?話",
   "A score is a whole number from 0 to 100": "スコアは0から100の整数にしてください",
@@ -278,6 +279,7 @@
   "Native": "ネイティブ",
   "Needs the FKN browser extension.": "FKN のブラウザ拡張機能が必要です。",
   "Netflix playback currently needs the FKN browser extension.": "現在、Netflix の再生には FKN ブラウザ拡張機能が必要です。",
+  "Never post titles tagged": "投稿しないジャンル・タグ",
   "Newest": "新着順",
   "Next": "次へ",
   "Next episode": "次の話",
@@ -296,6 +298,7 @@
   "No sources yet": "まだソースがありません",
   "No subtitles found.": "字幕が見つかりませんでした。",
   "Nobody has joined yet.": "まだ誰も参加していません。",
+  "None#no genre or tag picked": "なし",
   "Not connected": "未接続",
   "Not set#a party track": "未設定",
   "Not yet aired#airing status": "放送前",

@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "+18",
   "404 No page found": "404 No se encontró la página",
   "? Episodes": "? episodios",
   "A score is a whole number from 0 to 100": "Una puntuación es un número entero de 0 a 100",
@@ -278,6 +279,7 @@
   "Native": "Nativo",
   "Needs the FKN browser extension.": "Necesita la extensión de navegador de FKN.",
   "Netflix playback currently needs the FKN browser extension.": "Por ahora, para reproducir Netflix se necesita la extensión de navegador de FKN.",
+  "Never post titles tagged": "Nunca publicar títulos con estas etiquetas",
   "Newest": "Más recientes",
   "Next": "Siguiente",
   "Next episode": "Episodio siguiente",
@@ -296,6 +298,7 @@
   "No sources yet": "Aún no hay fuentes",
   "No subtitles found.": "No se encontraron subtítulos.",
   "Nobody has joined yet.": "Todavía no se unió nadie.",
+  "None#no genre or tag picked": "Ninguno",
   "Not connected": "Sin conectar",
   "Not set#a party track": "Sin definir",
   "Not yet aired#airing status": "Aún no emitido",

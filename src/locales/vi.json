@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Không tìm thấy trang",
   "? Episodes": "? tập",
   "A score is a whole number from 0 to 100": "Điểm là số nguyên từ 0 đến 100",
@@ -278,6 +279,7 @@
   "Native": "Gốc",
   "Needs the FKN browser extension.": "Cần tiện ích trình duyệt FKN.",
   "Netflix playback currently needs the FKN browser extension.": "Hiện tại, phát Netflix cần tiện ích trình duyệt FKN.",
+  "Never post titles tagged": "Không bao giờ đăng tác phẩm có các thẻ này",
   "Newest": "Mới nhất",
   "Next": "Tiếp theo",
   "Next episode": "Tập tiếp theo",
@@ -296,6 +298,7 @@
   "No sources yet": "Chưa có nguồn",
   "No subtitles found.": "Không tìm thấy phụ đề.",
   "Nobody has joined yet.": "Chưa có ai tham gia.",
+  "None#no genre or tag picked": "Không có",
   "Not connected": "Chưa kết nối",
   "Not set#a party track": "Chưa đặt",
   "Not yet aired#airing status": "Chưa phát sóng",

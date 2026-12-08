@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Сторінку не знайдено",
   "? Episodes": "? серій",
   "A score is a whole number from 0 to 100": "Оцінка має бути цілим числом від 0 до 100",
@@ -278,6 +279,7 @@
   "Native": "Вбудовані",
   "Needs the FKN browser extension.": "Потрібне розширення браузера FKN.",
   "Netflix playback currently needs the FKN browser extension.": "Для відтворення Netflix поки що потрібне розширення браузера FKN.",
+  "Never post titles tagged": "Ніколи не публікувати твори з цими тегами",
   "Newest": "Найновіші",
   "Next": "Далі",
   "Next episode": "Наступна серія",
@@ -296,6 +298,7 @@
   "No sources yet": "Джерел поки немає",
   "No subtitles found.": "Субтитрів не знайдено.",
   "Nobody has joined yet.": "Поки ніхто не приєднався.",
+  "None#no genre or tag picked": "Немає",
   "Not connected": "Не під’єднано",
   "Not set#a party track": "Не вибрано",
   "Not yet aired#airing status": "Ще не вийшло",

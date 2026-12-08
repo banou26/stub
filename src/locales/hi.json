@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 पेज नहीं मिला",
   "? Episodes": "? एपिसोड",
   "A score is a whole number from 0 to 100": "स्कोर 0 से 100 तक की पूर्ण संख्या होनी चाहिए",
@@ -278,6 +279,7 @@
   "Native": "मूल",
   "Needs the FKN browser extension.": "FKN ब्राउज़र एक्सटेंशन चाहिए।",
   "Netflix playback currently needs the FKN browser extension.": "Netflix चलाने के लिए अभी FKN ब्राउज़र एक्सटेंशन चाहिए।",
+  "Never post titles tagged": "इन टैग वाले टाइटल कभी पोस्ट न करें",
   "Newest": "नवीनतम",
   "Next": "अगला",
   "Next episode": "अगला एपिसोड",
@@ -296,6 +298,7 @@
   "No sources yet": "अभी कोई सोर्स नहीं",
   "No subtitles found.": "कोई सबटाइटल नहीं मिला।",
   "Nobody has joined yet.": "अभी तक कोई शामिल नहीं हुआ।",
+  "None#no genre or tag picked": "कोई नहीं",
   "Not connected": "कनेक्ट नहीं है",
   "Not set#a party track": "सेट नहीं है",
   "Not yet aired#airing status": "अभी प्रसारित नहीं हुआ",

@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18禁",
   "404 No page found": "找不到页面（404）",
   "? Episodes": "共?集",
   "A score is a whole number from 0 to 100": "评分必须是0到100之间的整数",
@@ -278,6 +279,7 @@
   "Native": "原生",
   "Needs the FKN browser extension.": "需要 FKN 浏览器扩展。",
   "Netflix playback currently needs the FKN browser extension.": "目前播放 Netflix 需要 FKN 浏览器扩展程序。",
+  "Never post titles tagged": "从不发布的类型和标签",
   "Newest": "最新",
   "Next": "下一个",
   "Next episode": "下一集",
@@ -296,6 +298,7 @@
   "No sources yet": "暂无来源",
   "No subtitles found.": "未找到字幕。",
   "Nobody has joined yet.": "还没有人加入。",
+  "None#no genre or tag picked": "无",
   "Not connected": "未连接",
   "Not set#a party track": "未设置",
   "Not yet aired#airing status": "未播出",

@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Stránka nenalezena",
   "? Episodes": "? dílů",
   "A score is a whole number from 0 to 100": "Hodnocení je celé číslo od 0 do 100",
@@ -278,6 +279,7 @@
   "Native": "Nativní",
   "Needs the FKN browser extension.": "Vyžaduje rozšíření prohlížeče FKN.",
   "Netflix playback currently needs the FKN browser extension.": "Přehrávání z Netflixu zatím vyžaduje rozšíření prohlížeče FKN.",
+  "Never post titles tagged": "Nikdy nezveřejňovat tituly se štítky",
   "Newest": "Nejnovější",
   "Next": "Další",
   "Next episode": "Další díl",
@@ -296,6 +298,7 @@
   "No sources yet": "Zatím žádné zdroje",
   "No subtitles found.": "Nebyly nalezeny žádné titulky.",
   "Nobody has joined yet.": "Zatím se nikdo nepřipojil.",
+  "None#no genre or tag picked": "Žádné",
   "Not connected": "Nepřipojeno",
   "Not set#a party track": "Nenastaveno",
   "Not yet aired#airing status": "Zatím nevysíláno",

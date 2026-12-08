@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "성인",
   "404 No page found": "페이지를 찾을 수 없어요 (404)",
   "? Episodes": "총 ?화",
   "A score is a whole number from 0 to 100": "점수는 0부터 100까지의 정수여야 해요",
@@ -278,6 +279,7 @@
   "Native": "네이티브",
   "Needs the FKN browser extension.": "FKN 브라우저 확장 프로그램이 필요해요.",
   "Netflix playback currently needs the FKN browser extension.": "지금은 Netflix를 재생하려면 FKN 브라우저 확장 프로그램이 필요해요.",
+  "Never post titles tagged": "게시하지 않을 장르 및 태그",
   "Newest": "최신순",
   "Next": "다음",
   "Next episode": "다음 에피소드",
@@ -296,6 +298,7 @@
   "No sources yet": "아직 소스가 없어요",
   "No subtitles found.": "자막을 찾을 수 없어요.",
   "Nobody has joined yet.": "아직 아무도 참여하지 않았어요.",
+  "None#no genre or tag picked": "없음",
   "Not connected": "연결 안 됨",
   "Not set#a party track": "설정 안 됨",
   "Not yet aired#airing status": "방영 예정",

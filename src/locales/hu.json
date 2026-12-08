@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Az oldal nem található",
   "? Episodes": "? rész",
   "A score is a whole number from 0 to 100": "A pontszám 0 és 100 közötti egész szám",
@@ -278,6 +279,7 @@
   "Native": "Natív",
   "Needs the FKN browser extension.": "Az FKN böngészőbővítmény szükséges.",
   "Netflix playback currently needs the FKN browser extension.": "A Netflix lejátszásához jelenleg az FKN böngészőbővítmény szükséges.",
+  "Never post titles tagged": "Soha ne tedd közzé az ilyen címkéjű címeket",
   "Newest": "Legújabb",
   "Next": "Következő",
   "Next episode": "Következő rész",
@@ -296,6 +298,7 @@
   "No sources yet": "Még nincs forrás",
   "No subtitles found.": "Nem találhatók feliratok.",
   "Nobody has joined yet.": "Még senki sem csatlakozott.",
+  "None#no genre or tag picked": "Nincs",
   "Not connected": "Nincs összekapcsolva",
   "Not set#a party track": "Nincs beállítva",
   "Not yet aired#airing status": "Még nem vetítették",

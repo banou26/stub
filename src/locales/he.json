@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 הדף לא נמצא",
   "? Episodes": "? פרקים",
   "A score is a whole number from 0 to 100": "ציון הוא מספר שלם מ-0 עד 100",
@@ -278,6 +279,7 @@
   "Native": "מובנה",
   "Needs the FKN browser extension.": "נדרש התוסף של FKN לדפדפן.",
   "Netflix playback currently needs the FKN browser extension.": "הפעלה של Netflix דורשת כרגע את התוסף של FKN לדפדפן.",
+  "Never post titles tagged": "לא לפרסם אף פעם כותרים עם התגיות",
   "Newest": "החדש ביותר",
   "Next": "הבא",
   "Next episode": "הפרק הבא",
@@ -296,6 +298,7 @@
   "No sources yet": "עדיין אין מקורות",
   "No subtitles found.": "לא נמצאו כתוביות.",
   "Nobody has joined yet.": "עדיין אף אחד לא הצטרף.",
+  "None#no genre or tag picked": "אין",
   "Not connected": "לא מחובר",
   "Not set#a party track": "לא הוגדר",
   "Not yet aired#airing status": "טרם שודר",

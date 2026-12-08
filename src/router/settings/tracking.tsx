@@ -4,22 +4,34 @@ import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-select'
+import { site } from '../../site'
 import { social, SOCIAL_SITE } from '../../social'
 import { POSTED_KINDS } from '../../social/activity'
+import { ADULT, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices } from '../../social/choices'
+import { genreKey } from '../../sources/justwatch/genres'
+import { useSetting } from '../../utils/use-setting'
+import { genreLabel, SITE_GENRES } from '../search/params'
 import { Switch, switchesStyle } from './playback'
 
 const style = css`
   .line { align-self: flex-start; padding: 0 1.6rem; font-size: 1.4rem; }
+  .posts { display: flex; flex-direction: column; gap: 1rem; margin-inline-start: 2.4rem; }
+  /* the picker's own label is the row's title, as a row's h3 reads */
+  .row .label { font-size: 1.6rem; font-weight: 600; color: #fff; }
 `
 
 /**
- * Whether stub posts what the viewer tracks to their Social page, read from Social when shown and when the
- * page comes back into view. Only a press turns it on, which installs Social and asks the viewer there.
+ * What stub posts to the viewer's Social page. Post to Social is read from Social when shown and when the page comes
+ * back into view; only a press turns it on, which installs Social and asks the viewer there. While it is on, a switch
+ * per category of title and the genres and tags whose titles are never posted show under it, with the search page's
+ * picker offering 18+ first, then the genres the search page offers, and any tag typed.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
   const [current, setCurrent] = useState<PublishingState>()
   const [pressed, setPressed] = useState<boolean>()
+  const { posted, never } = useSetting(readSocialChoices, watchSocialChoices)
 
   useEffect(() => {
     let live = true
@@ -42,7 +54,17 @@ export const TrackingSection = () => {
     })
   }
 
+  const labelOf = (value: string) => value === ADULT ? intl.formatMessage({ id: '18+#a title for adults only', defaultMessage: '18+', description: 'a title for adults only' }) : genreLabel(value)
+  // a pick neither 18+ nor a genre offered here, a tag typed or a genre another site offers, stays offered while picked
+  const offered = new Set([ADULT, ...SITE_GENRES[site]].map(genreKey))
+  const options = [
+    { value: ADULT, label: labelOf(ADULT) },
+    ...SITE_GENRES[site].map(genre => ({ value: genre, label: genreLabel(genre) })).sort((a, b) => a.label.localeCompare(b.label, intl.locale)),
+    ...never.filter(value => !offered.has(genreKey(value))).map(value => ({ value, label: value })),
+  ]
+
   const state = current?.state
+  const on = pressed ?? (state === 'allowed' || state === 'asked')
   const ask = state === 'asked' ? intl.formatMessage({ id: 'Allow it on Social.', defaultMessage: 'Allow it on Social.' })
     : state === 'no-name' ? intl.formatMessage({ id: 'Pick a name on Social first.', defaultMessage: 'Pick a name on Social first.' })
     : undefined
@@ -52,11 +74,35 @@ export const TrackingSection = () => {
 
   return (
     <div css={[switchesStyle, style]} data-setting="social">
-      <Switch on={pressed ?? (state === 'allowed' || state === 'asked')} set={press} disabled={pressed !== undefined}>
+      <Switch on={on} set={press} disabled={pressed !== undefined}>
         {intl.formatMessage({ id: 'Post to Social', defaultMessage: 'Post to Social' })}
       </Switch>
       {ask ? <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer">{ask}</a> : undefined}
       {refusal ? <p className="line note error">{refusal}</p> : undefined}
+      {on ? (
+        <div className="posts">
+          {POST_CATEGORIES.map(({ id, label }) => (
+            <Switch key={id} on={posted[id]} set={value => setPosted(id, value)}>{intl.formatMessage(label)}</Switch>
+          ))}
+          <div className="row" data-setting="social-never">
+            <FilterSelect
+              label={intl.formatMessage({ id: 'Never post titles tagged', defaultMessage: 'Never post titles tagged' })}
+              options={options}
+              selected={never}
+              onChange={setNeverPosted}
+              multiple
+              searchable={intl.formatMessage({ id: 'Filter genres & tags', defaultMessage: 'Filter genres & tags' })}
+              allowCustom
+              empty={intl.formatMessage({ id: 'None#no genre or tag picked', defaultMessage: 'None', description: 'no genre or tag picked' })}
+            />
+            {never.length ? (
+              <div css={chipsStyle}>
+                {never.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(never.filter(other => other !== value))}/>)}
+              </div>
+            ) : undefined}
+          </div>
+        </div>
+      ) : undefined}
     </div>
   )
 }

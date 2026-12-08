@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Страница не найдена",
   "? Episodes": "? серий",
   "A score is a whole number from 0 to 100": "Оценка должна быть целым числом от 0 до 100",
@@ -278,6 +279,7 @@
   "Native": "Встроенные",
   "Needs the FKN browser extension.": "Нужно расширение FKN для браузера.",
   "Netflix playback currently needs the FKN browser extension.": "Сейчас для воспроизведения Netflix нужно расширение браузера FKN.",
+  "Never post titles tagged": "Никогда не публиковать произведения с этими тегами",
   "Newest": "Сначала новые",
   "Next": "Далее",
   "Next episode": "Следующая серия",
@@ -296,6 +298,7 @@
   "No sources yet": "Пока нет источников",
   "No subtitles found.": "Субтитры не найдены.",
   "Nobody has joined yet.": "Пока никто не присоединился.",
+  "None#no genre or tag picked": "Нет",
   "Not connected": "Не подключено",
   "Not set#a party track": "Не выбрано",
   "Not yet aired#airing status": "Ещё не вышло",

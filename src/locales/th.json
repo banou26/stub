@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 ไม่พบหน้านี้",
   "? Episodes": "? ตอน",
   "A score is a whole number from 0 to 100": "คะแนนต้องเป็นจำนวนเต็มตั้งแต่ 0 ถึง 100",
@@ -278,6 +279,7 @@
   "Native": "ในตัว",
   "Needs the FKN browser extension.": "ต้องใช้ส่วนขยายเบราว์เซอร์ FKN",
   "Netflix playback currently needs the FKN browser extension.": "ตอนนี้การเล่น Netflix ต้องใช้ส่วนขยายเบราว์เซอร์ FKN",
+  "Never post titles tagged": "ไม่โพสต์เรื่องที่มีแท็กเหล่านี้",
   "Newest": "ใหม่ล่าสุด",
   "Next": "ถัดไป",
   "Next episode": "ตอนถัดไป",
@@ -296,6 +298,7 @@
   "No sources yet": "ยังไม่มีแหล่งที่มา",
   "No subtitles found.": "ไม่พบคำบรรยาย",
   "Nobody has joined yet.": "ยังไม่มีใครเข้าร่วม",
+  "None#no genre or tag picked": "ไม่มี",
   "Not connected": "ไม่ได้เชื่อมต่อ",
   "Not set#a party track": "ยังไม่ได้ตั้งค่า",
   "Not yet aired#airing status": "ยังไม่ฉาย",

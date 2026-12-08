@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Halaman tidak ditemukan",
   "? Episodes": "? Episode",
   "A score is a whole number from 0 to 100": "Skor berupa bilangan bulat dari 0 sampai 100",
@@ -278,6 +279,7 @@
   "Native": "Asli",
   "Needs the FKN browser extension.": "Memerlukan ekstensi browser FKN.",
   "Netflix playback currently needs the FKN browser extension.": "Pemutaran Netflix saat ini memerlukan ekstensi browser FKN.",
+  "Never post titles tagged": "Jangan pernah posting judul dengan tag ini",
   "Newest": "Terbaru",
   "Next": "Berikutnya",
   "Next episode": "Episode berikutnya",
@@ -296,6 +298,7 @@
   "No sources yet": "Belum ada sumber",
   "No subtitles found.": "Subtitel tidak ditemukan.",
   "Nobody has joined yet.": "Belum ada yang bergabung.",
+  "None#no genre or tag picked": "Tidak ada",
   "Not connected": "Tidak terhubung",
   "Not set#a party track": "Belum diatur",
   "Not yet aired#airing status": "Belum tayang",

@@ -1,5 +1,6 @@
 {
   "/ {total}": "/ {total}",
+  "18+#a title for adults only": "18+",
   "404 No page found": "404 Pagina niet gevonden",
   "? Episodes": "? afleveringen",
   "A score is a whole number from 0 to 100": "Een score is een geheel getal van 0 tot 100",
@@ -278,6 +279,7 @@
   "Native": "Natief",
   "Needs the FKN browser extension.": "Vereist de FKN-browserextensie.",
   "Netflix playback currently needs the FKN browser extension.": "Netflix afspelen vereist momenteel de FKN-browserextensie.",
+  "Never post titles tagged": "Titels met deze tags nooit plaatsen",
   "Newest": "Nieuwste",
   "Next": "Volgende",
   "Next episode": "Volgende aflevering",
@@ -296,6 +298,7 @@
   "No sources yet": "Nog geen bronnen",
   "No subtitles found.": "Geen ondertitels gevonden.",
   "Nobody has joined yet.": "Er heeft nog niemand deelgenomen.",
+  "None#no genre or tag picked": "Geen",
   "Not connected": "Niet gekoppeld",
   "Not set#a party track": "Niet ingesteld",
   "Not yet aired#airing status": "Nog niet uitgezonden",
