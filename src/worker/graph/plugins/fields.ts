@@ -754,6 +754,9 @@ export type EpisodeMemberRow = {
   via: string
 }
 
+/** A book's unit slot: its unit, the number its platforms show, and whether that number is a platform's own sequence. */
+export type SlotUnit = { unit: string, unitNumber: number | null, unitSequence: boolean }
+
 const EPISODE_SCALARS = [
   'url', 'embedUrl', 'releaseDate', 'seasonNumber', 'absoluteEpisodeNumber', 'runtime', 'averageScore',
 ] as const
@@ -770,7 +773,8 @@ const EPISODE_SCALARS = [
  *   member's raw uri for a cluster of one.
  */
 export const aggregateEpisodeFields = (options: {
-  slot: { id: string, number: number | null }
+  /** `unit` only on a book's unit slot: its three fields are the episode's, and a video episode gains no key. */
+  slot: { id: string, number: number | null, unit?: SlotUnit }
   clusterUri: string
   rows: readonly EpisodeMemberRow[]
 }): AggregatedEpisode => {
@@ -785,6 +789,7 @@ export const aggregateEpisodeFields = (options: {
     origin: 'ag',
     mediaUri: options.clusterUri,
     episodeNumber: options.slot.number,
+    ...options.slot.unit,
     score: rows.length ? Math.max(...rows.map(row => row.score ?? 0)) : null,
     handles: rows.map(row => ({
       relation: 'SAME_AS' as const,

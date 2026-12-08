@@ -40,7 +40,7 @@
  */
 import type { Anomaly } from './anomalies'
 import type { ClusterFacts } from './containment'
-import type { EpisodeMemberRow, RelatedRow, RelationRow } from './fields'
+import type { EpisodeMemberRow, RelatedRow, RelationRow, SlotUnit } from './fields'
 import type { Plugin, PluginContext, PluginOutput, PluginRow } from './contract'
 
 import { isRoutableUri } from '../../../utils/uri'
@@ -641,7 +641,7 @@ type Filled = { row: EpisodeRow, number: number | null, via: 'member' | 'aligned
 type BuiltSlot = {
   id: string
   number: number | null
-  unit?: { unit: string, unitNumber: number | null, unitSequence: boolean }
+  unit?: SlotUnit
   rows: Filled[]
 }
 
@@ -1076,7 +1076,7 @@ export const aggregatePlugin: Plugin = {
           fieldSeq: filled.row.fieldSeq,
           via: filled.via,
         }))
-        const episode = aggregateEpisodeFields({ slot: { id: slot.id, number: slot.number }, clusterUri: aggUri, rows })
+        const episode = aggregateEpisodeFields({ slot, clusterUri: aggUri, rows })
         episodeJson.push(episode)
         slotRows.push({ id: slot.id, clusterId: id, number: slot.number, episode })
         slotOfRows.push({ from: slot.id, to: id })

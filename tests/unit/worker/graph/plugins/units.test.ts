@@ -116,6 +116,21 @@ test('the episode list runs from the lowest unit up, the specials last', async (
   ])
 })
 
+test('a unit\'s episode says its unit, and a video episode gains no key', async () => {
+  const episodesOf = async (uri: string) => {
+    const [cluster] = await rowsOf('MATCH (m:Media {uri: $uri})-[:MEMBER_OF]->(c:Cluster) RETURN c.episodes AS episodes', { uri })
+    return JSON.parse(String(cluster!.episodes)) as Record<string, unknown>[]
+  }
+  const pick = ({ episodeNumber, unit, unitNumber, unitSequence }: Record<string, unknown>) => ({ episodeNumber, unit, unitNumber, unitSequence })
+  const omniscient = await episodesOf('anilist:119257')
+  expect(pick(omniscient.at(5)!)).toEqual({ episodeNumber: null, unit: 'CHAPTER', unitNumber: 313, unitSequence: false })
+  expect(pick(omniscient.at(-1)!), 'a special').toEqual({ episodeNumber: null, unit: 'CHAPTER', unitNumber: null, unitSequence: false })
+  expect(pick((await episodesOf('anilist:900'))[0]!)).toEqual({ episodeNumber: null, unit: 'CHAPTER', unitNumber: 1, unitSequence: true })
+  const video = await episodesOf('kitsu:300')
+  expect(video.map(entry => entry.episodeNumber)).toEqual([1, 2])
+  expect(video.flatMap(entry => Object.keys(entry)).filter(key => key.startsWith('unit'))).toEqual([])
+})
+
 // A guard, green before units too: AniList's chapter count is no episode count, so no unit is trimmed against it.
 test('a platform listing more units than AniList counts keeps every one', async () => {
   expect(Object.keys(await slotsOf('anilist:1000'))).toHaveLength(315)
