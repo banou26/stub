@@ -197,7 +197,7 @@ with `yield { media: null }`. No upstream request is made. Walked through branch
 
 The only entry on this page where the behaviour, not the sentence, is the thing that is wrong.
 
-`src/worker/resolvers/media/schema.gql:708-713`
+`src/worker/resolvers/media/schema.gql:719-724`
 
 ```graphql
 enum MediaSort {
@@ -387,7 +387,7 @@ was never `set`, because `find` calls `ensure`. The union-find gains a permanent
 
 ## 9. `MediaPage`'s cursors and counts have no producer
 
-`src/worker/resolvers/media/schema.gql:757-780` declares ten fields on `MediaPage`: five cursors
+`src/worker/resolvers/media/schema.gql:768-791` declares ten fields on `MediaPage`: five cursors
 (`firstPageCursor`, `previousPageCursor`, `currentPageCursor`, `nextPageCursor`, `lastPageCursor`),
 four counts (`currentPageNodeCount`, `totalNodeCount`, `beforeCurrentPageNodeCount`,
 `afterCurrentPageNodeCount`) and `nodes`.
@@ -406,7 +406,7 @@ schema types. The source-side default is the same shape,
 Two of the four counts already carry their own warning in the schema, which is worth reading as the
 intent rather than as a description of anything running today:
 
-`src/worker/resolvers/media/schema.gql:770`
+`src/worker/resolvers/media/schema.gql:781`
 
 > The total number of items. Note: This value is not guaranteed to be accurate, do not rely on this
 > for logic

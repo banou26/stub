@@ -175,7 +175,7 @@ Both lanes refuse a handle that names nothing, at `extractor.ts:118` and `:140`:
 
 The episode lane has no `seen` set and no recursive walk. A handle's node becomes an episode row only
 because `EpisodeHandle.node` is itself a resolved field of named type `Episode`
-(`src/worker/resolvers/episode/schema.gql:85`), so the hook fires on it separately, and therefore only
+(`src/worker/resolvers/episode/schema.gql:122`), so the hook fires on it separately, and therefore only
 when the document selects it.
 
 ## The subtree cut, and the weld it is there to prevent

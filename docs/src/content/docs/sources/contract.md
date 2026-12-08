@@ -243,7 +243,7 @@ in that module's `extractor.ts`. anizip has an `episodes:` at `src/sources/anizi
 but it is a field of the media object it builds, not a resolver, so its episodes arrive with the row
 and never through a second request.
 
-Of the subscription fields a source serves (`src/worker/resolvers/media/schema.gql:819-851` and
+Of the subscription fields a source serves (`src/worker/resolvers/media/schema.gql:830-862` and
 `src/worker/resolvers/origin/schema.gql:50-52`), `originPage` is the exception to everything above,
 because its default is not a refusal but **the answer**. `makeExtractor` builds `originData` once from the definition's own
 `origin`, `originUrl`, `name`, `icon`, `color` and `isApiOnly` (`src/worker/extractor.ts:509`) and
