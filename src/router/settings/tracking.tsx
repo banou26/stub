@@ -8,8 +8,7 @@ import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-se
 import { site } from '../../site'
 import { social, SOCIAL_SITE } from '../../social'
 import { POSTED_KINDS } from '../../social/activity'
-import { ADULT, ADULT_WORD, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices } from '../../social/choices'
-import { genreKey } from '../../sources/justwatch/genres'
+import { ADULT, ADULT_WORD, pickKey, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
 import { Switch, switchesStyle } from './playback'
@@ -55,13 +54,14 @@ export const TrackingSection = () => {
   }
 
   const labelOf = (value: string) => value === ADULT ? intl.formatMessage({ id: '18+#a title for adults only', defaultMessage: '18+', description: 'a title for adults only' }) : genreLabel(value)
-  // a pick neither 18+ nor a genre offered here, a tag typed or a genre another site offers, stays offered while picked
-  const offered = new Set([ADULT, ...SITE_GENRES[site]].map(genreKey))
-  const options = [
+  const offered = [
     { value: ADULT, label: labelOf(ADULT), keywords: [ADULT_WORD.defaultMessage, intl.formatMessage(ADULT_WORD)] },
-    ...SITE_GENRES[site].map(genre => ({ value: genre, label: genreLabel(genre) })).sort((a, b) => a.label.localeCompare(b.label, intl.locale)),
-    ...never.filter(value => !offered.has(genreKey(value))).map(value => ({ value, label: value })),
+    ...SITE_GENRES[site].map(genre => ({ value: genre, label: labelOf(genre) })).sort((a, b) => a.label.localeCompare(b.label, intl.locale)),
   ]
+  // a pick is the entry offered here that the rule reads as the same (`pickKey`), whatever its letter case; one offered
+  // nowhere here, a tag typed or a genre another site offers, stays offered while picked
+  const picked = [...new Set(never.map(value => offered.find(option => pickKey(option.value) === pickKey(value))?.value ?? value))]
+  const options = [...offered, ...picked.filter(value => !offered.some(option => option.value === value)).map(value => ({ value, label: labelOf(value) }))]
 
   const state = current?.state
   const on = pressed ?? (state === 'allowed' || state === 'asked')
@@ -88,16 +88,16 @@ export const TrackingSection = () => {
             <FilterSelect
               label={intl.formatMessage({ id: 'Never post titles tagged', defaultMessage: 'Never post titles tagged' })}
               options={options}
-              selected={never}
+              selected={picked}
               onChange={setNeverPosted}
               multiple
               searchable={intl.formatMessage({ id: 'Filter genres & tags', defaultMessage: 'Filter genres & tags' })}
               allowCustom
               empty={intl.formatMessage({ id: 'None#no genre or tag picked', defaultMessage: 'None', description: 'no genre or tag picked' })}
             />
-            {never.length ? (
+            {picked.length ? (
               <div css={chipsStyle}>
-                {never.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(never.filter(other => other !== value))}/>)}
+                {picked.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(picked.filter(other => other !== value))}/>)}
               </div>
             ) : undefined}
           </div>

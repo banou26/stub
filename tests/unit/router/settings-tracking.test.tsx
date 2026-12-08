@@ -60,6 +60,7 @@ const { TrackingSection } = await import('../../../src/router/settings/tracking'
 const { social: publishing } = await import('../../../src/social')
 const { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } = await import('../../../src/social/choices')
 const { startLanguage } = await import('../../../src/i18n')
+const { setSite } = await import('../../../src/site')
 
 // the settings that follow the account, where the switches under Post to Social and the picks are kept
 const stored = new Map<string, string>()
@@ -243,6 +244,33 @@ describe('what is posted, under Post to Social', () => {
     expect([chips(host), stored.get(SOCIAL_NEVER_KEY)]).toEqual([[['Gore', 'Remove Gore']], '["Gore"]'])
     await act(() => { host.querySelector<HTMLButtonElement>('[aria-label="Remove Gore"]')!.click() })
     expect([chips(host), stored.has(SOCIAL_NEVER_KEY), picker(host).textContent]).toEqual([[], false, 'None'])
+  })
+
+  // a pick kept on another site, or typed in another letter case, reads and acts as the entry offered here
+  test('a pick reads as the genre it names, translated, and one in another letter case is the entry offered', async () => {
+    social.installed = true
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    stored.set(SOCIAL_NEVER_KEY, '["sports","An Old Tag","adult","crime"]')
+    const english = await render()
+    expect(chips(english.host).map(([label]) => label)).toEqual(['Sports', 'An Old Tag', '18+', 'Crime'])
+    await act(() => { picker(english.host).click() })
+    const options = () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+    const selected = options().filter(option => option.getAttribute('aria-selected') === 'true').map(option => option.textContent)
+    expect(selected).toEqual(['18+', 'Crime', 'Sports', 'An Old Tag'])
+    expect(options().map(option => option.textContent), 'no entry of its own for a spelling').not.toContain('sports')
+    await act(() => { options().find(option => option.textContent === 'Sports')!.click() })
+    expect(stored.get(SOCIAL_NEVER_KEY), 'the offered one unpicks it').toBe('["An Old Tag","18+","Crime"]')
+    while (hosts.length) unmount(hosts.pop()!)
+
+    // on anime.fkn.app, which offers AniList's genres alone, a pick of JustWatch's Crime reads one way in the list and on its chip
+    await startLanguage({ language: 'de', languages: ['de-DE'] })
+    setSite('anime')
+    const german = await render()
+    expect(chips(german.host).map(([label]) => label)).toEqual(['An Old Tag', 'Ab 18', 'Krimi'])
+    await act(() => { picker(german.host).click() })
+    expect(options().slice(-2).map(option => option.textContent), 'the picks offered nowhere here, in the list').toEqual(['An Old Tag', 'Krimi'])
+    setSite('stub')
+    await startLanguage({ language: 'en', languages: ['en-US'] })
   })
 
   // the owner's words were "Adult" or "18+"
