@@ -1,0 +1,405 @@
+// FIRST: ./dom installs the document @emotion/react reads at module scope.
+import { mount, unmount, withIntl } from './dom'
+
+import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { render } from 'preact'
+import { act } from 'preact/test-utils'
+
+// The trailer player inside fkn.app (APP-1350), against a fake FKN. There a framed youtube.fkn.app asks the viewer to
+// let it "connect to any device on the internet" (APP-1285), so FTube is mounted as a package instead: FKN refuses to
+// mount what the app has not installed (`not-installed`, measured 2026-12-08), hands back the connection the commands
+// go over, and FTube reports through the callbacks of the payload it was handed. FKN keeps the version an app
+// installed, shows its notice when another is installed, and none for the one it holds (measured the same day).
+
+type Payload = {
+  initial: Record<string, unknown>
+  onReady: () => void
+  onStateChange: (state: number) => void
+  onError: (code: number) => void
+}
+type Mount = {
+  uri: string
+  iframe: HTMLIFrameElement
+  protocol: string
+  payload: Payload
+  calls: [string, ...unknown[]][]
+  unmounted: boolean
+  /** FKN connected FTube's page: the mount answers */
+  connect: () => Promise<void>
+  /** FKN could not start it */
+  refuse: (error: Error) => Promise<void>
+  /** FTube's page started again, which ends this connection */
+  close: () => Promise<void>
+}
+
+const fkn = vi.hoisted(() => ({
+  /** what FKN holds for this app: a version for each package */
+  held: new Map<string, string>(),
+  declines: false,
+  /** FKN never answers its list, as a broker that is gone does */
+  hangs: false,
+  installs: [] as [string, unknown][],
+  mounts: [] as Mount[],
+}))
+
+vi.mock('@fkn/lib/packages', () => ({
+  list: () => fkn.hangs ? new Promise(() => {}) : Promise.resolve([...fkn.held].map(([uri, version]) => ({ uri, version }))),
+  install: async (uri: string, options: { version: string }) => {
+    fkn.installs.push([uri, options])
+    if (fkn.declines) return null
+    fkn.held.set(uri, options.version)
+    return { uri, version: options.version }
+  },
+  mount: (uri: string, { iframe, protocol, payload }: { iframe: HTMLIFrameElement, protocol: string, payload: Payload }) => {
+    if (!fkn.held.has(uri)) return Promise.reject(Object.assign(new Error(`packages.mount: '${uri}' is not installed by this app`), { code: 'not-installed' }))
+    let answer!: (mounted: unknown) => void
+    let reject!: (error: Error) => void
+    let closed!: () => void
+    const entry: Mount = {
+      uri, iframe, protocol, payload, calls: [], unmounted: false,
+      connect: () => act(async () => { answer(mounted) }),
+      refuse: error => act(async () => { reject(error) }),
+      close: () => act(async () => { closed() }),
+    }
+    const remote = new Proxy({}, { get: (_, name: string) => async (...args: unknown[]) => { entry.calls.push([name, ...args]) } })
+    const mounted = {
+      remote,
+      frame: iframe,
+      closed: new Promise<void>(resolve => { closed = resolve }),
+      unmount: () => { entry.unmounted = true; closed() },
+    }
+    fkn.mounts.push(entry)
+    return new Promise((resolve, fail) => { answer = resolve; reject = fail })
+  },
+}))
+vi.mock('../../../src/utils/fkn-sandbox', () => ({ inFknSandbox: () => true }))
+
+const { default: YoutubeMinimalPlayer } = await import('../../../src/components/yt-minimal-player')
+
+const FTUBE = 'npm:@banou/ftube'
+// the release the player mounts: a move of it is a move here too
+const VERSION = '0.0.78'
+const INSTALL = [FTUBE, { noConfirm: true, version: VERSION }]
+const TRAILER = 'https://www.youtube.com/watch?v=phKPnPXm74c'
+const OTHER = 'https://youtu.be/iiuRyNg3giw'
+
+const hosts: HTMLElement[] = []
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  fkn.held = new Map([[FTUBE, VERSION]])
+  fkn.declines = false
+  fkn.hangs = false
+  fkn.installs = []
+  fkn.mounts = []
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  while (hosts.length) unmount(hosts.pop()!)
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+type Props = Parameters<typeof YoutubeMinimalPlayer>[0]
+
+// the library is loaded, and the install and the mount asked, over promises, which some turns of the queue settle
+const settle = () => act(async () => { for (let turn = 0; turn < 50; turn++) await Promise.resolve() })
+
+const player = async (props: Props) => {
+  const host = mount(withIntl(<YoutubeMinimalPlayer {...props}/>))
+  hosts.push(host)
+  await settle()
+  return {
+    host,
+    rerender: async (next: Props) => { act(() => { render(withIntl(<YoutubeMinimalPlayer {...next}/>), host) }); await settle() },
+    frame: () => host.querySelector('iframe')!,
+  }
+}
+
+const ready = (entry: Mount) => act(() => { entry.payload.onReady() })
+const called = (entry: Mount) => entry.calls.map(([name]) => name)
+const elapse = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+// a page asks FKN what it holds once, and keeps the answer. FKN refusing a mount as not installed makes the next
+// trailer ask again, which is how a test starts from a page that has not asked yet
+const forget = async () => {
+  const held = new Map(fkn.held)
+  fkn.held.clear()
+  const { host } = await player({ url: TRAILER, onError: () => {} })
+  hosts.splice(hosts.indexOf(host), 1)
+  act(() => { unmount(host) })
+  fkn.held = held
+  fkn.installs = []
+  fkn.mounts = []
+}
+
+// FIRST of the file: every test after it runs in a page that has already asked FKN what it holds
+test('a device that has never played a trailer installs FTube first, at the version stub names, with FKN\'s notice and no question: asked again after a refusal, and once it took never again', async () => {
+  fkn.held.clear()
+  fkn.declines = true
+  const onError = vi.fn()
+  const { frame, rerender } = await player({ url: TRAILER, onError })
+  expect(fkn.installs).toEqual([INSTALL])
+  expect(onError, 'an FKN that does not install it is an error the parent hears').toHaveBeenCalledTimes(1)
+  expect(fkn.mounts).toEqual([])
+  expect(frame().style.display).toBe('none')
+
+  fkn.declines = false
+  await rerender({ url: OTHER, onError })
+  expect(fkn.installs, 'the next trailer asks again').toEqual([INSTALL, INSTALL])
+  expect(fkn.mounts.map(entry => entry.payload.initial.videoId)).toEqual(['iiuRyNg3giw'])
+
+  await player({ url: TRAILER, onError })
+  expect(fkn.installs, 'held now: a later trailer installs nothing').toHaveLength(2)
+  expect(fkn.mounts.map(entry => entry.payload.initial.videoId)).toEqual(['iiuRyNg3giw', 'phKPnPXm74c'])
+  expect(onError).toHaveBeenCalledTimes(1)
+})
+
+// FKN keeps the version an app installed and has no update of its own: without this, a viewer inside fkn.app stays on
+// the FTube of their first trailer for good
+test('a device that holds another FTube release is moved to the one stub names, and one that holds it installs nothing', async () => {
+  await forget()
+  fkn.held.set(FTUBE, '0.0.70')
+  await player({ url: TRAILER, onError: () => {} })
+  expect(fkn.installs).toEqual([INSTALL])
+  expect(fkn.mounts).toHaveLength(1)
+
+  await forget()
+  await player({ url: TRAILER, onError: () => {} })
+  expect(fkn.installs, 'FKN shows its notice for a version it does not hold, so none is asked for here').toEqual([])
+  expect(fkn.mounts).toHaveLength(1)
+})
+
+test('inside fkn.app FTube is mounted as a package into a frame with no address of its own, and shown once it says it is ready', async () => {
+  const { frame } = await player({ url: TRAILER, volume: 0, onError: () => {} })
+  expect(fkn.mounts).toHaveLength(1)
+  const [mounted] = fkn.mounts
+  expect([mounted!.uri, mounted!.protocol, mounted!.iframe === frame()]).toEqual([FTUBE, 'ftube-embed@1', true])
+  expect(mounted!.payload.initial).toEqual({
+    videoId: 'phKPnPXm74c',
+    playlist: ['phKPnPXm74c'],
+    chromeless: true,
+    fit: 'cover',
+    autoplay: true,
+    mute: true,
+    loop: true,
+    controls: false,
+    disableKeyboard: true,
+    ivLoadPolicy: 3,
+    rel: 0,
+    playsInline: true,
+  })
+  expect(frame().getAttribute('src'), 'no website is framed, which is what asked for "Any site"').toBeNull()
+  expect(frame().getAttribute('allow')).toBe('autoplay; encrypted-media; picture-in-picture; cross-origin-isolated')
+  expect(frame().hasAttribute('sandbox')).toBe(false)
+  expect(frame().style.display, 'hidden while FTube starts').toBe('none')
+
+  await mounted!.connect()
+  expect(frame().style.display, 'connected, and not ready yet').toBe('none')
+  ready(mounted!)
+  expect(frame().style.display).toBe('')
+  expect(called(mounted!), 'muted and playing, as the props say').toEqual(['mute', 'playVideo'])
+})
+
+test('an FTube that says it is ready before its connection is handed back is shown once both are held', async () => {
+  const { frame } = await player({ url: TRAILER, volume: 0, onError: () => {} })
+  ready(fkn.mounts[0]!)
+  expect(frame().style.display).toBe('none')
+  await fkn.mounts[0]!.connect()
+  expect(frame().style.display).toBe('')
+  expect(called(fkn.mounts[0]!)).toEqual(['mute', 'playVideo'])
+})
+
+test('the volume and the pause go as calls on the connection, the volume from 0 to 100', async () => {
+  const { rerender } = await player({ url: TRAILER, volume: 0, onError: () => {} })
+  const [mounted] = fkn.mounts
+  await mounted!.connect()
+  ready(mounted!)
+  mounted!.calls.length = 0
+  await rerender({ url: TRAILER, volume: 0.426, onError: () => {} })
+  expect(mounted!.calls).toEqual([['unMute'], ['setVolume', 43]])
+  mounted!.calls.length = 0
+  await rerender({ url: TRAILER, volume: 0.426, paused: true, onError: () => {} })
+  expect(mounted!.calls).toEqual([['pauseVideo']])
+  expect(fkn.mounts, 'the same mount throughout').toHaveLength(1)
+})
+
+test('a new onError from the parent neither mounts again nor hides the trailer', async () => {
+  const { frame, rerender } = await player({ url: TRAILER, onError: () => {} })
+  await fkn.mounts[0]!.connect()
+  ready(fkn.mounts[0]!)
+  await rerender({ url: TRAILER, onError: () => {} })
+  expect(fkn.mounts).toHaveLength(1)
+  expect(frame().style.display).toBe('')
+})
+
+test('a video FTube cannot play is reported once and hidden, and its page is let go', async () => {
+  const onError = vi.fn()
+  const { frame } = await player({ url: TRAILER, onError })
+  await fkn.mounts[0]!.connect()
+  ready(fkn.mounts[0]!)
+  act(() => { fkn.mounts[0]!.payload.onError(150) })
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(frame().style.display).toBe('none')
+  expect(fkn.mounts[0]!.unmounted).toBe(true)
+  // what it says after that is nothing to the page
+  act(() => { fkn.mounts[0]!.payload.onError(150); fkn.mounts[0]!.payload.onReady() })
+  await settle()
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(frame().style.display).toBe('none')
+  expect(fkn.mounts, 'and no mount follows its page going').toHaveLength(1)
+})
+
+test('a player that reports it ended is played again', async () => {
+  await player({ url: TRAILER, onError: () => {} })
+  const [mounted] = fkn.mounts
+  await mounted!.connect()
+  ready(mounted!)
+  mounted!.calls.length = 0
+  act(() => { mounted!.payload.onStateChange(1) })
+  expect(mounted!.calls).toEqual([])
+  act(() => { mounted!.payload.onStateChange(0) })
+  expect(mounted!.calls).toEqual([['playVideo']])
+})
+
+test('another trailer lets the first one\'s page go and mounts into a new frame', async () => {
+  const { frame, rerender } = await player({ url: TRAILER, onError: () => {} })
+  const first = frame()
+  await fkn.mounts[0]!.connect()
+  ready(fkn.mounts[0]!)
+  await rerender({ url: OTHER, onError: () => {} })
+  expect(fkn.mounts[0]!.unmounted).toBe(true)
+  expect(fkn.mounts).toHaveLength(2)
+  expect(frame(), 'a new element, so Back steps the app and not the trailer').not.toBe(first)
+  expect(fkn.mounts[1]!.iframe).toBe(frame())
+  expect(frame().style.display, 'hidden until the new one is ready').toBe('none')
+  // the first one's callbacks are dead: a late word from it shows and reports nothing
+  const onError = vi.fn()
+  await rerender({ url: OTHER, onError })
+  act(() => { fkn.mounts[0]!.payload.onReady(); fkn.mounts[0]!.payload.onError(150) })
+  expect(frame().style.display).toBe('none')
+  expect(onError).not.toHaveBeenCalled()
+})
+
+test('a trailer that leaves while FTube starts lets its page go once FKN hands it back', async () => {
+  const { host } = await player({ url: TRAILER, onError: () => {} })
+  const [mounted] = fkn.mounts
+  hosts.splice(hosts.indexOf(host), 1)
+  act(() => { unmount(host) })
+  expect(mounted!.unmounted).toBe(false)
+  await mounted!.connect()
+  expect(mounted!.unmounted, 'or FKN would hold the page for good').toBe(true)
+})
+
+// a new address on a frame that already holds a page adds an entry to the tab's history, so Back would step the
+// hidden trailer: a mount again takes a new frame, as another trailer does
+test('an FTube whose page starts again is mounted once more in a new frame, as often as it played in between, and one that leaves again before it plays is an error', async () => {
+  const onError = vi.fn()
+  const { frame } = await player({ url: TRAILER, volume: 0, onError })
+  const first = frame()
+  await fkn.mounts[0]!.connect()
+  ready(fkn.mounts[0]!)
+  await fkn.mounts[0]!.close()
+  await settle()
+  expect(fkn.mounts).toHaveLength(2)
+  expect(frame(), 'a new frame').not.toBe(first)
+  expect(fkn.mounts[1]!.iframe).toBe(frame())
+  expect(frame().style.display, 'its connection is dead').toBe('none')
+  expect(onError).not.toHaveBeenCalled()
+  await fkn.mounts[1]!.connect()
+  ready(fkn.mounts[1]!)
+  expect(frame().style.display).toBe('')
+  expect(called(fkn.mounts[1]!), 'the commands are heard again').toEqual(['mute', 'playVideo'])
+
+  // it played: a page that starts again hours later is no error
+  await fkn.mounts[1]!.close()
+  await settle()
+  expect(fkn.mounts).toHaveLength(3)
+  expect(onError).not.toHaveBeenCalled()
+
+  // this one leaves before it plays
+  await fkn.mounts[2]!.connect()
+  await fkn.mounts[2]!.close()
+  await settle()
+  expect(fkn.mounts).toHaveLength(3)
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(frame().style.display).toBe('none')
+})
+
+test('an FKN that cannot start FTube is an error the parent hears', async () => {
+  const onError = vi.fn()
+  const { frame } = await player({ url: TRAILER, onError })
+  await fkn.mounts[0]!.refuse(new Error('packages.mount: the package did not register a connection handler'))
+  await settle()
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(frame().style.display).toBe('none')
+})
+
+test('FTube taken out of stub\'s packages while the page is open fails that trailer, and the next one installs it again', async () => {
+  const onError = vi.fn()
+  const { rerender } = await player({ url: TRAILER, onError })
+  expect(fkn.mounts, 'the control: mounted').toHaveLength(1)
+  fkn.held.clear()
+  await rerender({ url: OTHER, onError })
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(fkn.installs).toEqual([])
+  await rerender({ url: TRAILER, onError })
+  expect(fkn.installs).toEqual([INSTALL])
+  expect(fkn.mounts.map(entry => entry.payload.initial.videoId)).toEqual(['phKPnPXm74c', 'phKPnPXm74c'])
+  expect(onError).toHaveBeenCalledTimes(1)
+})
+
+test('an FTube that connects and then says nothing is an error 20 s after it was asked for, its page let go, and one that said it is ready is left alone', async () => {
+  const onError = vi.fn()
+  await player({ url: TRAILER, onError })
+  await fkn.mounts[0]!.connect()
+  elapse(19_999)
+  expect(onError).not.toHaveBeenCalled()
+  elapse(1)
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(fkn.mounts[0]!.unmounted).toBe(true)
+
+  const quiet = vi.fn()
+  await player({ url: OTHER, onError: quiet })
+  await fkn.mounts[1]!.connect()
+  ready(fkn.mounts[1]!)
+  elapse(60_000)
+  expect(quiet).not.toHaveBeenCalled()
+})
+
+// FKN answers a list with no deadline: without a clock of the page's own, no trailer of the page would ever be
+// reported, and the picture that stands in for a failed trailer would never show
+test('an FKN that never answers is an error after 20 s too, and the next trailer asks it again', async () => {
+  await forget()
+  fkn.hangs = true
+  const onError = vi.fn()
+  const { rerender } = await player({ url: TRAILER, onError })
+  elapse(20_000)
+  expect(onError).toHaveBeenCalledTimes(1)
+  expect(fkn.mounts).toEqual([])
+
+  fkn.hangs = false
+  await rerender({ url: OTHER, onError })
+  expect(fkn.mounts.map(entry => entry.payload.initial.videoId)).toEqual(['iiuRyNg3giw'])
+  expect(onError).toHaveBeenCalledTimes(1)
+})
+
+test('an FTube that starts after the 20 s is let go, and shows nothing', async () => {
+  const onError = vi.fn()
+  const { frame } = await player({ url: TRAILER, onError })
+  elapse(20_000)
+  expect(onError).toHaveBeenCalledTimes(1)
+  await fkn.mounts[0]!.connect()
+  ready(fkn.mounts[0]!)
+  expect(fkn.mounts[0]!.unmounted).toBe(true)
+  expect(frame().style.display).toBe('none')
+  expect(onError).toHaveBeenCalledTimes(1)
+})
+
+test('a url that names no video mounts nothing and is reported', async () => {
+  const onError = vi.fn()
+  const { host } = await player({ url: 'https://example.com/trailer', onError })
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(fkn.mounts).toEqual([])
+  expect(onError).toHaveBeenCalledTimes(1)
+})

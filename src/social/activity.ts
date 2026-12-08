@@ -4,6 +4,7 @@ import type { Activity } from '../tracking/compact'
 import { isPosted, readSocialChoices, type PostedTitle } from './choices'
 import { getRoutePath, Route } from '../router/path'
 import { entryMediaUri, identify, newEntryIdentity } from '../tracking/identity'
+import { inFknSandbox } from '../utils/fkn-sandbox'
 import { asAggregatedUri, isAggregatedUri } from '../utils/uri'
 
 /** Canonical site origin used when stub runs on an ephemeral *.sdbx.app sandbox tenant frame. */
@@ -12,7 +13,7 @@ export const CANONICAL_SANDBOX_ORIGIN = 'https://stub.fkn.app'
 /** Resolves the origin used in published Social links so sandbox hosts map to https://stub.fkn.app. */
 export const activityOrigin = (loc: { origin: string, hostname?: string } = globalThis.location): string => {
   const hostname = loc.hostname ?? (() => { try { return new URL(loc.origin).hostname } catch { return '' } })()
-  return hostname === 'sdbx.app' || hostname.endsWith('.sdbx.app') ? CANONICAL_SANDBOX_ORIGIN : loc.origin
+  return inFknSandbox({ hostname }) ? CANONICAL_SANDBOX_ORIGIN : loc.origin
 }
 
 /** The kinds stub asks to post: a show started, an episode count raised, a show completed. */

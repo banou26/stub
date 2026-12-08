@@ -27,7 +27,8 @@ const unlisted = (hosts: Iterable<string>) => [...new Set(hosts)].filter(host =>
 // the owner's answer of 2026-11-20: FKN's package searches and lookups on npm stay outside the rule
 test('every entry is a site fkn-sign accepts and keeps, none an FKN page and neither of npm\'s', () => {
   expect(network.problems).toEqual([])
-  expect(network.frames).toEqual(['youtube.fkn.app'])
+  // APP-1350: inside fkn.app a trailer is FTube mounted as a package, so no website is framed there
+  expect(network.frames).toEqual([])
   expect(network.hosts).not.toContain('www.youtube.com')
   expect([...network.hosts, ...network.frames].sort()).toEqual([...fkn.network].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)))
   expect(network.hosts).not.toContain('registry.npmjs.org')

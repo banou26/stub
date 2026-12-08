@@ -100,8 +100,7 @@
       "www.starz.com",
       "www.themoviedb.org",
       "www.thetvdb.com",
-      "www.tvmaze.com",
-      "youtube.fkn.app"
+      "www.tvmaze.com"
     ],
     "background": "store/background.webp",
     "cover": "store/cover.webp",

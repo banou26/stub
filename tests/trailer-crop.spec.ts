@@ -63,7 +63,8 @@ for (const { name, width, height, link } of BOXES) {
   test(`the trailer fills ${name} directly`, async ({ page }) => {
     await page.setViewportSize({ width: Math.ceil(width) + 2 * MARGIN, height: Math.ceil(height) + 2 * MARGIN })
     await page.goto(`${ORIGIN}/?width=${width}&height=${height}${link ? '&link' : ''}`)
-    const iframe = page.locator('iframe')
+    // the page holds FKN's own frame too, which its library starts as it loads
+    const iframe = page.locator('iframe[title="Trailer"]')
     await expect(iframe).toBeVisible()
     const src = new URL((await iframe.getAttribute('src'))!)
     expect(src.origin).toBe('https://youtube.fkn.app')

@@ -155,7 +155,8 @@ const Privacy = () => (
     <p>
       Artwork loads from each service's own image servers, theme videos from AnimeThemes (v.animethemes.moe),
       trailers from FTube (youtube.fkn.app) and fonts from Google Fonts (fonts.googleapis.com and
-      fonts.gstatic.com), and each of these sees your IP address too. When you pick, paste or drop a picture
+      fonts.gstatic.com), and each of these sees your IP address too. Inside fkn.app, stub adds FTube to its
+      packages there to play trailers, and FKN shows a notice when it does. When you pick, paste or drop a picture
       to search by scene, stub also opens SauceNAO (saucenao.com) in an attached frame and sends that picture
       there, so SauceNAO receives both your IP address and the picture itself under its own privacy policy.
     </p>
