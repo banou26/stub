@@ -127,6 +127,14 @@ describe('the genres and tags never posted', () => {
     expect(labelsOf({ settled: true, genres: null, tags: null, isAdult: null })).toEqual({ genres: [], tags: [], adult: undefined })
   })
 
+  // the owner's words: a title tagged "Adult" or "18+" kept out
+  test('a pick typed Adult, in any letter case, keeps out what 18+ does, and only that', () => {
+    for (const typed of ['Adult', 'adult', 'ADULT']) {
+      expect(isPosted(choices({}, [typed]), 'started', labelled(FRIEREN, { adult: true })), typed).toBe(false)
+      expect(isPosted(choices({}, [typed]), 'started', labelled(FRIEREN, { adult: false })), typed).toBe(true)
+    }
+  })
+
   // settled is also true when a source failed or was out for 30 seconds, and AniList alone gives tags and the mark
   test('with anything picked, a title AniList files waits on its mark: AniList failed, slow or turned off keeps it out', () => {
     const unanswered = { genres: ['Hentai'], tags: [], adult: undefined }

@@ -4,7 +4,7 @@
 import type { Post } from '@banou/social'
 import type { MessageDescriptor } from 'react-intl'
 
-import { defineMessages } from 'react-intl'
+import { defineMessage, defineMessages } from 'react-intl'
 
 import { settings } from '../settings-store'
 import { genreKey } from '../sources/justwatch/genres'
@@ -47,6 +47,15 @@ const FILED: readonly [string, PostCategory][] = [['NOVEL', 'novels'], ['MANGA',
 /** The pick that keeps out every title a source marks adult (AniList's `isAdult`), whatever its genres and tags. */
 export const ADULT = '18+'
 
+/** The word the 18+ pick is searched by, beside its mark: a pick typed as its English, in any letter case, is 18+ too. */
+export const ADULT_WORD = defineMessage({ id: 'Adult#a title for adults only, as searched', defaultMessage: 'Adult', description: 'a title for adults only, as searched' })
+
+/** A pick or a label as the rule compares them: in any letter case, a genre as either source spells it, Adult as 18+. */
+export const pickKey = (label: string) => {
+  const key = genreKey(label)
+  return key === genreKey(ADULT_WORD.defaultMessage) ? ADULT : key
+}
+
 /** A title's genres, its tags and whether AniList marks it adult, as its details answered them: no mark until AniList has. */
 export type Labels = { genres: readonly string[], tags: readonly string[], adult?: boolean }
 
@@ -82,8 +91,8 @@ export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], t
   if (!labels) return !never.length && POST_CATEGORIES.every(({ id, medium }) => medium !== category.medium || posted[id])
   if (!never.length) return true
   if (category.anilist && labels.adult === undefined) return false
-  const out = new Set(never.map(genreKey))
-  return ![...labels.genres, ...labels.tags, ...labels.adult ? [ADULT] : []].some(label => out.has(genreKey(label)))
+  const out = new Set(never.map(pickKey))
+  return ![...labels.genres, ...labels.tags, ...labels.adult ? [ADULT] : []].some(label => out.has(pickKey(label)))
 }
 
 /** A title's labels from the details a page holds, once every source asked has answered, and none before. */

@@ -8,7 +8,7 @@ import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-se
 import { site } from '../../site'
 import { social, SOCIAL_SITE } from '../../social'
 import { POSTED_KINDS } from '../../social/activity'
-import { ADULT, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices } from '../../social/choices'
+import { ADULT, ADULT_WORD, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices } from '../../social/choices'
 import { genreKey } from '../../sources/justwatch/genres'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
@@ -58,7 +58,7 @@ export const TrackingSection = () => {
   // a pick neither 18+ nor a genre offered here, a tag typed or a genre another site offers, stays offered while picked
   const offered = new Set([ADULT, ...SITE_GENRES[site]].map(genreKey))
   const options = [
-    { value: ADULT, label: labelOf(ADULT) },
+    { value: ADULT, label: labelOf(ADULT), keywords: [ADULT_WORD.defaultMessage, intl.formatMessage(ADULT_WORD)] },
     ...SITE_GENRES[site].map(genre => ({ value: genre, label: genreLabel(genre) })).sort((a, b) => a.label.localeCompare(b.label, intl.locale)),
     ...never.filter(value => !offered.has(genreKey(value))).map(value => ({ value, label: value })),
   ]

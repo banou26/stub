@@ -2,7 +2,7 @@
 import { mount, unmount, withIntl } from '../components/dom'
 
 import { act } from 'preact/test-utils'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(['Check', 'ChevronDown', 'Search', 'X'].map(name => [name, () => null])))
@@ -56,6 +56,7 @@ vi.mock('@fkn/lib/packages', () => ({
 const { TrackingSection } = await import('../../../src/router/settings/tracking')
 const { social: publishing } = await import('../../../src/social')
 const { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } = await import('../../../src/social/choices')
+const { startLanguage } = await import('../../../src/i18n')
 
 // the settings that follow the account, where the switches under Post to Social and the picks are kept
 const stored = new Map<string, string>()
@@ -227,5 +228,32 @@ describe('what is posted, under Post to Social', () => {
     expect([chips(host), stored.get(SOCIAL_NEVER_KEY)]).toEqual([[['Gore', 'Remove Gore']], '["Gore"]'])
     await act(() => { host.querySelector<HTMLButtonElement>('[aria-label="Remove Gore"]')!.click() })
     expect([chips(host), stored.has(SOCIAL_NEVER_KEY), picker(host).textContent]).toEqual([[], false, 'None'])
+  })
+
+  // the owner's words were "Adult" or "18+"
+  describe('the 18+ entry is found by the word Adult', () => {
+    afterAll(() => startLanguage({ language: 'en', languages: ['en-US'] }))
+    const search = async (host: HTMLElement, term: string) => {
+      const filter = document.body.querySelector<HTMLInputElement>('.filter input')!
+      await act(() => {
+        filter.value = term
+        filter.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      return [...document.body.querySelectorAll<HTMLButtonElement>('[role="option"]')].map(option => option.textContent)
+    }
+
+    test("in English, in any letter case, and in the language's own word, with no typed pick offered beside it", async () => {
+      social.installed = true
+      social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+      const english = await render()
+      await act(() => { picker(english.host).click() })
+      for (const term of ['adult', 'ADULT', 'Adu']) expect(await search(english.host, term), term).toEqual(term === 'Adu' ? ['Adu', '18+'] : ['18+'])
+      while (hosts.length) unmount(hosts.pop()!)
+
+      await startLanguage({ language: 'de', languages: ['de-DE'] })
+      const german = await render()
+      await act(() => { picker(german.host).click() })
+      for (const term of ['erwachsene', 'Adult']) expect(await search(german.host, term), term).toEqual(['Ab 18'])
+    })
   })
 })

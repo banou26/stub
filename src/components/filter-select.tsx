@@ -147,7 +147,8 @@ const menuStyle = css`
   }
 `
 
-export type FilterOption = { value: string, label: string }
+/** An option, and the other words a search finds it by, beside its label. */
+export type FilterOption = { value: string, label: string, keywords?: readonly string[] }
 
 type Props = {
   label: string
@@ -224,8 +225,9 @@ const FilterSelect = ({
 
   const shown = useMemo(() => {
     const needle = term.trim().toLowerCase()
-    const matching = needle ? options.filter(option => option.label.toLowerCase().includes(needle)) : options
-    if (!allowCustom || !needle || matching.some(option => option.label.toLowerCase() === needle)) return matching
+    const words = (option: FilterOption) => [option.label, ...option.keywords ?? []].map(word => word.toLowerCase())
+    const matching = needle ? options.filter(option => words(option).some(word => word.includes(needle))) : options
+    if (!allowCustom || !needle || matching.some(option => words(option).includes(needle))) return matching
     return [{ value: term.trim(), label: term.trim() }, ...matching]
   }, [options, term, allowCustom])
 

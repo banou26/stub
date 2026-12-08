@@ -465,35 +465,37 @@ may reuse as tabs. `Never post titles tagged` labels the search page's genre and
 posted, a label and no sentence where a language has no short one (`投稿しないジャンル・タグ`). `None` is what that
 picker reads while nothing is picked, where the search page's reads Any. `18+` is the picker's first entry, every title
 AniList marks adult, in the mark the language's own sites use for adult content (`Ab 18`, `18禁`, `성인`, `+18`).
+`Adult` is never shown: it is what a search in the picker finds that entry by, beside the English Adult, so it is the
+word a viewer types for adult content (`Erwachsene`, `アダルト`, `成人`).
 
-| | Manga (category) | Webtoons | Light Novels | Never post titles tagged | None | 18+ |
-| --- | --- | --- | --- | --- | --- | --- |
-| `es-419` | Manga | Webtoons | Novelas ligeras | Nunca publicar títulos con estas etiquetas | Ninguno | +18 |
-| `pt-BR` | Mangás | Webtoons | Light novels | Nunca publicar títulos com estas tags | Nenhum | +18 |
-| `fr` | Mangas | Webtoons | Light novels | Ne jamais publier les titres avec ces tags | Aucun | 18+ |
-| `de` | Manga | Webtoons | Light Novels | Titel mit diesen Tags nie posten | Keine | Ab 18 |
-| `it` | Manga | Webtoon | Light novel | Non pubblicare mai titoli con questi tag | Nessuno | 18+ |
-| `ru` | Манга | Вебтуны | Ранобэ | Никогда не публиковать произведения с этими тегами | Нет | 18+ |
-| `ja` | 漫画 | ウェブトゥーン | ライトノベル | 投稿しないジャンル・タグ | なし | 18禁 |
-| `ko` | 만화 | 웹툰 | 라이트 노벨 | 게시하지 않을 장르 및 태그 | 없음 | 성인 |
-| `zh-Hans` | 漫画 | 条漫 | 轻小说 | 从不发布的类型和标签 | 无 | 18禁 |
-| `zh-Hant` | 漫畫 | 條漫 | 輕小說 | 從不發布的類型和標籤 | 無 | 18禁 |
-| `tr` | Mangalar | Webtoon'lar | Light novel'lar | Bu etiketleri taşıyan başlıkları asla paylaşma | Hiçbiri | +18 |
-| `pl` | Mangi | Webtoony | Light novele | Nigdy nie publikuj tytułów z tymi tagami | Brak | 18+ |
-| `ar` | مانغا | ويبتون | روايات خفيفة | عدم نشر العناوين ذات هذه الوسوم أبدًا | لا شيء | 18+ |
-| `he` | מנגה | וובטונים | לייט נובלות | לא לפרסם אף פעם כותרים עם התגיות | אין | 18+ |
-| `id` | Manga | Webtoon | Light novel | Jangan pernah posting judul dengan tag ini | Tidak ada | 18+ |
-| `ms` | Manga | Webtoon | Light novel | Jangan sekali-kali siar tajuk dengan tag ini | Tiada | 18+ |
-| `vi` | Manga | Webtoon | Light novel | Không bao giờ đăng tác phẩm có các thẻ này | Không có | 18+ |
-| `th` | มังงะ | เว็บตูน | ไลต์โนเวล | ไม่โพสต์เรื่องที่มีแท็กเหล่านี้ | ไม่มี | 18+ |
-| `hi` | मांगा | वेबटून | लाइट नॉवल | इन टैग वाले टाइटल कभी पोस्ट न करें | कोई नहीं | 18+ |
-| `uk` | Манга | Вебтуни | Ранобе | Ніколи не публікувати твори з цими тегами | Немає | 18+ |
-| `nl` | Manga’s | Webtoons | Light novels | Titels met deze tags nooit plaatsen | Geen | 18+ |
-| `sv` | Manga | Webtoons | Light novels | Publicera aldrig titlar med taggarna | Inga | 18+ |
-| `cs` | Manga | Webtoony | Light novely | Nikdy nezveřejňovat tituly se štítky | Žádné | 18+ |
-| `el` | Manga | Webtoon | Light novel | Να μη δημοσιεύονται ποτέ τίτλοι με ετικέτες | Κανένα | 18+ |
-| `ro` | Manga | Webtoonuri | Light novel-uri | Nu publicați niciodată titluri cu aceste etichete | Niciunul | 18+ |
-| `hu` | Mangák | Webtoonok | Light novelek | Soha ne tedd közzé az ilyen címkéjű címeket | Nincs | 18+ |
+| | Manga (category) | Webtoons | Light Novels | Never post titles tagged | None | 18+ | Adult (searched) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `es-419` | Manga | Webtoons | Novelas ligeras | Nunca publicar títulos con estas etiquetas | Ninguno | +18 | Adulto |
+| `pt-BR` | Mangás | Webtoons | Light novels | Nunca publicar títulos com estas tags | Nenhum | +18 | Adulto |
+| `fr` | Mangas | Webtoons | Light novels | Ne jamais publier les titres avec ces tags | Aucun | 18+ | Adulte |
+| `de` | Manga | Webtoons | Light Novels | Titel mit diesen Tags nie posten | Keine | Ab 18 | Erwachsene |
+| `it` | Manga | Webtoon | Light novel | Non pubblicare mai titoli con questi tag | Nessuno | 18+ | Adulti |
+| `ru` | Манга | Вебтуны | Ранобэ | Никогда не публиковать произведения с этими тегами | Нет | 18+ | Для взрослых |
+| `ja` | 漫画 | ウェブトゥーン | ライトノベル | 投稿しないジャンル・タグ | なし | 18禁 | アダルト |
+| `ko` | 만화 | 웹툰 | 라이트 노벨 | 게시하지 않을 장르 및 태그 | 없음 | 성인 | 성인 |
+| `zh-Hans` | 漫画 | 条漫 | 轻小说 | 从不发布的类型和标签 | 无 | 18禁 | 成人 |
+| `zh-Hant` | 漫畫 | 條漫 | 輕小說 | 從不發布的類型和標籤 | 無 | 18禁 | 成人 |
+| `tr` | Mangalar | Webtoon'lar | Light novel'lar | Bu etiketleri taşıyan başlıkları asla paylaşma | Hiçbiri | +18 | Yetişkin |
+| `pl` | Mangi | Webtoony | Light novele | Nigdy nie publikuj tytułów z tymi tagami | Brak | 18+ | Dla dorosłych |
+| `ar` | مانغا | ويبتون | روايات خفيفة | عدم نشر العناوين ذات هذه الوسوم أبدًا | لا شيء | 18+ | للبالغين |
+| `he` | מנגה | וובטונים | לייט נובלות | לא לפרסם אף פעם כותרים עם התגיות | אין | 18+ | למבוגרים |
+| `id` | Manga | Webtoon | Light novel | Jangan pernah posting judul dengan tag ini | Tidak ada | 18+ | Dewasa |
+| `ms` | Manga | Webtoon | Light novel | Jangan sekali-kali siar tajuk dengan tag ini | Tiada | 18+ | Dewasa |
+| `vi` | Manga | Webtoon | Light novel | Không bao giờ đăng tác phẩm có các thẻ này | Không có | 18+ | Người lớn |
+| `th` | มังงะ | เว็บตูน | ไลต์โนเวล | ไม่โพสต์เรื่องที่มีแท็กเหล่านี้ | ไม่มี | 18+ | ผู้ใหญ่ |
+| `hi` | मांगा | वेबटून | लाइट नॉवल | इन टैग वाले टाइटल कभी पोस्ट न करें | कोई नहीं | 18+ | वयस्क |
+| `uk` | Манга | Вебтуни | Ранобе | Ніколи не публікувати твори з цими тегами | Немає | 18+ | Для дорослих |
+| `nl` | Manga’s | Webtoons | Light novels | Titels met deze tags nooit plaatsen | Geen | 18+ | Volwassenen |
+| `sv` | Manga | Webtoons | Light novels | Publicera aldrig titlar med taggarna | Inga | 18+ | Vuxen |
+| `cs` | Manga | Webtoony | Light novely | Nikdy nezveřejňovat tituly se štítky | Žádné | 18+ | Pro dospělé |
+| `el` | Manga | Webtoon | Light novel | Να μη δημοσιεύονται ποτέ τίτλοι με ετικέτες | Κανένα | 18+ | Για ενήλικες |
+| `ro` | Manga | Webtoonuri | Light novel-uri | Nu publicați niciodată titluri cu aceste etichete | Niciunul | 18+ | Pentru adulți |
+| `hu` | Mangák | Webtoonok | Light novelek | Soha ne tedd közzé az ilyen címkéjű címeket | Nincs | 18+ | Felnőtt |
 
 ## Footer, paging and errors
 
