@@ -15,8 +15,9 @@ import { share } from '../components/share'
 // The preview and the title page against the details the worker has answered for each uri, the origins `origins`
 // answers for each list of ids (undefined while that answer is out), and nothing for every other subscription. As urql
 // 4.2.2's `computeNextState` does, a subscription keeps its last answer, and the operation it answered, while a new one
-// starts. `tracked` is every uri a tracking subscription was asked on, unpaused, and `trackedAs` the medium each named.
-const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[] }))
+// starts. `tracked` is every uri a tracking subscription was asked on, unpaused, `trackedAs` the medium each named, and
+// `asked` every input the details were asked by, unpaused.
+const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[], asked: [] as unknown[] }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
@@ -28,6 +29,7 @@ vi.mock('urql', async () => {
       }
       const nodes = !pause && query.definitions[0]?.name?.value === 'GetMediaOrigins' ? answers.origins(variables.input?.ids ?? []) : undefined
       if (nodes) last.current = { data: { originPage: { nodes } }, operation: { variables } }
+      if (!pause && query.definitions[0]?.name?.value === 'GetMediaDetails') answers.asked.push(variables.input)
       const media = !pause && query.definitions[0]?.name?.value === 'GetMediaDetails' ? answers.byUri[variables.input?.uri ?? ''] : undefined
       if (media) last.current = { data: { media }, operation: { variables } }
       return [last.current]
@@ -131,6 +133,7 @@ afterEach(() => {
   answers.origins = () => undefined
   answers.tracked = []
   answers.trackedAs = []
+  answers.asked = []
   rows.labels = []
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -921,6 +924,38 @@ describe('the address names the work', () => {
       expect(history.at(-1)).toBe(`/${route}/ag:(anilist:2)`)
     })
   }
+})
+
+// The name a page's address spells, as wouter hands it over decoded, is what JustWatch tells a show from a film of one
+// number by when the store holds neither (tests/unit/sources/justwatch/bare-address.test.ts).
+describe('the name the details are asked by', () => {
+  const TED_LASSO = 'ag:(jw:224087)'
+  const card = { ...work(224087, 'Ted Lasso'), uri: TED_LASSO }
+  // each input asked, once: urql tells two apart by their JSON, where a key left undefined is no key
+  const asked = () => [...new Map(answers.asked.map(input => [JSON.stringify(input), input])).values()]
+
+  test('the title page asks by its uri and its name, with the details, the name decoded', () => {
+    titlePage(`${TED_LASSO}/ted-lasso`)
+    titlePage('ag:(anilist:1)/%E8%91%AC%E9%80%81%E3%81%AE%E3%83%95%E3%83%AA%E3%83%BC%E3%83%AC%E3%83%B3')
+    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso', details: true }, { uri: 'ag:(anilist:1)', slug: '葬送のフリーレン', details: true }])
+  })
+
+  // Mutation: ask by the uri alone once the listing comes.
+  test('a preview opened cold asks by its name, and keeps asking so once the page lists its card', () => {
+    let listing: unknown[] = []
+    const { answer } = open(`/media/${TED_LASSO}/ted-lasso`, () => <MediaModal mediaNodes={listing as never}/>)
+    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso' }])
+    listing = [card]
+    answer(card)
+    expect(asked()).toEqual([{ uri: TED_LASSO, slug: 'ted-lasso' }])
+  })
+
+  // the home banner asks its title's details by the uri alone, and the preview of its card shares that subscription.
+  // Mutation: send the name whatever the listing holds.
+  test('a preview of a card the page lists asks by its uri alone, as the banner over it does', () => {
+    open(`/media/${TED_LASSO}/ted-lasso`, () => <MediaModal mediaNodes={[card] as never}/>)
+    expect(asked()).toEqual([{ uri: TED_LASSO }])
+  })
 })
 
 // HOR-1003 (a series opened by a bare TVmaze id drew nothing). The show's answer carries its IMDb id, so its address grew in
