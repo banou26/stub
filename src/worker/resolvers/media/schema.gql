@@ -708,6 +708,11 @@ input MediaInput {
   details: Boolean
   """Asks the reading platforms for a book's units: only a book's preview and page send it."""
   units: Boolean
+  """
+  The name the page's address spells the title by, its last segment. Only for a source whose id names two titles to
+  pick the one so named, when nothing else says which: stored nowhere, and no other source reads it.
+  """
+  slug: String
 }
 
 """

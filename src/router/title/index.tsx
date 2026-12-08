@@ -22,7 +22,7 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
 import { carriedSearch } from '../debug/trace'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, ReadOn, SourceLinks, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, ReadOn, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
 import { currentMedia, notKept, pageMedium } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import { filmRelease } from '../home/episodes'
@@ -31,7 +31,7 @@ import { getRoutePath, movedAddress, personPath, Route } from '../path'
 import { seasonLabel } from '../search/params'
 import { ANIME_CATALOGUES } from '../../site'
 import { fetchImdbTitleCredits } from '../../worker'
-import { AggregatedUri, matchAggregatedUris, originsOfUri, routeMediaUri } from '../../utils/uri'
+import { originsOfUri, routeMediaUri } from '../../utils/uri'
 import { titleLanguage } from '../../utils/title-language'
 import { useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
@@ -792,20 +792,12 @@ const TitlePage = () => {
   const [, navigate] = useLocation()
   const search = carriedSearch(useSearch())
 
-  // held across the address growing, as the modal does, so a wider spelling of the same work does
-  // not restart the subscription
-  const [uri, setUri] = useState(routeUri)
-  useEffect(() => {
-    setUri(prev =>
-      prev && matchAggregatedUris(prev as AggregatedUri, (routeUri ?? '') as AggregatedUri)
-        ? prev
-        : routeUri
-    )
-  }, [routeUri])
+  const asked = useAskedAddress(routeUri, rawParams.slug)
+  const { uri } = asked
 
   const [{ data, operation }] = useSubscription({
     query: GET_MEDIA_DETAILS,
-    variables: { input: { uri, details: true }, descriptionInput: { type: MediaDescriptionContentType.Html }, details: true },
+    variables: { input: { ...asked, details: true }, descriptionInput: { type: MediaDescriptionContentType.Html }, details: true },
     pause: !uri
   })
   const media = data?.media

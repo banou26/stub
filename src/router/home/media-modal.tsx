@@ -26,11 +26,11 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import TraceLink from '../debug/link'
 import ShareButton from '../../components/share-button'
 import { carriedSearch } from '../debug/trace'
-import { AggregatedUri, matchAggregatedUris, routeMediaUri } from '../../utils/uri'
+import { routeMediaUri } from '../../utils/uri'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, ReadOn, SourceLinks, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, ReadOn, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
@@ -877,18 +877,13 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   // different works, and the modal opened over a blank box (open problem 22).
   const foundMedia = listedMediaFor(params.uri, mediaNodes)
 
-  // held across the address growing, so a wider spelling of the same work does not restart the subscription
-  const [uri, setUri] = useState(params.uri)
-  useEffect(() => {
-    setUri(prev => prev && matchAggregatedUris(prev as AggregatedUri, (params.uri ?? '') as AggregatedUri) ? prev : params.uri)
-  }, [params.uri])
+  const asked = useAskedAddress(params.uri, params.slug)
+  const { uri } = asked
 
   const [{ data, operation }] = useSubscription({
     query: GET_MEDIA_DETAILS,
     variables: {
-      input: {
-        uri
-      },
+      input: asked,
       descriptionInput: {
         type: MediaDescriptionContentType.Html
       }

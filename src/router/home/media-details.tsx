@@ -400,6 +400,18 @@ export const useWatchSources = (
 }
 
 /**
+ * What a page asks `media` about: the route's uri and the name its address spells, held while the address names the
+ * same work, so the address growing to the cluster's uri, or taking the work's name, does not restart the subscription.
+ */
+export const useAskedAddress = (uri: string | undefined, slug: string | undefined) => {
+  const [asked, setAsked] = useState({ uri, slug })
+  useEffect(() => {
+    setAsked(prev => prev.uri && matchAggregatedUris(prev.uri as AggregatedUri, (uri ?? '') as AggregatedUri) ? prev : { uri, slug })
+  }, [uri])
+  return asked
+}
+
+/**
  * Whether the media asked for at `uri` has settled since the page asked: a source joining later turns `settled` false
  * again, and a place held until the media settles is not held a second time.
  */
