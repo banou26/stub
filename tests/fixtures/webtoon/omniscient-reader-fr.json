@@ -1,0 +1,53 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20200814_203/1597411308718eqIFk_PNG/thumb_FR_Omniscient_Readers_Viewpoint_000_018.png",
+        "episodeTitle": "Prologue",
+        "viewerLink": "/fr/fantasy/omniscient-reader/prologue/viewer?title_no=2175&episode_no=1",
+        "exposureDateMillis": 1597672836000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20200814_289/1597411491784HOUeI_PNG/thumb_FR_Omniscient_Readers_Viewpoint_001_063.png",
+        "episodeTitle": "Ep.1",
+        "viewerLink": "/fr/fantasy/omniscient-reader/ep1/viewer?title_no=2175&episode_no=2",
+        "exposureDateMillis": 1597672836000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 313,
+        "thumbnail": "/20260701_118/1782895242269WR3If_PNG/thumb_17828951866775983_Lecteur_Omniscient_FR_Omniscient_Readers_Viewpoint_Speci.png",
+        "episodeTitle": "Fin de la saison 1 - Épisode spécial",
+        "viewerLink": "/fr/fantasy/omniscient-reader/fin-de-la-saison-1-%C3%A9pisode-sp%C3%A9cial/viewer?title_no=2175&episode_no=313",
+        "exposureDateMillis": 1795438804000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 314,
+        "thumbnail": "/20261118_76/1794994519162RbKgS_PNG/thumb_17949944918128718_Lecteur_Omniscient_FR_Omniscient_Readers_Viewpoint_312_0.png",
+        "episodeTitle": "Ep.312",
+        "viewerLink": "/fr/fantasy/omniscient-reader/ep312/viewer?title_no=2175&episode_no=314",
+        "exposureDateMillis": 1795525207000,
+        "displayUp": false,
+        "hasBgm": true
+      },
+      {
+        "episodeNo": 315,
+        "thumbnail": "/20261118_51/1794994579724XRkgO_PNG/thumb_17949945364276449_Lecteur_Omniscient_FR_Omniscient_Readers_Viewpoint_313_0.png",
+        "episodeTitle": "Ep.313",
+        "viewerLink": "/fr/fantasy/omniscient-reader/ep313/viewer?title_no=2175&episode_no=315",
+        "exposureDateMillis": 1796133642000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

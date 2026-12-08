@@ -1,4 +1,5 @@
-import type { Episode as GQLEpisode, EpisodeUnit } from '../../generated/schema/types.generated'
+import type { ExtractorServerContext } from '../../worker/extractor'
+import type { Episode as GQLEpisode, EpisodeUnit, Media as GQLMedia, Resolvers } from '../../generated/schema/types.generated'
 
 import { fromAggregatedUri, fromUri, isAggregatedUri, isUri } from '../../utils/uri'
 import { makeEpisode, makeMedia, type MediaHandleInput } from '../utils'
@@ -86,3 +87,37 @@ export const pickEdition = (ids: readonly string[], language: string) =>
 export const idsOf = (uri: string, origin: string) =>
   (isAggregatedUri(uri) ? fromAggregatedUri(uri)?.handleUrisValues ?? [] : isUri(uri) ? [fromUri(uri)] : [])
     .flatMap(handle => handle.origin === origin ? [handle.id] : [])
+
+/**
+ * A platform's answer to `url`, or undefined for a 404, which a rotted link answers and which settles with no unit.
+ * Any other failure throws, so a list is answered whole or not at all. Every viewer sends the same request, with no
+ * header of its own, so all of them share the relay's cached answer.
+ */
+export const fetchListed = async (ctx: ExtractorServerContext, url: string) => {
+  const response = await ctx.fetch(url)
+  if (response.status === 404) return undefined
+  if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
+  return response
+}
+
+/**
+ * A reading source's resolvers: asked about a book with `units`, which only a book's preview and page send, and an
+ * address naming ids of `origin`, it answers those ids; anything else gets nothing, before any request.
+ */
+export const readingResolvers = (origin: string, answer: (ids: string[], ctx: ExtractorServerContext) => Promise<GQLMedia | null>): Resolvers => ({
+  Subscription: {
+    media: {
+      subscribe: async function*(_, { input: { uri, units } }, ctx: ExtractorServerContext) {
+        const ids = units && uri ? idsOf(uri, origin) : []
+        yield {
+          media: ids.length
+            ? await answer(ids, ctx).catch((error: unknown) => {
+              console.error(`${origin} ${ids.join()} failed`, error)
+              return null
+            })
+            : null,
+        }
+      },
+    },
+  },
+})

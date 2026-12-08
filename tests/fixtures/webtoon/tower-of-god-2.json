@@ -1,0 +1,26 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 502,
+        "thumbnail": "/20210819_59/1629380793963rzqxU_JPEG/1629380789980955024.jpg",
+        "episodeTitle": "[Season 3] Ep. 84",
+        "viewerLink": "/en/fantasy/tower-of-god/season-3-ep-84/viewer?title_no=95&episode_no=502",
+        "exposureDateMillis": 1631494857000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 653,
+        "thumbnail": "/20250116_127/1736983755895e8FLP_PNG/thumb_17369833192666582_Tower_of_God_Season3_-_235_The_Growing_Rift_2_0057.png",
+        "episodeTitle": "[Season 3] Ep. 235 (Season 3 Finale)",
+        "viewerLink": "/en/fantasy/tower-of-god/season-3-ep-235-season-3-finale/viewer?title_no=95&episode_no=653",
+        "exposureDateMillis": 1740362508000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

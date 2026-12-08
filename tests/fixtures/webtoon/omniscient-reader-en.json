@@ -1,0 +1,80 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20200806_96/1596690136926gY6OI_PNG/thumb_1596689731242215419.png",
+        "episodeTitle": "Episode 0 - Prologue",
+        "viewerLink": "/en/action/omniscient-reader/episode-0-prologue/viewer?title_no=2154&episode_no=1",
+        "exposureDateMillis": 1597795221000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20200806_77/1596690298191Gstyt_PNG/thumb_1596690195170215421.png",
+        "episodeTitle": "Episode 1",
+        "viewerLink": "/en/action/omniscient-reader/episode-1/viewer?title_no=2154&episode_no=2",
+        "exposureDateMillis": 1597795221000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 3,
+        "thumbnail": "/20200814_110/15973981374415S1Iv_PNG/thumb_1597398075483215433.png",
+        "episodeTitle": "Episode 2",
+        "viewerLink": "/en/action/omniscient-reader/episode-2/viewer?title_no=2154&episode_no=3",
+        "exposureDateMillis": 1597795221000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 4,
+        "thumbnail": "/20200814_71/1597398272556h6Dwr_PNG/thumb_1597398219052215444.png",
+        "episodeTitle": "Episode 3",
+        "viewerLink": "/en/action/omniscient-reader/episode-3/viewer?title_no=2154&episode_no=4",
+        "exposureDateMillis": 1597795222000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 312,
+        "thumbnail": "/20260525_117/1779707380085a6RC9_PNG/thumb_17797073151967138_Omniscient_Reader__Episode_311_0079.png",
+        "episodeTitle": "Episode 311 (Season 1 Finale)",
+        "viewerLink": "/en/action/omniscient-reader/episode-311-season-1-finale/viewer?title_no=2154&episode_no=312",
+        "exposureDateMillis": 1795438802000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 313,
+        "thumbnail": "/20260623_166/1782166994876JCcD0_PNG/thumb_17821669240619258_Omniscient_Reader__Episode_312__Season_1_Afterword__0006.png",
+        "episodeTitle": "Season 1 Afterword",
+        "viewerLink": "/en/action/omniscient-reader/season-1-afterword/viewer?title_no=2154&episode_no=313",
+        "exposureDateMillis": 1795438802000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 314,
+        "thumbnail": "/20261114_74/1794611598135aqQEO_PNG/thumb_17946114977671911_Omniscient_Reader_Episode_312_0010.png",
+        "episodeTitle": "(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)",
+        "viewerLink": "/en/action/omniscient-reader/s2-ep-312-chapter-51-colossal-story-1-season-2-premiere/viewer?title_no=2154&episode_no=314",
+        "exposureDateMillis": 1795525204000,
+        "displayUp": false,
+        "hasBgm": true
+      },
+      {
+        "episodeNo": 315,
+        "thumbnail": "/20261114_118/1794611709528HNHNC_PNG/thumb_17946116319521755_Omniscient_Reader_Episode_313_0119.png",
+        "episodeTitle": "(S2) Ep. 313 - Chapter 51, Colossal Story (2)",
+        "viewerLink": "/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315",
+        "exposureDateMillis": 1796133637000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

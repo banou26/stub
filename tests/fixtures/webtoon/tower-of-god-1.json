@@ -1,0 +1,62 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20140617_248/1403004901360ABk5x_JPEG/tower_000.jpg",
+        "episodeTitle": "[Season 1] Ep. 0",
+        "viewerLink": "/en/fantasy/tower-of-god/season-1-ep-0/viewer?title_no=95&episode_no=1",
+        "exposureDateMillis": 1404176400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20140617_295/14030049099507m9Vb_JPEG/tower_001.jpg",
+        "episodeTitle": "[Season 1] Ep. 1 - 1F.Headon's Floor",
+        "viewerLink": "/en/fantasy/tower-of-god/season-1-ep-1-1fheadons-floor/viewer?title_no=95&episode_no=2",
+        "exposureDateMillis": 1404176400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 79,
+        "thumbnail": "/20140627_22/1403847730580yGSKK_JPEG/tower_078.jpg",
+        "episodeTitle": "[Season 1] Ep. 78",
+        "viewerLink": "/en/fantasy/tower-of-god/season-1-ep-78/viewer?title_no=95&episode_no=79",
+        "exposureDateMillis": 1404176400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 80,
+        "thumbnail": "/20140627_7/1403854140740b0jU5_JPEG/tower2_000.jpg",
+        "episodeTitle": "[Season 2] Ep. 0",
+        "viewerLink": "/en/fantasy/tower-of-god/season-2-ep-0/viewer?title_no=95&episode_no=80",
+        "exposureDateMillis": 1404176400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 81,
+        "thumbnail": "/20140627_290/1403857472943wwP8w_JPEG/tower2_001.jpg",
+        "episodeTitle": "[Season 2] Ep. 1",
+        "viewerLink": "/en/fantasy/tower-of-god/season-2-ep-1/viewer?title_no=95&episode_no=81",
+        "exposureDateMillis": 1404176400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 501,
+        "thumbnail": "/20210806_16/1628254514240HKM80_JPEG/1628254510417955012.jpg",
+        "episodeTitle": "[Season 3] Ep. 83",
+        "viewerLink": "/en/fantasy/tower-of-god/season-3-ep-83/viewer?title_no=95&episode_no=501",
+        "exposureDateMillis": 1630890057000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 501
+  },
+  "success": true
+}
