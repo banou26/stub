@@ -16,6 +16,7 @@
  * Every token here is the origin as the extractor stamps it, not the directory it lives in:
  * crunchyroll is `cr`, justwatch is `jw`, unogs is `nf`, jikan is `mal`.
  */
+import { READING_SITES } from '../../../sources/reading/sites'
 
 /**
  * Origins whose every id names a CONTAINER, so the effective scope is CONTAINER before any answer.
@@ -84,6 +85,9 @@ export const NUMBER_SPACE_ORIGINS: Record<string, 'entry' | 'position'> = { aniz
  */
 export const COERCING_ORIGINS = new Set(['kitsu'])
 
+/** The reading platforms' origins: an id of one names a book's edition, or one part of it, on that platform. */
+export const READING_ORIGINS = new Set(READING_SITES.map(site => site.origin))
+
 /**
  * What each first-party origin's OWN payload can name, as the origins of the ids it builds handles
  * from. The ingest's provenance fallback reads it (`../ingest.ts`, `provenanceOf`).
@@ -115,8 +119,9 @@ export const COERCING_ORIGINS = new Set(['kitsu'])
 export const NATIVE_ID_SPACES: Record<string, Set<string>> = {
   // jikan: the AniDB id off the title page's AniDB link, and anizip keyed on that same anidb id (`jikan:93,94`)
   mal: new Set(['anidb', 'anizip']),
-  // `idMal` (`anilist:586`), and the Crunchyroll series its own externalLinks name (`anilist:227-251`)
-  anilist: new Set(['mal', 'cr']),
+  // `idMal` (`anilist:586`), and the Crunchyroll series and reading platform editions its own externalLinks name
+  // (`anilist:227-251`)
+  anilist: new Set(['mal', 'cr', ...READING_ORIGINS]),
   // `mappings.mal_id` and `mappings.anilist_id` (`anizip:24,29`), and its tmdb, tvdb and imdb ids as links (`anizip:36-38`)
   anizip: new Set(['mal', 'anilist', 'tmdb', 'tvdb', 'imdb']),
   // the `mappings` relationship (`kitsu:70,71`) and the streaming links of `kitsu/stream-id.ts:22-29`
@@ -185,8 +190,15 @@ export const ADDRESS_ECHOING_ORIGINS = new Set(['cr', 'nf', 'appletv', 'jw'])
 /** What a row is: a work you watch or a work you read. No SAME_AS or PART_OF joins two media. */
 export type Medium = 'VIDEO' | 'BOOK'
 
-/** Origins whose every id names a book. AniList names both media, so its rows are read by type. */
-export const BOOK_ORIGINS = new Set(['malmanga'])
+/** The catalogues whose every id names a book. */
+export const BOOK_CATALOGUES = new Set(['malmanga'])
+
+/**
+ * Origins whose every id names a book: the catalogues and the reading platforms. AniList names both media, so its
+ * rows are read by type. A reading origin is here before any source answers for it, so a tab older than that source
+ * still reads an address holding one of its ids as a book.
+ */
+export const BOOK_ORIGINS = new Set([...BOOK_CATALOGUES, ...READING_ORIGINS])
 
 /** A book type, and the category it files under (a one-shot is filed under MANGA). */
 export const BOOK_CATEGORY_OF: Record<string, string> = { MANGA: 'MANGA', ONE_SHOT: 'MANGA', NOVEL: 'NOVEL' }
