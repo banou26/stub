@@ -20,7 +20,8 @@ const ALL = builtInSources.length
 // with index.html as Pages does, and every request that leaves this origin refused, so nothing reaches
 // FKN or any site. That is also why a sign out only shows its half on this device (the cookie half is
 // FKN's, pinned in tests/unit), and why the build swaps the plugin runtime for tests/fake-plugins.ts:
-// a real install would wait on FKN forever. Every catalogue and the pseudo-language are offered (tests/languages.ts), so
+// a real install would wait on FKN forever; Social's package answers from this browser's storage the same way
+// (tests/fake-social.ts). Every catalogue and the pseudo-language are offered (tests/languages.ts), so
 // a test picks one by its setting, and a browser in English, as every other test's, gets English.
 
 const ROOT = join(import.meta.dirname, '..')
@@ -53,6 +54,10 @@ test.beforeAll(async () => {
       name: 'spec-fake-plugins',
       enforce: 'pre',
       resolveId: (source, importer) => importer && resolve(dirname(importer), source) === plugins ? join(ROOT, 'tests', 'fake-plugins.ts') : undefined,
+    }, {
+      name: 'spec-fake-social',
+      enforce: 'pre',
+      resolveId: (source, importer) => source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts') : undefined,
     }],
   })
 
@@ -1159,6 +1164,215 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
   await expect(page).toHaveURL(/\/settings#sources$/)
   await expect(panel(page)).toHaveAttribute('data-section', 'sources')
   expect(await scrollY(page)).toBe(0)
+})
+
+// Post to Social, which Social answers as tests/fake-social.ts keeps it: under it, indented, a switch per category and
+// the search page's genre and tag picker over the titles never posted, which follow the account (src/social/choices.ts)
+const ALLOWED = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+const NEVER_KEY = 'stub.social.never'
+const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons', 'Light Novels']
+
+/** Opens Tracking with Social answering `social`, nothing installed when null, and `seed` in this browser's storage. */
+const tracking = async (page: Page, social: object | null = ALLOWED, seed: Record<string, string> = {}) => {
+  await page.goto(`${origin}/legal`)
+  await page.evaluate(([social, seed]) => {
+    if (social) localStorage.setItem('spec.social', JSON.stringify(social))
+    for (const [key, value] of Object.entries(seed)) localStorage.setItem(key, value)
+  }, [social, seed] as const)
+  await page.goto(`${origin}/settings#tracking`)
+  await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
+}
+const postToSocial = (page: Page) => page.getByRole('switch', { name: 'Post to Social', exact: true })
+const posts = (page: Page) => page.locator('[data-setting="social"] .posts')
+const neverRow = (page: Page) => page.locator('[data-setting="social-never"]')
+const picker = (page: Page) => neverRow(page).locator('.control')
+const chips = (page: Page) => neverRow(page).locator('.chip')
+/** Each switch under Post to Social, by its label, and whether it is on. */
+const postSwitches = (page: Page) => posts(page).getByRole('switch').evaluateAll(inputs => inputs.map(input => [input.closest('label')!.textContent, (input as HTMLInputElement).checked]))
+
+/** Post to Social's row, and the left and right edge, top and bottom of each row under it, in the page's order. */
+const socialRows = (page: Page) => page.locator('[data-setting="social"]').evaluate(block => {
+  const edges = (element: Element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect()
+    return { left, right, top, bottom }
+  }
+  return { master: edges(block.querySelector(':scope > label.switch')!), rows: [...block.querySelectorAll('.posts > *')].map(edges) }
+})
+
+/** The contrast of each element's text on the backgrounds drawn under it, as WCAG counts it. */
+const contrasts = (page: Page, selector: string) => page.locator(selector).evaluateAll(elements => elements.map(element => {
+  const channels = (color: string) => {
+    const [r = 0, g = 0, b = 0, a = 1] = color.match(/[\d.]+/g)!.map(Number)
+    return { rgb: [r, g, b], a }
+  }
+  const over = (top: ReturnType<typeof channels>, under: number[]) => top.rgb.map((value, at) => value * top.a + under[at]! * (1 - top.a))
+  const layers: ReturnType<typeof channels>[] = []
+  for (let at: Element | null = element; at && layers.at(-1)?.a !== 1; at = at.parentElement) {
+    const layer = channels(getComputedStyle(at).backgroundColor)
+    if (layer.a) layers.push(layer)
+  }
+  const ground = layers.reduceRight((under, layer) => over(layer, under), [0, 0, 0])
+  const luminance = (rgb: number[]) => rgb.map(value => value / 255).map(value => value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, at) => sum + value * [0.2126, 0.7152, 0.0722][at]!, 0)
+  const [light, dark] = [luminance(over(channels(getComputedStyle(element).color), ground)), luminance(ground)].sort((a, b) => b - a)
+  return Math.round((light! + 0.05) / (dark! + 0.05) * 100) / 100
+}))
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`at ${width} px Post to Social on holds six switches and the tags never posted, indented under it, inside the page`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await tracking(page)
+    for (const text of ['label.switch', '.label', '.control .value']) {
+      for (const ratio of await contrasts(page, `[data-setting="social"] ${text}`)) expect(ratio, `${text}: WCAG AA`).toBeGreaterThanOrEqual(4.5)
+    }
+    await expect(postToSocial(page)).toBeChecked()
+    expect(await postSwitches(page), 'in order, the videos on and the books off').toEqual(POST_CATEGORIES.map((name, at) => [name, at < 3]))
+    await expect(neverRow(page).locator('.label')).toHaveText('Never post titles tagged')
+    await expect(picker(page)).toHaveText('None')
+    await expect(chips(page)).toHaveCount(0)
+    const { master, rows } = await socialRows(page)
+    expect(rows, 'six switches and the row of tags').toHaveLength(7)
+    for (const [at, row] of rows.entries()) {
+      expect(row.left - master.left, `row ${at}: indented`).toBeCloseTo(24, 0)
+      expect(row.right, `row ${at}: to Post to Social's right edge`).toBeCloseTo(master.right, 0)
+      expect(row.top - (rows[at - 1] ?? master).bottom, `row ${at}: under the one before`).toBeCloseTo(10, 0)
+    }
+    expect(await overflowX(page)).toBeLessThanOrEqual(0)
+    expect(await pastEdges(page, '[data-setting="social"]', '[data-section]')).toEqual([])
+  })
+}
+
+test('the switches and the tags never posted hide while Post to Social is off, and show once it is pressed on', async ({ page }) => {
+  for (const social of [null, { state: 'off' }]) {
+    await tracking(page, social)
+    await expect(postToSocial(page), JSON.stringify(social)).not.toBeChecked()
+    await expect(posts(page)).toHaveCount(0)
+  }
+  await postToSocial(page).click()
+  await expect(postToSocial(page)).toBeChecked()
+  expect((await postSwitches(page)).map(([name]) => name)).toEqual(POST_CATEGORIES)
+  await expect(neverRow(page)).toBeVisible()
+  await postToSocial(page).click()
+  await expect(postToSocial(page)).not.toBeChecked()
+  await expect(posts(page)).toHaveCount(0)
+})
+
+test('each switch under Post to Social is kept across a reload', async ({ page }) => {
+  await tracking(page)
+  for (const name of ['Series', 'Manga', 'Light Novels']) await posts(page).getByRole('switch', { name, exact: true }).click()
+  const switched = [['Anime', true], ['Series', false], ['Movies', true], ['Manga', true], ['Webtoons', false], ['Light Novels', true]]
+  expect(await postSwitches(page)).toEqual(switched)
+  expect(JSON.parse((await readLocal(page))['stub.social.categories']!)).toEqual({ series: false, manga: true, novels: true })
+  await page.reload()
+  await expect(postToSocial(page)).toBeChecked()
+  expect(await postSwitches(page), 'kept').toEqual(switched)
+})
+
+test('the picker reads None, 18+ and a typed tag picked are chips, the picks are kept across a reload, and each chip removes its own', async ({ page }) => {
+  await tracking(page)
+  await expect(picker(page)).toHaveText('None')
+  await picker(page).click()
+  await expect(page.getByRole('option').first(), '18+ first, then the genres').toHaveText('18+')
+  await page.getByRole('option', { name: '18+', exact: true }).click()
+  await page.getByPlaceholder('Filter genres & tags').fill('Gore')
+  await page.getByRole('option', { name: 'Gore', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(picker(page)).toHaveText('18+, Gore')
+  await expect(chips(page)).toHaveText(['18+', 'Gore'])
+  for (const ratio of await contrasts(page, '[data-setting="social-never"] .chip, [data-setting="social-never"] .control .value')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
+  expect((await readLocal(page))[NEVER_KEY]).toBe('["18+","Gore"]')
+
+  await page.reload()
+  await expect(chips(page), 'kept').toHaveText(['18+', 'Gore'])
+  await neverRow(page).getByRole('button', { name: 'Remove 18+' }).click()
+  await expect(chips(page)).toHaveText(['Gore'])
+  await neverRow(page).getByRole('button', { name: 'Remove Gore' }).click()
+  await expect(chips(page)).toHaveCount(0)
+  await expect(picker(page)).toHaveText('None')
+  expect((await readLocal(page))[NEVER_KEY]).toBeUndefined()
+})
+
+test('Tab goes from Post to Social through the six switches, the picker and each chip, every one drawing a ring', async ({ page }) => {
+  await tracking(page, ALLOWED, { [NEVER_KEY]: '["Gore","Nudity"]' })
+  await postToSocial(page).focus()
+  const reached: string[] = []
+  for (let step = 0; step < 9; step++) {
+    await page.keyboard.press('Tab')
+    reached.push(await page.evaluate(() => {
+      const focused = document.activeElement!
+      const { outlineStyle, outlineWidth } = getComputedStyle(focused)
+      const labelled = focused.getAttribute('aria-labelledby')
+      const name = focused.getAttribute('aria-label') ?? (labelled ? document.getElementById(labelled)!.textContent : focused.closest('label')!.textContent)
+      return outlineStyle !== 'none' && parseFloat(outlineWidth) > 0 ? name! : `${name} with no ring`
+    }))
+  }
+  expect(reached).toEqual([...POST_CATEGORIES, 'Never post titles tagged', 'Remove Gore', 'Remove Nudity'])
+})
+
+test('with motion reduced, the picker turns its arrow and its border at once', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await tracking(page)
+  const durations = () => picker(page).evaluate(control => [control, control.querySelector('.chevron')!].map(element => getComputedStyle(element).transitionDuration))
+  expect(await durations()).toEqual(['0s', '0s'])
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await durations(), 'the control: they turn over 0.15 s otherwise').toEqual(['0.15s, 0.15s', '0.15s'])
+})
+
+for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
+  test(`${language}: the switches and the tags never posted read in it, indented from its start, inside the page at 1440 and 390 px`, async ({ page }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    const words = catalogues()[language]!
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await tracking(page, ALLOWED, { [NEVER_KEY]: '["18+","Gore"]' })
+      expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
+      expect((await postSwitches(page)).map(([name]) => name)).toEqual(['Anime#category', 'Series#category', 'Movies#category', 'Manga#category', 'Webtoons#category', 'Light Novels#category'].map(id => words[id]))
+      await expect(neverRow(page).locator('.label')).toHaveText(words['Never post titles tagged']!)
+      await expect(chips(page)).toHaveText([words['18+#a title for adults only']!, 'Gore'])
+      const { master, rows } = await socialRows(page)
+      for (const [at, row] of rows.entries()) {
+        expect(dir === 'rtl' ? master.right - row.right : row.left - master.left, `${width} px, row ${at}: indented from the start`).toBeCloseTo(24, 0)
+        expect(dir === 'rtl' ? row.left : row.right, `${width} px, row ${at}: to the end of Post to Social`).toBeCloseTo(dir === 'rtl' ? master.left : master.right, 0)
+      }
+      await neverRow(page).getByRole('button', { name: /Gore/ }).click()
+      await expect(chips(page)).toHaveCount(1)
+      await expect(picker(page)).toHaveText(words['18+#a title for adults only']!)
+      await neverRow(page).getByRole('button', { name: new RegExp(words['18+#a title for adults only']!.replace('+', '\\+')) }).click()
+      await expect(picker(page)).toHaveText(words['None#no genre or tag picked']!)
+      expect(await overflowX(page), `${width} px`).toBeLessThanOrEqual(0)
+      expect(await pastEdges(page, '[data-setting="social"]', '[data-section]'), `${width} px`).toEqual([])
+    }
+  })
+}
+
+// the search page's filter chips, drawn by the component Settings shares since, keep the look they had on that page
+test("the search page's filter chips keep their look", async ({ page }) => {
+  await page.goto(`${origin}/search?genre=Action&tag=Gore`)
+  const row = page.locator('.chips').filter({ has: page.locator('.chip') })
+  await expect(row.locator('.chip')).toHaveText(['Action', 'Gore'])
+  const looks = () => row.evaluate(row => {
+    const pick = (element: Element, names: string[]) => {
+      const style = getComputedStyle(element)
+      return Object.fromEntries(names.map(name => [name, style.getPropertyValue(name)]))
+    }
+    return {
+      row: pick(row, ['display', 'flex-wrap', 'align-items', 'gap', 'margin-bottom', 'min-height']),
+      chip: pick(row.querySelector('.chip')!, [
+        'display', 'align-items', 'gap', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'border-radius', 'border-top-width',
+        'border-top-style', 'border-top-color', 'background-color', 'color', 'font-size', 'font-weight', 'cursor',
+      ]),
+    }
+  })
+  expect(await looks()).toEqual({
+    row: { display: 'flex', 'flex-wrap': 'wrap', 'align-items': 'center', gap: '6px', 'margin-bottom': '25px', 'min-height': '30px' },
+    chip: {
+      display: 'flex', 'align-items': 'center', gap: '5px', 'padding-top': '4px', 'padding-right': '6px', 'padding-bottom': '4px', 'padding-left': '11px',
+      'border-radius': '20px', 'border-top-width': '1px', 'border-top-style': 'solid', 'border-top-color': 'rgba(255, 255, 255, 0.15)',
+      'background-color': 'rgba(255, 255, 255, 0.06)', color: 'rgba(255, 255, 255, 0.85)', 'font-size': '14px', 'font-weight': '400', cursor: 'pointer',
+    },
+  })
+  await row.locator('.chip').first().hover()
+  expect(await row.locator('.chip').first().evaluate(chip => [getComputedStyle(chip).borderTopColor, getComputedStyle(chip).color])).toEqual(['rgba(255, 255, 255, 0.4)', 'rgb(255, 255, 255)'])
 })
 
 test.describe('in Toronto', () => {
