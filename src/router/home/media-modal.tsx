@@ -19,6 +19,7 @@ import { StarScore, starScoreStyle } from '../../components/media-score'
 import MediaSeasons, { firstSeasonRedirect } from '../../components/media-seasons'
 import MediaFranchise from '../../components/media-franchise'
 import MediaTracking from '../../components/media-tracking'
+import { labelsOf } from '../../social/choices'
 import ModalBackdrop from '../../components/modal-backdrop'
 import Loading from '../../components/loading'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
@@ -957,6 +958,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       address={params.uri}
       uri={current?.uri}
       categories={current?.categories}
+      labels={labelsOf(current)}
       title={title}
       cover={coverUrl}
       episodeCount={current?.episodeCount}

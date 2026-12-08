@@ -33,6 +33,7 @@ import PartyPlayback from '../../components/party-playback'
 import Placeholder from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import MediaTracking from '../../components/media-tracking'
+import { labelsOf } from '../../social/choices'
 import MediaSeasons, { firstSeasonRedirect } from '../../components/media-seasons'
 import { attachPlaybackBridge, type PlaybackLink } from '../../party/bridge'
 import { useParty } from '../../party/use-party'
@@ -99,6 +100,9 @@ const GET_WATCH_MEDIA = gql(`
       }
       type
       categories
+      genres
+      tags
+      isAdult
       episodeCount
       status
       startDate
@@ -1485,6 +1489,7 @@ const Watch = () => {
                   address={params.mediaUri}
                   uri={currentMedia(watchMedia, params.mediaUri)?.uri}
                   categories={currentMedia(watchMedia, params.mediaUri)?.categories}
+                  labels={labelsOf(currentMedia(watchMedia, params.mediaUri))}
                   held
                   title={mediaTitle}
                   cover={media?.covers?.at(0)?.url}

@@ -134,6 +134,9 @@ vi.mock('../../../../src/plugins', () => ({
   },
 }))
 vi.mock('../../../../src/party/use-party', () => ({ useParty: () => party, usePartyMessages: () => {} }))
+// every save the tracking row hands Post to Social's poster
+const posts = vi.hoisted(() => [] as object[])
+vi.mock('../../../../src/social', async importOriginal => ({ ...await importOriginal<object>(), postActivity: async (saved: object) => { posts.push(saved) } }))
 // the backend is known once `held` settles; FKN's install card answers `installs`
 // and `addable` says whether this browser can add the extension at all
 const detecting = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, installs: vi.fn(async () => true), addable: true }))
@@ -396,6 +399,7 @@ afterEach(() => {
   tracking = undefined
   storage = undefined
   saved.length = 0
+  posts.length = 0
   held = Promise.resolve()
   lookups.held = Promise.resolve()
   lookups.account = {}
@@ -2723,6 +2727,18 @@ test('the save carries the media as the page has it, and its count makes the epi
   expect(saved).toEqual([expect.objectContaining({ entry: { progress: 2, status: 'COMPLETED' }, title: 'A show', cover: 'https://img.test/a.jpg', episodeCount: 2 })])
   expect(watchQuery).toMatch(/covers \{\s*url\s*\}/)
   expect(watchQuery).toMatch(/\bepisodeCount\b/)
+})
+
+// Post to Social keeps a title out by its genres, tags and adult mark, which the watch page's own query asks
+test("a save hands the poster the title's category, and its genres, tags and adult mark once every source answered", async () => {
+  tracking = stubOnly
+  const { rerender } = await atTheEnd()
+  Object.assign(media, { genres: ['Action'], tags: ['Gore'], isAdult: true, settled: true })
+  rerender()
+  await report({ paused: false, time: 850 })
+  await settle()
+  expect(posts).toEqual([expect.objectContaining({ kind: 'watched', categories: ['ANIME', 'SERIES'], labels: { genres: ['Action'], tags: ['Gore'], adult: true } })])
+  expect(watchQuery).toMatch(/\n\s*genres\n\s*tags\n\s*isAdult\n/)
 })
 
 test('Next episode while the last one plays past 85% counts the last one only', async () => {

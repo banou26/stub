@@ -15,6 +15,7 @@ import MediaCategories, { categoriesStyle } from '../../components/media-categor
 import { StarScore, starScoreStyle } from '../../components/media-score'
 import MediaSeasons, { firstSeasonRedirect } from '../../components/media-seasons'
 import MediaTracking from '../../components/media-tracking'
+import { labelsOf } from '../../social/choices'
 import { NAME_LIST } from '../../i18n'
 import Paged from '../../components/paged'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
@@ -954,7 +955,7 @@ const TitlePage = () => {
               : <div className="buttons"><Placeholder className="play-pending"/></div>
           }
           <div className="tracking">
-            <MediaTracking work={uri} address={routeUri} uri={current?.uri} categories={current?.categories} title={title?.title} cover={coverUrl} episodeCount={current?.episodeCount} movie={isMovie} chapterCount={current?.chapterCount} volumeCount={current?.volumeCount} type={current?.type} countryOfOrigin={current?.countryOfOrigin}/>
+            <MediaTracking work={uri} address={routeUri} uri={current?.uri} categories={current?.categories} labels={labelsOf(current)} title={title?.title} cover={coverUrl} episodeCount={current?.episodeCount} movie={isMovie} chapterCount={current?.chapterCount} volumeCount={current?.volumeCount} type={current?.type} countryOfOrigin={current?.countryOfOrigin}/>
           </div>
         </div>
         {

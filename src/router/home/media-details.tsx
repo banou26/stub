@@ -83,6 +83,7 @@ export const GET_MEDIA_DETAILS = gql(`
       averageScore
       genres
       tags
+      isAdult
       franchise {
         nodes {
           uri

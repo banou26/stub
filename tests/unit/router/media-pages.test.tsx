@@ -2,6 +2,7 @@
 import { mount, unmount, withIntl } from '../components/dom'
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { print } from 'graphql'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 import { Route, Router } from 'wouter'
@@ -45,9 +46,21 @@ vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSi
 vi.mock('../../../src/tracking/site-status', () => ({ recordTrackerAnswers: () => {}, siteStatuses: { record: () => {} } }))
 vi.mock('../../../src/components/yt-minimal-player', () => ({ default: () => null }))
 vi.mock('../../../src/components/media-franchise', () => ({ default: () => null }))
+// the labels each tracking row was last drawn with, the row itself drawn as ever
+const rows = vi.hoisted(() => ({ labels: [] as unknown[] }))
+vi.mock('../../../src/components/media-tracking', async importOriginal => {
+  const { default: MediaTracking } = await importOriginal<typeof import('../../../src/components/media-tracking')>()
+  return {
+    default: (props: Parameters<typeof MediaTracking>[0]) => {
+      rows.labels.push(props.labels)
+      return <MediaTracking {...props}/>
+    },
+  }
+})
 
 const { default: MediaModal } = await import('../../../src/router/home/media-modal')
 const { default: TitlePage } = await import('../../../src/router/title/index')
+const { GET_MEDIA_DETAILS } = await import('../../../src/router/home/media-details')
 const { startLanguage } = await import('../../../src/i18n')
 
 const work = (id: number, title: string) => ({
@@ -118,6 +131,7 @@ afterEach(() => {
   answers.origins = () => undefined
   answers.tracked = []
   answers.trackedAs = []
+  rows.labels = []
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -756,6 +770,25 @@ describe('a book opened at an address of AniList ids alone', () => {
       expect([...new Set(answers.trackedAs)], 'asked as it always was').toEqual(['no medium'])
     })
   }
+})
+
+// Post to Social keeps a title out by its genres, tags and adult mark, read off the details these pages already ask
+describe("the tracking row's labels", () => {
+  const anime = { ...work(1, 'Frieren'), genres: ['Fantasy'], tags: ['Nudity'], isAdult: true }
+
+  for (const [name, open] of [['the title page', titlePage], ['the preview', preview]] as const) {
+    test(`${name} hands the row a title's genres, tags and adult mark once every source answered, and none before`, () => {
+      const { answer } = open(anime.uri)
+      answer(anime)
+      expect(rows.labels.at(-1), 'a source still out').toBeUndefined()
+      answer({ ...anime, settled: true })
+      expect(rows.labels.at(-1)).toEqual({ genres: ['Fantasy'], tags: ['Nudity'], adult: true })
+    })
+  }
+
+  test('the details both pages ask carry the adult mark', () => {
+    expect(print(GET_MEDIA_DETAILS)).toMatch(/\n\s*genres\n\s*tags\n\s*isAdult\n/)
+  })
 })
 
 describe('after a navigation, before the next work has answered', () => {
