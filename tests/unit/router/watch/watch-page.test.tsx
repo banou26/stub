@@ -345,6 +345,7 @@ vi.stubGlobal('localStorage', {
 const { default: Watch } = await import('../../../../src/router/watch/index')
 const wiring = await import('../../../../src/router/settings/wiring') as unknown as typeof import('../../../../src/router/settings/wiring') & { record: (site: string, state: string) => void }
 const { default: MediaTracking } = await import('../../../../src/components/media-tracking')
+const { isPosted, readSocialChoices } = await import('../../../../src/social/choices')
 const { PREPARE_AT, UP_NEXT_MS } = await import('../../../../src/router/watch/up-next')
 const { skipEventsUrl } = await import('../../../../src/sources/crunchyroll/skip-events')
 const { aniskipUrl } = await import('../../../../src/sources/aniskip')
@@ -2739,6 +2740,20 @@ test("a save hands the poster the title's category, and its genres, tags and adu
   await settle()
   expect(posts).toEqual([expect.objectContaining({ kind: 'watched', categories: ['ANIME', 'SERIES'], labels: { genres: ['Action'], tags: ['Gore'], adult: true } })])
   expect(watchQuery).toMatch(/\n\s*genres\n\s*tags\n\s*spoilerTags\n\s*isAdult\n/)
+})
+
+// the watch page's own Watching and 85% posts wait on its details too, so a pick is never passed by a partial answer
+test('before every source answered, a save hands the poster no labels, so with a pick held nothing is posted', async () => {
+  tracking = stubOnly
+  const { rerender } = await atTheEnd()
+  Object.assign(media, { genres: ['Action'], tags: ['Gore'], isAdult: false })
+  rerender()
+  await report({ paused: false, time: 850 })
+  await settle()
+  expect(posts).toEqual([expect.objectContaining({ kind: 'watched', labels: undefined })])
+  const saved = posts[0] as Parameters<typeof isPosted>[2]
+  expect(isPosted({ ...readSocialChoices(), never: ['Drama'] }, 'watched', saved), 'a pick held').toBe(false)
+  expect(isPosted(readSocialChoices(), 'watched', saved), 'none held, every video switch on').toBe(true)
 })
 
 test('Next episode while the last one plays past 85% counts the last one only', async () => {
