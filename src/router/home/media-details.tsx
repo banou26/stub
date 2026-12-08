@@ -83,6 +83,7 @@ export const GET_MEDIA_DETAILS = gql(`
       averageScore
       genres
       tags
+      spoilerTags
       isAdult
       franchise {
         nodes {

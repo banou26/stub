@@ -248,6 +248,8 @@ test('genres, non spoiler tags, season and seasonYear survive normalization', as
   expect(node.tags).toEqual(['Isekai'])
   expect(node.tags, 'a tag flagged for this media names a twist').not.toContain('Dead Protagonist')
   expect(node.tags, 'and so does one flagged in general').not.toContain('Time Loop')
+  expect(node.spoilerTags, 'kept apart, for Post to Social alone').toEqual(['Dead Protagonist', 'Time Loop'])
+  expect((await browsedNodes([{ ...PAGE_MEDIA, tags: PAGE_MEDIA.tags.slice(0, 1) }]))[0].spoilerTags, 'none: no key').toBeUndefined()
   expect(node.season).toBe('SUMMER')
   expect(node.seasonYear).toBe(2026)
 })

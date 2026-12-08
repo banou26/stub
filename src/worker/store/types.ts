@@ -137,6 +137,8 @@ export type Media = {
   seasonYear: number | null
   genres: string[]
   tags: string[]
+  /** The tags AniList marks as a spoiler, which only Post to Social reads: absent where none. */
+  spoilerTags?: string[]
   scope: MediaScope
   /** Narrative edges out of this row. Never clustered on: see `Relation`. */
   relations: Relation[]

@@ -5,8 +5,11 @@
 // season it was filtered on.
 import { beforeEach, expect, test } from 'vite-plus/test'
 
+import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
+import { makeMedia } from '../../../../src/sources/utils'
 import { aggregateEpisode, aggregateMedia } from '../../../../src/worker/store/aggregate'
 import { resetStore } from '../../../../src/worker/store/db'
+import { normalizeToStoreMedia } from '../../../../src/worker/store/normalize'
 
 const row = (uri: string, fields: Record<string, unknown> = {}) => ({
   uri,
@@ -244,4 +247,27 @@ test('aggregateMedia keeps only the highest-scored non-empty relations list', ()
   })
   const merged = aggregateMedia([second, first], 'https://stub.moe')
   expect(merged.relations?.map(r => r.node.uri)).toEqual(['anilist:999'])
+})
+
+// AniList alone names them and only Post to Social reads them, so a row that names none gains no key, on both read paths
+test("AniList's spoiler tags are kept apart from tags, from its answer to one row, a cluster and the graph's row", () => {
+  const answer = makeMedia({ origin: 'anilist', id: '108465', tags: ['Time Skip'], spoilerTags: ['Twist'] })
+  expect(normalizeToStoreMedia(answer).spoilerTags).toEqual(['Twist'])
+  expect('spoilerTags' in normalizeToStoreMedia({ ...answer, spoilerTags: [] }), 'none').toBe(false)
+  const anilist = row('anilist:108465', { score: 0.9, tags: ['Time Skip'], spoilerTags: ['Twist'] })
+  const kitsu = row('kitsu:42323', { score: 0.5, tags: ['Male Protagonist'] })
+  expect(aggregateMedia([anilist], 'https://x').spoilerTags).toEqual(['Twist'])
+  const merged = aggregateMedia([kitsu, anilist], 'https://x')
+  expect([merged.tags, merged.spoilerTags]).toEqual([['Time Skip', 'Male Protagonist'], ['Twist']])
+  expect('spoilerTags' in aggregateMedia([kitsu], 'https://x'), 'none named').toBe(false)
+
+  const member = (uri: string, score: number, raw: Record<string, unknown>) =>
+    ({ uri, origin: uri.slice(0, uri.indexOf(':')), id: uri.slice(uri.indexOf(':') + 1), owned: true, score, raw: { uri, ...raw }, fieldSeq: {} })
+  const graph = (...members: ReturnType<typeof member>[]) => aggregateFields({
+    cluster: { id: 'cl', aggUri: 'ag:()', scope: 'RUN', runLength: null, runLengthTier: null, runLengthWitnesses: 0, runLengthFrom: [], anomalies: [] },
+    members, related: [], relations: [], locationOrigin: '',
+  })
+  const graphRow = graph(member('kitsu:42323', 0.5, { tags: ['Male Protagonist'] }), member('anilist:108465', 0.9, { tags: ['Time Skip'], spoilerTags: ['Twist'] }))
+  expect([graphRow.tags, graphRow.spoilerTags]).toEqual([['Time Skip', 'Male Protagonist'], ['Twist']])
+  expect('spoilerTags' in graph(member('kitsu:42323', 0.5, { tags: ['Male Protagonist'] })), 'none named on the graph').toBe(false)
 })

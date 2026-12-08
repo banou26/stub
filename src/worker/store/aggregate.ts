@@ -166,6 +166,8 @@ function mediaToGQL(media: Media): GQLMedia {
     seasonYear: media.seasonYear,
     genres: media.genres ?? [],
     tags: media.tags ?? [],
+    // only AniList names them, so the first member with some keeps them, as the merge below spreads it
+    ...media.spoilerTags?.length ? { spoilerTags: media.spoilerTags } : {},
     scope: media.scope,
     episodes: [],
     handles: [],

@@ -127,6 +127,14 @@ describe('the genres and tags never posted', () => {
     expect(labelsOf({ settled: true, genres: null, tags: null, isAdult: null })).toEqual({ genres: [], tags: [], adult: undefined })
   })
 
+  // AniList hides them as twists, often the very tags a viewer keeps out
+  test('a tag AniList marks as a spoiler, which no page draws, keeps a title out as any other', () => {
+    const labels = labelsOf({ settled: true, genres: ['Drama'], tags: ['Elf'], spoilerTags: ['Dead Protagonist'], isAdult: false })
+    expect(labels).toEqual({ genres: ['Drama'], tags: ['Elf', 'Dead Protagonist'], adult: false })
+    expect(isPosted(choices({}, ['dead protagonist']), 'completed', { ...FRIEREN, labels })).toBe(false)
+    expect(isPosted(choices({}, ['Gore']), 'completed', { ...FRIEREN, labels }), 'the control').toBe(true)
+  })
+
   // the owner's words: a title tagged "Adult" or "18+" kept out
   test('a pick typed Adult, in any letter case, keeps out what 18+ does, and only that', () => {
     for (const typed of ['Adult', 'adult', 'ADULT']) {

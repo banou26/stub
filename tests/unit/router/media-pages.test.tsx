@@ -774,20 +774,22 @@ describe('a book opened at an address of AniList ids alone', () => {
 
 // Post to Social keeps a title out by its genres, tags and adult mark, read off the details these pages already ask
 describe("the tracking row's labels", () => {
-  const anime = { ...work(1, 'Frieren'), genres: ['Fantasy'], tags: ['Nudity'], isAdult: true }
+  const anime = { ...work(1, 'Frieren'), genres: ['Fantasy'], tags: ['Nudity'], spoilerTags: ['Twist Villain'], isAdult: true }
 
-  for (const [name, open] of [['the title page', titlePage], ['the preview', preview]] as const) {
+  for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, modal]] as const) {
     test(`${name} hands the row a title's genres, tags and adult mark once every source answered, and none before`, () => {
-      const { answer } = open(anime.uri)
+      const { host, answer } = open(anime.uri)
       answer(anime)
       expect(rows.labels.at(-1), 'a source still out').toBeUndefined()
       answer({ ...anime, settled: true })
-      expect(rows.labels.at(-1)).toEqual({ genres: ['Fantasy'], tags: ['Nudity'], adult: true })
+      expect(rows.labels.at(-1)).toEqual({ genres: ['Fantasy'], tags: ['Nudity', 'Twist Villain'], adult: true })
+      expect(root(host).textContent, 'a tag AniList marks as a spoiler is never drawn').not.toContain('Twist Villain')
+      expect(root(host).textContent, 'the control: its other tag is').toContain('Nudity')
     })
   }
 
-  test('the details both pages ask carry the adult mark', () => {
-    expect(print(GET_MEDIA_DETAILS)).toMatch(/\n\s*genres\n\s*tags\n\s*isAdult\n/)
+  test('the details both pages ask carry the spoiler tags and the adult mark', () => {
+    expect(print(GET_MEDIA_DETAILS)).toMatch(/\n\s*genres\n\s*tags\n\s*spoilerTags\n\s*isAdult\n/)
   })
 })
 

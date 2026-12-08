@@ -458,9 +458,14 @@ type Media {
 
   Kept apart from genres rather than merged into one list because AniList publishes them separately
   and its own browse UI groups them separately, so a merged list could not reproduce either. Tags
-  AniList marks as a spoiler are dropped at the source and never reach here.
+  AniList marks as a spoiler are kept out of here, in `spoilerTags`.
   """
   tags: [String!]!
+  """
+  The tags AniList marks as a spoiler, which `tags` leaves out. Never drawn, listed or searched by: only Post to Social
+  reads them, so that a title carrying a tag the viewer keeps out is not posted. Null where no source names one.
+  """
+  spoilerTags: [String!]
   episodes: [Episode!]!
   """
   The characters, main roles first, each with its voice actors per language. Null unless the request

@@ -102,6 +102,7 @@ const GET_WATCH_MEDIA = gql(`
       categories
       genres
       tags
+      spoilerTags
       isAdult
       episodeCount
       status

@@ -41,6 +41,7 @@ export const normalizeToStoreMedia = (media: Media): StoreMedia => ({
   seasonYear: media.seasonYear ?? null,
   genres: media.genres ?? [],
   tags: media.tags ?? [],
+  ...media.spoilerTags?.length ? { spoilerTags: media.spoilerTags } : {},
   scope: (media.scope as StoreMedia['scope']) ?? 'RUN',
   // Flattened here rather than kept as nested media: the other end is a snapshot the store never
   // clusters on. See `Relation` in ./types.ts.

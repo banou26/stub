@@ -573,10 +573,9 @@ const externalLinkHasSiteId =
   (externalLink: Maybe<MediaExternalLink>): externalLink is MediaExternalLink & { siteId: number } =>
     Boolean(externalLink?.siteId)
 
-// A tag names a theme, and AniList flags the ones that name a twist instead. Those are dropped: the
-// tags reach a listing, where a row is read before the show is watched.
-const isPublicTag = (tag: Maybe<MediaTag>): tag is MediaTag =>
-  Boolean(tag?.name) && !tag?.isMediaSpoiler && !tag?.isGeneralSpoiler
+// A tag names a theme, and AniList flags the ones that name a twist instead. Those are kept out of `tags`, which reach
+// a listing, where a row is read before the show is watched, and go to `spoilerTags`, which only Post to Social reads.
+const isSpoiler = (tag: MediaTag) => Boolean(tag.isMediaSpoiler || tag.isGeneralSpoiler)
 
 // AniList spells the four seasons exactly as the schema does, so this is a guard rather than a
 // mapping: an upstream value the schema has no member for is dropped instead of reaching the store.
@@ -814,6 +813,8 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
   const startDate = airedDate(media.startDate, media.airingSchedule, 'first')
   const endDate = airedDate(media.endDate, media.airingSchedule, 'last')
   const credits = normalizeCredits(media)
+  const tags = (media.tags ?? []).filter((tag): tag is MediaTag => Boolean(tag?.name))
+  const spoilerTags = tags.filter(isSpoiler).map(tag => tag.name)
 
   return makeMedia({
     _id: crypto.randomUUID(),
@@ -823,7 +824,8 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
     url: media.siteUrl,
     categories,
     genres: (media.genres ?? []).filter((genre): genre is string => Boolean(genre)),
-    tags: (media.tags ?? []).filter(isPublicTag).map(tag => tag.name),
+    tags: tags.filter(tag => !isSpoiler(tag)).map(tag => tag.name),
+    ...spoilerTags.length ? { spoilerTags } : {},
     season: knownSeason(media.season),
     seasonYear: media.seasonYear,
     type,

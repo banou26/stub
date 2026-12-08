@@ -95,9 +95,14 @@ export const isPosted = ({ posted, never }: SocialChoices, kind: Post['kind'], t
   return ![...labels.genres, ...labels.tags, ...labels.adult ? [ADULT] : []].some(label => out.has(pickKey(label)))
 }
 
-/** A title's labels from the details a page holds, once every source asked has answered, and none before. */
-export const labelsOf = (media: { settled?: boolean | null, genres?: readonly string[] | null, tags?: readonly string[] | null, isAdult?: boolean | null } | null | undefined): Labels | undefined =>
-  media?.settled ? { genres: media.genres ?? [], tags: media.tags ?? [], adult: media.isAdult ?? undefined } : undefined
+type Details = { settled?: boolean | null, genres?: readonly string[] | null, tags?: readonly string[] | null, spoilerTags?: readonly string[] | null, isAdult?: boolean | null }
+
+/**
+ * A title's labels from the details a page holds, once every source asked has answered, and none before: its tags
+ * with those AniList marks as a spoiler, which no page draws but a pick keeps out all the same.
+ */
+export const labelsOf = (media: Details | null | undefined): Labels | undefined =>
+  media?.settled ? { genres: media.genres ?? [], tags: [...media.tags ?? [], ...media.spoilerTags ?? []], adult: media.isAdult ?? undefined } : undefined
 
 /** The setting holding the categories the viewer switched from their default, a JSON object of each to whether it is posted. */
 export const SOCIAL_CATEGORIES_KEY = 'stub.social.categories'

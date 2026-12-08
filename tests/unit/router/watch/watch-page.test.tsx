@@ -2738,7 +2738,7 @@ test("a save hands the poster the title's category, and its genres, tags and adu
   await report({ paused: false, time: 850 })
   await settle()
   expect(posts).toEqual([expect.objectContaining({ kind: 'watched', categories: ['ANIME', 'SERIES'], labels: { genres: ['Action'], tags: ['Gore'], adult: true } })])
-  expect(watchQuery).toMatch(/\n\s*genres\n\s*tags\n\s*isAdult\n/)
+  expect(watchQuery).toMatch(/\n\s*genres\n\s*tags\n\s*spoilerTags\n\s*isAdult\n/)
 })
 
 test('Next episode while the last one plays past 85% counts the last one only', async () => {

@@ -592,6 +592,9 @@ export const aggregateFields = (options: {
       if (stringsOf(member.raw[field]).length) provenance.push({ field, uri: member.uri, rule: 'best-score' })
     }
   }
+  // only AniList names them and only Post to Social reads them, so a row with none gains no key
+  const spoilerTags = dedupeLabels('tags', owned.flatMap(member => stringsOf(member.raw.spoilerTags)))
+  if (spoilerTags.length) row.spoilerTags = spoilerTags
 
   row.titles = dedupeByField('title', seasonNamesFirst(valuesOf(titled, 'titles', weigh, off) as { title?: string }[]))
   for (const member of titled) {
