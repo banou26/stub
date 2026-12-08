@@ -128,3 +128,26 @@ test('a site that keeps films and shows still waits for the cluster to say which
   expect(await askJustWatch('ag:(jw:403680)', undefined, film))
     .toEqual({ asked: ['tm403680'], listened: true, uri: 'jw:403680', scope: 'RUN', categories: ['ANIME', 'MOVIE'], title: 'Penguin Highway' })
 })
+
+// stub.fkn.app keeps films and shows, and a page opened cold has no cluster to say which the id names: after the wait
+// the show was asked, and a film whose number no show has answered nothing (Spider-Man: Brand New Day, 2026-12-08)
+test('a site that keeps films and shows, opened cold: a film whose id names no show is that film', async () => {
+  current.site = 'stub'
+  vi.useFakeTimers()
+  const pending = askJustWatch('ag:(jw:1465819)')
+  await vi.advanceTimersByTimeAsync(15_000)
+  expect(await pending).toEqual({ asked: ['ts1465819', 'tm1465819'], listened: true, uri: 'jw:1465819', scope: 'RUN', categories: ['MOVIE'], title: 'The End of Oak Street' })
+  vi.useRealTimers()
+})
+
+// a show opened cold on such a site still answers nothing: no cluster says which of its seasons the page means, and
+// its number may name a film too
+test('a site that keeps films and shows, opened cold: a show is still not answered', async () => {
+  current.site = 'stub'
+  vi.useFakeTimers()
+  const pending = askJustWatch('ag:(jw:224087)')
+  // the wait for a format, then the wait for the season the cluster means
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await pending).toEqual({ asked: ['ts224087'], listened: true, uri: null, scope: null, categories: null, title: null })
+  vi.useRealTimers()
+})

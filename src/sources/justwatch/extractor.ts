@@ -1171,8 +1171,12 @@ const bareNode = async (uri: string, objectId: string, ctx: ExtractorServerConte
   const titled = async (node?: JWShowNode | null) => Boolean(node && (await rankByTitle(titles, [node], node => node.content?.title)).length)
   const [first, second] = cluster?.categories?.includes('MOVIE') ? ['tm', 'ts'] : ['ts', 'tm']
   const guess = (await getNodeDetails(`${first}${objectId}`, ctx, details)).data?.node
-  if (!titles.length || await titled(guess)) return guess
-  const other = (await getNodeDetails(`${second}${objectId}`, ctx, details)).data?.node
+  const theOther = async () => (await getNodeDetails(`${second}${objectId}`, ctx, details)).data?.node
+  // nothing named the title, as on a page opened cold: the node the id names, the show's where it names two. A film
+  // whose number no show has was asked as that show, and its page read No page found (2026-12-08)
+  if (!titles.length) return guess ?? await theOther()
+  if (await titled(guess)) return guess
+  const other = await theOther()
   return await titled(other) ? other : guess
 }
 
