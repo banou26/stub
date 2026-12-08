@@ -185,7 +185,9 @@ const SEQUEL = 'ag:(anilist:900001)'
 
 test('on the page, a relation card and a series graph node open the work\'s page with the flags carried', async ({ page }) => {
   await page.goto(`${origin}/`)
-  const card = page.locator('a[href^="/media/"]').first()
+  // the season's row, as openModal takes it: Popular shows draws its cards a few frames sooner, and its first is a
+  // JustWatch series, with no series graph
+  const card = page.locator('.home-row').first().locator('a[href^="/media/"]').first()
   await expect(card).toBeVisible({ timeout: 30_000 })
   const address = `${origin}${(await card.getAttribute('href'))!.replace('/media/', '/title/')}?store=graph`
   await page.goto(address)
