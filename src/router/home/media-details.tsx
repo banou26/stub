@@ -3,6 +3,7 @@
 
 import type { GetMediaDetailsSubscription, GetMediaOriginsSubscription } from '../../generated/graphql'
 import type { WatchSource } from '../../components/source-selector'
+import type { SourceAccess } from '../../plugin-api'
 import type { FknBackend } from '../../utils/fkn-backend'
 
 import { css } from '@emotion/react'
@@ -32,8 +33,9 @@ import { readBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { safeHttpUrl } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
+import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
-import { canPlay } from '../../sources/playable'
+import { canPlay, sourceAccess } from '../../sources/playable'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { viewerCountry } from '../../sources/country'
 import { detectBackend } from '../../utils/fkn-backend'
@@ -391,7 +393,10 @@ export const useWatchSources = (
 ): { sources: WatchSource[], answered: boolean } => {
   const { origins, answered } = useOrigins(episode ? watchOriginIds(episode, offers) : undefined)
   const backend = useBackend()
-  return { sources: episode ? watchSources(episode, mediaUri, origins, backend, watchLinks(offers)) : [], answered }
+  const plugins = usePluginStatuses()
+  // as the watch page's cards read it: what stub knows of the site, else what its added source declared
+  const accessOf = (origin: string) => sourceAccess(origin, declaredAccess(plugins, origin))
+  return { sources: episode ? watchSources(episode, mediaUri, origins, backend, watchLinks(offers), accessOf) : [], answered }
 }
 
 /**
@@ -405,7 +410,8 @@ export const useSettledOnce = (uri: string | undefined, settled: boolean | null 
 }
 
 const watchSources = (
-  episode: ListEpisode, mediaUri: string, origins: readonly Origin[], backend: FknBackend | undefined, links: readonly Offer[] = []
+  episode: ListEpisode, mediaUri: string, origins: readonly Origin[], backend: FknBackend | undefined, links: readonly Offer[] = [],
+  accessOf?: (origin: string) => SourceAccess
 ): WatchSource[] =>
   origins
     .filter(origin => !NON_WATCH_ORIGINS.has(origin.id))
@@ -440,6 +446,7 @@ const watchSources = (
         releases: handles.length > 1
           ? handles.map(node => ({ uri: node.uri, label: node.titles?.at(0)?.title ?? node.uri, external: false, active: false }))
           : undefined,
+        access: accessOf?.(origin.id),
       } satisfies WatchSource
     })
     .filter(source => source.href)

@@ -530,6 +530,14 @@ const Languages = ({ label, tags }: { label: string, tags?: readonly string[] | 
 /** What a click on a source does, drawn the same in every language. */
 export const MARKS = { external: '↗', play: '▶', picker: '›', open: '▾', closed: '▸' } as const
 
+/** What playing a source needs, as a tag on its card: Premium for a paid plan, which says its account too, Account for a login alone, nothing otherwise. */
+export const AccessTag = ({ access }: { access?: SourceAccess }) => {
+  const intl = useIntl()
+  if (access === 'paid') return <span className="access">{intl.formatMessage({ id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' })}</span>
+  if (access === 'account') return <span className="access">{intl.formatMessage({ id: 'Account#source access', defaultMessage: 'Account', description: 'source access' })}</span>
+  return null
+}
+
 export const detailed = (source: WatchSource) =>
   Boolean(source.thumbnails?.length || source.videoQualities?.length || source.audioQualities?.length || source.audioLanguages?.length || source.subtitleLanguages?.length)
 

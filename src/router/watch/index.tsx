@@ -49,7 +49,7 @@ import { embedTracks, type TracksLink } from '../../embed-tracks'
 import { entryLabel, entryLabelParts, isSingleFilm } from '../../utils/episode-label'
 import { useNow } from '../../utils/use-now'
 import { useDocumentTitle } from '../../utils/use-document-title'
-import { usePluginStatuses } from '../../utils/use-plugin-statuses'
+import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { AggregatedUri, asAggregatedUri, extractAggregatedUriOrigin, fromAggregatedUri, fromUri, matchAggregatedUris, decodeRouteUri, routeMediaUri } from '../../utils/uri'
 import { Episodes, EpisodesPlaceholder, useTrackingSummary } from '../home/media-details'
 import { unreleasedOf } from '../home/episodes'
@@ -727,7 +727,7 @@ const Watch = () => {
     [plugins, disabledSources],
   )
   const added = addedSources.map(source => source.origin)
-  const accessOf = (origin: string) => addedSources.find(source => source.origin === origin)?.access ?? 'none'
+  const accessOf = (origin: string) => declaredAccess(plugins, origin)
 
   // a plugin source renders its own picker; which added sources do is only known to the worker holding
   // the plugin connection, so it is resolved here and folded into the source list

@@ -2332,6 +2332,84 @@ test.describe('a viewer in Japan', () => {
     }
   })
 
+  // APP-1345, the owner, 2026-12-08, on a film's preview on a phone: "the premium provider cards have no premium tag".
+  // APP-1346: "a tag for when a provider allows consuming behind a login requirement. If the provider is premium, we
+  // show premium instead of login + premium". Under the name, as the owner asked of the watch page's cards with a picture
+  test('a film\'s preview tags what playing each card needs under its name, Premium or Account and never both, at 1440 and 390 px, and no card changes size', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.addInitScript(([plugins, list]) => localStorage.setItem(list, JSON.stringify(plugins)), [[FREE_RELEASES, ACCOUNT_RELEASES], ENABLED_PLUGINS_KEY] as const)
+    const cards = modal(page).locator('.main > .sources a.source')
+    const card = (name: string) => cards.filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
+    for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(`${origin}/media/${PRIME_FILM}`)
+      await expect(card('Spec Paid'), `${width} px`).toBeVisible({ timeout: 60_000 })
+      await expect(card('Spec Free')).toBeVisible()
+      // JustWatch's cards land after the added sources' (tests/fake-fetch.ts holds its answer 5 s)
+      await expect(card('Tubi')).toBeVisible({ timeout: 30_000 })
+      await expect(card('Prime Video').locator('.access')).toHaveText('Premium')
+      await expect(card('Prime Video')).toHaveClass(/(^| )premium( |$)/)
+      await expect(card('Spec Paid').locator('.access')).toHaveText('Account')
+      await expect(card('Spec Paid'), 'an account alone is not a paid plan').not.toHaveClass(/(^| )premium( |$)/)
+      await expect(card('Spec Free').locator('.access'), 'an added source that needs nothing').toHaveCount(0)
+      await expect(card('Tubi').locator('.access'), 'a site that plays with no account').toHaveCount(0)
+      expect(await cards.evaluateAll(links => links.every(link => link.querySelectorAll('.access').length <= 1)), `${width} px: one tag at most`).toBe(true)
+      for (const tag of await cards.locator('.access').all()) {
+        const [whole, underName, first] = await tag.evaluate(element => {
+          const link = element.closest('.source')!
+          const [inner, outer, name, how] = [element, link, link.querySelector('.name')!, link.querySelector('.how')!].map(part => part.getBoundingClientRect())
+          return [
+            inner!.left >= outer!.left && inner!.right <= outer!.right && inner!.bottom <= outer!.bottom && element.scrollWidth <= element.clientWidth,
+            inner!.top >= name!.bottom - 1,
+            inner!.right <= how!.left,
+          ]
+        })
+        const text = await tag.textContent()
+        expect(whole, `${width} px: ${text} whole, inside its card`).toBe(true)
+        expect(underName, `${width} px: ${text} under the name, off the picture`).toBe(true)
+        expect(first, `${width} px: ${text} before what a click does`).toBe(true)
+      }
+      const sizes = await cards.evaluateAll(links => [...new Set(links.map(link => `${Math.round(link.getBoundingClientRect().width)}x${Math.round(link.getBoundingClientRect().height)}`))])
+      expect(sizes, `${width} px: a tagged card is the size of a bare one`).toHaveLength(1)
+      expect(await overflowX(page), `${width} px`).toBe(0)
+    }
+    // still at 390 px, two cards to a line: the longest word a catalogue has for a tag (Ukrainian's Account), and a site's
+    // address longer than its card. The tag stays whole and the address is the one cut short
+    const held = await box(card('Spec Paid'))
+    await card('Spec Paid').locator('.access').evaluate(tag => { tag.textContent = 'Обліковий запис' })
+    await card('Spec Paid').locator('.how').evaluate(how => { how.textContent = 'play.a-streaming-service-with-a-long-address.example' })
+    expect(await card('Spec Paid').evaluate(link => {
+      const [outer, tag, how] = [link, link.querySelector('.access')!, link.querySelector('.how')!].map(part => part.getBoundingClientRect())
+      const [tagElement, howElement] = [link.querySelector('.access')!, link.querySelector('.how')!]
+      return [tagElement.scrollWidth <= tagElement.clientWidth, tag!.right <= how!.left, how!.right <= outer!.right, howElement.scrollWidth > howElement.clientWidth]
+    }), 'the tag whole, then the address inside the card, cut short').toEqual([true, true, true, true])
+    const { width: cardWidth, height: cardHeight } = await box(card('Spec Paid'))
+    expect([cardWidth, cardHeight], 'as wide, as tall').toEqual([held.width, held.height])
+    expect(await overflowX(page)).toBe(0)
+    // at 320 px the word is about as wide as the card: it stays inside it, and the card is the size of a bare one
+    await page.setViewportSize({ width: 320, height: 700 })
+    expect(await card('Spec Paid').evaluate(link => {
+      const [outer, tag, how] = [link, link.querySelector('.access')!, link.querySelector('.how')!].map(part => part.getBoundingClientRect())
+      return [tag!.left >= outer!.left, tag!.right <= outer!.right, how!.right <= outer!.right]
+    }), '320 px: the tag and the address inside the card').toEqual([true, true, true])
+    const [narrow, bare] = await Promise.all([box(card('Spec Paid')), box(card('Spec Free'))])
+    expect([narrow.width, narrow.height], '320 px: as wide, as tall as a bare card').toEqual([bare.width, bare.height])
+    expect(await overflowX(page), '320 px').toBe(0)
+    // the tag's own colours on the card's: 4.5 to 1 is the least small text may have
+    const contrast = (tag: Locator) => tag.evaluate(element => {
+      const channel = (value: number) => { const part = value / 255; return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4 }
+      const luminance = (colour: string) => { const [red, green, blue, alpha = 1] = colour.match(/[\d.]+/g)!.map(Number); return { light: 0.2126 * channel(red!) + 0.7152 * channel(green!) + 0.0722 * channel(blue!), alpha } }
+      const style = getComputedStyle(element)
+      const back = luminance(style.backgroundColor)
+      const text = luminance(style.color)
+      // the text is a white let through to the tag's own background
+      const mixed = text.alpha * text.light + (1 - text.alpha) * back.light
+      return (Math.max(mixed, back.light) + 0.05) / (Math.min(mixed, back.light) + 0.05)
+    })
+    expect(await contrast(card('Prime Video').locator('.access')), 'Premium').toBeGreaterThan(4.5)
+    expect(await contrast(card('Spec Paid').locator('.access')), 'Account').toBeGreaterThan(4.5)
+  })
+
   // HOR-1044: the media page links an episode by an address naming its releases, lowest id first, so only the
   // address's last segment says which one Play opened
   for (const [address, episode] of [

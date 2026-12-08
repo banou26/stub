@@ -192,8 +192,12 @@ test('until a film settles, the list holds three cards\' place, each card landin
   expect(render(episode).querySelector('.sources'), 'the control: settled with none, no list').toBeNull()
   origin = 'hidive'
   const offer = [{ relation: 'SAME_AS', node: { origin: 'hidive', url: 'https://www.hidive.com/interstitial/715215' } }]
-  expect(cards(render(episode, offer, '2020-01-01', undefined, false))).toEqual(['source', 'source-pending', 'source-pending'])
-  expect(cards(render(episode, offer)), 'settled, the rest let go').toEqual(['source'])
+  // HIDIVE is a paid site, which its card says (APP-1345): the held ones stay bare
+  expect(cards(render(episode, offer, '2020-01-01', undefined, false))).toEqual(['source.premium', 'source-pending', 'source-pending'])
+  const settled = render(episode, offer)
+  expect(cards(settled), 'settled, the rest let go').toEqual(['source.premium'])
+  expect([...settled.querySelectorAll('.source .under > *')].map(part => `${part.className}: ${part.textContent}`), 'the tag first, then what a click does')
+    .toEqual(['access: Premium', 'how: hidive.com'])
   origin = 'none'
   expect(render(episode, [], '2099-01-01', 'NOT_YET_RELEASED', false).querySelector('.source-pending'), 'a film not out yet holds none').toBeNull()
 })

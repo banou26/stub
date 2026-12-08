@@ -414,7 +414,11 @@ scrollbar-gutter: stable;
         color: #fff;
         text-decoration: none;
 
+        /* a paid site's card, as on the watch page: a thin line in its tag's amber, which gives way to the brand's under
+           a pointer. A finger leaves no pointer behind, and a tapped card keeps its line */
+        &.premium { box-shadow: 0 0 0 1px rgba(243, 156, 18, 0.55); }
         &:hover { outline: 0.2rem solid color-mix(in srgb, var(--brand) 60%, transparent); }
+        @media (hover: hover) { &.premium:hover { box-shadow: none; } }
         &:focus-visible { outline: 0.2rem solid rgba(255, 255, 255, 0.8); outline-offset: 0.2rem; }
 
         .picture {
@@ -552,6 +556,35 @@ scrollbar-gutter: stable;
         .how {
           font-size: 1.2rem;
           color: rgba(255, 255, 255, 0.6);
+        }
+
+        /* the tag first and whole, then what a click does, cut short where the card is narrow: the tag gives only
+           once nothing of the other is left */
+        .under {
+          display: flex;
+          align-items: center;
+          gap: 0.6rem;
+          min-width: 0;
+
+          & > .how { flex-shrink: 1000; }
+        }
+
+        .access {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          padding: 0 0.6rem;
+          border-radius: 1rem;
+          background: rgb(46, 46, 49);
+          color: rgba(255, 255, 255, 0.82);
+          font-size: 1.1rem;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        &.premium .access {
+          background: rgb(62, 48, 28);
+          color: #f8c471;
         }
       }
 

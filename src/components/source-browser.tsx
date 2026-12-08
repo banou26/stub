@@ -1,4 +1,4 @@
-import type { CatalogAction, CatalogActionIcon, CatalogActionResult, CatalogItem, CatalogTone, SourceAccess } from '../plugin-sdk'
+import type { CatalogAction, CatalogActionIcon, CatalogActionResult, CatalogItem, CatalogTone } from '../plugin-sdk'
 import type { WatchSourceView } from '../utils/watch-source-view'
 import type { WatchSource } from './source-selector'
 
@@ -20,6 +20,7 @@ import {
   type CatalogSortKey,
 } from '../sources/catalog'
 import {
+  AccessTag,
   brandColor,
   detailed,
   Details,
@@ -510,13 +511,6 @@ const browserStyle = css`
     font-size: 1.25rem;
   }
 `
-
-const AccessTag = ({ access }: { access?: SourceAccess }) => {
-  const intl = useIntl()
-  if (access === 'paid') return <span className="access">{intl.formatMessage({ id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' })}</span>
-  if (access === 'account') return <span className="access">{intl.formatMessage({ id: 'Account#source access', defaultMessage: 'Account', description: 'source access' })}</span>
-  return null
-}
 
 const toneClass = (tone?: CatalogTone) =>
   tone === 'positive' ? 'tone-positive'

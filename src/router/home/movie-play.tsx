@@ -8,7 +8,7 @@ import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
 import Placeholder from '../../components/placeholder'
-import { brandColor, MARKS } from '../../components/source-selector'
+import { AccessTag, brandColor, MARKS } from '../../components/source-selector'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { serviceLogo } from '../../sources/justwatch/logos'
 import { canPlay } from '../../sources/playable'
@@ -83,15 +83,20 @@ const Service = ({ source, pictures }: { source: WatchSource, pictures?: readonl
           <span className="name">{source.name}</span>
           {source.releases && source.releases.length > 1 ? <span className="count">{source.releases.length}</span> : undefined}
         </span>
-        <span className="how">{source.external ? hostOf(source.href) : intl.formatMessage({ id: 'Plays here', defaultMessage: 'Plays here' })}</span>
+        {/* what playing it needs, under the name as on the watch page's cards, then what a click does */}
+        <span className="under">
+          <AccessTag access={source.access}/>
+          <span className="how">{source.external ? hostOf(source.href) : intl.formatMessage({ id: 'Plays here', defaultMessage: 'Plays here' })}</span>
+        </span>
       </span>
     </>
   )
   const props = { title: source.name, style: { '--brand': brandColor(source) } }
+  const premium = source.access === 'paid' ? ' premium' : ''
   // a source played in stub is a client side navigation, which keeps the worker and every match it made this session
   return source.external || !source.href
-    ? <a className="source" href={source.href} target="_blank" rel="noreferrer" {...props}>{content}</a>
-    : <Link className="source plays" href={source.href} {...props}>{content}</Link>
+    ? <a className={`source${premium}`} href={source.href} target="_blank" rel="noreferrer" {...props}>{content}</a>
+    : <Link className={`source plays${premium}`} href={source.href} {...props}>{content}</Link>
 }
 
 /**
