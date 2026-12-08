@@ -13,6 +13,7 @@ import { intl, NAME_LIST } from '../../i18n'
 import { formatLabel, publishingStatusLabel, seasonLabel, statusLabel } from '../search/params'
 import { releaseDateLabel, releaseDay } from '../../utils/release-date'
 import { workFormatLabel } from '../../utils/relation-labels'
+import { isWebtoon } from '../../worker/graph/plugins/origins'
 import { filmRelease } from '../home/episodes'
 import { isMovieMedia } from '../home/movie'
 
@@ -165,12 +166,9 @@ export const titleFacts = (media: TitleMedia, options: ReleaseDateOptions = {}, 
   return facts.flatMap(({ value, ...fact }) => value ? [{ ...fact, value }] : held ? [fact] : [])
 }
 
-// a comic from Korea or China is read as a webtoon, a word for the reader and not a category of its own
-const WEBTOON_COUNTRIES = ['KR', 'CN']
-
 /** A book's format as a reader names it: Manga, Webtoon, Light Novel or One Shot. */
 export const bookFormatLabel = (media: Pick<TitleMedia, 'type' | 'countryOfOrigin'>): string | undefined =>
-  media.type === 'MANGA' && media.countryOfOrigin && WEBTOON_COUNTRIES.includes(media.countryOfOrigin)
+  isWebtoon(media)
     ? intl.formatMessage({ id: 'Webtoon', defaultMessage: 'Webtoon' })
     : workFormatLabel(media.type)
 

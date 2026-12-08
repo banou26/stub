@@ -210,6 +210,13 @@ export const BOOK_CATEGORIES = [...new Set(Object.values(BOOK_CATEGORY_OF))]
 export const bookCategoryOf = (type: unknown): string | undefined =>
   typeof type === 'string' && Object.hasOwn(BOOK_CATEGORY_OF, type) ? BOOK_CATEGORY_OF[type] : undefined
 
+// a comic from Korea or China is read as a webtoon, a word for the reader and not a category of its own
+const WEBTOON_COUNTRIES = ['KR', 'CN']
+
+/** Whether a book is a webtoon: a comic told in chapters (MANGA, never a one-shot) from Korea or China. */
+export const isWebtoon = ({ type, countryOfOrigin }: { type?: string | null, countryOfOrigin?: string | null }) =>
+  type === 'MANGA' && WEBTOON_COUNTRIES.includes(countryOfOrigin ?? '')
+
 /** A row's medium, from its origin and its own `type`. Everything that is not a book is VIDEO. */
 export const mediumOf = (origin: string, type?: unknown): Medium =>
   BOOK_ORIGINS.has(origin) || bookCategoryOf(type) ? 'BOOK' : 'VIDEO'
