@@ -59,18 +59,27 @@ describe('what a save of the tracking row tells', () => {
 })
 
 describe('the post a save makes', () => {
-  test("the show's title, its page on this site, its https cover and the id stub keeps it under, AniList's first", () => {
+  test("the show's title, its page on this site under its name, its https cover and the id stub keeps it under, AniList's first", () => {
     expect(postOf(saved, ORIGIN)).toStrictEqual({
       kind: 'watched',
       title: 'Frieren',
-      link: 'https://anime.fkn.app/title/ag:(anilist:154587)',
+      link: 'https://anime.fkn.app/title/ag:(anilist:154587)/frieren',
       detail: 'Episode 5',
       image: 'https://img.anili.st/frieren.jpg',
       subject: 'anilist:154587',
     })
     expect(postOf({ kind: 'started', title: 'A film', uri: 'ag:(jw:tm1)' }, ORIGIN), 'known by no catalogue: its own id').toStrictEqual({
-      kind: 'started', title: 'A film', link: 'https://anime.fkn.app/title/ag:(jw:tm1)', subject: 'jw:tm1',
+      kind: 'started', title: 'A film', link: 'https://anime.fkn.app/title/ag:(jw:tm1)/a-film', subject: 'jw:tm1',
     })
+  })
+
+  // a name in letters other than Latin ones is percent-encoded, nine characters for each
+  test('a link of more than 300 characters with the name leaves it out', () => {
+    const page = 'https://anime.fkn.app/title/ag:(anilist:154587)'
+    const named = postOf({ ...saved, title: 'あ'.repeat(28) }, ORIGIN)!.link
+    expect(named, 'the control: 300 characters').toBe(`${page}/${encodeURIComponent('あ'.repeat(28))}`)
+    expect(named).toHaveLength(300)
+    expect(postOf({ ...saved, title: 'あ'.repeat(29) }, ORIGIN)!.link).toBe(page)
   })
 
   test("within Social's caps: 150 code points of title, 40 of detail, an https image of 300 characters at most", () => {
@@ -139,7 +148,7 @@ describe('the poster', () => {
     for (const kind of ['started', 'completed'] as const) await post({ kind, ...CHAINSAW_MAN })
     await post({ kind: 'watched', detail: 'Episode 98', ...CHAINSAW_MAN })
     expect(on.posted).toStrictEqual(['started', 'completed'].map(kind => ({
-      kind, title: 'Chainsaw Man', link: 'https://anime.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778',
+      kind, title: 'Chainsaw Man', link: 'https://anime.fkn.app/title/ag:(anilist:105778)/chainsaw-man', subject: 'anilist:105778',
     })))
   })
 
@@ -160,7 +169,7 @@ describe('the poster', () => {
     expect(activityOrigin({ origin: 'https://0x3lk9k4779agjbj1og4i6hu.sdbx.app', hostname: '0x3lk9k4779agjbj1og4i6hu.sdbx.app' })).toBe('https://stub.fkn.app')
     expect(activityOrigin({ origin: 'https://0x3lk9k4779agjbj1og4i6hu.sdbx.app' })).toBe('https://stub.fkn.app')
     expect(postOf(saved, activityOrigin({ origin: 'https://0x3lk9k4779agjbj1og4i6hu.sdbx.app' }))?.link)
-      .toBe('https://stub.fkn.app/title/ag:(anilist:154587)')
+      .toBe('https://stub.fkn.app/title/ag:(anilist:154587)/frieren')
     expect(activityOrigin({ origin: 'https://anime.fkn.app', hostname: 'anime.fkn.app' })).toBe('https://anime.fkn.app')
     expect(activityOrigin({ origin: 'https://evil.sdbx.app.example.com', hostname: 'evil.sdbx.app.example.com' })).toBe('https://evil.sdbx.app.example.com')
     expect(postOf(saved, activityOrigin({ origin: 'http://localhost:4560', hostname: 'localhost' }))).toBeUndefined()

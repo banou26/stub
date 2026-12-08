@@ -47,12 +47,15 @@ export type Saved = { kind: Activity['kind'], detail?: string, title?: string | 
 
 /**
  * The post a save makes from a page on `origin`, or none: with no title, no stable id for the media, or no https
- * link to its page there, since Social refuses one.
+ * link to its page there, since Social refuses one. The link carries the title's name, which tells a show from a film of
+ * one JustWatch number on a page opened cold, and leaves it out where it would run the link past Social's cap.
  */
 export const postOf = ({ kind, detail, title, uri, cover }: Saved, origin: string): Post | undefined => {
   const subject = subjectOf(uri)
   const page = subject && asAggregatedUri(subject)
-  const link = page && isAggregatedUri(page) ? httpsLink(`${origin}${getRoutePath(Route.TITLE, { uri: page })}`) : undefined
+  const link = page && isAggregatedUri(page)
+    ? [title, undefined].map(name => httpsLink(`${origin}${getRoutePath(Route.TITLE, { uri: page, name })}`)).find(Boolean)
+    : undefined
   const named = title ? clip(title, MAX_TITLE) : ''
   if (!link || !named) return undefined
   const image = cover ? httpsLink(cover) : undefined

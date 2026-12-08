@@ -809,7 +809,7 @@ describe("a book's activity", () => {
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING' }), expect.objectContaining({ progress: 1 }), expect.objectContaining({ status: 'COMPLETED' })])
     await vi.waitFor(() => expect(social.posted).toHaveLength(3))
-    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }
+    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)/a-show', subject: 'anilist:105778' }
     expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Chapter 1' }, { kind: 'completed', ...post }])
   })
 
@@ -826,7 +826,7 @@ describe("a book's activity", () => {
     await raise(host)
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING' }), expect.objectContaining({ progress: 1 })])
-    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }])
+    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)/a-show', subject: 'anilist:105778' }])
   })
 
   // a show's first episode raised puts it on a list and posts that episode; a book's posts its start, once, and the
@@ -843,7 +843,7 @@ describe("a book's activity", () => {
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progress: 1 }), expect.objectContaining({ progress: 2 })])
     await vi.waitFor(() => expect(social.posted).toHaveLength(2))
-    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }
+    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)/a-show', subject: 'anilist:105778' }
     expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Chapter 2' }])
   })
 
@@ -860,7 +860,7 @@ describe("a book's activity", () => {
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progressVolumes: 1 }), expect.objectContaining({ progressVolumes: 2 })])
     await vi.waitFor(() => expect(social.posted).toHaveLength(2))
-    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)', subject: 'anilist:85470' }
+    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)/a-show', subject: 'anilist:85470' }
     expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Volume 2' }])
   })
 
@@ -878,7 +878,7 @@ describe("a book's activity", () => {
     expect(saves()).toEqual([[uri, expect.objectContaining({ progress: 1, status: 'COMPLETED' })]])
     await vi.waitFor(() => expect(social.posted).toHaveLength(1))
     const subject = uri.slice('ag:('.length, -1)
-    expect(social.posted).toStrictEqual([{ kind: 'completed', title: 'A show', link: `https://stub.fkn.app/title/${uri}`, subject }])
+    expect(social.posted).toStrictEqual([{ kind: 'completed', title: 'A show', link: `https://stub.fkn.app/title/${uri}/a-show`, subject }])
   })
 
   // a raise leaves a status a tracker holds as it is, so Plan to read stays and the book has not started: its chapter
@@ -893,7 +893,7 @@ describe("a book's activity", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(saves()).toEqual([[MANGA, { progress: 1 }]])
     await vi.waitFor(() => expect(social.posted).toHaveLength(1))
-    expect(social.posted).toStrictEqual([{ kind: 'read', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778', detail: 'Chapter 1' }])
+    expect(social.posted).toStrictEqual([{ kind: 'read', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)/a-show', subject: 'anilist:105778', detail: 'Chapter 1' }])
   })
 })
 
@@ -953,7 +953,7 @@ describe("posting to the viewer's Social page", () => {
     expect(social.posted).toStrictEqual([{
       kind: 'watched',
       title: 'A show',
-      link: 'https://anime.fkn.app/title/ag:(anilist:154587)',
+      link: 'https://anime.fkn.app/title/ag:(anilist:154587)/a-show',
       detail: 'Episode 4',
       subject: 'anilist:154587',
     }])
@@ -1012,7 +1012,7 @@ describe("posting to the viewer's Social page", () => {
     expect(social.posted).toStrictEqual([{
       kind: 'watched',
       title: 'Frieren',
-      link: 'https://stub.fkn.app/title/ag:(anilist:154587)',
+      link: 'https://stub.fkn.app/title/ag:(anilist:154587)/frieren',
       detail: 'Episode 4',
       subject: 'anilist:154587',
     }])
