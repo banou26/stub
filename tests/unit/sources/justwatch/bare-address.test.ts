@@ -198,6 +198,23 @@ test('a site that keeps films and shows, opened cold with a name neither node ha
   expect(await askCold('ag:(jw:1465819)', undefined, undefined, 'ted-lasso')).toEqual(film)
 })
 
+// `tm403680` retitled so that both nodes of the number spell one name, which then says nothing of which is meant
+test('a site that keeps films and shows, opened cold with a name both its nodes spell: as with no name', async () => {
+  current.site = 'stub'
+  const nodes = { ...NODES, tm403680: { ...PENGUIN_HIGHWAY.tm403680, content: { ...PENGUIN_HIGHWAY.tm403680.content, title: 'The Numbers!' } } }
+  const unnamed = await askCold('ag:(jw:403680)', undefined, undefined, undefined, { nodes })
+  expect(unnamed, 'the control: no name').toEqual({ asked: ['ts403680'], listened: true, uri: null, scope: null, categories: null, title: null })
+  expect(await askCold('ag:(jw:403680)', undefined, undefined, 'the-numbers', { nodes })).toEqual({ ...unnamed, asked: ['ts403680', 'tm403680'] })
+})
+
+// a viewer's own language names the address from JustWatch's translated title, in that language's letters
+test('a site that keeps films and shows, opened cold with its name in another script: the node whose translated title it spells', async () => {
+  current.site = 'stub'
+  const nodes = { ...NODES, tm403680: { ...PENGUIN_HIGHWAY.tm403680, translated: { title: 'ペンギン・ハイウェイ', shortDescription: null } } }
+  expect(await askCold('ag:(jw:403680)', undefined, undefined, 'ペンギン-ハイウェイ', { nodes }))
+    .toEqual({ asked: ['ts403680', 'tm403680'], listened: false, uri: 'jw:403680', scope: 'RUN', categories: ['ANIME', 'MOVIE'], title: 'Penguin Highway' })
+})
+
 // a node whose ask failed says nothing of whether it is titled so too, and is asked again once the wait is over
 test('a site that keeps films and shows, opened cold with its name: a node failing to answer is as with no name', async () => {
   current.site = 'stub'
@@ -205,4 +222,14 @@ test('a site that keeps films and shows, opened cold with its name: a node faili
   expect(await askCold('ag:(jw:1465819)'), 'the control: no name').toEqual({ asked: ['ts1465819', 'tm1465819'], ...film })
   expect(await askCold('ag:(jw:1465819)', undefined, undefined, 'the-end-of-oak-street', { failing: ['ts1465819'] }))
     .toEqual({ asked: ['ts1465819', 'tm1465819', 'ts1465819'], ...film })
+})
+
+// movies.fkn.app and series.fkn.app keep one kind of title each, so the name of the id's other node changes nothing
+test.each([
+  ['movies.fkn.app', 'movie', 'the-numbers', { asked: ['tm403680'], listened: false, uri: 'jw:403680', scope: 'RUN', categories: ['ANIME', 'MOVIE'], title: 'Penguin Highway' }],
+  ['series.fkn.app', 'series', 'penguin-highway', { asked: ['ts403680'], listened: false, uri: 'jw:403680', scope: 'CONTAINER', categories: ['SERIES'], title: 'The Numbers' }],
+])('%s: an address named as the id\'s other node is the node the site keeps, as with no name', async (_, site, slug, kept) => {
+  current.site = site
+  expect(await askJustWatch('ag:(jw:403680)'), 'the control: no name').toEqual(kept)
+  expect(await askJustWatch('ag:(jw:403680)', undefined, undefined, slug)).toEqual(kept)
 })
