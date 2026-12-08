@@ -177,8 +177,9 @@ export const CATEGORY_OPTIONS: readonly FilterChoice<MediaCategory>[] = [
  * tags number in the hundreds and change, which is why tags are offered as a facet instead.
  *
  * ONE genre is deliberately missing. AniList's list also carries "Hentai", and its own browse hides it
- * behind an adult toggle. stub has an `isAdult` column that NO source fills and NO view reads, so there
- * is nothing here to gate it with, and offering it would be offering a filter with no control beside it.
+ * behind an adult toggle. AniList's answers fill stub's `isAdult` mark, but only Post to Social's 18+ pick
+ * reads it: the search page has no adult control, so offering Hentai would be offering a filter with no
+ * control beside it.
  */
 const ANILIST_GENRES = [
   'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror', 'Mahou Shoujo', 'Mecha',
