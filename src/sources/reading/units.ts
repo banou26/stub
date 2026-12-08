@@ -1,0 +1,88 @@
+import type { Episode as GQLEpisode, EpisodeUnit } from '../../generated/schema/types.generated'
+
+import { fromAggregatedUri, fromUri, isAggregatedUri, isUri } from '../../utils/uri'
+import { makeEpisode, makeMedia, type MediaHandleInput } from '../utils'
+
+// A numeral after 第: ASCII digits, which full-width ones become under NFKC, or kanji
+const NUMERAL = '(\\d+(?:\\.\\d+)?|[〇一二三四五六七八九十百千]+)'
+
+// Where a title shows its number, tried in this order, each read off recorded titles (2026-12-08): the shared reader's
+// 第232話, 【第十六話(1)】, 第１３８話 and [第290話], then WEBTOON's `Episode 0 - Prologue`, `(S2) Ep. 313 - ...` and `Ep.313`
+const MARKERS = [new RegExp(`第${NUMERAL}話`), /\b(?:Episode|Ep\.) ?(\d+(?:\.\d+)?)/]
+
+// Words only a special's title shows, as WEBTOON's `Season 1 Afterword` and Sunday Webry's `おまけ` (2026-12-08)
+const SPECIAL_WORDS = ['afterword', 'おまけ']
+
+const KANJI_DIGITS = '〇一二三四五六七八九'
+const KANJI_POWERS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 }
+
+const kanjiValue = (numeral: string) => {
+  let total = 0
+  let digit = 0
+  for (const char of numeral) {
+    const power = KANJI_POWERS[char]
+    if (!power) {
+      digit = digit * 10 + KANJI_DIGITS.indexOf(char)
+      continue
+    }
+    total += (digit || 1) * power
+    digit = 0
+  }
+  return total + digit
+}
+
+/** The number a unit's title shows, decimals kept (`第115.5話`), or undefined for a special or a title that shows none. */
+export const unitNumberOf = (title: string): number | undefined => {
+  const text = title.normalize('NFKC')
+  if (SPECIAL_WORDS.some(word => text.toLowerCase().includes(word))) return undefined
+  const numeral = MARKERS.map(marker => marker.exec(text)?.[1]).find(Boolean)
+  return numeral === undefined ? undefined : /\d/.test(numeral) ? Number(numeral) : kanjiValue(numeral)
+}
+
+/** A unit as its platform lists it: its title, and the platform's own count of it where the platform has one. */
+export type ListedUnit = { title: string, sequence?: number }
+
+/** A unit's number, and whether that number is its platform's own count, which never joins another platform's. */
+export type UnitNumber = { unitNumber?: number, unitSequence?: true }
+
+/**
+ * The numbers of one platform's list, read oldest first.
+ *
+ * - **Once per list:** a number not above the highest given so far is given to no row, so the later parts of a chapter
+ *   (`【第十六話(2)】`) and a stray re-post are specials, and two rows sharing a number always come from two platforms.
+ * - **A restart:** a row showing 0 or 1 after a higher number (Tower of God's seasons) numbers the whole list by the
+ *   platform's own count instead, or leaves it unnumbered when the platform keeps none.
+ */
+export const numberUnits = (units: readonly ListedUnit[]): UnitNumber[] => {
+  let highest = -Infinity
+  let restarts = false
+  const numbers = units.map(({ title }): UnitNumber => {
+    const number = unitNumberOf(title)
+    if (number === undefined) return {}
+    if (number <= 1 && number < highest) restarts = true
+    if (number <= highest) return {}
+    highest = number
+    return { unitNumber: number }
+  })
+  return restarts ? units.map(({ sequence }) => sequence === undefined ? {} : { unitNumber: sequence, unitSequence: true }) : numbers
+}
+
+/** A book's unit: it never carries an episode, season or absolute number, which every video rule reads. */
+export const makeUnit = (
+  unit: Parameters<typeof makeEpisode>[0] & { unit: EpisodeUnit } & Partial<Record<'episodeNumber' | 'seasonNumber' | 'absoluteEpisodeNumber', never>>,
+) => makeEpisode(unit)
+
+/** A reading platform's answer for one of its ids: its units, and no titles, covers or count, which AniList's row has. */
+export const makeReadingMedia = (media: { origin: string, id: string, episodes: GQLEpisode[], handles?: MediaHandleInput[] }) => makeMedia(media)
+
+/** The language a reading id names, `en` of `en.2154`. */
+export const languageOf = (id: string) => id.slice(0, id.indexOf('.'))
+
+/** The id among a platform's editions whose language is `language`'s (a BCP 47 tag), or undefined. */
+export const pickEdition = (ids: readonly string[], language: string) =>
+  ids.find(id => languageOf(id) === language.split('-')[0]!.toLowerCase())
+
+/** Every id of `origin` an address names, in id order: a book has an edition per language and a series per part. */
+export const idsOf = (uri: string, origin: string) =>
+  (isAggregatedUri(uri) ? fromAggregatedUri(uri)?.handleUrisValues ?? [] : isUri(uri) ? [fromUri(uri)] : [])
+    .flatMap(handle => handle.origin === origin ? [handle.id] : [])

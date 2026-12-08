@@ -1,0 +1,78 @@
+// The number a reading platform's unit shows, read off titles recorded signed out on 2026-12-08: Shonen Jump+, Comic
+// Days, Tonari no Young Jump and Sunday Webry lists, and WEBTOON's English and French Omniscient Reader and Tower of God.
+import { expect, test } from 'vite-plus/test'
+
+import { idsOf, makeReadingMedia, makeUnit, numberUnits, pickEdition, unitNumberOf } from '../../../../src/sources/reading/units'
+
+test('each recorded title shape gives the number it shows', () => {
+  const read = (titles: string[]) => titles.map(unitNumberOf)
+  // Shonen Jump+, Chainsaw Man's two parts: a 9.12 in a chapter's name is not its number
+  expect(read(['第1話 犬とチェンソー', '第75話 9.12', '第98話 鳥と戦争', '第232話 ありがとうチェンソーマン'])).toEqual([1, 75, 98, 232])
+  // Comic Days: kanji numerals in brackets, a chapter in parts, full-width digits and the final chapter
+  expect(read(['第十五話', '【第十六話(1)】', '【第六十二話(3)】', '第１３８話　長い夢', '最終話　あの丘の木に向かって'])).toEqual([15, 16, 62, 138, undefined])
+  // Tonari no Young Jump, One Punch-Man, and its New Year illustration
+  expect(read(['[第290話] ワンパンマン ', '[年賀イラスト] ワンパンマン'])).toEqual([290, undefined])
+  // Sunday Webry: a chapter in halves, and a bonus
+  expect(read(['第10話 期待 (前編)', 'おまけ'])).toEqual([10, undefined])
+  // WEBTOON English: the prologue is 0, a season's afterword is a special, a bonus beside a number is not
+  expect(read([
+    'Episode 0 - Prologue', ' Episode 150', 'Episode 311 (Season 1 Finale)', 'Season 1 Afterword',
+    '(S2) Ep. 313 - Chapter 51, Colossal Story (2)', '[Season 1] Ep. 0', '[Season 3] Ep. 55 + Bonus',
+  ])).toEqual([0, 150, 311, undefined, 313, 0, 55])
+  // WEBTOON French
+  expect(read(['Prologue', 'Ep.313', 'Fin de la saison 1 - Épisode spécial'])).toEqual([undefined, 313, undefined])
+})
+
+test('kanji numerals past ten, and a decimal chapter', () => {
+  expect(['第十話', '第二十七話', '第百話', '第百十五話', '第二百三十二話', '第千二話'].map(unitNumberOf)).toEqual([10, 27, 100, 115, 232, 1002])
+  // hand-made: no recorded list shows a decimal
+  expect(unitNumberOf('第115.5話 前夜')).toBe(115.5)
+})
+
+// hand-made: no recorded special shows a number beside its word
+test('a special\'s word wins over a number beside it', () => {
+  expect(unitNumberOf('Episode 12 Afterword')).toBeUndefined()
+  expect(unitNumberOf('第3話おまけ')).toBeUndefined()
+})
+
+test('once per list: a chapter\'s later parts and a re-post are specials, and only they', () => {
+  const numbers = numberUnits([
+    '【第十六話(1)】', '【第十六話(2)】', '【第十六話(3)】', '【第十七話(1)】', '第10話 期待 (前編)', '第10話 期待 (後編)', 'おまけ', '第18話',
+  ].map(title => ({ title })))
+  expect(numbers.map(number => number.unitNumber)).toEqual([16, undefined, undefined, 17, undefined, undefined, undefined, 18])
+  expect(numbers.some(number => number.unitSequence)).toBe(false)
+})
+
+// Tower of God on WEBTOON English: season 2 starts again at Ep. 0, on the list's 80th row of 652
+test('a list whose shown numbers restart is numbered by the platform\'s own count, every row of it', () => {
+  const rows = [[1, '[Season 1] Ep. 0'], [2, '[Season 1] Ep. 1 - 1F.Headon\'s Floor'], [79, '[Season 1] Ep. 78'], [80, '[Season 2] Ep. 0'], [81, '[Season 2] Ep. 1']] as const
+  expect(numberUnits(rows.map(([sequence, title]) => ({ title, sequence })))).toEqual(rows.map(([sequence]) => ({ unitNumber: sequence, unitSequence: true })))
+  expect(numberUnits(rows.map(([, title]) => ({ title }))), 'a platform that keeps no count of its own').toEqual(rows.map(() => ({})))
+  expect(numberUnits(rows.slice(0, 3).map(([sequence, title]) => ({ title, sequence }))).map(number => number.unitNumber), 'the control: before the restart').toEqual([0, 1, 78])
+})
+
+test('a unit is a chapter row with no episode number, and a reading media has no titles, covers or count', () => {
+  const unit = makeUnit({ origin: 'webtoon', id: 'en.2154-1', mediaUri: 'webtoon:en.2154', unit: 'CHAPTER', unitNumber: 0, access: 'NONE', language: 'en' })
+  expect(unit).toMatchObject({ uri: 'webtoon:en.2154-1', unit: 'CHAPTER', unitNumber: 0, access: 'NONE', language: 'en' })
+  expect(unit.episodeNumber).toBeUndefined()
+  // @ts-expect-error a unit cannot carry an episode number
+  makeUnit({ origin: 'webtoon', id: 'en.2154-2', mediaUri: 'webtoon:en.2154', unit: 'CHAPTER', episodeNumber: 1 })
+
+  const media = makeReadingMedia({ origin: 'webtoon', id: 'en.2154', episodes: [unit] })
+  expect(media).toMatchObject({ uri: 'webtoon:en.2154', scope: 'RUN', titles: [], covers: [], episodes: [unit] })
+  expect(media.episodeCount).toBeUndefined()
+})
+
+test('the edition in the viewer\'s language, by its first subtag', () => {
+  const ids = ['de.2582', 'en.2154', 'zh.2089']
+  expect(pickEdition(ids, 'en-US')).toBe('en.2154')
+  expect(pickEdition(ids, 'zh-Hant')).toBe('zh.2089')
+  expect(pickEdition(ids, 'ja')).toBeUndefined()
+})
+
+test('every id of one origin an address names, and none of another', () => {
+  expect(idsOf('ag:(anilist:105778,jumpplus:ja.e3270375685341574016,mal:116778,jumpplus:ja.e10834108156650024834)', 'jumpplus'))
+    .toEqual(['ja.e10834108156650024834', 'ja.e3270375685341574016'])
+  expect(idsOf('webtoon:en.2154', 'webtoon')).toEqual(['en.2154'])
+  expect(idsOf('ag:(anilist:105778)', 'jumpplus')).toEqual([])
+})
