@@ -2,7 +2,6 @@
 // stub's own worker (the GraphQL server, the graph engine and every built-in source) answering one title's media
 // subscription in a Pages Function, with src/preview/fetch.ts in place of the page's cloud.fetch.
 import type { Site } from '../site'
-import type { ExtractorDefinition } from '../worker/extractor'
 import type { InboxObject } from './inbox'
 
 import initFrizbee from 'frizbee'
@@ -191,8 +190,8 @@ export const answer = (uri: string, site: Site, wasm: Wasm, { deadline, settleBy
     .then(() => previewOf(media))
     .finally(() => clearTimeout(late))
   const inbox = () => last.then(async () => {
-    const [{ exportAnswers }, sources] = await Promise.all([import('../worker/graph'), import('../sources')])
-    const regions = new Map(Object.values(sources).map(source => [source.origin, (source as Partial<ExtractorDefinition>).region]))
+    const [{ exportAnswers }, { sourceList }] = await Promise.all([import('../worker/graph'), import('../sources/list')])
+    const regions = new Map(sourceList.map(source => [source.origin, source.region]))
     const lines = inboxLines(await exportAnswers(), {
       run: media?.uri ?? uri,
       handles: media?.handles ?? [],

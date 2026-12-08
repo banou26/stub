@@ -30,7 +30,7 @@ export type OriginSeed = {
   isApiOnly: boolean
 }
 
-/** One module of `src/sources/index.ts`, as much of it as an origin row reads. */
+/** One source of `src/sources/list.ts`, as much of it as an origin row reads. */
 type ExtractorModule = {
   origin?: unknown
   name?: unknown
@@ -43,13 +43,13 @@ type ExtractorModule = {
 const asText = (value: unknown): string | null => (typeof value === 'string' && value ? value : null)
 
 /**
- * Every module that declares an `origin`, as a row.
+ * Every source that declares an `origin`, as a row.
  *
  * A module missing `origin` or `name` is skipped rather than guessed at: the two are what name the
  * row and what the UI prints, and a source that declares neither is not an origin yet. The list is
  * sorted, so a seed writes the same rows in the same order on every boot.
  */
-export const originSeedsFrom = (modules: Record<string, unknown>): OriginSeed[] => {
+export const originSeedsFrom = (modules: Record<string, unknown> | readonly unknown[]): OriginSeed[] => {
   const seeds: OriginSeed[] = []
   for (const value of Object.values(modules)) {
     const module = (value ?? {}) as ExtractorModule
@@ -76,7 +76,7 @@ export const originSeedsFrom = (modules: Record<string, unknown>): OriginSeed[] 
  */
 export const seedOrigins = async (modules?: Record<string, unknown>): Promise<number> => {
   const { query } = await graphReady()
-  const source = modules ?? await import('../../sources') as Record<string, unknown>
+  const source = modules ?? (await import('../../sources/list')).sourceList
   const seeds = originSeedsFrom(source)
   if (!seeds.length) return 0
   const rows = await Promise.all(seeds.map(async seed => {

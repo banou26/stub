@@ -17,7 +17,7 @@ import { pipe, tap } from 'wonka'
 import { attach } from '@fkn/lib/packages'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
-import * as extractorDefinitions from '../sources'
+import { sourceList } from '../sources/list'
 import { merge } from '../utils/merge'
 import { defaultResolvers } from './extractor-defaults'
 import { askEntry, collectUris, leaveFanout, openFanout, rejoinFanout, type Fanout, type Settling } from './fanout'
@@ -607,7 +607,7 @@ export const makeExtractor = (
 }
 
 // a lambda and never `.map(makeExtractor)`, which would hand the index over as the options
-export const extractors = Object.values(extractorDefinitions).map(definition => makeExtractor(definition))
+export const extractors = sourceList.map(definition => makeExtractor(definition))
 
 // data fields materialize locally, resolver functions stay remote and execute inside the plugin's own sandbox frame
 

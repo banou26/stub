@@ -1,9 +1,24 @@
-// `worker/extractor.ts` builds the live source list as `Object.values(extractorDefinitions)`, so what
+// `worker/extractor.ts` builds the live source list from `sourceList`, this module's exports flattened once, so what
 // this module exports IS what runs. A source is disabled by not being exported here, which is a
 // deletion of one line and therefore silently undone by anyone adding one back.
 import { expect, test } from 'vite-plus/test'
 
 import * as sources from '../../../src/sources/index'
+import * as gigaviewer from '../../../src/sources/gigaviewer/extractor'
+import { sourceList, sourcesOf } from '../../../src/sources/list'
+import { READING_ORIGINS } from '../../../src/worker/graph/plugins/origins'
+
+// What runs is today's, byte for byte, until the reading platforms are listed: one source a module, in order.
+test('the source list is each module once, in order, with no reading platform yet', () => {
+  expect(sourceList).toEqual(Object.values(sources))
+  expect(sourceList.filter(source => READING_ORIGINS.has(source.origin))).toEqual([])
+})
+
+test('a module that ships several sources gives each of them, in its own place', () => {
+  const list = sourcesOf({ anilist: sources.anilist, gigaviewer, ann: sources.ann })
+  expect(list.map(source => source.origin)).toEqual(['anilist', ...gigaviewer.sources.map(source => source.origin), 'ann'])
+  expect(list, 'the control: the shared reader ships eleven').toHaveLength(13)
+})
 
 // Watchmode is BACK, on 2026-09-05, unchanged in what it knows and changed in what it claims: every
 // provider handle it mints is show level, and it now mints them PART_OF rather than SAME_AS. It was
