@@ -27,6 +27,7 @@ test('kanji numerals past ten, and a decimal chapter', () => {
   expect(['第十話', '第二十七話', '第百話', '第百十五話', '第二百三十二話', '第千二話'].map(unitNumberOf)).toEqual([10, 27, 100, 115, 232, 1002])
   // hand-made: no recorded list shows a decimal
   expect(unitNumberOf('第115.5話 前夜')).toBe(115.5)
+  expect(unitNumberOf('Ep. 10.5 - Interlude')).toBe(10.5)
 })
 
 // hand-made: no recorded special shows a number beside its word
@@ -49,6 +50,9 @@ test('a list whose shown numbers restart is numbered by the platform\'s own coun
   expect(numberUnits(rows.map(([sequence, title]) => ({ title, sequence })))).toEqual(rows.map(([sequence]) => ({ unitNumber: sequence, unitSequence: true })))
   expect(numberUnits(rows.map(([, title]) => ({ title }))), 'a platform that keeps no count of its own').toEqual(rows.map(() => ({})))
   expect(numberUnits(rows.slice(0, 3).map(([sequence, title]) => ({ title, sequence }))).map(number => number.unitNumber), 'the control: before the restart').toEqual([0, 1, 78])
+  // Tower of God's season 3 starts again at Ep. 1, with no Ep. 0 before it
+  const fromOne = [[1, 'Ep. 1'], [2, 'Ep. 2'], [3, '[Season 2] Ep. 1'], [4, '[Season 2] Ep. 2']] as const
+  expect(numberUnits(fromOne.map(([sequence, title]) => ({ title, sequence })))).toEqual(fromOne.map(([sequence]) => ({ unitNumber: sequence, unitSequence: true })))
 })
 
 test('a unit is a chapter row with no episode number, and a reading media has no titles, covers or count', () => {

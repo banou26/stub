@@ -160,14 +160,16 @@ test('a rotted link settles with no unit and no error, and leaves the other part
   expect(error).not.toHaveBeenCalled()
 })
 
-// hand-made: a 404 on part 2's newest window
+// hand-made: a 404 on part 2's newest window, then on its first
 test('a part one of whose windows is gone lists no unit, rather than the other window alone', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const { media } = await ask('jumpplus', { uri: CHAINSAW_MAN, units: true }, {
-    ...RECORDED, [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=3270375685341574005&sort_order=desc&offset=0`]: 404,
-  })
-  expect(media.episodes).toHaveLength(9)
-  expect(media.handles[0].node.episodes).toEqual([])
+  for (const order of ['desc', 'asc']) {
+    const { media } = await ask('jumpplus', { uri: CHAINSAW_MAN, units: true }, {
+      ...RECORDED, [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=3270375685341574005&sort_order=${order}&offset=0`]: 404,
+    })
+    expect(media.episodes, order).toHaveLength(9)
+    expect(media.handles[0].node.episodes, order).toEqual([])
+  }
   expect(error).not.toHaveBeenCalled()
 })
 
