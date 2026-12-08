@@ -1,6 +1,7 @@
 import type { Post, PublishingState } from '@banou/social'
 import type { Activity } from '../tracking/compact'
 
+import { isPosted, readSocialChoices, type PostedTitle } from './choices'
 import { getRoutePath, Route } from '../router/path'
 import { entryMediaUri, identify, newEntryIdentity } from '../tracking/identity'
 import { asAggregatedUri, isAggregatedUri } from '../utils/uri'
@@ -43,8 +44,8 @@ const httpsLink = (value: string) => {
   }
 }
 
-/** A save of the row as the post it makes: the media's title, its page and its cover. */
-export type Saved = { kind: Activity['kind'], detail?: string, title?: string | null, uri: string, cover?: string | null }
+/** A save of the row as the post it makes: the media's title, its page and its cover, and what `isPosted` reads of it. */
+export type Saved = { kind: Activity['kind'], detail?: string, title?: string | null, uri: string, cover?: string | null } & PostedTitle
 
 /**
  * The post a save makes from a page on `origin`, or none: with no title, no stable id for the media, or no https
@@ -62,17 +63,20 @@ export const postOf = ({ kind, detail, title, uri, cover }: Saved, origin: strin
 }
 
 /**
- * Posts a save while the viewer allowed it and its kind, at most 10 an hour from this page. Nothing is kept: a post
- * refused or over the cap is dropped. Never throws, so the tracking row never hears of it.
+ * Posts a save while the viewer allowed it and its kind, and the viewer's choices as they stand then post it
+ * (`isPosted`), at most 10 an hour from this page. Nothing is kept: a post refused, kept out or over the cap is
+ * dropped, and Social is not asked about one the choices keep out. Never throws, so the tracking row never hears of it.
  */
 export const createPoster = (
   calls: { publishing: () => Promise<PublishingState>, publish: (post: Post) => Promise<unknown> },
   origin: () => string,
   now = Date.now,
+  choices = readSocialChoices,
 ) => {
   const sent: number[] = []
   return async (saved: Saved): Promise<void> => {
     try {
+      if (!isPosted(choices(), saved.kind, saved)) return
       const post = postOf(saved, origin())
       if (!post) return
       const current = await calls.publishing()

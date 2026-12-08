@@ -1,5 +1,6 @@
 import type { MediaTrackingSubscription } from '../generated/graphql'
 import type { PlaybackLink } from '../party/bridge'
+import type { Labels } from '../social/choices'
 import type { Activity, TrackerOutcome } from '../tracking/compact'
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -114,8 +115,10 @@ type Props = {
   type?: MediaType | null
   /** A book's country of origin, kept with its entry so a list reads a Korean or Chinese comic as a webtoon. */
   countryOfOrigin?: string | null
-  /** The categories of the media `uri` names, which tell a video from a book. */
+  /** The categories of the media `uri` names, which tell a video from a book, and the category a post is filed under. */
   categories?: readonly string[] | null
+  /** The media's genres, tags and adult mark once its details have answered (`labelsOf`), which a post waits on while the viewer keeps any out. */
+  labels?: Labels
   /**
    * On a page only a video has, the watch page: the row keeps its place while nothing tells the medium yet, loading,
    * with no tracker asked and nothing to act on, so the player's box above it never moves when the row comes.
@@ -155,7 +158,7 @@ const usePlayed = (link: PlaybackLink | undefined, episode: number | null | unde
 }
 
 const WorkTracking = (
-  { work, address, uri, title, cover, episodeCount, movie, chapterCount, volumeCount, type, countryOfOrigin, categories, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
+  { work, address, uri, title, cover, episodeCount, movie, chapterCount, volumeCount, type, countryOfOrigin, categories, labels, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
   Props & { sameWork: boolean, counted: Map<string, number | null | undefined> }
 ) => {
   const intl = useIntl()
@@ -192,10 +195,12 @@ const WorkTracking = (
     return result.data?.deleteListEntry ?? failed(result.error?.message)
   }
 
-  const onActivity = ({ kind, episode }: Activity) => {
+  const onActivity = (activity: Activity) => {
     if (!uri) return
+    // a book posts no chapter read, so the chapter that puts it on a list is its start, as Reading picked is
+    const { kind, episode }: Activity = book && activity.added ? { kind: 'started' } : activity
     const detail = episode === undefined ? undefined : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: episode })
-    void postActivity({ kind, detail, title, uri, cover })
+    void postActivity({ kind, detail, title, uri, cover, categories, type, countryOfOrigin, labels })
   }
 
   // the key card opens from this click, and only from it; the worker then checks the account again
@@ -212,8 +217,7 @@ const WorkTracking = (
         counted={counted}
         onSaveFields={onSaveFields}
         onRemove={onRemove}
-        // nothing about a book reaches Social until it has switches of its own for what is posted
-        onActivity={book ? undefined : onActivity}
+        onActivity={onActivity}
         signIns={trackerSignIns}
         prefs={prefs}
         onPrefs={onPrefs}

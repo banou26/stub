@@ -66,13 +66,17 @@ export type Row = {
   volumeTotal?: number | null
 }
 
-/** What a save of the row tells the viewer's Social page, `episode` being the count a raise reached. */
-export type Activity = { kind: 'started' | 'watched' | 'completed', episode?: number }
+/**
+ * What a save of the row tells the viewer's Social page, `episode` being the count a raise reached, and `added` that
+ * the raise put the work on the viewer's lists: from no status and nothing counted, so a second raise before the
+ * trackers answer is not one.
+ */
+export type Activity = { kind: 'started' | 'watched' | 'completed', episode?: number, added?: true }
 
 /** The strongest change from `from` to `to`: Completed, else progress up, else Watching; or nothing to tell. */
 export const activityOf = (from: Pick<Row, 'status' | 'progress'>, to: Pick<Row, 'status' | 'progress'>): Activity | undefined =>
   to.status === 'COMPLETED' && from.status !== 'COMPLETED' ? { kind: 'completed' }
-  : to.progress > from.progress ? { kind: 'watched', episode: to.progress }
+  : to.progress > from.progress ? { kind: 'watched', episode: to.progress, ...!from.status && !from.progress && { added: true as const } }
   : to.status === 'WATCHING' && from.status !== 'WATCHING' ? { kind: 'started' }
   : undefined
 

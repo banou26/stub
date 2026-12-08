@@ -3,13 +3,14 @@ import type { Post, PublishAnswer, PublishingState } from '@banou/social'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { activityOrigin, createPoster, postOf } from '../../../src/social/activity'
+import { readSocialChoices, type SocialChoices } from '../../../src/social/choices'
 import { activityOf } from '../../../src/tracking/compact'
 
 // STUB-58 (publish what you watch to your Social profile): what a save of the tracking row posts, and when.
 
 const ORIGIN = 'https://anime.fkn.app'
 const FRIEREN = 'ag:(mal:52991,anilist:154587)'
-const saved = { kind: 'watched' as const, detail: 'Episode 5', title: 'Frieren', uri: FRIEREN, cover: 'https://img.anili.st/frieren.jpg' }
+const saved = { kind: 'watched' as const, detail: 'Episode 5', title: 'Frieren', uri: FRIEREN, cover: 'https://img.anili.st/frieren.jpg', categories: ['ANIME', 'SERIES'] }
 const HOUR = 3_600_000
 
 describe('what a save of the tracking row tells', () => {
@@ -17,7 +18,9 @@ describe('what a save of the tracking row tells', () => {
     expect(activityOf({ status: 'WATCHING', progress: 4 }, { status: 'WATCHING', progress: 5 })).toEqual({ kind: 'watched', episode: 5 })
     expect(activityOf({ status: 'WATCHING', progress: 11 }, { status: 'COMPLETED', progress: 12 })).toEqual({ kind: 'completed' })
     expect(activityOf({ status: 'PLANNING', progress: 0 }, { status: 'WATCHING', progress: 0 })).toEqual({ kind: 'started' })
-    expect(activityOf({ status: null, progress: 0 }, { status: 'WATCHING', progress: 1 }), 'the first episode of a show not listed').toEqual({ kind: 'watched', episode: 1 })
+    expect(activityOf({ status: null, progress: 0 }, { status: 'WATCHING', progress: 1 }), 'the first episode of a show not listed').toEqual({ kind: 'watched', episode: 1, added: true })
+    expect(activityOf({ status: null, progress: 1 }, { status: null, progress: 2 }), 'a second raise before the trackers answer').toStrictEqual({ kind: 'watched', episode: 2 })
+    expect(activityOf({ status: 'PLANNING', progress: 0 }, { status: 'PLANNING', progress: 1 }), 'a raise of a work already listed').toStrictEqual({ kind: 'watched', episode: 1 })
     expect(activityOf({ status: 'WATCHING', progress: 5 }, { status: 'WATCHING', progress: 3 }), 'a count lowered').toBeUndefined()
     expect(activityOf({ status: 'COMPLETED', progress: 12 }, { status: 'COMPLETED', progress: 12 }), 'a score alone').toBeUndefined()
     expect(activityOf({ status: 'WATCHING', progress: 3 }, { status: 'PAUSED', progress: 3 })).toBeUndefined()
@@ -88,6 +91,38 @@ describe('the poster', () => {
     now += 1
     await post({ ...saved, detail: 'Episode 14' })
     expect(calls.posted.at(-1)?.detail).toBe('Episode 14')
+  })
+
+  // the viewer's choices as they stand when each save lands, the defaults unless given
+  const CHAINSAW_MAN = { title: 'Chainsaw Man', uri: 'ag:(anilist:105778,malmanga:116778)', categories: ['MANGA'], type: 'MANGA', countryOfOrigin: 'JP' }
+  const books = (): SocialChoices => ({ ...readSocialChoices(), posted: { ...readSocialChoices().posted, manga: true } })
+
+  test("a book's start and completion are posted only with its switch on, as a show's are, and a chapter raised never", async () => {
+    const allowed = { state: 'allowed', kinds: ['started', 'watched', 'completed'] } as PublishingState
+    const off = fake(allowed)
+    for (const kind of ['started', 'completed', 'watched'] as const) await createPoster(off, () => ORIGIN)({ kind, ...CHAINSAW_MAN })
+    expect([off.publishing.mock.calls.length, off.posted], 'Manga off, as it is until the viewer turns it on').toEqual([0, []])
+
+    const on = fake(allowed)
+    const post = createPoster(on, () => ORIGIN, Date.now, books)
+    for (const kind of ['started', 'completed'] as const) await post({ kind, ...CHAINSAW_MAN })
+    await post({ kind: 'watched', detail: 'Episode 98', ...CHAINSAW_MAN })
+    expect(on.posted).toStrictEqual(['started', 'completed'].map(kind => ({
+      kind, title: 'Chainsaw Man', link: 'https://anime.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778',
+    })))
+  })
+
+  test('a title the choices keep out is dropped without asking Social, and a change applies from the next save', async () => {
+    let choices: SocialChoices = { ...readSocialChoices(), never: ['ecchi'] }
+    const calls = fake({ state: 'allowed', kinds: ['started', 'watched', 'completed'] })
+    const post = createPoster(calls, () => ORIGIN, Date.now, () => choices)
+    const labels = { genres: ['Adventure', 'Ecchi'], tags: [], adult: false }
+    await post({ ...saved, labels })
+    await post(saved)
+    expect([calls.publishing.mock.calls.length, calls.posted], 'its genre picked, and its labels not known').toEqual([0, []])
+    choices = readSocialChoices()
+    await post({ ...saved, labels })
+    expect(calls.posted).toEqual([postOf(saved, ORIGIN)])
   })
 
   test('maps *.sdbx.app sandbox origins to https://stub.fkn.app while keeping site origins intact', () => {

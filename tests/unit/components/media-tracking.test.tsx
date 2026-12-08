@@ -87,6 +87,7 @@ vi.mock('@fkn/lib/packages', () => ({
 }))
 
 const { default: MediaTracking } = await import('../../../src/components/media-tracking')
+const { setNeverPosted, setPosted } = await import('../../../src/social/choices')
 type Book = { type: MediaType, chapterCount: number | null, volumeCount: number, countryOfOrigin: string }
 const { useMediaKey } = await import('../../../src/components/media-tracking-query')
 const { createCompactPrefs } = await import('../../../src/tracking/compact-prefs')
@@ -109,7 +110,7 @@ afterEach(() => {
 })
 // `work` is what the page asks its details on, `address` the page's own, `uri` the media its details
 // answered with; `address` is `work` unless given
-type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book> }
+type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book>, labels?: { genres: string[], tags: string[], adult: boolean } }
 // `show` is the page moving on, or the worker answering, and the row drawn again
 // with the trackers expanded, so the chips these tests read are drawn
 const expandedStore = () => {
@@ -120,9 +121,9 @@ const expandedStore = () => {
 const render = (initial: Shown = { work: 'media:1', uri: 'media:1' }, store = expandedStore()) => {
   let shownBy: (next: Shown) => void = () => {}
   const Harness = () => {
-    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book }, setShown] = useState(initial)
+    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book, labels }, setShown] = useState(initial)
     shownBy = setShown
-    return <MediaTracking work={work} address={address} uri={uri} categories={categories} held={held} title="A show" episodeCount={12} prefsStore={store} {...book}/>
+    return <MediaTracking work={work} address={address} uri={uri} categories={categories} labels={labels} held={held} title="A show" episodeCount={12} prefsStore={store} {...book}/>
   }
   const host = mount(withIntl(<Harness/>))
   hosts.push(host)
@@ -713,6 +714,16 @@ describe('a book', () => {
   })
 })
 
+// the settings that follow the account, where Settings keeps what Post to Social posts
+const stubSettings = () => {
+  const stored = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value) },
+    removeItem: (key: string) => { stored.delete(key) },
+  })
+}
+
 describe("a book's activity", () => {
   const MANGA = 'ag:(anilist:105778,malmanga:116778)'
   beforeEach(() => {
@@ -720,10 +731,11 @@ describe("a book's activity", () => {
     social.asked = 0
     social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
     vi.stubGlobal('location', { origin: 'https://stub.fkn.app' })
+    stubSettings()
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  test('posts nothing to Social, a status changed nor a chapter raised, while posting is allowed', async () => {
+  test('posts nothing to Social with Manga off, as it is until the viewer turns it on, a status changed nor a chapter raised', async () => {
     vi.useFakeTimers()
     const reading = { status: 'WATCHING', progress: 3, episodeCount: 232 }
     answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'LISTED', reading)], reading), _id: `tracking:book:${MANGA}` })
@@ -772,6 +784,40 @@ describe("a book's activity", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     await vi.waitFor(() => expect(social.posted).toEqual([expect.objectContaining({ kind })]))
   })
+
+  // Social has no kind for a read yet, so a chapter raised posts nothing even with the book's switch on
+  test("with Manga on, a book's start and completion post with its title and page, and a chapter raised posts nothing", async () => {
+    vi.useFakeTimers()
+    setPosted('manga', true)
+    answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' } })
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    await choose(host, 'WATCHING')
+    await settle()
+    await raise(host)
+    await settle()
+    await choose(host, 'COMPLETED')
+    await settle()
+    expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING' }), expect.objectContaining({ progress: 1 }), expect.objectContaining({ status: 'COMPLETED' })])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(2))
+    expect(social.posted).toStrictEqual(['started', 'completed'].map(kind => ({ kind, title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' })))
+  })
+
+  // a show's first episode raised puts it on a list and posts that episode; a book's posts its start, once
+  test('with Manga on, a book put on a list by its first chapter posts Started once, with no chapter', async () => {
+    vi.useFakeTimers()
+    setPosted('manga', true)
+    answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
+    const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' } })
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(2000) })
+    await raise(host)
+    await settle()
+    await raise(host)
+    await settle()
+    expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progress: 1 }), expect.objectContaining({ progress: 2 })])
+    await vi.waitFor(() => expect(social.posted).toHaveLength(1))
+    expect(social.posted).toStrictEqual([{ kind: 'started', title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:105778)', subject: 'anilist:105778' }])
+  })
 })
 
 // the watch page, which only a video has: its player's box sits on this row, so a row that came late moved it
@@ -810,12 +856,13 @@ describe("posting to the viewer's Social page", () => {
     social.posted.length = 0
     social.asked = 0
     vi.stubGlobal('location', { origin: 'https://anime.fkn.app' })
+    stubSettings()
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  const raise = async () => {
+  const raise = async (labels?: Shown['labels']) => {
     vi.useFakeTimers()
-    const { host } = render({ work: FRIEREN, uri: FRIEREN })
+    const { host } = render({ work: FRIEREN, uri: FRIEREN, labels })
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="One episode more"]')!.click() })
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     expect(sent.map(({ operation }) => operation)).toEqual(['SaveListEntry'])
@@ -835,6 +882,24 @@ describe("posting to the viewer's Social page", () => {
     }])
   })
 
+  test('nothing about a show whose genre or tag the viewer keeps out, nor while its labels are not known, and Social is not asked', async () => {
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    setNeverPosted(['nudity'])
+    for (const labels of [{ genres: ['Fantasy'], tags: ['Nudity'], adult: false }, undefined]) {
+      vi.useFakeTimers()
+      const { host } = render({ work: FRIEREN, uri: FRIEREN, labels })
+      await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="One episode more"]')!.click() })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(sent.map(({ operation }) => operation), JSON.stringify(labels)).toEqual(['SaveListEntry'])
+      expect([social.asked, social.posted], JSON.stringify(labels)).toEqual([0, []])
+      while (hosts.length) unmount(hosts.pop()!)
+      sent.length = 0
+    }
+    // the control: its labels known and none kept out
+    await raise({ genres: ['Fantasy'], tags: ['Elf'], adult: false })
+    expect(social.posted).toEqual([expect.objectContaining({ kind: 'watched', detail: 'Episode 4' })])
+  })
+
   const renderWatch = (link: { apply: () => void, seek: () => void, onReport: (listener: (s: { paused: boolean, time: number, rate: number, at: number }) => void) => () => void, duration?: () => number, ended?: () => boolean, dispose: () => void }) => {
     const store = expandedStore()
     const host = mount(withIntl(
@@ -842,6 +907,7 @@ describe("posting to the viewer's Social page", () => {
         work={FRIEREN}
         address={FRIEREN}
         uri={FRIEREN}
+        categories={['ANIME', 'SERIES']}
         title="Frieren"
         episodeCount={28}
         link={link}
