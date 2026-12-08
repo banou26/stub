@@ -41,6 +41,7 @@ vi.mock('@fkn/lib/packages', () => ({
         },
         // an app already allowed stays allowed with the kinds it has, while Social asks the viewer about the others
         allowPublishing: async (ask: object) => {
+          if (social.down) throw new Error('down')
           social.asks.push(ask)
           if (social.state.state !== 'allowed') social.state = { state: 'asked' }
           return social.state
@@ -240,6 +241,13 @@ describe('what is posted, under Post to Social', () => {
     expect([line()?.textContent, line()?.getAttribute('href'), line()?.getAttribute('target')]).toEqual(['Allow reading posts on Social.', 'https://social.fkn.app/', '_blank'])
     expect(on(), 'stub keeps posting what it may meanwhile').toBe(true)
 
+    // each ask brings Social's card back: no other switch asks while reads wait there, on or off, a book's or not
+    await flip(host, 'Webtoons', true)
+    await flip(host, 'Webtoons', false)
+    await flip(host, 'Anime', false)
+    await flip(host, 'Anime', true)
+    expect(social.asks, 'the press that added the kind asked, and no other').toHaveLength(1)
+
     await flip(host, 'Manga', false)
     expect(line(), 'no book posted any more').toBeNull()
     expect(social.asks, 'turning it off asks nothing').toHaveLength(1)
@@ -253,6 +261,26 @@ describe('what is posted, under Post to Social', () => {
     expect(line()).toBeNull()
     await flip(host, 'Light Novels', true)
     expect(social.asks, 'reads are allowed: another book switch asks nothing').toHaveLength(2)
+  })
+
+  // a book's switch turned on before stub posted reads, or while Social had only been asked: stub never asked for
+  // them, so the line is where it does
+  test("the line's own press asks Social for reads, so its card waits there, and a refusal leaves what Social last said", async () => {
+    social.installed = true
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    stored.set(SOCIAL_CATEGORIES_KEY, JSON.stringify({ manga: true }))
+    const { host, on } = await render()
+    const line = () => host.querySelector<HTMLAnchorElement>('.posts a.link')!
+    expect([line().textContent, social.asks], 'shown, and nothing asked by showing it').toEqual(['Allow reading posts on Social.', []])
+    await act(() => { line().dispatchEvent(new Event('click', { bubbles: true, cancelable: true })) })
+    await settle()
+    expect(social.asks).toEqual([{ kinds: ['started', 'watched', 'completed', 'read'] }])
+
+    social.down = true
+    await act(() => { line().dispatchEvent(new Event('click', { bubbles: true, cancelable: true })) })
+    await settle()
+    expect([on(), switches(host).length, line().textContent], 'still on, its switches and the line still shown').toEqual([true, 6, 'Allow reading posts on Social.'])
+    social.down = false
   })
 
   test("Post to Social turned on with a book's switch already on asks for reads with the rest, in one card", async () => {

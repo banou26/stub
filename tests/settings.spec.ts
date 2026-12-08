@@ -1285,8 +1285,13 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     expect(rows[7]!.top, 'over the tags never posted').toBeGreaterThanOrEqual(rows[6]!.bottom)
     for (const ratio of await contrasts(page, '[data-setting="social"] .posts a.link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page)).toBe(0)
-    // the fake Social allows an ask at once, as the viewer allowing it there would
+    // another book's switch adds no kind, so it asks nothing: each ask would bring Social's card back
     await posts(page).getByRole('switch', { name: 'Webtoons', exact: true }).click()
+    await expect(line).toBeVisible()
+    // the line's own press asks, and opens Social where the card waits: the fake allows an ask at once, as the viewer
+    // allowing it there would
+    const [social] = await Promise.all([page.waitForEvent('popup'), line.click()])
+    await social.close()
     await expect(line).toHaveCount(0)
     expect(JSON.parse((await readLocal(page))['spec.social']!).kinds.sort()).toEqual(['completed', 'read', 'started', 'watched'])
   })

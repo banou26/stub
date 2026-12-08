@@ -24,7 +24,7 @@ const style = css`
  * back into view; only a press turns it on, which installs Social and asks the viewer there. While it is on, a switch
  * per category of title and the genres and tags whose titles are never posted show under it, with the search page's
  * picker offering 18+ first, then the genres the search page offers, and any tag typed. Turning a book's category on
- * is the press that asks Social for reads, and a line says so while Social has not allowed them.
+ * is the press that asks Social for reads, and while Social has not allowed them a line links there and asks again.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
@@ -53,12 +53,18 @@ export const TrackingSection = () => {
     })
   }
 
-  // a category turned on may post a kind Social has not allowed stub yet: asked on this press and on no other, since
-  // each ask shows the viewer Social's card again
-  const post = (category: PostCategory, value: boolean) => {
-    setPosted(category, value)
+  // Social shows the viewer its card again on every ask, so stub asks for the kinds it lacks on two presses only: the
+  // one that turns on a category posting a new kind, and the line's below. A refusal there leaves what Social last said.
+  const askMore = () => {
     const kinds = kindsAsked(readSocialChoices())
-    if (value && current?.state === 'allowed' && kinds.some(kind => !current.kinds.includes(kind))) void social.allowPublishing({ kinds }).then(setCurrent)
+    if (current?.state === 'allowed' && kinds.some(kind => !current.kinds.includes(kind))) {
+      void social.allowPublishing({ kinds }).then(state => { if (state.state === 'allowed') setCurrent(state) })
+    }
+  }
+  const post = (category: PostCategory, value: boolean) => {
+    const before = kindsAsked(readSocialChoices())
+    setPosted(category, value)
+    if (kindsAsked(readSocialChoices()).some(kind => !before.includes(kind))) askMore()
   }
 
   const labelOf = (value: string) => value === ADULT ? intl.formatMessage({ id: '18+#a title for adults only', defaultMessage: '18+', description: 'a title for adults only' }) : genreLabel(value)
@@ -94,7 +100,7 @@ export const TrackingSection = () => {
             <Switch key={id} on={posted[id]} set={value => post(id, value)}>{intl.formatMessage(label)}</Switch>
           ))}
           {unread ? (
-            <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer">
+            <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer" onClick={askMore}>
               {intl.formatMessage({ id: 'Allow reading posts on Social.', defaultMessage: 'Allow reading posts on Social.' })}
             </a>
           ) : undefined}

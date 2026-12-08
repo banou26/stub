@@ -66,7 +66,7 @@ export type Row = {
   volumeTotal?: number | null
 }
 
-/** What a save of the row tells the viewer's Social page, `episode` being the count a raise reached. */
+/** What a save of the row tells the viewer's Social page: `episode`, `chapter` or `volume` being the count a raise reached. */
 export type Activity = { kind: 'started' | 'watched' | 'read' | 'completed', episode?: number, chapter?: number, volume?: number }
 
 type Counted = Pick<Row, 'status' | 'progress' | 'progressVolumes'>

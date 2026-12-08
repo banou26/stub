@@ -23,7 +23,6 @@ import { trackerCheck } from '../worker'
 import StubListNotice from './stub-list-notice'
 import TrackingCompact from './tracking-compact'
 
-
 const DELETE_LIST_ENTRY = gql(`
   mutation DeleteListEntry($input: DeleteListEntryInput!) {
     deleteListEntry(input: $input) {
@@ -198,7 +197,6 @@ const WorkTracking = (
 
   const onActivity = ({ kind, episode, chapter, volume }: Activity) => {
     if (!uri) return
-    // what the post says was watched or read, after the title
     const detail = episode !== undefined ? intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: episode })
       : chapter !== undefined ? intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number: chapter })
       : volume !== undefined ? intl.formatMessage({ id: 'Volume {number}', defaultMessage: 'Volume {number}' }, { number: volume })
