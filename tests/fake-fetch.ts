@@ -239,9 +239,8 @@ const TMDB: Record<string, string> = {
 // its schedule, and AniZip dates its first 3 episodes and lists 4 to 6 undated.
 // AniList answers Spec Rated (anilist:900040, mal:900040) with its score, its official site and two places it streams,
 // and JustWatch finds its show by that title and answers it five seconds later, with four ratings, and no film of its
-// number. AniList answers
-// Spec Film (anilist:900050), a film with a description and one relation, and JustWatch finds its film by that title
-// and answers it five seconds later, with its TMDB id and seven offers;
+// number. AniList answers Spec Film (anilist:900050), a film with a description and one relation, and JustWatch finds
+// its film by that title and answers it five seconds later, with its TMDB id and seven offers;
 // Spec Prime Film (anilist:900070) the same, with Prime Video on amazon.co.jp and Tubi, and Spec Late Film
 // (anilist:900060) with Tubi alone, forty seconds later.
 // AniList answers three books as it did on 2026-12-07: Chainsaw Man (anilist:105778), a finished manga with its counts
