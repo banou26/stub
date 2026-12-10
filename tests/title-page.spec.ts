@@ -2750,16 +2750,17 @@ test('the white Play button shows its edge over a white backdrop, hovered too, i
   const placePlay = async (parent: Locator, html: string) => {
     // first: appended to a long modal, the button sat below the screenshot in 5 runs of 20 (measured 2026-10-12)
     await parent.evaluate((element, html) => element.insertAdjacentHTML('afterbegin', html), html)
-    return parent.locator('.play')
+    // by its own mark: the hero draws a Play of its own once its pick, which changes by the load, has one
+    return parent.locator('.play[data-placed]')
   }
   await page.goto(`${origin}/`)
-  const hero = await placePlay(page.locator('.theater .actions'), '<a class="play" href="#">Play</a>')
+  const hero = await placePlay(page.locator('.theater .actions'), '<a class="play" data-placed href="#">Play</a>')
   await expectEdge(page, hero, 'the hero')
   await hero.hover()
   await expectEdge(page, hero, 'the hero hovered')
 
   await openModal(page)
-  const movie = await placePlay(page.locator('.modal > .content'), '<div class="movie"><div class="actions"><a class="play" href="#">Play</a></div></div>')
+  const movie = await placePlay(page.locator('.modal > .content'), '<div class="movie"><div class="actions"><a class="play" data-placed href="#">Play</a></div></div>')
   await expectEdge(page, movie, 'the modal')
   await movie.hover()
   await expectEdge(page, movie, 'the modal hovered')
