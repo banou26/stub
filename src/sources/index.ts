@@ -45,4 +45,5 @@ export * as imdb from './imdb/extractor'
 export * as watchmode from './watchmode/extractor'
 // the reading platforms a book's chapters are listed from: they answer only a book's preview and page
 export * as webtoon from './webtoon/extractor'
+export * as tapas from './tapas/extractor'
 export * as gigaviewer from './gigaviewer/extractor'

@@ -13,7 +13,7 @@ test('names every source that answers, under its own origin, name, site and icon
     .filter(source => source.origin !== 'imdb')
     .map(source => ({ origin: source.origin, name: source.name, url: source.originUrl, icon: 'icon' in source ? source.icon : undefined }))
   expect(builtInSources).toEqual(answering)
-  expect(builtInSources).toHaveLength(47)
+  expect(builtInSources).toHaveLength(48)
   expect(builtInSources.filter(source => !source.icon).map(source => source.origin), 'the seven with no icon of their own, four sites AniList draws none for')
     .toEqual(['anizip', 'livechart', 'offline', 'tonarinoyj', 'kuragebunch', 'magcomi', 'comictrail'])
 })

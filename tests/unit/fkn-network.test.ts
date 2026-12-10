@@ -49,14 +49,20 @@ test('names every host stub asks from the browser, every source icon it draws an
   expect(unlisted(needed)).toEqual([])
 })
 
+/** The hosts of every picture the recorded lists of a reading platform (tests/fixtures/<family>) name. */
+const picturesIn = <List>(family: string, picturesOf: (list: List) => string[]) => {
+  const folder = fileURLToPath(new URL(`../fixtures/${family}`, import.meta.url))
+  return readdirSync(folder).filter(file => file.endsWith('.json'))
+    .flatMap(file => picturesOf(JSON.parse(readFileSync(`${folder}/${file}`, 'utf-8')) as List).map(hostOf))
+}
+
 // a book's page asks each reading site for its chapters, and draws each chapter's picture from WEBTOON's picture host
-// or from the one the shared reader's lists name, recorded in every window of tests/fixtures/gigaviewer
+// or from the one Tapas's and the shared reader's lists name, recorded in every window of their fixtures
 test('names every reading site stub asks and every host it draws a chapter\'s picture from', () => {
-  const recorded = readdirSync(fileURLToPath(new URL('../fixtures/gigaviewer', import.meta.url))).filter(file => file.includes('-list-'))
-  const pictures = recorded.flatMap(file =>
-    (JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/gigaviewer/${file}`, import.meta.url)), 'utf-8')) as { thumbnail_uri: string }[]).map(row => hostOf(row.thumbnail_uri)))
-  expect(pictures.length, 'the control: the windows are read').toBeGreaterThan(50)
-  expect(unlisted([...READING_SITES.map(site => site.host), hostOf(PICTURES), ...pictures])).toEqual([])
+  const shared = picturesIn('gigaviewer', (rows: { thumbnail_uri: string }[]) => rows.map(row => row.thumbnail_uri))
+  const tapas = picturesIn('tapas', (list: { data: { episodes: { thumb_url: string }[] } }) => list.data.episodes.map(row => row.thumb_url))
+  expect([shared.length > 50, tapas.length], 'the control: the windows are read').toEqual([true, 19])
+  expect(unlisted([...READING_SITES.map(site => site.host), hostOf(PICTURES), ...shared, ...tapas])).toEqual([])
 })
 
 // the owner's answer of 2026-11-21: remote plugin packages hand stub each source icon as a data url, so the list does not grow

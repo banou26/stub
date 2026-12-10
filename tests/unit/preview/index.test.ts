@@ -178,7 +178,7 @@ test('the copy asks no reading platform, which only a book\'s page and preview m
   await answer('ag:(anilist:105778)', 'stub', WASM, { deadline: 1_000 }).first
   const entries = [...READING_ORIGINS, 'anilist'].map(origin => ({ extractor: { origin } }))
   expect(askable(entries, 'stub').map(entry => entry.extractor.origin)).toEqual(['anilist'])
-  expect(READING_ORIGINS.size, 'the control: the twelve sites').toBe(12)
+  expect(READING_ORIGINS.size, 'the control: the thirteen sites').toBe(13)
 })
 
 test('first comes as soon as the sources settle, before the deadline', async () => {

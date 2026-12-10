@@ -16,9 +16,10 @@ const linksOf = (file: string): string[] =>
     data: { Media: { externalLinks: { url: string }[] } }
   }).data.Media.externalLinks.map(link => link.url)
 
-test('one row per site: WEBTOON and the eleven sites of the shared Japanese reader', () => {
+test('one row per site: WEBTOON, Tapas and the eleven sites of the shared Japanese reader', () => {
   expect(READING_SITES.map(site => `${site.origin} ${site.family} ${site.host}`)).toEqual([
     'webtoon webtoon m.webtoons.com',
+    'tapas tapas tapas.io',
     'jumpplus gigaviewer shonenjumpplus.com',
     'comicdays gigaviewer comic-days.com',
     'sundaywebry gigaviewer www.sunday-webry.com',
@@ -31,7 +32,7 @@ test('one row per site: WEBTOON and the eleven sites of the shared Japanese read
     'feelweb gigaviewer feelweb.jp',
     'ichicomi gigaviewer ichicomi.com',
   ])
-  expect(new Set(READING_SITES.map(site => site.name)).size).toBe(12)
+  expect(new Set(READING_SITES.map(site => site.name)).size).toBe(13)
   expect(READING_SITES.every(site => site.types.join() === 'MANGA,ONE_SHOT')).toBe(true)
 })
 
@@ -48,4 +49,11 @@ test('a site of the shared reader reads an episode link, and no volume or detail
     .toEqual(['10834108156650024834', '3270375685341574016'])
   expect(idOf('jumpplus', 'https://shonenjumpplus.com/volume/3270375685313427890')).toBeUndefined()
   expect(idOf('sundaywebry', 'https://www.sunday-webry.com/detail.php?title_id=1056')).toBeUndefined()
+})
+
+test('Tapas reads a series\' slug, with or without its info page, and no episode or other page', () => {
+  expect(linksOf('anilist-webtoon-105398.json').flatMap(url => new URL(url).host === 'tapas.io' ? [idOf('tapas', url)] : [])).toEqual(['solo-leveling-comic'])
+  expect(['https://tapas.io/series/Lets-Play-official', 'https://tapas.io/series/villains-are-destined-to-die?x=1'].map(url => idOf('tapas', url))).toEqual(['Lets-Play-official', 'villains-are-destined-to-die'])
+  // hand-made: an episode, the series list, and a slug holding a character no recorded slug does
+  expect(['https://tapas.io/episode/2095753', 'https://tapas.io/series/', 'https://tapas.io/series/solo_leveling', 'https://tapas.io/series/solo.leveling/info'].map(url => idOf('tapas', url))).toEqual([undefined, undefined, undefined, undefined])
 })

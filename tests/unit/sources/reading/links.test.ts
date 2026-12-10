@@ -33,6 +33,17 @@ test('Chainsaw Man\'s two parts on Shonen Jump+, and no handle for its MANGA Plu
   ])
 })
 
+// Of the eleven sites Solo Leveling links to read it on, stub reads Tapas, by the slug of its info page
+test('Solo Leveling\'s Tapas series in English, its id the slug with each dash an underscore', () => {
+  expect(handlesOf('anilist-webtoon-105398.json')).toEqual([
+    { origin: 'tapas', id: 'en.solo_leveling_comic', url: 'https://tapas.io/series/solo-leveling-comic/info', scope: 'RUN' },
+  ])
+  // hand-made: a series named by its page alone, two series whose slugs extend each other, and an episode
+  expect(readingHandles([
+    link('https://tapas.io/series/solo-leveling'), link('https://tapas.io/series/solo-leveling-comic'), link('https://tapas.io/episode/2095753'),
+  ], 'MANGA').map(handle => handle.id)).toEqual(['en.solo_leveling', 'en.solo_leveling_comic'])
+})
+
 test('a one-shot counts, and a link AniList names no language for is still Japanese on the shared reader', () => {
   expect(handlesOf('anilist-one-shot-136807.json').map(handle => `${handle.origin}:${handle.id}`)).toEqual(['jumpplus:ja.e3269754496401369355'])
 })
@@ -62,11 +73,14 @@ test('a WEBTOON Canvas work mints nothing, as its list is not where an Original\
 })
 
 test('only a format a site lists its works in: no novel and no anime', () => {
-  const links = [link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'), link('https://shonenjumpplus.com/episode/10834108156650024834')]
+  const links = [
+    link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'), link('https://shonenjumpplus.com/episode/10834108156650024834'),
+    link('https://tapas.io/series/solo-leveling/info'),
+  ]
   expect(readingHandles(links, 'NOVEL')).toEqual([])
   expect(readingHandles(links, 'TV')).toEqual([])
   expect(readingHandles(links, null)).toEqual([])
-  expect(readingHandles(links, 'MANGA'), 'the control').toHaveLength(2)
+  expect(readingHandles(links, 'MANGA'), 'the control').toHaveLength(3)
 })
 
 test('an id named by several links is minted once, from the first', () => {

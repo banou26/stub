@@ -9,12 +9,15 @@ export type ReadingHandle = { origin: string, id: string, url: string, scope: 'R
 // The edition a link names, `<language>.<id>`. WEBTOON's path starts with its edition's language (`/zh-hant/...`), and
 // the shared reader's sites publish in Japanese, its id an episode's rather than the series' the episode is in.
 // WEBTOON's Canvas (once `challenge`) numbers its works apart: the episode list Originals are read from answers Canvas
-// 1122791 with no result, and only `/api/v1/canvas/` lists it (measured signed out, 2026-12-10).
+// 1122791 with no result, and only `/api/v1/canvas/` lists it (measured signed out, 2026-12-10). Tapas publishes in
+// English, and its id is the slug with each `-` turned to `_`: a `-` in an id names a part of the id before it
+// (`idParentCandidate`, src/worker/graph/plugins/profile.ts), and `solo-leveling-comic` is no part of `solo-leveling`.
 const EDITIONS: Record<ReadingSite['family'], (path: string, id: string) => string | undefined> = {
   webtoon: (path, id) => {
     const [, language, section] = /^\/([a-z]{2,3})(?:-[a-z]+)?\/([^/]+)\//.exec(path) ?? []
     return language && section !== 'canvas' && section !== 'challenge' ? `${language}.${id}` : undefined
   },
+  tapas: (_, id) => `en.${id.replaceAll('-', '_')}`,
   gigaviewer: (_, id) => `ja.e${id}`,
 }
 
