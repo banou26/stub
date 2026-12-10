@@ -272,29 +272,36 @@ const style = css`
   }
 
   @media (max-width: 768px) {
-    /* a label wider than 8rem wraps, so a long word for a special leaves the title room */
     .chapters, .chapters.normal {
       grid-template-columns: auto fit-content(8rem) minmax(0, 1fr);
       column-gap: 1rem;
     }
 
+    /*
+     * the title has the row's width beside the label, so a long label and a long date never squeeze it; under it the
+     * icons wrap, and the date ends their last line, or goes under it at its end when it does not fit there
+     */
     .chapter, .normal > .chapter {
       --picture: 4rem;
       padding-inline: 0.8rem 1rem;
       font-size: 1.5rem;
 
       & > .details {
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas: 'title date' 'platforms date';
-        column-gap: 1rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.6rem 0.8rem;
+      }
+      .title { flex-basis: 100%; }
+      .platforms { display: contents; }
+      .date {
+        margin-inline-start: auto;
+        white-space: normal;
       }
     }
 
-    /* its larger picture leaves the title the row's width, the date beside the icons */
     .normal > .chapter {
       --picture: 5.6rem;
 
-      & > .details { grid-template-areas: 'title title' 'platforms date'; }
       & > .label, .title { font-size: 1.6rem; }
     }
   }

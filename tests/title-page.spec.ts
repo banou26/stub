@@ -3569,18 +3569,38 @@ test('right to left, the chapter rows mirror: the label at the start, the langua
   }
 })
 
-test('every row\'s title starts where the others\' do, whatever its label: at 390 px, at 1440 px in Hungarian and right to left, compact and normal', async ({ page }) => {
-  test.setTimeout(120_000)
+test('every row\'s title starts where the others\' do and breaks no word of its own, and no icon is on or under the date, whatever the label: English, Hungarian and right to left at 390 px, Hungarian at 360 px and 1440 px, right to left at 1440 px, compact and normal', async ({ page }) => {
+  test.setTimeout(180_000)
   await servePlatforms(page)
-  /** Where each row's title starts: its left edge, its right one right to left. */
-  const starts = () => chapterList(page).locator('.chapter .title').evaluateAll(titles => titles.map(title => {
+  /**
+   * Each row's title start, its left edge or right to left its right one; the words of its title broken inside
+   * themselves though one fits the row's width beside the label, but Chinese and Japanese ones, which their own rule
+   * breaks between any two characters; and how many of its icons and marks sit on or under its date.
+   */
+  const measured = () => chapterList(page).locator('.chapter').evaluateAll(rows => rows.map(row => {
+    const title = row.querySelector('.title')!
     const box = title.getBoundingClientRect()
-    return Math.round(document.documentElement.dir === 'rtl' ? box.right : box.left)
+    const room = row.querySelector('.details')!.getBoundingClientRect().width
+    const text = title.firstChild as Text
+    const broken = [...text.data.matchAll(/\S+/g)].filter(word => !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word[0])).filter(word => {
+      const range = document.createRange()
+      range.setStart(text, word.index)
+      range.setEnd(text, word.index + word[0].length)
+      const rects = [...range.getClientRects()].filter(rect => rect.width)
+      return new Set(rects.map(rect => Math.round(rect.top))).size > 1 && rects.reduce((sum, rect) => sum + rect.width, 0) <= room
+    }).map(word => word[0])
+    const date = row.querySelector('.date')?.getBoundingClientRect()
+    const under = [...row.querySelectorAll('.platform, .platform .language')].map(part => part.getBoundingClientRect())
+      .filter(icon => date && icon.left < date.right - 0.5 && date.left < icon.right - 0.5 && icon.bottom > date.top + 0.5).length
+    return { start: Math.round(document.documentElement.dir === 'rtl' ? box.right : box.left), broken, under }
   }))
-  for (const [language, width, height, special] of [['en', 390, 844, 'Special'], ['hu', 1440, 900, 'Különkiadás'], ['ar', 390, 844, 'فصل خاص'], ['ar', 1440, 900, 'فصل خاص']] as const) {
+  const cases = [['en', 390, 'Special'], ['hu', 390, 'Különkiadás'], ['hu', 360, 'Különkiadás'], ['ar', 390, 'فصل خاص'], ['hu', 1440, 'Különkiadás'], ['ar', 1440, 'فصل خاص']] as const
+  for (const [language, width, special] of cases) {
     const where = `${language} at ${width} px`
+    // a reader of that language alone, so another language's edition carries its mark
+    await browserLanguages(page, [language])
     if (language !== 'en') await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
-    await page.setViewportSize({ width, height })
+    await page.setViewportSize({ width, height: 844 })
     await openBook(page, OMNISCIENT_READER)
     await expect(chapterList(page).locator('.chapter .label').nth(2), `${where}: a special among the chapters`).toHaveText(special, { timeout: 30_000 })
     // the control's name is in the page's language
@@ -3588,7 +3608,10 @@ test('every row\'s title starts where the others\' do, whatever its label: at 39
     for (const [index, view] of ['compact', 'normal'].entries()) {
       await buttons.nth(index).click()
       await expect(buttons.nth(index)).toHaveAttribute('aria-pressed', 'true')
-      expect(new Set(await starts()).size, `${where}, ${view}: one start for every title`).toBe(1)
+      const rows = await measured()
+      expect(new Set(rows.map(row => row.start)).size, `${where}, ${view}: one start for every title`).toBe(1)
+      expect(rows.flatMap(row => row.broken), `${where}, ${view}: no word of a title broken`).toEqual([])
+      expect(rows.map(row => row.under), `${where}, ${view}: no icon on or under the date`).toEqual(rows.map(() => 0))
       expect(await overflowX(page), `${where}, ${view}: nothing scrolls sideways`).toBe(0)
     }
     await buttons.first().click()
