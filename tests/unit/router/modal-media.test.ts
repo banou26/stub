@@ -35,6 +35,7 @@ import { describe, expect, test } from 'vite-plus/test'
 
 import { currentMedia, listedMediaFor, mediumOfAddress, namesSameWork, notKept, pageMedium } from '../../../src/router/home/modal-media'
 import { shouldRewriteAddress } from '../../../src/utils/uri'
+import { READING_ORIGINS } from '../../../src/worker/graph/plugins/origins'
 
 // The record's own example, read off the running home page on 2026-09-12: the card carries four
 // sources, the address the store grew to carries eight, and a link copied from that address is what
@@ -223,6 +224,14 @@ test('an address names a book by a book origin\'s id, a video by any id but AniL
   expect(mediumOfAddress('ag:(anilist:110218)')).toBeUndefined()
   expect(mediumOfAddress('anilist:110218')).toBeUndefined()
   expect(mediumOfAddress(undefined)).toBeUndefined()
+})
+
+// the release after this one adds Tapas and Naver Webtoon, and a tab still open on this version may be handed their ids
+test('an address holding an id of a reading platform the next release adds names a book, which no source here asks', () => {
+  expect(mediumOfAddress('ag:(anilist:1,tapas:en.some_slug)')).toBe('BOOK')
+  expect(mediumOfAddress('ag:(anilist:1,naver:ko.747269)')).toBe('BOOK')
+  expect(READING_ORIGINS.size, 'the twelve').toBe(12)
+  expect(['tapas', 'naver'].filter(origin => READING_ORIGINS.has(origin)), 'listed, asked or minted nowhere').toEqual([])
 })
 
 test('a page\'s medium is what a source filed it under, else what its address names', () => {

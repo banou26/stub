@@ -194,11 +194,17 @@ export type Medium = 'VIDEO' | 'BOOK'
 export const BOOK_CATALOGUES = new Set(['malmanga'])
 
 /**
- * Origins whose every id names a book: the catalogues and the reading platforms. AniList names both media, so its
- * rows are read by type. A reading origin is here before any source answers for it, so a tab older than that source
- * still reads an address holding one of its ids as a book.
+ * Reading platforms no source answers for yet, named a release ahead of their rows in `READING_SITES`, so a tab still
+ * open on this version reads an address holding one of their ids as a book. Nothing lists them, asks them or mints an
+ * id of theirs.
  */
-export const BOOK_ORIGINS = new Set([...BOOK_CATALOGUES, ...READING_ORIGINS])
+const NEXT_READING_ORIGINS = ['tapas', 'naver']
+
+/**
+ * Origins whose every id names a book: the catalogues, the reading platforms and the next release's. AniList names both
+ * media, so its rows are read by type.
+ */
+export const BOOK_ORIGINS = new Set([...BOOK_CATALOGUES, ...READING_ORIGINS, ...NEXT_READING_ORIGINS])
 
 /** A book type, and the category it files under (a one-shot is filed under MANGA). */
 export const BOOK_CATEGORY_OF: Record<string, string> = { MANGA: 'MANGA', ONE_SHOT: 'MANGA', NOVEL: 'NOVEL' }
