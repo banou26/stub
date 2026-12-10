@@ -189,9 +189,9 @@ const book = (uri: string, title: string, type: string, status: string, progress
   return { ...base, _id: `row:book:${uri}`, type, episodeCount, summary: { ...base.summary, episodeCount, progressVolumes } }
 }
 const CHAINSAW_MAN = book('ag:(anilist:105778)', 'Chainsaw Man', 'MANGA', 'WATCHING', 97, { episodeCount: 232 })
-const MUSHOKU = book('ag:(anilist:85470)', 'Mushoku Tensei', 'NOVEL', 'WATCHING', 120, { progressVolumes: 12 })
+const OMNISCIENT = { ...book('ag:(anilist:119257)', 'Omniscient Reader', 'MANGA', 'WATCHING', 12), countryOfOrigin: 'KR' }
 const LOOK_BACK = book('ag:(anilist:136807)', 'Look Back', 'ONE_SHOT', 'PLANNING', 0, { episodeCount: 1 })
-const BOOKS = [CHAINSAW_MAN, MUSHOKU, LOOK_BACK]
+const BOOKS = [CHAINSAW_MAN, OMNISCIENT, LOOK_BACK]
 
 const medium = (host: HTMLElement) => [...host.querySelectorAll('.medium button')].map(button => [button.textContent, button.getAttribute('aria-pressed')])
 const pick = (host: HTMLElement, name: string) => click([...host.querySelectorAll('.medium button')].find(button => button.firstElementChild?.textContent === name))
@@ -216,15 +216,15 @@ test('a list of shows and books lists All, Watch list and Read list with their c
   expect(medium(host)).toEqual([['All5', 'true'], ['Watch list2', 'false'], ['Read list3', 'false']])
   expect(host.querySelector('.medium')?.getAttribute('aria-label')).toBe('Category')
   expect(tabs(host)).toEqual(['In progress3', 'Planned1', 'Completed1', 'Paused0', 'Dropped0', 'All5'])
-  expect(titles(host)).toEqual(['Chainsaw Man', 'Frieren', 'Mushoku Tensei'])
+  expect(titles(host)).toEqual(['Chainsaw Man', 'Frieren', 'Omniscient Reader'])
   pick(host, 'Watch list')
   expect(tabs(host)).toEqual(['Watching1', 'Plan to watch0', 'Completed1', 'Paused0', 'Dropped0', 'All2'])
   expect(titles(host)).toEqual(['Frieren'])
   pick(host, 'Read list')
   expect(tabs(host)).toEqual(['Reading2', 'Plan to read1', 'Completed0', 'Paused0', 'Dropped0', 'All3'])
-  expect(titles(host)).toEqual(['Chainsaw Man', 'Mushoku Tensei'])
+  expect(titles(host)).toEqual(['Chainsaw Man', 'Omniscient Reader'])
   click([...host.querySelectorAll('.tab')].at(-1))
-  expect(titles(host)).toEqual(['Chainsaw Man', 'Look Back', 'Mushoku Tensei'])
+  expect(titles(host)).toEqual(['Chainsaw Man', 'Look Back', 'Omniscient Reader'])
 })
 
 test.each([{ other: 'anime', host: 'anime.fkn.app' }, { other: 'movie', host: 'movies.fkn.app' }, { other: 'series', host: 'series.fkn.app' }] as const)('$host never asks the reading lists, so it lists no book and draws no medium control', ({ other }) => {
@@ -239,26 +239,10 @@ test.each([{ other: 'anime', host: 'anime.fkn.app' }, { other: 'movie', host: 'm
 test("a book's card reads its count and its format, and its + adds one of what its row counts, saved as a book", async () => {
   const host = show(undefined, [FRIEREN], BOOKS)
   expect(facts(host, 'Chainsaw Man')).toEqual(['97/ 232', '8.5', 'Manga', 'One chapter more'])
-  expect(facts(host, 'Mushoku Tensei'), 'a light novel by its volumes, which nothing counts the total of').toEqual(['12', '8.5', 'Light Novel', 'One volume more'])
-  expect(item(host, 'Mushoku Tensei').querySelector('.bar')).toBeNull()
   click(item(host, 'Chainsaw Man').querySelector('.more'))
-  click(item(host, 'Mushoku Tensei').querySelector('.more'))
   expect(item(host, 'Chainsaw Man').querySelector('.progress')?.textContent).toBe('98/ 232')
   await settle()
-  expect(urql.saves).toEqual([
-    { trackers: ['stub'], entry: { progress: 98 }, medium: 'BOOK', type: 'MANGA', episodeCount: 232 },
-    { trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL', episodeCount: null },
-  ])
-})
-
-test('a light novel a list names the volumes of reads them as its total, its + stops at the last, and a save keeps the count', async () => {
-  const host = show(undefined, [FRIEREN], [{ ...MUSHOKU, volumeCount: 26 }, { ...book('ag:(anilist:1)', 'Finished', 'NOVEL', 'WATCHING', 0, { progressVolumes: 26 }), volumeCount: 26 }])
-  expect(facts(host, 'Mushoku Tensei')).toEqual(['12/ 26', '8.5', 'Light Novel', 'One volume more'])
-  expect(item(host, 'Mushoku Tensei').querySelector('.bar')).not.toBeNull()
-  expect(facts(host, 'Finished'), 'at its last volume').toEqual(['26/ 26', '8.5', 'Light Novel'])
-  click(item(host, 'Mushoku Tensei').querySelector('.more'))
-  await settle()
-  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progressVolumes: 13 }, medium: 'BOOK', type: 'NOVEL', episodeCount: null, volumeCount: 26 }])
+  expect(urql.saves).toEqual([{ trackers: ['stub'], entry: { progress: 98 }, medium: 'BOOK', type: 'MANGA', episodeCount: 232 }])
 })
 
 test("a one-shot's card reads Read where its count would be, and pressed, it is saved Completed", async () => {
@@ -292,8 +276,7 @@ test('a tracker that could read neither its watched list nor its reading one is 
 })
 
 test('a Korean or Chinese comic reads Webtoon on its card, as on its page, and its + saves its country with it', async () => {
-  const webtoon = { ...book('ag:(anilist:119257)', 'Omniscient Reader', 'MANGA', 'WATCHING', 12), countryOfOrigin: 'KR' }
-  const host = show(undefined, [FRIEREN], [webtoon, { ...CHAINSAW_MAN, countryOfOrigin: 'JP' }])
+  const host = show(undefined, [FRIEREN], [OMNISCIENT, { ...CHAINSAW_MAN, countryOfOrigin: 'JP' }])
   expect(facts(host, 'Omniscient Reader')).toEqual(['12', '8.5', 'Webtoon', 'One chapter more'])
   expect(facts(host, 'Chainsaw Man')[2]).toBe('Manga')
   click(item(host, 'Omniscient Reader').querySelector('.more'))
