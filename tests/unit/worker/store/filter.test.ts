@@ -215,6 +215,15 @@ describe('the site a page is served on', () => {
     expect(uris(applyMediaFilters(page, { categories: ['ANIME'] }, 'series')), 'a category filter cannot widen it').toEqual([])
   })
 
+  // the owner's answer of 2026-12-09: no list draws a novel, whatever formats a page asks
+  test('a novel is drawn by no page, the manga beside it on stub\'s alone', () => {
+    const books = [media('anilist:105778', { categories: ['MANGA'], type: 'MANGA' }), media('anilist:85470', { categories: ['NOVEL'], type: 'NOVEL' })]
+    expect(uris(applyMediaFilters(books, {}, 'stub'))).toEqual(['anilist:105778'])
+    expect(uris(applyMediaFilters(books, { formats: ['MANGA', 'NOVEL'] }, 'stub'))).toEqual(['anilist:105778'])
+    expect(uris(pageRows(books, { formats: ['MANGA', 'NOVEL'] }, ['anilist:85470', 'anilist:105778'], 'stub'))).toEqual(['anilist:105778'])
+    for (const other of ['anime', 'movie', 'series'] as const) expect(uris(applyMediaFilters(books, {}, other)), other).toEqual([])
+  })
+
   test('a title the site does not keep answers nothing, and a kept one is answered as it is', () => {
     const title = media('anilist:2', { categories: ['ANIME', 'MOVIE'] })
     expect(siteMedia(title, 'series')).toBeUndefined()
