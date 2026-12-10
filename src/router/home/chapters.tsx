@@ -40,6 +40,7 @@ const GET_MEDIA_UNITS = gql(`
             origin
             url
             language
+            access
             releaseDate
             titles {
               title

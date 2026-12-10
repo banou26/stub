@@ -6,6 +6,7 @@ export type UnitNode = {
   origin: string
   url?: string | null
   language?: string | null
+  access?: string | null
   releaseDate?: string | null
   titles?: readonly { title: string }[] | null
   thumbnails?: readonly { url: string }[] | null
@@ -22,12 +23,19 @@ export type UnitSlot = {
   handles?: readonly { relation: string, node: UnitNode }[] | null
 }
 
-/** A platform's page for a chapter, and whether it is in one of the viewer's languages. */
-export type ChapterPlatform = { origin: string, url: string, language?: string, own: boolean }
+// what reading a chapter on its platform needs, the most open first; an access the list does not know reads as NONE
+const ACCESSES = ['NONE', 'ACCOUNT', 'PAID'] as const
+
+/** What reading a chapter on its platform needs: nothing (`NONE`, or not known), an account, or a payment. */
+export type ChapterAccess = typeof ACCESSES[number]
+
+/** A platform's page for a chapter, whether it is in one of the viewer's languages, and what reading it there needs. */
+export type ChapterPlatform = { origin: string, url: string, language?: string, own: boolean, access: ChapterAccess }
 
 /**
- * A row of the list. `platforms` come in the editions' order (`chapterRows`), and the row opens the first. `pictures` are
- * theirs in that order, to try one after another. `read` is set on a row at or under the viewer's progress.
+ * A row of the list. `platforms` come in the editions' order, each language's from the most open (`chapterRows`), and
+ * the row opens the first. `pictures` are theirs in that order, to try one after another. `read` is set on a row at or
+ * under the viewer's progress.
  */
 export type ChapterRow = {
   key: string
@@ -41,12 +49,14 @@ export type ChapterRow = {
 
 const nodesOf = (slot: UnitSlot) => (slot.handles ?? []).flatMap(({ relation, node }) => relation === 'SAME_AS' && node.url ? [node] : [])
 
+const accessOf = (node: UnitNode) => ACCESSES.find(access => access === node.access) ?? 'NONE'
+
 const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], own: readonly string[]): ChapterRow => ({
   key: slot.uri ?? nodes.map(node => node.url).join(),
   number: slot.unitNumber ?? undefined,
   title: nodes.find(node => node.titles?.length)?.titles?.[0]?.title,
   date: nodes.find(node => node.releaseDate)?.releaseDate ?? undefined,
-  platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: own.includes(node.language ?? '') })),
+  platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: own.includes(node.language ?? ''), access: accessOf(node) })),
   pictures: nodes.flatMap(node => node.thumbnails?.map(({ url }) => url) ?? []),
   read: false,
 })
@@ -59,6 +69,15 @@ const editionOrder = (own: readonly string[]) => {
     return at < 0 ? ranked.length : at
   }
   return (nodes: readonly UnitNode[]) => [...nodes].sort((a, b) => rank(a) - rank(b))
+}
+
+/**
+ * `nodes`, in the editions' order, each language's taking that language's places from the most open: the one anyone
+ * reads, then one that needs an account, then one that needs a payment.
+ */
+const openFirst = (nodes: readonly UnitNode[]) => {
+  const open = [...nodes].sort((a, b) => ACCESSES.indexOf(accessOf(a)) - ACCESSES.indexOf(accessOf(b)))
+  return nodes.map(({ language }) => open.splice(open.findIndex(node => node.language === language), 1)[0]!)
 }
 
 const timeOf = (row: ChapterRow) => row.date ? Date.parse(row.date) : Number.NaN
@@ -85,11 +104,12 @@ export const newestFirst = (rows: readonly ChapterRow[]): ChapterRow[] => {
  * their first subtag.
  *
  * One order ranks a book's editions, each a platform in one language: the viewer's languages in their order, then
- * English, then the others in the engine's order. A row's platforms come in it, so the row opens, and takes its title
- * and date from, the first. A numbered chapter's row carries every edition that has its number. A row that joins no
- * other edition, a special, comes from the book's first edition alone, so the editions never repeat one special. And
- * where any edition numbers its list by its platform's own count, numbers join nothing, so every row comes from that
- * first edition: two editions never list one chapter twice.
+ * English, then the others in the engine's order. A row's platforms come in it, the platforms of one language among
+ * themselves by what reading the chapter there needs, nothing first, then an account, then a payment, so the row opens,
+ * and takes its title and date from, the first. A numbered chapter's row carries every edition that has its number. A
+ * row that joins no other edition, a special, comes from the book's first edition alone, so the editions never repeat
+ * one special. And where any edition numbers its list by its platform's own count, numbers join nothing, so every row
+ * comes from that first edition: two editions never list one chapter twice.
  */
 export const chapterRows = (slots: readonly UnitSlot[], languages: readonly string[], progress = 0): ChapterRow[] => {
   const own = [...new Set(languages.map(tag => tag.split('-')[0]!.toLowerCase()))]
@@ -97,7 +117,7 @@ export const chapterRows = (slots: readonly UnitSlot[], languages: readonly stri
   const first = ordered(slots.flatMap(nodesOf))[0]
   const joins = !slots.some(slot => slot.unitSequence)
   const rows = newestFirst(slots.flatMap(slot => {
-    const nodes = ordered(nodesOf(slot).filter(node => (joins && slot.unitNumber != null) || (node.origin === first?.origin && node.language === first.language)))
+    const nodes = openFirst(ordered(nodesOf(slot).filter(node => (joins && slot.unitNumber != null) || (node.origin === first?.origin && node.language === first.language))))
     return nodes.length ? [rowOf(slot, nodes, own)] : []
   }))
   const firstRead = progress > 0 ? rows.findIndex(row => row.number !== undefined && row.number <= progress) : -1

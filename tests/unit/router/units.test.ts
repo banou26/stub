@@ -77,6 +77,42 @@ test('a row\'s editions: the viewer\'s languages in their order, then English, t
   expect(chapterRows([chapter], ['ja'])[0]!.title, 'its title, the first edition\'s').toBe('第4話')
 })
 
+test('among the platforms of one language, the one anyone reads comes first, then an account\'s, then a paid one, in the editions\' order', () => {
+  const chapter = slot(4,
+    node('webtoon', 'de', '4', 'Ep.4', '2019-05-05T15:00:00Z', { access: 'PAID' }),
+    node('jumpplus', 'ja', '4', '第4話', '2019-05-05T15:00:00Z', { access: 'PAID' }),
+    node('webtoon', 'fr', '4', 'Ep.4', '2019-05-05T15:00:00Z', { access: 'NONE' }),
+    node('webtoon', 'en', '4', 'Episode 4', '2019-05-05T15:00:00Z', { access: 'PAID' }),
+    node('comicdays', 'ja', '4', '第四話', '2019-05-05T15:00:00Z', { access: 'ACCOUNT' }),
+    node('sundaywebry', 'ja', '4', '第4話', '2019-05-05T15:00:00Z', { access: 'NONE' }),
+    node('comicdays', 'en', '4', 'Episode 4', '2019-05-05T15:00:00Z', { access: 'NONE' }),
+  )
+  const order = (languages: string[]) => chapterRows([chapter], languages)[0]!.platforms.map(({ origin, language, access }) => `${origin} ${language} ${access}`)
+  expect(order(['ja'])).toEqual(['sundaywebry ja NONE', 'comicdays ja ACCOUNT', 'jumpplus ja PAID', 'comicdays en NONE', 'webtoon en PAID', 'webtoon de PAID', 'webtoon fr NONE'])
+  expect(order(['fr', 'ja']), 'a free edition in a later language stays after a paid one in an earlier one').toEqual([
+    'webtoon fr NONE', 'sundaywebry ja NONE', 'comicdays ja ACCOUNT', 'jumpplus ja PAID', 'comicdays en NONE', 'webtoon en PAID', 'webtoon de PAID',
+  ])
+  expect(order(['ko']), 'in the languages the viewer does not read, each takes its own language\'s places').toEqual([
+    'comicdays en NONE', 'webtoon en PAID', 'webtoon de PAID', 'sundaywebry ja NONE', 'webtoon fr NONE', 'comicdays ja ACCOUNT', 'jumpplus ja PAID',
+  ])
+  const [row] = chapterRows([chapter], ['ja'])
+  expect([row!.title, row!.pictures[0]], 'its title and picture, the free one\'s').toEqual(['第4話', 'https://pictures.example/sundaywebry/ja/4.png'])
+  expect(readTarget([row!], undefined).chapter!.platforms[0]!.url, 'Read opens it there too').toBe('https://sundaywebry.example/ja/4')
+})
+
+test('an access the list does not know, or none given, reads as one anyone reads, keeping the editions\' order', () => {
+  const chapter = slot(4,
+    node('jumpplus', 'ja', '4', '第4話', '2019-05-05T15:00:00Z', { access: 'PAID' }),
+    node('comicdays', 'ja', '4', '第四話', '2019-05-05T15:00:00Z', { access: null }),
+    node('sundaywebry', 'ja', '4', '第4話', '2019-05-05T15:00:00Z', { access: 'RENTED' }),
+    node('magcomi', 'ja', '4', '第4話', '2019-05-05T15:00:00Z'),
+    node('feelweb', 'ja', '4', '第4話', '2019-05-05T15:00:00Z', { access: 'NONE' }),
+  )
+  expect(chapterRows([chapter], ['ja'])[0]!.platforms.map(({ origin, access }) => `${origin} ${access}`)).toEqual([
+    'comicdays NONE', 'sundaywebry NONE', 'magcomi NONE', 'feelweb NONE', 'jumpplus PAID',
+  ])
+})
+
 test('a slot with no number is a special, and a handle of another relation or with no address lists no platform', () => {
   const special = slot(null, node('sundaywebry', 'ja', '1', 'おまけ', '2026-01-01T00:00:00Z'))
   const [row] = chapterRows([special], ['ja'])
@@ -129,7 +165,7 @@ const slotsOf = (media: any): UnitSlot[] => {
   for (const unit of [media, ...media.handles.map((handle: any) => handle.node)].flatMap(edition => edition.episodes)) {
     const key = unit.unitNumber === undefined ? unit.uri : unit.unitSequence ? `${unit.mediaUri}:${unit.unitNumber}` : String(unit.unitNumber)
     const slot: Slot = slots.get(key) ?? { uri: key, unitNumber: unit.unitNumber ?? null, unitSequence: unit.unitSequence ?? null, handles: [] }
-    slot.handles.push({ relation: 'SAME_AS', node: { origin: unit.origin, url: unit.url, language: unit.language, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
+    slot.handles.push({ relation: 'SAME_AS', node: { origin: unit.origin, url: unit.url, language: unit.language, access: unit.access, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
     slots.set(key, slot)
   }
   return [...slots.values()]
@@ -162,6 +198,19 @@ test('a numbered chapter carries every edition that has it, the viewer\'s first,
   expect(shown(chapterRows(slots, ['de'])), 'German lists no special').toEqual([313, 312, 311, 308, 307, 11, 3, 2, 1, 0])
 })
 
+const JUMP_PLUS = 'https://shonenjumpplus.com'
+/** Chainsaw Man as AniList names it, Shonen Jump+'s two parts, each its newest and first windows as recorded. */
+const recordedChainsawMan = async () => {
+  const parts = [['10834108156650024834', '10834108156650024830'], ['3270375685341574016', '3270375685341574005']]
+  return slotsOf(await answerOf(gigaviewer.find(source => source.origin === 'jumpplus')!.resolvers, `ag:(anilist:105778,${parts.map(([episode]) => `jumpplus:ja.e${episode}`).join()})`, Object.fromEntries(parts.flatMap(([episode, series]) => [
+    [`${JUMP_PLUS}/episode/${episode}`, recorded(`gigaviewer/jumpplus-episode-${episode}.html`)],
+    ...['desc', 'asc'].map(order => [
+      `${JUMP_PLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`,
+      recorded(`gigaviewer/jumpplus-list-${series}-${order}.json`),
+    ]),
+  ]))))
+}
+
 // the engine lists a slot's rows by address, German's first, but English comes before any other language a viewer does
 // not read. Comic Days' recorded windows are one Japanese edition, whose chapters' later parts are specials
 test('where no edition is in the viewer\'s languages, every row English has opens it, with its title, and the specials are English\'s', async () => {
@@ -176,15 +225,7 @@ test('where no edition is in the viewer\'s languages, every row English has open
   }
   expect(shown(chapterRows(await omniscientReader(['th', 'zh']), ['ja'])), 'no English: the engine\'s first edition').toEqual([313, 312, 'Special: 311.5 บทส่งท้าย ซีซัน 1', 311, 11, 3, 2, 1, 0])
 
-  const JUMP_PLUS = 'https://shonenjumpplus.com'
-  const parts = [['10834108156650024834', '10834108156650024830'], ['3270375685341574016', '3270375685341574005']]
-  const chainsawMan = slotsOf(await answerOf(gigaviewer.find(source => source.origin === 'jumpplus')!.resolvers, `ag:(anilist:105778,${parts.map(([episode]) => `jumpplus:ja.e${episode}`).join()})`, Object.fromEntries(parts.flatMap(([episode, series]) => [
-    [`${JUMP_PLUS}/episode/${episode}`, recorded(`gigaviewer/jumpplus-episode-${episode}.html`)],
-    ...['desc', 'asc'].map(order => [
-      `${JUMP_PLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`,
-      recorded(`gigaviewer/jumpplus-list-${series}-${order}.json`),
-    ]),
-  ]))))
+  const chainsawMan = await recordedChainsawMan()
   for (const language of ['en', 'hu', 'ja']) {
     const rows = chapterRows(chainsawMan, [language])
     expect(rows.length, `Chainsaw Man, ${language}`).toBe(16)
@@ -203,6 +244,18 @@ test('where no edition is in the viewer\'s languages, every row English has open
   const specials = (language: string) => chapterRows(slotsOf(media), [language]).filter(row => row.number === undefined).map(row => row.title)
   expect(specials('en'), 'a book\'s one edition keeps all its specials').toEqual(['【第六十二話(2)】', '【第六十二話(3)】', '【第五十九話(2)】', '【第五十九話(3)】', '【第十六話(2)】', '【第十六話(3)】'])
   expect(specials('ja'), 'as in its own language').toEqual(specials('en'))
+})
+
+// Shonen Jump+ lets anyone read Chainsaw Man's first three chapters and the 98th and 99th, and rents the others for
+// points (tests/fixtures/gigaviewer)
+test('each platform of a row carries what reading that chapter there needs, as the platform answered it', async () => {
+  const rows = chapterRows(await recordedChainsawMan(), ['ja'])
+  expect(rows.map(row => [row.number, row.platforms.map(platform => platform.access).join()])).toEqual([
+    [232, 'PAID'], [231, 'PAID'], [183, 'PAID'], [147, 'PAID'], [100, 'PAID'], [99, 'NONE'], [98, 'NONE'], [97, 'PAID'], [96, 'PAID'],
+    [50, 'PAID'], [49, 'PAID'], [48, 'PAID'], [4, 'PAID'], [3, 'NONE'], [2, 'NONE'], [1, 'NONE'],
+  ])
+  const webtoon = chapterRows(await omniscientReader(['en', 'fr']), ['en'])
+  expect(new Set(webtoon.flatMap(row => row.platforms.map(platform => platform.access))), 'WEBTOON\'s signed-out lists, which anyone reads').toEqual(new Set(['NONE']))
 })
 
 // hand-made: Tower of God's recorded English list answered for a second edition, in French, as no French list was
