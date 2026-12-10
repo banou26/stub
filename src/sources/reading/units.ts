@@ -79,10 +79,6 @@ export const makeReadingMedia = (media: { origin: string, id: string, episodes: 
 /** The language a reading id names, `en` of `en.2154`. */
 export const languageOf = (id: string) => id.slice(0, id.indexOf('.'))
 
-/** The id among a platform's editions whose language is `language`'s (a BCP 47 tag), or undefined. */
-export const pickEdition = (ids: readonly string[], language: string) =>
-  ids.find(id => languageOf(id) === language.split('-')[0]!.toLowerCase())
-
 /** Every id of `origin` an address names, in id order: a book has an edition per language and a series per part. */
 export const idsOf = (uri: string, origin: string) =>
   (isAggregatedUri(uri) ? fromAggregatedUri(uri)?.handleUrisValues ?? [] : isUri(uri) ? [fromUri(uri)] : [])

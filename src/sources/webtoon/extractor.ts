@@ -1,7 +1,8 @@
 import type { ExtractorServerContext } from '../../worker/extractor'
 
 import { READING_SITES } from '../reading/sites'
-import { fetchListed, languageOf, makeReadingMedia, makeUnit, numberUnits, pickEdition, readingResolvers } from '../reading/units'
+import { fetchListed, languageOf, makeReadingMedia, makeUnit, numberUnits, readingResolvers } from '../reading/units'
+import { sameAs } from '../utils'
 
 const site = READING_SITES.find(row => row.family === 'webtoon')!
 
@@ -38,32 +39,33 @@ const listOf = async (titleNo: string, ctx: ExtractorServerContext) => {
   return rows
 }
 
-// One edition, the viewer's: each lists the whole work, so another would only repeat it in another language
-const answer = async (ids: string[], ctx: ExtractorServerContext) => {
-  const id = pickEdition(ids, ctx.language)
-  if (!id) return null
+const unitsOf = async (id: string, ctx: ExtractorServerContext) => {
   const language = languageOf(id)
   const rows = await listOf(id.slice(language.length + 1), ctx)
-  if (!rows.length) return null
   const numbers = numberUnits(rows.map(row => ({ title: row.episodeTitle, sequence: row.episodeNo })))
-  return makeReadingMedia({
+  return rows.map((row, index) => makeUnit({
     origin,
-    id,
-    episodes: rows.map((row, index) => makeUnit({
-      origin,
-      id: `${id}-${row.episodeNo}`,
-      mediaUri: `${origin}:${id}`,
-      unit: 'CHAPTER',
-      ...numbers[index],
-      // the list holds only the episodes anyone may read free
-      access: 'NONE',
-      language,
-      url: `${originUrl}${row.viewerLink}`,
-      titles: [{ language, title: row.episodeTitle }],
-      thumbnails: [{ url: `${PICTURES}${row.thumbnail}` }],
-      releaseDate: new Date(row.exposureDateMillis).toISOString(),
-    })),
-  })
+    id: `${id}-${row.episodeNo}`,
+    mediaUri: `${origin}:${id}`,
+    unit: 'CHAPTER',
+    ...numbers[index],
+    // the list holds only the episodes anyone may read free
+    access: 'NONE',
+    language,
+    url: `${originUrl}${row.viewerLink}`,
+    titles: [{ language, title: row.episodeTitle }],
+    thumbnails: [{ url: `${PICTURES}${row.thumbnail}` }],
+    releaseDate: new Date(row.exposureDateMillis).toISOString(),
+  }))
+}
+
+// Every edition the address names, whatever the viewer's language, each list in its own: the first that lists anything
+// answers, and the others are its SAME_AS handles with their own units. No edition is picked by the viewer, so every
+// viewer sends the same requests.
+const answer = async (ids: string[], ctx: ExtractorServerContext) => {
+  const editions = await Promise.all(ids.map(async id => makeReadingMedia({ origin, id, episodes: await unitsOf(id, ctx) })))
+  const [first, ...others] = editions.filter(edition => edition.episodes.length)
+  return first ? { ...first, handles: others.map(sameAs) } : null
 }
 
 export const resolvers = readingResolvers(origin, answer)

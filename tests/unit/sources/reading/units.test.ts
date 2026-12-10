@@ -2,7 +2,7 @@
 // Days, Tonari no Young Jump and Sunday Webry lists, and WEBTOON's English and French Omniscient Reader and Tower of God.
 import { expect, test } from 'vite-plus/test'
 
-import { idsOf, makeReadingMedia, makeUnit, numberUnits, pickEdition, unitNumberOf } from '../../../../src/sources/reading/units'
+import { idsOf, makeReadingMedia, makeUnit, numberUnits, unitNumberOf } from '../../../../src/sources/reading/units'
 
 test('each recorded title shape gives the number it shows', () => {
   const read = (titles: string[]) => titles.map(unitNumberOf)
@@ -65,13 +65,6 @@ test('a unit is a chapter row with no episode number, and a reading media has no
   const media = makeReadingMedia({ origin: 'webtoon', id: 'en.2154', episodes: [unit] })
   expect(media).toMatchObject({ uri: 'webtoon:en.2154', scope: 'RUN', titles: [], covers: [], episodes: [unit] })
   expect(media.episodeCount).toBeUndefined()
-})
-
-test('the edition in the viewer\'s language, by its first subtag', () => {
-  const ids = ['de.2582', 'en.2154', 'zh.2089']
-  expect(pickEdition(ids, 'en-US')).toBe('en.2154')
-  expect(pickEdition(ids, 'zh-Hant')).toBe('zh.2089')
-  expect(pickEdition(ids, 'ja')).toBeUndefined()
 })
 
 test('every id of one origin an address names, and none of another', () => {

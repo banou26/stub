@@ -26,16 +26,15 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-test('nothing is asked without `units`, nor for an address with no WEBTOON id, nor with no edition in the viewer\'s language', async () => {
+test('nothing is asked without `units`, nor for an address with no WEBTOON id', async () => {
   const answers = { [`${LIST}/2154/episodes?pageSize=500`]: fixture('omniscient-reader-en') }
   expect(await ask({ uri: OMNISCIENT_READER }, answers)).toMatchObject({ asked: [], media: null })
   expect(await ask({ uri: 'ag:(anilist:119257)', units: true }, answers)).toMatchObject({ asked: [], media: null })
-  expect(await ask({ uri: OMNISCIENT_READER, units: true }, answers, 'ja')).toMatchObject({ asked: [], media: null })
-  expect((await ask({ uri: OMNISCIENT_READER, units: true }, answers)).asked, 'the control').toHaveLength(1)
+  expect((await ask({ uri: 'webtoon:en.2154', units: true }, answers)).asked, 'the control').toHaveLength(1)
 })
 
-test('the viewer\'s edition answers whole in one request: every row free, the prologue 0 and the afterword a special', async () => {
-  const { asked, init, media } = await ask({ uri: OMNISCIENT_READER, units: true }, { [`${LIST}/2154/episodes?pageSize=500`]: fixture('omniscient-reader-en') })
+test('an edition answers whole in one request: every row free, the prologue 0 and the afterword a special', async () => {
+  const { asked, init, media } = await ask({ uri: 'webtoon:en.2154', units: true }, { [`${LIST}/2154/episodes?pageSize=500`]: fixture('omniscient-reader-en') })
   expect(asked).toEqual([`${LIST}/2154/episodes?pageSize=500`])
   expect(init, 'no header of the viewer\'s own, so every viewer shares one cached answer').toEqual([[]])
   expect(media).toMatchObject({ uri: 'webtoon:en.2154', scope: 'RUN', titles: [], covers: [], handles: [] })
@@ -59,11 +58,17 @@ test('the viewer\'s edition answers whole in one request: every row free, the pr
   expect(media.episodes.every((unit: any) => unit.access === 'NONE' && unit.episodeNumber === undefined && !unit.unitSequence)).toBe(true)
 })
 
-test('a French viewer gets the French edition, in French', async () => {
-  const { asked, media } = await ask({ uri: OMNISCIENT_READER, units: true }, { [`${LIST}/2175/episodes?pageSize=500`]: fixture('omniscient-reader-fr') }, 'fr-FR')
-  expect(asked).toEqual([`${LIST}/2175/episodes?pageSize=500`])
-  expect(media.uri).toBe('webtoon:fr.2175')
-  expect(media.episodes.map((unit: any) => [unit.unitNumber, unit.language])).toEqual([[undefined, 'fr'], [1, 'fr'], [undefined, 'fr'], [312, 'fr'], [313, 'fr']])
+// recorded: the English and French lists; the five other editions answer a bare 404 here
+test('every edition the address names answers, each in its own language, whatever the viewer\'s', async () => {
+  const answers = { [`${LIST}/2154/episodes?pageSize=500`]: fixture('omniscient-reader-en'), [`${LIST}/2175/episodes?pageSize=500`]: fixture('omniscient-reader-fr') }
+  for (const language of ['ja', 'fr-FR']) {
+    const { asked, init, media } = await ask({ uri: OMNISCIENT_READER, units: true }, answers, language)
+    expect(asked, language).toEqual([2582, 2154, 2208, 2175, 2109, 2106, 2089].map(id => `${LIST}/${id}/episodes?pageSize=500`))
+    expect(init, `${language}: the same requests for every viewer`).toEqual(asked.map(() => []))
+    expect(media.uri, `${language}: the first edition that lists anything`).toBe('webtoon:en.2154')
+    expect(media.handles.map((handle: any) => [handle.relation, handle.node.uri]), language).toEqual([['SAME_AS', 'webtoon:fr.2175']])
+    expect(media.handles[0].node.episodes.map((unit: any) => [unit.unitNumber, unit.language]), language).toEqual([[undefined, 'fr'], [1, 'fr'], [undefined, 'fr'], [312, 'fr'], [313, 'fr']])
+  }
 })
 
 test('Tower of God reads its second page, and its restarting seasons are numbered by WEBTOON\'s own count', async () => {
