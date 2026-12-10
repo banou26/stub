@@ -26,6 +26,8 @@ const style = css`
  * per category of title and the genres and tags whose titles are never posted show under it, with the search page's
  * picker offering 18+ first, then the genres the search page offers, and any tag typed. Turning a book's category on
  * is the press that asks Social for reads, and while Social has not allowed them a line links there and asks again.
+ * Share live activity on Social, below, is read and pressed the same way; a refusal Social gives both, which is the
+ * account's whatever was asked, reads once, under Post to Social.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
@@ -107,7 +109,7 @@ export const TrackingSection = () => {
 
   const liveState = liveCurrent?.state
   const liveOn = livePressed ?? (liveState === 'allowed' || liveState === 'asked')
-  const { ask: liveAsk, refusal: liveRefusal } = statusLines(liveState)
+  const { ask: liveAsk, refusal: liveRefusal } = statusLines(liveState === state && liveState !== 'asked' ? undefined : liveState)
 
   return (
     <div css={[switchesStyle, style]}>

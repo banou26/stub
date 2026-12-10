@@ -1375,22 +1375,32 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
   })
 }
 
-test('Share live activity on Social toggles independently, persists across reload, and meets WCAG AA contrast', async ({ page }) => {
+test('Share live activity on Social, pressed, is asked with a line to Social until allowed there, apart from Post to Social, in WCAG AA contrast', async ({ page }) => {
+  const liveLine = page.locator('[data-setting="social-live"] .line')
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await tracking(page, null)
     await expect(shareLiveActivity(page)).not.toBeChecked()
     await shareLiveActivity(page).click()
     await expect(shareLiveActivity(page)).toBeChecked()
+    await expect(liveLine).toHaveText('Allow it on Social.')
+    await expect(liveLine).toHaveAttribute('href', 'https://social.fkn.app/')
     await expect(postToSocial(page)).not.toBeChecked()
-    expect(JSON.parse((await readLocal(page))['spec.social.live']!)).toEqual({ state: 'allowed' })
-    for (const ratio of await contrasts(page, '[data-setting="social-live"] label.switch')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
+    expect(JSON.parse((await readLocal(page))['spec.social.live']!)).toEqual({ state: 'asked' })
+    for (const ratio of await contrasts(page, '[data-setting="social-live"] label.switch, [data-setting="social-live"] .line')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page)).toBeLessThanOrEqual(0)
     expect(await pastEdges(page, '[data-setting="social-live"]', '[data-section]')).toEqual([])
 
     await page.reload()
     await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
     await expect(shareLiveActivity(page)).toBeChecked()
+    await expect(liveLine).toHaveText('Allow it on Social.')
+
+    await page.evaluate(() => localStorage.setItem('spec.social.live', JSON.stringify({ state: 'allowed' })))
+    await page.reload()
+    await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
+    await expect(shareLiveActivity(page)).toBeChecked()
+    await expect(liveLine).toHaveCount(0)
 
     await shareLiveActivity(page).click()
     await expect(shareLiveActivity(page)).not.toBeChecked()

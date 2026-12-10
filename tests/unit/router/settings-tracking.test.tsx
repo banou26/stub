@@ -443,4 +443,20 @@ describe('Share live activity on Social', () => {
       expect([on(), live.on(), live.line()], state).toEqual([true, false, [shown]])
     }
   })
+
+  // Social refuses for the account whatever was asked: no name, a locked key, or Social out of reach
+  test('a refusal of both reads once, under Post to Social, and each switch asked keeps its own line', async () => {
+    social.installed = true
+    for (const state of ['no-name', 'locked', 'unavailable']) {
+      social.state = { state }
+      social.liveState = { state }
+      const { host, line } = await render()
+      expect([line().length, liveElements(host).line()], state).toEqual([1, []])
+      expect(host.querySelector('[data-setting="social"] .line'), state).not.toBeNull()
+    }
+    social.state = { state: 'asked' }
+    social.liveState = { state: 'asked' }
+    const { host, line } = await render()
+    expect([line().length, liveElements(host).line()]).toEqual([2, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
+  })
 })

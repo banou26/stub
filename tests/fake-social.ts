@@ -2,8 +2,9 @@ import type { LiveActivityState, PublishingState } from '@banou/social'
 
 // What tests/settings.spec.ts builds @banou/social with in place of @fkn/lib/packages. FKN never answers there, so a
 // real connection would wait forever: here Social's package is installed for stub once SPEC_SOCIAL_KEY or
-// SPEC_SOCIAL_LIVE_KEY in this browser's storage holds a state, and answers with it; an ask is allowed at once and a
-// stop turns it off.
+// SPEC_SOCIAL_LIVE_KEY in this browser's storage holds a state, and answers with it. An ask for posts is allowed at
+// once; one for live activity is asked, as Social answers until the viewer allows it there, which a spec does by writing
+// SPEC_SOCIAL_LIVE_KEY. A stop turns either off.
 
 export const SPEC_SOCIAL_KEY = 'spec.social'
 export const SPEC_SOCIAL_LIVE_KEY = 'spec.social.live'
@@ -31,7 +32,7 @@ export const connect = async () => {
       stopPublishing: async () => write<PublishingState>(SPEC_SOCIAL_KEY, { state: 'off' }),
       publish: async () => ({ ok: true, id: 'spec' }),
       liveActivity: async () => read<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY) ?? { state: 'off' },
-      allowLiveActivity: async () => write<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY, { state: 'allowed' }),
+      allowLiveActivity: async () => read<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY)?.state === 'allowed' ? { state: 'allowed' } : write<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY, { state: 'asked' }),
       stopLiveActivity: async () => write<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY, { state: 'off' }),
       setActivity: async () => ({ ok: true }),
       clearActivity: async () => ({ ok: true }),
