@@ -134,9 +134,28 @@ vi.mock('../../../../src/plugins', () => ({
   },
 }))
 vi.mock('../../../../src/party/use-party', () => ({ useParty: () => party, usePartyMessages: () => {} }))
-// every save the tracking row hands Post to Social's poster
+// every save the tracking row hands Post to Social's poster, and every live activity call, Social allowing it
 const posts = vi.hoisted(() => [] as object[])
-vi.mock('../../../../src/social', async importOriginal => ({ ...await importOriginal<object>(), postActivity: async (saved: object) => { posts.push(saved) } }))
+const shares = vi.hoisted(() => ({ asks: 0, sent: [] as { title: string }[] }))
+vi.mock('../../../../src/social', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../../../src/social')>()
+  return {
+    ...actual,
+    postActivity: async (saved: object) => { posts.push(saved) },
+    social: {
+      ...actual.social,
+      liveActivity: async () => {
+        shares.asks++
+        return { state: 'allowed' as const }
+      },
+      setActivity: async (activity: { title: string }) => {
+        shares.sent.push(activity)
+        return { ok: true as const }
+      },
+      clearActivity: async () => ({ ok: true as const }),
+    },
+  }
+})
 // the backend is known once `held` settles; FKN's install card answers `installs`
 // and `addable` says whether this browser can add the extension at all
 const detecting = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, installs: vi.fn(async () => true), addable: true }))
@@ -336,6 +355,8 @@ vi.mock('../../../../src/embed-subtitles', () => ({
 vi.mock('lucide-react', () => Object.fromEntries(
   ['ArrowLeft', 'Captions', 'Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'ChevronsLeft', 'ChevronsRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Copy', 'Download', 'ExternalLink', 'Frown', 'Info', 'LayoutGrid', 'List', 'LoaderCircle', 'Meh', 'Minus', 'Play', 'Plus', 'Search', 'Share2', 'SlidersHorizontal', 'Smile', 'Sparkles', 'Star', 'X'].map(name => [name, () => null])))
 vi.stubGlobal('__STUB_EMBED_PAGE__', '/embed.html')
+// the page's own address, which live activity links to
+vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
 vi.stubGlobal('localStorage', {
   getItem: (key: string) => stored.get(key) ?? null,
   setItem: (key: string, value: string) => { stored.set(key, value) },
@@ -345,7 +366,7 @@ vi.stubGlobal('localStorage', {
 const { default: Watch } = await import('../../../../src/router/watch/index')
 const wiring = await import('../../../../src/router/settings/wiring') as unknown as typeof import('../../../../src/router/settings/wiring') & { record: (site: string, state: string) => void }
 const { default: MediaTracking } = await import('../../../../src/components/media-tracking')
-const { isPosted, readSocialChoices } = await import('../../../../src/social/choices')
+const { isPosted, readSocialChoices, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } = await import('../../../../src/social/choices')
 const { PREPARE_AT, UP_NEXT_MS } = await import('../../../../src/router/watch/up-next')
 const { skipEventsUrl } = await import('../../../../src/sources/crunchyroll/skip-events')
 const { aniskipUrl } = await import('../../../../src/sources/aniskip')
@@ -2754,6 +2775,33 @@ test('before every source answered, a save hands the poster no labels, so with a
   const saved = posts[0] as Parameters<typeof isPosted>[2]
   expect(isPosted({ ...readSocialChoices(), never: ['Drama'] }, 'watched', saved), 'a pick held').toBe(false)
   expect(isPosted(readSocialChoices(), 'watched', saved), 'none held, every video switch on').toBe(true)
+})
+
+test("live activity shares a title as Post to Social would post its watch, by the media's own labels", async () => {
+  const settled = { titles: [{ title: 'A show' }], genres: ['Action'], tags: ['Gore'], spoilerTags: ['Twist'], isAdult: false, settled: true }
+  const adult = { ...settled, isAdult: true }
+  const cases: [string, object, Record<string, string>, string[]][] = [
+    ['an adult title, nothing kept out', adult, {}, ['A show']],
+    ['an adult title, 18+ kept out', adult, { [SOCIAL_NEVER_KEY]: '["18+"]' }, []],
+    ['a pick the title does not carry', adult, { [SOCIAL_NEVER_KEY]: '["Romance"]' }, ['A show']],
+    ['a genre kept out', settled, { [SOCIAL_NEVER_KEY]: '["action"]' }, []],
+    ['a tag kept out', settled, { [SOCIAL_NEVER_KEY]: '["Gore"]' }, []],
+    ['a spoiler tag kept out', settled, { [SOCIAL_NEVER_KEY]: '["Twist"]' }, []],
+    ['details not settled, a pick held', { ...settled, settled: false }, { [SOCIAL_NEVER_KEY]: '["Romance"]' }, []],
+    ['filed as a movie, movies switched off', { ...settled, categories: ['MOVIE'] }, { [SOCIAL_CATEGORIES_KEY]: '{"movies":false}' }, []],
+  ]
+  for (const [name, fields, choices, shared] of cases) {
+    Object.assign(shares, { asks: 0, sent: [] })
+    stored.clear()
+    for (const [key, value] of Object.entries(choices)) stored.set(key, value)
+    const { rerender } = await atTheEnd()
+    Object.assign(media, fields)
+    rerender()
+    await report({ paused: false, time: 10 })
+    await settle()
+    expect([shares.asks, shares.sent.map(({ title }) => title)], name).toEqual([shared.length, shared])
+    unmount(hosts.pop()!)
+  }
 })
 
 test('Next episode while the last one plays past 85% counts the last one only', async () => {
