@@ -1,7 +1,8 @@
 // The number a reading platform's unit shows, read off titles recorded signed out on 2026-12-08: Shonen Jump+, Comic
 // Days, Tonari no Young Jump and Sunday Webry lists, and WEBTOON's English and French Omniscient Reader and Tower of God;
 // on 2026-12-10 WEBTOON's German, Spanish, Indonesian, Thai and Traditional Chinese Omniscient Reader; and on 2026-12-11
-// Tapas's Solo Leveling and Villains Are Destined to Die, and Naver's Omniscient Reader and The Greatest Estate Developer.
+// Tapas's Solo Leveling and Villains Are Destined to Die, and Naver's Omniscient Reader, The Greatest Estate Developer
+// and True Beauty.
 import { expect, test } from 'vite-plus/test'
 
 import { idsOf, makeReadingMedia, makeUnit, numberUnits, unitNumberOf } from '../../../../src/sources/reading/units'
@@ -39,11 +40,12 @@ test('each recorded title shape gives the number it shows', () => {
     'Prologue', '1. Normal Mode Cleared!', '197. You’re My Little Sister Too!', '214. The Ending',
   ])).toEqual([0, 19, undefined, undefined, undefined, 1, 197, 214])
   // Naver: Omniscient Reader's leading count, its season's last chapter and its afterword; The Greatest Estate
-  // Developer's count before 화, its chapter named the last before its last ones, and its afterword
+  // Developer's count before 화, its chapter named the last before its last ones, and its afterword; True Beauty's side
+  // story, 외전, which counts on its own
   expect(read([
     '000. 프롤로그', '001. Prologue 멸망한 세계에서 살아남는 세 가지 방법', '311. Ep.50 독자의 설화 (13) (시즌1 마지막화)', '시즌1 후기 만화',
-    '319. Ep.53 구원의 마왕 (1)', '1화', '210화 - 최종화', '222화 - 하비엘과 로이드下 - 완', '후기',
-  ])).toEqual([0, 1, 311, undefined, 319, 1, 210, 222, undefined])
+    '319. Ep.53 구원의 마왕 (1)', '1화', '210화 - 최종화', '222화 - 하비엘과 로이드下 - 완', '후기', '외전-20화[희연ep]',
+  ])).toEqual([0, 1, 311, undefined, 319, 1, 210, 222, undefined, undefined])
 })
 
 // Tapas's Solo Leveling, read in its two windows: its first twenty episodes, then its newest twenty rows, every one a

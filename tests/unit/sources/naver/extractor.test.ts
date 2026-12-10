@@ -10,12 +10,13 @@ const fixture = (name: string) => readFileSync(new URL(`../../../fixtures/naver/
 const NAVER = 'https://comic.naver.com'
 const OMNISCIENT_READER = 'ag:(anilist:119257,naver:ko.747269,webtoon:en.2154)'
 const ESTATE_DEVELOPER = 'naver:ko.777767'
+const TRUE_BEAUTY = 'naver:ko.703846'
 
 const windowOf = (titleId: number, sort: 'DESC' | 'ASC') => `${NAVER}/api/article/list?titleId=${titleId}&page=1&sort=${sort}`
 const windowsOf = (titleId: number) => Object.fromEntries((['DESC', 'ASC'] as const).map(sort => [windowOf(titleId, sort), fixture(`list-${titleId}-${sort.toLowerCase()}.json`)]))
 
 /** Every recorded answer, by its url: a number is a bare answer of that status, as 744081's newest window's. */
-const RECORDED: Record<string, string | number> = { ...windowsOf(747269), ...windowsOf(777767), [windowOf(744081, 'DESC')]: 404 }
+const RECORDED: Record<string, string | number> = { ...windowsOf(747269), ...windowsOf(777767), ...windowsOf(703846), [windowOf(744081, 'DESC')]: 404 }
 
 /** Asks the source with `answers` by url, a number standing for a bare answer of that status, 404 for any other url. */
 const ask = async (input: { uri: string, units?: boolean }, answers: Record<string, string | number> = RECORDED, language = 'en') => {
@@ -83,6 +84,18 @@ test('The Greatest Estate Developer: its `N화` titles, its first seven free, th
     [222, 'ACCOUNT', '222화 - 하비엘과 로이드下 - 완'], [undefined, 'ACCOUNT', '후기'],
   ])
   expect(media.episodes.find((unit: any) => unit.unitNumber === 222)).toMatchObject({ url: `${NAVER}/webtoon/detail?titleId=777767&no=227`, releaseDate: '2026-03-05' })
+})
+
+// its newest window all side stories, 외전, counted on their own past the first window's 19화
+test('True Beauty: its prologue is chapter 0, its `N화` titles chapters N, every side story a special, and from 19화 on read free by an account once a day', async () => {
+  const { asked, media } = await ask({ uri: TRUE_BEAUTY, units: true })
+  expect(asked).toEqual([windowOf(703846, 'DESC'), windowOf(703846, 'ASC')])
+  expect(rowsOf(media)).toEqual([
+    [0, 'NONE', '프롤로그'], [1, 'NONE', '1화'], [2, 'NONE', '2화'], [9, 'NONE', '9화'], [10, 'NONE', '10화'], [18, 'NONE', '18화'], [19, 'ACCOUNT', '19화'],
+    [undefined, 'ACCOUNT', '외전-14화 [주영ep]'], [undefined, 'ACCOUNT', '외전-17화 [서준ep]'], [undefined, 'ACCOUNT', '외전-19화[희연ep]'],
+    [undefined, 'ACCOUNT', '외전-20화[희연ep]'], [undefined, 'ACCOUNT', '외전-29화[희경ep]'], [undefined, 'ACCOUNT', '외전-31화[서준수호ep]'],
+    [undefined, 'ACCOUNT', '외전-32화[서준수호ep]'], [undefined, 'ACCOUNT', '외전 마지막화+후기'],
+  ])
 })
 
 // hand-made: Omniscient Reader's charged rows answered with no daily pass, and The Greatest Estate Developer's with one

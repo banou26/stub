@@ -15,8 +15,9 @@ const NUMERAL = '(\\d+(?:\\.\\d+)?|[〇一二三四五六七八九十百千]+)'
 const MARKERS = [/^\s*(\d+(?:\.\d+)?)\.?(?:\s|$)/, new RegExp(`第${NUMERAL}話`), /\b(?:Episode|Ep\.?) ?(\d+(?:\.\d+)?)/i, /(\d+(?:\.\d+)?)화/]
 
 // Words only a special's title shows, as WEBTOON's `Season 1 Afterword`, its Thai `311.5 บทส่งท้าย ซีซัน 1`, Sunday
-// Webry's `おまけ` and Tapas's `Special Episode 21 (Series Finale)` (2026-12-08, 2026-12-10 and 2026-12-11)
-const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ', 'special episode']
+// Webry's `おまけ`, Tapas's `Special Episode 21 (Series Finale)` and Naver's side story `외전-20화`, counted on its own
+// (2026-12-08, 2026-12-10 and 2026-12-11)
+const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ', 'special episode', '외전']
 
 const KANJI_DIGITS = '〇一二三四五六七八九'
 const KANJI_POWERS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 }
