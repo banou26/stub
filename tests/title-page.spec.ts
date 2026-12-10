@@ -3640,6 +3640,59 @@ test('for a reader of English alone, a manga\'s Read, Continue at chapter 97 and
   await expectRead(page, 'Reread', MANGA_PLUS, ON_MANGA_PLUS)
 })
 
+test('where Read names no chapter it keeps the tracking\'s word and opens the reader: Continue where the list skips the next chapter, and once caught up', async ({ page }) => {
+  test.setTimeout(300_000)
+  await servePlatforms(page)
+  await browserLanguages(page, ALSO_JAPANESE)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, CHAINSAW_MAN)
+  await expect(readButton(page), 'the control: the first chapter, before any is read').toHaveAttribute('href', CHAPTER_1, { timeout: 30_000 })
+  // the list's pages leave 51 to 95 out, and 232 is its newest
+  for (const progress of [50, 232]) {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await readTo(page, CHAINSAW_MAN, progress)
+    await expectRead(page, 'Continue', MANGA_PLUS, ON_MANGA_PLUS)
+  }
+})
+
+test('where Read opens a chapter, it opens the page that chapter\'s row opens: a reader of French and English on Omniscient Reader, on its page and in its preview', async ({ page }) => {
+  await servePlatforms(page)
+  await browserLanguages(page, ['fr-FR', 'en-US'])
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'fr'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const where of ['its page', 'its preview'] as const) {
+    if (where === 'its page') await openBook(page, OMNISCIENT_READER)
+    else await page.goto(`${origin}/media/${OMNISCIENT_READER}`)
+    const root = where === 'its page' ? page : modal(page)
+    const first = chapterList(root).locator('.chapter').last()
+    await expect(first.locator('.label'), `${where}: its first chapter, the prologue`).toHaveText('Chap. 0', { timeout: 30_000 })
+    const href = await first.locator('a.open').getAttribute('href')
+    expect(href, `${where}: the row opens the French edition`).toMatch(/title_no=2175&episode_no=/)
+    await expect(readButton(root), where).toHaveAttribute('href', href!)
+    await expect(readButton(root), where).toHaveText('Lire')
+    await expect(readButton(root), `${where}: where it opens, in its tooltip`).toHaveAttribute('title', 'Lire sur WEBTOON')
+  }
+})
+
+test('anime.fkn.app\'s Read of a book stays Read to its reader whatever the viewer tracks, on its page and in its preview', async ({ page }) => {
+  test.setTimeout(180_000)
+  const anime = siteOrigin('anime')
+  await page.route(url => url.href.startsWith(anime), route => route.continue())
+  await servePlatforms(page)
+  await browserLanguages(page, ALSO_JAPANESE)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await readTo(page, CHAINSAW_MAN, 97, anime)
+  for (const where of ['its page', 'its preview'] as const) {
+    if (where === 'its page') await openBook(page, CHAINSAW_MAN, anime)
+    else await page.goto(`${anime}/media/${CHAINSAW_MAN}`)
+    const root = where === 'its page' ? page : modal(page)
+    await expect(root.locator('.tracking-compact input[name="compact-progress"]'), `${where}: the control, the tracking answered`).toHaveValue('97', { timeout: 30_000 })
+    await expect(readButton(root), where).toHaveText('Read')
+    await expect(readButton(root), where).toHaveAttribute('href', MANGA_PLUS)
+    await expect(readButton(root), `${where}: where it opens, in its tooltip`).toHaveAttribute('title', ON_MANGA_PLUS)
+  }
+})
+
 /** Every label, size and address the big button had at each change of the page, from its first draw. */
 const watchReadButtons = (page: Page) => page.addInitScript(() => {
   const seen: [string, number, number, string][] = []
