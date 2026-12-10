@@ -167,7 +167,7 @@ export const followCorrection = (follow: Follow | undefined, local: LocalPlaybac
 
 export const sameRate = (a: number, b: number) => Math.abs(a - b) <= 0.001
 /** Whether `rate` is `base` or a catch-up either side of it. */
-const nudgeOf = (rate: number, base: number) => rate <= base * NUDGE_RATE + 0.001 && rate >= base / NUDGE_RATE - 0.001
+export const nudgeOf = (rate: number, base: number) => rate <= base * NUDGE_RATE + 0.001 && rate >= base / NUDGE_RATE - 0.001
 
 /**
  * A state the follower heard a while ago, moved to where the host's player is NOW.

@@ -1,5 +1,6 @@
 import type { LiveActivity, LiveActivityAnswer, LiveActivityState } from '@banou/social'
 
+import { nudgeOf } from '../party/playback'
 import { clip, httpsLink, titleLink } from './activity'
 
 /** Stub's application on the Discord Developer Portal, the one Discord shows the activity as. */
@@ -56,13 +57,13 @@ const pausedDetail = (episode: string, pausedLabel: string): string | undefined 
   return room > 0 ? `${Array.from(episode).slice(0, room).join('').trimEnd()}${suffix}` : paused
 }
 
+// in the viewer's own time, which the speed divides: at 2x a 24 minute episode reads as 12 minutes
 const timestampsOf = (playback: WatchingPlayback, now: number): LiveActivity['timestamps'] => {
   if (playback.paused) return undefined
   const duration = known(playback.duration)
-  if (duration === undefined) return { start: Math.max(0, Math.round(now - timeOf(playback) * 1000)) }
-  const time = Math.min(timeOf(playback), duration)
+  const time = Math.min(timeOf(playback), duration ?? Infinity)
   const start = Math.max(0, Math.round(now - time / rateOf(playback) * 1000))
-  return { start, end: Math.max(start, Math.round(now + (duration - time) / rateOf(playback) * 1000)) }
+  return duration === undefined ? { start } : { start, end: Math.max(start, Math.round(now + (duration - time) / rateOf(playback) * 1000)) }
 }
 
 /**
@@ -177,13 +178,14 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
     permission = state === 'allowed' ? 'allowed' : state === 'off' || state === 'asked' ? 'blocked' : 'later'
   }
 
-  // the activity's key when it is to be sent: forced, the first, changed, or playback moved off where the last one put it
+  // the activity's key when it is to be sent: forced, the first, changed, or playback moved off where the last one put
+  // it, a watch party's catch-up nudge of the speed aside
   const sendKey = (playback: WatchingPlayback, activity: LiveActivity, at: number, force: boolean) => {
     const key = JSON.stringify({ ...activity, timestamps: undefined })
     if (force || !lastSent || key !== lastSent.key) return key
     if (playback.paused) return undefined
     const expected = lastSent.time + (at - lastSent.at) / 1000 * lastSent.rate
-    const moved = playback.rate !== lastSent.rate || durationChanged(playback.duration, lastSent.duration)
+    const moved = !nudgeOf(playback.rate, lastSent.rate) || durationChanged(playback.duration, lastSent.duration)
       || Math.abs(playback.time - expected) > SEEK_DRIFT_S || at - lastSent.at >= LIVE_ACTIVITY_HEARTBEAT_MS
     return moved ? key : undefined
   }

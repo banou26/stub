@@ -146,6 +146,14 @@ describe('watchingActivityOf', () => {
     })
   })
 
+  test("with no duration the start follows the speed too, as the viewer's own time", () => {
+    const now = 1_700_000_000_000
+    for (const duration of [undefined, 0, Number.NaN]) {
+      expect(watchingActivityOf({ ...BASE_META, paused: false, time: 600, rate: 2, duration }, ORIGIN, now)?.timestamps, String(duration)).toEqual({ start: now - 300_000 })
+    }
+    expect(watchingActivityOf({ ...BASE_META, paused: false, time: 600, rate: 2, duration: 1440 }, ORIGIN, now)?.timestamps, 'the control').toEqual({ start: now - 300_000, end: now + 420_000 })
+  })
+
   test('clamps over-duration time and strips slug when title URL exceeds per-field cap', () => {
     const now = 1_700_000_000_000
     const longOrigin = `https://${'a'.repeat(175)}.app`
@@ -255,6 +263,22 @@ describe('createLiveActivitySession', () => {
     expect(fake.clears).toBe(1)
     session.dispose()
     expect(fake.clears).toBe(1)
+  })
+
+  test("a watch party's catch-up nudge of the speed sends nothing, and a speed picked does at once", async () => {
+    let now = 1_700_000_000_000
+    const fake = fakeCalls('allowed')
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
+    session.updateMeta(BASE_META)
+    let time = 100
+    for (const rate of [1, 1.05, 1, 1 / 1.05, 1, 1.25]) {
+      session.report({ paused: false, time, rate, duration: 1440 })
+      await flushMicrotasks()
+      now += 2_000
+      time += 2 * rate
+    }
+    expect(fake.sent.map(({ timestamps }) => timestamps!.end! - timestamps!.start!)).toEqual([1_440_000, 1_152_000])
+    session.dispose()
   })
 
   test('a refresh asks Social nothing before a video has played', async () => {
