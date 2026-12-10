@@ -440,7 +440,7 @@ watching (`Weiterlesen` for `Weiterschauen`, `続きから読む` for `続きか
 | `es-419` | Continuar | Volver a leer |
 | `pt-BR` | Continuar | Ler de novo |
 | `fr` | Reprendre | Relire |
-| `de` | Weiterlesen | Erneut lesen |
+| `de` | Weiterlesen | Noch einmal lesen |
 | `it` | Riprendi | Rileggi |
 | `ru` | Продолжить | Перечитать |
 | `ja` | 続きから読む | もう一度読む |
