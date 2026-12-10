@@ -918,6 +918,48 @@ describe('a book\'s big button', () => {
       }
     })
   }
+
+  // hand-made: Chainsaw Man's first four chapters on Shonen Jump+, which lets anyone read the first three and rents the
+  // fourth, and a reader in Japanese
+  const chainsawMan = { ...book(105778, 'Chainsaw Man', 'MANGA'), streamingLinks: [{ ...reader[0]!, site: '少年ジャンプ+', language: 'ja' }] }
+  const units = {
+    _id: chainsawMan._id, uri: chainsawMan.uri, episodes: [1, 2, 3, 4].map(unitNumber => ({
+      _id: `ch${unitNumber}`, uri: `ag:(jumpplus:ja.e1-${unitNumber})`, unit: 'CHAPTER', unitNumber,
+      handles: [{ relation: 'SAME_AS', node: {
+        _id: `j${unitNumber}`, uri: `jumpplus:ja.e1-${unitNumber}`, origin: 'jumpplus', url: `https://shonenjumpplus.com/episode/${unitNumber}`, language: 'ja',
+        access: unitNumber < 4 ? 'NONE' : 'PAID', releaseDate: '2026-01-01T00:00:00Z', titles: [{ title: `第${unitNumber}話` }], thumbnails: [],
+      } }],
+    })),
+  }
+
+  describe('in Japanese', () => {
+    beforeAll(() => startLanguage({ language: 'ja', languages: ['ja-JP'] }))
+    afterAll(() => startLanguage({ language: 'en', languages: ['en-US'] }))
+
+    for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
+      test(`${name}: Continue at chapter 3 opens the rented 4th, its tooltip saying so as the row's icon does, and Read with no tracking and Continue past the list read as before`, () => {
+        answers.unitsByUri[chainsawMan.uri] = units
+        /** The big button's label, address and tooltip, and the tooltip of the list's icon that opens the same page. */
+        const drawn = () => {
+          const { host, answer } = open(chainsawMan.uri)
+          answer(chainsawMan)
+          const read = root(host).querySelector('.actions a.play.read')!
+          const icon = [...root(host).querySelectorAll('[data-chapters] .chapter a.platform')].find(link => link.getAttribute('href') === read.getAttribute('href'))
+          const seen = [read.textContent, read.getAttribute('href'), read.getAttribute('title'), icon?.getAttribute('title')]
+          unmount(hosts.pop()!)
+          return seen
+        }
+        const tracked = (progress: number) => {
+          answers.bookSummaryByUri[chainsawMan.uri] = { _id: `summary:book:${chainsawMan.uri}`, status: 'WATCHING', progress, score: null, episodeCount: null, progressVolumes: null }
+        }
+        expect(drawn(), 'no tracking: the first chapter, which anyone reads').toEqual(['読む', 'https://shonenjumpplus.com/episode/1', 'Shonen Jump+ で読む', 'Shonen Jump+ で読む'])
+        tracked(3)
+        expect(drawn(), 'at chapter 3: the 4th, rented').toEqual(['続きから読む', 'https://shonenjumpplus.com/episode/4', 'Shonen Jump+ で読む, プレミアム', 'Shonen Jump+ で読む, プレミアム'])
+        tracked(4)
+        expect(drawn(), 'the control, at chapter 4: no 5th listed, so the reader, named alone').toEqual(['続きから読む', 'https://reader.example/book', '少年ジャンプ+ で読む', undefined])
+      })
+    }
+  })
 })
 
 // Post to Social keeps a title out by its genres, tags and adult mark, read off the details these pages already ask

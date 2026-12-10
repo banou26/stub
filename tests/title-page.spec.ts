@@ -3655,6 +3655,8 @@ test('right to left, the lock mirrors with the language\'s mark, on the icon\'s 
 // English is MANGA Plus
 const CHAPTER_1 = 'https://shonenjumpplus.com/episode/10834108156650024834'
 const CHAPTER_98 = 'https://shonenjumpplus.com/episode/3270375685341574016'
+// rented for points, where anyone reads the first three
+const CHAPTER_4 = 'https://shonenjumpplus.com/episode/10834108156724300654'
 const ON_JUMP_PLUS = 'Read on Shonen Jump+'
 const MANGA_PLUS = 'https://mangaplus.shueisha.co.jp/titles/100037'
 const ON_MANGA_PLUS = 'Read on MANGA Plus'
@@ -3751,6 +3753,21 @@ test('a manga\'s Read opens its first chapter, Continue at chapter 97 the 98th a
   await expect(page.locator('.actions a.play')).toHaveText('Play', { timeout: 30_000 })
   await expect(page.locator('.actions a.play')).toHaveAttribute('href', /^\/watch\//)
   await expect(page.locator('.actions a.play')).not.toHaveAttribute('target', /./)
+})
+
+test('for a reader of Japanese, Continue at chapter 3 opens the rented 4th, its tooltip saying so as its row\'s icon does, where Read opens the first as before, on its page and in its preview, at 1440 and 390 px', async ({ page }) => {
+  test.setTimeout(300_000)
+  await servePlatforms(page)
+  await browserLanguages(page, ALSO_JAPANESE)
+  await expectRead(page, 'Read', CHAPTER_1, ON_JUMP_PLUS)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await readTo(page, CHAINSAW_MAN, 3)
+  await expectRead(page, 'Continue', CHAPTER_4, `${ON_JUMP_PLUS}, Premium`)
+  await openBook(page, CHAINSAW_MAN)
+  const list = chapterList(page)
+  await expect(list.locator('.chapter .label').first()).toHaveText('Ch 232', { timeout: 30_000 })
+  await list.getByRole('button', { name: 'Page 2' }).click()
+  await expect(list.locator(`.chapter a.platform[href="${CHAPTER_4}"]`), 'as its row\'s icon says').toHaveAttribute('title', `${ON_JUMP_PLUS}, Premium`)
 })
 
 test('for a reader of English alone, a manga\'s Read, Continue at chapter 97 and Reread open its English reader, as its chapters are in Japanese, on its page and in its preview, at 1440 and 390 px', async ({ page }) => {

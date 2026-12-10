@@ -1,7 +1,7 @@
 import { css } from '@emotion/react'
 import { BookOpen, LayoutList, List, Lock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { defineMessages, useIntl } from 'react-intl'
+import { defineMessages, useIntl, type IntlShape } from 'react-intl'
 import { useSubscription } from 'urql'
 
 import { gql } from '../../generated'
@@ -19,7 +19,7 @@ import { useSetting } from '../../utils/use-setting'
 import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle } from './media-details'
-import { chapterAt, chapterRows, type ChapterRow } from './units'
+import { chapterAt, chapterRows, type ChapterPlatform, type ChapterRow } from './units'
 
 const GET_MEDIA_UNITS = gql(`
   subscription GetMediaUnits($input: MediaInput!) {
@@ -70,6 +70,10 @@ const NEEDS = defineMessages({
   ACCOUNT: { id: 'Account#source access', defaultMessage: 'Account', description: 'source access' },
   PAID: { id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' },
 })
+
+/** `on`, the words for where a chapter opens, then what reading it on `platform` needs, where it needs something. */
+const withNeeds = (intl: IntlShape, on: string, platform?: ChapterPlatform) =>
+  !platform || platform.access === 'NONE' ? on : `${on}, ${intl.formatMessage(NEEDS[platform.access])}`
 
 const style = css`
   & > .heading {
@@ -367,12 +371,11 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
             const on = platform.own || !platform.language
               ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
               : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
-            const needs = platform.access === 'NONE' ? undefined : intl.formatMessage(NEEDS[platform.access])
-            const tip = needs ? `${on}, ${needs}` : on
+            const tip = withNeeds(intl, on, platform)
             return (
               <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
                 <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
-                {needs ? <span className="lock" aria-hidden="true"><Lock size={10} strokeWidth={3}/></span> : undefined}
+                {platform.access === 'NONE' ? undefined : <span className="lock" aria-hidden="true"><Lock size={10} strokeWidth={3}/></span>}
                 {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
               </a>
             )
@@ -471,8 +474,9 @@ const READ_LABELS = defineMessages({
 /**
  * A book's big button in place of Play, opened in a new tab as a source's page is, its tooltip naming where it opens.
  * Given the `chapters` a site lists (`useChapterRows`), it reads as Play does, Read, Continue or Reread from the viewer's
- * `tracked` reading, and opens the chapter `readTarget` names where its row does, else `link`, the book's official
- * reader; its label never waits for the list. Given none, it reads Read and opens `link`. Opening it marks nothing read.
+ * `tracked` reading, and opens the chapter `readTarget` names where its row does, its tooltip then saying what reading
+ * it there needs as the row's icon does, else `link`, the book's official reader; its label never waits for the list.
+ * Given none, it reads Read and opens `link`. Opening it marks nothing read.
  */
 export const ReadOn = ({ link, chapters, tracked }: { link: { site: string, url: string }, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
   const intl = useIntl()
@@ -482,7 +486,7 @@ export const ReadOn = ({ link, chapters, tracked }: { link: { site: string, url:
   const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site
   return href
     ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer" title={intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })}>
+      <a className="play read" href={href} target="_blank" rel="noreferrer" title={withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)}>
         <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage(READ_LABELS[label])}
       </a>
     )
