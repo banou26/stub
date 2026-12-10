@@ -6,6 +6,9 @@ import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
+import { EITHER, TERMS } from '../../../src/tracking/terms'
+import { catalogues } from '../../languages'
+
 // HOR-1064 (a My list page), drawn from the lists the worker joins, with urql faked as one answer and a record of
 // every save the page sends.
 
@@ -225,6 +228,17 @@ test('a list of shows and books lists All, Watch list and Read list with their c
   expect(titles(host)).toEqual(['Chainsaw Man', 'Omniscient Reader'])
   click([...host.querySelectorAll('.tab')].at(-1))
   expect(titles(host)).toEqual(['Chainsaw Man', 'Look Back', 'Omniscient Reader'])
+})
+
+// pt-BR's Read list once read Para ler, the word of the Plan to read tab drawn under it
+test('in every catalogue, Watch list and Read list read as none of the statuses the tabs under them name', () => {
+  const statuses = [...Object.values(TERMS.VIDEO.statuses), ...Object.values(TERMS.BOOK.statuses), ...Object.values(EITHER)].map(status => status.id!)
+  for (const [language, words] of Object.entries(catalogues())) {
+    const said = (id: string) => words[id]?.trim().toLocaleLowerCase(language)
+    const labels = ['Watch list#works watched', 'Read list#works read'].map(said)
+    expect(labels, `${language}: the control, both translated`).not.toContain(undefined)
+    for (const label of labels) expect(statuses.map(said), `${language}: ${label}`).not.toContain(label)
+  }
 })
 
 test.each([{ other: 'anime', host: 'anime.fkn.app' }, { other: 'movie', host: 'movies.fkn.app' }, { other: 'series', host: 'series.fkn.app' }] as const)('$host never asks the reading lists, so it lists no book and draws no medium control', ({ other }) => {

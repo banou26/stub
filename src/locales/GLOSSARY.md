@@ -355,19 +355,20 @@ Completed, so the two are different words, as a film's Watched is.
 My list holding both a show and a book has a control of what it lists, `All`, `Watch list` and `Read list` (the works
 watched and the works read, the owner's words of 2026-12-09), each with its count. A language says list where its words
 fit the control on a 360 px phone, under the heading and beside the layout toggle (Montserrat at 13 px, 242 px for the
-three with their counts); where they do not, it keeps a noun for the watching and the reading (`Просмотр`, `視聴`), or a
-short form of its own watch list (`Liste à voir`, `Para ver`), never a verb, nor a past participle as a one-shot's Read
-toggle, nor a status's word. Under `All` the tabs name a status in words that fit a show and a book alike, a message of
+three with their counts); where they do not, it keeps a noun for the watching and the reading (`Просмотр`, `視聴`) or
+for the works watched and read (`Vídeos`, `Lectures`). Never a verb, nor a past participle as a one-shot's Read toggle, nor words that read as a status the tabs
+under it name: `Para ler` is pt-BR's Plan to read, and `Para ver`, `Liste à lire`, `Ke čtení` and `לקריאה` read as Plan
+to watch or Plan to read too. Under `All` the tabs name a status in words that fit a show and a book alike, a message of
 their own (`Completed#list status, watched or read`) where a language words them apart (Russian `Завершено` for
 `Просмотрено` and `Прочитано`); Paused is shared as above. Under `Watch list` the tabs read the video words, under
 `Read list` the book words.
 
 | | Watch list | Read list | In progress | Planned | Completed | Dropped |
 | --- | --- | --- | --- | --- | --- | --- |
-| `es-419` | Para ver | Para leer | En curso | Planeado | Completado | Abandonado |
-| `pt-BR` | Para ver | Para ler | Em andamento | Planejado | Completo | Abandonado |
-| `fr` | Liste à voir | Liste à lire | En cours | Prévu | Terminé | Abandonné |
-| `de` | Schauliste | Leseliste | Angefangen | Geplant | Beendet | Abgebrochen |
+| `es-419` | Videos | Lecturas | En curso | Planeado | Completado | Abandonado |
+| `pt-BR` | Vídeos | Leituras | Em andamento | Planejado | Completo | Abandonado |
+| `fr` | Vidéos | Lectures | En cours | Prévu | Terminé | Abandonné |
+| `de` | Watchlist | Leseliste | Angefangen | Geplant | Beendet | Abgebrochen |
 | `it` | Visione | Lettura | In corso | In programma | Completato | Abbandonato |
 | `ru` | Просмотр | Чтение | В процессе | В планах | Завершено | Брошено |
 | `ja` | 視聴 | 読書 | 進行中 | 予定 | 完了 | 中止 |
@@ -377,7 +378,7 @@ their own (`Completed#list status, watched or read`) where a language words them
 | `tr` | İzleme | Okuma | Devam ediyor | Planlandı | Tamamlandı | Bırakıldı |
 | `pl` | Wideo | Lektura | W trakcie | Planuję | Ukończone | Porzucone |
 | `ar` | قائمة المشاهدة | قائمة القراءة | قيد المتابعة | في الخطة | مكتمل | متروك |
-| `he` | לצפייה | לקריאה | בתהליך | מתוכנן | הושלם | ננטש |
+| `he` | צפייה | קריאה | בתהליך | מתוכנן | הושלם | ננטש |
 | `id` | Tontonan | Bacaan | Sedang diikuti | Direncanakan | Selesai | Berhenti |
 | `ms` | Tontonan | Bacaan | Sedang diikuti | Dirancang | Selesai | Digugurkan |
 | `vi` | Phim | Truyện | Đang theo dõi | Dự định | Đã xong | Bỏ dở |
@@ -386,7 +387,7 @@ their own (`Completed#list status, watched or read`) where a language words them
 | `uk` | Перегляд | Читання | У процесі | У планах | Завершено | Покинуто |
 | `nl` | Kijklijst | Leeslijst | Bezig | Gepland | Voltooid | Gestopt |
 | `sv` | Tittlista | Läslista | Pågående | Planerad | Klar | Avbruten |
-| `cs` | Ke sledování | Ke čtení | Probíhá | Plánuji | Dokončeno | Zahozeno |
+| `cs` | Sledování | Četba | Probíhá | Plánuji | Dokončeno | Zahozeno |
 | `el` | Προβολή | Ανάγνωση | Σε εξέλιξη | Στα σχέδια | Το τελείωσα | Το παράτησα |
 | `ro` | Vizionare | Lectură | În curs | Planificat | Terminat | Abandonat |
 | `hu` | Nézés | Olvasás | Folyamatban | Tervezem | Befejezve | Abbahagyva |
