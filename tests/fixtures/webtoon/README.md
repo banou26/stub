@@ -22,3 +22,9 @@ found on `https://www.webtoons.com/en/canvas/list?genreTab=ALL&sortOrder=UPDATE`
 HTTP 200 with the bytes of `unknown-title.json`, and asked of `https://m.webtoons.com/api/v1/canvas/1122791/episodes?pageSize=500`
 answered its episodes. Canvas numbers its works apart, so a Canvas link mints no handle
 (`tests/unit/sources/reading/links.test.ts`).
+
+## Pictures, measured 2026-12-10
+
+A row's `thumbnail` is a path on WEBTOON's picture hosts. `https://webtoon-phinf.pstatic.net/<path>` answered 403 with
+no `Referer` and the PNG with WEBTOON's own, and `https://swebtoon-phinf.pstatic.net/<path>` answered the same PNG
+(202 by 142) with no `Referer` and with another site's, so a row's picture is drawn from the second.

@@ -7,7 +7,7 @@ import { fetchListed, languageOf, makeReadingMedia, makeUnit, numberUnits, readi
 import { sameAs } from '../utils'
 
 type Purchase = { is_free: boolean, rentable_via_ticket: boolean, unavailable: boolean }
-type Row = { readable_product_id: string, title: string, display_open_at: string, viewer_uri: string, purchase_info: Purchase }
+type Row = { readable_product_id: string, title: string, display_open_at: string, viewer_uri: string, thumbnail_uri: string | null, purchase_info: Purchase }
 
 // An episode page names its series in an attribute: <script id='episode-json' data-value='{&quot;readableProduct...'>
 const EPISODE_JSON = /<script id='episode-json'[^>]*data-value='([^']*)'/
@@ -62,6 +62,7 @@ const unitsOf = (site: ReadingSite, id: string, rows: Row[]) => {
     language,
     url: row.viewer_uri,
     titles: [{ language, title: row.title }],
+    thumbnails: row.thumbnail_uri ? [{ url: row.thumbnail_uri }] : [],
     releaseDate: row.display_open_at,
   }))
 }

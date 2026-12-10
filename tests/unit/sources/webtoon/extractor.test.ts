@@ -54,6 +54,7 @@ test('the viewer\'s edition answers whole in one request: every row free, the pr
     mediaUri: 'webtoon:en.2154', unit: 'CHAPTER', access: 'NONE', language: 'en',
     url: 'https://www.webtoons.com/en/action/omniscient-reader/episode-0-prologue/viewer?title_no=2154&episode_no=1',
     releaseDate: '2020-08-19T00:00:21.000Z',
+    thumbnails: [{ url: 'https://swebtoon-phinf.pstatic.net/20200806_96/1596690136926gY6OI_PNG/thumb_1596689731242215419.png' }],
   })
   expect(media.episodes.every((unit: any) => unit.access === 'NONE' && unit.episodeNumber === undefined && !unit.unitSequence)).toBe(true)
 })

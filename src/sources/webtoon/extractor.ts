@@ -14,7 +14,13 @@ export const supportedUris = [origin]
 const PAGE_SIZE = 500
 const PAGES = 4
 
-type WebtoonEpisode = { episodeNo: number, episodeTitle: string, exposureDateMillis: number, viewerLink: string }
+/**
+ * Where a row's `thumbnail` path is drawn from: this host answered it with no referrer and with another site's, where
+ * `webtoon-phinf.pstatic.net` answered 403 to both (measured 2026-12-10).
+ */
+export const PICTURES = 'https://swebtoon-phinf.pstatic.net'
+
+type WebtoonEpisode = { episodeNo: number, episodeTitle: string, exposureDateMillis: number, viewerLink: string, thumbnail: string }
 // An unknown title answers 200 with `{ result: null, success: false }`, not a 404 (measured 2026-12-08)
 type WebtoonList = { result: { episodeList: WebtoonEpisode[], nextCursor: number } | null }
 
@@ -54,6 +60,7 @@ const answer = async (ids: string[], ctx: ExtractorServerContext) => {
       language,
       url: `${originUrl}${row.viewerLink}`,
       titles: [{ language, title: row.episodeTitle }],
+      thumbnails: [{ url: `${PICTURES}${row.thumbnail}` }],
       releaseDate: new Date(row.exposureDateMillis).toISOString(),
     })),
   })

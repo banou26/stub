@@ -91,7 +91,9 @@ test('Chainsaw Man\'s two parts arrive as one answer: each episode page gives it
   expect(media.episodes[0]).toMatchObject({
     uri: `jumpplus:ja.e${PART_1}-${PART_1}`, mediaUri: `jumpplus:ja.e${PART_1}`, unit: 'CHAPTER', language: 'ja',
     url: `${JUMPPLUS}/episode/${PART_1}`, releaseDate: '2019-04-08T03:00:00Z',
+    thumbnails: [{ url: JSON.parse(RECORDED[`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=10834108156650024830&sort_order=asc&offset=0`]!)[0].thumbnail_uri }],
   })
+  expect(media.episodes[0].thumbnails[0].url, 'the shared reader\'s picture host').toMatch(/^https:\/\/cdn-scissors\.gigaviewer\.com\//)
   // part 2, the other series, as a SAME_AS handle with its own units
   expect(media.handles.map((handle: any) => [handle.relation, handle.node.uri])).toEqual([['SAME_AS', `jumpplus:ja.e${PART_2}`]])
   expect(rowsOf(media.handles[0].node).map(([number, access]: unknown[]) => [number, access])).toEqual([

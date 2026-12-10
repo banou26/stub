@@ -41,3 +41,6 @@ Hand-made in the tests, and never answered by a site: a 404 on an episode page (
 `/episode/1` when measured, a 20 KB page not kept here), a 404 and a 500 on a list window, a 500 on an episode page, a
 row made `rentable_via_ticket`, a second episode of part 1 answered with the first one's page, and Look Back's page
 with its series made null (its recorded page names one).
+
+A row's `thumbnail_uri` is on `cdn-scissors.gigaviewer.com` in every recorded window, and one of them (Chainsaw Man's
+first chapter) answered its JPEG (280 by 140) with no `Referer` and with another site's (2026-12-10).
