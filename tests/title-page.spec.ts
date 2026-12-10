@@ -3522,6 +3522,133 @@ test('a chapter at or under the progress the viewer tracks carries the read mark
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.matches('.chapter > a.open'), [bar!.x + bar!.width / 2, bar!.y + bar!.height / 2]), 'a click on the mark opens the chapter').toBe(true)
 })
 
+// The lock, look B of the owner's pick of 2026-12-09: on each icon whose platform needs an account or a payment for that
+// chapter, a small lock in a round dark badge on the icon's top corner at its end, where its language's mark is on the
+// bottom one. Shonen Jump+ lets anyone read Chainsaw Man's first three chapters and the 98th and 99th, and rents every
+// other one it lists for points (tests/fixtures/gigaviewer)
+const CHAINSAW_LOCKED = CHAINSAW_NEWEST.map(label => !['Ch 99', 'Ch 98'].includes(label))
+
+/** Each row of the list's page: its label, and whether its icon carries the lock. */
+const lockedRows = (list: Locator) => list.locator('.chapter').evaluateAll(rows => rows.map(row => [row.querySelector('.label')!.textContent, Boolean(row.querySelector('.platform .lock'))]))
+
+/**
+ * A lock as drawn: the contrast of its glyph on its fill, and the worst, over every grey a picture under it may be, of
+ * the better of its fill's and its ring's contrast against that grey (a colour's contrast is its luminance's, which a
+ * grey matches); whether its fill is opaque, whether it and its glyph are greys, and how it moves.
+ */
+const lockLook = (lock: Locator) => lock.evaluate(element => {
+  const rgba = (value: string) => {
+    const [r, g, b, a = 1] = value.match(/[\d.]+/g)!.map(Number)
+    return [r!, g!, b!, a]
+  }
+  const over = (top: number[], under: number[]) => under.map((channel, index) => index === 3 ? 1 : top[index]! * top[3]! + channel * (1 - top[3]!))
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.slice(0, 3).map(channel => channel / 255).map(channel => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const contrast = (one: number[], other: number[]) => {
+    const [light, dark] = [luminance(one), luminance(other)].sort((a, b) => b - a)
+    return (light! + 0.05) / (dark! + 0.05)
+  }
+  const style = getComputedStyle(element)
+  const fill = rgba(style.backgroundColor)
+  const ring = over(rgba(style.borderTopColor), fill)
+  const glyph = over(rgba(getComputedStyle(element.querySelector('svg rect')!).stroke), fill)
+  const greys = Array.from({ length: 256 }, (_, grey) => [grey, grey, grey, 1])
+  const grey = (rgb: number[]) => rgb[0] === rgb[1] && rgb[1] === rgb[2]
+  return {
+    glyph: contrast(glyph, fill),
+    edge: Math.min(...greys.map(under => Math.max(contrast(fill, under), contrast(ring, under)))),
+    opaque: fill[3] === 1,
+    greys: [fill, ring, glyph].every(grey),
+    motion: [style.animationName, style.transitionDuration],
+  }
+})
+
+test('a chapter that needs an account or a payment on its platform has a lock on that icon, at its top corner at its end, holding contrast, named in its tooltip, and none where anyone reads it, compact and normal, at 1440, 390 and 360 px', async ({ page }) => {
+  test.setTimeout(180_000)
+  await servePlatforms(page)
+  for (const [width, height] of [[1440, 900], [390, 844], [360, 740]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, CHAINSAW_MAN)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label'), `${width} px`).toHaveText(CHAINSAW_NEWEST, { timeout: 30_000 })
+    for (const [index, view] of ['compact', 'normal'].entries()) {
+      await views(page).nth(index).click()
+      await expect(views(page).nth(index)).toHaveAttribute('aria-pressed', 'true')
+      const at = `${width} px, ${view}`
+      const labels = view === 'compact' ? CHAINSAW_NEWEST : CHAINSAW_NEWEST.map(label => label.slice(3))
+      expect(await lockedRows(list), `${at}: the rows Shonen Jump+ rents`).toEqual(labels.map((label, row) => [label, CHAINSAW_LOCKED[row]]))
+      const icons = list.locator('.chapter .platform')
+      expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.getAttribute('aria-label')])), `${at}: what each icon needs, in its tooltip and its name`).toEqual(CHAINSAW_LOCKED.map(locked => {
+        const words = locked ? 'Read on Shonen Jump+ in Japanese, Premium' : 'Read on Shonen Jump+ in Japanese'
+        return [words, words]
+      }))
+      expect(new Set(await list.locator('.chapter .lock').evaluateAll(locks => locks.map(lock => lock.getAttribute('aria-hidden')))), `${at}: hidden from a screen reader, which the icon's name tells`).toEqual(new Set(['true']))
+      for (const chapter of await list.locator('.chapter').filter({ has: page.locator('.lock') }).all()) {
+        await chapter.scrollIntoViewIfNeeded()
+        const [row, title, icon, lock, language] = await Promise.all([chapter, chapter.locator('.title'), chapter.locator('.platform'), chapter.locator('.lock'), chapter.locator('.platform .language')].map(part => part.boundingBox()))
+        const name = `${at}, ${await chapter.locator('.label').textContent()}`
+        const middle = icon!.y + icon!.height / 2
+        expect(lock!.y + lock!.height, `${name}: on the icon's top corner`).toBeLessThanOrEqual(middle)
+        expect(lock!.x + lock!.width, `${name}: at its end, the right`).toBeGreaterThan(icon!.x + icon!.width)
+        expect(lock!.y + lock!.height, `${name}: above the language's mark`).toBeLessThanOrEqual(language!.y)
+        expect(language!.y, `${name}: the language's mark on the bottom one`).toBeGreaterThanOrEqual(middle)
+        expect([lock!.x >= row!.x, lock!.x + lock!.width <= row!.x + row!.width, lock!.y >= row!.y], `${name}: inside its row`).toEqual([true, true, true])
+        if (width < 768) expect(lock!.y, `${name}: under the title, the icons' line on a phone`).toBeGreaterThanOrEqual(title!.y + title!.height - 0.5)
+      }
+      const look = await lockLook(list.locator('.chapter .lock').first())
+      expect(look.glyph, `${at}: its lock on its fill`).toBeGreaterThanOrEqual(4.5)
+      expect(look.edge, `${at}: its fill or its ring holds 3 to 1 against any icon under it`).toBeGreaterThanOrEqual(3)
+      expect([look.opaque, look.greys], `${at}: an opaque fill, no colour of its own`).toEqual([true, true])
+      expect(look.motion, `${at}: no motion`).toEqual(['none', '0s'])
+      expect(await overflowX(page), `${at}: nothing scrolls sideways`).toBe(0)
+    }
+    await views(page).first().click()
+    await list.getByRole('button', { name: 'Page 2' }).click()
+    expect(await lockedRows(list), `${width} px: the first chapters, from the first window`).toEqual([['Ch 4', true], ['Ch 3', false], ['Ch 2', false], ['Ch 1', false]])
+  }
+})
+
+test('a click on an icon\'s lock opens that icon\'s page in a new tab, as a click on the icon does, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, CHAINSAW_MAN)
+    const newest = chapterList(page).locator('.chapter').first()
+    await expect(newest.locator('.label')).toHaveText('Ch 232', { timeout: 30_000 })
+    await newest.scrollIntoViewIfNeeded()
+    const lock = (await newest.locator('.lock').boundingBox())!
+    const [x, y] = [lock.x + lock.width / 2, lock.y + lock.height / 2]
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('a')?.matches('a.platform'), [x, y]), `${width} px: the icon's link is under the lock, over the row's`).toBe(true)
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), page.mouse.click(x, y)])
+    await expect.poll(() => tab.url(), `${width} px: its chapter, in a new tab`).toBe(CHAPTER_232)
+    await tab.close()
+    expect(page.url(), `${width} px: the page stays`).toContain('/title/')
+  }
+})
+
+test('right to left, the lock mirrors with the language\'s mark, on the icon\'s top corner at its end, its left, its words in Arabic, nothing sideways, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  // a reader of Arabic alone, so Shonen Jump+'s Japanese carries its mark
+  await browserLanguages(page, ['ar'])
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ar'])
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, CHAINSAW_MAN)
+    const newest = chapterList(page).locator('.chapter').first()
+    await expect(newest.locator('.lock'), `${width} px`).toHaveCount(1, { timeout: 30_000 })
+    expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
+    await newest.scrollIntoViewIfNeeded()
+    const [icon, lock, language] = await Promise.all(['.platform', '.lock', '.platform .language'].map(part => newest.locator(part).boundingBox()))
+    expect(lock!.x, `${width} px: the lock at the icon's end, its left`).toBeLessThan(icon!.x)
+    expect(language!.x, `${width} px: as the language's mark is`).toBeLessThan(icon!.x)
+    expect(lock!.y + lock!.height, `${width} px: the lock on the top corner, the mark on the bottom one`).toBeLessThanOrEqual(language!.y)
+    await expect(newest.locator('.platform'), `${width} px: what it needs, after where it opens`).toHaveAttribute('title', /^اقرأ على .*Shonen Jump\+.*, مميز$/)
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+  }
+})
+
 // A book's big button as Play is a show's, the owner's ask of 2026-12-08: Read, Continue once a chapter is read and
 // Reread once completed, opening that chapter where its row does, in a new tab, when that is in one of the viewer's
 // languages, and else the book's reader. Chainsaw Man's chapters are on Shonen Jump+ in Japanese, and its reader in
