@@ -811,6 +811,25 @@ describe('a book\'s chapter list', () => {
       expect(answers.units, 'an anime\'s').toEqual([])
     })
   }
+
+  test('past seven pages a box takes a chapter\'s number and shows its page, its row focused', async () => {
+    const { host, answer } = titlePage(book.uri)
+    answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: Array.from({ length: 85 }, (_, index) => chapter(index + 1)) }
+    answer(book)
+    const box = host.querySelector<HTMLInputElement>('[data-chapters] form input[type="number"]')
+    expect(box, '85 chapters, past seven pages of 12').not.toBeNull()
+    expect(box!.closest('label')?.textContent).toBe('Chapter')
+    // the page's DOM moves no focus, so the row is read off the element `focus` was called on
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    box!.value = '10'
+    await act(() => { box!.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true })) })
+    expect([...host.querySelectorAll('[data-chapters] .chapter .label')].map(label => label.textContent)).toEqual(['Ch 13', 'Ch 12', 'Ch 11', 'Ch 10', 'Ch 9', 'Ch 8', 'Ch 7', 'Ch 6', 'Ch 5', 'Ch 4', 'Ch 3', 'Ch 2'])
+    expect((focus.mock.contexts.at(-1) as HTMLElement | undefined)?.closest('.chapter')?.querySelector('.label')?.textContent).toBe('Ch 10')
+    focus.mockRestore()
+    answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: Array.from({ length: 84 }, (_, index) => chapter(index + 1)) }
+    answer(book)
+    expect(host.querySelector('[data-chapters] form'), 'the control: seven pages, no box').toBeNull()
+  })
 })
 
 // Post to Social keeps a title out by its genres, tags and adult mark, read off the details these pages already ask

@@ -2,7 +2,7 @@
 // WEBTOON in English and French (tests/fixtures/webtoon), Chainsaw Man on Shonen Jump+ (tests/fixtures/gigaviewer).
 import { expect, test } from 'vite-plus/test'
 
-import { chapterRows, newestFirst, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
+import { chapterAt, chapterRows, newestFirst, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
 
 const node = (origin: string, language: string, id: string, title: string, releaseDate: string, fields: Partial<UnitNode> = {}): UnitNode => ({
   origin, language, url: `https://${origin}.example/${language}/${id}`, access: 'NONE', releaseDate, titles: [{ title }],
@@ -88,4 +88,13 @@ test('the rows at or under the progress are read, a special under the newest of 
 test('newestFirst keeps every row once, specials included', () => {
   const rows = chapterRows(OMNISCIENT, 'en')
   expect(newestFirst([...rows].reverse()).map(row => row.key)).toEqual(rows.map(row => row.key))
+})
+
+test('a number typed finds its chapter, or the newest under it, else the oldest row', () => {
+  const rows = chapterRows(OMNISCIENT, 'en')
+  const shown = (number: number) => labels([rows[chapterAt(rows, number)]!])[0]
+  expect(shown(312)).toBe(312)
+  expect(shown(100), 'a number the list skips').toBe(1)
+  expect(shown(9999)).toBe(313)
+  expect(shown(-1), 'under every chapter').toBe(0)
 })

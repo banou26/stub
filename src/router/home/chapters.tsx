@@ -2,7 +2,7 @@ import type { Tracked } from '../title/facts'
 
 import { css } from '@emotion/react'
 import { LayoutList, List } from 'lucide-react'
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 
@@ -17,7 +17,8 @@ import { readChapterView, setChapterView, watchChapterView, type ChapterView } f
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { useSetting } from '../../utils/use-setting'
 import { currentMedia } from './modal-media'
-import { chapterRows, type ChapterRow } from './units'
+import { JUMP_PAGES, jumpStyle } from './media-details'
+import { chapterAt, chapterRows, type ChapterRow } from './units'
 
 const GET_MEDIA_UNITS = gql(`
   subscription GetMediaUnits($input: MediaInput!) {
@@ -331,16 +332,29 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
  * opening the platform in the viewer's language when one has it, and each of its platforms' icons opening that one, all
  * in a new tab. It asks for them itself, with `units`, which only a book's preview and page send; nothing is drawn while
  * no platform has listed a chapter. The rows are compact or normal as the viewer last picked, on this heading's control.
- * `tracked` marks the rows at or under the viewer's progress read.
+ * `tracked` marks the rows at or under the viewer's progress read. Past seven pages a box takes a chapter's number and
+ * shows its page.
  */
 export const Chapters = ({ input, tracked, className }: { input: { uri?: string, slug?: string }, tracked?: Tracked, className?: string }) => {
   const intl = useIntl()
   const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !input.uri })
   const view = useSetting(readChapterView, watchChapterView)
   const hidden = useHiddenIcons()
+  // the row the box last showed, and how often, so the same number typed again shows it again
+  const [jump, setJump] = useState<{ index: number, times: number }>()
+  const box = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    if (jump) list.current?.children[jump.index % PAGE]?.querySelector<HTMLElement>('a.open')?.focus()
+  }, [jump])
   const episodes = currentMedia(result, input.uri)?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
   const rows = chapterRows(episodes, intl.locale, tracked?.progress ?? 0)
   if (!rows.length) return null
+  const show = (event: Event) => {
+    event.preventDefault()
+    const number = Number.parseFloat(box.current!.value)
+    if (!Number.isNaN(number)) setJump({ index: chapterAt(rows, number), times: (jump?.times ?? 0) + 1 })
+  }
   const heading = intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })
   return (
     <section css={style} className={className} data-chapters>
@@ -358,9 +372,21 @@ export const Chapters = ({ input, tracked, className }: { input: { uri?: string,
           })}
         </div>
       </div>
-      <Paged key={input.uri} items={rows} size={PAGE} label={heading}>
+      {
+        rows.length > JUMP_PAGES * PAGE
+          ? (
+            <form css={jumpStyle} onSubmit={show}>
+              <label>
+                {intl.formatMessage({ id: 'Chapter#jump to', defaultMessage: 'Chapter', description: 'jump to' })}
+                <input ref={box} type="number" inputMode="decimal"/>
+              </label>
+            </form>
+          )
+          : undefined
+      }
+      <Paged key={`${input.uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index}>
         {page => (
-          <ol className={view === 'normal' ? 'chapters normal' : 'chapters'}>
+          <ol ref={list} className={view === 'normal' ? 'chapters normal' : 'chapters'}>
             {page.map(row => <Chapter key={row.key} row={row} view={view} hidden={hidden}/>)}
           </ol>
         )}

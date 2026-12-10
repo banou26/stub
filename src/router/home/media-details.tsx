@@ -999,10 +999,11 @@ export const EpisodesPlaceholder = ({ count = 3 }: { count?: number }) => (
   </div>
 )
 
-// past seven pages, the box to type an episode's number in
-const JUMP_PAGES = 7
+/** Past this many pages, a list draws the box to type a number in. */
+export const JUMP_PAGES = 7
 
-const jumpStyle = css`
+/** The look of the box past a long list's seventh page that takes a number and shows its page. */
+export const jumpStyle = css`
   display: flex;
   justify-content: flex-end;
   margin-bottom: 1.2rem;

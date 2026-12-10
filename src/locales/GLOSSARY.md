@@ -434,7 +434,8 @@ A book's chapter list heads its rows `Chapters#list heading`, a list's name wher
 `화수`, `话数`): `話一覧`, `회차`, `章节`. A row's `Ch {number}` is the short mark the language's manga sites write, or the
 word where they write none shorter; a row with no number is `Special#a chapter with no number`, a chapter's word where
 `Special` names an episode or a show (`فصل خاص`, `Specjalny`, `Экстра`, `특별편`). The heading's control picks `Compact` or
-`Normal` rows, words agreeing with the language's word for a layout. `Read on {name} in {language}` names a platform in
+`Normal` rows, words agreeing with the language's word for a layout. Past seven pages, `Chapter#jump to` labels the box a
+chapter's number is typed in, as `Episode` labels an episode list's (`話数`, `회차`, `话数`, as `集数` does). `Read on {name} in {language}` names a platform in
 another language than the viewer's, Intl's name for it in parentheses where the words around it would ask a case of it
 (`Auf {name} lesen ({language})`, `Читать на {name} ({language})`).
 

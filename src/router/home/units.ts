@@ -83,3 +83,9 @@ export const chapterRows = (slots: readonly UnitSlot[], language: string, progre
   const firstRead = progress > 0 ? rows.findIndex(row => row.number !== undefined && row.number <= progress) : -1
   return firstRead < 0 ? rows : rows.map((row, index) => index >= firstRead ? { ...row, read: true } : row)
 }
+
+/** Where the list shows chapter `number`: the newest row numbered at or under it, else the last row. */
+export const chapterAt = (rows: readonly ChapterRow[], number: number): number => {
+  const at = rows.findIndex(row => row.number !== undefined && row.number <= number)
+  return at < 0 ? rows.length - 1 : at
+}
