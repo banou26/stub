@@ -104,6 +104,41 @@ export const fetchListed = async (ctx: ExtractorServerContext, url: string) => {
 }
 
 /**
+ * A platform's list read in two windows, at most two requests however long it is: `urls` are its newest window's
+ * address, then its first window's, and `rowsOf` takes a window's rows, in the order asked, out of its answer. Answers
+ * the rows oldest first, each once by `keyOf`, or none when either window is gone (a 404), as one window alone would
+ * leave a gap. Any other failure throws, as `fetchListed`.
+ */
+export const readWindows = async <Answer, Row>(
+  ctx: ExtractorServerContext,
+  urls: readonly string[],
+  rowsOf: (answer: Answer) => Row[],
+  keyOf: (row: Row) => unknown,
+): Promise<Row[]> => {
+  const [newest, first] = await Promise.all(urls.map(async url => {
+    const response = await fetchListed(ctx, url)
+    return response && rowsOf(await response.json() as Answer)
+  }))
+  return newest && first ? [...new Map([...first, ...newest.reverse()].map(row => [keyOf(row), row])).values()] : []
+}
+
+/**
+ * `read` kept for the tab, for what never changes, as the series an episode or an address names: each key is read
+ * once, and its answer kept, a 404's included; a read that failed is asked again on the next ask.
+ */
+export const keptForTab = <T>(read: (key: string, ctx: ExtractorServerContext) => Promise<T>) => {
+  const kept = new Map<string, Promise<T>>()
+  return (key: string, ctx: ExtractorServerContext) => {
+    const known = kept.get(key) ?? read(key, ctx).catch((error: unknown) => {
+      kept.delete(key)
+      throw error
+    })
+    kept.set(key, known)
+    return known
+  }
+}
+
+/**
  * A reading source's resolvers: asked about a book with `units`, which only a book's preview and page send, and an
  * address naming ids of `origin`, it answers those ids; anything else gets nothing, before any request.
  */
