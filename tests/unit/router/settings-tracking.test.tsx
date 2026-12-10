@@ -16,10 +16,14 @@ const social = vi.hoisted(() => ({
   installed: false,
   down: false,
   state: { state: 'off' } as { state: string, kinds?: string[] },
+  liveState: { state: 'off' } as { state: string },
   installs: 0,
   read: 0,
+  liveRead: 0,
   asks: [] as object[],
+  liveAsks: 0,
   stops: 0,
+  liveStops: 0,
   answered: Promise.resolve(),
 }))
 vi.mock('@fkn/lib/packages', () => ({
@@ -32,7 +36,7 @@ vi.mock('@fkn/lib/packages', () => ({
     if (!social.installed) throw Object.assign(new Error('not installed'), { code: 'not-installed' })
     return {
       remote: {
-        hello: async () => ({ protocol: 2, min: 1 }),
+        hello: async () => ({ protocol: 3, min: 1 }),
         publishing: async () => {
           if (social.down) throw new Error('down')
           await social.answered
@@ -50,6 +54,22 @@ vi.mock('@fkn/lib/packages', () => ({
           social.stops++
           social.state = { state: 'off' }
           return social.state
+        },
+        liveActivity: async () => {
+          if (social.down) throw new Error('down')
+          social.liveRead++
+          return social.liveState
+        },
+        allowLiveActivity: async () => {
+          if (social.down) throw new Error('down')
+          social.liveAsks++
+          if (social.liveState.state !== 'allowed') social.liveState = { state: 'asked' }
+          return social.liveState
+        },
+        stopLiveActivity: async () => {
+          social.liveStops++
+          social.liveState = { state: 'off' }
+          return social.liveState
         },
       },
       // a connection open for the whole test, as @fkn/lib's closed is until the package goes
@@ -80,7 +100,8 @@ beforeEach(async () => {
   // a call that throws drops the one connection the page keeps, so each test connects afresh
   social.down = true
   await publishing.publishing()
-  Object.assign(social, { installed: false, down: false, state: { state: 'off' }, installs: 0, read: 0, asks: [], stops: 0, answered: Promise.resolve() })
+  await publishing.liveActivity()
+  Object.assign(social, { installed: false, down: false, state: { state: 'off' }, liveState: { state: 'off' }, installs: 0, read: 0, liveRead: 0, asks: [], liveAsks: 0, stops: 0, liveStops: 0, answered: Promise.resolve() })
 })
 
 const hosts: HTMLElement[] = []
@@ -368,5 +389,58 @@ describe('what is posted, under Post to Social', () => {
       await act(() => { picker(german.host).click() })
       for (const term of ['erwachsene', 'Adult']) expect(await search(german.host, term), term).toEqual(['Ab 18'])
     })
+  })
+})
+
+describe('Share live activity on Social', () => {
+  const liveElements = (host: HTMLElement) => {
+    const group = host.querySelector('[data-setting="social-live"]')!
+    const toggle = group.querySelector<HTMLInputElement>('input[role="switch"]')!
+    return {
+      toggle,
+      on: () => (toggle.checked as boolean | undefined) ?? toggle.hasAttribute('checked'),
+      press: async (on: boolean) => {
+        await act(() => {
+          Object.assign(toggle, { checked: on })
+          toggle.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        await settle()
+      },
+      line: () => [...group.querySelectorAll('.line')].map(node => [node.tagName, node.textContent, node.getAttribute('href')]),
+    }
+  }
+
+  test('shown off when not installed, installs Social only when pressed on, and stops cleanly when turned off', async () => {
+    const { host } = await render()
+    const live = liveElements(host)
+    expect(live.toggle.closest('label')!.textContent).toBe('Share live activity on Social')
+    expect([live.on(), live.line(), social.installs, social.liveAsks]).toEqual([false, [], 0, 0])
+
+    await live.press(true)
+    expect([social.installs, social.liveAsks]).toEqual([1, 1])
+    expect([live.on(), live.line()]).toEqual([true, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
+
+    social.liveState = { state: 'allowed' }
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    await settle()
+    expect([live.on(), live.line()]).toEqual([true, []])
+
+    await live.press(false)
+    expect([social.liveStops, live.on()]).toEqual([1, false])
+  })
+
+  test('shows refusal lines independently from Post to Social', async () => {
+    social.installed = true
+    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    for (const [state, shown] of [
+      ['no-name', ['A', 'Pick a name on Social first.', 'https://social.fkn.app/']],
+      ['locked', ['P', "The FKN account's storage is locked on this device", null]],
+      ['unavailable', ['P', 'Social is not available right now. Try again later.', null]],
+    ] as const) {
+      social.liveState = { state }
+      const { host, on } = await render()
+      const live = liveElements(host)
+      expect([on(), live.on(), live.line()], state).toEqual([true, false, [shown]])
+    }
   })
 })

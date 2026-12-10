@@ -497,6 +497,37 @@ word a viewer types for adult content (`Erwachsene`, `アダルト`, `成人`).
 | `ro` | Manga | Webtoonuri | Light novel-uri | Nu publicați niciodată titluri cu aceste etichete | Niciunul | 18+ | Pentru adulți |
 | `hu` | Mangák | Webtoonok | Light novelek | Soha ne tedd közzé az ilyen címkéjű címeket | Nincs | 18+ | Felnőtt |
 
+`Share live activity on Social` is the Tracking toggle below Post to Social. `Watch on Stub` stays within 32 characters for Discord Rich Presence buttons, and `Paused#live activity` uses each language's video playback pause word rather than its anime list status (`Paused#list status`).
+
+| | Share live activity on Social | Watch on Stub | Paused (live activity) |
+| --- | --- | --- | --- |
+| `es-419` | Compartir actividad en vivo en Social | Ver en Stub | En pausa |
+| `pt-BR` | Compartilhar atividade ao vivo no Social | Assistir no Stub | Pausado |
+| `fr` | Partager l’activité en direct sur Social | Regarder sur Stub | En pause |
+| `de` | Live-Aktivität auf Social teilen | Auf Stub ansehen | Pausiert |
+| `it` | Condividi attività in diretta su Social | Guarda su Stub | In pausa |
+| `ru` | Делиться текущей активностью в Social | Смотреть в Stub | Приостановлено |
+| `ja` | 視聴中のアクティビティを Social に共有 | Stub で視聴 | 一時停止中 |
+| `ko` | Social에 실시간 활동 공유 | Stub에서 시청 | 일시 중지됨 |
+| `zh-Hans` | 将实时动态分享到 Social | 在 Stub 观看 | 已暂停 |
+| `zh-Hant` | 將即時動態分享到 Social | 在 Stub 觀看 | 已暫停 |
+| `tr` | Canlı etkinliği Social'da paylaş | Stub'da izle | Duraklatıldı |
+| `pl` | Udostępniaj bieżącą aktywność w Social | Oglądaj w Stub | Wstrzymane |
+| `ar` | مشاركة النشاط المباشر على Social | المشاهدة على Stub | متوقف مؤقتًا |
+| `he` | שיתוף פעילות בזמן אמת ב-Social | צפייה ב-Stub | מושהה |
+| `id` | Bagikan aktivitas langsung ke Social | Tonton di Stub | Dijeda |
+| `ms` | Kongsi aktiviti langsung ke Social | Tonton di Stub | Dijeda |
+| `vi` | Chia sẻ hoạt động trực tiếp lên Social | Xem trên Stub | Tạm dừng |
+| `th` | แชร์กิจกรรมสดไปยัง Social | ดูบน Stub | หยุดชั่วคราว |
+| `hi` | Social पर लाइव गतिविधि शेयर करें | Stub पर देखें | रुका हुआ |
+| `uk` | Ділитися поточною активністю в Social | Дивитись у Stub | Призупинено |
+| `nl` | Live-activiteit op Social delen | Bekijken op Stub | Gepauzeerd |
+| `sv` | Dela liveaktivitet på Social | Titta på Stub | Pausad |
+| `cs` | Sdílet živou aktivitu na Social | Sledovat na Stub | Pozastaveno |
+| `el` | Κοινοποίηση ζωντανής δραστηριότητας στο Social | Παρακολούθηση στο Stub | Σε παύση |
+| `ro` | Distribuiți activitatea live pe Social | Urmăriți pe Stub | În pauză |
+| `hu` | Élő tevékenység megosztása a Social oldalon | Megtekintés a Stubon | Szüneteltetve |
+
 ## Footer, paging and errors
 
 A long list's controls are named after its heading (`{list} pages`), which arrives in the nominative, so German,

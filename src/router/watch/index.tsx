@@ -68,6 +68,7 @@ import { hasEnding } from '../../utils/next-offer'
 import NoSource from './no-source'
 import SourceChecks from './source-checks'
 import { startOf, useResume } from './resume'
+import { useWatchLiveActivity } from './live-activity'
 import UpNext from './up-next'
 
 /**
@@ -1153,6 +1154,7 @@ const Watch = () => {
     return () => { cancelled = true }
   }, [needsPlayerPermission, embedUrl, backend])
   const playing = currentMedia(watchMedia, params.mediaUri)
+  const playingEpisode = playing ? episode : undefined
   const playingUris = (playing?.handles ?? []).map(handle => handle.node.uri)
   const bareSeason = !guest && playing
     ? firstSeasonRedirect(playing.seasons, [playing.uri, ...playingUris])
@@ -1168,6 +1170,16 @@ const Watch = () => {
   }, [bareSeason, params.episodeUri, params.sourceUri, search, navigate])
   useAutoPick(bareSeason ? undefined : pick, { ...params, guest, cannotPlay, search }, navigate)
   useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search))
+  useWatchLiveActivity(playbackLink, selectedSourceUri, {
+    uri: playing?.uri,
+    title: playing?.titles?.at(0)?.title,
+    episodeName: playingEpisode ? entryLabel(playing, playingEpisode) : undefined,
+    singleFilm: isSingleFilm(playing),
+    cover: playing?.covers?.at(0)?.url,
+    thumbnail: playingEpisode?.thumbnails?.at(0)?.url,
+    pausedLabel: intl.formatMessage({ id: 'Paused#live activity', defaultMessage: 'Paused', description: 'live activity' }),
+    buttonLabel: intl.formatMessage({ id: 'Watch on Stub', defaultMessage: 'Watch on Stub' }),
+  })
 
   // When UpNext advances to the next episode, start playback once the next player reports paused.
   // Keyed on the target episode uri so it survives useAutoPick's replace navigation, ignores any

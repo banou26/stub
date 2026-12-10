@@ -32,7 +32,7 @@ const HOUR = 3_600_000
 export const READ_EVERY = HOUR / 2
 
 /** The id stub's own tracker shows a media's entry as keyed on (AniList's first), which a cluster's growth keeps. */
-const subjectOf = (uri: string) => {
+export const subjectOf = (uri: string) => {
   const identity = identify(uri)
   const id = identity.kind === 'catalogue' || identity.kind === 'keys' ? entryMediaUri(newEntryIdentity(identity)) : null
   return id && SUBJECT.test(id) ? id : undefined
@@ -40,10 +40,10 @@ const subjectOf = (uri: string) => {
 
 const clip = (text: string, max: number) => [...text.normalize('NFC').trim()].slice(0, max).join('')
 
-const httpsLink = (value: string) => {
+export const httpsLink = (value: string, max = MAX_LINK) => {
   try {
-    const { href, protocol } = new URL(value)
-    return protocol === 'https:' && href.length <= MAX_LINK ? href : undefined
+    const { href, protocol } = new URL(value.trim())
+    return protocol === 'https:' && href.length <= max ? href : undefined
   } catch {
     return undefined
   }

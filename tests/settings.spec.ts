@@ -1183,6 +1183,7 @@ const tracking = async (page: Page, social: object | null = ALLOWED, seed: Recor
   await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
 }
 const postToSocial = (page: Page) => page.getByRole('switch', { name: 'Post to Social', exact: true })
+const shareLiveActivity = (page: Page) => page.getByRole('switch', { name: 'Share live activity on Social', exact: true })
 const posts = (page: Page) => page.locator('[data-setting="social"] .posts')
 const neverRow = (page: Page) => page.locator('[data-setting="social-never"]')
 const picker = (page: Page) => neverRow(page).locator('.control')
@@ -1370,6 +1371,46 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       await expect(picker(page)).toHaveText(words['None#no genre or tag picked']!)
       expect(await overflowX(page), `${width} px`).toBeLessThanOrEqual(0)
       expect(await pastEdges(page, '[data-setting="social"]', '[data-section]'), `${width} px`).toEqual([])
+    }
+  })
+}
+
+test('Share live activity on Social toggles independently, persists across reload, and meets WCAG AA contrast', async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await tracking(page, null)
+    await expect(shareLiveActivity(page)).not.toBeChecked()
+    await shareLiveActivity(page).click()
+    await expect(shareLiveActivity(page)).toBeChecked()
+    await expect(postToSocial(page)).not.toBeChecked()
+    expect(JSON.parse((await readLocal(page))['spec.social.live']!)).toEqual({ state: 'allowed' })
+    for (const ratio of await contrasts(page, '[data-setting="social-live"] label.switch')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
+    expect(await overflowX(page)).toBeLessThanOrEqual(0)
+    expect(await pastEdges(page, '[data-setting="social-live"]', '[data-section]')).toEqual([])
+
+    await page.reload()
+    await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
+    await expect(shareLiveActivity(page)).toBeChecked()
+
+    await shareLiveActivity(page).click()
+    await expect(shareLiveActivity(page)).not.toBeChecked()
+    expect(JSON.parse((await readLocal(page))['spec.social.live']!)).toEqual({ state: 'off' })
+  }
+})
+
+for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
+  test(`${language}: Share live activity on Social reads in it without overflowing at 1440 and 390 px`, async ({ page }) => {
+    await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    const words = catalogues()[language]!
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 })
+      await tracking(page, ALLOWED, { 'spec.social.live': JSON.stringify({ state: 'allowed' }) })
+      expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
+      const label = page.locator('[data-setting="social-live"] label.switch')
+      await expect(label).toHaveText(words['Share live activity on Social']!)
+      await expect(page.locator('[data-setting="social-live"]').getByRole('switch')).toBeChecked()
+      expect(await overflowX(page), `${width} px`).toBeLessThanOrEqual(0)
+      expect(await pastEdges(page, '[data-setting="social-live"]', '[data-section]'), `${width} px`).toEqual([])
     }
   })
 }

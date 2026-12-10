@@ -1,31 +1,40 @@
-import type { PublishingState } from '@banou/social'
+import type { LiveActivityState, PublishingState } from '@banou/social'
 
 // What tests/settings.spec.ts builds @banou/social with in place of @fkn/lib/packages. FKN never answers there, so a
-// real connection would wait forever: here Social's package is installed for stub once SPEC_SOCIAL_KEY in this
-// browser's storage holds a publishing state, and answers with it; an ask is allowed at once and a stop turns it off.
+// real connection would wait forever: here Social's package is installed for stub once SPEC_SOCIAL_KEY or
+// SPEC_SOCIAL_LIVE_KEY in this browser's storage holds a state, and answers with it; an ask is allowed at once and a
+// stop turns it off.
 
 export const SPEC_SOCIAL_KEY = 'spec.social'
+export const SPEC_SOCIAL_LIVE_KEY = 'spec.social.live'
 
-const kept = (): PublishingState | null => JSON.parse(localStorage.getItem(SPEC_SOCIAL_KEY) ?? 'null')
-const keep = (state: PublishingState) => {
-  localStorage.setItem(SPEC_SOCIAL_KEY, JSON.stringify(state))
+const read = <T>(key: string): T | null => JSON.parse(localStorage.getItem(key) ?? 'null')
+const write = <T>(key: string, state: T): T => {
+  localStorage.setItem(key, JSON.stringify(state))
   return state
 }
+const installed = () => Boolean(read(SPEC_SOCIAL_KEY) || read(SPEC_SOCIAL_LIVE_KEY))
 
 export const install = async (uri: string) => {
-  if (!kept()) keep({ state: 'off' })
+  if (!read(SPEC_SOCIAL_KEY)) write<PublishingState>(SPEC_SOCIAL_KEY, { state: 'off' })
+  if (!read(SPEC_SOCIAL_LIVE_KEY)) write<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY, { state: 'off' })
   return { uri }
 }
 
 export const connect = async () => {
-  if (!kept()) throw Object.assign(new Error('not installed'), { code: 'not-installed' })
+  if (!installed()) throw Object.assign(new Error('not installed'), { code: 'not-installed' })
   return {
     remote: {
-      hello: async () => ({ protocol: 2, min: 1 }),
-      publishing: async () => kept(),
-      allowPublishing: async ({ kinds }: { kinds: string[] }) => keep({ state: 'allowed', kinds }),
-      stopPublishing: async () => keep({ state: 'off' }),
+      hello: async () => ({ protocol: 3, min: 1 }),
+      publishing: async () => read<PublishingState>(SPEC_SOCIAL_KEY) ?? { state: 'off' },
+      allowPublishing: async ({ kinds }: { kinds: string[] }) => write<PublishingState>(SPEC_SOCIAL_KEY, { state: 'allowed', kinds }),
+      stopPublishing: async () => write<PublishingState>(SPEC_SOCIAL_KEY, { state: 'off' }),
       publish: async () => ({ ok: true, id: 'spec' }),
+      liveActivity: async () => read<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY) ?? { state: 'off' },
+      allowLiveActivity: async () => write<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY, { state: 'allowed' }),
+      stopLiveActivity: async () => write<LiveActivityState>(SPEC_SOCIAL_LIVE_KEY, { state: 'off' }),
+      setActivity: async () => ({ ok: true }),
+      clearActivity: async () => ({ ok: true }),
     },
     closed: new Promise<void>(() => {}),
   }

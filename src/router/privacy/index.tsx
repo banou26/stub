@@ -104,6 +104,13 @@ const Privacy = () => (
       from the next post.
     </p>
     <p>
+      If you turn on Share live activity on Social in <Link to="/settings#tracking">Settings, under Tracking</Link>,
+      and allow it on Social, stub sends what you are watching while a video plays: the title, the episode, its
+      cover, your playback progress and a link to its page on stub. Social can show that activity on Discord if you
+      connected Discord there. It clears when playback ends or you leave the page, and turning the switch off stops
+      sharing.
+    </p>
+    <p>
       If you are signed in to Social when you join or host a watch party, stub silently connects to Social in
       the background and shares your verified Social profile, display name and avatar with other signed-in party
       participants.
