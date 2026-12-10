@@ -17,8 +17,8 @@ import { share } from '../components/share'
 // 4.2.2's `computeNextState` does, a subscription keeps its last answer, and the operation it answered, while a new one
 // starts. `tracked` is every uri a tracking subscription was asked on, unpaused, `trackedAs` the medium each named, and
 // `asked` every input the details were asked by, unpaused. `units` is every input a book's chapters were asked by,
-// unpaused, answered from `unitsByUri`.
-const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[], asked: [] as unknown[], units: [] as unknown[], unitsByUri: {} as Record<string, unknown> }))
+// unpaused, answered from `unitsByUri`. A book's tracking answers its summary in `bookSummaryByUri`, with no tracker's.
+const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[], asked: [] as unknown[], units: [] as unknown[], unitsByUri: {} as Record<string, unknown>, bookSummaryByUri: {} as Record<string, unknown> }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
@@ -27,6 +27,8 @@ vi.mock('urql', async () => {
       if (!pause && query.definitions[0]?.name?.value === 'MediaTracking') {
         answers.tracked.push(variables.input?.uri ?? '')
         answers.trackedAs.push(variables.input?.medium ?? 'no medium')
+        const summary = variables.input?.medium === 'BOOK' ? answers.bookSummaryByUri[variables.input.uri ?? ''] : undefined
+        if (summary) last.current = { data: { tracking: { _id: `tracking:book:${variables.input?.uri}`, disagreements: [], summary, answers: [] } }, operation: { variables } }
       }
       const nodes = !pause && query.definitions[0]?.name?.value === 'GetMediaOrigins' ? answers.origins(variables.input?.ids ?? []) : undefined
       if (nodes) last.current = { data: { originPage: { nodes } }, operation: { variables } }
@@ -44,7 +46,7 @@ vi.mock('urql', async () => {
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
+  ['BookOpen', 'Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
     .map(name => [name, () => null])))
 vi.mock('../../../src/worker', () => ({
   trackerCheck: async () => {},
@@ -142,6 +144,7 @@ afterEach(() => {
   answers.asked = []
   answers.units = []
   answers.unitsByUri = {}
+  answers.bookSummaryByUri = {}
   rows.labels = []
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -853,6 +856,27 @@ describe('a book\'s chapter list', () => {
     answer(book)
     expect(host.querySelector('[data-chapters] form'), 'the control: seven pages, no box').toBeNull()
   })
+})
+
+// A book's big button reads Continue from the viewer's tracking where it is handed the book's chapters, and a light
+// novel's, whose tracking counts its volumes, is handed none
+describe('a book\'s big button', () => {
+  const reader = [{ site: 'Seven Seas', url: 'https://reader.example/book', icon: null, country: null, language: 'en', reads: true }]
+  const book = (id: number, title: string, type: string) => ({ ...work(id, title), categories: [type], type, episodes: [], episodeCount: null, streamingLinks: reader, settled: true })
+
+  for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
+    test(`${name}: a tracked light novel's reads Read, as before, where a tracked manga's reads Continue`, () => {
+      for (const [media, label] of [[book(105778, 'Chainsaw Man', 'MANGA'), 'Continue'], [book(85470, 'Mushoku Tensei', 'NOVEL'), 'Read']] as const) {
+        answers.bookSummaryByUri[media.uri] = { _id: `summary:book:${media.uri}`, status: 'WATCHING', progress: 5, score: null, episodeCount: null, progressVolumes: 2 }
+        const { host, answer } = open(media.uri)
+        answer(media)
+        const read = root(host).querySelector('.actions a.play.read')
+        expect(read?.getAttribute('href'), `${media.type}: its reader`).toBe('https://reader.example/book')
+        expect(read?.textContent, media.type).toBe(label)
+        unmount(hosts.pop()!)
+      }
+    })
+  }
 })
 
 // Post to Social keeps a title out by its genres, tags and adult mark, read off the details these pages already ask

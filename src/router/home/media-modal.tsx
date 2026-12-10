@@ -27,6 +27,8 @@ import TraceLink from '../debug/link'
 import ShareButton from '../../components/share-button'
 import { carriedSearch } from '../debug/trace'
 import { routeMediaUri } from '../../utils/uri'
+import { UNLISTED_CATEGORY } from '../../site'
+import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
@@ -897,6 +899,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const current = currentMedia({ data, operation }, uri)
   // a book has no episodes or trailer: it lists its chapters, and reads on its official readers
   const book = pageMedium(current?.categories, uri) === 'BOOK'
+  const novel = bookCategoryOf(data?.media?.type) === UNLISTED_CATEGORY
   const reading = book ? readOn(data?.media?.streamingLinks ?? [], intl.locale) : undefined
   const title = useMemo(() => media?.titles?.at(0)?.title, [media])
   useDocumentTitle(title)
@@ -1086,7 +1089,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
             {heading}
           </div>
           {movie ? <MoviePlay {...movie}>{tracking}</MoviePlay> : undefined}
-          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader} chapters={chapters} tracked={tracked}/></div></div> : undefined}
+          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader} chapters={novel ? undefined : chapters} tracked={tracked}/></div></div> : undefined}
         </div>
       </div>
       <div className="content">
