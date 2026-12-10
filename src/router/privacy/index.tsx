@@ -90,16 +90,16 @@ const Privacy = () => (
     <p>
       If you turn on Post to Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
       it on Social, stub posts to your Social page each time a save in a title's tracking row starts it, raises
-      its episode count or completes it: the title, its cover, the episode and a link to its page on stub. A book is
-      posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no status,
-      with no chapter or volume in the post, and when it is completed; any other raise of a chapter or a volume is
+      its episode count or completes it: the title, its cover, the episode and a link to its page on stub. A manga or a
+      webtoon is posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no
+      status, with no chapter or volume in the post, and when it is completed; any other raise of a chapter or a volume is
       posted with its number once you have allowed reading posts on Social, the latest one alone when you raise several
-      within half an hour.
-      Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga,
-      Webtoons and Light Novels once you turn them on, and the genres and tags whose titles are never posted, where 18+
-      stands for every title AniList marks adult. While a category of its kind, videos or books, is off, or you keep
-      any genre or tag out, a save made before a title's details are known is not posted, and while you keep any out, an
-      anime or a book is posted only once AniList has answered for it. Social keeps these posts and shows them to the people you
+      within half an hour. A novel or a light novel is never posted.
+      Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga and
+      Webtoons once you turn them on, and the genres and tags whose titles are never posted, where 18+ stands for every
+      title AniList marks adult. While a category of its kind, videos or reads, is off, or you keep any genre or tag out,
+      a save made before a title's details are known is not posted, and while you keep any out, an anime, a manga or a
+      webtoon is posted only once AniList has answered for it. Social keeps these posts and shows them to the people you
       chose there, where you can delete them. Turning the switch off stops new posts, and a change under it applies
       from the next post.
     </p>

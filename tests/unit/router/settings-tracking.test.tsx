@@ -180,7 +180,7 @@ test('turning it off stops the posts', async () => {
 
 // under Post to Social, indented, a switch per category and the genres and tags never posted
 describe('what is posted, under Post to Social', () => {
-  const CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons', 'Light Novels']
+  const CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
   const switches = (host: HTMLElement) => [...host.querySelectorAll<HTMLInputElement>('.posts input[role="switch"]')]
     .map(toggle => [toggle.closest('label')!.textContent, (toggle.checked as boolean | undefined) ?? toggle.hasAttribute('checked')])
   const flip = async (host: HTMLElement, name: string, on: boolean) => {
@@ -218,7 +218,7 @@ describe('what is posted, under Post to Social', () => {
     expect([on(), host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')]).toEqual([false, null, null])
     answer()
     await settle()
-    expect([on(), switches(host).length], 'the control').toEqual([true, 6])
+    expect([on(), switches(host).length], 'the control').toEqual([true, 5])
   })
 
   test('shown at once when pressed on, and gone when pressed off', async () => {
@@ -237,7 +237,7 @@ describe('what is posted, under Post to Social', () => {
     await flip(host, 'Series', false)
     await flip(host, 'Webtoons', true)
     expect(JSON.parse(stored.get(SOCIAL_CATEGORIES_KEY)!)).toEqual({ series: false, webtoons: true })
-    expect(switches(host)).toEqual([['Anime', true], ['Series', false], ['Movies', true], ['Manga', false], ['Webtoons', true], ['Light Novels', false]])
+    expect(switches(host)).toEqual([['Anime', true], ['Series', false], ['Movies', true], ['Manga', false], ['Webtoons', true]])
     await flip(host, 'Series', true)
     await flip(host, 'Webtoons', false)
     expect(stored.has(SOCIAL_CATEGORIES_KEY)).toBe(false)
@@ -280,7 +280,7 @@ describe('what is posted, under Post to Social', () => {
     await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
     await settle()
     expect(line()).toBeNull()
-    await flip(host, 'Light Novels', true)
+    await flip(host, 'Manga', true)
     expect(social.asks, 'reads are allowed: another book switch asks nothing').toHaveLength(2)
   })
 
@@ -300,7 +300,7 @@ describe('what is posted, under Post to Social', () => {
     social.down = true
     await act(() => { line().dispatchEvent(new Event('click', { bubbles: true, cancelable: true })) })
     await settle()
-    expect([on(), switches(host).length, line().textContent], 'still on, its switches and the line still shown').toEqual([true, 6, 'Allow reading posts on Social.'])
+    expect([on(), switches(host).length, line().textContent], 'still on, its switches and the line still shown').toEqual([true, 5, 'Allow reading posts on Social.'])
     social.down = false
   })
 

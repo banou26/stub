@@ -31,15 +31,23 @@ const KOREAN_ONE_SHOT: PostedTitle = { categories: ['MANGA'], type: 'ONE_SHOT', 
 const LOOK_BACK: PostedTitle = { categories: ['MANGA'], type: 'ONE_SHOT', countryOfOrigin: 'JP' }
 const MUSHOKU_NOVEL: PostedTitle = { categories: ['NOVEL'], type: 'NOVEL', countryOfOrigin: 'JP' }
 
-const DEFAULTS: SocialChoices = { posted: { anime: true, series: true, movies: true, manga: false, webtoons: false, novels: false }, never: [] }
+const DEFAULTS: SocialChoices = { posted: { anime: true, series: true, movies: true, manga: false, webtoons: false }, never: [] }
 const choices = (change: Partial<SocialChoices['posted']> = {}, never: string[] = []): SocialChoices => ({ posted: { ...DEFAULTS.posted, ...change }, never })
 const labelled = (title: PostedTitle, labels: Partial<NonNullable<PostedTitle['labels']>> = {}): PostedTitle =>
   ({ ...title, labels: { genres: [], tags: [], adult: false, ...labels } })
 
 describe('one title, one switch', () => {
   test('by how its sources file it: anime with its films, else a film or a series, and a book by its format and country', () => {
-    expect([FRIEREN, SUZUME, BREAKING_BAD, OPPENHEIMER, CHAINSAW_MAN, OMNISCIENT_READER, TALES_OF_DEMONS, KOREAN_ONE_SHOT, LOOK_BACK, MUSHOKU_NOVEL].map(categoryOf))
-      .toEqual(['anime', 'anime', 'series', 'movies', 'manga', 'webtoons', 'webtoons', 'manga', 'manga', 'novels'])
+    expect([FRIEREN, SUZUME, BREAKING_BAD, OPPENHEIMER, CHAINSAW_MAN, OMNISCIENT_READER, TALES_OF_DEMONS, KOREAN_ONE_SHOT, LOOK_BACK].map(categoryOf))
+      .toEqual(['anime', 'anime', 'series', 'movies', 'manga', 'webtoons', 'webtoons', 'manga', 'manga'])
+  })
+
+  // the owner's answer of 2026-12-09: novels and light novels are out of stub for now, so Light Novels left the switches
+  test('a novel has none, filed under a video too, and is never posted, whatever is on', () => {
+    expect([MUSHOKU_NOVEL, { ...MUSHOKU_NOVEL, categories: ['ANIME', 'NOVEL'] }].map(categoryOf)).toEqual([undefined, undefined])
+    const every = choices({ manga: true, webtoons: true })
+    for (const kind of ['started', 'read', 'completed', 'watched'] as const) expect(isPosted(every, kind, labelled(MUSHOKU_NOVEL)), kind).toBe(false)
+    expect(isPosted(every, 'started', labelled(CHAINSAW_MAN)), 'the control: a manga').toBe(true)
   })
 
   test('a title no source has filed yet has none, and is never posted', () => {
@@ -49,8 +57,8 @@ describe('one title, one switch', () => {
     }
   })
 
-  test("Settings' order, and the defaults everyone gets: Anime, Series and Movies on, the three of books off", () => {
-    expect(POST_CATEGORIES.map(({ id, on }) => [id, on])).toEqual([['anime', true], ['series', true], ['movies', true], ['manga', false], ['webtoons', false], ['novels', false]])
+  test("Settings' order, and the defaults everyone gets: Anime, Series and Movies on, Manga and Webtoons off", () => {
+    expect(POST_CATEGORIES.map(({ id, on }) => [id, on])).toEqual([['anime', true], ['series', true], ['movies', true], ['manga', false], ['webtoons', false]])
     expect(readSocialChoices()).toEqual(DEFAULTS)
   })
 })
@@ -66,7 +74,7 @@ describe('what is posted', () => {
   })
 
   test("each switch posts its own category alone, and one turned off stops that category's posts alone", () => {
-    const titles = Object.fromEntries(Object.entries({ anime: FRIEREN, series: BREAKING_BAD, movies: OPPENHEIMER, manga: CHAINSAW_MAN, webtoons: OMNISCIENT_READER, novels: MUSHOKU_NOVEL })
+    const titles = Object.fromEntries(Object.entries({ anime: FRIEREN, series: BREAKING_BAD, movies: OPPENHEIMER, manga: CHAINSAW_MAN, webtoons: OMNISCIENT_READER })
       .map(([category, title]) => [category, labelled(title)]))
     for (const { id } of POST_CATEGORIES) {
       const only = choices(Object.fromEntries(POST_CATEGORIES.map(category => [category.id, category.id === id])))
@@ -77,8 +85,8 @@ describe('what is posted', () => {
   })
 
   test('a book with its switch on posts its start, its reads and its completion, and a video posts no read', () => {
-    const books = choices({ manga: true, webtoons: true, novels: true })
-    for (const title of [CHAINSAW_MAN, OMNISCIENT_READER, LOOK_BACK, MUSHOKU_NOVEL]) {
+    const books = choices({ manga: true, webtoons: true })
+    for (const title of [CHAINSAW_MAN, OMNISCIENT_READER, LOOK_BACK]) {
       expect((['started', 'read', 'completed', 'watched'] as const).map(kind => isPosted(books, kind, title)), categoryOf(title)).toEqual([true, true, true, false])
     }
     for (const title of [FRIEREN, SUZUME, BREAKING_BAD, OPPENHEIMER]) expect(isPosted(books, 'read', title), categoryOf(title)).toBe(false)
@@ -94,9 +102,9 @@ describe('the kinds stub asks Social for', () => {
     expect(kindsAsked(choices({ anime: false, series: false, movies: false }))).toEqual(['started', 'watched', 'completed'])
   })
 
-  test('and a read once any of the three of books is on', () => {
-    for (const id of ['manga', 'webtoons', 'novels'] as const) expect(kindsAsked(choices({ [id]: true })), id).toEqual(['started', 'watched', 'completed', 'read'])
-    expect(kindsAsked(choices({ manga: true, webtoons: true, novels: true })), 'each kind once').toEqual(['started', 'watched', 'completed', 'read'])
+  test('and a read once Manga or Webtoons is on', () => {
+    for (const id of ['manga', 'webtoons'] as const) expect(kindsAsked(choices({ [id]: true })), id).toEqual(['started', 'watched', 'completed', 'read'])
+    expect(kindsAsked(choices({ manga: true, webtoons: true })), 'each kind once').toEqual(['started', 'watched', 'completed', 'read'])
   })
 })
 
@@ -127,9 +135,9 @@ describe('the genres and tags never posted', () => {
     expect(isPosted(choices({ anime: false }), 'watched', SERIES_FOR_NOW), 'Anime off: it may yet be anime').toBe(false)
     expect(isPosted(choices({ anime: false }), 'watched', labelled(SERIES_FOR_NOW)), 'settled a series').toBe(true)
     expect(isPosted(choices({ movies: false }), 'started', FRIEREN), 'any video switch off').toBe(false)
-    expect(isPosted(choices({ manga: true }), 'started', CHAINSAW_MAN), 'a book, Webtoons and Light Novels off').toBe(false)
+    expect(isPosted(choices({ manga: true }), 'started', CHAINSAW_MAN), 'a book, Webtoons off').toBe(false)
     expect(isPosted(choices({ manga: true }), 'started', labelled(CHAINSAW_MAN)), 'settled a manga').toBe(true)
-    expect(isPosted(choices({ manga: true, webtoons: true, novels: true }), 'started', CHAINSAW_MAN), 'every reading switch on').toBe(true)
+    expect(isPosted(choices({ manga: true, webtoons: true }), 'started', CHAINSAW_MAN), 'every reading switch on').toBe(true)
     expect(isPosted(choices({}, ['Gore']), 'started', FRIEREN), 'a genre picked').toBe(false)
     expect(isPosted(choices({}, [ADULT]), 'started', OPPENHEIMER), '18+ picked').toBe(false)
   })
@@ -165,7 +173,6 @@ describe('the genres and tags never posted', () => {
       expect(isPosted(choices({}, never), 'started', labelled(FRIEREN, unanswered)), `anime, ${never[0]}`).toBe(false)
       expect(isPosted(choices({ manga: true }, never), 'completed', labelled(CHAINSAW_MAN, unanswered)), `manga, ${never[0]}`).toBe(false)
       expect(isPosted(choices({ webtoons: true }, never), 'started', labelled(OMNISCIENT_READER, unanswered)), `webtoon, ${never[0]}`).toBe(false)
-      expect(isPosted(choices({ novels: true }, never), 'started', labelled(MUSHOKU_NOVEL, unanswered)), `novel, ${never[0]}`).toBe(false)
       expect(isPosted(choices({}, never), 'started', labelled(FRIEREN, { adult: false })), `anime answered, ${never[0]}`).toBe(true)
     }
     expect(isPosted(choices({}, [ADULT]), 'started', labelled(OPPENHEIMER, { adult: undefined })), 'a live action film, known once settled').toBe(true)
@@ -192,6 +199,17 @@ describe('kept in the settings that follow the account', () => {
     expect(readSocialChoices().never).toEqual(['Nudity', ADULT])
     setNeverPosted([])
     expect(stored.has(SOCIAL_NEVER_KEY)).toBe(false)
+  })
+
+  // the owner's answer of 2026-12-09: a Light Novels choice made before the switch left is ignored and left alone
+  test('a switch this version has not, kept on, is read as nothing, and every write leaves it as it is', () => {
+    stored.set(SOCIAL_CATEGORIES_KEY, '{"novels":true,"music":false}')
+    expect(readSocialChoices()).toEqual(DEFAULTS)
+    expect(isPosted(readSocialChoices(), 'started', labelled(MUSHOKU_NOVEL)), 'a novel').toBe(false)
+    setPosted('manga', true)
+    expect(JSON.parse(stored.get(SOCIAL_CATEGORIES_KEY)!)).toEqual({ novels: true, music: false, manga: true })
+    setPosted('manga', false)
+    expect(JSON.parse(stored.get(SOCIAL_CATEGORIES_KEY)!)).toEqual({ novels: true, music: false })
   })
 
   test('what a later version may keep there, or text that is no JSON, reads as the defaults it does not change', () => {

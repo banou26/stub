@@ -16,13 +16,12 @@ const LABELS = defineMessages({
   movies: { id: 'Movies#category', defaultMessage: 'Movies', description: 'category' },
   manga: { id: 'Manga#category', defaultMessage: 'Manga', description: 'category' },
   webtoons: { id: 'Webtoons#category', defaultMessage: 'Webtoons', description: 'category' },
-  novels: { id: 'Light Novels#category', defaultMessage: 'Light Novels', description: 'category' },
 })
 
 // a chapter or a volume raised is a read, as an episode raised is a watch
 const KINDS: Record<Medium, readonly Post['kind'][]> = { VIDEO: ['started', 'watched', 'completed'], BOOK: ['started', 'read', 'completed'] }
 
-export type PostCategory = 'anime' | 'series' | 'movies' | 'manga' | 'webtoons' | 'novels'
+export type PostCategory = 'anime' | 'series' | 'movies' | 'manga' | 'webtoons'
 
 /**
  * The categories a title is posted under, in Settings' order: each one's word, whether it is posted until the viewer
@@ -37,12 +36,12 @@ export const POST_CATEGORIES: readonly { id: PostCategory, label: MessageDescrip
   { id: 'movies', label: LABELS.movies, on: true, medium: 'VIDEO', anilist: false },
   { id: 'manga', label: LABELS.manga, on: false, medium: 'BOOK', anilist: true },
   { id: 'webtoons', label: LABELS.webtoons, on: false, medium: 'BOOK', anilist: true },
-  { id: 'novels', label: LABELS.novels, on: false, medium: 'BOOK', anilist: true },
 ]
 
 // a title's category by the first of these its sources file it under: a book's before a video's, as
-// `mediumOfCategories` reads a title filed under both, and anime before a film or a series, its films and series included
-const FILED: readonly [string, PostCategory][] = [['NOVEL', 'novels'], ['MANGA', 'manga'], ['ANIME', 'anime'], ['MOVIE', 'movies'], ['SERIES', 'series']]
+// `mediumOfCategories` reads a title filed under both, and anime before a film or a series, its films and series included.
+// A novel has none, so it is never posted
+const FILED: readonly [string, PostCategory | undefined][] = [['NOVEL', undefined], ['MANGA', 'manga'], ['ANIME', 'anime'], ['MOVIE', 'movies'], ['SERIES', 'series']]
 
 /** The pick that keeps out every title a source marks adult (AniList's `isAdult`), whatever its genres and tags. */
 export const ADULT = '18+'
@@ -122,10 +121,15 @@ const parsed = (key: string): unknown => {
   try { return JSON.parse(settings.getItem(key) ?? 'null') } catch { return null }
 }
 
+const kept = (): Record<string, unknown> => {
+  const value = parsed(SOCIAL_CATEGORIES_KEY)
+  return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
+}
+
 // the switches the viewer set, each to a boolean; anything else kept there is read as unset
 const switched = (): Partial<Record<PostCategory, boolean>> => {
-  const kept = parsed(SOCIAL_CATEGORIES_KEY) as Record<string, unknown> | null
-  return Object.fromEntries(POST_CATEGORIES.flatMap(({ id }) => typeof kept?.[id] === 'boolean' ? [[id, kept[id]]] : []))
+  const set = kept()
+  return Object.fromEntries(POST_CATEGORIES.flatMap(({ id }) => typeof set[id] === 'boolean' ? [[id, set[id]]] : []))
 }
 
 /** The viewer's choices, the defaults where nothing is kept or storage cannot be read. */
@@ -138,9 +142,12 @@ export const readSocialChoices = (): SocialChoices => {
   }
 }
 
-/** Posts a category or stops posting it, and tells every watcher. A switch back to its default is kept as unset. */
+/**
+ * Posts a category or stops posting it, and tells every watcher. A switch back to its default is kept as unset, and
+ * whatever else is kept there, such as a switch this version has not, is left as it is.
+ */
 export const setPosted = (category: PostCategory, on: boolean) => {
-  const set = { ...switched(), [category]: on }
+  const set = { ...kept(), [category]: on }
   if (on === POST_CATEGORIES.find(({ id }) => id === category)!.on) delete set[category]
   try {
     if (Object.keys(set).length) settings.setItem(SOCIAL_CATEGORIES_KEY, JSON.stringify(set))

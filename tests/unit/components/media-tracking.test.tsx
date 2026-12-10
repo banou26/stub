@@ -95,7 +95,7 @@ vi.mock('../../../src/social', async importOriginal => {
 })
 
 const { default: MediaTracking } = await import('../../../src/components/media-tracking')
-const { setNeverPosted, setPosted } = await import('../../../src/social/choices')
+const { setNeverPosted, setPosted, SOCIAL_CATEGORIES_KEY } = await import('../../../src/social/choices')
 type Book = { type: MediaType, chapterCount: number | null, volumeCount: number, countryOfOrigin: string }
 const { useMediaKey } = await import('../../../src/components/media-tracking-query')
 const { createCompactPrefs } = await import('../../../src/tracking/compact-prefs')
@@ -734,7 +734,7 @@ const stubSettings = () => {
 
 describe("a book's activity", () => {
   const MANGA = 'ag:(anilist:105778,malmanga:116778)'
-  // its details settled, with nothing kept out: a book posts before that only while all three reading switches are on
+  // its details settled, with nothing kept out: a book posts before that only while both reading switches are on
   const SETTLED = { genres: [], tags: [], adult: false }
   beforeEach(() => {
     social.posted.length = 0
@@ -847,9 +847,10 @@ describe("a book's activity", () => {
     expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Chapter 2' }])
   })
 
-  test('with Light Novels on, a light novel put on a list by its first volume posts Started once with no volume, then each volume raised', async () => {
+  // the owner's answer of 2026-12-09: novels and light novels are out of stub for now, their pages and rows kept
+  test('a light novel raised on its page saves each volume and posts nothing, every reading switch on and Light Novels kept on from before', async () => {
     vi.useFakeTimers()
-    setPosted('novels', true)
+    localStorage.setItem(SOCIAL_CATEGORIES_KEY, JSON.stringify({ manga: true, webtoons: true, novels: true }))
     const NOVEL = 'ag:(anilist:85470)'
     answered.set(NOVEL, { ...trackingFor(NOVEL, [answer('stub', NOVEL, 'NOT_LISTED')]), _id: `tracking:book:${NOVEL}` })
     const { host } = render({ work: NOVEL, uri: NOVEL, categories: ['NOVEL'], book: { type: MediaType.Novel, chapterCount: null, volumeCount: 26, countryOfOrigin: 'JP' }, labels: SETTLED })
@@ -859,9 +860,8 @@ describe("a book's activity", () => {
     await raise(host)
     await settle()
     expect(saves().map(([, entry]) => entry)).toEqual([expect.objectContaining({ status: 'WATCHING', progressVolumes: 1 }), expect.objectContaining({ progressVolumes: 2 })])
-    await vi.waitFor(() => expect(social.posted).toHaveLength(2))
-    const post = { title: 'A show', link: 'https://stub.fkn.app/title/ag:(anilist:85470)/a-show', subject: 'anilist:85470' }
-    expect(social.posted).toStrictEqual([{ kind: 'started', ...post }, { kind: 'read', ...post, detail: 'Volume 2' }])
+    await settle()
+    expect(social.posted).toEqual([])
   })
 
   // a work in one part is read or watched whole, so its toggle completes it

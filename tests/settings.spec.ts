@@ -1170,7 +1170,7 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
 // the search page's genre and tag picker over the titles never posted, which follow the account (src/social/choices.ts)
 const ALLOWED = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
 const NEVER_KEY = 'stub.social.never'
-const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons', 'Light Novels']
+const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
 
 /** Opens Tracking with Social answering `social`, nothing installed when null, and `seed` in this browser's storage. */
 const tracking = async (page: Page, social: object | null = ALLOWED, seed: Record<string, string> = {}) => {
@@ -1220,7 +1220,7 @@ const contrasts = (page: Page, selector: string) => page.locator(selector).evalu
 }))
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-  test(`at ${width} px Post to Social on holds six switches and the tags never posted, indented under it, inside the page`, async ({ page }) => {
+  test(`at ${width} px Post to Social on holds five switches and the tags never posted, indented under it, inside the page`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await tracking(page)
     for (const text of ['label.switch', '.label', '.control .value']) {
@@ -1232,7 +1232,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(picker(page)).toHaveText('None')
     await expect(chips(page)).toHaveCount(0)
     const { master, rows } = await socialRows(page)
-    expect(rows, 'six switches and the row of tags').toHaveLength(7)
+    expect(rows, 'five switches and the row of tags').toHaveLength(6)
     for (const [at, row] of rows.entries()) {
       expect(row.left - master.left, `row ${at}: indented`).toBeCloseTo(24, 0)
       expect(row.right, `row ${at}: to Post to Social's right edge`).toBeCloseTo(master.right, 0)
@@ -1260,13 +1260,21 @@ test('the switches and the tags never posted hide while Post to Social is off, a
 
 test('each switch under Post to Social is kept across a reload', async ({ page }) => {
   await tracking(page)
-  for (const name of ['Series', 'Manga', 'Light Novels']) await posts(page).getByRole('switch', { name, exact: true }).click()
-  const switched = [['Anime', true], ['Series', false], ['Movies', true], ['Manga', true], ['Webtoons', false], ['Light Novels', true]]
+  for (const name of ['Series', 'Manga', 'Webtoons']) await posts(page).getByRole('switch', { name, exact: true }).click()
+  const switched = [['Anime', true], ['Series', false], ['Movies', true], ['Manga', true], ['Webtoons', true]]
   expect(await postSwitches(page)).toEqual(switched)
-  expect(JSON.parse((await readLocal(page))['stub.social.categories']!)).toEqual({ series: false, manga: true, novels: true })
+  expect(JSON.parse((await readLocal(page))['stub.social.categories']!)).toEqual({ series: false, manga: true, webtoons: true })
   await page.reload()
   await expect(postToSocial(page)).toBeChecked()
   expect(await postSwitches(page), 'kept').toEqual(switched)
+})
+
+// the owner's answer of 2026-12-09: Light Novels left the switches, and a choice of it kept from before is left as it is
+test('a Light Novels switch kept on from before draws no switch, and a switch pressed leaves it as it was kept', async ({ page }) => {
+  await tracking(page, ALLOWED, { 'stub.social.categories': '{"novels":true}' })
+  expect(await postSwitches(page)).toEqual(POST_CATEGORIES.map((name, at) => [name, at < 3]))
+  await posts(page).getByRole('switch', { name: 'Manga', exact: true }).click()
+  expect(JSON.parse((await readLocal(page))['stub.social.categories']!)).toEqual({ novels: true, manga: true })
 })
 
 // someone who allowed stub before it posted reads: Social asks them about reads once a book's switch is turned on, and
@@ -1279,11 +1287,11 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(line).toHaveText('Allow reading posts on Social.')
     expect([await line.getAttribute('href'), await line.getAttribute('target')]).toEqual(['https://social.fkn.app/', '_blank'])
     const { master, rows } = await socialRows(page)
-    // the six switches, the line, then the tags never posted
-    expect(rows).toHaveLength(8)
-    expect(rows[6]!.right, 'inside Post to Social').toBeLessThanOrEqual(master.right + 0.5)
-    expect(rows[6]!.top, 'under the last switch').toBeGreaterThanOrEqual(rows[5]!.bottom)
-    expect(rows[7]!.top, 'over the tags never posted').toBeGreaterThanOrEqual(rows[6]!.bottom)
+    // the five switches, the line, then the tags never posted
+    expect(rows).toHaveLength(7)
+    expect(rows[5]!.right, 'inside Post to Social').toBeLessThanOrEqual(master.right + 0.5)
+    expect(rows[5]!.top, 'under the last switch').toBeGreaterThanOrEqual(rows[4]!.bottom)
+    expect(rows[6]!.top, 'over the tags never posted').toBeGreaterThanOrEqual(rows[5]!.bottom)
     for (const ratio of await contrasts(page, '[data-setting="social"] .posts a.link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page)).toBe(0)
     // another book's switch adds no kind, so it asks nothing: each ask would bring Social's card back
@@ -1322,11 +1330,11 @@ test('the picker reads None, 18+ and a typed tag picked are chips, the picks are
   expect((await readLocal(page))[NEVER_KEY]).toBeUndefined()
 })
 
-test('Tab goes from Post to Social through the six switches, the picker and each chip, every one drawing a ring', async ({ page }) => {
+test('Tab goes from Post to Social through the five switches, the picker and each chip, every one drawing a ring', async ({ page }) => {
   await tracking(page, ALLOWED, { [NEVER_KEY]: '["Gore","Nudity"]' })
   await postToSocial(page).focus()
   const reached: string[] = []
-  for (let step = 0; step < 9; step++) {
+  for (let step = 0; step < POST_CATEGORIES.length + 3; step++) {
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => {
       const focused = document.activeElement!
@@ -1356,7 +1364,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       await page.setViewportSize({ width, height: 900 })
       await tracking(page, ALLOWED, { [NEVER_KEY]: '["18+","Gore"]' })
       expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
-      expect((await postSwitches(page)).map(([name]) => name)).toEqual(['Anime#category', 'Series#category', 'Movies#category', 'Manga#category', 'Webtoons#category', 'Light Novels#category'].map(id => words[id]))
+      expect((await postSwitches(page)).map(([name]) => name)).toEqual(['Anime#category', 'Series#category', 'Movies#category', 'Manga#category', 'Webtoons#category'].map(id => words[id]))
       await expect(neverRow(page).locator('.label')).toHaveText(words['Never post titles tagged']!)
       await expect(chips(page)).toHaveText([words['18+#a title for adults only']!, 'Gore'])
       const { master, rows } = await socialRows(page)
