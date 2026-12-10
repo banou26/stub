@@ -3409,7 +3409,7 @@ test('a manga lists its chapters newest first, each row and icon opening its pla
     await expect(icon).toHaveCount(1)
     await expect(icon).toHaveAttribute('href', CHAPTER_232)
     await expect(icon).toHaveAttribute('target', '_blank')
-    await expect(icon, 'its language in its tooltip').toHaveAttribute('title', 'Read on Shonen Jump+ in Japanese')
+    await expect(icon, 'its language in its tooltip, and what reading it there needs').toHaveAttribute('title', 'Read on Shonen Jump+ in Japanese, Premium')
     await expect(icon.locator('.language'), 'Japanese, not the viewer\'s English').toHaveText('JA')
     await expect(newest.locator('.date')).toHaveAttribute('datetime', '2026-03-24T15:00:00.000Z')
     await newest.scrollIntoViewIfNeeded()

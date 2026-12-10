@@ -46,7 +46,7 @@ vi.mock('urql', async () => {
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['BookOpen', 'Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
+  ['BookOpen', 'Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'Lock', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
     .map(name => [name, () => null])))
 vi.mock('../../../src/worker', () => ({
   trackerCheck: async () => {},
@@ -834,6 +834,47 @@ describe('a book\'s chapter list', () => {
     } finally {
       setSite('stub')
     }
+  })
+
+  // hand-made: chapter 4 on three of the shared reader's sites in Japanese, each needing something else to read it
+  const locked = {
+    _id: 'ch4', uri: 'ag:(jumpplus:ja.e1-4)', unit: 'CHAPTER', unitNumber: 4,
+    handles: ([['jumpplus', 'PAID'], ['comicdays', 'ACCOUNT'], ['sundaywebry', null]] as const).map(([origin, access]) => ({ relation: 'SAME_AS', node: {
+      _id: `${origin}4`, uri: `${origin}:ja.e1-4`, origin, url: `https://${origin}.example/episode/4`, language: 'ja', access, releaseDate: '2026-01-01T00:00:00Z', titles: [{ title: '第4話' }], thumbnails: [],
+    } })),
+  }
+  /** Each icon of the list's first row: its words, whether it carries the lock, and whether a screen reader skips it. */
+  const icons = (host: HTMLElement) => [...host.querySelectorAll('[data-chapters] .chapter')][0]!.querySelectorAll('a.platform').values().map(icon => ({
+    title: icon.getAttribute('title'),
+    named: icon.getAttribute('aria-label') === icon.getAttribute('title'),
+    lock: icon.querySelector('.lock')?.getAttribute('aria-hidden') ?? null,
+  })).toArray()
+
+  test('an icon whose platform needs an account or a payment for its chapter carries a lock its words name, and the row opens the one anyone reads', () => {
+    const { host, answer } = titlePage(book.uri)
+    answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: [chapter(3), locked] }
+    answer(book)
+    expect(icons(host), 'its platforms, the one anyone reads first').toEqual([
+      { title: 'Read on Sunday Webry in Japanese', named: true, lock: null },
+      { title: 'Read on Comic Days in Japanese, Account', named: true, lock: 'true' },
+      { title: 'Read on Shonen Jump+ in Japanese, Premium', named: true, lock: 'true' },
+    ])
+    expect(host.querySelector('[data-chapters] .chapter a.open')!.getAttribute('href')).toBe('https://sundaywebry.example/episode/4')
+    const paid = [...host.querySelectorAll('[data-chapters] .chapter')][1]!.querySelector('a.platform')!
+    expect([paid.getAttribute('title'), Boolean(paid.querySelector('.lock'))], 'the control: chapter 3, PAID on Shonen Jump+ alone').toEqual(['Read on Shonen Jump+ in Japanese, Premium', true])
+    expect(host.querySelectorAll('[data-chapters] .chapter .label .lock, [data-chapters] .chapter > .lock'), 'the row carries it nowhere else').toHaveLength(0)
+  })
+
+  describe('in Japanese', () => {
+    beforeAll(() => startLanguage({ language: 'ja', languages: ['ja-JP'] }))
+    afterAll(() => startLanguage({ language: 'en', languages: ['en-US'] }))
+
+    test('an icon\'s words read what it needs in the page\'s language, after where it opens, as the row\'s name is joined', () => {
+      const { host, answer } = titlePage(book.uri)
+      answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: [locked] }
+      answer(book)
+      expect(icons(host).map(icon => icon.title)).toEqual(['Sunday Webry で読む', 'Comic Days で読む, アカウント', 'Shonen Jump+ で読む, プレミアム'])
+    })
   })
 
   test('past seven pages a box takes a chapter\'s number and shows its page, its row focused', async () => {

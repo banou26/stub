@@ -1,5 +1,5 @@
 import { css } from '@emotion/react'
-import { BookOpen, LayoutList, List } from 'lucide-react'
+import { BookOpen, LayoutList, List, Lock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -64,6 +64,12 @@ const VIEWS = defineMessages({
   normal: { id: 'Normal#chapter layout', defaultMessage: 'Normal', description: 'chapter layout' },
 })
 const VIEW_ICONS = { compact: List, normal: LayoutList }
+
+// what reading a chapter on a platform needs, in the words a source's card on the watch page says it with
+const NEEDS = defineMessages({
+  ACCOUNT: { id: 'Account#source access', defaultMessage: 'Account', description: 'source access' },
+  PAID: { id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' },
+})
 
 const style = css`
   & > .heading {
@@ -253,6 +259,25 @@ const style = css`
       font-weight: 700;
       line-height: 1;
     }
+
+    /*
+     * the lock of a chapter that needs an account or a payment there. Its fill holds 3 to 1 against what is under it
+     * from a luminance of 0.117 up, and its ring up to 0.176, so one of the two edges it on any icon
+     */
+    & > .lock {
+      position: absolute;
+      inset-inline-end: -0.6rem;
+      top: -0.6rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.6rem;
+      height: 1.6rem;
+      border: 0.1rem solid rgba(255, 255, 255, 0.8);
+      border-radius: 50%;
+      background: rgb(17, 17, 17);
+      color: #fff;
+    }
   }
 
   .normal {
@@ -339,12 +364,15 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
         <span className="platforms">
           {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
             const name = SITES.get(platform.origin)?.name ?? platform.origin
-            const tip = platform.own || !platform.language
+            const on = platform.own || !platform.language
               ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
               : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
+            const needs = platform.access === 'NONE' ? undefined : intl.formatMessage(NEEDS[platform.access])
+            const tip = needs ? `${on}, ${needs}` : on
             return (
               <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
                 <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
+                {needs ? <span className="lock" aria-hidden="true"><Lock size={10} strokeWidth={3}/></span> : undefined}
                 {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
               </a>
             )
