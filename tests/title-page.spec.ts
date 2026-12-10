@@ -3374,19 +3374,19 @@ test('a one-shot reads Read where a count would be, and pressed, its status read
 // a control on the heading for normal rows, kept as the viewer's other view choices are; every edition's platform on a
 // row, the viewer's language's first, another language's marked with its two letters. The platforms answer from their
 // recordings (tests/fake-fetch.ts): Chainsaw Man's two parts on Shonen Jump+, in Japanese, Omniscient Reader on WEBTOON
-// in its seven editions, and Solo Leveling on Tapas. Each picture host answers a square of a colour of its address, as
-// nothing in the rig may reach it, and Shonen Jump+, WEBTOON and Tapas a page for the tab a row opens.
+// in its seven editions and on Naver Webtoon in Korean, and Solo Leveling on Tapas. Each picture host answers a square of
+// a colour of its address, as nothing in the rig may reach it, and each platform a page for the tab a row opens.
 const READING_HOSTS = new Set(READING_SITES.map(site => site.host))
 /** Every reading platform's address the page asked through the relay since it loaded (tests/fake-fetch.ts). */
 const readingAsked = async (page: Page) => (await page.evaluate(() => (window as unknown as { specRelayed?: string[] }).specRelayed ?? []))
   .filter(url => READING_HOSTS.has(new URL(url).host))
 const servePlatforms = async (page: Page) => {
-  await page.route(/^https:\/\/(swebtoon-phinf\.pstatic\.net|us-a\.tapas\.io|cdn-scissors\.gigaviewer\.com)\//, route => {
+  await page.route(/^https:\/\/(swebtoon-phinf\.pstatic\.net|us-a\.tapas\.io|shared-comic\.pstatic\.net|cdn-scissors\.gigaviewer\.com)\//, route => {
     const hue = route.request().url().split('').reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
     return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="hsl(${hue} 35% 45%)"/></svg>` })
   })
   // the tab a row opens is a page of its own, which the fixture's refusal of every other host does not reach
-  await page.context().route(/^https:\/\/(shonenjumpplus\.com|www\.webtoons\.com|tapas\.io)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
+  await page.context().route(/^https:\/\/(shonenjumpplus\.com|www\.webtoons\.com|tapas\.io|comic\.naver\.com)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
 }
 const chapterList = (root: Page | Locator) => root.locator('[data-chapters]')
 const CHAINSAW_NEWEST = ['Ch 232', 'Ch 231', 'Ch 183', 'Ch 147', 'Ch 100', 'Ch 99', 'Ch 98', 'Ch 97', 'Ch 96', 'Ch 50', 'Ch 49', 'Ch 48']
@@ -3440,63 +3440,88 @@ test('a manga lists its chapters newest first, each row and icon opening its pla
   }
 })
 
+/** Each platform icon of a chapter row: its tooltip, and the two letters of its language where they are drawn. */
+const platformsOf = (row: Locator) => row.locator('.platforms > a.platform').evaluateAll(links =>
+  links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))
+
 /** Has the page's browser ask `languages`, as a browser set to them would, from the next load on. */
 const browserLanguages = (page: Page, languages: string[]) =>
   page.addInitScript(asked => Object.defineProperty(navigator, 'languages', { configurable: true, get: () => asked }), languages)
 
+// Naver Webtoon's paid early chapters, 315 to 319, and its newest free one, 314, which no other edition lists yet, come
+// first, so the list holds two pages
 test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first, then English, the others marked, and a special only the first edition lists', async ({ page }) => {
   await servePlatforms(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openBook(page, OMNISCIENT_READER)
   const list = chapterList(page)
-  await expect(list.locator('.chapter .label')).toHaveText(['Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307', 'Ch 11', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0'], { timeout: 30_000 })
+  await expect(list.locator('.chapter .label')).toHaveText([
+    'Ch 319', 'Ch 318', 'Ch 317', 'Ch 316', 'Ch 315', 'Ch 314', 'Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307',
+  ], { timeout: 30_000 })
   await expect(list.locator('.chapter .title')).toHaveText([
+    '319. Ep.53 구원의 마왕 (1)', '318. Ep.52 ■■ (3)', '317. Ep.52 ■■ (2)', '316. Ep.52 ■■ (1)', '315. Ep.51 거대 설화 (4)', '314. Ep.51 거대 설화 (3)',
     '(S2) Ep. 313 - Chapter 51, Colossal Story (2)', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)', 'Season 1 Afterword',
-    'Episode 311 (Season 1 Finale)', 'Ep.308', 'Ep.307', '011. Ep.02 主角 (5)', 'Episode 3', 'Episode 2', 'Episode 1', 'Episode 0 - Prologue',
+    'Episode 311 (Season 1 Finale)', '308. Ep.50 독자의 설화 (10)', '307. Ep.50 독자의 설화 (9)',
   ])
-  const newest = list.locator('.chapter').first()
-  const icons = newest.locator('.platforms > a.platform')
-  expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).toEqual([
-    ['Read on WEBTOON', null], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'], ['Read on WEBTOON in Indonesian', 'ID'],
-    ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
+  const chapter313 = list.locator('.chapter').nth(6)
+  const icons = chapter313.locator('.platforms > a.platform')
+  expect(await platformsOf(chapter313)).toEqual([
+    ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'],
+    ['Read on WEBTOON in Indonesian', 'ID'], ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
   ])
   await expect(icons.first()).toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
-  await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
-  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in all seven editions').toHaveText(['DE', 'ES', 'FR', 'ID', 'TH', 'ZH'])
-  const englishTitles = await list.locator('.chapter .title').allTextContents()
-  const marks = () => list.locator('.chapter').evaluateAll(rows => rows.map(row => row.querySelector('.platform')!.querySelector('.language')?.textContent ?? null))
-  expect(await marks(), 'the first icon of a row English lacks is the engine\'s first').toEqual([null, null, null, null, 'DE', 'DE', 'ZH', null, null, null, null])
+  await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
+  /** Each row's title and its first icon's mark, on the list's first page and then on its second, named `second`. */
+  const bothPages = async (second: string) => {
+    const read = () => list.locator('.chapter').evaluateAll(rows => rows.map(row => [row.querySelector('.title')!.textContent, row.querySelector('.platform')!.querySelector('.language')?.textContent ?? null]))
+    const first = await read()
+    await list.getByRole('button', { name: second, exact: true }).click()
+    await expect(list.getByRole('button', { name: second, exact: true })).toHaveAttribute('aria-current', 'page')
+    return [...first, ...await read()]
+  }
+  const english = await bothPages('Page 2')
+  expect(english.map(([, mark]) => mark), 'the first icon of a row English lacks is the engine\'s first').toEqual([
+    'KO', 'KO', 'KO', 'KO', 'KO', 'KO', null, null, null, null, 'KO', 'KO', 'KO', null, null, null, null,
+  ])
+  await expect(list.locator('.chapter .label'), 'the second page').toHaveText(['Ch 11', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0'])
+  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in all eight editions').toHaveText(['KO', 'DE', 'ES', 'FR', 'ID', 'TH', 'ZH'])
 
   // Hungarian picked, in a browser that asks Hungarian alone: no edition is in it, so every row English has opens it
   await browserLanguages(page, ['hu-HU', 'hu'])
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'hu'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText('Fejezetek', { timeout: 30_000 })
-  await expect(list.locator('.chapter .title'), 'English\'s titles, and its special').toHaveText(englishTitles)
-  expect(await marks(), 'English first, marked').toEqual(['EN', 'EN', 'EN', 'EN', 'DE', 'DE', 'ZH', 'EN', 'EN', 'EN', 'EN'])
-  await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', /title_no=2154/)
+  await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', /title_no=2154/)
+  await expect(list.locator('.chapter .title'), 'every edition answered').toHaveText(english.slice(0, 12).map(([title]) => title!))
+  const hungarian = await bothPages('2. oldal')
+  expect(hungarian.map(([title]) => title), 'English\'s titles, and its special').toEqual(english.map(([title]) => title))
+  expect(hungarian.map(([, mark]) => mark), 'English first, marked').toEqual([
+    'KO', 'KO', 'KO', 'KO', 'KO', 'KO', 'EN', 'EN', 'EN', 'EN', 'KO', 'KO', 'KO', 'EN', 'EN', 'EN', 'EN',
+  ])
 
   await browserLanguages(page, ['fr-FR', 'fr'])
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'fr'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText('Chapitres', { timeout: 30_000 })
-  await expect(list.locator('.chapter .label'), 'French\'s own special, its prologue the others\' chapter 0').toHaveText([
-    'Chap. 313', 'Chap. 312', 'Spécial', 'Chap. 311', 'Chap. 308', 'Chap. 307', 'Chap. 11', 'Chap. 3', 'Chap. 2', 'Chap. 1', 'Chap. 0',
+  await expect(list.locator('.chapter .label'), 'French\'s own special').toHaveText([
+    'Chap. 319', 'Chap. 318', 'Chap. 317', 'Chap. 316', 'Chap. 315', 'Chap. 314', 'Chap. 313', 'Chap. 312', 'Spécial', 'Chap. 311', 'Chap. 308', 'Chap. 307',
   ])
-  await expect(list.locator('.chapter .title').nth(2)).toHaveText('Fin de la saison 1 - Épisode spécial')
-  expect((await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).slice(0, 2), 'a French viewer\'s').toEqual([
+  await expect(list.locator('.chapter .title').nth(8)).toHaveText('Fin de la saison 1 - Épisode spécial')
+  expect((await platformsOf(chapter313)).slice(0, 2), 'a French viewer\'s').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en anglais', 'EN'],
   ])
-  await expect(newest.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
-  await expect(newest.locator('a.open'), 'its name, the parts with no word for "and" between them').toHaveAttribute('aria-label', 'Chap. 313, Ep.313')
-  await expect(newest.locator('.title')).toHaveText('Ep.313')
+  await expect(chapter313.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
+  await expect(chapter313.locator('a.open'), 'its name, the parts with no word for "and" between them').toHaveAttribute('aria-label', 'Chap. 313, Ep.313')
+  await expect(chapter313.locator('.title')).toHaveText('Ep.313')
+  await list.getByRole('button', { name: 'Page 2', exact: true }).click()
+  await expect(list.locator('.chapter .label'), 'its prologue the others\' chapter 0').toHaveText(['Chap. 11', 'Chap. 3', 'Chap. 2', 'Chap. 1', 'Chap. 0'])
 
   // French picked, in a browser that asks English too: English is the viewer's as well, so it is not marked
   await browserLanguages(page, ['fr-FR', 'en-US'])
   await openBook(page, OMNISCIENT_READER)
-  await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 313', { timeout: 30_000 })
-  expect((await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).slice(0, 3), 'French, English, then the others').toEqual([
-    ['Lire sur WEBTOON', null], ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en espagnol', 'ES'],
+  await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 319', { timeout: 30_000 })
+  expect((await platformsOf(chapter313)).slice(0, 3), 'French, English, then the others').toEqual([
+    ['Lire sur WEBTOON', null], ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
 })
 
@@ -3542,6 +3567,67 @@ test('a webtoon on Tapas lists its specials above its first episodes, each row a
     await expect.poll(() => iconTab.url(), `${width} px: so does its icon`).toBe('https://tapas.io/episode/2860622')
     await iconTab.close()
   }
+})
+
+const NAVER = 'https://comic.naver.com/webtoon/detail?titleId=747269'
+
+// Omniscient Reader on Naver Webtoon, as recorded: its Korean rows join WEBTOON's by number, and its paid early rows,
+// which no other edition lists yet, come above its newest free one
+test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO after WEBTOON\'s for an English reader and first for a Korean one, its paid early chapters above the newest free one, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  const naver = READING_SITES.find(site => site.origin === 'naver')!
+  await page.route(naver.icon!, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#00dc64"/></svg>' }))
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, OMNISCIENT_READER)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label'), `${width} px: the paid early chapters, then the newest free one`).toHaveText([
+      'Ch 319', 'Ch 318', 'Ch 317', 'Ch 316', 'Ch 315', 'Ch 314', 'Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307',
+    ], { timeout: 30_000 })
+    expect((await readingAsked(page)).filter(url => new URL(url).host === naver.host), `${width} px: its newest and first 20 rows`).toEqual(
+      ['DESC', 'ASC'].map(sort => `https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=${sort}`))
+    const rows = list.locator('.chapter')
+    const paid = rows.first()
+    await expect(paid.locator('.title')).toHaveText('319. Ep.53 구원의 마왕 (1)')
+    expect(await platformsOf(paid), `${width} px: on Naver Webtoon alone, in Korean`).toEqual([['Read on Naver Webtoon in Korean', 'KO']])
+    await expect(paid.locator('a.open')).toHaveAttribute('href', `${NAVER}&no=321`)
+    await expect(paid.locator('a.open')).toHaveAttribute('target', '_blank')
+    await expect(paid.locator('.date'), 'free in 32 days, which is no date').toHaveCount(0)
+    await expect(rows.nth(5).locator('a.open'), 'the newest free one').toHaveAttribute('href', `${NAVER}&no=316`)
+    await expect(rows.nth(5).locator('.date')).toHaveAttribute('datetime', '2026-12-08')
+    const joined = rows.nth(6)
+    await expect(joined.locator('.title'), 'WEBTOON\'s English first').toHaveText('(S2) Ep. 313 - Chapter 51, Colossal Story (2)')
+    expect(await platformsOf(joined), `${width} px: Naver Webtoon's Korean after WEBTOON's English`).toEqual([
+      ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'],
+      ['Read on WEBTOON in Indonesian', 'ID'], ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
+    ])
+    const icon = joined.locator('.platforms > a.platform').nth(1)
+    await expect(icon).toHaveAttribute('href', `${NAVER}&no=315`)
+    await expect(icon.locator('img'), 'AniList\'s icon for Naver Webtoon').toHaveAttribute('src', naver.icon!)
+    await joined.scrollIntoViewIfNeeded()
+    await expect.poll(() => icon.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its icon`).toBe(64)
+    await paid.scrollIntoViewIfNeeded()
+    await expect.poll(() => paid.locator('.picture img').evaluate(image => (image as HTMLImageElement).src), `${width} px: its picture, from the host that answers any site`).toMatch(/^https:\/\/shared-comic\.pstatic\.net\/thumb\/webtoon\/747269\/321\//)
+    await expect.poll(() => paid.locator('.picture img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(300)
+    expect((await pillLook(icon.locator('.language'))).contrast, `${width} px: its mark holds AA`).toBeGreaterThanOrEqual(4.5)
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), icon.click()])
+    await expect.poll(() => tab.url(), `${width} px: its icon opens Naver's chapter in a new tab`).toBe(`${NAVER}&no=315`)
+    await tab.close()
+  }
+
+  // a reader of Korean, the page in Korean
+  await browserLanguages(page, ['ko-KR', 'ko'])
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ko'])
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, OMNISCIENT_READER)
+  const rows = chapterList(page).locator('.chapter')
+  await expect(rows.nth(6).locator('.title'), 'Naver\'s title first').toHaveText('313. Ep.51 거대 설화 (2)', { timeout: 30_000 })
+  expect((await platformsOf(rows.nth(6))).map(([, mark]) => mark), 'Naver Webtoon first, unmarked, then WEBTOON\'s English').toEqual([null, 'EN', 'ES', 'FR', 'ID', 'TH', 'ZH'])
+  await expect(rows.nth(6).locator('a.open'), 'the row opens Naver\'s chapter').toHaveAttribute('href', `${NAVER}&no=315`)
+  await expect(rows.nth(8).locator('.title'), 'Naver\'s own afterword').toHaveText('시즌1 후기 만화')
+  expect(await overflowX(page)).toBe(0)
 })
 
 test('a chapter at or under the progress the viewer tracks carries the read mark under its label', async ({ page }) => {
@@ -3920,6 +4006,8 @@ test('where Read opens a chapter, it opens the page that chapter\'s row opens: a
     if (where === 'its page') await openBook(page, OMNISCIENT_READER)
     else await page.goto(`${origin}/media/${OMNISCIENT_READER}`)
     const root = where === 'its page' ? page : modal(page)
+    // past Naver Webtoon's newest chapters, on the list's second page
+    await chapterList(root).getByRole('button', { name: 'Page 2', exact: true }).click({ timeout: 30_000 })
     const first = chapterList(root).locator('.chapter').last()
     await expect(first.locator('.label'), `${where}: its first chapter, the prologue`).toHaveText('Chap. 0', { timeout: 30_000 })
     const href = await first.locator('a.open').getAttribute('href')
@@ -4031,7 +4119,7 @@ test('the heading\'s control draws normal rows and back, by keyboard too, kept o
     await page.setViewportSize({ width, height })
     await openBook(page, OMNISCIENT_READER)
     const list = chapterList(page)
-    await expect(list.locator('.chapter .label').first()).toHaveText('Ch 313', { timeout: 30_000 })
+    await expect(list.locator('.chapter .label').first()).toHaveText('Ch 319', { timeout: 30_000 })
     expect(await views(page).evaluateAll(buttons => buttons.map(button => [button.getAttribute('aria-label'), button.getAttribute('aria-pressed')])), `${width} px: compact first`).toEqual([['Compact', 'true'], ['Normal', 'false']])
     const compactPicture = (await list.locator('.chapter .picture').first().boundingBox())!.height
 
@@ -4042,30 +4130,30 @@ test('the heading\'s control draws normal rows and back, by keyboard too, kept o
     await page.keyboard.press('Enter')
     await expect(normal).toHaveAttribute('aria-pressed', 'true')
     await expect(views(page).first()).toHaveAttribute('aria-pressed', 'false')
-    await expect(list.locator('.chapter .label').first(), `${width} px: the number alone`).toHaveText('313')
+    await expect(list.locator('.chapter .label').first(), `${width} px: the number alone`).toHaveText('319')
     expect((await list.locator('.chapter .picture').first().boundingBox())!.height, `${width} px: a larger picture`).toBeGreaterThan(compactPicture)
     expect(await list.locator('.chapter').first().evaluate(row => [getComputedStyle(row).transitionDuration, getComputedStyle(row.ownerDocument.querySelector('[data-chapters] .views > button')!).transitionDuration]), 'no motion').toEqual(['0s', '0s'])
     expect(await overflowX(page), `${width} px, normal: nothing scrolls sideways`).toBe(0)
 
     await page.reload()
-    await expect(list.locator('.chapter .label').first(), `${width} px: kept over a reload`).toHaveText('313', { timeout: 30_000 })
+    await expect(list.locator('.chapter .label').first(), `${width} px: kept over a reload`).toHaveText('319', { timeout: 30_000 })
     await expect(views(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
     await views(page).first().focus()
     await page.keyboard.press('Space')
-    await expect(list.locator('.chapter .label').first(), `${width} px: back to compact`).toHaveText('Ch 313')
+    await expect(list.locator('.chapter .label').first(), `${width} px: back to compact`).toHaveText('Ch 319')
   }
 })
 
 test('right to left, the chapter rows mirror: the label at the start, the language mark at the icon\'s end, nothing sideways, at 1440 and 390 px', async ({ page }) => {
   await servePlatforms(page)
-  // a reader of Arabic alone, so the English edition first carries its mark
+  // a reader of Arabic alone, so the newest row's edition, Naver Webtoon's Korean, carries its mark
   await browserLanguages(page, ['ar'])
   await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ar'])
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await openBook(page, OMNISCIENT_READER)
     const newest = chapterList(page).locator('.chapter').first()
-    await expect(newest.locator('.label')).toHaveText(/^الفصل \W*313\W*$/, { timeout: 30_000 })
+    await expect(newest.locator('.label')).toHaveText(/^الفصل \W*319\W*$/, { timeout: 30_000 })
     expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
     const [picture, label, title, icon, mark] = await Promise.all(['.picture', '.label', '.title', '.platform >> nth=0', '.platform >> nth=0 >> .language'].map(part => newest.locator(part).boundingBox()))
     expect(picture!.x, `${width} px: the picture at the start, the right`).toBeGreaterThan(label!.x)
@@ -4080,15 +4168,16 @@ test('every row\'s title starts where the others\' do and breaks no word of its 
   await servePlatforms(page)
   /**
    * Each row's title start, its left edge or right to left its right one; the words of its title broken inside
-   * themselves though one fits the row's width beside the label, but Chinese and Japanese ones, which their own rule
-   * breaks between any two characters; and how many of its icons and marks sit on or under its date.
+   * themselves though one fits the row's width beside the label, but Chinese, Japanese and Korean ones, which a
+   * browser's own rule breaks between any two characters (Naver Webtoon's `설화` at 390 px in Chromium); and how many of
+   * its icons and marks sit on or under its date.
    */
   const measured = () => chapterList(page).locator('.chapter').evaluateAll(rows => rows.map(row => {
     const title = row.querySelector('.title')!
     const box = title.getBoundingClientRect()
     const room = row.querySelector('.details')!.getBoundingClientRect().width
     const text = title.firstChild as Text
-    const broken = [...text.data.matchAll(/\S+/g)].filter(word => !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(word[0])).filter(word => {
+    const broken = [...text.data.matchAll(/\S+/g)].filter(word => !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(word[0])).filter(word => {
       const range = document.createRange()
       range.setStart(text, word.index)
       range.setEnd(text, word.index + word[0].length)
@@ -4108,7 +4197,7 @@ test('every row\'s title starts where the others\' do and breaks no word of its 
     if (language !== 'en') await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
     await page.setViewportSize({ width, height: 844 })
     await openBook(page, OMNISCIENT_READER)
-    await expect(chapterList(page).locator('.chapter .label').nth(2), `${where}: a special among the chapters`).toHaveText(special, { timeout: 30_000 })
+    await expect(chapterList(page).locator('.chapter .label').nth(8), `${where}: a special among the chapters`).toHaveText(special, { timeout: 30_000 })
     // the control's name is in the page's language
     const buttons = chapterList(page).locator('.views > button')
     for (const [index, view] of ['compact', 'normal'].entries()) {

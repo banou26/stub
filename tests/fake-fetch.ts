@@ -40,11 +40,13 @@ import UNKNOWN_TITLE from './fixtures/webtoon/unknown-title.json'
 import SOLO_LEVELING_SERIES from './fixtures/tapas/series-solo-leveling-comic.html?raw'
 import SOLO_LEVELING_NEWEST from './fixtures/tapas/episodes-202473-newest.json'
 import SOLO_LEVELING_OLDEST from './fixtures/tapas/episodes-202473-oldest.json'
+import OMNISCIENT_NAVER_NEWEST from './fixtures/naver/list-747269-desc.json'
+import OMNISCIENT_NAVER_FIRST from './fixtures/naver/list-747269-asc.json'
 
 const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt22248376' }
 
 // the shared reader's recorded pages and windows (tests/fixtures/gigaviewer) of Chainsaw Man's two parts and Look Back,
-// and Tapas's (tests/fixtures/tapas) of Solo Leveling's comic
+// Tapas's (tests/fixtures/tapas) of Solo Leveling's comic, and Naver Webtoon's (tests/fixtures/naver) of Omniscient Reader
 const JUMPPLUS = 'https://shonenjumpplus.com'
 const windowsOf = (series: string, desc: unknown, asc: unknown) => Object.fromEntries((['desc', 'asc'] as const).map((order, index) =>
   [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`, JSON.stringify([desc, asc][index])]))
@@ -58,6 +60,8 @@ const READING_PAGES: Record<string, string> = {
   'https://tapas.io/series/solo-leveling-comic': SOLO_LEVELING_SERIES,
   'https://tapas.io/series/202473/episodes?page=1&sort=NEWEST&max_limit=20': JSON.stringify(SOLO_LEVELING_NEWEST),
   'https://tapas.io/series/202473/episodes?page=1&sort=OLDEST&max_limit=20': JSON.stringify(SOLO_LEVELING_OLDEST),
+  'https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=DESC': JSON.stringify(OMNISCIENT_NAVER_NEWEST),
+  'https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=ASC': JSON.stringify(OMNISCIENT_NAVER_FIRST),
 }
 // WEBTOON's recorded lists by title (tests/fixtures/webtoon), every other title answered as WEBTOON answers one it lacks
 const WEBTOON_LISTS: Record<string, unknown> = { 2582: OMNISCIENT_DE, 2154: OMNISCIENT_EN, 2208: OMNISCIENT_ES, 2175: OMNISCIENT_FR, 2109: OMNISCIENT_ID, 2106: OMNISCIENT_TH, 2089: OMNISCIENT_ZH }
@@ -293,7 +297,7 @@ const TMDB: Record<string, string> = {
 // its credits. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
-// Back, WEBTOON Omniscient Reader in its seven editions, and Tapas Solo Leveling's comic.
+// Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
