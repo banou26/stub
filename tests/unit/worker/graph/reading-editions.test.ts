@@ -23,9 +23,11 @@ const linksOf = async (uri: string) =>
     { uri }
   )).map(row => `${String(row.fromUri)} ${String(row.toUri)} ${String(row.status)} ${String(row.reason)}`)
 
-// Omniscient Reader's seven WEBTOON editions, and Chainsaw Man's two parts on Shonen Jump+, as AniList links them
+// Omniscient Reader's seven WEBTOON editions, Chainsaw Man's two parts on Shonen Jump+ and Solo Leveling's Tapas series,
+// as AniList links them, the last beside a WEBTOON id made up by hand
 const EDITIONS = ['en.2154', 'th.2106', 'zh.2089', 'es.2208', 'fr.2175', 'de.2582', 'id.2109'].map(id => `webtoon:${id}`)
 const PARTS = ['ja.e10834108156650024834', 'ja.e3270375685341574016'].map(id => `jumpplus:${id}`)
+const SOLO_LEVELING = ['tapas:en.solo_leveling_comic', 'webtoon:en.9001']
 
 const manga = (uri: string, name: string, claims: string[]) => media(uri, {
   type: 'MANGA', categories: ['MANGA'], titles: [title('en', name)], handles: claims.map(claim => sameAs(media(claim))),
@@ -43,16 +45,22 @@ beforeAll(async () => {
   await ingestAnswers([
     await answer('media', manga('anilist:119257', 'Omniscient Reader', EDITIONS)),
     await answer('media', manga('anilist:105778', 'Chainsaw Man', PARTS)),
+    await answer('media', manga('anilist:105398', 'Solo Leveling', SOLO_LEVELING)),
     // a platform's own answer naming its other part, as one answer for a work in two parts does
     await answer('media', manga('anilist:903', 'Nine hundred and three', ['jumpplus:ja.e6', 'jumpplus:ja.e7'])),
     await answer('media', manga('jumpplus:ja.e6', 'Part one', ['jumpplus:ja.e7'])),
     // two works naming one edition
     await answer('media', manga('anilist:500', 'Five hundred', ['webtoon:en.500'])),
     await answer('media', manga('anilist:501', 'Five hundred and one', ['webtoon:en.500'])),
-    // an anime naming an Omniscient Reader edition, which only the WEBTOON origin says is a book
+    // an anime naming an Omniscient Reader edition, which only the WEBTOON origin says is a book, and one naming Solo
+    // Leveling's Tapas series
     await answer('media', media('kitsu:9', {
       type: 'TV', categories: ['ANIME', 'SERIES'], titles: [title('en', 'Nine')],
       handles: [sameAs(media('webtoon:en.2154'))],
+    })),
+    await answer('media', media('kitsu:10', {
+      type: 'TV', categories: ['ANIME', 'SERIES'], titles: [title('en', 'Ten')],
+      handles: [sameAs(media('tapas:en.solo_leveling_comic'))],
     })),
   ])
   const report = await runPlugins([profilePlugin, directPlugin, aggregatePlugin], { reason: 'manual' })
@@ -74,6 +82,11 @@ test('and so are a work\'s two parts on one platform', async () => {
   expect(await clusterOf('anilist:105778')).toEqual(['anilist:105778', ...PARTS].sort())
 })
 
+test('and a book on two platforms, one of them Tapas', async () => {
+  expect(await clusterOf('anilist:105398')).toEqual(['anilist:105398', ...SOLO_LEVELING].sort())
+  expect((await linksOf('anilist:105398')).filter(link => !link.endsWith('active asserted'))).toEqual([])
+})
+
 test('a part naming the work\'s other part is the same work, not a disagreement', async () => {
   expect(await clusterOf('anilist:903')).toEqual(['anilist:903', 'jumpplus:ja.e6', 'jumpplus:ja.e7'])
   expect((await linksOf('jumpplus:ja.e6')).filter(link => !link.endsWith('active asserted'))).toEqual([])
@@ -89,4 +102,6 @@ test('two works naming one edition stay two', async () => {
 test('a video naming a reading platform\'s id is refused cross-medium, and stays apart from it', async () => {
   expect(await linksOf('kitsu:9')).toEqual(['kitsu:9 webtoon:en.2154 refused cross-medium'])
   expect(await clusterOf('kitsu:9')).toEqual(['kitsu:9'])
+  expect(await linksOf('kitsu:10')).toEqual(['kitsu:10 tapas:en.solo_leveling_comic refused cross-medium'])
+  expect(await clusterOf('kitsu:10')).toEqual(['kitsu:10'])
 })

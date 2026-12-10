@@ -219,6 +219,8 @@ test('an address names a book by a book origin\'s id, a video by any id but AniL
   expect(mediumOfAddress('ag:(anilist:110218,malmanga:123968)')).toBe('BOOK')
   expect(mediumOfAddress('malmanga:123968')).toBe('BOOK')
   expect(mediumOfAddress('ag:(anilist:119257,webtoon:en.2154)'), 'a reading platform\'s edition').toBe('BOOK')
+  expect(mediumOfAddress('ag:(anilist:105398,tapas:en.solo_leveling_comic)'), 'a Tapas series').toBe('BOOK')
+  expect(mediumOfAddress('tapas:en.solo_leveling_comic')).toBe('BOOK')
   expect(mediumOfAddress('ag:(anilist:106286,mal:38826)')).toBe('VIDEO')
   expect(mediumOfAddress('ag:(cr:GX1)')).toBe('VIDEO')
   expect(mediumOfAddress('ag:(anilist:110218)')).toBeUndefined()
