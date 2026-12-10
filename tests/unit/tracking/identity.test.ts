@@ -167,6 +167,7 @@ describe('a manga and an anime with one MyAnimeList number', () => {
     expect(identify('ag:(anilist:1,webtoon:en.2154)', watched, 'BOOK')).toEqual({ kind: 'catalogue', ids: ['anilist:1'], keys: [], medium: 'BOOK' })
     expect(identify('ag:(anilist:1,webtoon:en.2154,webtoon:th.2106)', watched, 'BOOK')).toEqual({ kind: 'catalogue', ids: ['anilist:1'], keys: [], medium: 'BOOK' })
     expect(identify('ag:(anilist:1,tapas:en.solo_leveling_comic)', watched, 'BOOK')).toEqual({ kind: 'catalogue', ids: ['anilist:1'], keys: [], medium: 'BOOK' })
+    expect(identify('ag:(anilist:1,naver:ko.747269,webtoon:en.2154)', watched, 'BOOK')).toEqual({ kind: 'catalogue', ids: ['anilist:1'], keys: [], medium: 'BOOK' })
     expect(lookups).toEqual([])
     expect(identify('ag:(anilist:1)', watched), 'the control: a video question is widened').toMatchObject({ ids: ['anidb:7', 'anilist:1', 'kitsu:5', 'mal:10'] })
     expect(identify('ag:(malmanga:1,malmanga:2)', undefined, 'BOOK')).toEqual({ kind: 'ambiguous', candidates: ['malmanga:1', 'malmanga:2'] })
