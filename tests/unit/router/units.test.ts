@@ -237,7 +237,7 @@ const target = (rows: ChapterRow[], summary: Parameters<typeof readTarget>[1]) =
 }
 
 test('Read and Reread open the first chapter, Continue the one after the progress, on its row\'s first platform', () => {
-  const rows = chapterRows(CHAINSAW, ['en'])
+  const rows = chapterRows(CHAINSAW, ['en', 'ja'])
   expect(target(rows, undefined), 'nothing tracked').toEqual(['Read', 1, 'https://jumpplus.example/ja/1'])
   expect(target(rows, { status: 'PLANNING', progress: 0 })).toEqual(['Read', 1, 'https://jumpplus.example/ja/1'])
   expect(target(rows, { status: 'WATCHING', progress: 97 })).toEqual(['Continue', 98, 'https://jumpplus.example/ja/98'])
@@ -256,7 +256,7 @@ test('Continue opens a decimal chapter after its whole one, and the next whole o
 })
 
 test('Continue names no chapter where the list skips the next one, ends before it, or has not answered', () => {
-  const rows = chapterRows(CHAINSAW, ['en'])
+  const rows = chapterRows(CHAINSAW, ['en', 'ja'])
   expect(target(rows, { status: 'WATCHING', progress: 50 }), 'the pages leave 51 to 95 out').toEqual(['Continue', undefined, undefined])
   expect(target(rows, { status: 'WATCHING', progress: 60 }), 'inside the gap').toEqual(['Continue', undefined, undefined])
   expect(target(rows, { status: 'WATCHING', progress: 232 }), 'caught up').toEqual(['Continue', undefined, undefined])
@@ -272,18 +272,21 @@ test('Continue names no chapter where the list skips the next one, ends before i
 })
 
 test('a list of specials alone, a one-shot\'s, opens its last row to read and names none to continue', () => {
-  const rows = chapterRows([slot(null, node('jumpplus', 'ja', '1', 'ルックバック', '2021-07-18T15:00:00Z'))], ['en'])
+  const rows = chapterRows([slot(null, node('jumpplus', 'ja', '1', 'ルックバック', '2021-07-18T15:00:00Z'))], ['en', 'ja'])
   expect(target(rows, undefined)).toEqual(['Read', 'ルックバック', 'https://jumpplus.example/ja/1'])
   expect(target(rows, { status: 'WATCHING', progress: 1 })).toEqual(['Continue', undefined, undefined])
 })
 
-test('the chapter opens on the platform its row opens: the viewer\'s language first, else English, else another, unmarked as theirs', () => {
-  expect(readTarget(chapterRows(CHAINSAW, ['en']), undefined).chapter!.platforms[0],'Shonen Jump+\'s Japanese for a reader of English').toEqual({ origin: 'jumpplus', url: 'https://jumpplus.example/ja/1', language: 'ja', own: false })
+test('the chapter opens where its row does, only in one of the viewer\'s languages, its label the tracking\'s either way', () => {
   const both = [slot(1, node('jumpplus', 'ja', '1', '第1話', '2019-01-01T00:00:00Z'), node('webtoon', 'en', '1', 'Episode 1', '2019-01-02T00:00:00Z'))]
   expect(readTarget(chapterRows(both, ['ja']), undefined).chapter!.platforms[0], 'a reader of Japanese').toMatchObject({ origin: 'jumpplus', own: true })
-  expect(readTarget(chapterRows(both, ['de']), undefined).chapter!.platforms[0], 'a reader of neither, English').toMatchObject({ origin: 'webtoon', own: false })
   const rows = chapterRows(both, ['en'])
   expect(readTarget(rows, undefined).chapter, 'the row the list draws, so the two open one page').toBe(rows.at(-1))
+  expect(readTarget(chapterRows(both, ['de']), undefined), 'a reader of neither, whose row opens English').toEqual({ label: 'Read', chapter: undefined })
+  const english = chapterRows(CHAINSAW, ['en'])
+  for (const [summary, label] of [[undefined, 'Read'], [{ status: 'WATCHING', progress: 97 }, 'Continue'], [{ status: 'COMPLETED', progress: 232 }, 'Reread']] as const) {
+    expect(readTarget(english, summary), `${label}: Shonen Jump+'s Japanese, for a reader of English alone`).toEqual({ label, chapter: undefined })
+  }
 })
 
 // Tower of God's recorded English windows, whose shown numbers restart, numbered by WEBTOON's own count

@@ -272,10 +272,11 @@ const READ_LABEL: Record<PlayLabel, ReadLabel> = { Play: 'Read', Continue: 'Cont
 
 /**
  * A book's big button as `playTarget` is a show's: Reread once completed, Continue once a chapter is read, Read
- * otherwise, and the chapter it opens among `rows`, newest first as `chapterRows` lists them. Read and Reread open the
- * lowest numbered, or in a list with no number its last row; Continue the lowest numbered above the progress, only
- * when that is the next one, at most one above it (10.5 or 11 after 10). No chapter when the list names none: it has
- * not answered, its pages skip the next one, or the viewer is at or past its newest.
+ * otherwise, and the chapter it opens among `rows`, newest first as `chapterRows` lists them, on the platform its row
+ * opens, the first. Read and Reread open the lowest numbered, or in a list with no number its last row; Continue the
+ * lowest numbered above the progress, only when that is the next one, at most one above it (10.5 or 11 after 10). No
+ * chapter when the list names none (it has not answered, its pages skip the next one, or the viewer is at or past its
+ * newest), or when its row opens it in none of the viewer's languages.
  */
 export const readTarget = (rows: readonly ChapterRow[], summary: Tracked): { label: ReadLabel, chapter?: ChapterRow } => {
   const label = READ_LABEL[playLabel(summary)]
@@ -283,7 +284,7 @@ export const readTarget = (rows: readonly ChapterRow[], summary: Tracked): { lab
   const chapter = label === 'Continue'
     ? rows.findLast(({ number }) => number !== undefined && number > progress && number <= progress + 1)
     : rows.findLast(({ number }) => number !== undefined) ?? rows.at(-1)
-  return { label, chapter }
+  return { label, chapter: chapter?.platforms[0]?.own ? chapter : undefined }
 }
 
 /**

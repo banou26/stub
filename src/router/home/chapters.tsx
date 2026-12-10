@@ -1,5 +1,3 @@
-import type { IntlShape } from 'react-intl'
-
 import { css } from '@emotion/react'
 import { BookOpen, LayoutList, List } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -310,11 +308,6 @@ const style = css`
   }
 `
 
-/** "Read on" a site's `name`, and in `language` when it is another than the viewer's. */
-const readOnTip = (intl: IntlShape, name: string, language?: string) => language
-  ? intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, language) })
-  : intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
-
 const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string> }) => {
   const intl = useIntl()
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
@@ -345,12 +338,13 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
         <span className="platforms">
           {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
             const name = SITES.get(platform.origin)?.name ?? platform.origin
-            const other = platform.own ? undefined : platform.language
-            const tip = readOnTip(intl, name, other)
+            const tip = platform.own || !platform.language
+              ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
+              : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
             return (
               <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
                 <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
-                {other ? <span className="language" aria-hidden="true">{other.toUpperCase()}</span> : undefined}
+                {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
               </a>
             )
           })}
@@ -448,21 +442,18 @@ const READ_LABELS = defineMessages({
 /**
  * A book's big button in place of Play, opened in a new tab as a source's page is, its tooltip naming where it opens.
  * Given the `chapters` a site lists (`useChapterRows`), it reads as Play does, Read, Continue or Reread from the viewer's
- * `tracked` reading, and opens the chapter `readTarget` names on its row's first platform, else `link`, the book's
- * official reader; its label never waits for the list. Given none, it reads Read and opens `link`. Opening it marks
- * nothing read.
+ * `tracked` reading, and opens the chapter `readTarget` names where its row does, else `link`, the book's official
+ * reader; its label never waits for the list. Given none, it reads Read and opens `link`. Opening it marks nothing read.
  */
 export const ReadOn = ({ link, chapters, tracked }: { link: { site: string, url: string }, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
   const intl = useIntl()
   const { label, chapter } = chapters ? readTarget(chapters, tracked) : { label: 'Read' as const }
   const platform = chapter?.platforms[0]
   const href = safeHttpUrl(platform?.url ?? link.url)
-  const tip = platform
-    ? readOnTip(intl, SITES.get(platform.origin)?.name ?? platform.origin, platform.own ? undefined : platform.language)
-    : readOnTip(intl, link.site)
+  const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site
   return href
     ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer" title={tip}>
+      <a className="play read" href={href} target="_blank" rel="noreferrer" title={intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })}>
         <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage(READ_LABELS[label])}
       </a>
     )
