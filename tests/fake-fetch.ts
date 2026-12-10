@@ -20,6 +20,7 @@ import CHAINSAW_MAN from './unit/sources/anilist/__fixtures__/anilist-manga-1057
 import MUSHOKU_NOVEL from './unit/sources/anilist/__fixtures__/anilist-novel-85470.json'
 import OMNISCIENT_READER from './unit/sources/anilist/__fixtures__/anilist-webtoon-119257.json'
 import ONE_SHOT from './unit/sources/anilist/__fixtures__/anilist-one-shot-136807.json'
+import SOLO_LEVELING from './unit/sources/anilist/__fixtures__/anilist-webtoon-105398.json'
 import CHAINSAW_PART_1 from './fixtures/gigaviewer/jumpplus-episode-10834108156650024834.html?raw'
 import CHAINSAW_PART_2 from './fixtures/gigaviewer/jumpplus-episode-3270375685341574016.html?raw'
 import LOOK_BACK_EPISODE from './fixtures/gigaviewer/jumpplus-episode-3269754496401369355.html?raw'
@@ -36,20 +37,27 @@ import OMNISCIENT_ID from './fixtures/webtoon/omniscient-reader-id.json'
 import OMNISCIENT_TH from './fixtures/webtoon/omniscient-reader-th.json'
 import OMNISCIENT_ZH from './fixtures/webtoon/omniscient-reader-zh.json'
 import UNKNOWN_TITLE from './fixtures/webtoon/unknown-title.json'
+import SOLO_LEVELING_SERIES from './fixtures/tapas/series-solo-leveling-comic.html?raw'
+import SOLO_LEVELING_NEWEST from './fixtures/tapas/episodes-202473-newest.json'
+import SOLO_LEVELING_OLDEST from './fixtures/tapas/episodes-202473-oldest.json'
 
 const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt22248376' }
 
-// the shared reader's recorded pages and windows (tests/fixtures/gigaviewer) of Chainsaw Man's two parts and Look Back
+// the shared reader's recorded pages and windows (tests/fixtures/gigaviewer) of Chainsaw Man's two parts and Look Back,
+// and Tapas's (tests/fixtures/tapas) of Solo Leveling's comic
 const JUMPPLUS = 'https://shonenjumpplus.com'
 const windowsOf = (series: string, desc: unknown, asc: unknown) => Object.fromEntries((['desc', 'asc'] as const).map((order, index) =>
   [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`, JSON.stringify([desc, asc][index])]))
-const SHARED_READER: Record<string, string> = {
+const READING_PAGES: Record<string, string> = {
   [`${JUMPPLUS}/episode/10834108156650024834`]: CHAINSAW_PART_1,
   [`${JUMPPLUS}/episode/3270375685341574016`]: CHAINSAW_PART_2,
   [`${JUMPPLUS}/episode/3269754496401369355`]: LOOK_BACK_EPISODE,
   ...windowsOf('10834108156650024830', CHAINSAW_PART_1_NEWEST, CHAINSAW_PART_1_FIRST),
   ...windowsOf('3270375685341574005', CHAINSAW_PART_2_NEWEST, CHAINSAW_PART_2_FIRST),
   ...windowsOf('3269754496401369347', LOOK_BACK_LIST, LOOK_BACK_LIST),
+  'https://tapas.io/series/solo-leveling-comic': SOLO_LEVELING_SERIES,
+  'https://tapas.io/series/202473/episodes?page=1&sort=NEWEST&max_limit=20': JSON.stringify(SOLO_LEVELING_NEWEST),
+  'https://tapas.io/series/202473/episodes?page=1&sort=OLDEST&max_limit=20': JSON.stringify(SOLO_LEVELING_OLDEST),
 }
 // WEBTOON's recorded lists by title (tests/fixtures/webtoon), every other title answered as WEBTOON answers one it lacks
 const WEBTOON_LISTS: Record<string, unknown> = { 2582: OMNISCIENT_DE, 2154: OMNISCIENT_EN, 2208: OMNISCIENT_ES, 2175: OMNISCIENT_FR, 2109: OMNISCIENT_ID, 2106: OMNISCIENT_TH, 2089: OMNISCIENT_ZH }
@@ -281,12 +289,13 @@ const TMDB: Record<string, string> = {
 // formats and search name, and Spec Adapted (anilist:900150), a show, names the manga as its source and the novel beside it.
 // Spec Long Reader (anilist:900160) is Chainsaw Man with no MyAnimeList id and a reader of a long name, listed by no browse.
 // Look Back (anilist:136807), a one-shot read signed out on 2026-12-06, answers by id alone with Chainsaw Man's credits,
-// listed by no browse. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
+// listed by no browse, and so does Solo Leveling (anilist:105398), a Korean webtoon read signed out on 2026-12-11 with
+// its credits. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
-// Back, and WEBTOON Omniscient Reader in its seven editions.
+// Back, WEBTOON Omniscient Reader in its seven editions, and Tapas Solo Leveling's comic.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
-  if (typeof input === 'string' && SHARED_READER[input]) return new Response(SHARED_READER[input])
+  if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
   if (webtoon) return Response.json(WEBTOON_LISTS[webtoon] ?? UNKNOWN_TITLE)
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
@@ -355,7 +364,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
-  const book = [...BOOKS, SPEC_LONG_READER, LOOK_BACK].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
+  const book = [...BOOKS, SPEC_LONG_READER, LOOK_BACK, SOLO_LEVELING].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
   if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })

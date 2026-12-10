@@ -3065,6 +3065,7 @@ test.describe('the watch page in German, Japanese and the pseudo-language', () =
 // (tests/fake-fetch.ts), each with a trailer AniList names.
 const CHAINSAW_MAN = 'ag:(anilist:105778)'
 const OMNISCIENT_READER = 'ag:(anilist:119257)'
+const SOLO_LEVELING = 'ag:(anilist:105398)'
 const MUSHOKU_NOVEL = 'ag:(anilist:85470)'
 const LOOK_BACK = 'ag:(anilist:136807)'
 const siteOrigin = (site: string) => origin.replace('127.0.0.1', `${site}.localhost`)
@@ -3372,20 +3373,20 @@ test('a one-shot reads Read where a count would be, and pressed, its status read
 // The chapter list, the owner's picks of 2026-12-09: compact rows by default, each chapter's first page its picture, and
 // a control on the heading for normal rows, kept as the viewer's other view choices are; every edition's platform on a
 // row, the viewer's language's first, another language's marked with its two letters. The platforms answer from their
-// recordings (tests/fake-fetch.ts): Chainsaw Man's two parts on Shonen Jump+, in Japanese, and Omniscient Reader on
-// WEBTOON in its seven editions. Each picture host answers a square of a colour of its address, as nothing in the rig
-// may reach it, and Shonen Jump+ and WEBTOON a page for the tab a row opens.
+// recordings (tests/fake-fetch.ts): Chainsaw Man's two parts on Shonen Jump+, in Japanese, Omniscient Reader on WEBTOON
+// in its seven editions, and Solo Leveling on Tapas. Each picture host answers a square of a colour of its address, as
+// nothing in the rig may reach it, and Shonen Jump+, WEBTOON and Tapas a page for the tab a row opens.
 const READING_HOSTS = new Set(READING_SITES.map(site => site.host))
 /** Every reading platform's address the page asked through the relay since it loaded (tests/fake-fetch.ts). */
 const readingAsked = async (page: Page) => (await page.evaluate(() => (window as unknown as { specRelayed?: string[] }).specRelayed ?? []))
   .filter(url => READING_HOSTS.has(new URL(url).host))
 const servePlatforms = async (page: Page) => {
-  await page.route(/^https:\/\/(swebtoon-phinf\.pstatic\.net|cdn-scissors\.gigaviewer\.com)\//, route => {
+  await page.route(/^https:\/\/(swebtoon-phinf\.pstatic\.net|us-a\.tapas\.io|cdn-scissors\.gigaviewer\.com)\//, route => {
     const hue = route.request().url().split('').reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
     return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="hsl(${hue} 35% 45%)"/></svg>` })
   })
   // the tab a row opens is a page of its own, which the fixture's refusal of every other host does not reach
-  await page.context().route(/^https:\/\/(shonenjumpplus\.com|www\.webtoons\.com)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
+  await page.context().route(/^https:\/\/(shonenjumpplus\.com|www\.webtoons\.com|tapas\.io)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
 }
 const chapterList = (root: Page | Locator) => root.locator('[data-chapters]')
 const CHAINSAW_NEWEST = ['Ch 232', 'Ch 231', 'Ch 183', 'Ch 147', 'Ch 100', 'Ch 99', 'Ch 98', 'Ch 97', 'Ch 96', 'Ch 50', 'Ch 49', 'Ch 48']
@@ -3497,6 +3498,50 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   expect((await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).slice(0, 3), 'French, English, then the others').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en espagnol', 'ES'],
   ])
+})
+
+// Solo Leveling on Tapas, as recorded: its newest window all specials, its first the episodes from Episode 0
+test('a webtoon on Tapas lists its specials above its first episodes, each row and its Tapas icon opening Tapas\'s chapter in a new tab, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  const tapas = READING_SITES.find(site => site.origin === 'tapas')!
+  await page.route(tapas.icon!, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ffde00"/></svg>' }))
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, SOLO_LEVELING)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label'), `${width} px`).toHaveText([...Array.from({ length: 5 }, () => 'Special'), 'Ch 19', 'Ch 4', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0'], { timeout: 30_000 })
+    await expect(list.locator('.chapter .title')).toHaveText([
+      'Special Episode 21 (Series Finale)', 'Special Episode 20', 'Special Episode 6', 'Special Episode 5', 'Special Episode 2',
+      'Episode 19', 'Episode 4', 'Episode 3', 'Episode 2', 'Episode 1', 'Episode 0',
+    ])
+    expect(await readingAsked(page), `${width} px: its series page, then its newest and first 20 rows`).toEqual([
+      'https://tapas.io/series/solo-leveling-comic',
+      'https://tapas.io/series/202473/episodes?page=1&sort=NEWEST&max_limit=20',
+      'https://tapas.io/series/202473/episodes?page=1&sort=OLDEST&max_limit=20',
+    ])
+    const newest = list.locator('.chapter').first()
+    await expect(newest.locator('a.open')).toHaveAttribute('href', 'https://tapas.io/episode/2860622')
+    await expect(newest.locator('a.open')).toHaveAttribute('target', '_blank')
+    await expect(newest.locator('a.open')).toHaveAttribute('aria-label', 'Special, Special Episode 21 (Series Finale)')
+    const icon = newest.locator('.platforms > a.platform')
+    await expect(icon).toHaveCount(1)
+    await expect(icon, 'English, the viewer\'s, so unmarked').toHaveAttribute('title', 'Read on Tapas')
+    await expect(icon.locator('.language')).toHaveCount(0)
+    await expect(icon.locator('img'), 'AniList\'s icon for Tapas').toHaveAttribute('src', tapas.icon!)
+    await newest.scrollIntoViewIfNeeded()
+    await expect.poll(() => icon.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its icon`).toBe(64)
+    await expect.poll(() => newest.locator('.picture img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its picture`).toBe(300)
+    await expect(list.locator('.chapter').last().locator('a.open'), 'Episode 0').toHaveAttribute('href', 'https://tapas.io/episode/2095753')
+    await expect(readButton(page), 'Read opens its first episode').toHaveAttribute('href', 'https://tapas.io/episode/2095753')
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.open').click()])
+    await expect.poll(() => tab.url(), `${width} px: the row opens its chapter in a new tab`).toBe('https://tapas.io/episode/2860622')
+    await tab.close()
+    const [iconTab] = await Promise.all([page.context().waitForEvent('page'), icon.click()])
+    await expect.poll(() => iconTab.url(), `${width} px: so does its icon`).toBe('https://tapas.io/episode/2860622')
+    await iconTab.close()
+  }
 })
 
 test('a chapter at or under the progress the viewer tracks carries the read mark under its label', async ({ page }) => {
