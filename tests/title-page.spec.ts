@@ -3543,6 +3543,32 @@ test('right to left, the chapter rows mirror: the label at the start, the langua
   }
 })
 
+test('every row\'s title starts where the others\' do, whatever its label: at 390 px, at 1440 px in Hungarian and right to left, compact and normal', async ({ page }) => {
+  test.setTimeout(120_000)
+  await servePlatforms(page)
+  /** Where each row's title starts: its left edge, its right one right to left. */
+  const starts = () => chapterList(page).locator('.chapter .title').evaluateAll(titles => titles.map(title => {
+    const box = title.getBoundingClientRect()
+    return Math.round(document.documentElement.dir === 'rtl' ? box.right : box.left)
+  }))
+  for (const [language, width, height, special] of [['en', 390, 844, 'Special'], ['hu', 1440, 900, 'Különkiadás'], ['ar', 390, 844, 'فصل خاص'], ['ar', 1440, 900, 'فصل خاص']] as const) {
+    const where = `${language} at ${width} px`
+    if (language !== 'en') await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    await page.setViewportSize({ width, height })
+    await openBook(page, OMNISCIENT_READER)
+    await expect(chapterList(page).locator('.chapter .label').nth(2), `${where}: a special among the chapters`).toHaveText(special, { timeout: 30_000 })
+    // the control's name is in the page's language
+    const buttons = chapterList(page).locator('.views > button')
+    for (const [index, view] of ['compact', 'normal'].entries()) {
+      await buttons.nth(index).click()
+      await expect(buttons.nth(index)).toHaveAttribute('aria-pressed', 'true')
+      expect(new Set(await starts()).size, `${where}, ${view}: one start for every title`).toBe(1)
+      expect(await overflowX(page), `${where}, ${view}: nothing scrolls sideways`).toBe(0)
+    }
+    await buttons.first().click()
+  }
+})
+
 test('an anime and a book no reading platform lists draw no chapter list, and ask no reading platform', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   // AniList's answer, which would name a reading id, has drawn the credits

@@ -109,7 +109,11 @@ const style = css`
     }
   }
 
+  /* one grid for the page's rows, so every row's label column has the width of its widest label */
   .chapters {
+    display: grid;
+    grid-template-columns: auto minmax(9rem, max-content) minmax(0, 1fr);
+    column-gap: 1.2rem;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -120,10 +124,9 @@ const style = css`
     --picture: 4.4rem;
     position: relative;
     display: grid;
-    grid-template-columns: auto minmax(9rem, max-content) minmax(0, auto) auto minmax(0, 1fr) auto;
-    grid-template-areas: 'picture label title platforms . date';
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
     align-items: center;
-    column-gap: 1.2rem;
     min-height: 6.4rem;
     padding-block: 1rem;
     padding-inline: 2rem 2.5rem;
@@ -144,7 +147,6 @@ const style = css`
     }
 
     & > .picture {
-      grid-area: picture;
       height: var(--picture);
       aspect-ratio: 3 / 2;
       overflow: hidden;
@@ -161,10 +163,8 @@ const style = css`
 
     /* its read bar is positioned, so it would take the click over the row's link */
     & > .label {
-      grid-area: label;
       pointer-events: none;
       font-weight: 700;
-      white-space: nowrap;
 
       & > span {
         position: relative;
@@ -180,12 +180,20 @@ const style = css`
       }
     }
 
-    & > .title {
+    & > .details {
+      display: grid;
+      grid-template-columns: minmax(0, auto) auto minmax(0, 1fr) auto;
+      grid-template-areas: 'title platforms . date';
+      align-items: center;
+      gap: 0.6rem 1.2rem;
+    }
+
+    .title {
       grid-area: title;
       overflow-wrap: break-word;
     }
 
-    & > .platforms {
+    .platforms {
       grid-area: platforms;
       position: relative;
       z-index: 1;
@@ -194,7 +202,7 @@ const style = css`
       gap: 0.8rem;
     }
 
-    & > .date {
+    .date {
       grid-area: date;
       font-size: 1.4rem;
       font-weight: 600;
@@ -246,40 +254,49 @@ const style = css`
     }
   }
 
-  .normal .chapter {
-    --picture: 7.5rem;
-    grid-template-columns: auto minmax(8.5rem, max-content) minmax(0, auto) auto minmax(0, 1fr) auto;
-    min-height: 10rem;
+  .normal {
+    grid-template-columns: auto minmax(8.5rem, max-content) minmax(0, 1fr);
 
-    & > .label {
-      font-size: 2rem;
-      text-align: center;
-    }
-    & > .title {
-      font-size: 2rem;
-      font-weight: 700;
+    & > .chapter {
+      --picture: 7.5rem;
+      min-height: 10rem;
+
+      & > .label {
+        font-size: 2rem;
+        text-align: center;
+      }
+      .title {
+        font-size: 2rem;
+        font-weight: 700;
+      }
     }
   }
 
   @media (max-width: 768px) {
-    .chapter, .normal .chapter {
-      --picture: 4rem;
-      grid-template-columns: auto auto minmax(0, 1fr) auto;
-      grid-template-areas: 'picture label title date' 'picture label platforms date';
-      row-gap: 0.6rem;
+    /* a label wider than 8rem wraps, so a long word for a special leaves the title room */
+    .chapters, .chapters.normal {
+      grid-template-columns: auto fit-content(8rem) minmax(0, 1fr);
       column-gap: 1rem;
+    }
+
+    .chapter, .normal > .chapter {
+      --picture: 4rem;
       padding-inline: 0.8rem 1rem;
       font-size: 1.5rem;
+
+      & > .details {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas: 'title date' 'platforms date';
+        column-gap: 1rem;
+      }
     }
 
     /* its larger picture leaves the title the row's width, the date beside the icons */
-    .normal .chapter {
+    .normal > .chapter {
       --picture: 5.6rem;
-      grid-template-columns: auto auto max-content minmax(0, 1fr);
-      grid-template-areas: 'picture label title title' 'picture label platforms date';
 
-      & > .label, & > .title { font-size: 1.6rem; }
-      & > .date { justify-self: end; }
+      & > .details { grid-template-areas: 'title title' 'platforms date'; }
+      & > .label, .title { font-size: 1.6rem; }
     }
   }
 `
@@ -308,22 +325,24 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
         {picture ? <img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(seen => new Set(seen).add(picture))}/> : undefined}
       </span>
       <span className="label"><span>{label}{row.read ? <span className="bar"/> : undefined}</span></span>
-      <span className="title" dir="auto">{title}</span>
-      <span className="platforms">
-        {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
-          const name = SITES.get(platform.origin)?.name ?? platform.origin
-          const tip = platform.own || !platform.language
-            ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
-            : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
-          return (
-            <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
-              <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
-              {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
-            </a>
-          )
-        })}
+      <span className="details">
+        <span className="title" dir="auto">{title}</span>
+        <span className="platforms">
+          {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
+            const name = SITES.get(platform.origin)?.name ?? platform.origin
+            const tip = platform.own || !platform.language
+              ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
+              : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
+            return (
+              <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
+                <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
+                {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
+              </a>
+            )
+          })}
+        </span>
+        {released ? <time className="date" dateTime={releaseDateAttribute(row.date)}>{released}</time> : undefined}
       </span>
-      {released ? <time className="date" dateTime={releaseDateAttribute(row.date)}>{released}</time> : undefined}
     </li>
   )
 }
