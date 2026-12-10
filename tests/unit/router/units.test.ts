@@ -1,12 +1,14 @@
 // A book's chapter list as its page draws it, and the chapter its Read button opens, on slots in the shape the list's
 // query answers: Omniscient Reader on WEBTOON in English and French (tests/fixtures/webtoon), Chainsaw Man on Shonen
-// Jump+ (tests/fixtures/gigaviewer), Solo Leveling and Villains Are Destined to Die on Tapas (tests/fixtures/tapas).
+// Jump+ (tests/fixtures/gigaviewer), Solo Leveling and Villains Are Destined to Die on Tapas (tests/fixtures/tapas), and
+// Omniscient Reader on Naver Webtoon in Korean (tests/fixtures/naver).
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
 import { chapterAt, chapterRows, newestFirst, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
 import { readTarget } from '../../../src/router/title/facts'
 import { sources as gigaviewer } from '../../../src/sources/gigaviewer/extractor'
+import { resolvers as naver } from '../../../src/sources/naver/extractor'
 import { resolvers as tapas } from '../../../src/sources/tapas/extractor'
 import { resolvers as webtoon } from '../../../src/sources/webtoon/extractor'
 
@@ -157,13 +159,14 @@ const answerOf = async (resolvers: any, uri: string, answers: Record<string, str
 }
 
 /**
- * The slots the engine joins an answer's units into (src/worker/graph/plugins/aggregate.ts `unitKeyOf`): a numbered unit
- * by its number, a unit numbered by its platform's own count by its list and that count, and a unit with no number alone.
+ * The slots the engine joins answers' units into (src/worker/graph/plugins/aggregate.ts `unitKeyOf`): a numbered unit by
+ * its number, a unit numbered by its platform's own count by its list and that count, and a unit with no number alone.
  */
-const slotsOf = (media: any): UnitSlot[] => {
+const slotsOf = (...answers: any[]): UnitSlot[] => {
   type Slot = UnitSlot & { handles: { relation: string, node: UnitNode }[] }
   const slots = new Map<string, Slot>()
-  for (const unit of [media, ...media.handles.map((handle: any) => handle.node)].flatMap(edition => edition.episodes)) {
+  const editions = answers.flatMap(media => [media, ...media.handles.map((handle: any) => handle.node)])
+  for (const unit of editions.flatMap(edition => edition.episodes)) {
     const key = unit.unitNumber === undefined ? unit.uri : unit.unitSequence ? `${unit.mediaUri}:${unit.unitNumber}` : String(unit.unitNumber)
     const slot: Slot = slots.get(key) ?? { uri: key, unitNumber: unit.unitNumber ?? null, unitSequence: unit.unitSequence ?? null, handles: [] }
     slot.handles.push({ relation: 'SAME_AS', node: { origin: unit.origin, url: unit.url, language: unit.language, access: unit.access, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
@@ -384,4 +387,36 @@ test('a Tapas list draws its chapters newest first, the specials of its newest w
   const villains = chapterRows(slotsOf(await answerOf(tapas, 'tapas:en.villains_are_destined_to_die', windows('villains-are-destined-to-die', 186414))), ['ja'])
   expect(shown(villains), 'for a reader of another language too').toEqual([214, 213, 195, 19, 3, 2, 1, 0])
   expect(villains.at(-1)!.title, 'its prologue, chapter 0').toBe('Prologue')
+})
+
+// Omniscient Reader's two recorded lists, WEBTOON's in English and Naver's two windows in Korean, as AniList names them
+test('Naver\'s Korean rows join WEBTOON\'s English ones by number, each list\'s afterword a special of its own, a row opening the reader\'s language', async () => {
+  const english = await answerOf(webtoon, 'ag:(anilist:119257,webtoon:en.2154)', LISTS)
+  const korean = await answerOf(naver, 'ag:(anilist:119257,naver:ko.747269)', Object.fromEntries(['DESC', 'ASC'].map(sort => [
+    `https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=${sort}`, recorded(`naver/list-747269-${sort.toLowerCase()}.json`),
+  ])))
+  const slots = slotsOf(english, korean)
+  const editions = (rows: ChapterRow[]) => rows.map(row => [row.number ?? `Special: ${row.title}`, row.platforms.map(platform => `${platform.origin} ${platform.language}`).join()])
+  const both = 'webtoon en,naver ko'
+
+  expect(editions(chapterRows(slots, ['en'])), 'an English reader').toEqual([
+    ...[319, 318, 317, 316, 315, 314].map(number => [number, 'naver ko']), [313, both], [312, both], ['Special: Season 1 Afterword', 'webtoon en'],
+    [311, both], ...[308, 307, 11].map(number => [number, 'naver ko']), ...[3, 2, 1, 0].map(number => [number, both]),
+  ])
+  expect(editions(chapterRows(slots, ['ko'])), 'a Korean reader').toEqual([
+    ...[319, 318, 317, 316, 315, 314].map(number => [number, 'naver ko']), [313, 'naver ko,webtoon en'], [312, 'naver ko,webtoon en'],
+    ['Special: 시즌1 후기 만화', 'naver ko'], [311, 'naver ko,webtoon en'], ...[308, 307, 11].map(number => [number, 'naver ko']),
+    ...[3, 2, 1, 0].map(number => [number, 'naver ko,webtoon en']),
+  ])
+  expect(slots.filter(slot => slot.unitNumber === null).map(slot => slot.handles!.map(({ node }) => `${node.origin} ${node.titles![0]!.title}`)), 'the two afterwords, joined to nothing').toEqual([
+    ['webtoon Season 1 Afterword'], ['naver 시즌1 후기 만화'],
+  ])
+
+  const opens = (languages: string[], number: number) => chapterRows(slots, languages).find(row => row.number === number)!.platforms[0]!.url
+  expect(opens(['en'], 313)).toBe('https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
+  expect(opens(['ko'], 313)).toBe('https://comic.naver.com/webtoon/detail?titleId=747269&no=315')
+  expect(opens(['ko'], 0), 'its prologue').toBe('https://comic.naver.com/webtoon/detail?titleId=747269&no=1')
+  expect(target(chapterRows(slots, ['en']), undefined), 'an English reader\'s Read').toEqual(['Read', 0, 'https://www.webtoons.com/en/action/omniscient-reader/episode-0-prologue/viewer?title_no=2154&episode_no=1'])
+  expect(target(chapterRows(slots, ['ko']), { status: 'WATCHING', progress: 313 }), 'a Korean reader\'s Continue').toEqual(['Continue', 314, 'https://comic.naver.com/webtoon/detail?titleId=747269&no=316'])
+  expect(target(chapterRows(slots, ['en']), { status: 'WATCHING', progress: 313 }), 'an English reader\'s, past WEBTOON\'s newest').toEqual(['Continue', undefined, undefined])
 })
