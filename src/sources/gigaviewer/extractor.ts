@@ -80,6 +80,7 @@ const answer = async (site: ReadingSite, ids: string[], ctx: ExtractorServerCont
 const gigaviewerSource = (site: ReadingSite): ExtractorDefinition => ({
   origin: site.origin,
   name: site.name,
+  icon: site.icon,
   originUrl: `https://${site.host}`,
   isApiOnly: false,
   supportedUris: [site.origin],

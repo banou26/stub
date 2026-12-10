@@ -2,6 +2,7 @@
 // (and the wasm they pull in) are never bundled. tests/unit/sources/built-in.test.ts pins it to what
 // ./index.ts runs. `imdb` is left out: it answers nothing, and `omdb` is the source that reads IMDb.
 
+import { READING_SITES } from './reading/sites'
 import { TRAKT_ICON } from './trakt/icon'
 
 export type BuiltInSource = {
@@ -47,6 +48,7 @@ export const builtInSources: BuiltInSource[] = [
   { origin: 'animethemes', name: 'AnimeThemes', url: 'https://animethemes.moe', icon: 'https://animethemes.moe/favicon-32x32.png' },
   { origin: 'ann', name: 'Anime News Network', url: 'https://www.animenewsnetwork.com', icon: 'https://www.animenewsnetwork.com/favicon.ico' },
   { origin: 'watchmode', name: 'Watchmode', url: 'https://www.watchmode.com', icon: 'https://api.watchmode.com/favicon.ico' },
+  ...READING_SITES.map(({ origin, name, host, linkHosts, icon }) => ({ origin, name, url: `https://${(linkHosts ?? [host])[0]}`, icon })),
 ]
 
 // api only sources are never drawn; IMDb is drawn as the `imdb` origin, which answers nothing and has no row above

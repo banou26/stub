@@ -10,33 +10,37 @@
  * - `linkHosts` are the hosts AniList's links to the site are on, where they are not `host` alone (WEBTOON's `www`).
  * - `types` are the AniList formats a link to the site counts for.
  * - `idPattern` reads the site's id out of a link's path and query, as its first group.
+ * - `icon` is AniList's icon for its links to the site, on a host stub already reaches, so drawing it asks the site
+ *   nothing. AniList has none for four of them (its link sites, read 2026-12-10).
  */
 export type ReadingSite = {
   origin: string
   name: string
   host: string
   linkHosts?: readonly string[]
+  icon?: string
   family: 'webtoon' | 'gigaviewer'
   types: readonly string[]
   idPattern: RegExp
 }
 
 const COMICS = ['MANGA', 'ONE_SHOT']
+const ICONS = 'https://s4.anilist.co/file/anilistcdn/link/icon'
 
 // The shared reader finds a series from one of its episode pages, so a `/volume/` or `detail.php` link names none.
 const GIGAVIEWER_EPISODE = /^\/episode\/(\d+)/
 
 export const READING_SITES: readonly ReadingSite[] = [
-  { origin: 'webtoon', name: 'WEBTOON', host: 'm.webtoons.com', linkHosts: ['www.webtoons.com', 'm.webtoons.com'], family: 'webtoon', types: COMICS, idPattern: /[?&]title_no=(\d+)/ },
-  { origin: 'jumpplus', name: 'Shonen Jump+', host: 'shonenjumpplus.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
-  { origin: 'comicdays', name: 'Comic Days', host: 'comic-days.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
-  { origin: 'sundaywebry', name: 'Sunday Webry', host: 'www.sunday-webry.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'webtoon', name: 'WEBTOON', host: 'm.webtoons.com', linkHosts: ['www.webtoons.com', 'm.webtoons.com'], icon: `${ICONS}/43-f1oFn5e8vxCy.png`, family: 'webtoon', types: COMICS, idPattern: /[?&]title_no=(\d+)/ },
+  { origin: 'jumpplus', name: 'Shonen Jump+', host: 'shonenjumpplus.com', icon: `${ICONS}/71-gLQoSWwO6bsG.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'comicdays', name: 'Comic Days', host: 'comic-days.com', icon: `${ICONS}/89-rNfLQ69KiESo.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'sundaywebry', name: 'Sunday Webry', host: 'www.sunday-webry.com', icon: `${ICONS}/83-RQF7TyS4WJbb.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'tonarinoyj', name: 'Tonari no Young Jump', host: 'tonarinoyj.jp', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
-  { origin: 'comicaction', name: 'Comic Action', host: 'comic-action.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'comicaction', name: 'Comic Action', host: 'comic-action.com', icon: `${ICONS}/111-x32AVBGXVBe8.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'kuragebunch', name: 'Kurage Bunch', host: 'kuragebunch.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
-  { origin: 'comiczenon', name: 'Comic Zenon', host: 'comic-zenon.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'comiczenon', name: 'Comic Zenon', host: 'comic-zenon.com', icon: `${ICONS}/90-jWBOrKe3pcOx.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'magcomi', name: 'MAGCOMI', host: 'magcomi.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'comictrail', name: 'Comic Trail', host: 'comic-trail.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
-  { origin: 'feelweb', name: 'FEEL web', host: 'feelweb.jp', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
-  { origin: 'ichicomi', name: 'Ichijin Plus', host: 'ichicomi.com', family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'feelweb', name: 'FEEL web', host: 'feelweb.jp', icon: `${ICONS}/258-lQVlDenSGLVM.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
+  { origin: 'ichicomi', name: 'Ichijin Plus', host: 'ichicomi.com', icon: `${ICONS}/256-wV4ynsGzpELb.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
 ]

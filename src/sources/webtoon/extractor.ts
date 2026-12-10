@@ -6,7 +6,7 @@ import { sameAs } from '../utils'
 
 const site = READING_SITES.find(row => row.family === 'webtoon')!
 
-export const { origin, name } = site
+export const { origin, name, icon } = site
 export const originUrl = 'https://www.webtoons.com'
 export const isApiOnly = false
 export const supportedUris = [origin]

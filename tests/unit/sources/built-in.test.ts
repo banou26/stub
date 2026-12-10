@@ -3,12 +3,9 @@
 // what actually runs: src/sources/list.ts, less the `imdb` origin that answers nothing.
 import { expect, test } from 'vite-plus/test'
 
-import * as modules from '../../../src/sources/index'
-import * as gigaviewer from '../../../src/sources/gigaviewer/extractor'
-import * as webtoon from '../../../src/sources/webtoon/extractor'
 import { builtInSources, drawnAs, NON_WATCH_ORIGINS } from '../../../src/sources/built-in'
 import { STREAMING_ORIGINS } from '../../../src/sources/justwatch/id'
-import { sourceList, sourcesOf } from '../../../src/sources/list'
+import { sourceList } from '../../../src/sources/list'
 import { READING_ORIGINS } from '../../../src/worker/graph/plugins/origins'
 
 test('names every source that answers, under its own origin, name, site and icon, in the order they run', () => {
@@ -16,8 +13,9 @@ test('names every source that answers, under its own origin, name, site and icon
     .filter(source => source.origin !== 'imdb')
     .map(source => ({ origin: source.origin, name: source.name, url: source.originUrl, icon: 'icon' in source ? source.icon : undefined }))
   expect(builtInSources).toEqual(answering)
-  expect(builtInSources).toHaveLength(35)
-  expect(builtInSources.filter(source => !source.icon).map(source => source.origin), 'the three with no icon of their own').toEqual(['anizip', 'livechart', 'offline'])
+  expect(builtInSources).toHaveLength(47)
+  expect(builtInSources.filter(source => !source.icon).map(source => source.origin), 'the seven with no icon of their own, four sites AniList draws none for')
+    .toEqual(['anizip', 'livechart', 'offline', 'tonarinoyj', 'kuragebunch', 'magcomi', 'comictrail'])
 })
 
 test('lists IMDb once, as the source that reads it', () => {
@@ -36,14 +34,12 @@ test('names the origin of exactly the icons stub draws, IMDb\'s as imdb', () => 
   expect(drawnAs('kitsu'), 'an api only source').toBeUndefined()
 })
 
-// The reading platforms' sources, not listed yet, are held to it too: each is a reading origin, which never streams.
 test('every non-API-only source is a streaming origin, in NON_WATCH_ORIGINS, or a reading platform', () => {
   for (const origin of [...NON_WATCH_ORIGINS, ...READING_ORIGINS]) {
     expect(STREAMING_ORIGINS.has(origin), origin).toBe(false)
   }
-  const sources = sourcesOf({ ...modules, webtoon, gigaviewer })
-  expect(sources.filter(source => READING_ORIGINS.has(source.origin)), 'the control: every reading platform has its source here').toHaveLength(READING_ORIGINS.size)
-  for (const source of sources) {
+  expect(sourceList.filter(source => READING_ORIGINS.has(source.origin)), 'the control: every reading platform has its source here').toHaveLength(READING_ORIGINS.size)
+  for (const source of sourceList) {
     if (source.isApiOnly) continue
     expect(
       STREAMING_ORIGINS.has(source.origin) || NON_WATCH_ORIGINS.has(source.origin) || READING_ORIGINS.has(source.origin),

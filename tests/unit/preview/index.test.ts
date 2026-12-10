@@ -169,6 +169,18 @@ test('the copy keeps no episodes, which a preview never draws', async () => {
   expect(graph.episodesKept).toBe(false)
 })
 
+test('the copy asks no reading platform, which only a book\'s page and preview may', async () => {
+  const { askable } = await import('../../../src/worker/disabled-origins')
+  const { READING_ORIGINS } = await import('../../../src/worker/graph/plugins/origins')
+  feed.current = feeding(async function* () {
+    yield media('Chainsaw Man', true)
+  })
+  await answer('ag:(anilist:105778)', 'stub', WASM, { deadline: 1_000 }).first
+  const entries = [...READING_ORIGINS, 'anilist'].map(origin => ({ extractor: { origin } }))
+  expect(askable(entries, 'stub').map(entry => entry.extractor.origin)).toEqual(['anilist'])
+  expect(READING_ORIGINS.size, 'the control: the twelve sites').toBe(12)
+})
+
 test('first comes as soon as the sources settle, before the deadline', async () => {
   feed.current = feeding(async function* () {
     yield media('Coyote vs. Acme', true)

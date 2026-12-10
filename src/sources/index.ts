@@ -43,3 +43,6 @@ export * as imdb from './imdb/extractor'
 // It now mints them PART_OF: the url survives, the claim does not. That is what this source was always
 // for. See `MediaHandleRelation` in worker/resolvers/media/schema.gql.
 export * as watchmode from './watchmode/extractor'
+// the reading platforms a book's chapters are listed from: they answer only a book's preview and page
+export * as webtoon from './webtoon/extractor'
+export * as gigaviewer from './gigaviewer/extractor'

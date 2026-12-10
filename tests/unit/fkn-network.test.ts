@@ -1,5 +1,5 @@
 import { networkOf } from '@fkn/package-manifest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { getDomain } from 'tldts'
 import { expect, test } from 'vite-plus/test'
@@ -8,6 +8,8 @@ import seasons from '../../src/generated/anime-seasons'
 import { primeSignInUrl, primeSiteFor } from '../../src/sources/amazon/session'
 import { ANILIST_LOGIN_URL, ANILIST_SESSION_URL } from '../../src/sources/anilist/session'
 import { builtInSources } from '../../src/sources/built-in'
+import { READING_SITES } from '../../src/sources/reading/sites'
+import { PICTURES } from '../../src/sources/webtoon/extractor'
 import { CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL } from '../../src/sources/crunchyroll/session'
 import { serviceLogo } from '../../src/sources/justwatch/logos'
 import { MAL_LOGIN_URL, MAL_SESSION_URL } from '../../src/sources/mal/session'
@@ -45,6 +47,16 @@ test('names every host stub asks from the browser, every source icon it draws an
     ...['US', 'GB', 'DE', 'JP', 'FR'].map(country => hostOf(primeSignInUrl(primeSiteFor(country)))),
   ]
   expect(unlisted(needed)).toEqual([])
+})
+
+// a book's page asks each reading site for its chapters, and draws each chapter's picture from WEBTOON's picture host
+// or from the one the shared reader's lists name, recorded in every window of tests/fixtures/gigaviewer
+test('names every reading site stub asks and every host it draws a chapter\'s picture from', () => {
+  const recorded = readdirSync(fileURLToPath(new URL('../fixtures/gigaviewer', import.meta.url))).filter(file => file.includes('-list-'))
+  const pictures = recorded.flatMap(file =>
+    (JSON.parse(readFileSync(fileURLToPath(new URL(`../fixtures/gigaviewer/${file}`, import.meta.url)), 'utf-8')) as { thumbnail_uri: string }[]).map(row => hostOf(row.thumbnail_uri)))
+  expect(pictures.length, 'the control: the windows are read').toBeGreaterThan(50)
+  expect(unlisted([...READING_SITES.map(site => site.host), hostOf(PICTURES), ...pictures])).toEqual([])
 })
 
 // the owner's answer of 2026-11-21: remote plugin packages hand stub each source icon as a data url, so the list does not grow

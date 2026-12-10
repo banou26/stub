@@ -10,6 +10,8 @@ import initSacha from 'sacha'
 import { setSite, siteAsks } from '../site'
 import { getMedia, origin as offline } from '../sources/offline/extractor'
 import { asAggregatedUri } from '../utils/uri'
+import { setDisabledOrigins } from '../worker/disabled-origins'
+import { READING_ORIGINS } from '../worker/graph/plugins/origins'
 import { stop } from './fetch'
 import { inboxLines, inboxObject } from './inbox'
 
@@ -57,6 +59,8 @@ const start = async (wasm: Wasm) => {
   // One Piece's aborted under a 120 MiB V8 heap with them (2 of 2) and completed without (3 of 3; Detective Conan 3 of 3)
   // in workerd, 2026-10-24
   graph.keepEpisodes(false)
+  // nor a book's chapters, which only its page and preview ask the reading platforms for
+  setDisabledOrigins([...READING_ORIGINS])
   await graph.enableGraph(true, { scheduler: true })
   graph.setReadStore('graph')
   return createYoga({ schema: createSchema({ typeDefs, resolvers }), maskedErrors: false, logging: false, graphiql: false })

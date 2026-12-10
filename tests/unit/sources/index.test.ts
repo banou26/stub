@@ -8,10 +8,11 @@ import * as gigaviewer from '../../../src/sources/gigaviewer/extractor'
 import { sourceList, sourcesOf } from '../../../src/sources/list'
 import { READING_ORIGINS } from '../../../src/worker/graph/plugins/origins'
 
-// What runs is today's, byte for byte, until the reading platforms are listed: one source a module, in order.
-test('the source list is each module once, in order, with no reading platform yet', () => {
-  expect(sourceList).toEqual(Object.values(sources))
-  expect(sourceList.filter(source => READING_ORIGINS.has(source.origin))).toEqual([])
+// One source a module, in order, but the shared reader's module, which gives one for each of its eleven sites.
+test('the source list is each module once, in order, the reading platforms last, each of the twelve once', () => {
+  const { gigaviewer: shared, ...single } = sources
+  expect(sourceList).toEqual([...Object.values(single), ...shared.sources])
+  expect(sourceList.filter(source => READING_ORIGINS.has(source.origin)).map(source => source.origin)).toEqual([...READING_ORIGINS])
 })
 
 test('a module that ships several sources gives each of them, in its own place', () => {
@@ -35,9 +36,9 @@ test('every other source is still exported', () => {
     'jikan', 'anilist', 'anizip', 'crunchyroll', 'unogs', 'justwatch', 'appletv', 'paramount',
     'disney', 'amazon', 'hulu', 'peacock', 'hbo', 'fubo', 'hidive', 'tubi', 'roku', 'pluto', 'plex', 'hoopla',
     'starz', 'amcplus', 'philo', 'tmdb', 'tvmaze', 'kitsu', 'livechart', 'omdb',
-    'trakt', 'simkl', 'tvdb', 'offline', 'animethemes', 'ann', 'watchmode', 'imdb',
+    'trakt', 'simkl', 'tvdb', 'offline', 'animethemes', 'ann', 'watchmode', 'imdb', 'webtoon', 'gigaviewer',
   ]) expect(names, name).toContain(name)
-  expect(names).toHaveLength(36)
+  expect(names).toHaveLength(38)
 })
 
 // No source asks the viewer for a key: each reads the site's own endpoint (owner's call, 2026-10-07).
