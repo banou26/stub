@@ -61,9 +61,16 @@ const unitsOf = async (id: string, ctx: ExtractorServerContext) => {
 
 // Every edition the address names, whatever the viewer's language, each list in its own: the first that lists anything
 // answers, and the others are its SAME_AS handles with their own units. No edition is picked by the viewer, so every
-// viewer sends the same requests.
+// viewer sends the same requests. An edition whose list fails is left out as an unknown one is, and the others answer.
 const answer = async (ids: string[], ctx: ExtractorServerContext) => {
-  const editions = await Promise.all(ids.map(async id => makeReadingMedia({ origin, id, episodes: await unitsOf(id, ctx) })))
+  const editions = await Promise.all(ids.map(async id => makeReadingMedia({
+    origin,
+    id,
+    episodes: await unitsOf(id, ctx).catch((error: unknown) => {
+      console.error(`${origin} ${id} failed`, error)
+      return []
+    }),
+  })))
   const [first, ...others] = editions.filter(edition => edition.episodes.length)
   return first ? { ...first, handles: others.map(sameAs) } : null
 }

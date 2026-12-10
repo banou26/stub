@@ -92,6 +92,19 @@ test('every recorded edition numbers its chapters as the English one does, a sea
   expect([media, ...media.handles.map((handle: any) => handle.node)].flatMap(edition => edition.episodes).some((unit: any) => unit.unitSequence), 'none by WEBTOON\'s own count').toBe(false)
 })
 
+// hand-made: a 500 and a 429, which no recording answered
+test('an edition whose list fails is left out, as an unknown one is, and the others still answer', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const uri = 'ag:(anilist:119257,webtoon:en.2154,webtoon:th.2106)'
+  for (const status of [500, 429]) {
+    const thai = await ask({ uri, units: true }, { ...RECORDED, [`${LIST}/2106/episodes?pageSize=500`]: status })
+    expect([thai.media.uri, thai.media.handles], `${status} on the Thai list`).toEqual(['webtoon:en.2154', []])
+    const english = await ask({ uri, units: true }, { ...RECORDED, [`${LIST}/2154/episodes?pageSize=500`]: status })
+    expect([english.media.uri, english.media.handles], `${status} on the English list`).toEqual(['webtoon:th.2106', []])
+  }
+  expect(error).toHaveBeenCalledTimes(4)
+})
+
 test('Tower of God reads its second page, and its restarting seasons are numbered by WEBTOON\'s own count', async () => {
   const { asked, media } = await ask({ uri: 'ag:(anilist:85143,webtoon:en.95)', units: true }, {
     [`${LIST}/95/episodes?pageSize=500`]: fixture('tower-of-god-1'),
