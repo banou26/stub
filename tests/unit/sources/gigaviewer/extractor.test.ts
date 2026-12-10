@@ -9,6 +9,7 @@ const JUMPPLUS = 'https://shonenjumpplus.com'
 const PART_1 = '10834108156650024834'
 const PART_2 = '3270375685341574016'
 const CHAINSAW_MAN = `ag:(anilist:105778,jumpplus:ja.e${PART_1},jumpplus:ja.e${PART_2},mal:116778)`
+const LOOK_BACK = '3269754496401369355'
 
 const windowsOf = (host: string, site: string, series: string) => Object.fromEntries(['desc', 'asc'].map(order => [
   `${host}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`,
@@ -25,6 +26,8 @@ const RECORDED: Record<string, string> = {
   ...windowsOf('https://comic-days.com', 'comicdays', '13933686331689337750'),
   'https://www.sunday-webry.com/episode/12207421983745504350': fixture('sundaywebry-episode-12207421983745504350.html'),
   ...windowsOf('https://www.sunday-webry.com', 'sundaywebry', '12207421983745469823'),
+  [`${JUMPPLUS}/episode/${LOOK_BACK}`]: fixture(`jumpplus-episode-${LOOK_BACK}.html`),
+  ...windowsOf(JUMPPLUS, 'jumpplus', '3269754496401369347'),
 }
 
 let sources: typeof import('../../../../src/sources/gigaviewer/extractor').sources
@@ -75,7 +78,7 @@ test('nothing is asked without `units`, nor of a site the address names no id of
 
 test('Chainsaw Man\'s two parts arrive as one answer: each episode page gives its series, then its newest and first 50', async () => {
   const { asked, init, media } = await ask('jumpplus', { uri: CHAINSAW_MAN, units: true })
-  expect(asked).toEqual(Object.keys(RECORDED).filter(url => url.startsWith(JUMPPLUS)).sort())
+  expect(asked).toEqual(Object.keys(RECORDED).filter(url => url.startsWith(JUMPPLUS) && !url.includes(LOOK_BACK) && !url.includes('3269754496401369347')).sort())
   expect(init, 'no header of the viewer\'s own, so every viewer shares one cached answer').toEqual(asked.map(() => []))
   expect(media).toMatchObject({ uri: `jumpplus:ja.e${PART_1}`, scope: 'RUN', titles: [], covers: [] })
   expect(media.episodeCount).toBeUndefined()
@@ -122,6 +125,23 @@ test('Comic Days: kanji numerals, and a chapter in three parts numbered on its f
 test('Sunday Webry: the chapters it no longer offers are left out, and its bonus is a special', async () => {
   const { media } = await ask('sundaywebry', { uri: 'sundaywebry:ja.e12207421983745504350', units: true })
   expect(rowsOf(media)).toEqual([[1, 'NONE', '第1話 もう一度'], [2, 'NONE', '第2話 ほころび'], [3, 'NONE', '第3話 負けず嫌い'], [undefined, 'NONE', 'おまけ']])
+})
+
+// recorded 2026-12-10: Look Back's page names its series, whose windows list its one chapter, which shows no number
+test('a one-shot lists its one chapter, a special', async () => {
+  const { media } = await ask('jumpplus', { uri: `ag:(anilist:136807,jumpplus:ja.e${LOOK_BACK})`, units: true })
+  expect(rowsOf(media)).toEqual([[undefined, 'NONE', 'ルックバック']])
+})
+
+// hand-made: the page of an episode in no series, which no recorded page is
+test('an episode page naming no series settles with no unit and no error, and is not read again', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const page = RECORDED[`${JUMPPLUS}/episode/${LOOK_BACK}`]!.replace(/&quot;series&quot;:\{[^}]*\}/, '&quot;series&quot;:null')
+  const answers = { ...RECORDED, [`${JUMPPLUS}/episode/${LOOK_BACK}`]: page }
+  expect(page, 'the control: the series is gone').not.toContain('3269754496401369347')
+  expect(await ask('jumpplus', { uri: `jumpplus:ja.e${LOOK_BACK}`, units: true }, answers)).toMatchObject({ asked: [`${JUMPPLUS}/episode/${LOOK_BACK}`], media: null })
+  expect(await ask('jumpplus', { uri: `jumpplus:ja.e${LOOK_BACK}`, units: true }, answers)).toMatchObject({ asked: [], media: null })
+  expect(error).not.toHaveBeenCalled()
 })
 
 // hand-made: no recorded row is rentable for a free ticket

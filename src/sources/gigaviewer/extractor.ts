@@ -20,7 +20,8 @@ const readSeries = async (site: ReadingSite, episode: string, ctx: ExtractorServ
   if (!response) return undefined
   const json = EPISODE_JSON.exec(await response.text())?.[1]
   if (!json) throw new Error(`${site.origin} episode ${episode} names no series`)
-  return (JSON.parse(decodeEntities(json)) as { readableProduct: { series: { id: string } } }).readableProduct.series.id
+  // a page whose series is null settles with no unit, kept as such for the tab like any other answer
+  return (JSON.parse(decodeEntities(json)) as { readableProduct: { series: { id: string } | null } }).readableProduct.series?.id
 }
 
 // An episode's series never changes, so each is read once a tab; a failed read is asked again

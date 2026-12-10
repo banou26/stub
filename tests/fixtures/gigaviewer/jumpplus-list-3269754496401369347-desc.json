@@ -1,0 +1,43 @@
+[
+  {
+    "can_read_trial": false,
+    "description": null,
+    "display_open_at": "2021-07-18T15:00:00Z",
+    "event_free_open_limit": null,
+    "free_term_start_at": null,
+    "is_sakiyomi": false,
+    "open_limit": null,
+    "purchase_info": {
+      "can_read": true,
+      "has_purchased": false,
+      "has_rented_via_point": false,
+      "has_rented_via_ticket": false,
+      "has_subscribed": false,
+      "is_free": true,
+      "paid_point_only": false,
+      "purchasable": false,
+      "rentable_via_point": false,
+      "rentable_via_ticket": false,
+      "retrievable": false,
+      "subscribable": false,
+      "unavailable": false
+    },
+    "readable_product_id": "3269754496401369355",
+    "status": {
+      "buy_price": null,
+      "is_included_in_premium_episodes": false,
+      "is_sakiyomi": false,
+      "is_support_ticket": false,
+      "label": "is_free",
+      "point_get_point": null,
+      "rental_end_at": null,
+      "rental_price": null,
+      "rental_term": null,
+      "type": "show"
+    },
+    "thumbnail_alt": "ルックバック",
+    "thumbnail_uri": "https://cdn-scissors.gigaviewer.com/image/scale/7e7b22f88c585531b02c7fbe20b43da746d7be55/enlarge=0;height=450;no_unsharpmask=1;quality=90;version=1;width=320/https%3A%2F%2Fcdn-ak-img.shonenjumpplus.com%2Fpublic%2Fepisode-thumbnail%2F3269754496401369355-122b32c8ecd726e6e192a673ae345725%3F1793843823",
+    "title": "ルックバック",
+    "viewer_uri": "https://shonenjumpplus.com/episode/3269754496401369355"
+  }
+]

@@ -1,6 +1,7 @@
 # The shared reader's episode pages and lists
 
-Recorded signed out on 2026-12-08 from Japan, with a plain client and no cookie, from the sites' own hosts:
+Recorded signed out on 2026-12-08 (Look Back on 2026-12-10) from Japan, with a plain client and no cookie, from the
+sites' own hosts:
 
 - an episode page, `https://<site>/episode/<id>`, which names its series in
   `<script id='episode-json' type='text/json' data-value='{&quot;readableProduct&quot;:...}'>`;
@@ -29,10 +30,14 @@ Recorded signed out on 2026-12-08 from Japan, with a plain client and no cookie,
 | `sundaywebry-episode-12207421983745504350.html` | Sunday Webry `12207421983745469823` | | the page of `第1話` |
 | `sundaywebry-list-12207421983745469823-desc.json` | newest | 14, the whole series | all, byte for byte |
 | `sundaywebry-list-12207421983745469823-asc.json` | first | 14, the whole series | all, byte for byte |
+| `jumpplus-episode-3269754496401369355.html` | Look Back, a one-shot, `3269754496401369347` (2026-12-10) | | the page of `ルックバック` |
+| `jumpplus-list-3269754496401369347-desc.json` | newest (2026-12-10) | 1, the whole series | all |
+| `jumpplus-list-3269754496401369347-asc.json` | first (2026-12-10) | 1, the whole series | all |
 
 Sunday Webry marks chapters 4 to 11 `unavailable` with the status `unpublished`. Comic Days' `【第六十二話】` is
 `purchasable` and nothing else.
 
 Hand-made in the tests, and never answered by a site: a 404 on an episode page (Shonen Jump+ did answer 404 for
 `/episode/1` when measured, a 20 KB page not kept here), a 404 and a 500 on a list window, a 500 on an episode page, a
-row made `rentable_via_ticket`, and a second episode of part 1 answered with the first one's page.
+row made `rentable_via_ticket`, a second episode of part 1 answered with the first one's page, and Look Back's page
+with its series made null (its recorded page names one).
