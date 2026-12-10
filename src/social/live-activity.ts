@@ -129,12 +129,13 @@ const senders = new WeakMap<LiveActivityCalls, object>()
 const PASSING: readonly LiveActivityState['state'][] = ['no-name', 'locked', 'unavailable']
 
 /**
- * Reports one watch to Social's live activity, never installing Social: from the first play, once Social says it may,
- * at once on a seek, a pause, a speed or a title changed, otherwise every LIVE_ACTIVITY_HEARTBEAT_MS while it plays,
- * and cleared at the end or on `dispose`. An answer from Social stands until `refreshPermission`, except no Social name
- * yet, the account's key locked and Social out of reach: those, and a send Social refused for any reason but not
- * allowed, are asked again at the next beat. With no title given (`updateMeta(undefined)`, a title the viewer keeps out)
- * it neither sends nor asks Social anything, and clears at once what it sent.
+ * Reports one watch to Social's live activity, never installing Social: from the first play, once Social says it may;
+ * while it plays, at once on a seek, a speed or a title changed and otherwise every LIVE_ACTIVITY_HEARTBEAT_MS; once at a
+ * pause, whatever changes until the next play; cleared at the end or on `dispose`. An answer from Social stands until
+ * `refreshPermission`, except no Social name yet, the account's key locked and Social out of reach: those, and a send
+ * Social refused for any reason but not allowed, are asked again at the next beat. With no title given
+ * (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks Social anything, and clears at once
+ * what it sent.
  */
 export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, now = Date.now }: { origin: () => string, now?: () => number }) => {
   const self = {}
