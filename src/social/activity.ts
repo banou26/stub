@@ -32,14 +32,21 @@ const HOUR = 3_600_000
 export const READ_EVERY = HOUR / 2
 
 /** The id stub's own tracker shows a media's entry as keyed on (AniList's first), which a cluster's growth keeps. */
-export const subjectOf = (uri: string) => {
+const subjectOf = (uri: string) => {
   const identity = identify(uri)
   const id = identity.kind === 'catalogue' || identity.kind === 'keys' ? entryMediaUri(newEntryIdentity(identity)) : null
   return id && SUBJECT.test(id) ? id : undefined
 }
 
-const clip = (text: string, max: number) => [...text.normalize('NFC').trim()].slice(0, max).join('')
+// what Social refuses in a line: a control character (C0, DEL, C1) and a bidi embedding, override or isolate, which
+// entryLabelParts puts around an episode's own title
+const UNSHOWN = /[\p{Cc}‪-‮⁦-⁩]/gu
 
+/** `text` as a line Social takes, of at most `max` code points: one space for each run of spaces or breaks, nothing it refuses, NFC. */
+export const clip = (text: string, max: number) =>
+  Array.from(text.toWellFormed().replace(/\s+/g, ' ').replace(UNSHOWN, '').replace(/ +/g, ' ').normalize('NFC').trim()).slice(0, max).join('').trimEnd()
+
+/** `value` as the https link Social keeps, of at most `max` characters, or none. */
 export const httpsLink = (value: string, max = MAX_LINK) => {
   try {
     const { href, protocol } = new URL(value.trim())
@@ -49,20 +56,29 @@ export const httpsLink = (value: string, max = MAX_LINK) => {
   }
 }
 
+/**
+ * The https link to a title's page on `origin`, of at most `max` characters, or none for a title with no one stable id.
+ * It carries the title's name, which tells a show from a film of one JustWatch number on a page opened cold, and leaves
+ * it out where it would run the link past `max`.
+ */
+export const titleLink = (uri: string, title: string | null | undefined, origin: string, max = MAX_LINK) => {
+  const subject = subjectOf(uri)
+  const page = subject && asAggregatedUri(subject)
+  return page && isAggregatedUri(page)
+    ? [title, undefined].map(name => httpsLink(`${origin}${getRoutePath(Route.TITLE, { uri: page, name })}`, max)).find(Boolean)
+    : undefined
+}
+
 /** A save of the row as the post it makes: the media's title, its page and its cover, and what `isPosted` reads of it. */
 export type Saved = { kind: Activity['kind'], detail?: string, title?: string | null, uri: string, cover?: string | null } & PostedTitle
 
 /**
  * The post a save makes from a page on `origin`, or none: with no title, no stable id for the media, or no https
- * link to its page there, since Social refuses one. The link carries the title's name, which tells a show from a film of
- * one JustWatch number on a page opened cold, and leaves it out where it would run the link past Social's cap.
+ * link to its page there (`titleLink`), since Social refuses one.
  */
 export const postOf = ({ kind, detail, title, uri, cover }: Saved, origin: string): Post | undefined => {
   const subject = subjectOf(uri)
-  const page = subject && asAggregatedUri(subject)
-  const link = page && isAggregatedUri(page)
-    ? [title, undefined].map(name => httpsLink(`${origin}${getRoutePath(Route.TITLE, { uri: page, name })}`)).find(Boolean)
-    : undefined
+  const link = titleLink(uri, title, origin)
   const named = title ? clip(title, MAX_TITLE) : ''
   if (!link || !named) return undefined
   const image = cover ? httpsLink(cover) : undefined

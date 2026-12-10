@@ -1,8 +1,6 @@
 import type { LiveActivity, LiveActivityAnswer, LiveActivityState } from '@banou/social'
 
-import { getRoutePath, Route } from '../router/path'
-import { asAggregatedUri, isAggregatedUri } from '../utils/uri'
-import { httpsLink, subjectOf } from './activity'
+import { clip, httpsLink, titleLink } from './activity'
 
 /** Stub's registered Discord Developer Portal Application ID (APP-1361 / APP-1371). */
 export const STUB_DISCORD_APPLICATION_ID = '1580328645589864680'
@@ -21,9 +19,6 @@ const MAX_LIVE_FIELD_URL = 256
 const MAX_ENTRY_LINK = 300
 const MAX_LIVE_URL = 512
 const MAX_BUTTON_LABEL = 32
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g
-// Social's checkText rejects C0/C1 controls, DEL, and Unicode bidi isolates/embeddings (e.g. from entryLabelParts)
-const FORBIDDEN_TEXT = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g
 
 /** Metadata describing the work and episode being watched. */
 export type WatchingMeta = {
@@ -48,28 +43,13 @@ export type WatchingPlayback = {
 
 export type WatchingInput = WatchingMeta & WatchingPlayback
 
-/** Normalizes a line of text for `@banou/social` `checkText` (`NFC`, single line, no controls/bidi, bounded code points). */
-export const cleanLine = (text: string, max: number): string => {
-  const sanitized = text
-    .replace(LONE_SURROGATE, '\ufffd')
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(FORBIDDEN_TEXT, '')
-    .replace(/\s+/g, ' ')
-    .normalize('NFC')
-    .trim()
-  return [...sanitized].slice(0, max).join('').trim()
-}
-
-const pausedDetail = (episodeName: string | null | undefined, pausedLabel: string): string | undefined => {
-  const paused = cleanLine(pausedLabel, MAX_LIVE_TEXT)
-  const episode = episodeName ? cleanLine(episodeName, MAX_LIVE_TEXT) : ''
+const pausedDetail = (episode: string, pausedLabel: string): string | undefined => {
+  const paused = clip(pausedLabel, MAX_LIVE_TEXT)
   if (!paused) return episode || undefined
   if (!episode) return paused
   const suffix = ` (${paused})`
-  const suffixLength = [...suffix].length
-  if (suffixLength >= MAX_LIVE_TEXT) return paused
-  const prefix = [...episode].slice(0, MAX_LIVE_TEXT - suffixLength).join('').trimEnd()
-  return prefix ? `${prefix}${suffix}` : paused
+  const room = MAX_LIVE_TEXT - Array.from(suffix).length
+  return room > 0 ? `${Array.from(episode).slice(0, room).join('').trimEnd()}${suffix}` : paused
 }
 
 const timestampsOf = (playback: WatchingPlayback, now: number): LiveActivity['timestamps'] => {
@@ -91,28 +71,24 @@ const timestampsOf = (playback: WatchingPlayback, now: number): LiveActivity['ti
  * when no title is known yet. Uses `Stub`'s registered Discord app ID and canonical `https://` links.
  */
 export const watchingActivityOf = (input: WatchingInput, origin: string, now = Date.now()): LiveActivity | undefined => {
-  const title = cleanLine(input.title ?? '', MAX_LIVE_TEXT)
+  const title = clip(input.title ?? '', MAX_LIVE_TEXT)
   if (!title) return undefined
 
-  const episodeLine = !input.singleFilm && input.episodeName ? cleanLine(input.episodeName, MAX_LIVE_TEXT) : ''
+  const episodeLine = !input.singleFilm && input.episodeName ? clip(input.episodeName, MAX_LIVE_TEXT) : ''
   const detail = input.paused
     ? pausedDetail(episodeLine, input.pausedLabel)
     : episodeLine || undefined
 
   const timestamps = timestampsOf(input, now)
 
-  const subject = input.uri ? subjectOf(input.uri) : undefined
-  const page = subject && asAggregatedUri(subject)
-  const titleUrl = (max: number) => page && isAggregatedUri(page)
-    ? [title, undefined].map(name => httpsLink(`${origin}${getRoutePath(Route.TITLE, { uri: page, name })}`, max)).find(Boolean)
-    : undefined
+  const titleUrl = (max: number) => input.uri ? titleLink(input.uri, title, origin, max) : undefined
 
   const fieldUrl = titleUrl(MAX_LIVE_FIELD_URL)
   const entryLink = titleUrl(MAX_ENTRY_LINK)
   const buttonUrl = titleUrl(MAX_LIVE_URL)
   const image = (input.cover ? httpsLink(input.cover, MAX_LIVE_URL) : undefined)
     ?? (input.thumbnail ? httpsLink(input.thumbnail, MAX_LIVE_URL) : undefined)
-  const buttonText = cleanLine(input.buttonLabel, MAX_BUTTON_LABEL)
+  const buttonText = clip(input.buttonLabel, MAX_BUTTON_LABEL)
 
   return {
     kind: 'watching',

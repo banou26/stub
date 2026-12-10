@@ -23,7 +23,6 @@ export {
   PAUSED_ACTIVITY_TTL_MS,
   SEEK_DRIFT_S,
   STUB_DISCORD_APPLICATION_ID,
-  cleanLine,
   createLiveActivitySession,
   watchingActivityOf,
   type LiveActivityCalls,

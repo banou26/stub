@@ -3,7 +3,6 @@ import type { LiveActivity } from '@banou/social'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import {
-  cleanLine,
   createLiveActivitySession,
   LIVE_ACTIVITY_HEARTBEAT_MS,
   PAUSED_ACTIVITY_TTL_MS,
@@ -27,14 +26,6 @@ const BASE_META: WatchingMeta = {
 
 afterEach(() => {
   vi.useRealTimers()
-})
-
-describe('cleanLine', () => {
-  test('strips control characters, newlines, and bidi isolates while clamping code points', () => {
-    expect(cleanLine('\u2068E5 - \u202aHello\u202c\nWorld\u0007\u2069', 128)).toBe('E5 - Hello World')
-    expect(cleanLine('\ud800bad', 10)).toBe('\ufffdbad')
-    expect([...cleanLine('a😀b'.repeat(60), 128)]).toHaveLength(128)
-  })
 })
 
 describe('watchingActivityOf', () => {

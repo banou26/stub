@@ -2,7 +2,7 @@ import type { Post, PublishAnswer, PublishingState } from '@banou/social'
 
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-import { activityOrigin, createPoster, postOf, READ_EVERY } from '../../../src/social/activity'
+import { activityOrigin, clip, createPoster, postOf, READ_EVERY } from '../../../src/social/activity'
 import { readSocialChoices, type SocialChoices } from '../../../src/social/choices'
 import { activityOf, holds } from '../../../src/tracking/compact'
 
@@ -90,6 +90,16 @@ describe('the post a save makes', () => {
     expect(capped.detail).toBe('x'.repeat(40))
     expect(postOf({ ...saved, cover: 'http://img.anili.st/frieren.jpg' }, ORIGIN)!.image).toBeUndefined()
     expect(postOf({ ...saved, cover: `https://img.anili.st/${'a'.repeat(300)}.jpg` }, ORIGIN)!.image).toBeUndefined()
+  })
+
+  // Social refuses a line holding any of these, so a post or a live activity holding one would be dropped whole
+  test('a line as Social takes it: breaks and runs of spaces as one space, no control or bidi character, no lone surrogate', () => {
+    expect(clip('⁨E5 - ‪Hello‬\n\tWorld\u0007⁩ ', 128)).toBe('E5 - Hello World')
+    expect(clip('\ud800bad', 10)).toBe('�bad')
+    expect(Array.from(clip('a😀b'.repeat(60), 128))).toHaveLength(128)
+    expect(postOf({ ...saved, title: 'Frieren:\n⁨Beyond⁩ Journey’s End', detail: 'Episode\t5\u0000' }, ORIGIN)).toMatchObject({
+      title: 'Frieren: Beyond Journey’s End', detail: 'Episode 5',
+    })
   })
 
   test('none with no title, no one id for the show, or no https page for it', () => {
