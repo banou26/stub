@@ -6,7 +6,6 @@ export type UnitNode = {
   origin: string
   url?: string | null
   language?: string | null
-  access?: string | null
   releaseDate?: string | null
   titles?: readonly { title: string }[] | null
   thumbnails?: readonly { url: string }[] | null
@@ -23,13 +22,12 @@ export type UnitSlot = {
   handles?: readonly { relation: string, node: UnitNode }[] | null
 }
 
-/** A platform's page for a chapter, and whether it is in the viewer's language. */
+/** A platform's page for a chapter, and whether it is in one of the viewer's languages. */
 export type ChapterPlatform = { origin: string, url: string, language?: string, own: boolean }
 
 /**
- * A row of the list. `platforms` come in reading order: those in the viewer's language first, then free before an
- * account before paid, else as the engine ranked them, and the row opens the first. `pictures` are theirs in that order,
- * to try one after another. `read` is set on a row at or under the viewer's progress.
+ * A row of the list. `platforms` come in the editions' order (`chapterRows`), and the row opens the first. `pictures` are
+ * theirs in that order, to try one after another. `read` is set on a row at or under the viewer's progress.
  */
 export type ChapterRow = {
   key: string
@@ -41,19 +39,27 @@ export type ChapterRow = {
   read: boolean
 }
 
-const ACCESS_RANK: Record<string, number> = { ACCOUNT: 1, PAID: 2 }
-
 const nodesOf = (slot: UnitSlot) => (slot.handles ?? []).flatMap(({ relation, node }) => relation === 'SAME_AS' && node.url ? [node] : [])
 
-const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], spoken: string): ChapterRow => ({
+const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], own: readonly string[]): ChapterRow => ({
   key: slot.uri ?? nodes.map(node => node.url).join(),
   number: slot.unitNumber ?? undefined,
   title: nodes.find(node => node.titles?.length)?.titles?.[0]?.title,
   date: nodes.find(node => node.releaseDate)?.releaseDate ?? undefined,
-  platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: node.language === spoken })),
+  platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: own.includes(node.language ?? '') })),
   pictures: nodes.flatMap(node => node.thumbnails?.map(({ url }) => url) ?? []),
   read: false,
 })
+
+/** The editions' order: the `own` languages in their order, then English, then the others as given. */
+const editionOrder = (own: readonly string[]) => {
+  const ranked = [...new Set([...own, 'en'])]
+  const rank = (node: UnitNode) => {
+    const at = ranked.indexOf(node.language ?? '')
+    return at < 0 ? ranked.length : at
+  }
+  return (nodes: readonly UnitNode[]) => [...nodes].sort((a, b) => rank(a) - rank(b))
+}
 
 const timeOf = (row: ChapterRow) => row.date ? Date.parse(row.date) : Number.NaN
 
@@ -75,22 +81,25 @@ export const newestFirst = (rows: readonly ChapterRow[]): ChapterRow[] => {
 
 /**
  * The list a book's page draws from its unit slots: a row each, newest first, read from the newest numbered row the
- * viewer's chapter `progress` reaches down. `language` is the viewer's, a BCP 47 tag, matched on its first subtag.
+ * viewer's chapter `progress` reaches down. `languages` are the viewer's, BCP 47 tags in the viewer's order, matched on
+ * their first subtag.
  *
- * A numbered chapter's row carries every edition that has its number. A row that joins no other edition, a special or
- * a chapter its platform numbers by its own count, is listed only from the editions in the viewer's language, or, when
- * the book has none, from one edition (a platform in one language) alone: the list's first row's first platform's. So
- * the editions never repeat one special, or one restarting list, row for row.
+ * One order ranks a book's editions, each a platform in one language: the viewer's languages in their order, then
+ * English, then the others in the engine's order. A row's platforms come in it, so the row opens, and takes its title
+ * and date from, the first. A numbered chapter's row carries every edition that has its number. A row that joins no
+ * other edition, a special, comes from the book's first edition alone, so the editions never repeat one special. And
+ * where any edition numbers its list by its platform's own count, numbers join nothing, so every row comes from that
+ * first edition: two editions never list one chapter twice.
  */
-export const chapterRows = (slots: readonly UnitSlot[], language: string, progress = 0): ChapterRow[] => {
-  const spoken = language.split('-')[0]!.toLowerCase()
-  const rank = (node: UnitNode) => (node.language === spoken ? 0 : 3) + (ACCESS_RANK[node.access ?? ''] ?? 0)
-  const rowsOf = (listed: (node: UnitNode) => boolean) => newestFirst(slots.flatMap(slot => {
-    const nodes = nodesOf(slot).filter(node => (slot.unitNumber != null && !slot.unitSequence) || listed(node)).sort((a, b) => rank(a) - rank(b))
-    return nodes.length ? [rowOf(slot, nodes, spoken)] : []
+export const chapterRows = (slots: readonly UnitSlot[], languages: readonly string[], progress = 0): ChapterRow[] => {
+  const own = [...new Set(languages.map(tag => tag.split('-')[0]!.toLowerCase()))]
+  const ordered = editionOrder(own)
+  const first = ordered(slots.flatMap(nodesOf))[0]
+  const joins = !slots.some(slot => slot.unitSequence)
+  const rows = newestFirst(slots.flatMap(slot => {
+    const nodes = ordered(nodesOf(slot).filter(node => (joins && slot.unitNumber != null) || (node.origin === first?.origin && node.language === first.language)))
+    return nodes.length ? [rowOf(slot, nodes, own)] : []
   }))
-  const first = slots.some(slot => nodesOf(slot).some(node => node.language === spoken)) ? undefined : rowsOf(() => true)[0]?.platforms[0]
-  const rows = rowsOf(node => first ? node.origin === first.origin && node.language === first.language : node.language === spoken)
   const firstRead = progress > 0 ? rows.findIndex(row => row.number !== undefined && row.number <= progress) : -1
   return firstRead < 0 ? rows : rows.map((row, index) => index >= firstRead ? { ...row, read: true } : row)
 }

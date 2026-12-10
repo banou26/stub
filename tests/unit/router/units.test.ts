@@ -8,7 +8,7 @@ import { sources as gigaviewer } from '../../../src/sources/gigaviewer/extractor
 import { resolvers as webtoon } from '../../../src/sources/webtoon/extractor'
 
 const node = (origin: string, language: string, id: string, title: string, releaseDate: string, fields: Partial<UnitNode> = {}): UnitNode => ({
-  origin, language, url: `https://${origin}.example/${language}/${id}`, access: 'NONE', releaseDate, titles: [{ title }],
+  origin, language, url: `https://${origin}.example/${language}/${id}`, releaseDate, titles: [{ title }],
   thumbnails: [{ url: `https://pictures.example/${origin}/${language}/${id}.png` }], ...fields,
 })
 const slot = (unitNumber: number | null, ...nodes: UnitNode[]): UnitSlot =>
@@ -26,61 +26,67 @@ const OMNISCIENT = [
 const labels = (rows: { number?: number, title?: string }[]) => rows.map(row => row.number ?? row.title)
 
 test('newest first, a special just above the newest chapter dated on or before it', () => {
-  expect(labels(chapterRows(OMNISCIENT, 'en'))).toEqual([313, 312, 'Season 1 Afterword', 311, 1, 0])
+  expect(labels(chapterRows(OMNISCIENT, ['en']))).toEqual([313, 312, 'Season 1 Afterword', 311, 1, 0])
 })
 
 test('a special dated before every chapter, or not dated, goes last, the newest of them first; a list with no number is its rows by date', () => {
   const old = slot(null, node('webtoon', 'en', '9', 'Teaser', '2019-01-01T00:00:00.000Z'))
   const older = slot(null, node('webtoon', 'en', '8', 'Notice', '2018-01-01T00:00:00.000Z'))
   const undated = slot(null, node('webtoon', 'en', '7', 'Undated', '', { releaseDate: null }))
-  expect(labels(chapterRows([undated, older, ...OMNISCIENT, old], 'en')).slice(-4)).toEqual([0, 'Teaser', 'Notice', 'Undated'])
-  expect(labels(chapterRows([older, undated, old], 'en'))).toEqual(['Teaser', 'Notice', 'Undated'])
+  expect(labels(chapterRows([undated, older, ...OMNISCIENT, old], ['en'])).slice(-4)).toEqual([0, 'Teaser', 'Notice', 'Undated'])
+  expect(labels(chapterRows([older, undated, old], ['en']))).toEqual(['Teaser', 'Notice', 'Undated'])
 })
 
 test('the editions of one chapter, joined by number, are one row: the viewer\'s language first, then the others', () => {
-  const [newest] = chapterRows(OMNISCIENT, 'en-US')
+  const [newest] = chapterRows(OMNISCIENT, ['en-US'])
   expect(newest!.platforms.map(({ language, own }) => [language, own])).toEqual([['en', true], ['fr', false]])
   expect(newest!.title).toBe('(S2) Ep. 313 - Chapter 51, Colossal Story (2)')
   expect(newest!.date, 'its date, the first platform\'s').toBe('2026-11-29T12:00:37.000Z')
-  const [french] = chapterRows(OMNISCIENT, 'fr')
+  const [french] = chapterRows(OMNISCIENT, ['fr'])
   expect(french!.platforms.map(({ language, own }) => [language, own])).toEqual([['fr', true], ['en', false]])
   expect(french!.title, 'in the viewer\'s language when a platform has it').toBe('Ep.313')
   expect(french!.pictures, 'the pictures in the same order').toEqual(['https://pictures.example/webtoon/fr/315.png', 'https://pictures.example/webtoon/en/315.png'])
 })
 
-test('a row opens the viewer\'s language\'s platform when one has it, else the first, whatever it costs', () => {
-  // Chainsaw Man's chapter 232 rented on Shonen Jump+, beside a free reader in English
+test('a row opens an edition in the viewer\'s languages when one has it, else English', () => {
+  // Chainsaw Man's chapter 232 on Shonen Jump+, beside a reader in English
   const chapter = slot(232,
-    node('jumpplus', 'ja', '232', '第232話 ありがとうチェンソーマン', '2026-03-24T15:00:00Z', { access: 'PAID' }),
+    node('jumpplus', 'ja', '232', '第232話 ありがとうチェンソーマン', '2026-03-24T15:00:00Z'),
     node('webtoon', 'en', '232', 'Chapter 232', '2026-03-25T00:00:00Z'),
   )
-  expect(chapterRows([chapter], 'ja')[0]!.platforms.map(platform => platform.origin)).toEqual(['jumpplus', 'webtoon'])
-  expect(chapterRows([chapter], 'en')[0]!.platforms.map(platform => platform.origin)).toEqual(['webtoon', 'jumpplus'])
-  expect(chapterRows([chapter], 'de')[0]!.platforms[0]!.url, 'in no platform\'s language: free first').toBe('https://webtoon.example/en/232')
+  expect(chapterRows([chapter], ['ja'])[0]!.platforms.map(platform => platform.origin)).toEqual(['jumpplus', 'webtoon'])
+  expect(chapterRows([chapter], ['en'])[0]!.platforms.map(platform => platform.origin)).toEqual(['webtoon', 'jumpplus'])
+  expect(chapterRows([chapter], ['de'])[0]!.platforms[0]!.url, 'in no platform\'s language: English').toBe('https://webtoon.example/en/232')
 })
 
-test('within one language, free before an account before paid, else the engine\'s order', () => {
+test('a row\'s editions: the viewer\'s languages in their order, then English, then the others in the engine\'s order', () => {
   const chapter = slot(4,
-    node('jumpplus', 'ja', 'a', 'paid', '2019-05-05T15:00:00Z', { access: 'PAID' }),
-    node('comicdays', 'ja', 'b', 'account', '2019-05-05T15:00:00Z', { access: 'ACCOUNT' }),
-    node('tonarinoyj', 'ja', 'c', 'free', '2019-05-05T15:00:00Z', { access: 'NONE' }),
-    node('magcomi', 'ja', 'd', 'free too', '2019-05-05T15:00:00Z', { access: null }),
+    node('webtoon', 'de', '4', 'Ep.4', '2019-05-05T15:00:00Z'),
+    node('jumpplus', 'ja', '4', '第4話', '2019-05-05T15:00:00Z'),
+    node('webtoon', 'fr', '4', 'Ep.4', '2019-05-05T15:00:00Z'),
+    node('webtoon', 'en', '4', 'Episode 4', '2019-05-05T15:00:00Z'),
+    node('comicdays', 'ja', '4', '第四話', '2019-05-05T15:00:00Z'),
+    node('webtoon', 'es', '4', 'EP 4', '2019-05-05T15:00:00Z'),
   )
-  expect(chapterRows([chapter], 'ja')[0]!.platforms.map(platform => platform.origin)).toEqual(['tonarinoyj', 'magcomi', 'comicdays', 'jumpplus'])
+  const order = (languages: string[]) => chapterRows([chapter], languages)[0]!.platforms.map(({ origin, language, own }) => `${origin} ${language}${own ? ' own' : ''}`)
+  expect(order(['fr-CA', 'ja', 'fr'])).toEqual(['webtoon fr own', 'jumpplus ja own', 'comicdays ja own', 'webtoon en', 'webtoon de', 'webtoon es'])
+  expect(order(['ko'])).toEqual(['webtoon en', 'webtoon de', 'jumpplus ja', 'webtoon fr', 'comicdays ja', 'webtoon es'])
+  expect(order(['es', 'en-GB'])).toEqual(['webtoon es own', 'webtoon en own', 'webtoon de', 'jumpplus ja', 'webtoon fr', 'comicdays ja'])
+  expect(chapterRows([chapter], ['ja'])[0]!.title, 'its title, the first edition\'s').toBe('第4話')
 })
 
 test('a slot with no number is a special, and a handle of another relation or with no address lists no platform', () => {
   const special = slot(null, node('sundaywebry', 'ja', '1', 'おまけ', '2026-01-01T00:00:00Z'))
-  const [row] = chapterRows([special], 'ja')
+  const [row] = chapterRows([special], ['ja'])
   expect(row!.number).toBeUndefined()
   expect(row!.title).toBe('おまけ')
   const partOf = { ...slot(5, node('jumpplus', 'ja', '5', 'five', '2019-05-05T15:00:00Z')), handles: [{ relation: 'PART_OF', node: node('jumpplus', 'ja', '5', 'five', '') }] }
   const noAddress = slot(6, node('jumpplus', 'ja', '6', 'six', '2019-05-05T15:00:00Z', { url: null }))
-  expect(chapterRows([partOf, noAddress], 'ja')).toEqual([])
+  expect(chapterRows([partOf, noAddress], ['ja'])).toEqual([])
 })
 
 test('the rows at or under the progress are read, a special under the newest of them too', () => {
-  const read = (progress?: number) => chapterRows(OMNISCIENT, 'en', progress).map(row => [row.number ?? row.title, row.read])
+  const read = (progress?: number) => chapterRows(OMNISCIENT, ['en'], progress).map(row => [row.number ?? row.title, row.read])
   expect(read(311)).toEqual([[313, false], [312, false], ['Season 1 Afterword', false], [311, true], [1, true], [0, true]])
   expect(read(312)).toEqual([[313, false], [312, true], ['Season 1 Afterword', true], [311, true], [1, true], [0, true]])
   expect(read(0).every(([, isRead]) => !isRead), 'nothing read').toBe(true)
@@ -89,12 +95,12 @@ test('the rows at or under the progress are read, a special under the newest of 
 })
 
 test('newestFirst keeps every row once, specials included', () => {
-  const rows = chapterRows(OMNISCIENT, 'en')
+  const rows = chapterRows(OMNISCIENT, ['en'])
   expect(newestFirst([...rows].reverse()).map(row => row.key)).toEqual(rows.map(row => row.key))
 })
 
 test('a number typed finds its chapter, or the newest under it, else the oldest row', () => {
-  const rows = chapterRows(OMNISCIENT, 'en')
+  const rows = chapterRows(OMNISCIENT, ['en'])
   const shown = (number: number) => labels([rows[chapterAt(rows, number)]!])[0]
   expect(shown(312)).toBe(312)
   expect(shown(100), 'a number the list skips').toBe(1)
@@ -121,7 +127,7 @@ const slotsOf = (media: any): UnitSlot[] => {
   for (const unit of [media, ...media.handles.map((handle: any) => handle.node)].flatMap(edition => edition.episodes)) {
     const key = unit.unitNumber === undefined ? unit.uri : unit.unitSequence ? `${unit.mediaUri}:${unit.unitNumber}` : String(unit.unitNumber)
     const slot: Slot = slots.get(key) ?? { uri: key, unitNumber: unit.unitNumber ?? null, unitSequence: unit.unitSequence ?? null, handles: [] }
-    slot.handles.push({ relation: 'SAME_AS', node: { origin: unit.origin, url: unit.url, language: unit.language, access: unit.access, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
+    slot.handles.push({ relation: 'SAME_AS', node: { origin: unit.origin, url: unit.url, language: unit.language, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
     slots.set(key, slot)
   }
   return [...slots.values()]
@@ -139,28 +145,49 @@ const shown = (rows: { number?: number, title?: string }[]) => rows.map(row => r
 // every other chapter is numbered as in English
 test('a numbered chapter carries every edition that has it, the viewer\'s first, and a special only the viewer\'s language lists', async () => {
   const slots = await omniscientReader()
-  const english = chapterRows(slots, 'en-US')
+  const english = chapterRows(slots, ['en-US'])
   expect(shown(english)).toEqual([313, 312, 'Special: Season 1 Afterword', 311, 308, 307, 11, 3, 2, 1, 0])
   expect(english[0]!.platforms.map(platform => platform.language), 'the newest chapter, English first').toEqual(['en', 'es', 'fr', 'id', 'th', 'zh'])
   expect(english.at(-1)!.platforms.map(platform => platform.language), 'one prologue, numbered 0 in all seven editions').toEqual(['en', 'de', 'es', 'fr', 'id', 'th', 'zh'])
-  const french = chapterRows(slots, 'fr')
+  const french = chapterRows(slots, ['fr'])
   expect(shown(french), 'French\'s one special; its prologue, which shows no number, is the others\' chapter 0').toEqual([
     313, 312, 'Special: Fin de la saison 1 - Épisode spécial', 311, 308, 307, 11, 3, 2, 1, 0,
   ])
   expect([french.at(-1)!.title, french.at(-1)!.platforms[0]!.language], 'its chapter 0 opens French').toEqual(['Prologue', 'fr'])
-  expect(shown(chapterRows(slots, 'th')), 'Thai\'s afterword shows 311.5, and is a special all the same').toEqual([
+  expect(shown(chapterRows(slots, ['th'])), 'Thai\'s afterword shows 311.5, and is a special all the same').toEqual([
     313, 312, 'Special: 311.5 บทส่งท้าย ซีซัน 1', 311, 308, 307, 11, 3, 2, 1, 0,
   ])
-  expect(shown(chapterRows(slots, 'de')), 'German lists no special').toEqual([313, 312, 311, 308, 307, 11, 3, 2, 1, 0])
+  expect(shown(chapterRows(slots, ['de'])), 'German lists no special').toEqual([313, 312, 311, 308, 307, 11, 3, 2, 1, 0])
 })
 
-// the engine lists a slot's rows by address, German's first, but German has no chapter 313 yet and no afterword. Comic
-// Days' recorded windows are one Japanese edition, whose chapters' later parts are specials
-test('where no edition is in the viewer\'s language, the specials are listed from the edition the newest row opens alone', async () => {
-  const hungarian = chapterRows(await omniscientReader(), 'hu')
-  expect(shown(hungarian)).toEqual([313, 312, 'Special: Season 1 Afterword', 311, 308, 307, 11, 3, 2, 1, 0])
-  expect(hungarian[0]!.platforms[0], 'the newest row opens English').toMatchObject({ language: 'en', own: false })
-  expect(shown(chapterRows(await omniscientReader(['th', 'zh']), 'ja')), 'another edition first').toEqual([313, 312, 'Special: 311.5 บทส่งท้าย ซีซัน 1', 311, 11, 3, 2, 1, 0])
+// the engine lists a slot's rows by address, German's first, but English comes before any other language a viewer does
+// not read. Comic Days' recorded windows are one Japanese edition, whose chapters' later parts are specials
+test('where no edition is in the viewer\'s languages, every row English has opens it, with its title, and the specials are English\'s', async () => {
+  const slots = await omniscientReader()
+  for (const language of ['hu', 'ja']) {
+    const rows = chapterRows(slots, [language])
+    expect(shown(rows), language).toEqual([313, 312, 'Special: Season 1 Afterword', 311, 308, 307, 11, 3, 2, 1, 0])
+    const english = rows.filter(row => row.platforms.some(platform => platform.language === 'en'))
+    expect(english.map(row => row.number ?? row.title), `${language}: the rows English has`).toEqual([313, 312, 'Season 1 Afterword', 311, 3, 2, 1, 0])
+    expect(english.map(row => [row.platforms[0]!.language, row.platforms[0]!.own, row.title]), `${language}: each opens English, with its title`).toEqual(
+      chapterRows(slots, ['en']).filter(row => english.some(shownRow => shownRow.key === row.key)).map(row => ['en', false, row.title]))
+  }
+  expect(shown(chapterRows(await omniscientReader(['th', 'zh']), ['ja'])), 'no English: the engine\'s first edition').toEqual([313, 312, 'Special: 311.5 บทส่งท้าย ซีซัน 1', 311, 11, 3, 2, 1, 0])
+
+  const JUMP_PLUS = 'https://shonenjumpplus.com'
+  const parts = [['10834108156650024834', '10834108156650024830'], ['3270375685341574016', '3270375685341574005']]
+  const chainsawMan = slotsOf(await answerOf(gigaviewer.find(source => source.origin === 'jumpplus')!.resolvers, `ag:(anilist:105778,${parts.map(([episode]) => `jumpplus:ja.e${episode}`).join()})`, Object.fromEntries(parts.flatMap(([episode, series]) => [
+    [`${JUMP_PLUS}/episode/${episode}`, recorded(`gigaviewer/jumpplus-episode-${episode}.html`)],
+    ...['desc', 'asc'].map(order => [
+      `${JUMP_PLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`,
+      recorded(`gigaviewer/jumpplus-list-${series}-${order}.json`),
+    ]),
+  ]))))
+  for (const language of ['en', 'hu', 'ja']) {
+    const rows = chapterRows(chainsawMan, [language])
+    expect(rows.length, `Chainsaw Man, ${language}`).toBe(16)
+    expect(rows.every(row => row.platforms.map(platform => `${platform.origin} ${platform.language}`).join() === 'jumpplus ja'), `Chainsaw Man, ${language}: Shonen Jump+'s Japanese`).toBe(true)
+  }
 
   const COMIC_DAYS = 'https://comic-days.com'
   const series = '13933686331689337750'
@@ -171,22 +198,29 @@ test('where no edition is in the viewer\'s language, the specials are listed fro
       recorded(`gigaviewer/comicdays-list-${series}-${order}.json`),
     ])),
   })
-  const specials = (language: string) => chapterRows(slotsOf(media), language).filter(row => row.number === undefined).map(row => row.title)
+  const specials = (language: string) => chapterRows(slotsOf(media), [language]).filter(row => row.number === undefined).map(row => row.title)
   expect(specials('en'), 'a book\'s one edition keeps all its specials').toEqual(['【第六十二話(2)】', '【第六十二話(3)】', '【第五十九話(2)】', '【第五十九話(3)】', '【第十六話(2)】', '【第十六話(3)】'])
   expect(specials('ja'), 'as in its own language').toEqual(specials('en'))
 })
 
 // hand-made: Tower of God's recorded English list answered for a second edition, in French, as no French list was
-// recorded. Both restart, so both are numbered by WEBTOON's own count, which joins no other edition
-test('a list numbered by its platform\'s own count is listed from the viewer\'s language alone, else from the first edition', async () => {
-  const [first, second] = [recorded('webtoon/tower-of-god-1.json'), recorded('webtoon/tower-of-god-2.json')]
-  const answers = Object.fromEntries([95, 96].flatMap(id => [
-    [`https://m.webtoons.com/api/v1/webtoon/${id}/episodes?pageSize=500`, first],
-    [`https://m.webtoons.com/api/v1/webtoon/${id}/episodes?pageSize=500&cursor=501`, second],
-  ]))
-  const slots = slotsOf(await answerOf(webtoon, 'ag:(anilist:85143,webtoon:en.95,webtoon:fr.96)', answers))
+// recorded: once as recorded, restarting, and once titled `Ep.N` straight through, which alone would join by number
+test('where an edition numbers its list by its platform\'s own count, the book is listed from its first edition alone', async () => {
+  const pages = ['tower-of-god-1', 'tower-of-god-2'].map(name => recorded(`webtoon/${name}.json`))
+  const straight = pages.map(page => {
+    const { result } = JSON.parse(page)
+    return JSON.stringify({ result: { ...result, episodeList: result.episodeList.map((row: { episodeNo: number }) => ({ ...row, episodeTitle: `Ep.${row.episodeNo - 1}` })) } })
+  })
+  const lists = (id: number, [first, second]: string[]) => ({
+    [`https://m.webtoons.com/api/v1/webtoon/${id}/episodes?pageSize=500`]: first!,
+    [`https://m.webtoons.com/api/v1/webtoon/${id}/episodes?pageSize=500&cursor=501`]: second!,
+  })
   const english = [653, 502, 501, 81, 80, 79, 2, 1]
-  expect(chapterRows(slots, 'en').map(row => [row.number, row.platforms.map(platform => platform.language).join()])).toEqual(english.map(number => [number, 'en']))
-  expect(chapterRows(slots, 'fr').map(row => [row.number, row.platforms.map(platform => platform.language).join()])).toEqual(english.map(number => [number, 'fr']))
-  expect(chapterRows(slots, 'ja').map(row => [row.number, row.platforms.map(platform => platform.language).join()]), 'the first edition').toEqual(english.map(number => [number, 'en']))
+  for (const [french, frenchNumbers, name] of [[pages, english, 'restarting'], [straight, [652, 501, 500, 80, 79, 78, 1, 0], 'numbered straight through']] as const) {
+    const slots = slotsOf(await answerOf(webtoon, 'ag:(anilist:85143,webtoon:en.95,webtoon:fr.96)', { ...lists(95, pages), ...lists(96, [...french]) }))
+    const listed = (language: string) => chapterRows(slots, [language]).map(row => [row.number, row.platforms.map(platform => platform.language).join()])
+    expect(listed('en'), `French ${name}: an English reader`).toEqual(english.map(number => [number, 'en']))
+    expect(listed('fr'), `French ${name}: a French reader`).toEqual(frenchNumbers.map(number => [number, 'fr']))
+    expect(listed('ja'), `French ${name}: a reader of neither, English`).toEqual(english.map(number => [number, 'en']))
+  }
 })

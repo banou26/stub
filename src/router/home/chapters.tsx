@@ -39,7 +39,6 @@ const GET_MEDIA_UNITS = gql(`
             origin
             url
             language
-            access
             releaseDate
             titles {
               title
@@ -350,8 +349,8 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
 
 /**
  * A book's chapters as the reading platforms its AniList entry links list them, newest first a page at a time, each row
- * opening the platform in the viewer's language when one has it, and each of its platforms' icons opening that one, all
- * in a new tab. It asks for them itself, with `units`, which only a book's preview and page send; nothing is drawn while
+ * opening its first edition, in the page's or the browser's languages, else English, and each of its platforms' icons
+ * opening that one, all in a new tab. It asks for them itself, with `units`, which only a book's preview and page send; nothing is drawn while
  * no platform has listed a chapter. The rows are compact or normal as the viewer last picked, on this heading's control.
  * `tracked` marks the rows at or under the viewer's progress read. Past seven pages a box takes a chapter's number and
  * shows its page.
@@ -369,7 +368,7 @@ export const Chapters = ({ input, tracked, className }: { input: { uri?: string,
     if (jump) list.current?.children[jump.index % PAGE]?.querySelector<HTMLElement>('a.open')?.focus()
   }, [jump])
   const episodes = currentMedia(result, input.uri)?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
-  const rows = chapterRows(episodes, intl.locale, tracked?.progress ?? 0)
+  const rows = chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0)
   if (!rows.length) return null
   const show = (event: Event) => {
     event.preventDefault()

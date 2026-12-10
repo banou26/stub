@@ -3438,7 +3438,11 @@ test('a manga lists its chapters newest first, each row and icon opening its pla
   }
 })
 
-test('a webtoon\'s editions are one row a chapter, the viewer\'s language first and the others marked, and a special only the viewer\'s language lists', async ({ page }) => {
+/** Has the page's browser ask `languages`, as a browser set to them would, from the next load on. */
+const browserLanguages = (page: Page, languages: string[]) =>
+  page.addInitScript(asked => Object.defineProperty(navigator, 'languages', { configurable: true, get: () => asked }), languages)
+
+test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first, then English, the others marked, and a special only the first edition lists', async ({ page }) => {
   await servePlatforms(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openBook(page, OMNISCIENT_READER)
@@ -3457,7 +3461,20 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s language first 
   await expect(icons.first()).toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
   await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
   await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in all seven editions').toHaveText(['DE', 'ES', 'FR', 'ID', 'TH', 'ZH'])
+  const englishTitles = await list.locator('.chapter .title').allTextContents()
+  const marks = () => list.locator('.chapter').evaluateAll(rows => rows.map(row => row.querySelector('.platform')!.querySelector('.language')?.textContent ?? null))
+  expect(await marks(), 'the first icon of a row English lacks is the engine\'s first').toEqual([null, null, null, null, 'DE', 'DE', 'ZH', null, null, null, null])
 
+  // Hungarian picked, in a browser that asks Hungarian alone: no edition is in it, so every row English has opens it
+  await browserLanguages(page, ['hu-HU', 'hu'])
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'hu'])
+  await openBook(page, OMNISCIENT_READER)
+  await expect(list.getByRole('heading', { level: 2 })).toHaveText('Fejezetek', { timeout: 30_000 })
+  await expect(list.locator('.chapter .title'), 'English\'s titles, and its special').toHaveText(englishTitles)
+  expect(await marks(), 'English first, marked').toEqual(['EN', 'EN', 'EN', 'EN', 'DE', 'DE', 'ZH', 'EN', 'EN', 'EN', 'EN'])
+  await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', /title_no=2154/)
+
+  await browserLanguages(page, ['fr-FR', 'fr'])
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'fr'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText('Chapitres', { timeout: 30_000 })
@@ -3471,6 +3488,14 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s language first 
   await expect(newest.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
   await expect(newest.locator('a.open'), 'its name, the parts with no word for "and" between them').toHaveAttribute('aria-label', 'Chap. 313, Ep.313')
   await expect(newest.locator('.title')).toHaveText('Ep.313')
+
+  // French picked, in a browser that asks English too: English is the viewer's as well, so it is not marked
+  await browserLanguages(page, ['fr-FR', 'en-US'])
+  await openBook(page, OMNISCIENT_READER)
+  await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 313', { timeout: 30_000 })
+  expect((await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).slice(0, 3), 'French, English, then the others').toEqual([
+    ['Lire sur WEBTOON', null], ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en espagnol', 'ES'],
+  ])
 })
 
 test('a chapter at or under the progress the viewer tracks carries the read mark under its label', async ({ page }) => {
