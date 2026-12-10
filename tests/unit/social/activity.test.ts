@@ -94,10 +94,10 @@ describe('the post a save makes', () => {
 
   // Social refuses a line holding any of these, so a post or a live activity holding one would be dropped whole
   test('a line as Social takes it: breaks and runs of spaces as one space, no control or bidi character, no lone surrogate', () => {
-    expect(clip('⁨E5 - ‪Hello‬\n\tWorld\u0007⁩ ', 128)).toBe('E5 - Hello World')
+    expect(clip('\u2068E5 - \u202aHello\u202c\n\tWorld\u0007\u2069 ', 128)).toBe('E5 - Hello World')
     expect(clip('\ud800bad', 10)).toBe('�bad')
     expect(Array.from(clip('a😀b'.repeat(60), 128))).toHaveLength(128)
-    expect(postOf({ ...saved, title: 'Frieren:\n⁨Beyond⁩ Journey’s End', detail: 'Episode\t5\u0000' }, ORIGIN)).toMatchObject({
+    expect(postOf({ ...saved, title: 'Frieren:\n\u2068Beyond\u2069 Journey’s End', detail: 'Episode\t5\u0000' }, ORIGIN)).toMatchObject({
       title: 'Frieren: Beyond Journey’s End', detail: 'Episode 5',
     })
   })

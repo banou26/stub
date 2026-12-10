@@ -1,4 +1,4 @@
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
@@ -29,4 +29,11 @@ test('no test file is left under src/', () => {
 
 test('no test fixture is left under src/', () => {
   expect(src.filter(f => f.includes('__fixtures__'))).toEqual([])
+})
+
+// an embedding, override or isolate shows as nothing in an editor, a diff or a review, so one is written as a \u escape;
+// src/generated is built from the sources' data, not written
+test('no file under src/ or tests/ holds a raw bidi control', () => {
+  const files = [...src.filter(f => !f.startsWith('src/generated/')), ...walk(join(root, 'tests'))]
+  expect(files.filter(f => /[\u202a-\u202e\u2066-\u2069]/.test(readFileSync(join(root, f), 'utf8')))).toEqual([])
 })

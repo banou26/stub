@@ -40,7 +40,7 @@ const subjectOf = (uri: string) => {
 
 // what Social refuses in a line: a control character (C0, DEL, C1) and a bidi embedding, override or isolate, which
 // entryLabelParts puts around an episode's own title
-const UNSHOWN = /[\p{Cc}‪-‮⁦-⁩]/gu
+const UNSHOWN = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu
 
 /** `text` as a line Social takes, of at most `max` code points: one space for each run of spaces or breaks, nothing it refuses, NFC. */
 export const clip = (text: string, max: number) =>
