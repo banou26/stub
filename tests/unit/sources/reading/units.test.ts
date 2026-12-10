@@ -3,6 +3,7 @@
 // on 2026-12-10 WEBTOON's German, Spanish, Indonesian, Thai and Traditional Chinese Omniscient Reader; and on 2026-12-11
 // Tapas's Solo Leveling and Villains Are Destined to Die, and Naver's Omniscient Reader, The Greatest Estate Developer
 // and True Beauty.
+import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
 import { idsOf, makeReadingMedia, makeUnit, numberUnits, unitNumberOf } from '../../../../src/sources/reading/units'
@@ -85,6 +86,14 @@ test('a list\'s first row showing no number, just before its 1, is chapter 0', (
   expect(numbers(['Prologue', 'Ep.2', 'Ep.3']), 'the control: not before a 1').toEqual([undefined, 2, 3])
   expect(numbers(['Ep.1', 'Prologue', 'Ep.2']), 'the control: not the first row').toEqual([1, undefined, 2])
   expect(numbers(['Teaser', 'Episode 0', 'Episode 1']), 'the control: a list with its own 0').toEqual([undefined, 0, 1])
+})
+
+// Naver's Tower of God, its first window as recorded (tests/fixtures/naver/list-183559-asc.json): a trailer, 예고편, before
+// its 1화
+test('a special is never chapter 0, even as a list\'s first row just before its 1', () => {
+  const { articleList } = JSON.parse(readFileSync(new URL('../../../fixtures/naver/list-183559-asc.json', import.meta.url), 'utf-8')) as { articleList: { no: number, subtitle: string }[] }
+  expect(numberUnits(articleList.map(row => ({ title: row.subtitle, sequence: row.no }))).map(number => number.unitNumber)).toEqual([undefined, 1, 2, 19])
+  expect(articleList[0]!.subtitle, 'the control: the trailer first').toBe('예고편')
 })
 
 // Tower of God on WEBTOON English: season 2 starts again at Ep. 0, on the list's 80th row of 652

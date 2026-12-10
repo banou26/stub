@@ -15,9 +15,11 @@ const NUMERAL = '(\\d+(?:\\.\\d+)?|[〇一二三四五六七八九十百千]+)'
 const MARKERS = [/^\s*(\d+(?:\.\d+)?)\.?(?:\s|$)/, new RegExp(`第${NUMERAL}話`), /\b(?:Episode|Ep\.?) ?(\d+(?:\.\d+)?)/i, /(\d+(?:\.\d+)?)화/]
 
 // Words only a special's title shows, as WEBTOON's `Season 1 Afterword`, its Thai `311.5 บทส่งท้าย ซีซัน 1`, Sunday
-// Webry's `おまけ`, Tapas's `Special Episode 21 (Series Finale)` and Naver's side story `외전-20화`, counted on its own
-// (2026-12-08, 2026-12-10 and 2026-12-11)
-const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ', 'special episode', '외전']
+// Webry's `おまけ`, Tapas's `Special Episode 21 (Series Finale)`, and Naver's side story `외전-20화`, counted on its own,
+// and trailer `예고편` (2026-12-08, 2026-12-10 and 2026-12-11)
+const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ', 'special episode', '외전', '예고']
+
+const isSpecial = (title: string) => SPECIAL_WORDS.some(word => title.normalize('NFKC').toLowerCase().includes(word))
 
 const KANJI_DIGITS = '〇一二三四五六七八九'
 const KANJI_POWERS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 }
@@ -39,8 +41,8 @@ const kanjiValue = (numeral: string) => {
 
 /** The number a unit's title shows, decimals kept (`第115.5話`), or undefined for a special or a title that shows none. */
 export const unitNumberOf = (title: string): number | undefined => {
+  if (isSpecial(title)) return undefined
   const text = title.normalize('NFKC')
-  if (SPECIAL_WORDS.some(word => text.toLowerCase().includes(word))) return undefined
   const numeral = MARKERS.map(marker => marker.exec(text)?.[1]).find(Boolean)
   return numeral === undefined ? undefined : /\d/.test(numeral) ? Number(numeral) : kanjiValue(numeral)
 }
@@ -59,8 +61,9 @@ export type UnitNumber = { unitNumber?: number, unitSequence?: true }
  * - **A restart:** a row showing 0 or 1 after a higher number (Tower of God's seasons) numbers the whole list by the
  *   platform's own count instead, or leaves it unnumbered when the platform keeps none.
  * - **An unnumbered first row:** the list's first row showing no number, just before a row showing 1, is chapter 0, as
- *   French WEBTOON's `Prologue` before its `Ep.1` is the `Episode 0 - Prologue` of the other editions. Such a list holds
- *   no other 0, since one after its 1 would be a restart.
+ *   French WEBTOON's `Prologue` before its `Ep.1` is the `Episode 0 - Prologue` of the other editions, unless its title
+ *   names a special, as Naver's trailer `예고편` before Tower of God's `1화` does: a special is never chapter 0. Such a
+ *   list holds no other 0, since one after its 1 would be a restart.
  */
 export const numberUnits = (units: readonly ListedUnit[]): UnitNumber[] => {
   let highest = -Infinity
@@ -74,7 +77,8 @@ export const numberUnits = (units: readonly ListedUnit[]): UnitNumber[] => {
     return { unitNumber: number }
   })
   if (restarts) return units.map(({ sequence }) => sequence === undefined ? {} : { unitNumber: sequence, unitSequence: true })
-  return numbers[0]?.unitNumber === undefined && numbers[1]?.unitNumber === 1 ? [{ unitNumber: 0 }, ...numbers.slice(1)] : numbers
+  const prologue = numbers[0]?.unitNumber === undefined && numbers[1]?.unitNumber === 1 && !isSpecial(units[0]!.title)
+  return prologue ? [{ unitNumber: 0 }, ...numbers.slice(1)] : numbers
 }
 
 /** A book's unit: it never carries an episode, season or absolute number, which every video rule reads. */
