@@ -137,7 +137,6 @@ const style = css`
       inset: 0;
       z-index: 0;
     }
-    /* inside the row, which the list's top border would cut */
     & > .open:focus-visible {
       outline: 2px solid rgba(255, 255, 255, 0.8);
       outline-offset: -2px;
@@ -268,7 +267,6 @@ const style = css`
       column-gap: 1rem;
       padding-inline: 0.8rem 1rem;
       font-size: 1.5rem;
-
     }
 
     /* its larger picture leaves the title the row's width, the date beside the icons */
