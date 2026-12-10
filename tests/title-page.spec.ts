@@ -3550,7 +3550,7 @@ test('a webtoon on Tapas lists its specials above its first episodes, each row a
     await expect(newest.locator('a.open')).toHaveAttribute('aria-label', 'Special, Special Episode 21 (Series Finale)')
     const icon = newest.locator('.platforms > a.platform')
     await expect(icon).toHaveCount(1)
-    await expect(icon, 'English, the viewer\'s, so unmarked').toHaveAttribute('title', 'Read on Tapas')
+    await expect(icon, 'English, the viewer\'s, so unmarked, and bought').toHaveAttribute('title', 'Read on Tapas, Premium')
     await expect(icon.locator('.language')).toHaveCount(0)
     await expect(icon.locator('img'), 'AniList\'s icon for Tapas').toHaveAttribute('src', tapas.icon!)
     await newest.scrollIntoViewIfNeeded()
@@ -3589,7 +3589,7 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
     const rows = list.locator('.chapter')
     const paid = rows.first()
     await expect(paid.locator('.title')).toHaveText('319. Ep.53 구원의 마왕 (1)')
-    expect(await platformsOf(paid), `${width} px: on Naver Webtoon alone, in Korean`).toEqual([['Read on Naver Webtoon in Korean', 'KO']])
+    expect(await platformsOf(paid), `${width} px: on Naver Webtoon alone, in Korean, bought`).toEqual([['Read on Naver Webtoon in Korean, Premium', 'KO']])
     await expect(paid.locator('a.open')).toHaveAttribute('href', `${NAVER}&no=321`)
     await expect(paid.locator('a.open')).toHaveAttribute('target', '_blank')
     await expect(paid.locator('.date'), 'free in 32 days, which is no date').toHaveCount(0)
@@ -3805,9 +3805,11 @@ test('two lines of a row\'s icons hold a lock clear of the language\'s mark over
       reach.set(view, rise + hang)
       if (width < 768) expect(icon!.y - (title!.y + title!.height), `${at}: the title's last line as far over the icons as a line of icons, so the lock keeps clear of it`).toBeGreaterThanOrEqual(rise + hang)
     }
-    // Omniscient Reader's newest joined row, WEBTOON's editions
+    // Omniscient Reader's newest joined row, under Naver Webtoon's paid early chapters and its newest free one
     await openBook(page, OMNISCIENT_READER)
-    await expect(list.locator('.chapter .label').first(), `${width} px`).toHaveText(/313/, { timeout: 30_000 })
+    const joined = list.locator('.chapter').nth(6)
+    await expect(joined.locator('.label'), `${width} px`).toHaveText(/313/, { timeout: 30_000 })
+    await expect(joined.locator('.platform'), `${width} px: its seven editions`).toHaveCount(7)
     for (const [index, view] of ['compact', 'normal'].entries()) {
       await views(page).nth(index).click()
       await expect(views(page).nth(index)).toHaveAttribute('aria-pressed', 'true')
