@@ -3399,7 +3399,7 @@ const listedTitles = async (page: Page) => (await page.locator('.item .title').a
 const card = (page: Page, title: string) => page.locator('.item', { has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }) })
 const cardFacts = (page: Page, title: string) => card(page, title).locator('.facts > *').evaluateAll(parts => parts.map(part => part.getAttribute('aria-label') ?? part.textContent))
 
-/** Where My list's heading, its medium control and its layout toggle sit: the heading on one line, the control beside it. */
+/** Where My list's heading, its medium control and its layout toggle sit: the heading on one line, the control beside it or under it. */
 const headingLine = (page: Page) => page.evaluate(() => {
   const [title, control, toggle] = ['h1.heading', '.heading-row .medium', '.heading-row > [role="group"]'].map(selector => document.querySelector(selector)!.getBoundingClientRect())
   const range = document.createRange()
@@ -3407,7 +3407,7 @@ const headingLine = (page: Page) => page.evaluate(() => {
   return { lines: range.getClientRects().length, beside: control!.top < title!.bottom && control!.left >= title!.right, clear: control!.right <= toggle!.left }
 })
 
-test('stub.fkn.app\'s My list lists shows and books under All, Watch and Read, each in its own words, and a book\'s + is kept over a reload', async ({ page }) => {
+test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Read list, each in its own words, and a book\'s + is kept over a reload', async ({ page }) => {
   test.setTimeout(300_000)
   const stub = siteOrigin('stub')
   await page.route(url => url.href.startsWith(stub), route => route.continue())
@@ -3422,11 +3422,11 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch and Read, e
     await page.setViewportSize({ width, height })
     await page.goto(`${stub}/list`)
     const where = `${width} px`
-    await expect(mediumControl(page), where).toHaveText(['All5', 'Watch1', 'Read4'], { timeout: 30_000 })
+    await expect(mediumControl(page), where).toHaveText(['All5', 'Watch list1', 'Read list4'], { timeout: 30_000 })
     await expect(mediumControl(page).first()).toHaveAttribute('aria-pressed', 'true')
     await expect(listTabs(page), where).toHaveText(['In progress4', 'Planned0', 'Completed1', 'Paused0', 'Dropped0', 'All5'])
     expect(await listedTitles(page), where).toEqual([show, books.manga, books.novel, books.webtoon].sort())
-    expect(await headingLine(page), `${where}: the heading on one line, the control beside it`).toEqual({ lines: 1, beside: true, clear: true })
+    expect(await headingLine(page), `${where}: the heading on one line, the control beside it, under it on a phone`).toEqual({ lines: 1, beside: width > 480, clear: true })
     expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
 
     await mediumControl(page).filter({ hasText: 'Watch' }).click()

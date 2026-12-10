@@ -31,8 +31,8 @@ type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number] &
 
 const MEDIUM_LABELS: Record<Shown, MessageDescriptor> = defineMessages({
   ALL: { id: 'All#list status', defaultMessage: 'All', description: 'list status' },
-  VIDEO: { id: 'Watch#works watched', defaultMessage: 'Watch', description: 'works watched' },
-  BOOK: { id: 'Read#works read', defaultMessage: 'Read', description: 'works read' },
+  VIDEO: { id: 'Watch list#works watched', defaultMessage: 'Watch list', description: 'works watched' },
+  BOOK: { id: 'Read list#works read', defaultMessage: 'Read list', description: 'works read' },
 })
 
 const SORT_LABELS = defineMessages({
@@ -277,7 +277,7 @@ const withBooks = css`
   .medium button:hover, .medium button[aria-pressed='true'] { color: #fff; }
   .medium .count { font-variant-numeric: tabular-nums; opacity: 0.75; }
 
-  /* the heading, the control and the layout toggle on one line of a 360 px phone (English measured 2026-12-07) */
+  /* the control under the heading, beside the layout toggle, on a 360 px phone (every catalogue, 2026-12-10) */
   @media (max-width: 480px) {
     .heading-row, .titled { column-gap: 0.8rem; }
     .medium { padding: 0.3rem; gap: 0.2rem; }

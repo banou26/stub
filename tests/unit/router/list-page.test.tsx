@@ -211,16 +211,16 @@ test('with no book on the lists, the page is the one a site listing no book draw
   expect(show(undefined, [FRIEREN, BEBOP], [CHAINSAW_MAN]).firstElementChild!.className, 'the look books add is drawn with them alone').not.toBe(hosts[0]!.firstElementChild!.className)
 })
 
-test('a list of shows and books lists All, Watch and Read with their counts, each with its own tab words', () => {
+test('a list of shows and books lists All, Watch list and Read list with their counts, each with its own tab words', () => {
   const host = show(undefined, [FRIEREN, BEBOP], BOOKS)
-  expect(medium(host)).toEqual([['All5', 'true'], ['Watch2', 'false'], ['Read3', 'false']])
+  expect(medium(host)).toEqual([['All5', 'true'], ['Watch list2', 'false'], ['Read list3', 'false']])
   expect(host.querySelector('.medium')?.getAttribute('aria-label')).toBe('Category')
   expect(tabs(host)).toEqual(['In progress3', 'Planned1', 'Completed1', 'Paused0', 'Dropped0', 'All5'])
   expect(titles(host)).toEqual(['Chainsaw Man', 'Frieren', 'Mushoku Tensei'])
-  pick(host, 'Watch')
+  pick(host, 'Watch list')
   expect(tabs(host)).toEqual(['Watching1', 'Plan to watch0', 'Completed1', 'Paused0', 'Dropped0', 'All2'])
   expect(titles(host)).toEqual(['Frieren'])
-  pick(host, 'Read')
+  pick(host, 'Read list')
   expect(tabs(host)).toEqual(['Reading2', 'Plan to read1', 'Completed0', 'Paused0', 'Dropped0', 'All3'])
   expect(titles(host)).toEqual(['Chainsaw Man', 'Mushoku Tensei'])
   click([...host.querySelectorAll('.tab')].at(-1))
@@ -263,7 +263,7 @@ test('a light novel a list names the volumes of reads them as its total, its + s
 
 test("a one-shot's card reads Read where its count would be, and pressed, it is saved Completed", async () => {
   const host = show(undefined, [FRIEREN], BOOKS)
-  pick(host, 'Read')
+  pick(host, 'Read list')
   click([...host.querySelectorAll('.tab')].at(-1))
   const read = item(host, 'Look Back').querySelector<HTMLButtonElement>('.read')!
   expect(facts(host, 'Look Back')).toEqual(['Read', '8.5', 'One Shot'])
@@ -287,7 +287,7 @@ test('a tracker that could read neither its watched list nor its reading one is 
   const lists = [{ state: 'LISTED', name: 'Stub' }, { state: 'ERROR', name: 'MyAnimeList' }]
   const host = show(lists, [FRIEREN], BOOKS)
   expect([...host.querySelectorAll('.unread')].map(line => line.textContent)).toEqual(['Could not read the list on MyAnimeList'])
-  pick(host, 'Read')
+  pick(host, 'Read list')
   expect([...host.querySelectorAll('.unread')].map(line => line.textContent)).toEqual(['Could not read the list on MyAnimeList'])
 })
 
