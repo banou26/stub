@@ -146,6 +146,16 @@ describe('watchingActivityOf', () => {
     })
   })
 
+  test('a picture address past 512 characters is left out for the next, or for none, never sent for Social to refuse', () => {
+    const long = `https://s4.anilist.co/${'a'.repeat(487)}.jpg`
+    expect(long).toHaveLength(513)
+    const at = { paused: false, time: 0, rate: 1, duration: 1440 }
+    expect(watchingActivityOf({ ...BASE_META, ...at, cover: long }, ORIGIN)?.image).toBe(BASE_META.thumbnail)
+    const none = watchingActivityOf({ ...BASE_META, ...at, cover: long, thumbnail: long }, ORIGIN)!
+    expect([none.image, none.imageText, none.imageUrl]).toEqual([undefined, undefined, undefined])
+    expect(watchingActivityOf({ ...BASE_META, ...at, cover: long.slice(0, -5) + '.jpg' }, ORIGIN)?.image, 'the control: 512').toHaveLength(512)
+  })
+
   test("with no duration the start follows the speed too, as the viewer's own time", () => {
     const now = 1_700_000_000_000
     for (const duration of [undefined, 0, Number.NaN]) {
@@ -183,6 +193,7 @@ describe('createLiveActivitySession', () => {
     await Promise.resolve()
   }
 
+  // Social, keeping every call, a send included whatever it answers it
   const fakeCalls = (state: 'allowed' | 'off' | 'asked' = 'allowed') => {
     const sent: LiveActivity[] = []
     let clears = 0
@@ -194,9 +205,8 @@ describe('createLiveActivitySession', () => {
         return { state: currentState }
       },
       setActivity: async (activity) => {
-        if (currentState !== 'allowed') return { ok: false, reason: 'not-allowed' }
         sent.push(activity)
-        return { ok: true }
+        return currentState === 'allowed' ? { ok: true } : { ok: false, reason: 'not-allowed' }
       },
       clearActivity: async () => {
         clears++
@@ -279,6 +289,44 @@ describe('createLiveActivitySession', () => {
     }
     expect(fake.sent.map(({ timestamps }) => timestamps!.end! - timestamps!.start!)).toEqual([1_440_000, 1_152_000])
     session.dispose()
+  })
+
+  test('nothing leaves before Social allows it: off or asked, it plays, beats and pauses with no send', async () => {
+    vi.useFakeTimers()
+    for (const state of ['off', 'asked'] as const) {
+      let now = 1_700_000_000_000
+      const fake = fakeCalls(state)
+      const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
+      session.updateMeta(BASE_META)
+      for (let time = 0; time < 120; time += 5) {
+        session.report({ paused: false, time, rate: 1, duration: 1440 })
+        await vi.advanceTimersByTimeAsync(5_000)
+        now += 5_000
+      }
+      session.report({ paused: true, time: 120, rate: 1, duration: 1440 })
+      session.updateMeta({ ...BASE_META, episodeName: 'E1016' })
+      await vi.advanceTimersByTimeAsync(LIVE_ACTIVITY_HEARTBEAT_MS)
+      session.dispose()
+      expect([fake.checks, fake.sent, fake.clears], state).toEqual([1, [], 0])
+    }
+  })
+
+  test('the beat stops at the end and on dispose', async () => {
+    vi.useFakeTimers()
+    const fake = fakeCalls('allowed')
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000 })
+    session.updateMeta(BASE_META)
+    session.report({ paused: false, time: 10, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect([fake.sent.length, vi.getTimerCount()], 'the control: a beat waits while it plays').toEqual([1, 1])
+    session.report({ paused: false, time: 1440, rate: 1, duration: 1440, ended: true })
+    expect(vi.getTimerCount(), 'ended').toBe(0)
+
+    session.report({ paused: false, time: 0, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect([fake.sent.length, vi.getTimerCount()]).toEqual([2, 1])
+    session.dispose()
+    expect(vi.getTimerCount(), 'disposed').toBe(0)
   })
 
   test('a refresh asks Social nothing before a video has played', async () => {
@@ -459,11 +507,11 @@ describe('createLiveActivitySession', () => {
     fake.setState('off')
     session.report({ paused: false, time: 80, rate: 1, duration: 100 })
     await flushMicrotasks()
-    expect(fake.sent).toHaveLength(1)
+    expect(fake.sent, 'the send Social refuses').toHaveLength(2)
 
     session.report({ paused: true, time: 80, rate: 1, duration: 100 })
     await flushMicrotasks()
-    expect(fake.sent).toHaveLength(1)
+    expect(fake.sent).toHaveLength(2)
     session.dispose()
   })
 
