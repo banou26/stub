@@ -19,7 +19,7 @@ export type ReadingSite = {
   host: string
   linkHosts?: readonly string[]
   icon?: string
-  family: 'webtoon' | 'tapas' | 'gigaviewer'
+  family: 'webtoon' | 'tapas' | 'naver' | 'gigaviewer'
   types: readonly string[]
   idPattern: RegExp
 }
@@ -31,12 +31,17 @@ const ICONS = 'https://s4.anilist.co/file/anilistcdn/link/icon'
 // (2026-12-11). A slug holding anything else names none, an `_` included, which an id writes for each `-`.
 const TAPAS_SERIES = /^\/series\/([a-z\d-]+)(?:[/?]|$)/i
 
+// AniList links a Naver Webtoon work by its list page, `/webtoon/list.nhn?titleId=747269` (2026-12-11). Only a list
+// under `/webtoon/` names one, so an amateur work's (`/challenge/`, `/bestChallenge/`), never read, names none.
+const NAVER_TITLE = /^\/webtoon\/list(?:\.nhn)?\?(?:.*&)?titleId=(\d+)(?:&|$)/
+
 // The shared reader finds a series from one of its episode pages, so a `/volume/` or `detail.php` link names none.
 const GIGAVIEWER_EPISODE = /^\/episode\/(\d+)/
 
 export const READING_SITES: readonly ReadingSite[] = [
   { origin: 'webtoon', name: 'WEBTOON', host: 'm.webtoons.com', linkHosts: ['www.webtoons.com', 'm.webtoons.com'], icon: `${ICONS}/43-f1oFn5e8vxCy.png`, family: 'webtoon', types: COMICS, idPattern: /[?&]title_no=(\d+)/ },
   { origin: 'tapas', name: 'Tapas', host: 'tapas.io', icon: `${ICONS}/75-RqhaL2l9Eya2.png`, family: 'tapas', types: COMICS, idPattern: TAPAS_SERIES },
+  { origin: 'naver', name: 'Naver Webtoon', host: 'comic.naver.com', linkHosts: ['comic.naver.com', 'm.comic.naver.com'], icon: `${ICONS}/54-FPynaUEnWNJx.png`, family: 'naver', types: COMICS, idPattern: NAVER_TITLE },
   { origin: 'jumpplus', name: 'Shonen Jump+', host: 'shonenjumpplus.com', icon: `${ICONS}/71-gLQoSWwO6bsG.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'comicdays', name: 'Comic Days', host: 'comic-days.com', icon: `${ICONS}/89-rNfLQ69KiESo.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'sundaywebry', name: 'Sunday Webry', host: 'www.sunday-webry.com', icon: `${ICONS}/83-RQF7TyS4WJbb.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },

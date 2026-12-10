@@ -89,7 +89,7 @@ test('movie and series never ask the anime catalogues, and anime and stub ask ev
 })
 
 test('the reading platforms are asked only on the site that lists books, stub.fkn.app', () => {
-  expect(READING_ORIGINS.size, 'the thirteen').toBe(13)
+  expect(READING_ORIGINS.size, 'the fourteen').toBe(14)
   for (const origin of READING_ORIGINS) expect(SITES.map(site => siteAsks(origin, site)), origin).toEqual([false, false, false, true])
   expect(SITES.map(site => siteAsks('anilist', site)), 'the control: AniList, asked by anime too').toEqual([true, false, false, true])
   expect(SITES.map(site => asksReading(site)), 'so only it lists a book\'s chapters').toEqual([false, false, false, true])

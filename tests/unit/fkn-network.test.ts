@@ -10,6 +10,7 @@ import { ANILIST_LOGIN_URL, ANILIST_SESSION_URL } from '../../src/sources/anilis
 import { builtInSources } from '../../src/sources/built-in'
 import { READING_SITES } from '../../src/sources/reading/sites'
 import { PICTURES } from '../../src/sources/webtoon/extractor'
+import { PICTURES as NAVER_PICTURES } from '../../src/sources/naver/extractor'
 import { CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL } from '../../src/sources/crunchyroll/session'
 import { serviceLogo } from '../../src/sources/justwatch/logos'
 import { MAL_LOGIN_URL, MAL_SESSION_URL } from '../../src/sources/mal/session'
@@ -56,13 +57,13 @@ const picturesIn = <List>(family: string, picturesOf: (list: List) => string[]) 
     .flatMap(file => picturesOf(JSON.parse(readFileSync(`${folder}/${file}`, 'utf-8')) as List).map(hostOf))
 }
 
-// a book's page asks each reading site for its chapters, and draws each chapter's picture from WEBTOON's picture host
-// or from the one Tapas's and the shared reader's lists name, recorded in every window of their fixtures
+// a book's page asks each reading site for its chapters, and draws each chapter's picture from WEBTOON's and Naver's
+// picture hosts or from the one Tapas's and the shared reader's lists name, recorded in every window of their fixtures
 test('names every reading site stub asks and every host it draws a chapter\'s picture from', () => {
   const shared = picturesIn('gigaviewer', (rows: { thumbnail_uri: string }[]) => rows.map(row => row.thumbnail_uri))
   const tapas = picturesIn('tapas', (list: { data: { episodes: { thumb_url: string }[] } }) => list.data.episodes.map(row => row.thumb_url))
   expect([shared.length > 50, tapas.length], 'the control: the windows are read').toEqual([true, 19])
-  expect(unlisted([...READING_SITES.map(site => site.host), hostOf(PICTURES), ...shared, ...tapas])).toEqual([])
+  expect(unlisted([...READING_SITES.map(site => site.host), hostOf(PICTURES), hostOf(NAVER_PICTURES), ...shared, ...tapas])).toEqual([])
 })
 
 // the owner's answer of 2026-11-21: remote plugin packages hand stub each source icon as a data url, so the list does not grow

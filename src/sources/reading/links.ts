@@ -18,6 +18,7 @@ const EDITIONS: Record<ReadingSite['family'], (path: string, id: string) => stri
     return language && section !== 'canvas' && section !== 'challenge' ? `${language}.${id}` : undefined
   },
   tapas: (_, id) => `en.${id.replaceAll('-', '_')}`,
+  naver: (_, id) => `ko.${id}`,
   gigaviewer: (_, id) => `ja.e${id}`,
 }
 

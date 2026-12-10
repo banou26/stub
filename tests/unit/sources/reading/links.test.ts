@@ -16,14 +16,29 @@ const handlesOf = (file: string) => {
 
 const link = (url: string, fields: Partial<ReadingLink> = {}): ReadingLink => ({ url, type: 'STREAMING', isDisabled: false, ...fields })
 
-test('Omniscient Reader\'s seven WEBTOON editions, each in the language its path names', () => {
-  expect(handlesOf('anilist-webtoon-119257.json')).toEqual([
+test('Omniscient Reader\'s Naver Webtoon edition in Korean, and its seven WEBTOON editions, each in the language its path names', () => {
+  const webtoon = [
     ['en', 2154, 'en/action/omniscient-reader'], ['th', 2106, 'th/fantasy/omniscient-reader'], ['zh', 2089, 'zh-hant/fantasy/duzhe'],
     ['es', 2208, 'es/fantasy/omniscient-reader'], ['fr', 2175, 'fr/fantasy/omniscient-reader'],
     ['de', 2582, 'de/fantasy/omniscient-reader'], ['id', 2109, 'id/fantasy/omniscient-reader'],
   ].map(([language, id, path]) => ({
     origin: 'webtoon', id: `${language}.${id}`, url: `https://www.webtoons.com/${path}/list?title_no=${id}`, scope: 'RUN',
-  })))
+  }))
+  expect(handlesOf('anilist-webtoon-119257.json')).toEqual([
+    { origin: 'naver', id: 'ko.747269', url: 'https://comic.naver.com/webtoon/list.nhn?titleId=747269', scope: 'RUN' },
+    ...webtoon,
+  ])
+})
+
+// hand-made: Naver's list page without `.nhn`, on its mobile host, with its query in another order, and an episode's
+// page; an amateur work's list, and a title id that is not a number
+test('a Naver Webtoon work is named by its list page\'s title id, on either host', () => {
+  expect(readingHandles([
+    link('https://comic.naver.com/webtoon/list?titleId=777767'), link('https://m.comic.naver.com/webtoon/list?page=2&titleId=747269'),
+    link('https://comic.naver.com/webtoon/detail?titleId=650305&no=1'),
+    link('https://comic.naver.com/challenge/list?titleId=812354'), link('https://comic.naver.com/bestChallenge/list?titleId=812355'),
+    link('https://comic.naver.com/webtoon/list?titleId=7472x'),
+  ], 'MANGA').map(handle => `${handle.origin}:${handle.id}`)).toEqual(['naver:ko.777767', 'naver:ko.747269'])
 })
 
 test('Chainsaw Man\'s two parts on Shonen Jump+, and no handle for its MANGA Plus, VIZ or Naver links', () => {
@@ -75,12 +90,12 @@ test('a WEBTOON Canvas work mints nothing, as its list is not where an Original\
 test('only a format a site lists its works in: no novel and no anime', () => {
   const links = [
     link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'), link('https://shonenjumpplus.com/episode/10834108156650024834'),
-    link('https://tapas.io/series/solo-leveling/info'),
+    link('https://tapas.io/series/solo-leveling/info'), link('https://comic.naver.com/webtoon/list?titleId=747269'),
   ]
   expect(readingHandles(links, 'NOVEL')).toEqual([])
   expect(readingHandles(links, 'TV')).toEqual([])
   expect(readingHandles(links, null)).toEqual([])
-  expect(readingHandles(links, 'MANGA'), 'the control').toHaveLength(3)
+  expect(readingHandles(links, 'MANGA'), 'the control').toHaveLength(4)
 })
 
 test('an id named by several links is minted once, from the first', () => {

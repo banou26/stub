@@ -842,13 +842,13 @@ describe('a book AniList answers', () => {
       ['SAME_AS', 'jumpplus:ja.e3270375685341574016', 'RUN', 'https://shonenjumpplus.com/episode/3270375685341574016'],
     ])
     expect(reading((await openRecorded(OMNISCIENT_READER)).media).map(([, uri]) => uri)).toEqual(
-      ['webtoon:en.2154', 'webtoon:th.2106', 'webtoon:zh.2089', 'webtoon:es.2208', 'webtoon:fr.2175', 'webtoon:de.2582', 'webtoon:id.2109'])
+      ['naver:ko.747269', 'webtoon:en.2154', 'webtoon:th.2106', 'webtoon:zh.2089', 'webtoon:es.2208', 'webtoon:fr.2175', 'webtoon:de.2582', 'webtoon:id.2109'])
     // read signed out on 2026-12-11: Solo Leveling (105398), which links Tapas among eleven reading sites
     expect(reading((await openRecorded(SOLO_LEVELING, true)).media)).toEqual([
       ['SAME_AS', 'tapas:en.solo_leveling_comic', 'RUN', 'https://tapas.io/series/solo-leveling-comic/info'],
     ])
     const anime = { data: { Media: { ...TENKI_FILM.data.Media, externalLinks: OMNISCIENT_READER.data.Media.externalLinks } } }
-    expect(handleUris((await openRecorded(anime as never)).media).filter(uri => uri.startsWith('webtoon:')), 'an anime linking WEBTOON').toEqual([])
+    expect(handleUris((await openRecorded(anime as never)).media).filter(uri => /^(webtoon|naver):/.test(uri)), 'an anime linking WEBTOON and Naver Webtoon').toEqual([])
   })
 
   test('is drawn on anime and stub alone, listed on stub alone, and never reaches the legacy store', async () => {
