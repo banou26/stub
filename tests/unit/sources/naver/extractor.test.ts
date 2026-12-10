@@ -112,6 +112,21 @@ test('a charged row is bought where its title has no daily pass, and a paid earl
     [315, 316, 317, 318, 319].map(number => [number, 'PAID']))
 })
 
+// hand-made: no recorded row lacks a picture
+test('a row with an empty or no `thumbnailUrl` has no picture, and its title still lists every row', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const list = JSON.parse(fixture('list-747269-asc.json'))
+  list.articleList[0].thumbnailUrl = ''
+  delete list.articleList[1].thumbnailUrl
+  const { media } = await ask({ uri: OMNISCIENT_READER, units: true }, { ...RECORDED, [windowOf(747269, 'ASC')]: JSON.stringify(list) })
+  expect(media.episodes).toHaveLength(17)
+  expect(media.episodes.slice(0, 3).map((unit: any) => [unit.titles[0].title, unit.thumbnails])).toEqual([
+    ['000. 프롤로그', []], ['001. Prologue 멸망한 세계에서 살아남는 세 가지 방법', []],
+    ['002. Ep.01 유료 서비스 시작 (1)', [{ url: expect.stringMatching(/^https:\/\/shared-comic\.pstatic\.net\/thumb\/webtoon\/747269\/3\//) }]],
+  ])
+  expect(error).not.toHaveBeenCalled()
+})
+
 // hand-made: an address naming both recorded titles
 test('each title an address names answers once, the others as SAME_AS handles with their own units', async () => {
   const { asked, media } = await ask({ uri: `ag:(anilist:1,${ESTATE_DEVELOPER},naver:ko.747269)`, units: true })

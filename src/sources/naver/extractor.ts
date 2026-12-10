@@ -22,7 +22,7 @@ export const PICTURES = 'https://shared-comic.pstatic.net/thumb'
  * A row of a title's list. `no` is Naver's own count, `subtitle` the title it shows, and `serviceDateDescription` the
  * day it came out, `26.12.01`, or on a paid early row the days until it is free, `4일 후 무료`, which is no date.
  */
-type Row = { no: number, subtitle: string, serviceDateDescription: string, thumbnailUrl: string, charge: boolean }
+type Row = { no: number, subtitle: string, serviceDateDescription: string, thumbnailUrl?: string, charge: boolean }
 
 /**
  * A window of 20 rows. Its paid early rows, newest first, are apart, and only the newest window holds them. A title
@@ -64,7 +64,7 @@ const unitsOf = (id: string, titleId: string, rows: ReturnType<typeof rowsOf>) =
       language,
       url: `${originUrl}/webtoon/detail?titleId=${titleId}&no=${row.no}`,
       titles: [{ language, title: row.subtitle }],
-      thumbnails: [{ url: `${PICTURES}${new URL(row.thumbnailUrl).pathname}` }],
+      thumbnails: row.thumbnailUrl ? [{ url: `${PICTURES}${new URL(row.thumbnailUrl).pathname}` }] : [],
       releaseDate: year && `20${year}-${month}-${day}`,
     })
   })
