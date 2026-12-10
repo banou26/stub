@@ -3469,6 +3469,7 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s language first 
     ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en anglais', 'EN'],
   ])
   await expect(newest.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
+  await expect(newest.locator('a.open'), 'its name, the parts with no word for "and" between them').toHaveAttribute('aria-label', 'Chap. 313, Ep.313')
   await expect(newest.locator('.title')).toHaveText('Ep.313')
 })
 

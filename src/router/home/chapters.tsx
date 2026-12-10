@@ -319,7 +319,8 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
         href={row.platforms[0]!.url}
         target="_blank"
         rel="noreferrer"
-        aria-label={intl.formatList([label, title, row.read ? read : undefined].filter((part): part is string => part !== undefined), { type: 'unit' })}
+        // a plain list, as Intl's in some languages joins the last two parts with its word for "and"
+        aria-label={[label, title, row.read ? read : undefined].filter(part => part !== undefined).join(', ')}
       />
       <span className="picture">
         {picture ? <img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(seen => new Set(seen).add(picture))}/> : undefined}
