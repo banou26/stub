@@ -3532,11 +3532,12 @@ const CHAINSAW_LOCKED = CHAINSAW_NEWEST.map(label => !['Ch 99', 'Ch 98'].include
 const lockedRows = (list: Locator) => list.locator('.chapter').evaluateAll(rows => rows.map(row => [row.querySelector('.label')!.textContent, Boolean(row.querySelector('.platform .lock'))]))
 
 /**
- * A lock as drawn: the contrast of its glyph on its fill, and the worst, over every grey a picture under it may be, of
- * the better of its fill's and its ring's contrast against that grey (a colour's contrast is its luminance's, which a
- * grey matches); whether its fill is opaque, whether it and its glyph are greys, and how it moves.
+ * A mark on an icon as drawn, its lock or its language's: the contrast of a lock's glyph on its fill, and the worst, over
+ * every grey a picture under it may be, of the better of its fill's and its ring's contrast against that grey (a
+ * colour's contrast is its luminance's, which a grey matches); its ring; whether its fill is opaque, whether it and a
+ * lock's glyph are greys, and how it moves.
  */
-const lockLook = (lock: Locator) => lock.evaluate(element => {
+const markLook = (mark: Locator) => mark.evaluate(element => {
   const rgba = (value: string) => {
     const [r, g, b, a = 1] = value.match(/[\d.]+/g)!.map(Number)
     return [r!, g!, b!, a]
@@ -3553,19 +3554,21 @@ const lockLook = (lock: Locator) => lock.evaluate(element => {
   const style = getComputedStyle(element)
   const fill = rgba(style.backgroundColor)
   const ring = over(rgba(style.borderTopColor), fill)
-  const glyph = over(rgba(getComputedStyle(element.querySelector('svg rect')!).stroke), fill)
+  const stroke = element.querySelector('svg rect')
+  const glyph = stroke ? over(rgba(getComputedStyle(stroke).stroke), fill) : undefined
   const greys = Array.from({ length: 256 }, (_, grey) => [grey, grey, grey, 1])
   const grey = (rgb: number[]) => rgb[0] === rgb[1] && rgb[1] === rgb[2]
   return {
-    glyph: contrast(glyph, fill),
+    glyph: glyph && contrast(glyph, fill),
     edge: Math.min(...greys.map(under => Math.max(contrast(fill, under), contrast(ring, under)))),
+    ring: `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`,
     opaque: fill[3] === 1,
-    greys: [fill, ring, glyph].every(grey),
+    greys: [fill, ring, glyph ?? fill].every(grey),
     motion: [style.animationName, style.transitionDuration],
   }
 })
 
-test('a chapter that needs an account or a payment on its platform has a lock on that icon, at its top corner at its end, holding contrast, named in its tooltip, and none where anyone reads it, compact and normal, at 1440, 390 and 360 px', async ({ page }) => {
+test('a chapter that needs an account or a payment on its platform has a lock on that icon, at its top corner at its end, holding contrast, ringed as the language\'s mark is, named in its tooltip, and none where anyone reads it, compact and normal, at 1440, 390 and 360 px', async ({ page }) => {
   test.setTimeout(180_000)
   await servePlatforms(page)
   for (const [width, height] of [[1440, 900], [390, 844], [360, 740]] as const) {
@@ -3597,11 +3600,14 @@ test('a chapter that needs an account or a payment on its platform has a lock on
         expect([lock!.x >= row!.x, lock!.x + lock!.width <= row!.x + row!.width, lock!.y >= row!.y], `${name}: inside its row`).toEqual([true, true, true])
         if (width < 768) expect(lock!.y, `${name}: under the title, the icons' line on a phone`).toBeGreaterThanOrEqual(title!.y + title!.height - 0.5)
       }
-      const look = await lockLook(list.locator('.chapter .lock').first())
+      const [look, mark] = await Promise.all([markLook(list.locator('.chapter .lock').first()), markLook(list.locator('.chapter .platform .language').first())])
       expect(look.glyph, `${at}: its lock on its fill`).toBeGreaterThanOrEqual(4.5)
-      expect(look.edge, `${at}: its fill or its ring holds 3 to 1 against any icon under it`).toBeGreaterThanOrEqual(3)
-      expect([look.opaque, look.greys], `${at}: an opaque fill, no colour of its own`).toEqual([true, true])
-      expect(look.motion, `${at}: no motion`).toEqual(['none', '0s'])
+      for (const [name, measured] of [['the lock', look], ['the language\'s mark', mark]] as const) {
+        expect(measured.edge, `${at}: ${name}'s fill or its ring holds 3 to 1 against any icon under it`).toBeGreaterThanOrEqual(3)
+        expect([measured.opaque, measured.greys], `${at}: ${name}, an opaque fill, no colour of its own`).toEqual([true, true])
+        expect(measured.motion, `${at}: ${name}, no motion`).toEqual(['none', '0s'])
+      }
+      expect(mark.ring, `${at}: the language's mark in the lock's ring`).toBe(look.ring)
       expect(await overflowX(page), `${at}: nothing scrolls sideways`).toBe(0)
     }
     await views(page).first().click()

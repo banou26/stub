@@ -228,6 +228,12 @@ const style = css`
   }
 
   .platform {
+    /*
+     * the ring of its two marks, the lock and the language's, on their fill of rgb(17, 17, 17): the fill holds 3 to 1
+     * against what is under it from a luminance of 0.117 up, and the ring up to 0.176, so one of the two edges a mark
+     * on any icon
+     */
+    --mark-ring: 0.1rem solid rgba(255, 255, 255, 0.8);
     position: relative;
     display: flex;
     align-items: center;
@@ -260,7 +266,7 @@ const style = css`
       inset-inline-end: -0.6rem;
       bottom: -0.5rem;
       padding: 0.1rem 0.3rem;
-      border: 0.1rem solid rgba(255, 255, 255, 0.6);
+      border: var(--mark-ring);
       border-radius: 0.3rem;
       background: rgb(17, 17, 17);
       color: #fff;
@@ -269,10 +275,7 @@ const style = css`
       line-height: 1;
     }
 
-    /*
-     * the lock of a chapter that needs an account or a payment there. Its fill holds 3 to 1 against what is under it
-     * from a luminance of 0.117 up, and its ring up to 0.176, so one of the two edges it on any icon
-     */
+    /* the lock of a chapter that needs an account or a payment there */
     & > .lock {
       position: absolute;
       inset-inline-end: -0.6rem;
@@ -282,7 +285,7 @@ const style = css`
       justify-content: center;
       width: 1.6rem;
       height: 1.6rem;
-      border: 0.1rem solid rgba(255, 255, 255, 0.8);
+      border: var(--mark-ring);
       border-radius: 50%;
       background: rgb(17, 17, 17);
       color: #fff;
