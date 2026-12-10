@@ -1,6 +1,7 @@
 // The number a reading platform's unit shows, read off titles recorded signed out on 2026-12-08: Shonen Jump+, Comic
 // Days, Tonari no Young Jump and Sunday Webry lists, and WEBTOON's English and French Omniscient Reader and Tower of God;
-// and on 2026-12-10 WEBTOON's German, Spanish, Indonesian, Thai and Traditional Chinese Omniscient Reader.
+// on 2026-12-10 WEBTOON's German, Spanish, Indonesian, Thai and Traditional Chinese Omniscient Reader; and on 2026-12-11
+// Tapas's Solo Leveling and Villains Are Destined to Die.
 import { expect, test } from 'vite-plus/test'
 
 import { idsOf, makeReadingMedia, makeUnit, numberUnits, unitNumberOf } from '../../../../src/sources/reading/units'
@@ -31,6 +32,21 @@ test('each recorded title shape gives the number it shows', () => {
     '001. Prologue: สามวิธีเอาตัวรอดจากหายนะโลก', '313 Ep.51 มหาเรื่องเล่า (2) ', '311.5 บทส่งท้าย ซีซัน 1',
     '000. 序幕', ' 011. Ep.02 主角 (5)', '311. Ep.50 讀者的傳說(13)(第一季完結)', '第一季後記',
   ])).toEqual([0, 3, 312, undefined, 1, 313, undefined, 0, 11, 311, undefined])
+  // Tapas: Solo Leveling's episodes and its specials, which name a number of their own, and Villains Are Destined to
+  // Die's leading count after its prologue
+  expect(read([
+    'Episode 0', 'Episode 19', 'Special Episode 2', 'Special Episode 21 (Series Finale)',
+    'Prologue', '1. Normal Mode Cleared!', '197. You’re My Little Sister Too!', '214. The Ending',
+  ])).toEqual([0, 19, undefined, undefined, undefined, 1, 197, 214])
+})
+
+// Tapas's Solo Leveling, read in its two windows: its first twenty episodes, then its newest twenty rows, every one a
+// special numbered past the episodes before it
+test('a special naming a number past the list\'s chapters is still a special', () => {
+  const titles = [...Array.from({ length: 20 }, (_, number) => `Episode ${number}`), ...Array.from({ length: 20 }, (_, index) => `Special Episode ${index + 2}`)]
+  const numbers = numberUnits(titles.map(title => ({ title }))).map(number => number.unitNumber)
+  expect(numbers.slice(0, 20)).toEqual(Array.from({ length: 20 }, (_, number) => number))
+  expect(numbers.slice(20)).toEqual(Array.from({ length: 20 }, () => undefined))
 })
 
 test('kanji numerals past ten, and a decimal chapter', () => {
