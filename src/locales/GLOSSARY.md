@@ -429,9 +429,10 @@ Korean or Chinese comic read in a vertical strip.
 | `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Még nem jelent meg | Olvasd itt: {name} | Webtoon |
 
 Home's Reads tab, on stub.fkn.app, comes after Movies in the plural the other tabs use, and names at once every work
-one reads, a noun for the things read and never a verb (the owner's word, 2026-12-09): a manga, a light novel and a
-one-shot. `Popular reads` is its row, written as `Popular movies` and `Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`,
-`Light Novel`, `One Shot`), and its status by the publishing words above.
+one reads, a noun for the things read and never a verb (the owner's word, 2026-12-09): a manga, a webtoon and a
+one-shot, and no novel, which stub lists nowhere for now. `Popular reads` is its row, written as `Popular movies` and
+`Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`, `One Shot`),
+and its status by the publishing words above; `Light Novel` names a novel among a work's relations.
 
 | | Reads (home's tab) | Popular reads | Manga | Light Novel | One Shot |
 | --- | --- | --- | --- | --- | --- |

@@ -90,8 +90,8 @@ const CURRENT_SEASON_SEARCH = searchPath(CURRENT_SEASON)
 
 const POPULAR_MOVIES = { categories: [MediaCategory.Movie] }
 const POPULAR_SHOWS = { categories: [MediaCategory.Series] }
-// AniList's most followed books, the only source that lists them
-const POPULAR_BOOKS = { formats: [MediaType.Manga, MediaType.Novel, MediaType.OneShot], sorts: [MediaSort.PopularityDesc] }
+// AniList's most followed manga, webtoons and one-shots, the only source that lists them
+const POPULAR_BOOKS = { formats: [MediaType.Manga, MediaType.OneShot], sorts: [MediaSort.PopularityDesc] }
 
 type Row = 'season' | 'movies' | 'shows' | 'books'
 

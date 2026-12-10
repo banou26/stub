@@ -1,12 +1,14 @@
 // The viewer's lists: each tracker's whole list, and those lists joined into one row per work. Import free
-// apart from the catalogue readers, so the join is pinned under vitest.
+// apart from the catalogue readers and the site's tables, so the join is pinned under vitest.
 
 import type { ListEntry, ListItem, ListRow, Medium, Tracker, TrackerAnswer, TrackerList, TrackerState, ViewerLists } from '../generated/schema/types.generated'
 
 import { aggregateTracking, mediumSegment } from './aggregate'
 import { answerId, latestCollector } from './collect'
 import { entryMediaUri, identify, type CatalogLookup } from './identity'
+import { UNLISTED_CATEGORY } from '../site'
 import { toAggregatedUri, type Uri } from '../utils/uri'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 
 export const viewerListsId = (medium?: Medium | null) => `${mediumSegment(medium)}viewerLists`
 
@@ -113,9 +115,10 @@ const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
  * Every listed entry of `lists`, one row per work, each summarised by the title row's own rule
  * (`aggregateTracking`). A tracker holds one entry per work, its newest should it hold two. A work's
  * facts (airing, format, schedule) are the first tracker's in `lists` that states them, and its volume count the largest stated.
+ * A novel draws no row (`UNLISTED_CATEGORY`), its entries kept on `lists` as the trackers hold them.
  */
 export const joinLists = (lists: readonly TrackerList[], catalog?: CatalogLookup, medium?: Medium | null): ListRow[] => {
   const placed = lists.map(list => ({ ...list, items: list.items.filter(item => item.entry.mediaUri) }))
   const works = medium === 'BOOK' ? bookWorks(placed) : videoWorks(placed, catalog)
-  return works.map(({ uri, held }) => rowOf(uri, newestOfEachTracker(held), medium))
+  return works.map(({ uri, held }) => rowOf(uri, newestOfEachTracker(held), medium)).filter(row => bookCategoryOf(row.type) !== UNLISTED_CATEGORY)
 }

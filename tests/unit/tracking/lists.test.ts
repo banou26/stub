@@ -119,6 +119,18 @@ describe('the books', () => {
     expect(joinLists([older, anilist], catalog, 'BOOK').map(row => row.volumeCount), 'a count stub kept from an older save').toEqual([12])
   })
 
+  // the owner's answer of 2026-12-09: novels and light novels are out of stub for now, and nothing tracked is deleted
+  test('draw no row of a novel, though one of its trackers names no format, and leave its entries on the lists', () => {
+    const NOVEL = ['anilist:85470']
+    const lists = [
+      list('stub', [item(entry('stub', 'anilist:85470', { title: 'Mushoku Tensei' }), { ids: NOVEL })]),
+      list('anilist', [item(entry('anilist', 'anilist:85470', { title: 'Mushoku Tensei' }), { ids: NOVEL, type: 'NOVEL' })]),
+      ...LISTS,
+    ]
+    expect(joinLists(lists, catalog, 'BOOK').map(row => row.uri)).toEqual([MONSTER])
+    expect(lists.map(({ items }) => items.length), 'every entry, as its tracker holds it').toEqual([1, 1, 1, 1, 1])
+  })
+
   test('are never joined with the anime of the same MyAnimeList number and title, nor that anime with them', () => {
     const anime = [
       list('anilist', [item(entry('anilist', 'anilist:1', { title: 'Monster' }))]),

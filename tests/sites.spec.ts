@@ -255,9 +255,9 @@ test('search offers Category on stub alone, and Season and Format on anime and s
 
 const results = (page: Page) => page.locator('.grid a.title-text').allTextContents()
 
-// The owner's answers of 2026-12-07: stub.fkn.app's Format gains Manga, Light Novel and One Shot, which no other site
-// offers, and its home a Reads tab after Movies and a Popular reads row. AniList lists Chainsaw Man and Omniscient
-// Reader as manga and Mushoku Tensei as a light novel (tests/fake-fetch.ts)
+// The owner's answers of 2026-12-07: stub.fkn.app's Format gains Manga and One Shot, which no other site offers, and its
+// home a Reads tab after Movies and a Popular reads row. AniList lists Chainsaw Man and Omniscient Reader as manga and
+// Mushoku Tensei as a light novel (tests/fake-fetch.ts), which, by the owner's answer of 2026-12-09, no list draws
 const BOOK_SITES_ROW = { 'anime.localhost': 'Current season', 'movies.localhost': 'Popular movies', 'series.localhost': 'Popular shows' }
 const scrolled = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
@@ -266,7 +266,7 @@ test('stub.fkn.app\'s search finds the manga once Manga is picked in place of TV
     await page.setViewportSize({ width, height })
     await page.goto(at('stub.localhost', '/search?format=TV'))
     await page.getByRole('combobox', { name: 'Format', exact: true }).click()
-    await expect(page.getByRole('option')).toHaveText(['TV Show', 'Movie', 'TV Short', 'Special', 'OVA', 'ONA', 'Manga', 'Light Novel', 'One Shot'])
+    await expect(page.getByRole('option')).toHaveText(['TV Show', 'Movie', 'TV Short', 'Special', 'OVA', 'ONA', 'Manga', 'One Shot'])
     await page.getByRole('option', { name: 'Manga', exact: true }).click()
     await expect(page, `${width} px: a book format takes the video format's place`).toHaveURL(/\/search\?format=MANGA$/)
     await page.keyboard.press('Escape')
@@ -285,6 +285,29 @@ test('stub.fkn.app\'s search lists a manga under the year it started', async ({ 
   await expect.poll(() => results(page)).toEqual(['Chainsaw Man'])
 })
 
+// The owner's answer of 2026-12-09: novels and light novels are out of stub for now, their pages kept. A search reads the
+// titles a page put in the store before its sources answer, and lists the manga opened, not the light novel
+test('stub.fkn.app opens a light novel at its address as before, and its search lists it nowhere', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const search = async (term: string) => {
+    await page.locator('header form input:not([type="file"])').fill(term)
+    await page.keyboard.press('Enter')
+    await expect(page).toHaveURL(/\/search\?q=/)
+  }
+  const listed = (id: string) => page.locator(`.grid a[href*="${id}"]`)
+  await page.goto(at('stub.localhost', '/title/anilist:105778'))
+  await expect(page.getByRole('heading', { level: 1, name: 'Chainsaw Man' })).toBeVisible()
+  await search('Chainsaw Man')
+  await expect(listed('105778').first(), 'the control: the manga its page put in the store').toBeVisible({ timeout: 30_000 })
+
+  await page.goto(at('stub.localhost', '/title/anilist:85470'))
+  await expect(page.getByRole('heading', { level: 1, name: 'Mushoku Tensei: Jobless Reincarnation' })).toBeVisible()
+  await expect(page.locator('.actions .origins > a.origin[title="Seven Seas Entertainment"]'), 'its page draws as before').toBeVisible({ timeout: 30_000 })
+  await search('Mushoku Tensei')
+  await expect(page.getByText('No results found.', { exact: true }), 'the search settled on none').toBeVisible({ timeout: 60_000 })
+  await expect(listed('85470')).toHaveCount(0)
+})
+
 test('anime.fkn.app offers no book format, and an address naming one asks for nothing', async ({ page }) => {
   await openPicker(page, 'anime.localhost', 'Format')
   await expect(page.getByRole('option')).toHaveText(['TV Show', 'Movie', 'TV Short', 'Special', 'OVA', 'ONA'])
@@ -301,9 +324,9 @@ test('stub.fkn.app\'s home has a Reads tab after Movies and a Popular reads row,
     const shelf = row(page, 'Popular reads').locator('xpath=..')
     await expect(shelf.locator('.category-item').first()).toBeVisible()
     const drawn = await shelf.locator('.category-item').evaluateAll(items => items.map(item => [item.querySelector('.title-text')?.textContent, item.querySelector('.kind-tag')?.textContent]))
-    const books = [['Chainsaw Man', 'Manga'], ['Omniscient Reader', 'Webtoon'], ['Mushoku Tensei: Jobless Reincarnation', 'Light Novel']]
-    expect(drawn, `${width} px: AniList's most followed first, the cards drawn of them`).toEqual(books.slice(0, drawn.length))
-    expect(drawn.length, `${width} px`).toBeGreaterThanOrEqual(width > 768 ? 3 : 1)
+    const books = [['Chainsaw Man', 'Manga'], ['Omniscient Reader', 'Webtoon']]
+    expect(drawn, `${width} px: AniList's most followed first, the cards drawn of them, and no light novel`).toEqual(books.slice(0, drawn.length))
+    expect(drawn.length, `${width} px`).toBeGreaterThanOrEqual(width > 768 ? books.length : 1)
     await expect(page.locator('.category-bar .tab')).toHaveText(['All', 'Anime', 'Series', 'Movies', 'Reads'])
     expect(await scrolled(page), `${width} px: nothing scrolls sideways`).toBe(0)
 
@@ -407,17 +430,13 @@ test('stub.fkn.app\'s Reads tab draws a book in the banner, its picture once its
   await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', href!)
 })
 
-test('stub.fkn.app\'s Reads tab draws a book with no reader with More details, to its page', async ({ page }) => {
+test('stub.fkn.app\'s Reads tab draws no light novel in its banner: its last book is the webtoon', async ({ page }) => {
   await holdRandom(page, 0.99)
   await page.goto(at('stub.localhost'))
   await expect(banner(page).locator('.information > .title'), 'the control, a title under All').not.toBeEmpty()
   await tab(page, 'Reads').click()
-  // the light novel, which AniList names its publisher's page for and no reader
-  await expect(banner(page).locator('.information > .title')).toHaveText('Mushoku Tensei: Jobless Reincarnation')
-  const details = banner(page).locator('.actions > a.play')
-  // drawn once the book's details settle, which the rig's refused sources hold back for half a minute
-  await expect(details).toHaveText('More details', { timeout: 90_000 })
-  await expect(details).toHaveAttribute('href', /^\/title\/[^/]*anilist:85470[^/]*\/[^/]+$/)
+  await expect(banner(page).locator('.information > .title')).toHaveText('Omniscient Reader')
+  await expect(banner(page).locator('.actions > a.play.read')).toHaveText('Read', { timeout: 90_000 })
 })
 
 // The worst still a banner can draw under its white text is a white one, served here for Chainsaw Man's. What is drawn
@@ -451,7 +470,7 @@ test('stub.fkn.app\'s banner dims a white still so its title, description and ta
   }
 })
 
-const BOOKS = /^(Chainsaw Man|Omniscient Reader|Mushoku Tensei: Jobless Reincarnation)$/
+const BOOKS = /^(Chainsaw Man|Omniscient Reader)$/
 const seasonTitles = () => (SEASONS.seasons[seasonKey(mediaSeasonNow())] ?? []).map(record => record.t)
 
 test('stub.fkn.app\'s banner under All lands on a book or a film by the load, past the season\'s titles with neither trailer nor banner, the tabs where they were', async ({ page }) => {
@@ -462,7 +481,7 @@ test('stub.fkn.app\'s banner under All lands on a book or a film by the load, pa
   await holdRandom(page, 0.99)
   await page.goto(at('stub.localhost'))
   await expect(title, 'a load landing on the books, last of the four rows').toHaveText(BOOKS)
-  // a book with no reader gets its button once its details settle, half a minute in the rig
+  // a book gets its button once its readers are known, which the rig's refused sources can hold back half a minute
   await expect(banner(page).locator('.actions > a')).toBeVisible({ timeout: 90_000 })
   bars.add(JSON.stringify(await page.locator('.category-bar').boundingBox()))
 

@@ -33,9 +33,16 @@ test.each(['MANGA', 'NOVEL'])('a %s title is kept on anime and stub alone, whate
 })
 
 // the owner's answer of 2026-12-07: search and home list books on stub.fkn.app, and anime.fkn.app shows them as relations
-test.each(['MANGA', 'NOVEL'])('a %s title is listed on stub alone', book => {
-  for (const categories of VIDEO_SETS.map(set => [...set, book])) {
+test('a MANGA title is listed on stub alone', () => {
+  for (const categories of VIDEO_SETS.map(set => [...set, 'MANGA'])) {
     expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual(['stub'])
+  }
+})
+
+// the owner's answer of 2026-12-09: novels and light novels are out of stub for now, their pages kept
+test('a NOVEL title is listed on no site, whatever else it is filed under', () => {
+  for (const categories of VIDEO_SETS.map(set => [...set, 'NOVEL'])) {
+    expect(SITES.filter(current => siteLists(categories, current)), categories.join()).toEqual([])
   }
 })
 

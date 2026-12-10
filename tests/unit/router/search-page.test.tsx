@@ -332,8 +332,9 @@ describe('the search page', () => {
   })
 })
 
-// The owner's answer of 2026-12-07: stub.fkn.app's Format gains Manga, Light Novel and One Shot. With one picked the
-// browse asks for books, the status reads in publishing words, the season filter goes away, and no video format stays
+// The owner's answer of 2026-12-07: stub.fkn.app's Format gains Manga and One Shot (Light Novel left it with the answer
+// of 2026-12-09). With one picked the browse asks for books, the status reads in publishing words, the season filter goes
+// away, and no video format stays
 describe('books on stub.fkn.app', () => {
   const options = (label: string) => (stream.pickers[label]!.options as { value: string, label: string }[]).map(option => option.label)
   const text = (selector: string) => [...hosts.at(-1)!.querySelectorAll(selector)].map(element => element.textContent)
@@ -349,7 +350,7 @@ describe('books on stub.fkn.app', () => {
   })
 
   test('the filters drawn are those of a book: no Season, and Status in place of Airing Status', () => {
-    open('/search?format=NOVEL')
+    open('/search?format=ONE_SHOT')
     expect(Object.keys(stream.pickers)).toEqual(['Genres & Tags', 'Year', 'Format', 'Status', 'Category'])
     stream.pickers = {}
     open('/search?format=TV')
@@ -360,9 +361,9 @@ describe('books on stub.fkn.app', () => {
     const page = open('/search?season=FALL&year=2026&format=TV&format=MOVIE')
     act(() => stream.pickers['Format']!.onChange(['TV', 'MOVIE', 'MANGA']))
     expect(page.history.at(-1)).toBe('/search?year=2026&format=MANGA')
-    act(() => stream.pickers['Format']!.onChange(['MANGA', 'NOVEL']))
-    expect(page.history.at(-1)).toBe('/search?year=2026&format=MANGA&format=NOVEL')
-    act(() => stream.pickers['Format']!.onChange(['MANGA', 'NOVEL', 'OVA']))
+    act(() => stream.pickers['Format']!.onChange(['MANGA', 'ONE_SHOT']))
+    expect(page.history.at(-1)).toBe('/search?year=2026&format=MANGA&format=ONE_SHOT')
+    act(() => stream.pickers['Format']!.onChange(['MANGA', 'ONE_SHOT', 'OVA']))
     expect(page.history.at(-1)).toBe('/search?year=2026&format=OVA')
   })
 })
@@ -378,7 +379,7 @@ describe('its English', () => {
     expect(options('Season')).toEqual([['WINTER', 'Winter'], ['SPRING', 'Spring'], ['SUMMER', 'Summer'], ['FALL', 'Fall']])
     expect(options('Format')).toEqual([
       ['TV', 'TV Show'], ['MOVIE', 'Movie'], ['TV_SHORT', 'TV Short'], ['SPECIAL', 'Special'], ['OVA', 'OVA'], ['ONA', 'ONA'],
-      ['MANGA', 'Manga'], ['NOVEL', 'Light Novel'], ['ONE_SHOT', 'One Shot'],
+      ['MANGA', 'Manga'], ['ONE_SHOT', 'One Shot'],
     ])
     expect(options('Airing Status')).toEqual([
       ['RELEASING', 'Airing'], ['FINISHED', 'Finished'], ['NOT_YET_RELEASED', 'Not yet aired'], ['CANCELLED', 'Cancelled'], ['HIATUS', 'Hiatus'],

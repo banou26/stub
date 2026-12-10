@@ -55,6 +55,12 @@ const BOOK_PAGES: readonly Site[] = ['anime', 'stub']
 /** The sites whose listings (search, home rows) draw books: stub.fkn.app alone, anime.fkn.app drawing them as relations. */
 const BOOK_LISTINGS: readonly Site[] = ['stub']
 
+/**
+ * The book category no list draws, a listing's nor My list's, on any site: a novel, light novels included, whose page
+ * answers at its address and as another work's relation alone.
+ */
+export const UNLISTED_CATEGORY = 'NOVEL'
+
 /** The sites whose My list holds the viewer's reading lists beside the watched ones: stub.fkn.app alone. */
 const BOOK_LISTS: readonly Site[] = ['stub']
 
@@ -82,9 +88,9 @@ export const siteAllows = (categories: readonly string[], current: Site = site):
   : current === 'series' ? categories.includes('SERIES') && !categories.includes('ANIME')
   : true
 
-/** Whether a site's listings draw a title with these categories: what it keeps, books only where it lists them. */
+/** Whether a site's listings draw a title with these categories: what it keeps, books only where it lists them, no novel. */
 export const siteLists = (categories: readonly string[], current: Site = site): boolean =>
-  siteAllows(categories, current) && (!isBook(categories) || BOOK_LISTINGS.includes(current))
+  siteAllows(categories, current) && !categories.includes(UNLISTED_CATEGORY) && (!isBook(categories) || BOOK_LISTINGS.includes(current))
 
 /** The sources that catalogue anime alone: movie and series never ask them. */
 export const ANIME_CATALOGUES = ['anilist', 'mal', 'kitsu', 'livechart', 'anizip', 'offline', 'cr']

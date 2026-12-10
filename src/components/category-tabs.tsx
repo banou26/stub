@@ -13,7 +13,7 @@ const LABELS = defineMessages({
   books: { id: 'Reads#category', defaultMessage: 'Reads', description: 'category' },
 })
 
-/** What a tab picks: a category, every book (a manga, a light novel or a one-shot), or everything (`null`). */
+/** What a tab picks: a category, every book listed (a manga, a webtoon or a one-shot), or everything (`null`). */
 export type HomeTab = MediaCategory | 'BOOKS' | null
 
 const TABS: readonly { label: MessageDescriptor, value: HomeTab }[] = [

@@ -3377,8 +3377,9 @@ test('an address of a MyAnimeList manga id alone opens its book\'s page, with it
 })
 
 // My list B and a book's card A of the owner's answer of 2026-12-07: once a book is on the list, stub.fkn.app's My list
-// lists All, Watch and Read with their counts, under All in words that fit both, and a book's card counts what its row
-// does. anime.fkn.app keeps a book's page but lists no book on My list. The list is stub's own, written through the pages
+// lists All, Watch list and Read list with their counts, under All in words that fit both, and a book's card counts what
+// its row does. anime.fkn.app keeps a book's page but lists no book on My list. A light novel, tracked from its page, is
+// on no list since the owner's answer of 2026-12-09. The list is stub's own, written through the pages
 const SPEC_RATED = 'ag:(anilist:900040,mal:900040)'
 const OMNISCIENT = 'ag:(anilist:119257)'
 
@@ -3422,10 +3423,10 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
     await page.setViewportSize({ width, height })
     await page.goto(`${stub}/list`)
     const where = `${width} px`
-    await expect(mediumControl(page), where).toHaveText(['All5', 'Watch list1', 'Read list4'], { timeout: 30_000 })
+    await expect(mediumControl(page), where).toHaveText(['All4', 'Watch list1', 'Read list3'], { timeout: 30_000 })
     await expect(mediumControl(page).first()).toHaveAttribute('aria-pressed', 'true')
-    await expect(listTabs(page), where).toHaveText(['In progress4', 'Planned0', 'Completed1', 'Paused0', 'Dropped0', 'All5'])
-    expect(await listedTitles(page), where).toEqual([show, books.manga, books.novel, books.webtoon].sort())
+    await expect(listTabs(page), where).toHaveText(['In progress3', 'Planned0', 'Completed1', 'Paused0', 'Dropped0', 'All4'])
+    expect(await listedTitles(page), where).toEqual([show, books.manga, books.webtoon].sort())
     expect(await headingLine(page), `${where}: the heading on one line, the control beside it, under it on a phone`).toEqual({ lines: 1, beside: width > 480, clear: true })
     expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
 
@@ -3433,10 +3434,10 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
     await expect(listTabs(page), where).toHaveText(['Watching1', 'Plan to watch0', 'Completed0', 'Paused0', 'Dropped0', 'All1'])
     expect(await listedTitles(page), where).toEqual([show])
     await mediumControl(page).filter({ hasText: 'Read' }).click()
-    await expect(listTabs(page), where).toHaveText(['Reading3', 'Plan to read0', 'Completed1', 'Paused0', 'Dropped0', 'All4'])
-    expect(await listedTitles(page), where).toEqual([books.manga, books.novel, books.webtoon].sort())
+    await expect(listTabs(page), where).toHaveText(['Reading2', 'Plan to read0', 'Completed1', 'Paused0', 'Dropped0', 'All3'])
+    expect(await listedTitles(page), where).toEqual([books.manga, books.webtoon].sort())
     await listTabs(page).last().click()
-    expect(await listedTitles(page), where).toEqual(Object.values(books).sort())
+    expect(await listedTitles(page), where).toEqual([books.manga, books.webtoon, books.oneShot].sort())
   }
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -3444,12 +3445,11 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
   await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
   await listTabs(page).last().click()
   await expect.poll(() => cardFacts(page, books.manga)).toEqual(['1/ 232', 'Manga', 'One chapter more'])
-  expect(await cardFacts(page, books.novel), 'a light novel by its volumes, of the count its page saved').toEqual(['1/ 26', 'Light Novel', 'One volume more'])
   expect(await cardFacts(page, books.webtoon), 'a Korean comic as its page reads it').toEqual(['1', 'Webtoon', 'One chapter more'])
   expect(await cardFacts(page, books.oneShot)).toEqual(['Read', 'One Shot'])
   await expect(card(page, books.oneShot).locator('button.read')).toHaveAttribute('aria-pressed', 'true')
   // the + is pressed again once the list holds what it showed
-  for (const [title, more, raised] of [[books.manga, 'One chapter more', '2/ 232'], [books.novel, 'One volume more', '2/ 26']] as const) {
+  for (const [title, more, raised] of [[books.manga, 'One chapter more', '2/ 232'], [books.webtoon, 'One chapter more', '2']] as const) {
     await card(page, title).getByRole('button', { name: more }).click()
     await expect(card(page, title).getByRole('button', { name: more })).toBeEnabled()
     await expect(card(page, title).locator('.progress')).toHaveText(raised)
@@ -3458,7 +3458,7 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
   await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
   await listTabs(page).last().click()
   await expect(card(page, books.manga).locator('.progress'), 'its chapter, kept').toHaveText('2/ 232', { timeout: 30_000 })
-  await expect(card(page, books.novel).locator('.progress'), 'its volume, kept').toHaveText('2/ 26')
+  await expect(card(page, books.webtoon).locator('.progress'), 'the webtoon\'s, kept').toHaveText('2')
 })
 
 test('anime.fkn.app keeps a book\'s page and row, but its My list lists no book and draws no medium control', async ({ page }) => {
@@ -3481,7 +3481,7 @@ test('My list\'s medium control, tabs and book cards in German, Japanese and the
   await page.route(url => url.href.startsWith(stub), route => route.continue())
   await page.setViewportSize({ width: 390, height: 844 })
   await trackOnPage(page, stub, SPEC_RATED)
-  await trackOnPage(page, stub, MUSHOKU_NOVEL)
+  await trackOnPage(page, stub, CHAINSAW_MAN)
   await trackOnPage(page, stub, LOOK_BACK)
   const code = english()
   const words = async () => {
