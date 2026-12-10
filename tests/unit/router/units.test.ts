@@ -135,17 +135,19 @@ const omniscientReader = async (languages = Object.keys(EDITIONS)) =>
   slotsOf(await answerOf(webtoon, `ag:(anilist:119257,${languages.map(language => `webtoon:${language}.${EDITIONS[language]}`).join()})`, LISTS))
 const shown = (rows: { number?: number, title?: string }[]) => rows.map(row => row.number ?? `Special: ${row.title}`)
 
-// Omniscient Reader's seven editions as recorded (tests/fixtures/webtoon): every special is a season's afterword or,
-// in French, the prologue, and every other chapter is numbered as in English
+// Omniscient Reader's seven editions as recorded (tests/fixtures/webtoon): every special is a season's afterword, and
+// every other chapter is numbered as in English
 test('a numbered chapter carries every edition that has it, the viewer\'s first, and a special only the viewer\'s language lists', async () => {
   const slots = await omniscientReader()
   const english = chapterRows(slots, 'en-US')
   expect(shown(english)).toEqual([313, 312, 'Special: Season 1 Afterword', 311, 308, 307, 11, 3, 2, 1, 0])
   expect(english[0]!.platforms.map(platform => platform.language), 'the newest chapter, English first').toEqual(['en', 'es', 'fr', 'id', 'th', 'zh'])
-  expect(english.at(-1)!.platforms.map(platform => platform.language), 'one prologue, numbered 0 in six editions').toEqual(['en', 'de', 'es', 'id', 'th', 'zh'])
-  expect(shown(chapterRows(slots, 'fr')), 'French has two specials, its prologue out the same second as its Ep.1').toEqual([
-    313, 312, 'Special: Fin de la saison 1 - Épisode spécial', 311, 308, 307, 11, 3, 2, 'Special: Prologue', 1, 0,
+  expect(english.at(-1)!.platforms.map(platform => platform.language), 'one prologue, numbered 0 in all seven editions').toEqual(['en', 'de', 'es', 'fr', 'id', 'th', 'zh'])
+  const french = chapterRows(slots, 'fr')
+  expect(shown(french), 'French\'s one special; its prologue, which shows no number, is the others\' chapter 0').toEqual([
+    313, 312, 'Special: Fin de la saison 1 - Épisode spécial', 311, 308, 307, 11, 3, 2, 1, 0,
   ])
+  expect([french.at(-1)!.title, french.at(-1)!.platforms[0]!.language], 'its chapter 0 opens French').toEqual(['Prologue', 'fr'])
   expect(shown(chapterRows(slots, 'th')), 'Thai\'s afterword shows 311.5, and is a special all the same').toEqual([
     313, 312, 'Special: 311.5 บทส่งท้าย ซีซัน 1', 311, 308, 307, 11, 3, 2, 1, 0,
   ])

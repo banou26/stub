@@ -54,6 +54,15 @@ test('once per list: a chapter\'s later parts and a re-post are specials, and on
   expect(numbers.some(number => number.unitSequence)).toBe(false)
 })
 
+// WEBTOON French Omniscient Reader: its first row, `Prologue`, shows no number, where every other edition's shows 0
+test('a list\'s first row showing no number, just before its 1, is chapter 0', () => {
+  const numbers = (titles: string[]) => numberUnits(titles.map(title => ({ title }))).map(number => number.unitNumber)
+  expect(numbers(['Prologue', 'Ep.1', 'Ep.2', 'Fin de la saison 1 - Épisode spécial', 'Ep.312'])).toEqual([0, 1, 2, undefined, 312])
+  expect(numbers(['Prologue', 'Ep.2', 'Ep.3']), 'the control: not before a 1').toEqual([undefined, 2, 3])
+  expect(numbers(['Ep.1', 'Prologue', 'Ep.2']), 'the control: not the first row').toEqual([1, undefined, 2])
+  expect(numbers(['Teaser', 'Episode 0', 'Episode 1']), 'the control: a list with its own 0').toEqual([undefined, 0, 1])
+})
+
 // Tower of God on WEBTOON English: season 2 starts again at Ep. 0, on the list's 80th row of 652
 test('a list whose shown numbers restart is numbered by the platform\'s own count, every row of it', () => {
   const rows = [[1, '[Season 1] Ep. 0'], [2, '[Season 1] Ep. 1 - 1F.Headon\'s Floor'], [79, '[Season 1] Ep. 78'], [80, '[Season 2] Ep. 0'], [81, '[Season 2] Ep. 1']] as const

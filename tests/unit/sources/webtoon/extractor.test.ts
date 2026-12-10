@@ -69,7 +69,7 @@ test('every edition the address names answers, each in its own language, whateve
     expect(media.uri, `${language}: the first edition that lists anything`).toBe('webtoon:de.2582')
     expect(media.handles.map((handle: any) => [handle.relation, handle.node.uri]), language).toEqual(
       ['en', 'es', 'fr', 'id', 'th', 'zh'].map(edition => ['SAME_AS', `webtoon:${edition}.${EDITIONS[edition]}`]))
-    expect(media.handles[2].node.episodes.map((unit: any) => [unit.unitNumber, unit.language]), language).toEqual([[undefined, 'fr'], [1, 'fr'], [undefined, 'fr'], [312, 'fr'], [313, 'fr']])
+    expect(media.handles[2].node.episodes.map((unit: any) => [unit.unitNumber, unit.language]), language).toEqual([[0, 'fr'], [1, 'fr'], [undefined, 'fr'], [312, 'fr'], [313, 'fr']])
   }
 })
 
@@ -84,7 +84,7 @@ test('every recorded edition numbers its chapters as the English one does, a sea
     de: [0, 1, 2, 3, 307, 308],
     en: english,
     es: [0, 1, 2, 3, 311, 'Epílogo de T1', 312, 313],
-    fr: ['Prologue', 1, 'Fin de la saison 1 - Épisode spécial', 312, 313],
+    fr: [0, 1, 'Fin de la saison 1 - Épisode spécial', 312, 313],
     id: [0, 1, 2, 3, 311, 'Penutup Season 1', 312, 313],
     th: [0, 1, 2, 3, 311, '311.5 บทส่งท้าย ซีซัน 1', 312, 313],
     zh: [0, 1, 2, 3, 11, 311, '第一季後記', 312, 313],

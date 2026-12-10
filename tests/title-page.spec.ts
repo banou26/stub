@@ -3456,13 +3456,13 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s language first 
   ])
   await expect(icons.first()).toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
   await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
-  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in six editions').toHaveText(['DE', 'ES', 'ID', 'TH', 'ZH'])
+  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in all seven editions').toHaveText(['DE', 'ES', 'FR', 'ID', 'TH', 'ZH'])
 
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'fr'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText('Chapitres', { timeout: 30_000 })
-  await expect(list.locator('.chapter .label'), 'French\'s own two specials, its prologue out with its Ep.1').toHaveText([
-    'Chap. 313', 'Chap. 312', 'Spécial', 'Chap. 311', 'Chap. 308', 'Chap. 307', 'Chap. 11', 'Chap. 3', 'Chap. 2', 'Spécial', 'Chap. 1', 'Chap. 0',
+  await expect(list.locator('.chapter .label'), 'French\'s own special, its prologue the others\' chapter 0').toHaveText([
+    'Chap. 313', 'Chap. 312', 'Spécial', 'Chap. 311', 'Chap. 308', 'Chap. 307', 'Chap. 11', 'Chap. 3', 'Chap. 2', 'Chap. 1', 'Chap. 0',
   ])
   await expect(list.locator('.chapter .title').nth(2)).toHaveText('Fin de la saison 1 - Épisode spécial')
   expect((await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).slice(0, 2), 'a French viewer\'s').toEqual([

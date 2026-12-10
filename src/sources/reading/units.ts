@@ -56,6 +56,9 @@ export type UnitNumber = { unitNumber?: number, unitSequence?: true }
  *   (`【第十六話(2)】`) and a stray re-post are specials, and two rows sharing a number always come from two platforms.
  * - **A restart:** a row showing 0 or 1 after a higher number (Tower of God's seasons) numbers the whole list by the
  *   platform's own count instead, or leaves it unnumbered when the platform keeps none.
+ * - **An unnumbered first row:** the list's first row showing no number, just before a row showing 1, is chapter 0, as
+ *   French WEBTOON's `Prologue` before its `Ep.1` is the `Episode 0 - Prologue` of the other editions. Such a list holds
+ *   no other 0, since one after its 1 would be a restart.
  */
 export const numberUnits = (units: readonly ListedUnit[]): UnitNumber[] => {
   let highest = -Infinity
@@ -68,7 +71,8 @@ export const numberUnits = (units: readonly ListedUnit[]): UnitNumber[] => {
     highest = number
     return { unitNumber: number }
   })
-  return restarts ? units.map(({ sequence }) => sequence === undefined ? {} : { unitNumber: sequence, unitSequence: true }) : numbers
+  if (restarts) return units.map(({ sequence }) => sequence === undefined ? {} : { unitNumber: sequence, unitSequence: true })
+  return numbers[0]?.unitNumber === undefined && numbers[1]?.unitNumber === 1 ? [{ unitNumber: 0 }, ...numbers.slice(1)] : numbers
 }
 
 /** A book's unit: it never carries an episode, season or absolute number, which every video rule reads. */
