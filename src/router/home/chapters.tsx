@@ -133,6 +133,11 @@ const style = css`
 
   .chapter {
     --picture: 4.4rem;
+    /*
+     * the room between two lines of icons, and on a phone between the title and the icons: a lock rises 0.6rem over its
+     * icon, and the language's mark of the icon over it hangs 0.5rem under its own
+     */
+    --icon-lines: 1.2rem;
     position: relative;
     display: grid;
     grid-column: 1 / -1;
@@ -210,7 +215,7 @@ const style = css`
       z-index: 1;
       display: flex;
       flex-wrap: wrap;
-      gap: 0.8rem;
+      gap: var(--icon-lines) 0.8rem;
     }
 
     .date {
@@ -320,7 +325,7 @@ const style = css`
       & > .details {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.6rem 0.8rem;
+        gap: var(--icon-lines) 0.8rem;
       }
       .title { flex-basis: 100%; }
       .platforms { display: contents; }

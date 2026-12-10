@@ -3628,6 +3628,67 @@ test('a click on an icon\'s lock opens that icon\'s page in a new tab, as a clic
   }
 })
 
+/**
+ * A row's icons: each line of them, top to bottom, its top and its bottom; and the room between two lines that the box
+ * laying them out leaves, the platforms' own, or on a phone the row's details', whose lines they join.
+ */
+const iconLines = (row: Locator) => row.locator('.platform').evaluateAll(icons => {
+  let box = icons[0]!.parentElement!
+  while (getComputedStyle(box).display === 'contents') box = box.parentElement!
+  return {
+    lines: [...new Map(icons.map(icon => {
+      const { top, bottom } = icon.getBoundingClientRect()
+      return [Math.round(top), [top, bottom]] as const
+    })).values()].sort(([a], [b]) => a! - b!),
+    gap: Number.parseFloat(getComputedStyle(box).rowGap),
+  }
+})
+
+// Omniscient Reader's recorded rows wrap their icons on a phone and at 1024 px, and at 1440 px none does, where the room
+// its rule leaves is read alone
+test('two lines of a row\'s icons hold a lock clear of the language\'s mark over it, and on a phone the title\'s last line clear of a lock, compact and normal, at 360, 390, 1024 and 1440 px', async ({ page }) => {
+  test.setTimeout(180_000)
+  await servePlatforms(page)
+  for (const [width, height] of [[360, 740], [390, 844], [1024, 768], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height })
+    const list = chapterList(page)
+    // Chainsaw Man's newest row, whose one icon carries a lock and a language's mark: how far the two reach past it
+    await openBook(page, CHAINSAW_MAN)
+    await expect(list.locator('.chapter .label').first(), `${width} px`).toHaveText('Ch 232', { timeout: 30_000 })
+    const reach = new Map<string, number>()
+    for (const [index, view] of ['compact', 'normal'].entries()) {
+      await views(page).nth(index).click()
+      await expect(views(page).nth(index)).toHaveAttribute('aria-pressed', 'true')
+      const at = `${width} px, ${view}`
+      const locked = list.locator('.chapter').first()
+      await locked.scrollIntoViewIfNeeded()
+      const [title, icon, lock, mark] = await Promise.all(['.title', '.platform', '.lock', '.platform .language'].map(part => locked.locator(part).boundingBox()))
+      const [rise, hang] = [icon!.y - lock!.y, mark!.y + mark!.height - (icon!.y + icon!.height)]
+      expect([rise > 0, hang > 0], `${at}: the control, a lock over its icon and a mark under it`).toEqual([true, true])
+      reach.set(view, rise + hang)
+      if (width < 768) expect(icon!.y - (title!.y + title!.height), `${at}: the title's last line as far over the icons as a line of icons, so the lock keeps clear of it`).toBeGreaterThanOrEqual(rise + hang)
+    }
+    // Omniscient Reader's newest joined row, WEBTOON's editions
+    await openBook(page, OMNISCIENT_READER)
+    await expect(list.locator('.chapter .label').first(), `${width} px`).toHaveText(/313/, { timeout: 30_000 })
+    for (const [index, view] of ['compact', 'normal'].entries()) {
+      await views(page).nth(index).click()
+      await expect(views(page).nth(index)).toHaveAttribute('aria-pressed', 'true')
+      const at = `${width} px, ${view}`
+      const rows = await Promise.all((await list.locator('.chapter').all()).map(iconLines))
+      if (width < 1440) expect(rows.filter(({ lines }) => lines.length > 1).length, `${at}: the control, a row whose icons wrap`).toBeGreaterThan(0)
+      for (const { lines, gap } of rows) {
+        expect(gap, `${at}: the room the rule leaves between two lines of icons`).toBeGreaterThanOrEqual(reach.get(view)!)
+        for (const [line, [top]] of lines.entries()) {
+          if (line) expect(top! - lines[line - 1]![1]!, `${at}: the room between two lines of icons`).toBeGreaterThanOrEqual(reach.get(view)!)
+        }
+      }
+      expect(await overflowX(page), `${at}: nothing scrolls sideways`).toBe(0)
+    }
+    await views(page).first().click()
+  }
+})
+
 test('right to left, the lock mirrors with the language\'s mark, on the icon\'s top corner at its end, its left, its words in Arabic, nothing sideways, at 1440 and 390 px', async ({ page }) => {
   await servePlatforms(page)
   // a reader of Arabic alone, so Shonen Jump+'s Japanese carries its mark
