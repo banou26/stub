@@ -10,6 +10,7 @@ import { build } from 'vite-plus'
 
 import SEASONS from '../src/generated/anime-seasons'
 import { builtInSources } from '../src/sources/built-in'
+import { READING_SITES } from '../src/sources/reading/sites'
 import { seasonKey } from '../src/sources/offline/normalize'
 import { mediaSeasonNow } from '../src/sources/season'
 import { DESKTOP, firstRowTitles } from '../scripts/capture-store'
@@ -233,13 +234,24 @@ test('any other host tags JustWatch\'s films and shows, an anime show among them
 test('movies.fkn.app\'s settings leave out the anime catalogues and their sign-ins', async ({ page }) => {
   const animeCatalogues = ['anilist', 'mal', 'kitsu', 'livechart', 'anizip', 'offline', 'cr']
   await page.goto(at('movies.localhost', '/settings#sources'))
-  await expect(page.getByRole('switch', { name: / source$/ })).toHaveCount(builtInSources.length - animeCatalogues.length)
+  await expect(page.getByRole('switch', { name: / source$/ })).toHaveCount(builtInSources.length - animeCatalogues.length - READING_SITES.length)
   await expect(page.getByRole('switch', { name: 'AniList source', exact: true })).toHaveCount(0)
   await expect(page.getByRole('switch', { name: 'AniList icon', exact: true }), 'its icon is drawn on every site').toBeVisible()
   await expect(page.getByRole('switch', { name: 'JustWatch source', exact: true })).toBeVisible()
   await expect(page.locator('[data-account="netflix"]')).toBeVisible()
   await expect(page.locator('[data-account="prime"]')).toBeVisible()
   await expect(page.locator('[data-account="anilist"], [data-account="mal"], [data-account="crunchyroll"]')).toHaveCount(0)
+})
+
+test('Settings lists the reading platforms on stub.fkn.app alone, the one site that lists books', async ({ page }) => {
+  const reading = page.locator(READING_SITES.map(site => `[data-source="${site.origin}"]`).join())
+  for (const host of ['anime.localhost', 'movies.localhost', 'series.localhost']) {
+    await page.goto(at(host, '/settings#sources'))
+    await expect(page.locator('[data-source="tvdb"]'), `${host}: the control, a source it asks`).toBeVisible()
+    await expect(reading, host).toHaveCount(0)
+  }
+  await page.goto(at('stub.localhost', '/settings#sources'))
+  await expect(reading, 'stub.fkn.app').toHaveCount(READING_SITES.length)
 })
 
 test('search offers Category on stub alone, and Season and Format on anime and stub alone', async ({ page }) => {

@@ -3,6 +3,7 @@
 import { expect, test } from 'vite-plus/test'
 
 import { isSiteHost, listsBooks, mediumOfCategories, setSite, site, siteAllows, siteAsks, siteLinksOf, siteLists, siteOf, type Site } from '../../src/site'
+import { READING_ORIGINS } from '../../src/worker/graph/plugins/origins'
 
 const SITES: Site[] = ['anime', 'movie', 'series', 'stub']
 
@@ -85,6 +86,12 @@ test('movie and series never ask the anime catalogues, and anime and stub ask ev
     expect([siteAsks(origin, 'anime'), siteAsks(origin, 'stub')], origin).toEqual([true, true])
   }
   expect(SITES.map(site => siteAsks('jw', site))).toEqual([true, true, true, true])
+})
+
+test('the reading platforms are asked only on the site that lists books, stub.fkn.app', () => {
+  expect(READING_ORIGINS.size, 'the twelve').toBe(12)
+  for (const origin of READING_ORIGINS) expect(SITES.map(site => siteAsks(origin, site)), origin).toEqual([false, false, false, true])
+  expect(SITES.map(site => siteAsks('anilist', site)), 'the control: AniList, asked by anime too').toEqual([true, false, false, true])
 })
 
 const links = (address: string) => siteLinksOf(new URL(address)).map(({ site, href }) => [site, href])

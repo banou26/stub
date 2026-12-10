@@ -47,6 +47,15 @@ test('a site that never asks the anime catalogues keeps a card for each icon it 
   expect([...host.querySelectorAll('ol.play-order > li')].map(card => card.getAttribute('data-source')), 'Crunchyroll is not ranked where it is not asked').toEqual(['amazon', 'nf'])
 })
 
+// the reading platforms' icons are drawn only in a book's chapter list, which only stub.fkn.app asks them for
+test('a site that does not list books has no card for a reading platform', async () => {
+  const { READING_ORIGINS } = await import('../../../src/worker/graph/plugins/origins')
+  const host = mount(withIntl(<SourcesSection {...ACCOUNTS}/>))
+  hosts.push(host)
+  expect([...host.querySelectorAll('[data-source]')].map(card => card.getAttribute('data-source')).filter(origin => READING_ORIGINS.has(origin!))).toEqual([])
+  expect(host.querySelector('[data-source="tvdb"]'), 'the control').not.toBeNull()
+})
+
 // the switches follow the account to every site, and movies never lists MyAnimeList to turn back off
 test('Turn all on turns on the sources this site lists, and leaves an anime catalogue turned off elsewhere off', async () => {
   const stored = new Map([[DISABLED_SOURCES_KEY, '["mal","simkl"]']])

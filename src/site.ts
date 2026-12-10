@@ -1,7 +1,7 @@
 // Which of stub's four sites this page or worker serves, read once from its own address. It imports
 // only the import free origin tables, so the page, the worker and the tests share it.
 
-import { BOOK_CATEGORIES } from './worker/graph/plugins/origins'
+import { BOOK_CATEGORIES, READING_ORIGINS } from './worker/graph/plugins/origins'
 
 export type Site = 'anime' | 'movie' | 'series' | 'stub'
 
@@ -95,6 +95,10 @@ export const siteLists = (categories: readonly string[], current: Site = site): 
 /** The sources that catalogue anime alone: movie and series never ask them. */
 export const ANIME_CATALOGUES = ['anilist', 'mal', 'kitsu', 'livechart', 'anizip', 'offline', 'cr']
 
-/** Whether a site asks a built-in source anything: movie and series never ask the anime catalogues. */
+/**
+ * Whether a site asks a built-in source anything: movie and series never ask the anime catalogues, and only the site
+ * that lists books, stub.fkn.app, asks the reading platforms.
+ */
 export const siteAsks = (origin: string, current: Site = site): boolean =>
-  (current !== 'movie' && current !== 'series') || !ANIME_CATALOGUES.includes(origin)
+  READING_ORIGINS.has(origin) ? BOOK_LISTINGS.includes(current)
+  : (current !== 'movie' && current !== 'series') || !ANIME_CATALOGUES.includes(origin)

@@ -20,6 +20,7 @@ import { mergeOrder, readMergeOrder, watchMergeOrder, writeMergeOrder } from '..
 import { DEFAULT_PLAY_ORDER, moved, playOrder, readPlayOrder, watchPlayOrder, writePlayOrder } from '../../sources/play-order'
 import { siteAsks } from '../../site'
 import { pluginName } from '../../utils/use-plugin-statuses'
+import { READING_ORIGINS } from '../../worker/graph/plugins/origins'
 import { SourceAccount } from './accounts'
 import { CountryRow } from './country'
 import { reorder } from './reorder'
@@ -480,10 +481,11 @@ type Card = {
   asked: boolean
 }
 
-// every drawn icon on every site, not only the sources this site asks: Simkl and Watchmode mint `mal`, `anilist` and `cr` handles everywhere
+// every drawn icon on every site, not only the sources this site asks: Simkl and Watchmode mint `mal`, `anilist` and `cr` handles everywhere.
+// A reading platform's is drawn only in a book's chapter list, so only where the site asks it
 const BUILT_IN: Card[] = builtInSources
   .map(source => ({ origin: source.origin, name: source.name, from: siteOf(source.url), icon: source.icon, drawn: drawnAs(source.origin), asked: siteAsks(source.origin) }))
-  .filter(card => card.asked || card.drawn)
+  .filter(card => card.asked || (card.drawn && !READING_ORIGINS.has(card.origin)))
 
 const addedCards = (plugins: readonly PluginStatus[], subtitlesOnly: boolean): Card[] => plugins.flatMap(plugin => plugin.state === 'connected'
   ? (plugin.sources ?? [])

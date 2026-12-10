@@ -3570,6 +3570,22 @@ test('every row\'s title starts where the others\' do, whatever its label: at 39
   }
 })
 
+// anime.fkn.app answers a book's page, beside the anime it relates to, and lists no book: only stub.fkn.app asks the
+// reading platforms
+test('anime.fkn.app\'s page of a book asks no reading platform and draws no chapter list, where stub.fkn.app\'s does', async ({ page }) => {
+  await servePlatforms(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const site of ['anime', 'stub']) await page.route(url => url.href.startsWith(siteOrigin(site)), route => route.continue())
+  await openBook(page, CHAINSAW_MAN, siteOrigin('anime'))
+  await expect(heading(page)).toHaveText('Chainsaw Man')
+  await page.waitForTimeout(3_000)
+  await expect(chapterList(page)).toHaveCount(0)
+  expect(await readingAsked(page)).toEqual([])
+  await openBook(page, CHAINSAW_MAN, siteOrigin('stub'))
+  await expect(chapterList(page).locator('.chapter .label'), 'the control: stub.fkn.app').toHaveText(CHAINSAW_NEWEST, { timeout: 30_000 })
+  expect((await readingAsked(page)).some(url => new URL(url).host === 'shonenjumpplus.com'), 'the control: it asked Shonen Jump+').toBe(true)
+})
+
 test('an anime and a book no reading platform lists draw no chapter list, and ask no reading platform', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   // AniList's answer, which would name a reading id, has drawn the credits
