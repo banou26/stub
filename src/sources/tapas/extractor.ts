@@ -22,16 +22,21 @@ type Row = { id: number, scene: number, title: string, publish_date: string, thu
 // A series page names its numeric id in its app links: <meta property="al:ios:url" content="tapastic://series/202473" />
 const SERIES_ID = /tapastic:\/\/series\/(\d+)/
 
+// and its kind in its script, `seriesType: 'COMICS',` on a comic's and `seriesType: 'BOOKS',` on a novel's (2026-12-11)
+const KIND = /seriesType: '(\w+)'/
+
 const accessOf = (row: Row): EpisodeAccess => row.free ? 'NONE' : row.must_pay ? 'PAID' : 'ACCOUNT'
 
-// A series' id never changes. A slug Tapas does not have answers 404, and so does one it refuses the country asked
-// from ("Sorry, this content is not available in your country.", from Japan, 2026-12-11): both settle with no unit.
+// A series' id and kind never change. A slug Tapas does not have answers 404, and so does one it refuses the country
+// asked from ("Sorry, this content is not available in your country.", from Japan, 2026-12-11): both settle with no
+// unit, as a series that is not a comic does, so a novel is never listed.
 const seriesOf = keptForTab(async (slug, ctx) => {
   const response = await fetchListed(ctx, `${originUrl}/series/${slug}`)
   if (!response) return undefined
-  const series = SERIES_ID.exec(await response.text())?.[1]
-  if (!series) throw new Error(`${origin} series ${slug} names no id`)
-  return series
+  const page = await response.text()
+  const [series, kind] = [SERIES_ID, KIND].map(pattern => pattern.exec(page)?.[1])
+  if (!series || !kind) throw new Error(`${origin} series ${slug} names no id or no kind`)
+  return kind === 'COMICS' ? series : undefined
 })
 
 // Two windows of 20 rows, the newest and the first: a series page and 2 lists, however long. 21 answered 500 (2026-12-08).

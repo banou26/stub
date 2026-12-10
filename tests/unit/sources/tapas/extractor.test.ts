@@ -130,16 +130,33 @@ test('a rotted link and a series refused where it is asked from settle with no u
   expect(error).not.toHaveBeenCalled()
 })
 
-// hand-made: a series page with no app link, which no recorded page is
-test('a series page naming no id answers nothing, and is read again on the next ask', async () => {
+// recorded: That Time I Got Reincarnated as a Slime's novel, whose page says `BOOKS` where both comics' say `COMICS`
+test('a novel lists nothing and settles with no error, its episodes never asked, and is not read again', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-  const page = String(RECORDED[`${TAPAS}/series/solo-leveling-comic`]).replaceAll('tapastic://series/202473', '')
-  expect(page, 'the control: the id is gone').not.toContain('202473')
-  expect(await ask({ uri: SOLO_LEVELING, units: true }, { ...RECORDED, [`${TAPAS}/series/solo-leveling-comic`]: page })).toMatchObject({ asked: [`${TAPAS}/series/solo-leveling-comic`], media: null })
-  expect(error).toHaveBeenCalledOnce()
-  const { asked, media } = await ask({ uri: SOLO_LEVELING, units: true })
-  expect(asked[0]).toBe(`${TAPAS}/series/solo-leveling-comic`)
-  expect(media.episodes).toHaveLength(11)
+  const slug = 'that-time-i-got-reincarnated-as-a-slime-novel'
+  const novel = `tapas:en.${slug.replaceAll('-', '_')}`
+  const answers = { ...RECORDED, [`${TAPAS}/series/${slug}`]: fixture(`series-${slug}.html`) }
+  expect(await ask({ uri: novel, units: true }, answers)).toEqual({ asked: [`${TAPAS}/series/${slug}`], init: [[]], media: null })
+  expect(await ask({ uri: novel, units: true }, answers), 'asked again').toMatchObject({ asked: [], media: null })
+  const { media } = await ask({ uri: `ag:(${novel},tapas:en.solo_leveling_comic)`, units: true }, answers)
+  expect([media.uri, media.episodes.length], 'the comic beside it still answers').toEqual(['tapas:en.solo_leveling_comic', 11])
+  expect(error).not.toHaveBeenCalled()
+})
+
+// hand-made: a series page with no app link, and one naming no kind, which no recorded page is
+test('a series page naming no id or no kind answers nothing, and is read again on the next ask', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const recorded = String(RECORDED[`${TAPAS}/series/solo-leveling-comic`])
+  for (const [part, page] of [['202473', recorded.replaceAll('tapastic://series/202473', '')], ['seriesType', recorded.replace('seriesType: \'COMICS\',', '')]] as const) {
+    await newTab()
+    error.mockClear()
+    expect(page, `the control: the ${part} is gone`).not.toContain(part)
+    expect(await ask({ uri: SOLO_LEVELING, units: true }, { ...RECORDED, [`${TAPAS}/series/solo-leveling-comic`]: page }), part).toMatchObject({ asked: [`${TAPAS}/series/solo-leveling-comic`], media: null })
+    expect(error, part).toHaveBeenCalledOnce()
+    const { asked, media } = await ask({ uri: SOLO_LEVELING, units: true })
+    expect(asked[0], part).toBe(`${TAPAS}/series/solo-leveling-comic`)
+    expect(media.episodes, part).toHaveLength(11)
+  }
 })
 
 // hand-made: a 404 on each window in turn, which no recording answered
