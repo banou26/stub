@@ -2,7 +2,7 @@
 // movie, Chinese and Korean animation is anime, and live-action adaptations never are.
 import { expect, test } from 'vite-plus/test'
 
-import { isSiteHost, listsBooks, mediumOfCategories, setSite, site, siteAllows, siteAsks, siteLinksOf, siteLists, siteOf, type Site } from '../../src/site'
+import { asksReading, isSiteHost, listsBooks, mediumOfCategories, setSite, site, siteAllows, siteAsks, siteLinksOf, siteLists, siteOf, type Site } from '../../src/site'
 import { READING_ORIGINS } from '../../src/worker/graph/plugins/origins'
 
 const SITES: Site[] = ['anime', 'movie', 'series', 'stub']
@@ -92,6 +92,7 @@ test('the reading platforms are asked only on the site that lists books, stub.fk
   expect(READING_ORIGINS.size, 'the twelve').toBe(12)
   for (const origin of READING_ORIGINS) expect(SITES.map(site => siteAsks(origin, site)), origin).toEqual([false, false, false, true])
   expect(SITES.map(site => siteAsks('anilist', site)), 'the control: AniList, asked by anime too').toEqual([true, false, false, true])
+  expect(SITES.map(site => asksReading(site)), 'so only it lists a book\'s chapters').toEqual([false, false, false, true])
 })
 
 const links = (address: string) => siteLinksOf(new URL(address)).map(({ site, href }) => [site, href])

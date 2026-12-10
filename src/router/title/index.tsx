@@ -30,7 +30,7 @@ import { filmRelease } from '../home/episodes'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, personPath, Route } from '../path'
 import { seasonLabel } from '../search/params'
-import { ANIME_CATALOGUES, UNLISTED_CATEGORY } from '../../site'
+import { ANIME_CATALOGUES, asksReading, UNLISTED_CATEGORY } from '../../site'
 import { fetchImdbTitleCredits } from '../../worker'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { originsOfUri, routeMediaUri } from '../../utils/uri'
@@ -985,7 +985,7 @@ const TitlePage = () => {
           />
           {
             !media || isMovie ? undefined
-              : book ? <Chapters input={asked} tracked={tracked}/>
+              : book ? asksReading() && <Chapters input={asked} tracked={tracked}/>
               : (
                 <section data-episodes>
                   <h2>{intl.formatMessage({ id: 'Episodes', defaultMessage: 'Episodes' })}</h2>

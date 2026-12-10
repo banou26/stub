@@ -102,3 +102,6 @@ export const ANIME_CATALOGUES = ['anilist', 'mal', 'kitsu', 'livechart', 'anizip
 export const siteAsks = (origin: string, current: Site = site): boolean =>
   READING_ORIGINS.has(origin) ? BOOK_LISTINGS.includes(current)
   : (current !== 'movie' && current !== 'series') || !ANIME_CATALOGUES.includes(origin)
+
+/** Whether a site asks a reading platform, and so lists a book's chapters on its page and preview. */
+export const asksReading = (current: Site = site): boolean => [...READING_ORIGINS].some(origin => siteAsks(origin, current))

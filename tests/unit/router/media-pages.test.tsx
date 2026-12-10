@@ -812,6 +812,27 @@ describe('a book\'s chapter list', () => {
     })
   }
 
+  // anime.fkn.app answers a book's page beside the anime it relates to, and no site but stub.fkn.app asks the platforms
+  test('a site that asks no reading platform mounts no chapter list, so asks no book\'s chapters', async () => {
+    const { setSite } = await import('../../../src/site')
+    answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: [chapter(1), chapter(2)] }
+    try {
+      for (const site of ['anime', 'movie', 'series', 'stub'] as const) {
+        setSite(site)
+        for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
+          answers.units = []
+          const { host, answer } = open(book.uri)
+          answer(book)
+          const drawn = root(host).querySelectorAll('[data-chapters] .chapter').length
+          expect([answers.units.length > 0, drawn], `${site}, ${name}`).toEqual(site === 'stub' ? [true, 2] : [false, 0])
+          unmount(hosts.pop()!)
+        }
+      }
+    } finally {
+      setSite('stub')
+    }
+  })
+
   test('past seven pages a box takes a chapter\'s number and shows its page, its row focused', async () => {
     const { host, answer } = titlePage(book.uri)
     answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: Array.from({ length: 85 }, (_, index) => chapter(index + 1)) }

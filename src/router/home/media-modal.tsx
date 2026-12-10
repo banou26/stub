@@ -27,6 +27,7 @@ import TraceLink from '../debug/link'
 import ShareButton from '../../components/share-button'
 import { carriedSearch } from '../debug/trace'
 import { routeMediaUri } from '../../utils/uri'
+import { asksReading } from '../../site'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
@@ -1127,7 +1128,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
         />
         {
           isMovie || !data?.media ? undefined
-            : book ? <Chapters key={uri} input={asked} tracked={tracked} className="chapter-list"/>
+            : book ? asksReading() && <Chapters key={uri} input={asked} tracked={tracked} className="chapter-list"/>
             : (
               <div className="episode-list">
                 {current ? <Episodes key={uri} media={current} tracked={tracked} settled={settled}/> : <EpisodesPlaceholder/>}
