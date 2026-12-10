@@ -3554,6 +3554,8 @@ test('the heading\'s control draws normal rows and back, by keyboard too, kept o
 
 test('right to left, the chapter rows mirror: the label at the start, the language mark at the icon\'s end, nothing sideways, at 1440 and 390 px', async ({ page }) => {
   await servePlatforms(page)
+  // a reader of Arabic alone, so the English edition first carries its mark
+  await browserLanguages(page, ['ar'])
   await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ar'])
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
