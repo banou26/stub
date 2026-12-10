@@ -1,7 +1,7 @@
 {
   "name": "Stub",
   "short_name": "Stub",
-  "description": "Shows, movies, anime, manga and light novels, all in one place from your browser",
+  "description": "Shows, movies, anime, manga and webtoons, all in one place from your browser",
   "id": "/",
   "start_url": "/",
   "scope": "/",
