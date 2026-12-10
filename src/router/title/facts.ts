@@ -13,6 +13,7 @@ import { MediaStatus } from '../../generated/graphql'
 import { intl, NAME_LIST } from '../../i18n'
 import { formatLabel, publishingStatusLabel, seasonLabel, statusLabel } from '../search/params'
 import { releaseDateLabel, releaseDay } from '../../utils/release-date'
+import { safeHttpUrl } from '../../utils/url'
 import { workFormatLabel } from '../../utils/relation-labels'
 import { isWebtoon } from '../../worker/graph/plugins/origins'
 import { filmRelease } from '../home/episodes'
@@ -276,7 +277,7 @@ const READ_LABEL: Record<PlayLabel, ReadLabel> = { Play: 'Read', Continue: 'Cont
  * opens, the first. Read and Reread open the lowest numbered, or in a list with no number its last row; Continue the
  * lowest numbered above the progress, only when that is the next one, at most one above it (10.5 or 11 after 10). No
  * chapter when the list names none (it has not answered, its pages skip the next one, or the viewer is at or past its
- * newest), or when its row opens it in none of the viewer's languages.
+ * newest), or when its row opens it in none of the viewer's languages or at no http or https address.
  */
 export const readTarget = (rows: readonly ChapterRow[], summary: Tracked): { label: ReadLabel, chapter?: ChapterRow } => {
   const label = READ_LABEL[playLabel(summary)]
@@ -284,7 +285,8 @@ export const readTarget = (rows: readonly ChapterRow[], summary: Tracked): { lab
   const chapter = label === 'Continue'
     ? rows.findLast(({ number }) => number !== undefined && number > progress && number <= progress + 1)
     : rows.findLast(({ number }) => number !== undefined) ?? rows.at(-1)
-  return { label, chapter: chapter?.platforms[0]?.own ? chapter : undefined }
+  const platform = chapter?.platforms[0]
+  return { label, chapter: platform?.own && safeHttpUrl(platform.url) ? chapter : undefined }
 }
 
 /**

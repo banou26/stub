@@ -289,6 +289,12 @@ test('the chapter opens where its row does, only in one of the viewer\'s languag
   }
 })
 
+test('a chapter at an address that opens no web page is not named, so the button opens the book\'s reader', () => {
+  const at = (url: string) => readTarget(chapterRows([slot(1, node('webtoon', 'en', '1', 'Episode 1', '2019-01-02T00:00:00Z', { url }))], ['en']), undefined)
+  expect(at('https://www.webtoons.com/en/viewer?title_no=1&episode_no=1').chapter, 'the control: a web page').toBeDefined()
+  expect(at('javascript:alert(1)')).toEqual({ label: 'Read', chapter: undefined })
+})
+
 // Tower of God's recorded English windows, whose shown numbers restart, numbered by WEBTOON's own count
 test('in a list numbered by its platform\'s own count, the button reads that count', async () => {
   const pages = ['tower-of-god-1', 'tower-of-god-2'].map(name => recorded(`webtoon/${name}.json`))
