@@ -174,8 +174,8 @@ const Privacy = () => (
     <p>
       A manga's or a webtoon's page and preview ask the reading sites its AniList entry links for the chapters each lists,
       through the proxy and with nothing of yours in the request, and draw each chapter's picture from that site's image
-      server (swebtoon-phinf.pstatic.net for WEBTOON, us-a.tapas.io for Tapas, cdn-scissors.gigaviewer.com for the
-      others), which sees your IP address:
+      server (swebtoon-phinf.pstatic.net for WEBTOON, us-a.tapas.io for Tapas, shared-comic.pstatic.net for Naver
+      Webtoon, cdn-scissors.gigaviewer.com for the others), which sees your IP address:
     </p>
     <ul css={hostsStyle}>
       {READING_SITES.map(site => <li key={site.origin}>{site.name} <span className="host">{site.host}</span></li>)}

@@ -8,6 +8,7 @@ import { memoryLocation } from 'wouter/memory-location'
 import { STORED } from '../../../src/router/privacy/stored-data'
 import { READING_SITES } from '../../../src/sources/reading/sites'
 import { PICTURES } from '../../../src/sources/webtoon/extractor'
+import { PICTURES as NAVER_PICTURES } from '../../../src/sources/naver/extractor'
 import { FRONTEND_GRAPHQL_URL } from '../../../src/sources/anilist/frontend'
 import { asksViewerDirectly, DIRECT_FETCH_ORIGINS } from '../../../src/worker/direct-fetch'
 
@@ -134,7 +135,7 @@ test('names every reading site a manga\'s or a webtoon\'s page asks for its chap
   expect(items.map(item => item.querySelector('.host')!.textContent)).toEqual(READING_SITES.map(site => site.host))
   expect(items.map(item => item.firstChild!.textContent!.trim())).toEqual(READING_SITES.map(site => site.name))
   expect(page).toContain('with nothing of yours in the request')
-  for (const picture of [new URL(PICTURES).host, 'us-a.tapas.io', 'cdn-scissors.gigaviewer.com']) expect(page, picture).toContain(picture)
+  for (const picture of [new URL(PICTURES).host, 'us-a.tapas.io', new URL(NAVER_PICTURES).host, 'cdn-scissors.gigaviewer.com']) expect(page, picture).toContain(picture)
 })
 
 test('says what a source added in Settings or by a link is told of the viewer: the languages, and what they entered for it', () => {
