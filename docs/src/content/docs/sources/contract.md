@@ -34,7 +34,7 @@ file exists:
 > this module exports IS what runs. A source is disabled by not being exported here, which is a
 > deletion of one line and therefore silently undone by anyone adding one back.
 
-That test pins the count at `expect(names).toHaveLength(39)` (`tests/unit/sources/index.test.ts:41`)
+That test pins the count at `expect(names).toHaveLength(40)` (`tests/unit/sources/index.test.ts:41`)
 and every name individually at `:35-40`, so a wildcard edit that took the others down with it cannot
 pass by taking everything down.
 
