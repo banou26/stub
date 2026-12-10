@@ -193,10 +193,11 @@ const BROWSED_BOOKS = BOOKS.map(({ data: { Media: { relations, recommendations, 
 const bookNode = ({ data: { Media: { id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate } } }: (typeof BOOKS)[number]) =>
   ({ id, idMal, type, format, status, episodes, siteUrl, title, coverImage, startDate })
 // Chainsaw Man with no MyAnimeList id, as many webtoons and novels have, so its address stays one of AniList ids alone,
-// and its English reader under a long name
+// and its English reader under a long name, with one in Arabic beside it, so a page right to left has a Read
 const SPEC_LONG_READER = { data: { Media: {
   ...CHAINSAW_MAN.data.Media, id: 900160, idMal: null, title: { ...CHAINSAW_MAN.data.Media.title, english: 'Spec Long Reader' },
-  externalLinks: CHAINSAW_MAN.data.Media.externalLinks.map(link => link.site === 'MANGA Plus' ? { ...link, site: 'MANGA Plus by SHUEISHA Global Reading Service' } : link),
+  externalLinks: [...CHAINSAW_MAN.data.Media.externalLinks, { ...CHAINSAW_MAN.data.Media.externalLinks.find(link => link.site === 'MANGA Plus')!, language: 'Arabic' }]
+    .map(link => link.site === 'MANGA Plus' ? { ...link, site: 'MANGA Plus by SHUEISHA Global Reading Service' } : link),
 } } }
 // Look Back, read without its credits, with Chainsaw Man's, so its page settles as the others' do
 const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSAW_MAN.data.Media.characters, staff: CHAINSAW_MAN.data.Media.staff } } }

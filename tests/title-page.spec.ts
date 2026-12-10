@@ -3522,6 +3522,150 @@ test('a chapter at or under the progress the viewer tracks carries the read mark
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.matches('.chapter > a.open'), [bar!.x + bar!.width / 2, bar!.y + bar!.height / 2]), 'a click on the mark opens the chapter').toBe(true)
 })
 
+// A book's big button as Play is a show's, the owner's ask of 2026-12-08: Read, Continue once a chapter is read and
+// Reread once completed, opening that chapter on its row's first platform, in a new tab, and else the book's reader
+const CHAPTER_1 = 'https://shonenjumpplus.com/episode/10834108156650024834'
+const CHAPTER_98 = 'https://shonenjumpplus.com/episode/3270375685341574016'
+const ON_JUMP_PLUS = 'Read on Shonen Jump+ in Japanese'
+/** The book's big button on its page, or in its preview. */
+const readButton = (root: Page | Locator) => root.locator('.actions a.play.read')
+
+/**
+ * Chainsaw Man's big button reads `label` and opens `href` on Shonen Jump+, named in its tooltip, on its page and in its
+ * preview, at 1440 and 390 px, inside the screen, its text at AA, nothing scrolling sideways.
+ */
+const expectRead = async (page: Page, label: string, href: string) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const [where, read] of [['its page', readButton(page)], ['its preview', readButton(modal(page))]] as const) {
+      if (where === 'its page') await openBook(page, CHAINSAW_MAN)
+      else await page.goto(`${origin}/media/${CHAINSAW_MAN}`)
+      const at = `${label}, ${where} at ${width} px`
+      await expect(read, at).toHaveAttribute('href', href, { timeout: 30_000 })
+      await expect(read, at).toHaveText(label)
+      await expect(read, `${at}: where it opens, in its tooltip`).toHaveAttribute('title', ON_JUMP_PLUS)
+      await expect(read, `${at}: in a new tab`).toHaveAttribute('target', '_blank')
+      const box = (await read.boundingBox())!
+      expect(box.x + box.width, `${at}: inside the screen`).toBeLessThanOrEqual(width)
+      expect((await pillLook(read)).contrast, `${at}: its text holds AA`).toBeGreaterThanOrEqual(4.5)
+      expect(await overflowX(page), `${at}: nothing scrolls sideways`).toBe(0)
+    }
+  }
+}
+
+/** Clicks the big button on a book's page, which opens `href` in a new tab, and closes the tab. */
+const expectOpens = async (page: Page, href: string, message: string) => {
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), readButton(page).click()])
+  await expect.poll(() => tab.url(), message).toBe(href)
+  await tab.close()
+}
+
+test('a manga\'s Read opens its first chapter, Continue at chapter 97 the 98th and Reread the first, in a new tab, marking nothing read, on its page and in its preview, at 1440 and 390 px', async ({ page }) => {
+  test.setTimeout(300_000)
+  await servePlatforms(page)
+  const list = chapterList(page)
+  const marked = () => list.locator('.chapter').evaluateAll(rows => rows.flatMap(row => row.querySelector('.bar') ? [row.querySelector('.label')!.textContent] : []))
+
+  await expectRead(page, 'Read', CHAPTER_1)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, CHAINSAW_MAN)
+  await expect(readButton(page)).toHaveAttribute('href', CHAPTER_1, { timeout: 30_000 })
+  await expectOpens(page, CHAPTER_1, 'Read opens its first chapter in a new tab')
+  await expect(list.locator('.chapter .label')).toHaveText(CHAINSAW_NEWEST)
+  expect(await marked(), 'opening it marks nothing read').toEqual([])
+
+  const row = titleRow(page)
+  await bookRow(row)
+  await row.locator('.row > .edit .more').click()
+  const input = row.locator('input[name="compact-progress"]')
+  await input.fill('97')
+  await input.press('Enter')
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub')
+  await expect(readButton(page), 'as the tracking changes').toHaveText('Continue')
+  await expect(readButton(page)).toHaveAttribute('href', CHAPTER_98)
+  await expectRead(page, 'Continue', CHAPTER_98)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, CHAINSAW_MAN)
+  await expect(readButton(page)).toHaveAttribute('href', CHAPTER_98, { timeout: 30_000 })
+  await expectOpens(page, CHAPTER_98, 'Continue opens chapter 98 in a new tab')
+  await expect(titleRow(page).locator('input[name="compact-progress"]'), 'opening it marks nothing read').toHaveValue('97')
+  expect(await marked(), 'nor marks chapter 98').toEqual(['Ch 97', 'Ch 96', 'Ch 50', 'Ch 49', 'Ch 48'])
+
+  await titleRow(page).locator('select[name="compact-status"]').selectOption('COMPLETED')
+  await expect(titleRow(page).getByRole('status')).toHaveText('Saved to Stub')
+  await expect(readButton(page), 'as the tracking changes').toHaveText('Reread')
+  await expectRead(page, 'Reread', CHAPTER_1)
+
+  // the control: an anime's Play, by the same rules, still opens its episode in stub
+  await page.goto(`${origin}/title/${SPEC_RATED}`)
+  await expect(page.locator('.actions a.play')).toHaveText('Play', { timeout: 30_000 })
+  await expect(page.locator('.actions a.play')).toHaveAttribute('href', /^\/watch\//)
+  await expect(page.locator('.actions a.play')).not.toHaveAttribute('target', /./)
+})
+
+/** Every label, size and address the big button had at each change of the page, from its first draw. */
+const watchReadButtons = (page: Page) => page.addInitScript(() => {
+  const seen: [string, number, number, string][] = []
+  Object.assign(window, { readButtonsSeen: seen })
+  new MutationObserver(() => {
+    const read = document.querySelector('.modal .actions a.play.read, .body > .actions a.play.read')
+    if (!read) return
+    const { width, height } = read.getBoundingClientRect()
+    const at: [string, number, number, string] = [read.textContent ?? '', width, height, read.getAttribute('href') ?? '']
+    if (seen.at(-1)?.join() !== at.join()) seen.push(at)
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+})
+
+test('a manga\'s Read keeps its label and its size as its chapters answer after it is drawn, only where it opens changing, on its page and in its preview, at 1440 and 390 px', async ({ page }) => {
+  test.setTimeout(180_000)
+  await servePlatforms(page)
+  await watchReadButtons(page)
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const [where, open] of [['its page', `${origin}/title/${CHAINSAW_MAN}`], ['its preview', `${origin}/media/${CHAINSAW_MAN}`]] as const) {
+      await page.goto(open)
+      await expect(readButton(where === 'its page' ? page : modal(page))).toHaveAttribute('href', CHAPTER_1, { timeout: 30_000 })
+      const seen = await page.evaluate(() => (window as unknown as { readButtonsSeen: [string, number, number, string][] }).readButtonsSeen)
+      const at = `${where} at ${width} px`
+      expect(seen.map(([, , , href]) => href).filter((href, index, hrefs) => href !== hrefs[index - 1]), `${at}: drawn to its reader, then to the chapter once the list answered`).toEqual(['https://mangaplus.shueisha.co.jp/titles/100037', CHAPTER_1])
+      expect(new Set(seen.map(([label, buttonWidth, buttonHeight]) => `${label} ${buttonWidth} ${buttonHeight}`)).size, `${at}: one label and one size throughout`).toBe(1)
+    }
+  }
+})
+
+test('right to left, Read opens the first chapter, its icon at its start, its tooltip in Arabic, inside the screen and ringed by the keyboard, on the page and in the preview, at 1440 and 390 px', async ({ page }) => {
+  test.setTimeout(180_000)
+  await servePlatforms(page)
+  await browserLanguages(page, ['ar'])
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ar'])
+  // the home's banner under the preview held on the season's first anime: Chainsaw Man in it would claim the Shonen Jump+
+  // chapters this copy of it links, and the copy would list none
+  await page.addInitScript(() => { Math.random = () => 0 })
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const where of ['its page', 'its preview'] as const) {
+      if (where === 'its page') await openBook(page, SPEC_LONG_READER)
+      else await page.goto(`${origin}/media/${SPEC_LONG_READER}`)
+      const read = readButton(where === 'its page' ? page : modal(page))
+      const at = `${where} at ${width} px`
+      await expect(read, at).toHaveAttribute('href', CHAPTER_1, { timeout: 30_000 })
+      expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
+      await expect(read, at).toHaveText('اقرأ')
+      await expect(read, `${at}: the platform and its language in Arabic`).toHaveAttribute('title', /^اقرأ على .*Shonen Jump\+.* \(.*اليابانية.*\)$/)
+      const [button, icon] = await Promise.all([read.boundingBox(), read.locator('svg').boundingBox()])
+      expect(button!.x + button!.width - (icon!.x + icon!.width), `${at}: the icon at its start, the right`).toBeLessThan(icon!.x - button!.x)
+      expect(button!.x, `${at}: inside the screen`).toBeGreaterThanOrEqual(0)
+      expect(button!.x + button!.width, `${at}: inside the screen`).toBeLessThanOrEqual(width)
+      await read.focus()
+      await page.keyboard.press('Shift+Tab')
+      await page.keyboard.press('Tab')
+      const ring = await read.evaluate(element => [element === document.activeElement, element.matches(':focus-visible'), getComputedStyle(element).outlineStyle, getComputedStyle(element).outlineWidth])
+      expect(ring, `${at}: its keyboard ring`).toEqual([true, true, 'solid', '2px'])
+      expect(await overflowX(page), `${at}: nothing scrolls sideways`).toBe(0)
+    }
+  }
+})
+
 test('the heading\'s control draws normal rows and back, by keyboard too, kept over a reload, with no motion, at 1440 and 390 px', async ({ page }) => {
   await servePlatforms(page)
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
