@@ -76,7 +76,10 @@ export const FORMAT_OPTIONS: readonly FilterChoice<MediaType>[] = [
   { value: MediaType.Ona, label: defineMessage({ id: 'ONA', defaultMessage: 'ONA' }) },
 ]
 
-/** The book formats, after the video ones, in the words a relation's kind is written in: no novel, which no list draws. */
+/**
+ * The book formats stub lists, after the video ones in the search's picker, and in home's Popular reads row, in the words
+ * a relation's kind is written in: no novel, which no list draws.
+ */
 export const BOOK_FORMAT_OPTIONS: readonly FilterChoice<MediaType>[] = [
   { value: MediaType.Manga, label: defineMessage({ id: 'Manga', defaultMessage: 'Manga' }) },
   { value: MediaType.OneShot, label: defineMessage({ id: 'One Shot', defaultMessage: 'One Shot' }) },

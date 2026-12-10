@@ -3,7 +3,7 @@ import { afterAll, describe, expect, test } from 'vite-plus/test'
 import { MediaCategory, MediaSeason, MediaStatus, MediaType } from '../../../src/generated/graphql'
 import { startLanguage } from '../../../src/i18n'
 import {
-  EMPTY_SEARCH_FILTERS, SITE_GENRES, YEAR_MIN,
+  BOOK_FORMAT_OPTIONS, EMPTY_SEARCH_FILTERS, SITE_GENRES, YEAR_MIN,
   choiceLabel, formatLabel, formatOptions, genreLabel, hasSearchFilters, legacySearchTerm, namesAQuery, parseSearchFilters, pickFormats,
   readsBooks, sceneOf, scenePath, searchFiltersQuery, searchHeading, searchPath, seasonLabel, seasonValue, statusLabel, statusOptions,
   workStatusLabel, yearMax,
@@ -94,6 +94,12 @@ describe('books in the search', () => {
   test('stub.fkn.app offers Manga and One Shot after the video formats, no site offers Light Novel, and no other site a book', () => {
     expect(values('stub')).toEqual(['TV', 'MOVIE', 'TV_SHORT', 'SPECIAL', 'OVA', 'ONA', 'MANGA', 'ONE_SHOT'])
     for (const site of ['anime', 'movie', 'series'] as const) expect(values(site), site).toEqual(['TV', 'MOVIE', 'TV_SHORT', 'SPECIAL', 'OVA', 'ONA'])
+  })
+
+  // the picker hides a novel by the site's listing rule, but home's Popular reads row asks AniList for these as they are,
+  // and a novel asked for there takes a place of the page that the listing then drops
+  test('the book formats stub lists, which home\'s Popular reads row asks AniList for, are Manga and One Shot', () => {
+    expect(BOOK_FORMAT_OPTIONS.map(option => option.value)).toEqual(['MANGA', 'ONE_SHOT'])
   })
 
   test('a book format reads on stub.fkn.app and is dropped on anime.fkn.app, and a novel on both', () => {

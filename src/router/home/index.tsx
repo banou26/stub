@@ -4,7 +4,7 @@ import { useState, useMemo, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { gql } from '../../generated'
-import { MediaCategory, MediaSort, MediaType, type MediaPageInput } from '../../generated/graphql'
+import { MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
 import HomeTheater from './theater'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
@@ -14,7 +14,7 @@ import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
 import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
 import { orderKeys, settledOrder } from '../../utils/settled-order'
-import { searchPath, seasonValue } from '../search/params'
+import { BOOK_FORMAT_OPTIONS, searchPath, seasonValue } from '../search/params'
 import { mediaSeasonNow } from '../../sources/season'
 import { layer } from '../../layers'
 import { site, type Site } from '../../site'
@@ -90,8 +90,8 @@ const CURRENT_SEASON_SEARCH = searchPath(CURRENT_SEASON)
 
 const POPULAR_MOVIES = { categories: [MediaCategory.Movie] }
 const POPULAR_SHOWS = { categories: [MediaCategory.Series] }
-// AniList's most followed manga, webtoons and one-shots, the only source that lists them
-const POPULAR_BOOKS = { formats: [MediaType.Manga, MediaType.OneShot], sorts: [MediaSort.PopularityDesc] }
+// AniList's most followed books of the formats stub lists, the only source that lists them
+const POPULAR_BOOKS = { formats: BOOK_FORMAT_OPTIONS.map(({ value }) => value), sorts: [MediaSort.PopularityDesc] }
 
 type Row = 'season' | 'movies' | 'shows' | 'books'
 
