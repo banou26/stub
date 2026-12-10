@@ -51,6 +51,16 @@ test('a detail page, a volume, a link of another kind, a disabled one and one on
   ], 'MANGA')).toEqual([])
 })
 
+// The Canvas work is the one measured (tests/fixtures/webtoon/README.md); the `challenge` path is Canvas's older name
+test('a WEBTOON Canvas work mints nothing, as its list is not where an Original\'s is', () => {
+  expect(readingHandles([
+    link('https://www.webtoons.com/en/canvas/charlotte-and-dribs/list?title_no=1122791'),
+    link('https://www.webtoons.com/en/challenge/charlotte-and-dribs/list?title_no=1122791'),
+    link('https://m.webtoons.com/fr/canvas/une-oeuvre/list?title_no=900001'),
+  ], 'MANGA')).toEqual([])
+  expect(readingHandles([link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154')], 'MANGA'), 'the control: an Original').toHaveLength(1)
+})
+
 test('only a format a site lists its works in: no novel and no anime', () => {
   const links = [link('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'), link('https://shonenjumpplus.com/episode/10834108156650024834')]
   expect(readingHandles(links, 'NOVEL')).toEqual([])

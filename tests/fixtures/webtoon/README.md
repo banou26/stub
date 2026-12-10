@@ -14,3 +14,11 @@ Here they are indented, and the trimming below only removes rows from `result.ep
 | `unknown-title.json` | title 999999999 | none: HTTP 200 with `{"result":null,"message":null,"success":false}` | whole |
 
 Hand-made in the test, and never answered by WEBTOON: a 404, and a 500 on a second page.
+
+## Canvas, measured 2026-12-10
+
+Signed out, from Japan, with a plain client. Canvas work 1122791 (`/en/canvas/charlotte-and-dribs/list?title_no=1122791`,
+found on `https://www.webtoons.com/en/canvas/list?genreTab=ALL&sortOrder=UPDATE`) asked of the list above answered
+HTTP 200 with the bytes of `unknown-title.json`, and asked of `https://m.webtoons.com/api/v1/canvas/1122791/episodes?pageSize=500`
+answered its episodes. Canvas numbers its works apart, so a Canvas link mints no handle
+(`tests/unit/sources/reading/links.test.ts`).

@@ -8,10 +8,12 @@ export type ReadingHandle = { origin: string, id: string, url: string, scope: 'R
 
 // The edition a link names, `<language>.<id>`. WEBTOON's path starts with its edition's language (`/zh-hant/...`), and
 // the shared reader's sites publish in Japanese, its id an episode's rather than the series' the episode is in.
+// WEBTOON's Canvas (once `challenge`) numbers its works apart: the episode list Originals are read from answers Canvas
+// 1122791 with no result, and only `/api/v1/canvas/` lists it (measured signed out, 2026-12-10).
 const EDITIONS: Record<ReadingSite['family'], (path: string, id: string) => string | undefined> = {
   webtoon: (path, id) => {
-    const language = /^\/([a-z]{2,3})(?:-[a-z]+)?\//.exec(path)?.[1]
-    return language && `${language}.${id}`
+    const [, language, section] = /^\/([a-z]{2,3})(?:-[a-z]+)?\/([^/]+)\//.exec(path) ?? []
+    return language && section !== 'canvas' && section !== 'challenge' ? `${language}.${id}` : undefined
   },
   gigaviewer: (_, id) => `ja.e${id}`,
 }
