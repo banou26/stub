@@ -7,7 +7,7 @@ import type { SourceAccess } from '../../plugin-api'
 import type { FknBackend } from '../../utils/fkn-backend'
 
 import { css } from '@emotion/react'
-import { BookOpen, LucidePlay } from 'lucide-react'
+import { LucidePlay } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -317,22 +317,6 @@ export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined })
       <Link className="play" href={getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri: target.episodeUri })}>
         <LucidePlay size={20} fill="currentColor" aria-hidden="true"/>{intl.formatMessage(PLAY_LABELS[target.label])}
       </Link>
-    )
-    : null
-}
-
-/**
- * A book's big button in place of Play, reading Read as a show's reads Play: its official reader, opened in a new tab,
- * as a source's page is, and named in the button's tooltip.
- */
-export const ReadOn = ({ link }: { link: { site: string, url: string } }) => {
-  const intl = useIntl()
-  const href = safeHttpUrl(link.url)
-  return href
-    ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer" title={intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name: link.site })}>
-        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Read#start reading', defaultMessage: 'Read', description: 'start reading' })}
-      </a>
     )
     : null
 }

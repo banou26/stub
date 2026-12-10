@@ -21,7 +21,8 @@ import { firstSeasonRedirect } from '../../components/media-seasons'
 import { mediumOfCategories, site } from '../../site'
 import { getRoutePath, getRouterRoutePath, Route } from '../path'
 import { readOn } from '../title/facts'
-import { GET_MEDIA_DETAILS, MediaPlay, ReadOn, useSettledOnce } from './media-details'
+import { ReadOn } from './chapters'
+import { GET_MEDIA_DETAILS, MediaPlay, useSettledOnce } from './media-details'
 import { currentMedia, pageMedium } from './modal-media'
 
 const style = css`

@@ -10,7 +10,7 @@ import { memoryLocation } from 'wouter/memory-location'
 import { MediaCategory } from '../../../src/generated/graphql'
 
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['BookOpen', 'Info', 'LucidePause', 'LucidePlay', 'Volume', 'Volume1', 'Volume2', 'VolumeX'].map(name => [name, () => null])))
+  ['BookOpen', 'Info', 'LayoutList', 'List', 'LucidePause', 'LucidePlay', 'Volume', 'Volume1', 'Volume2', 'VolumeX'].map(name => [name, () => null])))
 
 const player = vi.hoisted(() => ({ fail: () => {} }))
 vi.mock('../../../src/components/yt-minimal-player', async () => {

@@ -22,15 +22,15 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
 import { carriedSearch } from '../debug/trace'
-import { Chapters } from '../home/chapters'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, ReadOn, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
+import { Chapters, ReadOn, useChapterRows } from '../home/chapters'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
 import { currentMedia, notKept, pageMedium } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import { filmRelease } from '../home/episodes'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, personPath, Route } from '../path'
 import { seasonLabel } from '../search/params'
-import { ANIME_CATALOGUES, asksReading, UNLISTED_CATEGORY } from '../../site'
+import { ANIME_CATALOGUES, UNLISTED_CATEGORY } from '../../site'
 import { fetchImdbTitleCredits } from '../../worker'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { originsOfUri, routeMediaUri } from '../../utils/uri'
@@ -811,6 +811,7 @@ const TitlePage = () => {
   const novel = bookCategoryOf(media?.type) === UNLISTED_CATEGORY
   const recommendations = media?.recommendations?.filter(({ node }) => novel || bookCategoryOf(node.type) !== UNLISTED_CATEGORY)
   const tracked = useTrackingSummary(media?.uri, media?.categories)
+  const chapters = useChapterRows(asked, tracked, !!media && book)
 
   // a layout effect, run as the answer is drawn: a plain one waits a frame, and a Back taken in that frame renders this
   // page again before the router moves on, which runs the waiting effect first, and it would grow the address over the
@@ -985,7 +986,7 @@ const TitlePage = () => {
           />
           {
             !media || isMovie ? undefined
-              : book ? asksReading() && <Chapters input={asked} tracked={tracked}/>
+              : book ? chapters && <Chapters uri={uri} rows={chapters}/>
               : (
                 <section data-episodes>
                   <h2>{intl.formatMessage({ id: 'Episodes', defaultMessage: 'Episodes' })}</h2>

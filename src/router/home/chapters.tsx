@@ -1,7 +1,8 @@
+import type { IntlShape } from 'react-intl'
 import type { Tracked } from '../title/facts'
 
 import { css } from '@emotion/react'
-import { LayoutList, List } from 'lucide-react'
+import { BookOpen, LayoutList, List } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -10,11 +11,13 @@ import { gql } from '../../generated'
 import { EpisodeUnit } from '../../generated/graphql'
 import OriginIcon from '../../components/origin-icon'
 import Paged from '../../components/paged'
+import { asksReading } from '../../site'
 import { languageName } from '../../sources/catalog'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { READING_SITES } from '../../sources/reading/sites'
 import { readChapterView, setChapterView, watchChapterView, type ChapterView } from '../../utils/chapter-view'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
+import { safeHttpUrl } from '../../utils/url'
 import { useSetting } from '../../utils/use-setting'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle } from './media-details'
@@ -307,6 +310,11 @@ const style = css`
   }
 `
 
+/** "Read on" a site's `name`, and in `language` when it is another than the viewer's. */
+const readOnTip = (intl: IntlShape, name: string, language?: string) => language
+  ? intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, language) })
+  : intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
+
 const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string> }) => {
   const intl = useIntl()
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
@@ -337,13 +345,12 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
         <span className="platforms">
           {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
             const name = SITES.get(platform.origin)?.name ?? platform.origin
-            const tip = platform.own || !platform.language
-              ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
-              : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
+            const other = platform.own ? undefined : platform.language
+            const tip = readOnTip(intl, name, other)
             return (
               <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
                 <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
-                {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
+                {other ? <span className="language" aria-hidden="true">{other.toUpperCase()}</span> : undefined}
               </a>
             )
           })}
@@ -355,16 +362,28 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
 }
 
 /**
- * A book's chapters as the reading platforms its AniList entry links list them, newest first a page at a time, each row
- * opening its first edition, in the page's or the browser's languages, else English, and each of its platforms' icons
- * opening that one, all in a new tab. It asks for them itself, with `units`, which only a book's preview and page send,
- * and only where the site asks a reading platform (`asksReading`); nothing is drawn while no platform has listed a
- * chapter. The rows are compact or normal as the viewer last picked, on this heading's control. `tracked` marks the rows
- * at or under the viewer's progress read. Past seven pages a box takes a chapter's number and shows its page.
+ * A book's chapter rows (`chapterRows`) as the reading platforms its AniList entry links list them, for its list and its
+ * big button alike: newest first, each opening its first edition, in the page's or the browser's languages, else
+ * English, the rows at or under the viewer's `tracked` progress read. Asked with `units`, which only a book's preview
+ * and page send, only once the page knows it is a `book`, and only where the site asks a reading platform
+ * (`asksReading`); elsewhere nothing, and empty while no platform has listed a chapter.
  */
-export const Chapters = ({ input, tracked, className }: { input: { uri?: string, slug?: string }, tracked?: Tracked, className?: string }) => {
+export const useChapterRows = (input: { uri?: string, slug?: string }, tracked: Tracked, book: boolean): ChapterRow[] | undefined => {
   const intl = useIntl()
-  const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !input.uri })
+  const asked = book && asksReading()
+  const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !asked || !input.uri })
+  if (!asked) return undefined
+  const episodes = currentMedia(result, input.uri)?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
+  return chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0)
+}
+
+/**
+ * A book's chapter list, `useChapterRows`' rows a page at a time, each row and each of its platforms' icons opening its
+ * page in a new tab; nothing is drawn while there is none. The rows are compact or normal as the viewer last picked, on
+ * this heading's control. Past seven pages a box takes a chapter's number and shows its page.
+ */
+export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonly ChapterRow[], className?: string }) => {
+  const intl = useIntl()
   const view = useSetting(readChapterView, watchChapterView)
   const hidden = useHiddenIcons()
   // the row the box last showed, and how often, so the same number typed again shows it again
@@ -374,8 +393,6 @@ export const Chapters = ({ input, tracked, className }: { input: { uri?: string,
   useEffect(() => {
     if (jump) list.current?.children[jump.index % PAGE]?.querySelector<HTMLElement>('a.open')?.focus()
   }, [jump])
-  const episodes = currentMedia(result, input.uri)?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
-  const rows = chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0)
   if (!rows.length) return null
   const show = (event: Event) => {
     event.preventDefault()
@@ -411,7 +428,7 @@ export const Chapters = ({ input, tracked, className }: { input: { uri?: string,
           )
           : undefined
       }
-      <Paged key={`${input.uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index}>
+      <Paged key={`${uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index}>
         {page => (
           <ol ref={list} className={view === 'normal' ? 'chapters normal' : 'chapters'}>
             {page.map(row => <Chapter key={row.key} row={row} view={view} hidden={hidden}/>)}
@@ -420,4 +437,20 @@ export const Chapters = ({ input, tracked, className }: { input: { uri?: string,
       </Paged>
     </section>
   )
+}
+
+/**
+ * A book's big button in place of Play, reading Read as a show's reads Play: its official reader, opened in a new tab,
+ * as a source's page is, and named in the button's tooltip.
+ */
+export const ReadOn = ({ link }: { link: { site: string, url: string } }) => {
+  const intl = useIntl()
+  const href = safeHttpUrl(link.url)
+  return href
+    ? (
+      <a className="play read" href={href} target="_blank" rel="noreferrer" title={readOnTip(intl, link.site)}>
+        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Read#start reading', defaultMessage: 'Read', description: 'start reading' })}
+      </a>
+    )
+    : null
 }

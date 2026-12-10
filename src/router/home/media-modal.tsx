@@ -27,12 +27,11 @@ import TraceLink from '../debug/link'
 import ShareButton from '../../components/share-button'
 import { carriedSearch } from '../debug/trace'
 import { routeMediaUri } from '../../utils/uri'
-import { asksReading } from '../../site'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
-import { Chapters } from './chapters'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, ReadOn, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
+import { Chapters, ReadOn, useChapterRows } from './chapters'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
@@ -910,6 +909,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     ? { episode: film, mediaUri: data.media.uri, sources, settled, startDate: data.media.startDate, status: data.media.status }
     : undefined
   const tracked = useTrackingSummary(data?.media?.uri, data?.media?.categories)
+  const chapters = useChapterRows(asked, tracked, !!data?.media && book)
   // drawn as HTML as it comes: the worker answers the HTML form sanitized (src/worker/resolvers/utils.ts)
   const description = useMemo(
     () =>
@@ -1128,7 +1128,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
         />
         {
           isMovie || !data?.media ? undefined
-            : book ? asksReading() && <Chapters key={uri} input={asked} tracked={tracked} className="chapter-list"/>
+            : book ? chapters && <Chapters key={uri} uri={uri} rows={chapters} className="chapter-list"/>
             : (
               <div className="episode-list">
                 {current ? <Episodes key={uri} media={current} tracked={tracked} settled={settled}/> : <EpisodesPlaceholder/>}
