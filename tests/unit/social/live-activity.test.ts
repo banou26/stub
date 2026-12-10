@@ -257,6 +257,21 @@ describe('createLiveActivitySession', () => {
     expect(fake.clears).toBe(1)
   })
 
+  test('a refresh asks Social nothing before a video has played', async () => {
+    const fake = fakeCalls('allowed')
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000 })
+    session.updateMeta(BASE_META)
+    session.refreshPermission()
+    session.report({ paused: true, time: 0, rate: 1, duration: 1440 })
+    session.refreshPermission()
+    await flushMicrotasks()
+    expect([fake.checks, fake.sent.length]).toEqual([0, 0])
+    session.report({ paused: false, time: 0, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect([fake.checks, fake.sent.length], 'the control: once it plays').toEqual([1, 1])
+    session.dispose()
+  })
+
   test('does not send or clear when Live Activity grant is off, then starts once granted on visibility refresh', async () => {
     let now = 1_700_000_000_000
     const fake = fakeCalls('off')

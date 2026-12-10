@@ -240,11 +240,10 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
       void push()
     },
 
-    /** Asks Social again whether it may share, as when the page comes back into view. */
+    /** Asks Social again whether it may share, as when the page comes back into view, once something has played. */
     refreshPermission: () => {
-      if (disposed) return
       permission = 'unknown'
-      void (lastPlayback ? push() : ask())
+      void push()
     },
 
     dispose: () => {
