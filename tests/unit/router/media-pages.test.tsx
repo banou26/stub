@@ -819,6 +819,8 @@ describe('a book\'s chapter list', () => {
     const box = host.querySelector<HTMLInputElement>('[data-chapters] form input[type="number"]')
     expect(box, '85 chapters, past seven pages of 12').not.toBeNull()
     expect(box!.closest('label')?.textContent).toBe('Chapter')
+    // a number box with no step refuses a decimal as out of step, and never submits it
+    expect(box!.getAttribute('step'), 'a decimal chapter, 115.5, is a number it takes').toBe('any')
     // the page's DOM moves no focus, so the row is read off the element `focus` was called on
     const focus = vi.spyOn(HTMLElement.prototype, 'focus')
     box!.value = '10'

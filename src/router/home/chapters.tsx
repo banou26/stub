@@ -398,7 +398,7 @@ export const Chapters = ({ input, tracked, className }: { input: { uri?: string,
             <form css={jumpStyle} onSubmit={show}>
               <label>
                 {intl.formatMessage({ id: 'Chapter#jump to', defaultMessage: 'Chapter', description: 'jump to' })}
-                <input ref={box} type="number" inputMode="decimal"/>
+                <input ref={box} type="number" inputMode="decimal" step="any"/>
               </label>
             </form>
           )
