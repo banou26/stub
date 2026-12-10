@@ -137,12 +137,14 @@ test('publishes on play, pauses cleanly, handles visibility grant, and clears on
   expect(fake.sent[1]!.timestamps).toBeUndefined()
 
   await act(async () => {
-    render(<Probe link={link} sourceUri="cr:1" meta={{ ...META, singleFilm: true }}/>, host)
+    render(<Probe link={link} sourceUri="cr:1" meta={{ ...META, pausedLabel: 'En pause' }}/>, host)
     await Promise.resolve()
     await Promise.resolve()
   })
+  expect(fake.sent, 'the paused status goes out once').toHaveLength(2)
+  await link.emit(false, 12)
   expect(fake.sent).toHaveLength(3)
-  expect(fake.sent[2]!.detail).toBe('Paused')
+  expect(fake.sent[2]!.detail).toBe('E1015 - Straw Hat Luffy')
 
   unmount(hosts.pop()!)
   expect(fake.clears).toBe(1)

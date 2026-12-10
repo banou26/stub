@@ -144,7 +144,7 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
   let permission: 'unknown' | 'allowed' | 'blocked' | 'later' = 'unknown'
   let meta: WatchingMeta | undefined
   let lastPlayback: (WatchingPlayback & { at: number }) | undefined
-  let lastSent: { at: number, time: number, rate: number, duration?: number, key: string } | undefined
+  let lastSent: (WatchingPlayback & { at: number, key: string }) | undefined
   let beat: ReturnType<typeof setTimeout> | undefined
   // moved on by each clear, so that a send started before it is dropped
   let seq = 0
@@ -181,12 +181,13 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
     permission = state === 'allowed' ? 'allowed' : PASSING.includes(state) ? 'later' : 'blocked'
   }
 
-  // the activity's key when it is to be sent: forced, the first, changed, or playback moved off where the last one put
-  // it, a watch party's catch-up nudge of the speed aside
+  // the activity's key when it is to be sent: the first, the first at a pause, and while it plays one forced, changed, or
+  // with playback moved off where the last one put it, a watch party's catch-up nudge of the speed aside
   const sendKey = (playback: WatchingPlayback, activity: LiveActivity, at: number, force: boolean) => {
     const key = JSON.stringify({ ...activity, timestamps: undefined })
-    if (force || !lastSent || key !== lastSent.key) return key
-    if (playback.paused) return undefined
+    if (!lastSent) return key
+    if (playback.paused) return lastSent.paused ? undefined : key
+    if (force || key !== lastSent.key) return key
     const expected = lastSent.time + (at - lastSent.at) / 1000 * lastSent.rate
     const moved = !nudgeOf(playback.rate, lastSent.rate) || durationChanged(playback.duration, lastSent.duration)
       || Math.abs(playback.time - expected) > SEEK_DRIFT_S || at - lastSent.at >= LIVE_ACTIVITY_HEARTBEAT_MS
@@ -223,7 +224,7 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
         return
       }
       published = true
-      lastSent = { at, time: playback.time, rate: playback.rate, duration: playback.duration, key }
+      lastSent = { ...playback, at, key }
       if (playback.paused) stopBeat()
       else startBeat()
     } catch {} finally {

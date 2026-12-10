@@ -311,6 +311,30 @@ describe('createLiveActivitySession', () => {
     }
   })
 
+  test('the paused status goes out once: a change under it while paused sends nothing more, a play does', async () => {
+    vi.useFakeTimers()
+    let now = 1_700_000_000_000
+    const fake = fakeCalls('allowed')
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
+    session.updateMeta({ ...BASE_META, cover: undefined })
+    session.report({ paused: false, time: 10, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    session.report({ paused: true, time: 12, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect(fake.sent.map(({ ttlMs }) => ttlMs)).toEqual([90_000, PAUSED_ACTIVITY_TTL_MS])
+
+    session.updateMeta({ ...BASE_META, pausedLabel: 'En pause', buttonLabel: 'Regarder sur Stub' })
+    session.refreshPermission()
+    now += 600_000
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect([fake.sent.length, vi.getTimerCount()], 'a language switch, a late picture and a tab return while paused').toEqual([2, 0])
+
+    session.report({ paused: false, time: 12, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect(fake.sent.slice(2).map(({ image, buttons }) => [image, buttons?.[0]?.label]), 'the control: a play').toEqual([[BASE_META.cover, 'Regarder sur Stub']])
+    session.dispose()
+  })
+
   test('the beat stops at the end and on dispose', async () => {
     vi.useFakeTimers()
     const fake = fakeCalls('allowed')
