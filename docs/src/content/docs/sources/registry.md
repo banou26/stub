@@ -20,7 +20,7 @@ Which means the export line **is** the on switch, and the test file says so befo
 > deletion of one line and therefore silently undone by anyone adding one back.
 
 The count is pinned by name and by length at `tests/unit/sources/index.test.ts:33-41`, ending in
-`expect(names).toHaveLength(38)`.
+`expect(names).toHaveLength(39)`.
 
 One trap before the tables. **The module name is not the origin.** Four of them publish under a
 prefix that is not what the export is called: `jikan` publishes `mal:`, `crunchyroll` publishes `cr:`,
