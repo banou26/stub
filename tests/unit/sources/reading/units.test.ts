@@ -63,6 +63,7 @@ test('kanji numerals past ten, and a decimal chapter', () => {
   // hand-made: no recorded list shows a decimal
   expect(unitNumberOf('第115.5話 前夜')).toBe(115.5)
   expect(unitNumberOf('Ep. 10.5 - Interlude')).toBe(10.5)
+  expect(unitNumberOf('10.5화')).toBe(10.5)
 })
 
 // hand-made: no recorded special shows a number beside its word
