@@ -310,7 +310,7 @@ flowchart TD
 *Three of the five branches leave the address alone. The identity check in the middle is the one that was added after the fact, and it is the reason clicking a relation works at all.*
 
 `shouldRewriteAddress` is `src/utils/uri.ts:147-154`, called from the effect at
-`src/router/home/media-modal.tsx:395-407`. The identity check is not defensive coding:
+`src/router/home/media-modal.tsx:396-408`. The identity check is not defensive coding:
 
 > `src/utils/uri.ts:130-146`
 >
@@ -332,7 +332,7 @@ flowchart TD
 
 The call site's own comment adds what the fix did not cover before the links changed shape:
 
-> `src/router/home/media-modal.tsx:388-394`
+> `src/router/home/media-modal.tsx:389-395`
 >
 > ONLY WHEN THE MEDIA IN HAND IS THE WORK THE ADDRESS NAMES, which the length comparison alone does
 > not establish. On a navigation the address changes first and `media` is still the PREVIOUS work
@@ -344,13 +344,13 @@ The call site's own comment adds what the fix did not cover before the links cha
 
 The rewrite deliberately does **not** restart the subscription. `uri` is held in component state and
 replaced only when the two aggregated uris fail to match
-(`src/router/home/media-modal.tsx:308-319`), so a cluster that grows under an open modal keeps its
+(`src/router/home/media-modal.tsx:309-320`), so a cluster that grows under an open modal keeps its
 one fan-out instead of tearing it down and asking 25 sources again.
 
 ### One more decoding step, before any of it
 
 wouter hands a path segment through undecoded, so every route param on these pages is passed through
-`decodeRouteUri` first: the modal at `src/router/home/media-modal.tsx:300`, the watch page for all
+`decodeRouteUri` first: the modal at `src/router/home/media-modal.tsx:301`, the watch page for all
 three of its params at `src/router/watch/index.tsx:177-182`, and the worker again for the incoming
 `args.input.uri` at `src/worker/resolvers/media/index.ts:33`.
 

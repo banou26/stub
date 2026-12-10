@@ -7,7 +7,7 @@ stub is handed one uri, `anilist:166873` or an aggregate like `ag:(anilist:16687
 
 ## The whole system, in ten facts
 
-1. **Every source is asked, always.** The only gate on who joins is `if (fanout.joined.has(extractor)) return` (`src/worker/extractor.ts:747`), which never reads the uri, the origin or `supportedUris`, so all 25 built-in modules (`tests/unit/sources/index.test.ts:24`) get the app's own document replayed verbatim against their own private GraphQL server (`ctx.params.query`, `src/worker/extractor.ts:784`, loop at `:792`). [How the ask is built](/tldr/ask/)
+1. **Every source is asked, always.** The only gate on who joins is `if (fanout.joined.has(extractor)) return` (`src/worker/extractor.ts:747`), which never reads the uri, the origin or `supportedUris`, so all 25 built-in modules (`tests/unit/sources/index.test.ts:25`) get the app's own document replayed verbatim against their own private GraphQL server (`ctx.params.query`, `src/worker/extractor.ts:784`, loop at `:792`). [How the ask is built](/tldr/ask/)
 2. **Self-selection is the only dispatch there is.** A source recognises itself by finding its own handle inside the uri it was handed, so most of the 25 answer `yield { media: null }` (`src/worker/extractor.ts:457`) and a source whose id another source contributes milliseconds later has already ended, which is why `askOrigins` re-opens a fresh subscription from the read rather than the page (`src/worker/extractor.ts`, called from `askUnasked` in `src/worker/resolvers/media/index.ts`).
 3. **The answer path is a side channel: nothing comes back the way it went.** A source writes rows through an envelop `useOnResolve` hook fired on its resolver's return value (`src/worker/extractor.ts:473-495`), the store emits `media:changed`, and the app resolver discards every fan-out payload and re-reads the store (`src/worker/resolvers/media/index.ts:81-87`), so reading what a source returned tells you nothing about whether it answered.
 4. **The selection set therefore decides what is STORED, not just what is drawn.** The hook keys on the resolved field's named type and never on the selection, so a `Media` row lands whole where two fields were asked for, while an unselected `episodes` is a resolver that never ran and `episodeInserter` never fires, so two pages holding the same run can disagree about whether it has any episodes at all. [The write path](/tldr/write/)
@@ -107,7 +107,7 @@ flowchart LR
 
 | constant | value | where | what it decides |
 | --- | --- | --- | --- |
-| built-in source modules | 25 | `tests/unit/sources/index.test.ts:24` | the size of every fan-out; a connected plugin adds one per source it registers and joins the fanouts already open (`src/worker/extractor.ts:676-690`) |
+| built-in source modules | 25 | `tests/unit/sources/index.test.ts:25` | the size of every fan-out; a connected plugin adds one per source it registers and joins the fanouts already open (`src/worker/extractor.ts:676-690`) |
 | `SHOW_LEVEL_ORIGINS` | `new Set(['imdb'])` | `src/worker/store/db.ts:42` | an `imdb:` uri reads CONTAINER before any stored row is consulted |
 | `CONFIDENT_TITLE_THRESHOLD` | 0.9 | `src/sources/catalogue-gate.ts:98` | below it a catalogue source mints nothing and simply never appears |
 | `SEASON_DATE_WINDOW` | 45 days | `src/sources/catalogue-gate.ts:230` | title picks the show, date picks the run; neither axis alone is close to sufficient |

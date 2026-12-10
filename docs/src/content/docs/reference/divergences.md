@@ -53,7 +53,7 @@ flowchart TD
 | 8 | `db.ts:46`, `sources/utils.ts` | episode containment: `EPISODE_PART_OF` and `episodePartOf` | the label is written at `db.ts:411` and read nowhere; the constructor is called nowhere | declared, written, dead |
 | 9 | `schema.gql:757-780` | `MediaPage` has five cursors and four counts | the resolver returns `{ nodes: parent }` and nothing else; all nine resolve null | schema surface with no producer |
 | 10 | `similar-consumer.ts:276` | the re-ask "is how the answer's episodes reach the store" | since 2026-09-10 the ask's own document selects `episodes`, which is the route that works when a source has no usable `media` path | both routes exist, the doc names the weaker one |
-| 11 | `extractor.ts:230` | "each of the 23 sources" | 25, pinned at `tests/unit/sources/index.test.ts:19-24` | stale count |
+| 11 | `extractor.ts:230` | "each of the 23 sources" | 25, pinned at `tests/unit/sources/index.test.ts:20-25` | stale count |
 | 12 | `docs/astro.config.mjs:16` | "the flow crosses ~36 sources" | 25 source modules; 36 counts JustWatch's provider mappings | stale count, owned by [reading these diagrams](/start/reading-the-diagrams/) |
 
 ---
@@ -476,7 +476,7 @@ The full argument is on [the document](/similar/document/) and
 
 > What a showId may look like, checked ONCE here rather than in each of the 23 sources.
 
-There are 25, pinned by name and by length at `tests/unit/sources/index.test.ts:19-24`
+There are 25, pinned by name and by length at `tests/unit/sources/index.test.ts:20-25`
 (`expect(names).toHaveLength(25)`). The comment predates watchmode being re-enabled on 2026-09-05.
 The rule it states is unaffected.
 
@@ -515,7 +515,7 @@ sentence is never worth arguing about.
 2. **Ask the dependency rather than its documentation.** `grep -c "onSubscribe"` inside
    `node_modules` settled entry 5 in one line, where reading the plugin's README would not have.
 3. **Count the thing.** The registry count is pinned by a test
-   (`tests/unit/sources/index.test.ts:24`), so entries 11 and 12 are decided by a file that fails
+   (`tests/unit/sources/index.test.ts:25`), so entries 11 and 12 are decided by a file that fails
    when it goes wrong, which is the only kind of count worth citing.
 
 The class these all belong to is worth stating plainly: **a comment is evidence about the past.** The

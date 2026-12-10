@@ -185,9 +185,9 @@ Strictly greater, so an equal length array always loses to the incoming one. Thr
 `{ title }` alone are still three titles.
 
 The caller that did this has since stopped. `anilist`'s Crunchyroll mapper asks the funnel at
-`src/sources/anilist/extractor.ts:351-357` and then attaches by identity only:
+`src/sources/anilist/extractor.ts:352-358` and then attaches by identity only:
 
-`src/sources/anilist/extractor.ts:358-362`
+`src/sources/anilist/extractor.ts:359-363`
 
 > attached by IDENTITY alone. The funnel's answer is the selection in worker/similar-document.ts,
 > a partial view of crunchyroll's row, and a handle node is written to the store as a row: its

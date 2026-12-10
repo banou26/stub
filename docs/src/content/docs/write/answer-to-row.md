@@ -88,7 +88,7 @@ The branch keys on the named type and on nothing else, so a narrative relation's
 `mediaInserter` the same way an identity handle's does.
 
 It is selected in practice: `GET_MEDIA_DETAILS` asks for `relations { relation format node { ... } }` at
-`src/router/home/media-details.tsx:93-113`, and the fan-out replays the caller's document verbatim at
+`src/router/home/media-details.tsx:94-114`, and the fan-out replays the caller's document verbatim at
 every source (`query: ctx.params.query!`, `extractor.ts:799`). The other end therefore lands as its own
 row, with the fields the modal selected.
 

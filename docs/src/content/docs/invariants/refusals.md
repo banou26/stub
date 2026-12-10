@@ -297,7 +297,7 @@ flowchart LR
 *Three different mechanisms, one screen. The distinction that survives to the reader is not which refusal fired, it is whether the stream is still open, and only the first of the three closes it.*
 
 On the page, all three are `data === undefined`. `src/router/watch/index.tsx:290` is
-`const media = watchMedia.data?.media`, and `src/router/home/media-modal.tsx:333` is
+`const media = watchMedia.data?.media`, and `src/router/home/media-modal.tsx:334` is
 `const media = data?.media ?? foundMedia`. Nothing distinguishes them there, which is why the
 `console.warn` at `media/index.ts:38` exists at all: *a refused page and a slow one are
 indistinguishable from outside the worker without this*.
@@ -319,7 +319,7 @@ What separates them is recoverability.
   `SIMILAR_MEDIA_TIMEOUT_MS` before `firstSimilarMedia` gives up.
 
 **Where this page corrects the brief:** lanes A and C are the same mechanism at two layers, not two
-mechanisms, and lane C has exactly one first-party instance today. `src/sources/anilist/extractor.ts:1013`
+mechanisms, and lane C has exactly one first-party instance today. `src/sources/anilist/extractor.ts:1014`
 ends `Subscription.mediaPage` without yielding when `browseOf` refuses an unfiltered listing:
 
 ```ts

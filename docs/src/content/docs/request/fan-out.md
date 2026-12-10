@@ -18,7 +18,7 @@ test: `if (fanout.joined.has(extractor)) return`. Nothing in it reads the uri, `
 `origin`. A source decides for itself, inside its own `Subscription.media`, whether the question is
 about it; that is [self-selection](/request/self-selection/), and it happens 25 times in parallel
 inside 25 separate GraphQL servers. Twenty-five is the built-in count, not a round number:
-`src/sources/index.ts` exports 25 modules and `tests/unit/sources/index.test.ts:24` pins it with
+`src/sources/index.ts` exports 25 modules and `tests/unit/sources/index.test.ts:25` pins it with
 `expect(names).toHaveLength(25)`.
 
 Open `ag:(anilist:166873)` and Crunchyroll, Netflix, Apple TV, Disney, HBO and nineteen others are all

@@ -135,7 +135,7 @@ Grouped by what a file does, not by where it sits. Line counts are the working t
 
 | file | what it owns | why it lives where it does |
 |---|---|---|
-| `src/sources/index.ts` (34L) | the barrel: 25 `export * as <name>` lines, pinned by `tests/unit/sources/index.test.ts:24` | a source is disabled by deleting one line here, which is why the test exists |
+| `src/sources/index.ts` (34L) | the barrel: 25 `export * as <name>` lines, pinned by `tests/unit/sources/index.test.ts:25` | a source is disabled by deleting one line here, which is why the test exists |
 | `src/sources/<name>/extractor.ts` (25 files) | one source each: its `origin`, `supportedUris`, `isApiOnly`, `SCORE` and its resolvers | |
 | `src/sources/utils.ts` (509L) | `sameAs`, `partOf`, `makeMedia`, `buildHandlesFromUri`, `mergeHandles`, `normalizePage`, and the frizbee/sacha title scoring with `SEARCH_RELEVANCE_THRESHOLD = 0.7` | shared by every source; its one import of `worker/extractor.ts` is `import type`, so it is erased |
 | `src/sources/similar.ts` (338L) | `pickSimilarSeason`, `answerNamesOurShow`, `SHOW_TITLE_THRESHOLD` and the evidence rules | `src/sources/similar.ts:14-15`: it imports only the pure helpers *so it loads under vitest and inside every extractor alike* |

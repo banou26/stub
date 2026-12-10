@@ -11,7 +11,7 @@ This page is the map of that. Every other page on the site zooms one box on it.
 
 1. **Every registered source is asked, unconditionally.** `joinFanout` (`src/worker/extractor.ts:746`)
    has no origin test, no uri inspection and no `supportedUris` check. All 25 built-in modules
-   (`tests/unit/sources/index.test.ts:24` pins the count) plus any connected plugin get the app's own
+   (`tests/unit/sources/index.test.ts:25` pins the count) plus any connected plugin get the app's own
    document, replayed verbatim against their own private GraphQL server.
 2. **A source recognises itself by finding its own handle in the uri it was handed.** That is the
    whole of self-selection, and it is why a source can answer "not mine" and be right at the time and

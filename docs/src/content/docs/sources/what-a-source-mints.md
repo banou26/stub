@@ -379,7 +379,7 @@ distinction, and the comment on the second is the rule every consumer has to obe
 The rule is enforced. The helpers are not the thing enforcing it: a grep of the whole tree, tests
 included, finds no caller of either function outside its own definition. Every site that needs the
 filter open-codes it instead, at `src/worker/store/aggregate.ts:104`,
-`src/router/watch/index.tsx:47`, `src/router/home/media-details.tsx:310` and
+`src/router/watch/index.tsx:47`, `src/router/home/media-details.tsx:312` and
 `src/router/home/episode-origins.ts:19`. The heaviest enforcement is a different shape again: the store
 does not filter PART_OF handles out, it cuts the subtree under them, at
 `src/worker/store/aggregate.ts:145`, which returns `[{ ...handle.node, handles: [] }]` for a PART_OF

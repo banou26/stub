@@ -374,7 +374,7 @@ list of the same length as the one already there, and the tie goes to the newcom
 > `{ title }` alone cost crunchyroll's rows their language and score (2026-09-05). Every field of
 > `MediaTitle` is here so that row is complete whoever writes it.
 
-The same day is recorded from the calling side at `src/sources/anilist/extractor.ts:359-361`: *"its
+The same day is recorded from the calling side at `src/sources/anilist/extractor.ts:360-362`: *"its
 titles, one field each, replaced crunchyroll's own of equal length, language and score gone"*. The
 whole document, and why every array in it is selected whole, is on
 [the document](/similar/document/).

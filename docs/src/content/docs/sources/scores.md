@@ -19,7 +19,7 @@ hbo, fubo) and imdb. None of them calls `makeMedia` even once, so there is nothi
 | score | sources | declared at |
 | --- | --- | --- |
 | `0.9` | jikan, anizip | `src/sources/jikan/extractor.ts:26`, `src/sources/anizip/extractor.ts:15` |
-| `0.8` | anilist | `src/sources/anilist/extractor.ts:323` |
+| `0.8` | anilist | `src/sources/anilist/extractor.ts:324` |
 | `0.6` | livechart | `src/sources/livechart/extractor.ts:20` |
 | `0.5` | crunchyroll | `src/sources/crunchyroll/extractor.ts:12` |
 | `0.4` | jikan's romaji and Japanese titles, so a card shows MyAnimeList's English title, else AniList's, LiveChart's or Crunchyroll's; its search answers carry the romaji alone | `JAPANESE_TITLE_SCORE`, `src/sources/jikan/extractor.ts:32` |
@@ -252,7 +252,7 @@ flowchart LR
 *Demoting a source removes nothing from the aggregate. It only decides who is asked first, and the
 `??` chain asks everyone in turn until somebody answers.*
 
-`src/sources/anilist/extractor.ts:308-322`
+`src/sources/anilist/extractor.ts:309-323`
 
 > One score for every field, deliberately BELOW jikan and anizip, which both sit at 0.9.
 >

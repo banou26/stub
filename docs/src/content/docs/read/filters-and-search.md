@@ -385,7 +385,7 @@ for (const sort of sorts) {
 the comparators, not the names. The enum has exactly these two members (`schema.gql:708-713`), so
 there is no third option and no way to spell "descending" that behaves the way the word does
 elsewhere: AniList's own upstream enum uses `POPULARITY_DESC` to mean most popular first, and stub
-sends it that way (`src/sources/anilist/extractor.ts:948`) while its own field of the same name means
+sends it that way (`src/sources/anilist/extractor.ts:949`) while its own field of the same name means
 the opposite.
 
 ### The sort erases the ranking, and the client works around it

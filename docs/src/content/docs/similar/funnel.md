@@ -16,7 +16,7 @@ functions with two separate budgets and two different names in the log. Four cal
 | caller token | who | where |
 | --- | --- | --- |
 | `'app'` | the consumer, on a run's page after aggregation | `src/worker/resolvers/media/index.ts:24` |
-| `'anilist'` | AniList's own Crunchyroll mapping, through `ctx.similarMedia` | `src/sources/anilist/extractor.ts:351` |
+| `'anilist'` | AniList's own Crunchyroll mapping, through `ctx.similarMedia` | `src/sources/anilist/extractor.ts:352` |
 | each source's origin | the `similarMedia` on every source's `ExtractorServerContext` | `src/worker/extractor.ts:537` |
 | a plugin's origin | the same context, handed to third-party code | `src/worker/extractor.ts:620` |
 
@@ -145,7 +145,7 @@ The character set is not arbitrary either. It is the union of every id shape in 
 `umc.cmc.1srk2goyh2q2zdxcx605w8vtx`, a Hulu uuid, a numeric TVmaze or TMDB id, and a trakt slug like
 `mushoku-tensei-jobless-reincarnation`. (The opening line of that comment, `extractor.ts:230`, says
 "each of the 23 sources". There are 25 built-in source modules, pinned at
-`tests/unit/sources/index.test.ts:24`; the count is beside the point of the comment, and 25 is the
+`tests/unit/sources/index.test.ts:25`; the count is beside the point of the comment, and 25 is the
 number the rest of this site uses.)
 
 `implementsSimilarMedia` (`:292-295`) reads `entry.extractor.resolvers.Subscription?.similarMedia`,
@@ -415,11 +415,11 @@ want different things out of it:
 > The same ask as `similarOutcomeFrom`, answering the run or undefined: the contract `ctx.similarMedia`
 > and a plugin's delegate keep, where a source has no use for why it got nothing.
 
-AniList's Crunchyroll mapping is the worked example, `src/sources/anilist/extractor.ts:351-362`: it
+AniList's Crunchyroll mapping is the worked example, `src/sources/anilist/extractor.ts:352-363`: it
 asks `cr` with the series id off its own `externalLinks`, and attaches the answer by identity alone,
 for a reason that belongs on [the document](/similar/document/):
 
-`src/sources/anilist/extractor.ts:358-362`
+`src/sources/anilist/extractor.ts:359-363`
 
 > attached by IDENTITY alone. The funnel's answer is the selection in worker/similar-document.ts,
 > a partial view of crunchyroll's row, and a handle node is written to the store as a row: its
