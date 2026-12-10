@@ -357,10 +357,10 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
 /**
  * A book's chapters as the reading platforms its AniList entry links list them, newest first a page at a time, each row
  * opening its first edition, in the page's or the browser's languages, else English, and each of its platforms' icons
- * opening that one, all in a new tab. It asks for them itself, with `units`, which only a book's preview and page send; nothing is drawn while
- * no platform has listed a chapter. The rows are compact or normal as the viewer last picked, on this heading's control.
- * `tracked` marks the rows at or under the viewer's progress read. Past seven pages a box takes a chapter's number and
- * shows its page.
+ * opening that one, all in a new tab. It asks for them itself, with `units`, which only a book's preview and page send,
+ * and only where the site asks a reading platform (`asksReading`); nothing is drawn while no platform has listed a
+ * chapter. The rows are compact or normal as the viewer last picked, on this heading's control. `tracked` marks the rows
+ * at or under the viewer's progress read. Past seven pages a box takes a chapter's number and shows its page.
  */
 export const Chapters = ({ input, tracked, className }: { input: { uri?: string, slug?: string }, tracked?: Tracked, className?: string }) => {
   const intl = useIntl()
