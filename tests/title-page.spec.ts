@@ -16,6 +16,7 @@ import { PLAY_ORDER_KEY } from '../src/sources/play-order'
 import { PLAYER_VOLUME_KEY } from '../src/utils/player-volume'
 import { DISPLAY_MODE_KEY } from '../src/router/search/display'
 import { recordId, seasonKey } from '../src/sources/offline/normalize'
+import { READING_SITES } from '../src/sources/reading/sites'
 import { mediaSeasonNow } from '../src/sources/season'
 import { SITE_STATUS_KEY } from '../src/tracking/site-status'
 import { ACCOUNT_RELEASES, FREE_RELEASES, SPEC_ACCOUNT_KEY } from './fake-plugins'
@@ -3365,6 +3366,212 @@ test('a one-shot reads Read where a count would be, and pressed, its status read
   await expect(titleRow(page).getByRole('status')).toHaveText('Saved to Stub')
   await page.reload()
   await expect(titleRow(page).locator('.row > .edit button.watched')).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 })
+})
+
+// The chapter list, the owner's picks of 2026-12-09: compact rows by default, each chapter's first page its picture, and
+// a control on the heading for normal rows, kept as the viewer's other view choices are; every edition's platform on a
+// row, the viewer's language's first, another language's marked with its two letters. The platforms answer from their
+// recordings (tests/fake-fetch.ts): Chainsaw Man's two parts on Shonen Jump+, in Japanese, and Omniscient Reader on
+// WEBTOON in English and French. Each picture host answers a square of a colour of its address, as nothing in the rig
+// may reach it, and Shonen Jump+ and WEBTOON a page for the tab a row opens.
+const READING_HOSTS = new Set(READING_SITES.map(site => site.host))
+/** Every reading platform's address the page asked through the relay since it loaded (tests/fake-fetch.ts). */
+const readingAsked = async (page: Page) => (await page.evaluate(() => (window as unknown as { specRelayed?: string[] }).specRelayed ?? []))
+  .filter(url => READING_HOSTS.has(new URL(url).host))
+const servePlatforms = async (page: Page) => {
+  await page.route(/^https:\/\/(swebtoon-phinf\.pstatic\.net|cdn-scissors\.gigaviewer\.com)\//, route => {
+    const hue = [...route.request().url()].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
+    return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="hsl(${hue} 35% 45%)"/></svg>` })
+  })
+  // the tab a row opens is a page of its own, which the fixture's refusal of every other host does not reach
+  await page.context().route(/^https:\/\/(shonenjumpplus\.com|www\.webtoons\.com)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
+}
+const chapterList = (root: Page | Locator) => root.locator('[data-chapters]')
+const CHAINSAW_NEWEST = ['Ch 232', 'Ch 231', 'Ch 183', 'Ch 147', 'Ch 100', 'Ch 99', 'Ch 98', 'Ch 97', 'Ch 96', 'Ch 50', 'Ch 49', 'Ch 48']
+const CHAPTER_232 = 'https://shonenjumpplus.com/episode/17107094915254021268'
+const views = (root: Page | Locator) => chapterList(root).getByRole('group', { name: 'Chapter layout' }).getByRole('button')
+
+test('a manga lists its chapters newest first, each row and icon opening its platform in a new tab, the icon marked with its language, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, CHAINSAW_MAN)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label'), `${width} px: the newest page`).toHaveText(CHAINSAW_NEWEST, { timeout: 30_000 })
+    await expect(list.getByRole('heading', { level: 2 })).toHaveText('Chapters')
+    const newest = list.locator('.chapter').first()
+    await expect(newest.locator('.title')).toHaveText('第232話 ありがとうチェンソーマン')
+    await expect(newest.locator('a.open')).toHaveAttribute('href', CHAPTER_232)
+    await expect(newest.locator('a.open')).toHaveAttribute('target', '_blank')
+    await expect(newest.locator('a.open'), 'its name, as a reader says it').toHaveAttribute('aria-label', 'Ch 232, 第232話 ありがとうチェンソーマン')
+    const icon = newest.locator('.platforms > a.platform')
+    await expect(icon).toHaveCount(1)
+    await expect(icon).toHaveAttribute('href', CHAPTER_232)
+    await expect(icon).toHaveAttribute('target', '_blank')
+    await expect(icon, 'its language in its tooltip').toHaveAttribute('title', 'Read on Shonen Jump+ in Japanese')
+    await expect(icon.locator('.language'), 'Japanese, not the viewer\'s English').toHaveText('JA')
+    await expect(newest.locator('.date')).toHaveAttribute('datetime', '2026-03-24T15:00:00.000Z')
+    await newest.scrollIntoViewIfNeeded()
+    await expect.poll(() => newest.locator('.picture img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its picture`).toBe(300)
+    for (const part of ['.label > span', '.title', '.date', '.platform .language']) {
+      expect((await pillLook(newest.locator(part))).contrast, `${width} px: ${part} holds AA`).toBeGreaterThanOrEqual(4.5)
+    }
+    if (width < 768) {
+      const [title, icons] = await Promise.all([newest.locator('.title').boundingBox(), icon.boundingBox()])
+      expect(icons!.y, '390 px: the icons on the line under the title').toBeGreaterThanOrEqual(title!.y + title!.height - 1)
+    }
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.open').click()])
+    await expect.poll(() => tab.url(), `${width} px: the row opens its chapter in a new tab`).toBe(CHAPTER_232)
+    await tab.close()
+    const [iconTab] = await Promise.all([page.context().waitForEvent('page'), icon.click()])
+    await expect.poll(() => iconTab.url(), `${width} px: so does its icon`).toBe(CHAPTER_232)
+    await iconTab.close()
+
+    await list.getByRole('button', { name: 'Page 2' }).click()
+    await expect(list.locator('.chapter .label'), `${width} px: the first chapters, from the first window`).toHaveText(['Ch 4', 'Ch 3', 'Ch 2', 'Ch 1'])
+  }
+})
+
+test('a webtoon\'s editions are one row a chapter, the viewer\'s language first and the other marked, its specials placed by their dates', async ({ page }) => {
+  await servePlatforms(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, OMNISCIENT_READER)
+  const list = chapterList(page)
+  await expect(list.locator('.chapter .label')).toHaveText(['Ch 313', 'Ch 312', 'Special', 'Special', 'Ch 311', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0', 'Special'], { timeout: 30_000 })
+  await expect(list.locator('.chapter .title')).toHaveText([
+    '(S2) Ep. 313 - Chapter 51, Colossal Story (2)', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)', 'Fin de la saison 1 - Épisode spécial',
+    'Season 1 Afterword', 'Episode 311 (Season 1 Finale)', 'Episode 3', 'Episode 2', 'Episode 1', 'Episode 0 - Prologue', 'Prologue',
+  ])
+  const newest = list.locator('.chapter').first()
+  const icons = newest.locator('.platforms > a.platform')
+  await expect(icons).toHaveCount(2)
+  expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null, link.getAttribute('href')]))).toEqual([
+    ['Read on WEBTOON', null, 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315'],
+    ['Read on WEBTOON in French', 'FR', 'https://www.webtoons.com/fr/fantasy/omniscient-reader/ep313/viewer?title_no=2175&episode_no=315'],
+  ])
+  await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
+
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'fr'])
+  await openBook(page, OMNISCIENT_READER)
+  await expect(list.getByRole('heading', { level: 2 })).toHaveText('Chapitres', { timeout: 30_000 })
+  await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 313')
+  expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null])), 'a French viewer\'s').toEqual([
+    ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en anglais', 'EN'],
+  ])
+  await expect(newest.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
+  await expect(newest.locator('.title')).toHaveText('Ep.313')
+})
+
+test('a chapter at or under the progress the viewer tracks carries the read mark under its label', async ({ page }) => {
+  await servePlatforms(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openBook(page, CHAINSAW_MAN)
+  const list = chapterList(page)
+  await expect(list.locator('.chapter .label')).toHaveText(CHAINSAW_NEWEST, { timeout: 30_000 })
+  await expect(list.locator('.chapter .bar'), 'nothing read yet').toHaveCount(0)
+  const row = titleRow(page)
+  await bookRow(row)
+  await row.locator('.row > .edit .more').click()
+  const input = row.locator('input[name="compact-progress"]')
+  await input.fill('97')
+  await input.press('Enter')
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub')
+  const marked = () => list.locator('.chapter').evaluateAll(rows => rows.map(chapter => [chapter.querySelector('.label')!.textContent, Boolean(chapter.querySelector('.bar'))]))
+  await expect.poll(marked).toEqual(CHAINSAW_NEWEST.map(label => [label, Number(label.slice(3)) <= 97]))
+  await expect(list.locator('.chapter').nth(7).locator('a.open')).toHaveAttribute('aria-label', 'Ch 97, 第97話 愛・ラブ・チェンソー, Read')
+  const [bar, label] = await Promise.all([list.locator('.chapter .bar').first().boundingBox(), list.locator('.chapter').nth(7).locator('.label > span').boundingBox()])
+  expect(bar!.y, 'under its label').toBeGreaterThanOrEqual(label!.y + label!.height - 1)
+})
+
+test('the heading\'s control draws normal rows and back, by keyboard too, kept over a reload, with no motion, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, OMNISCIENT_READER)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label').first()).toHaveText('Ch 313', { timeout: 30_000 })
+    expect(await views(page).evaluateAll(buttons => buttons.map(button => [button.getAttribute('aria-label'), button.getAttribute('aria-pressed')])), `${width} px: compact first`).toEqual([['Compact', 'true'], ['Normal', 'false']])
+    const compactPicture = (await list.locator('.chapter .picture').first().boundingBox())!.height
+
+    const normal = views(page).nth(1)
+    await normal.focus()
+    const ring = await normal.evaluate(button => [button.matches(':focus-visible'), getComputedStyle(button).outlineStyle, getComputedStyle(button).outlineWidth])
+    expect(ring, `${width} px: its focus ring`).toEqual([true, 'solid', '2px'])
+    await page.keyboard.press('Enter')
+    await expect(normal).toHaveAttribute('aria-pressed', 'true')
+    await expect(views(page).first()).toHaveAttribute('aria-pressed', 'false')
+    await expect(list.locator('.chapter .label').first(), `${width} px: the number alone`).toHaveText('313')
+    expect((await list.locator('.chapter .picture').first().boundingBox())!.height, `${width} px: a larger picture`).toBeGreaterThan(compactPicture)
+    expect(await list.locator('.chapter').first().evaluate(row => [getComputedStyle(row).transitionDuration, getComputedStyle(row.ownerDocument.querySelector('[data-chapters] .views > button')!).transitionDuration]), 'no motion').toEqual(['0s', '0s'])
+    expect(await overflowX(page), `${width} px, normal: nothing scrolls sideways`).toBe(0)
+
+    await page.reload()
+    await expect(list.locator('.chapter .label').first(), `${width} px: kept over a reload`).toHaveText('313', { timeout: 30_000 })
+    await expect(views(page).nth(1)).toHaveAttribute('aria-pressed', 'true')
+    await views(page).first().focus()
+    await page.keyboard.press('Space')
+    await expect(list.locator('.chapter .label').first(), `${width} px: back to compact`).toHaveText('Ch 313')
+  }
+})
+
+test('right to left, the chapter rows mirror: the label at the start, the language mark at the icon\'s end, nothing sideways, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ar'])
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, OMNISCIENT_READER)
+    const newest = chapterList(page).locator('.chapter').first()
+    await expect(newest.locator('.label')).toHaveText(/^الفصل \W*313\W*$/, { timeout: 30_000 })
+    expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
+    const [picture, label, title, icon, mark] = await Promise.all(['.picture', '.label', '.title', '.platform >> nth=0', '.platform >> nth=0 >> .language'].map(part => newest.locator(part).boundingBox()))
+    expect(picture!.x, `${width} px: the picture at the start, the right`).toBeGreaterThan(label!.x)
+    expect(label!.x, `${width} px: the label before the title`).toBeGreaterThan(title!.x)
+    expect(mark!.x, `${width} px: the mark at the icon's end, its left`).toBeLessThan(icon!.x)
+    expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
+  }
+})
+
+test('an anime and a book no reading platform lists draw no chapter list, and ask no reading platform', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // AniList's answer, which would name a reading id, has drawn the credits
+  await page.goto(`${origin}/title/${SPEC_RATED}`)
+  await expect(page.locator('[data-episodes] .episode').first()).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-characters]')).toBeVisible({ timeout: 30_000 })
+  await expect(chapterList(page), 'the anime').toHaveCount(0)
+  expect(await readingAsked(page), 'the anime').toEqual([])
+  await openBook(page, MUSHOKU_NOVEL)
+  await expect(chapterList(page), 'the light novel').toHaveCount(0)
+  await expect(page.locator('.actions .origins > a.origin[title="Seven Seas Entertainment"]'), 'its page as before').toBeVisible()
+  expect(await readingAsked(page), 'the light novel').toEqual([])
+  await page.goto(`${origin}/media/${SPEC_RATED}`)
+  await expect(modal(page).locator('.episode-list .episode').first()).toBeVisible({ timeout: 30_000 })
+  await expect(chapterList(modal(page)), 'the anime\'s preview').toHaveCount(0)
+  expect(await readingAsked(page), 'the anime\'s preview').toEqual([])
+})
+
+test('stub.fkn.app\'s home, its banner on a book and a book card\'s hover ask no reading platform, where the book\'s preview does', async ({ page }) => {
+  const stub = siteOrigin('stub')
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await servePlatforms(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // the banner's listings are the season's, the films', the shows' and the books': its first draw, 0.8, lands on the
+  // books, and every later one, 0, on the first of them, Chainsaw Man
+  await page.addInitScript(() => {
+    let draws = 0
+    if (location.pathname === '/') Math.random = () => draws++ ? 0 : 0.8
+  })
+  await page.goto(`${stub}/`)
+  await expect(page.locator('.theater h1.title'), 'a book in the banner').toHaveText('Chainsaw Man', { timeout: 30_000 })
+  await expect(page.locator('.theater .actions a.play.read'), 'its Read').toBeVisible({ timeout: 30_000 })
+  const card = page.locator('.category-item', { hasText: 'Chainsaw Man' }).first()
+  await card.hover()
+  await page.waitForTimeout(3_000)
+  expect(await readingAsked(page)).toEqual([])
+  await card.click()
+  await expect(chapterList(modal(page)).locator('.chapter').first(), 'the control: the book\'s preview lists them').toBeVisible({ timeout: 30_000 })
+  expect((await readingAsked(page)).some(url => new URL(url).host === 'shonenjumpplus.com'), 'the control: and asked Shonen Jump+').toBe(true)
 })
 
 // a row of MyAnimeList's reading list that AniList has not joined links to its MyAnimeList manga id alone

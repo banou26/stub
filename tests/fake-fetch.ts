@@ -20,8 +20,34 @@ import CHAINSAW_MAN from './unit/sources/anilist/__fixtures__/anilist-manga-1057
 import MUSHOKU_NOVEL from './unit/sources/anilist/__fixtures__/anilist-novel-85470.json'
 import OMNISCIENT_READER from './unit/sources/anilist/__fixtures__/anilist-webtoon-119257.json'
 import ONE_SHOT from './unit/sources/anilist/__fixtures__/anilist-one-shot-136807.json'
+import CHAINSAW_PART_1 from './fixtures/gigaviewer/jumpplus-episode-10834108156650024834.html?raw'
+import CHAINSAW_PART_2 from './fixtures/gigaviewer/jumpplus-episode-3270375685341574016.html?raw'
+import LOOK_BACK_EPISODE from './fixtures/gigaviewer/jumpplus-episode-3269754496401369355.html?raw'
+import CHAINSAW_PART_1_FIRST from './fixtures/gigaviewer/jumpplus-list-10834108156650024830-asc.json'
+import CHAINSAW_PART_1_NEWEST from './fixtures/gigaviewer/jumpplus-list-10834108156650024830-desc.json'
+import CHAINSAW_PART_2_FIRST from './fixtures/gigaviewer/jumpplus-list-3270375685341574005-asc.json'
+import CHAINSAW_PART_2_NEWEST from './fixtures/gigaviewer/jumpplus-list-3270375685341574005-desc.json'
+import LOOK_BACK_LIST from './fixtures/gigaviewer/jumpplus-list-3269754496401369347-desc.json'
+import OMNISCIENT_EN from './fixtures/webtoon/omniscient-reader-en.json'
+import OMNISCIENT_FR from './fixtures/webtoon/omniscient-reader-fr.json'
+import UNKNOWN_TITLE from './fixtures/webtoon/unknown-title.json'
 
 const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt22248376' }
+
+// the shared reader's recorded pages and windows (tests/fixtures/gigaviewer) of Chainsaw Man's two parts and Look Back
+const JUMPPLUS = 'https://shonenjumpplus.com'
+const windowsOf = (series: string, desc: unknown, asc: unknown) => Object.fromEntries([['desc', desc], ['asc', asc]].map(([order, rows]) =>
+  [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`, JSON.stringify(rows)]))
+const SHARED_READER: Record<string, string> = {
+  [`${JUMPPLUS}/episode/10834108156650024834`]: CHAINSAW_PART_1,
+  [`${JUMPPLUS}/episode/3270375685341574016`]: CHAINSAW_PART_2,
+  [`${JUMPPLUS}/episode/3269754496401369355`]: LOOK_BACK_EPISODE,
+  ...windowsOf('10834108156650024830', CHAINSAW_PART_1_NEWEST, CHAINSAW_PART_1_FIRST),
+  ...windowsOf('3270375685341574005', CHAINSAW_PART_2_NEWEST, CHAINSAW_PART_2_FIRST),
+  ...windowsOf('3269754496401369347', LOOK_BACK_LIST, LOOK_BACK_LIST),
+}
+// WEBTOON's recorded lists by title (tests/fixtures/webtoon), every other title answered as WEBTOON answers one it lacks
+const WEBTOON_LISTS: Record<string, unknown> = { 2154: OMNISCIENT_EN, 2175: OMNISCIENT_FR }
 
 const { title: BREAKING_BAD_TITLE } = BREAKING_BAD.data
 const BREAKING_BAD_ANSWER = { data: { title: { ...BREAKING_BAD_TITLE, cast: { edges: BREAKING_BAD_TITLE.cast.edges.map(({ node }) =>
@@ -251,7 +277,12 @@ const TMDB: Record<string, string> = {
 // Look Back (anilist:136807), a one-shot read signed out on 2026-12-06, answers by id alone with Chainsaw Man's credits,
 // listed by no browse. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
+// The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
+// Back, and WEBTOON Omniscient Reader in English and French, its other editions as titles it lacks.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
+  if (typeof input === 'string' && SHARED_READER[input]) return new Response(SHARED_READER[input])
+  const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
+  if (webtoon) return Response.json(WEBTOON_LISTS[webtoon] ?? UNKNOWN_TITLE)
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
   if (malId) {
     // api.ani.zip's answer for an id it does not know, as for a film not out yet
@@ -343,6 +374,9 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
 /**
  * The relay's path in the rig, standing in for src/utils/fetch.ts: an answer above, else FKN's cloud, which every spec
  * refuses. FKN is loaded only here, so the worker's stand-in (./fake-browser-fetch.ts) reads the answers without it.
+ * Every address it is asked is kept in the page's `specRelayed`, in the order asked, for a spec to read what was asked.
  */
-export const fetch = async (input: RequestInfo | URL, init?: FetchInit) =>
-  await answer(input, init) ?? (await import('@fkn/lib')).cloud.fetch(input, init)
+export const fetch = async (input: RequestInfo | URL, init?: FetchInit) => {
+  ((globalThis as { specRelayed?: string[] }).specRelayed ??= []).push(input instanceof Request ? input.url : String(input))
+  return await answer(input, init) ?? (await import('@fkn/lib')).cloud.fetch(input, init)
+}
