@@ -12,10 +12,14 @@ export type UnitNode = {
   thumbnails?: readonly { url: string }[] | null
 }
 
-/** A chapter as the list's query answers it: one slot, its handles the platforms that list it, joined by number. */
+/**
+ * A chapter as the list's query answers it: one slot, its handles the platforms that list it, joined by number. A slot
+ * with no number, or numbered by its platform's own count (`unitSequence`), holds one platform's row alone.
+ */
 export type UnitSlot = {
   uri?: string | null
   unitNumber?: number | null
+  unitSequence?: boolean | null
   handles?: readonly { relation: string, node: UnitNode }[] | null
 }
 
@@ -39,21 +43,17 @@ export type ChapterRow = {
 
 const ACCESS_RANK: Record<string, number> = { ACCOUNT: 1, PAID: 2 }
 
-const rowOf = (slot: UnitSlot, spoken: string): ChapterRow => {
-  const rank = (node: UnitNode) => (node.language === spoken ? 0 : 3) + (ACCESS_RANK[node.access ?? ''] ?? 0)
-  const nodes = (slot.handles ?? [])
-    .flatMap(({ relation, node }) => relation === 'SAME_AS' && node.url ? [node] : [])
-    .sort((a, b) => rank(a) - rank(b))
-  return {
-    key: slot.uri ?? nodes.map(node => node.url).join(),
-    number: slot.unitNumber ?? undefined,
-    title: nodes.find(node => node.titles?.length)?.titles?.[0]?.title,
-    date: nodes.find(node => node.releaseDate)?.releaseDate ?? undefined,
-    platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: node.language === spoken })),
-    pictures: nodes.flatMap(node => node.thumbnails?.map(({ url }) => url) ?? []),
-    read: false,
-  }
-}
+const nodesOf = (slot: UnitSlot) => (slot.handles ?? []).flatMap(({ relation, node }) => relation === 'SAME_AS' && node.url ? [node] : [])
+
+const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], spoken: string): ChapterRow => ({
+  key: slot.uri ?? nodes.map(node => node.url).join(),
+  number: slot.unitNumber ?? undefined,
+  title: nodes.find(node => node.titles?.length)?.titles?.[0]?.title,
+  date: nodes.find(node => node.releaseDate)?.releaseDate ?? undefined,
+  platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: node.language === spoken })),
+  pictures: nodes.flatMap(node => node.thumbnails?.map(({ url }) => url) ?? []),
+  read: false,
+})
 
 const timeOf = (row: ChapterRow) => row.date ? Date.parse(row.date) : Number.NaN
 
@@ -76,10 +76,21 @@ export const newestFirst = (rows: readonly ChapterRow[]): ChapterRow[] => {
 /**
  * The list a book's page draws from its unit slots: a row each, newest first, read from the newest numbered row the
  * viewer's chapter `progress` reaches down. `language` is the viewer's, a BCP 47 tag, matched on its first subtag.
+ *
+ * A numbered chapter's row carries every edition that has its number. A row that joins no other edition, a special or
+ * a chapter its platform numbers by its own count, is listed only from the editions in the viewer's language, or, when
+ * the book has none, from one edition (a platform in one language) alone: the list's first row's first platform's. So
+ * the editions never repeat one special, or one restarting list, row for row.
  */
 export const chapterRows = (slots: readonly UnitSlot[], language: string, progress = 0): ChapterRow[] => {
   const spoken = language.split('-')[0]!.toLowerCase()
-  const rows = newestFirst(slots.map(slot => rowOf(slot, spoken)).filter(row => row.platforms.length))
+  const rank = (node: UnitNode) => (node.language === spoken ? 0 : 3) + (ACCESS_RANK[node.access ?? ''] ?? 0)
+  const rowsOf = (listed: (node: UnitNode) => boolean) => newestFirst(slots.flatMap(slot => {
+    const nodes = nodesOf(slot).filter(node => (slot.unitNumber != null && !slot.unitSequence) || listed(node)).sort((a, b) => rank(a) - rank(b))
+    return nodes.length ? [rowOf(slot, nodes, spoken)] : []
+  }))
+  const first = slots.some(slot => nodesOf(slot).some(node => node.language === spoken)) ? undefined : rowsOf(() => true)[0]?.platforms[0]
+  const rows = rowsOf(node => first ? node.origin === first.origin && node.language === first.language : node.language === spoken)
   const firstRead = progress > 0 ? rows.findIndex(row => row.number !== undefined && row.number <= progress) : -1
   return firstRead < 0 ? rows : rows.map((row, index) => index >= firstRead ? { ...row, read: true } : row)
 }

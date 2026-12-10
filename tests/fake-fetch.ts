@@ -28,8 +28,13 @@ import CHAINSAW_PART_1_NEWEST from './fixtures/gigaviewer/jumpplus-list-10834108
 import CHAINSAW_PART_2_FIRST from './fixtures/gigaviewer/jumpplus-list-3270375685341574005-asc.json'
 import CHAINSAW_PART_2_NEWEST from './fixtures/gigaviewer/jumpplus-list-3270375685341574005-desc.json'
 import LOOK_BACK_LIST from './fixtures/gigaviewer/jumpplus-list-3269754496401369347-desc.json'
+import OMNISCIENT_DE from './fixtures/webtoon/omniscient-reader-de.json'
 import OMNISCIENT_EN from './fixtures/webtoon/omniscient-reader-en.json'
+import OMNISCIENT_ES from './fixtures/webtoon/omniscient-reader-es.json'
 import OMNISCIENT_FR from './fixtures/webtoon/omniscient-reader-fr.json'
+import OMNISCIENT_ID from './fixtures/webtoon/omniscient-reader-id.json'
+import OMNISCIENT_TH from './fixtures/webtoon/omniscient-reader-th.json'
+import OMNISCIENT_ZH from './fixtures/webtoon/omniscient-reader-zh.json'
 import UNKNOWN_TITLE from './fixtures/webtoon/unknown-title.json'
 
 const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt22248376' }
@@ -47,7 +52,7 @@ const SHARED_READER: Record<string, string> = {
   ...windowsOf('3269754496401369347', LOOK_BACK_LIST, LOOK_BACK_LIST),
 }
 // WEBTOON's recorded lists by title (tests/fixtures/webtoon), every other title answered as WEBTOON answers one it lacks
-const WEBTOON_LISTS: Record<string, unknown> = { 2154: OMNISCIENT_EN, 2175: OMNISCIENT_FR }
+const WEBTOON_LISTS: Record<string, unknown> = { 2582: OMNISCIENT_DE, 2154: OMNISCIENT_EN, 2208: OMNISCIENT_ES, 2175: OMNISCIENT_FR, 2109: OMNISCIENT_ID, 2106: OMNISCIENT_TH, 2089: OMNISCIENT_ZH }
 
 const { title: BREAKING_BAD_TITLE } = BREAKING_BAD.data
 const BREAKING_BAD_ANSWER = { data: { title: { ...BREAKING_BAD_TITLE, cast: { edges: BREAKING_BAD_TITLE.cast.edges.map(({ node }) =>
@@ -278,7 +283,7 @@ const TMDB: Record<string, string> = {
 // listed by no browse. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
-// Back, and WEBTOON Omniscient Reader in English and French, its other editions as titles it lacks.
+// Back, and WEBTOON Omniscient Reader in its seven editions.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   if (typeof input === 'string' && SHARED_READER[input]) return new Response(SHARED_READER[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined

@@ -30,6 +30,7 @@ const GET_MEDIA_UNITS = gql(`
         uri
         unit
         unitNumber
+        unitSequence
         handles {
           relation
           node {

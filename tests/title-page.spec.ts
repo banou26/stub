@@ -3372,7 +3372,7 @@ test('a one-shot reads Read where a count would be, and pressed, its status read
 // a control on the heading for normal rows, kept as the viewer's other view choices are; every edition's platform on a
 // row, the viewer's language's first, another language's marked with its two letters. The platforms answer from their
 // recordings (tests/fake-fetch.ts): Chainsaw Man's two parts on Shonen Jump+, in Japanese, and Omniscient Reader on
-// WEBTOON in English and French. Each picture host answers a square of a colour of its address, as nothing in the rig
+// WEBTOON in its seven editions. Each picture host answers a square of a colour of its address, as nothing in the rig
 // may reach it, and Shonen Jump+ and WEBTOON a page for the tab a row opens.
 const READING_HOSTS = new Set(READING_SITES.map(site => site.host))
 /** Every reading platform's address the page asked through the relay since it loaded (tests/fake-fetch.ts). */
@@ -3434,30 +3434,34 @@ test('a manga lists its chapters newest first, each row and icon opening its pla
   }
 })
 
-test('a webtoon\'s editions are one row a chapter, the viewer\'s language first and the other marked, its specials placed by their dates', async ({ page }) => {
+test('a webtoon\'s editions are one row a chapter, the viewer\'s language first and the others marked, and a special only the viewer\'s language lists', async ({ page }) => {
   await servePlatforms(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await openBook(page, OMNISCIENT_READER)
   const list = chapterList(page)
-  await expect(list.locator('.chapter .label')).toHaveText(['Ch 313', 'Ch 312', 'Special', 'Special', 'Ch 311', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0', 'Special'], { timeout: 30_000 })
+  await expect(list.locator('.chapter .label')).toHaveText(['Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307', 'Ch 11', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0'], { timeout: 30_000 })
   await expect(list.locator('.chapter .title')).toHaveText([
-    '(S2) Ep. 313 - Chapter 51, Colossal Story (2)', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)', 'Fin de la saison 1 - Épisode spécial',
-    'Season 1 Afterword', 'Episode 311 (Season 1 Finale)', 'Episode 3', 'Episode 2', 'Episode 1', 'Episode 0 - Prologue', 'Prologue',
+    '(S2) Ep. 313 - Chapter 51, Colossal Story (2)', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)', 'Season 1 Afterword',
+    'Episode 311 (Season 1 Finale)', 'Ep.308', 'Ep.307', '011. Ep.02 主角 (5)', 'Episode 3', 'Episode 2', 'Episode 1', 'Episode 0 - Prologue',
   ])
   const newest = list.locator('.chapter').first()
   const icons = newest.locator('.platforms > a.platform')
-  await expect(icons).toHaveCount(2)
-  expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null, link.getAttribute('href')]))).toEqual([
-    ['Read on WEBTOON', null, 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315'],
-    ['Read on WEBTOON in French', 'FR', 'https://www.webtoons.com/fr/fantasy/omniscient-reader/ep313/viewer?title_no=2175&episode_no=315'],
+  expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).toEqual([
+    ['Read on WEBTOON', null], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'], ['Read on WEBTOON in Indonesian', 'ID'],
+    ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
   ])
+  await expect(icons.first()).toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
   await expect(newest.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
+  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in six editions').toHaveText(['DE', 'ES', 'ID', 'TH', 'ZH'])
 
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'fr'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText('Chapitres', { timeout: 30_000 })
-  await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 313')
-  expect(await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null])), 'a French viewer\'s').toEqual([
+  await expect(list.locator('.chapter .label'), 'French\'s own two specials, its prologue out with its Ep.1').toHaveText([
+    'Chap. 313', 'Chap. 312', 'Spécial', 'Chap. 311', 'Chap. 308', 'Chap. 307', 'Chap. 11', 'Chap. 3', 'Chap. 2', 'Spécial', 'Chap. 1', 'Chap. 0',
+  ])
+  await expect(list.locator('.chapter .title').nth(2)).toHaveText('Fin de la saison 1 - Épisode spécial')
+  expect((await icons.evaluateAll(links => links.map(link => [link.getAttribute('title'), link.querySelector('.language')?.textContent ?? null]))).slice(0, 2), 'a French viewer\'s').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en anglais', 'EN'],
   ])
   await expect(newest.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
