@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { enableGraph, episodesOf as readEpisodes } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { aggregatePlugin } from '../../../../../src/worker/graph/plugins/aggregate'
@@ -129,6 +129,13 @@ test('a unit\'s episode says its unit, and a video episode gains no key', async 
   const video = await episodesOf('kitsu:300')
   expect(video.map(entry => entry.episodeNumber)).toEqual([1, 2])
   expect(video.flatMap(entry => Object.keys(entry)).filter(key => key.startsWith('unit'))).toEqual([])
+})
+
+// what the page reads: the cluster's list as `Media.episodes` answers it, which drops a video's special for parity
+test('the episode list a page reads keeps a book\'s every unit, its specials too', async () => {
+  const listed = await readEpisodes(await clusterIdOf('anilist:119257'))
+  expect(listed.map(entry => entry.unitNumber ?? entry.uri)).toEqual([0, 1, 2, 3, 312, 313, 'ag:(webtoon:en.2154-200)', 'ag:(webtoon:fr.2175-201)'])
+  expect((await readEpisodes(await clusterIdOf('kitsu:300'))).map(entry => entry.episodeNumber), 'the control: a video\'s, as before').toEqual([1, 2])
 })
 
 // A guard, green before units too: AniList's chapter count is no episode count, so no unit is trimmed against it.

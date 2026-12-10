@@ -718,7 +718,8 @@ export const createMediaReader = (uri: string, member?: string) => {
  * `episodeNumber == null`) and NOT what `Cluster.episodes` holds: a special gets its own slot and is
  * listed last. Listing specials is a visible change nobody has priced, since the modal and the watch
  * page both sort on the number and have never drawn a row without one, so it is decision 7 for the
- * owner and this read stays at parity until it is made.
+ * owner and this read stays at parity until it is made. A book's unit is kept, special or not: it never
+ * carries an episode number, and only a book's chapter list, which places its specials itself, draws it.
  */
 export const episodesOf = async (clusterId: string): Promise<AggregatedEpisode[]> => {
   if (!clusterId) return []
@@ -731,7 +732,7 @@ export const episodesOf = async (clusterId: string): Promise<AggregatedEpisode[]
   if (!Array.isArray(episodes)) return rememberMaterialized(cacheKey, [])
   return rememberMaterialized(
     cacheKey,
-    episodes.filter(episode => episode.episodeNumber !== null && episode.episodeNumber !== undefined)
+    episodes.filter(episode => (episode.episodeNumber !== null && episode.episodeNumber !== undefined) || episode.unit)
   )
 }
 
