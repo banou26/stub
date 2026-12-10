@@ -72,7 +72,7 @@ test('a video row gains no key for the book fields', () => {
   expect(Object.keys(row).filter(key => ['chapterCount', 'volumeCount', 'countryOfOrigin'].includes(key))).toEqual([])
 })
 
-// home's Popular books row draws listing cards, which carry only their closed set: a Korean manga is tagged Webtoon by
+// home's Popular reads row draws listing cards, which carry only their closed set: a Korean manga is tagged Webtoon by
 // its country, and its preview counts its chapters
 test('a book\'s listing card carries its country and counts, and a video\'s card gains no key for them', () => {
   const book = cardOf(merge(member('anilist:119257', 0.8, { type: 'MANGA', categories: ['MANGA'], chapterCount: null, countryOfOrigin: 'KR' })), ['anilist:119257'])

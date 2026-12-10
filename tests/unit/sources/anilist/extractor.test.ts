@@ -849,7 +849,7 @@ describe('a book AniList answers', () => {
   })
 })
 
-// stub.fkn.app's search with a book format picked, and home's Popular books row
+// stub.fkn.app's search with a book format picked, and home's Popular reads row
 describe('a browse of books', () => {
   // the bodies 0.0.115's extractor sent for an anime search and a filtered anime browse of three pages (2026-12-07):
   // the books' document is another one, so an anime browse asks AniList exactly what it asked before books

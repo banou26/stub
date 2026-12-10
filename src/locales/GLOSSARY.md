@@ -424,38 +424,39 @@ Korean or Chinese comic read in a vertical strip.
 | `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Încă nepublicat | Citiți pe {name} | Webtoon |
 | `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Még nem jelent meg | Olvasd itt: {name} | Webtoon |
 
-Home's Books tab, on stub.fkn.app, comes after Movies in the plural the other tabs use, and names every book at once: a
-manga, a light novel and a one-shot. `Popular books` is its row, written as `Popular movies` and `Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`,
+Home's Reads tab, on stub.fkn.app, comes after Movies in the plural the other tabs use, and names at once every work
+one reads, a noun for the things read and never a verb (the owner's word, 2026-12-09): a manga, a light novel and a
+one-shot. `Popular reads` is its row, written as `Popular movies` and `Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`,
 `Light Novel`, `One Shot`), and its status by the publishing words above.
 
-| | Books (home's tab) | Popular books | Manga | Light Novel | One Shot |
+| | Reads (home's tab) | Popular reads | Manga | Light Novel | One Shot |
 | --- | --- | --- | --- | --- | --- |
-| `es-419` | Libros | Libros populares | Manga | Novela ligera | One shot |
-| `pt-BR` | Livros | Livros populares | Mangá | Light novel | One-shot |
-| `fr` | Livres | Livres populaires | Manga | Light novel | One shot |
-| `de` | Bücher | Beliebte Bücher | Manga | Light Novel | One-Shot |
-| `it` | Libri | Libri popolari | Manga | Light novel | One shot |
-| `ru` | Книги | Популярные книги | Манга | Ранобэ | Ваншот |
-| `ja` | 本 | 人気の本 | 漫画 | ライトノベル | 読み切り |
-| `ko` | 도서 | 인기 도서 | 만화 | 라이트 노벨 | 단편 |
-| `zh-Hans` | 书籍 | 热门书籍 | 漫画 | 轻小说 | 短篇 |
-| `zh-Hant` | 書籍 | 熱門書籍 | 漫畫 | 輕小說 | 短篇 |
-| `tr` | Kitaplar | Popüler kitaplar | Manga | Light novel | Tek bölümlük |
-| `pl` | Książki | Popularne książki | Manga | Light novel | One-shot |
-| `ar` | كتب | كتب رائجة | مانغا | رواية خفيفة | قصة قصيرة |
-| `he` | ספרים | ספרים פופולריים | מנגה | לייט נובל | וואן שוט |
-| `id` | Buku | Buku populer | Manga | Light novel | One shot |
-| `ms` | Buku | Buku popular | Manga | Light novel | One shot |
-| `vi` | Sách | Sách nổi bật | Manga | Light novel | One shot |
-| `th` | หนังสือ | หนังสือยอดนิยม | มังงะ | ไลต์โนเวล | วันช็อต |
-| `hi` | किताबें | लोकप्रिय किताबें | मांगा | लाइट नॉवल | वन शॉट |
-| `uk` | Книги | Популярні книги | Манга | Ранобе | Ваншот |
-| `nl` | Boeken | Populaire boeken | Manga | Light novel | One-shot |
-| `sv` | Böcker | Populära böcker | Manga | Light novel | One shot |
-| `cs` | Knihy | Oblíbené knihy | Manga | Light novel | One shot |
-| `el` | Βιβλία | Δημοφιλή βιβλία | Manga | Light novel | One shot |
-| `ro` | Cărți | Cărți populare | Manga | Light novel | One shot |
-| `hu` | Könyvek | Népszerű könyvek | Manga | Light novel | One shot |
+| `es-419` | Lecturas | Lecturas populares | Manga | Novela ligera | One shot |
+| `pt-BR` | Leituras | Leituras populares | Mangá | Light novel | One-shot |
+| `fr` | Lectures | Lectures populaires | Manga | Light novel | One shot |
+| `de` | Lesestoff | Beliebter Lesestoff | Manga | Light Novel | One-Shot |
+| `it` | Letture | Letture popolari | Manga | Light novel | One shot |
+| `ru` | Чтение | Популярное чтение | Манга | Ранобэ | Ваншот |
+| `ja` | 読み物 | 人気の読み物 | 漫画 | ライトノベル | 読み切り |
+| `ko` | 읽을거리 | 인기 읽을거리 | 만화 | 라이트 노벨 | 단편 |
+| `zh-Hans` | 读物 | 热门读物 | 漫画 | 轻小说 | 短篇 |
+| `zh-Hant` | 讀物 | 熱門讀物 | 漫畫 | 輕小說 | 短篇 |
+| `tr` | Okumalar | Popüler okumalar | Manga | Light novel | Tek bölümlük |
+| `pl` | Lektury | Popularne lektury | Manga | Light novel | One-shot |
+| `ar` | قراءات | قراءات رائجة | مانغا | رواية خفيفة | قصة قصيرة |
+| `he` | חומרי קריאה | חומרי קריאה פופולריים | מנגה | לייט נובל | וואן שוט |
+| `id` | Bacaan | Bacaan populer | Manga | Light novel | One shot |
+| `ms` | Bacaan | Bacaan popular | Manga | Light novel | One shot |
+| `vi` | Truyện | Truyện nổi bật | Manga | Light novel | One shot |
+| `th` | เรื่องอ่าน | เรื่องอ่านยอดนิยม | มังงะ | ไลต์โนเวล | วันช็อต |
+| `hi` | पठन सामग्री | लोकप्रिय पठन सामग्री | मांगा | लाइट नॉवल | वन शॉट |
+| `uk` | Читання | Популярне читання | Манга | Ранобе | Ваншот |
+| `nl` | Leesvoer | Populair leesvoer | Manga | Light novel | One-shot |
+| `sv` | Läsning | Populär läsning | Manga | Light novel | One shot |
+| `cs` | Četba | Oblíbená četba | Manga | Light novel | One shot |
+| `el` | Αναγνώσματα | Δημοφιλή αναγνώσματα | Manga | Light novel | One shot |
+| `ro` | Lecturi | Lecturi populare | Manga | Light novel | One shot |
+| `hu` | Olvasnivalók | Népszerű olvasnivalók | Manga | Light novel | One shot |
 
 ## Posting to Social
 

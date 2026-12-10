@@ -845,8 +845,8 @@ test('on stub.fkn.app a title with neither trailer nor banner is skipped, where 
   expect(other.backdrop()).toContain('https://img.test/bare-cover.jpg')
 })
 
-// the home's Books tab drew the anime the All tab had picked, its trailer and Play, over an empty row
-test('a tab keeps the title it is filling over only where it lists its kind, so an empty Books tab draws none', () => {
+// the home's Reads tab drew the anime the All tab had picked, its trailer and Play, over an empty row
+test('a tab keeps the title it is filling over only where it lists its kind, so an empty Reads tab draws none', () => {
   setSite('stub')
   vi.spyOn(Math, 'random').mockReturnValue(0)
   const anime = { ...show('frieren'), categories: ['ANIME', 'SERIES'] }

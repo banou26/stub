@@ -544,7 +544,7 @@ const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: nu
  *
  * A season listed without a search leaves out what AniList marks adult, after the read, as the bundled
  * season does with the same 150 (scripts/season-popularity.mjs), and so does a listing of books without a search,
- * which home's Popular books row is. A browse of one season sets `popularity` over the season's `top`, never over its
+ * which home's Popular reads row is. A browse of one season sets `popularity` over the season's `top`, never over its
  * own first row: a genre's or a format's most followed work is not the season's, and a share of it would overstate
  * every row.
  */

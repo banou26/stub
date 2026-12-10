@@ -89,7 +89,7 @@ test('a row no card lands in stops holding their places as the search page stops
   expect(held()).toBe(0)
 })
 
-// Popular books, AniList's alone, whose answer failed or came back empty: its title stayed over a blank row
+// Popular reads, AniList's alone, whose answer failed or came back empty: its title stayed over a blank row
 test('an optional row no card lands in draws nothing once it stops holding their places, and draws once one lands', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const empty = await row([], true)
@@ -106,7 +106,7 @@ test('an optional row no card lands in draws nothing once it stops holding their
   expect(kept.title(), 'the control: a row not optional keeps its title').toBe('Popular shows')
 })
 
-// the Books tab, whose only row Popular books is, drew a bare page under the banner
+// the Reads tab, whose only row Popular reads is, drew a bare page under the banner
 test('an optional row with a line draws that line alone in its place once it stops holding them, and its cards once one lands', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const empty = await row([], true, 'No results found.')

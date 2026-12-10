@@ -151,10 +151,10 @@ test('a row\'s preview shares a short link to the work\'s title page', async () 
   expect(opens).toBe('https://anime.fkn.app/title/anilist:21/one-piece?plugins=https:stub.plugins.banou.dev')
 })
 
-test('the home page\'s category tabs read in English, each handing its category, Books every book', () => {
+test('the home page\'s category tabs read in English, each handing its category, Reads every book', () => {
   const picked: unknown[] = []
   const tabs = draw(<CategoryTabs value={null} onChange={value => picked.push(value)}/>)
-  expect(tabs.text('.tab')).toEqual(['All', 'Anime', 'Series', 'Movies', 'Books'])
+  expect(tabs.text('.tab')).toEqual(['All', 'Anime', 'Series', 'Movies', 'Reads'])
   for (const tab of tabs.host.querySelectorAll<HTMLButtonElement>('.tab')) tab.click()
   expect(picked).toEqual([null, MediaCategory.Anime, MediaCategory.Series, MediaCategory.Movie, 'BOOKS'])
 })
@@ -218,7 +218,7 @@ describe('in German', () => {
   })
 
   test('the home page\'s category tabs read German', () => {
-    expect(draw(<CategoryTabs value={null} onChange={() => {}}/>).text('.tab')).toEqual(['Alle', 'Anime', 'Serien', 'Filme', 'Bücher'])
+    expect(draw(<CategoryTabs value={null} onChange={() => {}}/>).text('.tab')).toEqual(['Alle', 'Anime', 'Serien', 'Filme', 'Lesestoff'])
   })
 
   // one title, so not the tabs' plural Serien

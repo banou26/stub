@@ -200,8 +200,8 @@ const Index = () => {
       {(site === 'anime' || site === 'stub') && !books ? <><NewEpisodes/>{(!category || category === MediaCategory.Anime) && <Recommended/>}</> : undefined}
       {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
       {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
-      {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Books tab */}
-      {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular books', defaultMessage: 'Popular books' })} mediaNodes={nodes.books} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
+      {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
+      {shown.includes('books') && <MediaSection name='books' title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })} mediaNodes={nodes.books} optional empty={books ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>}
       {matchMediaRoute && <MediaModal mediaNodes={[...nodes.season, ...nodes.movies, ...nodes.shows, ...nodes.books]} />}
     </div>
   )

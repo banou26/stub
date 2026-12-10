@@ -233,7 +233,7 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
   return <MediaPlay media={media}/>
 }
 
-/** Whether a home tab lists a title of these categories: All every title, Books every book, another tab its category's. */
+/** Whether a home tab lists a title of these categories: All every title, Reads every book, another tab its category's. */
 const tabLists = (tab: HomeTab, categories: readonly string[]) =>
   !tab || (tab === 'BOOKS' ? mediumOfCategories(categories) === 'BOOK' : categories.includes(tab))
 
@@ -258,7 +258,7 @@ const HomeHeader = ({ listings, tab = null }: { listings: readonly TheaterListin
   // held as shown once a good source has filled it, so later merges change nothing on screen, see `holdTheaterPick`
   const held = useRef<typeof candidates[number] | undefined>(undefined)
   held.current = holdTheaterPick(candidates, held.current, undefined, listing)
-  // a pick held while a tab's listings fill is shown only where the tab lists its kind, so an empty Books tab shows none
+  // a pick held while a tab's listings fill is shown only where the tab lists its kind, so an empty Reads tab shows none
   const media = held.current && tabLists(tab, held.current.categories) ? held.current : undefined
 
   const title = media?.titles?.at(0)?.title

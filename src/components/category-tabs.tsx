@@ -10,7 +10,7 @@ const LABELS = defineMessages({
   anime: { id: 'Anime#category', defaultMessage: 'Anime', description: 'category' },
   series: { id: 'Series#category', defaultMessage: 'Series', description: 'category' },
   movies: { id: 'Movies#category', defaultMessage: 'Movies', description: 'category' },
-  books: { id: 'Books#category', defaultMessage: 'Books', description: 'category' },
+  books: { id: 'Reads#category', defaultMessage: 'Reads', description: 'category' },
 })
 
 /** What a tab picks: a category, every book (a manga, a light novel or a one-shot), or everything (`null`). */
