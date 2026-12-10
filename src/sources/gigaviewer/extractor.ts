@@ -3,8 +3,7 @@ import type { EpisodeAccess } from '../../generated/schema/types.generated'
 
 import { decodeEntities } from '../entities'
 import { READING_SITES, type ReadingSite } from '../reading/sites'
-import { fetchListed, keptForTab, languageOf, makeReadingMedia, makeUnit, numberUnits, readingResolvers, readWindows } from '../reading/units'
-import { sameAs } from '../utils'
+import { answerSeries, fetchListed, keptForTab, languageOf, makeUnit, numberUnits, readingResolvers, readWindows } from '../reading/units'
 
 type Purchase = { is_free: boolean, rentable_via_ticket: boolean, unavailable: boolean }
 type Row = { readable_product_id: string, title: string, display_open_at: string, viewer_uri: string, thumbnail_uri: string | null, purchase_info: Purchase }
@@ -52,18 +51,7 @@ const unitsOf = (site: ReadingSite, id: string, rows: Row[]) => {
   }))
 }
 
-type SeriesOf = (episode: string, ctx: ExtractorServerContext) => Promise<string | undefined>
-
-// A work in several parts links an episode of each, one series a part. Each series is answered once, on the first id
-// naming it, and the answer is one media whose other parts are its SAME_AS handles, each with its own units.
-const answer = async (site: ReadingSite, seriesOf: SeriesOf, ids: string[], ctx: ExtractorServerContext) => {
-  const named = await Promise.all(ids.map(async id => ({ id, series: await seriesOf(id.slice(id.indexOf('.e') + 2), ctx) })))
-  const [first, ...others] = await Promise.all(named
-    .filter(({ series }, index) => series && named.findIndex(other => other.series === series) === index)
-    .map(async ({ id, series }) => makeReadingMedia({ origin: site.origin, id, episodes: unitsOf(site, id, await listOf(site, series!, ctx)) })))
-  return first ? { ...first, handles: others.map(sameAs) } : null
-}
-
+// A work in several parts links an episode of each, one series a part, and two links can name one series
 const gigaviewerSource = (site: ReadingSite): ExtractorDefinition => {
   // an episode's series never changes
   const seriesOf = keptForTab(readSeries(site))
@@ -74,7 +62,12 @@ const gigaviewerSource = (site: ReadingSite): ExtractorDefinition => {
     originUrl: `https://${site.host}`,
     isApiOnly: false,
     supportedUris: [site.origin],
-    resolvers: readingResolvers(site.origin, (ids, ctx) => answer(site, seriesOf, ids, ctx)),
+    resolvers: readingResolvers(site.origin, (ids, ctx) => answerSeries(
+      site.origin,
+      ids,
+      id => seriesOf(id.slice(id.indexOf('.e') + 2), ctx),
+      async (id, series) => unitsOf(site, id, await listOf(site, series, ctx)),
+    )),
   }
 }
 

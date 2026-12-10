@@ -2,7 +2,7 @@ import type { ExtractorServerContext } from '../../worker/extractor'
 import type { Episode as GQLEpisode, EpisodeUnit, Media as GQLMedia, Resolvers } from '../../generated/schema/types.generated'
 
 import { fromAggregatedUri, fromUri, isAggregatedUri, isUri } from '../../utils/uri'
-import { makeEpisode, makeMedia, type MediaHandleInput } from '../utils'
+import { makeEpisode, makeMedia, sameAs, type MediaHandleInput } from '../utils'
 
 // A numeral after 第: ASCII digits, which full-width ones become under NFKC, or kanji
 const NUMERAL = '(\\d+(?:\\.\\d+)?|[〇一二三四五六七八九十百千]+)'
@@ -136,6 +136,24 @@ export const keptForTab = <T>(read: (key: string, ctx: ExtractorServerContext) =
     kept.set(key, known)
     return known
   }
+}
+
+/**
+ * The answer to `ids` of `origin`, each naming a series through `seriesOf`, which settles undefined for an id naming none
+ * (a 404): each series listed once, by `unitsOf`, on the first id naming it, as one media whose other series are its
+ * SAME_AS handles, each with its own units; null when no id names one. A work in several parts names a series a part.
+ */
+export const answerSeries = async (
+  origin: string,
+  ids: readonly string[],
+  seriesOf: (id: string) => Promise<string | undefined>,
+  unitsOf: (id: string, series: string) => Promise<GQLEpisode[]>,
+): Promise<GQLMedia | null> => {
+  const named = await Promise.all(ids.map(async id => ({ id, series: await seriesOf(id) })))
+  const [first, ...others] = await Promise.all(named
+    .filter(({ series }, index) => series && named.findIndex(other => other.series === series) === index)
+    .map(async ({ id, series }) => makeReadingMedia({ origin, id, episodes: await unitsOf(id, series!) })))
+  return first ? { ...first, handles: others.map(sameAs) } : null
 }
 
 /**
