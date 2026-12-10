@@ -1,12 +1,13 @@
 // A book's chapter list as its page draws it, and the chapter its Read button opens, on slots in the shape the list's
 // query answers: Omniscient Reader on WEBTOON in English and French (tests/fixtures/webtoon), Chainsaw Man on Shonen
-// Jump+ (tests/fixtures/gigaviewer).
+// Jump+ (tests/fixtures/gigaviewer), Solo Leveling and Villains Are Destined to Die on Tapas (tests/fixtures/tapas).
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
 import { chapterAt, chapterRows, newestFirst, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
 import { readTarget } from '../../../src/router/title/facts'
 import { sources as gigaviewer } from '../../../src/sources/gigaviewer/extractor'
+import { resolvers as tapas } from '../../../src/sources/tapas/extractor'
 import { resolvers as webtoon } from '../../../src/sources/webtoon/extractor'
 
 const node = (origin: string, language: string, id: string, title: string, releaseDate: string, fields: Partial<UnitNode> = {}): UnitNode => ({
@@ -360,4 +361,27 @@ test('in a list numbered by its platform\'s own count, the button reads that cou
   expect(readTarget(rows, { status: 'WATCHING', progress: 80 }).chapter!.number).toBe(81)
   expect(readTarget(rows, { status: 'WATCHING', progress: 501 }).chapter!.number).toBe(502)
   expect(readTarget(rows, { status: 'WATCHING', progress: 81 }).chapter, 'the windows skip 82').toBeUndefined()
+})
+
+// Tapas's recorded windows, its newest and first 20 rows of each series, as one English edition
+test('a Tapas list draws its chapters newest first, the specials of its newest window above them, and Read opens its first', async () => {
+  const windows = (slug: string, series: number) => ({
+    [`https://tapas.io/series/${slug}`]: recorded(`tapas/series-${slug}.html`),
+    ...Object.fromEntries(['NEWEST', 'OLDEST'].map(sort => [
+      `https://tapas.io/series/${series}/episodes?page=1&sort=${sort}&max_limit=20`, recorded(`tapas/episodes-${series}-${sort.toLowerCase()}.json`),
+    ])),
+  })
+  const soloLeveling = chapterRows(slotsOf(await answerOf(tapas, 'ag:(anilist:105398,tapas:en.solo_leveling_comic)', windows('solo-leveling-comic', 202473))), ['en'])
+  expect(shown(soloLeveling)).toEqual([
+    'Special: Special Episode 21 (Series Finale)', 'Special: Special Episode 20', 'Special: Special Episode 6', 'Special: Special Episode 5',
+    'Special: Special Episode 2', 19, 4, 3, 2, 1, 0,
+  ])
+  expect(soloLeveling.every(row => row.platforms.map(platform => `${platform.origin} ${platform.language} ${platform.own}`).join() === 'tapas en true')).toBe(true)
+  expect(target(soloLeveling, undefined), 'its Episode 0').toEqual(['Read', 0, 'https://tapas.io/episode/2095753'])
+  expect(target(soloLeveling, { status: 'WATCHING', progress: 3 })).toEqual(['Continue', 4, 'https://tapas.io/episode/2099909'])
+  expect(target(soloLeveling, { status: 'WATCHING', progress: 4 }), 'the windows skip Episode 5').toEqual(['Continue', undefined, undefined])
+
+  const villains = chapterRows(slotsOf(await answerOf(tapas, 'tapas:en.villains_are_destined_to_die', windows('villains-are-destined-to-die', 186414))), ['ja'])
+  expect(shown(villains), 'for a reader of another language too').toEqual([214, 213, 195, 19, 3, 2, 1, 0])
+  expect(villains.at(-1)!.title, 'its prologue, chapter 0').toBe('Prologue')
 })
