@@ -433,7 +433,7 @@ Korean or Chinese comic read in a vertical strip.
 A book's chapter list heads its rows `Chapters#list heading`, a list's name where `Chapters` is a count (`話数`,
 `화수`, `话数`): `話一覧`, `회차`, `章节`. A row's `Ch {number}` is the short mark the language's manga sites write, or the
 word where they write none shorter; a row with no number is `Special#a chapter with no number`, a chapter's word where
-`Special` names an episode or a show (`فصل خاص`, `Specjalny`, `Экстра`, `특별편`). The heading's control picks `Compact` or
+`Special` names an episode or a show (`فصل خاص`, `Rozdz. specjalny`, `Экстра`, `특별편`). The heading's control picks `Compact` or
 `Normal` rows, words agreeing with the language's word for a layout. Past seven pages, `Chapter#jump to` labels the box a
 chapter's number is typed in, as `Episode` labels an episode list's (`話数`, `회차`, `话数`, as `集数` does). `Read on {name} in {language}` names a platform in
 another language than the viewer's, Intl's name for it in parentheses where the words around it would ask a case of it
@@ -452,9 +452,9 @@ another language than the viewer's, Intl's name for it in parentheses where the 
 | `zh-Hans` | 章节 | 第{number}话 | 特别篇 | 紧凑 | 标准 |
 | `zh-Hant` | 章節 | 第{number}話 | 特別篇 | 緊湊 | 標準 |
 | `tr` | Bölümler | {number}. Bölüm | Özel bölüm | Kompakt | Normal |
-| `pl` | Rozdziały | Rozdz. {number} | Specjalny | Kompaktowy | Normalny |
+| `pl` | Rozdziały | Rozdz. {number} | Rozdz. specjalny | Kompaktowy | Normalny |
 | `ar` | الفصول | الفصل {number} | فصل خاص | مضغوط | عادي |
-| `he` | פרקים | פרק {number} | פרק מיוחד | דחוס | רגיל |
+| `he` | פרקים | פרק {number} | פרק מיוחד | דחוסה | רגילה |
 | `id` | Bab | Bab {number} | Spesial | Ringkas | Normal |
 | `ms` | Bab | Bab {number} | Istimewa | Padat | Biasa |
 | `vi` | Chương | Chương {number} | Đặc biệt | Thu gọn | Bình thường |
