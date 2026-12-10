@@ -463,4 +463,29 @@ describe('createLiveActivitySession', () => {
     await flushMicrotasks()
     expect(fake.clears).toBe(1)
   })
+
+  // Social keeps one activity per connection, and every session on the page shares the one connection
+  test('a session left while its first send was on the way never clears what the next session sent', async () => {
+    const fake = fakeCalls('allowed')
+    const sets: { activity: LiveActivity, answer: (answer: LiveActivityAnswer) => void }[] = []
+    const calls: LiveActivityCalls = { ...fake.calls, setActivity: activity => new Promise(answer => { sets.push({ activity, answer }) }) }
+    const left = createLiveActivitySession(calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000 })
+    left.updateMeta(BASE_META)
+    left.report({ paused: false, time: 10, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    left.dispose()
+
+    const next = createLiveActivitySession(calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000 })
+    next.updateMeta({ ...BASE_META, episodeName: 'E1016' })
+    next.report({ paused: false, time: 0, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect(sets.map(({ activity }) => activity.detail)).toEqual(['E1015 - Straw Hat Luffy', 'E1016'])
+    sets[1]!.answer({ ok: true })
+    sets[0]!.answer({ ok: true })
+    await flushMicrotasks()
+    expect(fake.clears).toBe(0)
+
+    next.dispose()
+    expect(fake.clears, 'the control: the next session clears its own').toBe(1)
+  })
 })

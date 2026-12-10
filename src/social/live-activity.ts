@@ -120,6 +120,10 @@ export type LiveActivityCalls = {
   clearActivity: () => Promise<LiveActivityAnswer>
 }
 
+// the session that sent last over each connection, the one session that may clear it: Social keeps one activity per
+// connection, so a clear from a page left while its send was on the way would drop the next page's
+const senders = new WeakMap<LiveActivityCalls, object>()
+
 /**
  * Reports one watch to Social's live activity, never installing Social: from the first play, once Social says it may,
  * at once on a seek, a pause, a speed or a title changed, otherwise every LIVE_ACTIVITY_HEARTBEAT_MS while it plays,
@@ -129,6 +133,7 @@ export type LiveActivityCalls = {
  * what it sent.
  */
 export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, now = Date.now }: { origin: () => string, now?: () => number }) => {
+  const self = {}
   let disposed = false
   let published = false
   // `later`: Social answered neither yes nor no, so it is asked again at the next beat
@@ -155,14 +160,16 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
     }, LIVE_ACTIVITY_HEARTBEAT_MS)
   }
 
+  const clear = () => {
+    if (senders.get(calls) === self) void calls.clearActivity().catch(() => {})
+  }
   const clearPublished = () => {
     stopBeat()
     pending = undefined
     seq += 1
     lastSent = undefined
-    if (!published) return
+    if (published) clear()
     published = false
-    void calls.clearActivity().catch(() => {})
   }
 
   const ask = async () => {
@@ -199,9 +206,10 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
       const activity = watchingActivityOf({ ...meta, ...playback }, origin(), at)
       const key = activity && sendKey(playback, activity, at, force)
       if (!activity || !key) return
+      senders.set(calls, self)
       const answer = await calls.setActivity(activity)
       if (disposed || current !== seq) {
-        if (answer.ok) await calls.clearActivity()
+        if (answer.ok) clear()
         return
       }
       if (!answer.ok) {
