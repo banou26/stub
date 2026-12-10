@@ -123,13 +123,16 @@ export type LiveActivityCalls = {
 /**
  * Reports one watch to Social's live activity, never installing Social: from the first play, once Social says it may,
  * at once on a seek, a pause, a speed or a title changed, otherwise every LIVE_ACTIVITY_HEARTBEAT_MS while it plays,
- * and cleared at the end or on `dispose`. With no title given (`updateMeta(undefined)`, a title the viewer keeps out)
- * it neither sends nor asks Social anything, and clears at once what it sent.
+ * and cleared at the end or on `dispose`. Social's off or asked stands until `refreshPermission`; any other answer that
+ * is not a yes (Social out of reach, the account's key locked) is asked again at the next beat. With no title given
+ * (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks Social anything, and clears at once
+ * what it sent.
  */
 export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, now = Date.now }: { origin: () => string, now?: () => number }) => {
   let disposed = false
   let published = false
-  let permission: 'unknown' | 'allowed' | 'blocked' = 'unknown'
+  // `later`: Social answered neither yes nor no, so it is asked again at the next beat
+  let permission: 'unknown' | 'allowed' | 'blocked' | 'later' = 'unknown'
   let meta: WatchingMeta | undefined
   let lastPlayback: (WatchingPlayback & { at: number }) | undefined
   let lastSent: { at: number, time: number, rate: number, duration?: number, key: string } | undefined
@@ -147,7 +150,8 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
     stopBeat()
     beat = setTimeout(() => {
       beat = undefined
-      if (permission === 'allowed' && !lastPlayback?.paused) void push(true)
+      if (permission === 'later') permission = 'unknown'
+      if (permission !== 'blocked' && !lastPlayback?.paused) void push(true)
     }, LIVE_ACTIVITY_HEARTBEAT_MS)
   }
 
@@ -162,11 +166,8 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
   }
 
   const ask = async () => {
-    try {
-      permission = (await calls.liveActivity()).state === 'allowed' ? 'allowed' : 'blocked'
-    } catch {
-      permission = 'blocked'
-    }
+    const { state } = await calls.liveActivity().catch(() => ({ state: 'unavailable' as const }))
+    permission = state === 'allowed' ? 'allowed' : state === 'off' || state === 'asked' ? 'blocked' : 'later'
   }
 
   // the activity's key when it is to be sent: forced, the first, changed, or playback moved off where the last one put it
@@ -190,7 +191,9 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
     const current = seq
     try {
       if (permission === 'unknown') await ask()
-      if (disposed || current !== seq || permission !== 'allowed' || !lastPlayback || !meta) return
+      if (disposed || current !== seq || !lastPlayback || !meta) return
+      if (permission === 'later' && beat === undefined) startBeat()
+      if (permission !== 'allowed') return
       const at = now()
       const playback = estimate(lastPlayback, at)
       const activity = watchingActivityOf({ ...meta, ...playback }, origin(), at)
@@ -202,12 +205,8 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
         return
       }
       if (!answer.ok) {
-        if (answer.reason === 'not-allowed') {
-          permission = 'blocked'
-          published = false
-          lastSent = undefined
-          stopBeat()
-        }
+        permission = answer.reason === 'not-allowed' ? 'blocked' : 'later'
+        lastSent = undefined
         return
       }
       published = true

@@ -1,4 +1,4 @@
-import type { LiveActivity } from '@banou/social'
+import type { LiveActivity, LiveActivityAnswer, LiveActivityState } from '@banou/social'
 
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
@@ -278,6 +278,64 @@ describe('createLiveActivitySession', () => {
 
     session.dispose()
     expect(fake.clears).toBe(1)
+  })
+
+  test('an answer that is neither a yes nor a no is asked again at the next beat, and an off stands until a refresh', async () => {
+    vi.useFakeTimers()
+    let now = 1_700_000_000_000
+    const answers: (LiveActivityState | Error)[] = [{ state: 'unavailable' }, new Error('gone'), { state: 'locked' }, { state: 'allowed' }]
+    const fake = fakeCalls('allowed')
+    let asks = 0
+    const calls: LiveActivityCalls = {
+      ...fake.calls,
+      liveActivity: async () => {
+        asks++
+        const answer = answers.shift()!
+        if (answer instanceof Error) throw answer
+        return answer
+      },
+    }
+    const session = createLiveActivitySession(calls, { origin: () => ORIGIN, now: () => now })
+    session.updateMeta(BASE_META)
+    const playFor = async (ms: number) => {
+      for (let at = 0; at < ms; at += 5_000) {
+        session.report({ paused: false, time: (now - 1_700_000_000_000) / 1000, rate: 1, duration: 1440 })
+        await vi.advanceTimersByTimeAsync(5_000)
+        now += 5_000
+      }
+    }
+
+    await playFor(40_000)
+    expect([asks, fake.sent.length], 'one ask, however many reports').toEqual([1, 0])
+    await playFor(5_000)
+    expect([asks, fake.sent.length], 'the beat asks again, and a throw is a passing answer too').toEqual([2, 0])
+    await playFor(90_000)
+    expect([asks, fake.sent.length], 'locked, then allowed at the beat after').toEqual([4, 1])
+
+    answers.push({ state: 'off' })
+    session.refreshPermission()
+    await playFor(135_000)
+    expect([asks, fake.sent.length], 'off is not asked again at a beat').toEqual([5, 1])
+    session.dispose()
+  })
+
+  test('a send Social answers neither yes nor no is sent again at the next beat', async () => {
+    vi.useFakeTimers()
+    let now = 1_700_000_000_000
+    const fake = fakeCalls('allowed')
+    const answers: LiveActivityAnswer[] = [{ ok: false, reason: 'unavailable' }, { ok: true }]
+    const calls: LiveActivityCalls = { ...fake.calls, setActivity: async activity => { fake.sent.push(activity); return answers.shift()! } }
+    const session = createLiveActivitySession(calls, { origin: () => ORIGIN, now: () => now })
+    session.updateMeta(BASE_META)
+    for (let at = 0; at < 45_000; at += 5_000) {
+      session.report({ paused: false, time: at / 1000, rate: 1, duration: 1440 })
+      await vi.advanceTimersByTimeAsync(5_000)
+      now += 5_000
+    }
+    expect([fake.checks, fake.sent.length], 'not at each report').toEqual([1, 1])
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect([fake.checks, fake.sent.length], 'Social asked again at the beat, then the send').toEqual([2, 2])
+    session.dispose()
   })
 
   test('clears immediately when playback ends without double clearing on dispose', async () => {
