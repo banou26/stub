@@ -1,12 +1,13 @@
 import type { PlaybackLink } from '../../party/bridge'
-import type { WatchingMeta } from '../../social'
 import type { PostedTitle } from '../../social/choices'
+import type { WatchingMeta } from '../../social/live-activity'
 
 import { useEffect, useRef } from 'preact/hooks'
 
-import { createLiveActivitySession, social } from '../../social'
+import { social } from '../../social'
 import { activityOrigin } from '../../social/activity'
 import { isPosted, readSocialChoices, watchSocialChoices } from '../../social/choices'
+import { createLiveActivitySession } from '../../social/live-activity'
 import { useSetting } from '../../utils/use-setting'
 
 /**
@@ -37,7 +38,7 @@ export const useWatchLiveActivity = (
     session.updateMeta(latestMeta.current)
 
     const onVisible = () => {
-      if (document.visibilityState !== 'hidden') void session.refreshPermission()
+      if (document.visibilityState !== 'hidden') session.refreshPermission()
     }
     document.addEventListener('visibilitychange', onVisible)
 

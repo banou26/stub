@@ -2,18 +2,20 @@ import type { LiveActivity, LiveActivityAnswer, LiveActivityState } from '@banou
 
 import { clip, httpsLink, titleLink } from './activity'
 
-/** Stub's registered Discord Developer Portal Application ID (APP-1361 / APP-1371). */
+/** Stub's application on the Discord Developer Portal, the one Discord shows the activity as. */
 export const STUB_DISCORD_APPLICATION_ID = '1580328645589864680'
 
-/** How long a live playback entry stays active without a heartbeat refresh. */
-export const LIVE_ACTIVITY_TTL_MS = 90_000
-/** Interval between keepalive refreshes while video is actively playing. */
+/** How often a playing activity is sent again while nothing else about it changed. */
 export const LIVE_ACTIVITY_HEARTBEAT_MS = 45_000
-/** Short TTL when paused so Discord clears stale presence automatically without polling. */
+// how long Social keeps a playing activity with no beat: two beats, so one missed does not drop it
+const LIVE_ACTIVITY_TTL_MS = 90_000
+/** How long a paused activity stays up: it is sent once at the pause, with no beat, and expires after this. */
 export const PAUSED_ACTIVITY_TTL_MS = 120_000
-/** Playback time jump past which a new `setActivity` update is emitted immediately for seeks. */
-export const SEEK_DRIFT_S = 3
+// how far, in seconds, playback may be from where the last activity put it before it is sent again, as a seek
+const SEEK_DRIFT_S = 3
 
+// Social's caps on a live activity: code points of a line, characters of a link (its fields' links, its own link, its
+// picture and its button's link)
 const MAX_LIVE_TEXT = 128
 const MAX_LIVE_FIELD_URL = 256
 const MAX_ENTRY_LINK = 300
@@ -41,7 +43,9 @@ export type WatchingPlayback = {
   ended?: boolean
 }
 
-export type WatchingInput = WatchingMeta & WatchingPlayback
+const rateOf = ({ rate }: WatchingPlayback) => Number.isFinite(rate) && rate > 0 ? rate : 1
+const timeOf = ({ time }: WatchingPlayback) => Number.isFinite(time) && time >= 0 ? time : 0
+const known = (duration: number | undefined) => duration !== undefined && Number.isFinite(duration) && duration > 0 ? duration : undefined
 
 const pausedDetail = (episode: string, pausedLabel: string): string | undefined => {
   const paused = clip(pausedLabel, MAX_LIVE_TEXT)
@@ -54,23 +58,18 @@ const pausedDetail = (episode: string, pausedLabel: string): string | undefined 
 
 const timestampsOf = (playback: WatchingPlayback, now: number): LiveActivity['timestamps'] => {
   if (playback.paused) return undefined
-  const safeTime = Number.isFinite(playback.time) && playback.time >= 0 ? playback.time : 0
-  const safeRate = Number.isFinite(playback.rate) && playback.rate > 0 ? playback.rate : 1
-  if (Number.isFinite(playback.duration) && playback.duration! > 0) {
-    const duration = playback.duration!
-    const clamped = Math.min(safeTime, duration)
-    const start = Math.max(0, Math.round(now - (clamped / safeRate) * 1000))
-    const end = Math.max(start, Math.round(now + ((duration - clamped) / safeRate) * 1000))
-    return { start, end }
-  }
-  return { start: Math.max(0, Math.round(now - safeTime * 1000)) }
+  const duration = known(playback.duration)
+  if (duration === undefined) return { start: Math.max(0, Math.round(now - timeOf(playback) * 1000)) }
+  const time = Math.min(timeOf(playback), duration)
+  const start = Math.max(0, Math.round(now - time / rateOf(playback) * 1000))
+  return { start, end: Math.max(start, Math.round(now + (duration - time) / rateOf(playback) * 1000)) }
 }
 
 /**
  * Builds a `@banou/social` `LiveActivity` payload for the currently watching video, or `undefined`
  * when no title is known yet. Uses `Stub`'s registered Discord app ID and canonical `https://` links.
  */
-export const watchingActivityOf = (input: WatchingInput, origin: string, now = Date.now()): LiveActivity | undefined => {
+export const watchingActivityOf = (input: WatchingMeta & WatchingPlayback, origin: string, now = Date.now()): LiveActivity | undefined => {
   const title = clip(input.title ?? '', MAX_LIVE_TEXT)
   if (!title) return undefined
 
@@ -86,8 +85,7 @@ export const watchingActivityOf = (input: WatchingInput, origin: string, now = D
   const fieldUrl = titleUrl(MAX_LIVE_FIELD_URL)
   const entryLink = titleUrl(MAX_ENTRY_LINK)
   const buttonUrl = titleUrl(MAX_LIVE_URL)
-  const image = (input.cover ? httpsLink(input.cover, MAX_LIVE_URL) : undefined)
-    ?? (input.thumbnail ? httpsLink(input.thumbnail, MAX_LIVE_URL) : undefined)
+  const image = [input.cover, input.thumbnail].map(url => url ? httpsLink(url, MAX_LIVE_URL) : undefined).find(Boolean)
   const buttonText = clip(input.buttonLabel, MAX_BUTTON_LABEL)
 
   return {
@@ -106,164 +104,100 @@ export const watchingActivityOf = (input: WatchingInput, origin: string, now = D
   }
 }
 
-const activityShapeKey = (activity: LiveActivity) => JSON.stringify({
-  kind: activity.kind,
-  name: activity.name,
-  statusDisplay: activity.statusDisplay,
-  title: activity.title,
-  detail: activity.detail,
-  paused: !activity.timestamps,
-  detailsUrl: activity.detailsUrl,
-  image: activity.image,
-  imageUrl: activity.imageUrl,
-  link: activity.link,
-  buttons: activity.buttons,
-  ttlMs: activity.ttlMs,
-})
-
 const durationChanged = (a: number | undefined, b: number | undefined) => {
-  const hasA = typeof a === 'number' && Number.isFinite(a) && a > 0
-  const hasB = typeof b === 'number' && Number.isFinite(b) && b > 0
-  if (hasA !== hasB) return true
-  return hasA && hasB && Math.abs(a - b) > 1
+  const [was, is] = [known(a), known(b)]
+  return was === undefined || is === undefined ? was !== is : Math.abs(was - is) > 1
 }
 
+// where playback is at `at`, moved on from where it was reported
+const estimate = (playback: WatchingPlayback & { at: number }, at: number): WatchingPlayback =>
+  playback.paused ? playback : { ...playback, time: timeOf(playback) + Math.max(0, at - playback.at) / 1000 * rateOf(playback) }
+
+/** What a session calls on Social: `social`'s live activity calls. */
 export type LiveActivityCalls = {
   liveActivity: () => Promise<LiveActivityState>
   setActivity: (activity: LiveActivity) => Promise<LiveActivityAnswer>
   clearActivity: () => Promise<LiveActivityAnswer>
 }
 
-export type LiveActivitySessionOptions = {
-  origin: () => string
-  now?: () => number
-  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>
-  clearTimer?: (timer: ReturnType<typeof setTimeout>) => void
-}
-
 /**
- * Manages live playback reporting for one active watch session without ever forcing Social install.
- * Waits until playback starts, coalesces continuous progress reports to heartbeats while reacting
- * immediately to seeks, pauses, rate changes, and metadata updates, and clears on end or dispose. With no title given
- * (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks Social anything, and clears at once
- * what it sent.
+ * Reports one watch to Social's live activity, never installing Social: from the first play, once Social says it may,
+ * at once on a seek, a pause, a speed or a title changed, otherwise every LIVE_ACTIVITY_HEARTBEAT_MS while it plays,
+ * and cleared at the end or on `dispose`. With no title given (`updateMeta(undefined)`, a title the viewer keeps out)
+ * it neither sends nor asks Social anything, and clears at once what it sent.
  */
-export const createLiveActivitySession = (
-  calls: LiveActivityCalls,
-  { origin, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout }: LiveActivitySessionOptions,
-) => {
+export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, now = Date.now }: { origin: () => string, now?: () => number }) => {
   let disposed = false
-  let hasPlayed = false
   let published = false
   let permission: 'unknown' | 'allowed' | 'blocked' = 'unknown'
-  let checking: Promise<'allowed' | 'blocked'> | undefined
   let meta: WatchingMeta | undefined
-  let lastPlayback: (WatchingPlayback & { reportedAt: number }) | undefined
-  let lastSent: { sentAt: number, reportedTime: number, reportedAt: number, rate: number, duration?: number, key: string } | undefined
-  let heartbeatTimer: ReturnType<typeof setTimeout> | undefined
+  let lastPlayback: (WatchingPlayback & { at: number }) | undefined
+  let lastSent: { at: number, time: number, rate: number, duration?: number, key: string } | undefined
+  let beat: ReturnType<typeof setTimeout> | undefined
+  // moved on by each clear, so that a send started before it is dropped
   let seq = 0
   let pushing = false
-  let pendingPush: { force: boolean } | undefined
+  let pending: { force: boolean } | undefined
 
-  const stopHeartbeat = () => {
-    if (heartbeatTimer !== undefined) {
-      clearTimer(heartbeatTimer)
-      heartbeatTimer = undefined
-    }
+  const stopBeat = () => {
+    clearTimeout(beat)
+    beat = undefined
   }
-
-  const estimateCurrent = (playback: WatchingPlayback & { reportedAt: number }, at: number): WatchingPlayback => {
-    if (playback.paused) return playback
-    const safeRate = Number.isFinite(playback.rate) && playback.rate > 0 ? playback.rate : 1
-    const elapsedS = Math.max(0, (at - playback.reportedAt) / 1000)
-    const advanced = (Number.isFinite(playback.time) && playback.time >= 0 ? playback.time : 0) + elapsedS * safeRate
-    const time = Number.isFinite(playback.duration) && playback.duration! > 0
-      ? Math.min(advanced, playback.duration!)
-      : advanced
-    return { ...playback, time }
-  }
-
-  const clearPublished = (invalidate = true) => {
-    stopHeartbeat()
-    pendingPush = undefined
-    if (invalidate) seq += 1
-    lastSent = undefined
-    if (!published) return
-    published = false
-    try {
-      void calls.clearActivity().catch(() => {})
-    } catch {}
-  }
-
-  const scheduleHeartbeat = () => {
-    stopHeartbeat()
-    if (disposed || !hasPlayed || !lastPlayback || lastPlayback.paused || permission !== 'allowed') return
-    heartbeatTimer = setTimer(() => {
-      heartbeatTimer = undefined
-      if (disposed || !hasPlayed || !lastPlayback || lastPlayback.paused || permission !== 'allowed') return
-      const at = now()
-      void push(estimateCurrent(lastPlayback, at), at, true)
+  const startBeat = () => {
+    stopBeat()
+    beat = setTimeout(() => {
+      beat = undefined
+      if (permission === 'allowed' && !lastPlayback?.paused) void push(true)
     }, LIVE_ACTIVITY_HEARTBEAT_MS)
   }
 
-  const ensurePermission = async (forceRefresh = false): Promise<'allowed' | 'blocked'> => {
-    if (!forceRefresh && permission !== 'unknown') return permission
-    if (checking) return checking
-    checking = (async (): Promise<'allowed' | 'blocked'> => {
-      try {
-        const state = await calls.liveActivity()
-        const resolved = state.state === 'allowed' ? 'allowed' : 'blocked'
-        if (!disposed) permission = resolved
-        return resolved
-      } catch {
-        if (!disposed) permission = 'blocked'
-        return 'blocked'
-      } finally {
-        checking = undefined
-      }
-    })()
-    return checking
+  const clearPublished = () => {
+    stopBeat()
+    pending = undefined
+    seq += 1
+    lastSent = undefined
+    if (!published) return
+    published = false
+    void calls.clearActivity().catch(() => {})
   }
 
-  const shouldSend = (playback: WatchingPlayback, activity: LiveActivity, at: number, force: boolean) => {
-    const key = activityShapeKey(activity)
-    if (!lastSent) return { send: true, key }
-    if (force || key !== lastSent.key) return { send: true, key }
-    if (playback.paused) return { send: false, key }
-    if (playback.rate !== lastSent.rate) return { send: true, key }
-    if (durationChanged(playback.duration, lastSent.duration)) return { send: true, key }
-    const expected = lastSent.reportedTime + ((at - lastSent.reportedAt) / 1000) * lastSent.rate
-    if (Math.abs(playback.time - expected) > SEEK_DRIFT_S) return { send: true, key }
-    if (at - lastSent.sentAt >= LIVE_ACTIVITY_HEARTBEAT_MS) return { send: true, key }
-    return { send: false, key }
+  const ask = async () => {
+    try {
+      permission = (await calls.liveActivity()).state === 'allowed' ? 'allowed' : 'blocked'
+    } catch {
+      permission = 'blocked'
+    }
   }
 
-  const push = async (playback: WatchingPlayback, at: number, force = false): Promise<void> => {
-    if (disposed || !hasPlayed || playback.ended || !meta) return
+  // the activity's key when it is to be sent: forced, the first, changed, or playback moved off where the last one put it
+  const sendKey = (playback: WatchingPlayback, activity: LiveActivity, at: number, force: boolean) => {
+    const key = JSON.stringify({ ...activity, timestamps: undefined })
+    if (force || !lastSent || key !== lastSent.key) return key
+    if (playback.paused) return undefined
+    const expected = lastSent.time + (at - lastSent.at) / 1000 * lastSent.rate
+    const moved = playback.rate !== lastSent.rate || durationChanged(playback.duration, lastSent.duration)
+      || Math.abs(playback.time - expected) > SEEK_DRIFT_S || at - lastSent.at >= LIVE_ACTIVITY_HEARTBEAT_MS
+    return moved ? key : undefined
+  }
+
+  const push = async (force = false): Promise<void> => {
+    if (disposed || !lastPlayback || !meta) return
     if (pushing) {
-      pendingPush = { force: pendingPush?.force || force }
+      pending = { force: pending?.force || force }
       return
     }
     pushing = true
-    const currentSeq = seq
+    const current = seq
     try {
-      const perm = await ensurePermission(false)
-      if (disposed || currentSeq !== seq || perm !== 'allowed' || !hasPlayed) return
-      if (!lastPlayback || lastPlayback.ended || !meta) return
-
-      const sendAt = now()
-      const currentPlayback = estimateCurrent(lastPlayback, sendAt)
-      const activity = watchingActivityOf({ ...meta, ...currentPlayback }, origin(), sendAt)
-      if (!activity) return
-
-      const decision = shouldSend(currentPlayback, activity, sendAt, force)
-      if (!decision.send) {
-        if (!currentPlayback.paused && heartbeatTimer === undefined) scheduleHeartbeat()
-        return
-      }
-
+      if (permission === 'unknown') await ask()
+      if (disposed || current !== seq || permission !== 'allowed' || !lastPlayback || !meta) return
+      const at = now()
+      const playback = estimate(lastPlayback, at)
+      const activity = watchingActivityOf({ ...meta, ...playback }, origin(), at)
+      const key = activity && sendKey(playback, activity, at, force)
+      if (!activity || !key) return
       const answer = await calls.setActivity(activity)
-      if (disposed || currentSeq !== seq) {
+      if (disposed || current !== seq) {
         if (answer.ok) await calls.clearActivity()
         return
       }
@@ -272,81 +206,51 @@ export const createLiveActivitySession = (
           permission = 'blocked'
           published = false
           lastSent = undefined
-          stopHeartbeat()
+          stopBeat()
         }
         return
       }
       published = true
-      lastSent = {
-        sentAt: sendAt,
-        reportedTime: currentPlayback.time,
-        reportedAt: sendAt,
-        rate: currentPlayback.rate,
-        duration: currentPlayback.duration,
-        key: decision.key,
-      }
-      if (currentPlayback.paused) stopHeartbeat()
-      else scheduleHeartbeat()
+      lastSent = { at, time: playback.time, rate: playback.rate, duration: playback.duration, key }
+      if (playback.paused) stopBeat()
+      else startBeat()
     } catch {} finally {
       pushing = false
-      const queued = pendingPush
-      pendingPush = undefined
-      if (queued && !disposed && hasPlayed && lastPlayback && !lastPlayback.ended && permission !== 'blocked') {
-        const nextAt = now()
-        void push(estimateCurrent(lastPlayback, nextAt), nextAt, queued.force)
-      }
+      const queued = pending
+      pending = undefined
+      if (queued) void push(queued.force)
     }
   }
 
   return {
     updateMeta: (next: WatchingMeta | undefined) => {
       meta = next
-      if (!next) return clearPublished()
-      if (disposed || !hasPlayed || !lastPlayback || lastPlayback.ended || permission === 'blocked') return
-      const at = now()
-      void push(estimateCurrent(lastPlayback, at), at)
+      if (next) void push()
+      else clearPublished()
     },
 
     report: (playback: WatchingPlayback) => {
       if (disposed) return
       if (playback.ended) {
-        hasPlayed = false
         lastPlayback = undefined
-        clearPublished()
-        return
+        return clearPublished()
       }
-      if (!hasPlayed) {
-        if (playback.paused) return
-        hasPlayed = true
-      }
-      const at = now()
-      lastPlayback = { ...playback, reportedAt: at }
-      if (playback.paused) stopHeartbeat()
-      void push(playback, at)
+      if (!lastPlayback && playback.paused) return
+      lastPlayback = { ...playback, at: now() }
+      if (playback.paused) stopBeat()
+      void push()
     },
 
-    refreshPermission: async () => {
+    /** Asks Social again whether it may share, as when the page comes back into view. */
+    refreshPermission: () => {
       if (disposed) return
-      const prev = permission
-      const resolved = await ensurePermission(true)
-      if (disposed || resolved !== 'allowed') {
-        if (resolved === 'blocked' && prev === 'allowed') {
-          published = false
-          lastSent = undefined
-          stopHeartbeat()
-        }
-        return
-      }
-      if (hasPlayed && lastPlayback && !lastPlayback.ended && !lastSent) {
-        const at = now()
-        void push(estimateCurrent(lastPlayback, at), at, true)
-      }
+      permission = 'unknown'
+      void (lastPlayback ? push() : ask())
     },
 
     dispose: () => {
       if (disposed) return
       disposed = true
-      hasPlayed = false
       lastPlayback = undefined
       clearPublished()
     },

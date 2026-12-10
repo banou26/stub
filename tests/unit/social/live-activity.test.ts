@@ -118,7 +118,7 @@ describe('watchingActivityOf', () => {
     }, ORIGIN, 1_700_000_000_000)
 
     expect(activity?.detail?.endsWith(' (Paused)')).toBe(true)
-    expect([...activity!.detail!].length).toBeLessThanOrEqual(128)
+    expect(Array.from(activity!.detail!).length).toBeLessThanOrEqual(128)
   })
 
   test('falls back to episode thumbnail, start-only timestamps without duration, and non-https origin drops links/buttons', () => {
@@ -211,40 +211,34 @@ describe('createLiveActivitySession', () => {
     const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
     session.updateMeta(BASE_META)
 
-    // initial paused report before user hits play sends nothing and asks nothing
     session.report({ paused: true, time: 0, rate: 1, duration: 1440 })
     await flushMicrotasks()
     expect(fake.checks).toBe(0)
     expect(fake.sent).toHaveLength(0)
 
-    // play starts
     session.report({ paused: false, time: 0, rate: 1, duration: 1440 })
     await flushMicrotasks()
     expect(fake.checks).toBe(1)
     expect(fake.sent).toHaveLength(1)
     expect(fake.sent[0]!.timestamps).toEqual({ start: now, end: now + 1_440_000 })
 
-    // normal progress 10s later does not re-send
     now += 10_000
     session.report({ paused: false, time: 10, rate: 1, duration: 1440 })
     await flushMicrotasks()
     expect(fake.sent).toHaveLength(1)
 
-    // heartbeat fires at 45s
     now += 35_000
     await vi.advanceTimersByTimeAsync(LIVE_ACTIVITY_HEARTBEAT_MS)
     await flushMicrotasks()
     expect(fake.sent).toHaveLength(2)
     expect(fake.sent[1]!.timestamps).toEqual({ start: now - 45_000, end: now + 1_395_000 })
 
-    // manual seek > 3s sends immediately
     now += 2_000
     session.report({ paused: false, time: 600, rate: 1, duration: 1440 })
     await flushMicrotasks()
     expect(fake.sent).toHaveLength(3)
     expect(fake.sent[2]!.timestamps).toEqual({ start: now - 600_000, end: now + 840_000 })
 
-    // pause sends single paused update without timestamps and stops heartbeat timer
     now += 5_000
     session.report({ paused: true, time: 605, rate: 1, duration: 1440 })
     await flushMicrotasks()
@@ -257,7 +251,6 @@ describe('createLiveActivitySession', () => {
     await flushMicrotasks()
     expect(fake.sent).toHaveLength(4)
 
-    // dispose clears once
     session.dispose()
     expect(fake.clears).toBe(1)
     session.dispose()
@@ -277,7 +270,7 @@ describe('createLiveActivitySession', () => {
 
     fake.setState('allowed')
     now += 5_000
-    await session.refreshPermission()
+    session.refreshPermission()
     await flushMicrotasks()
     expect(fake.checks).toBe(2)
     expect(fake.sent).toHaveLength(1)
@@ -371,7 +364,6 @@ describe('createLiveActivitySession', () => {
     await flushMicrotasks()
     expect(fake.sent).toHaveLength(1)
 
-    // subsequent report stays silent while blocked
     session.report({ paused: true, time: 80, rate: 1, duration: 100 })
     await flushMicrotasks()
     expect(fake.sent).toHaveLength(1)

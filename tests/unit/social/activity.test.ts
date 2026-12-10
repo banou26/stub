@@ -86,7 +86,7 @@ describe('the post a save makes', () => {
 
   test("within Social's caps: 150 code points of title, 40 of detail, an https image of 300 characters at most", () => {
     const capped = postOf({ ...saved, title: `  ${'あ'.repeat(200)}`, detail: 'x'.repeat(60) }, ORIGIN)!
-    expect([...capped.title]).toEqual(Array(150).fill('あ'))
+    expect(Array.from(capped.title)).toEqual(Array(150).fill('あ'))
     expect(capped.detail).toBe('x'.repeat(40))
     expect(postOf({ ...saved, cover: 'http://img.anili.st/frieren.jpg' }, ORIGIN)!.image).toBeUndefined()
     expect(postOf({ ...saved, cover: `https://img.anili.st/${'a'.repeat(300)}.jpg` }, ORIGIN)!.image).toBeUndefined()
