@@ -16,8 +16,9 @@ import { share } from '../components/share'
 // answers for each list of ids (undefined while that answer is out), and nothing for every other subscription. As urql
 // 4.2.2's `computeNextState` does, a subscription keeps its last answer, and the operation it answered, while a new one
 // starts. `tracked` is every uri a tracking subscription was asked on, unpaused, `trackedAs` the medium each named, and
-// `asked` every input the details were asked by, unpaused.
-const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[], asked: [] as unknown[] }))
+// `asked` every input the details were asked by, unpaused. `units` is every input a book's chapters were asked by,
+// unpaused, answered from `unitsByUri`.
+const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[], asked: [] as unknown[], units: [] as unknown[], unitsByUri: {} as Record<string, unknown> }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
   return {
@@ -32,13 +33,18 @@ vi.mock('urql', async () => {
       if (!pause && query.definitions[0]?.name?.value === 'GetMediaDetails') answers.asked.push(variables.input)
       const media = !pause && query.definitions[0]?.name?.value === 'GetMediaDetails' ? answers.byUri[variables.input?.uri ?? ''] : undefined
       if (media) last.current = { data: { media }, operation: { variables } }
+      if (!pause && query.definitions[0]?.name?.value === 'GetMediaUnits') {
+        answers.units.push(variables.input)
+        const units = answers.unitsByUri[variables.input?.uri ?? '']
+        if (units) last.current = { data: { media: units }, operation: { variables } }
+      }
       return [last.current]
     },
     useMutation: () => [{}, async () => ({})],
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
+  ['Check', 'ChevronLeft', 'ChevronRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Clapperboard', 'Frown', 'LayoutList', 'List', 'LoaderCircle', 'LucidePause', 'LucidePlay', 'LucideStar', 'Meh', 'Minus', 'Network', 'Plus', 'Search', 'Share2', 'Smile', 'Square', 'Star', 'User', 'Volume', 'Volume1', 'Volume2', 'VolumeX', 'X']
     .map(name => [name, () => null])))
 vi.mock('../../../src/worker', () => ({
   trackerCheck: async () => {},
@@ -134,6 +140,8 @@ afterEach(() => {
   answers.tracked = []
   answers.trackedAs = []
   answers.asked = []
+  answers.units = []
+  answers.unitsByUri = {}
   rows.labels = []
   vi.unstubAllGlobals()
   vi.useRealTimers()
@@ -771,6 +779,36 @@ describe('a book opened at an address of AniList ids alone', () => {
       expect(root(host).querySelector('.tracking-compact option[value="WATCHING"]')?.textContent).toBe('Watching')
       expect(answers.tracked).toContain(anime.uri)
       expect([...new Set(answers.trackedAs)], 'asked as it always was').toEqual(['no medium'])
+    })
+  }
+})
+
+// A book's chapters are asked for apart from its details, with `units`, so the details an anime's preview shares with the
+// banner over it are asked as before
+describe('a book\'s chapter list', () => {
+  const book = { ...work(105778, 'Chainsaw Man'), categories: ['MANGA'], type: 'MANGA', episodes: [], episodeCount: null, streamingLinks: [], settled: true }
+  const chapter = (unitNumber: number) => ({
+    _id: `ch${unitNumber}`, uri: `ag:(jumpplus:ja.e1-${unitNumber})`, unit: 'CHAPTER', unitNumber,
+    handles: [{ relation: 'SAME_AS', node: { _id: `j${unitNumber}`, uri: `jumpplus:ja.e1-${unitNumber}`, origin: 'jumpplus', url: `https://shonenjumpplus.com/episode/${unitNumber}`, language: 'ja', access: 'PAID', releaseDate: '2026-01-01T00:00:00Z', titles: [{ title: `第${unitNumber}話` }], thumbnails: [] } }],
+  })
+  const anime = work(1, 'Frieren')
+
+  for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
+    test(`${name} asks a book's chapters with units and draws them newest first, and asks an anime's details as before and no chapters`, () => {
+      const { host, answer } = open(book.uri)
+      answer(book)
+      expect(answers.units.length, 'asked').toBeGreaterThan(0)
+      expect(answers.units.every(input => (input as { uri: string, units: boolean }).uri === book.uri && (input as { units: boolean }).units)).toBe(true)
+      expect(answers.asked.every(input => !('units' in (input as object))), 'the details, as before').toBe(true)
+      expect(root(host).querySelector('[data-chapters]'), 'no section while no platform has listed a chapter').toBeNull()
+      answers.unitsByUri[book.uri] = { _id: book._id, uri: book.uri, episodes: [chapter(1), chapter(2)] }
+      answer(book)
+      expect([...root(host).querySelectorAll('[data-chapters] .chapter .label')].map(label => label.textContent)).toEqual(['Ch 2', 'Ch 1'])
+
+      answers.units = []
+      const shown = open(anime.uri)
+      shown.answer(anime)
+      expect(answers.units, 'an anime\'s').toEqual([])
     })
   }
 })

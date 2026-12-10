@@ -1,0 +1,366 @@
+import type { Tracked } from '../title/facts'
+
+import { css } from '@emotion/react'
+import { LayoutList, List } from 'lucide-react'
+import { useState } from 'preact/hooks'
+import { defineMessages, useIntl } from 'react-intl'
+import { useSubscription } from 'urql'
+
+import { gql } from '../../generated'
+import { EpisodeUnit } from '../../generated/graphql'
+import OriginIcon from '../../components/origin-icon'
+import Paged from '../../components/paged'
+import { languageName } from '../../sources/catalog'
+import { useHiddenIcons } from '../../sources/hidden-icons'
+import { READING_SITES } from '../../sources/reading/sites'
+import { readChapterView, setChapterView, watchChapterView, type ChapterView } from '../../utils/chapter-view'
+import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
+import { useSetting } from '../../utils/use-setting'
+import { currentMedia } from './modal-media'
+import { chapterRows, type ChapterRow } from './units'
+
+const GET_MEDIA_UNITS = gql(`
+  subscription GetMediaUnits($input: MediaInput!) {
+    media(input: $input) {
+      _id
+      uri
+      episodes {
+        _id
+        uri
+        unit
+        unitNumber
+        handles {
+          relation
+          node {
+            _id
+            uri
+            origin
+            url
+            language
+            access
+            releaseDate
+            titles {
+              title
+            }
+            thumbnails {
+              url
+            }
+          }
+        }
+      }
+    }
+  }
+`)
+
+const PAGE = 12
+
+const SITES = new Map(READING_SITES.map(site => [site.origin, site]))
+
+const VIEWS = defineMessages({
+  compact: { id: 'Compact#chapter layout', defaultMessage: 'Compact', description: 'chapter layout' },
+  normal: { id: 'Normal#chapter layout', defaultMessage: 'Normal', description: 'chapter layout' },
+})
+const VIEW_ICONS = { compact: List, normal: LayoutList }
+
+const style = css`
+  & > .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 1.5rem;
+
+    & > h2 {
+      margin: 0;
+      font-size: 2rem;
+    }
+  }
+
+  .views {
+    display: inline-flex;
+    gap: 0.4rem;
+    padding: 0.4rem;
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.05);
+
+    & > button {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 3.4rem;
+      height: 3.4rem;
+      border: none;
+      border-radius: 0.4rem;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.7);
+      cursor: pointer;
+    }
+
+    & > button:hover { color: #fff; }
+    & > button[aria-pressed='true'] {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+    & > button:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 2px;
+    }
+  }
+
+  .chapters {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-top: 0.1rem solid rgba(255, 255, 255, 0.1);
+  }
+
+  .chapter {
+    --picture: 4.4rem;
+    position: relative;
+    display: grid;
+    grid-template-columns: auto 9rem minmax(0, auto) auto minmax(0, 1fr) auto;
+    grid-template-areas: 'picture label title platforms . date';
+    align-items: center;
+    column-gap: 1.2rem;
+    min-height: 6.4rem;
+    padding-block: 1rem;
+    padding-inline: 2rem 2.5rem;
+    border-bottom: 0.1rem solid rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 1.6rem;
+
+    &:hover { background-color: rgba(255, 255, 255, 0.05); }
+
+    & > .open {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+    }
+    /* inside the row, which the list's top border would cut */
+    & > .open:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline-offset: -2px;
+    }
+
+    & > .picture {
+      grid-area: picture;
+      height: var(--picture);
+      aspect-ratio: 3 / 2;
+      overflow: hidden;
+      border-radius: 0.4rem;
+      background-color: rgb(45, 45, 45);
+
+      & > img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+    }
+
+    & > .label {
+      grid-area: label;
+      font-weight: 700;
+      white-space: nowrap;
+
+      & > span {
+        position: relative;
+        display: inline-block;
+      }
+      /* the read mark: a bar under the label, as the episode row's picture carries one */
+      & > span > .bar {
+        position: absolute;
+        inset-inline: 0;
+        bottom: -0.6rem;
+        height: 0.3rem;
+        background-color: rgb(229, 9, 20);
+      }
+    }
+
+    & > .title {
+      grid-area: title;
+      overflow-wrap: anywhere;
+    }
+
+    & > .platforms {
+      grid-area: platforms;
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.8rem;
+    }
+
+    & > .date {
+      grid-area: date;
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.8);
+      white-space: nowrap;
+    }
+  }
+
+  .platform {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.8rem;
+    height: 2.8rem;
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-decoration: none;
+
+    & > img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 0.6rem;
+    }
+
+    &:hover { background: rgba(255, 255, 255, 0.2); }
+    &:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 2px;
+    }
+
+    /* the two letters of an edition in another language than the viewer's */
+    & > .language {
+      position: absolute;
+      inset-inline-end: -0.6rem;
+      bottom: -0.5rem;
+      padding: 0.1rem 0.3rem;
+      border: 0.1rem solid rgba(255, 255, 255, 0.6);
+      border-radius: 0.3rem;
+      background: rgb(17, 17, 17);
+      color: #fff;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+  }
+
+  .normal .chapter {
+    --picture: 7.5rem;
+    grid-template-columns: auto 6rem minmax(0, auto) auto minmax(0, 1fr) auto;
+    min-height: 10rem;
+
+    & > .label {
+      font-size: 2rem;
+      text-align: center;
+    }
+    & > .title {
+      font-size: 2rem;
+      font-weight: 700;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .chapter, .normal .chapter {
+      --picture: 4rem;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+      grid-template-areas: 'picture label title date' 'picture label platforms date';
+      row-gap: 0.6rem;
+      column-gap: 1rem;
+      padding-inline: 0.8rem 1rem;
+      font-size: 1.5rem;
+
+    }
+
+    .normal .chapter {
+      --picture: 5.6rem;
+
+      & > .label, & > .title { font-size: 1.6rem; }
+    }
+  }
+`
+
+const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string> }) => {
+  const intl = useIntl()
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
+  const picture = row.pictures.find(url => !failed.has(url))
+  const number = row.number === undefined ? undefined : String(row.number)
+  const label = number === undefined ? intl.formatMessage({ id: 'Special#a chapter with no number', defaultMessage: 'Special', description: 'a chapter with no number' })
+    : view === 'compact' ? intl.formatMessage({ id: 'Ch {number}', defaultMessage: 'Ch {number}' }, { number })
+    : number
+  const title = row.title ?? (number === undefined ? undefined : intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number }))
+  const read = intl.formatMessage({ id: 'Read#marked as read', defaultMessage: 'Read', description: 'marked as read' })
+  const released = releaseDateDisplay(row.date, { locale: intl.locale })
+  return (
+    <li className="chapter">
+      <a
+        className="open"
+        href={row.platforms[0]!.url}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={intl.formatList([label, title, row.read ? read : undefined].filter((part): part is string => part !== undefined), { type: 'unit' })}
+      />
+      <span className="picture">
+        {picture ? <img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(seen => new Set(seen).add(picture))}/> : undefined}
+      </span>
+      <span className="label"><span>{label}{row.read ? <span className="bar"/> : undefined}</span></span>
+      <span className="title" dir="auto">{title}</span>
+      <span className="platforms">
+        {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
+          const name = SITES.get(platform.origin)?.name ?? platform.origin
+          const tip = platform.own || !platform.language
+            ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
+            : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
+          return (
+            <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
+              <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
+              {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
+            </a>
+          )
+        })}
+      </span>
+      {released ? <time className="date" dateTime={releaseDateAttribute(row.date)}>{released}</time> : undefined}
+    </li>
+  )
+}
+
+/**
+ * A book's chapters as the reading platforms its AniList entry links list them, newest first a page at a time, each row
+ * opening the platform in the viewer's language when one has it, and each of its platforms' icons opening that one, all
+ * in a new tab. It asks for them itself, with `units`, which only a book's preview and page send; nothing is drawn while
+ * no platform has listed a chapter. The rows are compact or normal as the viewer last picked, on this heading's control.
+ * `tracked` marks the rows at or under the viewer's progress read.
+ */
+export const Chapters = ({ input, tracked, className }: { input: { uri?: string, slug?: string }, tracked?: Tracked, className?: string }) => {
+  const intl = useIntl()
+  const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !input.uri })
+  const view = useSetting(readChapterView, watchChapterView)
+  const hidden = useHiddenIcons()
+  const episodes = currentMedia(result, input.uri)?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
+  const rows = chapterRows(episodes, intl.locale, tracked?.progress ?? 0)
+  if (!rows.length) return null
+  const heading = intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })
+  return (
+    <section css={style} className={className} data-chapters>
+      <div className="heading">
+        <h2>{heading}</h2>
+        <div className="views" role="group" aria-label={intl.formatMessage({ id: 'Chapter layout', defaultMessage: 'Chapter layout' })}>
+          {(['compact', 'normal'] as const).map(value => {
+            const Icon = VIEW_ICONS[value]
+            const name = intl.formatMessage(VIEWS[value])
+            return (
+              <button key={value} type="button" title={name} aria-label={name} aria-pressed={view === value} onClick={() => setChapterView(value)}>
+                <Icon size={18} aria-hidden="true"/>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <Paged key={input.uri} items={rows} size={PAGE} label={heading}>
+        {page => (
+          <ol className={view === 'normal' ? 'chapters normal' : 'chapters'}>
+            {page.map(row => <Chapter key={row.key} row={row} view={view} hidden={hidden}/>)}
+          </ol>
+        )}
+      </Paged>
+    </section>
+  )
+}

@@ -134,12 +134,12 @@ test('a movie of one episode gets the play bar and the Watched toggle, and no ep
   // the offers have a default, so dropping the media's handles would still compile
   expect(modal, 'a film\'s offers hang off the media').toContain('useWatchSources(film, media?.uri ?? \'\', media?.handles)')
   expect(modal).toMatch(/<MediaTracking[^>]*movie=\{isMovie\}/)
-  expect(modal).toMatch(/isMovie \|\| book \|\| !data\?\.media \? undefined : \(\s*<div className="episode-list">\s*\{current \? <Episodes [^>]*media=\{current\}/)
+  expect(modal).toMatch(/isMovie \|\| !data\?\.media \? undefined\s*: book \? <Chapters [^>]*\/>\s*: \(\s*<div className="episode-list">\s*\{current \? <Episodes [^>]*media=\{current\}/)
   expect(read('router/home/media-details.tsx'), 'the series path still renders its rows').toMatch(/<Episode\s+key=/)
 })
 
 test('the title page draws no episode list for a movie either', () => {
   expect(page).toContain('const isMovie = Boolean(media && isMovieMedia(media))')
   expect(page).toMatch(/<MediaTracking[^>]*movie=\{isMovie\}/)
-  expect(page).toMatch(/media && !isMovie && !book\s*\?\s*\(\s*<section data-episodes>\s*<h2>\{intl\.formatMessage\(\{ id: 'Episodes', defaultMessage: 'Episodes' \}\)\}<\/h2>\s*\{current \? <Episodes media=\{current\}/)
+  expect(page).toMatch(/!media \|\| isMovie \? undefined\s*: book \? <Chapters [^>]*\/>\s*: \(\s*<section data-episodes>\s*<h2>\{intl\.formatMessage\(\{ id: 'Episodes', defaultMessage: 'Episodes' \}\)\}<\/h2>\s*\{current \? <Episodes media=\{current\}/)
 })

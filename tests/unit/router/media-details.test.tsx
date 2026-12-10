@@ -709,15 +709,17 @@ describe('the tracking summary a page reads', () => {
     expect(host.textContent).toBe('none')
   })
 
-  // no tracker is ever asked about a book as if it were an anime, and AniList numbers both in one space
-  test('is never asked of a book, by its categories or its address, nor of an address no source has filed yet', async () => {
+  // no tracker is ever asked about a book as if it were an anime, and AniList numbers both in one space: a book is asked
+  // as its tracking row asks it, as a book, so the chapter list reads its progress off the row's own subscription
+  test('is asked of a book as a book and of a video naming no medium, by its categories or its address, and not of an address no source has filed yet', async () => {
     const asked: string[] = []
     const counting = new Client({
       url: 'http://test/graphql',
       exchanges: [subscriptionExchange({
         forwardSubscription: request => ({
           subscribe: () => {
-            asked.push((request.variables as { input: { uri: string } }).input.uri)
+            const { input } = request.variables as { input: { uri: string, medium?: string } }
+            asked.push(`${input.uri} ${input.medium ?? 'no medium'}`)
             return { unsubscribe: () => {} }
           },
         }),
@@ -735,7 +737,9 @@ describe('the tracking summary a page reads', () => {
     )
     hosts.push(host)
     await act(() => new Promise(resolve => setTimeout(resolve, 10)))
-    expect(asked.sort(), 'a video, by its address or its categories').toEqual(['ag:(anilist:4,mal:4)', 'ag:(anilist:5)'])
+    expect(asked.sort()).toEqual([
+      'ag:(anilist:1) BOOK', 'ag:(anilist:3,malmanga:3) BOOK', 'ag:(anilist:4,mal:4) no medium', 'ag:(anilist:5) no medium',
+    ])
   })
 })
 

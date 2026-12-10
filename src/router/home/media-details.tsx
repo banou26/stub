@@ -13,7 +13,7 @@ import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link } from 'wouter'
 
-import { OriginFilter } from '../../generated/graphql'
+import { Medium, OriginFilter } from '../../generated/graphql'
 import { gql } from '../../generated'
 import Paged from '../../components/paged'
 import Loading, { LOADING_ROOM } from '../../components/loading'
@@ -282,14 +282,15 @@ type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount
 /**
  * The viewer's tracking of a media, its status and progress, once the worker has answered for that
  * work: urql keeps the last result while a new subscription starts, which after a navigation is the
- * previous work's. Asked of a VIDEO alone (`pageMedium` of its categories and address), so never of a book nor of a
- * title nothing has filed yet.
+ * previous work's. Asked as its tracking row asks (`pageMedium` of its categories and address): a book as a book, a
+ * video naming no medium, and nothing of a title nothing has filed yet.
  */
 export const useTrackingSummary = (uri: string | undefined, categories: readonly string[] | null | undefined): Tracked => {
+  const medium = uri ? pageMedium(categories, uri) : undefined
   const [{ data }] = useSubscription({
     query: MEDIA_TRACKING,
-    variables: { input: { uri: uri ?? '' } },
-    pause: !uri || pageMedium(categories, uri) !== 'VIDEO'
+    variables: { input: { uri: uri ?? '', ...medium === 'BOOK' ? { medium: Medium.Book } : {} } },
+    pause: !medium
   })
   const tracking = data?.tracking
   // `tracking:<uri>`, tracking/aggregate.ts `trackingId`

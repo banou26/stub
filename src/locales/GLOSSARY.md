@@ -430,6 +430,43 @@ Korean or Chinese comic read in a vertical strip.
 | `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Încă nepublicat | Citiți pe {name} | Webtoon |
 | `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Még nem jelent meg | Olvasd itt: {name} | Webtoon |
 
+A book's chapter list heads its rows `Chapters#list heading`, a list's name where `Chapters` is a count (`話数`,
+`화수`, `话数`): `話一覧`, `회차`, `章节`. A row's `Ch {number}` is the short mark the language's manga sites write, or the
+word where they write none shorter; a row with no number is `Special#a chapter with no number`, a chapter's word where
+`Special` names an episode or a show (`فصل خاص`, `Specjalny`, `Экстра`, `특별편`). The heading's control picks `Compact` or
+`Normal` rows, words agreeing with the language's word for a layout. `Read on {name} in {language}` names a platform in
+another language than the viewer's, Intl's name for it in parentheses where the words around it would ask a case of it
+(`Auf {name} lesen ({language})`, `Читать на {name} ({language})`).
+
+| | Chapters (list heading) | Ch {number} | Special (a chapter) | Compact | Normal |
+| --- | --- | --- | --- | --- | --- |
+| `es-419` | Capítulos | Cap. {number} | Especial | Compacta | Normal |
+| `pt-BR` | Capítulos | Cap. {number} | Especial | Compacto | Normal |
+| `fr` | Chapitres | Chap. {number} | Spécial | Compact | Normal |
+| `de` | Kapitel | Kap. {number} | Special | Kompakt | Normal |
+| `it` | Capitoli | Cap. {number} | Speciale | Compatta | Normale |
+| `ru` | Главы | Гл. {number} | Экстра | Компактный | Обычный |
+| `ja` | 話一覧 | 第{number}話 | 特別編 | コンパクト | 標準 |
+| `ko` | 회차 | {number}화 | 특별편 | 컴팩트 | 기본 |
+| `zh-Hans` | 章节 | 第{number}话 | 特别篇 | 紧凑 | 标准 |
+| `zh-Hant` | 章節 | 第{number}話 | 特別篇 | 緊湊 | 標準 |
+| `tr` | Bölümler | {number}. Bölüm | Özel bölüm | Kompakt | Normal |
+| `pl` | Rozdziały | Rozdz. {number} | Specjalny | Kompaktowy | Normalny |
+| `ar` | الفصول | الفصل {number} | فصل خاص | مضغوط | عادي |
+| `he` | פרקים | פרק {number} | פרק מיוחד | דחוס | רגיל |
+| `id` | Bab | Bab {number} | Spesial | Ringkas | Normal |
+| `ms` | Bab | Bab {number} | Istimewa | Padat | Biasa |
+| `vi` | Chương | Chương {number} | Đặc biệt | Thu gọn | Bình thường |
+| `th` | ตอน | ตอนที่ {number} | ตอนพิเศษ | แบบกะทัดรัด | แบบปกติ |
+| `hi` | चैप्टर | चैप्टर {number} | स्पेशल | कॉम्पैक्ट | सामान्य |
+| `uk` | Розділи | Розд. {number} | Екстра | Компактний | Звичайний |
+| `nl` | Hoofdstukken | Hfst. {number} | Special | Compact | Normaal |
+| `sv` | Kapitel | Kap. {number} | Special | Kompakt | Normal |
+| `cs` | Kapitoly | Kap. {number} | Speciál | Kompaktní | Normální |
+| `el` | Κεφάλαια | Κεφ. {number} | Ειδικό | Συμπαγής | Κανονική |
+| `ro` | Capitole | Cap. {number} | Special | Compact | Normal |
+| `hu` | Fejezetek | {number}. fej. | Különkiadás | Kompakt | Normál |
+
 Home's Reads tab, on stub.fkn.app, comes after Movies in the plural the other tabs use, and names at once every work
 one reads, a noun for the things read and never a verb (the owner's word, 2026-12-09): a manga, a webtoon and a
 one-shot, and no novel, which stub lists nowhere for now. `Popular reads` is its row, written as `Popular movies` and

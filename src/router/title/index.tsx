@@ -22,6 +22,7 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
 import { carriedSearch } from '../debug/trace'
+import { Chapters } from '../home/chapters'
 import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, ReadOn, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
 import { currentMedia, notKept, pageMedium } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
@@ -804,7 +805,7 @@ const TitlePage = () => {
   const media = data?.media
   const currentUris = media?.handles.map(handle => handle.node.uri) ?? []
   const current = currentMedia({ data, operation }, uri)
-  // a book has no episodes, trailer or tracking, and reads on its official readers
+  // a book has no episodes or trailer: it lists its chapters, and reads on its official readers
   const book = pageMedium(current?.categories, uri) === 'BOOK'
   // no list draws a novel, this page's recommendations included, but a novel's own page
   const novel = bookCategoryOf(media?.type) === UNLISTED_CATEGORY
@@ -983,14 +984,14 @@ const TitlePage = () => {
             href={uri => `${getRoutePath(Route.TITLE, { uri, name: title?.title })}${search}`}
           />
           {
-            media && !isMovie && !book
-              ? (
+            !media || isMovie ? undefined
+              : book ? <Chapters input={asked} tracked={tracked}/>
+              : (
                 <section data-episodes>
                   <h2>{intl.formatMessage({ id: 'Episodes', defaultMessage: 'Episodes' })}</h2>
                   {current ? <Episodes media={current} tracked={tracked}/> : <EpisodesPlaceholder/>}
                 </section>
               )
-              : undefined
           }
           <MediaRecommendations recommendations={recommendations ?? []} route={Route.TITLE}/>
           {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} fromTitle={title?.title} search={search}/> : undefined}

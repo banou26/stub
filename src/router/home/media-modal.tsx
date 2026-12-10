@@ -30,6 +30,7 @@ import { routeMediaUri } from '../../utils/uri'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
+import { Chapters } from './chapters'
 import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, ReadOn, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
@@ -894,7 +895,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   })
   const media = data?.media ?? foundMedia
   const current = currentMedia({ data, operation }, uri)
-  // a book has no episodes, trailer or tracking, and reads on its official readers
+  // a book has no episodes or trailer: it lists its chapters, and reads on its official readers
   const book = pageMedium(current?.categories, uri) === 'BOOK'
   const reading = book ? readOn(data?.media?.streamingLinks ?? [], intl.locale) : undefined
   const title = useMemo(() => media?.titles?.at(0)?.title, [media])
@@ -1125,11 +1126,13 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
           href={uri => `${getRoutePath(Route.MEDIA, { uri, name: title })}${search}`}
         />
         {
-          isMovie || book || !data?.media ? undefined : (
-            <div className="episode-list">
-              {current ? <Episodes key={uri} media={current} tracked={tracked} settled={settled}/> : <EpisodesPlaceholder/>}
-            </div>
-          )
+          isMovie || !data?.media ? undefined
+            : book ? <Chapters key={uri} input={asked} tracked={tracked} className="episode-list"/>
+            : (
+              <div className="episode-list">
+                {current ? <Episodes key={uri} media={current} tracked={tracked} settled={settled}/> : <EpisodesPlaceholder/>}
+              </div>
+            )
         }
       </div>
     </ModalBackdrop>
