@@ -313,6 +313,27 @@ describe('createLiveActivitySession', () => {
     expect(fake.clears).toBe(1)
   })
 
+  test('given no title while it plays, it clears at once, then asks and sends nothing until given one again', async () => {
+    const fake = fakeCalls('allowed')
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000 })
+    session.updateMeta(BASE_META)
+    session.report({ paused: false, time: 10, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect([fake.checks, fake.sent.length, fake.clears]).toEqual([1, 1, 0])
+
+    session.updateMeta(undefined)
+    expect(fake.clears).toBe(1)
+    session.report({ paused: false, time: 600, rate: 1, duration: 1440 })
+    session.report({ paused: true, time: 605, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    expect([fake.checks, fake.sent.length, fake.clears]).toEqual([1, 1, 1])
+
+    session.updateMeta(BASE_META)
+    await flushMicrotasks()
+    expect(fake.sent).toHaveLength(2)
+    session.dispose()
+  })
+
   test('waits for metadata to arrive after play starts and emits immediately once title is known', async () => {
     let now = 1_700_000_000_000
     const fake = fakeCalls('allowed')

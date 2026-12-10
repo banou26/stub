@@ -168,7 +168,9 @@ export type LiveActivitySessionOptions = {
 /**
  * Manages live playback reporting for one active watch session without ever forcing Social install.
  * Waits until playback starts, coalesces continuous progress reports to heartbeats while reacting
- * immediately to seeks, pauses, rate changes, and metadata updates, and clears on end or dispose.
+ * immediately to seeks, pauses, rate changes, and metadata updates, and clears on end or dispose. With no title given
+ * (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks Social anything, and clears at once
+ * what it sent.
  */
 export const createLiveActivitySession = (
   calls: LiveActivityCalls,
@@ -179,7 +181,7 @@ export const createLiveActivitySession = (
   let published = false
   let permission: 'unknown' | 'allowed' | 'blocked' = 'unknown'
   let checking: Promise<'allowed' | 'blocked'> | undefined
-  let meta: WatchingMeta = { pausedLabel: 'Paused', buttonLabel: 'Watch on Stub' }
+  let meta: WatchingMeta | undefined
   let lastPlayback: (WatchingPlayback & { reportedAt: number }) | undefined
   let lastSent: { sentAt: number, reportedTime: number, reportedAt: number, rate: number, duration?: number, key: string } | undefined
   let heartbeatTimer: ReturnType<typeof setTimeout> | undefined
@@ -261,7 +263,7 @@ export const createLiveActivitySession = (
   }
 
   const push = async (playback: WatchingPlayback, at: number, force = false): Promise<void> => {
-    if (disposed || !hasPlayed || playback.ended) return
+    if (disposed || !hasPlayed || playback.ended || !meta) return
     if (pushing) {
       pendingPush = { force: pendingPush?.force || force }
       return
@@ -271,7 +273,7 @@ export const createLiveActivitySession = (
     try {
       const perm = await ensurePermission(false)
       if (disposed || currentSeq !== seq || perm !== 'allowed' || !hasPlayed) return
-      if (!lastPlayback || lastPlayback.ended) return
+      if (!lastPlayback || lastPlayback.ended || !meta) return
 
       const sendAt = now()
       const currentPlayback = estimateCurrent(lastPlayback, sendAt)
@@ -321,8 +323,9 @@ export const createLiveActivitySession = (
   }
 
   return {
-    updateMeta: (next: WatchingMeta) => {
+    updateMeta: (next: WatchingMeta | undefined) => {
       meta = next
+      if (!next) return clearPublished()
       if (disposed || !hasPlayed || !lastPlayback || lastPlayback.ended || permission === 'blocked') return
       const at = now()
       void push(estimateCurrent(lastPlayback, at), at)

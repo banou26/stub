@@ -5,13 +5,18 @@ import type { LiveActivity } from '@banou/social'
 import type { PlaybackLink } from '../../../../src/party/bridge'
 import type { PlaybackState } from '../../../../src/party/protocol'
 import type { WatchingMeta } from '../../../../src/social'
+import type { PostedTitle } from '../../../../src/social/choices'
 
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
+import { setNeverPosted, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from '../../../../src/social/choices'
+
+// Social as the watch page reaches it: every call is kept, a set included whatever Social answers it
 const fake = vi.hoisted(() => ({
   state: { state: 'allowed' as 'allowed' | 'off' | 'asked' },
+  asks: 0,
   sent: [] as LiveActivity[],
   clears: 0,
 }))
@@ -22,11 +27,13 @@ vi.mock('../../../../src/social', async (importOriginal) => {
     ...actual,
     social: {
       ...actual.social,
-      liveActivity: async () => fake.state,
+      liveActivity: async () => {
+        fake.asks++
+        return fake.state
+      },
       setActivity: async (activity: LiveActivity) => {
-        if (fake.state.state !== 'allowed') return { ok: false as const, reason: 'not-allowed' as const }
         fake.sent.push(activity)
-        return { ok: true as const }
+        return fake.state.state === 'allowed' ? { ok: true as const } : { ok: false as const, reason: 'not-allowed' as const }
       },
       clearActivity: async () => {
         fake.clears++
@@ -38,15 +45,27 @@ vi.mock('../../../../src/social', async (importOriginal) => {
 
 const { useWatchLiveActivity } = await import('../../../../src/router/watch/live-activity')
 
+// the settings that follow the account, where the Post to Social choices are kept
+const stored = new Map<string, string>()
 const hosts: HTMLElement[] = []
 beforeEach(() => {
-  fake.state = { state: 'allowed' }
-  fake.sent = []
-  fake.clears = 0
+  Object.assign(fake, { state: { state: 'allowed' }, asks: 0, sent: [], clears: 0 })
+  stored.clear()
+  vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => { stored.set(key, value) },
+    removeItem: (key: string) => { stored.delete(key) },
+  })
 })
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   vi.unstubAllGlobals()
+})
+
+const flush = () => act(async () => {
+  await Promise.resolve()
+  await Promise.resolve()
 })
 
 const fakeLink = (duration = 1440) => {
@@ -73,7 +92,7 @@ const fakeLink = (duration = 1440) => {
   }
 }
 
-const META: WatchingMeta = {
+const META: WatchingMeta & PostedTitle = {
   uri: 'ag:(anilist:21)',
   title: 'One Piece',
   episodeName: 'E1015 - Straw Hat Luffy',
@@ -82,25 +101,25 @@ const META: WatchingMeta = {
   thumbnail: 'https://cdn.example.com/thumb.jpg',
   pausedLabel: 'Paused',
   buttonLabel: 'Watch on Stub',
+  categories: ['ANIME'],
+  type: 'ANIME',
+  labels: { genres: ['Action', 'Adventure'], tags: ['Pirates'], adult: false },
 }
 
-const Probe = ({ link, sourceUri, meta }: { link: PlaybackLink | undefined, sourceUri: string | undefined, meta: WatchingMeta }) => {
+const Probe = ({ link, sourceUri, meta }: { link: PlaybackLink | undefined, sourceUri: string | undefined, meta: WatchingMeta & PostedTitle }) => {
   useWatchLiveActivity(link, sourceUri, meta)
   return null
 }
 
 test('publishes on play, pauses cleanly, handles visibility grant, and clears on unmount', async () => {
-  vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
   fake.state = { state: 'off' }
   const link = fakeLink(1440)
   const host = mount(<Probe link={link} sourceUri="cr:1" meta={META}/>)
   hosts.push(host)
 
-  // plays while off -> nothing sent
   await link.emit(false, 10)
-  expect(fake.sent).toHaveLength(0)
+  expect([fake.asks, fake.sent], 'nothing leaves while Social has not allowed it').toEqual([1, []])
 
-  // viewer allows on Social and switches back to Watch tab
   fake.state = { state: 'allowed' }
   await act(async () => {
     document.dispatchEvent(new Event('visibilitychange'))
@@ -112,13 +131,11 @@ test('publishes on play, pauses cleanly, handles visibility grant, and clears on
   expect(fake.sent[0]!.detail).toBe('E1015 - Straw Hat Luffy')
   expect(fake.sent[0]!.timestamps).toBeDefined()
 
-  // pause updates detail and omits timestamps
   await link.emit(true, 12)
   expect(fake.sent).toHaveLength(2)
   expect(fake.sent[1]!.detail).toBe('E1015 - Straw Hat Luffy (Paused)')
   expect(fake.sent[1]!.timestamps).toBeUndefined()
 
-  // metadata update propagates into next render
   await act(async () => {
     render(<Probe link={link} sourceUri="cr:1" meta={{ ...META, singleFilm: true }}/>, host)
     await Promise.resolve()
@@ -129,4 +146,49 @@ test('publishes on play, pauses cleanly, handles visibility grant, and clears on
 
   unmount(hosts.pop()!)
   expect(fake.clears).toBe(1)
+})
+
+test('a title the Post to Social choices keep out is never shared, and Social is not asked about it', async () => {
+  const cases: [string, Record<string, string>, (WatchingMeta & PostedTitle)][] = [
+    ['its category switched off', { [SOCIAL_CATEGORIES_KEY]: JSON.stringify({ anime: false }) }, META],
+    ['a genre kept out, in another letter case', { [SOCIAL_NEVER_KEY]: '["action"]' }, META],
+    ['a tag kept out', { [SOCIAL_NEVER_KEY]: '["Pirates"]' }, META],
+    ['18+', { [SOCIAL_NEVER_KEY]: '["18+"]' }, { ...META, labels: { genres: [], tags: [], adult: true } }],
+    ['its details not known yet while anything is kept out', { [SOCIAL_NEVER_KEY]: '["Romance"]' }, { ...META, labels: undefined }],
+    ['no category known yet', {}, { ...META, categories: undefined }],
+  ]
+  for (const [name, choices, meta] of cases) {
+    stored.clear()
+    for (const [key, value] of Object.entries(choices)) stored.set(key, value)
+    const link = fakeLink()
+    hosts.push(mount(<Probe link={link} sourceUri="cr:1" meta={meta}/>))
+    await link.emit(false, 10)
+    await link.emit(true, 15)
+    unmount(hosts.pop()!)
+    expect([fake.asks, fake.sent, fake.clears], name).toEqual([0, [], 0])
+  }
+
+  stored.clear()
+  stored.set(SOCIAL_NEVER_KEY, '["Romance"]')
+  const link = fakeLink()
+  hosts.push(mount(<Probe link={link} sourceUri="cr:1" meta={META}/>))
+  await link.emit(false, 10)
+  expect(fake.sent.map(({ title }) => title), 'the control: a pick the title does not carry').toEqual(['One Piece'])
+})
+
+test('a choice that keeps the title out while it plays clears it at once, and one put back shares it again', async () => {
+  const link = fakeLink()
+  hosts.push(mount(<Probe link={link} sourceUri="cr:1" meta={META}/>))
+  await link.emit(false, 10)
+  expect([fake.sent.length, fake.clears]).toEqual([1, 0])
+
+  await act(() => { setNeverPosted(['Adventure']) })
+  await flush()
+  expect([fake.sent.length, fake.clears], 'cleared without waiting for a report').toEqual([1, 1])
+  await link.emit(false, 15)
+  expect(fake.sent, 'and nothing sent while it is kept out').toHaveLength(1)
+
+  await act(() => { setNeverPosted([]) })
+  await flush()
+  expect(fake.sent.map(({ title }) => title)).toEqual(['One Piece', 'One Piece'])
 })
