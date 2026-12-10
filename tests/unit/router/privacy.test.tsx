@@ -127,7 +127,7 @@ test('names every host stub asks from the browser, and of their services only An
   expect(items.map(item => item.firstChild!.textContent!.trim()).filter(service => proxied!.includes(service))).toEqual(['AniList'])
 })
 
-test('names every reading site a book\'s page asks for its chapters, and the hosts its chapters\' pictures load from', () => {
+test('names every reading site a manga\'s or a webtoon\'s page asks for its chapters, and the hosts their pictures load from', () => {
   const { host, text: page } = text()
   const intro = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('ask the reading sites its AniList entry links'))
   const items = [...intro?.nextElementSibling?.querySelectorAll('li') ?? []]
