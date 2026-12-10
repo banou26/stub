@@ -1102,6 +1102,19 @@ describe('Recommendations', () => {
     })
   })
 
+  // the owner's answer of 2026-12-09: no list draws a novel, and AniList recommends within the MANGA type, novels included
+  test('a manga\'s page draws no recommended novel, where a novel\'s own page keeps them', () => {
+    const pick = (id: number, title: string, type: string) => ({ rating: 100, node: { ...violet.node, _id: `ag:(anilist:${id})`, uri: `ag:(anilist:${id})`, id: `(anilist:${id})`, type, titles: [{ title }] } })
+    const picks = [pick(96877, 'Fire Punch', 'MANGA'), pick(85470, 'Mushoku Tensei', 'NOVEL')]
+    const book = (id: number, title: string, type: string) => ({ ...work(id, title), categories: [type], type, episodes: [], episodeCount: null, streamingLinks: [], recommendations: picks })
+    const recommended = (host: HTMLElement) => [...host.querySelectorAll('[data-recommendations] .relation-card .title')].map(title => title.textContent)
+    for (const [media, drawn] of [[book(105778, 'Chainsaw Man', 'MANGA'), ['Fire Punch']], [book(86406, 'So I\'m a Spider, So What?', 'NOVEL'), ['Fire Punch', 'Mushoku Tensei']]] as const) {
+      const { host, answer } = titlePage(media.uri)
+      answer(media)
+      expect(recommended(host), media.type).toEqual(drawn)
+    }
+  })
+
   test('none is no section, on the title page and in the preview, which draws them nowhere', () => {
     const none = { ...frieren, recommendations: null }
     const { host, answer } = titlePage(none.uri)

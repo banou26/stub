@@ -29,8 +29,9 @@ import { filmRelease } from '../home/episodes'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, personPath, Route } from '../path'
 import { seasonLabel } from '../search/params'
-import { ANIME_CATALOGUES } from '../../site'
+import { ANIME_CATALOGUES, UNLISTED_CATEGORY } from '../../site'
 import { fetchImdbTitleCredits } from '../../worker'
+import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { originsOfUri, routeMediaUri } from '../../utils/uri'
 import { titleLanguage } from '../../utils/title-language'
 import { useCoverUrl } from '../../utils/use-cover-url'
@@ -805,6 +806,9 @@ const TitlePage = () => {
   const current = currentMedia({ data, operation }, uri)
   // a book has no episodes, trailer or tracking, and reads on its official readers
   const book = pageMedium(current?.categories, uri) === 'BOOK'
+  // no list draws a novel, this page's recommendations included, but a novel's own page
+  const novel = bookCategoryOf(media?.type) === UNLISTED_CATEGORY
+  const recommendations = media?.recommendations?.filter(({ node }) => novel || bookCategoryOf(node.type) !== UNLISTED_CATEGORY)
   const tracked = useTrackingSummary(media?.uri, media?.categories)
 
   // a layout effect, run as the answer is drawn: a plain one waits a frame, and a Back taken in that frame renders this
@@ -988,7 +992,7 @@ const TitlePage = () => {
               )
               : undefined
           }
-          <MediaRecommendations recommendations={media?.recommendations ?? []} route={Route.TITLE}/>
+          <MediaRecommendations recommendations={recommendations ?? []} route={Route.TITLE}/>
           {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} fromTitle={title?.title} search={search}/> : undefined}
           {enrichedCredits.staff.length ? <Staff staff={enrichedCredits.staff} fromTitle={title?.title} search={search}/> : undefined}
           {media?.themes?.length ? <Themes themes={media.themes}/> : undefined}
