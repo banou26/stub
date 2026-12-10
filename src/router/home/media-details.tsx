@@ -40,7 +40,7 @@ import { useHiddenIcons } from '../../sources/hidden-icons'
 import { viewerCountry } from '../../sources/country'
 import { detectBackend } from '../../utils/fkn-backend'
 import { STREAMING_ORIGINS } from '../../sources/justwatch/id'
-import { BOOK_ORIGINS } from '../../worker/graph/plugins/origins'
+import { BOOK_CATALOGUES, READING_ORIGINS } from '../../worker/graph/plugins/origins'
 import { NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { episodeOriginIds } from './episode-origins'
 import { namesSameWork, pageMedium } from './modal-media'
@@ -496,10 +496,11 @@ const linksToDraw = (links: readonly StreamingLink[], taken: readonly (string | 
 /**
  * The links to each site that names this media but the origins in `except`, as icons, unstyled: each view sizes them
  * itself, then `links` to a site no source icon stands for, nor `taken`, the pages the view draws elsewhere. Nothing
- * until the worker has answered for the media.
+ * until the worker has answered for the media. A reading platform's ids are left out, so its AniList link stays a link
+ * here, beside the chapters its source lists.
  */
 export const SourceLinks = (
-  { uri, handles, links, except = [], taken = [] }:
+  { uri, handles: named, links, except = [], taken = [] }:
   {
     uri: string | undefined
     handles: readonly { relation: string, node: { origin: string, url?: string | null } }[] | undefined
@@ -509,6 +510,7 @@ export const SourceLinks = (
   }
 ) => {
   const origins = uri ? fromAggregatedUri(uri as AggregatedUri)?.handleUrisValues : undefined
+  const handles = named?.filter(handle => !READING_ORIGINS.has(handle.node.origin))
   // The aggregated uri names the SAME_AS cluster and nothing else, by construction: `aggregateMedia`
   // builds it from the cluster members. So an origin that reaches this media only as PART_OF, which is
   // every origin that cannot name a run, was never in this list and its row was never rendered. Its
@@ -518,7 +520,7 @@ export const SourceLinks = (
   // selection, so deriving from `handles` alone would silently remove rows that render today.
   const originIds = [
     ...new Set([
-      ...origins?.map(origin => origin.origin) ?? [],
+      ...origins?.flatMap(origin => READING_ORIGINS.has(origin.origin) ? [] : [origin.origin]) ?? [],
       ...handles?.map(handle => handle.node.origin) ?? [],
     ])
   ]
@@ -535,9 +537,9 @@ export const SourceLinks = (
   // known. The answer shown is the last one's until the worker answers for a source just named (the modal's links drew
   // beside no icon, 2026-10-29), and a cold worker's first comes before its sources have said who they are (2026-10-30).
   const asked = operation?.variables.input.ids
-  // a book origin's id (a MyAnimeList manga's) is no source's, so no answer ever names it
+  // a book catalogue's id (a MyAnimeList manga's) is no source's, so no answer ever names it
   const ready = answered && ids.every(id => asked?.includes(id))
-    && originIds.every(id => BOOK_ORIGINS.has(id) || answered.some(origin => origin.id === id))
+    && originIds.every(id => BOOK_CATALOGUES.has(id) || answered.some(origin => origin.id === id))
   // Once drawn, the links stay while the address only grows, so none is drawn, removed and drawn again as each source
   // joins it; one on the site of a new source's handle still goes at once, as it is left out by its url
   const drawnFor = useRef<readonly string[]>([])

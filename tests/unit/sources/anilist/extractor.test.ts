@@ -746,15 +746,15 @@ describe('a book AniList answers', () => {
     [TENKI_MANGA, 'MANGA', ['MANGA'], 'malmanga:123968', 13, 3],
     [{ data: { Media: { ...TENKI_MANGA.data.Media, format: null } } }, 'MANGA', ['MANGA'], 'malmanga:123968', 13, 3],
     [KUMO_NOVEL, 'NOVEL', ['NOVEL'], 'malmanga:95012', 384, 16],
-    [LOOK_BACK, 'ONE_SHOT', ['MANGA'], 'malmanga:138673', 1, 1],
+    [LOOK_BACK, 'ONE_SHOT', ['MANGA'], 'malmanga:138673', 1, 1, 'jumpplus:ja.e3269754496401369355'],
   ] as const
 
-  test('is typed and filed as a book by its AniList type, with its counts, its country and a manga id', async () => {
-    for (const [answer, type, categories, handle, chapterCount, volumeCount] of BOOKS) {
+  test('is typed and filed as a book by its AniList type, with its counts, its country, a manga id and its reading ids', async () => {
+    for (const [answer, type, categories, handle, chapterCount, volumeCount, ...reading] of BOOKS) {
       const { media } = await openRecorded(answer)
       const label = `${media.uri} ${answer.data.Media.format}`
       expect(media, label).toMatchObject({ type, categories, chapterCount, volumeCount, countryOfOrigin: 'JP' })
-      expect(handleUris(media), label).toEqual([handle])
+      expect(handleUris(media), label).toEqual([handle, ...reading])
       expect(media.handles[0].node.url, label).toBe(`https://myanimelist.net/manga/${handle.slice('malmanga:'.length)}`)
       expect(mediumOf(media.origin, media.type), label).toBe('BOOK')
     }
@@ -780,7 +780,7 @@ describe('a book AniList answers', () => {
         expect(bodies[0]!.query, uri).toContain('Media(idMal: $idMal, type: MANGA)')
         expect(bodies[0]!.query.includes('characters('), uri).toBe(details)
         expect(media, uri).toMatchObject({ uri: 'anilist:105778', type: 'MANGA', categories: ['MANGA'], chapterCount: 232, volumeCount: 24 })
-        expect(handleUris(media), uri).toEqual(['malmanga:116778'])
+        expect(handleUris(media), uri).toEqual(['malmanga:116778', 'jumpplus:ja.e10834108156650024834', 'jumpplus:ja.e3270375685341574016'])
       }
     })
 
@@ -830,6 +830,20 @@ describe('a book AniList answers', () => {
       { site: 'Seven Seas Entertainment', url: 'https://sevenseasentertainment.com/series/mushoku-tensei-jobless-reincarnation-light-novel/', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/184-9V3yXRmfN9w3.png', reads: false, language: 'en' },
       { site: 'Official Site', url: 'https://mfbooks.jp/special/mushoku/mushoku.html', icon: null, reads: false, language: 'ja' },
     ])
+  })
+
+  // the reading links' rules are tests/unit/sources/reading/links.test.ts's; here, that the page's answer carries them
+  test('names each reading platform\'s id its links give, the same for every viewer, and an anime none', async () => {
+    const reading = (media: { handles: { relation: string, node: { uri: string, url: string, scope?: string } }[] }) =>
+      media.handles.filter(({ node }) => !node.uri.startsWith('malmanga:')).map(({ relation, node }) => [relation, node.uri, node.scope, node.url])
+    expect(reading((await openRecorded(CHAINSAW_MAN, true)).media)).toEqual([
+      ['SAME_AS', 'jumpplus:ja.e10834108156650024834', 'RUN', 'https://shonenjumpplus.com/episode/10834108156650024834'],
+      ['SAME_AS', 'jumpplus:ja.e3270375685341574016', 'RUN', 'https://shonenjumpplus.com/episode/3270375685341574016'],
+    ])
+    expect(reading((await openRecorded(OMNISCIENT_READER)).media).map(([, uri]) => uri)).toEqual(
+      ['webtoon:en.2154', 'webtoon:th.2106', 'webtoon:zh.2089', 'webtoon:es.2208', 'webtoon:fr.2175', 'webtoon:de.2582', 'webtoon:id.2109'])
+    const anime = { data: { Media: { ...TENKI_FILM.data.Media, externalLinks: OMNISCIENT_READER.data.Media.externalLinks } } }
+    expect(handleUris((await openRecorded(anime as never)).media).filter(uri => uri.startsWith('webtoon:')), 'an anime linking WEBTOON').toEqual([])
   })
 
   test('is drawn on anime and stub alone, listed on stub alone, and never reaches the legacy store', async () => {

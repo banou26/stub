@@ -12,6 +12,7 @@ import { createAnilistFrontendSession } from './frontend'
 import { FRANCHISE_EDGES, foldFranchises, franchiseDate, recommendedPicks } from './franchise'
 import { ANILIST_KINDS, type AnilistType } from './kinds'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
+import { readingHandles } from '../reading/links'
 import { BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
 
 export const icon = 'https://anilist.co/img/icons/favicon-32x32.png'
@@ -830,7 +831,7 @@ const normalizeMedia = (media: Media & { upcoming?: Media['airingSchedule'] }, e
     seasonYear: media.seasonYear,
     type,
     isAdult: media.isAdult,
-    handles: [...extraHandles, ...malHandles(kind, media.idMal)],
+    handles: [...extraHandles, ...malHandles(kind, media.idMal), ...book ? readingHandles(media.externalLinks, media.format).map(makeMedia) : []],
     relations: normalizeRelations(media),
     franchise: buildFranchise(media),
     ...media.recommendations ? { recommendations: normalizeRecommendations(media) } : {},

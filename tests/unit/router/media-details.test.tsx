@@ -831,6 +831,7 @@ describe('the streaming links after the source icons', () => {
     { id: 'amazon', name: 'Prime Video', icon: 'https://www.primevideo.com/i.png', url: 'https://www.primevideo.com' },
     { id: 'hbo', name: 'HBO Max', icon: 'https://www.max.com/i.png', url: 'https://www.max.com' },
     { id: 'kitsu', name: 'Kitsu', icon: 'https://kitsu.io/i.png', url: 'https://kitsu.io', isApiOnly: true },
+    { id: 'jumpplus', name: 'Shonen Jump+', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/71-gLQoSWwO6bsG.png', url: 'https://shonenjumpplus.com' },
   ]
   const idsOf = (request: { variables?: unknown }) => (request.variables as { input: { ids: string[] } }).input.ids
   // the worker's answer for the ids asked, and only those
@@ -874,6 +875,28 @@ describe('the streaming links after the source icons', () => {
     )
     hosts.push(host)
     expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/manga/105778', 'VIZ https://www.viz.com/chainsaw-man'])
+  })
+
+  // Chainsaw Man as AniList names it: its Jump+ link mints a reading id, whose chapters the list draws, so the icons
+  // beside Read are the ones its page drew before AniList minted any
+  test('a book\'s reading ids leave its icons as they were: its reader\'s AniList link, and no reading platform\'s icon', async () => {
+    const MANGA = { relation: 'SAME_AS', node: { origin: 'anilist', url: 'https://anilist.co/manga/105778' } }
+    const MAL = { relation: 'SAME_AS', node: { origin: 'malmanga', url: 'https://myanimelist.net/manga/116778' } }
+    const JUMPPLUS = { relation: 'SAME_AS', node: { origin: 'jumpplus', url: 'https://shonenjumpplus.com/episode/10834108156650024834' } }
+    const links = [
+      { site: 'Shonen Jump Plus', url: 'https://shonenjumpplus.com/episode/10834108156650024834', icon: 'https://s4.anilist.co/file/anilistcdn/link/icon/71-gLQoSWwO6bsG.png' },
+      { site: 'VIZ', url: 'https://www.viz.com/chainsaw-man' },
+    ]
+    const drawFor = async (uri: string, handles: typeof MANGA[]) => {
+      const host = mount(<Provider value={answering()}><SourceLinks uri={uri} handles={handles} links={links}/></Provider>)
+      hosts.push(host)
+      return drawnIn(host)
+    }
+    const before = await drawFor('ag:(anilist:105778,malmanga:116778)', [MANGA, MAL])
+    expect(before, 'the control: before any reading id').toEqual([
+      'AniList https://anilist.co/manga/105778', 'Shonen Jump Plus https://shonenjumpplus.com/episode/10834108156650024834', 'VIZ https://www.viz.com/chainsaw-man',
+    ])
+    expect(await drawFor('ag:(anilist:105778,jumpplus:ja.e10834108156650024834,malmanga:116778)', [MANGA, MAL, JUMPPLUS])).toEqual(before)
   })
 
   // as JustWatch, AniList and MyAnimeList name Even the Student Council Has Its Holes! for a viewer in Japan, with a

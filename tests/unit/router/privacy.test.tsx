@@ -6,6 +6,8 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { STORED } from '../../../src/router/privacy/stored-data'
+import { READING_SITES } from '../../../src/sources/reading/sites'
+import { PICTURES } from '../../../src/sources/webtoon/extractor'
 import { FRONTEND_GRAPHQL_URL } from '../../../src/sources/anilist/frontend'
 import { asksViewerDirectly, DIRECT_FETCH_ORIGINS } from '../../../src/worker/direct-fetch'
 
@@ -123,6 +125,16 @@ test('names every host stub asks from the browser, and of their services only An
   expect(proxied).toBeDefined()
   expect(asksViewerDirectly(FRONTEND_GRAPHQL_URL)).toBe(false)
   expect(items.map(item => item.firstChild!.textContent!.trim()).filter(service => proxied!.includes(service))).toEqual(['AniList'])
+})
+
+test('names every reading site a book\'s page asks for its chapters, and the hosts its chapters\' pictures load from', () => {
+  const { host, text: page } = text()
+  const intro = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('ask the reading sites its AniList entry links'))
+  const items = [...intro?.nextElementSibling?.querySelectorAll('li') ?? []]
+  expect(items.map(item => item.querySelector('.host')!.textContent)).toEqual(READING_SITES.map(site => site.host))
+  expect(items.map(item => item.firstChild!.textContent!.trim())).toEqual(READING_SITES.map(site => site.name))
+  expect(page).toContain('with nothing of yours in the request')
+  for (const picture of [new URL(PICTURES).host, 'cdn-scissors.gigaviewer.com']) expect(page, picture).toContain(picture)
 })
 
 test('says what a source added in Settings or by a link is told of the viewer: the languages, and what they entered for it', () => {

@@ -2,6 +2,7 @@ import { css } from '@emotion/react'
 import { Link } from 'wouter'
 
 import LegalDoc from '../../components/legal-doc'
+import { READING_SITES } from '../../sources/reading/sites'
 import { STORED } from './stored-data'
 
 const keptStyle = css`
@@ -170,6 +171,15 @@ const Privacy = () => (
       to search by scene, stub also opens SauceNAO (saucenao.com) in an attached frame and sends that picture
       there, so SauceNAO receives both your IP address and the picture itself under its own privacy policy.
     </p>
+    <p>
+      A manga's or a webtoon's page and preview ask the reading sites its AniList entry links for the chapters each lists,
+      through the proxy and with nothing of yours in the request, and draw each chapter's picture from that site's image
+      server (swebtoon-phinf.pstatic.net for WEBTOON, cdn-scissors.gigaviewer.com for the others), which sees your IP
+      address:
+    </p>
+    <ul css={hostsStyle}>
+      {READING_SITES.map(site => <li key={site.origin}>{site.name} <span className="host">{site.host}</span></li>)}
+    </ul>
     <p>
       JustWatch is asked for the streaming links of your country: the one you picked in{' '}
       <Link to="/settings#sources">Settings</Link>, or else the one your device's time zone is in.
