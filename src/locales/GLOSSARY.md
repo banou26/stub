@@ -353,10 +353,11 @@ Completed, so the two are different words, as a film's Watched is.
 | `hu` | Olvasom | Újraolvasom | Tervezem | Befejezve | Abbahagyva | fejezet | kötet | Elolvasva |
 
 My list holding both a show and a book has a control of what it lists, `All`, `Watch list` and `Read list` (the works
-watched and the works read, the owner's words of 2026-12-09), each with its count. A language says list where its words
-fit the control on a 360 px phone, under the heading and beside the layout toggle (Montserrat at 13 px, 242 px for the
-three with their counts); where they do not, it keeps a noun for the watching and the reading (`Просмотр`, `視聴`) or
-for the works watched and read (`Vídeos`, `Lectures`). Never a verb, nor a past participle as a one-shot's Read toggle, nor words that read as a status the tabs
+watched and the works read, the owner's words of 2026-12-09), each with its count. Below 560 px the control has a whole
+line under the heading and the layout toggle, and a language says list where its words fit that line on a 360 px phone
+with lists of hundreds (Montserrat at 13 px, 330 px for `All 412`, `Watch list 268` and `Read list 144`); where they do
+not, it keeps a noun for the watching and the reading (`Просмотр`, `視聴`) or for the works watched and read (`Vídeos`,
+`Lectures`). Never a verb, nor a past participle as a one-shot's Read toggle, nor words that read as a status the tabs
 under it name: `Para ler` is pt-BR's Plan to read, and `Para ver`, `Liste à lire`, `Ke čtení` and `לקריאה` read as Plan
 to watch or Plan to read too. Under `All` the tabs name a status in words that fit a show and a book alike, a message of
 their own (`Completed#list status, watched or read`) where a language words them apart (Russian `Завершено` for

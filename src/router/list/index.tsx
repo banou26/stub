@@ -277,15 +277,14 @@ const withBooks = css`
   .medium button:hover, .medium button[aria-pressed='true'] { color: #fff; }
   .medium .count { font-variant-numeric: tabular-nums; opacity: 0.75; }
 
-  /* the control under the heading, beside the layout toggle, on a 360 px phone (every catalogue, 2026-12-10) */
-  @media (max-width: 480px) {
-    .heading-row, .titled { column-gap: 0.8rem; }
-    .medium { padding: 0.3rem; gap: 0.2rem; }
-    .medium button { gap: 0.3rem; padding: 0 0.7rem; font-size: 1.3rem; }
-  }
-  @media (max-width: 380px) {
-    .heading { font-size: 1.8rem; }
-    .medium button { padding: 0 0.5rem; }
+  /* the heading and the layout toggle on one line, the control on a whole line under them: there every catalogue's
+     words with three-digit counts fit at 360 px, and beside the toggle the widest need 363 px, which only a window of
+     489 px or more leaves them (measured 2026-12-10) */
+  @media (max-width: 560px) {
+    .heading-row { flex-wrap: wrap; align-items: center; row-gap: 1.2rem; }
+    .titled { display: contents; }
+    .medium { order: 1; flex: 1 0 100%; padding: 0.3rem; gap: 0.2rem; }
+    .medium button { flex: 1 1 auto; white-space: nowrap; gap: 0.3rem; padding: 0 0.7rem; font-size: 1.3rem; }
   }
 
   .read {

@@ -3400,12 +3400,27 @@ const listedTitles = async (page: Page) => (await page.locator('.item .title').a
 const card = (page: Page, title: string) => page.locator('.item', { has: page.locator('.title', { hasText: new RegExp(`^${title}$`) }) })
 const cardFacts = (page: Page, title: string) => card(page, title).locator('.facts > *').evaluateAll(parts => parts.map(part => part.getAttribute('aria-label') ?? part.textContent))
 
-/** Where My list's heading, its medium control and its layout toggle sit: the heading on one line, the control beside it or under it. */
+/**
+ * Where My list's heading, its medium control and its layout toggle sit: the heading on one line, the control beside it
+ * or on a line of its own under it and the toggle, clear of the toggle and inside the page, each button's words on one
+ * line inside it (`cramped` names the buttons whose words do not).
+ */
 const headingLine = (page: Page) => page.evaluate(() => {
-  const [title, control, toggle] = ['h1.heading', '.heading-row .medium', '.heading-row > [role="group"]'].map(selector => document.querySelector(selector)!.getBoundingClientRect())
+  const medium = document.querySelector('.heading-row .medium')!
+  const [row, title, control, toggle] = [document.querySelector('.heading-row')!, document.querySelector('h1.heading')!, medium, document.querySelector('.heading-row > [role="group"]')!]
+    .map(element => element.getBoundingClientRect())
+  const meets = (a: DOMRect, b: DOMRect) => !(a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5)
   const range = document.createRange()
   range.selectNodeContents(document.querySelector('h1.heading')!)
-  return { lines: range.getClientRects().length, beside: control!.top < title!.bottom && control!.left >= title!.right, clear: control!.right <= toggle!.left }
+  const cramped = [...medium.querySelectorAll('button')].filter(button => button.scrollWidth > button.clientWidth + 1 || [...button.children].some(part => part.getClientRects().length > 1))
+  return {
+    lines: range.getClientRects().length,
+    beside: control!.top < title!.bottom,
+    under: control!.top >= Math.max(title!.bottom, toggle!.bottom),
+    clear: !meets(control!, toggle!) && !meets(title!, toggle!),
+    inside: control!.left >= row!.left - 0.5 && control!.right <= row!.right + 0.5 && medium.scrollWidth <= medium.clientWidth + 1,
+    cramped: cramped.map(button => button.textContent),
+  }
 })
 
 test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Read list, each in its own words, and a book\'s + is kept over a reload', async ({ page }) => {
@@ -3427,7 +3442,8 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
     await expect(mediumControl(page).first()).toHaveAttribute('aria-pressed', 'true')
     await expect(listTabs(page), where).toHaveText(['In progress3', 'Planned0', 'Completed1', 'Paused0', 'Dropped0', 'All4'])
     expect(await listedTitles(page), where).toEqual([show, books.manga, books.webtoon].sort())
-    expect(await headingLine(page), `${where}: the heading on one line, the control beside it, under it on a phone`).toEqual({ lines: 1, beside: width > 480, clear: true })
+    expect(await headingLine(page), `${where}: the heading on one line, the control beside it, on a line of its own on a phone`)
+      .toEqual({ lines: 1, beside: width > 560, under: width <= 560, clear: true, inside: true, cramped: [] })
     expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
 
     await mediumControl(page).filter({ hasText: 'Watch' }).click()
@@ -3459,6 +3475,34 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
   await listTabs(page).last().click()
   await expect(card(page, books.manga).locator('.progress'), 'its chapter, kept').toHaveText('2/ 232', { timeout: 30_000 })
   await expect(card(page, books.webtoon).locator('.progress'), 'the webtoon\'s, kept').toHaveText('2')
+})
+
+// at 360 px, with lists of hundreds, Watch list and Read list wrapped inside their buttons beside the layout toggle; below
+// 560 px the control has a line of its own. Indonesian and Polish need the most of it (Malay reads as Indonesian), and
+// Arabic reads right to left. The counts are written in place of the rig's, since hundreds of titles take as long to track
+test('My list\'s control holds lists of hundreds on a line of its own at 360 and 390 px, in English, Indonesian, Polish and Arabic', async ({ page }) => {
+  test.setTimeout(240_000)
+  const stub = siteOrigin('stub')
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await page.setViewportSize({ width: 390, height: 844 })
+  await trackOnPage(page, stub, SPEC_RATED)
+  await trackOnPage(page, stub, CHAINSAW_MAN)
+  for (const language of ['en', 'id', 'pl', 'ar']) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    for (const width of [360, 390]) {
+      const where = `${language} at ${width} px`
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(`${stub}/list`)
+      await expect(page.locator('html'), where).toHaveAttribute('lang', language === 'en' ? /^en/ : language, { timeout: 30_000 })
+      if (language === 'ar') await expect(page.locator('html'), 'the control: right to left').toHaveAttribute('dir', 'rtl')
+      const counts = mediumControl(page).locator('.count')
+      await expect(counts).toHaveCount(3, { timeout: 30_000 })
+      await counts.evaluateAll(counts => counts.forEach((count, at) => { count.textContent = ['412', '268', '144'][at]! }))
+      await expect(counts, `${where}: the control, hundreds written`).toHaveText(['412', '268', '144'])
+      expect(await headingLine(page), where).toEqual({ lines: 1, beside: false, under: true, clear: true, inside: true, cramped: [] })
+      expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+    }
+  }
 })
 
 test('anime.fkn.app keeps a book\'s page and row, but its My list lists no book and draws no medium control', async ({ page }) => {
