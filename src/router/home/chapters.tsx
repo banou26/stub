@@ -159,8 +159,10 @@ const style = css`
       }
     }
 
+    /* its read bar is positioned, so it would take the click over the row's link */
     & > .label {
       grid-area: label;
+      pointer-events: none;
       font-weight: 700;
       white-space: nowrap;
 

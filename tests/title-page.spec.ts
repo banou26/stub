@@ -3425,6 +3425,10 @@ test('a manga lists its chapters newest first, each row and icon opening its pla
     const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.open').click()])
     await expect.poll(() => tab.url(), `${width} px: the row opens its chapter in a new tab`).toBe(CHAPTER_232)
     await tab.close()
+    const label = (await newest.locator('.label > span').boundingBox())!
+    const [labelTab] = await Promise.all([page.context().waitForEvent('page'), page.mouse.click(label.x + label.width / 2, label.y + label.height / 2)])
+    await expect.poll(() => labelTab.url(), `${width} px: so does a click on its label`).toBe(CHAPTER_232)
+    await labelTab.close()
     const [iconTab] = await Promise.all([page.context().waitForEvent('page'), icon.click()])
     await expect.poll(() => iconTab.url(), `${width} px: so does its icon`).toBe(CHAPTER_232)
     await iconTab.close()
@@ -3485,8 +3489,10 @@ test('a chapter at or under the progress the viewer tracks carries the read mark
   const marked = () => list.locator('.chapter').evaluateAll(rows => rows.map(chapter => [chapter.querySelector('.label')!.textContent, Boolean(chapter.querySelector('.bar'))]))
   await expect.poll(marked).toEqual(CHAINSAW_NEWEST.map(label => [label, Number(label.slice(3)) <= 97]))
   await expect(list.locator('.chapter').nth(7).locator('a.open')).toHaveAttribute('aria-label', 'Ch 97, 第97話 愛・ラブ・チェンソー, Read')
+  await list.locator('.chapter').nth(7).scrollIntoViewIfNeeded()
   const [bar, label] = await Promise.all([list.locator('.chapter .bar').first().boundingBox(), list.locator('.chapter').nth(7).locator('.label > span').boundingBox()])
   expect(bar!.y, 'under its label').toBeGreaterThanOrEqual(label!.y + label!.height - 1)
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.matches('.chapter > a.open'), [bar!.x + bar!.width / 2, bar!.y + bar!.height / 2]), 'a click on the mark opens the chapter').toBe(true)
 })
 
 test('the heading\'s control draws normal rows and back, by keyboard too, kept over a reload, with no motion, at 1440 and 390 px', async ({ page }) => {
