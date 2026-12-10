@@ -3849,6 +3849,41 @@ test('right to left, the lock mirrors with the language\'s mark, on the icon\'s 
   }
 })
 
+// Omniscient Reader's paid early chapters on Naver Webtoon, 315 to 319, which no other edition lists yet, and its newest
+// free one, 314 (tests/fixtures/naver)
+test('Naver Webtoon\'s paid early chapters carry the lock, their tooltip ending with Premium, and its newest free one none, for a reader of English, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  const labels = ['Ch 319', 'Ch 318', 'Ch 317', 'Ch 316', 'Ch 315', 'Ch 314', 'Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307']
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, OMNISCIENT_READER)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label'), `${width} px`).toHaveText(labels, { timeout: 30_000 })
+    await expect(list.locator('.chapter').nth(6).locator('.platform'), `${width} px: every edition answered`).toHaveCount(7)
+    expect(await lockedRows(list), `${width} px: the paid early chapters alone`).toEqual(labels.map((label, row) => [label, row < 5]))
+    expect(await list.locator('.chapter').evaluateAll(rows => rows.slice(0, 6).map(row => row.querySelector('a.platform')!.getAttribute('title'))), `${width} px: what each needs, on Naver Webtoon alone`).toEqual([
+      ...Array.from({ length: 5 }, () => 'Read on Naver Webtoon in Korean, Premium'), 'Read on Naver Webtoon in Korean',
+    ])
+  }
+})
+
+// Solo Leveling on Tapas (tests/fixtures/tapas): its specials 6 to 21 bought, its specials 2 to 5 and its episodes from 4
+// on bought or read by an account after a wait, its episodes 0 to 3 free
+test('Tapas\'s chapters read after a wait carry the lock and Account, its bought ones the lock and Premium, and its free ones none, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  const labels = [...Array.from({ length: 5 }, () => 'Special'), 'Ch 19', 'Ch 4', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0']
+  const needs = ['Premium', 'Premium', 'Premium', 'Account', 'Account', 'Account', 'Account', '', '', '', '']
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openBook(page, SOLO_LEVELING)
+    const list = chapterList(page)
+    await expect(list.locator('.chapter .label'), `${width} px`).toHaveText(labels, { timeout: 30_000 })
+    expect(await lockedRows(list), `${width} px: every chapter that needs something`).toEqual(labels.map((label, row) => [label, Boolean(needs[row])]))
+    expect(await list.locator('.chapter .platform').evaluateAll(links => links.map(link => link.getAttribute('title'))), `${width} px: what each needs`).toEqual(
+      needs.map(need => need ? `Read on Tapas, ${need}` : 'Read on Tapas'))
+  }
+})
+
 // A book's big button as Play is a show's, the owner's ask of 2026-12-08: Read, Continue once a chapter is read and
 // Reread once completed, opening that chapter where its row does, in a new tab, when that is in one of the viewer's
 // languages, and else the book's reader. Chainsaw Man's chapters are on Shonen Jump+ in Japanese, and its reader in
@@ -3968,6 +4003,31 @@ test('for a reader of Japanese, Continue at chapter 3 opens the rented 4th, its 
   await expect(list.locator('.chapter .label').first()).toHaveText('Ch 232', { timeout: 30_000 })
   await list.getByRole('button', { name: 'Page 2' }).click()
   await expect(list.locator(`.chapter a.platform[href="${CHAPTER_4}"]`), 'as its row\'s icon says').toHaveAttribute('title', `${ON_JUMP_PLUS}, Premium`)
+})
+
+// Omniscient Reader's 315th is on Naver Webtoon alone, paid until it is free, and its 314th free (tests/fixtures/naver)
+test('for a reader of Korean, Omniscient Reader\'s Continue at chapter 314 opens Naver Webtoon\'s paid early 315th, its tooltip saying so as its row\'s icon does, on its page and in its preview', async ({ page }) => {
+  test.setTimeout(180_000)
+  await servePlatforms(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await readTo(page, OMNISCIENT_READER, 314)
+  await browserLanguages(page, ['ko-KR', 'ko'])
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ko'])
+  for (const where of ['its page', 'its preview'] as const) {
+    if (where === 'its page') await openBook(page, OMNISCIENT_READER)
+    else await page.goto(`${origin}/media/${OMNISCIENT_READER}`)
+    const root = where === 'its page' ? page : modal(page)
+    const read = readButton(root)
+    await expect(read, where).toHaveAttribute('href', `${NAVER}&no=317`, { timeout: 30_000 })
+    await expect(read, where).toHaveText('이어 읽기')
+    await expect(read, `${where}: where it opens, and that it is paid, in its tooltip`).toHaveAttribute('title', 'Naver Webtoon에서 읽기, 프리미엄')
+    const icon = chapterList(root).locator(`.chapter a.platform[href="${NAVER}&no=317"]`)
+    await expect(icon, `${where}: as its row's icon says`).toHaveAttribute('title', 'Naver Webtoon에서 읽기, 프리미엄')
+    await expect(icon.locator('.lock')).toHaveCount(1)
+    const free = chapterList(root).locator(`.chapter a.platform[href="${NAVER}&no=316"]`)
+    await expect(free, `${where}: the control, the free 314th`).toHaveAttribute('title', 'Naver Webtoon에서 읽기')
+    await expect(free.locator('.lock')).toHaveCount(0)
+  }
 })
 
 test('for a reader of English alone, a manga\'s Read, Continue at chapter 97 and Reread open its English reader, as its chapters are in Japanese, on its page and in its preview, at 1440 and 390 px', async ({ page }) => {
