@@ -125,19 +125,22 @@ export type LiveActivityCalls = {
 // connection, so a clear from a page left while its send was on the way would drop the next page's
 const senders = new WeakMap<LiveActivityCalls, object>()
 
+// Social's answers that may change while the page stays open
+const PASSING: readonly LiveActivityState['state'][] = ['no-name', 'locked', 'unavailable']
+
 /**
  * Reports one watch to Social's live activity, never installing Social: from the first play, once Social says it may,
  * at once on a seek, a pause, a speed or a title changed, otherwise every LIVE_ACTIVITY_HEARTBEAT_MS while it plays,
- * and cleared at the end or on `dispose`. Social's off or asked stands until `refreshPermission`; any other answer that
- * is not a yes (Social out of reach, the account's key locked) is asked again at the next beat. With no title given
- * (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks Social anything, and clears at once
- * what it sent.
+ * and cleared at the end or on `dispose`. An answer from Social stands until `refreshPermission`, except no Social name
+ * yet, the account's key locked and Social out of reach: those, and a send Social refused for any reason but not
+ * allowed, are asked again at the next beat. With no title given (`updateMeta(undefined)`, a title the viewer keeps out)
+ * it neither sends nor asks Social anything, and clears at once what it sent.
  */
 export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, now = Date.now }: { origin: () => string, now?: () => number }) => {
   const self = {}
   let disposed = false
   let published = false
-  // `later`: Social answered neither yes nor no, so it is asked again at the next beat
+  // `later`: Social is asked again at the next beat
   let permission: 'unknown' | 'allowed' | 'blocked' | 'later' = 'unknown'
   let meta: WatchingMeta | undefined
   let lastPlayback: (WatchingPlayback & { at: number }) | undefined
@@ -175,7 +178,7 @@ export const createLiveActivitySession = (calls: LiveActivityCalls, { origin, no
 
   const ask = async () => {
     const { state } = await calls.liveActivity().catch(() => ({ state: 'unavailable' as const }))
-    permission = state === 'allowed' ? 'allowed' : state === 'off' || state === 'asked' ? 'blocked' : 'later'
+    permission = state === 'allowed' ? 'allowed' : PASSING.includes(state) ? 'later' : 'blocked'
   }
 
   // the activity's key when it is to be sent: forced, the first, changed, or playback moved off where the last one put

@@ -406,6 +406,31 @@ describe('createLiveActivitySession', () => {
     session.dispose()
   })
 
+  test("an answer that holds for the page's life is not asked again at a beat, only when the page asks again", async () => {
+    vi.useFakeTimers()
+    for (const state of ['outdated', 'unsupported', 'not-here', 'no-name'] as const) {
+      let now = 1_700_000_000_000
+      let answer: LiveActivityState = { state }
+      let asks = 0
+      const fake = fakeCalls('allowed')
+      const calls: LiveActivityCalls = { ...fake.calls, liveActivity: async () => { asks++; return answer } }
+      const session = createLiveActivitySession(calls, { origin: () => ORIGIN, now: () => now })
+      session.updateMeta(BASE_META)
+      for (let time = 0; time < 150; time += 5) {
+        session.report({ paused: false, time, rate: 1, duration: 1440 })
+        await vi.advanceTimersByTimeAsync(5_000)
+        now += 5_000
+      }
+      const beats = state === 'no-name' ? 3 : 0
+      expect([asks, fake.sent.length], state).toEqual([1 + beats, 0])
+      answer = { state: 'allowed' }
+      session.refreshPermission()
+      await vi.advanceTimersByTimeAsync(0)
+      expect([asks, fake.sent.length], `${state}, then a tab return`).toEqual([2 + beats, 1])
+      session.dispose()
+    }
+  })
+
   test('a send Social answers neither yes nor no is sent again at the next beat', async () => {
     vi.useFakeTimers()
     let now = 1_700_000_000_000
