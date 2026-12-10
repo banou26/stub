@@ -397,9 +397,9 @@ their own (`Completed#list status, watched or read`) where a language words them
 
 A book (a manga, a webtoon, a light novel, a one-shot) is counted in chapters and volumes, as its tracker's list counts
 chapters above, and is published where a video airs: its status is a publishing status, `Published` labels its dates,
-and Cancelled and Hiatus are the airing status's own words. `Read on {name}` is its big button where a video's is Play,
-the reader's name in `{name}` as `Watch on {name}` names a site. Webtoon is the word readers of the language use for a
-Korean or Chinese comic read in a vertical strip.
+and Cancelled and Hiatus are the airing status's own words. Its big button reads `Read#start reading` where a video's
+reads Play, and `Read on {name}` is the button's tooltip, the reader's name in `{name}` as `Watch on {name}` names a
+site. Webtoon is the word readers of the language use for a Korean or Chinese comic read in a vertical strip.
 
 | | Chapters | Volumes | Published | Publishing | Finished (publishing) | Not yet published (publishing) | Read on {name} | Webtoon |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -429,6 +429,40 @@ Korean or Chinese comic read in a vertical strip.
 | `el` | Κεφάλαια | Τόμοι | Έκδοση | Εκδίδεται | Ολοκληρώθηκε | Δεν έχει εκδοθεί ακόμη | Ανάγνωση στο {name} | Webtoon |
 | `ro` | Capitole | Volume | Publicat | În curs de publicare | Încheiat | Încă nepublicat | Citiți pe {name} | Webtoon |
 | `hu` | Fejezetek | Kötetek | Megjelenés | Megjelenés alatt | Befejeződött | Még nem jelent meg | Olvasd itt: {name} | Webtoon |
+
+The big button turns `Continue#resume reading` once a chapter is read and `Reread` once the book is completed, as Play
+turns Continue and Rewatch above: the word the language gives the video, with its verb of reading where that word names
+watching (`Weiterlesen` for `Weiterschauen`, `続きから読む` for `続きから再生`), and the same word where it names neither
+(`Continuar`, `Продолжить`).
+
+| | Continue (resume reading) | Reread |
+| --- | --- | --- |
+| `es-419` | Continuar | Volver a leer |
+| `pt-BR` | Continuar | Ler de novo |
+| `fr` | Reprendre | Relire |
+| `de` | Weiterlesen | Erneut lesen |
+| `it` | Riprendi | Rileggi |
+| `ru` | Продолжить | Перечитать |
+| `ja` | 続きから読む | もう一度読む |
+| `ko` | 이어 읽기 | 다시 읽기 |
+| `zh-Hans` | 继续阅读 | 重新阅读 |
+| `zh-Hant` | 繼續閱讀 | 重新閱讀 |
+| `tr` | Devam et | Yeniden oku |
+| `pl` | Kontynuuj | Przeczytaj ponownie |
+| `ar` | متابعة | إعادة القراءة |
+| `he` | המשך קריאה | קריאה חוזרת |
+| `id` | Lanjutkan | Baca ulang |
+| `ms` | Sambung baca | Baca semula |
+| `vi` | Đọc tiếp | Đọc lại |
+| `th` | อ่านต่อ | อ่านอีกครั้ง |
+| `hi` | पढ़ना जारी रखें | फिर से पढ़ें |
+| `uk` | Продовжити | Перечитати |
+| `nl` | Verder lezen | Opnieuw lezen |
+| `sv` | Fortsätt läsa | Läs igen |
+| `cs` | Pokračovat | Přečíst znovu |
+| `el` | Συνέχιση | Ξαναδιαβάστε το |
+| `ro` | Continuați | Recitiți |
+| `hu` | Folytatás | Újraolvasás |
 
 A book's chapter list heads its rows `Chapters#list heading`, a list's name where `Chapters` is a count (`話数`,
 `화수`, `话数`): `話一覧`, `회차`, `章节`. A row's `Ch {number}` is the short mark the language's manga sites write, or the

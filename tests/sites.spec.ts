@@ -412,7 +412,7 @@ const lowestContrast = (color: string, ground: number[][]) => {
 
 // AniList's books come with a trailer each, which plays as a show's does; this rig refuses FTube, so its frame fails about
 // 10 s after it loads, and the banner turns to the book's own picture
-test('stub.fkn.app\'s Reads tab draws a book in the banner, its picture once its trailer is refused, with no pause or mute, and Read as its page has it, at 1440 and 390 px', async ({ page }) => {
+test('stub.fkn.app\'s Reads tab draws a book in the banner, its picture once its trailer is refused, with no pause or mute, and Read to its reader, at 1440 and 390 px', async ({ page }) => {
   await holdRandom(page, 0)
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
@@ -436,10 +436,10 @@ test('stub.fkn.app\'s Reads tab draws a book in the banner, its picture once its
     expect(await keyboardRing(read), `${width} px: the focus ring the book's page draws`).toEqual([true, 'solid', '2px'])
     expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size`).toBe(20)
   }
-  const href = await banner(page).locator('.actions > a.play.read').getAttribute('href')
+  // the banner asks no reading platform, where the book's page lists its chapters and opens the first
   await page.goto(at('stub.localhost', '/title/anilist:105778'))
   await expect(page.locator('.actions a.play.read'), 'the book\'s page reads Read too').toHaveText('Read')
-  await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', href!)
+  await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', 'https://shonenjumpplus.com/episode/10834108156650024834', { timeout: 30_000 })
 })
 
 test('stub.fkn.app\'s Reads tab draws no light novel in its banner: its last book is the webtoon', async ({ page }) => {

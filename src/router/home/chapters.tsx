@@ -1,5 +1,4 @@
 import type { IntlShape } from 'react-intl'
-import type { Tracked } from '../title/facts'
 
 import { css } from '@emotion/react'
 import { BookOpen, LayoutList, List } from 'lucide-react'
@@ -19,6 +18,7 @@ import { readChapterView, setChapterView, watchChapterView, type ChapterView } f
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { safeHttpUrl } from '../../utils/url'
 import { useSetting } from '../../utils/use-setting'
+import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle } from './media-details'
 import { chapterAt, chapterRows, type ChapterRow } from './units'
@@ -439,17 +439,31 @@ export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonl
   )
 }
 
+const READ_LABELS = defineMessages({
+  Read: { id: 'Read#start reading', defaultMessage: 'Read', description: 'start reading' },
+  Continue: { id: 'Continue#resume reading', defaultMessage: 'Continue', description: 'resume reading' },
+  Reread: { id: 'Reread', defaultMessage: 'Reread' },
+})
+
 /**
- * A book's big button in place of Play, reading Read as a show's reads Play: its official reader, opened in a new tab,
- * as a source's page is, and named in the button's tooltip.
+ * A book's big button in place of Play, opened in a new tab as a source's page is, its tooltip naming where it opens.
+ * Given the `chapters` a site lists (`useChapterRows`), it reads as Play does, Read, Continue or Reread from the viewer's
+ * `tracked` reading, and opens the chapter `readTarget` names on its row's first platform, else `link`, the book's
+ * official reader; its label never waits for the list. Given none, it reads Read and opens `link`. Opening it marks
+ * nothing read.
  */
-export const ReadOn = ({ link }: { link: { site: string, url: string } }) => {
+export const ReadOn = ({ link, chapters, tracked }: { link: { site: string, url: string }, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
   const intl = useIntl()
-  const href = safeHttpUrl(link.url)
+  const { label, chapter } = chapters ? readTarget(chapters, tracked) : { label: 'Read' as const }
+  const platform = chapter?.platforms[0]
+  const href = safeHttpUrl(platform?.url ?? link.url)
+  const tip = platform
+    ? readOnTip(intl, SITES.get(platform.origin)?.name ?? platform.origin, platform.own ? undefined : platform.language)
+    : readOnTip(intl, link.site)
   return href
     ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer" title={readOnTip(intl, link.site)}>
-        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Read#start reading', defaultMessage: 'Read', description: 'start reading' })}
+      <a className="play read" href={href} target="_blank" rel="noreferrer" title={tip}>
+        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage(READ_LABELS[label])}
       </a>
     )
     : null

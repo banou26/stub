@@ -3126,7 +3126,7 @@ const oneLine = (row: Locator) => row.locator('.row > .edit > *').evaluateAll(el
   return Math.max(...boxes.map(box => box.top)) < Math.min(...boxes.map(box => box.bottom))
 })
 
-test('a finished manga draws its counts as chips, its facts, Read to its English reader and its tracking row in chapters, and no episode or trailer, at 1440 and 390 px', async ({ page }) => {
+test('a finished manga draws its counts as chips, its facts, Read and its tracking row in chapters, and no episode or trailer, at 1440 and 390 px', async ({ page }) => {
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await openBook(page, CHAINSAW_MAN)
@@ -3137,11 +3137,9 @@ test('a finished manga draws its counts as chips, its facts, Read to its English
     ])
     const read = page.locator('.actions a.play')
     await expect(read).toHaveText('Read')
-    await expect(read, 'its reader named in its tooltip').toHaveAttribute('title', 'Read on MANGA Plus')
-    await expect(read).toHaveAttribute('href', 'https://mangaplus.shueisha.co.jp/titles/100037')
     await expect(read).toHaveAttribute('target', '_blank')
     await expect(page.locator('.actions .origins > a.origin[title="VIZ"]'), 'another reader is an icon beside it').toHaveCount(1)
-    await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read opens is not repeated').toHaveCount(0)
+    await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read opens while it names no chapter is not repeated').toHaveCount(0)
     await expectNoVideoParts(page, `${width} px`)
     expect(await bookRow(titleRow(page)), `${width} px`).toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232', toggle: null })
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
@@ -3249,6 +3247,8 @@ const SPEC_LONG_READER = 'ag:(anilist:900160)'
 
 test('a book at an address of AniList ids alone draws a book\'s row alone, once AniList files it, and Read is as Play is on a phone, at 390 and 360 px', async ({ page }) => {
   await watchTrackingRows(page)
+  // Shonen Jump+ turned off, so no platform lists its chapters and Read opens its reader, the tooltip naming it whole
+  await page.addInitScript(key => localStorage.setItem(key, '["jumpplus"]'), DISABLED_SOURCES_KEY)
   const reader = 'Read on MANGA Plus by SHUEISHA Global Reading Service'
   for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await page.setViewportSize({ width, height })

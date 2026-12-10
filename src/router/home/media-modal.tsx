@@ -1086,7 +1086,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
             {heading}
           </div>
           {movie ? <MoviePlay {...movie}>{tracking}</MoviePlay> : undefined}
-          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader}/></div></div> : undefined}
+          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader} chapters={chapters} tracked={tracked}/></div></div> : undefined}
         </div>
       </div>
       <div className="content">
