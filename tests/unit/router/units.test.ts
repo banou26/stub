@@ -1,9 +1,11 @@
-// A book's chapter list as its page draws it, on slots in the shape the list's query answers: Omniscient Reader on
-// WEBTOON in English and French (tests/fixtures/webtoon), Chainsaw Man on Shonen Jump+ (tests/fixtures/gigaviewer).
+// A book's chapter list as its page draws it, and the chapter its Read button opens, on slots in the shape the list's
+// query answers: Omniscient Reader on WEBTOON in English and French (tests/fixtures/webtoon), Chainsaw Man on Shonen
+// Jump+ (tests/fixtures/gigaviewer).
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
-import { chapterAt, chapterRows, newestFirst, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
+import { chapterAt, chapterRows, newestFirst, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
+import { readTarget } from '../../../src/router/title/facts'
 import { sources as gigaviewer } from '../../../src/sources/gigaviewer/extractor'
 import { resolvers as webtoon } from '../../../src/sources/webtoon/extractor'
 
@@ -223,4 +225,77 @@ test('where an edition numbers its list by its platform\'s own count, the book i
     expect(listed('fr'), `French ${name}: a French reader`).toEqual(frenchNumbers.map(number => [number, 'fr']))
     expect(listed('ja'), `French ${name}: a reader of neither, English`).toEqual(english.map(number => [number, 'en']))
   }
+})
+
+// Chainsaw Man as the rig lists it (tests/fake-fetch.ts): Shonen Jump+'s two windows of each of its two parts
+const CHAINSAW = [1, 2, 3, 4, 48, 49, 50, 96, 97, 98, 99, 100, 147, 183, 231, 232].map(number =>
+  slot(number, node('jumpplus', 'ja', String(number), `第${number}話`, new Date(Date.UTC(2019, 0, number)).toISOString())))
+/** What the big button says and the chapter it opens, by its number, else its title, and the platform it opens it on. */
+const target = (rows: ChapterRow[], summary: Parameters<typeof readTarget>[1]) => {
+  const { label, chapter } = readTarget(rows, summary)
+  return [label, chapter && (chapter.number ?? chapter.title), chapter?.platforms[0]?.url]
+}
+
+test('Read and Reread open the first chapter, Continue the one after the progress, on its row\'s first platform', () => {
+  const rows = chapterRows(CHAINSAW, ['en'])
+  expect(target(rows, undefined), 'nothing tracked').toEqual(['Read', 1, 'https://jumpplus.example/ja/1'])
+  expect(target(rows, { status: 'PLANNING', progress: 0 })).toEqual(['Read', 1, 'https://jumpplus.example/ja/1'])
+  expect(target(rows, { status: 'WATCHING', progress: 97 })).toEqual(['Continue', 98, 'https://jumpplus.example/ja/98'])
+  expect(target(rows, { status: 'COMPLETED', progress: 232 }), 'completed').toEqual(['Reread', 1, 'https://jumpplus.example/ja/1'])
+  expect(target(rows, { status: 'COMPLETED', progress: 0 }), 'completed with no count').toEqual(['Reread', 1, 'https://jumpplus.example/ja/1'])
+  expect(target(chapterRows(OMNISCIENT, ['en']), { status: 'WATCHING', progress: 311 }), 'a special is passed over').toEqual(['Continue', 312, 'https://webtoon.example/en/314'])
+  expect(target(chapterRows(OMNISCIENT, ['en']), undefined), 'a prologue numbered 0 is the first').toEqual(['Read', 0, 'https://webtoon.example/en/1'])
+})
+
+test('Continue opens a decimal chapter after its whole one, and the next whole one after it', () => {
+  const rows = chapterRows([10, 10.5, 11, 12].map(number => slot(number, node('webtoon', 'en', String(number), `Episode ${number}`, '2024-01-01T00:00:00Z'))), ['en'])
+  expect(target(rows, { status: 'WATCHING', progress: 10 })).toEqual(['Continue', 10.5, 'https://webtoon.example/en/10.5'])
+  expect(target(rows, { status: 'WATCHING', progress: 11 })).toEqual(['Continue', 12, 'https://webtoon.example/en/12'])
+  const whole = rows.filter(row => row.number !== 10.5)
+  expect(target(whole, { status: 'WATCHING', progress: 10 }), '11 after 10').toEqual(['Continue', 11, 'https://webtoon.example/en/11'])
+})
+
+test('Continue names no chapter where the list skips the next one, ends before it, or has not answered', () => {
+  const rows = chapterRows(CHAINSAW, ['en'])
+  expect(target(rows, { status: 'WATCHING', progress: 50 }), 'the pages leave 51 to 95 out').toEqual(['Continue', undefined, undefined])
+  expect(target(rows, { status: 'WATCHING', progress: 60 }), 'inside the gap').toEqual(['Continue', undefined, undefined])
+  expect(target(rows, { status: 'WATCHING', progress: 232 }), 'caught up').toEqual(['Continue', undefined, undefined])
+  expect(target(rows, { status: 'WATCHING', progress: 240 }), 'past the newest').toEqual(['Continue', undefined, undefined])
+  // The Greatest Estate Developer on WEBTOON in English, whose free list ends at Episode 7 of 222
+  const free = chapterRows([1, 2, 3, 4, 5, 6, 7].map(number => slot(number, node('webtoon', 'en', String(number), `Episode ${number}`, '2021-01-01T00:00:00Z'))), ['en'])
+  expect(target(free, { status: 'WATCHING', progress: 3 }), 'a short free list').toEqual(['Continue', 4, 'https://webtoon.example/en/4'])
+  expect(target(free, { status: 'WATCHING', progress: 7 }), 'at its end').toEqual(['Continue', undefined, undefined])
+  expect(target(free, { status: 'WATCHING', progress: 120 }), 'far past it').toEqual(['Continue', undefined, undefined])
+  for (const summary of [undefined, { status: 'WATCHING', progress: 3 }, { status: 'COMPLETED', progress: 7 }]) {
+    expect(readTarget([], summary).chapter, 'a book no platform lists, or a list not answered yet').toBeUndefined()
+  }
+})
+
+test('a list of specials alone, a one-shot\'s, opens its last row to read and names none to continue', () => {
+  const rows = chapterRows([slot(null, node('jumpplus', 'ja', '1', 'ルックバック', '2021-07-18T15:00:00Z'))], ['en'])
+  expect(target(rows, undefined)).toEqual(['Read', 'ルックバック', 'https://jumpplus.example/ja/1'])
+  expect(target(rows, { status: 'WATCHING', progress: 1 })).toEqual(['Continue', undefined, undefined])
+})
+
+test('the chapter opens on the platform its row opens: the viewer\'s language first, else English, else another, unmarked as theirs', () => {
+  expect(readTarget(chapterRows(CHAINSAW, ['en']), undefined).chapter!.platforms[0],'Shonen Jump+\'s Japanese for a reader of English').toEqual({ origin: 'jumpplus', url: 'https://jumpplus.example/ja/1', language: 'ja', own: false })
+  const both = [slot(1, node('jumpplus', 'ja', '1', '第1話', '2019-01-01T00:00:00Z'), node('webtoon', 'en', '1', 'Episode 1', '2019-01-02T00:00:00Z'))]
+  expect(readTarget(chapterRows(both, ['ja']), undefined).chapter!.platforms[0], 'a reader of Japanese').toMatchObject({ origin: 'jumpplus', own: true })
+  expect(readTarget(chapterRows(both, ['de']), undefined).chapter!.platforms[0], 'a reader of neither, English').toMatchObject({ origin: 'webtoon', own: false })
+  const rows = chapterRows(both, ['en'])
+  expect(readTarget(rows, undefined).chapter, 'the row the list draws, so the two open one page').toBe(rows.at(-1))
+})
+
+// Tower of God's recorded English windows, whose shown numbers restart, numbered by WEBTOON's own count
+test('in a list numbered by its platform\'s own count, the button reads that count', async () => {
+  const pages = ['tower-of-god-1', 'tower-of-god-2'].map(name => recorded(`webtoon/${name}.json`))
+  const rows = chapterRows(slotsOf(await answerOf(webtoon, 'ag:(anilist:85143,webtoon:en.95)', {
+    'https://m.webtoons.com/api/v1/webtoon/95/episodes?pageSize=500': pages[0]!,
+    'https://m.webtoons.com/api/v1/webtoon/95/episodes?pageSize=500&cursor=501': pages[1]!,
+  })), ['en'])
+  expect(rows.map(row => row.number)).toEqual([653, 502, 501, 81, 80, 79, 2, 1])
+  expect(readTarget(rows, undefined).chapter!.number).toBe(1)
+  expect(readTarget(rows, { status: 'WATCHING', progress: 80 }).chapter!.number).toBe(81)
+  expect(readTarget(rows, { status: 'WATCHING', progress: 501 }).chapter!.number).toBe(502)
+  expect(readTarget(rows, { status: 'WATCHING', progress: 81 }).chapter, 'the windows skip 82').toBeUndefined()
 })

@@ -1,10 +1,11 @@
-// The title page's words: its chips, its facts and what its Play button says. Pure, so they are tested
+// The title page's words: its chips, its facts and what its Play or Read button says. Pure, so they are tested
 // without rendering the page (which cannot load under vitest, see tests/unit/router/modal-media.test.ts).
 
 import type { MessageDescriptor } from 'react-intl'
 
 import type { MediaSeason, MediaType } from '../../generated/graphql'
 import type { ReleaseDateOptions } from '../../utils/release-date'
+import type { ChapterRow } from '../home/units'
 
 import { defineMessages } from 'react-intl'
 
@@ -263,6 +264,26 @@ export const playTarget = (episodes: readonly Playable[], summary: Tracked): { l
     ? episodes.find(({ episodeNumber }) => episodeNumber === (summary?.progress ?? 0) + 1)
     : episodes[0]
   return episode?.uri && !episode.unreleased ? { label, episodeUri: episode.uri } : undefined
+}
+
+export type ReadLabel = 'Read' | 'Continue' | 'Reread'
+
+const READ_LABEL: Record<PlayLabel, ReadLabel> = { Play: 'Read', Continue: 'Continue', Rewatch: 'Reread' }
+
+/**
+ * A book's big button as `playTarget` is a show's: Reread once completed, Continue once a chapter is read, Read
+ * otherwise, and the chapter it opens among `rows`, newest first as `chapterRows` lists them. Read and Reread open the
+ * lowest numbered, or in a list with no number its last row; Continue the lowest numbered above the progress, only
+ * when that is the next one, at most one above it (10.5 or 11 after 10). No chapter when the list names none: it has
+ * not answered, its pages skip the next one, or the viewer is at or past its newest.
+ */
+export const readTarget = (rows: readonly ChapterRow[], summary: Tracked): { label: ReadLabel, chapter?: ChapterRow } => {
+  const label = READ_LABEL[playLabel(summary)]
+  const progress = summary?.progress ?? 0
+  const chapter = label === 'Continue'
+    ? rows.findLast(({ number }) => number !== undefined && number > progress && number <= progress + 1)
+    : rows.findLast(({ number }) => number !== undefined) ?? rows.at(-1)
+  return { label, chapter }
 }
 
 /**
