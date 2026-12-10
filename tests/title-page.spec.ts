@@ -3410,11 +3410,15 @@ const headingLine = (page: Page) => page.evaluate(() => {
   const [row, title, control, toggle] = [document.querySelector('.heading-row')!, document.querySelector('h1.heading')!, medium, document.querySelector('.heading-row > [role="group"]')!]
     .map(element => element.getBoundingClientRect())
   const meets = (a: DOMRect, b: DOMRect) => !(a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5)
-  const range = document.createRange()
-  range.selectNodeContents(document.querySelector('h1.heading')!)
-  const cramped = [...medium.querySelectorAll('button')].filter(button => button.scrollWidth > button.clientWidth + 1 || [...button.children].some(part => part.getClientRects().length > 1))
+  // a range over a box's text has a rect a line, where a flex item's own rects are one however many lines it holds
+  const lines = (element: Element) => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return range.getClientRects().length
+  }
+  const cramped = [...medium.querySelectorAll('button')].filter(button => button.scrollWidth > button.clientWidth + 1 || [...button.children].some(part => lines(part) > 1))
   return {
-    lines: range.getClientRects().length,
+    lines: lines(document.querySelector('h1.heading')!),
     beside: control!.top < title!.bottom,
     under: control!.top >= Math.max(title!.bottom, toggle!.bottom),
     clear: !meets(control!, toggle!) && !meets(title!, toggle!),
