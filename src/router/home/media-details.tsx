@@ -23,6 +23,7 @@ import { StarScore, starScoreStyle } from '../../components/media-score'
 import OriginIcon from '../../components/origin-icon'
 import SourceSelector, { RouteLink } from '../../components/source-selector'
 import { MEDIA_TRACKING } from '../../components/media-tracking-query'
+import { trackingId } from '../../tracking/aggregate'
 import { AggregatedUri, fromAggregatedUri, matchAggregatedUris } from '../../utils/uri'
 import { releasedAtOf, scheduledAt, timedAt, unreleasedEpisodes, unreleasedOf } from './episodes'
 import { nextThumbnail } from '../../utils/thumbnails'
@@ -287,14 +288,14 @@ type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount
  */
 export const useTrackingSummary = (uri: string | undefined, categories: readonly string[] | null | undefined): Tracked => {
   const medium = uri ? pageMedium(categories, uri) : undefined
+  const named = medium === 'BOOK' ? Medium.Book : undefined
   const [{ data }] = useSubscription({
     query: MEDIA_TRACKING,
-    variables: { input: { uri: uri ?? '', ...medium === 'BOOK' ? { medium: Medium.Book } : {} } },
+    variables: { input: { uri: uri ?? '', ...named && { medium: named } } },
     pause: !medium
   })
   const tracking = data?.tracking
-  // `tracking:<uri>`, tracking/aggregate.ts `trackingId`
-  return tracking && namesSameWork(tracking._id.slice('tracking:'.length), uri) ? tracking.summary : undefined
+  return tracking && namesSameWork(tracking._id.slice(trackingId('', named).length), uri) ? tracking.summary : undefined
 }
 
 const PLAY_LABELS = defineMessages({

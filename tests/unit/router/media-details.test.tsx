@@ -709,6 +709,28 @@ describe('the tracking summary a page reads', () => {
     expect(host.textContent).toBe('none')
   })
 
+  // a book's tracking is its own entity, `tracking:book:<uri>` (tracking/aggregate.ts), which the chapter list reads its
+  // progress off
+  test('is a book\'s, under its medium\'s id', async () => {
+    const booked = new Client({
+      url: 'http://test/graphql',
+      exchanges: [subscriptionExchange({
+        forwardSubscription: request => ({
+          subscribe: sink => {
+            const { input } = request.variables as { input: { uri: string, medium?: string } }
+            if (input.medium === 'BOOK') sink.next({ data: { tracking: { _id: `tracking:book:${input.uri}`, summary: { _id: `summary:book:${input.uri}`, status: 'CURRENT', progress: 97, score: null, episodeCount: 232, progressVolumes: null }, disagreements: [], answers: [] } }, hasNext: true })
+            return { unsubscribe: () => {} }
+          },
+        }),
+      })],
+    })
+    const Summary = () => <span>{useTrackingSummary('ag:(anilist:105778)', ['MANGA'])?.progress ?? 'none'}</span>
+    const host = mount(<Provider value={booked}><Summary/></Provider>)
+    hosts.push(host)
+    await act(() => new Promise(resolve => setTimeout(resolve, 10)))
+    expect(host.textContent).toBe('97')
+  })
+
   // no tracker is ever asked about a book as if it were an anime, and AniList numbers both in one space: a book is asked
   // as its tracking row asks it, as a book, so the chapter list reads its progress off the row's own subscription
   test('is asked of a book as a book and of a video naming no medium, by its categories or its address, and not of an address no source has filed yet', async () => {
