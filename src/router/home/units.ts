@@ -27,7 +27,7 @@ export type UnitSlot = {
 const ACCESSES = ['NONE', 'ACCOUNT', 'PAID'] as const
 
 /** What reading a chapter on its platform needs: nothing (`NONE`, or not known), an account, or a payment. */
-export type ChapterAccess = typeof ACCESSES[number]
+type ChapterAccess = typeof ACCESSES[number]
 
 /** A platform's page for a chapter, whether it is in one of the viewer's languages, and what reading it there needs. */
 export type ChapterPlatform = { origin: string, url: string, language?: string, own: boolean, access: ChapterAccess }
