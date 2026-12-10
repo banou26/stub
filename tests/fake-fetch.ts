@@ -36,8 +36,8 @@ const FRIEREN_IDS = { themoviedb_id: '209867', thetvdb_id: 424536, imdb_id: 'tt2
 
 // the shared reader's recorded pages and windows (tests/fixtures/gigaviewer) of Chainsaw Man's two parts and Look Back
 const JUMPPLUS = 'https://shonenjumpplus.com'
-const windowsOf = (series: string, desc: unknown, asc: unknown) => Object.fromEntries([['desc', desc], ['asc', asc]].map(([order, rows]) =>
-  [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`, JSON.stringify(rows)]))
+const windowsOf = (series: string, desc: unknown, asc: unknown) => Object.fromEntries((['desc', 'asc'] as const).map((order, index) =>
+  [`${JUMPPLUS}/api/viewer/pagination_readable_products?type=episode&aggregate_id=${series}&sort_order=${order}&offset=0`, JSON.stringify([desc, asc][index])]))
 const SHARED_READER: Record<string, string> = {
   [`${JUMPPLUS}/episode/10834108156650024834`]: CHAINSAW_PART_1,
   [`${JUMPPLUS}/episode/3270375685341574016`]: CHAINSAW_PART_2,

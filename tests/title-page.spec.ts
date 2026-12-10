@@ -3380,7 +3380,7 @@ const readingAsked = async (page: Page) => (await page.evaluate(() => (window as
   .filter(url => READING_HOSTS.has(new URL(url).host))
 const servePlatforms = async (page: Page) => {
   await page.route(/^https:\/\/(swebtoon-phinf\.pstatic\.net|cdn-scissors\.gigaviewer\.com)\//, route => {
-    const hue = [...route.request().url()].reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
+    const hue = route.request().url().split('').reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
     return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="hsl(${hue} 35% 45%)"/></svg>` })
   })
   // the tab a row opens is a page of its own, which the fixture's refusal of every other host does not reach
