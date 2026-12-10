@@ -1,5 +1,5 @@
-// WEBTOON's units, on lists recorded signed out on 2026-12-08 and trimmed (tests/fixtures/webtoon/README.md), through
-// a fake `ctx.fetch`: no test reaches the site.
+// WEBTOON's units, on lists recorded signed out on 2026-12-08 and 2026-12-10 and trimmed (tests/fixtures/webtoon/README.md),
+// through a fake `ctx.fetch`: no test reaches the site.
 import { readFileSync } from 'node:fs'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -9,6 +9,9 @@ const fixture = (name: string) => readFileSync(new URL(`../../../fixtures/webtoo
 
 const LIST = 'https://m.webtoons.com/api/v1/webtoon'
 const OMNISCIENT_READER = 'ag:(anilist:119257,webtoon:de.2582,webtoon:en.2154,webtoon:es.2208,webtoon:fr.2175,webtoon:id.2109,webtoon:th.2106,webtoon:zh.2089)'
+const EDITIONS: Record<string, number> = { de: 2582, en: 2154, es: 2208, fr: 2175, id: 2109, th: 2106, zh: 2089 }
+/** Omniscient Reader's seven recorded lists, by the request each answers. */
+const RECORDED = Object.fromEntries(Object.entries(EDITIONS).map(([language, id]) => [`${LIST}/${id}/episodes?pageSize=500`, fixture(`omniscient-reader-${language}`)]))
 
 /** Asks the source with `answers` by url, a number standing for a bare answer of that status; records each request. */
 const ask = async (input: { uri: string, units?: boolean }, answers: Record<string, string | number>, language = 'en') => {
@@ -58,17 +61,35 @@ test('an edition answers whole in one request: every row free, the prologue 0 an
   expect(media.episodes.every((unit: any) => unit.access === 'NONE' && unit.episodeNumber === undefined && !unit.unitSequence)).toBe(true)
 })
 
-// recorded: the English and French lists; the five other editions answer a bare 404 here
 test('every edition the address names answers, each in its own language, whatever the viewer\'s', async () => {
-  const answers = { [`${LIST}/2154/episodes?pageSize=500`]: fixture('omniscient-reader-en'), [`${LIST}/2175/episodes?pageSize=500`]: fixture('omniscient-reader-fr') }
   for (const language of ['ja', 'fr-FR']) {
-    const { asked, init, media } = await ask({ uri: OMNISCIENT_READER, units: true }, answers, language)
-    expect(asked, language).toEqual([2582, 2154, 2208, 2175, 2109, 2106, 2089].map(id => `${LIST}/${id}/episodes?pageSize=500`))
+    const { asked, init, media } = await ask({ uri: OMNISCIENT_READER, units: true }, RECORDED, language)
+    expect(asked, language).toEqual(Object.values(EDITIONS).map(id => `${LIST}/${id}/episodes?pageSize=500`))
     expect(init, `${language}: the same requests for every viewer`).toEqual(asked.map(() => []))
-    expect(media.uri, `${language}: the first edition that lists anything`).toBe('webtoon:en.2154')
-    expect(media.handles.map((handle: any) => [handle.relation, handle.node.uri]), language).toEqual([['SAME_AS', 'webtoon:fr.2175']])
-    expect(media.handles[0].node.episodes.map((unit: any) => [unit.unitNumber, unit.language]), language).toEqual([[undefined, 'fr'], [1, 'fr'], [undefined, 'fr'], [312, 'fr'], [313, 'fr']])
+    expect(media.uri, `${language}: the first edition that lists anything`).toBe('webtoon:de.2582')
+    expect(media.handles.map((handle: any) => [handle.relation, handle.node.uri]), language).toEqual(
+      ['en', 'es', 'fr', 'id', 'th', 'zh'].map(edition => ['SAME_AS', `webtoon:${edition}.${EDITIONS[edition]}`]))
+    expect(media.handles[2].node.episodes.map((unit: any) => [unit.unitNumber, unit.language]), language).toEqual([[undefined, 'fr'], [1, 'fr'], [undefined, 'fr'], [312, 'fr'], [313, 'fr']])
   }
+})
+
+// recorded 2026-12-10: German and Spanish show `Ep.N` and `EP N`, and Indonesian, Thai and Chinese a leading count before
+// the story's own `Ep.`, Thai's afterword as 311.5
+test('every recorded edition numbers its chapters as the English one does, a season\'s afterword a special', async () => {
+  const { media } = await ask({ uri: OMNISCIENT_READER, units: true }, RECORDED)
+  const numbers = Object.fromEntries([media, ...media.handles.map((handle: any) => handle.node)].map(edition =>
+    [edition.uri.slice(8, 10), edition.episodes.map((unit: any) => unit.unitNumber ?? unit.titles[0].title)]))
+  const english = [0, 1, 2, 3, 311, 'Season 1 Afterword', 312, 313]
+  expect(numbers).toEqual({
+    de: [0, 1, 2, 3, 307, 308],
+    en: english,
+    es: [0, 1, 2, 3, 311, 'Epílogo de T1', 312, 313],
+    fr: ['Prologue', 1, 'Fin de la saison 1 - Épisode spécial', 312, 313],
+    id: [0, 1, 2, 3, 311, 'Penutup Season 1', 312, 313],
+    th: [0, 1, 2, 3, 311, '311.5 บทส่งท้าย ซีซัน 1', 312, 313],
+    zh: [0, 1, 2, 3, 11, 311, '第一季後記', 312, 313],
+  })
+  expect([media, ...media.handles.map((handle: any) => handle.node)].flatMap(edition => edition.episodes).some((unit: any) => unit.unitSequence), 'none by WEBTOON\'s own count').toBe(false)
 })
 
 test('Tower of God reads its second page, and its restarting seasons are numbered by WEBTOON\'s own count', async () => {

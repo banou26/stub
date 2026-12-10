@@ -1,0 +1,89 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20200618_138/15924614640485HrAn_PNG/thumb_DOKJA_000_006_02.png",
+        "episodeTitle": "000. 序幕",
+        "viewerLink": "/zh-hant/fantasy/duzhe/000-%E5%BA%8F%E5%B9%95/viewer?title_no=2089&episode_no=1",
+        "exposureDateMillis": 1592748028000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20200618_179/1592481025248lLMUM_PNG/thumb_DOKJA_001_011_02.png",
+        "episodeTitle": "001. Prologue 在滅亡的世界中存活的三種方法",
+        "viewerLink": "/zh-hant/fantasy/duzhe/001-prologue-%E5%9C%A8%E6%BB%85%E4%BA%A1%E7%9A%84%E4%B8%96%E7%95%8C%E4%B8%AD%E5%AD%98%E6%B4%BB%E7%9A%84%E4%B8%89%E7%A8%AE%E6%96%B9%E6%B3%95/viewer?title_no=2089&episode_no=2",
+        "exposureDateMillis": 1592748079000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 3,
+        "thumbnail": "/20200618_106/1592483011514IaAlq_PNG/thumb_DOKJA_002_008_02.png",
+        "episodeTitle": "002. Ep.01 付費服務開始 (1)",
+        "viewerLink": "/zh-hant/fantasy/duzhe/002-ep01-%E4%BB%98%E8%B2%BB%E6%9C%8D%E5%8B%99%E9%96%8B%E5%A7%8B-1/viewer?title_no=2089&episode_no=3",
+        "exposureDateMillis": 1593352940000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 4,
+        "thumbnail": "/20200618_6/1592484540381mcVcB_PNG/thumb_DOKJA_003_004_02.png",
+        "episodeTitle": "003. Ep.01 付費服務開始 (2)",
+        "viewerLink": "/zh-hant/fantasy/duzhe/003-ep01-%E4%BB%98%E8%B2%BB%E6%9C%8D%E5%8B%99%E9%96%8B%E5%A7%8B-2/viewer?title_no=2089&episode_no=4",
+        "exposureDateMillis": 1593957741000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 12,
+        "thumbnail": "/20200722_275/1595381818092q3hed_PNG/thumb_DOKJA_011_016_02.png",
+        "episodeTitle": " 011. Ep.02 主角 (5)",
+        "viewerLink": "/zh-hant/fantasy/duzhe/011-ep02-%E4%B8%BB%E8%A7%92-5/viewer?title_no=2089&episode_no=12",
+        "exposureDateMillis": 1598796143000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 312,
+        "thumbnail": "/20260529_59/1780035185146y5JCp_PNG/thumb_17800351060051873_ORVP_311_028_02.png",
+        "episodeTitle": "311. Ep.50 讀者的傳說(13)(第一季完結)",
+        "viewerLink": "/zh-hant/fantasy/duzhe/311-ep50-%E8%AE%80%E8%80%85%E7%9A%84%E5%82%B3%E8%AA%AA13%E7%AC%AC%E4%B8%80%E5%AD%A3%E5%AE%8C%E7%B5%90/viewer?title_no=2089&episode_no=312",
+        "exposureDateMillis": 1795438801000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 313,
+        "thumbnail": "/20260724_145/17848578368592UH4p_PNG/thumb_17848577885447082_ORVP_____1_001_07.png",
+        "episodeTitle": "第一季後記",
+        "viewerLink": "/zh-hant/fantasy/duzhe/%E7%AC%AC%E4%B8%80%E5%AD%A3%E5%BE%8C%E8%A8%98/viewer?title_no=2089&episode_no=313",
+        "exposureDateMillis": 1795438801000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 314,
+        "thumbnail": "/20261113_241/1794554044435ztz2q_PNG/thumb_17945451257585596_ORVP_312_009_04.png",
+        "episodeTitle": "312. Ep.51 浩瀚神話(1)",
+        "viewerLink": "/zh-hant/fantasy/duzhe/312-ep51-%E6%B5%A9%E7%80%9A%E7%A5%9E%E8%A9%B11/viewer?title_no=2089&episode_no=314",
+        "exposureDateMillis": 1795525261000,
+        "displayUp": false,
+        "hasBgm": true
+      },
+      {
+        "episodeNo": 315,
+        "thumbnail": "/20261113_38/1794553995453C8RzU_PNG/thumb_1794545758979454_ORVP_313_001_08.png",
+        "episodeTitle": "313. Ep.51 浩瀚神話(2)",
+        "viewerLink": "/zh-hant/fantasy/duzhe/313-ep51-%E6%B5%A9%E7%80%9A%E7%A5%9E%E8%A9%B12/viewer?title_no=2089&episode_no=315",
+        "exposureDateMillis": 1796133619000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

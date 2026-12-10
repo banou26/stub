@@ -1,0 +1,80 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20200827_64/1598489429183puIWM_PNG/thumb_1598489362016220818.png",
+        "episodeTitle": "EP 0 - Prólogo",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-0-pr%C3%B3logo/viewer?title_no=2208&episode_no=1",
+        "exposureDateMillis": 1598490620000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20200827_169/1598492280835yPE9C_PNG/thumb_1598492082987220823.png",
+        "episodeTitle": "EP 1",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-1/viewer?title_no=2208&episode_no=2",
+        "exposureDateMillis": 1598492288000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 3,
+        "thumbnail": "/20200827_85/1598493547116v7X7V_PNG/thumb_1598493466800220839.png",
+        "episodeTitle": "EP 2",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-2/viewer?title_no=2208&episode_no=3",
+        "exposureDateMillis": 1598493554000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 4,
+        "thumbnail": "/20200827_53/1598496755536gO968_PNG/thumb_1598496711317220841.png",
+        "episodeTitle": "EP 3",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-3/viewer?title_no=2208&episode_no=4",
+        "exposureDateMillis": 1598497221000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 312,
+        "thumbnail": "/20260824_230/1787541920822ikBRm_PNG/thumb_17875419053598857_Lector_omnisciente_EP_311_0034.png",
+        "episodeTitle": "EP 311",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-311/viewer?title_no=2208&episode_no=312",
+        "exposureDateMillis": 1795438801000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 313,
+        "thumbnail": "/20260904_63/1788492638484CVUh0_PNG/thumb_17884925901236653_Lector_omnisciente_EP_311_5_0039.png",
+        "episodeTitle": "Epílogo de T1",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep%C3%ADlogo-de-t1/viewer?title_no=2208&episode_no=313",
+        "exposureDateMillis": 1795438801000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 314,
+        "thumbnail": "/20261120_93/1795142634121IYhQP_PNG/thumb_17951425808808456_Lector_omnisciente_EP_312_0060.png",
+        "episodeTitle": "EP 312",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-312/viewer?title_no=2208&episode_no=314",
+        "exposureDateMillis": 1795525260000,
+        "displayUp": false,
+        "hasBgm": true
+      },
+      {
+        "episodeNo": 315,
+        "thumbnail": "/20261120_113/1795142712782W6n03_PNG/thumb_17951426444003788_Lector_omnisciente_EP_313_0145.png",
+        "episodeTitle": "EP 313",
+        "viewerLink": "/es/fantasy/omniscient-reader/ep-313/viewer?title_no=2208&episode_no=315",
+        "exposureDateMillis": 1796133612000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

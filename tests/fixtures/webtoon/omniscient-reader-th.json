@@ -1,0 +1,80 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20200626_300/1593141703642nrBW8_PNG/thumb_1593141667050210610.png",
+        "episodeTitle": "000. บทนำ",
+        "viewerLink": "/th/fantasy/omniscient-reader/000-%E0%B8%9A%E0%B8%97%E0%B8%99%E0%B8%B3/viewer?title_no=2106&episode_no=1",
+        "exposureDateMillis": 1593788452000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20200626_123/1593141858580tWtCj_PNG/thumb_1593141757391210621.png",
+        "episodeTitle": "001. Prologue: สามวิธีเอาตัวรอดจากหายนะโลก",
+        "viewerLink": "/th/fantasy/omniscient-reader/001-prologue-%E0%B8%AA%E0%B8%B2%E0%B8%A1%E0%B8%A7%E0%B8%98%E0%B9%80%E0%B8%AD%E0%B8%B2%E0%B8%95%E0%B8%A7%E0%B8%A3%E0%B8%AD%E0%B8%94%E0%B8%88%E0%B8%B2%E0%B8%81%E0%B8%AB%E0%B8%B2%E0%B8%A2%E0%B8%99%E0%B8%B0%E0%B9%82%E0%B8%A5%E0%B8%81/viewer?title_no=2106&episode_no=2",
+        "exposureDateMillis": 1593788452000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 3,
+        "thumbnail": "/20200626_105/159314199911254iAf_PNG/thumb_1593141941517210634.png",
+        "episodeTitle": "002. Ep.01 เริ่มบริการเก็บค่าธรรมเนียม (1)",
+        "viewerLink": "/th/fantasy/omniscient-reader/002-ep01-%E0%B9%80%E0%B8%A3%E0%B8%A1%E0%B8%9A%E0%B8%A3%E0%B8%81%E0%B8%B2%E0%B8%A3%E0%B9%80%E0%B8%81%E0%B8%9A%E0%B8%84%E0%B8%B2%E0%B8%98%E0%B8%A3%E0%B8%A3%E0%B8%A1%E0%B9%80%E0%B8%99%E0%B8%A2%E0%B8%A1-1/viewer?title_no=2106&episode_no=3",
+        "exposureDateMillis": 1593788452000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 4,
+        "thumbnail": "/20200630_134/1593495643875Wtfzw_PNG/thumb_1593495446639210648.png",
+        "episodeTitle": "003. Ep.01 เริ่มบริการเก็บค่าธรรมเนียม (2)",
+        "viewerLink": "/th/fantasy/omniscient-reader/003-ep01-%E0%B9%80%E0%B8%A3%E0%B8%A1%E0%B8%9A%E0%B8%A3%E0%B8%81%E0%B8%B2%E0%B8%A3%E0%B9%80%E0%B8%81%E0%B8%9A%E0%B8%84%E0%B8%B2%E0%B8%98%E0%B8%A3%E0%B8%A3%E0%B8%A1%E0%B9%80%E0%B8%99%E0%B8%A2%E0%B8%A1-2/viewer?title_no=2106&episode_no=4",
+        "exposureDateMillis": 1594393254000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 312,
+        "thumbnail": "/20260528_245/1779954685002jAoQF_PNG/thumb_17799546406029412_0092.png",
+        "episodeTitle": "311 Ep.50 เรื่องเล่าของดกจา (13) (จบซีซัน 1)",
+        "viewerLink": "/th/fantasy/omniscient-reader/311-ep50-%E0%B9%80%E0%B8%A3%E0%B8%AD%E0%B8%87%E0%B9%80%E0%B8%A5%E0%B8%B2%E0%B8%82%E0%B8%AD%E0%B8%87%E0%B8%94%E0%B8%81%E0%B8%88%E0%B8%B2-13-%E0%B8%88%E0%B8%9A%E0%B8%8B%E0%B8%8B%E0%B8%99-1/viewer?title_no=2106&episode_no=312",
+        "exposureDateMillis": 1795438803000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 313,
+        "thumbnail": "/20261116_43/1794808086296lo7Qg_PNG/thumb_17948059044062015_0079.png",
+        "episodeTitle": "311.5 บทส่งท้าย ซีซัน 1",
+        "viewerLink": "/th/fantasy/omniscient-reader/3115-%E0%B8%9A%E0%B8%97%E0%B8%AA%E0%B8%87%E0%B8%97%E0%B8%B2%E0%B8%A2-%E0%B8%8B%E0%B8%8B%E0%B8%99-1/viewer?title_no=2106&episode_no=313",
+        "exposureDateMillis": 1795438860000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 314,
+        "thumbnail": "/20261123_41/1795407626186FPwC1_PNG/thumb_17954075741736479_0180.png",
+        "episodeTitle": "312 Ep.51 มหาเรื่องเล่า (1)",
+        "viewerLink": "/th/fantasy/omniscient-reader/312-ep51-%E0%B8%A1%E0%B8%AB%E0%B8%B2%E0%B9%80%E0%B8%A3%E0%B8%AD%E0%B8%87%E0%B9%80%E0%B8%A5%E0%B8%B2-1/viewer?title_no=2106&episode_no=314",
+        "exposureDateMillis": 1795525262000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 315,
+        "thumbnail": "/20261123_126/17954098999723YgdS_PNG/thumb_1795409852654100_0162.png",
+        "episodeTitle": "313 Ep.51 มหาเรื่องเล่า (2) ",
+        "viewerLink": "/th/fantasy/omniscient-reader/313-ep51-%E0%B8%A1%E0%B8%AB%E0%B8%B2%E0%B9%80%E0%B8%A3%E0%B8%AD%E0%B8%87%E0%B9%80%E0%B8%A5%E0%B8%B2-2-/viewer?title_no=2106&episode_no=315",
+        "exposureDateMillis": 1796133624000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

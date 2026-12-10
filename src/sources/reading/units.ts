@@ -7,12 +7,15 @@ import { makeEpisode, makeMedia, type MediaHandleInput } from '../utils'
 // A numeral after 第: ASCII digits, which full-width ones become under NFKC, or kanji
 const NUMERAL = '(\\d+(?:\\.\\d+)?|[〇一二三四五六七八九十百千]+)'
 
-// Where a title shows its number, tried in this order, each read off recorded titles (2026-12-08): the shared reader's
-// 第232話, 【第十六話(1)】, 第１３８話 and [第290話], then WEBTOON's `Episode 0 - Prologue`, `(S2) Ep. 313 - ...` and `Ep.313`
-const MARKERS = [new RegExp(`第${NUMERAL}話`), /\b(?:Episode|Ep\.) ?(\d+(?:\.\d+)?)/]
+// Where a title shows its number, tried in this order, each read off recorded titles (2026-12-08 and 2026-12-10):
+// WEBTOON's leading count in Indonesian, Thai and Chinese (`002. Ep.01 ...`, `308 Ep.50 ...`, ` 011. Ep.02 ...`), where
+// the `Ep.` after it is the story's own arc; the shared reader's 第232話, 【第十六話(1)】, 第１３８話 and [第290話]; then
+// WEBTOON's `Episode 0 - Prologue`, `(S2) Ep. 313 - ...`, French and German `Ep.313` and Spanish `EP 313`
+const MARKERS = [/^\s*(\d+(?:\.\d+)?)\.?(?:\s|$)/, new RegExp(`第${NUMERAL}話`), /\b(?:Episode|Ep\.?) ?(\d+(?:\.\d+)?)/i]
 
-// Words only a special's title shows, as WEBTOON's `Season 1 Afterword` and Sunday Webry's `おまけ` (2026-12-08)
-const SPECIAL_WORDS = ['afterword', 'おまけ']
+// Words only a special's title shows, as WEBTOON's `Season 1 Afterword`, its Thai `311.5 บทส่งท้าย ซีซัน 1` and Sunday
+// Webry's `おまけ` (2026-12-08 and 2026-12-10)
+const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ']
 
 const KANJI_DIGITS = '〇一二三四五六七八九'
 const KANJI_POWERS: Record<string, number> = { 十: 10, 百: 100, 千: 1000 }

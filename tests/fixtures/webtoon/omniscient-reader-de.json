@@ -1,0 +1,62 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20210323_71/1616486985565humPm_PNG/thumb_1DE-ORV_EP000_03_04.png",
+        "episodeTitle": "Ep.0",
+        "viewerLink": "/de/fantasy/omniscient-reader/ep0/viewer?title_no=2582&episode_no=1",
+        "exposureDateMillis": 1617152400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20210323_80/1616487024569VSnu2_PNG/thumb_3DE-ORV_EP001_04_07.png",
+        "episodeTitle": "Ep.1",
+        "viewerLink": "/de/fantasy/omniscient-reader/ep1/viewer?title_no=2582&episode_no=2",
+        "exposureDateMillis": 1617152400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 3,
+        "thumbnail": "/20210323_61/1616487074580GfW5Q_PNG/thumb_8DE-ORV_EP002_01_04.png",
+        "episodeTitle": "Ep.2",
+        "viewerLink": "/de/fantasy/omniscient-reader/ep2/viewer?title_no=2582&episode_no=3",
+        "exposureDateMillis": 1617152400000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 4,
+        "thumbnail": "/20210323_200/1616487103904YsB8W_PNG/thumb_6DE-ORV_EP003_04_05.png",
+        "episodeTitle": "Ep.3",
+        "viewerLink": "/de/fantasy/omniscient-reader/ep3/viewer?title_no=2582&episode_no=4",
+        "exposureDateMillis": 1617372033000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 308,
+        "thumbnail": "/20260923_96/1790130489770zuGeR_PNG/thumb_17901304684814899_Der_allwissende_Leser_EP_307_0032.png",
+        "episodeTitle": "Ep.307",
+        "viewerLink": "/de/fantasy/omniscient-reader/ep307/viewer?title_no=2582&episode_no=308",
+        "exposureDateMillis": 1796133609000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 309,
+        "thumbnail": "/20261001_205/1790818128973BLbAc_PNG/thumb_17908181160717169_Der_allwissende_Leser_EP_308_0042.png",
+        "episodeTitle": "Ep.308",
+        "viewerLink": "/de/fantasy/omniscient-reader/ep308/viewer?title_no=2582&episode_no=309",
+        "exposureDateMillis": 1796738424000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}

@@ -1,5 +1,6 @@
 // The number a reading platform's unit shows, read off titles recorded signed out on 2026-12-08: Shonen Jump+, Comic
-// Days, Tonari no Young Jump and Sunday Webry lists, and WEBTOON's English and French Omniscient Reader and Tower of God.
+// Days, Tonari no Young Jump and Sunday Webry lists, and WEBTOON's English and French Omniscient Reader and Tower of God;
+// and on 2026-12-10 WEBTOON's German, Spanish, Indonesian, Thai and Traditional Chinese Omniscient Reader.
 import { expect, test } from 'vite-plus/test'
 
 import { idsOf, makeReadingMedia, makeUnit, numberUnits, unitNumberOf } from '../../../../src/sources/reading/units'
@@ -21,6 +22,15 @@ test('each recorded title shape gives the number it shows', () => {
   ])).toEqual([0, 150, 311, undefined, 313, 0, 55])
   // WEBTOON French
   expect(read(['Prologue', 'Ep.313', 'Fin de la saison 1 - Épisode spécial'])).toEqual([undefined, 313, undefined])
+  // WEBTOON German and Spanish
+  expect(read(['Ep.0', 'Ep.308', 'EP 0 - Prólogo', 'EP 313', 'Epílogo de T1'])).toEqual([0, 308, 0, 313, undefined])
+  // WEBTOON Indonesian, Thai and Traditional Chinese: the leading count is the chapter, the `Ep.` after it the story's
+  // arc; a count with no dot, one after a space, and Thai's season afterword, which shows 311.5
+  expect(read([
+    '000. PROLOG', '003. Ep.01 Layanan Berbayar Dimulai (2)', "312. Ep. 51 'Dongeng Raksasa' (1)", 'Penutup Season 1',
+    '001. Prologue: สามวิธีเอาตัวรอดจากหายนะโลก', '313 Ep.51 มหาเรื่องเล่า (2) ', '311.5 บทส่งท้าย ซีซัน 1',
+    '000. 序幕', ' 011. Ep.02 主角 (5)', '311. Ep.50 讀者的傳說(13)(第一季完結)', '第一季後記',
+  ])).toEqual([0, 3, 312, undefined, 1, 313, undefined, 0, 11, 311, undefined])
 })
 
 test('kanji numerals past ten, and a decimal chapter', () => {

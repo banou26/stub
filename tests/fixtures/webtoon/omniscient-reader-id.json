@@ -1,0 +1,80 @@
+{
+  "result": {
+    "episodeList": [
+      {
+        "episodeNo": 1,
+        "thumbnail": "/20200707_163/1594118087793s6cya_PNG/thumb_1594118067346210916.png",
+        "episodeTitle": "000. PROLOG",
+        "viewerLink": "/id/fantasy/omniscient-reader/000-prolog/viewer?title_no=2109&episode_no=1",
+        "exposureDateMillis": 1594566054000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 2,
+        "thumbnail": "/20200707_220/15941181966202hzD5_PNG/thumb_1594118120966210926.png",
+        "episodeTitle": "001. Prolog Tiga Cara untuk Bertahan Hidup di Dunia Yang Hancur",
+        "viewerLink": "/id/fantasy/omniscient-reader/001-prolog-tiga-cara-untuk-bertahan-hidup-di-dunia-yang-hancur/viewer?title_no=2109&episode_no=2",
+        "exposureDateMillis": 1594566055000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 3,
+        "thumbnail": "/20200707_130/1594118316276Q9TY8_PNG/thumb_1594118270363210930.png",
+        "episodeTitle": "002. Ep.01 Layanan Berbayar Dimulai (1)",
+        "viewerLink": "/id/fantasy/omniscient-reader/002-ep01-layanan-berbayar-dimulai-1/viewer?title_no=2109&episode_no=3",
+        "exposureDateMillis": 1594566055000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 4,
+        "thumbnail": "/20200707_104/1594118379233qJkA1_PNG/thumb_1594118345701210946.png",
+        "episodeTitle": "003. Ep.01 Layanan Berbayar Dimulai (2)",
+        "viewerLink": "/id/fantasy/omniscient-reader/003-ep01-layanan-berbayar-dimulai-2/viewer?title_no=2109&episode_no=4",
+        "exposureDateMillis": 1595170859000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 312,
+        "thumbnail": "/20260528_278/1779952142040HW8tU_PNG/thumb_17799520969578475_Omniscient_Reader__Episode_311__Final__0081.png",
+        "episodeTitle": "311. Ep. 50 'Dongeng Dokja' (13)",
+        "viewerLink": "/id/fantasy/omniscient-reader/311-ep-50-dongeng-dokja-13/viewer?title_no=2109&episode_no=312",
+        "exposureDateMillis": 1795438803000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 313,
+        "thumbnail": "/20260619_93/1781833685187fEAbF_PNG/thumb_17818336536693052_Omniscient_Reader_Episode_S1_PENUTUP__Final__0048.png",
+        "episodeTitle": "Penutup Season 1",
+        "viewerLink": "/id/fantasy/omniscient-reader/penutup-season-1/viewer?title_no=2109&episode_no=313",
+        "exposureDateMillis": 1795438803000,
+        "displayUp": false,
+        "hasBgm": false
+      },
+      {
+        "episodeNo": 314,
+        "thumbnail": "/20261119_174/1795072734877lGsrD_PNG/thumb_17950726899387162_Omniscient_Reader_Episode_312__Final__0157.png",
+        "episodeTitle": "312. Ep. 51 'Dongeng Raksasa' (1)",
+        "viewerLink": "/id/fantasy/omniscient-reader/312-ep-51-dongeng-raksasa-1/viewer?title_no=2109&episode_no=314",
+        "exposureDateMillis": 1795525206000,
+        "displayUp": false,
+        "hasBgm": true
+      },
+      {
+        "episodeNo": 315,
+        "thumbnail": "/20261119_290/1795072898109mCKGY_PNG/thumb_17950728389985211_Omniscient_Reader__Episode_313__Final__0142.png",
+        "episodeTitle": "313. Ep. 51 'Dongeng Raksasa' (2)",
+        "viewerLink": "/id/fantasy/omniscient-reader/313-ep-51-dongeng-raksasa-2/viewer?title_no=2109&episode_no=315",
+        "exposureDateMillis": 1796133625000,
+        "displayUp": false,
+        "hasBgm": false
+      }
+    ],
+    "nextCursor": 0
+  },
+  "success": true
+}
