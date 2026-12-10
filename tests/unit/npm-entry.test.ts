@@ -199,7 +199,7 @@ describe('the build script', () => {
 describe('the published file list', () => {
   const paths = (count: number) => Array.from({ length: count }, (_, index) => `build/assets/file-${index}.js`)
 
-  test('a package with more files than the signature can list is refused, as 0.0.61\'s 832 were', () => {
+  test('a package with far more files than a release holds is refused, as 0.0.61\'s 832 were', () => {
     expect(packedFilesProblems(paths(832))).toHaveLength(1)
     expect(packedFilesProblems(paths(MAX_PACKED_FILES + 1))).toHaveLength(1)
   })

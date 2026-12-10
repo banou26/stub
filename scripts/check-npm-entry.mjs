@@ -285,13 +285,13 @@ export const appIconProblems = (pkg, tree) => {
 }
 
 /**
- * The most files a release can carry: the publish signs the package in place, and the signature
- * (fkn.json) is refused past 16,384 bytes. 0.0.61's first publish carried 832 files, the offline
- * history's 768 shards among them. Measured on 0.0.112: 100 files made 14,584 bytes, 83 bytes a file
- * and 6,274 bytes of other fields, which grow too (the sites the app may reach are among them). So 106
- * files leave about 1,300 bytes for those.
+ * The most files a release may carry. The publish signs the package in place, and the signature
+ * (fkn.json) lists every file: on 0.0.124, 103 files made 15,033 bytes, 142 a file, of the 262,144 a
+ * device reads (16,384 before @fkn/sign 0.0.20). So this is a guard, not the signer's limit: 0.0.61's
+ * first publish carried 832 files, the offline history's 768 shards among them, which the signer
+ * would take today and which should still never ship.
  */
-export const MAX_PACKED_FILES = 106
+export const MAX_PACKED_FILES = 400
 
 /**
  * The paths `npm pack --dry-run --json` would publish. npm 11 answers an array of reports and npm 12
@@ -303,9 +303,9 @@ export const packedPaths = (json) => {
   return report.files.map(file => file.path)
 }
 
-/** Why `npm pack` would publish a package the signer refuses: too many files for its list. */
+/** Why `npm pack` would publish far more files than a release holds: generated data shipped by mistake. */
 export const packedFilesProblems = (paths) => paths.length > MAX_PACKED_FILES
-  ? [`the package would publish ${paths.length} files, and its signature lists at most about ${MAX_PACKED_FILES}: leave generated data out of "files" in package.json`]
+  ? [`the package would publish ${paths.length} files, where a release holds at most ${MAX_PACKED_FILES}: leave generated data out of "files" in package.json`]
   : []
 
 /** `language`'s chunks as the lib build names them: stub's catalogue `lib-de-<hash>.js`, the player's labels `lib-de-<its hash>-<hash>.js` */
