@@ -710,7 +710,7 @@ scrollbar-gutter: stable;
       .links > .more:hover { background: rgba(255, 255, 255, 0.12); }
     }
 
-    & > .relations, & > .seasons, & > .episode-list {
+    & > .relations, & > .seasons, & > .episode-list, & > .chapter-list {
       margin-top: 4rem;
     }
   }
@@ -798,7 +798,7 @@ scrollbar-gutter: stable;
         gap: 0.8rem;
       }
 
-      & > .relations, & > .seasons, & > .episode-list {
+      & > .relations, & > .seasons, & > .episode-list, & > .chapter-list {
         margin-top: 2.5rem;
       }
     }
@@ -1127,7 +1127,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
         />
         {
           isMovie || !data?.media ? undefined
-            : book ? <Chapters key={uri} input={asked} tracked={tracked} className="episode-list"/>
+            : book ? <Chapters key={uri} input={asked} tracked={tracked} className="chapter-list"/>
             : (
               <div className="episode-list">
                 {current ? <Episodes key={uri} media={current} tracked={tracked} settled={settled}/> : <EpisodesPlaceholder/>}

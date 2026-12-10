@@ -118,7 +118,7 @@ const style = css`
     --picture: 4.4rem;
     position: relative;
     display: grid;
-    grid-template-columns: auto 9rem minmax(0, auto) auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(9rem, max-content) minmax(0, auto) auto minmax(0, 1fr) auto;
     grid-template-areas: 'picture label title platforms . date';
     align-items: center;
     column-gap: 1.2rem;
@@ -179,7 +179,7 @@ const style = css`
 
     & > .title {
       grid-area: title;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
 
     & > .platforms {
@@ -245,7 +245,7 @@ const style = css`
 
   .normal .chapter {
     --picture: 7.5rem;
-    grid-template-columns: auto 6rem minmax(0, auto) auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(8.5rem, max-content) minmax(0, auto) auto minmax(0, 1fr) auto;
     min-height: 10rem;
 
     & > .label {
@@ -270,10 +270,14 @@ const style = css`
 
     }
 
+    /* its larger picture leaves the title the row's width, the date beside the icons */
     .normal .chapter {
       --picture: 5.6rem;
+      grid-template-columns: auto auto max-content minmax(0, 1fr);
+      grid-template-areas: 'picture label title title' 'picture label platforms date';
 
       & > .label, & > .title { font-size: 1.6rem; }
+      & > .date { justify-self: end; }
     }
   }
 `
