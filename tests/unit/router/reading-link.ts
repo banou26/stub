@@ -48,7 +48,7 @@ export const reading = (scroll: (time: number) => void = () => {}, landed = fals
       link.place({ progress, moved: 0 })
       await Promise.resolve()
     },
-    /** The viewer scrolling the window by `moved` px, to `progress` down the strip. */
+    /** The viewer scrolling the window by `moved` px, to `progress`, the place by picture. */
     scrolled: (progress: number, moved: number) => link.place({ progress, moved }),
     told: () => heard.map(({ paused, time }) => ({ paused, time })),
   }

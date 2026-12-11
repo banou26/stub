@@ -174,7 +174,7 @@ test('a row draws all of a finished episode, a point out of its length, and out 
   expect(playedShare(undefined, 24)).toBeUndefined()
 })
 
-// a chapter of stub's reader, its time in thousandths of the strip over 1000
+// a chapter of stub's reader, its time the place by picture in thousandths, over 1000
 const CHAPTER = 'webtoon:en.2154-315'
 
 test("a chapter is kept under the reader's key as [uri, thousandths, 1000, when], finished as [uri, when], never under the episodes'", () => {

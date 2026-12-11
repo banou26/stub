@@ -826,7 +826,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   })
 }
 
-test('picking a language opens that edition\'s chapter at the same share of its strip, in place of the chapter in history, so Back leaves the chapter', async ({ page }) => {
+test('picking a language opens that edition\'s chapter at the same place by picture, in place of the chapter in history, so Back leaves the chapter', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/title/${BOOK}`)
   const row = page.locator('[data-chapters] .chapter').nth(6)
@@ -841,7 +841,7 @@ test('picking a language opens that edition\'s chapter at the same share of its 
   await page.getByRole('menuitemradio', { name: 'Thai' }).click()
   await expect(page).toHaveURL(reader('webtoon:th.2106-315'))
   await expect(boxes(page), 'Thai\'s 187 pictures').toHaveCount(187, { timeout: 30_000 })
-  await expect(place(page), 'the same share of the strip').toHaveText(/^(39|40|41)%$/)
+  await expect(place(page), 'the same place by picture, though Thai has 187 pictures to English\'s 146').toHaveText(/^(39|40|41)%$/)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 313')
   await expect(languageControl(page, 'Thai'), 'the focus back on the control, which says Thai').toBeFocused()
   await expect(languageControl(page, 'Thai')).toHaveText('TH', { useInnerText: true })
@@ -1166,7 +1166,7 @@ test('from the sidebar Next, Chapters, the language and Width work as from the b
   await menu.getByRole('menuitemradio', { name: 'Thai' }).click()
   await expect(page).toHaveURL(reader('webtoon:th.2106-315'))
   await expect(boxes(page)).toHaveCount(187, { timeout: 30_000 })
-  await expect(place(page), 'the same share of the strip').toHaveText(/^(39|40|41)%$/)
+  await expect(place(page), 'the same place by picture, though Thai has 187 pictures to English\'s 146').toHaveText(/^(39|40|41)%$/)
   await expect(sidebar(page).getByRole('button', { name: 'Language: Thai (TH)' })).toBeFocused()
 
   await sidebar(page).getByRole('button', { name: /^Width: / }).click()
