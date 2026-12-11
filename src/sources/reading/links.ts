@@ -25,15 +25,17 @@ const EDITIONS: Record<ReadingSite['family'], (path: string, id: string) => stri
 const siteOf = (host: string) => READING_SITES.find(site => (site.linkHosts ?? [site.host]).includes(host))
 
 /**
- * Whether stub's own reader shows the chapters of the book `url` links to: a link to a site with a form stub reads it in
- * (`reads`), naming an edition the site lists, which a WEBTOON Canvas work's does not.
+ * The edition of the book `url` links to whose chapters stub's own reader shows, by its site's `origin` and its
+ * `language` as the edition's chapters carry them: a link to a site with a form stub reads it in (`reads`), naming an
+ * edition the site lists, which a WEBTOON Canvas work's does not. None for any other link.
  */
-export const readsLink = (url: string): boolean => {
-  if (!URL.canParse(url)) return false
+export const readEdition = (url: string): { origin: string, language: string } | undefined => {
+  if (!URL.canParse(url)) return undefined
   const { host, pathname, search } = new URL(url)
   const site = siteOf(host)
   const id = site?.reads && site.idPattern.exec(pathname + search)?.[1]
-  return Boolean(id && EDITIONS[site.family](pathname, id))
+  const edition = id && EDITIONS[site.family](pathname, id)
+  return edition ? { origin: site.origin, language: edition.slice(0, edition.indexOf('.')) } : undefined
 }
 
 /**

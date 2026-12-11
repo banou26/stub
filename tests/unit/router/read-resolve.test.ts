@@ -1,6 +1,6 @@
 // The chapter a book's own reader address opens (src/router/read/resolve.ts), on made rows in the shape the list's query
-// answers: a webtoon on WEBTOON in English and French, and on a Korean platform ahead of them, each opened by stub's
-// reader here, as the design has it once Naver Webtoon is.
+// answers: a webtoon on WEBTOON in English and French, and on Naver Webtoon in Korean ahead of them, each opened by
+// stub's reader here, as the design has it once Naver Webtoon is.
 import { expect, test } from 'vite-plus/test'
 
 import { chapterRows, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
@@ -12,7 +12,7 @@ const slot = (number: number, ...languages: [origin: string, language: string][]
   ({ uri: `slot:${number}`, unitNumber: number, handles: languages.map(([origin, language]) => ({ relation: 'SAME_AS', node: node(origin, language, number) })) })
 const EN: [string, string] = ['webtoon', 'en']
 const FR: [string, string] = ['webtoon', 'fr']
-const KO: [string, string] = ['korean', 'ko']
+const KO: [string, string] = ['naver', 'ko']
 const uri = ([origin, language]: [string, string], number: number) => `${origin}:${language}.1-${number}`
 
 // Korean ahead at 51 and 52, English to 50, French to 49
@@ -22,7 +22,12 @@ const rowsFor = (languages: string[], slots = BOOK) => chapterRows(slots, langua
 const answered = (progress: number | undefined, ...states: string[]): Counted =>
   ({ summary: progress === undefined ? null : { status: 'WATCHING', progress }, answers: states.map(state => ({ state })) })
 const resolve = (given: Partial<Parameters<typeof resolveBook>[0]> = {}) =>
-  resolveBook({ rows: rowsFor(['en']), settled: true, tracking: answered(undefined, 'NOT_LISTED'), kept: [], languages: ['en'], late: false, opens: () => true, ...given })
+  resolveBook({ rows: rowsFor(['en']), settled: true, links: undefined, tracking: answered(undefined, 'NOT_LISTED'), kept: [], languages: ['en'], late: false, opens: () => true, ...given })
+
+// the book's links as its details answer them, each to an edition of the made rows
+const WEBTOON_EN = { url: 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=1' }
+const WEBTOON_FR = { url: 'https://www.webtoons.com/fr/fantasy/omniscient-reader/list?title_no=1' }
+const NAVER = { url: 'https://comic.naver.com/webtoon/list?titleId=1' }
 
 test('a tracker still loading resolves nothing, whatever the summary says, nor rows not settled; once it answers at 50 it opens 51', () => {
   // Mutation: resolve on the summary alone, or on the trackers alone.
@@ -81,4 +86,37 @@ test('past the wait, it opens with the count it has once that names a chapter, a
   expect(resolve({ tracking: loading, settled: false, late: true }), 'rows in, not settled').toEqual({ uri: uri(EN, 1), end: false })
   expect(resolve({ rows: [], tracking: loading, settled: false, late: true }), 'no row yet').toBeUndefined()
   expect(resolve({ rows: [], tracking: loading, settled: true, late: true }), 'no row, settled').toBeNull()
+})
+
+test('once the count is known, rows holding a chapter of every edition the book\'s links name open before they settle', () => {
+  // Mutations: wait for the rows to settle whatever they hold; open on the rows before the count is known.
+  const links = [NAVER, WEBTOON_EN, WEBTOON_FR, { url: 'https://mangaplus.shueisha.co.jp/titles/1' }]
+  expect(resolve({ settled: false, links }), 'a link to no edition the reader shows, waited for by none').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ settled: false, links, tracking: answered(50, 'LISTED') }), 'caught up in English').toEqual({ uri: uri(EN, 50), end: true })
+  expect(resolve({ settled: false, links, tracking: answered(0, 'LOADING', 'NOT_LISTED') }), 'AniList still loading').toBeUndefined()
+  expect(resolve({ settled: false, links, tracking: undefined }), 'the count not answered').toBeUndefined()
+})
+
+test('rows with no chapter of an edition the book\'s links name wait for the rows to settle, or the deadline', () => {
+  // Mutations: count the links as named before they are known; ask a chapter of one edition, not of each; match an
+  // edition on its language alone, or its platform alone.
+  const rows = rowsFor(['en'], [slot(2, KO, EN), slot(1, KO, EN)])
+  expect(resolve({ rows, settled: false, links: [WEBTOON_EN, WEBTOON_FR] }), 'French still to come').toBeUndefined()
+  expect(resolve({ rows, settled: false, links: [WEBTOON_FR, WEBTOON_EN] }), 'whichever comes first').toBeUndefined()
+  expect(resolve({ rows, settled: false, links: undefined }), 'the links not known yet').toBeUndefined()
+  expect(resolve({ rows: rowsFor(['en'], [slot(2, ['tapas', 'en']), slot(1, ['tapas', 'en'])]), settled: false, links: [WEBTOON_EN] }), 'English on another platform alone').toBeUndefined()
+  expect(resolve({ rows, settled: false, links: [WEBTOON_EN] }), 'the control: English alone linked').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ rows, settled: true, links: [WEBTOON_EN, WEBTOON_FR] }), 'settled with no French chapter').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ rows, settled: false, links: [WEBTOON_EN, WEBTOON_FR], late: true }), 'late').toEqual({ uri: uri(EN, 1), end: false })
+})
+
+test('Naver Webtoon\'s rows answering first never open Korean for a reader of English while WEBTOON\'s are still to come', () => {
+  // Mutation: open on any row once the count is known.
+  const links = [NAVER, WEBTOON_EN]
+  const korean = rowsFor(['en'], [slot(2, KO), slot(1, KO)])
+  expect(resolve({ rows: korean, settled: false, links }), 'Naver Webtoon alone so far').toBeUndefined()
+  expect(resolve({ rows: korean, settled: false, links, tracking: answered(1, 'LISTED') }), 'nor Continue').toBeUndefined()
+  const both = rowsFor(['en'], [slot(2, KO, EN), slot(1, KO, EN)])
+  expect(resolve({ rows: both, settled: false, links }), 'then WEBTOON\'s').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ rows: korean, settled: true, links }), 'the control: settled with Korean alone, its first edition').toEqual({ uri: uri(KO, 1), end: false })
 })

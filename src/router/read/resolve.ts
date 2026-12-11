@@ -7,6 +7,7 @@ import type { KeptPosition } from '../../utils/watch-positions'
 
 import { spokenLanguages } from '../home/units'
 import { readRow } from '../title/facts'
+import { readEdition } from '../../sources/reading/links'
 import { newestKept, newestPosition } from '../../utils/watch-positions'
 
 /**
@@ -49,6 +50,15 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
   return named && readable(named).length ? { uri: first.uri!, end: false } : at(readRow(own, undefined).row!)
 }
 
+// Whether every edition stub's reader shows that the book's `links` name has a chapter among `rows`: the platforms answer
+// one after another, Naver Webtoon's list before WEBTOON's, so rows that hold some editions alone could open a Korean
+// chapter for a reader of English. Not while the links are not known.
+const complete = (rows: readonly ChapterRow[], links: readonly { url: string }[] | null | undefined) =>
+  !!links && links.every(link => {
+    const edition = readEdition(link.url)
+    return !edition || rows.some(row => row.platforms.some(platform => platform.origin === edition.origin && platform.language === edition.language))
+  })
+
 /**
  * The chapter `/read/<book>` opens among the book's `rows` (`chapterRows`) on a platform stub's reader `opens`, as the
  * book's big button names it (`readRow`) from the count in `tracking`:
@@ -61,13 +71,16 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
  * 3. caught up in that language, the chapter read last in it, the newest of its rows at or under the count, at its end;
  * 4. else the named row's first platform, else the language's first chapter.
  *
- * Undefined while it waits: until the rows have `settled` and every tracker has answered (none `LOADING`), or once
- * `late` (COUNT_WAIT_MS), with what it has, as soon as that names a chapter or the rows have settled. Null where no row is
- * on a platform the reader opens.
+ * Undefined while it waits: until every tracker has answered (none `LOADING`) and the rows are complete, each edition
+ * stub's reader shows that the book's `links` name holding a chapter (undefined while the links are not known), or have
+ * `settled`; or once `late` (COUNT_WAIT_MS), with what it has, as soon as that names a chapter or the rows have settled.
+ * Null where no row is on a platform the reader opens. The book's big button reads it too, never `late`, so the chapter
+ * it names is the one this address opens.
  */
-export const resolveBook = ({ rows, settled, tracking, kept, languages, late, opens }: {
+export const resolveBook = ({ rows, settled, links, tracking, kept, languages, late, opens }: {
   rows: readonly ChapterRow[]
   settled: boolean
+  links: readonly { url: string }[] | null | undefined
   tracking: Counted | undefined
   kept: KeptPosition[]
   languages: readonly string[]
@@ -75,7 +88,7 @@ export const resolveBook = ({ rows, settled, tracking, kept, languages, late, op
   opens: (platform: ChapterPlatform) => boolean
 }): Opened | null | undefined => {
   const counted = tracking !== undefined && !tracking.answers.some(answer => answer.state === 'LOADING')
-  if (!late && !(settled && counted)) return undefined
+  if (!late && !(counted && (settled || complete(rows, links)))) return undefined
   const found = opened(rows, tracking?.summary, kept, languages, opens)
   return found ?? (settled ? null : undefined)
 }

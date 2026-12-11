@@ -11,15 +11,14 @@ import { asksReading } from '../../site'
 import { safeHttpUrl } from '../../utils/url'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { routeMediaUri } from '../../utils/uri'
-import { READER_POSITIONS_KEY, usePositions } from '../../utils/watch-positions'
-import { inReader, useChapterList } from '../home/chapters'
+import { useBookChapter, useChapterList } from '../home/chapters'
 import { GET_MEDIA_DETAILS, useAskedAddress, useTracking } from '../home/media-details'
 import { currentMedia } from '../home/modal-media'
 import { getRoutePath, Route } from '../path'
 import { cancelReset, keepRow } from '../scroll-reset'
 import { readOn } from '../title/facts'
 import { PLACE, style } from './index'
-import { COUNT_WAIT_MS, resolveBook } from './resolve'
+import { COUNT_WAIT_MS } from './resolve'
 
 /**
  * A book in stub's reader with no chapter named, at `/read/<book>`: the reading page's waiting box until `resolveBook`
@@ -43,13 +42,12 @@ const Book = ({ retry }: { retry: () => void }) => {
   useDocumentTitle(bookTitle)
   const tracking = useTracking(book?.uri, book?.categories)
   const { rows, settled } = useChapterList(asked, tracking?.summary, true)
-  const kept = usePositions(READER_POSITIONS_KEY)
   const [late, setLate] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), COUNT_WAIT_MS)
     return () => clearTimeout(timer)
   }, [])
-  const opened = rows && resolveBook({ rows, settled, tracking, kept, languages: [intl.locale, ...navigator.languages], late, opens: inReader })
+  const opened = useBookChapter({ rows, settled, links: book?.streamingLinks, tracking, late })
   useEffect(() => {
     if (!opened) return
     if (opened.end) keepRow(PLACE, 1)

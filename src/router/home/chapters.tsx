@@ -14,14 +14,16 @@ import { SourceLink } from '../../components/source-selector'
 import { asksReading } from '../../site'
 import { languageName } from '../../sources/catalog'
 import { useHiddenIcons } from '../../sources/hidden-icons'
-import { readsLink } from '../../sources/reading/links'
+import { readEdition } from '../../sources/reading/links'
 import { READING_SITES } from '../../sources/reading/sites'
 import { readChapterView, setChapterView, watchChapterView, type ChapterView } from '../../utils/chapter-view'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { safeHttpUrl } from '../../utils/url'
 import { useSetting } from '../../utils/use-setting'
+import { READER_POSITIONS_KEY, usePositions } from '../../utils/watch-positions'
 import { getRoutePath, Route } from '../path'
+import { resolveBook, type Counted } from '../read/resolve'
 import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle, useSettledOnce } from './media-details'
@@ -456,6 +458,17 @@ export const useChapterList = (input: { uri?: string, slug?: string }, tracked: 
 }
 
 /**
+ * The chapter a book's own reader address opens (`resolveBook`), from the book's `rows` and whether they `settled`
+ * (`useChapterList`), its `links` and `tracking` as the page has them, and the viewer's kept places and languages:
+ * undefined while there are no rows.
+ */
+export const useBookChapter = ({ rows, ...given }: { rows?: readonly ChapterRow[], settled: boolean, links: readonly { url: string }[] | null | undefined, tracking: Counted | undefined, late: boolean }) => {
+  const intl = useIntl()
+  const kept = usePositions(READER_POSITIONS_KEY)
+  return rows && resolveBook({ ...given, rows, kept, languages: [intl.locale, ...navigator.languages], opens: inReader })
+}
+
+/**
  * A book's chapter list, `useChapterRows`' rows a page at a time, each row and each of its platforms' icons opening its
  * chapter of the book at `uri`: in stub's reader where it opens it (`inReader`), in this tab or, with "episodes open in
  * a new tab" on, a new one, and else the platform's page in a new tab; nothing is drawn while there is none. The rows are
@@ -550,7 +563,7 @@ export const ReadOn = ({ link, book, chapters, tracked }: { link: { site: string
   const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const { label, chapter } = chapters ? readTarget(chapters, tracked) : { label: 'Read' as const }
   const platform = chapter?.platforms[0]
-  const opens = book && (readsLink(link.url) || (platform && inReader(platform)))
+  const opens = book && (readEdition(link.url) || (platform && inReader(platform)))
     ? { href: getRoutePath(Route.READ_BOOK, { bookUri: book }), external: false }
     : platform ? opening(book, platform) : { href: link.url, external: true }
   const href = opens.external ? safeHttpUrl(opens.href) : opens.href
