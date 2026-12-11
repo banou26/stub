@@ -3469,8 +3469,13 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
     ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'],
     ['Read on WEBTOON in Indonesian', 'ID'], ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
   ])
-  await expect(icons.first()).toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
-  await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315')
+  // WEBTOON's chapters open in stub's reader, in this tab
+  const englishReader = `/read/${OMNISCIENT_READER}/webtoon:en.2154-315`
+  await expect(icons.first()).toHaveAttribute('href', englishReader)
+  await expect(icons.first(), 'in this tab').not.toHaveAttribute('target', /./)
+  await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', englishReader)
+  await expect(chapter313.locator('a.open'), 'in this tab').not.toHaveAttribute('target', /./)
+  await expect(icons.nth(1), 'Naver Webtoon\'s, its page in a new tab').toHaveAttribute('target', '_blank')
   /** Each row's title and its first icon's mark, on the list's first page and then on its second, named `second`. */
   const bothPages = async (second: string) => {
     const read = () => list.locator('.chapter').evaluateAll(rows => rows.map(row => [row.querySelector('.title')!.textContent, row.querySelector('.platform')!.querySelector('.language')?.textContent ?? null]))
@@ -3491,7 +3496,7 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'hu'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.getByRole('heading', { level: 2 })).toHaveText('Fejezetek', { timeout: 30_000 })
-  await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', /title_no=2154/)
+  await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', /\/webtoon:en\.2154-315$/)
   await expect(list.locator('.chapter .title'), 'every edition answered').toHaveText(english.slice(0, 12).map(([title]) => title!))
   const hungarian = await bothPages('2. oldal')
   expect(hungarian.map(([title]) => title), 'English\'s titles, and its special').toEqual(english.map(([title]) => title))
@@ -3510,7 +3515,7 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   expect((await platformsOf(chapter313)).slice(0, 2), 'a French viewer\'s').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en anglais', 'EN'],
   ])
-  await expect(chapter313.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /title_no=2175/)
+  await expect(chapter313.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /\/webtoon:fr\.2175-315$/)
   await expect(chapter313.locator('a.open'), 'its name, the parts with no word for "and" between them').toHaveAttribute('aria-label', 'Chap. 313, Ep.313')
   await expect(chapter313.locator('.title')).toHaveText('Ep.313')
   await list.getByRole('button', { name: 'Page 2', exact: true }).click()
@@ -4073,7 +4078,7 @@ test('where Read opens a chapter, it opens the page that chapter\'s row opens: a
     const first = chapterList(root).locator('.chapter').last()
     await expect(first.locator('.label'), `${where}: its first chapter, the prologue`).toHaveText('Chap. 0', { timeout: 30_000 })
     const href = await first.locator('a.open').getAttribute('href')
-    expect(href, `${where}: the row opens the French edition`).toMatch(/title_no=2175&episode_no=/)
+    expect(href, `${where}: the row opens the French edition, in stub's reader`).toMatch(/^\/read\/ag:\([^/]+\)\/webtoon:fr\.2175-\d+$/)
     await expect(readButton(root), where).toHaveAttribute('href', href!)
     await expect(readButton(root), where).toHaveText('Lire')
     await expect(readButton(root), `${where}: where it opens, in its tooltip`).toHaveAttribute('title', 'Lire sur WEBTOON')

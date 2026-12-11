@@ -940,7 +940,7 @@ const TitlePage = () => {
             media
               ? (
                 <div className="buttons">
-                  {reading ? reading.reader && <ReadOn link={reading.reader} chapters={novel ? undefined : chapters} tracked={tracked}/> : <MediaPlay media={media}/>}
+                  {reading ? reading.reader && <ReadOn link={reading.reader} book={uri} chapters={novel ? undefined : chapters} tracked={tracked}/> : <MediaPlay media={media}/>}
                   <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title?.title })} title={title?.title}/>
                   {
                     trailer

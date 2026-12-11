@@ -585,7 +585,7 @@ export const RouteLink = (
 // a source played in stub is a client side navigation, which keeps the worker and every match it made this session
 export const SourceLink = (
   { external, openInNewTab, href, ...props }:
-  { external: boolean, openInNewTab?: boolean, href?: string, className: string, style?: Record<string, string>, title?: string, 'aria-current'?: 'true', onClick?: () => void, children: ComponentChildren }
+  { external: boolean, openInNewTab?: boolean, href?: string, className: string, style?: Record<string, string>, title?: string, 'aria-current'?: 'true', 'aria-label'?: string, onClick?: () => void, children?: ComponentChildren }
 ) =>
   external || !href
     ? <a {...props} href={href} target="_blank" rel="noreferrer"/>

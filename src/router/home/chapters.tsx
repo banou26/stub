@@ -8,14 +8,17 @@ import { gql } from '../../generated'
 import { EpisodeUnit } from '../../generated/graphql'
 import OriginIcon from '../../components/origin-icon'
 import Paged from '../../components/paged'
+import { SourceLink } from '../../components/source-selector'
 import { asksReading } from '../../site'
 import { languageName } from '../../sources/catalog'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { READING_SITES } from '../../sources/reading/sites'
 import { readChapterView, setChapterView, watchChapterView, type ChapterView } from '../../utils/chapter-view'
+import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
 import { safeHttpUrl } from '../../utils/url'
 import { useSetting } from '../../utils/use-setting'
+import { getRoutePath, Route } from '../path'
 import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle } from './media-details'
@@ -73,6 +76,11 @@ const NEEDS = defineMessages({
 
 /** Whether stub's own reader opens `platform`'s chapter: its site has a form stub reads it in (`reads`). */
 export const inReader = (platform: ChapterPlatform) => Boolean(platform.uri && SITES.get(platform.origin)?.reads)
+
+/** Where `platform`'s chapter of the book at `book` opens: stub's reader for one it opens, else the platform's page. */
+const opening = (book: string | undefined, platform: ChapterPlatform) => book && inReader(platform)
+  ? { href: getRoutePath(Route.READ, { bookUri: book, chapterUri: platform.uri! }), external: false }
+  : { href: platform.url, external: true }
 
 /**
  * A chapter's two names, from its row's number and a platform's `title`: its label, its number or Special, and its title,
@@ -363,7 +371,7 @@ const style = css`
   }
 `
 
-const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string> }) => {
+const Chapter = ({ book, row, view, hidden, newTab }: { book?: string, row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string>, newTab: boolean }) => {
   const intl = useIntl()
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const picture = row.pictures.find(url => !failed.has(url))
@@ -372,11 +380,10 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
   const released = releaseDateDisplay(row.date, { locale: intl.locale })
   return (
     <li className="chapter">
-      <a
+      <SourceLink
         className="open"
-        href={row.platforms[0]!.url}
-        target="_blank"
-        rel="noreferrer"
+        {...opening(book, row.platforms[0]!)}
+        openInNewTab={newTab}
         // a plain list, as Intl's in some languages joins the last two parts with its word for "and"
         aria-label={[label, title, row.read ? read : undefined].filter(part => part !== undefined).join(', ')}
       />
@@ -394,11 +401,11 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
               : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
             const tip = withNeeds(intl, on, platform)
             return (
-              <a className="platform" href={platform.url} target="_blank" rel="noreferrer" title={tip} aria-label={tip} key={platform.url}>
+              <SourceLink className="platform" {...opening(book, platform)} openInNewTab={newTab} title={tip} aria-label={tip} key={platform.url}>
                 <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
                 {platform.access === 'NONE' ? undefined : <span className="lock" aria-hidden="true"><Lock size={10} strokeWidth={3}/></span>}
                 {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
-              </a>
+              </SourceLink>
             )
           })}
         </span>
@@ -426,12 +433,15 @@ export const useChapterRows = (input: { uri?: string, slug?: string }, tracked: 
 
 /**
  * A book's chapter list, `useChapterRows`' rows a page at a time, each row and each of its platforms' icons opening its
- * page in a new tab; nothing is drawn while there is none. The rows are compact or normal as the viewer last picked, on
- * this heading's control. Past seven pages a box takes a chapter's number and shows its page.
+ * chapter of the book at `uri`: in stub's reader where it opens it (`inReader`), in this tab or, with "episodes open in
+ * a new tab" on, a new one, and else the platform's page in a new tab; nothing is drawn while there is none. The rows are
+ * compact or normal as the viewer last picked, on this heading's control. Past seven pages a box takes a chapter's number
+ * and shows its page.
  */
 export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonly ChapterRow[], className?: string }) => {
   const intl = useIntl()
   const view = useSetting(readChapterView, watchChapterView)
+  const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const hidden = useHiddenIcons()
   // the row the box last showed, and how often, so the same number typed again shows it again
   const [jump, setJump] = useState<{ index: number, times: number }>()
@@ -478,7 +488,7 @@ export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonl
       <Paged key={`${uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index}>
         {page => (
           <ol ref={list} className={view === 'normal' ? 'chapters normal' : 'chapters'}>
-            {page.map(row => <Chapter key={row.key} row={row} view={view} hidden={hidden}/>)}
+            {page.map(row => <Chapter key={row.key} book={uri} row={row} view={view} hidden={hidden} newTab={newTab}/>)}
           </ol>
         )}
       </Paged>
@@ -493,23 +503,25 @@ const READ_LABELS = defineMessages({
 })
 
 /**
- * A book's big button in place of Play, opened in a new tab as a source's page is, its tooltip naming where it opens.
- * Given the `chapters` a site lists (`useChapterRows`), it reads as Play does, Read, Continue or Reread from the viewer's
- * `tracked` reading, and opens the chapter `readTarget` names where its row does, its tooltip then saying what reading
- * it there needs as the row's icon does, else `link`, the book's official reader; its label never waits for the list.
- * Given none, it reads Read and opens `link`. Opening it marks nothing read.
+ * A book's big button in place of Play, its tooltip naming where it opens. Given the `chapters` a site lists
+ * (`useChapterRows`) of the book at `book`, it reads as Play does, Read, Continue or Reread from the viewer's `tracked`
+ * reading, and opens the chapter `readTarget` names where its row does, its tooltip then saying what reading it there
+ * needs as the row's icon does, else `link`, the book's official reader, in a new tab; its label never waits for the
+ * list. Given none, it reads Read and opens `link`. Opening it marks nothing read.
  */
-export const ReadOn = ({ link, chapters, tracked }: { link: { site: string, url: string }, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
+export const ReadOn = ({ link, book, chapters, tracked }: { link: { site: string, url: string }, book?: string, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
   const intl = useIntl()
+  const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const { label, chapter } = chapters ? readTarget(chapters, tracked) : { label: 'Read' as const }
   const platform = chapter?.platforms[0]
-  const href = safeHttpUrl(platform?.url ?? link.url)
+  const opens = platform ? opening(book, platform) : { href: link.url, external: true }
+  const href = opens.external ? safeHttpUrl(opens.href) : opens.href
   const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site
   return href
     ? (
-      <a className="play read" href={href} target="_blank" rel="noreferrer" title={withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)}>
+      <SourceLink className="play read" href={href} external={opens.external} openInNewTab={newTab} title={withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)}>
         <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage(READ_LABELS[label])}
-      </a>
+      </SourceLink>
     )
     : null
 }

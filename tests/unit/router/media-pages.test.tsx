@@ -72,6 +72,7 @@ const { default: MediaModal } = await import('../../../src/router/home/media-mod
 const { default: TitlePage } = await import('../../../src/router/title/index')
 const { GET_MEDIA_DETAILS } = await import('../../../src/router/home/media-details')
 const { startLanguage } = await import('../../../src/i18n')
+const { OPEN_IN_NEW_TAB_KEY } = await import('../../../src/utils/open-in-new-tab')
 
 const work = (id: number, title: string) => ({
   _id: `cl:${id}`,
@@ -960,6 +961,42 @@ describe('a book\'s big button', () => {
       })
     }
   })
+})
+
+// A chapter of a platform stub's reader reads opens there, from its row, its icon and the big button alike, in this tab
+// or with "episodes open in a new tab" on in a new one; another platform's opens its page in a new tab, as ever.
+// Hand-made: chapter 1 on WEBTOON in English and on Shonen Jump+ in Japanese
+describe('a chapter stub\'s reader opens', () => {
+  const reader = [{ site: 'WEBTOON', url: 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154', icon: null, country: null, language: 'en', reads: true }]
+  const book = { ...work(119257, 'Omniscient Reader'), categories: ['MANGA'], type: 'MANGA', episodes: [], episodeCount: null, streamingLinks: reader, settled: true }
+  const node = (origin: string, uri: string, url: string, language: string) =>
+    ({ _id: uri, uri, origin, url, language, access: 'NONE', releaseDate: '2026-01-01T00:00:00Z', titles: [{ title: 'Episode 1' }], thumbnails: [] })
+  const units = { _id: book._id, uri: book.uri, episodes: [{ _id: 'ch1', uri: 'ag:(webtoon:en.2154-2)', unit: 'CHAPTER', unitNumber: 1, handles: [
+    { relation: 'SAME_AS', node: node('webtoon', 'webtoon:en.2154-2', 'https://www.webtoons.com/en/action/omniscient-reader/episode-1/viewer?title_no=2154&episode_no=2', 'en') },
+    { relation: 'SAME_AS', node: node('jumpplus', 'jumpplus:ja.e1-1', 'https://shonenjumpplus.com/episode/1', 'ja') },
+  ] }] }
+  const READER = '/read/ag:(anilist:119257)/webtoon:en.2154-2'
+  /** Where the list's row, each of its icons and the big button lead, and whether each opens a new tab. */
+  const links = (root: Element) => [
+    root.querySelector('[data-chapters] .chapter a.open')!, ...root.querySelectorAll('[data-chapters] .chapter a.platform'), root.querySelector('.actions a.play.read')!,
+  ].map(link => [link.getAttribute('href'), link.getAttribute('target')])
+
+  for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
+    test(`${name}: the row, its WEBTOON icon and the big button open the reader in this tab, its Shonen Jump+ icon its page in a new tab, and every one in a new tab where episodes open there`, () => {
+      answers.unitsByUri[book.uri] = units
+      const { host, answer } = open(book.uri)
+      answer(book)
+      expect(links(root(host))).toEqual([[READER, null], [READER, null], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, null]])
+      expect(root(host).querySelector('.actions a.play.read')?.getAttribute('title'), 'where it reads, in its tooltip as before').toBe('Read on WEBTOON')
+      unmount(hosts.pop()!)
+
+      const stored = new Map([[OPEN_IN_NEW_TAB_KEY, 'on']])
+      vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: () => {}, removeItem: () => {} })
+      const shown = open(book.uri)
+      shown.answer(book)
+      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, '_blank']])
+    })
+  }
 })
 
 // Post to Social keeps a title out by its genres, tags and adult mark, read off the details these pages already ask
