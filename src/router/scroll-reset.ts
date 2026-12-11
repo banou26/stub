@@ -67,14 +67,15 @@ const shown = new Map<string, () => number>()
 
 /**
  * Where the home row `row` was when the viewer left the history entry the page shows, as `keepRows` kept it, or the
- * place of anything else kept the same way under its name: the reader's, and the window's (`WINDOW`). Undefined on an
- * entry never left, so a page somebody asked for starts each row at its first card.
+ * place of anything else kept the same way under its name: the reader's, the window's (`WINDOW`) and a preview's own
+ * (`PREVIEW`). Undefined on an entry never left, so a page somebody asked for starts each row at its first card.
  */
 export const rowLeft = (row: string): number | undefined =>
   (globalThis.navigation?.currentEntry?.getState() as { rows?: Record<string, number> } | undefined)?.rows?.[row]
 
-/** The name the window's scroll is kept under on each entry, beside the rows'. */
+/** The names the window's scroll, and a book's preview's own, are kept under on each entry, beside the rows'. */
 export const WINDOW = 'window'
+export const PREVIEW = 'preview'
 
 /**
  * Lets `keepRows` read a home row's place, or another's (`rowLeft`), while it is drawn. Returns the function that ends
@@ -121,12 +122,13 @@ export const returnTop = ({ from, to, kind }: Navigation): number | undefined =>
   kind !== 'pop' && from.over?.under === address(to) ? from.over.top : undefined
 
 /**
- * Where Back from the reader holds the page it returns to: where that page was left, once it has drawn again. The
- * browser's own restore lands short of a page still drawing, and a book's page asks its chapters again when it comes
- * back. Undefined for every other navigation, which keeps the browser's.
+ * Whether the navigation is Back from the reader, which holds the page it returns to where it was left (`WINDOW`), and
+ * a preview over it at its own place (`PREVIEW`), once drawn again. The browser's own restore lands short of a page
+ * still drawing, a book's page asks its chapters again when it comes back, and a preview opens again at its top. Every
+ * other navigation keeps the browser's.
  */
-export const backFromReader = ({ from, to, kind }: Navigation): number | undefined =>
-  kind === 'pop' && from.pathname.startsWith('/read/') && !to.pathname.startsWith('/read/') ? rowLeft(WINDOW) : undefined
+export const backFromReader = ({ from, to, kind }: Navigation): boolean =>
+  kind === 'pop' && from.pathname.startsWith('/read/') && !to.pathname.startsWith('/read/')
 
 /** What counts as the viewer scrolling for themselves, which ends a hold. */
 const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
@@ -144,10 +146,11 @@ const jumpTo = (top: number) => { window.scrollTo({ top, left: 0, behavior: 'ins
 export const scrollToTop = () => { jumpTo(0) }
 
 /**
- * Puts the page at `top` on each frame until it is tall enough to stay there, the viewer scrolls themselves, or HOLD_MS
- * pass, whichever comes first.
+ * Puts `box`, the page unless given, at `top` on each frame until it is tall enough to stay there, the viewer scrolls
+ * themselves, or HOLD_MS pass, whichever comes first; a frame with no box yet waits for it. Nothing for no `top` or 0.
  */
-export const holdAt = (top: number) => {
+export const holdAt = (top: number | undefined, box: () => Element | null | undefined = () => document.scrollingElement) => {
+  if (!top) return
   const until = Date.now() + HOLD_MS
   let frame = 0
   const stop = () => {
@@ -155,8 +158,9 @@ export const holdAt = (top: number) => {
     for (const event of TAKEOVER_EVENTS) removeEventListener(event, stop)
   }
   const step = () => {
-    jumpTo(top)
-    if (scrollY >= top - 1 || Date.now() > until) stop()
+    const element = box()
+    element?.scrollTo({ top, behavior: 'instant' })
+    if ((element && element.scrollTop >= top - 1) || Date.now() > until) stop()
     else frame = requestAnimationFrame(step)
   }
   for (const event of TAKEOVER_EVENTS) addEventListener(event, stop, { passive: true })

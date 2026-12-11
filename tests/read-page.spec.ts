@@ -165,6 +165,25 @@ test('a WEBTOON chapter\'s row opens it in the reader in this tab, and Back retu
   expect(page.url()).toContain('/title/')
 })
 
+test('Back from the reader to a book\'s preview finds the preview where it was left, the chapter\'s row on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/media/${BOOK}`)
+  const preview = page.locator('[data-party-scroll]')
+  const row = preview.locator('[data-chapters] .chapter').nth(6)
+  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+  await row.scrollIntoViewIfNeeded()
+  const where = await preview.evaluate(box => box.scrollTop)
+  expect(where, 'the preview scrolled to it').toBeGreaterThan(0)
+  // at its start, where no icon is over it
+  await row.locator('a.open').click({ position: { x: 4, y: 4 } })
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await page.goBack()
+  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+  await expect.poll(() => preview.evaluate(box => box.scrollTop), 'the preview where it was').toBe(where)
+  await expect(row, 'its row on screen').toBeInViewport()
+})
+
 test('Continue opens the chapter after the one the viewer tracks in the reader, in this tab', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/title/${BOOK}`)

@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'preact/hooks'
 
-import { backFromReader, cancelReset, carryRows, holdAt, keepRows, resetsScroll, returnTop, scheduleReset, showRow, takeAskedTop, WINDOW } from '../router/scroll-reset'
+import { backFromReader, cancelReset, carryRows, holdAt, keepRows, PREVIEW, resetsScroll, returnTop, rowLeft, scheduleReset, showRow, takeAskedTop, WINDOW } from '../router/scroll-reset'
 import { pageOver } from '../router/page-under'
+import { scroller } from '../party/scroll'
 import type { Navigation, NavigationKind, Place } from '../router/scroll-reset'
 
 // Applies router/scroll-reset.ts to the document. Mounted once at the router root, so it hears every
@@ -34,9 +35,11 @@ const ScrollReset = () => {
         // with a same-page `replaceState` whenever the enabled plugins change or a pop lands.
         // `scheduleReset` waits a frame; see it for why the reset cannot run here.
         const top = resetsScroll(navigation) ? 0 : returnTop(navigation)
-        const left = backFromReader(navigation)
         if (top !== undefined) scheduleReset(top)
-        else if (left !== undefined) holdAt(left)
+        else if (backFromReader(navigation)) {
+          holdAt(rowLeft(WINDOW))
+          holdAt(rowLeft(PREVIEW), scroller)
+        }
       }
       addEventListener(event, listener)
       return () => removeEventListener(event, listener)

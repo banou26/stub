@@ -3,7 +3,7 @@
 // the top under itself, and neither errors.
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
-import { askForTop, backFromReader, cancelReset, carryRows, isHomeFamily, keepRows, resetPending, resetsScroll, returnTop, rowLeft, scheduleReset, scrollToTop, showRow, takeAskedTop, WINDOW } from '../../../src/router/scroll-reset'
+import { askForTop, backFromReader, cancelReset, carryRows, isHomeFamily, keepRows, resetPending, resetsScroll, returnTop, rowLeft, scheduleReset, scrollToTop, showRow, takeAskedTop } from '../../../src/router/scroll-reset'
 import type { Navigation, NavigationKind } from '../../../src/router/scroll-reset'
 
 const at = (url: string) => {
@@ -163,23 +163,20 @@ describe('keepRows', () => {
 })
 
 // a book's page asks its chapters again when Back returns to it, and the browser's own restore lands short of it, so Back
-// from the reader holds it where it was left; every other navigation keeps the browser's
+// from the reader holds it where it was left, and a preview at its own place; every other navigation keeps the browser's
 describe('backFromReader', () => {
-  afterEach(() => { vi.unstubAllGlobals() })
   const READ = '/read/ag:(anilist:119257)/webtoon:en.2154-315'
   const TITLE = '/title/ag:(anilist:119257)/omniscient-reader'
 
-  test('holds the page Back from the reader lands on where it was left, as the entry keeps it', () => {
-    vi.stubGlobal('navigation', { currentEntry: { getState: () => ({ rows: { [WINDOW]: 1099 } }) } })
-    expect(backFromReader(go(READ, TITLE, 'pop'))).toBe(1099)
-    expect(backFromReader(go(READ, MEDIA, 'pop')), 'and a preview').toBe(1099)
+  test('is Back from the reader to a book\'s page or its preview', () => {
+    expect(backFromReader(go(READ, TITLE, 'pop'))).toBe(true)
+    expect(backFromReader(go(READ, MEDIA, 'pop')), 'and a preview').toBe(true)
   })
 
-  test('leaves every other navigation to the browser: a push, Back from elsewhere, Back between chapters', () => {
-    vi.stubGlobal('navigation', { currentEntry: { getState: () => ({ rows: { [WINDOW]: 1099 } }) } })
-    expect(backFromReader(go(READ, TITLE, 'push'))).toBeUndefined()
-    expect(backFromReader(go(WATCH, TITLE, 'pop')), 'Back from a video').toBeUndefined()
-    expect(backFromReader(go(READ, '/read/ag:(anilist:119257)/webtoon:en.2154-314', 'pop')), 'the reader keeps its own').toBeUndefined()
+  test('and no other navigation: a push, Back from elsewhere, Back between chapters', () => {
+    expect(backFromReader(go(READ, TITLE, 'push'))).toBe(false)
+    expect(backFromReader(go(WATCH, TITLE, 'pop')), 'Back from a video').toBe(false)
+    expect(backFromReader(go(READ, '/read/ag:(anilist:119257)/webtoon:en.2154-314', 'pop')), 'the reader keeps its own').toBe(false)
   })
 })
 
