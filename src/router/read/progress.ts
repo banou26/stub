@@ -18,7 +18,8 @@ const JUMP_SCREENS = 2
 /** Runs `run` in `ms`, and returns what cancels it. */
 export type Wait = (run: () => void, ms: number) => () => void
 
-const wait: Wait = (run, ms) => {
+/** `Wait` on the page's own timers. */
+export const later: Wait = (run, ms) => {
   const timer = setTimeout(run, ms)
   return () => clearTimeout(timer)
 }
@@ -52,6 +53,11 @@ export type ReadingLink = ProgressLink & {
   hidden: (hidden: boolean) => void
   next: () => void
   dispose: () => void
+  /**
+   * When the viewer last scrolled the strip, a jump included, on the link's clock (`now`), and undefined before their
+   * first scroll in this chapter: the reader's own moves and a seek's are not theirs.
+   */
+  scrolled: () => number | undefined
 }
 
 /**
@@ -68,7 +74,7 @@ export type ReadingLink = ProgressLink & {
  * after a `seek` that moves the strip, which drops a pending scroll reset (src/router/scroll-reset.ts) and then calls
  * `scroll`. `screen` is the window's height; `now` and `wait` are the clock and the timers, for a test to drive.
  */
-export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Date.now, wait: after = wait }: {
+export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Date.now, wait: after = later }: {
   /** Puts the strip at `time` thousandths at once, before the Reader tells its next place. */
   scroll: (time: number) => void
   screen?: () => number
@@ -85,6 +91,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
   let jump: 'none' | 'moving' | 'landed' = 'none'
   let own = false
   let live = true
+  let scrolled: number | undefined
   // set while a scroll of the viewer's has not stopped for SETTLED_MS, and cancels the wait for it
   let unsettle: (() => void) | undefined
   // set while a key that leaps marks the scroll that follows it as a jump, and cancels that mark
@@ -146,6 +153,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
         if (jump === 'none') held = from
         jump = 'moving'
       } else if (jump === 'landed') jump = 'none'
+      scrolled = now()
       act()
       unsettle?.()
       unsettle = live ? after(settled, SETTLED_MS) : undefined
@@ -179,5 +187,6 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
       unidle()
       listeners.clear()
     },
+    scrolled: () => scrolled,
   }
 }

@@ -1,0 +1,41 @@
+import type { PlaybackLink } from '../../party/bridge'
+import type { ReadingLink, Wait } from './progress'
+
+import { IDLE_MS, later } from './progress'
+
+/**
+ * The card friends see while the chapter on `link` is read, as a player's link reports to the live activity session
+ * (src/social/live-activity.ts): nothing before the viewer's own first scroll in the chapter, then reading while the
+ * link's report is not paused and less than IDLE_MS have passed since the viewer last scrolled, whatever keys and
+ * presses go on, and paused otherwise. Its `time` is the seconds it has shown as reading, stopped while paused, at a
+ * rate of 1 with no length and no end, so the session sends at its start, a pause, a resume and on its beat, never on a
+ * scroll, and nothing it reports follows the place. `now` and `wait` are the link's clock and timers.
+ */
+export const readingCard = (
+  link: ReadingLink,
+  { now = Date.now, wait = later }: { now?: () => number, wait?: Wait } = {},
+): Pick<PlaybackLink, 'onReport'> => ({
+  onReport: listener => {
+    let time = 0
+    let since: number | undefined
+    let unidle = () => {}
+    const tell = (paused: boolean) => {
+      const scrolled = link.scrolled()
+      if (scrolled === undefined) return
+      const at = now()
+      const left = scrolled + IDLE_MS - at
+      const reading = !paused && left > 0
+      if (since !== undefined) time += (at - since) / 1000
+      since = reading ? at : undefined
+      unidle()
+      // the link is as it last reported until it reports again, and a scroll since then moves the two minutes on
+      if (reading) unidle = wait(() => tell(false), left)
+      listener({ paused: !reading, time, rate: 1, at })
+    }
+    const stop = link.onReport(({ paused }) => tell(paused))
+    return () => {
+      stop()
+      unidle()
+    }
+  },
+})
