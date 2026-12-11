@@ -6,12 +6,21 @@ import { WATCHED_AT } from '../tracking/watched'
 /** Where the viewer stopped in each episode not finished, in localStorage: a list of `KeptPosition`, oldest first. */
 export const WATCH_POSITIONS_KEY = 'stub.player.positions'
 
+/**
+ * The same for each chapter read in stub's reader, its time in thousandths of the strip over a length of 1000, kept
+ * apart so that chapters never push an episode's points out.
+ */
+export const READER_POSITIONS_KEY = 'stub.reader.positions'
+
+/** The keys the points are kept under, each with its own KEPT_POSITIONS. */
+export type PositionsKey = typeof WATCH_POSITIONS_KEY | typeof READER_POSITIONS_KEY
+
 /** The localStorage key holding the FKN account's points as last read, while this browser uses them. */
 export const ACCOUNT_POSITIONS_KEY = 'stub.player.positions.account'
 
 /**
- * How many points are kept, and as many finished sources: past it, the oldest goes. Each episode takes
- * up to three, its source's and its `episodeKeys`'.
+ * How many points are kept under each `PositionsKey`, and as many finished sources: past it, the oldest goes. Each
+ * episode takes up to three, its source's and its `episodeKeys`'.
  */
 export const KEPT_POSITIONS = 600
 
@@ -74,14 +83,14 @@ export const positionsStore = (storage?: Parameters<typeof createSettings>[0]) =
 /** This browser's points, one store for every reader on the page. */
 export const positions = positionsStore()
 
-/** The kept points and finished sources, oldest first; none when storage cannot be read. */
-export const readPositions = (): KeptPosition[] => parse(positions.getItem(WATCH_POSITIONS_KEY))
+/** The points and finished sources kept under `key`, oldest first; none when storage cannot be read. */
+export const readPositions = (key: PositionsKey = WATCH_POSITIONS_KEY): KeptPosition[] => parse(positions.getItem(key))
 
-/** The newest point or finished mark in `kept`, the kept ones by default, for any of `uris`, an episode's sources. */
+/** The newest point or finished mark in `kept`, the episodes' by default, for any of `uris`, an episode's sources. */
 export const newestKept = (uris: readonly string[], kept = readPositions()): KeptPosition | undefined =>
   kept.findLast(([uri]) => uris.includes(uri))
 
-/** The newest point in `kept`, the kept ones by default, for any of `uris`, an episode's sources; none once the newest of them is finished. */
+/** The newest point in `kept`, the episodes' by default, for any of `uris`, an episode's sources; none once the newest of them is finished. */
 export const newestPosition = (uris: readonly string[], kept = readPositions()): WatchPosition | undefined => {
   const newest = newestKept(uris, kept)
   return newest?.length === 4 ? newest : undefined
@@ -112,10 +121,10 @@ export const episodeKeys = (uris: readonly string[], sourceUri: string): string[
     .filter((uri, index, all) => all.indexOf(uri) === index)
     .slice(0, 2)
 
-/** The kept points, kept current with this tab, another one and the account. */
-export const usePositions = (): KeptPosition[] => {
-  const [kept, setKept] = useState(readPositions)
-  useEffect(() => positions.watch(WATCH_POSITIONS_KEY, () => setKept(readPositions())), [])
+/** The points kept under `key`, kept current with this tab, another one and the account. */
+export const usePositions = (key: PositionsKey = WATCH_POSITIONS_KEY): KeptPosition[] => {
+  const [kept, setKept] = useState(() => readPositions(key))
+  useEffect(() => positions.watch(key, () => setKept(readPositions(key))), [key])
   return kept
 }
 
@@ -123,24 +132,26 @@ export const usePositions = (): KeptPosition[] => {
  * Keeps where `uri` is: finished once the share played reaches WATCHED_AT or the player ended, left as
  * it was under RESUME_FROM seconds or while `duration` is 0 (a player that says its length has not said
  * it yet), and otherwise moved to the newest place. `duration` is undefined for a player that never
- * says its length. The same is kept under each of `also`, the episode's `episodeKeys`. Merged into what
- * is stored on each save, so two tabs do not undo each other.
+ * says its length. The same is kept under each of `also`, the episode's `episodeKeys`. All of it goes under the
+ * store's `key`, the episodes' unless given. Merged into what is stored on each save, so two tabs do not undo each
+ * other.
  */
 export const savePosition = (
   uri: string,
   { time, duration, ended = false }: { time: number, duration?: number, ended?: boolean },
   also: readonly string[] = [],
+  key: PositionsKey = WATCH_POSITIONS_KEY,
 ) => {
   const finished = ended || (duration !== undefined && duration > 0 && time / duration >= WATCHED_AT)
   if (!finished && (time < RESUME_FROM || duration === 0)) return
-  const before = finished ? readPositions() : []
+  const before = finished ? readPositions(key) : []
   const at = Date.now()
   const kept = [uri, ...also]
     // through the credits, a source stays finished when it first was
-    .filter(key => !finished || before.findLast(([stored]) => stored === key)?.length !== 2)
-    .map((key): KeptPosition => finished ? [key, at] : [key, time, duration ?? 0, at])
+    .filter(source => !finished || before.findLast(([stored]) => stored === source)?.length !== 2)
+    .map((source): KeptPosition => finished ? [source, at] : [source, time, duration ?? 0, at])
   if (!kept.length) return
   try {
-    positions.setItem(WATCH_POSITIONS_KEY, JSON.stringify(kept))
+    positions.setItem(key, JSON.stringify(kept))
   } catch {}
 }

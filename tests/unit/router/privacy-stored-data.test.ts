@@ -27,7 +27,7 @@ import { OPEN_IN_NEW_TAB_KEY } from '../../../src/utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from '../../../src/utils/watch-source-view'
 import { CHAPTER_VIEW_KEY } from '../../../src/utils/chapter-view'
 import { READER_DISPLAY_KEY, READER_WIDTH_KEY } from '../../../src/utils/reader-view'
-import { ACCOUNT_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
+import { ACCOUNT_POSITIONS_KEY, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
 import { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from '../../../src/social/choices'
 import { STORED } from '../../../src/router/privacy/stored-data'
 
@@ -49,7 +49,7 @@ describe('what stub keeps per viewer', () => {
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })
     expect(byId('player').keys).toEqual({ store: 'local', names: [PLAYER_VOLUME_KEY] })
-    expect(byId('positions').keys).toEqual({ store: 'local', names: [WATCH_POSITIONS_KEY, ACCOUNT_POSITIONS_KEY] })
+    expect(byId('positions').keys).toEqual({ store: 'local', names: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, ACCOUNT_POSITIONS_KEY] })
     expect(byId('party-name').keys).toEqual({ store: 'session', names: [PARTY_NAME_KEY] })
     expect(byId('party-invite').keys).toEqual({ store: 'session', names: [PARTY_SESSION_KEY] })
     expect(byId('update-reloads').keys).toEqual({ store: 'session', names: [UPDATE_RELOADS_KEY] })
@@ -68,8 +68,9 @@ describe('what stub keeps per viewer', () => {
     expect(written.length, 'the scan finds the writes').toBeGreaterThanOrEqual(7)
 
     const named = STORED.flatMap(item => item.keys?.names ?? [])
-    // settings-store writes the caller's key; sources/trakt/session-page caches the fallback token inside app.trakt.tv (covered by site-sign-ins)
-    for (const { at, key } of written.filter(write => !(write.at === 'settings-store.ts' && write.key === 'key') && !(write.at === 'sources/trakt/session-page.ts' && write.key === 'TRAKT_SESSION_CACHE_KEY'))) {
+    // settings-store writes the caller's key, and utils/watch-positions one of the two its `PositionsKey` allows, both named
+    // above; sources/trakt/session-page caches the fallback token inside app.trakt.tv (covered by site-sign-ins)
+    for (const { at, key } of written.filter(write => !(['settings-store.ts', 'utils/watch-positions.ts'].includes(write.at) && write.key === 'key') && !(write.at === 'sources/trakt/session-page.ts' && write.key === 'TRAKT_SESSION_CACHE_KEY'))) {
       const value = /^'[^']*'$/.test(key) ? key.slice(1, -1) : constants.get(key)
       expect(value, `${at} writes ${key}, which is not an exported constant`).toBeDefined()
       expect(named, `${at} writes ${key}`).toContain(value)

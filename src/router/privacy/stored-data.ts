@@ -11,7 +11,7 @@ import { CONNECTED_KEY } from '../../tracking/connections'
 import { SITE_STATUS_KEY } from '../../tracking/site-status'
 import { TRAKT_SESSION_GEN_KEY } from '../../sources/trakt/session'
 import { PLAYER_VOLUME_KEY } from '../../utils/player-volume'
-import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, WATCH_POSITIONS_KEY } from '../../utils/watch-positions'
+import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../utils/watch-positions'
 import { RECOMMENDED_KEY } from '../home/recommended'
 
 export type StoredItem = {
@@ -144,7 +144,7 @@ export const STORED: readonly StoredItem[] = [
     what: `The point you stopped at in each episode you have not finished, with its length and when you stopped, and when you finished each episode you finished. Each is kept under the source it played on and under up to two catalogue ids of the episode (its AniZip, Kitsu or AniList id, for example), so another device finds it without that source: the ${KEPT_POSITIONS} newest points and the ${KEPT_POSITIONS} newest finished marks are kept, about ${KEPT_POSITIONS / 3} episodes each. Signed in to FKN, they are your account's, so every stub site and device you sign in on resumes there. Those kept while signed out join the next FKN account signed in on this browser.`,
     where: `${LOCAL}, and your FKN account's storage while you are signed in, encrypted in this browser before it is stored`,
     lasts: `Until ${KEPT_POSITIONS} newer entries replace them. ${ACCOUNT_COPY}`,
-    keys: { store: 'local', names: [WATCH_POSITIONS_KEY, ACCOUNT_POSITIONS_KEY] },
+    keys: { store: 'local', names: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, ACCOUNT_POSITIONS_KEY] },
   },
   {
     id: 'recommended',

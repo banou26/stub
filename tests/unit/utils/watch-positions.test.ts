@@ -2,7 +2,7 @@
 // as here, in this browser alone; ../positions-sync.test.ts has them on the FKN account.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
-import { episodeKeys, KEPT_POSITIONS, mergePositions, newestKept, newestPosition, playedShare, readPositions, savePosition, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
+import { episodeKeys, KEPT_POSITIONS, mergePositions, newestKept, newestPosition, playedShare, READER_POSITIONS_KEY, readPositions, savePosition, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
 
 const stored = new Map<string, string>()
 beforeEach(() => {
@@ -172,4 +172,40 @@ test('a row draws all of a finished episode, a point out of its length, and out 
   expect(playedShare(['nf:9', 600, 0, 3]), 'no length and no runtime: no bar').toBeUndefined()
   expect(playedShare(['nf:9', 2000, 0, 3], 24), 'past the runtime: a full bar, no more').toBe(1)
   expect(playedShare(undefined, 24)).toBeUndefined()
+})
+
+// a chapter of stub's reader, its time in thousandths of the strip over 1000
+const CHAPTER = 'webtoon:en.2154-315'
+
+test("a chapter is kept under the reader's key as [uri, thousandths, 1000, when], finished as [uri, when], never under the episodes'", () => {
+  savePosition(CHAPTER, { time: 420, duration: 1000 }, [], READER_POSITIONS_KEY)
+  expect(stored.get(READER_POSITIONS_KEY)).toBe(`[["${CHAPTER}",420,1000,1000]]`)
+  expect(newestPosition([CHAPTER], readPositions(READER_POSITIONS_KEY))).toEqual([CHAPTER, 420, 1000, 1_000])
+  later()
+  savePosition(CHAPTER, { time: 850, duration: 1000 }, [], READER_POSITIONS_KEY)
+  expect(stored.get(READER_POSITIONS_KEY)).toBe(`[["${CHAPTER}",2000]]`)
+  expect(newestPosition([CHAPTER], readPositions(READER_POSITIONS_KEY)), 'no resume once finished').toBeUndefined()
+  expect(stored.has(WATCH_POSITIONS_KEY), "the episodes' key").toBe(false)
+})
+
+// Mutation: keep chapters under the episodes' key, and reading a long webtoon pushes every episode's mark out.
+test(`${KEPT_POSITIONS} chapters finished leave every episode's point and mark in place, and as many episodes every chapter's`, () => {
+  savePosition('nf:1', { time: 700, duration: 1400 })
+  savePosition('cr:2', { time: 1400, ended: true })
+  savePosition(CHAPTER, { time: 420, duration: 1000 }, [], READER_POSITIONS_KEY)
+  savePosition('webtoon:en.2154-314', { time: 1000, duration: 1000 }, [], READER_POSITIONS_KEY)
+  const episodes = readPositions()
+  for (let index = 0; index < KEPT_POSITIONS; index++) {
+    later()
+    savePosition(`webtoon:en.95-${index}`, { time: 1000, duration: 1000 }, [], READER_POSITIONS_KEY)
+  }
+  expect(readPositions()).toEqual(episodes)
+  const chapters = readPositions(READER_POSITIONS_KEY)
+  expect(chapters.map(([uri]) => uri).slice(0, 2), 'the control: the oldest chapter mark went, its point stayed').toEqual([CHAPTER, 'webtoon:en.95-0'])
+  for (let index = 0; index < KEPT_POSITIONS; index++) {
+    later()
+    savePosition(`cr:${100 + index}`, { time: 1400, ended: true })
+  }
+  expect(readPositions(READER_POSITIONS_KEY)).toEqual(chapters)
+  expect(newestPosition(['nf:1']), "an episode's point beside them").toEqual(['nf:1', 700, 1400, 1_000])
 })
