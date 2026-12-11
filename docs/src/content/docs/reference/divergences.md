@@ -214,7 +214,7 @@ flowchart LR
   B -->|"POPULARITY, the name with no direction on it"| C["aggregated.sort((a, b) =&gt; (b.popularity ?? 0) - (a.popularity ?? 0))<br/><small>index.ts:157, most popular FIRST: descending</small>"]
   B -->|"POPULARITY_DESC, the name that says descending"| D["aggregated.sort((a, b) =&gt; (a.popularity ?? 0) - (b.popularity ?? 0))<br/><small>index.ts:159, least popular FIRST: ascending</small>"]
   B -->|"any other value: no branch, the list is left alone"| E["unsorted"]
-  C --> F["what the home page and the search page ask for<br/><small>MediaSort.Popularity, home/index.tsx:86 and search/index.tsx:228</small>"]
+  C --> F["what the home page and the search page ask for<br/><small>MediaSort.Popularity, home/index.tsx:174 and search/index.tsx:228</small>"]
   D --> G["asked for by nothing in src"]
   classDef irrev fill:#b03f33,stroke:#e0796f,color:#ffffff
   classDef ratchet fill:#8f5a0e,stroke:#f2b45c,color:#ffffff
@@ -227,7 +227,7 @@ flowchart LR
 
 A `sort` comparator returning `b - a` puts the larger value first. So `POPULARITY` at `:157` is
 descending and `POPULARITY_DESC` at `:159` is ascending, which is the reverse of both names. The
-reason this has never surfaced is that the two consumers, `src/router/home/index.tsx:86` and
+reason this has never surfaced is that the two consumers, `src/router/home/index.tsx:174` and
 `src/router/search/index.tsx:228`, both send `MediaSort.Popularity`, and descending is the order a
 popularity ranking is supposed to have. The bug is real and sits behind an enum member nothing sends.
 

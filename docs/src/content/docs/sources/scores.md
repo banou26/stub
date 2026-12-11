@@ -296,7 +296,7 @@ after the sort, and it never touches a row.
 A cluster's aggregate does publish a score of its own, `Math.max(...medias.map(m => m.score ?? 0))`
 (`aggregate.ts:359`, and `:440` for an episode). Nothing reads it back. An aggregate is never a member
 of another cluster, only two documents on the page select the field at all
-(`src/router/home/index.tsx:24` and `src/router/search/index.tsx:29`; `MediaFragment` does not carry
+(`src/router/home/index.tsx:28` and `src/router/search/index.tsx:29`; `MediaFragment` does not carry
 it), and no component in `src/router/` or `src/components/` renders it. The per-TITLE score is the one
 the listing, search and modal documents ask for, and it is a sort key everywhere but the homepage hero,
 which reads the best title's score to tell a show AniList or Jikan has filled from one only Kitsu or the

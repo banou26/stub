@@ -151,7 +151,7 @@ flowchart LR
     C1["episodes, whose handle nodes select embedUrl"]
     C2["handles.node.handles.node<br/>two hops of media handles"]
   end
-  subgraph listing["GET_RELEASING_MEDIA_PAGE<br/>home/index.tsx:19-54"]
+  subgraph listing["GET_RELEASING_MEDIA_PAGE<br/>home/index.tsx:23-65"]
     D1["mediaPage.nodes, MediaFragment plus scalars"]
   end
   Q["proxyRequestToExtractors replays<br/>ctx.params.query verbatim at all 25 sources"]
@@ -179,7 +179,7 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | `GET_MEDIA_DETAILS` | `src/router/home/media-details.tsx` | two hops | yes, with handles | `franchise`, `relations`, `categories`, `descriptions` |
 | `GET_WATCH_MEDIA` | `src/router/watch/index.tsx:32-93` | two hops | yes, with handles | selects `embedUrl` on the episode handle node, which the modal does not |
-| `GET_RELEASING_MEDIA_PAGE` | `src/router/home/index.tsx:19-54` | one hop, from the fragment | no | the `mediaPage` root, so the only fan-out that reads its results |
+| `GET_RELEASING_MEDIA_PAGE` | `src/router/home/index.tsx:23-65` | one hop, from the fragment | no | the `mediaPage` root, so the only fan-out that reads its results |
 
 `MediaFragment` (`src/worker/resolvers/media/fragment.ts:3-21`) is
 `_id uri origin id url handles { relation node { _id uri origin id url } }`, and `EpisodeFragment`
@@ -221,7 +221,7 @@ flowchart LR
   WD -->|"held: nothing is sent"| WR(["media is undefined, no episode list, no player"])
   S["search listing<br/>search/index.tsx:269"] --> SD{"do the filters name a question?<br/><small>pause: !asked</small>"}
   SD -->|"held: nothing is sent"| SR(["the page says pick something to browse"])
-  H["home listing<br/>home/index.tsx:74"] --> HN(["no pause at all: it subscribes on mount, every time"])
+  H["home listing<br/>home/index.tsx:119-129"] --> HN(["paused only on a site that does not show the row"])
   O["origin rows<br/>useOrigins and SourceLinks, media-details.tsx"] --> OD{"is there an id list?<br/><small>pause: !originIds</small>"}
   OD -->|"never held: originIds is an array literal"| OW["the worker refuses instead<br/>origin/index.ts:48"]
   V["watch origins<br/>watch/index.tsx:219"] --> OD

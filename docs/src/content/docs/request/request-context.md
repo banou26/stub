@@ -220,7 +220,7 @@ export const stamp = <T extends Record<string, unknown>>(variables: T, context: 
 
 Every fan-out subscription goes through it: the first pass at `src/worker/extractor.ts:750`, the re-ask
 at `:833`. Both `mediaPage` call sites in the app do carry an `input` object
-(`src/router/home/index.tsx:76-92`, `src/router/search/index.tsx:271`), so on those paths the stamp
+(`src/router/home/index.tsx:119-129`, `src/router/search/index.tsx:271`), so on those paths the stamp
 lands.
 
 The `similarMedia` funnel is the one path that reaches the same result without `stamp`.

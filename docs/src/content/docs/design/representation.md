@@ -1773,7 +1773,7 @@ document selects, which is `MediaFragment` (`_id`, `uri`, `origin`, `id`, `url`,
 field) plus the home row's and the search page's own selections (`score`, `episodeCount`, titles,
 one short description, covers with `color`, banners, trailers, popularity, `genres`, `tags`,
 `averageScore`, `status`, `type`, `season`, `seasonYear`, `nextAiringEpisode {episodeNumber, airingAt}`,
-`router/home/index.tsx:19-54`, `router/search/index.tsx:24-70`), which is also every field
+`router/home/index.tsx:23-65`, `router/search/index.tsx:24-70`), which is also every field
 `applyMediaFilters`, `searchRelevance` and the sorts read. Nothing else crosses the worker boundary
 for a listing, and a document selecting a field outside this set is a schema change that adds it here.
 
