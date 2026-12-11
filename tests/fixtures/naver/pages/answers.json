@@ -1,0 +1,50 @@
+{
+  "https://comic.naver.com/webtoon/detail?titleId=747269&no=316": {
+    "status": 200,
+    "page": "omniscient-reader-316.html"
+  },
+  "https://m.comic.naver.com/webtoon/detail?titleId=747269&no=316": {
+    "status": 200,
+    "page": "omniscient-reader-316-phone.html"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=747269&no=321": {
+    "status": 302,
+    "location": "/webtoon/list?titleId=747269"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=777767&no=8": {
+    "status": 302,
+    "location": "/webtoon/list?titleId=777767"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=747269&no=99999": {
+    "status": 302,
+    "location": "/webtoon/list?titleId=747269"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=777767&no=1": {
+    "status": 200,
+    "page": "the-greatest-estate-developer-1.html"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=183559&no=2": {
+    "status": 200,
+    "page": "tower-of-god-2.html"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=846109&no=1": {
+    "status": 302,
+    "location": "https://nid.naver.com/nidlogin.login?svctype=262272&a_version=2&viewtype=2&url=https%3A%2F%2Fcomic.naver.com%2Fwebtoon%2Fdetail%3FtitleId%3D846109%26no%3D1&surl=https%3A%2F%2Fcomic.naver.com%2F"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=747269&no=314": {
+    "status": 200,
+    "page": "omniscient-reader-314.html"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=183559&no=654": {
+    "status": 200,
+    "page": "tower-of-god-654.html"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=703846&no=19": {
+    "status": 200,
+    "page": "true-beauty-19.html"
+  },
+  "https://comic.naver.com/webtoon/detail?titleId=183559&no=100": {
+    "status": 200,
+    "page": "tower-of-god-100.html"
+  }
+}
