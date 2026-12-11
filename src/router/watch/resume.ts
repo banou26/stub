@@ -27,6 +27,8 @@ export const startOf = (search: string): number | undefined => {
  * the FKN account at their pace while playing, and at once at a pause, when the page is hidden and when
  * the player goes. They are kept in, and found in, the store's `key`, the episodes' unless given. `link`
  * may be the reader's (src/router/read/progress.ts) too, every time then in thousandths of the chapter.
+ * With `fromPlay`, nothing is kept before the link's first report that is not paused, so a chapter opened
+ * on one screen, or at its end, is not kept finished before the viewer reads in it.
  */
 export const useResume = (
   link: ProgressLink | undefined,
@@ -35,6 +37,7 @@ export const useResume = (
   guest: boolean,
   start?: number,
   key: PositionsKey = WATCH_POSITIONS_KEY,
+  fromPlay = false,
 ) => {
   const latest = useRef({ uris, guest, start })
   latest.current = { uris, guest, start }
@@ -44,6 +47,7 @@ export const useResume = (
     let asked = false
     let last: number | undefined
     let paused = false
+    let played = !fromPlay
     const hidden = () => { if (document.visibilityState === 'hidden') positions.flush() }
     document.addEventListener('visibilitychange', hidden)
     const stop = link.onReport(state => {
@@ -59,9 +63,10 @@ export const useResume = (
         }
       }
       const ended = link.ended?.()
+      played ||= !state.paused
       // a player that did not move reports again on a party starting or ending and on a rate change,
       // and a new saved time there would put an older place over another device's newer one
-      if (state.time !== last || ended) savePosition(sourceUri, { time: state.time, duration, ended }, episodeKeys(uris, sourceUri), key)
+      if (played && (state.time !== last || ended)) savePosition(sourceUri, { time: state.time, duration, ended }, episodeKeys(uris, sourceUri), key)
       if (state.paused && !paused) positions.flush()
       last = state.time
       paused = state.paused
@@ -71,5 +76,5 @@ export const useResume = (
       document.removeEventListener('visibilitychange', hidden)
       positions.flush()
     }
-  }, [link, sourceUri, key])
+  }, [link, sourceUri, key, fromPlay])
 }

@@ -84,7 +84,7 @@ const Row = ({ link, chapter }: { link: ReadingLink | undefined, chapter: number
 
 // the reading page as it will mount the rules: the row, and the resume on the same link
 const Page = ({ link, chapter }: { link: ReadingLink | undefined, chapter: number }) => {
-  useResume(link, CHAPTER, [CHAPTER], false, undefined, READER_POSITIONS_KEY)
+  useResume(link, CHAPTER, [CHAPTER], false, undefined, READER_POSITIONS_KEY, true)
   return <Row link={link} chapter={chapter}/>
 }
 
@@ -243,8 +243,9 @@ test('a scroll to 900 then the chapter left half a second later, the row still l
 test('a jump past 850 keeps no finished mark over the place it left, and counts no read', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
   const { reads } = await opened()
+  await reads(0.1)
   await reads(0.9, 20 * SCREEN)
-  expect(stored.get(READER_POSITIONS_KEY), 'the top, which keeps no point').toBeUndefined()
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, 100, 1000, expect.any(Number)]])
   expect(writes()).toEqual([])
 })
 
@@ -277,7 +278,7 @@ const book = async () => {
     const pictures = chapter === 315
     const link = useMemo(() => pictures ? read.link : undefined, [chapter, pictures])
     useLayoutEffect(() => () => link?.dispose(), [link])
-    useResume(link, `webtoon:en.2154-${chapter}`, [`webtoon:en.2154-${chapter}`], false, undefined, READER_POSITIONS_KEY)
+    useResume(link, `webtoon:en.2154-${chapter}`, [`webtoon:en.2154-${chapter}`], false, undefined, READER_POSITIONS_KEY, true)
     return (
       <div>
         <div className="bar top"/>
@@ -320,11 +321,29 @@ test('Previous half a second after a scroll to 900, to a chapter still loading, 
   expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!), 'kept finished').toEqual([[CHAPTER, expect.any(Number)]])
 })
 
-test('a chapter that fits on one screen raises nothing on opening, and counts once the viewer acts in it', async () => {
+// Mutation: keep what the link reports before it first plays, and a chapter on one screen is kept finished on opening.
+test('a chapter that fits on one screen raises and keeps nothing on opening, its page hidden too, and both once the viewer acts in it', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
   const { link, clock, step } = await opened(1)
-  await step(() => { clock.advance(SETTLED_MS * 10) })
+  await step(() => {
+    clock.advance(SETTLED_MS * 10)
+    link.hidden(true)
+  })
   expect(writes()).toEqual([])
+  expect(stored.get(READER_POSITIONS_KEY)).toBeUndefined()
+  await step(() => { link.hidden(false) })
   await step(() => { link.acted() })
   expect(writes()).toEqual([{ progress: 315 }])
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, expect.any(Number)]])
+})
+
+test('a chapter opened at its end, as Back after a look there, keeps the place kept before until the viewer scrolls in it', async () => {
+  stored.set(READER_POSITIONS_KEY, JSON.stringify([[CHAPTER, 400, 1000, 1]]))
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, step, reads } = await opened(1)
+  await step(() => { link.hidden(true) })
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, 400, 1000, 1]])
+  await step(() => { link.hidden(false) })
+  await reads(0.95, -SCREEN)
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!), 'the control: a scroll of the viewer\'s').toEqual([[CHAPTER, expect.any(Number)]])
 })
