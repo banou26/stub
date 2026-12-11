@@ -1653,8 +1653,9 @@ for (const how of ['a key', 'a click on Next']) {
     await topBar(page).getByRole('link', { name: 'Omniscient Reader' }).click()
     await expect(titleRow(page).locator('input[name="compact-progress"]'), 'nothing counted').toHaveValue('311', { timeout: 30_000 })
     expect(await keptPlaces(page), 'nothing kept').toEqual([])
-    await page.goBack()
-    await expect(page).toHaveURL(reader(EN_312))
+    // opened afresh, as on a first visit: the arrows are listened to before the link is, so the chapter changes before
+    // the link hears the key
+    await openChapter(page, EN_312, 1)
     await expect(next).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
     await expect(count(page), 'the row answered again').toHaveValue('311', { timeout: 30_000 })
     if (how === 'a key') await page.keyboard.press('ArrowRight')
