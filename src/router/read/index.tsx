@@ -864,6 +864,8 @@ const Chapter = () => {
   useEffect(() => showRow(PLACE, () => place.current.top), [])
 
   const root = useRef<HTMLDivElement>(null)
+  // set while the move a seek made is not told yet, which is the reader's own, as the link reads it
+  const sought = useRef(false)
   // the chapter as the watch page's rules read a player, one per strip, made in the render that draws it, as the
   // Reader's first place is where the link starts; it is resumed at the place the page already knows (`start`), else
   // at the chapter's kept one
@@ -877,7 +879,9 @@ const Chapter = () => {
           const strip = root.current?.querySelector('ol.strip')
           if (!strip) return
           const { top, height } = strip.getBoundingClientRect()
-          if (Math.round(progressOf(-top, height, innerHeight) * 1000) !== time) scrollTo({ top: scrollY + top + time / 1000 * Math.max(0, height - innerHeight), behavior: 'instant' })
+          if (Math.round(progressOf(-top, height, innerHeight) * 1000) === time) return
+          sought.current = true
+          scrollTo({ top: scrollY + top + time / 1000 * Math.max(0, height - innerHeight), behavior: 'instant' })
         },
       }),
     }
@@ -926,7 +930,8 @@ const Chapter = () => {
     place.current = { top, time: Math.round(progress * 1000) }
     const percent = Math.round(progress * 100)
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
-    if (moved) setBars(moved < 0)
+    if (moved && !sought.current) setBars(moved < 0)
+    sought.current = false
   }
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
   const chapterWidth = shown?.kind === 'pictures' ? columnWidth(shown.pictures) : undefined
