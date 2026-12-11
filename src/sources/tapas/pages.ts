@@ -1,5 +1,6 @@
 import type { FetchLike } from '../../worker/backoff'
 import type { ChapterAnswer, ChapterPicture } from '../reading/pages'
+import type { EpisodeAnswer, EpisodeRequest } from './session-page'
 
 import { decodeEntities } from '../entities'
 import { asking, attribute, GONE, isRedirect, NOT_OPENED, opened } from '../reading/chapter-page'
@@ -32,6 +33,14 @@ const answerOf = (page: string, series: string, episode: string): ChapterAnswer 
   return opened(named && !isFiltered(page), pictures, { previous: uriOf('data-prev-id'), next: uriOf('data-next-id'), title: title && decodeEntities(title) })
 }
 
+// what both reads answer for a status that is no redirect: gone for a 404, the page read for a 2xx, and a throw for any
+// other, as for a fetch that fails
+const answerAt = async (id: string, chapter: NonNullable<ReturnType<typeof chapterOf>>, status: number, page: () => Promise<string>) => {
+  if (status === 404) return GONE
+  if (status < 200 || status > 299) throw new Error(`HTTP ${status} for Tapas's episode ${id}`)
+  return answerOf(await page(), chapter.series, chapter.episode)
+}
+
 /**
  * A Tapas episode's pictures, read from its id alone (`en.solo_leveling_comic-2095753`) through `fetch`, signed out.
  *
@@ -51,8 +60,21 @@ export const pages = async (id: string, fetch: FetchLike): Promise<ChapterAnswer
   const chapter = chapterOf(id)
   if (!chapter) return GONE
   const response = await asking(fetch, true)(chapter.address)
-  if (response.status === 404) return GONE
-  if (isRedirect(response)) return NOT_OPENED
-  if (!response.ok) throw new Error(`HTTP ${response.status} for Tapas's episode ${id}`)
-  return answerOf(await response.text(), chapter.series, chapter.episode)
+  return isRedirect(response) ? NOT_OPENED : answerAt(id, chapter, response.status, () => response.text())
+}
+
+/**
+ * A Tapas episode's pictures, read from its id alone on the viewer's own session by `read` (./session-page.ts's
+ * `readEpisode`, in the session frame or in stub's page), into the same answer as `pages` by the same rules, from the
+ * part of the page `read` hands back. Where the page is not opened and its own settings say whether the session is
+ * logged in to Tapas, the answer's `signedIn` says it, so a page Tapas filters for an account that has not unlocked the
+ * episode is told from one it filters signed out. A redirect is not opened, saying nothing of a log in.
+ */
+export const sessionPages = async (id: string, read: (request: EpisodeRequest) => Promise<EpisodeAnswer>): Promise<ChapterAnswer> => {
+  const chapter = chapterOf(id)
+  if (!chapter) return GONE
+  const answer = await read({ episode: chapter.episode })
+  if (answer.kind === 'redirect') return NOT_OPENED
+  const found = await answerAt(id, chapter, answer.status, async () => answer.page)
+  return found.kind === 'not-opened' && answer.signedIn !== undefined ? { ...found, signedIn: answer.signedIn } : found
 }

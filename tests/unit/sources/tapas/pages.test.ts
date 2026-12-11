@@ -1,11 +1,16 @@
-// A Tapas episode's page read into its pictures, on the pages recorded signed out on 2026-12-11 UTC and trimmed
-// (tests/fixtures/tapas/pages/README.md), and on answers made by hand from them where Tapas was never seen to send one:
-// no test reaches the site.
+// A Tapas episode's page read into its pictures, signed out and on the viewer's own session, on the pages recorded signed
+// out on 2026-12-11 UTC and trimmed (tests/fixtures/tapas/pages/README.md), and on answers made by hand from them where
+// Tapas was never seen to send one, logged in pages included (./made-pages.ts): no test reaches the site.
 import { readFileSync } from 'node:fs'
 import { expect, test, vi } from 'vite-plus/test'
 
+import type { ChapterAnswer } from '../../../../src/sources/reading/pages'
+import type { EpisodeAnswer, EpisodeRequest } from '../../../../src/sources/tapas/session-page'
+
 import { chapterOf } from '../../../../src/sources/tapas/address'
-import { pages } from '../../../../src/sources/tapas/pages'
+import { pages, sessionPages } from '../../../../src/sources/tapas/pages'
+import { readEpisode } from '../../../../src/sources/tapas/session-page'
+import { EPISODE_4_PAGE, loggedIn, silent } from './made-pages'
 
 const fixture = (name: string) => readFileSync(new URL(`../../../fixtures/tapas/pages/${name}`, import.meta.url), 'utf-8')
 
@@ -189,4 +194,82 @@ test('the episodes before and after are the page\'s own, as uris in the asked id
   expect(await picturesOf(EPISODE_0, { [at(2095753)]: page(neighbours) })).toMatchObject({ previous: 'tapas:en.solo_leveling_comic-2095752', next: undefined })
   const titled = EPISODE_0_PAGE.replace('data-ep-title="Episode 0"', 'data-ep-title="Jinwoo &amp; the Hunters&#39; Gate"')
   expect((await picturesOf(EPISODE_0, { [at(2095753)]: page(titled) })).title).toBe('Jinwoo & the Hunters\' Gate')
+})
+
+/** Reads `id` on the session, its page answering `body` with `status` through the session's own read; records each ask. */
+const onSession = async (id: string, body: string, status = 200) => {
+  const asked: EpisodeRequest[] = []
+  const chapter = await sessionPages(id, request => {
+    asked.push(request)
+    return readEpisode(request, async () => ({ type: 'basic', status, text: async () => body }))
+  })
+  return { asked, chapter }
+}
+
+// the signed out answer has no `signedIn`; the session's gives it beside a page it did not open
+const withoutSignedIn = (chapter: ChapterAnswer) => {
+  if (chapter.kind !== 'not-opened') return chapter
+  const { signedIn: _, ...rest } = chapter
+  return rest
+}
+
+test('on the session, an episode the account unlocked: its 31 pictures, the same as a signed out read of the same page', async () => {
+  const unlocked = loggedIn(EPISODE_0_PAGE, { rental: true })
+  const { asked, chapter } = await onSession(EPISODE_0, unlocked)
+  expect(asked).toEqual([{ episode: '2095753' }])
+  if (chapter.kind !== 'pictures') throw new Error(chapter.kind)
+  expect(chapter.pictures).toHaveLength(31)
+  expect(chapter).toEqual(await picturesOf(EPISODE_0, { [at(2095753)]: page(unlocked) }))
+  expect(chapter).toEqual(await picturesOf(EPISODE_0))
+})
+
+test('on the session, every page the signed out read is tested on answers the same, but for `signedIn`', async () => {
+  const PROLOGUE_PAGE = fixture('villains-1901076.html')
+  const pagesOf: [string, string, string][] = [
+    ['Episode 0 as recorded', EPISODE_0, EPISODE_0_PAGE],
+    ['the Prologue as recorded', PROLOGUE, PROLOGUE_PAGE],
+    ['Episode 4, filtered', 'en.solo_leveling_comic-2099909', EPISODE_4_PAGE],
+    ['Special Episode 21, filtered', 'en.solo_leveling_comic-2860622', fixture('solo-leveling-2860622.html')],
+    ['Episode 0 marked filtered', EPISODE_0, EPISODE_0_PAGE.replace('<div class="viewer">', '<div class="viewer viewer--filtered">')],
+    ['Episode 0 naming no episode', EPISODE_0, EPISODE_0_PAGE.replace(' data-ep-id="2095753"', '')],
+    ['the Prologue\'s page for Episode 0', EPISODE_0, PROLOGUE_PAGE],
+    ['another episode before, none after', EPISODE_0, EPISODE_0_PAGE.replace('data-prev-id="-1"', 'data-prev-id="2095752"').replace('data-next-id="2099900"', 'data-next-id="-1"')],
+    ['a title with entities', EPISODE_0, EPISODE_0_PAGE.replace('data-ep-title="Episode 0"', 'data-ep-title="Jinwoo &amp; the Hunters&#39; Gate"')],
+    ['no title', EPISODE_0, EPISODE_0_PAGE.replace(' data-ep-title="Episode 0"', '')],
+    ['a picture off us-a.tapas.io', EPISODE_0, EPISODE_0_PAGE.replace(FIRST_SRC, 'data-src="https://us-b.tapas.io/pc/5a/')],
+    ['a picture with no address', EPISODE_0, EPISODE_0_PAGE.replace(/\sdata-src="[^"]*"/, '')],
+    ['a picture 0 wide', EPISODE_0, EPISODE_0_PAGE.replace(' width="940"', ' width="0"')],
+    ['a picture with no height', EPISODE_0, EPISODE_0_PAGE.replace(' height="1372"', '')],
+  ]
+  for (const [why, id, body] of pagesOf) {
+    const { chapter } = await read(id, { [at(chapterOf(id)!.episode)]: page(body) })
+    expect(withoutSignedIn((await onSession(id, body)).chapter), why).toEqual(chapter)
+  }
+  expect(new Set(pagesOf.map(([, id, body]) => `${id}\n${body}`)).size, 'each case is another').toBe(pagesOf.length)
+})
+
+test('on the session, a page not opened says whether the session is logged in: logged in and still filtered, signed out, or neither', async () => {
+  const ID = 'en.solo_leveling_comic-2099909'
+  expect((await onSession(ID, loggedIn(EPISODE_4_PAGE))).chapter, 'logged in, Episode 4 not unlocked').toStrictEqual({ kind: 'not-opened', signedIn: true })
+  expect((await onSession(ID, EPISODE_4_PAGE)).chapter, 'as recorded, signed out').toStrictEqual({ kind: 'not-opened', signedIn: false })
+  expect((await onSession(ID, silent(EPISODE_4_PAGE))).chapter, 'a page that says neither').toStrictEqual({ kind: 'not-opened' })
+  expect((await read(ID, { [at(2099909)]: page(loggedIn(EPISODE_4_PAGE)) })).chapter, 'the control: the signed out read never says').toStrictEqual({ kind: 'not-opened' })
+})
+
+test('on the session, a redirect is not opened and says nothing of a log in, a 404 is gone, and any other status throws', async () => {
+  const redirected = async (answer: () => Promise<EpisodeAnswer>) => sessionPages(EPISODE_0, answer)
+  expect(await redirected(async () => ({ kind: 'redirect' }))).toStrictEqual({ kind: 'not-opened' })
+  expect(await redirected(() => readEpisode({ episode: '2095753' }, async () => ({ type: 'opaqueredirect', status: 0, text: async () => EPISODE_0_PAGE }))))
+    .toStrictEqual({ kind: 'not-opened' })
+  expect((await onSession('en.solo_leveling_comic-999999999', fixture('not-found.html'), 404)).chapter).toEqual({ kind: 'gone' })
+  await expect(onSession(EPISODE_0, '', 500)).rejects.toThrow('HTTP 500 for Tapas\'s episode en.solo_leveling_comic-2095753')
+  await expect(onSession(EPISODE_0, '', 503)).rejects.toThrow('HTTP 503')
+  expect((await onSession(EPISODE_0, EPISODE_0_PAGE)).chapter.kind, 'the control: a 200').toBe('pictures')
+})
+
+test('on the session, an id naming no episode is gone and asks nothing', async () => {
+  for (const id of ['', 'en.solo_leveling_comic', 'en.solo-leveling-comic-2095753', `${EPISODE_0}:extra`]) {
+    expect(await onSession(id, EPISODE_0_PAGE), id).toEqual({ asked: [], chapter: { kind: 'gone' } })
+  }
+  expect((await onSession(EPISODE_0, EPISODE_0_PAGE)).asked, 'the control').toEqual([{ episode: '2095753' }])
 })
