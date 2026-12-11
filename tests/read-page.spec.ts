@@ -1143,6 +1143,33 @@ test('right to left, the sidebar is at the strip\'s right, its icon turned, its 
   expect(await overflowX(page)).toBe(0)
 })
 
+for (const language of ['ru', 'pl', 'el']) {
+  test(`in ${language}, the controls' longest words, Exit full screen and Read on WEBTOON among them, stay inside the bar and wrap inside the sidebar, at 1440 px`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.addInitScript(language => localStorage.setItem('stub.language', language), language)
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await expect(bottomBar(page).locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+    await bottomBar(page).locator('.tools > .full').click()
+    await expect.poll(() => fullScreen(page)).toBe('html')
+    const bar = (await bottomBar(page).boundingBox())!
+    for (const control of await bottomBar(page).locator('a, button').all()) {
+      const box = (await control.boundingBox())!
+      expect([box.x >= 0, box.x + box.width <= 1440, box.y >= bar.y, box.y + box.height <= bar.y + bar.height], 'inside the bar').toEqual([true, true, true, true])
+    }
+    await bottomBar(page).locator('.tools > .display').click()
+    await expect(sidebar(page)).toBeVisible()
+    expect(await sidebar(page).evaluate(side => side.scrollWidth - side.clientWidth), 'nothing sideways inside the sidebar').toBe(0)
+    expect(new Set(await sidebar(page).evaluate(side => [...side.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect().width).filter(Boolean))), 'every icon whole beside its words').toEqual(new Set([20]))
+    const side = (await sidebar(page).boundingBox())!
+    for (const control of await sidebar(page).locator('a, button').all()) {
+      const box = (await control.boundingBox())!
+      expect([box.x >= side.x, box.x + box.width <= side.x + side.width], 'inside the sidebar').toEqual([true, true])
+    }
+    expect(await overflowX(page)).toBe(0)
+  })
+}
+
 test('right to left, the bars mirror: Previous at the start, the right, Next at the end, the chevrons turned, nothing sideways', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))

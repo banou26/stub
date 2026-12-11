@@ -329,10 +329,12 @@ const style = css`
       font-size: 1.4rem;
       font-weight: 600;
       text-align: start;
+      white-space: normal;
 
       &:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
 
       & > svg {
+        flex-shrink: 0;
         order: -1;
         width: 2rem;
         height: 2rem;
