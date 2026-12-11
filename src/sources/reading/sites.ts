@@ -12,6 +12,8 @@
  * - `idPattern` reads the site's id out of a link's path and query, as its first group.
  * - `icon` is AniList's icon for its links to the site, on a host stub already reaches, so drawing it asks the site
  *   nothing. AniList has none for four of them (its link sites, read 2026-12-10).
+ * - `reads` is the form stub's own reader shows the site's chapters in, `strip` for one long strip of pictures. A site
+ *   without it is read on its own pages.
  */
 export type ReadingSite = {
   origin: string
@@ -20,6 +22,7 @@ export type ReadingSite = {
   linkHosts?: readonly string[]
   icon?: string
   family: 'webtoon' | 'tapas' | 'naver' | 'gigaviewer'
+  reads?: 'strip'
   types: readonly string[]
   idPattern: RegExp
 }
@@ -39,7 +42,7 @@ const NAVER_TITLE = /^\/webtoon\/list(?:\.nhn)?\?(?:.*&)?titleId=(\d+)(?:&|$)/
 const GIGAVIEWER_EPISODE = /^\/episode\/(\d+)/
 
 export const READING_SITES: readonly ReadingSite[] = [
-  { origin: 'webtoon', name: 'WEBTOON', host: 'm.webtoons.com', linkHosts: ['www.webtoons.com', 'm.webtoons.com'], icon: `${ICONS}/43-f1oFn5e8vxCy.png`, family: 'webtoon', types: COMICS, idPattern: /[?&]title_no=(\d+)/ },
+  { origin: 'webtoon', name: 'WEBTOON', host: 'm.webtoons.com', linkHosts: ['www.webtoons.com', 'm.webtoons.com'], icon: `${ICONS}/43-f1oFn5e8vxCy.png`, family: 'webtoon', reads: 'strip', types: COMICS, idPattern: /[?&]title_no=(\d+)/ },
   { origin: 'tapas', name: 'Tapas', host: 'tapas.io', icon: `${ICONS}/75-RqhaL2l9Eya2.png`, family: 'tapas', types: COMICS, idPattern: TAPAS_SERIES },
   { origin: 'naver', name: 'Naver Webtoon', host: 'comic.naver.com', linkHosts: ['comic.naver.com', 'm.comic.naver.com'], icon: `${ICONS}/54-FPynaUEnWNJx.png`, family: 'naver', types: COMICS, idPattern: NAVER_TITLE },
   { origin: 'jumpplus', name: 'Shonen Jump+', host: 'shonenjumpplus.com', icon: `${ICONS}/71-gLQoSWwO6bsG.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
