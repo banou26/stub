@@ -138,6 +138,14 @@ test('names every reading site a manga\'s or a webtoon\'s page asks for its chap
   for (const picture of [new URL(PICTURES).host, 'us-a.tapas.io', new URL(NAVER_PICTURES).host, 'cdn-scissors.gigaviewer.com']) expect(page, picture).toContain(picture)
 })
 
+test('says a chapter opened in stub\'s reader is read from its site\'s chapter page the same way, its pictures from the same image server', () => {
+  const { host, text: page } = text()
+  expect(page).toContain('A chapter opened in stub\'s reader is read from that site\'s chapter page the same way (www.webtoons.com for WEBTOON), and its pictures load from the same image server.')
+  const lists = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('ask the reading sites its AniList entry links'))
+  expect(lists?.nextElementSibling?.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim(), 'right after the chapter lists\' sentence and its sites').toMatch(/^A chapter opened in stub's reader/)
+  expect(READING_SITES.filter(site => site.reads).map(site => site.name), 'the one site it reads').toEqual(['WEBTOON'])
+})
+
 test('says what a source added in Settings or by a link is told of the viewer: the languages, and what they entered for it', () => {
   const { text: page } = text()
   expect(page).toContain("Sources you add in Settings, or that a link adds, are told the language you picked there, or else your browser's, and the audio and subtitle languages you picked there or last picked in a player")

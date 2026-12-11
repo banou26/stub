@@ -181,6 +181,10 @@ const Privacy = () => (
       {READING_SITES.map(site => <li key={site.origin}>{site.name} <span className="host">{site.host}</span></li>)}
     </ul>
     <p>
+      A chapter opened in stub's reader is read from that site's chapter page the same way (www.webtoons.com for WEBTOON),
+      and its pictures load from the same image server.
+    </p>
+    <p>
       JustWatch is asked for the streaming links of your country: the one you picked in{' '}
       <Link to="/settings#sources">Settings</Link>, or else the one your device's time zone is in.
       Only the country is sent, never the time zone.
