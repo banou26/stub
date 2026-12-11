@@ -735,8 +735,54 @@ test('nothing from the request reaches the copy, the object or its key', async (
   for (const value of [...Object.values(requester), 'requester', 'NZ', 'mi-NZ', '203.0.113', '198.51.100', '192.0.2']) expect(stored).not.toContain(value)
 })
 
-test('the Function runs on title, media and watch addresses and short links alone, so assets and the home never invoke it', () => {
-  expect(JSON.parse(readFileSync(resolve(ROOT, 'public/_routes.json'), 'utf8'))).toEqual({ version: 1, include: ['/title/*', '/media/*', '/watch/*', '/s/*'], exclude: [] })
+test('the Function runs on title, media, watch and reader addresses and short links alone, so assets and the home never invoke it', () => {
+  expect(JSON.parse(readFileSync(resolve(ROOT, 'public/_routes.json'), 'utf8'))).toEqual({ version: 1, include: ['/title/*', '/media/*', '/watch/*', '/read/*', '/s/*'], exclude: [] })
+})
+
+const BOOK_URI = 'ag:(anilist:119257,webtoon:en.2154)'
+const READER = `https://stub.fkn.app/read/${BOOK_URI}/webtoon:en.2154-315`
+const BOOK: Preview = { title: 'Omniscient Reader', description: 'Dokja was an average office worker.', image: 'https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx119257.jpg', wide: false }
+
+// Mutations: leave `read` out of TITLE_PATH; hand the copy the chapter; give a reader address the work's title address.
+test('a crawler on a reader address gets its book\'s card, as the book\'s title address has it, at the address it asked, and a browser the app', async () => {
+  createPreview.mockImplementation(() => copy(BOOK))
+  const { html, kept: done } = await call(READER)
+  expect(asked).toEqual([{ uri: BOOK_URI, site: 'stub', ...COPY }])
+  expect(JSON.stringify(asked), 'nothing of the chapter reaches the copy').not.toContain('2154-315')
+  expect(fetched).not.toHaveBeenCalled()
+  expect(title(html)).toBe('Omniscient Reader - Stub')
+  expect(meta(html, 'og:title')).toEqual([BOOK.title])
+  expect(meta(html, 'og:description')).toEqual([BOOK.description])
+  expect(meta(html, 'og:image')).toEqual([BOOK.image])
+  expect(meta(html, 'og:type')).toEqual(['video.other'])
+  expect(meta(html, 'og:url')).toEqual([READER])
+  expect(canonicals(html)).toEqual([READER])
+  await done
+
+  const book = await call(`https://stub.fkn.app/title/${BOOK_URI}`)
+  expect(asked, 'the title address reads the card the reader address kept').toHaveLength(1)
+  expect(['og:title', 'og:description', 'og:image', 'og:type', 'twitter:card'].map(key => meta(book.html, key)))
+    .toEqual(['og:title', 'og:description', 'og:image', 'og:type', 'twitter:card'].map(key => meta(html, key)))
+
+  const browser = await call(READER, CHROME)
+  expect(browser.response).toBe(browser.pages[0])
+  expect(browser.html).toBe(SHELL)
+})
+
+// Mutation: read a reader address's book part otherwise than a title address's.
+test.each(['not-a-book', 'ag:(anilist:1192'])('a reader address whose book part is %s, no address, gets what a title address of it gets', async segment => {
+  createPreview.mockImplementation(() => copy(undefined))
+  const work = `https://stub.fkn.app/title/${segment}`
+  const reader = `https://stub.fkn.app/read/${segment}/webtoon:en.2154-315`
+  const titled = await call(work)
+  await titled.kept
+  const titleAsked = asked.splice(0).map(({ uri, site }) => ({ uri, site }))
+  cache.clear()
+  const read = await call(reader)
+  await read.kept
+  expect(asked.map(({ uri, site }) => ({ uri, site }))).toEqual(titleAsked)
+  expect(meta(read.html, 'og:title'), 'the control: the plain card').toEqual(['Stub'])
+  expect(read.html).toBe(titled.html.replaceAll(work, reader))
 })
 
 test('a crawler on a short link gets its address\'s card, kept under the same key, with the short link as its url', async () => {

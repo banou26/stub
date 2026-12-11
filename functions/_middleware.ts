@@ -18,7 +18,7 @@ type Env = { STUB_SOURCES?: Bucket }
 type Context = { request: Request, next: () => Promise<Response>, waitUntil: (promise: Promise<unknown>) => void, env: Env }
 
 const CRAWLER = /googlebot|bingbot|discordbot|slackbot|telegrambot|twitterbot|facebookexternalhit|whatsapp|linkedinbot|redditbot|mastodon|skypeuripreview|microsoftpreview|embedly|vkshare|pinterestbot|pinterest\/0\./i
-const TITLE_PATH = /^\/(?:title|media|watch)\/([^/]+)/
+const TITLE_PATH = /^\/(?:title|media|watch|read)\/([^/]+)/
 const WORK_PATH = /^\/(?:title|media)\/([^/]+)/
 const SITE_NAMES: Record<Site, string> = { anime: 'Stub Anime', movie: 'Stub Movies', series: 'Stub Series', stub: 'Stub' }
 // from the request; no unfurler documents how long it waits for a page
@@ -143,7 +143,7 @@ const withPreview = async (page: Response, url: URL, address: URL, site: Site, p
 }
 
 /**
- * Gives a link-preview crawler's GET on a title, media or watch address, or a short link to one, the title,
+ * Gives a link-preview crawler's GET on a title, media, watch or reader address, or a short link to one, the title,
  * description and art stub itself draws for it, and every other request the page untouched: the settled card the last
  * run kept in the edge cache, else stub's offline data when it holds a title and a cover for the address, else stub's
  * own sources run here (src/preview). On that cache miss the sources run behind the offline card too, holding the
