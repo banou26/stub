@@ -871,6 +871,7 @@ const Chapter = () => {
     ? {
       start: place.current.time,
       link: createReadingLink({
+        landed: place.current.top > 0,
         // a strip that already reads `time` stays, so a seek there leaves the next move the viewer's
         scroll: time => {
           const strip = root.current?.querySelector('ol.strip')

@@ -265,6 +265,27 @@ describe('the link of a chapter in the reader', () => {
     expect(jumped.told(), 'the scroll\'s own report dropped').toHaveLength(2)
   })
 
+  // Mutation: open every link as a fresh one, and Back to a chapter's end, then a tap or Next there, counts it read.
+  test('opened away from its top, as on Back to its end, an act or Next counts nothing until the viewer scrolls on, the place it opened at told', async () => {
+    const control = reading()
+    await control.open(1)
+    control.link.acted()
+    expect(control.told().at(-1), 'the control: opened at its top, a tap reads').toEqual({ paused: false, time: 1000 })
+
+    const { link, clock, open, scrolled, told } = reading(undefined, true)
+    await open(1)
+    link.acted()
+    link.acted({ altKey: false, ctrlKey: false, metaKey: false, key: 'Tab' })
+    link.next()
+    clock.advance(IDLE_MS)
+    expect(told(), 'opened, a tap, a key and Next').toEqual([{ paused: true, time: 1000 }, { paused: true, time: 1000 }])
+    expect(link.ended?.()).toBe(false)
+    expect(link.scrolled(), 'no scroll of the viewer\'s').toBeUndefined()
+    scrolled(0.99, -100)
+    clock.advance(SETTLED_MS)
+    expect(told().at(-1), 'the viewer\'s scroll on from there').toEqual({ paused: false, time: 990 })
+  })
+
   test('reports nothing once disposed, and leaves no timer behind', async () => {
     const { link, clock, open, scrolled, told } = reading()
     await open()

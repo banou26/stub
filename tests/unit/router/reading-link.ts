@@ -31,10 +31,13 @@ export const handClock = () => {
   return { now: () => at, wait, advance, pending: () => timers.size }
 }
 
-/** A chapter's link, the reports it made to a listener of its own, and the viewer's scrolls as the Reader tells them. */
-export const reading = (scroll: (time: number) => void = () => {}) => {
+/**
+ * A chapter's link, opened `landed` away from its top or not, the reports it made to a listener of its own, and the
+ * viewer's scrolls as the Reader tells them.
+ */
+export const reading = (scroll: (time: number) => void = () => {}, landed = false) => {
   const clock = handClock()
-  const link = createReadingLink({ scroll, screen: () => SCREEN, now: clock.now, wait: clock.wait })
+  const link = createReadingLink({ scroll, landed, screen: () => SCREEN, now: clock.now, wait: clock.wait })
   const heard: PlaybackState[] = []
   link.onReport(state => { heard.push(state) })
   return {

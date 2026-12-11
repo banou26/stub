@@ -69,14 +69,18 @@ export type ReadingLink = ProgressLink & {
  * then it drops them. A report is paused until the viewer's own first act in this chapter (a scroll, `acted` or Next);
  * after a jump, the scroll End or Home starts or one move of more than two screens as a scroll bar drag makes, through
  * the whole of its motion and until the viewer scrolls again once it has stopped, each report meanwhile at the place
- * the jump left rather than where it went; while the page is hidden; and after IDLE_MS with no act. It is ended with
+ * the jump left rather than where it went; while the page is hidden; and after IDLE_MS with no act. A link `landed`
+ * opens as a jump that has landed, so on Back to a chapter's end an act or Next counts nothing until the viewer scrolls
+ * on, each report at the strip's own place until their first act. It is ended with
  * the strip's end on screen and not paused. A place with `moved` 0 is the reader's own, neither reading nor a jump, and so is the first place
  * after a `seek` that moves the strip, which drops a pending scroll reset (src/router/scroll-reset.ts) and then calls
  * `scroll`. `screen` is the window's height; `now` and `wait` are the clock and the timers, for a test to drive.
  */
-export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Date.now, wait: after = later }: {
+export const createReadingLink = ({ scroll, landed = false, screen = () => innerHeight, now = Date.now, wait: after = later }: {
   /** Puts the strip at `time` thousandths at once, before the Reader tells its next place. */
   scroll: (time: number) => void
+  /** The strip opens away from its top, where the page put it: Back, another language, the strip drawn again. */
+  landed?: boolean
   screen?: () => number
   now?: () => number
   wait?: Wait
@@ -88,7 +92,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
   let away = false
   let idle = false
   // a jump is `moving` until its scroll stops, then `landed` until the viewer scrolls on from there
-  let jump: 'none' | 'moving' | 'landed' = 'none'
+  let jump: 'none' | 'moving' | 'landed' = landed ? 'landed' : 'none'
   let own = false
   let live = true
   let scrolled: number | undefined
@@ -145,6 +149,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
       if (own || !moved) {
         own = false
         time = to
+        if (!acted) held = to
         return
       }
       if (unleap || Math.abs(moved) > JUMP_SCREENS * screen()) {
