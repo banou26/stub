@@ -890,6 +890,74 @@ test('on a phone the strip is the screen\'s width whatever the width picked, and
   await expect(widthControl(page)).toHaveAccessibleName('Width: Narrow')
 })
 
+const fullScreen = (page: Page) => page.evaluate(() => document.fullscreenElement?.localName ?? null)
+
+test('Full screen is asked of the whole page, which the window still scrolls, the place kept, and the button says Exit full screen while it is on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, EN_313, 146)
+  await rowsAnswered(page, EN_312)
+  await readTo(page, 40)
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  const first = await topPicture(page)
+  await bottomBar(page).getByRole('button', { name: 'Full screen' }).click()
+  await expect.poll(() => fullScreen(page), 'the whole page').toBe('html')
+  const exit = bottomBar(page).getByRole('button', { name: 'Exit full screen' })
+  await expect(exit, 'named for what it does now, the focus kept on it').toBeFocused()
+  await expect(exit).toHaveText('Exit full screen')
+  expect(await topPicture(page), 'the same picture at the screen\'s top').toBe(first)
+  await expect(place(page), 'the same place').toHaveText('40%')
+  const before = await page.evaluate(() => scrollY)
+  await page.mouse.wheel(0, 2_000)
+  await expect.poll(() => page.evaluate(() => scrollY), 'the window scrolls the strip').toBeGreaterThan(before)
+  await page.mouse.wheel(0, -100)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  const at = await topPicture(page)
+  await exit.click()
+  await expect.poll(() => fullScreen(page), 'off').toBe(null)
+  await expect(bottomBar(page).getByRole('button', { name: 'Full screen' })).toBeFocused()
+  expect(await topPicture(page), 'the place kept on leaving it').toBe(at)
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('Full screen is not drawn where the browser offers none, nor on a phone, where hiding the bars is the full screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false }))
+  await openChapter(page, EN_313, 146)
+  await rowsAnswered(page, EN_312)
+  await expect(widthControl(page), 'the control beside it').toBeVisible()
+  await expect(bottomBar(page).getByRole('button', { name: 'Full screen' })).toHaveCount(0)
+  const phone = await page.context().newPage()
+  await phone.setViewportSize({ width: 390, height: 844 })
+  await phone.goto(reader(EN_313))
+  await expect(boxes(phone)).toHaveCount(146, { timeout: 30_000 })
+  await rowsAnswered(phone, EN_312)
+  expect(await phone.evaluate(() => document.fullscreenEnabled), 'a browser that offers it').toBe(true)
+  await expect(bottomBar(phone).getByRole('button'), 'Chapters and the language alone').toHaveCount(2)
+  await phone.setViewportSize({ width: 1440, height: 900 })
+  await expect(bottomBar(phone).getByRole('button', { name: 'Full screen' }), 'the control: wide').toBeVisible()
+})
+
+for (const width of [1100, 800]) {
+  test(`at ${width} px Width and Full screen are their icons alone, named for a screen reader and in a tooltip, and the bottom bar holds every control inside the screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+    for (const [control, name] of [[widthControl(page), 'Width: Chapter width'], [bottomBar(page).getByRole('button', { name: 'Full screen' }), 'Full screen']] as const) {
+      await expect(control).toHaveAccessibleName(name)
+      await expect(control).toHaveAttribute('title', name)
+      expect((await control.boundingBox())!.width, `${name}: an icon`).toBeLessThan(56)
+    }
+    const bar = (await bottomBar(page).boundingBox())!
+    for (const control of await bottomBar(page).locator('a, button').all()) {
+      const box = (await control.boundingBox())!
+      expect([box.x >= 0, box.x + box.width <= width, box.y >= bar.y, box.y + box.height <= bar.y + bar.height], 'inside the bar').toEqual([true, true, true, true])
+    }
+    expect(await overflowX(page)).toBe(0)
+  })
+}
+
 test('right to left, the bars mirror: Previous at the start, the right, Next at the end, the chevrons turned, nothing sideways', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))

@@ -5,7 +5,7 @@ import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, MoveHorizontal, RotateCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, Maximize, Minimize, MoveHorizontal, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -54,6 +54,11 @@ const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 const watchResize = (listener: () => void) => {
   addEventListener('resize', listener)
   return () => removeEventListener('resize', listener)
+}
+
+const watchFullscreen = (listener: () => void) => {
+  document.addEventListener('fullscreenchange', listener)
+  return () => document.removeEventListener('fullscreenchange', listener)
 }
 
 const WIDTH_NAMES = defineMessages({
@@ -184,6 +189,13 @@ const style = css`
     .down {
       margin-inline-start: -0.2rem;
       opacity: 0.7;
+    }
+
+    /* short of room for both chapters' names, Width and Full screen are their icons alone, their words in a tooltip */
+    @media (max-width: 1100px) {
+      & > :is(.width, .full) > span {
+        ${unseen}
+      }
     }
   }
 
@@ -624,6 +636,7 @@ const Chapter = () => {
   const off = useSetting(readDisabledSources, watchDisabledSources).includes(origin)
   const width = useSetting(readReaderWidth, watchReaderWidth)
   const windowWidth = useSetting(() => innerWidth, watchResize)
+  const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
 
   const asked = useAskedAddress(bookUri, undefined)
   const [{ data, operation }] = useSubscription({
@@ -744,6 +757,7 @@ const Chapter = () => {
   const previousStep = (word?: string) => edition?.previous && <Step href={to(edition.previous.platform)} label={previousChapter} target={named(edition.previous).label} word={word}/>
   const nextName = next && named(next)
   const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
+  const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
 
   const end = (
     <div className="end">
@@ -888,6 +902,16 @@ const Chapter = () => {
                         >
                           <MoveHorizontal size={20} aria-hidden="true"/><span>{widthLabel}</span>
                         </Choices>
+                      )
+                      : undefined
+                  }
+                  {
+                    // of the whole page, so the window still scrolls the strip
+                    document.fullscreenEnabled && windowWidth > PHONE
+                      ? (
+                        <button type="button" className="button full" title={fullLabel} onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
+                          {full ? <Minimize size={20} aria-hidden="true"/> : <Maximize size={20} aria-hidden="true"/>}<span>{fullLabel}</span>
+                        </button>
                       )
                       : undefined
                   }

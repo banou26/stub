@@ -58,8 +58,8 @@ const style = css`
 export type Choice<K extends string = string> = { key: K, label: string, mark?: string, checked: boolean }
 
 /**
- * A control of the reader's bottom bar, `children` drawn in it and `label` its name, opening above it a menu of
- * `choices` under its `heading`, the one checked marked and focused. Picking another calls `onPick` with its key; the
+ * A control of the reader's bottom bar, `children` drawn in it and `label` its name and tooltip, opening above it a menu
+ * of `choices` under its `heading`, the one checked marked and focused. Picking another calls `onPick` with its key; the
  * menu closes and the focus comes back to the control. With fewer than two choices it opens nothing and is disabled for
  * a screen reader.
  */
@@ -91,7 +91,7 @@ export const Choices = <K extends string,>({ label, heading, choices, onPick, cl
   ])
   return (
     <>
-      <button ref={refs.setReference} type="button" className={`button ${className}`} aria-label={label} aria-disabled={shut || undefined} {...getReferenceProps()}>
+      <button ref={refs.setReference} type="button" className={`button ${className}`} aria-label={label} title={label} aria-disabled={shut || undefined} {...getReferenceProps()}>
         {children}
       </button>
       {
