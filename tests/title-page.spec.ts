@@ -3525,7 +3525,7 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   await browserLanguages(page, ['fr-FR', 'en-US'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 319', { timeout: 30_000 })
-  expect((await platformsOf(chapter313)).slice(0, 3), 'French, English, then the others').toEqual([
+  await expect.poll(async () => (await platformsOf(chapter313)).slice(0, 3), 'French, English, then the others').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
 })
@@ -3629,7 +3629,7 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
   await openBook(page, OMNISCIENT_READER)
   const rows = chapterList(page).locator('.chapter')
   await expect(rows.nth(6).locator('.title'), 'Naver\'s title first').toHaveText('313. Ep.51 거대 설화 (2)', { timeout: 30_000 })
-  expect((await platformsOf(rows.nth(6))).map(([, mark]) => mark), 'Naver Webtoon first, unmarked, then WEBTOON\'s English').toEqual([null, 'EN', 'ES', 'FR', 'ID', 'TH', 'ZH'])
+  await expect.poll(async () => (await platformsOf(rows.nth(6))).map(([, mark]) => mark), 'Naver Webtoon first, unmarked, then WEBTOON\'s English').toEqual([null, 'EN', 'ES', 'FR', 'ID', 'TH', 'ZH'])
   await expect(rows.nth(6).locator('a.open'), 'the row opens Naver\'s chapter').toHaveAttribute('href', `${NAVER}&no=315`)
   await expect(rows.nth(8).locator('.title'), 'Naver\'s own afterword').toHaveText('시즌1 후기 만화')
   expect(await overflowX(page)).toBe(0)
