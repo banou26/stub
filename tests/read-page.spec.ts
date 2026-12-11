@@ -448,6 +448,22 @@ test('the bars go scrolling down and come back scrolling up, and stub\'s own hea
   await expect(page.locator('header'), 'the control: a book\'s page').toHaveCount(1)
 })
 
+test('after Next by a click the bars still go scrolling down, the heading focused, and a bar comes back for a control the keyboard reaches', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await page.mouse.move(700, 450)
+  await page.mouse.wheel(0, 3_000)
+  await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down').toEqual([false, false])
+  await page.keyboard.press('Tab')
+  await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeFocused()
+  await expect.poll(() => shown(topBar(page)), 'the bar the keyboard reached').toBe(true)
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 

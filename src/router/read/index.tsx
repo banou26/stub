@@ -134,11 +134,11 @@ const style = css`
     }
   }
 
-  /* a bar the keyboard reaches comes back, so a focused control is never off the screen */
-  &.bars-gone .top:not(:focus-within) {
+  /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next */
+  &.bars-gone .top:not(:has(:is(a, button):focus-visible)) {
     translate: 0 calc(-100% - var(--fkn-inset-top, 0px));
   }
-  &.bars-gone .bottom:not(:focus-within) {
+  &.bars-gone .bottom:not(:has(:is(a, button):focus-visible)) {
     translate: 0 100%;
   }
 
