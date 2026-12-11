@@ -63,6 +63,12 @@ rig answers an address carrying `_` as the one without it.
 
 ## Hand-made in the tests, and never answered by WEBTOON
 
+In the browser rig, a spec answers an address itself through the page's `specWebtoon` (tests/fake-fetch.ts), before the
+recorded answers: `tests/read-page.spec.ts` answers the English episode 314's built address with a page it makes of 30
+pictures of 800 by 1280, or of 3 naming episode 999, and the English episode 315's built address with a 500.
+
+In the unit tests:
+
 - A built address redirecting to Bastard's old address (which then redirects again, as recorded), to `m.webtoons.com`,
   to `http://www.webtoons.com`, to another host, to a `blob:` address naming `www.webtoons.com`, to `www.webtoons.com`
   with a name before the host or with another port, with no `location`, and to an absolute address on

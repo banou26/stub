@@ -1,0 +1,521 @@
+import type { AddressInfo } from 'node:net'
+import type { Page } from '@playwright/test'
+
+import { expect, test as base } from '@playwright/test'
+import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { dirname, extname, join, relative, resolve } from 'node:path'
+import { build } from 'vite-plus'
+
+import { drawMontserrat } from './montserrat'
+import { workerFakes } from './worker-fakes'
+
+// Stub's reader, built and served as tests/title-page.spec.ts serves the title page, every request leaving this origin
+// refused. The book is Omniscient Reader (anilist:119257), its chapter lists and ten chapters' pages on WEBTOON as
+// recorded (tests/fake-fetch.ts); a chapter's page WEBTOON never answered is made here and answered through the page's
+// `specWebtoon`. Every picture loads from WEBTOON's second picture host, which answers here with a box of one colour.
+
+const ROOT = join(import.meta.dirname, '..')
+const TYPES: Record<string, string> = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png',
+  '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
+}
+let origin: string
+
+const test = base.extend<object, { app: void }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright refuses a fixture whose first parameter is not an object pattern
+  app: [async ({}, use) => {
+    const dir = mkdtempSync(join(tmpdir(), 'stub-read-'))
+    const plugins = join(ROOT, 'src', 'plugins')
+    const fetch = join(ROOT, 'src', 'utils', 'fetch')
+    await build({
+      configFile: join(ROOT, 'vite.config.ts'),
+      root: ROOT,
+      logLevel: 'error',
+      worker: { plugins: workerFakes },
+      build: { outDir: dir, emptyOutDir: true },
+      plugins: [{
+        name: 'spec-fake-plugins',
+        enforce: 'pre',
+        resolveId: (source, importer) => {
+          const path = importer && resolve(dirname(importer), source)
+          return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
+            : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            : undefined
+        },
+      }],
+    })
+    const server = createServer((request, response) => {
+      const path = decodeURIComponent(new URL(request.url ?? '/', 'http://app').pathname)
+      const file = join(dir, path)
+      const served = !relative(dir, file).startsWith('..') && existsSync(file) && statSync(file).isFile() ? file : join(dir, 'index.html')
+      response.writeHead(200, { 'content-type': TYPES[extname(served)] ?? 'application/octet-stream' })
+      createReadStream(served).pipe(response)
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    await use()
+    await new Promise(resolve => server.close(resolve))
+    rmSync(dir, { recursive: true, force: true })
+  }, { scope: 'worker', auto: true, timeout: 300_000 }],
+})
+
+const BOOK = 'ag:(anilist:119257)'
+const PICTURES = /^https:\/\/swebtoon-phinf\.pstatic\.net\//
+const WEBTOON = 'https://www.webtoons.com'
+/** The address a chapter's page is asked at, built from its id (src/sources/webtoon/address.ts). */
+const built = (language: string, title: number, episode: number) => `${WEBTOON}/${language}/x/x/x/viewer?title_no=${title}&episode_no=${episode}`
+const reader = (chapter: string) => `${origin}/read/${BOOK}/${chapter}`
+const EN_313 = 'webtoon:en.2154-315'
+const EN_312 = 'webtoon:en.2154-314'
+
+/** A chapter's page WEBTOON never answered, made here: `count` pictures of 800 by 1280 on its first picture host. */
+const madePage = (title: number, episode: number, count: number) => [
+  '<div id="_imageList">',
+  ...Array.from({ length: count }, (_, index) => `<img class="_images" data-url="https://webtoon-phinf.pstatic.net/made/${episode}/${index + 1}.jpg?type=q90" width="800" height="1280.0">`),
+  '</div>',
+  `<script>window.__viewerState__ = { viewerParam: { titleNo: ${title}, episodeNo: ${episode}, } }</script>`,
+].join('\n')
+
+/** Has WEBTOON answer `answers` by address, from the next load on, over its recorded answers (tests/fake-fetch.ts). */
+const answerWebtoon = (page: Page, answers: Record<string, { status: number, body?: string }>) =>
+  page.addInitScript(answers => Object.assign(window, { specWebtoon: answers }), answers)
+/** English chapter 312, made with 30 pictures, whose next is the recorded 313. */
+const madeChapter312 = (page: Page) => answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 30) } })
+
+/** Every address the page asked through the relay since it loaded (tests/fake-fetch.ts). */
+const relayed = (page: Page) => page.evaluate(() => (window as unknown as { specRelayed?: string[] }).specRelayed ?? [])
+
+/** Every picture the page asked for, from WEBTOON's two hosts, in order. */
+const pictureRequests = (page: Page) => {
+  const asked: string[] = []
+  page.on('request', request => { if (/pstatic\.net\//.test(request.url())) asked.push(request.url()) })
+  return asked
+}
+
+const boxSvg = (url: string) => {
+  const hue = url.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0) % 360
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" preserveAspectRatio="none"><rect width="300" height="200" fill="hsl(${hue} 35% 45%)"/></svg>`
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.route(url => !url.href.startsWith(origin), route => route.abort())
+  await page.route(PICTURES, route => route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(route.request().url()) }))
+  await page.context().route(/^https:\/\/(www\.webtoons\.com|shonenjumpplus\.com)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
+  await drawMontserrat(page)
+})
+
+const strip = (page: Page) => page.locator('ol.strip')
+const boxes = (page: Page) => strip(page).locator('> li')
+const topBar = (page: Page) => page.locator('.bar.top')
+const bottomBar = (page: Page) => page.locator('.bar.bottom')
+const place = (page: Page) => topBar(page).locator('.place')
+const line = (page: Page) => page.locator('.line')
+const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+
+/** Opens `chapter` in the reader and waits for its boxes, `count` of them. */
+const openChapter = async (page: Page, chapter: string, count: number) => {
+  await page.goto(reader(chapter))
+  await expect(boxes(page)).toHaveCount(count, { timeout: 30_000 })
+}
+
+/** Scrolls the window so the reader is `percent` down its strip, as its top bar counts it. */
+const readTo = async (page: Page, percent: number) => {
+  await page.evaluate(percent => {
+    const { top, height } = document.querySelector('ol.strip')!.getBoundingClientRect()
+    scrollTo({ top: scrollY + top + percent / 100 * (height - innerHeight), behavior: 'instant' })
+  }, percent)
+  await expect(place(page)).toHaveText(`${percent}%`)
+}
+
+/** Whether a bar is on the screen, rather than moved off it. */
+const shown = (bar: ReturnType<typeof topBar>) => bar.evaluate(element => {
+  const { top, bottom } = element.getBoundingClientRect()
+  return top >= 0 && bottom <= innerHeight
+})
+
+test('a WEBTOON chapter\'s row opens it in the reader in this tab, and Back returns to the list where it was; a Shonen Jump+ icon still opens a new tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/title/${BOOK}`)
+  const row = page.locator('[data-chapters] .chapter').nth(6)
+  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+  await expect(row.locator('.platform')).toHaveCount(7)
+  await row.scrollIntoViewIfNeeded()
+  await page.evaluate(() => scrollBy(0, 120))
+  const where = await page.evaluate(() => scrollY)
+  await row.locator('a.open').click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  expect(page.context().pages(), 'no other tab').toHaveLength(1)
+  await page.goBack()
+  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+  await expect.poll(() => page.evaluate(() => scrollY), 'the list where it was').toBe(where)
+
+  await row.locator('a.platform').first().click()
+  await expect(page, 'its English WEBTOON icon too, the book named as the page names it').toHaveURL(new RegExp(`/read/ag:\\([^/]*anilist:119257[^/]*\\)/${EN_313}$`))
+  await page.goBack()
+
+  await page.goto(`${origin}/title/ag:(anilist:105778)`)
+  const newest = page.locator('[data-chapters] .chapter').first()
+  await expect(newest.locator('.label')).toHaveText('Ch 232', { timeout: 30_000 })
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.platform').click()])
+  await expect.poll(() => tab.url(), 'Shonen Jump+\'s chapter, in a new tab').toBe('https://shonenjumpplus.com/episode/17107094915254021268')
+  expect(page.url()).toContain('/title/')
+})
+
+test('Continue opens the chapter after the one the viewer tracks in the reader, in this tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/title/${BOOK}`)
+  const row = page.locator('.actions .tracking-compact')
+  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await row.locator('.row > .edit .more').click()
+  await row.locator('input[name="compact-progress"]').fill('312')
+  await row.locator('input[name="compact-progress"]').press('Enter')
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub')
+  const read = page.locator('.actions a.play.read')
+  await expect(read).toHaveText('Continue', { timeout: 30_000 })
+  await expect(read).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
+  await read.click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 313')
+})
+
+test('each picture\'s box is drawn at its size before it loads, every picture at the column\'s width, and none is asked of WEBTOON\'s first picture host', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const asked = pictureRequests(page)
+  let release = () => {}
+  const held = new Promise<void>(resolve => { release = resolve })
+  await page.route(PICTURES, async route => {
+    await held
+    await route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(route.request().url()) })
+  })
+  // the Indonesian edition: an 800 by 880 notice, then 700 px pictures
+  await openChapter(page, 'webtoon:id.2109-315', 165)
+  const sizes = () => boxes(page).evaluateAll(boxes => boxes.slice(0, 3).map(box => {
+    const { width, height } = box.getBoundingClientRect()
+    return [Math.round(width), Math.round(height)]
+  }))
+  expect(await sizes(), 'the notice and the pictures after it, 700 wide').toEqual([[700, 770], [700, 1000], [700, 1000]])
+  await expect(strip(page).locator('img').first()).toHaveJSProperty('naturalWidth', 0)
+  await expect(strip(page).locator('img').first(), 'the first picture first').toHaveAttribute('fetchpriority', 'high')
+  const height = await page.evaluate(() => document.documentElement.scrollHeight)
+  release()
+  await expect.poll(() => strip(page).locator('img').first().evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  expect(await sizes(), 'loaded, at the same sizes').toEqual([[700, 770], [700, 1000], [700, 1000]])
+  expect(await page.evaluate(() => document.documentElement.scrollHeight), 'nothing moved').toBe(height)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(sizes, 'the screen\'s width on a phone').toEqual([[390, 429], [390, 557], [390, 557]])
+  expect(asked.filter(url => url.startsWith('https://webtoon-phinf.pstatic.net/')), 'none of WEBTOON\'s first host').toEqual([])
+  expect(asked.filter(url => PICTURES.test(url)).length, 'the control: its second host').toBeGreaterThan(0)
+})
+
+test('in a chapter of 239 pictures only a few are on the page wherever the reader is, at 390 and 1440 px', async ({ page }) => {
+  test.setTimeout(120_000)
+  for (const [width, height, most] of [[390, 844, 14], [1440, 900, 8]] as const) {
+    await page.setViewportSize({ width, height })
+    await openChapter(page, 'webtoon:zh.2089-315', 239)
+    const length = await page.evaluate(() => document.documentElement.scrollHeight)
+    const counts: number[] = []
+    for (let y = 0; y < length; y += height * 2) {
+      await page.evaluate(y => scrollTo({ top: y, behavior: 'instant' }), y)
+      await page.waitForTimeout(50)
+      counts.push(await strip(page).locator('img').count())
+    }
+    expect(Math.max(...counts), `${width} px: the most at once`).toBeLessThanOrEqual(most)
+    expect(Math.min(...counts.slice(0, -1)), `${width} px: the control, pictures drawn`).toBeGreaterThan(0)
+    await expect(boxes(page), `${width} px: every box still on the page`).toHaveCount(239)
+  }
+})
+
+test('read to 95 percent, a chapter\'s next one is read ahead, and Next, then Back lands at 95 percent again', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  expect((await relayed(page)).filter(url => url.includes('episode_no=315')), 'nothing read ahead yet').toEqual([])
+  await readTo(page, 95)
+  await expect.poll(async () => (await relayed(page)).filter(url => url.includes('episode_no=315')), 'the next chapter read ahead').toEqual([built('en', 2154, 315), `${WEBTOON}/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315`])
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page)), 'a click on the strip brings the bars back').toBe(true)
+  await expect(place(page), 'where it stays').toHaveText('95%')
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page), 'read ahead, its boxes at once').toHaveCount(146)
+  await expect(place(page)).toHaveText('0%')
+  await page.goBack()
+  await expect(page).toHaveURL(reader(EN_312))
+  await expect(place(page), 'where it was left').toHaveText('95%')
+  await page.goForward()
+  await expect(place(page), 'and 313 at its top').toHaveText('0%')
+})
+
+test('the end of a chapter: Previous chapter beside a card for the next one, its picture, number and title, then the book\'s tracking row', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const end = page.locator('.end')
+  await end.scrollIntoViewIfNeeded()
+  const previous = end.locator('.next-row > .step')
+  await expect(previous).toHaveText('Previous chapterSpecial')
+  await expect(previous).toHaveAttribute('href', `/read/${BOOK}/webtoon:en.2154-313`)
+  const card = end.locator('.card')
+  await expect(card).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
+  await expect(card.locator('.label')).toHaveText('Next chapter')
+  await expect(card.locator('.number')).toHaveText('Ch 313')
+  await expect(card.locator('.title')).toHaveText('(S2) Ep. 313 - Chapter 51, Colossal Story (2)')
+  await expect(card.locator('img')).toHaveAttribute('src', /^https:\/\/swebtoon-phinf\.pstatic\.net\/20261114_118\//)
+  await expect.poll(() => card.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  const [step, picture] = await Promise.all([previous.boundingBox(), card.boundingBox()])
+  expect(step!.x + step!.width, 'Previous at the start, beside the card').toBeLessThanOrEqual(picture!.x)
+  expect(Math.abs(step!.y - picture!.y), 'on one line').toBeLessThan(2)
+  const tracking = end.locator('.tracking .tracking-compact')
+  await expect(tracking).toBeVisible()
+  expect((await tracking.boundingBox())!.y, 'the tracking row under them').toBeGreaterThan(picture!.y + picture!.height)
+  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapterSpecial', 'Next chapterCh 313'])
+  await card.click()
+  await expect(page).toHaveURL(reader(EN_313))
+})
+
+test('at the newest German chapter there is no Next: the end offers the next chapter in each other language the reader opens, named in full, and Read on WEBTOON', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, 'webtoon:de.2582-309', 105)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 308Ep.308')
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapterCh 307'])
+  const others = page.locator('.end .others > .step')
+  await expect(others).toHaveText([
+    'Next chapter in EnglishCh 311', 'Next chapter in SpanishCh 311', 'Next chapter in FrenchCh 312',
+    'Next chapter in IndonesianCh 311', 'Next chapter in ThaiCh 311', 'Next chapter in ChineseCh 311',
+  ])
+  expect(await others.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(
+    ['en.2154-312', 'es.2208-312', 'fr.2175-314', 'id.2109-312', 'th.2106-312', 'zh.2089-312'].map(id => `/read/${BOOK}/webtoon:${id}`))
+  const out = page.locator('.end > .out')
+  await expect(out).toHaveText('Read on WEBTOON')
+  await expect(out).toHaveAttribute('href', `${WEBTOON}/de/fantasy/omniscient-reader/ep308/viewer?title_no=2582&episode_no=309`)
+  await expect(out).toHaveAttribute('target', '_blank')
+  await expect(page.locator('.end .card'), 'no card').toHaveCount(0)
+  expect(page.url(), 'nothing changes language by itself').toBe(reader('webtoon:de.2582-309'))
+})
+
+test('a chapter WEBTOON answers is gone, or a page that shows no chapter, gets its line and Read on WEBTOON, at the address its id builds where no row names it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 999, 3) } })
+  // episode 317, a Fast Pass chapter, recorded answering 404, and on no row
+  await page.goto(reader('webtoon:en.2154-317'))
+  await expect(line(page).locator('p')).toHaveText('WEBTOON did not open this chapter', { timeout: 30_000 })
+  const out = line(page).getByRole('link', { name: 'Read on WEBTOON' })
+  await expect(out).toHaveAttribute('href', built('en', 2154, 317))
+  await expect(line(page).getByRole('button'), 'no Retry').toHaveCount(0)
+  await page.goto(reader(EN_312))
+  await expect(line(page).locator('p'), 'a page of another chapter').toHaveText('WEBTOON did not open this chapter', { timeout: 30_000 })
+  await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' }), 'its row\'s address').toHaveAttribute('href', `${WEBTOON}/en/action/omniscient-reader/s2-ep-312-chapter-51-colossal-story-1-season-2-premiere/viewer?title_no=2154&episode_no=314`)
+})
+
+test('a read that fails is asked again by itself, afresh, three times 1, 3 and 6 s apart, the box kept, before its line; then Retry reads it', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await answerWebtoon(page, { [built('en', 2154, 315)]: { status: 500 } })
+  const opened = Date.now()
+  await page.goto(reader(EN_313))
+  await expect(page.locator('.waiting')).toBeVisible({ timeout: 30_000 })
+  await page.waitForTimeout(5_000)
+  await expect(page.locator('.waiting'), 'still the box, five seconds on').toBeVisible()
+  await expect(line(page).locator('p')).toHaveText('Could not load this chapter', { timeout: 30_000 })
+  expect(Date.now() - opened, 'after the three waits').toBeGreaterThan(10_000)
+  const asked = (await relayed(page)).filter(url => url.startsWith(built('en', 2154, 315)))
+  expect(asked.length, 'once, then three more').toBe(4)
+  expect(asked.map(url => new URL(url).searchParams.has('_')), 'each try after the first afresh').toEqual([false, true, true, true])
+  await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' })).toHaveAttribute('href', /episode_no=315/)
+  await page.evaluate(() => { delete (window as unknown as { specWebtoon: Record<string, unknown> }).specWebtoon[Object.keys((window as unknown as { specWebtoon: Record<string, unknown> }).specWebtoon)[0]!] })
+  await line(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(boxes(page), 'Retry, afresh').toHaveCount(146, { timeout: 30_000 })
+  expect(new URL((await relayed(page)).filter(url => url.startsWith(built('en', 2154, 315))).at(-1)!).searchParams.has('_')).toBe(true)
+})
+
+test('a picture that fails is loaded again three times, then its box offers Retry; three in a row failing show the chapter\'s line', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const failing = new Set<string>()
+  const tries = new Map<string, number>()
+  await page.route(PICTURES, route => {
+    const url = route.request().url()
+    tries.set(url, (tries.get(url) ?? 0) + 1)
+    return failing.has(url) ? route.abort() : route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(url) })
+  })
+  await madeChapter312(page)
+  const picture = (index: number) => `https://swebtoon-phinf.pstatic.net/made/314/${index}.jpg?type=q90`
+  failing.add(picture(2))
+  await openChapter(page, EN_312, 30)
+  const second = boxes(page).nth(1)
+  await expect(second.getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 20_000 })
+  expect(tries.get(picture(2)), 'once, then three more').toBe(4)
+  await expect.poll(() => boxes(page).nth(0).locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), 'the control: the first one').toBeGreaterThan(0)
+  failing.delete(picture(2))
+  await second.getByRole('button', { name: 'Retry' }).click()
+  await expect.poll(() => second.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), 'Retry loads it').toBeGreaterThan(0)
+
+  for (const index of [1, 2, 3]) failing.add(picture(index))
+  await page.reload()
+  await expect(line(page).locator('p'), 'three in a row').toHaveText('Could not load this chapter', { timeout: 30_000 })
+  for (const index of [1, 2, 3]) failing.delete(picture(index))
+  await line(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+  await expect.poll(() => boxes(page).nth(0).locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+})
+
+test('WEBTOON turned off in another tab stops the chapter at once, its pictures with it, and turned on brings it back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const asked = pictureRequests(page)
+  await openChapter(page, EN_313, 146)
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  const other = await page.context().newPage()
+  await other.goto(`${origin}/settings`)
+  await other.evaluate(() => localStorage.setItem('stub.sources.disabled', '["webtoon"]'))
+  await expect(line(page).locator('p')).toHaveText('WEBTOON is off')
+  await expect(line(page).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings#sources')
+  await expect(strip(page), 'the pictures gone').toHaveCount(0)
+  const before = asked.length
+  await page.mouse.wheel(0, 5_000)
+  await page.waitForTimeout(1_500)
+  expect(asked.length, 'none asked since').toBe(before)
+  await other.evaluate(() => localStorage.removeItem('stub.sources.disabled'))
+  await expect(boxes(page), 'turned on again').toHaveCount(146)
+  await other.close()
+})
+
+test('the bars go scrolling down and come back scrolling up, and stub\'s own header and footer are not drawn', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(page.locator('header'), 'no header').toHaveCount(0)
+  await expect(page.locator('footer'), 'no footer').toHaveCount(0)
+  expect([await shown(topBar(page)), await shown(bottomBar(page))], 'at the chapter\'s top').toEqual([true, true])
+  await page.mouse.move(700, 450)
+  await page.mouse.wheel(0, 3_000)
+  await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down').toEqual([false, false])
+  await page.mouse.wheel(0, -200)
+  await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling up').toEqual([true, true])
+  await page.goto(`${origin}/title/${BOOK}`)
+  await expect(page.locator('header'), 'the control: a book\'s page').toHaveCount(1)
+})
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('a tap on the strip shows and hides the bars, and scrolling down hides them', async ({ page }) => {
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    expect([await shown(topBar(page)), await shown(bottomBar(page))]).toEqual([true, true])
+    await page.tap('ol.strip', { position: { x: 200, y: 400 } })
+    await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'a tap hides them').toEqual([false, false])
+    await page.tap('ol.strip', { position: { x: 200, y: 400 } })
+    await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'another shows them').toEqual([true, true])
+    await page.evaluate(() => scrollBy(0, 2_000))
+    await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down').toEqual([false, false])
+    await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' }), 'the book\'s link, an arrow').toBeAttached()
+    await expect(topBar(page).locator('.out'), 'no Read on WEBTOON in the bar').toBeHidden()
+  })
+})
+
+test('by keyboard: the page keys scroll the strip, each control is reached in order with its ring, a bar reached comes back, and after Previous the focus is on the new chapter\'s heading', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 30) } })
+  await openChapter(page, EN_313, 146)
+  await page.keyboard.press('Tab')
+  await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' })).toBeFocused()
+  expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), 'its ring').toEqual(['solid', '2px'])
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => page.evaluate(() => scrollY), 'the page keys scroll').toBeGreaterThan(1_000)
+  await expect.poll(() => shown(bottomBar(page)), 'the bars go').toBe(false)
+  const previous = bottomBar(page).getByRole('link', { name: /Previous chapter/ })
+  const order: string[] = []
+  for (let step = 0; step < 40 && !await previous.evaluate(link => link === document.activeElement); step++) {
+    await page.keyboard.press('Tab')
+    order.push(await page.evaluate(() => document.activeElement?.closest('.bar, .end, ol')?.className.split(' ').find(name => !name.startsWith('css-')) ?? ''))
+  }
+  await expect(previous, 'the bottom bar, reached by Tab').toBeFocused()
+  expect([...new Set(order)], 'the end, then the bottom bar').toEqual(['end', 'bar'])
+  await expect.poll(() => shown(bottomBar(page)), 'a bar reached comes back').toBe(true)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(reader(EN_312))
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 312')
+})
+
+test('at 360 px nothing scrolls sideways: the bars, the strip, the end, the caught-up end and a line', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  expect(await overflowX(page), 'the top').toBe(0)
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  expect(await overflowX(page), 'the end').toBe(0)
+  const [previous, card] = await Promise.all([page.locator('.end .next-row > .step').boundingBox(), page.locator('.end .card').boundingBox()])
+  expect(card!.x + card!.width, 'the card inside the screen').toBeLessThanOrEqual(360)
+  expect(previous!.width, 'Previous beside it').toBeGreaterThan(0)
+  await openChapter(page, 'webtoon:de.2582-309', 105)
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  expect(await overflowX(page), 'the caught-up end').toBe(0)
+  await page.goto(reader('webtoon:en.2154-317'))
+  await expect(line(page)).toBeVisible({ timeout: 30_000 })
+  expect(await overflowX(page), 'a line').toBe(0)
+  for (const control of await page.locator('.bar a, .bar button').all()) {
+    const box = await control.boundingBox()
+    if (box) expect(Math.min(box.width, box.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('the place is kept across a change of width, 360 to 640 px and back', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await openChapter(page, EN_313, 146)
+  await readTo(page, 40)
+  const first = await page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0))
+  await page.setViewportSize({ width: 640, height: 740 })
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0)), 'the same picture at the top').toBe(first)
+  await expect(place(page)).toHaveText(/^(39|40|41)%$/)
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0)), 'and back').toBe(first)
+  await expect(place(page)).toHaveText('40%')
+})
+
+test('right to left, the bars mirror: Previous at the start, the right, Next at the end, the chevrons turned, nothing sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
+  const [previous, next] = await bottomBar(page).getByRole('link').all()
+  const [start, end] = await Promise.all([previous!.boundingBox(), next!.boundingBox()])
+  expect(start!.x, 'Previous on the right').toBeGreaterThan(end!.x)
+  expect(await previous!.locator('svg').evaluate(icon => getComputedStyle(icon).scale), 'its chevron turned').toBe('-1 1')
+  await expect(previous!).toContainText('الفصل السابق')
+  expect(await overflowX(page)).toBe(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await topBar(page).locator('.book svg').evaluate(icon => getComputedStyle(icon).scale), '390 px: the back arrow turned').toBe('-1 1')
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('with reduced motion the bars come and go with no transition', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openChapter(page, EN_313, 146)
+  expect(await topBar(page).evaluate(bar => getComputedStyle(bar).transitionDuration)).toBe('0s')
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await topBar(page).evaluate(bar => getComputedStyle(bar).transitionDuration), 'the control').not.toBe('0s')
+})
+
+test('a screen reader hears the book and the chapter as the heading, and each picture of the list by its page, those not drawn too', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, EN_313, 146)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ch 313(S2) Ep. 313 - Chapter 51, Colossal Story (2)Omniscient Reader')
+  await expect(page.getByRole('list').filter({ has: page.getByRole('img', { name: 'Page 1 of 146' }) }).getByRole('listitem')).toHaveCount(146)
+  await expect(page.getByRole('img', { name: 'Page 1 of 146' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Page 146 of 146' }), 'a box not drawn').toBeAttached()
+  await expect(strip(page).locator('li').last().locator('img'), 'the control: no picture there').toHaveCount(0)
+  await expect(bottomBar(page).getByRole('link', { name: 'Previous chapter Ch 312' })).toBeVisible()
+})
+

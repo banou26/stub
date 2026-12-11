@@ -85,14 +85,18 @@ const WEBTOON_PAGES: Record<string, string> = {
   'omniscient-reader-zh-315.html': OMNISCIENT_ZH_315, 'tower-of-god-653.html': TOWER_OF_GOD_653,
 }
 
-// A chapter's page on WEBTOON as recorded (tests/fixtures/webtoon/pages), by the address it answered; a retry's throwaway
-// `_` is left out, as WEBTOON left it out (tests/fixtures/webtoon/pages/README.md), and any other address is refused
+/** An answer of WEBTOON's for an address: its status, its `location` for a redirect, and its page, recorded or a spec's own. */
+type WebtoonAnswer = { status: number, location?: string, page?: string, body?: string }
+
+// A chapter's page on WEBTOON as a spec answers it through the page's `specWebtoon`, else as recorded
+// (tests/fixtures/webtoon/pages), by the address it answered; a retry's throwaway `_` is left out, as WEBTOON left it out
+// (tests/fixtures/webtoon/pages/README.md), and any other address is refused
 const webtoonPage = (input: string) => {
   const asked = new URL(input)
   asked.searchParams.delete('_')
-  const recorded = (WEBTOON_CHAPTERS as Record<string, { status: number, location?: string, page?: string }>)[asked.href]
+  const recorded = (globalThis as { specWebtoon?: Record<string, WebtoonAnswer> }).specWebtoon?.[asked.href] ?? (WEBTOON_CHAPTERS as Record<string, WebtoonAnswer>)[asked.href]
   if (!recorded) throw new TypeError(`no recorded answer for ${input}`)
-  return new Response(recorded.page ? WEBTOON_PAGES[recorded.page] : null, { status: recorded.status, headers: recorded.location ? { location: recorded.location } : {} })
+  return new Response(recorded.body ?? (recorded.page ? WEBTOON_PAGES[recorded.page] : null), { status: recorded.status, headers: recorded.location ? { location: recorded.location } : {} })
 }
 
 const { title: BREAKING_BAD_TITLE } = BREAKING_BAD.data
@@ -327,7 +331,8 @@ const TMDB: Record<string, string> = {
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
 // Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic; and
-// WEBTOON ten chapters' pages, a Fast Pass chapter's 404, and no other address on www.webtoons.com.
+// WEBTOON ten chapters' pages, a Fast Pass chapter's 404, and no other address on www.webtoons.com but those a spec
+// answers itself through the page's `specWebtoon`.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
