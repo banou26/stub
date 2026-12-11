@@ -7,6 +7,9 @@ import type { rooms } from '@fkn/lib'
 type RoomEvent = rooms.RoomEvent
 type Room = rooms.Room
 
+/** What a room answers a send that it relays and does not keep. */
+export const SENT = { seq: 0, stored: false }
+
 export const INVITE = 'Qm9yZWQtYnV0LWhhcHB5LWV2ZXJ5LWRheS1vay1va2F.https://anime.fkn.app/1b4e28ba2fa111d2883f0016d3cc'
 
 /** A room as the store sees one, with the wires to drive it from the test. */
@@ -28,11 +31,16 @@ export const fakeRoom = ({ self, owner, members = [self] }: { self: string, owne
     owner,
     defaults: () => ({ send: false, receive: true, maxMessageBytes: 262_144 }),
     members: async () => members.map(id => ({ id, permissions: perms, maxMessageBytes: 262_144 })),
-    send: vi.fn(async (text: string) => { sent.push(text) }),
+    // the party sends text alone; the room answers the message's seq and whether it keeps it (@fkn/lib 0.9.98)
+    send: vi.fn(async (data: string | ArrayBuffer | ArrayBufferView) => {
+      if (typeof data === 'string') sent.push(data)
+      return { seq: sent.length, stored: false }
+    }),
     // the surface the party never calls, present so the fake satisfies `Room`
     edit: vi.fn(async () => {}),
     delete: vi.fn(async () => {}),
-    backlog: vi.fn(async () => ({ last: 0, more: false })),
+    backlog: vi.fn(async () => ({ last: 0, more: false, seq: 0, messages: [], unreadable: [] })),
+    follow: vi.fn(() => () => {}),
     limit: vi.fn(async () => {}),
     claim: vi.fn(async () => {}),
     release: vi.fn(async () => {}),

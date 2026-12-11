@@ -16,7 +16,7 @@ import { linkMedia } from '../../../src/party/bridge'
 import { ASK_HOLD_MS, ASK_THROTTLE_MS, expectedTime, HEARTBEAT_MS, SETTLE_MS, type PlaybackCorrection } from '../../../src/party/playback'
 import { STATUS_CHECK_MS } from '../../../src/party/status'
 import { STATUS_GAP_MS } from '../../../src/party/store'
-import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
+import { api, fakeRoom, INVITE, memoryStorage, SENT } from '../party/fake-room'
 
 // the REAL store, over a fake room each test builds, behind the module every component imports
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
@@ -479,10 +479,11 @@ describe('a follower not following playback', () => {
      */
     const level = async () => {
       const fake = fakeRoom({ self: 'me', owner: 'host', members: ['host', 'me'] })
-      fake.room.send.mockImplementation(async text => {
-        const message = decodePartyMessage(text)
-        if (message?.t !== 'ping') return
+      fake.room.send.mockImplementation(async data => {
+        const message = typeof data === 'string' ? decodePartyMessage(data) : undefined
+        if (message?.t !== 'ping') return SENT
         setTimeout(() => { seq++; fake.emit({ type: 'message', message: { envelope: null, seq, from: 'host', at: seq, text: encodePartyMessage({ t: 'pong', n: message.n, at: message.at, host: Date.now() }) }, replayed: false }) }, 50)
+        return SENT
       })
       current.store = createPartyStore(api(fake.room), memoryStorage())
       await current.store.join(INVITE)

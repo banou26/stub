@@ -13,7 +13,7 @@ import { advance, HEARTBEAT_MS } from '../../../src/party/playback'
 import { pluginPlaybackLink } from '../../../src/party/plugin-link'
 import { decodePartyMessage, encodePartyMessage, NO_GRANTS } from '../../../src/party/protocol'
 import { createPartyStore } from '../../../src/party/store'
-import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
+import { api, fakeRoom, INVITE, memoryStorage, SENT } from '../party/fake-room'
 import { mount, unmount } from './dom'
 
 // A watch party of two in fake time: the guest is the real PartyPlayback over the real store and a real link
@@ -200,9 +200,10 @@ export const simulate = async (scenario: Scenario, useStore: (store: PartyStore)
       fake.emit({ type: 'message', message: { envelope: null, seq, from: 'host', at: seq, text: encodePartyMessage(message) }, replayed: false })
     }, delivered - Date.now())
   }
-  fake.room.send.mockImplementation(async (text: string) => {
-    const message = decodePartyMessage(text)
+  fake.room.send.mockImplementation(async data => {
+    const message = typeof data === 'string' ? decodePartyMessage(data) : undefined
     if (message?.t === 'ping') setTimeout(() => deliver({ t: 'pong', n: message.n, at: message.at, host: hostNow() }), delay())
+    return SENT
   })
   await store.join(INVITE)
 
