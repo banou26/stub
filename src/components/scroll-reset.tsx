@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks'
 
-import { cancelReset, carryRows, keepRows, resetsScroll, returnTop, scheduleReset, takeAskedTop } from '../router/scroll-reset'
+import { backFromReader, cancelReset, carryRows, holdAt, keepRows, resetsScroll, returnTop, scheduleReset, showRow, takeAskedTop, WINDOW } from '../router/scroll-reset'
 import { pageOver } from '../router/page-under'
 import type { Navigation, NavigationKind, Place } from '../router/scroll-reset'
 
@@ -34,7 +34,9 @@ const ScrollReset = () => {
         // with a same-page `replaceState` whenever the enabled plugins change or a pop lands.
         // `scheduleReset` waits a frame; see it for why the reset cannot run here.
         const top = resetsScroll(navigation) ? 0 : returnTop(navigation)
+        const left = backFromReader(navigation)
         if (top !== undefined) scheduleReset(top)
+        else if (left !== undefined) holdAt(left)
       }
       addEventListener(event, listener)
       return () => removeEventListener(event, listener)
@@ -42,8 +44,10 @@ const ScrollReset = () => {
     // a browser without the Navigation API draws the home rows at their first cards after Back, as before STUB-412
     globalThis.navigation?.addEventListener('navigate', keepRows)
     globalThis.navigation?.addEventListener('currententrychange', carryRows)
+    const unshow = showRow(WINDOW, () => scrollY)
     return () => {
       cancelReset()
+      unshow()
       for (const remove of listeners) remove()
       globalThis.navigation?.removeEventListener('navigate', keepRows)
       globalThis.navigation?.removeEventListener('currententrychange', carryRows)
