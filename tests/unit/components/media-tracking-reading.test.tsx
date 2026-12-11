@@ -175,6 +175,38 @@ test('the same frames scrolled by the viewer, then Next, count the chapter read'
   expect(writes()).toEqual([{ progress: 315 }])
 })
 
+// Mutation: drop the scroll still moving on hiding or on leaving, and reading to the end and going at once counts nothing.
+test('a scroll to 900 then the page hidden half a second later counts the chapter read; a jump there counts nothing', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const jumped = await opened()
+  await jumped.step(() => {
+    jumped.scrolled(0.9, 2 * SCREEN + 1)
+    jumped.clock.advance(SETTLED_MS / 2)
+    jumped.link.hidden(true)
+  })
+  expect(writes(), 'the jump').toEqual([])
+  unmount(hosts.pop()!)
+
+  const { link, clock, step, scrolled } = await opened()
+  await step(() => {
+    scrolled(0.9, SCREEN)
+    clock.advance(SETTLED_MS / 2)
+    link.hidden(true)
+  })
+  expect(writes()).toEqual([{ progress: 315 }])
+})
+
+test('a scroll to 900 then the chapter left half a second later, the row still listening, counts it read', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, clock, step, scrolled } = await opened()
+  await step(() => {
+    scrolled(0.9, SCREEN)
+    clock.advance(SETTLED_MS / 2)
+    link.dispose()
+  })
+  expect(writes()).toEqual([{ progress: 315 }])
+})
+
 test('a jump past 850 keeps no finished mark over the place it left, and counts no read', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
   const { reads } = await opened()

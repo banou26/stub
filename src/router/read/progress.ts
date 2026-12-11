@@ -57,15 +57,16 @@ export type ReadingLink = ProgressLink & {
 /**
  * The link of one chapter, made once its strip is laid out. It reports at once to a new listener, then once a scroll of
  * the viewer's has stopped for SETTLED_MS, on Next, on hiding the page, on an `acted` that ends a pause (so a chapter
- * that fits on one screen counts once the viewer acts in it) and on going idle while not paused. A report is paused
- * until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, the scroll End or Home
- * starts or one move of more than two screens as a scroll bar drag makes, through the whole of its motion and until the
- * viewer scrolls again once it has stopped, each report meanwhile
- * at the place the jump left rather than where it went; while the page is hidden; and after IDLE_MS with no act. It is
- * ended with the strip's end on screen and not paused. A place with `moved` 0 is the reader's own, neither reading nor a
- * jump, and so is the first place after a `seek` that moves the strip, which drops a pending scroll reset
- * (src/router/scroll-reset.ts) and then calls `scroll`. `screen` is the window's height; `now` and `wait` are the clock
- * and the timers, for a test to drive.
+ * that fits on one screen counts once the viewer acts in it) and on going idle while not paused. A scroll not stopped
+ * yet when the page is hidden or the link disposed is reported first, as it would be once stopped, so a chapter read to
+ * its end and left at once counts: on `dispose`, to the listeners it has at that moment, then it drops them. A report
+ * is paused until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, the scroll End
+ * or Home starts or one move of more than two screens as a scroll bar drag makes, through the whole of its motion and
+ * until the viewer scrolls again once it has stopped, each report meanwhile at the place the jump left rather than
+ * where it went; while the page is hidden; and after IDLE_MS with no act. It is ended with the strip's end on screen
+ * and not paused. A place with `moved` 0 is the reader's own, neither reading nor a jump, and so is the first place
+ * after a `seek` that moves the strip, which drops a pending scroll reset (src/router/scroll-reset.ts) and then calls
+ * `scroll`. `screen` is the window's height; `now` and `wait` are the clock and the timers, for a test to drive.
  */
 export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Date.now, wait: after = wait }: {
   /** Puts the strip at `time` thousandths at once, before the Reader tells its next place. */
@@ -84,7 +85,8 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
   let jump: 'none' | 'moving' | 'landed' = 'none'
   let own = false
   let live = true
-  let unsettle = () => {}
+  // set while a scroll of the viewer's has not stopped for SETTLED_MS, and cancels the wait for it
+  let unsettle: (() => void) | undefined
   // set while a key that leaps marks the scroll that follows it as a jump, and cancels that mark
   let unleap: (() => void) | undefined
   let unidle = () => {}
@@ -105,6 +107,16 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
     acted = true
     idle = false
     idleFromNow()
+  }
+  const settled = () => {
+    unsettle = undefined
+    report()
+    if (jump === 'moving') jump = 'landed'
+  }
+  // a scroll that has not stopped yet, reported now as it would be once stopped
+  const settle = () => {
+    unsettle?.()
+    if (unsettle) settled()
   }
   idleFromNow()
 
@@ -135,12 +147,8 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
         jump = 'moving'
       } else if (jump === 'landed') jump = 'none'
       act()
-      unsettle()
-      if (!live) return
-      unsettle = after(() => {
-        report()
-        if (jump === 'moving') jump = 'landed'
-      }, SETTLED_MS)
+      unsettle?.()
+      unsettle = live ? after(settled, SETTLED_MS) : undefined
     },
     acted: event => {
       if (event && leaps(event) && live) {
@@ -154,19 +162,19 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
     },
     hidden: hidden => {
       if (hidden === away) return
+      if (hidden) settle()
       away = hidden
-      if (!away) return
-      unsettle()
-      report()
+      if (away) report()
     },
     next: () => {
       act()
-      unsettle()
+      unsettle?.()
+      unsettle = undefined
       report()
     },
     dispose: () => {
+      settle()
       live = false
-      unsettle()
       unleap?.()
       unidle()
       listeners.clear()
