@@ -64,13 +64,13 @@ export type ReadingLink = ProgressLink & {
  * The link of one chapter, made once its strip is laid out. It reports at once to a new listener, then once a scroll of
  * the viewer's has stopped for SETTLED_MS, on Next, on hiding the page, on an `acted` that ends a pause (so a chapter
  * that fits on one screen counts once the viewer acts in it) and on going idle while not paused. A scroll not stopped
- * yet when the page is hidden or the link disposed is reported first, as it would be once stopped, so a chapter read to
- * its end and left at once counts: on `dispose`, to the listeners it has at that moment, then it drops them. A report
- * is paused until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, the scroll End
- * or Home starts or one move of more than two screens as a scroll bar drag makes, through the whole of its motion and
- * until the viewer scrolls again once it has stopped, each report meanwhile at the place the jump left rather than
- * where it went; while the page is hidden; and after IDLE_MS with no act. It is ended with the strip's end on screen
- * and not paused. A place with `moved` 0 is the reader's own, neither reading nor a jump, and so is the first place
+ * yet when a jump starts, the page is hidden or the link disposed is reported first, as it would be once stopped, so a
+ * chapter read to its end and left at once, or with End, counts: on `dispose`, to the listeners it has at that moment,
+ * then it drops them. A report is paused until the viewer's own first act in this chapter (a scroll, `acted` or Next);
+ * after a jump, the scroll End or Home starts or one move of more than two screens as a scroll bar drag makes, through
+ * the whole of its motion and until the viewer scrolls again once it has stopped, each report meanwhile at the place
+ * the jump left rather than where it went; while the page is hidden; and after IDLE_MS with no act. It is ended with
+ * the strip's end on screen and not paused. A place with `moved` 0 is the reader's own, neither reading nor a jump, and so is the first place
  * after a `seek` that moves the strip, which drops a pending scroll reset (src/router/scroll-reset.ts) and then calls
  * `scroll`. `screen` is the window's height; `now` and `wait` are the clock and the timers, for a test to drive.
  */
@@ -141,18 +141,22 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
       scroll(target)
     },
     place: ({ progress, moved }) => {
-      const from = time
-      time = Math.round(progress * LENGTH)
+      const to = Math.round(progress * LENGTH)
       if (own || !moved) {
         own = false
+        time = to
         return
       }
       if (unleap || Math.abs(moved) > JUMP_SCREENS * screen()) {
+        if (jump === 'none') {
+          settle()
+          held = time
+        }
         unleap?.()
         unleap = undefined
-        if (jump === 'none') held = from
         jump = 'moving'
       } else if (jump === 'landed') jump = 'none'
+      time = to
       scrolled = now()
       act()
       unsettle?.()

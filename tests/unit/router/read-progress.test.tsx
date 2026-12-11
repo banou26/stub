@@ -149,6 +149,18 @@ describe('the link of a chapter in the reader', () => {
     expect(link.ended?.()).toBe(true)
   })
 
+  // Mutation: let a jump's first move drop the scroll not stopped yet, and the place read to before a drag is never told.
+  test('a scroll not stopped yet when a jump starts is reported first, as reading, then the jump at that place', async () => {
+    const { clock, open, scrolled, told } = reading()
+    await open()
+    scrolled(0.3, 100)
+    clock.advance(SETTLED_MS / 2)
+    scrolled(0.9, 3 * SCREEN)
+    expect(told().slice(1)).toEqual([{ paused: false, time: 300 }])
+    clock.advance(SETTLED_MS)
+    expect(told().slice(1)).toEqual([{ paused: false, time: 300 }, { paused: true, time: 300 }])
+  })
+
   describe('End and Home', () => {
     const held = { altKey: false, ctrlKey: false, metaKey: false }
     // the eight frames of half a screen End or Home crosses a strip of five screens in, none of them a jump's alone

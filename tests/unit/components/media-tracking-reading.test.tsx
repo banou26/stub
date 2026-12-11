@@ -164,6 +164,22 @@ test('End then Next on a short chapter counts nothing and keeps the place before
   expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, 50, 1000, expect.any(Number)]])
 })
 
+// Mutation: let End's first frame drop the scroll not stopped yet, and reading to 870 then End and Next counts nothing.
+test('a scroll to 870 not stopped yet when End is pressed counts first: then Next raises the chapter read', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, clock, step, reads, ...read } = await opened()
+  await reads(0.8)
+  await step(() => {
+    read.scrolled(0.87, SCREEN)
+    clock.advance(SETTLED_MS / 2)
+    link.acted({ key: 'End', altKey: false, ctrlKey: false, metaKey: false })
+    toEnd(read, 0.87)
+    link.next()
+  })
+  expect(writes()).toEqual([{ progress: 315 }])
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!), 'kept finished, as the trackers count it').toEqual([[CHAPTER, expect.any(Number)]])
+})
+
 test('the same frames scrolled by the viewer, then Next, count the chapter read', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
   const { link, step, reads, ...read } = await opened()
