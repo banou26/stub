@@ -327,6 +327,26 @@ describe("the reading page's card on Social", () => {
     expect([fake.asks, fake.sent, fake.clears]).toEqual([1, [READING], 1])
   })
 
+  // Mutation: let a read be first sent paused, and Webtoons turned on ten minutes after the last scroll shares it paused.
+  test('Webtoons turned on once two minutes passed with no scroll send nothing; turned on within them, the card reads', async () => {
+    stored.clear()
+    const late = await opened()
+    await late.reads()
+    await pass(600_000)
+    await act(() => { setPosted('webtoons', true) })
+    await pass(IDLE_MS)
+    expect([fake.sent, fake.clears]).toEqual([[], 0])
+    unmount(hosts.pop()!)
+
+    stored.clear()
+    const { reads } = await opened()
+    await reads()
+    await pass(60_000)
+    await act(() => { setPosted('webtoons', true) })
+    await pass(IDLE_MS)
+    expect(fake.sent, 'the control: on 61 s after the scroll, its beat, then paused at two minutes').toStrictEqual([READING, READING, PAUSED])
+  })
+
   test('a book of a kind not turned on under Post to Social, as Manga and Webtoons are until then, asks Social nothing', async () => {
     stored.clear()
     const { reads } = await opened()

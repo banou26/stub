@@ -319,6 +319,21 @@ describe('createLiveActivitySession', () => {
     session.dispose()
   })
 
+  // Mutation: let a read be first sent paused, and a chapter's kind turned on long after its pause shows it 2 more minutes.
+  test('a read paused before its title is given is never sent; a watch is, paused, as before', async () => {
+    for (const [kind, sent] of [['watching', ['E1015 - Straw Hat Luffy (Paused)']], ['reading', []]] as const) {
+      const fake = fakeCalls('allowed')
+      const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000, kind })
+      session.report({ paused: false, time: 10, rate: 1 })
+      session.report({ paused: true, time: 130, rate: 1 })
+      session.updateMeta(BASE_META)
+      session.refreshPermission()
+      await flushMicrotasks()
+      expect(fake.sent.map(({ detail }) => detail), kind).toEqual(sent)
+      session.dispose()
+    }
+  })
+
   test("a watch party's catch-up nudge of the speed sends nothing, and a speed picked does at once", async () => {
     let now = 1_700_000_000_000
     const fake = fakeCalls('allowed')

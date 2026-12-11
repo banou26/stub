@@ -140,11 +140,11 @@ const PASSING: readonly LiveActivityState['state'][] = ['no-name', 'locked', 'un
 /**
  * Reports one watch, or a read with `kind` reading, to Social's live activity, never installing Social: from the first
  * play, once Social says it may; while it plays, at once on a seek, a speed or a title changed and otherwise every
- * LIVE_ACTIVITY_HEARTBEAT_MS; once at a pause, whatever changes until the next play; cleared at the end or on
- * `dispose`. An answer from Social stands until `refreshPermission`, except no Social name yet, the account's key
- * locked and Social out of reach: those, and a send Social refused for any reason but not allowed, are asked again at
- * the next beat. With no title given (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks
- * Social anything, and clears at once what it sent.
+ * LIVE_ACTIVITY_HEARTBEAT_MS; once at a pause, whatever changes until the next play, though a read is never first sent
+ * paused; cleared at the end or on `dispose`. An answer from Social stands until `refreshPermission`, except no Social
+ * name yet, the account's key locked and Social out of reach: those, and a send Social refused for any reason but not
+ * allowed, are asked again at the next beat. With no title given (`updateMeta(undefined)`, a title the viewer keeps out)
+ * it neither sends nor asks Social anything, and clears at once what it sent.
  */
 export const createLiveActivitySession = (
   calls: LiveActivityCalls,
@@ -194,11 +194,12 @@ export const createLiveActivitySession = (
     permission = state === 'allowed' ? 'allowed' : PASSING.includes(state) ? 'later' : 'blocked'
   }
 
-  // the activity's key when it is to be sent: the first, the first at a pause, and while it plays one forced, changed, or
-  // with playback moved off where the last one put it, a watch party's catch-up nudge of the speed aside
+  // the activity's key when it is to be sent: the first, unless a read's paused one, which sent then could show for longer
+  // than PAUSED_ACTIVITY_TTL_MS after its pause; the first at a pause; and while it plays one forced, changed, or with
+  // playback moved off where the last one put it, a watch party's catch-up nudge of the speed aside
   const sendKey = (playback: WatchingPlayback, activity: LiveActivity, at: number, force: boolean) => {
     const key = JSON.stringify({ ...activity, timestamps: undefined })
-    if (!lastSent) return key
+    if (!lastSent) return playback.paused && kind === 'reading' ? undefined : key
     if (playback.paused) return lastSent.paused ? undefined : key
     if (force || key !== lastSent.key) return key
     const expected = lastSent.time + (at - lastSent.at) / 1000 * lastSent.rate
