@@ -55,5 +55,5 @@ above, as `overgeared` (Overgeared, recommended on the same Solo Leveling page) 
 an address in Japan, not a slug gone; whether it answers through FKN's relays was not measured. A slug no series has
 answers 404 with the other page. Both settle with no unit.
 
-Hand-made in the tests, and never answered by Tapas: a series page with no app link, a 404 and a 500 on a list
-window, and a second slug answered with Solo Leveling's page.
+Hand-made in the tests, and never answered by Tapas: a series page with no app link, one naming no kind, a 404 and a
+500 on a list window, and a second slug answered with Solo Leveling's page.
