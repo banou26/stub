@@ -559,8 +559,9 @@ const Chapter = () => {
 
   const [retried, setRetried] = useState<{ uri: string }>()
   const [answer, setAnswer] = useState<{ uri: string, shown: Shown }>()
-  const pictures = off ? undefined : kept.get(chapterUri)
-  const shown: Shown | undefined = off ? undefined : pictures ? { kind: 'pictures', pictures } : answer?.uri === chapterUri ? answer.shown : undefined
+  const own = answer?.uri === chapterUri ? answer.shown : undefined
+  const pictures = kept.get(chapterUri)
+  const shown: Shown | undefined = off ? undefined : own?.kind !== 'failed' && pictures ? { kind: 'pictures', pictures } : own
   useEffect(() => {
     if (off || kept.has(chapterUri)) return
     let left = false
@@ -612,15 +613,12 @@ const Chapter = () => {
     if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind === 'pictures') kept.set(ahead, read.pictures) }, () => {})
   }, [ahead])
 
+  // a chapter whose pictures broke keeps its list, which Retry draws again with no read
   const retry = () => {
-    kept.delete(chapterUri)
     setAnswer(undefined)
     setRetried({ uri: chapterUri })
   }
-  const broken = () => {
-    kept.delete(chapterUri)
-    setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
-  }
+  const broken = () => setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
 
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
   const named = ({ row, platform }: { row: ChapterRow, platform: ChapterPlatform }) => chapterName(intl, { number: row.number, title: platform.title })

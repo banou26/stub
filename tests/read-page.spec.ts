@@ -408,10 +408,13 @@ test('a picture that fails is loaded again three times, then its box offers Retr
   for (const index of [1, 2, 3]) failing.add(picture(index))
   await page.reload()
   await expect(line(page).locator('p'), 'three in a row').toHaveText('Could not load this chapter', { timeout: 30_000 })
+  const read = async () => (await relayed(page)).filter(url => url.startsWith(built('en', 2154, 314)))
+  expect(await read(), 'the chapter\'s page, read once').toHaveLength(1)
   for (const index of [1, 2, 3]) failing.delete(picture(index))
   await line(page).getByRole('button', { name: 'Retry' }).click()
   await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
   await expect.poll(() => boxes(page).nth(0).locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  expect(await read(), 'Retry draws the pictures listed, asking WEBTOON for no page').toHaveLength(1)
 })
 
 test('WEBTOON turned off in another tab stops the chapter at once, its pictures with it, and turned on brings it back', async ({ page }) => {
