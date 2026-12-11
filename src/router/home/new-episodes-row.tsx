@@ -1,7 +1,8 @@
+import type { ComponentChildren } from 'preact'
 import type { CSSProperties } from 'react'
 import type { Kinded } from '../../components/kind-tag'
 import type { StoredWork } from './new-episodes'
-import type { RowCellProps } from './card-row'
+import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
 import { useEffect, useMemo, useState } from 'preact/hooks'
@@ -85,7 +86,8 @@ const cardStyle = css`
   .new { color: #8fd18f; font-weight: 600; }
 `
 
-const rowStyle = css`
+/** A home row of cards of the viewer's lists: its heading over its cards, at the gutter of home's other rows. */
+export const rowStyle = css`
   display: flex;
   flex-direction: column;
   --card-gutter: 100px;
@@ -128,29 +130,41 @@ export const useNewEpisodes = () => {
 
 type NewEpisode = ReturnType<typeof useNewEpisodes>['episodes'][number]
 
+/**
+ * A card of a work on the viewer's lists, which opens its preview: the cover, the title, `children` under it, and the
+ * format its list names, else the one `stored` names.
+ */
+export const ListedCard = ({ work, stored, style, children }: { work: NewEpisode['work'], stored?: Kinded, style?: CSSProperties, children: ComponentChildren }) => (
+  <Link to={getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })} css={cardStyle} className="card" style={style}>
+    {work.summary.cover ? <img src={work.summary.cover} alt="" loading="lazy"/> : undefined}
+    <div className="about">
+      <span className="title">{work.summary.title ?? work.uri}</span>
+      <span className="facts">{children}</span>
+    </div>
+    {/* a device's own list names no format */}
+    <KindTag media={work.type ? work : stored ?? work}/>
+  </Link>
+)
+
 /** One new episode's card, which opens its work: the cover, the title, the episode to watch next and how many are out. */
 export const NewEpisodeCard = ({ episode: { work, next, count, stored }, style }: { episode: NewEpisode, style?: CSSProperties }) => {
   const intl = useIntl()
   return (
-    <Link to={getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })} css={cardStyle} className="card" style={style}>
-      {work.summary.cover ? <img src={work.summary.cover} alt="" loading="lazy"/> : undefined}
-      <div className="about">
-        <span className="title">{work.summary.title ?? work.uri}</span>
-        <span className="facts">
-          <span>{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: next })}</span>
-          <span className="new">{intl.formatMessage({ id: '{count, plural, one {{count} new} other {{count} new}}#episodes out and not watched', defaultMessage: '{count, plural, one {{count} new} other {{count} new}}', description: 'episodes out and not watched' }, { count })}</span>
-        </span>
-      </div>
-      {/* a device's own list names no format */}
-      <KindTag media={work.type ? work : stored ?? work}/>
-    </Link>
+    <ListedCard work={work} stored={stored} style={style}>
+      <span>{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: next })}</span>
+      <span className="new">{intl.formatMessage({ id: '{count, plural, one {{count} new} other {{count} new}}#episodes out and not watched', defaultMessage: '{count, plural, one {{count} new} other {{count} new}}', description: 'episodes out and not watched' }, { count })}</span>
+    </ListedCard>
   )
 }
+
+/** A row cell's style for a card of the viewer's lists: the cell's place, the card's size and the row's gutter. */
+export const cellStyle = (style: CSSProperties, { width, height }: RowCard): CSSProperties =>
+  ({ ...style, width, height, marginInlineStart: 'var(--card-gutter, 100px)' })
 
 const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: NewEpisode[] }>) => {
   const episode = episodes[columnIndex]
   return episode
-    ? <NewEpisodeCard episode={episode} style={{ ...style, width: card.width, height: card.height, marginInlineStart: 'var(--card-gutter, 100px)' }}/>
+    ? <NewEpisodeCard episode={episode} style={cellStyle(style, card)}/>
     : null
 }
 
