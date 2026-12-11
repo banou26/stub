@@ -159,6 +159,20 @@ test('a host who opens a chapter in the reader moves no guest: no page and no sc
   await expect.poll(sent, 'the next page takes the party along').toContainEqual(['nav', '/title/ag:(anilist:105778)'])
 })
 
+// A book's own reader address opens the host's own next chapter, which a guest's count would name otherwise. Mutation:
+// read only a chapter's address as the reader.
+test('a host who opens a book\'s own reader address moves no guest, as for a chapter', async ({ page }) => {
+  await page.goto(`${ORIGIN}${WATCH}?view=reading`)
+  const sent = () => page.evaluate(() => (window as unknown as { specSent: () => { t: string, path?: string }[] }).specSent()
+    .filter(message => ['nav', 'scroll', 'state'].includes(message.t)).map(message => [message.t, message.path ?? null]))
+  await expect.poll(sent, 'the control: the book\'s page goes out').toContainEqual(['nav', '/title/ag:(anilist:119257)'])
+  const before = (await sent()).length
+  await page.evaluate(() => (window as unknown as { specGo: (path: string) => Promise<void> }).specGo('/read/ag:(anilist:119257)'))
+  await page.evaluate(() => document.dispatchEvent(new Event('scroll')))
+  await page.waitForTimeout(1_500)
+  expect((await sent()).slice(before), 'nothing goes out').toEqual([])
+})
+
 // HOR-1066: the owner renamed the button to make it smaller, so in no language may it grow past its old name
 const BEFORE: Record<string, string> = {
   en: 'Watch together', de: 'Gemeinsam schauen', 'es-419': 'Ver juntos', fr: 'Regarder ensemble', it: 'Guarda insieme',
