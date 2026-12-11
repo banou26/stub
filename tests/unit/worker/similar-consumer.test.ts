@@ -7,13 +7,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 
 import type { SimilarOutcome } from '../../../src/sources/similar'
 
+import { buildHandlesFromUri } from '../../../src/sources/utils'
 import { closeRoot, openRoot, type RequestContext } from '../../../src/worker/request-context'
 import { MAX_ASKS_PER_PAIR, planSimilarAsks, resetSimilarAsks, resolveSimilarRuns, runEvidence } from '../../../src/worker/similar-consumer'
-import { findAggregatedMedia, findPartOfMedia, resetStore, upsertEpisodes, upsertMedia } from '../../../src/worker/store/db'
+import { findAggregatedMedia, findPartOfMedia } from '../../../src/worker/store/db'
 import { closeGraph, setGraphEnabled } from '../../../src/worker/graph/engine'
 import { exportAsks } from '../../../src/worker/graph/asks'
 import { graphReady } from '../../../src/worker/graph/schema'
 import { setReadStore } from '../../../src/worker/graph/read'
+import { land, resetStores } from './land'
 
 const media = (
   uri: string,
@@ -41,31 +43,38 @@ const episode = (uri: string, mediaUri: string, title: string) => ({
 
 const uris = (medias: { uri: string }[]) => medias.map(m => m.uri).sort()
 
+/** A uri named and nothing more, which neither store reads as a row until its own source describes it. */
+const bare = (uri: string) => ({ uri, origin: uri.slice(0, uri.indexOf(':')), id: uri.slice(uri.indexOf(':') + 1) })
+
+/** A source's answer: its row, claiming to be each of `named`, a bare uri or a node describing one. */
+const answering = (row: object, ...named: (string | object)[]) =>
+  ({ ...row, handles: named.map(node => ({ relation: 'SAME_AS', node: typeof node === 'string' ? bare(node) : node })) }) as any
+
+const ANILIST_1 = media('anilist:1', 'RUN', { score: 0.8, startDate: '2026-01-01', episodeCount: 12, titles: ['Show', 'Season 3'] })
+
+/** AniList's answer for the run: kitsu:2 and the crunchyroll series, `named` beside them, and `episodes` */
+const anilistAnswer = (episodes: unknown[], ...named: (string | object)[]) => ({ ...answering(ANILIST_1, 'kitsu:2', 'cr:X', ...named), episodes })
+
 /** anilist:1 and kitsu:2, one run, PART_OF a crunchyroll series and an imdb title, with two episodes */
 const storeRun = async () => {
-  await upsertMedia(
-    [
-      media('anilist:1', 'RUN', { score: 0.8, startDate: '2026-01-01', episodeCount: 12, titles: ['Show', 'Season 3'] }),
-      media('kitsu:2', 'RUN', { score: 0.3, startDate: '2026-07-04', episodeCount: 14, titles: ['Show'] }),
-      media('cr:X', 'CONTAINER'),
-      media('imdb:tt1', 'CONTAINER'),
-    ],
-    [
-      { mediaUri: 'anilist:1', handleUri: 'kitsu:2' },
-      { mediaUri: 'anilist:1', handleUri: 'cr:X' },
-      { mediaUri: 'kitsu:2', handleUri: 'imdb:tt1' },
-    ]
+  await land(
+    anilistAnswer([episode('anilist:1-1', 'anilist:1', 'Alpha'), episode('anilist:1-2', 'anilist:1', 'Beta')]),
+    answering(media('kitsu:2', 'RUN', { score: 0.3, startDate: '2026-07-04', episodeCount: 14, titles: ['Show'] }), 'imdb:tt1'),
+    media('cr:X', 'CONTAINER'),
+    media('imdb:tt1', 'CONTAINER'),
   )
-  await upsertEpisodes([episode('anilist:1-1', 'anilist:1', 'Alpha'), episode('anilist:1-2', 'anilist:1', 'Beta')], [])
   return findAggregatedMedia('anilist:1')
 }
 
 /** three more titled episodes on anilist:1, which is the evidence Rule 2 reads and a new fingerprint */
 const addEpisodeTitles = () =>
-  upsertEpisodes(
-    [episode('anilist:1-3', 'anilist:1', 'Gamma'), episode('anilist:1-4', 'anilist:1', 'Delta'), episode('anilist:1-5', 'anilist:1', 'Epsilon')],
-    []
-  )
+  land(anilistAnswer([episode('anilist:1-3', 'anilist:1', 'Gamma'), episode('anilist:1-4', 'anilist:1', 'Delta'), episode('anilist:1-5', 'anilist:1', 'Epsilon')]))
+
+/** A run's own row, and the run's AniList answer naming it as AniList names a run of another origin it has found. */
+const claimRun = (uri: string) => land(media(uri, 'RUN', { titles: ['Show'] }), anilistAnswer([], uri))
+
+/** A run's own row joined to anilist:1 by an echo of the page's address alone, which a source asserts nothing with. */
+const echoRun = (uri: string) => land({ ...media(uri, 'RUN', { titles: ['Show'] }), handles: buildHandlesFromUri('ag:(anilist:1)', 'cr') })
 
 const episodeTitlesOfCall = (ask: ReturnType<typeof vi.fn>, index: number) =>
   ((ask.mock.calls[index] as unknown as [string, { episodeTitles?: string[] }])[1].episodeTitles ?? [])
@@ -85,8 +94,8 @@ const refuser = () => vi.fn(async (): Promise<SimilarOutcome> => REFUSED)
 const decliner = (reason: 'ceiling' | 'timeout' | 'error') => vi.fn(async (): Promise<SimilarOutcome> => ({ outcome: 'declined', reason }))
 
 let root: RequestContext
-beforeEach(() => {
-  resetStore()
+beforeEach(async () => {
+  await resetStores()
   resetSimilarAsks()
   root = openRoot('MEDIA')
   return () => closeRoot(root.rootId)
@@ -123,13 +132,13 @@ test('an ask is anchored on a member a source has described, never on a bare cla
   // `anidb:0` is the shape the offline source's `anidb:14758` handle has on the live page: a row
   // carrying a url and nothing else, which is enough to store (a row of pure identity is refused as a
   // placeholder) and nothing a rule can read
-  await upsertMedia(
-    [
-      { ...media('anidb:0', 'RUN', { titles: [] }), url: 'https://anidb.net/anime/0' } as any,
+  await land(
+    answering(
       media('anilist:1', 'RUN', { score: 0.8, startDate: '2026-07-04', episodeCount: 12, titles: ['Show'] }),
-      media('cr:X', 'CONTAINER'),
-    ],
-    [{ mediaUri: 'anilist:1', handleUri: 'anidb:0' }, { mediaUri: 'anilist:1', handleUri: 'cr:X' }]
+      { ...media('anidb:0', 'RUN', { titles: [] }), url: 'https://anidb.net/anime/0' },
+      'cr:X',
+    ),
+    media('cr:X', 'CONTAINER'),
   )
   const ask = recorder()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -148,7 +157,7 @@ test('the answer lands as SAME_AS of the run once its row arrives, and the conta
   await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
 
   // the answering extractor's own insertion, which the deferred claim has been waiting for
-  await upsertMedia([media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 })], [])
+  await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
 
   const merged = await findAggregatedMedia('anilist:1')
   expect(uris(merged)).toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
@@ -163,7 +172,7 @@ test('a cluster is asked once per session, and growing does not re-ask', async (
   await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
 
-  await upsertMedia([media('mal:9', 'RUN')], [{ mediaUri: 'anilist:1', handleUri: 'mal:9' }])
+  await land(answering(media('mal:9', 'RUN'), 'anilist:1'))
   const grown = await findAggregatedMedia('anilist:1')
   expect(uris(grown)).toContain('mal:9')
   await resolveSimilarRuns(grown, root, { ask, implemented })
@@ -223,10 +232,7 @@ test('asks per pair are capped', async () => {
 
 test('two runs of one show keep their own records', async () => {
   const s1 = await storeRun()
-  await upsertMedia(
-    [media('anilist:5', 'RUN', { titles: ['Show Season 3'], startDate: '2026-07-04', episodeCount: 14 })],
-    [{ mediaUri: 'anilist:5', handleUri: 'cr:X' }]
-  )
+  await land(answering(media('anilist:5', 'RUN', { titles: ['Show Season 3'], startDate: '2026-07-04', episodeCount: 14 }), 'cr:X'))
   const s3 = await findAggregatedMedia('anilist:5')
   expect(uris(s3), 'the setup: season 3 is its own run under the same show').toEqual(['anilist:5'])
   const ask = refuser()
@@ -240,19 +246,13 @@ test('two runs of one show keep their own records', async () => {
 })
 
 test('a cold read with no evidence burns nothing', async () => {
-  await upsertMedia(
-    [{ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, media('cr:Z', 'CONTAINER')],
-    [{ mediaUri: 'mal:3', handleUri: 'cr:Z' }]
-  )
+  await land(answering({ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, 'cr:Z'), media('cr:Z', 'CONTAINER'))
   const ask = recorder()
 
   await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
 
-  await upsertMedia(
-    [media('kitsu:4', 'RUN', { titles: ['Show'], startDate: '2026-07-04', episodeCount: 12 })],
-    [{ mediaUri: 'mal:3', handleUri: 'kitsu:4' }]
-  )
+  await land(answering(media('kitsu:4', 'RUN', { titles: ['Show'], startDate: '2026-07-04', episodeCount: 12 }), 'mal:3'))
   await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
   expect(ask, 'the first read holding evidence is the first ask').toHaveBeenCalledTimes(1)
 })
@@ -282,9 +282,9 @@ test('one ask in flight per pair, which a second run waits out, and evidence tha
 })
 
 test('a run with no titles is not asked until a title lands', async () => {
-  await upsertMedia(
-    [{ ...media('mal:3', 'RUN', { titles: [], startDate: '2026-07-04', episodeCount: 12 }), titles: [], categories: ['ANIME'] }, media('cr:Z', 'CONTAINER')],
-    [{ mediaUri: 'mal:3', handleUri: 'cr:Z' }]
+  await land(
+    answering({ ...media('mal:3', 'RUN', { titles: [], startDate: '2026-07-04', episodeCount: 12 }), titles: [], categories: ['ANIME'] }, 'cr:Z'),
+    media('cr:Z', 'CONTAINER'),
   )
   const ask = recorder()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -293,7 +293,7 @@ test('a run with no titles is not asked until a title lands', async () => {
   expect(ask, 'an answer could not be checked against the show').toHaveBeenCalledTimes(0)
   expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer skipped '))).toHaveLength(1)
 
-  await upsertMedia([media('kitsu:4', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'mal:3', handleUri: 'kitsu:4' }])
+  await land(answering(media('kitsu:4', 'RUN', { titles: ['Show'] }), 'mal:3'))
   await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
   warn.mockRestore()
@@ -305,7 +305,7 @@ test('an answer titled for another show is refused, and the same titles do not a
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
   await resolveSimilarRuns(cluster, root, { ask, implemented })
-  await upsertMedia([media('cr:X-S3', 'RUN', { titles: ['Grand Blue Dreaming'] })], [])
+  await land(media('cr:X-S3', 'RUN', { titles: ['Grand Blue Dreaming'] }))
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'a season of another show is never our run').toEqual(['anilist:1', 'kitsu:2'])
   expect(warn.mock.calls.map(call => String(call[0])))
@@ -327,9 +327,9 @@ const NATIVE = '無職転生 Ⅲ ～異世界行ったら本気だす～'
 const CR_SEASON_3 = { uri: 'cr:G24H1N3MP-GS00374452', origin: 'cr', id: 'G24H1N3MP-GS00374452', scope: 'RUN', titles: [{ title: 'Mushoku Tensei: Jobless Reincarnation' }] }
 
 test('a title landing after a refusal by title asks again, and the English title is what passes', async () => {
-  await upsertMedia(
-    [media('kitsu:49002', 'RUN', { score: 0.3, titles: [ROMAJI], startDate: '2026-07-04', episodeCount: 14 }), media('cr:G24H1N3MP', 'CONTAINER')],
-    [{ mediaUri: 'kitsu:49002', handleUri: 'cr:G24H1N3MP' }]
+  await land(
+    answering(media('kitsu:49002', 'RUN', { score: 0.3, titles: [ROMAJI], startDate: '2026-07-04', episodeCount: 14 }), 'cr:G24H1N3MP'),
+    media('cr:G24H1N3MP', 'CONTAINER'),
   )
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered(CR_SEASON_3))
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -339,13 +339,10 @@ test('a title landing after a refusal by title asks again, and the English title
   expect(ask, 'the romaji title alone refuses the answer, and the same title is not asked again').toHaveBeenCalledTimes(1)
   expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer refused-by-title '))).toHaveLength(1)
 
-  await upsertMedia(
-    [media('anilist:178789', 'RUN', { score: 0.8, titles: [ENGLISH, ROMAJI, NATIVE], startDate: '2026-07-04', episodeCount: 14 })],
-    [{ mediaUri: 'anilist:178789', handleUri: 'kitsu:49002' }]
-  )
+  await land(answering(media('anilist:178789', 'RUN', { score: 0.8, titles: [ENGLISH, ROMAJI, NATIVE], startDate: '2026-07-04', episodeCount: 14 }), 'kitsu:49002'))
   await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
   expect(ask, 'a new title is a new question').toHaveBeenCalledTimes(2)
-  await upsertMedia([media('cr:G24H1N3MP-GS00374452', 'RUN', { titles: ['Mushoku Tensei: Jobless Reincarnation'], startDate: '2026-07-04', episodeCount: 14 })], [])
+  await land(media('cr:G24H1N3MP-GS00374452', 'RUN', { titles: ['Mushoku Tensei: Jobless Reincarnation'], startDate: '2026-07-04', episodeCount: 14 }))
   expect(uris(await findAggregatedMedia('kitsu:49002'))).toEqual(['anilist:178789', 'cr:G24H1N3MP-GS00374452', 'kitsu:49002'])
   warn.mockRestore()
 })
@@ -355,10 +352,8 @@ test('a title landing after a refusal by title asks again, and the English title
 // merged pair sat "in flight" for the session with nothing to say about it (2026-09-05).
 test('a record absorbed while its ask is in flight does not leave the merged pair stuck', async () => {
   const a = await storeRun()
-  await upsertMedia(
-    [media('mal:7', 'RUN', { titles: ['Show'], startDate: '2026-07-04', episodeCount: 12 })],
-    [{ mediaUri: 'mal:7', handleUri: 'cr:X' }]
-  )
+  const mal7 = media('mal:7', 'RUN', { titles: ['Show'], startDate: '2026-07-04', episodeCount: 12 })
+  await land(answering(mal7, 'cr:X'))
   const b = await findAggregatedMedia('mal:7')
   expect(uris(b), 'the setup: a second cluster under the same show').toEqual(['mal:7'])
   let settleB!: (outcome: SimilarOutcome) => void
@@ -372,7 +367,7 @@ test('a record absorbed while its ask is in flight does not leave the merged pai
   const inFlight = resolveSimilarRuns(b, root, { ask, implemented })
   await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
 
-  await upsertMedia([], [{ mediaUri: 'anilist:1', handleUri: 'mal:7' }])
+  await land(answering(mal7, 'cr:X', 'anilist:1'))
   const merged = await findAggregatedMedia('anilist:1')
   expect(uris(merged)).toEqual(['anilist:1', 'kitsu:2', 'mal:7'])
   const mergedRun = resolveSimilarRuns(merged, root, { ask, implemented })
@@ -399,10 +394,10 @@ test('an answer arriving after another run of its origin joined the cluster is r
 
   const first = resolveSimilarRuns(cluster, root, { ask, implemented })
   await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-  await upsertMedia([media('cr:X-S1', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1' }])
+  await claimRun('cr:X-S1')
   settle(answered())
   await first
-  await upsertMedia([media('cr:X-S3', 'RUN', { titles: ['Show'] })], [])
+  await land(media('cr:X-S3', 'RUN', { titles: ['Show'] }))
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'one origin, one run per cluster').toEqual(['anilist:1', 'cr:X-S1', 'kitsu:2'])
   expect(warn.mock.calls.map(call => String(call[0])))
@@ -432,7 +427,7 @@ test('an answer with no titles is refused', async () => {
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...ANSWER, titles: [] }))
 
   await resolveSimilarRuns(cluster, root, { ask, implemented })
-  await upsertMedia([media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 })], [])
+  await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'an answer that cannot be checked is not verified').toEqual(['anilist:1', 'kitsu:2'])
 })
@@ -455,21 +450,18 @@ test('an origin that does not implement the field, or already has a run in the c
   const asks = planSimilarAsks(cluster, findPartOfMedia(cluster), implemented)
   expect(asks.map(ask => ask.origin), 'imdb answers nothing, so it is not asked').toEqual(['cr'])
 
-  await upsertMedia([media('cr:X-S1', 'RUN')], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1' }])
+  await land(media('cr:X-S1', 'RUN'), anilistAnswer([], 'cr:X-S1'))
   const withRun = await findAggregatedMedia('anilist:1')
   expect(planSimilarAsks(withRun, findPartOfMedia(withRun), implemented), 'the cluster already holds a cr run').toEqual([])
 })
 
 test('a container-only cluster asks nothing, and so does a run with no evidence', async () => {
-  await upsertMedia([media('tvmaze:7', 'CONTAINER'), media('cr:Y', 'CONTAINER')], [{ mediaUri: 'tvmaze:7', handleUri: 'cr:Y' }])
+  await land(answering(media('tvmaze:7', 'CONTAINER'), 'cr:Y'), media('cr:Y', 'CONTAINER'))
   const ask = recorder()
   await resolveSimilarRuns(await findAggregatedMedia('tvmaze:7'), root, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
 
-  await upsertMedia(
-    [{ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, media('cr:Z', 'CONTAINER')],
-    [{ mediaUri: 'mal:3', handleUri: 'cr:Z' }]
-  )
+  await land(answering({ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, 'cr:Z'), media('cr:Z', 'CONTAINER'))
   const bare = await findAggregatedMedia('mal:3')
   expect(runEvidence(bare, []), 'the setup: nothing to say about the run').toEqual({ titles: [], startDate: undefined, episodeCount: undefined, episodeTitles: [] })
   await resolveSimilarRuns(bare, root, { ask, implemented })
@@ -478,9 +470,9 @@ test('a container-only cluster asks nothing, and so does a run with no evidence'
 
 // STUB-374. Mutation: read every title of an answer, and a translation in it vouches for it.
 test('an answer named like the run only by a translation is refused by title', async () => {
-  await upsertMedia(
-    [media('kitsu:49002', 'RUN', { score: 0.3, titles: [ROMAJI], startDate: '2026-07-04', episodeCount: 14 }), media('cr:G24H1N3MP', 'CONTAINER')],
-    [{ mediaUri: 'kitsu:49002', handleUri: 'cr:G24H1N3MP' }]
+  await land(
+    answering(media('kitsu:49002', 'RUN', { score: 0.3, titles: [ROMAJI], startDate: '2026-07-04', episodeCount: 14 }), 'cr:G24H1N3MP'),
+    media('cr:G24H1N3MP', 'CONTAINER'),
   )
   const titles = [...CR_SEASON_3.titles, { title: ROMAJI, language: 'fr', class: 'TRANSLATED' }]
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...CR_SEASON_3, titles }))
@@ -503,7 +495,7 @@ test('a run\'s evidence names its main titles alone, never a translation', () =>
 test('a refusal claims nothing', async () => {
   const cluster = await storeRun()
   await resolveSimilarRuns(cluster, root, { ask: refuser(), implemented })
-  await upsertMedia([media('cr:X-S3', 'RUN', { startDate: '2026-07-04' })], [])
+  await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04' }))
 
   expect(uris(await findAggregatedMedia('anilist:1'))).toEqual(['anilist:1', 'kitsu:2'])
   expect(uris(await findAggregatedMedia('cr:X-S3')), 'the row is its own cluster').toEqual(['cr:X-S3'])
@@ -603,7 +595,7 @@ describe('the Ask log and the ask claim', () => {
 
     const first = resolveSimilarRuns(cluster, root, { ask, implemented })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    await upsertMedia([media('cr:X-S1', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1' }])
+    await claimRun('cr:X-S1')
     settle(answered())
     await first
 
@@ -640,26 +632,17 @@ describe('the Ask log and the ask claim', () => {
     setGraphEnabled(false)
 
     await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
-    await upsertMedia([media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 })], [])
+    await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
     expect(uris(await findAggregatedMedia('anilist:1')), 'the consumer did its whole job').toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
 
     setGraphEnabled(true)
     expect(await exportAsks(), 'and the log is untouched').toEqual(before)
   })
 
-  // The engine is opened once for the whole file and never torn down (closing it and reopening hangs
-  // the wasm module), so the claim table is the one piece of state that would otherwise carry from
-  // case to case: a pair another case already claimed is a no-op here, and an assertion over it could
-  // not see a leak. Emptied per case instead, which is what lets each one assert the WHOLE set.
-  beforeEach(async () => {
-    const { query } = await graphReady()
-    await query('MATCH ()-[c:CLAIMS]->() DELETE c')
-  })
-
   const claimsFrom = async (fromUri: string) => {
     const { query } = await graphReady()
     return query(
-      `MATCH (a:Media {uri: $uri})-[c:CLAIMS]->(b:Media)
+      `MATCH (a:Media {uri: $uri})-[c:CLAIMS]->(b:Media) WHERE c.provenance = 'ask'
        RETURN b.uri AS toUri, c.kind AS kind, c.provenance AS provenance, c.claimer AS claimer
        ORDER BY toUri, kind`,
       { uri: fromUri }
@@ -700,7 +683,7 @@ describe('the Ask log and the ask claim', () => {
 
     await resolveSimilarRuns(cluster, root, { ask: vi.fn(async () => containing()), implemented })
     // the answering source's own row, landing after the claim exactly as it does in the app
-    await upsertMedia([media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 })], [])
+    await land(media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 }))
 
     expect(uris(await findAggregatedMedia('anilist:1')), 'the container is not a member of the run').toEqual(['anilist:1', 'kitsu:2'])
     expect(before, 'the containers the page had before the ask').toEqual(['cr:X', 'imdb:tt1'])
@@ -719,9 +702,10 @@ describe('the Ask log and the ask claim', () => {
   // last assertion gains a second ask, about that season.
   test('the season a containing answer minted is never asked as if it were a show', async () => {
     await storeRun()
-    // the answering source's own row, and the PART_OF the claim becomes once the row describes itself
-    await upsertMedia([media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 })], [])
-    await upsertMedia([], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1', relation: 'PART_OF' }])
+    // the answering source's own row, and a PART_OF onto it as a containing answer claims one
+    await land(media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 }))
+    const anilist = anilistAnswer([])
+    await land({ ...anilist, handles: [...anilist.handles, { relation: 'PART_OF', node: bare('cr:X-S1') }] })
 
     const cluster = await findAggregatedMedia('anilist:1')
     const containers = findPartOfMedia(cluster)
@@ -752,7 +736,7 @@ describe('the Ask log and the ask claim', () => {
     // is never asked at all
     const running = resolveSimilarRuns(cluster, root, { ask, implemented })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    await upsertMedia([media('cr:X-S1', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1' }])
+    await claimRun('cr:X-S1')
     settle(containing())
     await running
 
@@ -828,7 +812,7 @@ describe('the Ask log and the ask claim', () => {
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     // the answering extractor's own row lands while the ask is in flight: the same uri the answer
     // is about to name, which is an answer and not the weld the other arm refuses
-    await upsertMedia([media('cr:X-S3', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S3' }])
+    await claimRun('cr:X-S3')
     settle(answered())
     await first
 
@@ -863,8 +847,8 @@ describe('the Ask log and the ask claim', () => {
     try {
       const run = resolveSimilarRuns(cluster, root, { ask, implemented })
       await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-      // the OLD store gains a different cr run; the graph gains nothing at all
-      await upsertMedia([media('cr:X-S1', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1' }])
+      // the OLD store gains a different cr run off the address; the graph's cluster takes no address's join
+      await echoRun('cr:X-S1')
       settle(answered())
       await run
     } finally {
@@ -894,7 +878,7 @@ describe('the Ask log and the ask claim', () => {
   // and this reddens with no ask made.
   test('on the graph store an origin only the OLD store holds is still asked', async () => {
     const cluster = await storeRun()
-    await upsertMedia([media('cr:X-S1', 'RUN', { titles: ['Show'] })], [{ mediaUri: 'anilist:1', handleUri: 'cr:X-S1' }])
+    await echoRun('cr:X-S1')
     const withCr = await findAggregatedMedia('anilist:1')
     expect(withCr.map(m => m.origin), 'the old store really does hold a cr run now').toContain('cr')
     const ask = refuser()
@@ -926,7 +910,7 @@ describe('the Ask log and the ask claim', () => {
     setGraphEnabled(false)
 
     await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
-    await upsertMedia([media('cr:X-S3', 'RUN', { startDate: '2026-07-04' })], [])
+    await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04' }))
     expect(uris(await findAggregatedMedia('anilist:1')), 'the consumer did its whole job').toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
 
     setGraphEnabled(true)

@@ -13,9 +13,8 @@ import { setReadStore } from '../../../src/worker/graph/read'
 import { graphReady } from '../../../src/worker/graph/schema'
 import { closeRoot, openRoot, type RequestContext } from '../../../src/worker/request-context'
 import { resetSimilarAsks, resolveSimilarRuns } from '../../../src/worker/similar-consumer'
-import { recursivelyUnwrapMediaHandles } from '../../../src/worker/store/aggregate'
-import { findMediaForPage, resetStore, upsertMedia } from '../../../src/worker/store/db'
-import { handleClaims, normalizeToStoreMedia } from '../../../src/worker/store/normalize'
+import { findMediaForPage } from '../../../src/worker/store/db'
+import { land, resetStores } from './land'
 
 const row = (uri: string, titles: string[], fields: Partial<Omit<Media, 'handles'>> & { handles?: Media['handles'] } = {}) =>
   makeMedia({
@@ -33,12 +32,6 @@ const addressed = (media: Media, uri: string) => {
   return media
 }
 
-/** What the worker's inserter makes of an answer (src/worker/extractor.ts, which cannot load here). */
-const land = async (...answers: Media[]) => {
-  const rows = answers.flatMap(recursivelyUnwrapMediaHandles)
-  await upsertMedia(rows.map(normalizeToStoreMedia), handleClaims(rows))
-}
-
 const answered = (media: Media): SimilarOutcome => ({ outcome: 'answered', media: media as unknown as SimilarAnswerMedia })
 const implemented = (origin: string) => ['cr', 'jw', 'nf'].includes(origin)
 
@@ -51,7 +44,7 @@ const asking = (answers: Record<string, Media>) =>
 
 const claimsFrom = async (fromUri: string) => {
   const { query } = await graphReady()
-  const rows = await query(`MATCH (a:Media {uri: $uri})-[c:CLAIMS]->(b:Media) RETURN b.uri AS toUri ORDER BY toUri`, { uri: fromUri })
+  const rows = await query(`MATCH (a:Media {uri: $uri})-[c:CLAIMS]->(b:Media) WHERE c.provenance = 'ask' RETURN b.uri AS toUri ORDER BY toUri`, { uri: fromUri })
   return rows.map(claim => claim.toUri)
 }
 
@@ -67,10 +60,8 @@ afterAll(async () => {
   await closeGraph()
 })
 beforeEach(async () => {
-  resetStore()
+  await resetStores()
   resetSimilarAsks()
-  const { query } = await graphReady()
-  await query('MATCH ()-[c:CLAIMS]->() DELETE c')
   root = openRoot('MEDIA')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
