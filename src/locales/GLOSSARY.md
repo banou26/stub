@@ -506,7 +506,9 @@ Home's Reads tab, on stub.fkn.app, comes after Movies in the plural the other ta
 one reads, a noun for the things read and never a verb (the owner's word, 2026-12-09): a manga, a webtoon and a
 one-shot, and no novel, which stub lists nowhere for now. `Popular reads` is its row, written as `Popular movies` and
 `Popular shows` are. The search page's Format names a book by the words its relations already use (`Manga`, `One Shot`),
-and its status by the publishing words above; `Light Novel` names a novel among a work's relations.
+and its status by the publishing words above; `Light Novel` names a novel among a work's relations. `Continue reading`
+heads home's row of the books being read as `Continue watching` heads the shows', in its words with the verb of reading
+(`Weiterlesen` for `Weiterschauen`, `Продолжить чтение` for `Продолжить просмотр`, `继续阅读` for `继续观看`).
 
 | | Reads (home's tab) | Popular reads | Manga | Light Novel | One Shot |
 | --- | --- | --- | --- | --- | --- |

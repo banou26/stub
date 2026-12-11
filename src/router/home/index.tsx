@@ -8,6 +8,7 @@ import { MediaCategory, MediaSort, type MediaPageInput } from '../../generated/g
 import HomeTheater from './theater'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
+import ContinueReading from './continue-reading-row'
 import Recommended from './recommended-row'
 import { useRoute } from 'wouter'
 import { getRouterRoutePath, Route } from '../path'
@@ -17,7 +18,7 @@ import { orderKeys, settledOrder } from '../../utils/settled-order'
 import { BOOK_FORMAT_OPTIONS, searchPath, seasonValue } from '../search/params'
 import { mediaSeasonNow } from '../../sources/season'
 import { layer } from '../../layers'
-import { site, type Site } from '../../site'
+import { listsBooks, site, type Site } from '../../site'
 
 const GET_RELEASING_MEDIA_PAGE = gql(`
   subscription GetReleasingMediaPage($input: MediaPageInput!, $shortDescriptionInput: MediaShortDescriptionInput!) {
@@ -197,7 +198,9 @@ const Index = () => {
         the trackers keep anime alone; under the season, which they would push down when the lists answer. AniList's
         picks are anime of every format, so neither the Series nor the Movies tab's
       */}
-      {(site === 'anime' || site === 'stub') && !books ? <><NewEpisodes/>{(!category || category === MediaCategory.Anime) && <Recommended/>}</> : undefined}
+      {(site === 'anime' || site === 'stub') && !books && <NewEpisodes/>}
+      {listsBooks() && (!category || books) && <ContinueReading/>}
+      {(site === 'anime' || site === 'stub') && (!category || category === MediaCategory.Anime) && <Recommended/>}
       {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
       {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}
