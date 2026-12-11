@@ -10,6 +10,7 @@ import { ANILIST_LOGIN_URL, ANILIST_SESSION_URL } from '../../src/sources/anilis
 import { builtInSources } from '../../src/sources/built-in'
 import { READING_SITES } from '../../src/sources/reading/sites'
 import { PICTURES } from '../../src/sources/webtoon/extractor'
+import { pages } from '../../src/sources/webtoon/pages'
 import { PICTURES as NAVER_PICTURES } from '../../src/sources/naver/extractor'
 import { CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL } from '../../src/sources/crunchyroll/session'
 import { serviceLogo } from '../../src/sources/justwatch/logos'
@@ -19,6 +20,7 @@ import { historyEntry, historyMedia, SHARDS } from '../../src/sources/offline/hi
 import { loadShard } from '../../src/sources/offline/history-shards'
 import { seasonMedia, type ManamiRecord } from '../../src/sources/offline/normalize'
 import { DIRECT_FETCH_ORIGINS } from '../../src/worker/direct-fetch'
+import { answer } from '../fake-fetch'
 
 // HOR-1183: inside fkn.app stub reaches only the sites its fkn.network names, read here as fkn-sign reads it before
 // signing a release
@@ -64,6 +66,22 @@ test('names every reading site stub asks and every host it draws a chapter\'s pi
   const tapas = picturesIn('tapas', (list: { data: { episodes: { thumb_url: string }[] } }) => list.data.episodes.map(row => row.thumb_url))
   expect([shared.length > 50, tapas.length], 'the control: the windows are read').toEqual([true, 19])
   expect(unlisted([...READING_SITES.map(site => site.host), hostOf(PICTURES), hostOf(NAVER_PICTURES), ...shared, ...tapas])).toEqual([])
+})
+
+// stub's own reader reads a WEBTOON chapter's page and draws its pictures, on the chapters recorded (tests/fixtures/webtoon/pages)
+test('names every host stub\'s reader reads a chapter\'s page from and draws its pictures from', async () => {
+  const hosts = new Set<string>()
+  let pictures = 0
+  for (const id of ['en.2154-315', 'en.2154-316', 'fr.2175-315', 'zh.2089-315', 'th.2106-315', 'de.2582-309', 'es.2208-315', 'id.2109-315', 'en.95-653', 'en.485-1']) {
+    const chapter = await pages(id, async input => {
+      hosts.add(hostOf(String(input)))
+      return (await answer(String(input)))!
+    })
+    for (const { url } of chapter.kind === 'pictures' ? chapter.pictures : []) hosts.add(hostOf(url))
+    pictures += chapter.kind === 'pictures' ? chapter.pictures.length : 0
+  }
+  expect(pictures, 'the control: every chapter is read').toBe(1466)
+  expect(unlisted(hosts)).toEqual([])
 })
 
 // the owner's answer of 2026-11-21: remote plugin packages hand stub each source icon as a data url, so the list does not grow
