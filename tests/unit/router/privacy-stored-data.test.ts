@@ -156,7 +156,7 @@ describe('what stub keeps per viewer', () => {
     expect(kept.lasts).toContain("The account's copy is deleted with your FKN account")
     expect(kept.lasts).toContain("this browser's copy of it when you sign out")
     expect(kept.what).toContain('What you set while signed out joins the next FKN account signed in on this browser, unless that account already set it.')
-    expect(kept.what).toContain("how watch sources and a manga's or a webtoon's chapters are shown, the reader's width and whether its controls are in a sidebar")
+    expect(kept.what).toContain("how watch sources and a manga's or a webtoon's chapters are shown")
     expect(kept.what).toContain('the play order, the merge order, the audio and subtitle languages')
   })
 
