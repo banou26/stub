@@ -107,10 +107,12 @@ const Privacy = () => (
     <p>
       If you turn on Share live activity on Social in <Link to="/settings#tracking">Settings, under Tracking</Link>,
       and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it:
-      the title, the episode, its picture, your playback progress and a link to its page on stub. A title your choices
-      under Post to Social keep out is not shared, as it would not be posted, and a change to them applies at once.
-      Social can show that activity on Discord if you connected Discord there. It clears when playback ends or you
-      leave the page, and turning the switch off stops sharing.
+      the title, the episode, its picture, your playback progress and a link to its page on stub. A chapter you read in
+      stub's reader is shared the same way, from your first scroll in it until two minutes pass without one, then as
+      paused for two more minutes: the book, the chapter's number, the book's cover and a link to its page on stub, and
+      never where you are in the chapter. A title your choices under Post to Social keep out is not shared, as it would
+      not be posted, and a change to them applies at once. Social can show that activity on Discord if you connected
+      Discord there. It clears when playback ends or you leave the page, and turning the switch off stops sharing.
     </p>
     <p>
       If you are signed in to Social when you join or host a watch party, stub silently connects to Social in

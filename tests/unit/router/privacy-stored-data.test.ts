@@ -176,6 +176,11 @@ describe('what stub keeps per viewer', () => {
     expect(kept.lasts).toContain("this browser's copy of it when you sign out")
   })
 
+  // the owner's words of 2026-12-12, right after the episodes' numbers
+  test("says each chapter read in stub's reader keeps its place under its own address, apart from the episodes", () => {
+    expect(byId('positions').what).toContain("episodes each. The same is kept for each chapter you read in stub's reader, under that chapter's own address: how far down you stopped, or when you finished it. Chapters are kept apart from episodes: the 600 newest points and the 600 newest finished chapters. Signed in to FKN")
+  })
+
   test('says the sources added while signed out join the next FKN account signed in here', () => {
     expect(byId('added-sources').what).toContain('Sources added while signed out join the list of the next FKN account signed in on this browser.')
   })
