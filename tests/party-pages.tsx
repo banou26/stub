@@ -7,15 +7,19 @@ import { memoryLocation } from 'wouter/memory-location'
 
 import PartyChat from '../src/components/party-chat'
 import PartyCursor from '../src/components/party-cursor'
+import PartySync from '../src/components/party-sync'
 import PartyWidget from '../src/components/party-widget'
 import { startLanguage } from '../src/i18n'
+import { decodePartyMessage } from '../src/party/protocol'
 import Party from '../src/router/party'
-import { end, follower, HOST, party, says } from './party-grid-party'
+import { end, follower, HOST, party, says, sent } from './party-grid-party'
 
 // The pages tests/party-pages.spec.ts reads, one party per load, by the query's `view`: the header's party button,
 // the party page and the chat, and for a follower the host's pointer, each drawn in the language the setting names.
 // `host` and `guest` are a party on this watch page with followers who said things and used every control, `joining`,
-// `ended` and `failed` the three ways a party is not on, `idle` no party at all.
+// `ended` and `failed` the three ways a party is not on, `idle` no party at all. `reading` is a host on a book's page,
+// where the party follows it, whom the page's `specGo` takes elsewhere and `specJoin` gives a follower, `specSent`
+// answering every message the host sent.
 
 const view = new URLSearchParams(location.search).get('view')
 const HOST_PATH = '/watch/a/c'
@@ -63,6 +67,20 @@ if (view === 'guest' || view === 'ended') {
 
 if (view === 'joining' || view === 'failed') void party.join(INVITE)
 
+const reading = view === 'reading' ? memoryLocation({ path: '/title/ag:(anilist:119257)' }) : undefined
+if (reading) {
+  await party.create()
+  Object.assign(window, {
+    specSent: () => sent.map(decodePartyMessage),
+    // resolved once the page has drawn the address and run its effects, which Preact runs after a frame
+    specGo: async (path: string) => {
+      reading.navigate(path)
+      for (let frame = 0; frame < 2; frame++) await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)))
+    },
+    specJoin: () => follower('ann', { t: 'name', name: 'Alexandra' }),
+  })
+}
+
 await new Promise(resolve => setTimeout(resolve, 0))
 const intl = await startLanguage()
 const cursor = memoryLocation({ path: HOST_PATH })
@@ -72,6 +90,7 @@ render(
     <Party/>
     <PartyChat/>
     <Router hook={cursor.hook} searchHook={cursor.searchHook}><PartyCursor/></Router>
+    {reading ? <Router hook={reading.hook} searchHook={reading.searchHook}><PartySync/></Router> : undefined}
   </RawIntlProvider>,
   document.getElementById('root')!,
 )

@@ -141,6 +141,24 @@ test.describe('in German, Japanese and the pseudo-language', () => {
   })
 })
 
+// A watch party stays where it was when its host opens a chapter in stub's reader: the host's moves follow the
+// router's address (src/components/party-sync.tsx), and a guest goes only where a nav or a state names
+test('a host who opens a chapter in the reader moves no guest: no page and no scroll go out, a guest joining then is told the page before it, and the next page takes the party along', async ({ page }) => {
+  await page.goto(`${ORIGIN}${WATCH}?view=reading`)
+  const sent = () => page.evaluate(() => (window as unknown as { specSent: () => { t: string, path?: string }[] }).specSent()
+    .filter(message => ['nav', 'scroll', 'state'].includes(message.t)).map(message => [message.t, message.path ?? null]))
+  await expect.poll(sent, 'the control: the book\'s page goes out').toContainEqual(['nav', '/title/ag:(anilist:119257)'])
+  const before = (await sent()).length
+  await page.evaluate(() => (window as unknown as { specGo: (path: string) => Promise<void> }).specGo('/read/ag:(anilist:119257)/webtoon:en.2154-315'))
+  await page.evaluate(() => document.dispatchEvent(new Event('scroll')))
+  await page.waitForTimeout(1_500)
+  expect((await sent()).slice(before), 'nothing goes out while the host reads').toEqual([])
+  await page.evaluate(() => (window as unknown as { specJoin: () => void }).specJoin())
+  await expect.poll(async () => (await sent()).slice(before), 'a joiner is told the book\'s page').toEqual([['state', '/title/ag:(anilist:119257)']])
+  await page.evaluate(() => (window as unknown as { specGo: (path: string) => Promise<void> }).specGo('/title/ag:(anilist:105778)'))
+  await expect.poll(sent, 'the next page takes the party along').toContainEqual(['nav', '/title/ag:(anilist:105778)'])
+})
+
 // HOR-1066: the owner renamed the button to make it smaller, so in no language may it grow past its old name
 const BEFORE: Record<string, string> = {
   en: 'Watch together', de: 'Gemeinsam schauen', 'es-419': 'Ver juntos', fr: 'Regarder ensemble', it: 'Guarda insieme',

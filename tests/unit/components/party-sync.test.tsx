@@ -109,6 +109,27 @@ describe('the host', () => {
     expect(located.at(-1)).toEqual(['/watch/a/b', 0])
   })
 
+  // a party stays where it was when its host opens a chapter in the reader, and goes on with the host from the next page
+  test('a host opening a chapter takes no one along: no nav, no scroll, and a joiner is told the page before it', async () => {
+    vi.useFakeTimers()
+    fraction.y = 0.3
+    const location = memoryLocation({ path: '/title/ag:(anilist:119257)', record: true })
+    hosts.push(mount(<Router hook={location.hook} searchHook={location.searchHook}><PartySync/></Router>))
+    await wait(1_000)
+    expect(sent.filter(message => message.t === 'nav'), 'the control: the book\'s page goes out').toEqual([{ t: 'nav', path: '/title/ag:(anilist:119257)' }])
+    sent.length = 0
+
+    act(() => { location.navigate('/read/ag:(anilist:119257)/webtoon:en.2154-315') })
+    act(() => { document.dispatchEvent(new Event('scroll')) })
+    await wait(1_000)
+    expect(sent, 'nothing goes out').toEqual([])
+    expect(located.at(-1)?.[0], 'a joiner is taken to the book\'s page').toBe('/title/ag:(anilist:119257)')
+
+    act(() => { location.navigate('/title/ag:(anilist:119257)') })
+    await wait(1_000)
+    expect(sent.filter(message => message.t === 'nav'), 'back on a page, the party follows again').toEqual([{ t: 'nav', path: '/title/ag:(anilist:119257)' }])
+  })
+
   // HOR-1106: the address carries the host's own sources, which a follower's address does not share
   test('a page goes out without the host\'s sources in it', async () => {
     vi.useFakeTimers()

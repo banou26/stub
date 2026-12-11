@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { useLocation, useSearch } from 'wouter'
+import { useLocation, useRoute, useSearch } from 'wouter'
 
 import { party } from '../party'
 import { cancelReset } from '../router/scroll-reset'
 import { scrollFraction, scrollRoom, scrollTo } from '../party/scroll'
 import { PARTY_PATH } from '../party/invite'
 import { isWatchPath } from '../party/protocol'
-import { getRoutePath, Route } from '../router/path'
+import { getRoutePath, getRouterRoutePath, Route } from '../router/path'
 import { useParty, usePartyMessages } from '../party/use-party'
 import { withoutPluginUris } from '../utils/plugin-links'
 
@@ -43,10 +43,12 @@ const PartySync = () => {
 
   // The host: every move goes out, and the latest is what a joiner is told. Except the party's own
   // page: a host there is managing the door, not taking the party somewhere, and a follower dragged
-  // to it would find nothing to follow. On the search page a move goes out once the url has held for
+  // to it would find nothing to follow. And a chapter in the reader: a host reading takes no one along,
+  // and the party stays where it was. On the search page a move goes out once the url has held for
   // 350 ms, because the search box writes it on every keystroke and the room admits ten messages a
   // second, so the last navs of a fast typist, the ones carrying the finished query, would be refused.
-  const atTheDoor = location === PARTY_PATH
+  const [reading] = useRoute(getRouterRoutePath(Route.READ))
+  const atTheDoor = location === PARTY_PATH || reading
   const searching = location === getRoutePath(Route.SEARCH)
   // A watch page's scroll stays the host's: below the player are the sources, and a guest dragged down
   // to them would lose the video the party is watching, so a joiner lands on the player.

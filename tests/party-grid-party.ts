@@ -12,6 +12,9 @@ import { createPartyStore } from '../src/party/store'
 /** The host's member id, as opaque as the broker's, so no page shows it as a word. */
 export const HOST = 'c0ffee12ab34'
 
+/** Every message this member sent the room, as it went out. */
+export const sent: string[] = []
+
 const query = new URLSearchParams(location.search)
 const self = query.get('as') ?? HOST
 const listeners = new Set<(event: rooms.RoomEvent) => void>()
@@ -24,7 +27,10 @@ const room = {
   members: async () => members,
   on: async (listener: (event: rooms.RoomEvent) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   // the api hands a sender its own message back
-  send: async (text: string) => { queueMicrotask(() => tell({ type: 'message', message: { seq: ++seq, from: self, at: Date.now(), text, envelope: null }, replayed: false })) },
+  send: async (text: string) => {
+    sent.push(text)
+    queueMicrotask(() => tell({ type: 'message', message: { seq: ++seq, from: self, at: Date.now(), text, envelope: null }, replayed: false }))
+  },
   leave: async () => {},
   closed: new Promise<rooms.RoomEnd>(resolve => { close = resolve }),
 } as unknown as rooms.Room
