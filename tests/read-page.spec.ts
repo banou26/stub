@@ -316,6 +316,13 @@ test('at the newest German chapter there is no Next: the end offers the next cha
   await expect(out).toHaveAttribute('target', '_blank')
   await expect(page.locator('.end .card'), 'no card').toHaveCount(0)
   expect(page.url(), 'nothing changes language by itself').toBe(reader('webtoon:de.2582-309'))
+  const previous = page.locator('.end > .step')
+  await expect(previous).toHaveText('Previous chapterCh 307')
+  expect(await previous.evaluate(step => {
+    const { width } = step.getBoundingClientRect()
+    step.style.width = 'max-content'
+    return Math.round(width) - Math.round(step.getBoundingClientRect().width)
+  }), 'Previous as wide as its words').toBe(0)
 })
 
 test('a chapter WEBTOON answers is gone, or a page that shows no chapter, gets its line and Read on WEBTOON, at the address its id builds where no row names it', async ({ page }) => {
