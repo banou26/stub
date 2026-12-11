@@ -349,7 +349,7 @@ export const configurePlugin = async (uri: string, edits: PluginEdits): Promise<
   await configureRemoteSource(uri, values)
 }
 
-// picks over npm packages tagged fkn-plugin--stub
+// picks over npm packages tagged fkn-plugin:stub
 export const addPlugins = async (): Promise<void> => {
   const picked = await packages.pick(
     { type: 'plugin', id: 'stub' },

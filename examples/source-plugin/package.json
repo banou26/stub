@@ -10,7 +10,7 @@
   "keywords": [
     "fkn",
     "fkn-type:plugin",
-    "fkn-plugin--stub"
+    "fkn-plugin:stub"
   ],
   "scripts": {
     "build": "vp build",
