@@ -110,6 +110,13 @@ describe('a short link to a chapter in stub\'s reader', () => {
     expect(expandPath(packed!)).toBe(address)
     expect(short(address).length).toBeLessThan(`${SITE}${address}`.length)
   })
+
+  // A book's own reader address opens whichever chapter the viewer's own count names, and is replaced at once, so a
+  // short link to it would name nothing the sharer reads. Mutation: give the reader's row one segment at the least.
+  test('is not made for a book\'s own reader address, with no chapter', () => {
+    expect(shortenPath('/read/ag:(anilist:119257)')).toBeUndefined()
+    expect(shortenPath('/read/ag:(anilist:119257)/webtoon:en.2154-315'), 'the control: a chapter').toBeDefined()
+  })
 })
 
 describe('a short link to a work named in its address', () => {

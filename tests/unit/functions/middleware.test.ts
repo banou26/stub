@@ -769,6 +769,18 @@ test('a crawler on a reader address gets its book\'s card, as the book\'s title 
   expect(browser.html).toBe(SHELL)
 })
 
+// Mutation: read only a reader address that names a chapter.
+test('a crawler on a book\'s own reader address, with no chapter, gets the book\'s card at the address it asked', async () => {
+  createPreview.mockImplementation(() => copy(BOOK))
+  const address = `https://stub.fkn.app/read/${BOOK_URI}`
+  const { html, kept: done } = await call(address)
+  expect(asked).toEqual([{ uri: BOOK_URI, site: 'stub', ...COPY }])
+  expect(meta(html, 'og:title')).toEqual([BOOK.title])
+  expect(meta(html, 'og:url')).toEqual([address])
+  expect(canonicals(html)).toEqual([address])
+  await done
+})
+
 // Mutation: read a reader address's book part otherwise than a title address's.
 test.each(['not-a-book', 'ag:(anilist:1192'])('a reader address whose book part is %s, no address, gets what a title address of it gets', async segment => {
   createPreview.mockImplementation(() => copy(undefined))
