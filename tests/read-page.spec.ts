@@ -589,8 +589,9 @@ const rowsAnswered = (page: Page, previous: string) =>
   expect(bottomBar(page).getByRole('link', { name: /Previous chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${previous}`, { timeout: 30_000 })
 const BOOK_ROWS = ['Ch 319', 'Ch 318', 'Ch 317', 'Ch 316', 'Ch 315', 'Ch 314', 'Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307']
 
-test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the strip, between the bars, the chapter read marked, in sight and focused; a row opens its chapter in this tab and closes it', async ({ page }) => {
+test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the strip, between the bars, the chapter read marked, in sight and focused; a row opens its chapter in this tab, episodes opening in a new tab or not, and closes it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('stub.episodes.open-in-new-tab', 'on'))
   await madeChapter312(page)
   await openChapter(page, EN_313, 146)
   await rowsAnswered(page, EN_312)
@@ -620,8 +621,11 @@ test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the s
   await page.waitForTimeout(500)
   expect([await shown(topBar(page)), await shown(bottomBar(page))], 'the bars stay while it is open').toEqual([true, true])
 
+  await expect(panel(page).locator('.chapter a[href^="/read/"]'), 'the reader\'s own links').not.toHaveCount(0)
+  await expect(panel(page).locator('.chapter a[href^="/read/"][target]'), 'none opening a new tab').toHaveCount(0)
   await panel(page).locator('.chapter').nth(7).locator('a.open').click({ position: { x: 4, y: 4 } })
   await expect(page).toHaveURL(reader(EN_312))
+  expect(page.context().pages(), 'in this tab').toHaveLength(1)
   await expect(panel(page), 'closed').toHaveCount(0)
   await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 }), 'the focus on the new chapter, as after Next').toBeFocused()
