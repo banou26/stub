@@ -9,8 +9,8 @@
 // ani.zip's episode titles, and every container a source hangs the run off. `Subscription.media` is
 // the only caller, which is what keeps this off listings.
 //
-// Pure of the extractor on purpose, which reaches every source and urql: the reading, the asking and
-// the claiming are here, pinned with no source and no mock, and the resolver only wires them.
+// Pure of the extractor on purpose, which reaches every source and urql: the asking and the claiming are here,
+// pinned with no source and no mock, the reading is `similarRows` in ./graph/read.ts, and the resolver only wires them.
 //
 // Every question that is SENT, and what it came to, goes into the `Ask` log (`./graph/asks.ts`,
 // section 7.3) behind the `?graph` flag, so a page with no Crunchyroll button can say whether the

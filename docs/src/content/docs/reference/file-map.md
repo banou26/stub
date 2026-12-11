@@ -330,8 +330,8 @@ And the same pattern for `preferAttachedRun`, `src/worker/resolvers/media/index.
 
 The `similarMedia` half went the same way. `src/worker/similar-consumer.ts:12-13`:
 
-> Pure of the extractor on purpose, which reaches every source and urql: the reading, the asking and
-> the claiming are here, pinned with no source and no mock, and the resolver only wires them.
+> Pure of the extractor on purpose, which reaches every source and urql: the asking and the claiming are here,
+> pinned with no source and no mock, the reading is `similarRows` in ./graph/read.ts, and the resolver only wires them.
 
 And `src/worker/similar-document.ts:1-2`:
 
