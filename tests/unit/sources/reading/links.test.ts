@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
-import { readingHandles, type ReadingLink } from '../../../../src/sources/reading/links'
+import { readingHandles, readsLink, type ReadingLink } from '../../../../src/sources/reading/links'
 
 /** A work's format and links, as AniList's single media answer recorded them. */
 const recorded = (file: string) =>
@@ -108,4 +108,16 @@ test('an id named by several links is minted once, from the first', () => {
     ['en.2154', 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'],
     ['en.2155', 'https://www.webtoons.com/en/action/another-work/list?title_no=2155'],
   ])
+})
+
+// Mutations: answer yes for any link to a reading site, or leave out the edition's check.
+test('stub\'s reader shows a book from its link only on a site it reads, at an edition the site lists', () => {
+  expect(readsLink('https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154'), 'a WEBTOON Original').toBe(true)
+  expect(readsLink('https://m.webtoons.com/zh-hant/fantasy/duzhe/list?title_no=2089'), 'on its mobile host').toBe(true)
+  expect(readsLink('https://www.webtoons.com/en/canvas/charlotte-and-dribs/list?title_no=1122791'), 'a Canvas work').toBe(false)
+  expect(readsLink('https://shonenjumpplus.com/episode/10834108156650024834'), 'the shared Japanese viewer').toBe(false)
+  expect(readsLink('https://comic.naver.com/webtoon/list?titleId=747269'), 'a site with no form stub reads it in yet').toBe(false)
+  expect(readsLink('https://mangaplus.shueisha.co.jp/titles/100037'), 'no reading site').toBe(false)
+  expect(readsLink('https://www.webtoons.com/list?title_no=3'), 'no edition').toBe(false)
+  expect(readsLink('not a url')).toBe(false)
 })

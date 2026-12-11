@@ -25,6 +25,18 @@ const EDITIONS: Record<ReadingSite['family'], (path: string, id: string) => stri
 const siteOf = (host: string) => READING_SITES.find(site => (site.linkHosts ?? [site.host]).includes(host))
 
 /**
+ * Whether stub's own reader shows the chapters of the book `url` links to: a link to a site with a form stub reads it in
+ * (`reads`), naming an edition the site lists, which a WEBTOON Canvas work's does not.
+ */
+export const readsLink = (url: string): boolean => {
+  if (!URL.canParse(url)) return false
+  const { host, pathname, search } = new URL(url)
+  const site = siteOf(host)
+  const id = site?.reads && site.idPattern.exec(pathname + search)?.[1]
+  return Boolean(id && EDITIONS[site.family](pathname, id))
+}
+
+/**
  * A handle for each of a book's AniList links that a reading site reads: a STREAMING link, not disabled, on a site
  * whose `types` hold the book's format, whose path and query the site's `idPattern` reads. Each id is minted once,
  * however many links name it. A link on another host, of another format or that names no id mints nothing.
