@@ -106,6 +106,23 @@ test('a row two sources describe folds both, in the order they answered', async 
   expect(await asked('anilist:1')).toMatchObject([{ origin: 'cr', titles: ['Show', 'Node Title A', 'Node Title B'], episodeCount: 12 }])
 })
 
+// The other way round: Kitsu's own answer says 12, AniList's node in a later answer says 13.
+// Mutation: fold every claim node before the owner's fields, and the count is 12.
+test('a later answer\'s node folds over the owner\'s count', async () => {
+  await land(row('kitsu:2', ['Show'], { episodeCount: 12 }))
+  await land({ ...run(sameAs(row('kitsu:2', ['Show'], { episodeCount: 13 }))), startDate: null })
+
+  expect(await asked('anilist:1')).toMatchObject([{ origin: 'cr', episodeCount: 13 }])
+})
+
+// Netflix's own answer says RUN, AniList's node for it says CONTAINER: the row is a show, which the run hangs off.
+// Mutation: read an owned row's scope off its owner's answer alone, and the show joins the run as a run of its own.
+test('another source\'s CONTAINER stamp makes an owned row a show', async () => {
+  await land(row('nf:9', ['Show']), run(sameAs(row('nf:9', ['Show'], { scope: 'CONTAINER' }))))
+
+  expect((await asked('anilist:1')).map(question => [question.origin, question.showId])).toEqual([['cr', 'X'], ['nf', '9']])
+})
+
 // A book's description says nothing of a row, and a claim whose node is a book joins nothing: the older store took
 // neither (`legacyKept`).
 // Mutation: drop the medium rule from `similarRows`, both halves, and the manga joins the run with its title.
