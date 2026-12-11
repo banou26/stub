@@ -1,0 +1,84 @@
+// The chapter a book's own reader address opens (src/router/read/resolve.ts), on made rows in the shape the list's query
+// answers: a webtoon on WEBTOON in English and French, and on a Korean platform ahead of them, each opened by stub's
+// reader here, as the design has it once Naver Webtoon is.
+import { expect, test } from 'vite-plus/test'
+
+import { chapterRows, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
+import { resolveBook, type Counted } from '../../../src/router/read/resolve'
+
+const node = (origin: string, language: string, number: number): UnitNode =>
+  ({ origin, language, uri: `${origin}:${language}.1-${number}`, url: `https://${origin}.example/${language}/${number}`, releaseDate: '2026-01-01T00:00:00Z', titles: [{ title: `Episode ${number}` }] })
+const slot = (number: number, ...languages: [origin: string, language: string][]): UnitSlot =>
+  ({ uri: `slot:${number}`, unitNumber: number, handles: languages.map(([origin, language]) => ({ relation: 'SAME_AS', node: node(origin, language, number) })) })
+const EN: [string, string] = ['webtoon', 'en']
+const FR: [string, string] = ['webtoon', 'fr']
+const KO: [string, string] = ['korean', 'ko']
+const uri = ([origin, language]: [string, string], number: number) => `${origin}:${language}.1-${number}`
+
+// Korean ahead at 51 and 52, English to 50, French to 49
+const BOOK = [slot(52, KO), slot(51, KO), slot(50, KO, EN), slot(49, KO, EN, FR), slot(1, KO, EN, FR)]
+const rowsFor = (languages: string[], slots = BOOK) => chapterRows(slots, languages)
+
+const answered = (progress: number | undefined, ...states: string[]): Counted =>
+  ({ summary: progress === undefined ? null : { status: 'WATCHING', progress }, answers: states.map(state => ({ state })) })
+const resolve = (given: Partial<Parameters<typeof resolveBook>[0]> = {}) =>
+  resolveBook({ rows: rowsFor(['en']), settled: true, tracking: answered(undefined, 'NOT_LISTED'), kept: [], languages: ['en'], late: false, opens: () => true, ...given })
+
+test('a tracker still loading resolves nothing, whatever the summary says, nor rows not settled; once it answers at 50 it opens 51', () => {
+  // Mutation: resolve on the summary alone, or on the trackers alone.
+  expect(resolve({ tracking: answered(0, 'LOADING', 'NOT_LISTED') }), 'AniList still loading, the count 0 so far').toBeUndefined()
+  expect(resolve({ tracking: undefined }), 'not answered for this book').toBeUndefined()
+  expect(resolve({ settled: false, tracking: answered(50, 'LISTED') }), 'the rows still coming').toBeUndefined()
+  expect(resolve({ rows: rowsFor(['ko']), languages: ['ko'], tracking: answered(50, 'LISTED', 'NOT_LISTED') }), 'settled at 50').toEqual({ uri: uri(KO, 51), end: false })
+})
+
+test('the control: every answer settled and none tracking the book, it opens the first chapter', () => {
+  expect(resolve({ tracking: answered(undefined, 'NOT_LISTED', 'SIGNED_OUT') })).toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ tracking: { summary: { status: 'COMPLETED', progress: 52 }, answers: [{ state: 'LISTED' }] } }), 'Reread, from the first too').toEqual({ uri: uri(EN, 1), end: false })
+})
+
+test('a place kept under the Korean address of row 51 opens Korean for a reader of English alone, and with none kept the English edition', () => {
+  // Mutation: look for a kept place only in the viewer's languages.
+  const rows = chapterRows([slot(51, KO, EN), slot(50, KO, EN)], ['en'])
+  const tracking = answered(50, 'LISTED')
+  expect(resolve({ rows, tracking, kept: [[uri(KO, 51), 400, 1000, 2]] })).toEqual({ uri: uri(KO, 51), end: false })
+  expect(resolve({ rows, tracking }), 'the control: none kept').toEqual({ uri: uri(EN, 51), end: false })
+  expect(resolve({ rows, tracking, kept: [[uri(EN, 51), 300, 1000, 1], [uri(KO, 51), 1]] }), 'the newest finished: none to land on').toEqual({ uri: uri(EN, 51), end: false })
+})
+
+test('caught up in English with Korean ahead, the count\'s English row opens at its end', () => {
+  // Mutation: open the next row in any language, or the count's row at its top.
+  expect(resolve({ tracking: answered(50, 'LISTED') })).toEqual({ uri: uri(EN, 50), end: true })
+  expect(resolve({ tracking: answered(51, 'LISTED') }), 'past English\'s newest, its newest').toEqual({ uri: uri(EN, 50), end: true })
+  expect(resolve({ rows: rowsFor(['fr', 'en']), languages: ['fr', 'en'], tracking: answered(49, 'LISTED') }), 'a reader of French first, in French').toEqual({ uri: uri(FR, 49), end: true })
+})
+
+test('the language of the place kept last on the count\'s own row is the one read on', () => {
+  // Mutation: read the viewer's languages before the place kept.
+  const tracking = answered(50, 'LISTED')
+  expect(resolve({ tracking, kept: [[uri(EN, 49), 1], [uri(KO, 50), 2]] }), 'read in Korean last').toEqual({ uri: uri(KO, 51), end: false })
+  expect(resolve({ tracking, kept: [[uri(KO, 50), 1], [uri(EN, 50), 2]] }), 'the control: in English last').toEqual({ uri: uri(EN, 50), end: true })
+})
+
+test('a book with no row in the viewer\'s languages and no place kept opens its first edition, Korean', () => {
+  const rows = chapterRows([slot(2, KO), slot(1, KO)], ['en'])
+  expect(resolve({ rows })).toEqual({ uri: uri(KO, 1), end: false })
+  expect(resolve({ rows, tracking: answered(1, 'LISTED') })).toEqual({ uri: uri(KO, 2), end: false })
+})
+
+test('no row on a platform the reader opens: nothing to open, once the rows settled', () => {
+  // Mutation: answer null before the rows settled.
+  expect(resolve({ rows: [] })).toBeNull()
+  expect(resolve({ opens: platform => platform.origin === 'jumpplus' }), 'only platforms it does not open').toBeNull()
+  expect(resolve({ rows: [], settled: false, late: true }), 'late, the rows not settled').toBeUndefined()
+})
+
+test('past the wait, it opens with the count it has once that names a chapter, and waits on for rows that name none', () => {
+  // Mutation: keep waiting past the deadline, or resolve with no row at all before the rows settle.
+  const loading = answered(0, 'LOADING', 'NOT_LISTED')
+  expect(resolve({ tracking: loading, late: true }), 'a tracker that never answers').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ tracking: undefined, late: true }), 'no tracking at all').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ tracking: loading, settled: false, late: true }), 'rows in, not settled').toEqual({ uri: uri(EN, 1), end: false })
+  expect(resolve({ rows: [], tracking: loading, settled: false, late: true }), 'no row yet').toBeUndefined()
+  expect(resolve({ rows: [], tracking: loading, settled: true, late: true }), 'no row, settled').toBeNull()
+})
