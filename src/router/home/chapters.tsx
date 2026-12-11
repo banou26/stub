@@ -214,7 +214,6 @@ const style = css`
 
     &:hover { background-color: rgba(255, 255, 255, 0.05); }
 
-    /* the chapter being read */
     &:has(> .open[aria-current]) {
       background-color: rgba(255, 255, 255, 0.1);
       box-shadow: inset 0 0 0 0.1rem rgba(255, 255, 255, 0.45);

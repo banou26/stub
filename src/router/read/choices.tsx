@@ -11,6 +11,7 @@ import { Check } from 'lucide-react'
 import { useRef, useState } from 'preact/hooks'
 
 import { menuStyle } from '../../components/account-widget'
+import { PHONE } from '../../components/reader/strip'
 
 const style = css`
   .item[aria-checked='true'] {
@@ -46,7 +47,7 @@ const style = css`
     color: #fff;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: ${PHONE}px) {
     min-width: 22rem;
 
     .item {

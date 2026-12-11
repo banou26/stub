@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { useEffect, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { PHONE } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { Chapters } from '../home/chapters'
 
@@ -58,7 +59,7 @@ const style = css`
     }
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: ${PHONE}px) {
     & > .scrim {
       display: block;
       position: fixed;

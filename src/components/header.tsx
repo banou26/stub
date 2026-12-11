@@ -671,7 +671,8 @@ export const Header = () => {
 
   // /login/callback is an OAuth redirect target that calls close() on mount, not a page anyone reads.
   // A header there would mount the account broker's cross-origin iframe and a subscription that are
-  // torn down milliseconds later, so it stays bare. The reader draws bars of its own in its place, but beside its sidebar.
+  // torn down milliseconds later, so it stays bare. The reader draws its own bars where the header would be, and keeps
+  // the header only when its controls are in its sidebar.
   if (onLoginCallback || (onRead && !readerSide)) return null
   const searchLabel = intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })
   const settingsLabel = intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })
