@@ -13,10 +13,28 @@ const recorder = () => {
   return { asked, fetch }
 }
 
+// The keyword anywhere outside a comment, so an import split over lines, bare or dynamic is seen too
+const imports = (source: string) =>
+  /\bimport\b|\brequire\s*\(|\bfrom\s*['"`]/.test(source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''))
+
 test('it imports nothing, so src/sources/reading/pages.ts imports each reader with no cycle', () => {
   const source = readFileSync(new URL('../../../../src/sources/reading/chapter-page.ts', import.meta.url), 'utf-8')
-  expect(source).not.toMatch(/^\s*(import|export)\b[^\n]*\bfrom\b/m)
-  expect(source).not.toMatch(/\bimport\s*\(/)
+  expect(imports(source)).toBe(false)
+})
+
+test('that check finds an import however it is written, and not the word in a sentence', () => {
+  const written = [
+    'import { READING_SITES } from \'./sites\'',
+    'import {\n  READING_SITES,\n} from \'./sites\'',
+    'import \'./sites\'',
+    'import type { ChapterAnswer } from \'./pages\'',
+    'const sites = await import(\'./sites\')',
+    'export * from \'./sites\'',
+    'export {\n  READING_SITES,\n} from \'./sites\'',
+    'const sites = require(\'./sites\')',
+  ]
+  expect(written.filter(source => !imports(source))).toEqual([])
+  expect(imports('// a value imported back would make an import cycle\n/** no import */\nexport const GONE = 1')).toBe(false)
 })
 
 test('a fetch that is not fresh asks each address as it is, with no header and nothing else', async () => {
