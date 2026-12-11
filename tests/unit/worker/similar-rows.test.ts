@@ -106,11 +106,28 @@ test('a row two sources describe folds both, in the order they answered', async 
   expect(await asked('anilist:1')).toMatchObject([{ origin: 'cr', titles: ['Show', 'Node Title A', 'Node Title B'], episodeCount: 12 }])
 })
 
-// Mutation: drop the medium rule from `similarRows`, and the manga joins the run with its title.
+// A book's description says nothing of a row, and a claim whose node is a book joins nothing: the older store took
+// neither (`legacyKept`).
+// Mutation: drop the medium rule from `similarRows`, both halves, and the manga joins the run with its title.
 test('a node describing a book joins no run', async () => {
   await land(run(sameAs(row('anilist:2', ['Show: The Manga'], { type: 'MANGA' }))))
 
   expect((await asked('anilist:1')).map(question => question.titles)).toEqual([['Show']])
+})
+
+// Mutation: drop the rule from the claims alone, and the row joins with its title.
+test('a claim whose node is a book joins no row its own source answers as a video', async () => {
+  await land(run(sameAs(row('mal:2', ['Show: The Manga'], { type: 'MANGA' }))), row('mal:2', ['Show: The Manga']))
+
+  expect((await asked('anilist:1')).map(question => question.titles)).toEqual([['Show']])
+})
+
+// Mutation: drop the rule from the descriptions alone, and the row is read with the book's title.
+test('a row its own source answers as a book is read off its other descriptions', async () => {
+  await land(run(sameAs(row('anilist:3', ['Show: The Movie']))))
+  await land(row('anilist:3', ['Show: The Manga'], { type: 'MANGA' }))
+
+  expect((await asked('anilist:1')).map(question => question.titles)).toEqual([['Show', 'Show: The Movie']])
 })
 
 // IMDb is the one origin whose every id is a show; a Trakt row a source does not stamp is a run.
