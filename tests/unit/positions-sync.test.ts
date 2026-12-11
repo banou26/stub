@@ -6,8 +6,8 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import type { FknStorage } from '../../src/tracking/fkn-cloud'
 import type { KeptPosition } from '../../src/utils/watch-positions'
 
-import { POSITIONS_PACE_MS, POSITIONS_PATH, positionsSync } from '../../src/settings-sync'
-import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, newestPosition, positionsStore, WATCH_POSITIONS_KEY as KEY } from '../../src/utils/watch-positions'
+import { POSITIONS_PACE_MS, POSITIONS_PATH, positionsSync, settingsSync } from '../../src/settings-sync'
+import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, newestPosition, positionsStore, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY as KEY } from '../../src/utils/watch-positions'
 import { fknTrackerCloud } from '../../src/tracking/fkn-cloud'
 import { fknWorld, mutex } from './tracking/fkn-fake'
 
@@ -251,6 +251,47 @@ describe('where you stopped, on the FKN account', () => {
     anime.store.flush()
     await vi.advanceTimersByTimeAsync(1)
     expect(fileOf(world, 'alice')![0]![1]).toBe(335)
+  })
+})
+
+describe("the chapters' points beside the episodes'", () => {
+  const CHAPTERS: KeptPosition[] = [['webtoon:en.2154-315', 420, 1000, 1_000], ['webtoon:en.2154-314', 1_500]]
+  const both = (episodes: KeptPosition[]) => ({ [KEY]: JSON.stringify(episodes), [READER_POSITIONS_KEY]: JSON.stringify(CHAPTERS) })
+  const fileText = (world: World) => world.storageOf('alice').get(POSITIONS_PATH)?.text
+
+  test('reach another device of the account, and the episodes\' with them', async () => {
+    const world = fknWorld()
+    const anime = site(world.browser({ account: 'alice' }))
+    await anime.sync.check()
+    anime.store.setItem(READER_POSITIONS_KEY, JSON.stringify(CHAPTERS))
+    await anime.save(['nf:1', 600, 1400, 2_000])
+    expect(JSON.parse(fileText(world)!)).toEqual(both([['nf:1', 600, 1400, 2_000]]))
+
+    const phone = site(world.browser({ account: 'alice' }))
+    await phone.sync.check()
+    expect(JSON.parse(phone.store.getItem(READER_POSITIONS_KEY) ?? '[]')).toEqual(CHAPTERS)
+    expect(phone.shown()).toEqual([['nf:1', 600, 1400, 2_000]])
+  })
+
+  // what a version that syncs the episodes' key alone does with a file this version wrote
+  test('stay as they were in the file an older version writes back', async () => {
+    const world = fknWorld()
+    world.storageOf('alice').set(POSITIONS_PATH, { text: JSON.stringify(both([['nf:1', 600, 1400, 1_000]])), updatedAt: new Date(0).toISOString() })
+    const realm = world.browser({ account: 'alice' }).realm()
+    const items = new Map<string, string>()
+    const store = positionsStore(() => ({
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => { items.set(key, value) },
+      removeItem: (key: string) => { items.delete(key) },
+    }))
+    const older = settingsSync({ settings: store, cloud: fknTrackerCloud(realm.lib, { timeoutMs: 20 }), onAccountChange: realm.onChange, lock: mutex(), path: POSITIONS_PATH, keys: [KEY], paceMs: POSITIONS_PACE_MS })
+    await older.check()
+    store.setItem(KEY, JSON.stringify([['cr:2', 300, 1200, 2_000]]))
+    store.flush()
+    await older.check()
+    const file = JSON.parse(fileText(world)!)
+    expect(JSON.parse(file[KEY]), 'the control: the older version wrote its point').toEqual([['nf:1', 600, 1400, 1_000], ['cr:2', 300, 1200, 2_000]])
+    expect(file[READER_POSITIONS_KEY]).toBe(JSON.stringify(CHAPTERS))
   })
 })
 

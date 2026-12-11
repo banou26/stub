@@ -24,13 +24,17 @@ import { READER_DISPLAY_KEY, READER_WIDTH_KEY } from './utils/reader-view'
 import { OPEN_IN_NEW_TAB_KEY } from './utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from './utils/watch-source-view'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY } from './utils/track-languages'
-import { WATCH_POSITIONS_KEY } from './utils/watch-positions'
+import { READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from './utils/watch-positions'
 import { DISPLAY_MODE_KEY } from './router/search/display'
 
 /** The account's settings: one file, a JSON object of each setting's key to its value, null for its default. */
 export const SETTINGS_PATH = 'settings/v1/settings.json'
 
-/** The account's resume points: one file, as the settings' with WATCH_POSITIONS_KEY alone. */
+/**
+ * The account's resume points: one file, as the settings' with WATCH_POSITIONS_KEY and READER_POSITIONS_KEY. A sync
+ * writes back the keys it does not hold as it found them, which keeps READER_POSITIONS_KEY's points through a stub that
+ * syncs WATCH_POSITIONS_KEY alone.
+ */
 export const POSITIONS_PATH = 'positions/v1/positions.json'
 
 /** While a player plays, the least time between two writes of its points to the account. */
@@ -173,4 +177,4 @@ export const settingsSync = ({ settings, cloud, onAccountChange, lock, path = SE
 
 /** `settingsSync` for the resume points of `positions` (src/utils/watch-positions.ts), at their pace. */
 export const positionsSync = (sync: Omit<Parameters<typeof settingsSync>[0], 'path' | 'keys' | 'paceMs'>) =>
-  settingsSync({ ...sync, path: POSITIONS_PATH, keys: [WATCH_POSITIONS_KEY], paceMs: POSITIONS_PACE_MS })
+  settingsSync({ ...sync, path: POSITIONS_PATH, keys: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY], paceMs: POSITIONS_PACE_MS })
