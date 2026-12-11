@@ -4,8 +4,8 @@
 // @fkn/lib's `fetch`, which with the FKN extension rides the browser's own cookies. It imports nothing that needs the
 // app: the shared install (tracking/page-install.ts), ./address.ts and ./page-parts.ts.
 //
-// The page a logged in session gets names the account (its settings block's `uname`, `email` and `userId`, and the
-// header), so what leaves this code is only the status, the page cut to what the reader reads, and one yes or no.
+// A logged in page carries the account's own details beside `isSignedIn` in its settings block (`email`, `userId`), so
+// what leaves this code is only the status, the page cut to what the reader reads, and that one yes or no.
 
 import type { ServeArg } from '../../tracking/session-frames'
 

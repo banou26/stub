@@ -90,6 +90,9 @@ test('the page is cut to the episode\'s id, title and neighbours, the filtered m
   ])
 })
 
+// the episode's element, the filtered mark or a picture, each with only the attributes the reader reads
+const LINE = /^<div data-ep-id="\d+"(?: data-(?:ep-title|prev-id|next-id)="[^"]*")*>$|^<div class="viewer--filtered">$|^<img class="content__img"(?: (?:data-src|width|height)="[^"]*")*>$/
+
 test('logged in, the page names the account, and none of it leaves: not the email, the user id or the name', async () => {
   for (const [why, page, episode] of [
     ['a wait or pay episode not unlocked', loggedIn(EPISODE_4_PAGE), '2099909'],
@@ -100,7 +103,7 @@ test('logged in, the page names the account, and none of it leaves: not the emai
     const json = JSON.stringify(handed)
     for (const made of [EMAIL, USER_ID, NAME]) expect(json, `${why}: ${made}`).not.toContain(made)
     expect(Object.keys(handed).sort(), why).toEqual(['kind', 'page', 'signedIn', 'status'])
-    expect(handed.page.split('\n').every(line => /^<(?:div data-ep-id="\d+" [^>]*|div class="viewer--filtered"|img class="content__img" [^>]*)>$/.test(line)), why).toBe(true)
+    expect(handed.page.split('\n').filter(line => !LINE.test(line)), `${why}: every line one the reader reads`).toEqual([])
   }
 })
 

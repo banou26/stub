@@ -77,7 +77,7 @@ const tapasWindow = (
   readTimeoutMs: readTimeoutMs ?? 8_000,
   ...cookies === undefined ? {} : { cookies },
   ...pollMs === undefined ? {} : { pollMs },
-  isSignedIn: frame => isSignedIn(frame),
+  isSignedIn,
 })
 
 /**
