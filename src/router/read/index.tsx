@@ -702,18 +702,21 @@ const Chapter = () => {
   const broken = () => setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
 
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
-  const steps = { previous: edition?.previous && to(edition.previous.platform), next: next && to(next.platform) }
+  // the chapters the arrows open, read when a key is pressed, as one pressed right after a change of chapter came before
+  // a listener added again would
+  const steps = useRef<Partial<Record<'previous' | 'next', string>>>({})
+  steps.current = { previous: edition?.previous && to(edition.previous.platform), next: next && to(next.platform) }
   useEffect(() => {
     const keyed = (event: KeyboardEvent) => {
       const step = stepOf(event, document.documentElement.dir === 'rtl')
-      const href = step && steps[step]
+      const href = step && steps.current[step]
       if (!href) return
       event.preventDefault()
       navigate(href)
     }
     addEventListener('keydown', keyed)
     return () => removeEventListener('keydown', keyed)
-  }, [steps.previous, steps.next])
+  }, [])
   const named = ({ row, platform }: { row: ChapterRow, platform: ChapterPlatform }) => chapterName(intl, { number: row.number, title: platform.title })
   const chapter = edition && named(edition)
   useDocumentTitle(chapter && bookTitle ? `${chapter.label} - ${bookTitle}` : bookTitle)
