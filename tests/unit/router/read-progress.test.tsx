@@ -90,8 +90,8 @@ describe('the link of a chapter in the reader', () => {
   test('is paused until the viewer\'s own first act: a scroll once it stops for 1 s, a key, a touch or a click at once', async () => {
     const first = reading()
     await first.open()
-    first.clock.advance(IDLE_MS - 1)
-    expect(first.told(), 'opening alone reports nothing more').toEqual([{ paused: true, time: 0 }])
+    first.clock.advance(IDLE_MS)
+    expect(first.told(), 'opening alone reports nothing more, its idle clock running out included').toEqual([{ paused: true, time: 0 }])
     first.link.acted()
     expect(first.told().at(-1)).toEqual({ paused: false, time: 0 })
     first.link.acted()
