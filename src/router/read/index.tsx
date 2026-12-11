@@ -1006,13 +1006,19 @@ const Chapter = () => {
   )
   const where = shown?.kind === 'pictures' && percent !== undefined ? <span className="place">{intl.formatNumber(percent / 100, { style: 'percent' })}</span> : undefined
   const readOut = off || (shown && shown.kind !== 'pictures') ? undefined : outLink(false)
-  // the controls, drawn in the bottom bar or in the sidebar
-  const tools = rows?.length
+  // the controls, drawn in the bottom bar or in the sidebar, Chapters and the language once the book's rows are known
+  const tools = rows?.length || windowWidth > PHONE
     ? (
       <div className="tools">
-        <button ref={chaptersControl} type="button" className="button" aria-haspopup="dialog" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
-          <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
-        </button>
+        {
+          rows?.length
+            ? (
+              <button ref={chaptersControl} type="button" className="button" aria-haspopup="dialog" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
+                <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
+              </button>
+            )
+            : undefined
+        }
         {
           edition
             ? (
@@ -1089,7 +1095,7 @@ const Chapter = () => {
       ref={root}
       css={style}
       className={[
-        rows?.length && !side && 'with-bottom', side && 'with-side', panel && 'with-panel',
+        tools && !side && 'with-bottom', side && 'with-side', panel && 'with-panel',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
       ].filter(Boolean).join(' ') || undefined}
       style={chapterWidth ? { '--column': `${column}px` } : undefined}

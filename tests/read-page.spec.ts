@@ -1105,6 +1105,31 @@ test('where the window has no room for the sidebar beside the strip the bars are
   expect(await overflowX(page)).toBe(0)
 })
 
+/** The names of the buttons `root` holds, in order. */
+const buttonNames = (root: ReturnType<typeof bottomBar>) => root.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? button.textContent))
+
+test('on a book that lists no row, Width, Full screen and the display button are drawn all the same, Chapters and the language not, and the sidebar gives the bars back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Mushoku Tensei's light novel, which no reading platform lists
+  const novel = `${origin}/read/ag:(anilist:85470)/${EN_313}`
+  await page.goto(novel)
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(topBar(page).getByRole('link', { name: 'Mushoku Tensei: Jobless Reincarnation' }), 'the book answered').toBeVisible({ timeout: 30_000 })
+  await expect.poll(() => buttonNames(bottomBar(page))).toEqual(['Width: Chapter width', 'Full screen', 'Show sidebar'])
+  await showSidebar(page).click()
+  await expect(hideSidebar(page)).toBeFocused()
+  expect(await buttonNames(sidebar(page))).toEqual(['Width: Chapter width', 'Full screen', 'Hide sidebar'])
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await hideSidebar(page).click()
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(showSidebar(page), 'the bars back').toBeFocused()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(bottomBar(page), 'a phone, which has no tab to draw').toHaveCount(0)
+  await expect(topBar(page)).toBeVisible()
+  expect(await overflowX(page)).toBe(0)
+})
+
 test('by keyboard through the sidebar: after stub\'s header, each control in order with its ring, then the end; the arrows still open a chapter', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await keepSidebar(page)
