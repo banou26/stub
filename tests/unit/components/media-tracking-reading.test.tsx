@@ -4,6 +4,7 @@ import { mount, unmount, withIntl } from './dom'
 // A chapter read in stub's reader counts through the tracking row's own rules (usePlayed), fed by the reader's link
 // (src/router/read/progress.ts) as a player's link feeds them on the watch page.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { useState } from 'preact/hooks'
 import { act } from 'preact/test-utils'
 
 import type { CompactTracking } from '../../../src/tracking/compact'
@@ -66,7 +67,7 @@ const prefs = () => {
 }
 
 // the reading page as it will mount the rules: the row with the chapter's number, and the resume on the same link
-const Page = ({ link, chapter }: { link: ReadingLink, chapter: number }) => {
+const Page = ({ link, chapter }: { link: ReadingLink | undefined, chapter: number }) => {
   useResume(link, CHAPTER, [CHAPTER], false, undefined, READER_POSITIONS_KEY)
   return (
     <MediaTracking
@@ -164,6 +165,30 @@ test('opening a chapter with a kept place, and the reader\'s own scroll to it, s
   expect(writes()).toEqual([])
   await reads(0.43)
   expect(writes()).toEqual([{ status: 'WATCHING' }])
+})
+
+// Mutation: draw the row with the strip alone, as the end block does, and it goes in the render that left for the next
+// chapter, before it could write the read Next reported.
+test('Next counts the read it reports while the row stays drawn through the wait for the next chapter, linkless', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const read = reading()
+  read.link.place({ progress: 0, moved: 0 })
+  let go = (_chapter: number) => {}
+  const Book = () => {
+    const [chapter, setChapter] = useState(315)
+    go = setChapter
+    const link = chapter === 315 ? read.link : undefined
+    return <>{link ? <ol className="strip"/> : <div className="waiting"/>}<Page link={link} chapter={chapter}/></>
+  }
+  hosts.push(mount(withIntl(<Book/>)))
+  await settle()
+  await act(() => { read.scrolled(0.9, SCREEN) })
+  await act(() => {
+    read.link.next()
+    go(316)
+  })
+  await settle()
+  expect(writes()).toEqual([{ progress: 315 }])
 })
 
 test('a chapter that fits on one screen raises nothing on opening, and counts once the viewer acts in it', async () => {
