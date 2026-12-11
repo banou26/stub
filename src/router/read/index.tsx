@@ -925,12 +925,13 @@ const Chapter = () => {
     refocus.current = '.chapters'
   }
   const moved = (where: Place) => {
-    const { top, progress, moved } = where
+    const { top, progress, by } = where
     link?.place(where)
     place.current = { top, time: Math.round(progress * 1000) }
     const percent = Math.round(progress * 100)
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
-    if (moved && !sought.current) setBars(moved < 0)
+    // by the window's own move, the viewer's or not: a scroll bar dragged up brings the bars back as a wheel does
+    if (by && !sought.current) setBars(by < 0)
     sought.current = false
   }
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)

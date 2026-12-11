@@ -476,6 +476,12 @@ test('the bars go scrolling down and come back scrolling up, and stub\'s own hea
   await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down').toEqual([false, false])
   await page.mouse.wheel(0, -200)
   await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling up').toEqual([true, true])
+  // a scroll bar dragged tells the page of no wheel, key or press: the window moves alone, long after the last input
+  await page.mouse.wheel(0, 3_000)
+  await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down again').toEqual([false, false])
+  await page.waitForTimeout(1_200)
+  await page.evaluate(() => scrollBy({ top: -400, behavior: 'instant' }))
+  await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'the window moved up with no input, as a scroll bar drags it').toEqual([true, true])
   await page.goto(`${origin}/title/${BOOK}`)
   await expect(page.locator('header'), 'the control: a book\'s page').toHaveCount(1)
 })
