@@ -37,22 +37,16 @@ export const GUEST_MARKER = '[data-tiara-action-name="login_click"]'
 /** A picture of the episode, which a page lists only where Tapas opened the episode (2026-12-12). */
 export const PICTURE_MARKER = 'img.content__img'
 
-/** The page's own episode, named on its element, `<div id="episode-<id>" ... data-ep-id="<id>">`. */
-export const episodeMarker = (episode: string) => `[data-ep-id="${episode}"]`
+// the page's own episode, named on its element, `<div id="episode-<id>" ... data-ep-id="<id>">`. It and the two checks
+// below stay in this file, so an episode reaches a selector only as `chapterOf` read it, digits alone
+const episodeMarker = (episode: string) => `[data-ep-id="${episode}"]`
 
-/**
- * Whether the log in window's page is logged in on the asked episode: no header Log in, and the episode named. Two
- * free reads, so the poll never prompts. Logged in, a page Tapas filters names its episode too, so the window ends on
- * the log in whether or not the account unlocked the episode.
- */
-export const tapasLoggedIn = async (login: Frame, episode: string): Promise<boolean> =>
+// two free reads each, so the poll never prompts. Logged in, a page Tapas filters names its episode too, so the log in
+// window ends on the log in whether or not the account unlocked the episode (2026-12-12)
+const tapasLoggedIn = async (login: Frame, episode: string): Promise<boolean> =>
   !(await login.locator(GUEST_MARKER).exists()) && await login.locator(episodeMarker(episode)).exists()
 
-/**
- * Whether the unlock window's page is the asked episode with its pictures, as Tapas loads it again after its own
- * "Unlock episode" and "Yes" (2026-12-12). Two free reads; nothing is pressed for the viewer.
- */
-export const tapasUnlocked = async (page: Frame, episode: string): Promise<boolean> =>
+const tapasUnlocked = async (page: Frame, episode: string): Promise<boolean> =>
   await page.locator(episodeMarker(episode)).exists() && await page.locator(PICTURE_MARKER).exists()
 
 export type TapasWindowOptions = { cookies?: AttachCookies, pollMs?: number, readTimeoutMs?: number }
@@ -83,8 +77,8 @@ const tapasWindow = (
 /**
  * The `AuthAdapter` `signInWithAdapter` opens for a chapter Tapas did not open, by its id
  * (`en.solo_leveling_comic-2099909`): Tapas's log in page, `https://tapas.io/account/signin?from=<the episode's page>`,
- * where the page's own Log in leads, ending once `tapasLoggedIn`. It asks no permission and runs no code in the window.
- * Throws for an id naming no episode.
+ * where the page's own Log in leads, ending once the window's page names the episode and has no header Log in
+ * (`GUEST_MARKER`). It asks no permission and runs no code in the window. Throws for an id naming no episode.
  */
 export const createTapasLoginAdapter = (id: string, options: TapasWindowOptions = {}): AuthAdapter => {
   const { episode, address } = episodeOf(id)
@@ -93,8 +87,9 @@ export const createTapasLoginAdapter = (id: string, options: TapasWindowOptions 
 
 /**
  * The `AuthAdapter` `signInWithAdapter` opens for a chapter Tapas still did not open logged in, by its id: the
- * episode's own page, where Tapas offers its own "Unlock episode", ending once `tapasUnlocked`. It asks no permission,
- * runs no code in the window and presses nothing there. Throws for an id naming no episode.
+ * episode's own page, where Tapas offers its own "Unlock episode", ending once the window's page names the episode and
+ * lists a picture (`PICTURE_MARKER`), as Tapas loads it again after its own "Unlock episode" and "Yes" (2026-12-12). It
+ * asks no permission, runs no code in the window and presses nothing there. Throws for an id naming no episode.
  */
 export const createTapasUnlockAdapter = (id: string, options: TapasWindowOptions = {}): AuthAdapter => {
   const { episode, address } = episodeOf(id)

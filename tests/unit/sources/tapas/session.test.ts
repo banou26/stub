@@ -16,8 +16,6 @@ import {
   TAPAS_SESSION_URL,
   TAPAS_SIGN_OUT_DOMAINS,
   TAPAS_WINDOW_DOMAINS,
-  tapasLoggedIn,
-  tapasUnlocked,
 } from '../../../../src/sources/tapas/session'
 import { EPISODE_0_PAGE, EPISODE_4_PAGE, loggedIn } from './made-pages'
 
@@ -97,7 +95,6 @@ test('the log in window ends on a logged in page naming the episode, filtered or
   ] as const) {
     const { frame, reads, evaluate } = windowOn(page)
     expect(await createTapasLoginAdapter(id).isSignedIn(frame, ctx), why).toBe(ended)
-    expect(await tapasLoggedIn(frame, id.split('-').at(-1)!), why).toBe(ended)
     expect(new Set(reads), `${why}: free reads only`).toEqual(new Set(['exists']))
     expect(evaluate, why).not.toHaveBeenCalled()
   }
@@ -113,7 +110,6 @@ test('the unlock window ends on the episode\'s page with its pictures, and on no
   ] as const) {
     const { frame, reads, evaluate } = windowOn(page)
     expect(await createTapasUnlockAdapter(id).isSignedIn(frame, ctx), why).toBe(ended)
-    expect(await tapasUnlocked(frame, id.split('-').at(-1)!), why).toBe(ended)
     expect(new Set(reads), `${why}: free reads only`).toEqual(new Set(['exists']))
     expect(evaluate, why).not.toHaveBeenCalled()
   }
