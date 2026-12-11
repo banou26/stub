@@ -21,7 +21,8 @@ const pictureOf = (tag: string): ChapterPicture | undefined => {
   const url = URL.parse(attribute(tag, 'data-url') ?? '')
   const width = Number(attribute(tag, 'width'))
   const height = Number(attribute(tag, 'height'))
-  return url && width > 0 && height > 0 ? { url: `${PICTURES}${url.pathname}${url.search}`, width, height } : undefined
+  // an https address's path starts with a slash, so the picture stays on the second host
+  return url?.protocol === 'https:' && width > 0 && height > 0 ? { url: `${PICTURES}${url.pathname}${url.search}`, width, height } : undefined
 }
 
 const answerOf = (page: string, title: string, episode: string): ChapterAnswer => {
@@ -60,7 +61,9 @@ export const pages = async (id: string, fetch: FetchLike, retry = false): Promis
   let response = await ask(built)
   const location = isRedirect(response) && response.headers.get('location')
   const next = location ? URL.parse(location, built) : null
-  if (next?.origin === originUrl) response = await ask(next)
+  // by its whole start, not its origin: a `blob:` address has the origin of the site it names, and one carrying a name
+  // before the host has the host's
+  if (next?.href.startsWith(`${originUrl}/`)) response = await ask(next)
   if (response.status === 404) return GONE
   if (isRedirect(response)) return NOT_OPENED
   if (!response.ok) throw new Error(`HTTP ${response.status} for WEBTOON's chapter ${id}`)

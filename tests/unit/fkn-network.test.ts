@@ -74,8 +74,9 @@ test('names every host stub\'s reader reads a chapter\'s page from and draws its
   let pictures = 0
   for (const id of ['en.2154-315', 'en.2154-316', 'fr.2175-315', 'zh.2089-315', 'th.2106-315', 'de.2582-309', 'es.2208-315', 'id.2109-315', 'en.95-653', 'en.485-1']) {
     const chapter = await pages(id, async input => {
-      hosts.add(hostOf(String(input)))
-      return (await answer(String(input)))!
+      const url = input instanceof Request ? input.url : String(input)
+      hosts.add(hostOf(url))
+      return (await answer(url))!
     })
     for (const { url } of chapter.kind === 'pictures' ? chapter.pictures : []) hosts.add(hostOf(url))
     pictures += chapter.kind === 'pictures' ? chapter.pictures.length : 0

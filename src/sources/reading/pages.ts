@@ -29,7 +29,8 @@ const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike
  * platform (`siteAsks`); otherwise the platform's answer.
  */
 export const readChapter = async (uri: string, fetch: FetchLike, retry = false, current: Site = site): Promise<ChapterAnswer | { kind: 'refused' }> => {
-  const [origin = '', id = ''] = uri.split(':')
+  const at = uri.indexOf(':')
+  const [origin, id] = [uri.slice(0, Math.max(at, 0)), uri.slice(at + 1)]
   const family = READING_SITES.find(row => row.origin === origin)?.family
   const read = family && !disabledOrigins().has(origin) && siteAsks(origin, current) ? PAGES[family] : undefined
   return read ? await read(id, fetch, retry) : { kind: 'refused' }

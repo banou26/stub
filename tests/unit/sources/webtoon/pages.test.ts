@@ -2,7 +2,7 @@
 // (tests/fixtures/webtoon/pages/README.md), answered as the browser rig answers them (tests/fake-fetch.ts), and on answers
 // made by hand from them where WEBTOON was never seen to send one: no test reaches the site.
 import { readFileSync } from 'node:fs'
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 
 import { pages } from '../../../../src/sources/webtoon/pages'
 import { answer } from '../../../fake-fetch'
@@ -22,7 +22,8 @@ const read = async (id: string, handMade: Record<string, () => Response> = {}, r
   const asked: unknown[][] = []
   const fetch = async (...args: [RequestInfo | URL, RequestInit?]) => {
     asked.push(args)
-    return handMade[String(args[0])]?.() ?? (await answer(String(args[0])))!
+    const url = args[0] instanceof Request ? args[0].url : String(args[0])
+    return handMade[url]?.() ?? (await answer(url))!
   }
   const chapter = await pages(id, fetch, retry)
   return { asked: asked.map(([url]) => url), init: asked.map(args => args.slice(1)), chapter }
@@ -120,7 +121,10 @@ test('a recorded redirect is followed once, and a second is not: Bastard\'s old 
 
 test('a redirect off www.webtoons.com, or naming no address, is not followed; an absolute one on it is', async () => {
   const path = EN_315.slice(READER.length)
-  for (const location of [`https://m.webtoons.com${path}`, `http://www.webtoons.com${path}`, `https://www.webtoons.com.example${path}`]) {
+  for (const location of [
+    `https://m.webtoons.com${path}`, `http://www.webtoons.com${path}`, `https://www.webtoons.com.example${path}`,
+    `blob:https://www.webtoons.com${path}`, `https://someone@www.webtoons.com${path}`, `https://www.webtoons.com:8443${path}`,
+  ]) {
     expect(await read('en.2154-315', { [built('en', 2154, 315)]: redirect(location) }), location).toMatchObject({ asked: [built('en', 2154, 315)], chapter: { kind: 'not-opened' } })
   }
   const bare = () => new Response(null, { status: 302 })
@@ -153,6 +157,7 @@ test('a page with no picture, or a picture with no size, is not opened', async (
     ['WEBTOON\'s 404 page with a 200', fixture('not-found')],
     ['a picture with no height', listed.replace(' height="1280.0"', '')],
     ['a picture with no address', listed.replace(/ data-url="[^"]*"/, '')],
+    ['a picture whose address is not an https one', listed.replace(/ data-url="[^"]*"/, ' data-url="x:@pictures.example/a.jpg"')],
   ]) {
     expect((await read('en.2154-315', { [EN_315]: page(body!) })).chapter, why).toEqual({ kind: 'not-opened' })
   }
@@ -166,6 +171,18 @@ test('a retry carries one throwaway parameter on both requests, and a first read
   expect(token).toMatch(/^\w+$/)
   expect(asked).toEqual([`${built('en', 2154, 315)}&_=${token}`, `${EN_315}&_=${token}`])
   expect([init, chapter.kind]).toEqual([[[], []], 'pictures'])
+})
+
+test('two retries a minute apart never share their throwaway parameter, so the second is no cached failure', async () => {
+  vi.useFakeTimers({ now: new Date('2026-12-11T00:00:00Z') })
+  try {
+    const tokenOf = async () => new URL(String((await read('en.2154-315', {}, true)).asked[0])).searchParams.get('_')
+    const first = await tokenOf()
+    vi.setSystemTime(new Date('2026-12-11T00:01:00Z'))
+    expect(await tokenOf()).not.toBe(first)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('any other answer throws, at either step, as a fetch that fails does', async () => {

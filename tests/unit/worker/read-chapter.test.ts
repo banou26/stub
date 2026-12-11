@@ -9,7 +9,7 @@ const { asked } = vi.hoisted(() => ({ asked: [] as string[] }))
 vi.mock('urql', () => ({ Client: class {}, fetchExchange: {}, mapExchange: () => ({}), getOperationName: () => undefined }))
 vi.mock('../../../src/worker/fetch', async () => {
   const { answer } = await import('../../fake-fetch')
-  const recorded = (path: string) => async (input: RequestInfo | URL) => {
+  const recorded = (path: string) => async (input: string | URL) => {
     asked.push(`${path} ${String(input)}`)
     return (await answer(String(input)))!
   }
@@ -24,10 +24,10 @@ const { READING_SITES } = await import('../../../src/sources/reading/sites')
 const CHAPTER = 'webtoon:en.2154-315'
 const REAL = 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315'
 
-afterEach(async () => {
+afterEach(() => {
   asked.length = 0
   setSite('stub')
-  await osraResolvers.setDisabledSources([])
+  osraResolvers.setDisabledSources([])
 })
 
 const read = async (uri: string, retry?: boolean) => {
@@ -45,9 +45,9 @@ test('a WEBTOON chapter is read through the fetch its chapter list is read with,
 })
 
 test('WEBTOON turned off is refused with no request, and read again once it is back on', async () => {
-  await osraResolvers.setDisabledSources(['tapas', 'webtoon'])
+  osraResolvers.setDisabledSources(['tapas', 'webtoon'])
   expect(await read(CHAPTER)).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
-  await osraResolvers.setDisabledSources(['tapas'])
+  osraResolvers.setDisabledSources(['tapas'])
   expect((await read(CHAPTER)).kind).toBe('pictures')
 })
 
@@ -62,6 +62,10 @@ test('every reading site whose row says stub\'s reader reads it is read, and no 
   for (const { origin, reads } of READING_SITES) {
     expect((await read(`${origin}:x`)).kind, origin).toBe(reads ? 'gone' : 'refused')
   }
+})
+
+test('a chapter\'s id is everything after its platform\'s name: one holding a colon names no chapter and asks nothing', async () => {
+  expect(await read('webtoon:en.2154-315:extra')).toEqual({ kind: 'gone', pictures: undefined, asked: [] })
 })
 
 test('on anime.fkn.app, movies.fkn.app and series.fkn.app, which ask no reading platform, it is refused with no request', async () => {
