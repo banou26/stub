@@ -460,7 +460,8 @@ export const useChapterList = (input: { uri?: string, slug?: string }, tracked: 
 /**
  * The chapter a book's own reader address opens (`resolveBook`), from the book's `rows` and whether they `settled`
  * (`useChapterList`), its `links` and `tracking` as the page has them, and the viewer's kept places and languages:
- * undefined while there are no rows.
+ * undefined while there are no rows. The one rule that address and the big button both read, the button never `late`,
+ * so the chapter the button names is the one the address would open.
  */
 export const useBookChapter = ({ rows, ...given }: { rows?: readonly ChapterRow[], settled: boolean, links: readonly { url: string }[] | null | undefined, tracking: Counted | undefined, late: boolean }) => {
   const intl = useIntl()
@@ -551,20 +552,30 @@ const READ_LABELS = defineMessages({
 
 /**
  * A book's big button in place of Play, its tooltip naming where it opens. Given the `chapters` a site lists
- * (`useChapterRows`) of the book at `book`, it reads as Play does, Read, Continue or Reread from the viewer's `tracked`
- * reading, its tooltip saying where the chapter `readTarget` names is read and what reading it there needs, as its row's
- * icon does, else naming `link`, the book's official reader; its label never waits for the list. Given none, it reads
- * Read. It opens the book in stub's reader, which names the chapter itself (src/router/read/book.tsx), wherever that
- * shows the book's `link` or the chapter's row, at once and in this tab as a row does; elsewhere the chapter's page, else
- * `link`, in a new tab. No `book` (a novel's) opens nothing in the reader. Opening it marks nothing read.
+ * (`useChapterList`, with whether they `settled`) of the book at `book`, it reads as Play does, Read, Continue or Reread
+ * from the viewer's `tracking`, its tooltip saying where the chapter `readTarget` names is read and what reading it there
+ * needs, as its row's icon does, else naming `link`, the book's official reader; its label never waits for the list.
+ * Given none, it reads Read. Wherever stub's reader shows the book's `link` or the chapter's row, it opens there, at once
+ * and in this tab as a row does: at the chapter the book's own reader address would open (`useBookChapter`, from the
+ * book's `links`) once the page can name it at its top or its kept place, else at that address, which names the chapter
+ * itself (src/router/read/book.tsx). Elsewhere the chapter's page, else `link`, in a new tab. No `book` (a novel's)
+ * opens nothing in the reader. Opening it marks nothing read.
  */
-export const ReadOn = ({ link, book, chapters, tracked }: { link: { site: string, url: string }, book?: string, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
+export const ReadOn = ({ link, links, book, chapters, settled = false, tracking }: {
+  link: { site: string, url: string }
+  links?: readonly { url: string }[] | null
+  book?: string
+  chapters?: readonly ChapterRow[]
+  settled?: boolean
+  tracking?: Counted
+}) => {
   const intl = useIntl()
   const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
-  const { label, chapter } = chapters ? readTarget(chapters, tracked) : { label: 'Read' as const }
+  const { label, chapter } = chapters ? readTarget(chapters, tracking?.summary) : { label: 'Read' as const }
   const platform = chapter?.platforms[0]
+  const named = useBookChapter({ rows: chapters, settled, links, tracking, late: false })
   const opens = book && (readEdition(link.url) || (platform && inReader(platform)))
-    ? { href: getRoutePath(Route.READ_BOOK, { bookUri: book }), external: false }
+    ? { href: named && !named.end ? getRoutePath(Route.READ, { bookUri: book, chapterUri: named.uri }) : getRoutePath(Route.READ_BOOK, { bookUri: book }), external: false }
     : platform ? opening(book, platform) : { href: link.url, external: true }
   const href = opens.external ? safeHttpUrl(opens.href) : opens.href
   const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site

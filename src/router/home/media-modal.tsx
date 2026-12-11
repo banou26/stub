@@ -32,8 +32,8 @@ import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
-import { Chapters, ReadOn, useChapterRows } from './chapters'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from './media-details'
+import { Chapters, ReadOn, useChapterList } from './chapters'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources, watchOriginIds } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
@@ -914,8 +914,9 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const movie = isMovie && data?.media
     ? { episode: film, mediaUri: data.media.uri, sources, settled, startDate: data.media.startDate, status: data.media.status }
     : undefined
-  const tracked = useTrackingSummary(data?.media?.uri, data?.media?.categories)
-  const chapters = useChapterRows(asked, tracked, !!data?.media && book)
+  const counted = useTracking(data?.media?.uri, data?.media?.categories)
+  const tracked = counted?.summary
+  const { rows: chapters, settled: listed } = useChapterList(asked, tracked, !!data?.media && book)
   // drawn as HTML as it comes: the worker answers the HTML form sanitized (src/worker/resolvers/utils.ts)
   const description = useMemo(
     () =>
@@ -1092,7 +1093,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
             {heading}
           </div>
           {movie ? <MoviePlay {...movie}>{tracking}</MoviePlay> : undefined}
-          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} tracked={tracked}/></div></div> : undefined}
+          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader} links={data?.media?.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/></div></div> : undefined}
         </div>
       </div>
       <div className="content">

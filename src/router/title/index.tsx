@@ -22,8 +22,8 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
 import { carriedSearch } from '../debug/trace'
-import { Chapters, ReadOn, useChapterRows } from '../home/chapters'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useAskedAddress, useSettledOnce, useTrackingSummary, useWatchSources, watchOriginIds } from '../home/media-details'
+import { Chapters, ReadOn, useChapterList } from '../home/chapters'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources, watchOriginIds } from '../home/media-details'
 import { currentMedia, notKept, pageMedium } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import { filmRelease } from '../home/episodes'
@@ -810,8 +810,9 @@ const TitlePage = () => {
   // no list draws a novel, this page's recommendations included, but a novel's own page
   const novel = bookCategoryOf(media?.type) === UNLISTED_CATEGORY
   const recommendations = media?.recommendations?.filter(({ node }) => novel || bookCategoryOf(node.type) !== UNLISTED_CATEGORY)
-  const tracked = useTrackingSummary(media?.uri, media?.categories)
-  const chapters = useChapterRows(asked, tracked, !!media && book)
+  const counted = useTracking(media?.uri, media?.categories)
+  const tracked = counted?.summary
+  const { rows: chapters, settled: listed } = useChapterList(asked, tracked, !!media && book)
 
   // a layout effect, run as the answer is drawn: a plain one waits a frame, and a Back taken in that frame renders this
   // page again before the router moves on, which runs the waiting effect first, and it would grow the address over the
@@ -940,7 +941,7 @@ const TitlePage = () => {
             media
               ? (
                 <div className="buttons">
-                  {reading ? reading.reader && <ReadOn link={reading.reader} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} tracked={tracked}/> : <MediaPlay media={media}/>}
+                  {reading ? reading.reader && <ReadOn link={reading.reader} links={media.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/> : <MediaPlay media={media}/>}
                   <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title?.title })} title={title?.title}/>
                   {
                     trailer

@@ -17,7 +17,8 @@ import { share } from '../components/share'
 // 4.2.2's `computeNextState` does, a subscription keeps its last answer, and the operation it answered, while a new one
 // starts. `tracked` is every uri a tracking subscription was asked on, unpaused, `trackedAs` the medium each named, and
 // `asked` every input the details were asked by, unpaused. `units` is every input a book's chapters were asked by,
-// unpaused, answered from `unitsByUri`. A book's tracking answers its summary in `bookSummaryByUri`, with no tracker's.
+// unpaused, answered from `unitsByUri`. A book's tracking answers its summary in `bookSummaryByUri`, null where nothing
+// tracks the book, with no tracker's.
 const answers = vi.hoisted(() => ({ byUri: {} as Record<string, unknown>, origins: (_: string[]): unknown[] | undefined => undefined, tracked: [] as string[], trackedAs: [] as string[], asked: [] as unknown[], units: [] as unknown[], unitsByUri: {} as Record<string, unknown>, bookSummaryByUri: {} as Record<string, unknown> }))
 vi.mock('urql', async () => {
   const { useRef } = await import('preact/hooks')
@@ -28,7 +29,7 @@ vi.mock('urql', async () => {
         answers.tracked.push(variables.input?.uri ?? '')
         answers.trackedAs.push(variables.input?.medium ?? 'no medium')
         const summary = variables.input?.medium === 'BOOK' ? answers.bookSummaryByUri[variables.input.uri ?? ''] : undefined
-        if (summary) last.current = { data: { tracking: { _id: `tracking:book:${variables.input?.uri}`, disagreements: [], summary, answers: [] } }, operation: { variables } }
+        if (summary !== undefined) last.current = { data: { tracking: { _id: `tracking:book:${variables.input?.uri}`, disagreements: [], summary, answers: [] } }, operation: { variables } }
       }
       const nodes = !pause && query.definitions[0]?.name?.value === 'GetMediaOrigins' ? answers.origins(variables.input?.ids ?? []) : undefined
       if (nodes) last.current = { data: { originPage: { nodes } }, operation: { variables } }
@@ -965,8 +966,8 @@ describe('a book\'s big button', () => {
 
 // A chapter of a platform stub's reader reads opens there, from its row, its icon and the big button alike, in this tab
 // or with "episodes open in a new tab" on in a new one; another platform's opens its page in a new tab, as ever. The
-// big button opens the book's own reader address, where the reader names the chapter from the count and the places
-// kept, so it no longer names the row's chapter itself.
+// big button names the chapter the book's own reader address would open (src/router/read/resolve.ts) once the page has
+// the rows and the count, and opens that address, which names the chapter itself, before.
 // Hand-made: chapter 1 on WEBTOON in English and on Shonen Jump+ in Japanese
 describe('a chapter stub\'s reader opens', () => {
   const reader = [{ site: 'WEBTOON', url: 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154', icon: null, country: null, language: 'en', reads: true }]
@@ -987,9 +988,11 @@ describe('a chapter stub\'s reader opens', () => {
   for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
     test(`${name}: the row, its WEBTOON icon and the big button open the reader in this tab, its Shonen Jump+ icon its page in a new tab, and every one in a new tab where episodes open there`, () => {
       answers.unitsByUri[book.uri] = units
+      // nothing tracks the book, so the count is known: the button names the chapter as the row does
+      answers.bookSummaryByUri[book.uri] = null
       const { host, answer } = open(book.uri)
       answer(book)
-      expect(links(root(host))).toEqual([[READER, null], [READER, null], ['https://shonenjumpplus.com/episode/1', '_blank'], [BOOK_READER, null]])
+      expect(links(root(host))).toEqual([[READER, null], [READER, null], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, null]])
       expect(root(host).querySelector('.actions a.play.read')?.getAttribute('title'), 'where it reads, in its tooltip as before').toBe('Read on WEBTOON')
       unmount(hosts.pop()!)
 
@@ -997,11 +1000,12 @@ describe('a chapter stub\'s reader opens', () => {
       vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: () => {}, removeItem: () => {} })
       const shown = open(book.uri)
       shown.answer(book)
-      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [BOOK_READER, '_blank']])
+      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, '_blank']])
     })
 
-    // Mutations: wait for the chapters before pointing inside; read only the link, or only the chapter's row.
-    test(`${name}: the big button opens the book's own reader address before its chapters answer where its reader is WEBTOON, and where the chapter it names is on WEBTOON whatever its reader`, () => {
+    // Mutations: wait for the chapters before pointing inside; read only the link, or only the chapter's row; name the
+    // chapter before the count is known, or one the address opens at its end.
+    test(`${name}: the big button opens the book's own reader address before its chapters answer where its reader is WEBTOON, and where the chapter it names is on WEBTOON whatever its reader, until the count is known`, () => {
       const read = (media: typeof book) => {
         const { host, answer } = open(media.uri)
         answer(media)
@@ -1015,6 +1019,11 @@ describe('a chapter stub\'s reader opens', () => {
       expect(read(naver), 'the control: a reader stub does not open, no chapter listed').toEqual(['https://comic.naver.com/webtoon/list?titleId=747269', '_blank', 'Read'])
       answers.unitsByUri[book.uri] = units
       expect(read(naver), 'its first chapter on WEBTOON in English').toEqual([BOOK_READER, null, 'Read'])
+      expect(read(book), 'the chapter listed, the count not known yet').toEqual([BOOK_READER, null, 'Read'])
+      answers.bookSummaryByUri[book.uri] = null
+      expect(read(book), 'listed and counted').toEqual([READER, null, 'Read'])
+      answers.bookSummaryByUri[book.uri] = { _id: `summary:book:${book.uri}`, status: 'WATCHING', progress: 1, score: null, episodeCount: null, progressVolumes: null }
+      expect(read(book), 'caught up: the address, which opens the chapter read at its end').toEqual([BOOK_READER, null, 'Continue'])
     })
 
     // Mutation: hand the button the book of a novel.
