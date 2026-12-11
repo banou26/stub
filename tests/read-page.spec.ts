@@ -1105,6 +1105,29 @@ test('where the window has no room for the sidebar beside the strip the bars are
   expect(await overflowX(page)).toBe(0)
 })
 
+test('in a window too short for the sidebar\'s whole column the bars are drawn whatever the setting, and no display button: 1440 by 500, and back at 1440 by 900', async ({ page }) => {
+  await keepSidebar(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await sidebarAnswered(page, EN_313)
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(page.locator('header')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /sidebar/ })).toHaveCount(0)
+  for (const control of await page.locator('.bar').locator('a, button').all()) await expect(control, 'every control in sight').toBeInViewport({ ratio: 1 })
+  // chapter 312's column, the tallest the rig has: its title on three lines, both steps
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await expect(sidebar(page), 'the control: 700 px tall').toBeVisible()
+  expect(await sidebar(page).evaluate(side => side.scrollHeight - side.clientHeight), 'its column whole').toBe(0)
+  for (const control of sidebarControls(page)) await expect(control).toBeInViewport({ ratio: 1 })
+  await page.setViewportSize({ width: 1440, height: 699 })
+  await expect(sidebar(page)).toHaveCount(0)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(sidebar(page), 'the sidebar again, as kept').toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('stub.reader.display'))).toBe('sidebar')
+})
+
 /** The names of the buttons `root` holds, in order. */
 const buttonNames = (root: ReturnType<typeof bottomBar>) => root.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? button.textContent))
 

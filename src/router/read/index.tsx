@@ -787,6 +787,7 @@ const Chapter = () => {
   const off = useSetting(readDisabledSources, watchDisabledSources).includes(origin)
   const width = useSetting(readReaderWidth, watchReaderWidth)
   const windowWidth = useSetting(() => innerWidth, watchResize)
+  const windowHeight = useSetting(() => innerHeight, watchResize)
   const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
   const display = useSetting(readReaderDisplay, watchReaderDisplay)
 
@@ -854,7 +855,7 @@ const Chapter = () => {
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
   const chapterWidth = shown?.kind === 'pictures' ? columnWidth(shown.pictures) : undefined
   const column = stripWidth(width, chapterWidth ?? 80 * rem, windowWidth)
-  const roomy = sidebarFits(windowWidth, column, SIDEBAR * rem)
+  const roomy = sidebarFits(windowWidth, windowHeight, column, rem)
   const side = roomy && display === 'sidebar'
   useEffect(() => {
     showReaderSidebar(side)

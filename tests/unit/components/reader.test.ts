@@ -43,17 +43,19 @@ test('the width setting draws the strip at three quarters of the chapter\'s own 
   expect(stripWidth('narrow', chapter, 769), 'the control: one pixel wider').toBe(600)
 })
 
-test('the sidebar is drawn only where the window has room for it beside the strip at the width in use, and never on a phone', () => {
-  const sidebar = SIDEBAR * 10
-  expect(sidebar, 'its own 21rem and two gaps of 2.4rem, at 10 px a rem').toBeCloseTo(258)
-  const fits = (window: number, step: 'narrow' | 'chapter' | 'full', chapter = 800) => sidebarFits(window, stripWidth(step, chapter, window), sidebar)
+test('the sidebar is drawn only where the window has room for it beside the strip at the width in use and for its whole column, and never on a phone', () => {
+  expect(SIDEBAR * 10, 'its own 21rem and two gaps of 2.4rem, at 10 px a rem').toBeCloseTo(258)
+  const fits = (window: number, step: 'narrow' | 'chapter' | 'full', chapter = 800) => sidebarFits(window, 900, stripWidth(step, chapter, window), 10)
   expect([fits(1440, 'chapter'), fits(1440, 'narrow'), fits(1440, 'full')], 'at 1440 px, but at the full width').toEqual([true, true, false])
   expect([fits(1316, 'chapter'), fits(1315, 'chapter')], 'an 800 px strip needs 1316 px').toEqual([true, false])
   expect([fits(1280, 'chapter'), fits(1280, 'narrow')], 'at 1280 px, beside the narrow strip alone').toEqual([false, true])
   expect([fits(1216, 'chapter', 700), fits(1215, 'chapter', 700)], 'a 700 px strip needs 1216 px').toEqual([true, false])
-  expect(sidebarFits(768, 200, sidebar), 'a phone\'s width, room or not').toBe(false)
-  expect(sidebarFits(769, 200, sidebar), 'the control: one pixel wider').toBe(true)
-  expect(sidebarFits(1440, 800, sidebar * 1.25), 'a larger font asks more room').toBe(false)
+  expect(sidebarFits(768, 900, 200, 10), 'a phone\'s width, room or not').toBe(false)
+  expect(sidebarFits(769, 900, 200, 10), 'the control: one pixel wider').toBe(true)
+  expect(sidebarFits(1440, 900, 800, 12.5), 'a larger font asks more room').toBe(false)
+  expect([sidebarFits(1440, 700, 800, 10), sidebarFits(1440, 699, 800, 10)], 'a window 700 px tall, at 10 px a rem').toEqual([true, false])
+  expect(sidebarFits(1440, 500, 600, 10), '1440 by 500, beside the narrow strip too').toBe(false)
+  expect([sidebarFits(1600, 875, 800, 12.5), sidebarFits(1600, 874, 800, 12.5)], 'a larger font asks a taller window too').toEqual([true, false])
 })
 
 // the Chinese edition's 238 pictures are 800 by 730 to 850 or so, and the English edition's 800 by 1280: the window keeps

@@ -49,10 +49,18 @@ export const stripWidth = (step: ReaderWidth, chapter: number, window: number): 
 export const SIDEBAR = 25.8
 
 /**
- * Whether the reader's sidebar, `sidebar` wide with its gaps, fits beside a strip `strip` wide centred in a window `window`
- * wide: never on a phone, nor beside a strip as wide as the window.
+ * The window height the reader's sidebar needs, in rem: stub's header (7), 2.4 over and under its column, and the whole
+ * column at its tallest, 58.2: 56.1 measured with a title of three lines, both chapters' steps, every control and Read on
+ * {name}, and a fourth line of title.
  */
-export const sidebarFits = (window: number, strip: number, sidebar: number): boolean => window > PHONE && (window - strip) / 2 >= sidebar
+const SIDEBAR_HEIGHT = 70
+
+/**
+ * Whether the reader's sidebar fits a window `width` by `height`, at `rem` px a rem, beside a strip `strip` wide centred
+ * in it: never on a phone, nor beside a strip as wide as the window, nor in a window too short for its whole column.
+ */
+export const sidebarFits = (width: number, height: number, strip: number, rem: number): boolean =>
+  width > PHONE && (width - strip) / 2 >= SIDEBAR * rem && height >= SIDEBAR_HEIGHT * rem
 
 /** Where each picture starts down a strip `width` wide, every picture at that width, then where the last one ends. */
 export const edgesOf = (pictures: readonly ChapterPicture[], width: number): number[] => {
