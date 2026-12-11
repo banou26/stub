@@ -5,7 +5,7 @@ import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, RotateCw } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, List, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -32,6 +32,7 @@ import { currentMedia } from '../home/modal-media'
 import { editionOf } from '../home/units'
 import { getRoutePath, Route } from '../path'
 import { rowLeft, showRow } from '../scroll-reset'
+import { ChapterPanel } from './panel'
 
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
 
@@ -102,7 +103,7 @@ const style = css`
     padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
   }
 
-  .bar {
+  & > .bar {
     position: fixed;
     inset-inline: 0;
     z-index: ${layer.header};
@@ -136,8 +137,35 @@ const style = css`
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 
     & > div {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       height: var(--bottom);
     }
+
+    .step {
+      justify-self: start;
+    }
+
+    .step.next {
+      grid-column: 3;
+      justify-self: end;
+    }
+  }
+
+  .tools {
+    grid-column: 2;
+    display: flex;
+    gap: 0.8rem;
+
+    & > .button[aria-expanded='true'] {
+      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.14);
+    }
+  }
+
+  /* the strip toward the start, beside the chapter panel, where the window has room for both */
+  &.with-panel {
+    padding-inline-end: min(50rem, max(0px, 100% - var(--column, 80rem)));
   }
 
   /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next */
@@ -162,7 +190,7 @@ const style = css`
     outline: none;
   }
 
-  .chapter {
+  h1 > .chapter {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -398,7 +426,11 @@ const style = css`
   @media (max-width: 768px) {
     --bottom: 6.8rem;
 
-    .bar > div {
+    &.with-panel {
+      padding-inline-end: 0;
+    }
+
+    & > .bar > div {
       gap: 0.8rem;
       padding-block: 0;
       padding-inline: 0.4rem 1.2rem;
@@ -410,7 +442,7 @@ const style = css`
       font-size: 1.4rem;
     }
 
-    .chapter {
+    h1 > .chapter {
       flex: 1;
     }
 
@@ -438,18 +470,19 @@ const style = css`
       display: none;
     }
 
-    /* tabs of an icon over one word, the step's own words for a screen reader alone */
+    /* tabs of an icon over one word, Previous and Next at the ends, the step's own words for a screen reader alone */
     .bottom > div {
-      display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 0.4rem;
       padding: 0 0.8rem;
     }
 
-    .bottom .step {
+    .bottom :is(.step, .tools > .button) {
       flex-direction: column;
       justify-content: center;
+      justify-self: stretch;
       gap: 0.3rem;
+      min-width: 0;
       max-width: none;
       margin: 0;
       padding: 0;
@@ -464,6 +497,9 @@ const style = css`
         width: 2.4rem;
         height: 2.4rem;
       }
+    }
+
+    .bottom .step {
       & > span:not(.word) {
         ${unseen}
       }
@@ -471,7 +507,20 @@ const style = css`
         display: block;
       }
       &.next {
-        grid-column-end: -1;
+        grid-column: auto / -1;
+      }
+    }
+
+    .tools {
+      display: contents;
+
+      & > :first-child {
+        grid-column-start: 2;
+      }
+      & > .button > span {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
     }
 
@@ -594,6 +643,13 @@ const Chapter = () => {
   const [at, setAt] = useState<{ uri: string, percent: number }>()
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
+  const [panel, setPanel] = useState(false)
+  const chaptersControl = useRef<HTMLButtonElement>(null)
+  const closePanel = () => {
+    setPanel(false)
+    setBars(true)
+    chaptersControl.current?.focus()
+  }
   const moved = ({ top, progress, moved }: Place) => {
     place.current = top
     const percent = Math.round(progress * 100)
@@ -709,11 +765,10 @@ const Chapter = () => {
   )
 
   const line = (text: string, actions: ComponentChildren) => <div className="line" role="alert"><p>{text}</p><div>{actions}</div></div>
-  const bottom = edition?.previous || next
   return (
     <div
       css={style}
-      className={[bottom && 'with-bottom', !bars && shown?.kind === 'pictures' && 'bars-gone'].filter(Boolean).join(' ') || undefined}
+      className={[rows?.length && 'with-bottom', panel && 'with-panel', !bars && !panel && shown?.kind === 'pictures' && 'bars-gone'].filter(Boolean).join(' ') || undefined}
       style={shown?.kind === 'pictures' ? { '--column': `${columnWidth(shown.pictures)}px` } : undefined}
     >
       <div className="bar top">
@@ -747,17 +802,23 @@ const Chapter = () => {
             : line(intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name }), outLink(true))
       }
       {
-        bottom
+        rows?.length
           ? (
             <div className="bar bottom">
               <div>
                 {previousStep(intl.formatMessage({ id: 'Previous', defaultMessage: 'Previous' }))}
+                <div className="tools">
+                  <button ref={chaptersControl} type="button" className="button" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
+                    <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
+                  </button>
+                </div>
                 {next ? <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={intl.formatMessage({ id: 'Next', defaultMessage: 'Next' })}/> : undefined}
               </div>
             </div>
           )
           : undefined
       }
+      {panel && rows ? <ChapterPanel book={params.bookUri} rows={rows} current={chapterUri} onClose={closePanel}/> : undefined}
     </div>
   )
 }

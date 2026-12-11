@@ -1,3 +1,5 @@
+import type { ComponentChildren } from 'preact'
+
 import { css } from '@emotion/react'
 import { BookOpen, LayoutList, List, Lock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -99,15 +101,51 @@ export const chapterName = (intl: IntlShape, chapter: { number?: number, title?:
 const withNeeds = (intl: IntlShape, on: string, platform?: ChapterPlatform) =>
   !platform || platform.access === 'NONE' ? on : `${on}, ${intl.formatMessage(NEEDS[platform.access])}`
 
+// the rows on a phone, and in a narrow box at any width (`narrow`)
+const NARROW = `
+  .chapters, .chapters.normal {
+    grid-template-columns: auto fit-content(8rem) minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+
+  /*
+   * the title has the row's width beside the label, so a long label and a long date never squeeze it; under it the
+   * icons wrap, and the date ends their last line, or goes under it at its end when it does not fit there
+   */
+  .chapter, .normal > .chapter {
+    --picture: 4rem;
+    padding-inline: 0.8rem 1rem;
+    font-size: 1.5rem;
+
+    & > .details {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--icon-lines) 0.8rem;
+    }
+    .title { flex-basis: 100%; }
+    .platforms { display: contents; }
+    .date {
+      margin-inline-start: auto;
+      white-space: normal;
+    }
+  }
+
+  .normal > .chapter {
+    --picture: 5.6rem;
+
+    & > .label, .title { font-size: 1.6rem; }
+  }
+`
+
 const style = css`
   & > .heading {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 1.5rem;
     margin-bottom: 1.5rem;
 
     & > h2 {
+      flex: 1;
       margin: 0;
       font-size: 2rem;
     }
@@ -175,6 +213,12 @@ const style = css`
     font-size: 1.6rem;
 
     &:hover { background-color: rgba(255, 255, 255, 0.05); }
+
+    /* the chapter being read */
+    &:has(> .open[aria-current]) {
+      background-color: rgba(255, 255, 255, 0.1);
+      box-shadow: inset 0 0 0 0.1rem rgba(255, 255, 255, 0.45);
+    }
 
     & > .open {
       position: absolute;
@@ -335,42 +379,15 @@ const style = css`
   }
 
   @media (max-width: 768px) {
-    .chapters, .chapters.normal {
-      grid-template-columns: auto fit-content(8rem) minmax(0, 1fr);
-      column-gap: 1rem;
-    }
+    ${NARROW}
+  }
 
-    /*
-     * the title has the row's width beside the label, so a long label and a long date never squeeze it; under it the
-     * icons wrap, and the date ends their last line, or goes under it at its end when it does not fit there
-     */
-    .chapter, .normal > .chapter {
-      --picture: 4rem;
-      padding-inline: 0.8rem 1rem;
-      font-size: 1.5rem;
-
-      & > .details {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--icon-lines) 0.8rem;
-      }
-      .title { flex-basis: 100%; }
-      .platforms { display: contents; }
-      .date {
-        margin-inline-start: auto;
-        white-space: normal;
-      }
-    }
-
-    .normal > .chapter {
-      --picture: 5.6rem;
-
-      & > .label, .title { font-size: 1.6rem; }
-    }
+  &.narrow {
+    ${NARROW}
   }
 `
 
-const Chapter = ({ book, row, view, hidden, newTab }: { book?: string, row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string>, newTab: boolean }) => {
+const Chapter = ({ book, row, view, hidden, newTab, current }: { book?: string, row: ChapterRow, view: ChapterView, hidden: ReadonlySet<string>, newTab: boolean, current: boolean }) => {
   const intl = useIntl()
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const picture = row.pictures.find(url => !failed.has(url))
@@ -383,6 +400,7 @@ const Chapter = ({ book, row, view, hidden, newTab }: { book?: string, row: Chap
         className="open"
         {...opening(book, row.platforms[0]!)}
         openInNewTab={newTab}
+        aria-current={current ? 'page' : undefined}
         // a plain list, as Intl's in some languages joins the last two parts with its word for "and"
         aria-label={[label, title, row.read ? read : undefined].filter(part => part !== undefined).join(', ')}
       />
@@ -434,13 +452,21 @@ export const useChapterRows = (input: { uri?: string, slug?: string }, tracked: 
  * A book's chapter list, `useChapterRows`' rows a page at a time, each row and each of its platforms' icons opening its
  * chapter of the book at `uri`: in stub's reader where it opens it (`inReader`), in this tab or, with "episodes open in
  * a new tab" on, a new one, and else the platform's page in a new tab; nothing is drawn while there is none. The rows are
- * compact or normal as the viewer last picked, on this heading's control. Past seven pages a box takes a chapter's number
- * and shows its page.
+ * compact or normal as the viewer last picked, on this heading's control, and `children` end the heading. Past seven
+ * pages a box takes a chapter's number and shows its page. Inside the reader, `current` is the chapter being read: its
+ * row is marked as the page's, the list opens on its page, and the reader's chapters open in this tab. The class
+ * `narrow` draws the rows as on a phone, at any width.
  */
-export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonly ChapterRow[], className?: string }) => {
+export const Chapters = ({ uri, rows, className, current, children }: {
+  uri?: string
+  rows: readonly ChapterRow[]
+  className?: string
+  current?: string
+  children?: ComponentChildren
+}) => {
   const intl = useIntl()
   const view = useSetting(readChapterView, watchChapterView)
-  const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
+  const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab) && !current
   const hidden = useHiddenIcons()
   // the row the box last showed, and how often, so the same number typed again shows it again
   const [jump, setJump] = useState<{ index: number, times: number }>()
@@ -450,6 +476,7 @@ export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonl
     if (jump) list.current?.children[jump.index % PAGE]?.querySelector<HTMLElement>('a.open')?.focus()
   }, [jump])
   if (!rows.length) return null
+  const reading = current ? rows.find(row => row.platforms.some(platform => platform.uri === current)) : undefined
   const show = (event: Event) => {
     event.preventDefault()
     const number = Number.parseFloat(box.current!.value)
@@ -471,6 +498,7 @@ export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonl
             )
           })}
         </div>
+        {children}
       </div>
       {
         rows.length > JUMP_PAGES * PAGE
@@ -484,10 +512,10 @@ export const Chapters = ({ uri, rows, className }: { uri?: string, rows: readonl
           )
           : undefined
       }
-      <Paged key={`${uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index}>
+      <Paged key={`${uri} ${jump?.times}`} items={rows} size={PAGE} label={heading} start={jump?.index ?? (reading ? rows.indexOf(reading) : 0)}>
         {page => (
           <ol ref={list} className={view === 'normal' ? 'chapters normal' : 'chapters'}>
-            {page.map(row => <Chapter key={row.key} book={uri} row={row} view={view} hidden={hidden} newTab={newTab}/>)}
+            {page.map(row => <Chapter key={row.key} book={uri} row={row} view={view} hidden={hidden} newTab={newTab} current={row === reading}/>)}
           </ol>
         )}
       </Paged>
