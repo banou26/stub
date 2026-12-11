@@ -68,6 +68,9 @@ const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], own: readonly string[
   read: false,
 })
 
+/** The viewer's `languages`, BCP 47 tags in their order, as a chapter's platform is matched on them: each first subtag once. */
+export const spokenLanguages = (languages: readonly string[]): string[] => [...new Set(languages.map(tag => tag.split('-')[0]!.toLowerCase()))]
+
 /** The editions' order: the `own` languages in their order, then English, then the others as given. */
 const editionOrder = (own: readonly string[]) => {
   const ranked = [...new Set([...own, 'en'])]
@@ -119,7 +122,7 @@ export const newestFirst = (rows: readonly ChapterRow[]): ChapterRow[] => {
  * comes from that first edition: two editions never list one chapter twice.
  */
 export const chapterRows = (slots: readonly UnitSlot[], languages: readonly string[], progress = 0): ChapterRow[] => {
-  const own = [...new Set(languages.map(tag => tag.split('-')[0]!.toLowerCase()))]
+  const own = spokenLanguages(languages)
   const ordered = editionOrder(own)
   const first = ordered(slots.flatMap(nodesOf))[0]
   const joins = !slots.some(slot => slot.unitSequence)
