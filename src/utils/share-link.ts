@@ -8,7 +8,7 @@ export const SHORT_PATH = '/s/'
 // another address; tests/unit/utils/share-link.test.ts pins what each row reads as.
 // Slot 8's origin is retired and its row renamed to the placeholder 'extsrc' (2026-12-04), so a link shared with a
 // slot 8 handle opens as extsrc:<id>; the row stays so the rows after it keep their indexes.
-const ROUTES = ['title', 'media', 'watch']
+const ROUTES = ['title', 'media', 'watch', 'read']
 const ORIGINS = [
   '', 'anilist', 'anizip', 'cr', 'jw', 'kitsu', 'mal', 'nf', 'extsrc', 'offline', 'simkl', 'amazon', 'disney', 'tvmaze',
   'animethemes', 'ann', 'livechart', 'hoopla', 'plex', 'tubi', 'omdb', 'watchmode', 'imdb', 'tmdb', 'tvdb', 'trakt',
@@ -19,7 +19,7 @@ const PLUGINS = ['', 'https:stub.plugins.banou.dev']
 const UUID_PREFIXES = ['', 'amzn1.dv.gti.']
 
 // the fewest and most segments each route's addresses have (src/router/path.ts)
-const SEGMENTS = [[1, 1], [1, 2], [2, 3]] as const
+const SEGMENTS = [[1, 1], [1, 2], [2, 3], [2, 2]] as const
 // the longest real link is some 700 characters; a decoder without a cap turned a 15 character code into 134 million
 const MAX_PATH = 8_192
 const MAX_CODE = 16_384
@@ -265,7 +265,7 @@ const fromCode = (code: string) => {
 }
 
 /**
- * The address `/title/`, `/media/` or `/watch/` `pathAndQuery` names, packed into a code for `/s/<code>` with a
+ * The address `/title/`, `/media/`, `/watch/` or `/read/` `pathAndQuery` names, packed into a code for `/s/<code>` with a
  * work's name after it as it is, or undefined when stub's grammar cannot write it: another route, a query carrying anything but `plugins=`, a fragment, or a code
  * that would not read back as exactly this address.
  */

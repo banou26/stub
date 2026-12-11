@@ -796,6 +796,16 @@ test('a crawler on a short link gets its address\'s card, kept under the same ke
   expect(kept('anime', 'ag:(anilist:195604,mal:61967)')).toBeDefined()
 })
 
+// Mutation: leave `read` out of the short links' routes.
+test('a crawler on a short link to a reader address gets its book\'s card, with the short link as its url', async () => {
+  createPreview.mockImplementation(() => copy(BOOK))
+  const address = `https://stub.fkn.app${SHORT_PATH}${shortenPath(new URL(READER).pathname)}`
+  const { html } = await call(address)
+  expect(asked.map(({ uri, site }) => ({ uri, site }))).toEqual([{ uri: BOOK_URI, site: 'stub' }])
+  expect(meta(html, 'og:title')).toEqual([BOOK.title])
+  expect(meta(html, 'og:url')).toEqual([address])
+})
+
 // Mutation: read the canonical off the request's url rather than the address the short link opens.
 test('a crawler on a short link to a title, its name an old one, gets the title page under the work\'s name as its url', async () => {
   const named = '/title/ag:(anilist:195604)/black-clover?plugins=https:stub.plugins.banou.dev'

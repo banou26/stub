@@ -98,6 +98,20 @@ describe('a short link', () => {
   })
 })
 
+describe('a short link to a chapter in stub\'s reader', () => {
+  // Mutation: leave `read` out of ROUTES.
+  test.each([
+    '/read/ag:(anilist:119257)/webtoon:en.2154-315',
+    '/read/ag:(anilist:119257,naver:ko.747269,webtoon:en.2154)/webtoon:en.2154-315?plugins=https:stub.plugins.banou.dev',
+    '/read/ag:(anilist:119257,webtoon:de.2582,webtoon:en.2154,webtoon:es.2208,webtoon:fr.2175,webtoon:id.2109,webtoon:th.2106,webtoon:zh.2089)/webtoon:fr.2175-314',
+  ])('reads back as exactly the address it packs, and is shorter: %s', address => {
+    const packed = shortenPath(address)
+    expect(packed).toMatch(/^[\w-]+$/)
+    expect(expandPath(packed!)).toBe(address)
+    expect(short(address).length).toBeLessThan(`${SITE}${address}`.length)
+  })
+})
+
 describe('a short link to a work named in its address', () => {
   // Mutation: pack the name with the uri, or leave it off the code.
   test.each([
@@ -135,7 +149,7 @@ describe('a code', () => {
   })
 
   test.each([
-    ['a route stub has no row for', [12, 3, 1, 4]],
+    ['a route stub has no row for', [17, 3, 1, 4]],
     ['a title with two segments', [2, 3, 1, 4, 3, 1, 4]],
     ['an origin past the table', [1, 3, 63, 4]],
     ['a plugin past the table', [1, 3, 1, 4, 9]],
@@ -189,6 +203,13 @@ describe('a code', () => {
     const uuid = Array<number>(16).fill(0xab)
     expect(expandPath(code([1, 3, 12, 2, ...uuid]))).toBe('/title/ag:(disney:abababab-abab-abab-abab-abababababab)')
     expect(expandPath(code([1, 3, 11, 10, ...uuid]))).toBe('/title/ag:(amazon:amzn1.dv.gti.abababab-abab-abab-abab-abababababab)')
+  })
+
+  // Mutation: put `read` anywhere but after the three, or give it other bounds than two segments.
+  test('names the reader\'s row, after the three, with its two segments and no other count', () => {
+    expect(expandPath(code([14, 3, 1, 4, 2, 1, 8]))).toBe('/read/ag:(anilist:1)/anilist:2')
+    expect(expandPath(code([13, 3, 1, 4]))).toBeUndefined()
+    expect(expandPath(code([15, 3, 1, 4, 2, 1, 8, 2, 1, 12]))).toBeUndefined()
   })
 
   test('with an origin given as text opens it', () => {
