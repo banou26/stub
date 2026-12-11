@@ -629,7 +629,7 @@ test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the s
   await expect(page, 'a step of history').toHaveURL(reader(EN_313))
 })
 
-test('the chapter panel closes on Escape, its close button and a click on the chapter read, the focus back on Chapters; its other platforms\' icons open a new tab, and the arrows inside it open no chapter', async ({ page }) => {
+test('the chapter panel closes on Escape, its close button and a click on the chapter read, which stays where it was with no step of history, the focus back on Chapters; its other platforms\' icons open a new tab, and the arrows inside it open no chapter', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openChapter(page, EN_313, 146)
   await rowsAnswered(page, EN_312)
@@ -649,6 +649,9 @@ test('the chapter panel closes on Escape, its close button and a click on the ch
   await expect(panel(page)).toHaveCount(0)
   await expect(chaptersControl(page)).toBeFocused()
 
+  await readTo(page, 40)
+  await page.mouse.click(400, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
   await chaptersControl(page).click()
   const naver = panel(page).locator('.chapter').nth(6).locator('a.platform[target="_blank"]').first()
   await expect(naver).toHaveAttribute('href', /^https:\/\/comic\.naver\.com\//)
@@ -656,10 +659,15 @@ test('the chapter panel closes on Escape, its close button and a click on the ch
   await tab.close()
   await expect(panel(page), 'open still').toBeVisible()
   expect(page.url()).toBe(reader(EN_313))
+  const [steps, first] = [await page.evaluate(() => history.length), await topPicture(page)]
   await reading(page).click({ position: { x: 4, y: 4 } })
   await expect(panel(page)).toHaveCount(0)
   expect(page.url(), 'the chapter read stays').toBe(reader(EN_313))
   await expect(chaptersControl(page)).toBeFocused()
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => history.length), 'no step of history').toBe(steps)
+  expect(await topPicture(page), 'the same picture at the screen\'s top').toBe(first)
+  await expect(place(page), 'where the reader was').toHaveText('40%')
 })
 
 for (const [width, height] of [[390, 844], [360, 740]] as const) {
