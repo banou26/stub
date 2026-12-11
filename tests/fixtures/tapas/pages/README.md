@@ -67,6 +67,8 @@ look for each of them in what a read on the session hands back. Beside them, by 
 - Episode 4's page with its settings block saying nothing of a log in, and with `isSignedIn: true,` written in its
   title, before the block;
 - Episode 0's page without its first picture's width and without its title;
+- Episode 0's page logged in and not marked unlocked, and its unlocked page with every `content__img` renamed, so it
+  lists no picture;
 - a read on the session answered by a redirect as a browser gives it under `redirect: 'manual'` (an `opaqueredirect`
   of status 0), an `opaqueredirect` of status 200, a status 0 of another type, a 301 and a 302; a 404 with
   `not-found.html` and a 500.
