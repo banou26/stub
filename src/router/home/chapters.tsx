@@ -24,7 +24,7 @@ import { getRoutePath, Route } from '../path'
 import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle } from './media-details'
-import { chapterAt, chapterRows, type ChapterPlatform, type ChapterRow } from './units'
+import { chapterAt, chapterRows, onceEach, type ChapterPlatform, type ChapterRow } from './units'
 
 const GET_MEDIA_UNITS = gql(`
   subscription GetMediaUnits($input: MediaInput!) {
@@ -411,7 +411,7 @@ const Chapter = ({ book, row, view, hidden, newTab, current }: { book?: string, 
       <span className="details">
         <span className="title" dir="auto">{title}</span>
         <span className="platforms">
-          {row.platforms.filter(platform => !hidden.has(platform.origin)).map(platform => {
+          {onceEach(row.platforms.filter(platform => !hidden.has(platform.origin))).map(platform => {
             const name = SITES.get(platform.origin)?.name ?? platform.origin
             const on = platform.own || !platform.language
               ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })

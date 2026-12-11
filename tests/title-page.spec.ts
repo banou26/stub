@@ -3465,9 +3465,8 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   ])
   const chapter313 = list.locator('.chapter').nth(6)
   const icons = chapter313.locator('.platforms > a.platform')
-  expect(await platformsOf(chapter313)).toEqual([
-    ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'],
-    ['Read on WEBTOON in Indonesian', 'ID'], ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
+  expect(await platformsOf(chapter313), 'each platform once, WEBTOON\'s six editions by their English').toEqual([
+    ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'],
   ])
   // WEBTOON's chapters open in stub's reader, in this tab
   const englishReader = `/read/${OMNISCIENT_READER}/webtoon:en.2154-315`
@@ -3489,7 +3488,7 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
     'KO', 'KO', 'KO', 'KO', 'KO', 'KO', null, null, null, null, 'KO', 'KO', 'KO', null, null, null, null,
   ])
   await expect(list.locator('.chapter .label'), 'the second page').toHaveText(['Ch 11', 'Ch 3', 'Ch 2', 'Ch 1', 'Ch 0'])
-  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in all eight editions').toHaveText(['KO', 'DE', 'ES', 'FR', 'ID', 'TH', 'ZH'])
+  await expect(list.locator('.chapter').last().locator('.platform .language'), 'one prologue, numbered 0 in all eight editions, WEBTOON\'s by its English').toHaveText(['KO'])
 
   // Hungarian picked, in a browser that asks Hungarian alone: no edition is in it, so every row English has opens it
   await browserLanguages(page, ['hu-HU', 'hu'])
@@ -3512,8 +3511,11 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
     'Chap. 319', 'Chap. 318', 'Chap. 317', 'Chap. 316', 'Chap. 315', 'Chap. 314', 'Chap. 313', 'Chap. 312', 'Spécial', 'Chap. 311', 'Chap. 308', 'Chap. 307',
   ])
   await expect(list.locator('.chapter .title').nth(8)).toHaveText('Fin de la saison 1 - Épisode spécial')
-  expect((await platformsOf(chapter313)).slice(0, 2), 'a French viewer\'s').toEqual([
-    ['Lire sur WEBTOON', null], ['Lire sur WEBTOON en anglais', 'EN'],
+  expect(await platformsOf(chapter313), 'a French viewer\'s, WEBTOON by its French').toEqual([
+    ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
+  ])
+  expect(await platformsOf(list.locator('.chapter').nth(9)), 'chapter 311, which French lacks: WEBTOON by its English, marked').toEqual([
+    ['Lire sur WEBTOON en anglais', 'EN'], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
   await expect(chapter313.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /\/webtoon:fr\.2175-315$/)
   await expect(chapter313.locator('a.open'), 'its name, the parts with no word for "and" between them').toHaveAttribute('aria-label', 'Chap. 313, Ep.313')
@@ -3525,9 +3527,38 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   await browserLanguages(page, ['fr-FR', 'en-US'])
   await openBook(page, OMNISCIENT_READER)
   await expect(list.locator('.chapter .label').first()).toHaveText('Chap. 319', { timeout: 30_000 })
-  await expect.poll(async () => (await platformsOf(chapter313)).slice(0, 3), 'French, English, then the others').toEqual([
-    ['Lire sur WEBTOON', null], ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
+  await expect.poll(async () => platformsOf(list.locator('.chapter').nth(9)), 'chapter 311, which French lacks: WEBTOON by its English, unmarked').toEqual([
+    ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
+  expect(await platformsOf(chapter313), 'and 313 by its French').toEqual([['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO']])
+  await expect(chapter313.locator('a.open'), 'which the row opens').toHaveAttribute('href', /\/webtoon:fr\.2175-315$/)
+})
+
+// the owner's word of 2026-12-11: "webtoon should only show once, not once per language"; the others are in the reader's
+// language menu (tests/read-page.spec.ts)
+test('a chapter\'s row draws each platform once, WEBTOON by the edition the row opens, on the book\'s page and in its preview, at 1440 and 390 px', async ({ page }) => {
+  await servePlatforms(page)
+  /** Each row's platforms, by the name its icons' tooltips start with. */
+  const platformsByRow = (root: Page | Locator) => chapterList(root).locator('.chapter').evaluateAll(rows => rows.map(row =>
+    [...row.querySelectorAll('a.platform')].map(icon => icon.getAttribute('title')!.replace(/ in .*|, .*/, ''))))
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const where of ['its page', 'its preview'] as const) {
+      if (where === 'its page') await openBook(page, OMNISCIENT_READER)
+      else await page.goto(`${origin}/media/${OMNISCIENT_READER}`)
+      const root = where === 'its page' ? page : modal(page)
+      const chapter313 = chapterList(root).locator('.chapter').nth(6)
+      await expect(chapter313.locator('a.open'), `${width} px, ${where}: WEBTOON answered`).toHaveAttribute('href', `/read/${OMNISCIENT_READER}/webtoon:en.2154-315`, { timeout: 30_000 })
+      expect(await platformsOf(chapter313), `${width} px, ${where}: WEBTOON once, by its English, the edition the row opens`).toEqual([
+        ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'],
+      ])
+      await expect(chapter313.locator('a.platform').first(), `${width} px, ${where}: its icon opens what the row does`).toHaveAttribute('href', `/read/${OMNISCIENT_READER}/webtoon:en.2154-315`)
+      const rows = await platformsByRow(root)
+      expect(rows.every(names => new Set(names).size === names.length), `${width} px, ${where}: no row draws a platform twice`).toBe(true)
+      expect(rows.filter(names => names.length === 2).length, `${width} px, ${where}: the control, rows of both platforms`).toBeGreaterThan(3)
+      expect(await overflowX(page), `${width} px, ${where}: nothing scrolls sideways`).toBe(0)
+    }
+  }
 })
 
 // Solo Leveling on Tapas, as recorded: its newest window all specials, its first the episodes from Episode 0
@@ -3602,9 +3633,8 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
     await expect(rows.nth(5).locator('.date')).toHaveAttribute('datetime', '2026-12-08')
     const joined = rows.nth(6)
     await expect(joined.locator('.title'), 'WEBTOON\'s English first').toHaveText('(S2) Ep. 313 - Chapter 51, Colossal Story (2)')
-    expect(await platformsOf(joined), `${width} px: Naver Webtoon's Korean after WEBTOON's English`).toEqual([
-      ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'], ['Read on WEBTOON in Spanish', 'ES'], ['Read on WEBTOON in French', 'FR'],
-      ['Read on WEBTOON in Indonesian', 'ID'], ['Read on WEBTOON in Thai', 'TH'], ['Read on WEBTOON in Chinese', 'ZH'],
+    expect(await platformsOf(joined), `${width} px: Naver Webtoon's Korean after WEBTOON's English, each platform once`).toEqual([
+      ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'],
     ])
     const icon = joined.locator('.platforms > a.platform').nth(1)
     await expect(icon).toHaveAttribute('href', `${NAVER}&no=315`)
@@ -3629,7 +3659,7 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
   await openBook(page, OMNISCIENT_READER)
   const rows = chapterList(page).locator('.chapter')
   await expect(rows.nth(6).locator('.title'), 'Naver\'s title first').toHaveText('313. Ep.51 거대 설화 (2)', { timeout: 30_000 })
-  await expect.poll(async () => (await platformsOf(rows.nth(6))).map(([, mark]) => mark), 'Naver Webtoon first, unmarked, then WEBTOON\'s English').toEqual([null, 'EN', 'ES', 'FR', 'ID', 'TH', 'ZH'])
+  await expect.poll(async () => (await platformsOf(rows.nth(6))).map(([, mark]) => mark), 'Naver Webtoon first, unmarked, then WEBTOON by its English').toEqual([null, 'EN'])
   await expect(rows.nth(6).locator('a.open'), 'the row opens Naver\'s chapter').toHaveAttribute('href', `${NAVER}&no=315`)
   await expect(rows.nth(8).locator('.title'), 'Naver\'s own afterword').toHaveText('시즌1 후기 만화')
   expect(await overflowX(page)).toBe(0)
@@ -3814,13 +3844,16 @@ test('two lines of a row\'s icons hold a lock clear of the language\'s mark over
     await openBook(page, OMNISCIENT_READER)
     const joined = list.locator('.chapter').nth(6)
     await expect(joined.locator('.label'), `${width} px`).toHaveText(/313/, { timeout: 30_000 })
-    await expect(joined.locator('.platform'), `${width} px: its seven editions`).toHaveCount(7)
+    await expect(joined.locator('a.open'), `${width} px: WEBTOON answered`).toHaveAttribute('href', /\/webtoon:en\.2154-315$/)
+    await expect(joined.locator('.platform'), `${width} px: its two platforms, each once`).toHaveCount(2)
+    // its two icons on two lines, as a row of more platforms wraps them, which no recorded book lists
+    if (width < 1440) await joined.locator('.details').evaluate(details => { details.style.width = '6rem' })
     for (const [index, view] of ['compact', 'normal'].entries()) {
       await views(page).nth(index).click()
       await expect(views(page).nth(index)).toHaveAttribute('aria-pressed', 'true')
       const at = `${width} px, ${view}`
       const rows = await Promise.all((await list.locator('.chapter').all()).map(iconLines))
-      if (width < 1440) expect(rows.filter(({ lines }) => lines.length > 1).length, `${at}: the control, a row whose icons wrap`).toBeGreaterThan(0)
+      if (width < 1440) expect(rows.filter(({ lines }) => lines.length > 1).length, `${at}: the control, the row whose icons wrap`).toBeGreaterThan(0)
       for (const { lines, gap } of rows) {
         expect(gap, `${at}: the room the rule leaves between two lines of icons`).toBeGreaterThanOrEqual(reach.get(view)!)
         for (const [line, [top]] of lines.entries()) {
@@ -3864,7 +3897,8 @@ test('Naver Webtoon\'s paid early chapters carry the lock, their tooltip ending 
     await openBook(page, OMNISCIENT_READER)
     const list = chapterList(page)
     await expect(list.locator('.chapter .label'), `${width} px`).toHaveText(labels, { timeout: 30_000 })
-    await expect(list.locator('.chapter').nth(6).locator('.platform'), `${width} px: every edition answered`).toHaveCount(7)
+    await expect(list.locator('.chapter').nth(6).locator('a.open'), `${width} px: WEBTOON answered`).toHaveAttribute('href', /\/webtoon:en\.2154-315$/)
+    await expect(list.locator('.chapter').nth(6).locator('.platform'), `${width} px: each platform once`).toHaveCount(2)
     expect(await lockedRows(list), `${width} px: the paid early chapters alone`).toEqual(labels.map((label, row) => [label, row < 5]))
     expect(await list.locator('.chapter').evaluateAll(rows => rows.slice(0, 6).map(row => row.querySelector('a.platform')!.getAttribute('title'))), `${width} px: what each needs, on Naver Webtoon alone`).toEqual([
       ...Array.from({ length: 5 }, () => 'Read on Naver Webtoon in Korean, Premium'), 'Read on Naver Webtoon in Korean',

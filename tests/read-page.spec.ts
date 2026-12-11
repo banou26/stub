@@ -148,7 +148,9 @@ for (const [size, options] of [
       await page.goto(`${origin}/title/${BOOK}`)
       const row = page.locator('[data-chapters] .chapter').nth(6)
       await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-      await expect(row.locator('.platform')).toHaveCount(7)
+      // Naver alone draws this row first, opening Naver's site in a new tab, until WEBTOON's editions answer
+      await expect(row.locator('a.open')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
+      await expect(row.locator('.platform'), 'each platform once').toHaveCount(2)
       await row.scrollIntoViewIfNeeded()
       await page.evaluate(() => scrollBy(0, 120))
       const where = await page.evaluate(() => scrollY)
@@ -179,7 +181,8 @@ for (const [size, options] of [
       const row = preview.locator('[data-chapters] .chapter').nth(6)
       await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
       // Naver alone draws this row first, opening Naver's site in a new tab, until WEBTOON's editions answer
-      await expect(row.locator('.platform')).toHaveCount(7)
+      await expect(row.locator('a.open')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
+      await expect(row.locator('.platform'), 'each platform once').toHaveCount(2)
       await row.scrollIntoViewIfNeeded()
       const where = await preview.evaluate(box => box.scrollTop)
       expect(where, 'the preview scrolled to it').toBeGreaterThan(0)

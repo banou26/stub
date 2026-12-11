@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
-import { chapterAt, chapterRows, editionOf, newestFirst, type ChapterPlatform, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
+import { chapterAt, chapterRows, editionOf, newestFirst, onceEach, type ChapterPlatform, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
 import { readTarget } from '../../../src/router/title/facts'
 import { sources as gigaviewer } from '../../../src/sources/gigaviewer/extractor'
 import { resolvers as naver } from '../../../src/sources/naver/extractor'
@@ -469,4 +469,24 @@ test('the reader\'s language menu lists the editions of the chapter\'s row the r
   expect(menu('webtoon:fr.2175-315'), 'from French 313, the same six').toEqual(chapter313)
   expect(menu('webtoon:en.2154-313'), 'the afterword, a special English alone lists').toEqual(['en webtoon:en.2154-313'])
   expect(menu('webtoon:de.2582-309'), 'German 309, which only Naver Webtoon numbers as well').toEqual(['de webtoon:de.2582-309'])
+})
+
+// each platform once on a row, the owner's word of 2026-12-11: "webtoon should only show once, not once per language"
+test('a row draws each platform once, the edition of it the row\'s order puts first, for a reader of English, French, Korean and Japanese', async () => {
+  const korean = await answerOf(naver, 'ag:(anilist:119257,naver:ko.747269)', Object.fromEntries(['DESC', 'ASC'].map(sort => [
+    `https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=${sort}`, recorded(`naver/list-747269-${sort.toLowerCase()}.json`),
+  ])))
+  const slots = slotsOf(await answerOf(webtoon, `ag:(anilist:119257,${Object.entries(EDITIONS).map(([language, id]) => `webtoon:${language}.${id}`).join()})`, LISTS), korean)
+  const icons = (languages: string[], number: number) => {
+    const row = chapterRows(slots, languages).find(row => row.number === number)!
+    return { all: row.platforms.length, once: onceEach(row.platforms).map(({ origin, language, own }) => `${origin} ${language}${own ? '' : ' marked'}`) }
+  }
+  expect(icons(['en'], 313), 'English').toEqual({ all: 7, once: ['webtoon en', 'naver ko marked'] })
+  expect(icons(['fr'], 313), 'French').toEqual({ all: 7, once: ['webtoon fr', 'naver ko marked'] })
+  expect(icons(['ko'], 313), 'Korean: Naver Webtoon first, then WEBTOON in English, marked').toEqual({ all: 7, once: ['naver ko', 'webtoon en marked'] })
+  expect(icons(['ja'], 313), 'Japanese, in none of them: English first').toEqual({ all: 7, once: ['webtoon en marked', 'naver ko marked'] })
+  expect(icons(['en'], 0), 'the prologue, in all eight editions').toEqual({ all: 8, once: ['webtoon en', 'naver ko marked'] })
+  expect(icons(['de'], 308), 'German 308, beside Naver Webtoon\'s').toEqual({ all: 2, once: ['webtoon de', 'naver ko marked'] })
+  const chapter313 = chapterRows(slots, ['en']).find(row => row.number === 313)!
+  expect(onceEach(chapter313.platforms)[0], 'the row opens the icon it draws first').toBe(chapter313.platforms[0])
 })

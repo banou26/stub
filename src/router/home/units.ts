@@ -38,8 +38,8 @@ export type ChapterPlatform = { origin: string, uri?: string, title?: string, ur
 
 /**
  * A row of the list. `platforms` come in the editions' order, each language's from the most open (`chapterRows`), and
- * the row opens the first. `pictures` are theirs in that order, to try one after another. `read` is set on a row at or
- * under the viewer's progress.
+ * the row opens the first; its icons draw each platform once (`onceEach`). `pictures` are theirs in that order, to try
+ * one after another. `read` is set on a row at or under the viewer's progress.
  */
 export type ChapterRow = {
   key: string
@@ -130,6 +130,13 @@ export const chapterRows = (slots: readonly UnitSlot[], languages: readonly stri
   const firstRead = progress > 0 ? rows.findIndex(row => row.number !== undefined && row.number <= progress) : -1
   return firstRead < 0 ? rows : rows.map((row, index) => index >= firstRead ? { ...row, read: true } : row)
 }
+
+/**
+ * A row's `platforms` with each platform once: the edition of it the row's order puts first, the icon the row draws for
+ * it. Its other editions are reached in the reader's language menu.
+ */
+export const onceEach = (platforms: readonly ChapterPlatform[]): ChapterPlatform[] =>
+  platforms.filter((platform, index) => platforms.findIndex(other => other.origin === platform.origin) === index)
 
 /** Where the list shows chapter `number`: the newest row numbered at or under it, else the last row. */
 export const chapterAt = (rows: readonly ChapterRow[], number: number): number => {
