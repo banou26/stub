@@ -107,6 +107,16 @@ test('logged in, the page names the account, and none of it leaves: not the emai
   }
 })
 
+test('a page whose first episode element names another episode, as one of the account\'s own might, hands back nothing of it', async () => {
+  const [other, title] = ['5551234', 'MadeupLibraryTitle']
+  const recent = `<div class="recent" data-ep-id="${other}" data-ep-title="${title}" data-prev-id="1" data-next-id="2">`
+  const page = loggedIn(EPISODE_4_PAGE).replace('<div id="episode-2099909"', `${recent}\n    <div id="episode-2099909"`)
+  for (const made of [other, title]) expect(page, `the control, the made page holds ${made}`).toContain(made)
+  const json = JSON.stringify(await answered(page))
+  for (const made of [other, title]) expect(json, made).not.toContain(made)
+  expect((await answered(loggedIn(EPISODE_4_PAGE))).page, 'the control: the asked episode\'s element is kept').toContain('data-ep-id="2099909"')
+})
+
 test('signedIn is what the page\'s own settings say: yes logged in, no signed out, nothing where they say neither', async () => {
   expect((await answered(loggedIn(EPISODE_4_PAGE))).signedIn, 'logged in and still filtered').toBe(true)
   expect((await answered(EPISODE_4_PAGE)).signedIn, 'as recorded, signed out').toBe(false)

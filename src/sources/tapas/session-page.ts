@@ -50,7 +50,7 @@ export const readEpisode = async ({ episode }: EpisodeRequest, send: PageFetch):
   if (response.type === 'opaqueredirect' || response.status === 0 || isRedirect(response)) return { kind: 'redirect' }
   const page = await response.text()
   const said = SIGNED_IN.exec(SETTINGS.exec(page)?.[1] ?? '')?.[1]
-  return { kind: 'answered', status: response.status, page: cut(page), ...said ? { signedIn: said === 'true' } : {} }
+  return { kind: 'answered', status: response.status, page: cut(page, episode), ...said ? { signedIn: said === 'true' } : {} }
 }
 
 /** The page script's entry: what `frame.evaluate` calls, in the site's own realm, with its arg. */

@@ -213,6 +213,6 @@ test('ships the Tapas page script the same way, reading an episode on the page\'
   const episode = await page.episode({ episode: '2099909' })
   port1.close()
 
-  expect(episode).toEqual({ kind: 'answered', status: 200, page: cut(EPISODE_4_PAGE), signedIn: true })
+  expect(episode).toEqual({ kind: 'answered', status: 200, page: cut(EPISODE_4_PAGE, '2099909'), signedIn: true })
   expect(asked).toEqual([['https://tapas.io/episode/2099909', { credentials: 'include', redirect: 'manual' }]])
 })

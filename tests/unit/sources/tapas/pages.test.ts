@@ -233,6 +233,7 @@ test('on the session, every page the signed out read is tested on answers the sa
     ['Episode 0 marked filtered', EPISODE_0, EPISODE_0_PAGE.replace('<div class="viewer">', '<div class="viewer viewer--filtered">')],
     ['Episode 0 naming no episode', EPISODE_0, EPISODE_0_PAGE.replace(' data-ep-id="2095753"', '')],
     ['the Prologue\'s page for Episode 0', EPISODE_0, PROLOGUE_PAGE],
+    ['another episode\'s element before Episode 0\'s', EPISODE_0, EPISODE_0_PAGE.replace('<div id="episode-2095753"', '<div class="recent" data-ep-id="5551234" data-ep-title="Elsewhere">\n<div id="episode-2095753"')],
     ['another episode before, none after', EPISODE_0, EPISODE_0_PAGE.replace('data-prev-id="-1"', 'data-prev-id="2095752"').replace('data-next-id="2099900"', 'data-next-id="-1"')],
     ['a title with entities', EPISODE_0, EPISODE_0_PAGE.replace('data-ep-title="Episode 0"', 'data-ep-title="Jinwoo &amp; the Hunters&#39; Gate"')],
     ['no title', EPISODE_0, EPISODE_0_PAGE.replace(' data-ep-title="Episode 0"', '')],

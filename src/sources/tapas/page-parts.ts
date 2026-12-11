@@ -28,12 +28,14 @@ const kept = (opening: string, tag: string, names: string[]) => `<${opening}${na
 /**
  * The least of `page` that ./pages.ts reads into the same answer as the whole page, one line each: the episode's
  * element with only its id, title and neighbours, a filtered page's mark, and each picture with only its address and
- * size, every value as the page writes it. Nothing else of the page is in it, whoever's session asked for it.
+ * size, every value as the page writes it. Nothing else of the page is in it, whoever's session asked for it, and
+ * nothing at all where the page's first episode element names another episode than `episode`, or none: ./pages.ts reads
+ * such a page as not opened whatever else it holds, and that element may be one of the account's own.
  */
-export const cut = (page: string) => {
+export const cut = (page: string, episode: string) => {
   const unit = unitOf(page)
-  return [
-    ...unit ? [kept('div', unit, UNIT)] : [],
+  return attribute(unit, 'data-ep-id') !== episode ? '' : [
+    kept('div', unit, UNIT),
     ...isFiltered(page) ? ['<div class="viewer--filtered">'] : [],
     ...pictureTagsOf(page).map(tag => kept('img class="content__img"', tag, PICTURE)),
   ].join('\n')
