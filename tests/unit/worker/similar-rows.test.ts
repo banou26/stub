@@ -130,6 +130,23 @@ test('a row its own source answers as a book is read off its other descriptions'
   expect((await asked('anilist:1')).map(question => question.titles)).toEqual([['Show', 'Show: The Movie']])
 })
 
+// A book answer's own claims join nothing, even where another source describes the book's uri as a video: the older
+// store dropped the book row whole, with its handles. Each address asks what the older store's rows ask.
+// Mutation: follow a claim whose own answer is a book, and Kitsu's run joins Simkl's, each asked with the other's titles.
+test('a claim a book answer makes joins no rows', async () => {
+  await land(
+    row('anilist:901', ['Side Comic'], { type: 'MANGA', handles: [sameAs(bare('kitsu:77'))] }),
+    row('kitsu:77', ['Side Story'], { type: 'TV', startDate: '2021-01-01', episodeCount: 12, handles: [partOf(row('cr:GSIDE', ['Side Story']))] }),
+    row('simkl:55', ['Side Comic Anime'], { type: 'TV', startDate: '2021-01-01', handles: [sameAs(row('anilist:901', ['Side Comic'])), partOf(row('nf:99', ['Side Comic Anime']))] }),
+  )
+  const comic = [{ origin: 'nf', showId: '99', titles: ['Side Comic Anime', 'Side Comic'], episodeCount: undefined }]
+
+  expect(await asked('anilist:901')).toMatchObject(comic)
+  expect(await asked('simkl:55')).toMatchObject(comic)
+  expect(await asked('ag:(anilist:901,kitsu:77)')).toMatchObject(comic)
+  expect(await asked('kitsu:77')).toMatchObject([{ origin: 'cr', showId: 'GSIDE', titles: ['Side Story'], episodeCount: 12 }])
+})
+
 // IMDb is the one origin whose every id is a show; a Trakt row a source does not stamp is a run.
 // Mutation: read Trakt, TheTVDB and Paramount as shows too (the graph's `SHOW_LEVEL_ORIGINS`), and its title is lost.
 test('a Trakt row is a run unless its source says it is a show', async () => {

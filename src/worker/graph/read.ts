@@ -836,7 +836,7 @@ export type SimilarRows = {
   episodeTitles: (rows: readonly Media[]) => string[]
 }
 
-type Claim = { from: string, to: string, kind: string, provenance: string, node: Record<string, unknown>, seq: number }
+type Claim = { from: string, to: string, kind: string, provenance: string, claimer: string, node: Record<string, unknown>, seq: number }
 
 const SIMILAR_HOPS = 20
 
@@ -864,7 +864,8 @@ const keyOf = (rows: readonly Media[]): string => rows.map(media => media.uri).s
  * - Its fields fold those descriptions in answer order, and its scope is CONTAINER for an IMDb id or once one of them
  *   says so.
  * - A `SAME_AS` claim of any provenance joins two runs, or two shows, and any claim between a run and a show hangs the
- *   run off the show. `INCLUDES` and the consumer's own `PART_OF` join nothing, nor does a claim whose node is a book.
+ *   run off the show. `INCLUDES` and the consumer's own `PART_OF` join nothing, nor does a claim whose node is a book or
+ *   whose own answer is one.
  * - The rows start at the first uri of the address that is a run; an address of shows alone reads their earliest
  *   attached run, then the one with the lowest uri.
  *
@@ -873,7 +874,7 @@ const keyOf = (rows: readonly Media[]): string => rows.map(media => media.uri).s
  */
 export const similarRows = async (address: string): Promise<SimilarRows> => {
   const { query } = await graphReady()
-  const known = new Map<string, { media?: Media, since: number, claims: Claim[] }>()
+  const known = new Map<string, { media?: Media, since: number, book?: boolean, claims: Claim[] }>()
 
   // A row, and the answer that first described it: an answer's own row, then the nodes it names. That is the order the
   // older store took rows in, which `runEvidence` keeps for rows whose scores tie.
@@ -896,7 +897,7 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
     const media: Media = { ...shaped(foldContributions(descriptions, undefined, {})), scope: stamped || origin === 'imdb' ? 'CONTAINER' : 'RUN' }
     if (!stamped && !describes(media)) return { since: Infinity }
     const described = nodes.filter(claim => claim.node.scope === 'CONTAINER' || describes(shaped(claim.node)))
-    return { media, since: Math.min(owned ? Number(first ?? Infinity) : Infinity, ...described.map(claim => claim.seq + 0.5)) }
+    return { media, since: Math.min(owned ? Number(first ?? Infinity) : Infinity, ...described.map(claim => claim.seq + 0.5)), book: owner.owned === true && !owned }
   }
 
   const load = async (uris: readonly string[]): Promise<void> => {
@@ -907,9 +908,10 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
       'UNWIND $uris AS u MATCH (m:Media {uri: u}) RETURN m.uri AS uri, m.origin AS origin, m.id AS id, m.owned AS owned, m.raw AS raw, m.fieldSeq AS fieldSeq',
       params
     )
-    const columns = 'a.uri AS from, b.uri AS to, k.kind AS kind, k.provenance AS provenance, k.node AS node, k.answerSeq AS seq'
+    const columns = 'a.uri AS from, b.uri AS to, k.kind AS kind, k.provenance AS provenance, k.claimer AS claimer, k.node AS node, k.answerSeq AS seq'
     const claimOf = (row: Record<string, unknown>): Claim => ({
-      from: textOf(row.from), to: textOf(row.to), kind: textOf(row.kind), provenance: textOf(row.provenance), node: record(row.node), seq: Number(row.seq),
+      from: textOf(row.from), to: textOf(row.to), kind: textOf(row.kind), provenance: textOf(row.provenance), claimer: textOf(row.claimer),
+      node: record(row.node), seq: Number(row.seq),
     })
     const out = (await query(`UNWIND $uris AS u MATCH (a:Media {uri: u})-[k:CLAIMS]->(b:Media) RETURN ${columns}`, params)).map(claimOf)
     const into = (await query(`UNWIND $uris AS u MATCH (a:Media)-[k:CLAIMS]->(b:Media {uri: u}) RETURN ${columns}`, params)).map(claimOf)
@@ -926,9 +928,12 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
   // the row `claim` joins `uri` to, if it joins anything
   const across = (uri: string, claim: Claim): Media | undefined => {
     if (claim.kind === 'INCLUDES' || (claim.kind === 'PART_OF' && claim.provenance === 'ask')) return undefined
+    const from = known.get(claim.from)
     const to = known.get(claim.to)?.media
-    if (!to || !known.get(claim.from)?.media || mediumOf(to.origin, claim.node.type) === 'BOOK') return undefined
-    return known.get(claim.from === uri ? claim.to : claim.from)?.media
+    // a book owner's claim made in its own answer, even where another source's description makes a row of the book's uri
+    const ownBook = from?.book && claim.claimer === from.media?.origin
+    if (!to || !from?.media || ownBook || mediumOf(to.origin, claim.node.type) === 'BOOK') return undefined
+    return claim.from === uri ? to : from.media
   }
 
   const walk = async (start: readonly Media[], joins: (claim: Claim, here: Media, there: Media) => boolean): Promise<Media[]> => {
