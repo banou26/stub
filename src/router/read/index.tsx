@@ -862,11 +862,19 @@ const Chapter = () => {
     setBars(true)
   }, [side])
   useEffect(() => () => showReaderSidebar(false), [])
-  // the class of the control that moved the controls between the bars and the sidebar, which keeps the focus there
+  // the control the focus was on as the controls moved between the bars and the sidebar, by its tag and classes, focused
+  // again in its new place; Width and the display button name themselves, as a pick in Width's menu has the focus outside
+  // them and a click leaves none on a button in Safari
   const refocus = useRef<string | undefined>(undefined)
   const root = useRef<HTMLDivElement>(null)
+  const placed = useRef(side)
+  if (placed.current !== side) {
+    placed.current = side
+    const focused = document.activeElement
+    if (focused?.closest('.side, .bar') && root.current?.contains(focused)) refocus.current ??= [focused.localName, ...focused.classList].join('.')
+  }
   useEffect(() => {
-    if (refocus.current && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(`.tools > .${refocus.current}`)?.focus({ preventScroll: true })
+    if (refocus.current && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(`:is(.side, .bar) ${refocus.current}`)?.focus({ preventScroll: true })
     refocus.current = undefined
   })
   const heading = useRef<HTMLHeadingElement>(null)
@@ -1050,7 +1058,7 @@ const Chapter = () => {
                 heading={widthLabel}
                 choices={READER_WIDTHS.map(step => ({ key: step, label: intl.formatMessage(WIDTH_NAMES[step]), checked: step === width }))}
                 onPick={step => {
-                  refocus.current = 'width'
+                  refocus.current = '.width'
                   setReaderWidth(step)
                 }}
                 placement={menuAt}
@@ -1078,7 +1086,7 @@ const Chapter = () => {
                 className="button display"
                 title={displayLabel}
                 onClick={() => {
-                  refocus.current = 'display'
+                  refocus.current = '.display'
                   setReaderDisplay(side ? 'bars' : 'sidebar')
                 }}
               >

@@ -1128,6 +1128,28 @@ test('in a window too short for the sidebar\'s whole column the bars are drawn w
   expect(await page.evaluate(() => localStorage.getItem('stub.reader.display'))).toBe('sidebar')
 })
 
+test('the control the focus is on keeps it as a resize moves the controls between the sidebar and the bars: 1440 to 1300 px wide and back, and to 500 px tall and back', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await keepSidebar(page)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await sidebarAnswered(page, EN_313)
+  const sideWidth = sidebar(page).getByRole('button', { name: /^Width: / })
+  await sideWidth.focus()
+  await page.setViewportSize({ width: 1300, height: 900 })
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(widthControl(page), 'Width, in the bottom bar').toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(sideWidth, 'and back in the sidebar').toBeFocused()
+  const sideNext = sidebar(page).getByRole('link', { name: /^Next chapter/ })
+  await sideNext.focus()
+  await page.setViewportSize({ width: 1440, height: 500 })
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(bottomBar(page).getByRole('link', { name: /^Next chapter/ }), 'Next, in the bottom bar').toBeFocused()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(sideNext, 'and back in the sidebar').toBeFocused()
+})
+
 /** The names of the buttons `root` holds, in order. */
 const buttonNames = (root: ReturnType<typeof bottomBar>) => root.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label') ?? button.textContent))
 
