@@ -164,6 +164,20 @@ test('End then Next on a short chapter counts nothing and keeps the place before
   expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, 50, 1000, expect.any(Number)]])
 })
 
+// Mutation: take the place before each of a jump's moves, and End on a long strip keeps a finished mark from its last.
+test('End on a strip of 40 screens, every frame past two screens, then Next keeps the place before End', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, step, reads, ...read } = await opened()
+  await reads(0.4)
+  await step(() => {
+    link.acted({ key: 'End', altKey: false, ctrlKey: false, metaKey: false })
+    for (let frame = 1; frame <= 10; frame++) read.scrolled(0.4 + 0.6 * frame / 10, 2.4 * SCREEN)
+    link.next()
+  })
+  expect(writes()).toEqual([])
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, 400, 1000, expect.any(Number)]])
+})
+
 // Mutation: let End's first frame drop the scroll not stopped yet, and reading to 870 then End and Next counts nothing.
 test('a scroll to 870 not stopped yet when End is pressed counts first: then Next raises the chapter read', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
