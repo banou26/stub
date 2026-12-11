@@ -45,6 +45,15 @@ const WIDTHS: Record<ReaderWidth, (chapter: number, window: number) => number> =
 export const stripWidth = (step: ReaderWidth, chapter: number, window: number): number =>
   window > PHONE ? WIDTHS[step](chapter, window) : window
 
+/** The room the reader's sidebar takes beside the strip, in rem: its own 21, and 2.4 to the strip and to the window's edge. */
+export const SIDEBAR = 25.8
+
+/**
+ * Whether the reader's sidebar, `sidebar` wide with its gaps, fits beside a strip `strip` wide centred in a window `window`
+ * wide: never on a phone, nor beside a strip as wide as the window.
+ */
+export const sidebarFits = (window: number, strip: number, sidebar: number): boolean => window > PHONE && (window - strip) / 2 >= sidebar
+
 /** Where each picture starts down a strip `width` wide, every picture at that width, then where the last one ends. */
 export const edgesOf = (pictures: readonly ChapterPicture[], width: number): number[] => {
   let top = 0

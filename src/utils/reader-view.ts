@@ -21,3 +21,23 @@ export const setReaderWidth = (width: ReaderWidth) => {
 
 /** Calls `listener` whenever the reader's width changes, in this tab, in another one, or on the account. */
 export const watchReaderWidth = (listener: () => void): () => void => settings.watch(READER_WIDTH_KEY, listener)
+
+/** Where stub's reader draws its controls on a wide screen: in `bars` over the strip, the default, or a `sidebar` beside it. */
+export type ReaderDisplay = 'bars' | 'sidebar'
+
+/** The setting holding where the reader's controls are drawn: `sidebar`, or nothing for `bars`. */
+export const READER_DISPLAY_KEY = 'stub.reader.display'
+
+/** The bars unless the viewer picked the sidebar, and where storage cannot be read. */
+export const readReaderDisplay = (): ReaderDisplay => settings.getItem(READER_DISPLAY_KEY) === 'sidebar' ? 'sidebar' : 'bars'
+
+/** Keeps where the reader's controls are drawn and tells every watcher. */
+export const setReaderDisplay = (display: ReaderDisplay) => {
+  try {
+    if (display === 'sidebar') settings.setItem(READER_DISPLAY_KEY, 'sidebar')
+    else settings.removeItem(READER_DISPLAY_KEY)
+  } catch {}
+}
+
+/** Calls `listener` whenever where the reader's controls are drawn changes, in this tab, in another one, or on the account. */
+export const watchReaderDisplay = (listener: () => void): () => void => settings.watch(READER_DISPLAY_KEY, listener)

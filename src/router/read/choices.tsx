@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact'
 
+import type { Placement } from '@floating-ui/react'
+
 import { css } from '@emotion/react'
 import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
@@ -58,16 +60,17 @@ const style = css`
 export type Choice<K extends string = string> = { key: K, label: string, mark?: string, checked: boolean }
 
 /**
- * A control of the reader's bottom bar, `children` drawn in it and `label` its name and tooltip, opening above it a menu
- * of `choices` under its `heading`, the one checked marked and focused. Picking another calls `onPick` with its key; the
- * menu closes and the focus comes back to the control. With fewer than two choices it opens nothing and is disabled for
- * a screen reader.
+ * A control of the reader's, `children` drawn in it and `label` its name and tooltip, opening a menu of `choices` under its
+ * `heading` at `placement`, above it unless given, the one checked marked and focused. Picking another calls `onPick` with
+ * its key; the menu closes and the focus comes back to the control. With fewer than two choices it opens nothing and is
+ * disabled for a screen reader.
  */
-export const Choices = <K extends string,>({ label, heading, choices, onPick, className, children }: {
+export const Choices = <K extends string,>({ label, heading, choices, onPick, placement = 'top', className, children }: {
   label: string
   heading?: string
   choices: readonly Choice<K>[]
   onPick: (key: K) => void
+  placement?: Placement
   className: string
   children: ComponentChildren
 }) => {
@@ -79,7 +82,7 @@ export const Choices = <K extends string,>({ label, heading, choices, onPick, cl
   const { refs, floatingStyles, context } = useFloating({
     open,
     onOpenChange: next => setOpen(next && !shut),
-    placement: 'top',
+    placement,
     middleware: [offset(12), flip(), shift({ padding: 8 })],
     whileElementsMounted: autoUpdate,
   })

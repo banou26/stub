@@ -13,12 +13,14 @@ import { getRouterRoutePath, getRoutePath, Route } from '../router/path'
 import { parseSearchFilters, searchPath } from '../router/search/params'
 import { PictureButton, usePictureInput, usePictureSearch } from '../router/search/picture'
 import { askForTop } from '../router/scroll-reset'
+import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
 import PartyWidget from './party-widget'
 import { layer } from '../layers'
 import { site, siteLinks } from '../site'
 import { loadAccount, loadDevice } from '../plugin-list'
 import { readPluginUris, writePluginUris } from '../utils/plugin-links'
+import { useSetting } from '../utils/use-setting'
 
 const PLACEHOLDERS = defineMessages({
   anime: { id: 'Search anime…', defaultMessage: 'Search anime…' },
@@ -634,6 +636,7 @@ export const Header = () => {
   const [onLoginCallback] = useRoute(getRouterRoutePath(Route.LOGIN_CALLBACK))
   const [onWatch] = useRoute(getRouterRoutePath(Route.WATCH))
   const [onRead] = useRoute(getRouterRoutePath(Route.READ))
+  const readerSide = useSetting(readerSidebar, watchReaderSidebar)
   const [onSearch] = useRoute(getRouterRoutePath(Route.SEARCH))
   // The filters live in the query string, so both halves of the box read it: the value shown, and the
   // filter set a keystroke must carry forward, so typing never wipes the year, season, format and
@@ -668,14 +671,14 @@ export const Header = () => {
 
   // /login/callback is an OAuth redirect target that calls close() on mount, not a page anyone reads.
   // A header there would mount the account broker's cross-origin iframe and a subscription that are
-  // torn down milliseconds later, so it stays bare. The reader draws bars of its own in its place.
-  if (onLoginCallback || onRead) return null
+  // torn down milliseconds later, so it stays bare. The reader draws bars of its own in its place, but beside its sidebar.
+  if (onLoginCallback || (onRead && !readerSide)) return null
   const searchLabel = intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })
   const settingsLabel = intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })
   const listLabel = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })
 
   return (
-    <header css={style} className={[onWatch && 'docked', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
+    <header css={style} className={[(onWatch || onRead) && 'docked', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
       <div className="start">
         <Wordmark/>
         <PoweredByFkn

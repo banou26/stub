@@ -111,7 +111,7 @@ const strip = (page: Page) => page.locator('ol.strip')
 const boxes = (page: Page) => strip(page).locator('> li')
 const topBar = (page: Page) => page.locator('.bar.top')
 const bottomBar = (page: Page) => page.locator('.bar.bottom')
-const place = (page: Page) => topBar(page).locator('.place')
+const place = (page: Page) => page.locator('.bar.top .place, .side .place')
 const line = (page: Page) => page.locator('.line')
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
@@ -695,7 +695,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await openChapter(page, EN_313, 146)
     await rowsAnswered(page, EN_312)
     const control = languageControl(page, 'English')
-    await expect(control).toHaveText('EN')
+    await expect(control).toHaveText('EN', { useInnerText: true })
     await expect(control).toHaveAttribute('aria-haspopup', 'menu')
     await expect(control).toHaveAttribute('aria-expanded', 'false')
     await control.click()
@@ -740,7 +740,7 @@ test('picking a language opens that edition\'s chapter at the same share of its 
   await expect(place(page), 'the same share of the strip').toHaveText(/^(39|40|41)%$/)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 313')
   await expect(languageControl(page, 'Thai'), 'the focus back on the control, which says Thai').toBeFocused()
-  await expect(languageControl(page, 'Thai')).toHaveText('TH')
+  await expect(languageControl(page, 'Thai')).toHaveText('TH', { useInnerText: true })
   await page.goBack()
   await expect(page, 'Back leaves the chapter').toHaveURL(new RegExp(`/title/ag:\\([^/]*anilist:119257`))
 })
@@ -752,7 +752,7 @@ test('where no other edition has the chapter, the language control is drawn and 
   await openChapter(page, 'webtoon:en.2154-313', 12)
   await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_312}`, { timeout: 30_000 })
   const control = bottomBar(page).getByRole('button', { name: 'Language: English', disabled: true })
-  await expect(control).toHaveText('EN')
+  await expect(control).toHaveText('EN', { useInnerText: true })
   await expect(control).not.toHaveAttribute('aria-haspopup', /./)
   await expect(control).not.toHaveAttribute('aria-expanded', /./)
   await control.click({ force: true })
@@ -958,6 +958,191 @@ for (const width of [1100, 800]) {
   })
 }
 
+const sidebar = (page: Page) => page.locator('.side')
+const showSidebar = (page: Page) => bottomBar(page).getByRole('button', { name: 'Show sidebar' })
+const hideSidebar = (page: Page) => sidebar(page).getByRole('button', { name: 'Hide sidebar' })
+/** Every control the bars hold, in the sidebar, on English chapter 312. */
+const sidebarControls = (page: Page) => [
+  sidebar(page).getByRole('link', { name: 'Omniscient Reader' }),
+  sidebar(page).getByRole('heading', { level: 1, name: /^Ch 312/ }),
+  sidebar(page).locator('.place'),
+  sidebar(page).getByRole('link', { name: 'Previous chapter Special' }),
+  sidebar(page).getByRole('link', { name: 'Next chapter Ch 313' }),
+  sidebar(page).getByRole('button', { name: 'Chapters' }),
+  sidebar(page).getByRole('button', { name: 'Language: English' }),
+  sidebar(page).getByRole('button', { name: 'Width: Chapter width' }),
+  sidebar(page).getByRole('button', { name: 'Full screen' }),
+  hideSidebar(page),
+  sidebar(page).getByRole('link', { name: 'Read on WEBTOON' }),
+]
+/** Waits for the sidebar's rows of every WEBTOON edition, past Naver Webtoon's, which answers first. */
+const sidebarAnswered = (page: Page, next: string) =>
+  expect(sidebar(page).locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${next}`, { timeout: 30_000 })
+const keepSidebar = (page: Page) => page.addInitScript(() => localStorage.setItem('stub.reader.display', 'sidebar'))
+
+test('at 1440 px the display button, an icon, puts every control in a sidebar beside the strip under stub\'s header, in sight as the strip scrolls, and back to the bars; the place kept, the strip not drawn again, the choice kept across a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await readTo(page, 40)
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  await expect(showSidebar(page)).toHaveAttribute('title', 'Show sidebar')
+  expect((await showSidebar(page).boundingBox())!.width, 'an icon').toBeLessThan(56)
+  await expect(page.locator('header'), 'no header with the bars').toHaveCount(0)
+  await strip(page).evaluate(strip => { strip.dataset.spec = 'kept' })
+  const first = await topPicture(page)
+
+  await showSidebar(page).click()
+  await expect(sidebar(page)).toBeVisible()
+  await expect(hideSidebar(page), 'the focus on the button, in its new place').toBeFocused()
+  await expect(topBar(page)).toHaveCount(0)
+  await expect(bottomBar(page)).toHaveCount(0)
+  await expect(page.locator('header'), 'stub\'s header above, as on the watch page').toHaveClass(/docked/)
+  expect(await strip(page).getAttribute('data-spec'), 'the strip not drawn again').toBe('kept')
+  expect(await topPicture(page), 'the same picture at the screen\'s top').toBe(first)
+  await expect(place(page), 'the same place').toHaveText('40%')
+  for (const control of sidebarControls(page)) await expect(control).toBeVisible()
+  const [side, column, header] = await Promise.all([sidebar(page).boundingBox(), strip(page).boundingBox(), page.locator('header').boundingBox()])
+  expect([side!.x >= 0, side!.x + side!.width <= column!.x, side!.y >= header!.y + header!.height], 'beside the strip, at its start side, under the header').toEqual([true, true, true])
+  expect(column!.width, 'the strip as wide').toBe(800)
+  expect(await overflowX(page)).toBe(0)
+  await page.mouse.move(720, 450)
+  await page.mouse.wheel(0, 4_000)
+  await expect.poll(() => place(page).textContent()).not.toBe('40%')
+  for (const control of sidebarControls(page)) await expect(control, 'in sight as the strip scrolls').toBeInViewport({ ratio: 1 })
+  expect((await sidebar(page).boundingBox())!.y, 'where it was').toBe(side!.y)
+  expect(await page.evaluate(() => localStorage.getItem('stub.reader.display')), 'kept').toBe('sidebar')
+
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+  await sidebarAnswered(page, EN_313)
+  await expect(topBar(page), 'the sidebar again after a reload').toHaveCount(0)
+  await hideSidebar(page).click()
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(showSidebar(page), 'the bars back, the focus on the button').toBeFocused()
+  await expect(page.locator('header')).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('stub.reader.display')), 'the bars keep nothing').toBe(null)
+})
+
+test('from the sidebar Next, Chapters, the language and Width work as from the bars, and a width with no room for it brings the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await keepSidebar(page)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await sidebarAnswered(page, EN_313)
+  await sidebar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 }), 'the focus on the new chapter\'s heading').toBeFocused()
+
+  const chapters = sidebar(page).getByRole('button', { name: 'Chapters' })
+  await chapters.click()
+  await expect(reading(page)).toBeFocused()
+  const [box, side, header] = await Promise.all([panel(page).boundingBox(), sidebar(page).boundingBox(), page.locator('header').boundingBox()])
+  expect([Math.abs(box!.y - header!.y - header!.height) <= 1, Math.round(box!.y + box!.height), box!.x + box!.width], 'under the header, to the window\'s bottom, at the end side').toEqual([true, 900, 1440])
+  expect(side!.x + side!.width, 'the sidebar uncovered').toBeLessThanOrEqual(box!.x)
+  expect(await overflowX(page)).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(chapters).toBeFocused()
+
+  await readTo(page, 40)
+  const language = sidebar(page).getByRole('button', { name: 'Language: English' })
+  expect(await language.innerText(), 'its word and the edition\'s letters').toMatch(/^Language\s*EN$/)
+  await language.click()
+  const menu = page.getByRole('menu')
+  const [opened, control] = await Promise.all([menu.boundingBox(), language.boundingBox()])
+  expect(opened!.x, 'beside the sidebar').toBeGreaterThanOrEqual(control!.x + control!.width)
+  await menu.getByRole('menuitemradio', { name: 'Thai' }).click()
+  await expect(page).toHaveURL(reader('webtoon:th.2106-315'))
+  await expect(boxes(page)).toHaveCount(187, { timeout: 30_000 })
+  await expect(place(page), 'the same share of the strip').toHaveText(/^(39|40|41)%$/)
+  await expect(sidebar(page).getByRole('button', { name: 'Language: Thai' })).toBeFocused()
+
+  await sidebar(page).getByRole('button', { name: /^Width: / }).click()
+  await page.getByRole('menuitemradio', { name: 'Narrow' }).click()
+  await expect.poll(() => stripWide(page)).toBe(600)
+  await expect(sidebar(page), 'room for it beside the narrow strip').toBeVisible()
+  await expect(sidebar(page).getByRole('button', { name: 'Width: Narrow' })).toBeFocused()
+  await sidebar(page).getByRole('button', { name: /^Width: / }).click()
+  await page.getByRole('menuitemradio', { name: 'Full width' }).click()
+  await expect(sidebar(page), 'none beside the full width').toHaveCount(0)
+  await expect(widthControl(page), 'the bars, the focus on Width in its new place').toBeFocused()
+  await expect(bottomBar(page).getByRole('button', { name: /sidebar/ }), 'no display button').toHaveCount(0)
+  await widthControl(page).click()
+  await page.getByRole('menuitemradio', { name: 'Chapter width' }).click()
+  await expect(sidebar(page), 'the sidebar again, as kept').toBeVisible()
+  await expect(sidebar(page).getByRole('button', { name: 'Width: Chapter width' })).toBeFocused()
+})
+
+test('where the window has no room for the sidebar beside the strip the bars are drawn whatever the setting, and no display button: 1280 px beside 800, 1100 px beside 600, a phone', async ({ page }) => {
+  await keepSidebar(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openChapter(page, EN_313, 146)
+  await rowsAnswered(page, EN_312)
+  await expect(topBar(page)).toBeVisible()
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(page.locator('header')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /sidebar/ })).toHaveCount(0)
+  await widthControl(page).click()
+  await page.getByRole('menuitemradio', { name: 'Narrow' }).click()
+  await expect(sidebar(page), 'the control: beside the narrow strip it fits').toBeVisible()
+  expect(await overflowX(page)).toBe(0)
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /sidebar/ })).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(sidebar(page)).toHaveCount(0)
+  await expect(bottomBar(page).getByRole('button'), 'a phone\'s tabs: Chapters and the language').toHaveCount(2)
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('by keyboard through the sidebar: after stub\'s header, each control in order with its ring, then the end; the arrows still open a chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await keepSidebar(page)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await sidebarAnswered(page, EN_313)
+  await page.getByRole('heading', { level: 1 }).focus()
+  await page.keyboard.press('Shift+Tab')
+  expect(await page.evaluate(() => Boolean(document.activeElement?.closest('header'))), 'stub\'s header before it').toBe(true)
+  await page.keyboard.press('Tab')
+  const order: string[] = []
+  for (let step = 0; step < 10; step++) {
+    order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? (document.activeElement as HTMLElement | null)?.innerText.replace(/\s+/g, ' ') ?? ''))
+    expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), `${order.at(-1)}: its ring`).toEqual(['solid', '2px'])
+    await page.keyboard.press('Tab')
+  }
+  expect(order).toEqual([
+    'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English', 'Width: Chapter width',
+    'Full screen', 'Hide sidebar', 'Read on WEBTOON', order[9],
+  ])
+  expect(await page.evaluate(() => document.activeElement?.closest('.end, ol')?.className.split(' ').find(name => !name.startsWith('css-'))), 'then the end').toBe('end')
+  await sidebar(page).getByRole('button', { name: 'Chapters' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page, 'the right arrow on a control of the sidebar').toHaveURL(reader(EN_313))
+})
+
+test('right to left, the sidebar is at the strip\'s right, its icon turned, its menus opening to its left, nothing sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await keepSidebar(page)
+  await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await sidebarAnswered(page, EN_313)
+  expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
+  const [side, column] = await Promise.all([sidebar(page).boundingBox(), strip(page).boundingBox()])
+  expect([side!.x >= column!.x + column!.width, side!.x + side!.width <= 1440], 'at the strip\'s right').toEqual([true, true])
+  expect(await sidebar(page).locator('.display svg').evaluate(icon => getComputedStyle(icon).scale), 'its icon turned').toBe('-1 1')
+  const language = sidebar(page).locator('.tools > .language')
+  await language.click()
+  const [menu, control] = await Promise.all([page.getByRole('menu').boundingBox(), language.boundingBox()])
+  expect(menu!.x + menu!.width, 'its menu to its left').toBeLessThanOrEqual(control!.x)
+  expect(await overflowX(page)).toBe(0)
+})
+
 test('right to left, the bars mirror: Previous at the start, the right, Next at the end, the chevrons turned, nothing sideways', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))
@@ -992,6 +1177,10 @@ test('with reduced motion the bars come and go with no transition', async ({ pag
   await chaptersControl(page).click()
   expect(await panel(page).evaluate(box => [getComputedStyle(box).transitionDuration, getComputedStyle(box).animationName]), 'the panel comes with no motion').toEqual(['0s', 'none'])
   await page.keyboard.press('Escape')
+  await showSidebar(page).click()
+  expect(await sidebar(page).evaluate(side => [getComputedStyle(side).transitionDuration, getComputedStyle(side).animationName]), 'the sidebar comes with no motion').toEqual(['0s', 'none'])
+  await hideSidebar(page).click()
+  expect(await topBar(page).evaluate(bar => getComputedStyle(bar).transitionDuration), 'nor the bars coming back').toBe('0s')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   expect(await topBar(page).evaluate(bar => getComputedStyle(bar).transitionDuration), 'the control').not.toBe('0s')
 })

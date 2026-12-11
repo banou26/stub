@@ -5,7 +5,7 @@ import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, Maximize, Minimize, MoveHorizontal, RotateCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -15,7 +15,7 @@ import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { columnWidth, PHONE, RETRIES, stepOf, stripWidth } from '../../components/reader/strip'
+import { columnWidth, PHONE, RETRIES, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -23,7 +23,7 @@ import { languageName } from '../../sources/catalog'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { READING_SITES } from '../../sources/reading/sites'
 import { chapterOf } from '../../sources/webtoon/address'
-import { READER_WIDTHS, readReaderWidth, setReaderWidth, watchReaderWidth } from '../../utils/reader-view'
+import { READER_WIDTHS, readReaderDisplay, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
@@ -35,6 +35,7 @@ import { getRoutePath, Route } from '../path'
 import { cancelReset, rowLeft, showRow } from '../scroll-reset'
 import { Choices } from './choices'
 import { ChapterPanel } from './panel'
+import { showReaderSidebar } from './sidebar'
 
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
 
@@ -191,17 +192,161 @@ const style = css`
       opacity: 0.7;
     }
 
-    /* short of room for both chapters' names, Width and Full screen are their icons alone, their words in a tooltip */
-    @media (max-width: 1100px) {
-      & > :is(.width, .full) > span {
-        ${unseen}
-      }
+    .label {
+      display: none;
+    }
+
+    .display > svg:dir(rtl) {
+      scale: -1 1;
     }
   }
 
-  /* the strip toward the start, beside the chapter panel, where the window has room for both */
+  /* the display button is its icon alone in the bar, its words in a tooltip, and so are Width and Full screen short of
+     room for both chapters' names */
+  .bottom .tools > .display > span {
+    ${unseen}
+  }
+  @media (max-width: 1100px) {
+    .bottom .tools > :is(.width, .full) > span {
+      ${unseen}
+    }
+  }
+
+  /* the strip toward the start, beside the chapter panel, where the window has room for both and the sidebar */
   &.with-panel {
-    padding-inline-end: min(50rem, max(0px, 100% - var(--column, 80rem)));
+    padding-inline-end: min(50rem, max(0px, 100% - var(--column, 80rem) - var(--side, 0px)));
+  }
+
+  /* the controls in a column at the strip's start side, under stub's header, in sight as the strip scrolls */
+  &.with-side {
+    --top: var(--stub-header-height);
+    --bottom: 0px;
+    --side: ${SIDEBAR}rem;
+    display: grid;
+    grid-template-columns: minmax(var(--side), 1fr) min(var(--column, 80rem), 100%) minmax(0, 1fr);
+    align-content: start;
+
+    & > * {
+      grid-column: 2;
+    }
+
+    & > .side {
+      grid-column: 1;
+      grid-row: 1 / span 2;
+    }
+  }
+
+  .side {
+    position: sticky;
+    top: calc(var(--fkn-inset-top, 0px) + var(--top) + 2.4rem);
+    align-self: start;
+    justify-self: end;
+    display: flex;
+    flex-direction: column;
+    gap: 1.6rem;
+    width: 21rem;
+    max-height: calc(100vh - var(--fkn-inset-top, 0px) - var(--top) - 4.8rem);
+    margin-inline-end: 2.4rem;
+    overflow-y: auto;
+
+    .head {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    h1 {
+      gap: 0.6rem;
+      line-height: 1.3;
+    }
+
+    h1 > .chapter {
+      white-space: normal;
+
+      .number {
+        display: block;
+        font-size: 2rem;
+      }
+    }
+
+    .book {
+      order: -1;
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      padding: 0.6rem;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 1rem;
+      background: rgb(22, 22, 24);
+
+      &:empty {
+        display: none;
+      }
+    }
+
+    .tools {
+      flex-direction: column;
+      gap: 0;
+      margin-block: 0.6rem;
+      padding-block: 0.6rem;
+      border-block: 1px solid rgba(255, 255, 255, 0.08);
+
+      &:first-child {
+        margin-block-start: 0;
+        border-block-start: none;
+      }
+      &:last-child {
+        margin-block-end: 0;
+        border-block-end: none;
+      }
+
+      .label {
+        display: inline;
+      }
+      .label + span {
+        margin-inline-start: auto;
+        font-size: 1.3rem;
+        color: rgba(255, 255, 255, 0.65);
+      }
+      .down {
+        display: none;
+      }
+    }
+
+    .list :is(.button, .step) {
+      justify-content: flex-start;
+      gap: 1rem;
+      max-width: none;
+      min-height: 4.4rem;
+      margin: 0;
+      padding: 0 1.1rem;
+      border: none;
+      border-radius: 0.5rem;
+      background: none;
+      color: rgba(255, 255, 255, 0.85);
+      font-size: 1.4rem;
+      font-weight: 600;
+      text-align: start;
+
+      &:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+
+      & > svg {
+        order: -1;
+        width: 2rem;
+        height: 2rem;
+      }
+    }
+
+    .list .step {
+      min-height: 5.2rem;
+
+      .label {
+        font-size: 1.4rem;
+        font-weight: 600;
+      }
+    }
   }
 
   /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next */
@@ -637,6 +782,7 @@ const Chapter = () => {
   const width = useSetting(readReaderWidth, watchReaderWidth)
   const windowWidth = useSetting(() => innerWidth, watchResize)
   const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
+  const display = useSetting(readReaderDisplay, watchReaderDisplay)
 
   const asked = useAskedAddress(bookUri, undefined)
   const [{ data, operation }] = useSubscription({
@@ -699,6 +845,23 @@ const Chapter = () => {
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
     if (moved) setBars(moved < 0)
   }
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
+  const chapterWidth = shown?.kind === 'pictures' ? columnWidth(shown.pictures) : undefined
+  const column = stripWidth(width, chapterWidth ?? 80 * rem, windowWidth)
+  const roomy = sidebarFits(windowWidth, column, SIDEBAR * rem)
+  const side = roomy && display === 'sidebar'
+  useEffect(() => {
+    showReaderSidebar(side)
+    setBars(true)
+  }, [side])
+  useEffect(() => () => showReaderSidebar(false), [])
+  // the class of the control that moved the controls between the bars and the sidebar, which keeps the focus there
+  const refocus = useRef<string | undefined>(undefined)
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (refocus.current && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(`.tools > .${refocus.current}`)?.focus({ preventScroll: true })
+    refocus.current = undefined
+  })
   const heading = useRef<HTMLHeadingElement>(null)
   const drawn = useRef(false)
   useEffect(() => {
@@ -758,6 +921,10 @@ const Chapter = () => {
   const nextName = next && named(next)
   const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
   const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
+  const displayLabel = side ? intl.formatMessage({ id: 'Hide sidebar', defaultMessage: 'Hide sidebar' }) : intl.formatMessage({ id: 'Show sidebar', defaultMessage: 'Show sidebar' })
+  const languageLabel = intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })
+  const nextStep = (word?: string) => next && <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={word}/>
+  const menuAt = side ? (document.documentElement.dir === 'rtl' ? 'left-start' : 'right-start') : 'top'
 
   const end = (
     <div className="end">
@@ -821,26 +988,111 @@ const Chapter = () => {
   )
 
   const line = (text: string, actions: ComponentChildren) => <div className="line" role="alert"><p>{text}</p><div>{actions}</div></div>
+  const headline = (
+    <h1 ref={heading} tabIndex={-1}>
+      <span className="chapter">
+        {chapter ? <><span className="number">{chapter.label}</span><span dir="auto">{chapter.title}</span></> : undefined}
+      </span>
+      <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+        <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
+      </Link>
+    </h1>
+  )
+  const where = shown?.kind === 'pictures' && percent !== undefined ? <span className="place">{intl.formatNumber(percent / 100, { style: 'percent' })}</span> : undefined
+  const readOut = off || (shown && shown.kind !== 'pictures') ? undefined : outLink(false)
+  // the controls, drawn in the bottom bar or in the sidebar
+  const tools = rows?.length
+    ? (
+      <div className="tools">
+        <button ref={chaptersControl} type="button" className="button" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
+          <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
+        </button>
+        {
+          edition
+            ? (
+              <Choices
+                className="language"
+                label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: languageLabel, names: languageName(intl, edition.platform.language ?? '') })}
+                choices={edition.editions.map(platform => ({
+                  key: platform.uri!,
+                  label: languageName(intl, platform.language ?? ''),
+                  mark: platform.language?.toUpperCase(),
+                  checked: platform === edition.platform,
+                }))}
+                onPick={switchTo}
+                placement={menuAt}
+              >
+                <Languages size={20} aria-hidden="true"/><span className="label">{languageLabel}</span><span>{edition.platform.language?.toUpperCase()}</span>
+                <ChevronDown className="down" size={16} aria-hidden="true"/>
+              </Choices>
+            )
+            : undefined
+        }
+        {
+          windowWidth > PHONE
+            ? (
+              <Choices
+                className="width"
+                label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: widthLabel, names: intl.formatMessage(WIDTH_NAMES[width]) })}
+                heading={widthLabel}
+                choices={READER_WIDTHS.map(step => ({ key: step, label: intl.formatMessage(WIDTH_NAMES[step]), checked: step === width }))}
+                onPick={step => {
+                  refocus.current = 'width'
+                  setReaderWidth(step)
+                }}
+                placement={menuAt}
+              >
+                <MoveHorizontal size={20} aria-hidden="true"/><span>{widthLabel}</span>
+              </Choices>
+            )
+            : undefined
+        }
+        {
+          // of the whole page, so the window still scrolls the strip
+          document.fullscreenEnabled && windowWidth > PHONE
+            ? (
+              <button type="button" className="button full" title={fullLabel} onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
+                {full ? <Minimize size={20} aria-hidden="true"/> : <Maximize size={20} aria-hidden="true"/>}<span>{fullLabel}</span>
+              </button>
+            )
+            : undefined
+        }
+        {
+          roomy
+            ? (
+              <button
+                type="button"
+                className="button display"
+                title={displayLabel}
+                onClick={() => {
+                  refocus.current = 'display'
+                  setReaderDisplay(side ? 'bars' : 'sidebar')
+                }}
+              >
+                {side ? <PanelLeftClose size={20} aria-hidden="true"/> : <PanelLeftOpen size={20} aria-hidden="true"/>}<span>{displayLabel}</span>
+              </button>
+            )
+            : undefined
+        }
+      </div>
+    )
+    : undefined
+
   return (
     <div
+      ref={root}
       css={style}
-      className={[rows?.length && 'with-bottom', panel && 'with-panel', !bars && !panel && shown?.kind === 'pictures' && 'bars-gone'].filter(Boolean).join(' ') || undefined}
-      style={shown?.kind === 'pictures' ? { '--column': `${stripWidth(width, columnWidth(shown.pictures), windowWidth)}px` } : undefined}
+      className={[
+        rows?.length && !side && 'with-bottom', side && 'with-side', panel && 'with-panel',
+        !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
+      ].filter(Boolean).join(' ') || undefined}
+      style={chapterWidth ? { '--column': `${column}px` } : undefined}
     >
-      <div className="bar top">
-        <div>
-          <h1 ref={heading} tabIndex={-1}>
-            <span className="chapter">
-              {chapter ? <><span className="number">{chapter.label}</span><span dir="auto">{chapter.title}</span></> : undefined}
-            </span>
-            <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
-              <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
-            </Link>
-          </h1>
-          {shown?.kind === 'pictures' && percent !== undefined ? <span className="place">{intl.formatNumber(percent / 100, { style: 'percent' })}</span> : undefined}
-          {off || (shown && shown.kind !== 'pictures') ? undefined : outLink(false)}
-        </div>
-      </div>
+      {
+        side
+          ? <div className="side"><div className="head">{headline}{where}</div><div className="list">{previousStep()}{nextStep()}{tools}{readOut}</div></div>
+          : <div className="bar top"><div>{headline}{where}{readOut}</div></div>
+      }
       {
         off
           ? line(
@@ -858,65 +1110,14 @@ const Chapter = () => {
             : line(intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name }), outLink(true))
       }
       {
-        rows?.length
+        tools && !side
           ? (
             // keyed, as the strip giving way to its waiting box took the bar's place, with the control the focus was on
             <div key="bottom" className="bar bottom">
               <div>
                 {previousStep(intl.formatMessage({ id: 'Previous', defaultMessage: 'Previous' }))}
-                <div className="tools">
-                  <button ref={chaptersControl} type="button" className="button" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
-                    <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
-                  </button>
-                  {
-                    edition
-                      ? (
-                        <Choices
-                          className="language"
-                          label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, {
-                            label: intl.formatMessage({ id: 'Language', defaultMessage: 'Language' }),
-                            names: languageName(intl, edition.platform.language ?? ''),
-                          })}
-                          choices={edition.editions.map(platform => ({
-                            key: platform.uri!,
-                            label: languageName(intl, platform.language ?? ''),
-                            mark: platform.language?.toUpperCase(),
-                            checked: platform === edition.platform,
-                          }))}
-                          onPick={switchTo}
-                        >
-                          <Languages size={20} aria-hidden="true"/><span>{edition.platform.language?.toUpperCase()}</span><ChevronDown className="down" size={16} aria-hidden="true"/>
-                        </Choices>
-                      )
-                      : undefined
-                  }
-                  {
-                    windowWidth > PHONE
-                      ? (
-                        <Choices
-                          className="width"
-                          label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: widthLabel, names: intl.formatMessage(WIDTH_NAMES[width]) })}
-                          heading={widthLabel}
-                          choices={READER_WIDTHS.map(step => ({ key: step, label: intl.formatMessage(WIDTH_NAMES[step]), checked: step === width }))}
-                          onPick={setReaderWidth}
-                        >
-                          <MoveHorizontal size={20} aria-hidden="true"/><span>{widthLabel}</span>
-                        </Choices>
-                      )
-                      : undefined
-                  }
-                  {
-                    // of the whole page, so the window still scrolls the strip
-                    document.fullscreenEnabled && windowWidth > PHONE
-                      ? (
-                        <button type="button" className="button full" title={fullLabel} onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
-                          {full ? <Minimize size={20} aria-hidden="true"/> : <Maximize size={20} aria-hidden="true"/>}<span>{fullLabel}</span>
-                        </button>
-                      )
-                      : undefined
-                  }
-                </div>
-                {next ? <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={intl.formatMessage({ id: 'Next', defaultMessage: 'Next' })}/> : undefined}
+                {tools}
+                {nextStep(intl.formatMessage({ id: 'Next', defaultMessage: 'Next' }))}
               </div>
             </div>
           )

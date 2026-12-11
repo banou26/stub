@@ -1,7 +1,8 @@
-// How stub's reader is drawn, kept as the viewer's other view choices are: the chapter's own width until another is picked.
+// How stub's reader is drawn, kept as the viewer's other view choices are: the chapter's own width until another is picked,
+// and the bars until the sidebar is.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
-import { READER_WIDTH_KEY, readReaderWidth, setReaderWidth, watchReaderWidth } from '../../../src/utils/reader-view'
+import { READER_DISPLAY_KEY, READER_WIDTH_KEY, readReaderDisplay, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderWidth } from '../../../src/utils/reader-view'
 import { SETTINGS_KEYS } from '../../../src/settings-sync'
 
 const stored = new Map<string, string>()
@@ -48,4 +49,29 @@ test('storage that throws reads as the chapter\'s width, and a write to it throw
   vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
   expect(readReaderWidth()).toBe('chapter')
   expect(() => setReaderWidth('full')).not.toThrow()
+})
+
+test('the bars until the sidebar is picked, kept across reads, and the bars again remove the key; anything else reads as the bars', () => {
+  expect(readReaderDisplay()).toBe('bars')
+  setReaderDisplay('sidebar')
+  expect([readReaderDisplay(), stored.get(READER_DISPLAY_KEY)]).toEqual(['sidebar', 'sidebar'])
+  setReaderDisplay('bars')
+  expect(readReaderDisplay()).toBe('bars')
+  expect(stored.has(READER_DISPLAY_KEY)).toBe(false)
+  stored.set(READER_DISPLAY_KEY, 'rail')
+  expect(readReaderDisplay()).toBe('bars')
+})
+
+test('where the controls are drawn tells its watchers and follows the account; storage that throws reads as the bars', () => {
+  const listener = vi.fn()
+  const stop = watchReaderDisplay(listener)
+  setReaderDisplay('sidebar')
+  setReaderDisplay('bars')
+  expect(listener).toHaveBeenCalledTimes(2)
+  stop()
+  expect(SETTINGS_KEYS).toContain(READER_DISPLAY_KEY)
+  const blocked = () => { throw new Error('blocked') }
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+  expect(readReaderDisplay()).toBe('bars')
+  expect(() => setReaderDisplay('sidebar')).not.toThrow()
 })
