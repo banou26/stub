@@ -292,7 +292,7 @@ test('the end of a chapter: Previous chapter beside a card for the next one, its
   const tracking = end.locator('.tracking .tracking-compact')
   await expect(tracking).toBeVisible()
   expect((await tracking.boundingBox())!.y, 'the tracking row under them').toBeGreaterThan(picture!.y + picture!.height)
-  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapterSpecial', 'Next chapterCh 313'])
+  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapter Special', 'Next chapter Ch 313'], { useInnerText: true })
   await card.click()
   await expect(page).toHaveURL(reader(EN_313))
 })
@@ -302,7 +302,7 @@ test('at the newest German chapter there is no Next: the end offers the next cha
   await openChapter(page, 'webtoon:de.2582-309', 105)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 308Ep.308')
   await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
-  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapterCh 307'])
+  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapter Ch 307'], { useInnerText: true })
   const others = page.locator('.end .others > .step')
   await expect(others).toHaveText([
     'Next chapter in EnglishCh 311', 'Next chapter in SpanishCh 311', 'Next chapter in FrenchCh 312',
@@ -499,6 +499,29 @@ test.describe('on a phone', () => {
     await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down').toEqual([false, false])
     await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' }), 'the book\'s link, an arrow').toBeAttached()
     await expect(topBar(page).locator('.out'), 'no Read on WEBTOON in the bar').toBeHidden()
+  })
+
+  test('the bottom bar is tabs of an icon over one word, Previous at the start and Next at the end, each at least 44 px and named in full', async ({ page }) => {
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    const [previous, next] = await bottomBar(page).getByRole('link').all()
+    // the words drawn, past those a screen reader alone reads, each kept in a box of 1 px
+    const drawn = (tab: typeof previous) => tab!.evaluate(tab => [...tab.querySelectorAll('span')].filter(span => !span.childElementCount && span.getBoundingClientRect().width > 1).map(span => span.textContent))
+    expect(await Promise.all([drawn(previous), drawn(next)]), 'one word each').toEqual([['Previous'], ['Next']])
+    await expect(previous!).toHaveAccessibleName('Previous chapter Special')
+    await expect(next!).toHaveAccessibleName('Next chapter Ch 313')
+    const [start, end] = await Promise.all([previous!.boundingBox(), next!.boundingBox()])
+    expect(start!.x, 'Previous at the start').toBeLessThan(16)
+    expect(end!.x + end!.width, 'Next at the end').toBeGreaterThan(390 - 16)
+    for (const tab of [previous!, next!]) {
+      const box = (await tab.boundingBox())!
+      expect(Math.min(box.width, box.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
+      expect(await tab.evaluate(tab => getComputedStyle(tab).borderTopStyle), 'borderless').toBe('none')
+      expect(await tab.evaluate(tab => {
+        const word = [...tab.querySelectorAll('span')].find(span => !span.childElementCount && span.getBoundingClientRect().width > 1)!
+        return tab.querySelector('svg')!.getBoundingClientRect().bottom <= word.getBoundingClientRect().top
+      }), 'its icon over its word').toBe(true)
+    }
   })
 })
 

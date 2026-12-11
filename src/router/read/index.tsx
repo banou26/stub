@@ -85,6 +85,14 @@ const ring = `
   }
 `
 
+const unseen = `
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+`
+
 const style = css`
   --top: 6.4rem;
   --bottom: 7.6rem;
@@ -242,6 +250,10 @@ const style = css`
       color: rgba(255, 255, 255, 0.65);
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .word {
+      display: none;
     }
 
     &.next {
@@ -416,11 +428,7 @@ const style = css`
         scale: -1 1;
       }
       & > span {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
+        ${unseen}
       }
     }
 
@@ -428,15 +436,41 @@ const style = css`
       display: none;
     }
 
+    /* tabs of an icon over one word, the step's own words for a screen reader alone */
     .bottom > div {
-      gap: 0.8rem;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.4rem;
       padding: 0 0.8rem;
     }
 
     .bottom .step {
-      flex: 0 1 50%;
+      flex-direction: column;
+      justify-content: center;
+      gap: 0.3rem;
       max-width: none;
-      padding: 0.6rem 1rem;
+      margin: 0;
+      padding: 0;
+      border: none;
+      border-radius: 0.8rem;
+      background: none;
+      font-size: 1.2rem;
+      font-weight: 600;
+
+      & > svg {
+        order: -1;
+        width: 2.4rem;
+        height: 2.4rem;
+      }
+      & > span:not(.word) {
+        ${unseen}
+      }
+      & > .word {
+        display: block;
+      }
+      &.next {
+        grid-column-end: -1;
+      }
     }
 
     .step .label {
@@ -483,10 +517,12 @@ const style = css`
   }
 `
 
-const Step = ({ href, label, target, next = false }: { href: string, label: string, target: string, next?: boolean }) => (
+/** A link to a chapter, `label` over its `target`; on a phone's bar, `word` alone under its icon. */
+const Step = ({ href, label, target, word, next = false }: { href: string, label: string, target: string, word?: string, next?: boolean }) => (
   <Link className={next ? 'step next' : 'step'} href={href}>
     {next ? undefined : <ChevronLeft aria-hidden="true"/>}
     <span><span className="label">{label}</span><span className="target">{target}</span></span>
+    {word ? <span className="word" aria-hidden="true">{word}</span> : undefined}
     {next ? <ChevronRight aria-hidden="true"/> : undefined}
   </Link>
 )
@@ -596,7 +632,7 @@ const Chapter = () => {
     : undefined
   const previousChapter = intl.formatMessage({ id: 'Previous chapter', defaultMessage: 'Previous chapter' })
   const nextChapter = intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })
-  const previousStep = () => edition?.previous && <Step href={to(edition.previous.platform)} label={previousChapter} target={named(edition.previous).label}/>
+  const previousStep = (word?: string) => edition?.previous && <Step href={to(edition.previous.platform)} label={previousChapter} target={named(edition.previous).label} word={word}/>
   const nextName = next && named(next)
 
   const end = (
@@ -703,8 +739,8 @@ const Chapter = () => {
           ? (
             <div className="bar bottom">
               <div>
-                {previousStep()}
-                {next ? <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label}/> : undefined}
+                {previousStep(intl.formatMessage({ id: 'Previous', defaultMessage: 'Previous' }))}
+                {next ? <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={intl.formatMessage({ id: 'Next', defaultMessage: 'Next' })}/> : undefined}
               </div>
             </div>
           )
