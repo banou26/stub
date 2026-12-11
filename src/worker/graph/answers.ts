@@ -176,6 +176,10 @@ let episodesKept = true
 // logged as episode answers, so the media answer's own row stays without them, as the private source store keeps it
 const CONSUMER_EPISODES = new Set(['similarMedia.episodes', 'containingMedia.episodes'])
 
+// All such an episode is kept with where no other is: what places it under its media and what that question reads. A
+// long series answers a thousand of them, each with its descriptions and pictures, in a copy held to 120 MiB.
+const CONSUMER_EPISODE_FIELDS = ['uri', 'origin', 'id', 'mediaUri', 'episodeNumber', 'titles']
+
 /**
  * Whether answers keep their episodes, as they do unless a caller that never reads an episode says otherwise: a media
  * answer is then logged without its `episodes` and an episode answer not at all, so the graph holds none but those of
@@ -276,7 +280,10 @@ export const recordAnswers = (
   const kind = answerKindOf(info, typeName)
   if (!kind || (kind === 'episode' && !episodesKept && !CONSUMER_EPISODES.has(positionKeyOf(info)))) return undefined
   const values = (Array.isArray(result) ? result : [result]).filter(isRecord)
-    .map(value => kind === 'media' && !episodesKept ? { ...value, episodes: undefined } : value)
+    .map(value => episodesKept ? value
+      : kind === 'media' ? { ...value, episodes: undefined }
+      : kind === 'episode' ? Object.fromEntries(CONSUMER_EPISODE_FIELDS.map(field => [field, value[field]]))
+      : value)
   if (!values.length) return undefined
   const operation = operationOf(info)
   return Promise.all(values.map(value => draftOf(kind, operation, value)))

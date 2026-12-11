@@ -23,7 +23,10 @@ const show = (uri: string) => ({ relation: 'PART_OF', node: { uri, origin: uri.s
 const RUN = { uri: 'anilist:1', origin: 'anilist', id: '1', scope: 'RUN', titles: titled('Show'), handles: [show('cr:X'), show('nf:9')] }
 const SEASON = {
   uri: 'nf:9-1', origin: 'nf', id: '9-1', scope: 'RUN', titles: titled('Show'),
-  episodes: ['Pilot', 'Second', 'Third'].map((title, index) => ({ uri: `nf:9-1-${index + 1}`, origin: 'nf', id: `9-1-${index + 1}`, mediaUri: 'nf:9-1', episodeNumber: index + 1, titles: titled(title) })),
+  episodes: ['Pilot', 'Second', 'Third'].map((title, index) => ({
+    uri: `nf:9-1-${index + 1}`, origin: 'nf', id: `9-1-${index + 1}`, mediaUri: 'nf:9-1', episodeNumber: index + 1, titles: titled(title),
+    descriptions: [{ language: 'en', description: `What happens in ${title}`, score: 1 }], thumbnails: [{ url: `https://nf.test/${index}.jpg` }], runtime: 1440,
+  })),
 }
 
 const source = (origin: string, resolvers: object) =>
@@ -54,8 +57,9 @@ afterAll(async () => {
 })
 
 // Mutation: drop the consumer's positions from `recordAnswers`' episode rule, and Crunchyroll is never asked again; log
-// the Netflix answer with its episodes, and its inbox body carries them.
-test('a question after a Netflix answer carries that season\'s episode titles, its inbox body none', async () => {
+// the Netflix answer with its episodes, and its inbox body carries them; log its episodes whole, and each keeps its
+// description, its picture and its runtime.
+test('a question after a Netflix answer carries that season\'s episode titles, its inbox body none, its episodes kept for their titles alone', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   // the title the preview draws, which selects no episode
   await serve(anilist, 'subscription { media(input: { uri: "anilist:1" }) { uri titles { title } handles { relation node { uri } } } }')
@@ -83,4 +87,8 @@ test('a question after a Netflix answer carries that season\'s episode titles, i
   const season = inboxLines(await exportAnswers(), run).find(line => line.index.source === 'nf')
   expect(season?.body.selection).toEqual(['id', 'origin', 'scope', 'titles', 'uri'])
   expect(season?.body.body).toBe(JSON.stringify({ ...SEASON, episodes: undefined }))
+  const kept = (await exportAnswers()).filter(answer => answer.kind === 'episode')
+  expect(kept.map(answer => [answer.uri, answer.selection]), 'an episode kept for its title alone').toEqual(
+    SEASON.episodes.map(episode => [episode.uri, ['episodeNumber', 'id', 'mediaUri', 'origin', 'titles', 'uri']])
+  )
 })
