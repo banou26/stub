@@ -1,6 +1,6 @@
 // The parts of a Tapas episode's page stub's reader reads, found here for both of its reads: ./pages.ts reads them, and
-// the page script that reads an episode on the viewer's own session cuts the page down to them. It imports only
-// src/sources/reading/chapter-page.ts, which imports nothing, so a page script built from it carries no app code.
+// the page script that reads an episode on the viewer's own session (./session-page.ts) cuts the page down to them. It
+// imports only src/sources/reading/chapter-page.ts, which imports nothing, so that page script carries no app code.
 
 import { attribute } from '../reading/chapter-page'
 
@@ -14,3 +14,27 @@ export const isFiltered = (page: string) => /\sclass="(?:[^"]*\s)?viewer--filter
 export const pictureTagsOf = (page: string) => [...page.matchAll(/<img\b[^>]*>/g)]
   .map(([tag]) => tag)
   .filter(tag => attribute(tag, 'class')?.split(/\s+/).includes('content__img'))
+
+// what ./pages.ts reads of the episode's element and of each picture
+const UNIT = ['data-ep-id', 'data-ep-title', 'data-prev-id', 'data-next-id']
+const PICTURE = ['data-src', 'width', 'height']
+
+const kept = (opening: string, tag: string, names: string[]) => `<${opening}${names
+  .map(name => [name, attribute(tag, name)] as const)
+  .filter(([, value]) => value !== undefined)
+  .map(([name, value]) => ` ${name}="${value}"`)
+  .join('')}>`
+
+/**
+ * The least of `page` that ./pages.ts reads into the same answer as the whole page, one line each: the episode's
+ * element with only its id, title and neighbours, a filtered page's mark, and each picture with only its address and
+ * size, every value as the page writes it. Nothing else of the page is in it, whoever's session asked for it.
+ */
+export const cut = (page: string) => {
+  const unit = unitOf(page)
+  return [
+    ...unit ? [kept('div', unit, UNIT)] : [],
+    ...isFiltered(page) ? ['<div class="viewer--filtered">'] : [],
+    ...pictureTagsOf(page).map(tag => kept('img class="content__img"', tag, PICTURE)),
+  ].join('\n')
+}

@@ -8,7 +8,7 @@ export const GONE = { kind: 'gone' } as const
 export const NOT_OPENED = { kind: 'not-opened' } as const
 
 /** Whether an answer is a redirect, which no reader follows unless it says so. */
-export const isRedirect = ({ status }: Response) => status >= 300 && status < 400
+export const isRedirect = ({ status }: Pick<Response, 'status'>) => status >= 300 && status < 400
 
 /** An attribute of an HTML tag, as the page writes it, entities included; nothing for a tag without it. */
 export const attribute = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]

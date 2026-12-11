@@ -11,11 +11,14 @@ import type { SessionPageApi } from '../../src/sources/anilist/session-page'
 import type { CrunchyrollPageApi } from '../../src/sources/crunchyroll/session-page'
 import type { MalPageApi } from '../../src/sources/mal/session-page'
 import type { SauceNaoPageApi } from '../../src/scene/saucenao-page'
+import type { TapasPageApi } from '../../src/sources/tapas/session-page'
 import type { TraktPageApi } from '../../src/sources/trakt/session-page'
 
 import { buildPageScript } from '../../scripts/page-script'
+import { cut } from '../../src/sources/tapas/page-parts'
 import { READ_SESSION_INSTALL, SESSION_INSTALL, SESSION_PORT_MESSAGE } from '../../src/tracking/session-frames'
 import { ACCOUNT_ID, SEASON_ID, SERIES_ID, fakeCrunchyroll } from './sources/crunchyroll/watched-fixtures'
+import { EPISODE_4_PAGE, loggedIn } from './sources/tapas/made-pages'
 
 const STATE = Symbol.for(SESSION_INSTALL)
 
@@ -186,4 +189,30 @@ test('ships the SauceNAO page script the same way, posting FormData to /search.p
 
   expect(answer).toEqual({ status: 200, html: '<table class="resulttable"></table>' })
   expect(requests).toEqual([{ input: '/search.php', credentials: 'same-origin', dbs: ['23', '24'], fileSize: 3 }])
+})
+
+test('ships the Tapas page script the same way, reading an episode on the page\'s own fetch and handing back its cut', async () => {
+  const source = await buildPageScript(resolve(__dirname, '../../src/sources/tapas/session-page.ts'))
+
+  const window = new EventTarget()
+  const asked: [string, RequestInit][] = []
+  vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    asked.push([input.split('?')[0]!, init])
+    return new Response(loggedIn(EPISODE_4_PAGE), { status: 200 })
+  })
+
+  const compiled = inPage(source) as (arg: unknown) => unknown
+  expect(typeof compiled).toBe('function')
+  expect(compiled({ kind: 'serve', appOrigin: 'https://stub.fkn.app', key: 'k1' })).toBe('installed')
+  expect(globalThis, 'nothing but its own state lands on the page').not.toHaveProperty('__stubPageScript')
+
+  const { port1, port2 } = new MessageChannel()
+  window.dispatchEvent(new MessageEvent('message', { data: { type: SESSION_PORT_MESSAGE, key: 'k1' }, origin: 'https://stub.fkn.app', ports: [port2] }))
+  const page = await expose<TapasPageApi>({}, { transport: port1 })
+  const episode = await page.episode({ episode: '2099909' })
+  port1.close()
+
+  expect(episode).toEqual({ kind: 'answered', status: 200, page: cut(EPISODE_4_PAGE), signedIn: true })
+  expect(asked).toEqual([['https://tapas.io/episode/2099909', { credentials: 'include', redirect: 'manual' }]])
 })
