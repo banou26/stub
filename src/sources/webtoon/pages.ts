@@ -1,13 +1,8 @@
 import type { FetchLike } from '../../worker/backoff'
 import type { ChapterAnswer, ChapterPicture } from '../reading/pages'
 
-import { originUrl, PICTURES } from './extractor'
-
-// A chapter's id, `en.2154-315`: its edition's language, title number and episode number
-const CHAPTER = /^([a-z]{2,3})\.(\d+)-(\d+)$/
-
-// Where an edition's path is not its id's language: the Traditional Chinese edition's is `/zh-hant/` (2026-12-11)
-const PATHS: Record<string, string> = { zh: 'zh-hant' }
+import { chapterOf, originUrl } from './address'
+import { PICTURES } from './extractor'
 
 const GONE = { kind: 'gone' } as const
 const NOT_OPENED = { kind: 'not-opened' } as const
@@ -35,11 +30,10 @@ const answerOf = (page: string, title: string, episode: string): ChapterAnswer =
 /**
  * A WEBTOON chapter's pictures, read from its id alone (`en.2154-315`) through `fetch`, signed out.
  *
- * The page is asked at an address built with made-up slugs, which WEBTOON answered with one redirect to the chapter's
- * real address in every language asked (2026-12-11); that redirect is followed once, when it stays on
- * www.webtoons.com. No request carries a header of stub's own, so every viewer's two requests are the same and share the
- * relay's cached answers. A `retry` adds one throwaway `_` parameter to both requests, since the redirect drops it, so
- * no cache answers either.
+ * The page is asked at the address `chapterOf` builds, whose one redirect is followed when it stays on www.webtoons.com.
+ * No request carries a header of stub's own, so every viewer's two requests are the same and share the relay's cached
+ * answers. A `retry` adds one throwaway `_` parameter to both requests, since the redirect drops it, so no cache answers
+ * either.
  *
  * - The pictures, when the page names the id's title and episode numbers and lists at least one, in reading order, each
  *   moved to WEBTOON's second picture host with its path and query, where it loads with no Referer.
@@ -49,15 +43,15 @@ const answerOf = (page: string, title: string, episode: string): ChapterAnswer =
  * - Any other status throws, as a fetch that fails does.
  */
 export const pages = async (id: string, fetch: FetchLike, retry = false): Promise<ChapterAnswer> => {
-  const [, language, title, episode] = CHAPTER.exec(id) ?? []
-  if (!language || !title || !episode) return GONE
+  const chapter = chapterOf(id)
+  if (!chapter) return GONE
   const token = retry ? Date.now().toString(36) : undefined
   const ask = (url: URL) => {
     const asked = new URL(url)
     if (token) asked.searchParams.set('_', token)
     return fetch(asked.href)
   }
-  const built = new URL(`/${PATHS[language] ?? language}/x/x/x/viewer?title_no=${title}&episode_no=${episode}`, originUrl)
+  const built = new URL(chapter.address)
   let response = await ask(built)
   const location = isRedirect(response) && response.headers.get('location')
   const next = location ? URL.parse(location, built) : null
@@ -67,5 +61,5 @@ export const pages = async (id: string, fetch: FetchLike, retry = false): Promis
   if (response.status === 404) return GONE
   if (isRedirect(response)) return NOT_OPENED
   if (!response.ok) throw new Error(`HTTP ${response.status} for WEBTOON's chapter ${id}`)
-  return answerOf(await response.text(), title, episode)
+  return answerOf(await response.text(), chapter.title, chapter.episode)
 }

@@ -3,11 +3,12 @@ import type { ExtractorServerContext } from '../../worker/extractor'
 import { READING_SITES } from '../reading/sites'
 import { fetchListed, languageOf, makeReadingMedia, makeUnit, numberUnits, readingResolvers } from '../reading/units'
 import { sameAs } from '../utils'
+import { originUrl } from './address'
 
 const site = READING_SITES.find(row => row.family === 'webtoon')!
 
 export const { origin, name, icon } = site
-export const originUrl = 'https://www.webtoons.com'
+export { originUrl }
 export const isApiOnly = false
 export const supportedUris = [origin]
 
