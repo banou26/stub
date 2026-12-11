@@ -91,6 +91,34 @@ export const near = (edges: readonly number[], at: number, screen: number): read
 export const progressOf = (at: number, length: number, screen: number): number =>
   length <= screen ? 1 : Math.min(1, Math.max(0, at / (length - screen)))
 
+/**
+ * Where the reader is, by picture, when the screen, `screen` tall, starts `at` down the strip laid out at `edges`
+ * (`edgesOf`): the picture at the screen's top and how far into it, over the chapter's picture count, so a place names
+ * the same picture and share at any width and whatever the heights of the pictures above it. 0 with the strip's top at
+ * the screen's top or under it, 1 with its end at the screen's bottom or over it, and 1 for a strip the screen holds. It
+ * never goes down as `at` goes down the strip.
+ */
+export const placeOf = (edges: readonly number[], at: number, screen: number): number => {
+  const length = edges.at(-1)!
+  if (length <= screen || at >= length - screen) return 1
+  if (at <= 0) return 0
+  const index = edges.findIndex(edge => edge > at) - 1
+  return (index + (at - edges[index]!) / (edges[index + 1]! - edges[index]!)) / (edges.length - 1)
+}
+
+/**
+ * How far down the strip laid out at `edges` the screen, `screen` tall, starts at the place `place` (`placeOf`): that
+ * picture's top and the same share of its height, so `placeOf` there reads `place` again, but past the strip's last
+ * screen, where it reads 1. For 1 the strip's end is at the screen's bottom, and a strip the screen holds is at its top.
+ */
+export const atOf = (edges: readonly number[], place: number, screen: number): number => {
+  const length = edges.at(-1)!
+  if (place >= 1 || length <= screen) return Math.max(0, length - screen)
+  const count = edges.length - 1
+  const index = Math.floor(place * count)
+  return edges[index]! + (place * count - index) * (edges[index + 1]! - edges[index]!)
+}
+
 // each arrow's chapter, left to right and right to left, so the arrow points where the chevron does
 const ARROWS: Partial<Record<string, readonly ['previous' | 'next', 'previous' | 'next']>> = {
   ArrowLeft: ['previous', 'next'],

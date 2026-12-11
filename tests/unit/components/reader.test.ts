@@ -3,7 +3,7 @@
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { columnWidth, edgesOf, near, progressOf, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
+import { atOf, columnWidth, edgesOf, near, placeOf, progressOf, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
 
@@ -106,6 +106,92 @@ test('how far down: none with the strip\'s top at the screen\'s or under it, all
   expect(progressOf(9_100, 10_000, 900)).toBe(1)
   expect(progressOf(12_000, 10_000, 900)).toBe(1)
   expect(progressOf(0, 700, 900), 'a strip the screen holds').toBe(1)
+})
+
+/** A made chapter of pictures `width` wide, one of each height in `heights`. */
+const madeOf = (heights: readonly number[], width = 690) => heights.map((height, index) => ({ url: `https://pictures.test/${index}.jpg`, width, height }))
+/** Tower of God's first chapter on Naver Webtoon, its five pictures 690 wide, as the design measured them. */
+const TOWER = madeOf([8280, 6348, 14_300, 10_819, 11_500])
+
+test('where the reader is, by picture: the picture at the screen\'s top and how far into it, over the chapter\'s picture count', () => {
+  const even = edgesOf(madeOf(Array.from({ length: 10 }, () => 1000), 1000), 1000)
+  expect(placeOf(even, 2_500, 900), 'half into the third of ten').toBe(0.25)
+  expect(placeOf(even, 4_200, 900)).toBeCloseTo(0.42)
+  expect(atOf(even, 0.42, 900), 'and back').toBeCloseTo(4_200)
+  expect(placeOf(even, 2_000, 900), 'the third\'s top').toBe(0.2)
+
+  const tower = edgesOf(TOWER, 690)
+  const quarter = tower[4]! + 11_500 / 4
+  expect(placeOf(tower, quarter, 900), 'Tower of God: a quarter into the last of five pictures').toBeCloseTo(0.85)
+  expect(quarter / tower.at(-1)!, 'though about 83 percent of its length').toBeCloseTo(0.83, 2)
+  expect(atOf(tower, 0.85, 900), 'and 0.85 is that same pixel').toBeCloseTo(quarter, 6)
+  expect(placeOf(tower, tower[2]! + 14_300 * 0.4, 900), 'two fifths into the third, the tallest').toBeCloseTo(0.48)
+  const phone = edgesOf(TOWER, 390)
+  expect(atOf(phone, 0.85, 844), 'at 390 wide, the same picture and share').toBeCloseTo(quarter * 390 / 690, 6)
+  expect(placeOf(phone, quarter * 390 / 690, 844), 'read there').toBeCloseTo(0.85)
+
+  const one = edgesOf(madeOf([5_000]), 690)
+  expect(placeOf(one, 2_050, 900), 'one picture: its share').toBeCloseTo(0.41)
+  expect(atOf(one, 0.41, 900)).toBeCloseTo(2_050)
+})
+
+test('a place is 0 until the screen\'s top passes the strip\'s, and 1 once the strip\'s end is on the screen, or for a strip the screen holds', () => {
+  const tower = edgesOf(TOWER, 690)
+  const last = tower.at(-1)! - 900
+  expect([placeOf(tower, -64, 900), placeOf(tower, 0, 900)], 'the strip\'s top under the screen\'s, then at it').toEqual([0, 0])
+  expect(placeOf(tower, 1, 900), 'a pixel down').toBeGreaterThan(0)
+  expect(placeOf(tower, last - 1, 900), 'the end a pixel under the screen: still into the last picture').toBeCloseTo((4 + (last - 1 - tower[4]!) / 11_500) / 5)
+  expect([placeOf(tower, last, 900), placeOf(tower, last + 400, 900)], 'the end at the screen\'s bottom, then over it').toEqual([1, 1])
+  expect([atOf(tower, 0, 900), atOf(tower, 1, 900)], 'the strip\'s top at the screen\'s top, its end at the screen\'s bottom').toEqual([0, last])
+  expect(placeOf(tower, atOf(tower, 0.99, 900), 900), 'a place past the last screen reads 1 there').toBe(1)
+
+  const short = edgesOf(madeOf([400, 300]), 690)
+  expect([-300, -64, 0, 200, 900].map(at => placeOf(short, at, 900)), 'a strip the screen holds, wherever it is').toEqual([1, 1, 1, 1, 1])
+  expect([0, 0.5, 1].map(place => atOf(short, place, 900)), 'at its top, wherever it is asked').toEqual([0, 0, 0])
+})
+
+// the chapters as stub draws them: Tower of God's uneven heights, a recorded WEBTOON chapter's of mostly one height, and
+// one picture
+const strips = async () => {
+  const english = await picturesOf('en.2154-315')
+  return [
+    ['Tower of God, 690 wide', edgesOf(TOWER, 690), 900],
+    ['Tower of God on a phone', edgesOf(TOWER, 390), 844],
+    ['WEBTOON\'s 146 pictures, 800 wide', edgesOf(english, 800), 900],
+    ['WEBTOON\'s 146 pictures, 360 wide', edgesOf(english, 360), 740],
+    ['one picture', edgesOf(madeOf([5_000]), 690), 900],
+  ] as const
+}
+
+test('every thousandth taken to the window and read there again is the same thousandth, or 1 past the last screen', async () => {
+  for (const [name, edges, screen] of await strips()) {
+    const last = edges.at(-1)! - screen
+    const wrong: string[] = []
+    for (let time = 0; time <= 1000; time++) {
+      const at = atOf(edges, time / 1000, screen)
+      const read = placeOf(edges, at, screen)
+      if (at < last ? Math.round(read * 1000) !== time : read !== 1) wrong.push(`${time}: ${read} at ${at}`)
+    }
+    expect(wrong, name).toEqual([])
+    const reached = Array.from({ length: 1001 }, (_, time) => atOf(edges, time / 1000, screen)).filter(at => at < last)
+    expect(reached.length, `${name}: the control, most places before the last screen`).toBeGreaterThan(800)
+  }
+})
+
+test('a place never goes down as the window goes down, and every pixel read is that pixel again', async () => {
+  for (const [name, edges, screen] of await strips()) {
+    const last = edges.at(-1)! - screen
+    let before = 0
+    const wrong: string[] = []
+    for (let at = -100; at < edges.at(-1)! + 200; at += 7) {
+      const place = placeOf(edges, at, screen)
+      if (place < before) wrong.push(`${at}: ${place} under ${before}`)
+      if (at > 0 && at < last && Math.abs(atOf(edges, place, screen) - at) > 1e-6) wrong.push(`${at}: back at ${atOf(edges, place, screen)}`)
+      before = place
+    }
+    expect(wrong, name).toEqual([])
+    expect(before, `${name}: 1 at the end`).toBe(1)
+  }
 })
 
 test('the left and right arrows open the previous and the next chapter, swapped right to left, and leave a field, a select, a menu and a panel alone, as a modifier does', () => {
