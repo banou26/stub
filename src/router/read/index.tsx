@@ -543,14 +543,13 @@ const Chapter = () => {
     return () => { left = true }
   }, [chapterUri, retried, off])
 
-  // where the reader is, kept on the history entry, and where a chapter opens: there on Back, else at its top
+  // where the reader is, kept on the history entry: a chapter opens there on Back, else at its top, and its strip drawn
+  // again opens where it was
   const place = useRef(0)
-  const start = useRef<number | undefined>(undefined)
   const opened = useRef<string | undefined>(undefined)
   if (opened.current !== chapterUri) {
     opened.current = chapterUri
-    start.current = rowLeft(PLACE)
-    place.current = start.current ?? 0
+    place.current = rowLeft(PLACE) ?? 0
   }
   useEffect(() => showRow(PLACE, () => place.current), [])
   // how far down the chapter the reader is, in percent, once its strip tells it
@@ -583,7 +582,6 @@ const Chapter = () => {
     setRetried({ uri: chapterUri })
   }
   const broken = () => {
-    start.current = place.current
     kept.delete(chapterUri)
     setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
   }
@@ -692,7 +690,7 @@ const Chapter = () => {
           )
           : !shown ? <div className="waiting" aria-busy="true"/>
           : shown.kind === 'pictures'
-            ? <><Reader key={chapterUri} pictures={shown.pictures} start={start.current} onPlace={moved} onBroken={broken} onTap={() => setBars(shown => !shown)}/>{end}</>
+            ? <><Reader key={chapterUri} pictures={shown.pictures} start={place.current} onPlace={moved} onBroken={broken} onTap={() => setBars(shown => !shown)}/>{end}</>
           : shown.kind === 'failed'
             ? line(
               intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' }),

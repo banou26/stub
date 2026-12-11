@@ -417,6 +417,7 @@ test('WEBTOON turned off in another tab stops the chapter at once, its pictures 
   const asked = pictureRequests(page)
   await openChapter(page, EN_313, 146)
   await expect.poll(() => asked.length).toBeGreaterThan(0)
+  await readTo(page, 40)
   const other = await page.context().newPage()
   await other.goto(`${origin}/settings`)
   await other.evaluate(() => localStorage.setItem('stub.sources.disabled', '["webtoon"]'))
@@ -429,6 +430,7 @@ test('WEBTOON turned off in another tab stops the chapter at once, its pictures 
   expect(asked.length, 'none asked since').toBe(before)
   await other.evaluate(() => localStorage.removeItem('stub.sources.disabled'))
   await expect(boxes(page), 'turned on again').toHaveCount(146)
+  await expect(place(page), 'where the reader was').toHaveText('40%')
   await other.close()
 })
 
