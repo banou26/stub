@@ -1,7 +1,7 @@
 // The worker call a page makes for a chapter's pictures (src/worker/yoga.ts `readChapter`): refused before any request
 // for a platform the viewer turned off, a platform stub's own reader does not read, and on a site that asks no reading
-// platform; otherwise read through the fetch a source's chapter list is read with, here answered as the browser rig
-// answers WEBTOON (tests/fake-fetch.ts).
+// platform; otherwise read once a try through the plain fetch, with no backoff of its own, as the page asks a failed read
+// again itself, here answered as the browser rig answers WEBTOON (tests/fake-fetch.ts).
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 const { asked } = vi.hoisted(() => ({ asked: [] as string[] }))
@@ -35,10 +35,10 @@ const read = async (uri: string, retry?: boolean) => {
   return { kind: chapter.kind, pictures: chapter.kind === 'pictures' ? chapter.pictures.length : undefined, asked: asked.splice(0) }
 }
 
-test('a WEBTOON chapter is read through the fetch its chapter list is read with, and a retry is passed on', async () => {
+test('a WEBTOON chapter is read through the plain fetch, with no backoff, and a retry is passed on', async () => {
   expect(await read(CHAPTER)).toEqual({
     kind: 'pictures', pictures: 146,
-    asked: ['with backoff https://www.webtoons.com/en/x/x/x/viewer?title_no=2154&episode_no=315', `with backoff ${REAL}`],
+    asked: ['without backoff https://www.webtoons.com/en/x/x/x/viewer?title_no=2154&episode_no=315', `without backoff ${REAL}`],
   })
   const { asked: retried } = await read(CHAPTER, true)
   expect(retried.map(line => /[?&]_=\w+$/.test(line))).toEqual([true, true])

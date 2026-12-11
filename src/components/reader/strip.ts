@@ -5,8 +5,7 @@ import type { ChapterPicture } from '../../sources/reading/pages'
 /**
  * How often a failed read is asked again by itself before its failure shows, and how long it waits before each new try,
  * in milliseconds: a chapter's page afresh (`readChapter`'s `retry`, which no cache answers), a picture by loading it
- * again. A chapter's page read through the worker is already asked again inside one try for a dropped connection or a
- * gateway's 5xx (src/worker/backoff.ts).
+ * again. It is the one schedule: the worker reads a chapter's page once a try, with no backoff of its own.
  */
 export const RETRIES = {
   chapter: [1_000, 3_000, 6_000],

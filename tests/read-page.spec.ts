@@ -313,29 +313,38 @@ test('a chapter WEBTOON answers is gone, or a page that shows no chapter, gets i
   await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' }), 'its row\'s address').toHaveAttribute('href', `${WEBTOON}/en/action/omniscient-reader/s2-ep-312-chapter-51-colossal-story-1-season-2-premiere/viewer?title_no=2154&episode_no=314`)
 })
 
-test('a read that fails is asked again by itself, afresh, three times 1, 3 and 6 s apart, the box kept, before its line; then Retry reads it', async ({ page }) => {
-  test.setTimeout(90_000)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await answerWebtoon(page, { [built('en', 2154, 315)]: { status: 500 } })
-  const opened = Date.now()
-  await page.goto(reader(EN_313))
-  await expect(page.locator('.waiting')).toBeVisible({ timeout: 30_000 })
-  await page.waitForTimeout(5_000)
-  await expect(page.locator('.waiting'), 'still the box, five seconds on').toBeVisible()
-  await expect(line(page).locator('p')).toHaveText('Could not load this chapter', { timeout: 30_000 })
-  expect(Date.now() - opened, 'after the three waits').toBeGreaterThan(10_000)
-  const asked = (await relayed(page)).filter(url => url.startsWith(built('en', 2154, 315)))
-  expect(asked.length, 'once, then three more').toBe(4)
-  expect(asked.map(url => new URL(url).searchParams.has('_')), 'each try after the first afresh').toEqual([false, true, true, true])
-  await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' })).toHaveAttribute('href', /episode_no=315/)
-  await page.evaluate(() => { delete (window as unknown as { specWebtoon: Record<string, unknown> }).specWebtoon[Object.keys((window as unknown as { specWebtoon: Record<string, unknown> }).specWebtoon)[0]!] })
-  await line(page).getByRole('button', { name: 'Retry' }).click()
-  await expect(boxes(page), 'Retry, afresh').toHaveCount(146, { timeout: 30_000 })
-  expect(new URL((await relayed(page)).filter(url => url.startsWith(built('en', 2154, 315))).at(-1)!).searchParams.has('_')).toBe(true)
-})
-
 /** Whether each of `urls` carries the throwaway parameter that asks WEBTOON afresh. */
 const afresh = (urls: readonly string[]) => urls.map(url => new URL(url).searchParams.has('_'))
+
+// episode 999 is on no row and WEBTOON has no answer for it, so its fetch fails (tests/fake-fetch.ts)
+for (const [failure, episode, answer] of [['a 500', 315, { status: 500 }], ['a 503', 315, { status: 503 }], ['a fetch that fails', 999, undefined]] as const) {
+  test(`${failure} every time: the read is asked four times, plainly then afresh 1, 3 and 6 s apart, the box kept, then its line at about 10 s`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    if (answer) await answerWebtoon(page, { [built('en', 2154, episode)]: answer })
+    await page.goto(reader(`webtoon:en.2154-${episode}`))
+    await expect(page.locator('.waiting')).toBeVisible({ timeout: 30_000 })
+    const waiting = Date.now()
+    await page.waitForTimeout(5_000)
+    await expect(page.locator('.waiting'), 'still the box, five seconds on').toBeVisible()
+    await expect(line(page).locator('p')).toHaveText('Could not load this chapter', { timeout: 30_000 })
+    expect(Date.now() - waiting, 'after the three waits').toBeGreaterThan(9_000)
+    expect(Date.now() - waiting, 'and nothing more').toBeLessThan(13_000)
+    expect(afresh((await relayed(page)).filter(url => url.startsWith(built('en', 2154, episode)))), 'once, then three times afresh').toEqual([false, true, true, true])
+    await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' })).toHaveAttribute('href', new RegExp(`episode_no=${episode}$`))
+  })
+}
+
+test('one failure, then an answer: the second try asks afresh, and the chapter shows with no line', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(address => {
+    let failed = false
+    Object.assign(window, { specWebtoon: { get [address]() { return failed ? undefined : (failed = true, { status: 503 }) } } })
+  }, built('en', 2154, 315))
+  await openChapter(page, EN_313, 146)
+  expect(afresh((await relayed(page)).filter(url => url.includes('episode_no=315'))), 'plainly, then afresh, its redirect too').toEqual([false, true, true])
+  await expect(line(page)).toHaveCount(0)
+})
 
 test('Retry reads the chapter afresh, and a chapter opened after it is read as any first read is', async ({ page }) => {
   test.setTimeout(90_000)
