@@ -108,6 +108,26 @@ describe('the link of a chapter in the reader', () => {
     expect(second.told().at(-1)).toEqual({ paused: false, time: 20 })
   })
 
+  // Mutation: take every key and press for an act, and Alt+Tab, or the click that leaves, reads a chapter on one screen.
+  test('a modifier key, a key held with Alt, Ctrl or Meta, and a press on a link are not the viewer\'s act; any other key or press is', async () => {
+    const keys = reading()
+    await keys.open(1)
+    const held = { altKey: false, ctrlKey: false, metaKey: false }
+    for (const key of [{ key: 'Alt', altKey: true }, { key: 'Shift' }, { key: 'w', metaKey: true }, { key: 'Tab', ctrlKey: true }]) keys.link.acted({ ...held, ...key })
+    expect(keys.told()).toEqual([{ paused: true, time: 1000 }])
+    keys.link.acted({ ...held, key: 'ArrowDown' })
+    expect(keys.told().at(-1)).toEqual({ paused: false, time: 1000 })
+
+    const presses = reading()
+    await presses.open(1)
+    const away = document.createElement('a')
+    away.setAttribute('href', '/title/anilist:119257')
+    presses.link.acted({ target: away.appendChild(document.createElement('span')) })
+    expect(presses.told()).toEqual([{ paused: true, time: 1000 }])
+    presses.link.acted({ target: document.createElement('img') })
+    expect(presses.told().at(-1)).toEqual({ paused: false, time: 1000 })
+  })
+
   // Mutation: a move of two screens or less is a jump, and a reader on a phone flicking fast never counts.
   test('after a jump, more than two screens in one move, it is paused until the viewer scrolls on once the jump stopped', async () => {
     const { link, clock, open, scrolled, told } = reading()

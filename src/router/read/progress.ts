@@ -23,15 +23,26 @@ const wait: Wait = (run, ms) => {
   return () => clearTimeout(timer)
 }
 
+/** A keydown or a pointerdown, as `acted` reads it. */
+type Act = Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey'> | Pick<PointerEvent, 'target'>
+
+const MODIFIERS = ['Alt', 'AltGraph', 'CapsLock', 'Control', 'Meta', 'Shift']
+
+const actsIn = (event: Act) => 'key' in event
+  ? !event.altKey && !event.ctrlKey && !event.metaKey && !MODIFIERS.includes(event.key)
+  : !(event.target instanceof Element && event.target.closest('a[href]'))
+
 /**
  * A chapter in stub's reader as the watch page's rules read a player (`ProgressLink`), so `usePlayed` counts it and
  * `useResume` keeps and restores its place, with the strip's place as the time, in thousandths over a length of 1000.
- * Fed by the reading page: `place` with each of the Reader's `onPlace`, `acted` on a key, a touch or a click, `hidden`
- * when the page is hidden or shown, `next` on Next, and `dispose` when the chapter is left.
+ * Fed by the reading page: `place` with each of the Reader's `onPlace`, `acted` with each keydown and pointerdown,
+ * `hidden` when the page is hidden or shown, `next` on Next, and `dispose` when the chapter is left. A modifier key, a
+ * key held with Alt, Ctrl or Meta (the browser's shortcuts, as Alt+Tab or Cmd+W) and a press on a link (which leaves
+ * the chapter) are not the viewer acting in it; `acted` with no event is.
  */
 export type ReadingLink = ProgressLink & {
   place: (place: Pick<Place, 'progress' | 'moved'>) => void
-  acted: () => void
+  acted: (event?: Act) => void
   hidden: (hidden: boolean) => void
   next: () => void
   dispose: () => void
@@ -115,7 +126,8 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
         if (jump === 'moving') jump = 'landed'
       }, SETTLED_MS)
     },
-    acted: () => {
+    acted: event => {
+      if (event && !actsIn(event)) return
       const was = paused()
       act()
       if (was && !paused()) report()
