@@ -164,6 +164,31 @@ describe('watchingActivityOf', () => {
     expect(watchingActivityOf({ ...BASE_META, paused: false, time: 600, rate: 2, duration: 1440 }, ORIGIN, now)?.timestamps, 'the control').toEqual({ start: now - 300_000, end: now + 420_000 })
   })
 
+  // Mutation: build a reading's timestamps as a video's, and friends see how long the chapter has been open.
+  test('a reading of a chapter carries the book, the chapter, the cover and the book\'s page, and no timestamps, playing or paused', () => {
+    const now = 1_700_000_000_000
+    const chapter = { ...BASE_META, uri: 'ag:(anilist:119257,webtoon:en.2154)', title: 'Omniscient Reader', episodeName: 'Chapter 315', thumbnail: undefined, buttonLabel: 'Read on Stub' }
+    const book = 'https://stub.fkn.app/title/ag:(anilist:119257)/omniscient-reader'
+    const card = {
+      kind: 'reading',
+      name: 'Stub',
+      statusDisplay: 'details',
+      title: 'Omniscient Reader',
+      detailsUrl: book,
+      image: BASE_META.cover,
+      imageText: 'Omniscient Reader',
+      imageUrl: book,
+      link: book,
+      buttons: [{ label: 'Read on Stub', url: book }],
+      discord: { applicationId: STUB_DISCORD_APPLICATION_ID },
+    }
+    const reading = watchingActivityOf({ ...chapter, paused: false, time: 600, rate: 1 }, ORIGIN, now, 'reading')
+    const paused = watchingActivityOf({ ...chapter, paused: true, time: 600, rate: 1 }, ORIGIN, now, 'reading')
+    expect(reading).toStrictEqual({ ...card, detail: 'Chapter 315', ttlMs: 90_000 })
+    expect(paused).toStrictEqual({ ...card, detail: 'Chapter 315 (Paused)', ttlMs: PAUSED_ACTIVITY_TTL_MS })
+    expect(watchingActivityOf({ ...chapter, paused: false, time: 600, rate: 1 }, ORIGIN, now)?.timestamps, 'the control: a watch').toEqual({ start: now - 600_000 })
+  })
+
   test('clamps over-duration time and strips slug when title URL exceeds per-field cap', () => {
     const now = 1_700_000_000_000
     const longOrigin = `https://${'a'.repeat(175)}.app`
@@ -273,6 +298,25 @@ describe('createLiveActivitySession', () => {
     expect(fake.clears).toBe(1)
     session.dispose()
     expect(fake.clears).toBe(1)
+  })
+
+  test('a reading session sends its kind and no timestamps, at its start and once at a pause, as a watch', async () => {
+    let now = 1_700_000_000_000
+    const fake = fakeCalls('allowed')
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now, kind: 'reading' })
+    session.updateMeta(BASE_META)
+    session.report({ paused: false, time: 0, rate: 1 })
+    await flushMicrotasks()
+    now += 10_000
+    session.report({ paused: false, time: 10, rate: 1 })
+    await flushMicrotasks()
+    session.report({ paused: true, time: 10, rate: 1 })
+    await flushMicrotasks()
+    expect(fake.sent.map(({ kind, timestamps, detail }) => [kind, timestamps, detail])).toEqual([
+      ['reading', undefined, 'E1015 - Straw Hat Luffy'],
+      ['reading', undefined, 'E1015 - Straw Hat Luffy (Paused)'],
+    ])
+    session.dispose()
   })
 
   test("a watch party's catch-up nudge of the speed sends nothing, and a speed picked does at once", async () => {
