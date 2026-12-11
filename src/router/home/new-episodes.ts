@@ -1,5 +1,5 @@
 // The home page's new episodes as data: how many episodes of a work on the viewer's lists are out, and which
-// works the row shows. No component imports, for the reason ./movie.ts gives.
+// works the row shows; and the books being read. No component imports, for the reason ./movie.ts gives.
 
 import { firstUnreleased, releasedAtOf, unreleasedEpisodes } from './episodes'
 
@@ -99,4 +99,17 @@ export const newEpisodes = <W extends ListedWork>(works: readonly W[], released:
       if (!out || out.count <= progress) return []
       return [{ work, next: progress + 1, count: out.count - progress, at: Date.parse(out.at ?? work.summary.updatedAt ?? '') || 0 }]
     })
+    .sort((a, b) => b.at - a.at)
+
+/**
+ * The books being read: Reading and Rereading works of the reading lists, the most recently changed first, then in the
+ * lists' order those whose lists name no change. `next` is the chapter after the progress, the one the book's Continue
+ * opens (../title/facts.ts `readTarget`) save where its platforms list a decimal one or a chapter 0 before it, which
+ * only they know. Not a book read to its list's count: a list counts the chapters of a finished series alone, so none
+ * comes after it.
+ */
+export const booksRead = <W extends ListedWork>(works: readonly W[]) =>
+  works
+    .filter(work => isWatching(work) && (work.episodeCount == null || (work.summary.progress ?? 0) < work.episodeCount))
+    .map(work => ({ work, next: (work.summary.progress ?? 0) + 1, at: Date.parse(work.summary.updatedAt ?? '') || 0 }))
     .sort((a, b) => b.at - a.at)

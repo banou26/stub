@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vite-plus/test'
 
 import type { ListedWork, StoredWork } from '../../../src/router/home/new-episodes'
 
-import { MOST, RECENT_MS, askedOfStore, newEpisodes, releasedByTrackers, releasedInStore, releasedOf } from '../../../src/router/home/new-episodes'
+import { MOST, RECENT_MS, askedOfStore, booksRead, newEpisodes, releasedByTrackers, releasedInStore, releasedOf } from '../../../src/router/home/new-episodes'
 
 const NOW = new Date('2026-10-29T12:00:00.000Z')
 const DAY = 86_400_000
@@ -116,5 +116,51 @@ describe('the row', () => {
     const row = newEpisodes(recent, listed => releasedByTrackers(listed, NOW), NOW)
     expect(row).toHaveLength(30)
     expect(row[0]!.work.uri).toBe('mal:0')
+  })
+})
+
+// the books being read, home's Continue reading on stub.fkn.app: a book's list counts its chapters only once the series is
+// finished, and its entries' progress is whole
+describe('the books being read', () => {
+  const book = (uri: string, status: string | null, progress: number | null, updatedAt: string | null, episodeCount: number | null = null) =>
+    work(uri, { episodeCount, mediaStatus: episodeCount ? 'FINISHED' : 'RELEASING' }, { status, progress, episodeCount, updatedAt })
+
+  test('are every Reading and Rereading book, whatever its last change, the most recently changed first', () => {
+    const books = [
+      book('anilist:105778', 'WATCHING', 50, ago(200 * DAY), 232),
+      book('anilist:119257', 'WATCHING', 312, ago(DAY)),
+      book('anilist:85143', 'REWATCHING', 232, ago(3 * DAY)),
+      book('malmanga:2', 'PLANNING', 0, ago(0)),
+      book('malmanga:3', 'COMPLETED', 232, ago(0), 232),
+      book('malmanga:4', 'PAUSED', 10, ago(0)),
+      book('malmanga:5', 'DROPPED', 10, ago(0)),
+      book('malmanga:6', null, 10, ago(0)),
+    ]
+    expect(booksRead(books).map(({ work: { uri }, next }) => [uri, next])).toEqual([
+      ['anilist:119257', 313],
+      ['anilist:85143', 233],
+      ['anilist:105778', 51],
+    ])
+  })
+
+  test('after them, those whose lists name no change, in the lists\' order', () => {
+    const books = [book('stub:a', 'WATCHING', 1, null), book('anilist:1', 'WATCHING', 1, ago(400 * DAY)), book('stub:b', 'WATCHING', 1, 'not a date')]
+    expect(booksRead(books).map(({ work: { uri } }) => uri)).toEqual(['anilist:1', 'stub:a', 'stub:b'])
+  })
+
+  test('name the chapter after the progress: the first while none is read, and past every chapter out while a series runs', () => {
+    const next = (progress: number | null, episodeCount: number | null = null, status = 'WATCHING') => booksRead([book('anilist:1', status, progress, ago(DAY), episodeCount)]).map(({ next }) => next)
+    expect(next(null), 'no progress').toEqual([1])
+    expect(next(0), 'a book at chapter 0').toEqual([1])
+    expect(next(0, null, 'REWATCHING'), 'a reread just begun').toEqual([1])
+    expect(next(313), 'a count unknown, whatever is out').toEqual([314])
+    expect(next(231, 232), 'its last chapter left').toEqual([232])
+  })
+
+  test('leave out a book read or reread to its list\'s count, after which no chapter comes', () => {
+    for (const status of ['WATCHING', 'REWATCHING']) {
+      expect(booksRead([book('anilist:1', status, 232, ago(DAY), 232)]), status).toEqual([])
+      expect(booksRead([book('anilist:1', status, 240, ago(DAY), 232)]), `${status}, past the count`).toEqual([])
+    }
   })
 })
