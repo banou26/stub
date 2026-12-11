@@ -1,0 +1,142 @@
+import type { Place } from '../../components/reader'
+import type { ProgressLink } from '../../party/bridge'
+import type { PlaybackState } from '../../party/protocol'
+
+import { cancelReset } from '../scroll-reset'
+
+/** A chapter's length in a report: its `time` is how far down the strip the viewer is, in thousandths. */
+const LENGTH = 1000
+
+/** How long a scroll of the viewer's has to have stopped before it is reported. */
+export const SETTLED_MS = 1_000
+
+/** How long with no act of the viewer's before reading counts as paused. */
+export const IDLE_MS = 120_000
+
+const JUMP_SCREENS = 2
+
+/** Runs `run` in `ms`, and returns what cancels it. */
+export type Wait = (run: () => void, ms: number) => () => void
+
+const wait: Wait = (run, ms) => {
+  const timer = setTimeout(run, ms)
+  return () => clearTimeout(timer)
+}
+
+/**
+ * A chapter in stub's reader as the watch page's rules read a player (`ProgressLink`), so `usePlayed` counts it and
+ * `useResume` keeps and restores its place, with the strip's place as the time, in thousandths over a length of 1000.
+ * Fed by the reading page: `place` with each of the Reader's `onPlace`, `acted` on a key, a touch or a click, `hidden`
+ * when the page is hidden or shown, `next` on Next, and `dispose` when the chapter is left.
+ */
+export type ReadingLink = ProgressLink & {
+  place: (place: Pick<Place, 'progress' | 'moved'>) => void
+  acted: () => void
+  hidden: (hidden: boolean) => void
+  next: () => void
+  dispose: () => void
+}
+
+/**
+ * The link of one chapter, made once its strip is laid out. It reports at once to a new listener, then once a scroll of
+ * the viewer's has stopped for SETTLED_MS, on Next, on hiding the page, on an `acted` that ends a pause (so a chapter
+ * that fits on one screen counts once the viewer acts in it) and on going idle while not paused. A report is paused
+ * until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, one move of more than two
+ * screens as End or a scroll bar drag makes, until the viewer scrolls again once it has stopped; while the page is
+ * hidden; and after IDLE_MS with no act. It is ended with the strip's end on screen and not paused. A place with `moved`
+ * 0 is the reader's own, neither reading nor a jump, and so is the first place after a `seek` that moves the strip,
+ * which drops a pending scroll reset (src/router/scroll-reset.ts) and then calls `scroll`. `screen` is the window's
+ * height; `now` and `wait` are the clock and the timers, for a test to drive.
+ */
+export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Date.now, wait: after = wait }: {
+  /** Puts the strip at `time` thousandths at once, before the Reader tells its next place. */
+  scroll: (time: number) => void
+  screen?: () => number
+  now?: () => number
+  wait?: Wait
+}): ReadingLink => {
+  const listeners = new Set<(state: PlaybackState) => void>()
+  let time = 0
+  let acted = false
+  let away = false
+  let idle = false
+  // a jump is `moving` until its scroll stops, then `landed` until the viewer scrolls on from there
+  let jump: 'none' | 'moving' | 'landed' = 'none'
+  let own = false
+  let live = true
+  let unsettle = () => {}
+  let unidle = () => {}
+
+  const paused = () => !acted || jump !== 'none' || away || idle
+  const stateOf = (): PlaybackState => ({ paused: paused(), time, rate: 1, at: now() })
+  const report = () => { const state = stateOf(); for (const listener of listeners) listener(state) }
+  const idleFromNow = () => {
+    unidle()
+    if (!live) return
+    unidle = after(() => {
+      const was = paused()
+      idle = true
+      if (!was) report()
+    }, IDLE_MS)
+  }
+  const act = () => {
+    acted = true
+    idle = false
+    idleFromNow()
+  }
+  idleFromNow()
+
+  return {
+    onReport: listener => {
+      listeners.add(listener)
+      queueMicrotask(() => { if (listeners.has(listener)) listener(stateOf()) })
+      return () => { listeners.delete(listener) }
+    },
+    duration: () => LENGTH,
+    ended: () => !paused() && time >= LENGTH,
+    seek: target => {
+      cancelReset()
+      own ||= target !== time
+      scroll(target)
+    },
+    place: ({ progress, moved }) => {
+      time = Math.round(progress * LENGTH)
+      if (own || !moved) {
+        own = false
+        return
+      }
+      if (Math.abs(moved) > JUMP_SCREENS * screen()) jump = 'moving'
+      else if (jump === 'landed') jump = 'none'
+      act()
+      unsettle()
+      if (!live) return
+      unsettle = after(() => {
+        report()
+        if (jump === 'moving') jump = 'landed'
+      }, SETTLED_MS)
+    },
+    acted: () => {
+      const was = paused()
+      act()
+      if (was && !paused()) report()
+    },
+    hidden: hidden => {
+      if (hidden === away) return
+      away = hidden
+      if (!away) return
+      unsettle()
+      report()
+    },
+    next: () => {
+      act()
+      unsettle()
+      report()
+    },
+    dispose: () => {
+      live = false
+      unsettle()
+      unidle()
+      listeners.clear()
+    },
+  }
+}
