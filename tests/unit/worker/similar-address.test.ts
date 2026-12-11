@@ -101,7 +101,7 @@ test('a season only a mixed address joined is asked about nothing, and its show 
   expect(cluster.map(media => media.uri), 'the page\'s read still joins what the address names').toContain('jw:34435-51923')
 
   const ask = asking({ 'jw:34435': JW_BEBOP_SEASON, 'nf:80001305': NF_BEBOP_SEASON })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin), 'only the show a source hung the run off').toEqual(['cr'])
   expect(ask.mock.calls[0]![1].titles).toEqual(['Trigun', 'TRIGUN', 'トライガン'])
@@ -112,9 +112,8 @@ test('a season only a mixed address joined is asked about nothing, and its show 
 test('an answer naming the other show of a mixed address is refused by its title', async () => {
   const uri = 'ag:(jw:34435,mal:6)'
   await land(...trigun(), bebopOnJustWatch(uri))
-  const cluster = await findMediaForPage(uri)
 
-  await resolveSimilarRuns(cluster, root, { ask: asking({ 'cr:GYP58QMMY': row('cr:GYP58QMMY-1', ['Cowboy Bebop']) }), implemented })
+  await resolveSimilarRuns(uri, root, { ask: asking({ 'cr:GYP58QMMY': row('cr:GYP58QMMY-1', ['Cowboy Bebop']) }), implemented })
 
   expect(await claimsFrom('anilist:6')).toEqual([])
 })
@@ -134,7 +133,7 @@ test('a search hit stays out of a show an address names beside the one it was fo
   expect(cluster.map(media => media.uri).sort()).toEqual(['anilist:1', 'jw:22056-26907', 'kitsu:1', 'mal:6'])
 
   const ask = asking({ 'jw:22056': row('jw:22056-26907', ['Trigun']) })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask).not.toHaveBeenCalled()
   expect(await claimsFrom('anilist:1')).toEqual([])
@@ -167,14 +166,13 @@ const frieren = () => [
 // Mutation: drop `agreeingRows`' seasons and hold the rows to the answers' 0.9, and Netflix's season is refused by title.
 test('a real address asks and claims as it did, a search hit\'s own title vouching for its answer', async () => {
   await land(...frieren())
-  const cluster = await findMediaForPage(FRIEREN)
 
   const ask = asking({
     'cr:GG5H5XQX4': row('cr:GG5H5XQX4-GYE5CQMQ5', ["Frieren: Beyond Journey's End"]),
     'jw:364792': row('jw:364792-373583', ["Frieren: Beyond Journey's End"]),
     'nf:81726714': row('nf:81726714-1', [FRIEREN_NF]),
   })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(FRIEREN, root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin).sort()).toEqual(['cr', 'jw', 'nf'])
   expect(ask.mock.calls[0]![1].titles).toContain(FRIEREN_NF)
@@ -194,7 +192,7 @@ test('a search hit found on a shorter title stays', async () => {
   )
 
   const ask = asking({})
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask.mock.calls[0]![1].titles).toContain('Ace of Diamond')
 })
@@ -221,7 +219,7 @@ test('a season titled by its arc is read with the show its source hangs it off',
     'jw:87466': row('jw:87466-102514', ['Unwavering Resolve Arc']),
     'nf:81091393': row('nf:81091393-1', ['Demon Slayer: Kimetsu no Yaiba']),
   })
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(await claimsFrom('anilist:101922')).toEqual(['jw:87466-102514', 'nf:81091393-1'])
 })
@@ -235,7 +233,7 @@ test('a show only the address hung a row off says nothing of that row', async ()
   expect(cluster.map(media => media.uri)).toContain('jw:34435-51923')
 
   const ask = asking({ 'nf:80001305': NF_BEBOP_SEASON })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns('ag:(mal:6)', root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin)).toEqual(['cr'])
 })
@@ -249,7 +247,7 @@ test('a row a source claims stays, with no title to check', async () => {
   )
 
   const ask = asking({})
-  await resolveSimilarRuns(await findMediaForPage('ag:(anilist:6)'), root, { ask, implemented })
+  await resolveSimilarRuns('ag:(anilist:6)', root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin)).toEqual(['cr'])
 })
@@ -270,7 +268,7 @@ test('a real address anchored on a season titled by its own name keeps its rows 
   )
 
   const ask = asking({ 'nf:70142405': row('nf:70142405-1', [AVATAR]) })
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask.mock.calls[0]![1].titles).toContain(AVATAR)
   expect(await claimsFrom('jw:3371-3253')).toEqual(['nf:70142405-1'])
@@ -292,7 +290,7 @@ test('the run is read with the show its source hangs it off', async () => {
   )
 
   const ask = asking({})
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin)).toContain('nf')
 })
@@ -318,7 +316,7 @@ test('a season of a show a source named stays whatever its title', async () => {
   )
 
   const ask = asking({ 'nf:81287562': row('nf:81287562-1', ['DAHMER']) })
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect([...ask.mock.calls[0]![1].titles!].sort()).toEqual([DAHMER_TAPES, 'DAHMER', DAHMER].sort())
   expect(await claimsFrom('jw:258748-272033')).toEqual(['nf:81287562-1'])
@@ -335,7 +333,7 @@ test('a row kept by its title names a show as well as a claimed one', async () =
   )
 
   const ask = asking({ 'nf:81091393': row('nf:81091393-1', ['Tanjiro']) })
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(await claimsFrom('anilist:101922')).toContain('nf:81091393-1')
 })
@@ -353,7 +351,7 @@ test('a season of a show only the address hung off the run stays out', async () 
   const cluster = await findMediaForPage(uri)
   expect(cluster.map(media => media.uri)).toContain('nf:80001305-1')
 
-  await resolveSimilarRuns(cluster, root, { ask: asking({ 'nf:80001305': NF_BEBOP_SEASON }), implemented })
+  await resolveSimilarRuns(uri, root, { ask: asking({ 'nf:80001305': NF_BEBOP_SEASON }), implemented })
 
   expect(await claimsFrom('anilist:6')).toEqual([])
 })
@@ -365,7 +363,7 @@ test('a season is of a show by the show\'s whole id', async () => {
   await land(...trigun(), addressed(row('cr:GYP58QMMY1-1', ['Cowboy Bebop'], { handles: [partOf(bare('nf:80001305'))] }), uri))
 
   const ask = asking({})
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin)).toEqual(['cr'])
 })
@@ -377,7 +375,7 @@ test('a row just under the search gate stays out', async () => {
   await land(...trigun(), addressed(row('jw:1-2', ['Triage X'], { handles: [partOf(bare('nf:3'))] }), uri))
 
   const ask = asking({})
-  await resolveSimilarRuns(await findMediaForPage(uri), root, { ask, implemented })
+  await resolveSimilarRuns(uri, root, { ask, implemented })
 
   expect(ask.mock.calls.map(([origin]) => origin)).toEqual(['cr'])
 })

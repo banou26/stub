@@ -15,7 +15,7 @@ import { closeGraph, setGraphEnabled } from '../../../src/worker/graph/engine'
 import { exportAsks } from '../../../src/worker/graph/asks'
 import { graphReady } from '../../../src/worker/graph/schema'
 import { setReadStore } from '../../../src/worker/graph/read'
-import { land, resetStores } from './land'
+import { joinInGraph, land, resetStores } from './land'
 
 const media = (
   uri: string,
@@ -44,18 +44,18 @@ const episode = (uri: string, mediaUri: string, title: string) => ({
 const uris = (medias: { uri: string }[]) => medias.map(m => m.uri).sort()
 
 /** A uri named and nothing more, which neither store reads as a row until its own source describes it. */
-const bare = (uri: string) => ({ uri, origin: uri.slice(0, uri.indexOf(':')), id: uri.slice(uri.indexOf(':') + 1) })
+const identity = (uri: string) => ({ uri, origin: uri.slice(0, uri.indexOf(':')), id: uri.slice(uri.indexOf(':') + 1) })
 
 /** A source's answer: its row, claiming to be each of `named`, a bare uri or a node describing one. */
 const answering = (row: object, ...named: (string | object)[]) =>
-  ({ ...row, handles: named.map(node => ({ relation: 'SAME_AS', node: typeof node === 'string' ? bare(node) : node })) }) as any
+  ({ ...row, handles: named.map(node => ({ relation: 'SAME_AS', node: typeof node === 'string' ? identity(node) : node })) }) as any
 
 const ANILIST_1 = media('anilist:1', 'RUN', { score: 0.8, startDate: '2026-01-01', episodeCount: 12, titles: ['Show', 'Season 3'] })
 
 /** AniList's answer for the run: kitsu:2 and the crunchyroll series, `named` beside them, and `episodes` */
 const anilistAnswer = (episodes: unknown[], ...named: (string | object)[]) => ({ ...answering(ANILIST_1, 'kitsu:2', 'cr:X', ...named), episodes })
 
-/** anilist:1 and kitsu:2, one run, PART_OF a crunchyroll series and an imdb title, with two episodes */
+/** anilist:1 and kitsu:2, one run, PART_OF a crunchyroll series and an imdb title, with two episodes: the run's address */
 const storeRun = async () => {
   await land(
     anilistAnswer([episode('anilist:1-1', 'anilist:1', 'Alpha'), episode('anilist:1-2', 'anilist:1', 'Beta')]),
@@ -63,7 +63,7 @@ const storeRun = async () => {
     media('cr:X', 'CONTAINER'),
     media('imdb:tt1', 'CONTAINER'),
   )
-  return findAggregatedMedia('anilist:1')
+  return 'anilist:1'
 }
 
 /** three more titled episodes on anilist:1, which is the evidence Rule 2 reads and a new fingerprint */
@@ -104,10 +104,10 @@ beforeEach(async () => {
 afterEach(() => vi.restoreAllMocks())
 
 test('a run page asks each answering container origin once, with the cluster\'s evidence', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = recorder()
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
 
   expect(ask).toHaveBeenCalledTimes(1)
   const [origin, input] = ask.mock.calls[0] as unknown as [string, Record<string, unknown>]
@@ -143,7 +143,7 @@ test('an ask is anchored on a member a source has described, never on a bare cla
   const ask = recorder()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'the undescribed row IS a member of this cluster').toContain('anidb:0')
   expect(warn.mock.calls.map(call => String(call[0])), 'and `anidb:0` sorts first, and is not what the ask is keyed on')
@@ -153,8 +153,8 @@ test('an ask is anchored on a member a source has described, never on a bare cla
 })
 
 test('the answer lands as SAME_AS of the run once its row arrives, and the container edge stays', async () => {
-  const cluster = await storeRun()
-  await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
+  const run = await storeRun()
+  await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
 
   // the answering extractor's own insertion, which the deferred claim has been waiting for
   await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
@@ -165,65 +165,65 @@ test('the answer lands as SAME_AS of the run once its row arrives, and the conta
 })
 
 test('a cluster is asked once per session, and growing does not re-ask', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = refuser()
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
 
   await land(answering(media('mal:9', 'RUN'), 'anilist:1'))
   const grown = await findAggregatedMedia('anilist:1')
   expect(uris(grown)).toContain('mal:9')
-  await resolveSimilarRuns(grown, root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'growing with no new evidence is the same question, so it is not asked again').toHaveBeenCalledTimes(1)
 })
 
 test('a refusal on partial evidence is asked again when the evidence changes, and not before', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = refuser()
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
 
   await addEpisodeTitles()
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'five episode titles is a new question').toHaveBeenCalledTimes(2)
   expect(episodeTitlesOfCall(ask, 1)).toHaveLength(5)
 
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'and the same five is the same question').toHaveBeenCalledTimes(2)
 })
 
 test('a ceiling decline is retried on the next read with the same evidence', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = decliner('ceiling')
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
   expect(ask, 'a decline never reached the source, so nothing about the evidence was learned').toHaveBeenCalledTimes(3)
 })
 
 test('an answer ends the asking for that pair', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = recorder()
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
 
   await addEpisodeTitles()
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'new evidence about a settled pair asks nothing').toHaveBeenCalledTimes(1)
 })
 
 test('asks per pair are capped', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = decliner('timeout')
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  for (let i = 0; i < 6; i++) await resolveSimilarRuns(cluster, root, { ask, implemented })
+  for (let i = 0; i < 6; i++) await resolveSimilarRuns(run, root, { ask, implemented })
 
   expect(ask).toHaveBeenCalledTimes(MAX_ASKS_PER_PAIR)
   expect(warn.mock.calls.map(call => String(call[0]))).toContainEqual(expect.stringMatching(/^similarMedia: consumer settled cr X for anilist:1 \(cap 4 reached\)$/))
@@ -239,7 +239,7 @@ test('two runs of one show keep their own records', async () => {
 
   await resolveSimilarRuns(s1, root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
-  await resolveSimilarRuns(s3, root, { ask, implemented })
+  await resolveSimilarRuns('anilist:5', root, { ask, implemented })
   expect(ask, 'another run of the show is another question').toHaveBeenCalledTimes(2)
   await resolveSimilarRuns(s1, root, { ask, implemented })
   expect(ask, 'season 3 being asked did not forget season 1 was').toHaveBeenCalledTimes(2)
@@ -249,27 +249,27 @@ test('a cold read with no evidence burns nothing', async () => {
   await land(answering({ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, 'cr:Z'), media('cr:Z', 'CONTAINER'))
   const ask = recorder()
 
-  await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
+  await resolveSimilarRuns('mal:3', root, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
 
   await land(answering(media('kitsu:4', 'RUN', { titles: ['Show'], startDate: '2026-07-04', episodeCount: 12 }), 'mal:3'))
-  await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
+  await resolveSimilarRuns('mal:3', root, { ask, implemented })
   expect(ask, 'the first read holding evidence is the first ask').toHaveBeenCalledTimes(1)
 })
 
 test('one ask in flight per pair, which a second run waits out, and evidence that lands meanwhile is asked once it settles', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   let settleFirst!: (outcome: SimilarOutcome) => void
   const pending = new Promise<SimilarOutcome>(resolve => { settleFirst = resolve })
   const ask = vi.fn(async (): Promise<SimilarOutcome> => REFUSED).mockImplementationOnce(() => pending)
 
-  const first = resolveSimilarRuns(cluster, root, { ask, implemented })
+  const first = resolveSimilarRuns(run, root, { ask, implemented })
   await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
 
   await addEpisodeTitles()
   const wait = vi.fn()
   let waited = false
-  const second = resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented, wait }).then(() => { waited = true })
+  const second = resolveSimilarRuns('anilist:1', root, { ask, implemented, wait }).then(() => { waited = true })
   await vi.waitFor(() => expect(wait, 'the second run says it waits on the ask in flight').toHaveBeenCalledTimes(1))
   await new Promise(resolve => setTimeout(resolve, 10))
   expect(ask, 'the pair has an ask in flight, so the new evidence waits').toHaveBeenCalledTimes(1)
@@ -289,22 +289,22 @@ test('a run with no titles is not asked until a title lands', async () => {
   const ask = recorder()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
+  await resolveSimilarRuns('mal:3', root, { ask, implemented })
   expect(ask, 'an answer could not be checked against the show').toHaveBeenCalledTimes(0)
   expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer skipped '))).toHaveLength(1)
 
   await land(answering(media('kitsu:4', 'RUN', { titles: ['Show'] }), 'mal:3'))
-  await resolveSimilarRuns(await findAggregatedMedia('mal:3'), root, { ask, implemented })
+  await resolveSimilarRuns('mal:3', root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
   warn.mockRestore()
 })
 
 test('an answer titled for another show is refused, and the same titles do not ask again', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...ANSWER, titles: [{ title: 'Grand Blue Dreaming' }] }))
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
   await land(media('cr:X-S3', 'RUN', { titles: ['Grand Blue Dreaming'] }))
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'a season of another show is never our run').toEqual(['anilist:1', 'kitsu:2'])
@@ -312,7 +312,7 @@ test('an answer titled for another show is refused, and the same titles do not a
     .toContainEqual(expect.stringMatching(/^similarMedia: consumer refused-by-title cr:X-S3 for anilist:1 \(best 0\.\d{3} of 1 run titles against 1 answer titles, threshold 0\.9\); re-asks on a new title$/))
 
   await addEpisodeTitles()
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'more evidence about the SEASON cannot change the show the answer names').toHaveBeenCalledTimes(1)
   warn.mockRestore()
 })
@@ -334,13 +334,13 @@ test('a title landing after a refusal by title asks again, and the English title
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered(CR_SEASON_3))
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
-  await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
+  await resolveSimilarRuns('kitsu:49002', root, { ask, implemented })
+  await resolveSimilarRuns('kitsu:49002', root, { ask, implemented })
   expect(ask, 'the romaji title alone refuses the answer, and the same title is not asked again').toHaveBeenCalledTimes(1)
   expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer refused-by-title '))).toHaveLength(1)
 
   await land(answering(media('anilist:178789', 'RUN', { score: 0.8, titles: [ENGLISH, ROMAJI, NATIVE], startDate: '2026-07-04', episodeCount: 14 }), 'kitsu:49002'))
-  await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
+  await resolveSimilarRuns('kitsu:49002', root, { ask, implemented })
   expect(ask, 'a new title is a new question').toHaveBeenCalledTimes(2)
   await land(media('cr:G24H1N3MP-GS00374452', 'RUN', { titles: ['Mushoku Tensei: Jobless Reincarnation'], startDate: '2026-07-04', episodeCount: 14 }))
   expect(uris(await findAggregatedMedia('kitsu:49002'))).toEqual(['anilist:178789', 'cr:G24H1N3MP-GS00374452', 'kitsu:49002'])
@@ -364,39 +364,48 @@ test('a record absorbed while its ask is in flight does not leave the merged pai
   await resolveSimilarRuns(a, root, { ask, implemented })
   expect(ask).toHaveBeenCalledTimes(1)
   ask.mockImplementationOnce(() => pending)
-  const inFlight = resolveSimilarRuns(b, root, { ask, implemented })
+  const inFlight = resolveSimilarRuns('mal:7', root, { ask, implemented })
   await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
 
   await land(answering(mal7, 'cr:X', 'anilist:1'))
   const merged = await findAggregatedMedia('anilist:1')
   expect(uris(merged)).toEqual(['anilist:1', 'kitsu:2', 'mal:7'])
-  const mergedRun = resolveSimilarRuns(merged, root, { ask, implemented })
+  const mergedRun = resolveSimilarRuns('anilist:1', root, { ask, implemented })
   await vi.waitFor(() => expect(warn.mock.calls.map(call => String(call[0]))).toContainEqual('similarMedia: consumer merged 2 records under cr:X (3 members)'))
   settleB(REFUSED)
   await Promise.all([inFlight, mergedRun])
   expect(ask, 'the merged question was already refused for the survivor, so it is not asked again').toHaveBeenCalledTimes(2)
 
   await addEpisodeTitles()
-  await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+  await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'nothing is in flight any more, and the evidence is new: the merged pair must be asked').toHaveBeenCalledTimes(3)
   warn.mockRestore()
 })
 
 // Two callers can name one origin's run for one cluster: anilist's own mapping claims by its day-precise
 // date while the consumer's ask is still in flight on weaker evidence. Nothing compared the two, so a
-// second season of one origin could land in one cluster, which is two seasons welded.
+// second season of one origin could land in one cluster, which is two seasons welded. The gate reads
+// the graph's cluster, so this one case runs with the graph up.
 test('an answer arriving after another run of its origin joined the cluster is refused', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   let settle!: (outcome: SimilarOutcome) => void
   const pending = new Promise<SimilarOutcome>(resolve => { settle = resolve })
   const ask = vi.fn((): Promise<SimilarOutcome> => pending)
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  setGraphEnabled(true)
+  setReadStore('graph')
 
-  const first = resolveSimilarRuns(cluster, root, { ask, implemented })
-  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-  await claimRun('cr:X-S1')
-  settle(answered())
-  await first
+  try {
+    const first = resolveSimilarRuns(run, root, { ask, implemented })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    await claimRun('cr:X-S1')
+    await joinInGraph()
+    settle(answered())
+    await first
+  } finally {
+    setReadStore('legacy')
+    setGraphEnabled(false)
+  }
   await land(media('cr:X-S3', 'RUN', { titles: ['Show'] }))
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'one origin, one run per cluster').toEqual(['anilist:1', 'cr:X-S1', 'kitsu:2'])
@@ -406,15 +415,15 @@ test('an answer arriving after another run of its origin joined the cluster is r
 })
 
 test('a read during an in-flight ask says it deferred', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   let settle!: (outcome: SimilarOutcome) => void
   const pending = new Promise<SimilarOutcome>(resolve => { settle = resolve })
   const ask = vi.fn((): Promise<SimilarOutcome> => pending)
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  const first = resolveSimilarRuns(cluster, root, { ask, implemented })
+  const first = resolveSimilarRuns(run, root, { ask, implemented })
   await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-  const second = resolveSimilarRuns(cluster, root, { ask, implemented })
+  const second = resolveSimilarRuns(run, root, { ask, implemented })
   await vi.waitFor(() => expect(warn.mock.calls.map(call => String(call[0])))
     .toContainEqual('similarMedia: consumer deferred cr X for anilist:1 (an ask is in flight; asked when it settles if still new)'))
   settle(REFUSED)
@@ -423,20 +432,20 @@ test('a read during an in-flight ask says it deferred', async () => {
 })
 
 test('an answer with no titles is refused', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...ANSWER, titles: [] }))
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
   await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
 
   expect(uris(await findAggregatedMedia('anilist:1')), 'an answer that cannot be checked is not verified').toEqual(['anilist:1', 'kitsu:2'])
 })
 
 test('the consumer says what it did, one line per decision', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
+  await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
 
   expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer'))).toEqual([
     'similarMedia: consumer asked cr X for anilist:1 (ask 1 of 4) with {day:2026-07-04, count:12, ordinals:-, parts:no, titles:1, episodeTitles:2}',
@@ -446,7 +455,7 @@ test('the consumer says what it did, one line per decision', async () => {
 })
 
 test('an origin that does not implement the field, or already has a run in the cluster, is never asked', async () => {
-  const cluster = await storeRun()
+  const cluster = await findAggregatedMedia(await storeRun())
   const asks = planSimilarAsks(cluster, findPartOfMedia(cluster), implemented)
   expect(asks.map(ask => ask.origin), 'imdb answers nothing, so it is not asked').toEqual(['cr'])
 
@@ -458,13 +467,13 @@ test('an origin that does not implement the field, or already has a run in the c
 test('a container-only cluster asks nothing, and so does a run with no evidence', async () => {
   await land(answering(media('tvmaze:7', 'CONTAINER'), 'cr:Y'), media('cr:Y', 'CONTAINER'))
   const ask = recorder()
-  await resolveSimilarRuns(await findAggregatedMedia('tvmaze:7'), root, { ask, implemented })
+  await resolveSimilarRuns('tvmaze:7', root, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
 
   await land(answering({ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, 'cr:Z'), media('cr:Z', 'CONTAINER'))
   const bare = await findAggregatedMedia('mal:3')
   expect(runEvidence(bare, []), 'the setup: nothing to say about the run').toEqual({ titles: [], startDate: undefined, episodeCount: undefined, episodeTitles: [] })
-  await resolveSimilarRuns(bare, root, { ask, implemented })
+  await resolveSimilarRuns('mal:3', root, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
 })
 
@@ -478,7 +487,7 @@ test('an answer named like the run only by a translation is refused by title', a
   const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...CR_SEASON_3, titles }))
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-  await resolveSimilarRuns(await findAggregatedMedia('kitsu:49002'), root, { ask, implemented })
+  await resolveSimilarRuns('kitsu:49002', root, { ask, implemented })
   expect(warn.mock.calls.map(call => String(call[0])).filter(text => text.startsWith('similarMedia: consumer refused-by-title '))).toHaveLength(1)
   warn.mockRestore()
 })
@@ -493,8 +502,8 @@ test('a run\'s evidence names its main titles alone, never a translation', () =>
 })
 
 test('a refusal claims nothing', async () => {
-  const cluster = await storeRun()
-  await resolveSimilarRuns(cluster, root, { ask: refuser(), implemented })
+  const run = await storeRun()
+  await resolveSimilarRuns(run, root, { ask: refuser(), implemented })
   await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04' }))
 
   expect(uris(await findAggregatedMedia('anilist:1'))).toEqual(['anilist:1', 'kitsu:2'])
@@ -504,14 +513,14 @@ test('a refusal claims nothing', async () => {
 // The policy gate. Only `Subscription.media` calls this, so a listing never reaches it by
 // construction; the gate is what makes that a property of the consumer rather than of its one caller.
 test('a listing root never asks', async () => {
-  const cluster = await storeRun()
+  const run = await storeRun()
   const listing = openRoot('MEDIA_PAGE')
   const ask = recorder()
 
-  await resolveSimilarRuns(cluster, listing, { ask, implemented })
+  await resolveSimilarRuns(run, listing, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
 
-  await resolveSimilarRuns(cluster, root, { ask, implemented })
+  await resolveSimilarRuns(run, root, { ask, implemented })
   expect(ask, 'and the refused listing did not count as asked').toHaveBeenCalledTimes(1)
   closeRoot(listing.rootId)
 })
@@ -537,13 +546,23 @@ describe('the Ask log and the ask claim', () => {
   })
 
   const keysOf = (rows: { key: string }[]) => new Set(rows.map(row => row.key))
+
+  /** `work` with the page served from the graph, whose own cluster the consumer's gate reads. */
+  const onTheGraph = async (work: () => Promise<void>) => {
+    setReadStore('graph')
+    try {
+      await work()
+    } finally {
+      setReadStore('legacy')
+    }
+  }
   const added = async (before: Set<string>) => (await exportAsks()).filter(row => !before.has(row.key))
 
   test('an answered question is one row naming the answer', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
 
-    await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
+    await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
 
     const rows = await added(before)
     expect(rows).toHaveLength(1)
@@ -561,10 +580,10 @@ describe('the Ask log and the ask claim', () => {
   })
 
   test('a decline from the funnel is recorded with the funnel\'s own reason', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
 
-    await resolveSimilarRuns(cluster, root, { ask: decliner('ceiling'), implemented })
+    await resolveSimilarRuns(run, root, { ask: decliner('ceiling'), implemented })
 
     const rows = await added(before)
     expect(rows.map(row => [row.outcome, row.reason])).toEqual([['declined', 'ceiling']])
@@ -572,12 +591,12 @@ describe('the Ask log and the ask claim', () => {
   })
 
   test('the consumer\'s own refusal by title is recorded as its own reason', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
     const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...ANSWER, titles: [{ title: 'Grand Blue Dreaming' }] }))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await resolveSimilarRuns(cluster, root, { ask, implemented })
+    await resolveSimilarRuns(run, root, { ask, implemented })
 
     expect(await added(before)).toMatchObject([{ outcome: 'refused', reason: 'by-title', answerUri: null }])
     warn.mockRestore()
@@ -586,18 +605,21 @@ describe('the Ask log and the ask claim', () => {
   // The other half of the design's `refused-other-run`: an answer that arrives after another run of
   // its origin joined the cluster is the weld the ask exists to avoid, and the log says so.
   test('an answer refused because the origin already has a run in the cluster says which', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
     let settle!: (outcome: SimilarOutcome) => void
     const pending = new Promise<SimilarOutcome>(resolve => { settle = resolve })
     const ask = vi.fn((): Promise<SimilarOutcome> => pending)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    const first = resolveSimilarRuns(cluster, root, { ask, implemented })
-    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    await claimRun('cr:X-S1')
-    settle(answered())
-    await first
+    await onTheGraph(async () => {
+      const first = resolveSimilarRuns(run, root, { ask, implemented })
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+      await claimRun('cr:X-S1')
+      await joinInGraph()
+      settle(answered())
+      await first
+    })
 
     expect(await added(before)).toMatchObject([{ outcome: 'refused', reason: 'other-run' }])
     warn.mockRestore()
@@ -607,14 +629,14 @@ describe('the Ask log and the ask claim', () => {
   // the identical question; four of those are the whole of the pair's cap, and a log that folded them
   // into one row would report one question where four were spent.
   test('the same question asked again is a second row, and new evidence a third', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
     const ask = decliner('ceiling')
 
-    await resolveSimilarRuns(cluster, root, { ask, implemented })
-    await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+    await resolveSimilarRuns(run, root, { ask, implemented })
+    await resolveSimilarRuns('anilist:1', root, { ask, implemented })
     await addEpisodeTitles()
-    await resolveSimilarRuns(await findAggregatedMedia('anilist:1'), root, { ask, implemented })
+    await resolveSimilarRuns('anilist:1', root, { ask, implemented })
 
     const rows = await added(before)
     expect(rows).toHaveLength(3)
@@ -627,11 +649,11 @@ describe('the Ask log and the ask claim', () => {
   // THE CONTROL. The consumer runs exactly as it does above, an answer and all, and writes nothing:
   // the log is a record of a session that asked for one, never a cost every session pays.
   test('a session with the graph off records nothing', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = await exportAsks()
     setGraphEnabled(false)
 
-    await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
+    await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
     await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
     expect(uris(await findAggregatedMedia('anilist:1')), 'the consumer did its whole job').toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
 
@@ -653,10 +675,10 @@ describe('the Ask log and the ask claim', () => {
   // kind assertion reddens. This is the expensive direction of the two: a wrong containment costs a
   // badge and a hidden card, a wrong sameness welds two works.
   test('a containing answer is claimed PART_OF, never SAME_AS', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
 
-    await resolveSimilarRuns(cluster, root, { ask: vi.fn(async () => containing()), implemented })
+    await resolveSimilarRuns(run, root, { ask: vi.fn(async () => containing()), implemented })
 
     expect(await claimsFrom('anilist:1')).toEqual([
       { toUri: 'cr:X-S1', kind: 'PART_OF', provenance: 'ask', claimer: 'cr' },
@@ -678,10 +700,10 @@ describe('the Ask log and the ask claim', () => {
   // and 'a session with the graph off records nothing' reddens instead, since the sameness answer is
   // what unions `cr:X-S3` into that cluster.
   test('a containing answer leaves the old store exactly as it found it', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = uris(findPartOfMedia(await findAggregatedMedia('anilist:1')))
 
-    await resolveSimilarRuns(cluster, root, { ask: vi.fn(async () => containing()), implemented })
+    await resolveSimilarRuns(run, root, { ask: vi.fn(async () => containing()), implemented })
     // the answering source's own row, landing after the claim exactly as it does in the app
     await land(media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 }))
 
@@ -705,7 +727,7 @@ describe('the Ask log and the ask claim', () => {
     // the answering source's own row, and a PART_OF onto it as a containing answer claims one
     await land(media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 }))
     const anilist = anilistAnswer([])
-    await land({ ...anilist, handles: [...anilist.handles, { relation: 'PART_OF', node: bare('cr:X-S1') }] })
+    await land({ ...anilist, handles: [...anilist.handles, { relation: 'PART_OF', node: identity('cr:X-S1') }] })
 
     const cluster = await findAggregatedMedia('anilist:1')
     const containers = findPartOfMedia(cluster)
@@ -726,7 +748,7 @@ describe('the Ask log and the ask claim', () => {
   // Mutation: pass 'SAME_AS' rather than `kind` to `claim` in this arm and the kind reddens; drop the
   // `claim` call from the arm and the row disappears entirely.
   test('a containing answer naming the cluster\'s own run is claimed PART_OF, never read as confirmation', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
     let settle!: (outcome: SimilarOutcome) => void
     const ask = vi.fn((): Promise<SimilarOutcome> => new Promise<SimilarOutcome>(resolve => { settle = resolve }))
@@ -734,11 +756,14 @@ describe('the Ask log and the ask claim', () => {
     // the only way into this arm, and the one the design names: the row joins the cluster on somebody
     // else's evidence WHILE the ask is in flight, since a cluster that already holds the origin's run
     // is never asked at all
-    const running = resolveSimilarRuns(cluster, root, { ask, implemented })
-    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    await claimRun('cr:X-S1')
-    settle(containing())
-    await running
+    await onTheGraph(async () => {
+      const running = resolveSimilarRuns(run, root, { ask, implemented })
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+      await claimRun('cr:X-S1')
+      await joinInGraph()
+      settle(containing())
+      await running
+    })
 
     expect(uris(await findAggregatedMedia('anilist:1')), 'the answer names a row the cluster now holds').toContain('cr:X-S1')
     expect(await claimsFrom('anilist:1'), 'the contradiction reaches the graph as a containment claim').toEqual([
@@ -753,9 +778,9 @@ describe('the Ask log and the ask claim', () => {
   // `Ask` log case above still passes, which is exactly the state the slice started in: the answer
   // logged, and nothing in the graph saying so.
   test('a sameness answer is claimed SAME_AS, stamped ask and attributed to the answering origin', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
 
-    await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
+    await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
 
     expect(await claimsFrom('anilist:1')).toEqual([
       { toUri: 'cr:X-S3', kind: 'SAME_AS', provenance: 'ask', claimer: 'cr' },
@@ -768,10 +793,10 @@ describe('the Ask log and the ask claim', () => {
   // pointer at a container and it is tempting to record it: a declined ask never reached the source,
   // and an ask that was sent asserts nothing until it is answered.
   test('a declined ask writes its log row and no claim at all', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = new Set((await exportAsks()).map(row => row.key))
 
-    await resolveSimilarRuns(cluster, root, { ask: decliner('ceiling'), implemented })
+    await resolveSimilarRuns(run, root, { ask: decliner('ceiling'), implemented })
 
     expect((await exportAsks()).filter(row => !before.has(row.key)).map(row => row.outcome)).toEqual(['declined'])
     expect(await claimsFrom('anilist:1'), 'nothing was answered, so nothing is claimed').toEqual([])
@@ -782,11 +807,11 @@ describe('the Ask log and the ask claim', () => {
   //
   // Mutation: the one above, and equally moving `await claim(...)` above the `verdict.ok` check.
   test('an answer refused by title writes its log row and no claim', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const ask = vi.fn(async (): Promise<SimilarOutcome> => answered({ ...ANSWER, titles: [{ title: 'Grand Blue Dreaming' }] }))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await resolveSimilarRuns(cluster, root, { ask, implemented })
+    await resolveSimilarRuns(run, root, { ask, implemented })
 
     expect(await claimsFrom('anilist:1')).toEqual([])
     warn.mockRestore()
@@ -801,20 +826,23 @@ describe('the Ask log and the ask claim', () => {
   // Mutation: remove the `await claim(...)` line from the `present.uri === result.media.uri` arm and
   // this reddens while every log case above stays green, which is the exact state that was measured.
   test('an answer naming the run the cluster already holds is claimed, not merely logged', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
     let settle!: (outcome: SimilarOutcome) => void
     const pending = new Promise<SimilarOutcome>(resolve => { settle = resolve })
     const ask = vi.fn((): Promise<SimilarOutcome> => pending)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    const first = resolveSimilarRuns(cluster, root, { ask, implemented })
-    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    // the answering extractor's own row lands while the ask is in flight: the same uri the answer
-    // is about to name, which is an answer and not the weld the other arm refuses
-    await claimRun('cr:X-S3')
-    settle(answered())
-    await first
+    await onTheGraph(async () => {
+      const first = resolveSimilarRuns(run, root, { ask, implemented })
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+      // the answering extractor's own row lands while the ask is in flight: the same uri the answer
+      // is about to name, which is an answer and not the weld the other arm refuses
+      await claimRun('cr:X-S3')
+      await joinInGraph()
+      settle(answered())
+      await first
+    })
 
     expect(await added(before), 'the log still says it was answered').toMatchObject([{ outcome: 'answered', answerUri: 'cr:X-S3' }])
     expect(await claimsFrom('anilist:1')).toEqual([
@@ -823,61 +851,61 @@ describe('the Ask log and the ask claim', () => {
     warn.mockRestore()
   })
 
-  // 1b. THE GATE READS THE STORE THE CLAIM IS WRITTEN INTO. The old store unions a row in off the
-  // route's address alone; the graph refuses the same row entry because an address asserts nothing
-  // (3.3). A gate on the old store therefore reported "this cluster already has a cr run" about a
-  // graph that had none, and the answer was refused `other-run` and claimed nowhere. A route uri
-  // naming a season must never be what silences the ask.
+  // 1b. THE GATE READS THE STORE THE CLAIM IS WRITTEN INTO. The rows the consumer reads join a row
+  // off the route's address alone; the graph refuses the same row entry because an address asserts
+  // nothing (3.3). A gate on those rows reported "this cluster already has a cr run" about a graph
+  // that had none, and the answer was refused `other-run` and claimed nowhere. A route uri naming a
+  // season must never be what silences the ask.
   //
-  // Mutation: make `presentRun` always read `findAggregatedMedia` (drop its `readStore()` branch) and
-  // this reddens: the row becomes `refused`/`other-run` and the claim set is empty.
+  // Mutation: make `heldRuns` answer the runs of `similarRows(runUri)` rather than `clusterRunsOf`
+  // and the first case reddens: the row becomes `refused`/`other-run` and the claim set is empty.
   //
-  // Two arms over one setup, and the second is the control that the gate MOVED rather than being
-  // dropped: a second run of one origin is still the weld the ask exists to avoid, on the store that
-  // can actually see it. The row lands while the ask is in flight, which is the one way to reach the
-  // gate at all once the plan reads the same store.
-  const answerWithAnotherCrRunPresent = async (store: 'graph' | 'legacy') => {
-    const cluster = await storeRun()
+  // Two arms over one setup, the graph's passes run in both, and the second is the control that the
+  // gate MOVED rather than being dropped: a second run of one origin a source joins is still the weld
+  // the ask exists to avoid, on the store that can actually see it. The row lands while the ask is in
+  // flight, which is the one way to reach the gate at all once the plan reads the same store.
+  const answerWithAnotherCrRunPresent = async (joined: 'address' | 'source') => {
+    const run = await storeRun()
     const before = keysOf(await exportAsks())
     let settle!: (outcome: SimilarOutcome) => void
     const pending = new Promise<SimilarOutcome>(resolve => { settle = resolve })
     const ask = vi.fn((): Promise<SimilarOutcome> => pending)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    setReadStore(store)
     try {
-      const run = resolveSimilarRuns(cluster, root, { ask, implemented })
-      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-      // the OLD store gains a different cr run off the address; the graph's cluster takes no address's join
-      await echoRun('cr:X-S1')
-      settle(answered())
-      await run
+      await onTheGraph(async () => {
+        const asking = resolveSimilarRuns(run, root, { ask, implemented })
+        await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+        await (joined === 'address' ? echoRun : claimRun)('cr:X-S1')
+        await joinInGraph()
+        settle(answered())
+        await asking
+      })
     } finally {
-      setReadStore('legacy')
       warn.mockRestore()
     }
     return { rows: await added(before), claims: await claimsFrom('anilist:1') }
   }
 
-  test('on the graph store a run only the OLD store holds does not refuse the answer', async () => {
-    const { rows, claims } = await answerWithAnotherCrRunPresent('graph')
+  test('a run only an address joins does not refuse the answer', async () => {
+    const { rows, claims } = await answerWithAnotherCrRunPresent('address')
     expect(rows).toMatchObject([{ outcome: 'answered', answerUri: 'cr:X-S3' }])
     expect(claims).toEqual([{ toUri: 'cr:X-S3', kind: 'SAME_AS', provenance: 'ask', claimer: 'cr' }])
   })
 
-  test('on the legacy store the same second run of one origin is still refused and claimed nowhere', async () => {
-    const { rows, claims } = await answerWithAnotherCrRunPresent('legacy')
+  test('the same second run of one origin, joined by a source, is still refused and claimed nowhere', async () => {
+    const { rows, claims } = await answerWithAnotherCrRunPresent('source')
     expect(rows).toMatchObject([{ outcome: 'refused', reason: 'other-run' }])
     expect(claims).toEqual([])
   })
 
   // The plan half of the same rule, and the one the fifth measured row of the review took: with
-  // `nf:80987039-3` in the ROUTE the old store unions it in, so the consumer saw the origin present
-  // and never asked at all. An address asserts nothing, so on the graph store the ask is still owed.
+  // `nf:80987039-3` in the ROUTE the rows join it in, so the consumer saw the origin present and never
+  // asked at all. An address asserts nothing, so on the graph store the ask is still owed.
   //
   // Mutation: drop the `heldOrigins` argument from the `planSimilarAsks` call in `resolveSimilarRuns`
   // and this reddens with no ask made.
-  test('on the graph store an origin only the OLD store holds is still asked', async () => {
-    const cluster = await storeRun()
+  test('on the graph store an origin only an address joins is still asked', async () => {
+    const run = await storeRun()
     await echoRun('cr:X-S1')
     const withCr = await findAggregatedMedia('anilist:1')
     expect(withCr.map(m => m.origin), 'the old store really does hold a cr run now').toContain('cr')
@@ -886,16 +914,16 @@ describe('the Ask log and the ask claim', () => {
 
     setReadStore('graph')
     try {
-      await resolveSimilarRuns(withCr, root, { ask, implemented })
+      await resolveSimilarRuns('anilist:1', root, { ask, implemented })
     } finally {
       setReadStore('legacy')
     }
     expect(ask).toHaveBeenCalledTimes(1)
 
-    // the control on the same cluster: the legacy store's own membership DOES silence it
+    // the control on the same rows: off the graph store their own membership DOES silence it
     resetSimilarAsks()
     const legacyAsk = refuser()
-    await resolveSimilarRuns(withCr, root, { ask: legacyAsk, implemented })
+    await resolveSimilarRuns('anilist:1', root, { ask: legacyAsk, implemented })
     expect(legacyAsk).toHaveBeenCalledTimes(0)
     warn.mockRestore()
   })
@@ -906,10 +934,10 @@ describe('the Ask log and the ask claim', () => {
   // Mutation: drop the `graphEnabled()` line from `claim` and this reddens by opening the engine and
   // writing a claim in a session that asked for neither.
   test('a session with the graph off claims nothing', async () => {
-    const cluster = await storeRun()
+    const run = await storeRun()
     setGraphEnabled(false)
 
-    await resolveSimilarRuns(cluster, root, { ask: recorder(), implemented })
+    await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
     await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04' }))
     expect(uris(await findAggregatedMedia('anilist:1')), 'the consumer did its whole job').toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
 

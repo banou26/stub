@@ -127,17 +127,14 @@ export const resolvers = {
           if (uri) askUnasked(uri, primary)
         }
 
-        // a MEDIA root by construction: only this resolver runs it, so a listing never asks. The
-        // consumer still reads the OLD store's cluster, which is what spec step 4 rewires; skipping
-        // it here would take the `containing` asks the fold depends on down for a whole step.
+        // a MEDIA root by construction: only this resolver runs it, so a listing never asks.
         // Resolves once its asks are made, not answered: the consumer makes them all in one pass
         // (`drive` calls `deps.ask` or `deps.wait` before its first await), so the first is the last to
         // wait for. From then until the consumer is done it is one ask out, since the claim it writes
         // after an answer is what joins that answer's episodes (a Netflix season) to the media, and an
         // ask another page made (the title page's, before Play) is waited out the same way.
-        const askSimilarRuns = (cluster: Awaited<ReturnType<typeof findMediaForPage>>) =>
+        const askSimilarRuns = () =>
           new Promise<void>(asked => {
-            if (!cluster.length) return asked()
             let done: (() => void) | undefined
             const wait = () => {
               done ??= settling.ask()
@@ -147,7 +144,7 @@ export const resolvers = {
               wait()
               return askSimilar(origin, input)
             }
-            void resolveSimilarRuns(cluster, root, { ask, wait, implemented: implementsSimilarMedia }).then(() => {
+            void resolveSimilarRuns(requestedUri, root, { ask, wait, implemented: implementsSimilarMedia }).then(() => {
               done?.()
               asked()
             })
@@ -166,9 +163,7 @@ export const resolvers = {
               // `resolveMedia` follows a container's `preferredRun`, so `_id` is not always the uri's
               askAddress(askAddressOf(String(media._id ?? ''), String(media.uri)), true),
               askAddress(followedShowAddress(requestedUri)),
-              findMediaForPage(requestedUri).then(askSimilarRuns, error => {
-                console.error(new Error('media: the similar asks failed', { cause: error }))
-              }),
+              askSimilarRuns(),
             ])
             return { media: siteMedia(media as unknown as Media), book: mediumOfCategories(media.categories as string[] | undefined) === 'BOOK', asking }
           }
@@ -179,7 +174,7 @@ export const resolvers = {
           if (!cluster.length) return undefined
           const media = aggregateMedia(cluster, location.origin)
           askUnasked(media.uri, true)
-          return { media: siteMedia(media), book: false, asking: askSimilarRuns(cluster) }
+          return { media: siteMedia(media), book: false, asking: askSimilarRuns() }
         }
 
         const holdsAddress = (mediaUri: string) => {

@@ -359,7 +359,11 @@ const mergeMediaFields: typeof mergeFields = (existing, incoming, seq, fieldSeq)
   return { ...merged, seasonPairs: known ? pairs.map(each => each === known ? pair : each) : [...pairs, pair] }
 }
 
-const foldContributions = (
+/**
+ * Descriptions of one row folded onto `existing` in `seq` order, by `merge` (the field merge of 4.3 unless said), each
+ * field's surviving seq written into `fieldSeq`.
+ */
+export const foldContributions = (
   contributions: Contribution[],
   existing: Record<string, unknown> | undefined,
   fieldSeq: Record<string, number>,

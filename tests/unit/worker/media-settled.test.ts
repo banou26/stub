@@ -42,7 +42,7 @@ const graph = vi.hoisted(() => ({
 type Ask = (origin: string, input: unknown) => Promise<unknown>
 type Deps = { ask: Ask, wait?: () => void }
 const similar = vi.hoisted(() => ({
-  run: async (_cluster: unknown, _root: unknown, _deps: Deps) => {},
+  run: async (_address: unknown, _root: unknown, _deps: Deps) => {},
   answer: async (): Promise<unknown> => ({ outcome: 'refused', reason: 'null' }),
 }))
 // every read of the media, counted
@@ -86,7 +86,7 @@ vi.mock('../../../src/worker/store/db', async original => ({
   ...await original<object>(),
   findMediaForPage: async () => { reads.count++; return [{ uri: 'anilist:1' }] },
 }))
-vi.mock('../../../src/worker/similar-consumer', () => ({ resolveSimilarRuns: (cluster: unknown, root: unknown, deps: Deps) => similar.run(cluster, root, deps) }))
+vi.mock('../../../src/worker/similar-consumer', () => ({ resolveSimilarRuns: (address: unknown, root: unknown, deps: Deps) => similar.run(address, root, deps) }))
 vi.stubGlobal('location', new URL('http://localhost/'))
 vi.mock('../../../src/worker/store/aggregate', async original => ({
   ...await original<object>(),
@@ -319,7 +319,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     let answer: (outcome: unknown) => void = () => {}
     similar.answer = () => new Promise(resolve => { answer = resolve })
     let asked = false
-    similar.run = async (_cluster, _root, deps) => {
+    similar.run = async (_address, _root, deps) => {
       if (asked) return
       asked = true
       await deps.ask('cr', { showId: 'G1' })
@@ -375,7 +375,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     similar.answer = () => new Promise(resolve => { answer = resolve })
     let asked = false
     // as the real consumer does, which reads the store before it asks, and here first asks on the read the settle wakes
-    similar.run = async (_cluster, _root, deps) => {
+    similar.run = async (_address, _root, deps) => {
       if (asked || reads.count < 2) return
       asked = true
       await new Promise(resolve => setTimeout(resolve, 1))
@@ -435,7 +435,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
       const [anilist] = sources.asked = [source('anilist')]
       let claim = () => {}
       let asked = false
-      similar.run = async (_cluster, _root, deps) => {
+      similar.run = async (_address, _root, deps) => {
         if (asked) return
         asked = true
         await deps.ask('nf', { showId: '81511410' })
@@ -462,7 +462,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
       let claim = () => {}
       // as `drive` does: the first run asks, a run that finds that ask in flight waits it out, and a
       // claimed pair asks nothing
-      similar.run = async (_cluster, _root, deps) => {
+      similar.run = async (_address, _root, deps) => {
         if (claimed) return
         if (driver) {
           deps.wait?.()
@@ -521,7 +521,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
       graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       let asked = false
-      similar.run = async (_cluster, _root, deps) => {
+      similar.run = async (_address, _root, deps) => {
         if (asked) return
         asked = true
         await deps.ask('nf', { showId: '81511410' })

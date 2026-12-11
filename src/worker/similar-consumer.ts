@@ -6,11 +6,11 @@
 // with JustWatch's numbering, the very collision under repair), asks on every operation unless it
 // remembers the policy, and asks only for the pointers it happens to hold. The worker sees the whole
 // cluster: the best day-precise date across members, every title, the highest-scored episode count,
-// ani.zip's episode titles, and every container the run is PART_OF whatever source or fuzzy pass
-// produced the edge. `Subscription.media` is the only caller, which is what keeps this off listings.
+// ani.zip's episode titles, and every container a source hangs the run off. `Subscription.media` is
+// the only caller, which is what keeps this off listings.
 //
-// Pure of the extractor on purpose: worker/extractor.ts cannot load under vitest, so the asking and
-// the claiming are here and the resolver only wires them.
+// Pure of the extractor on purpose, which reaches every source and urql: the reading, the asking and
+// the claiming are here, pinned with no source and no mock, and the resolver only wires them.
 //
 // Every question that is SENT, and what it came to, goes into the `Ask` log (`./graph/asks.ts`,
 // section 7.3) behind the `?graph` flag, so a page with no Crunchyroll button can say whether the
@@ -27,10 +27,10 @@ import type { AskOutcome } from './graph/asks'
 import type { Media } from './store/types'
 import type { RequestContext } from './request-context'
 
-import { findAggregatedEpisodesForMedia, findAggregatedMedia, findClaimedMedia, findClaimedShows, findPartOfMedia, upsertMedia } from './store/db'
+import { upsertMedia } from './store/db'
 import { clusterRunsOf, writeAskClaim } from './graph/ingest'
 import { graphEnabled } from './graph/engine'
-import { readStore } from './graph/read'
+import { readStore, similarRows, type SimilarRows } from './graph/read'
 import { recordAsk } from './graph/asks'
 import { toAggregatedUri } from '../utils/uri'
 import { runLength } from './store/consensus'
@@ -235,37 +235,37 @@ const claim = async (ask: SimilarAsk, media: SimilarAnswerMedia, kind: AcceptedK
 /**
  * Every RUN the cluster already holds, read from the store the answer would be WRITTEN into.
  *
- * The whole of 1b, and it is read at BOTH points that used to consult the old store: which origins
- * are worth asking at all (`planSimilarAsks`), and whether an answer that arrived names a run the
- * cluster already has. The old store unions a row in off the route's ADDRESS; the graph refuses the
- * same row entry because an address asserts nothing (3.3). A gate on the old store therefore reported
- * "this cluster already holds a Netflix run" about a graph that held none, so the question was never
- * put and the claim that would have made the row a member was never written. A route uri naming
- * `nf:80987039-3` must not silence the Netflix ask; the uri is where the page was addressed from.
+ * The whole of 1b, and it is read at BOTH points where it decides: which origins are worth asking at
+ * all (`planSimilarAsks`), and whether an answer that arrived names a run the cluster already has. The
+ * rows this consumer reads join a row off the route's ADDRESS (`similarRows`); the graph refuses the
+ * same row entry because an address asserts nothing (3.3). A gate on those rows reported "this cluster
+ * already holds a Netflix run" about a graph that held none, so the question was never put and the
+ * claim that would have made the row a member was never written. A route uri naming `nf:80987039-3`
+ * must not silence the Netflix ask; the uri is where the page was addressed from.
  *
- * A graph that cannot answer falls back to the old store rather than refusing: the gate exists to
- * prevent a weld, and a gate that throws would settle no pair and ask forever.
+ * A graph that cannot answer holds no runs: the question is put and the claim's writer decides, where
+ * a gate that threw would settle no pair and ask forever.
  */
 const heldRuns = async (runUri: string): Promise<{ uri: string, origin: string }[]> => {
-  if (graphEnabled() && readStore() === 'graph') {
-    try {
-      return await clusterRunsOf(runUri)
-    } catch (cause) {
-      console.error(new Error('similarMedia consumer could not read the graph cluster', { cause }))
-    }
+  if (!graphEnabled() || readStore() !== 'graph') return []
+  try {
+    return await clusterRunsOf(runUri)
+  } catch (cause) {
+    console.error(new Error('similarMedia consumer could not read the graph cluster', { cause }))
+    return []
   }
-  return (await findAggregatedMedia(runUri)).filter(media => media.scope !== 'CONTAINER')
 }
 
 /**
  * The uri one cluster's asks are keyed on: the first NAMED non-container member, sorted, and the
  * first of any member when nothing is named.
  *
- * A MEMBER NOBODY HAS DESCRIBED IS NOT AN ANCHOR, and a title is how that is read here: the old
- * store makes a row out of every uri a claim names, so the offline source's `anidb:14758` handle is
- * a member with no titles, no dates and no counts, and it sorts ahead of `anilist:108465`. The graph
- * makes the same uri a PLACEHOLDER and clusters nothing onto it (4.3), so anchoring an ask there costs
- * two things, both measured on `ag:(anilist:108465)` on 2026-09-13:
+ * A MEMBER NOBODY HAS DESCRIBED IS NOT AN ANCHOR, and a title is how that is read here: the rows
+ * this consumer reads take every uri a claim describes (`similarRows`), so the offline source's
+ * `anidb:14758` handle is a member with no titles, no dates and no counts, and it sorts ahead of
+ * `anilist:108465`. The graph's cluster makes the same uri a PLACEHOLDER and clusters nothing onto it
+ * (4.3), so anchoring an ask there costs two things, both measured on `ag:(anilist:108465)` on
+ * 2026-09-13:
  *
  * - `clusterRunsOf` answers NOTHING for a uri that is in no cluster, so the gate that stops a second
  *   run of one origin joining reads "this cluster holds no run of any origin" and every container
@@ -286,7 +286,8 @@ const runUriOf = (cluster: Media[]): string | undefined => {
 /**
  * The rows of a cluster that agree on the show.
  *
- * The old store joins everything an address names, and no text tells a link naming two shows from a real one:
+ * The rows this consumer reads join everything an address names (`similarRows`), and no text tells a link naming two
+ * shows from a real one:
  * `ag:(jw:34435,mal:6)` put Cowboy Bebop's JustWatch season in Trigun's cluster, whose titles then vouched for Cowboy
  * Bebop's answers, and its JustWatch and Netflix seasons were claimed as Trigun's (through the relays, 2026-10-31). So a
  * row stays on what sources said themselves, every row read with the shows its source hangs it off:
@@ -300,17 +301,17 @@ const runUriOf = (cluster: Media[]): string | undefined => {
  * Journey's End" scores 0.842, and JustWatch titles Avatar's first season "Book One: Water", which is the run's anchor on a
  * page with no AniList row. Two shows titled alike clear this gate, as a search can confuse them.
  */
-const agreeingRows = async (cluster: Media[], runUri: string): Promise<Media[]> => {
-  const claimed = new Set(findClaimedMedia(runUri).map(media => media.uri))
+const agreeingRows = async (cluster: Media[], runUri: string, { claimed: claimedMedia, claimedShows }: SimilarRows): Promise<Media[]> => {
+  const claimed = new Set((await claimedMedia(runUri)).map(media => media.uri))
   const ours = cluster.filter(media => claimed.has(media.uri))
-  const titles = (runEvidence([...ours, ...findClaimedShows(ours)], []).titles ?? [])
+  const titles = (runEvidence([...ours, ...claimedShows(ours)], []).titles ?? [])
     .flatMap(title => [title, ...simplifyTitle(title)])
   const agrees = await Promise.all(cluster.map(async media => {
     if (claimed.has(media.uri)) return true
-    const named = [media, ...findClaimedShows([media])].flatMap(row => mainTitles(row.titles).map(title => title.title))
+    const named = [media, ...claimedShows([media])].flatMap(row => mainTitles(row.titles).map(title => title.title))
     return (await answerNamesOurShow(titles, named, TITLE_MATCH_THRESHOLD)).ok
   }))
-  const shows = findClaimedShows(cluster.filter((_, index) => agrees[index]))
+  const shows = claimedShows(cluster.filter((_, index) => agrees[index]))
   return cluster.filter((media, index) => agrees[index] || shows.some(show => media.uri.startsWith(`${show.uri}-`)))
 }
 
@@ -522,34 +523,30 @@ const drive = async (start: AskRecord, context: RequestContext, deps: SimilarDep
 }
 
 /**
- * Ask every owed container origin and claim each answer it accepts. Never throws, and resolves once
- * every pair it asked, or found another run asking, is done.
+ * Ask every owed container origin about the run the page at `address` reaches (`similarRows`), and
+ * claim each answer it accepts. Never throws, and resolves once every pair it asked, or found another
+ * run asking, is done.
  *
  * Only a root whose policy spends cross-source work asks (a listing never does). A read with no
  * evidence records nothing, and a read whose run has no title asks nothing, since an answer could not
- * be checked against the show. The claim goes through `upsertMedia` with no rows: the answer's own
- * row lands through the answering extractor's insertion, the claim waits for it under
- * `pendingClaims`, and a RUN x RUN union emits `media:changed`, which re-runs the page's read, whose
- * re-ask of the newly named origin is how the answer's episodes reach the store. The container edge is
- * never touched. The graph takes the same claim through `claim`, where the answer's row is an
- * anchoring placeholder until the answering extractor describes it (4.3).
+ * be checked against the show. The graph takes an accepted answer through `claim`, where the answer's
+ * row is an anchoring placeholder until the answering extractor describes it (4.3), and the old store
+ * through `upsertMedia` with no rows. The container edge is never touched.
  */
-export const resolveSimilarRuns = async (read: Media[], context: RequestContext, deps: SimilarDeps): Promise<void> => {
+export const resolveSimilarRuns = async (address: string, context: RequestContext, deps: SimilarDeps): Promise<void> => {
   try {
     if (!policyFor({ context }).crossSource) return
-    const runUri = runUriOf(read)
+    const read = await similarRows(address)
+    const runUri = runUriOf(read.rows)
     if (!runUri) return
-    const cluster = await agreeingRows(read, runUri)
-    // ONLY when the graph is what the page is served from. On the old store the plan keeps reading
-    // the cluster it was handed, byte for byte the behaviour every legacy page already has, so this
-    // fix cannot move a number on the store it is not about.
+    const cluster = await agreeingRows(read.rows, runUri, read)
+    // the graph's own cluster, when the graph is what the page is served from
     const held = graphEnabled() && readStore() === 'graph'
       ? new Set((await heldRuns(runUri)).map(run => run.origin))
       : undefined
-    const asks = planSimilarAsks(cluster, findPartOfMedia(cluster), deps.implemented, held)
+    const asks = planSimilarAsks(cluster, read.containers(cluster), deps.implemented, held)
     if (!asks.length) return
-    const episodes = await findAggregatedEpisodesForMedia(cluster.map(media => media.uri))
-    const evidence = runEvidence(cluster, episodes.flat().flatMap(episode => (episode.titles ?? []).map(title => title.title)))
+    const evidence = runEvidence(cluster, read.episodeTitles(cluster))
     if (!hasEvidence(evidence)) return
     // The cluster as ONE id, for the `Ask` log alone: the aggregated uri is the address this page
     // carries and the only cluster id that exists today. The `Cluster` table's minted ids arrive

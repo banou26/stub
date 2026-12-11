@@ -3,7 +3,8 @@
 import type { Media } from '../../../src/generated/schema/types.generated'
 
 import { replayAnswers } from '../../../src/worker/graph/ingest'
-import { resetPassState } from '../../../src/worker/graph/plugins/runner'
+import { resetPassState, runPlugins } from '../../../src/worker/graph/plugins/runner'
+import { DEFAULT_PLUGINS } from '../../../src/worker/graph/scheduler'
 import { GRAPH_NODE_TABLES, graphReady } from '../../../src/worker/graph/schema'
 import { recursivelyUnwrapMediaHandles } from '../../../src/worker/store/aggregate'
 import { resetStore, upsertEpisodes, upsertMedia } from '../../../src/worker/store/db'
@@ -16,6 +17,13 @@ export const land = async (...answers: Media[]) => {
   const episodes = rows.flatMap(row => row.episodes ?? [])
   if (episodes.length) await upsertEpisodes(episodes as never, [])
   await replayAnswers(await Promise.all(answers.map(media => answer('media', media))))
+}
+
+/** The graph's passes run to a fixed point: its own clusters, which `clusterRunsOf` reads. */
+export const joinInGraph = async () => {
+  for (let pass = 0; pass < 8; pass++) {
+    if (!(await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' })).changes.length) return
+  }
 }
 
 /** Both stores emptied: the graph engine stays open for the file, so its rows would carry from case to case. */

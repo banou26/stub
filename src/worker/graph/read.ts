@@ -24,8 +24,9 @@
  * - Nothing it returns has been merged, filtered or sorted: `applyMediaFilters`, `searchRelevance`
  *   and `applyMediaSorts` are the caller's, unchanged, and run over the cards this hands back.
  */
+import type { Media as SourceMedia } from '../../generated/schema/types.generated'
 import type { AggregatedEpisode, AggregatedMedia, ClusterCard, MemberRow } from './plugins/fields'
-import type { Origin } from '../store/types'
+import type { Media, Origin } from '../store/types'
 
 import {
   isAggregatedUri, isRoutableUri, isUri, fromAggregatedUri, toAggregatedUri,
@@ -33,7 +34,10 @@ import {
 } from '../../utils/uri'
 import { siteAllows } from '../../site'
 import { listen } from '../store/events'
+import { normalizeToStoreMedia } from '../store/normalize'
 import { inTurn } from './engine'
+import { foldContributions } from './ingest'
+import { mediumOf } from './plugins/origins'
 import { aggregateFields } from './plugins/fields'
 import { graphReady } from './schema'
 
@@ -816,6 +820,202 @@ export const askAddressOf = async (clusterId: string, mediaUri: string): Promise
   // false, and this list is the one place a uri nobody validated arrives
   const uris = [...new Set(named.filter(uri => isRoutableUri(uri) && isUri(uri)))] as Uri[]
   return uris.length ? toAggregatedUri(uris) : ''
+}
+
+/** What the similar consumer (`../similar-consumer.ts`) reads of a page: see `similarRows`. */
+export type SimilarRows = {
+  /** The rows the page's address reaches. */
+  rows: Media[]
+  /** The rows sources' own sameness claims join to `uri`, an address's echoes left out, `uri` included. */
+  claimed: (uri: string) => Promise<Media[]>
+  /** The shows sources' own claims hang `rows` off, an address's echoes left out. */
+  claimedShows: (rows: readonly Media[]) => Media[]
+  /** Every show `rows` hang off, each with the shows a sameness claim joins it to. */
+  containers: (rows: readonly Media[]) => Media[]
+  /** The titles of the episodes `rows` hold, sorted. */
+  episodeTitles: (rows: readonly Media[]) => string[]
+}
+
+type Claim = { from: string, to: string, kind: string, provenance: string, node: Record<string, unknown>, seq: number }
+
+const SIMILAR_HOPS = 20
+
+// The fields that name a row rather than describe it: a uri these alone describe is no row.
+const IDENTITY_FIELDS = new Set(['uri', 'origin', 'id', 'scope'])
+const describes = (media: Media): boolean =>
+  Object.entries(media).some(([field, value]) => !IDENTITY_FIELDS.has(field) && value != null && !(Array.isArray(value) && !value.length))
+
+const textOf = (value: unknown): string => typeof value === 'string' ? value : ''
+
+const startOf = (rows: readonly Media[]): number => Math.min(...rows.map(media => {
+  const time = media.startDate ? Date.parse(media.startDate) : NaN
+  return Number.isNaN(time) ? Infinity : time
+}))
+const keyOf = (rows: readonly Media[]): string => rows.map(media => media.uri).sort()[0] ?? ''
+
+/**
+ * The rows the page at `address` reaches, as a store that joins every sameness claim holds them, read off the source
+ * tables alone (`Media`, `CLAIMS`, `HAS_EPISODE`, `Episode`). An address's echoes join rows here where the cluster the
+ * page draws refuses them, so the consumer asks about the shows it always asked about, and its `agreeingRows` keeps out
+ * the rows whose titles disagree.
+ *
+ * - A uri is a row once something describes it beyond its identity: its owner's answer, or the node another source's
+ *   claim carries, never the consumer's own `ask` node and never a book's description.
+ * - Its fields fold those descriptions in answer order, and its scope is CONTAINER for an IMDb id or once one of them
+ *   says so.
+ * - A `SAME_AS` claim of any provenance joins two runs, or two shows, and any claim between a run and a show hangs the
+ *   run off the show. `INCLUDES` and the consumer's own `PART_OF` join nothing, nor does a claim whose node is a book.
+ * - The rows start at the first uri of the address that is a run; an address of shows alone reads their earliest
+ *   attached run, then the one with the lowest uri.
+ *
+ * No pass writes those tables (`plugins/runner.ts` `AUDITED`), so this needs no turn and never meets a pass's half
+ * state. Every walk stops at `SIMILAR_HOPS` and says so.
+ */
+export const similarRows = async (address: string): Promise<SimilarRows> => {
+  const { query } = await graphReady()
+  const known = new Map<string, { media?: Media, since: number, claims: Claim[] }>()
+
+  // A row, and the answer that first described it: an answer's own row, then the nodes it names. That is the order the
+  // older store took rows in, which `runEvidence` keeps for rows whose scores tie.
+  const rowOf = (uri: string, owner: Record<string, unknown> | undefined, named: readonly Claim[], first: unknown) => {
+    if (!owner) return { since: Infinity }
+    const origin = textOf(owner.origin)
+    const id = textOf(owner.id)
+    const video = (description: Record<string, unknown>) => mediumOf(origin, description.type) === 'VIDEO'
+    const shaped = (description: Record<string, unknown>) => normalizeToStoreMedia({ ...description, uri, origin, id } as SourceMedia)
+    const raw = record(owner.raw)
+    const fieldSeq = record(owner.fieldSeq)
+    const owned = owner.owned === true && video(raw)
+    const nodes = named.filter(claim => claim.provenance !== 'ask' && video(claim.node))
+    // the owner's fields each at the answer that wrote it, so a claim node of a later answer folds over the ones before
+    const descriptions = [
+      ...owned ? Object.entries(raw).map(([field, value]) => ({ seq: Number(fieldSeq[field] ?? 0), value: { [field]: value } })) : [],
+      ...nodes.map(claim => ({ seq: claim.seq, value: claim.node })),
+    ]
+    const stamped = descriptions.some(({ value }) => value.scope === 'CONTAINER')
+    const media: Media = { ...shaped(foldContributions(descriptions, undefined, {})), scope: stamped || origin === 'imdb' ? 'CONTAINER' : 'RUN' }
+    if (!stamped && !describes(media)) return { since: Infinity }
+    const described = nodes.filter(claim => claim.node.scope === 'CONTAINER' || describes(shaped(claim.node)))
+    return { media, since: Math.min(owned ? Number(first ?? Infinity) : Infinity, ...described.map(claim => claim.seq + 0.5)) }
+  }
+
+  const load = async (uris: readonly string[]): Promise<void> => {
+    const wanted = [...new Set(uris)].filter(uri => !known.has(uri))
+    if (!wanted.length) return
+    const params = { uris: wanted }
+    const owners = await query(
+      'UNWIND $uris AS u MATCH (m:Media {uri: u}) RETURN m.uri AS uri, m.origin AS origin, m.id AS id, m.owned AS owned, m.raw AS raw, m.fieldSeq AS fieldSeq',
+      params
+    )
+    const columns = 'a.uri AS from, b.uri AS to, k.kind AS kind, k.provenance AS provenance, k.node AS node, k.answerSeq AS seq'
+    const claimOf = (row: Record<string, unknown>): Claim => ({
+      from: textOf(row.from), to: textOf(row.to), kind: textOf(row.kind), provenance: textOf(row.provenance), node: record(row.node), seq: Number(row.seq),
+    })
+    const out = (await query(`UNWIND $uris AS u MATCH (a:Media {uri: u})-[k:CLAIMS]->(b:Media) RETURN ${columns}`, params)).map(claimOf)
+    const into = (await query(`UNWIND $uris AS u MATCH (a:Media)-[k:CLAIMS]->(b:Media {uri: u}) RETURN ${columns}`, params)).map(claimOf)
+    const firsts = await query('UNWIND $uris AS u MATCH (a:Answer)-[:ABOUT]->(m:Media {uri: u}) RETURN u AS uri, min(a.seq) AS seq', params)
+    for (const uri of wanted) {
+      const named = into.filter(claim => claim.to === uri)
+      known.set(uri, {
+        ...rowOf(uri, owners.find(owner => owner.uri === uri), named, firsts.find(first => first.uri === uri)?.seq),
+        claims: [...out.filter(claim => claim.from === uri), ...named],
+      })
+    }
+  }
+
+  // the row `claim` joins `uri` to, if it joins anything
+  const across = (uri: string, claim: Claim): Media | undefined => {
+    if (claim.kind === 'INCLUDES' || (claim.kind === 'PART_OF' && claim.provenance === 'ask')) return undefined
+    const to = known.get(claim.to)?.media
+    if (!to || !known.get(claim.from)?.media || mediumOf(to.origin, claim.node.type) === 'BOOK') return undefined
+    return known.get(claim.from === uri ? claim.to : claim.from)?.media
+  }
+
+  const walk = async (start: readonly Media[], joins: (claim: Claim, here: Media, there: Media) => boolean): Promise<Media[]> => {
+    const found = new Map(start.map(media => [media.uri, media]))
+    let frontier = [...start]
+    for (let hop = 0; frontier.length; hop++) {
+      if (hop === SIMILAR_HOPS) {
+        console.warn(`similarRows: a walk from ${address} stopped at ${SIMILAR_HOPS} hops`)
+        break
+      }
+      await load(frontier.flatMap(here => known.get(here.uri)?.claims.flatMap(claim => [claim.from, claim.to]) ?? []))
+      const next: Media[] = []
+      for (const here of frontier) {
+        for (const claim of known.get(here.uri)?.claims ?? []) {
+          const there = across(here.uri, claim)
+          if (!there || found.has(there.uri) || !joins(claim, here, there)) continue
+          found.set(there.uri, there)
+          next.push(there)
+        }
+      }
+      frontier = next
+    }
+    return [...found.values()]
+  }
+
+  const component = (media: Media) => walk([media], (claim, here, there) => claim.kind === 'SAME_AS' && there.scope === here.scope)
+
+  const showsOf = (rows: readonly Media[], own: boolean): Media[] => {
+    const shows = new Map<string, Media>()
+    for (const row of rows) {
+      if (row.scope === 'CONTAINER') continue
+      for (const claim of known.get(row.uri)?.claims ?? []) {
+        const show = across(row.uri, claim)
+        if (show?.scope === 'CONTAINER' && !(own && claim.provenance === 'address') && !shows.has(show.uri)) shows.set(show.uri, show)
+      }
+    }
+    return [...shows.values()]
+  }
+
+  const earliestRun = async (shows: Media[]): Promise<Media[]> => {
+    const runs: Media[][] = []
+    for (const show of shows) {
+      for (const claim of known.get(show.uri)?.claims ?? []) {
+        const run = across(show.uri, claim)
+        if (run?.scope === 'RUN' && !runs.some(members => members.includes(run))) runs.push(await component(run))
+      }
+    }
+    return runs.sort((a, b) => startOf(a) - startOf(b) || (keyOf(a) < keyOf(b) ? -1 : 1))[0] ?? shows
+  }
+
+  const starts = addressUris(address)
+  await load(starts)
+  const named = starts.flatMap(uri => known.get(uri)?.media ?? [])
+  const run = named.find(media => media.scope === 'RUN')
+  const since = (media: Media) => known.get(media.uri)?.since ?? Infinity
+  const rows = (run ? await component(run) : named[0] ? await earliestRun(await component(named[0])) : []).sort((a, b) => since(a) - since(b))
+
+  const widened = new Map<string, Media[]>()
+  for (const show of showsOf(rows, false)) {
+    if (widened.has(show.uri)) continue
+    const members = await component(show)
+    for (const member of members) widened.set(member.uri, members)
+  }
+  const episodes = new Map<string, string[]>()
+  const listed = rows.length
+    ? await query(
+      'UNWIND $uris AS u MATCH (m:Media {uri: u})-[:HAS_EPISODE]->(e:Episode) RETURN u AS uri, e.titles AS titles',
+      { uris: rows.map(media => media.uri) }
+    )
+    : []
+  for (const { uri, titles } of listed) {
+    const list = (Array.isArray(titles) ? titles : parse<unknown[]>(titles) ?? []) as { title: string }[]
+    episodes.set(textOf(uri), [...episodes.get(textOf(uri)) ?? [], ...list.map(title => title.title)])
+  }
+
+  return {
+    rows,
+    claimed: async uri => {
+      const media = known.get(uri)?.media
+      return media
+        ? walk([media], (claim, here, there) => claim.kind === 'SAME_AS' && claim.provenance !== 'address' && here.scope === 'RUN' && there.scope === 'RUN')
+        : []
+    },
+    claimedShows: kept => showsOf(kept, true),
+    containers: kept => [...new Map(showsOf(kept, false).flatMap(show => widened.get(show.uri) ?? [show]).map(media => [media.uri, media])).values()],
+    episodeTitles: kept => kept.flatMap(media => episodes.get(media.uri) ?? []).sort(),
+  }
 }
 
 /**
