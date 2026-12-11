@@ -33,10 +33,12 @@ export type TapasPageApi = { episode: (request: EpisodeRequest) => Promise<Episo
 
 export type PageFetch = (input: string, init: RequestInit) => Promise<Pick<Response, 'type' | 'status' | 'text'>>
 
-// every page's settings block, `var pandaConfig = { ... };`, carries `isSignedIn: false` signed out and `true` logged in
-// (2026-12-12); the block is read alone, so no text a person wrote elsewhere on the page can say it
-const SETTINGS = /\bvar pandaConfig = \{([\s\S]*?)\};/
-const SIGNED_IN = /\bisSignedIn\s*:\s*(true|false)\b/
+// every page's settings block, `var pandaConfig = {` to a line starting `};`, carries `isSignedIn: false` signed out and
+// `true` logged in (2026-12-12), at the start of a line of its own. The block is read alone, and its end and the flag
+// only where a line starts with them: beside the flag it carries the account's name and email, quoted strings that may
+// hold `};` or `isSignedIn: false` but no line break, which a quoted string in a script cannot hold unescaped
+const SETTINGS = /\bvar pandaConfig = \{([\s\S]*?)^[ \t]*\};/m
+const SIGNED_IN = /^[ \t]*isSignedIn[ \t]*:[ \t]*(true|false)\b/m
 
 /**
  * Reads the episode's page through `send` with the session's cookies. The address ends in one throwaway `_`, new at

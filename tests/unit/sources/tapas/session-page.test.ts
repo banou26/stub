@@ -127,3 +127,22 @@ test('signedIn is what the page\'s own settings say: yes logged in, no signed ou
   expect((await answered(said)).signedIn, 'the words outside the settings block, before it').toBe(false)
   expect((await answered(silent(said))).signedIn, 'and with the block saying nothing').toBeUndefined()
 })
+
+// the account's name and email, as the settings block writes them, each a quoted string on a line of its own
+const withAccount = (page: string, uname: string, email: string) => {
+  const made = page.replace(/uname {3}: '[^']*',/, () => `uname   : '${uname}',`).replace(/email : '[^']*',/, () => `email : '${email}',`)
+  if (!made.includes(`uname   : '${uname}',`) || !made.includes(`email : '${email}',`)) throw new Error('the page has no name or email')
+  return made
+}
+
+test('signedIn is read from its own line, whatever the account\'s name or email beside it in the settings block holds', async () => {
+  for (const [uname, email] of [
+    ['a};b', EMAIL],
+    ['isSignedIn: false', EMAIL],
+    [NAME, '"isSignedIn:false"@x.org'],
+    ['\\n  };\\n  isSignedIn: false,', EMAIL],
+  ]) {
+    expect((await answered(withAccount(loggedIn(EPISODE_4_PAGE), uname!, email!))).signedIn, `logged in, ${uname} ${email}`).toBe(true)
+  }
+  expect((await answered(withAccount(EPISODE_4_PAGE, 'isSignedIn: true', ''))).signedIn, 'the control: signed out').toBe(false)
+})
