@@ -628,6 +628,7 @@ test('a screen reader hears the book and the chapter as the heading, and each pi
   await page.setViewportSize({ width: 1440, height: 900 })
   await openChapter(page, EN_313, 146)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ch 313(S2) Ep. 313 - Chapter 51, Colossal Story (2)Omniscient Reader')
+  await expect(page, 'the tab names the chapter and the book').toHaveTitle('Ch 313 - Omniscient Reader - Stub')
   await expect(page.getByRole('list').filter({ has: page.getByRole('img', { name: 'Page 1 of 146' }) }).getByRole('listitem')).toHaveCount(146)
   await expect(page.getByRole('img', { name: 'Page 1 of 146' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Page 146 of 146' }), 'a box not drawn').toBeAttached()

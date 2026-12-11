@@ -556,7 +556,6 @@ const Chapter = () => {
   })
   const book = currentMedia({ data, operation }, asked.uri)
   const bookTitle = book?.titles.at(0)?.title
-  useDocumentTitle(bookTitle)
   const tracked = useTrackingSummary(book?.uri, book?.categories)
   const rows = useChapterRows(asked, tracked, true)
   const edition = rows && editionOf(rows, chapterUri, inReader)
@@ -627,6 +626,7 @@ const Chapter = () => {
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
   const named = ({ row, platform }: { row: ChapterRow, platform: ChapterPlatform }) => chapterName(intl, { number: row.number, title: platform.title })
   const chapter = edition && named(edition)
+  useDocumentTitle(chapter && bookTitle ? `${chapter.label} - ${bookTitle}` : bookTitle)
   const out = edition?.platform.url ?? (site && ADDRESSES[site.family]?.(chapterUri.slice(origin.length + 1)))
   const readOn = intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
   const outLink = (primary: boolean) => out
