@@ -145,6 +145,36 @@ test('a jump to the end and then Next raises nothing', async () => {
   expect(writes()).toEqual([])
 })
 
+// End or the viewer crossing a strip of five screens in eight frames of half a screen, none of them a jump's alone
+const toEnd = ({ scrolled }: { scrolled: (progress: number, moved: number) => void }, from: number) => {
+  for (let frame = 1; frame <= 8; frame++) scrolled(Math.min(1, from + frame / 8), SCREEN / 2)
+}
+
+// Mutation: drop End's mark, and its frames read a short chapter to its end.
+test('End then Next on a short chapter counts nothing and keeps the place before End', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, step, reads, ...read } = await opened()
+  await reads(0.05)
+  await step(() => {
+    link.acted({ key: 'End', altKey: false, ctrlKey: false, metaKey: false })
+    toEnd(read, 0.05)
+    link.next()
+  })
+  expect(writes()).toEqual([])
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, 50, 1000, expect.any(Number)]])
+})
+
+test('the same frames scrolled by the viewer, then Next, count the chapter read', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, step, reads, ...read } = await opened()
+  await reads(0.05)
+  await step(() => {
+    toEnd(read, 0.05)
+    link.next()
+  })
+  expect(writes()).toEqual([{ progress: 315 }])
+})
+
 test('a jump past 850 keeps no finished mark over the place it left, and counts no read', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
   const { reads } = await opened()

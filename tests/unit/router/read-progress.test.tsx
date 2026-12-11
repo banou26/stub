@@ -149,6 +149,64 @@ describe('the link of a chapter in the reader', () => {
     expect(link.ended?.()).toBe(true)
   })
 
+  describe('End and Home', () => {
+    const held = { altKey: false, ctrlKey: false, metaKey: false }
+    // the eight frames of half a screen End or Home crosses a strip of five screens in, none of them a jump's alone
+    const leap = ({ scrolled }: ReturnType<typeof reading>, from: number, to: number) => {
+      for (let frame = 1; frame <= 8; frame++) scrolled(from + (to - from) * frame / 8, Math.sign(to - from) * SCREEN / 2)
+    }
+
+    // Mutation: drop the keys' mark, and End then Next on a short chapter counts it read.
+    test('End or Home, with any modifier or none, and Meta with an up or down arrow make the scroll that follows a jump, whatever its frames', async () => {
+      for (const [key, from, to] of [
+        [{ key: 'End' }, 0.1, 1],
+        [{ key: 'End', ctrlKey: true }, 0.1, 1],
+        [{ key: 'Home' }, 0.9, 0],
+        [{ key: 'Home', altKey: true }, 0.9, 0],
+        [{ key: 'ArrowDown', metaKey: true }, 0.1, 1],
+        [{ key: 'ArrowUp', metaKey: true }, 0.9, 0],
+      ] as const) {
+        const read = reading()
+        await read.open(from)
+        read.link.acted()
+        read.link.acted({ ...held, ...key })
+        leap(read, from, to)
+        read.clock.advance(SETTLED_MS)
+        expect(read.told().at(-1), JSON.stringify(key)).toEqual({ paused: true, time: from * 1000 })
+      }
+      for (const key of [undefined, 'PageDown', ' ', 'ArrowDown']) {
+        const read = reading()
+        await read.open(0.1)
+        read.link.acted(key === undefined ? undefined : { ...held, key })
+        leap(read, 0.1, 1)
+        read.clock.advance(SETTLED_MS)
+        expect(read.told().at(-1), `the control: ${key ?? 'no key'}, reading`).toEqual({ paused: false, time: 1000 })
+      }
+    })
+
+    test('a key\'s mark lapses when no scroll starts within 1 s of it, as at the strip\'s end already, and goes with the link', async () => {
+      const control = reading()
+      await control.open(1)
+      control.link.acted({ ...held, key: 'End' })
+      control.clock.advance(SETTLED_MS - 1)
+      control.scrolled(0.99, -100)
+      control.clock.advance(SETTLED_MS)
+      expect(control.told().at(-1), 'the control: a scroll within 1 s').toEqual({ paused: true, time: 1000 })
+
+      const { link, clock, open, scrolled, told } = reading()
+      await open(1)
+      link.acted({ ...held, key: 'End' })
+      clock.advance(SETTLED_MS)
+      scrolled(0.99, -100)
+      clock.advance(SETTLED_MS)
+      expect(told().at(-1)).toEqual({ paused: false, time: 990 })
+
+      link.acted({ ...held, key: 'Home' })
+      link.dispose()
+      expect(clock.pending()).toBe(0)
+    })
+  })
+
   test('is paused while the page is hidden, reported at once on hiding, and plays again on the viewer\'s next scroll', async () => {
     const { link, clock, open, scrolled, told } = reading()
     await open()

@@ -32,13 +32,19 @@ const actsIn = (event: Act) => 'key' in event
   ? !event.altKey && !event.ctrlKey && !event.metaKey && !MODIFIERS.includes(event.key)
   : !(event.target instanceof Element && event.target.closest('a[href]'))
 
+// the keys that take the window to an end of the strip, the Mac's Cmd with an arrow among them: measured in Chromium,
+// they move it in 9 to 16 frames whatever the distance, so on a strip under about ten screens no frame passes two
+const leaps = (event: Act) =>
+  'key' in event && (['End', 'Home'].includes(event.key) || (event.metaKey && ['ArrowDown', 'ArrowUp'].includes(event.key)))
+
 /**
  * A chapter in stub's reader as the watch page's rules read a player (`ProgressLink`), so `usePlayed` counts it and
  * `useResume` keeps and restores its place, with the strip's place as the time, in thousandths over a length of 1000.
  * Fed by the reading page: `place` with each of the Reader's `onPlace`, `acted` with each keydown and pointerdown,
  * `hidden` when the page is hidden or shown, `next` on Next, and `dispose` when the chapter is left. A modifier key, a
  * key held with Alt, Ctrl or Meta (the browser's shortcuts, as Alt+Tab or Cmd+W) and a press on a link (which leaves
- * the chapter) are not the viewer acting in it; `acted` with no event is.
+ * the chapter) are not the viewer acting in it; `acted` with no event is. End or Home, with any modifier or none, and
+ * an up or down arrow held with Meta, make the viewer's scroll that starts within SETTLED_MS after them a jump.
  */
 export type ReadingLink = ProgressLink & {
   place: (place: Pick<Place, 'progress' | 'moved'>) => void
@@ -52,8 +58,9 @@ export type ReadingLink = ProgressLink & {
  * The link of one chapter, made once its strip is laid out. It reports at once to a new listener, then once a scroll of
  * the viewer's has stopped for SETTLED_MS, on Next, on hiding the page, on an `acted` that ends a pause (so a chapter
  * that fits on one screen counts once the viewer acts in it) and on going idle while not paused. A report is paused
- * until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, one move of more than two
- * screens as End or a scroll bar drag makes, until the viewer scrolls again once it has stopped, each report meanwhile
+ * until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, the scroll End or Home
+ * starts or one move of more than two screens as a scroll bar drag makes, through the whole of its motion and until the
+ * viewer scrolls again once it has stopped, each report meanwhile
  * at the place the jump left rather than where it went; while the page is hidden; and after IDLE_MS with no act. It is
  * ended with the strip's end on screen and not paused. A place with `moved` 0 is the reader's own, neither reading nor a
  * jump, and so is the first place after a `seek` that moves the strip, which drops a pending scroll reset
@@ -78,6 +85,8 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
   let own = false
   let live = true
   let unsettle = () => {}
+  // set while a key that leaps marks the scroll that follows it as a jump, and cancels that mark
+  let unleap: (() => void) | undefined
   let unidle = () => {}
 
   const paused = () => !acted || jump !== 'none' || away || idle
@@ -119,7 +128,9 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
         own = false
         return
       }
-      if (Math.abs(moved) > JUMP_SCREENS * screen()) {
+      if (unleap || Math.abs(moved) > JUMP_SCREENS * screen()) {
+        unleap?.()
+        unleap = undefined
         if (jump === 'none') held = from
         jump = 'moving'
       } else if (jump === 'landed') jump = 'none'
@@ -132,6 +143,10 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
       }, SETTLED_MS)
     },
     acted: event => {
+      if (event && leaps(event) && live) {
+        unleap?.()
+        unleap = after(() => { unleap = undefined }, SETTLED_MS)
+      }
       if (event && !actsIn(event)) return
       const was = paused()
       act()
@@ -152,6 +167,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
     dispose: () => {
       live = false
       unsettle()
+      unleap?.()
       unidle()
       listeners.clear()
     },
