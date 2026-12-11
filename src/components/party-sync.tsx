@@ -43,12 +43,14 @@ const PartySync = () => {
 
   // The host: every move goes out, and the latest is what a joiner is told. Except the party's own
   // page: a host there is managing the door, not taking the party somewhere, and a follower dragged
-  // to it would find nothing to follow. And a chapter in the reader: a host reading takes no one along,
-  // and the party stays where it was. On the search page a move goes out once the url has held for
-  // 350 ms, because the search box writes it on every keystroke and the room admits ten messages a
-  // second, so the last navs of a fast typist, the ones carrying the finished query, would be refused.
-  const [reading] = useRoute(getRouterRoutePath(Route.READ))
-  const atTheDoor = location === PARTY_PATH || reading
+  // to it would find nothing to follow. And the reader, a chapter or a book's own address that opens
+  // one: a host reading takes no one along, and the party stays where it was. On the search page a
+  // move goes out once the url has held for 350 ms, because the search box writes it on every
+  // keystroke and the room admits ten messages a second, so the last navs of a fast typist, the ones
+  // carrying the finished query, would be refused.
+  const [chapter] = useRoute(getRouterRoutePath(Route.READ))
+  const [book] = useRoute(getRouterRoutePath(Route.READ_BOOK))
+  const atTheDoor = location === PARTY_PATH || chapter || book
   const searching = location === getRoutePath(Route.SEARCH)
   // A watch page's scroll stays the host's: below the player are the sources, and a guest dragged down
   // to them would lose the video the party is watching, so a joiner lands on the player.

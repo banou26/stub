@@ -635,7 +635,9 @@ export const Header = () => {
   const [, navigate] = useLocation()
   const [onLoginCallback] = useRoute(getRouterRoutePath(Route.LOGIN_CALLBACK))
   const [onWatch] = useRoute(getRouterRoutePath(Route.WATCH))
-  const [onRead] = useRoute(getRouterRoutePath(Route.READ))
+  const [onChapter] = useRoute(getRouterRoutePath(Route.READ))
+  const [onBook] = useRoute(getRouterRoutePath(Route.READ_BOOK))
+  const onRead = onChapter || onBook
   const readerSide = useSetting(readerSidebar, watchReaderSidebar)
   const [onSearch] = useRoute(getRouterRoutePath(Route.SEARCH))
   // The filters live in the query string, so both halves of the box read it: the value shown, and the

@@ -23,7 +23,7 @@ import { useSetting } from '../../utils/use-setting'
 import { getRoutePath, Route } from '../path'
 import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
-import { JUMP_PAGES, jumpStyle } from './media-details'
+import { JUMP_PAGES, jumpStyle, useSettledOnce } from './media-details'
 import { chapterAt, chapterRows, onceEach, type ChapterPlatform, type ChapterRow } from './units'
 
 const GET_MEDIA_UNITS = gql(`
@@ -31,6 +31,7 @@ const GET_MEDIA_UNITS = gql(`
     media(input: $input) {
       _id
       uri
+      settled
       episodes {
         _id
         uri
@@ -438,13 +439,19 @@ const Chapter = ({ book, row, view, hidden, newTab, current }: { book?: string, 
  * and page send, only once the page knows it is a `book`, and only where the site asks a reading platform
  * (`asksReading`); elsewhere nothing, and empty while no platform has listed a chapter.
  */
-export const useChapterRows = (input: { uri?: string, slug?: string }, tracked: Tracked, book: boolean): ChapterRow[] | undefined => {
+export const useChapterRows = (input: { uri?: string, slug?: string }, tracked: Tracked, book: boolean): ChapterRow[] | undefined =>
+  useChapterList(input, tracked, book).rows
+
+/** `useChapterRows`' rows, and whether every platform asked for them has answered since they were asked (`useSettledOnce`). */
+export const useChapterList = (input: { uri?: string, slug?: string }, tracked: Tracked, book: boolean): { rows?: ChapterRow[], settled: boolean } => {
   const intl = useIntl()
   const asked = book && asksReading()
   const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !asked || !input.uri })
-  if (!asked) return undefined
-  const episodes = currentMedia(result, input.uri)?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
-  return chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0)
+  const media = currentMedia(result, input.uri)
+  const settled = useSettledOnce(input.uri, media?.settled)
+  if (!asked) return { settled }
+  const episodes = media?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
+  return { rows: chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0), settled }
 }
 
 /**

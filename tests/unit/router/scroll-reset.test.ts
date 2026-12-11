@@ -3,7 +3,7 @@
 // the top under itself, and neither errors.
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
-import { askForTop, backFromReader, cancelReset, carryRows, holdAt, isHomeFamily, keepRows, resetPending, resetsScroll, returnTop, rowLeft, scheduleReset, scrollToTop, showBox, showRow, takeAskedTop, WINDOW } from '../../../src/router/scroll-reset'
+import { askForTop, backFromReader, cancelReset, carryRows, holdAt, isHomeFamily, keepRow, keepRows, resetPending, resetsScroll, returnTop, rowLeft, scheduleReset, scrollToTop, showBox, showRow, takeAskedTop, WINDOW } from '../../../src/router/scroll-reset'
 import type { Navigation, NavigationKind } from '../../../src/router/scroll-reset'
 
 const at = (url: string) => {
@@ -150,6 +150,20 @@ describe('keepRows', () => {
     carryRows({ navigationType: 'push' })
     expect(updateCurrentEntry, 'only a replace carries').toHaveBeenCalledTimes(1)
     end()
+  })
+
+  // Mutation: write the one place over the others, or write nothing a replace carries.
+  test('a place kept by name beside the others is carried by a replace to the entry that replaced it, as a book\'s own reader address hands its chapter the strip\'s end', () => {
+    let state: unknown = { rows: { window: 0, preview: 120 } }
+    vi.stubGlobal('navigation', { currentEntry: { getState: () => state }, updateCurrentEntry: (options: { state: unknown }) => { state = options.state } })
+    keepRow('reader', 1)
+    expect(state).toEqual({ rows: { window: 0, preview: 120, reader: 1 } })
+    keepRows({ navigationType: 'replace' })
+    state = undefined
+    carryRows({ navigationType: 'replace' })
+    expect(rowLeft('reader'), 'on the new entry').toBe(1)
+    vi.stubGlobal('navigation', undefined)
+    expect(() => keepRow('reader', 1), 'a browser without the Navigation API keeps none').not.toThrow()
   })
 
   test('a row reads its place from the entry the page shows', () => {

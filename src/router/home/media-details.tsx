@@ -286,7 +286,11 @@ type ListMedia = Pick<DetailsMedia, 'uri' | 'status' | 'settled' | 'episodeCount
  * previous work's. Asked as its tracking row asks (`pageMedium` of its categories and address): a book as a book, a
  * video naming no medium, and nothing of a title nothing has filed yet.
  */
-export const useTrackingSummary = (uri: string | undefined, categories: readonly string[] | null | undefined): Tracked => {
+export const useTrackingSummary = (uri: string | undefined, categories: readonly string[] | null | undefined): Tracked =>
+  useTracking(uri, categories)?.summary
+
+/** `useTrackingSummary`'s answer whole, each tracker's own beside the summary, or undefined until it answered for that work. */
+export const useTracking = (uri: string | undefined, categories: readonly string[] | null | undefined) => {
   const medium = uri ? pageMedium(categories, uri) : undefined
   const named = medium === 'BOOK' ? Medium.Book : undefined
   const [{ data }] = useSubscription({
@@ -295,7 +299,7 @@ export const useTrackingSummary = (uri: string | undefined, categories: readonly
     pause: !medium
   })
   const tracking = data?.tracking
-  return tracking && namesSameWork(tracking._id.slice(trackingId('', named).length), uri) ? tracking.summary : undefined
+  return tracking && namesSameWork(tracking._id.slice(trackingId('', named).length), uri) ? tracking : undefined
 }
 
 const PLAY_LABELS = defineMessages({

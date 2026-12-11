@@ -49,7 +49,8 @@ const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | 
 // The pictures of each chapter this tab has read, by uri, so Back to one and a Next read ahead draw their boxes at once
 const kept = new Map<string, ChapterPicture[]>()
 
-const PLACE = 'reader'
+/** The name the strip's place is kept under on each history entry (`rowLeft`). */
+export const PLACE = 'reader'
 
 /** How far into a chapter, by picture, its next one is read ahead, in percent. */
 const AHEAD = 85
@@ -115,7 +116,8 @@ const unseen = `
   clip-path: inset(50%);
 `
 
-const style = css`
+/** The reading page's look, which a book's own address (./book.tsx) draws its waiting box and its line in too. */
+export const style = css`
   --top: 6.4rem;
   --bottom: 7.6rem;
   min-height: 100vh;

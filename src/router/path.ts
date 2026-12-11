@@ -16,6 +16,7 @@ export enum Route {
   CONTINUE = 'CONTINUE',
   WATCH = 'WATCH',
   READ = 'READ',
+  READ_BOOK = 'READ_BOOK',
   PARTY = 'PARTY',
   DEBUG_TRACE = 'DEBUG_TRACE',
   LOGIN_CALLBACK = 'LOGIN_CALLBACK',
@@ -62,6 +63,8 @@ const ROUTES = {
     `/watch/${mediaUri}/${watchEpisodeUri(episodeUri)}${sourceUri ? `/${sourceUri}`: ''}`,
   // a book's chapter in stub's reader, named by its edition's own chapter uri, which names its platform and language too
   [Route.READ]: ({ bookUri, chapterUri }: { bookUri: string, chapterUri: string }) => `/read/${bookUri}/${chapterUri}`,
+  // the same book with no chapter named: the reader opens the one the book's big button names (src/router/read/book.tsx)
+  [Route.READ_BOOK]: ({ bookUri }: { bookUri: string }) => `/read/${bookUri}`,
   // the invite rides in the FRAGMENT (see party/invite.ts), so the path itself names nothing
   [Route.PARTY]: () => '/party',
   // the traced uri rides in the QUERY STRING, so the href is built by `debugTracePath` in
@@ -88,6 +91,7 @@ const RouterRoutes = {
   [Route.CONTINUE]: '/continue',
   [Route.WATCH]: '/watch/:mediaUri/:episodeUri/:sourceUri?',
   [Route.READ]: '/read/:bookUri/:chapterUri',
+  [Route.READ_BOOK]: '/read/:bookUri',
   [Route.PARTY]: '/party',
   [Route.DEBUG_TRACE]: '/debug/trace',
   [Route.LOGIN_CALLBACK]: '/login/callback',

@@ -99,6 +99,15 @@ export const showBox = (name: string, box: () => Element | null | undefined = pa
   return () => { for (const end of ends) end() }
 }
 
+/**
+ * Keeps `at` as where `row` was on the entry the page shows, beside the places kept there already, so a page drawn on
+ * that entry, or on the one a replace puts in its place (`carryRows`), opens it there (`rowLeft`).
+ */
+export const keepRow = (row: string, at: number) => {
+  const rows = (globalThis.navigation?.currentEntry?.getState() as { rows?: Record<string, number> } | undefined)?.rows
+  globalThis.navigation?.updateCurrentEntry({ state: { rows: { ...rows, [row]: at } } })
+}
+
 let replacing: unknown
 
 /**

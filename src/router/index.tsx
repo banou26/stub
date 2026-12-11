@@ -24,6 +24,7 @@ import List from './list'
 import Continue from './continue'
 import Watch from './watch'
 import Read from './read'
+import ReadBook from './read/book'
 import Party from './party'
 import Debug from './debug'
 import NotFound from './not-found'
@@ -69,6 +70,7 @@ const Pages = () => {
           <WRoute path={getRouterRoutePath(Route.CONTINUE)} component={Continue}/>
           <WRoute path={getRouterRoutePath(Route.WATCH)} component={Watch}/>
           <WRoute path={getRouterRoutePath(Route.READ)} component={Read}/>
+          <WRoute path={getRouterRoutePath(Route.READ_BOOK)} component={ReadBook}/>
           <WRoute path={getRouterRoutePath(Route.PARTY)} component={Party}/>
           <WRoute path={getRouterRoutePath(Route.DEBUG_TRACE)}><Debug/></WRoute>
           <WRoute path={getRouterRoutePath(Route.LOGIN_CALLBACK)} component={LoginCallback}/>
