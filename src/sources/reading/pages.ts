@@ -1,3 +1,10 @@
+import type { FetchLike } from '../../worker/backoff'
+
+import { site, siteAsks, type Site } from '../../site'
+import { disabledOrigins } from '../../worker/disabled-origins'
+import { pages as webtoon } from '../webtoon/pages'
+import { READING_SITES, type ReadingSite } from './sites'
+
 /** A picture of a chapter: its address, and the size its platform draws it at, a height possibly fractional. */
 export type ChapterPicture = { url: string, width: number, height: number }
 
@@ -12,3 +19,18 @@ export type ChapterPicture = { url: string, width: number, height: number }
  * A read that fails (a relay error, a 5xx, no network) throws.
  */
 export type ChapterAnswer = { kind: 'pictures', pictures: ChapterPicture[] } | { kind: 'gone' | 'not-opened' }
+
+const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon }
+
+/**
+ * A chapter's pictures for stub's own reader, by its unit's uri (`webtoon:en.2154-315`), read through `fetch`; `retry`
+ * asks the platform afresh rather than an answer a cache holds. Answers `refused`, before any request, for a platform
+ * the viewer turned off, a platform stub's own reader does not read, and on a site of stub's that asks no reading
+ * platform (`siteAsks`); otherwise the platform's answer.
+ */
+export const readChapter = async (uri: string, fetch: FetchLike, retry = false, current: Site = site): Promise<ChapterAnswer | { kind: 'refused' }> => {
+  const [origin = '', id = ''] = uri.split(':')
+  const family = READING_SITES.find(row => row.origin === origin)?.family
+  const read = family && !disabledOrigins().has(origin) && siteAsks(origin, current) ? PAGES[family] : undefined
+  return read ? await read(id, fetch, retry) : { kind: 'refused' }
+}

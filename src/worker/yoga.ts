@@ -18,7 +18,8 @@ import { stubTrackerLink } from '../sources/stub/tracker'
 import { fetchImdbTitleCredits } from '../sources/omdb/extractor'
 import { fetchPerson, fetchPersonCreditsPage, type PersonCursors } from '../person'
 import { searchScene } from '../scene/search'
-import { fetch as upstreamFetch } from './fetch'
+import { readChapter } from '../sources/reading/pages'
+import { fetch as upstreamFetch, fetchWithBackoff } from './fetch'
 
 export type ServerContext = YogaInitialContext & {
 
@@ -119,6 +120,8 @@ export const osraResolvers = {
   fetchPerson: (uri: string, hintTitle?: string) => fetchPerson(uri, upstreamFetch, hintTitle),
   fetchPersonCreditsPage: (cursors: PersonCursors) => fetchPersonCreditsPage(cursors, upstreamFetch),
   fetchImdbTitleCredits: (imdbId: string) => fetchImdbTitleCredits(imdbId, upstreamFetch),
+  // over the fetch a source's chapter list is read with, its retries on a passing failure included
+  readChapter: (uri: string, retry?: boolean) => readChapter(uri, fetchWithBackoff, retry),
 }
 
 export type Resolvers = typeof osraResolvers
