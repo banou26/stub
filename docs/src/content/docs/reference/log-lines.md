@@ -292,7 +292,7 @@ flowchart TD
 | file:line | level | template |
 | --- | --- | --- |
 | `src/worker/resolvers/media/index.ts:36` | warn | `media: refused '<input.uri>', which names no uri` |
-| `src/worker/yoga.ts:32` | error | `Error: GQLError occurred on request: <operationName>`, with the error as `cause` |
+| `src/worker/yoga.ts:43` | error | `Error: GQLError occurred on request: <operationName>`, with the error as `cause` |
 | `src/urql.ts:25-40` | error | `Error: <error.message>`, with `GQL Error originated from <operationName>` as `cause` |
 
 The first is the only line a refused page prints, and it is printed instead of yielding: the generator

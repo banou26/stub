@@ -164,7 +164,7 @@ flowchart TD
 
 The gate at the bottom is `src/worker/resolvers/media/index.ts:34-37`, and `decodeRouteUri` is called on the line above it, at `:33`. That ordering is the whole point of the function: the resolver's own validators are the same two that refuse `ag%3A(...)`, so without the decode the refusal fires on a request that was perfectly good.
 
-**The throw is not caught anywhere on that path.** `decodeRouteUri` opens its `try` on `uri.ts:164` and calls `isUri(raw)` on `:163`, one line above it, so a segment like `foo:a,b` throws out of `decodeRouteUri` itself. `media/index.ts:33` is not inside a try either, and the app yoga is built with `maskedErrors: false` (`src/worker/yoga.ts:28`), so it surfaces to the page as a GraphQL error carrying the message rather than as the refusal on the very next line. Same input, two entirely different observable outcomes depending on whether the comma is in the second colon-separated segment or a later one.
+**The throw is not caught anywhere on that path.** `decodeRouteUri` opens its `try` on `uri.ts:164` and calls `isUri(raw)` on `:163`, one line above it, so a segment like `foo:a,b` throws out of `decodeRouteUri` itself. `media/index.ts:33` is not inside a try either, and the app yoga is built with `maskedErrors: false` (`src/worker/yoga.ts:39`), so it surfaces to the page as a GraphQL error carrying the message rather than as the refusal on the very next line. Same input, two entirely different observable outcomes depending on whether the comma is in the second colon-separated segment or a later one.
 
 That refusal is the only one in the system that logs, and the reason is worth carrying here:
 

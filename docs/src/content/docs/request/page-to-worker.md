@@ -74,15 +74,15 @@ and `Episode` are keyed by `_id` and every edge type answers null:
 > Omitting these compiles, because `satisfies KeyingConfig` does not force exhaustiveness, and shows
 > up only as a dev-console warning while the cache invents keys for unkeyable objects.
 
-**The worker boundary is osra, two keys, two directions.** `src/worker.ts:41-47` takes
-`handleRequest` off key `'yoga'`, which `src/worker/yoga.ts:112-118` exposes; `src/worker.ts:24-30`
+**The worker boundary is osra, two keys, two directions.** `src/worker.ts:42-48` takes
+`handleRequest` off key `'yoga'`, which `src/worker/yoga.ts:129-135` exposes; `src/worker.ts:25-31`
 exposes the page's own `fetch` back to the worker under key `'fetch'`, which
 `src/worker/fetch.ts:7-18` picks up. So a source's upstream request leaves the worker, crosses back
 into the page, and only there becomes a network call.
 
-**The app-level yoga runs unmasked** (`src/worker/yoga.ts:26-38`): `maskedErrors: false`, plus
+**The app-level yoga runs unmasked** (`src/worker/yoga.ts:37-49`): `maskedErrors: false`, plus
 `useErrorHandler`, `useDeferStream()` and `useExecutionCancellation()`. Its server context is `{}`
-(`src/worker/yoga.ts:42`), so the app resolvers only ever read `ctx.params` and `ctx.request.signal`.
+(`src/worker/yoga.ts:53`), so the app resolvers only ever read `ctx.params` and `ctx.request.signal`.
 The per-source yogas do not share that setting; each one carries a `maskError` that logs and re-wraps
 (`src/worker/extractor.ts:499-504`).
 
@@ -373,8 +373,8 @@ the top left instead of from a bad link.
 | --- | --- |
 | the page's one urql client | `src/urql.ts:19-50` |
 | graphcache key resolvers | `src/urql-keys.ts:16-44` |
-| page side of the osra boundary | `src/worker.ts:14-47` |
-| worker side, app yoga and the osra resolvers | `src/worker/yoga.ts:25-119` |
+| page side of the osra boundary | `src/worker.ts:15-48` |
+| worker side, app yoga and the osra resolvers | `src/worker/yoga.ts:24-135` |
 | the fan-out driver, and the uri gate | `src/worker/resolvers/media/index.ts:30-93` |
 | one yoga and one urql client per source | `src/worker/extractor.ts:411-549` |
 | the fan-out itself | `src/worker/extractor.ts:777-851` |

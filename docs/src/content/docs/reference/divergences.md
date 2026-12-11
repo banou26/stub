@@ -294,7 +294,7 @@ are accepted and unused.
 That is deliberate rather than broken. Every one of these yogas is private and in-process, and the
 caller is the worker's own fan-out, so a masked message would only hide a source's failure from the
 code trying to log it. The app-facing yoga states the same intent without the ceremony:
-`src/worker/yoga.ts:28` is simply `maskedErrors: false`. Only the name of the hook says otherwise.
+`src/worker/yoga.ts:39` is simply `maskedErrors: false`. Only the name of the hook says otherwise.
 
 ---
 
