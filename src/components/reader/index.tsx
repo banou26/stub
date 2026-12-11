@@ -11,9 +11,15 @@ import { edgesOf, near, progressOf, RETRIES } from './strip'
  * Where the reader is: `top`, the share of the strip above the screen's top, which every width keeps, as each picture's
  * height follows the width; `progress`, how far down it is (`progressOf`); and `moved`, how far the viewer just scrolled
  * the window, down positive, 0 for a scroll of the reader's own and for the browser's, which holds the window at the
- * page's end as the page under the strip gets shorter.
+ * page's end as the page under the strip gets shorter: a move up that leaves the window at the page's end, or that comes
+ * FELT_MS after the viewer's last wheel, key, press, touch move or scroll.
  */
 export type Place = { top: number, progress: number, moved: number }
+
+/** How long after the viewer's last input or scroll a move of the window up is still theirs. */
+const FELT_MS = 500
+
+const INPUTS = ['wheel', 'keydown', 'pointerdown', 'touchmove']
 
 type Tried = { failed: number, waiting: boolean }
 
@@ -97,6 +103,8 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
     let width = 0
     let last = scrollY
     let frame = 0
+    let felt = -Infinity
+    const feel = () => { felt = performance.now() }
     const update = (own: boolean) => {
       const { top, height, width: wide } = element.getBoundingClientRect()
       // a scroll heard after the strip's width changed and before the observer is told is the browser's: the place
@@ -106,8 +114,11 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
       const next = near(edgesOf(pictures, wide), -top, innerHeight)
       setShown(shown => shown[0] === next[0] && shown[1] === next[1] ? shown : next)
       const { scrollHeight, clientHeight } = document.documentElement
-      const held = scrollY < last && scrollY + clientHeight >= scrollHeight - 1
-      told.current.onPlace?.({ top: place.current, progress: progressOf(-top, height, innerHeight), moved: own || held ? 0 : scrollY - last })
+      // the browser holds the window at the end of a page that got shorter, and what is under the strip can grow back
+      // before this frame, so the window's being at the page's end is not enough to tell its move from the viewer's
+      const theirs = !own && (scrollY > last || (scrollY < last && performance.now() - felt < FELT_MS && scrollY + clientHeight < scrollHeight - 1))
+      if (theirs) feel()
+      told.current.onPlace?.({ top: place.current, progress: progressOf(-top, height, innerHeight), moved: theirs ? scrollY - last : 0 })
       last = scrollY
     }
     const jump = () => {
@@ -126,10 +137,12 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
     jump()
     resized.observe(element)
     addEventListener('scroll', scrolled, { passive: true })
+    for (const input of INPUTS) addEventListener(input, feel, { capture: true, passive: true })
     return () => {
       cancelAnimationFrame(frame)
       resized.disconnect()
       removeEventListener('scroll', scrolled)
+      for (const input of INPUTS) removeEventListener(input, feel, { capture: true })
     }
   }, [])
   useEffect(() => () => { for (const timer of timers.current) clearTimeout(timer) }, [])

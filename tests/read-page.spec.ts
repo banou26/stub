@@ -1500,6 +1500,35 @@ for (const pictures of [30, 4]) {
   })
 }
 
+test('the window the browser moves up as the book\'s row gets shorter at the page\'s end, the row back before the next frame, is no scroll of the viewer\'s after End', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await readOn(page, 40)
+  await expect.poll(() => keptPlaces(page)).toEqual([[EN_312, 400, 1000, expect.any(Number)]])
+  await page.keyboard.press('End')
+  await expect(place(page)).toHaveText('100%')
+  await page.waitForTimeout(1_800)
+  const [end, shorter, held, back] = await page.locator('.tracking').evaluate(row => {
+    const most = () => document.documentElement.scrollHeight - document.documentElement.clientHeight
+    const end = scrollY
+    row.style.display = 'none'
+    const shorter = most()
+    const held = scrollY
+    row.style.display = ''
+    return [end, shorter, held, most()]
+  })
+  expect([held < end, held], 'the control: the browser held the window at the shorter page\'s end').toEqual([true, shorter])
+  expect(back, 'the row back within the task').toBe(end)
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'nothing raised').toHaveValue('311')
+  expect(await keptPlaces(page), 'nothing kept finished').toEqual([[EN_312, 400, 1000, expect.any(Number)]])
+})
+
 test('a scroll to 86 percent still moving when End is pressed counts the chapter read, and Next after it raises stub\'s list', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
