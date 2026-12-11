@@ -9,7 +9,7 @@ and writes it into the store. The page finds out because the store emits `media:
 page's own read runs again.
 
 That hook is the whole funnel. `upsertMedia` has exactly two callers in the tree
-(`src/worker/extractor.ts:127` and `src/worker/similar-consumer.ts:255`, the second with an empty row
+(`src/worker/extractor.ts:127` and `src/worker/similar-consumer.ts:508`, the second with an empty row
 list), and `upsertEpisodes` and `upsertOrigins` have exactly one each, both in the same file. Nothing
 else in `src/` writes a media, an episode or an origin.
 

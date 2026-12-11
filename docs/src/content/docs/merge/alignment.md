@@ -354,13 +354,13 @@ two reference sets is not read as an inconsistency.
   `findAggregatedEpisodesForMedia` (`db.ts:466`), which is **before** the alignment, so its groups are
   keyed on numbers that have since moved. What actually merges Crunchyroll's 13 into everyone else's
   1 is the resolver's second grouping, on the post-alignment number, at
-  `src/worker/resolvers/media/index.ts:209-213`. The [episodes read](/read/episodes/) draws that
+  `src/worker/resolvers/media/index.ts:204-208`. The [episodes read](/read/episodes/) draws that
   double pass in full.
 - **It does not hide anything.** Every episode handed in is handed back, either as itself or as a
   renumbered copy. Dropping rows is [the window](/merge/windowing/), one step later in
   `findRunEpisodes`.
 - **It does not run on the fallback path.** When no handle resolves to a cluster,
-  `src/worker/resolvers/media/index.ts:204` calls `findAggregatedEpisodesForMedia` directly: the walk
+  `src/worker/resolvers/media/index.ts:199` calls `findAggregatedEpisodesForMedia` directly: the walk
   and the number grouping still happen, and neither `alignRunEpisodes` nor `runEpisodes` does.
 - **It does not read a score, except through the length.** `alignmentOffset` sees dates and numbers
   only. The scores decide `runLength`, which decides which origins are the reference, and that is the

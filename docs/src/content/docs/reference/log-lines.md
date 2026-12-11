@@ -173,7 +173,7 @@ matched by `ASKED`.
 
 :::danger
 **Nothing logs the union.** The line that reports the weld is printed **after** it happened:
-`similar-consumer.ts:254-256` sets `record.settled = true`, `await upsertMedia([], [{ mediaUri, handleUri, relation: 'SAME_AS' }])`,
+`similar-consumer.ts:499-508` sets `record.settled = true`, `await upsertMedia([], [{ mediaUri, handleUri, relation: 'SAME_AS' }])`,
 and only then prints `claimed`. Inside that call, `graph.link` at `src/worker/store/db.ts:193` is a
 union-find union with no inverse, and it prints nothing at all: not the link, not the component that
 disappeared into another, not the scope that decided which of the four cells applied. A `claimed` line
@@ -428,7 +428,7 @@ a console to warnings and errors keeps the whole trace, and the level tells you 
 a pair is healthy. **Read the verb, not the colour.**
 
 The split that does carry meaning is narrower than the level: an `Error` object with a `cause` is used
-wherever a throw was caught (`extractor.ts:757`, `:761`, `:836`, `similar-consumer.ts:260`,
+wherever a throw was caught (`extractor.ts:757`, `:761`, `:836`, `similar-consumer.ts:259`,
 `yoga.ts:32`, `urql.ts:25`), so the stack survives; a plain string is used wherever the code decided
 something rather than caught something.
 

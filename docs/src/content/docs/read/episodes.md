@@ -3,7 +3,7 @@ title: Aggregating episodes
 description: "Media.episodes: the read the code itself calls the most dangerous in the tree, the four things that keep it safe, and why the same list is grouped by number twice."
 ---
 
-`Media.episodes` is nineteen lines at `src/worker/resolvers/media/index.ts:180-218`. It takes an
+`Media.episodes` is nineteen lines at `src/worker/resolvers/media/index.ts:175-213`. It takes an
 aggregated media, walks the store for every episode any of its rows published, and returns one row
 per episode number. Nothing else on the page can produce a wrong watch link, and the store gives it
 no help at all: [`upsertEpisodes`](/write/upsert-episodes/) writes episodes with no placeholder gate,
@@ -121,7 +121,7 @@ The cluster is not read from `parent.uri`, and it is not read from `handleUris[0
 whichever handle answers first. The comment at `index.ts:190-196` carries both halves of that
 decision:
 
-`src/worker/resolvers/media/index.ts:190-196`
+`src/worker/resolvers/media/index.ts:185-191`
 
 > The cluster is read from the FIRST HANDLE, not from `parent.uri` through findMediaForPage:
 > that one falls back through handles and prefers an attached run, so it can answer with a

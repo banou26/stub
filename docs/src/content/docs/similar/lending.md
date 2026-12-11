@@ -211,7 +211,7 @@ That is structural rather than incidental. The funnel's gate is
 `isRunAnswerFrom` (`src/sources/similar.ts`): `answer.origin === origin && answer.scope !==
 'CONTAINER' && answer.id !== showId`. A lent season passes all three, because
 `scopeOf` at `extractor.ts:174` stamps `RUN` on anything whose id is not the bare series id. The
-consumer would then claim it `SAME_AS` at `src/worker/similar-consumer.ts:467`, which is precisely the
+consumer would then claim it `SAME_AS` at `src/worker/similar-consumer.ts:468`, which is precisely the
 weld the lend exists to avoid. A lend is a media answer that carries no identity, and only the `media`
 path can express that: `similarMedia`'s whole contract is that its answer **is** the caller's run.
 
@@ -267,10 +267,10 @@ flowchart LR
 *Everything from `alignRunEpisodes` rightwards is blue, which means it is recomputed on every read and persists nothing. The one grey node is the branch the inventory for this page does not mention: an uncorroborated length does not window the loan, it declines it.*
 
 The wiring is `findRunEpisodes` (`src/worker/store/db.ts`), three lines: walk, align, window.
-`Media.episodes` calls it rather than the bare walk (`src/worker/resolvers/media/index.ts:202-204`),
+`Media.episodes` calls it rather than the bare walk (`src/worker/resolvers/media/index.ts:197-199`),
 and the comment above that line names this page's subject directly:
 
-`src/worker/resolvers/media/index.ts:194-196`
+`src/worker/resolvers/media/index.ts:189-191`
 
 > the FIRST handle that resolves, not the first handle. They all reach the same cluster, but a uri
 > whose row has not landed yet resolves to nothing, and taking that as "no cluster" dropped the page

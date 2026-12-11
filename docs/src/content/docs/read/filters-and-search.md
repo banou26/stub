@@ -7,7 +7,7 @@ description: "What a listing decides after the store has been read, the order th
 can ask for lives on one input (`schema.gql:715-755`): `search`, `status`, `season`, `seasonYear`,
 `categories`, `formats`, `genres`, `tags`, `sorts`. None of it reaches the store. The graph has no
 index on a genre, no notion of a format and no query language: `getPage`
-(`src/worker/resolvers/media/index.ts:110-163`) reads clusters, aggregates them into rows, and only
+(`src/worker/resolvers/media/index.ts:110-160`) reads clusters, aggregates them into rows, and only
 then decides which rows the caller asked for.
 
 That makes the interesting part the **order**. There are four passes after the read, they are not
@@ -371,7 +371,7 @@ highest-scored member that named one.
 ### The naming trap
 
 ```ts
-// src/worker/resolvers/media/index.ts:155-161
+// src/worker/resolvers/media/index.ts:152-158
 for (const sort of sorts) {
   if (sort === 'POPULARITY') {
     aggregated.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))

@@ -335,7 +335,7 @@ if (!asked) return
 > for the catalogue.
 
 It is the mechanism that is off pattern rather than the decision. Nothing breaks, because the app's
-`mediaPage` generator never waits on a particular source (`media/index.ts:166` yields the whole
+`mediaPage` generator never waits on a particular source (`media/index.ts:163` yields the whole
 store on its first pass), so the only cost is that AniList contributes no uri to `insertedUris`. Every
 `media` and `similarMedia` resolver in the tree yields first; this one does not, and
 `yield { mediaPage: { nodes: [] } }` would cost nothing.

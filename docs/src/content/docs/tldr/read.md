@@ -11,7 +11,7 @@ A read is a **view**. `aggregateMedia`, `alignRunEpisodes` and `runEpisodes` run
 | --- | --- | --- |
 | `Subscription.media` (`resolvers/media/index.ts:30`) | one media page | `findMediaForPage`, which prefers an attached run |
 | `Subscription.mediaPage` (`media/index.ts:94`) | listings, search, season pages | `findAllAggregatedMedia`, over the whole store until a source answers |
-| `Media.episodes` (`media/index.ts:180`) | the episode rows under a media | `findRunEpisodes`, off the first SAME_AS handle that resolves |
+| `Media.episodes` (`media/index.ts:175`) | the episode rows under a media | `findRunEpisodes`, off the first SAME_AS handle that resolves |
 | `ctx.findAggregatedMedia` (`worker/extractor.ts:81`) | a source asking what the store already holds | first non-empty handle cluster, never `preferAttachedRun` |
 
 All four mint an id: `clusterId` calls `graph.componentId`, which writes a `crypto.randomUUID()` into `componentIds` for a never-aggregated component (`store/graph.ts:234-244`), removable only by `graph.clear`, so the [read/write line](/invariants/view-or-write/) is not where the names put it.
@@ -91,21 +91,21 @@ Score order decides the spelling that survives, so the top-scored source's title
 
 ## Episodes
 
-`Media.episodes` walks **SAME_AS handles only** (`sameAsHandleUris`, `aggregate.ts:103`): a PART_OF node is a show, and `unogs` hangs every season's episodes, renumbered 1..n, off one, so a leaked handle makes the row count the longest season. The cluster comes from the first handle that **resolves** (`media/index.ts:198-201`), since a row still in flight resolves to `[]`, and reading that as no cluster drops the page onto the unwindowed walk.
+`Media.episodes` walks **SAME_AS handles only** (`sameAsHandleUris`, `aggregate.ts:103`): a PART_OF node is a show, and `unogs` hangs every season's episodes, renumbered 1..n, off one, so a leaked handle makes the row count the longest season. The cluster comes from the first handle that **resolves** (`media/index.ts:193-196`), since a row still in flight resolves to `[]`, and reading that as no cluster drops the page onto the unwindowed walk.
 
 `findAggregatedEpisodesForMedia` (`db.ts`) walks HAS_EPISODE for every member, expands each episode into its **EPISODE_SAME_AS component first**, then folds by number in `mergeByEpisodeNumber` (`db.ts`). Component first reaches episodes the HAS_EPISODE walk never saw, since a sibling hanging off a media uri outside this cluster arrives with it, and asserted sameness outranks a coincidence of numbering. The number step is safe only because the input is one run, and takes a positive whole number alone, `Number.isInteger(value) && value > 0` (`db.ts:492`), so specials stay separate. It exists because nothing mints an episode handle between two metadata sources (`db.ts:472-473`): twelve kitsu episodes plus twelve anizip ones drew twenty four rows before it (2026-09-09).
 
-Every refusal returns `parent.episodes ?? []`, always `[]` since both `aggregateMedia` seeds set it, so a missing row looks like a show with none. The resolver filters on `!= null` (`media/index.ts:208`), looser than the merge, so a zero-numbered episode draws first. Windowing and lending: [episodes](/read/episodes/).
+Every refusal returns `parent.episodes ?? []`, always `[]` since both `aggregateMedia` seeds set it, so a missing row looks like a show with none. The resolver filters on `!= null` (`media/index.ts:203`), looser than the merge, so a zero-numbered episode draws first. Windowing and lending: [episodes](/read/episodes/).
 
 ## Filters, search, sorts
 
 | rule | where | what it decides |
 | --- | --- | --- |
-| `applyMediaFilters` runs AFTER `hideAttachedContainers` | `media/index.ts:130`, then `:137` | a container hides only when a run cluster in the same list points at it, so filtering first leaves an orphan card for the series a movie belonged to |
+| `applyMediaFilters` runs AFTER `hideAttachedContainers` | `media/index.ts:307`, then `:311` | a container hides only when a run cluster in the same list points at it, so filtering first leaves an orphan card for the series a movie belonged to |
 | strict: an absent field fails | `store/filter.ts:33-40` | genres and tags lowercase both sides and narrow, formats and categories are case-sensitive alternatives |
 | status is a filter like any other | `filter.ts:42-52` | the bundled catalogue publishes no status (192 of 219 SUMMER 2026 rows read UPCOMING in a dump cut six weeks early), so it drops every row only that catalogue describes |
 | `SEARCH_RELEVANCE_THRESHOLD` 0.7 | `sources/utils.ts` | a row with no titles scores 0 and is always dropped when `search` is set |
-| the sorts loop re-sorts in place, after the relevance pass | `media/index.ts:154-161` | a sort named alongside a query discards the ranking; the loop is `for (const sort of sorts)`, so two members in one request run two full sorts and the last wins. The only guard is a client ternary at `router/search/index.tsx:228` |
+| the sorts loop re-sorts in place, after the relevance pass | `media/index.ts:151-158` | a sort named alongside a query discards the ranking; the loop is `for (const sort of sorts)`, so two members in one request run two full sorts and the last wins. The only guard is a client ternary at `router/search/index.tsx:228` |
 | `POPULARITY` ascending, `POPULARITY_DESC` descending | `store/filter.ts` `applyMediaSorts` | the names mean what the `_DESC` suffix means everywhere, AniList's own enum included; the home row and the search page ask for `POPULARITY_DESC`; an unranked media sorts last in both directions (fixed 2026-09-12, it was inverted before) |
 | rebuilds debounced 100 ms on `media:changed` alone | `media/index.ts:108` | an episode landing redraws a media page and not a listing |
 

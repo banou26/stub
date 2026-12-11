@@ -187,7 +187,7 @@ count is deliberately the aggregate's own, `:172-173`:
 > the same number the aggregate publishes, so a source is asked against what the page shows
 > rather than a second opinion assembled here (store/consensus.ts)
 
-The filter drawn as `C3` is `planSimilarAsks` at `similar-consumer.ts:315`. It reads `origins`, built
+The filter drawn as `C3` is `planSimilarAsks` at `similar-consumer.ts:316`. It reads `origins`, built
 at `:147` from **every** cluster member rather than only the runs collected at `:144`.
 
 Right side, `src/sources/crunchyroll/extractor.ts:552-559`. `seasonForShow` fetches the season list,
@@ -256,11 +256,11 @@ flowchart LR
 > with JustWatch's numbering, the very collision under repair), asks on every operation unless it
 > remembers the policy, and asks only for the pointers it happens to hold. The worker sees the whole
 > cluster: the best day-precise date across members, every title, the highest-scored episode count,
-> ani.zip's episode titles, and every container the run is PART_OF whatever source or fuzzy pass
-> produced the edge. `Subscription.media` is the only caller, which is what keeps this off listings.
+> ani.zip's episode titles, and every container a source hangs the run off. `Subscription.media` is
+> the only caller, which is what keeps this off listings.
 >
-> Pure of the extractor on purpose: worker/extractor.ts cannot load under vitest, so the asking and
-> the claiming are here and the resolver only wires them.
+> Pure of the extractor on purpose, which reaches every source and urql: the reading, the asking and
+> the claiming are here, pinned with no source and no mock, and the resolver only wires them.
 
 The single call site is `src/worker/resolvers/media/index.ts:76`, inside the `read()` that
 `Subscription.media` re-runs on every `media:changed`:

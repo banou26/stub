@@ -24,7 +24,7 @@ flowchart TD
   D1 -->|"one ask per owed container"| ASK["deps.ask('cr', input)<br/><small>similarOutcomeFrom('app'), extractor.ts:314</small>"]
   ASK --> D2{"did an answer come back that names our show?<br/><small>outcome === 'answered', no present run, verdict.ok</small>"}
   D2 -->|"declined, refused, refused-by-origin or refused-by-title"| STOP
-  D2 -->|"cr:G24H1N3MP-GS00374452"| CLAIM["upsertMedia([], [one SAME_AS claim])<br/><small>similar-consumer.ts:255, newMedias is EMPTY</small>"]
+  D2 -->|"cr:G24H1N3MP-GS00374452"| CLAIM["upsertMedia([], [one SAME_AS claim])<br/><small>similar-consumer.ts:508, newMedias is EMPTY</small>"]
   CLAIM --> D3{"does the answer's uri have a row yet?<br/><small>[mediaUri, handleUri].filter(uri =&gt; !graph.has(uri))</small>"}
   D3 -->|"the answering extractor's batch has not flushed"| PEND["defer(uri, claim) into pendingClaims<br/><small>db.ts:126-130, stored under each missing end</small>"]
   PEND -->|"the claim sleeps until a row lands"| ROW["mediaInserter flushes 50ms later and stores the answer's own row<br/><small>isNew, so landed.push(uri) replays the pending claim</small>"]

@@ -79,6 +79,6 @@ flowchart TD
 
 *The seven brakes on the read, ask, claim, emit, read cycle ([loop](/similar/loop/)).*
 
-The claim is made with no rows and parks under `pendingClaims` (store/db.ts:124) until the answering extractor's own insertion lands, because `mediaInserter` batches on a 50ms `setTimeout`. `record.settled = true` is set one line BEFORE that `await upsertMedia` (similar-consumer.ts:254-255), so a claim waiting on a row that never lands sits in an unbounded map only `resetStore` clears (db.ts:512), the pair closed and the `claimed` line printed either way (similar-consumer.ts:256).
+The claim is made with no rows and parks under `pendingClaims` (store/db.ts:124) until the answering extractor's own insertion lands, because `mediaInserter` batches on a 50ms `setTimeout`. `record.settled = true` is set one line BEFORE that `await upsertMedia` (similar-consumer.ts:499-508), so a claim waiting on a row that never lands sits in an unbounded map only `resetStore` clears (db.ts:512), the pair closed and the `claimed` line printed either way (similar-consumer.ts:256).
 
 Every constant, refusal and trap named across these pages, with its file and line in one place: [/tldr/rules/](/tldr/rules/).

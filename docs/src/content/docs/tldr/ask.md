@@ -12,7 +12,7 @@ wouter hands a route segment through undecoded, so every uri passes `decodeRoute
 | | `Subscription.media` | `Subscription.mediaPage` |
 | --- | --- | --- |
 | uri gate | `decodeRouteUri` then `isUri \|\| isAggregatedUri` (media/index.ts:35) | none |
-| root operation | `MEDIA` (media/index.ts:54) | `MEDIA_PAGE` (media/index.ts:198) |
+| root operation | `MEDIA` (media/index.ts:54) | `MEDIA_PAGE` (media/index.ts:193) |
 | reads the fan-out payload | no | yes, via `extractUris` on `mediaPage.nodes` |
 | re-ask | `askOrigins` on every newly named origin | none |
 | re-read trigger | `media:changed`, `episode:changed` | `media:changed`, debounced 100ms |

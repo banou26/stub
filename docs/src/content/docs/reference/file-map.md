@@ -298,7 +298,7 @@ flowchart LR
 ```
 
 *Nine rules, three of them out of one file. `Media.episodes` at
-`src/worker/resolvers/media/index.ts:180-218` is thirty-nine lines, thirteen of them comment, and
+`src/worker/resolvers/media/index.ts:175-213` is thirty-nine lines, thirteen of them comment, and
 every rule it turns on is defined somewhere else.*
 
 Two of those moves carry their reasoning in the file, and both are worth reading whole.
@@ -309,12 +309,12 @@ Two of those moves carry their reasoning in the file, and both are worth reading
 > cannot be imported under vitest (it reaches urql, which is CommonJS) and an untestable filter on the
 > most dangerous read in the tree is not good enough.
 
-`src/worker/resolvers/media/index.ts:181-182`, at the call site, pointing back:
+`src/worker/resolvers/media/index.ts:342-343`, at the call site, pointing back:
 
 > SAME_AS ONLY. See `sameAsHandleUris`, which carries the reasoning and the test: this module
 > cannot be imported under vitest, so the rule lives where it can be pinned.
 
-And the same pattern for `preferAttachedRun`, `src/worker/resolvers/media/index.ts:142-144`:
+And the same pattern for `preferAttachedRun`, `src/worker/resolvers/media/index.ts:139-141`:
 
 > A show whose run is in the store is shown as that run: see `preferAttachedRun` in
 > store/db.ts, where the choice lives so it can be pinned (this module reaches urql and
@@ -330,8 +330,8 @@ And the same pattern for `preferAttachedRun`, `src/worker/resolvers/media/index.
 
 The `similarMedia` half went the same way. `src/worker/similar-consumer.ts:12-13`:
 
-> Pure of the extractor on purpose: worker/extractor.ts cannot load under vitest, so the asking and
-> the claiming are here and the resolver only wires them.
+> Pure of the extractor on purpose, which reaches every source and urql: the reading, the asking and
+> the claiming are here, pinned with no source and no mock, and the resolver only wires them.
 
 And `src/worker/similar-document.ts:1-2`:
 

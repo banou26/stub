@@ -300,7 +300,7 @@ session adds nothing after the first ask.
 
 One subsystem is built on the wait rather than merely tolerating it.
 
-**`resolveSimilarRuns` calls `upsertMedia` with no rows at all.** `src/worker/similar-consumer.ts:255`:
+**`resolveSimilarRuns` calls `upsertMedia` with no rows at all.** `src/worker/similar-consumer.ts:508`:
 
 ```ts
 await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: 'SAME_AS' }])

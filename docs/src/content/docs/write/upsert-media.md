@@ -33,7 +33,7 @@ forgets to await it still sees a store that has already moved.
 
 There are two callers, and they use it in opposite ways. `mediaInserter`, the DataLoader in
 `src/worker/extractor.ts:106-134`, calls it at `extractor.ts:127` with up to 250 rows and their
-handle pairs. `resolveSimilarRuns` calls it at `src/worker/similar-consumer.ts:255` with **no rows at
+handle pairs. `resolveSimilarRuns` calls it at `src/worker/similar-consumer.ts:508` with **no rows at
 all** and a single claim. Both are covered below.
 
 ## The three phases
@@ -455,7 +455,7 @@ is the conservative direction: the graph did record something new.
 
 ## The second caller: a claim with no rows
 
-`src/worker/similar-consumer.ts:255`:
+`src/worker/similar-consumer.ts:508`:
 
 ```ts
 await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: 'SAME_AS' }])

@@ -114,10 +114,10 @@ Everything before a source is asked anything.
 | E2 | `src/worker/resolvers/media/index.ts:34` | `!requestedUri \|\| !(isUri(requestedUri) \|\| isAggregatedUri(requestedUri))` | `console.warn` at `:36`, then `return` at `:37`: the generator ends without yielding, yoga answers 204, the page sits empty. **The only refusal in the system that logs.** |
 | E3 | `media/index.ts:72` | `if (!cluster.length) return undefined` | `read()` answers nothing, so nothing is yielded this round. The page waits for the next `media:changed`. |
 | E4 | `media/index.ts:61` | `if (!unasked.length) return` | no re-ask: every origin the widened uri names has been asked already. `askedOrigins` only ever grows. |
-| E5 | `media/index.ts:184` | `if (!handleUris.length) return parent.episodes ?? []` | `Media.episodes` falls back to whatever the aggregate carried; the store is not walked. |
-| E6 | `media/index.ts:205` | `if (!episodeGroups.length) return parent.episodes ?? []` | same fallback, after the walk found nothing. |
-| E7 | `media/index.ts:208` | `.filter(ep => ep.episodeNumber != null)` | an unnumbered episode never reaches the page. This is why `makeMovieEpisode` keeps `episodeNumber: 1` rather than null. |
-| E8 | `media/index.ts:149` | `entry.score >= SEARCH_RELEVANCE_THRESHOLD` where the constant is `0.7` (`sources/utils.ts`) | a search hit whose title does not match the query is dropped: sources do loose, sometimes semantic, server-side matching. |
+| E5 | `media/index.ts:179` | `if (!handleUris.length) return parent.episodes ?? []` | `Media.episodes` falls back to whatever the aggregate carried; the store is not walked. |
+| E6 | `media/index.ts:200` | `if (!episodeGroups.length) return parent.episodes ?? []` | same fallback, after the walk found nothing. |
+| E7 | `media/index.ts:203` | `.filter(ep => ep.episodeNumber != null)` | an unnumbered episode never reaches the page. This is why `makeMovieEpisode` keeps `episodeNumber: 1` rather than null. |
+| E8 | `media/index.ts:146` | `entry.score >= SEARCH_RELEVANCE_THRESHOLD` where the constant is `0.7` (`sources/utils.ts`) | a search hit whose title does not match the query is dropped: sources do loose, sometimes semantic, server-side matching. |
 | E9 | `resolvers/origin/index.ts:19` | `if (!args.input.id) return` | 204. This path has no `stamp`, so any source reading `policyFor` on it counts a context miss and gets `UNKNOWN_POLICY`. |
 | E10 | `resolvers/origin/index.ts:48` | `if (!args.input.ids \|\| args.input.ids.length === 0) return` | 204, same path, same missing stamp. |
 | E11 | `extractor.ts:747` | `if (fanout.joined.has(extractor)) return` | a source registering mid-subscription joins exactly once. |
@@ -232,16 +232,16 @@ The funnel answers with an outcome and never an error. The two words are a contr
 | K12 | `similar-consumer.ts:281` | `if (!policyFor({ context }).crossSource) return` | a listing spends no cross-source work: `MEDIA_PAGE` is the one root with `crossSource: false` (`request-context.ts:61`). |
 | K13 | `similar-consumer.ts:283` | `if (!asks.length) return` | nothing owed. |
 | K14 | `similar-consumer.ts:286` | `if (!hasEvidence(evidence)) return` | nothing to ask with. |
-| K15 | `similar-consumer.ts:289` | `if (record.settled) return` | this pair is done for the session. |
-| K16 | `similar-consumer.ts:292-295` | `if (!evidence.titles?.length)` | `skipped`, logged once per record: an answer could not be checked against the show. |
+| K15 | `similar-consumer.ts:557` | `if (record.settled) return` | this pair is done for the session. |
+| K16 | `similar-consumer.ts:293-296` | `if (!evidence.titles?.length)` | `skipped`, logged once per record: an answer could not be checked against the show. |
 | K17 | `similar-consumer.ts:192` | `if (start.driver)` | `deferred`: one driver per record, and the loop re-checks the newest question when the in-flight ask settles. |
 | K18 | `similar-consumer.ts:204` | `if (record.settled \|\| !record.latest \|\| isAsked(record, record.latest)) return` | the question repeats. `isAsked` reads two memories: `fingerprints` (the source's question) and `refusedTitles` (the show check). |
 | K19 | `similar-consumer.ts:207-210` | `if (record.asks >= MAX_ASKS_PER_PAIR)` where the constant is `4` (`:41`) | `settled (cap 4 reached)`. |
 | K20 | `similar-consumer.ts:225` | `if (record.settled)` after the ask returned | `dropped`: the pair settled while the ask was in flight. |
 | K21 | `similar-consumer.ts:228` | `if (result.outcome === 'declined')` | `return`, and the next read retries it. Nothing is recorded, because the source never saw the question. |
 | K22 | `similar-consumer.ts:231-234` | `if (result.outcome === 'refused')` | the fingerprint is recorded and the loop **continues**: the same evidence is not put again, but new evidence will be. |
-| K23 | `similar-consumer.ts:243-244` | `const present = (await findAggregatedMedia(ask.runUri)).find(media => media.origin === ask.origin && media.scope !== 'CONTAINER')` | `refused-by-origin` when the answer is not the run already there. A second run of one origin in one cluster is two seasons welded. |
-| K24 | `similar-consumer.ts:249-252` | `if (!verdict.ok)` from `answerNamesOurShow`, threshold `SHOW_TITLE_THRESHOLD = 0.9` (`similar.ts:303`) | `refused-by-title`, recorded against the titles it was checked with, so a title landing later reopens it. |
+| K23 | `similar-consumer.ts:454` | `const present = (await findAggregatedMedia(ask.runUri)).find(media => media.origin === ask.origin && media.scope !== 'CONTAINER')` | `refused-by-origin` when the answer is not the run already there. A second run of one origin in one cluster is two seasons welded. |
+| K24 | `similar-consumer.ts:493` | `if (!verdict.ok)` from `answerNamesOurShow`, threshold `SHOW_TITLE_THRESHOLD = 0.9` (`similar.ts:303`) | `refused-by-title`, recorded against the titles it was checked with, so a title landing later reopens it. |
 | K25 | `similar.ts:320` | `if (!ours.length \|\| !theirs.length) return { ok: false, score: 0 }` | either side empty is a refusal, not a pass: an answer that cannot be checked is not verified. |
 
 `extractor.ts:351` is the one that looks like a refusal and is not: a repeat of a question already in

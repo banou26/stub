@@ -26,7 +26,7 @@ page.
 :::danger[A verdict here ends in a union with no inverse]
 `pickSimilarSeason` writes nothing. It returns a season, the source turns that season into a
 season-scoped uri, the answer travels back through the funnel, and the consumer claims it as
-`SAME_AS` of the run (`src/worker/similar-consumer.ts:255`). That claim reaches
+`SAME_AS` of the run (`src/worker/similar-consumer.ts:508`). That claim reaches
 `graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at `src/worker/store/db.ts:193`, which is
 a union-find union. There is no unlink anywhere in the repo, and the only reset is `resetStore()` in `db.ts`,
 which empties the whole store and is tests only.

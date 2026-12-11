@@ -19,7 +19,7 @@ one part of the store that can be re-read as often as you like; the writes that 
 read are on [upsertMedia](/write/upsert-media/) and [the fuzzy merge](/merge/fuzzy-merge/). And
 **none of them is really asynchronous**: `findAggregatedMedia` and `findMediaForPage` are declared
 `async` and contain no `await` of any I/O, because the store is a set of in-memory `Map`s
-(`src/worker/store/graph.ts:124-140`). The `await` at `src/worker/resolvers/media/index.ts:145` costs a
+(`src/worker/store/graph.ts:124-140`). The `await` at `src/worker/resolvers/media/index.ts:142` costs a
 microtask and nothing else.
 
 ## `findAggregatedMedia`: resolve, then the label gate, then one space

@@ -20,7 +20,7 @@ if (await fuzzyMergeMediaClusters(clusters)) {
 ```
 
 That is a read. The generator around it re-runs on every debounced `media:changed`
-(`debouncedListenIterator(['media:changed'], 100)` at `media/index.ts:193`), so the pass runs again
+(`debouncedListenIterator(['media:changed'], 100)` at `media/index.ts:188`), so the pass runs again
 each time the store moves, at most ten times a second while a fan-out is landing, over whatever
 clusters the page is showing.
 

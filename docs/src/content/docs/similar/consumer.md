@@ -21,11 +21,11 @@ plans, what it refuses, what it remembers, and what it finally writes.
 > with JustWatch's numbering, the very collision under repair), asks on every operation unless it
 > remembers the policy, and asks only for the pointers it happens to hold. The worker sees the whole
 > cluster: the best day-precise date across members, every title, the highest-scored episode count,
-> ani.zip's episode titles, and every container the run is PART_OF whatever source or fuzzy pass
-> produced the edge. `Subscription.media` is the only caller, which is what keeps this off listings.
+> ani.zip's episode titles, and every container a source hangs the run off. `Subscription.media` is
+> the only caller, which is what keeps this off listings.
 >
-> Pure of the extractor on purpose: worker/extractor.ts cannot load under vitest, so the asking and
-> the claiming are here and the resolver only wires them.
+> Pure of the extractor on purpose, which reaches every source and urql: the reading, the asking and
+> the claiming are here, pinned with no source and no mock, and the resolver only wires them.
 
 ## The one call site
 
@@ -85,17 +85,17 @@ only when the run has a date or a count but no title, `hasEvidence` is satisfied
 (`src/sources/similar.ts:83-87`), and an answer with nothing to check against could never be verified.
 That path logs once per record and spends no ask either.
 
-`src/worker/similar-consumer.ts:268-278`
+`src/worker/similar-consumer.ts:526-534`
 
-> Ask every owed container origin and claim each answer as SAME_AS of the run. Never throws.
+> Ask every owed container origin about the run the page at `address` reaches (`similarRows`), and
+> claim each answer it accepts. Never throws, and resolves once every pair it asked, or found another
+> run asking, is done.
 >
 > Only a root whose policy spends cross-source work asks (a listing never does). A read with no
 > evidence records nothing, and a read whose run has no title asks nothing, since an answer could not
-> be checked against the show. The claim goes through `upsertMedia` with no rows: the answer's own
-> row lands through the answering extractor's insertion, the claim waits for it under
-> `pendingClaims`, and a RUN x RUN union emits `media:changed`, which re-runs the page's read, whose
-> re-ask of the newly named origin is how the answer's episodes reach the store. The container edge is
-> never touched.
+> be checked against the show. The graph takes an accepted answer through `claim`, where the answer's
+> row is an anchoring placeholder until the answering extractor describes it (4.3), and the old store
+> through `upsertMedia` with no rows. The container edge is never touched.
 
 ## `planSimilarAsks`, four filters
 
@@ -258,7 +258,7 @@ record.
 
 **The re-read before the claim** (`:239`) is not paranoia, it is the second writer:
 
-`src/worker/similar-consumer.ts:236-238`
+`src/worker/similar-consumer.ts:451-453`
 
 > another caller (anilist's own mapping, or a merged record's ask) may have named this origin's run
 > while the ask was in flight; a second run of one origin in one cluster is two seasons welded, so the

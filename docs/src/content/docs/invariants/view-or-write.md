@@ -294,7 +294,7 @@ of the count above because they read `originMap` rather than the graph.
 
 So the audit is small enough to do by hand, and that is the point of putting every gate inside
 `upsertMedia` rather than at the call sites: **a new caller inherits the defences instead of having to
-remember them.** `similar-consumer.ts:255` is the proof, one hand-built claim with no `sameAs()` call
+remember them.** `similar-consumer.ts:508` is the proof, one hand-built claim with no `sameAs()` call
 and no resolver hop, and it still passes every gate because the gates live in the function it calls.
 
 ## Where to go next

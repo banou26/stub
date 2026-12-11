@@ -289,7 +289,7 @@ nobody publishes a count is left exactly as it was.
 `Media.score` is not the review rating. That is `averageScore`, a separate nullable field on the same
 type, and it is one of the fields `score` decides the winner of.
 
-The `score` sorted at `src/worker/resolvers/media/index.ts:150` is also not this one. It is a
+The `score` sorted at `src/worker/resolvers/media/index.ts:297` is also not this one. It is a
 per-query search relevance computed by `searchRelevance` against the aggregated titles, thrown away
 after the sort, and it never touches a row.
 

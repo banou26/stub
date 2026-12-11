@@ -414,7 +414,7 @@ an episode does, and it carries one constraint that reads as arbitrary and is no
 > every episode with a null episodeNumber, and groups the rest by that number,
 > which is what merges one movie's per-source episodes into a single row.
 
-That resolver is `src/worker/resolvers/media/index.ts:208`, `.filter(ep => ep.episodeNumber != null)`,
+That resolver is `src/worker/resolvers/media/index.ts:203`, `.filter(ep => ep.episodeNumber != null)`,
 and the grouping it feeds is `:211-212`. `episodeNumber: 1` is set in `makeMovieEpisode`, after the field
 copies and before `...overrides`, so an override can still remove it. The same rule is stated twice in
 the file, once as a line comment at `utils.ts:107` and once in the doc block below it.

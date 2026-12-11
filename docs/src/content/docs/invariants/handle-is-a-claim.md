@@ -341,7 +341,7 @@ audits the store.
   is dropped. The reason is in the comment: a title match asserts nothing about containment, so there
   is nothing honest to demote to.
 
-- **`similar-consumer.ts:255`.** `await upsertMedia([], [{ mediaUri: ask.runUri, handleUri:
+- **`similar-consumer.ts:508`.** `await upsertMedia([], [{ mediaUri: ask.runUri, handleUri:
   result.media.uri, relation: 'SAME_AS' }])`. No rows, one hand-built `Claim`, no `sameAs()` call and
   no `useOnResolve` hop. It still passes gates 2 through 5, because those live inside `upsertMedia`,
   which is the point of putting them there.

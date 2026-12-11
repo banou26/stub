@@ -186,7 +186,7 @@ flowchart TD
   CH -->|"a first-time row, a new edge or a new union"| EM["emit media:changed<br/><small>db.ts:200</small>"]
   EM --> IT["every subscribed iterator fires<br/><small>media/index.ts:40 and :108, extractor.ts:100</small>"]
   IT --> RD1["Subscription.media read<br/><small>media/index.ts:67-78</small>"]
-  IT --> RD2["Subscription.mediaPage getPage<br/><small>media/index.ts:110-163</small>"]
+  IT --> RD2["Subscription.mediaPage getPage<br/><small>media/index.ts:110-160</small>"]
   RD1 --> A{"does the wider uri name an origin nobody asked?<br/><small>if (!unasked.length) return</small>"}
   A -->|"newly addressable: ask it with the wider uri"| ASK["askOrigins<br/><small>media/index.ts:64</small>"]
   A -->|"every origin in the uri is already in askedOrigins"| BR1["the re-ask stops<br/><small>the set only ever grows</small>"]
@@ -196,7 +196,7 @@ flowchart TD
   B -->|"settled, or this exact question was already refused"| BR2["the consumer stops<br/><small>fingerprints, refusedTitles, settled</small>"]
   B -->|"open, and the evidence is new"| C{"has this pair been asked four times?<br/><small>if (record.asks &gt;= MAX_ASKS_PER_PAIR)</small>"}
   C -->|"cap reached: settled for the session"| BR3["settled = true<br/><small>similar-consumer.ts:207-210</small>"]
-  C -->|"under the cap: ask, then claim SAME_AS"| SIM["upsertMedia with no rows<br/><small>similar-consumer.ts:255</small>"]
+  C -->|"under the cap: ask, then claim SAME_AS"| SIM["upsertMedia with no rows<br/><small>similar-consumer.ts:508</small>"]
   RD2 --> F{"did the fuzzy pass link anything new?<br/><small>if (await fuzzyMergeMediaClusters(clusters))</small>"}
   F -->|"a new union or a new edge"| W
   F -->|"nothing matched, or already one component"| BR4["the page settles"]
@@ -289,7 +289,7 @@ flowchart LR
   D2 -->|"insertedUris is empty until a source answers"| FALL["findAllAggregatedMedia with no uris<br/><small>the whole store, media/index.ts:126</small>"]
   D2 -->|"a source already answered on this subscription"| NARROW["findAllAggregatedMedia with those uris"]
   FALL --> ALT["the version that refused the fallback<br/><small>0 cards for 60 seconds, measured 2026-09-06</small>"]
-  FALL --> FILT["applyMediaFilters<br/><small>media/index.ts:137, what keeps the fallback honest</small>"]
+  FALL --> FILT["applyMediaFilters<br/><small>media/index.ts:135, what keeps the fallback honest</small>"]
   NARROW --> FILT
   FILT --> OUT["cards on screen"]
   classDef irrev fill:#b03f33,stroke:#e0796f,color:#ffffff

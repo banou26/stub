@@ -206,7 +206,7 @@ enum MediaSort {
 }
 ```
 
-`src/worker/resolvers/media/index.ts:154-161`
+`src/worker/resolvers/media/index.ts:151-158`
 
 ```mermaid
 flowchart LR

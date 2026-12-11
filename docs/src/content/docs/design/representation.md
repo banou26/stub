@@ -411,7 +411,7 @@ Not added, deliberately:
 ### 3.3 Provenance values, and the one that is only a pointer
 
 - `source`: a resolver's own handle. Consumed by every plugin.
-- `ask`: a `similarMedia` answer the app's consumer wrote as a claim (`src/worker/similar-consumer.ts:255`
+- `ask`: a `similarMedia` answer the app's consumer wrote as a claim (`src/worker/similar-consumer.ts:508`
   writes it as `SAME_AS`; a `containing` answer writes `PART_OF`, 4.4). Consumed like `source`; the
   answer's own row lands through the answering extractor as today.
 - `seed`: the offline source's identity handles. Consumed like `source`.
@@ -940,7 +940,7 @@ is written as `LINK {status: 'refused', reason}` so it can be queried.
 | 1 | `unknown-scope` | either endpoint's effective scope is NULL: the proposal waits for the next pass; nothing is written | `db.ts:113-123`, the claim that took the RUN default before its row landed |
 | 2 | `cross-scope` | effective scopes differ: downgraded (below). **Re-evaluated for every ACTIVE link every pass**: a link whose endpoints' scopes now differ is retracted and downgraded, which is the justwatch-before-crunchyroll race of `db.ts:113-123` as a fixture rather than a comment | `db.ts:166-169`, the derivation table |
 | 3 | `address-only` | any support is an `address` claim: a pointer, whoever the claimer. Refused and NOT downgraded, because the address asserts nothing about how its uris relate; the target still routes a re-ask (7.1), its owner's own claims and the plugins decide its cluster, and an unrelated address row still renders as a badge (6.2). Decided by the owner, 2026-09-12 | **NEW**; `buildHandlesFromUri` (`src/sources/utils.ts`) stamps no scope in either direction |
-| 4 | `disagreeing-ids` | the union would put two ids of one IDENTITY SPACE in one component that are not prefix related (`A-1` beside `A-2`; `A` beside `A-1` is precision, `src/utils/uri.ts:23-34`): downgraded from each claimant toward the shared row. Evaluated against both the **joint claim-settled ledger** (`readLedger`, with Offline claims ranked first, then 5.2 precedence, then pair key) and the active `SAME_AS` links, with settled contested hubs cut out so neither arrival order nor a contested hub decides a refusal | `anomalies.ts:17-24`, one-way at `:37` so `[A, A-1, A-2]` reports; `similar-consumer.ts:239-245` |
+| 4 | `disagreeing-ids` | the union would put two ids of one IDENTITY SPACE in one component that are not prefix related (`A-1` beside `A-2`; `A` beside `A-1` is precision, `src/utils/uri.ts:23-34`): downgraded from each claimant toward the shared row. Evaluated against both the **joint claim-settled ledger** (`readLedger`, with Offline claims ranked first, then 5.2 precedence, then pair key) and the active `SAME_AS` links, with settled contested hubs cut out so neither arrival order nor a contested hub decides a refusal | `anomalies.ts:17-24`, one-way at `:37` so `[A, A-1, A-2]` reports; `similar-consumer.ts:451-454` |
 | 5 | `contested` | two or more components hold consumed `SAME_AS` claims into one target and disagree with each other by guard 4: every such proposal is refused and downgraded, and an active link among them is retracted, so neither wins by order. Evaluated over the **joint claim-settled ledger** (`settleLedger`, settling guards 4 and 5 together from `CLAIMS` and `MediaProfile`, with no `LINK` status input), so two claimants landing in different flushes still meet, a contested row claiming a row on each side cannot flip its own links between passes, a row detached exclusively from one contesting side by an unsettled contest of its own (`unsettledWithSide`) still counts on that side, and cyclic contests break deterministically at the lowest moving pair. **The claimants' components are read with shared claimed targets excluded** (`sharedCut`, `Components.without`). **The target's OWN claims settle a contest** (2026-10-15): a row the target claims in its own answer (or its own id) counts in any identity space both sides hold, passing the winning side and refusing the other with no downgrade. No counted claim, or one on both sides or neither, refuses every side | **NEW** as a store rule; the residue it prices is 11 welds of 105 runs over 33 multi-season Netflix shows (`season.ts:154-161`, `:170-173`), and `nf:81091393-3` holding two Demon Slayer runs of eleven episodes each (2026-09-04) |
 | 6 | `contained` | an active `PART_OF` or `INCLUDES` already joins the pair (3.5): refused; the downgrade is a no-op because the containment edge already exists | the owner's rule |
 | 7 | `count-mismatch` | one side is a season row of a folding origin (`folding`) and its `countDistinct` (else `countStated`) disagrees with the other side's `runLength`. The LONGER direction downgrades always, zero tolerance (`foldVetoed`, `similar.ts`). The SHORTER direction downgrades only when the run is FINISHED: a short fetched list on a RELEASING run is not evidence (twelve sources set `episodeCount = episodes.length`, `consensus.ts:164-168`), so the Elusive Samurai row with 8 of 12 aired stays a member as shipped (`consensus.test.ts:284-288`), while BAKI's 13 against a finished 26 no longer welds through the year rule (2026-09-10) | zero tolerance on longer; rule 5's "only exactness counts" on shorter (`similar.ts`). The FINISHED gate is **NEW**; its arm is the rewired exchange-rate rig of 9.3 before it moves |
@@ -1817,7 +1817,7 @@ IN THE SAME LIST (`db.ts:391-398`) and only drops clusters with NO run member, s
 `nf:<id>-<n>` row that is only `PART_OF` a run survived as its own card (2026-09-10); the three
 `nf:80987039-n` rows and the three JustWatch seasons of 8.1 are exactly that shape, and opening
 Mushoku adds no season card to the listing here, which is a fixture. Store-wide is the ordering
-requirement of `media/index.ts:133-136` made exact (hide before filter, so a filtered-out run cannot
+requirement of `media/index.ts:131-134` made exact (hide before filter, so a filtered-out run cannot
 leave its container behind); on the whole-store path the two coincide. On the `insertedUris` path the
 second statement is what keeps a show reachable: a search that only unogs or JustWatch answered
 returns hidden season rows whose runs exist in the store but were not in this fan-out, and drawing
@@ -1827,7 +1827,7 @@ hidden rows must still draw cards, and they must be the runs.
 
 Then in JS, unchanged: `applyMediaFilters`, strict (`filter.ts:33-36`: an absent field never passes a
 filter), `searchRelevance` at `SEARCH_RELEVANCE_THRESHOLD = 0.7` (`sources/utils.ts`), the two sorts
-with their inverted names left as they are (`media/index.ts:154-161`). `insertedUris` are mapped to
+with their inverted names left as they are (`media/index.ts:151-158`). `insertedUris` are mapped to
 clusters through `MEMBER_OF`, so a uri whose owner has not answered is simply absent, as today. The
 incremental re-read has a removal rule: the resolver keeps its page as a map keyed on `c.id`, a
 `view:changed` re-reads the named clusters only, and a named cluster that comes back hidden or absent,
@@ -1972,7 +1972,7 @@ then specials, materialized in JS by `plugin:aggregate` (5.4 P5), so the whole l
 last in the pass (G3) and no read orders a NULL. The resolver maps its parent to a cluster by `_id`
 when the parent is an aggregate; a handle node (the modal selects handles two levels deep with the
 inner nodes' episodes) answers `[]`, as today, where a parent with no `SAME_AS` handles returns its own
-`episodes` and a handle node carries none (`media/index.ts:181`, `aggregate.ts:154-156`). `Slot.episode`
+`episodes` and a handle node carries none (`media/index.ts:176`, `aggregate.ts:154-156`). `Slot.episode`
 is `aggregateEpisodeFields(slot, rows)` as `aggregate.ts:412-450` (scalars first non-null
 in score order, arrays concatenated, titles deduped) with `_id = Slot.id`, `uri = ag:(sorted row uris)`,
 `episodeNumber = Slot.number` (the run's own numbering: 1 to 12 for a split cour, never 13 to 24,
@@ -2072,7 +2072,7 @@ answer as `PART_OF`; and it writes one `Ask` row per question with the outcome: 
 `containing`, `refused` (`null`, `not-a-run`), `declined` (`not-implemented`, `bad-show-id`,
 `no-evidence`, `ceiling`, `timeout`, `error`; `similar.ts:51-52`), `refused-by-title` (the consumer's
 own `SHOW_TITLE_THRESHOLD = 0.9`, `similar.ts:303`) or `refused-other-run`. "Another run of that origin
-is already in the cluster" (`similar-consumer.ts:239-245`) becomes guard 4 rather than a pre-check, so
+is already in the cluster" (`similar-consumer.ts:451-454`) becomes guard 4 rather than a pre-check, so
 the contest is evaluated where both claimants are visible; "the answer's titles do not name our show"
 stays in the consumer. The answer's own row lands through the answering extractor and the claim is
 evaluated when it does (4.3). The evidence sent is what is sent today: every MAIN title of the cluster
@@ -2569,7 +2569,7 @@ line the old store runs on.
 | the FINISHED gate on guard 7's shorter direction, the `kind-mismatch` guard and the `constant-id` threshold are NEW | each names its case (BAKI, `tmdb:550`, `hbo:watch`) and has no measured arm | each runs through the rewired rigs before it ships on; the shorter direction is a downgrade, never a hard refusal, so the cost is a badge's position, not a badge |
 | the sticky rule keeps a wrong link that no later evidence contradicts for the session | as today, where a union has no inverse at all | it is an edge with `supports`, deletable by a version bump, visible in the trace, and reported the moment an id disagrees |
 | the two-witness relaxation for date-proven pairs is NEW | reasoned, not measured: a pair lands on an existing member row inside `1..runLength`, so it cannot add a row | pinned by the fixture: Mushoku S2 part 1 with one witness must still draw 12 rows and never 24 |
-| the store-wide hide differs from today's page-scoped rule on the `insertedUris` path | on the whole-store path the two coincide already (`media/index.ts:126-137`); on the `insertedUris` path a query answered only by hidden rows would draw nothing without the `hiddenBy` substitution of 6.1 | a fixture with a run filtered out and its container asserted hidden, a fixture with the container as the requested uri asserted visible, and a fixture with a search answered only by hidden season rows asserting their runs are drawn |
+| the store-wide hide differs from today's page-scoped rule on the `insertedUris` path | on the whole-store path the two coincide already (`media/index.ts:126-135`); on the `insertedUris` path a query answered only by hidden rows would draw nothing without the `hiddenBy` substitution of 6.1 | a fixture with a run filtered out and its container asserted hidden, a fixture with the container as the requested uri asserted visible, and a fixture with a search answered only by hidden season rows asserting their runs are drawn |
 | the container-slot fence of 5.4 P5 is NEW as a store rule | the source-side guard it makes structural is shipped (each of tvdb, omdb, trakt, paramount and crunchyroll attaches a list only when it is one season, 2026-09-04); a container page with a run follows to the run and mints nothing | the control pair in 9.3 (paramount's flat list mints no slot, a single-season tvdb show mints its list); a container with a `preferredRun` never mints |
 | withholding `via: member` fill from a `position` row whose list is duplicated is NEW | 14 rows over 10 epids on netflixid 80198505 season 3 (2026-09-10); how many member seasons it withholds from is unmeasured | the rewired unogs rig counts them; the rows stay in the graph and the disagreement is an anomaly, so the cost is a button on a mis-numbered row, which is the button G1 refuses |
 | per-episode Netflix on a folded cour stays missing | no episode-level identity is published; the title join, the offset vote, the mapping datasets and the tvdb offset are all refuted (2026-09-10) | stated as the failure mode; the page is honest about it, and the `Ask` row says why |

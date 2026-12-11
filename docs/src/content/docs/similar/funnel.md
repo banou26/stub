@@ -406,7 +406,7 @@ want different things out of it:
 - **The consumer** takes `result.media`, runs the which-show check on titles
   (`answerNamesOurShow`, threshold `SHOW_TITLE_THRESHOLD = 0.9` at `src/sources/similar.ts:303`), and
   on a pass calls `upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: 'SAME_AS' }])`
-  at `src/worker/similar-consumer.ts:255`. See [the consumer](/similar/consumer/).
+  at `src/worker/similar-consumer.ts:508`. See [the consumer](/similar/consumer/).
 - **A source or a plugin** gets the reduced contract, `similarMediaFrom` (`extractor.ts:399-409`),
   which is the same ask with the reason thrown away:
 
