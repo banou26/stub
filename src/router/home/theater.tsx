@@ -16,9 +16,10 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading, type TheaterListing } from '../../utils/theater'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
 import { asAggregatedUri } from '../../utils/uri'
+import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { onPluginsChange, pluginStatuses } from '../../plugins'
 import { firstSeasonRedirect } from '../../components/media-seasons'
-import { mediumOfCategories, site } from '../../site'
+import { mediumOfCategories, site, UNLISTED_CATEGORY } from '../../site'
 import { getRoutePath, getRouterRoutePath, Route } from '../path'
 import { readOn } from '../title/facts'
 import { ReadOn } from './chapters'
@@ -219,7 +220,7 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
   const settled = useSettledOnce(uri, media?.settled)
   if (media && pageMedium(media.categories, uri) === 'BOOK') {
     const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
-    if (reader) return <ReadOn link={reader}/>
+    if (reader) return <ReadOn link={reader} book={bookCategoryOf(media.type) === UNLISTED_CATEGORY ? undefined : media.uri}/>
     // a book's first answer can come before its readers: More details drawn then would turn to Read under the pointer
     if (!settled) return null
     return (

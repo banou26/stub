@@ -14,6 +14,7 @@ import { SourceLink } from '../../components/source-selector'
 import { asksReading } from '../../site'
 import { languageName } from '../../sources/catalog'
 import { useHiddenIcons } from '../../sources/hidden-icons'
+import { readsLink } from '../../sources/reading/links'
 import { READING_SITES } from '../../sources/reading/sites'
 import { readChapterView, setChapterView, watchChapterView, type ChapterView } from '../../utils/chapter-view'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
@@ -538,16 +539,20 @@ const READ_LABELS = defineMessages({
 /**
  * A book's big button in place of Play, its tooltip naming where it opens. Given the `chapters` a site lists
  * (`useChapterRows`) of the book at `book`, it reads as Play does, Read, Continue or Reread from the viewer's `tracked`
- * reading, and opens the chapter `readTarget` names where its row does, its tooltip then saying what reading it there
- * needs as the row's icon does, else `link`, the book's official reader, in a new tab; its label never waits for the
- * list. Given none, it reads Read and opens `link`. Opening it marks nothing read.
+ * reading, its tooltip saying where the chapter `readTarget` names is read and what reading it there needs, as its row's
+ * icon does, else naming `link`, the book's official reader; its label never waits for the list. Given none, it reads
+ * Read. It opens the book in stub's reader, which names the chapter itself (src/router/read/book.tsx), wherever that
+ * shows the book's `link` or the chapter's row, at once and in this tab as a row does; elsewhere the chapter's page, else
+ * `link`, in a new tab. No `book` (a novel's) opens nothing in the reader. Opening it marks nothing read.
  */
 export const ReadOn = ({ link, book, chapters, tracked }: { link: { site: string, url: string }, book?: string, chapters?: readonly ChapterRow[], tracked?: Tracked }) => {
   const intl = useIntl()
   const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const { label, chapter } = chapters ? readTarget(chapters, tracked) : { label: 'Read' as const }
   const platform = chapter?.platforms[0]
-  const opens = platform ? opening(book, platform) : { href: link.url, external: true }
+  const opens = book && (readsLink(link.url) || (platform && inReader(platform)))
+    ? { href: getRoutePath(Route.READ_BOOK, { bookUri: book }), external: false }
+    : platform ? opening(book, platform) : { href: link.url, external: true }
   const href = opens.external ? safeHttpUrl(opens.href) : opens.href
   const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site
   return href

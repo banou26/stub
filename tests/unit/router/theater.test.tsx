@@ -724,6 +724,20 @@ test('a book in the banner draws a still with no pause or mute, reads Read as it
   expect(answer.asked.map(({ name }) => name), 'no tracking is asked of a book').not.toContain('MediaTracking')
 })
 
+// Mutation: draw the banner's Read without the book, or hand it a novel's.
+test('a book whose reader stub\'s reader shows opens there, in this tab, still reading Read, and a light novel its reader\'s page', () => {
+  setSite('stub')
+  const webtoon = { site: 'WEBTOON', url: 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154', language: 'en', reads: true }
+  answer.details[uriOf('omniscient')] = { ...bookDetails('omniscient', [webtoon]), type: 'MANGA' }
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const { host, play, update } = hero([book('omniscient')])
+  expect(play()).toEqual({ label: 'Read', href: `/read/${uriOf('omniscient')}` })
+  expect(host.querySelector('.actions > .play')?.getAttribute('target'), 'in this tab').toBeNull()
+  answer.details[uriOf('novel')] = { ...bookDetails('novel', [webtoon]), categories: ['NOVEL'], type: 'NOVEL' }
+  update([{ ...book('novel'), categories: ['NOVEL'] }])
+  expect(play(), 'the control: a light novel').toEqual({ label: 'Read', href: webtoon.url })
+})
+
 test('a book with no reader in the viewer\'s language opens its page, More details', () => {
   setSite('stub')
   answer.details[uriOf('mushoku')] = bookDetails('mushoku', [JUMP_PLUS, SEVEN_SEAS])

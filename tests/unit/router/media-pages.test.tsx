@@ -964,7 +964,9 @@ describe('a book\'s big button', () => {
 })
 
 // A chapter of a platform stub's reader reads opens there, from its row, its icon and the big button alike, in this tab
-// or with "episodes open in a new tab" on in a new one; another platform's opens its page in a new tab, as ever.
+// or with "episodes open in a new tab" on in a new one; another platform's opens its page in a new tab, as ever. The
+// big button opens the book's own reader address, where the reader names the chapter from the count and the places
+// kept, so it no longer names the row's chapter itself.
 // Hand-made: chapter 1 on WEBTOON in English and on Shonen Jump+ in Japanese
 describe('a chapter stub\'s reader opens', () => {
   const reader = [{ site: 'WEBTOON', url: 'https://www.webtoons.com/en/action/omniscient-reader/list?title_no=2154', icon: null, country: null, language: 'en', reads: true }]
@@ -976,6 +978,7 @@ describe('a chapter stub\'s reader opens', () => {
     { relation: 'SAME_AS', node: node('jumpplus', 'jumpplus:ja.e1-1', 'https://shonenjumpplus.com/episode/1', 'ja') },
   ] }] }
   const READER = '/read/ag:(anilist:119257)/webtoon:en.2154-2'
+  const BOOK_READER = '/read/ag:(anilist:119257)'
   /** Where the list's row, each of its icons and the big button lead, and whether each opens a new tab. */
   const links = (root: Element) => [
     root.querySelector('[data-chapters] .chapter a.open')!, ...root.querySelectorAll('[data-chapters] .chapter a.platform'), root.querySelector('.actions a.play.read')!,
@@ -986,7 +989,7 @@ describe('a chapter stub\'s reader opens', () => {
       answers.unitsByUri[book.uri] = units
       const { host, answer } = open(book.uri)
       answer(book)
-      expect(links(root(host))).toEqual([[READER, null], [READER, null], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, null]])
+      expect(links(root(host))).toEqual([[READER, null], [READER, null], ['https://shonenjumpplus.com/episode/1', '_blank'], [BOOK_READER, null]])
       expect(root(host).querySelector('.actions a.play.read')?.getAttribute('title'), 'where it reads, in its tooltip as before').toBe('Read on WEBTOON')
       unmount(hosts.pop()!)
 
@@ -994,7 +997,33 @@ describe('a chapter stub\'s reader opens', () => {
       vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: () => {}, removeItem: () => {} })
       const shown = open(book.uri)
       shown.answer(book)
-      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, '_blank']])
+      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [BOOK_READER, '_blank']])
+    })
+
+    // Mutations: wait for the chapters before pointing inside; read only the link, or only the chapter's row.
+    test(`${name}: the big button opens the book's own reader address before its chapters answer where its reader is WEBTOON, and where the chapter it names is on WEBTOON whatever its reader`, () => {
+      const read = (media: typeof book) => {
+        const { host, answer } = open(media.uri)
+        answer(media)
+        const link = root(host).querySelector('.actions a.play.read')!
+        const seen = [link.getAttribute('href'), link.getAttribute('target'), link.textContent]
+        unmount(hosts.pop()!)
+        return seen
+      }
+      expect(read(book), 'no chapter listed yet').toEqual([BOOK_READER, null, 'Read'])
+      const naver = { ...book, streamingLinks: [{ ...reader[0]!, site: 'Naver Webtoon', url: 'https://comic.naver.com/webtoon/list?titleId=747269' }] }
+      expect(read(naver), 'the control: a reader stub does not open, no chapter listed').toEqual(['https://comic.naver.com/webtoon/list?titleId=747269', '_blank', 'Read'])
+      answers.unitsByUri[book.uri] = units
+      expect(read(naver), 'its first chapter on WEBTOON in English').toEqual([BOOK_READER, null, 'Read'])
+    })
+
+    // Mutation: hand the button the book of a novel.
+    test(`${name}: a light novel's big button opens its reader's page as before, even on a site stub's reader opens`, () => {
+      const novel = { ...book, categories: ['NOVEL'], type: 'NOVEL' }
+      const { host, answer } = open(novel.uri)
+      answer(novel)
+      const link = root(host).querySelector('.actions a.play.read')!
+      expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([reader[0]!.url, '_blank'])
     })
   }
 })
