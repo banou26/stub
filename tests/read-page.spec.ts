@@ -1461,7 +1461,7 @@ test('reading a chapter moves Plan to read to Reading from 3 percent and raises 
   await expect(count(page), 'chapter 312 read').toHaveValue('312')
 })
 
-// a chapter of 30 screens, and one of 4 pictures, about 5 screens, which End crosses in frames of under two screens
+// a chapter of 30 pictures (about 43 screens) and one of 4 (about 5), which End crosses in frames of under two screens
 for (const pictures of [30, 4]) {
   test(`End then Next on a chapter of ${pictures} pictures raise nothing and keep the place from before End, which Back to its end and a visit later keep too`, async ({ page }) => {
     test.setTimeout(120_000)
@@ -1472,9 +1472,8 @@ for (const pictures of [30, 4]) {
     await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
     await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
     await readOn(page, 40)
-    await page.waitForTimeout(1_500)
+    await expect.poll(() => keptPlaces(page), 'the control: the place read to, kept').toEqual([[EN_312, 400, 1000, expect.any(Number)]])
     const first = await topPicture(page)
-    expect(await keptPlaces(page), 'the control: the place read to, kept').toEqual([[EN_312, 400, 1000, expect.any(Number)]])
     await page.keyboard.press('End')
     await expect(place(page)).toHaveText('100%')
     await page.locator('.end .card').click()
