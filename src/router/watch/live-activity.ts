@@ -1,6 +1,6 @@
 import type { PlaybackLink } from '../../party/bridge'
 import type { PostedTitle } from '../../social/choices'
-import type { WatchingMeta } from '../../social/live-activity'
+import type { WatchingKind, WatchingMeta } from '../../social/live-activity'
 
 import { useEffect, useRef } from 'preact/hooks'
 
@@ -11,17 +11,19 @@ import { createLiveActivitySession } from '../../social/live-activity'
 import { useSetting } from '../../utils/use-setting'
 
 /**
- * Reports what the viewer is watching on `link` to Social's live activity hub (which forwards to
- * Discord Rich Presence when enabled on Social) without forcing Social installation, clearing when
+ * Reports what the viewer is watching on `link`, or reading with `kind` reading, to Social's live activity hub (which
+ * forwards to Discord Rich Presence when enabled on Social) without forcing Social installation, clearing when
  * the player unmounts, switches source, or finishes playback. Nothing about the title is shared unless the viewer's
- * Post to Social choices would post a watch of it (`isPosted`), and a choice that keeps it out clears it at once.
+ * Post to Social choices would post a watch of it, or a read (`isPosted`), and a choice that keeps it out clears it at
+ * once.
  */
 export const useWatchLiveActivity = (
-  link: PlaybackLink | undefined,
+  link: Pick<PlaybackLink, 'onReport' | 'duration' | 'ended'> | undefined,
   sourceUri: string | undefined,
   title: WatchingMeta & PostedTitle,
+  kind: WatchingKind = 'watching',
 ) => {
-  const shared = isPosted(useSetting(readSocialChoices, watchSocialChoices), 'watched', title)
+  const shared = isPosted(useSetting(readSocialChoices, watchSocialChoices), kind === 'reading' ? 'read' : 'watched', title)
   const meta = shared ? title : undefined
   const latestMeta = useRef(meta)
   latestMeta.current = meta
@@ -33,7 +35,7 @@ export const useWatchLiveActivity = (
 
   useEffect(() => {
     if (!link || !sourceUri) return
-    const session = createLiveActivitySession(social, { origin: () => activityOrigin() })
+    const session = createLiveActivitySession(social, { origin: () => activityOrigin(), kind })
     sessionRef.current = session
     session.updateMeta(latestMeta.current)
 
@@ -58,5 +60,5 @@ export const useWatchLiveActivity = (
       session.dispose()
       if (sessionRef.current === session) sessionRef.current = undefined
     }
-  }, [link, sourceUri])
+  }, [link, sourceUri, kind])
 }

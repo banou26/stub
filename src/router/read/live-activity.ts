@@ -1,6 +1,13 @@
 import type { PlaybackLink } from '../../party/bridge'
+import type { PostedTitle } from '../../social/choices'
+import type { WatchingMeta } from '../../social/live-activity'
 import type { ReadingLink, Wait } from './progress'
 
+import { useMemo } from 'preact/hooks'
+import { useIntl } from 'react-intl'
+
+import { chapterName } from '../home/chapters'
+import { useWatchLiveActivity } from '../watch/live-activity'
 import { IDLE_MS, later } from './progress'
 
 /**
@@ -39,3 +46,25 @@ export const readingCard = (
     }
   },
 })
+
+/**
+ * Shares the chapter `chapterUri` read on `link` to Social's live activity as the watch page shares a video
+ * (`useWatchLiveActivity`), by `readingCard`'s rules: the book's title, cover and page on stub, the chapter as "Chapter"
+ * and its `chapter` number alone, never the platform's own name for it, and a button Read on Stub. Only for a book the
+ * viewer's Post to Social choices post reads of, a change of them applying at once; cleared when the link goes.
+ */
+export const useReadingLiveActivity = (
+  link: ReadingLink | undefined,
+  chapterUri: string | undefined,
+  book: Pick<WatchingMeta, 'uri' | 'title' | 'cover'> & PostedTitle,
+  chapter: number | undefined,
+) => {
+  const intl = useIntl()
+  const card = useMemo(() => link && readingCard(link), [link])
+  useWatchLiveActivity(card, chapterUri, {
+    ...book,
+    episodeName: chapterName(intl, { number: chapter }).title,
+    pausedLabel: intl.formatMessage({ id: 'Paused#live activity', defaultMessage: 'Paused', description: 'live activity' }),
+    buttonLabel: intl.formatMessage({ id: 'Read on Stub', defaultMessage: 'Read on Stub' }),
+  }, 'reading')
+}
