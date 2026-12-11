@@ -3514,7 +3514,7 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   expect(await platformsOf(chapter313), 'a French viewer\'s, WEBTOON by its French').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
-  expect(await platformsOf(list.locator('.chapter').nth(9)), 'chapter 311, which French lacks: WEBTOON by its English, marked').toEqual([
+  await expect.poll(() => platformsOf(list.locator('.chapter').nth(9)), 'chapter 311, which French lacks: WEBTOON by its English, marked').toEqual([
     ['Lire sur WEBTOON en anglais', 'EN'], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
   await expect(chapter313.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /\/webtoon:fr\.2175-315$/)
@@ -3530,8 +3530,8 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   await expect.poll(async () => platformsOf(list.locator('.chapter').nth(9)), 'chapter 311, which French lacks: WEBTOON by its English, unmarked').toEqual([
     ['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO'],
   ])
-  expect(await platformsOf(chapter313), 'and 313 by its French').toEqual([['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO']])
-  await expect(chapter313.locator('a.open'), 'which the row opens').toHaveAttribute('href', /\/webtoon:fr\.2175-315$/)
+  await expect(chapter313.locator('a.open'), 'the row opens the French edition').toHaveAttribute('href', /\/webtoon:fr\.2175-315$/)
+  expect(await platformsOf(chapter313), 'and 313 draws WEBTOON by it').toEqual([['Lire sur WEBTOON', null], ['Lire sur Naver Webtoon en coréen', 'KO']])
 })
 
 // the owner's word of 2026-12-11: "webtoon should only show once, not once per language"; the others are in the reader's
@@ -3553,9 +3553,8 @@ test('a chapter\'s row draws each platform once, WEBTOON by the edition the row 
         ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'],
       ])
       await expect(chapter313.locator('a.platform').first(), `${width} px, ${where}: its icon opens what the row does`).toHaveAttribute('href', `/read/${OMNISCIENT_READER}/webtoon:en.2154-315`)
-      const rows = await platformsByRow(root)
-      expect(rows.every(names => new Set(names).size === names.length), `${width} px, ${where}: no row draws a platform twice`).toBe(true)
-      expect(rows.filter(names => names.length === 2).length, `${width} px, ${where}: the control, rows of both platforms`).toBeGreaterThan(3)
+      await expect.poll(async () => (await platformsByRow(root)).filter(names => names.length === 2).length, `${width} px, ${where}: the control, rows of both platforms`).toBeGreaterThan(3)
+      expect((await platformsByRow(root)).every(names => new Set(names).size === names.length), `${width} px, ${where}: no row draws a platform twice`).toBe(true)
       expect(await overflowX(page), `${width} px, ${where}: nothing scrolls sideways`).toBe(0)
     }
   }

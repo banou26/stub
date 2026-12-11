@@ -684,6 +684,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     expect(Math.min(tab.width, tab.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
     await chaptersControl(page).click()
     await expect(reading(page)).toBeFocused()
+    await expect(panel(page).locator('.chapter .label')).toHaveText(BOOK_ROWS)
     const sheet = (await panel(page).boundingBox())!
     expect([sheet.x, sheet.width, Math.round(sheet.y + sheet.height)], 'from the bottom, the screen\'s width').toEqual([0, width, height])
     expect(Math.abs(sheet.height - height * 0.66), 'about two thirds of the screen').toBeLessThan(2)
@@ -691,7 +692,6 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     expect(await scrim.evaluate(scrim => [getComputedStyle(scrim).backgroundColor, getComputedStyle(scrim).backdropFilter])).toEqual(['rgba(0, 0, 0, 0.6)', 'none'])
     const [row, heading] = await Promise.all([reading(page).boundingBox(), panel(page).locator('.heading').boundingBox()])
     expect([row!.y >= heading!.y + heading!.height, row!.y + row!.height <= height], 'in sight').toEqual([true, true])
-    await expect(panel(page).locator('.chapter .label')).toHaveText(BOOK_ROWS)
     expect(await overflowX(page)).toBe(0)
     await page.mouse.click(width / 2, 80)
     await expect(panel(page)).toHaveCount(0)
