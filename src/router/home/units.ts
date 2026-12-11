@@ -3,6 +3,7 @@
 
 /** One platform's row of a chapter, as the list's query answers a slot's handle. */
 export type UnitNode = {
+  uri?: string | null
   origin: string
   url?: string | null
   language?: string | null
@@ -29,8 +30,11 @@ const ACCESSES = ['NONE', 'ACCOUNT', 'PAID'] as const
 /** What reading a chapter on its platform needs: nothing (`NONE`, or not known), an account, or a payment. */
 type ChapterAccess = typeof ACCESSES[number]
 
-/** A platform's page for a chapter, whether it is in one of the viewer's languages, and what reading it there needs. */
-export type ChapterPlatform = { origin: string, url: string, language?: string, own: boolean, access: ChapterAccess }
+/**
+ * A platform's page for a chapter, the platform's own uri and title for that chapter, whether it is in one of the viewer's
+ * languages, and what reading it there needs.
+ */
+export type ChapterPlatform = { origin: string, uri?: string, title?: string, url: string, language?: string, own: boolean, access: ChapterAccess }
 
 /**
  * A row of the list. `platforms` come in the editions' order, each language's from the most open (`chapterRows`), and
@@ -56,7 +60,10 @@ const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], own: readonly string[
   number: slot.unitNumber ?? undefined,
   title: nodes.find(node => node.titles?.length)?.titles?.[0]?.title,
   date: nodes.find(node => node.releaseDate)?.releaseDate ?? undefined,
-  platforms: nodes.map(node => ({ origin: node.origin, url: node.url!, language: node.language ?? undefined, own: own.includes(node.language ?? ''), access: accessOf(node) })),
+  platforms: nodes.map(node => ({
+    origin: node.origin, uri: node.uri ?? undefined, title: node.titles?.[0]?.title, url: node.url!, language: node.language ?? undefined,
+    own: own.includes(node.language ?? ''), access: accessOf(node),
+  })),
   pictures: nodes.flatMap(node => node.thumbnails?.map(({ url }) => url) ?? []),
   read: false,
 })
@@ -128,4 +135,32 @@ export const chapterRows = (slots: readonly UnitSlot[], languages: readonly stri
 export const chapterAt = (rows: readonly ChapterRow[], number: number): number => {
   const at = rows.findIndex(row => row.number !== undefined && row.number <= number)
   return at < 0 ? rows.length - 1 : at
+}
+
+/**
+ * Chapter `uri` in its edition, the platform and the language its row's platform reads it on, among `rows` (newest first,
+ * as `chapterRows` lists them): that row and platform, the nearest older and the nearest newer row holding the edition,
+ * and the nearest newer row of each other edition `opens` takes, in the order of that row's platforms, then of the rows'.
+ * Each comes with the platform holding the edition's chapter there. Nothing when no row holds `uri`.
+ */
+export const editionOf = (rows: readonly ChapterRow[], uri: string, opens: (platform: ChapterPlatform) => boolean) => {
+  const at = rows.findIndex(row => row.platforms.some(platform => platform.uri === uri))
+  if (at < 0) return undefined
+  const edition = (platform: ChapterPlatform) => `${platform.origin} ${platform.language}`
+  const holds = (of: string) => (platform: ChapterPlatform) => edition(platform) === of
+  const found = (range: readonly ChapterRow[], of: string) => {
+    const row = range.find(row => row.platforms.some(holds(of)))
+    return row && { row, platform: row.platforms.find(holds(of))! }
+  }
+  const platform = rows[at]!.platforms.find(platform => platform.uri === uri)!
+  const newer = rows.slice(0, at).reverse()
+  const others = new Set([rows[at]!, ...rows].flatMap(row => row.platforms.filter(opens).map(edition)))
+  others.delete(edition(platform))
+  return {
+    row: rows[at]!,
+    platform,
+    previous: found(rows.slice(at + 1), edition(platform)),
+    next: found(newer, edition(platform)),
+    others: [...others].flatMap(other => found(newer, other) ?? []),
+  }
 }

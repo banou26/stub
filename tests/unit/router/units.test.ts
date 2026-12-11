@@ -5,11 +5,12 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 
-import { chapterAt, chapterRows, newestFirst, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
+import { chapterAt, chapterRows, editionOf, newestFirst, type ChapterPlatform, type ChapterRow, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
 import { readTarget } from '../../../src/router/title/facts'
 import { sources as gigaviewer } from '../../../src/sources/gigaviewer/extractor'
 import { resolvers as naver } from '../../../src/sources/naver/extractor'
 import { resolvers as tapas } from '../../../src/sources/tapas/extractor'
+import { READING_SITES } from '../../../src/sources/reading/sites'
 import { resolvers as webtoon } from '../../../src/sources/webtoon/extractor'
 
 const node = (origin: string, language: string, id: string, title: string, releaseDate: string, fields: Partial<UnitNode> = {}): UnitNode => ({
@@ -169,7 +170,7 @@ const slotsOf = (...answers: any[]): UnitSlot[] => {
   for (const unit of editions.flatMap(edition => edition.episodes)) {
     const key = unit.unitNumber === undefined ? unit.uri : unit.unitSequence ? `${unit.mediaUri}:${unit.unitNumber}` : String(unit.unitNumber)
     const slot: Slot = slots.get(key) ?? { uri: key, unitNumber: unit.unitNumber ?? null, unitSequence: unit.unitSequence ?? null, handles: [] }
-    slot.handles.push({ relation: 'SAME_AS', node: { origin: unit.origin, url: unit.url, language: unit.language, access: unit.access, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
+    slot.handles.push({ relation: 'SAME_AS', node: { uri: unit.uri, origin: unit.origin, url: unit.url, language: unit.language, access: unit.access, releaseDate: unit.releaseDate, titles: unit.titles, thumbnails: unit.thumbnails } })
     slots.set(key, slot)
   }
   return [...slots.values()]
@@ -419,4 +420,36 @@ test('Naver\'s Korean rows join WEBTOON\'s English ones by number, each list\'s 
   expect(target(chapterRows(slots, ['en']), undefined), 'an English reader\'s Read').toEqual(['Read', 0, 'https://www.webtoons.com/en/action/omniscient-reader/episode-0-prologue/viewer?title_no=2154&episode_no=1'])
   expect(target(chapterRows(slots, ['ko']), { status: 'WATCHING', progress: 313 }), 'a Korean reader\'s Continue').toEqual(['Continue', 314, 'https://comic.naver.com/webtoon/detail?titleId=747269&no=316'])
   expect(target(chapterRows(slots, ['en']), { status: 'WATCHING', progress: 313 }), 'an English reader\'s, past WEBTOON\'s newest').toEqual(['Continue', undefined, undefined])
+})
+
+// Omniscient Reader's seven WEBTOON editions and its Naver Webtoon one, as recorded, for a reader of English: the
+// reader opens WEBTOON's chapters alone, which its sites' table says (`reads`)
+test('previous and next stay in the edition being read, never another\'s, and at its newest the others the reader opens come next', async () => {
+  const korean = await answerOf(naver, 'ag:(anilist:119257,naver:ko.747269)', Object.fromEntries(['DESC', 'ASC'].map(sort => [
+    `https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=${sort}`, recorded(`naver/list-747269-${sort.toLowerCase()}.json`),
+  ])))
+  const editions = await answerOf(webtoon, `ag:(anilist:119257,${Object.entries(EDITIONS).map(([language, id]) => `webtoon:${language}.${id}`).join()})`, LISTS)
+  const rows = chapterRows(slotsOf(editions, korean), ['en'])
+  const opens = (platform: ChapterPlatform) => Boolean(READING_SITES.find(site => site.origin === platform.origin)?.reads)
+  const named = (found?: { row: ChapterRow, platform: ChapterPlatform }) => found && [found.row.number ?? 'Special', found.platform.uri, found.platform.title]
+  expect(rows.slice(0, 6).map(row => row.platforms.map(platform => platform.origin).join()), 'the control: Naver Webtoon\'s newer rows come first').toEqual(Array(6).fill('naver'))
+  const newest = editionOf(rows, 'webtoon:en.2154-315', opens)!
+  expect(named(newest), 'English 313').toEqual([313, 'webtoon:en.2154-315', '(S2) Ep. 313 - Chapter 51, Colossal Story (2)'])
+  expect([named(newest.previous), named(newest.next), newest.others], 'its end: no Next, never Naver\'s 314, and no other edition past 313').toEqual([
+    [312, 'webtoon:en.2154-314', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)'], undefined, [],
+  ])
+  const premiere = editionOf(rows, 'webtoon:en.2154-314', opens)!
+  expect([named(premiere.previous), named(premiere.next)], 'English 312: the afterword before it, 313 after').toEqual([
+    ['Special', 'webtoon:en.2154-313', 'Season 1 Afterword'], [313, 'webtoon:en.2154-315', '(S2) Ep. 313 - Chapter 51, Colossal Story (2)'],
+  ])
+  const german = editionOf(rows, 'webtoon:de.2582-309', opens)!
+  expect(named(german), 'German 309, its own title on a row Naver\'s opens').toEqual([308, 'webtoon:de.2582-309', 'Ep.308'])
+  expect([named(german.previous), named(german.next)], 'its newest: 307 before it and nothing after').toEqual([[307, 'webtoon:de.2582-308', 'Ep.307'], undefined])
+  expect(german.others.map(found => [found.platform.language, found.row.number, found.platform.uri]), 'the next chapter in each other edition, French\'s its 312').toEqual([
+    ['en', 311, 'webtoon:en.2154-312'], ['es', 311, 'webtoon:es.2208-312'], ['fr', 312, 'webtoon:fr.2175-314'],
+    ['id', 311, 'webtoon:id.2109-312'], ['th', 311, 'webtoon:th.2106-312'], ['zh', 311, 'webtoon:zh.2089-312'],
+  ])
+  const prologue = editionOf(rows, 'webtoon:fr.2175-1', opens)!
+  expect([named(prologue.previous), named(prologue.next)?.slice(0, 2)], 'French 0: none before it, its 1 after').toEqual([undefined, [1, 'webtoon:fr.2175-2']])
+  expect(editionOf(rows, 'webtoon:en.2154-316', opens), 'a chapter no row holds').toBeUndefined()
 })
