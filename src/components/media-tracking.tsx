@@ -127,7 +127,7 @@ type Props = {
   prefsStore?: CompactPrefsStore
   /** Whether the lines about stub's own list (StubListNotice) show under the row. */
   notice?: boolean
-  /** The watch page's player, and the number of the episode it plays: watching it raises the trackers. */
+  /** The watch page's player or the reader's chapter, and the episode's or chapter's number: playing it raises the trackers. */
   link?: ProgressLink
   episode?: number | null
 }
@@ -135,8 +135,8 @@ type Props = {
 /**
  * How much of `episode` the player has played, from 0 to 1. It counts only while playing, so a seek
  * past the mark while paused is not watching it; a player that does not say its length counts at its
- * end, if it played. `started` turns true at the first playing report RESUME_FROM seconds in, where the
- * episode's point starts being kept, length or not.
+ * end, if it played. `started` turns true at the first playing report RESUME_FROM in (seconds, or thousandths
+ * of a chapter in the reader), where the episode's point starts being kept, length or not.
  */
 const usePlayed = (link: ProgressLink | undefined, episode: number | null | undefined) => {
   const [played, setPlayed] = useState({ episode, played: 0, started: false })

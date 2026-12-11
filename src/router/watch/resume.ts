@@ -19,14 +19,14 @@ export const startOf = (search: string): number | undefined => {
 /**
  * Keeps where the player of `sourceUri` stopped on each of its reports (utils/watch-positions.ts), under
  * the source and the episode's `episodeKeys`, and once per player seeks it to `start` when the address
- * names one (`startOf`), or else to the newest point kept for any of `uris`, the episode's sources. The
- * points are kept in, and found in, the store's `key`, the episodes' unless given. It
+ * names one (`startOf`), or else to the newest point kept for any of `uris`, the episode's sources. It
  * looks on each report with a length until it finds one, since a source of the episode can answer after
  * the player started, and gives up once the player is RESUME_FROM seconds in, a site that resumed by
  * itself or a viewer who played on, or once it moved back, a viewer who went there. Never for a party
  * `guest`, who follows the host. A report where the player did not move keeps nothing. The points reach
  * the FKN account at their pace while playing, and at once at a pause, when the page is hidden and when
- * the player goes.
+ * the player goes. They are kept in, and found in, the store's `key`, the episodes' unless given. `link`
+ * may be the reader's (src/router/read/progress.ts) too, every time then in thousandths of the chapter.
  */
 export const useResume = (
   link: ProgressLink | undefined,
