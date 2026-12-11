@@ -5,6 +5,7 @@ import { decodeEntities } from '../entities'
 import { asking, attribute, GONE, isRedirect, NOT_OPENED, opened } from '../reading/chapter-page'
 import { chapterOf } from './address'
 import { origin } from './extractor'
+import { isFiltered, pictureTagsOf, unitOf } from './page-parts'
 
 // Tapas's one picture host, which answered each picture asked with no Referer and with another site's (2026-12-12)
 const PICTURES = 'https://us-a.tapas.io/'
@@ -19,19 +20,16 @@ const pictureOf = (tag: string): ChapterPicture | undefined => {
 }
 
 const answerOf = (page: string, series: string, episode: string): ChapterAnswer => {
-  const unit = /<div\b[^>]*\sdata-ep-id="[^"]*"[^>]*>/.exec(page)?.[0] ?? ''
+  const unit = unitOf(page)
   const named = attribute(unit, 'data-ep-id') === episode
-  const filtered = /\sclass="(?:[^"]*\s)?viewer--filtered[\s"]/.test(page)
-  const pictures = [...page.matchAll(/<img\b[^>]*>/g)]
-    .filter(([tag]) => attribute(tag, 'class')?.split(/\s+/).includes('content__img'))
-    .map(([tag]) => pictureOf(tag))
+  const pictures = pictureTagsOf(page).map(tag => pictureOf(tag))
   // `-1` where there is none (2026-12-12)
   const uriOf = (name: string) => {
     const id = attribute(unit, name)
     return id && /^\d+$/.test(id) ? `${origin}:${series}-${id}` : undefined
   }
   const title = attribute(unit, 'data-ep-title')
-  return opened(named && !filtered, pictures, { previous: uriOf('data-prev-id'), next: uriOf('data-next-id'), title: title && decodeEntities(title) })
+  return opened(named && !isFiltered(page), pictures, { previous: uriOf('data-prev-id'), next: uriOf('data-next-id'), title: title && decodeEntities(title) })
 }
 
 /**
