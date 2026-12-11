@@ -181,6 +181,7 @@ test('a picture whose width or height is 0 or missing is not opened, its `data-w
     expect(body, `${why}: picture 1's data-width and data-height stay`).toContain('data-height="1372"')
     expect((await read(EPISODE_0, { [at(2095753)]: page(body) })).chapter, why).toEqual({ kind: 'not-opened' })
   }
+  expect((await read(EPISODE_0, { [at(2095753)]: page(EPISODE_0_PAGE) })).chapter.kind, 'the control: as recorded').toBe('pictures')
 })
 
 test('the episodes before and after are the page\'s own, as uris in the asked id\'s series, `-1` naming none; the title\'s entities are read', async () => {

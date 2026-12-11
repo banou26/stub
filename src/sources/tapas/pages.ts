@@ -6,7 +6,7 @@ import { asking, attribute, GONE, isRedirect, NOT_OPENED, opened } from '../read
 import { chapterOf } from './address'
 import { origin } from './extractor'
 
-// Tapas's one picture host, which answered every picture with no Referer and with another site's (2026-12-12)
+// Tapas's one picture host, which answered each picture asked with no Referer and with another site's (2026-12-12)
 const PICTURES = 'https://us-a.tapas.io/'
 
 const pictureOf = (tag: string): ChapterPicture | undefined => {

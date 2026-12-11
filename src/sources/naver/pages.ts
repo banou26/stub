@@ -5,7 +5,7 @@ import { asking, attribute, GONE, isRedirect, NOT_OPENED, opened } from '../read
 import { chapterOf } from './address'
 import { origin, PICTURES } from './extractor'
 
-// Where the page names its pictures. This host refuses them with no Referer, and `PICTURES` answers the same bytes at
+// Where the page names its pictures. This host refused one with no Referer, where `PICTURES` answered the same bytes at
 // the same path (2026-12-12).
 const LISTED = 'https://image-comic.pstatic.net/webtoon/'
 

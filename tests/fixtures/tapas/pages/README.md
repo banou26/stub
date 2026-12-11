@@ -47,4 +47,4 @@ No page here is made: each case below is a recorded page changed in the test its
 - Episode 0's page with its first picture's `data-src` removed, on `http://us-a.tapas.io`, on another host
   (`us-b.tapas.io`, `tapas.io`, `us-a.tapas.io.example`), with a name before the host or with another port; with its
   width or height 0 or removed.
-- Episode 0's address answering a 302 to itself, a 301 with no `location`, a 404, a 500, a 503, and a fetch that fails.
+- Episode 0's address answering a 302 to itself, a 302 with no `location`, a 404, a 500, a 503, and a fetch that fails.
