@@ -327,6 +327,7 @@ test('a chapter WEBTOON answers is gone, or a page that shows no chapter, gets i
   const out = line(page).getByRole('link', { name: 'Read on WEBTOON' })
   await expect(out).toHaveAttribute('href', built('en', 2154, 317))
   await expect(line(page).getByRole('button'), 'no Retry').toHaveCount(0)
+  await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' }), 'the line\'s alone').toHaveCount(0)
   await page.goto(reader(EN_312))
   await expect(line(page).locator('p'), 'a page of another chapter').toHaveText('WEBTOON did not open this chapter', { timeout: 30_000 })
   await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' }), 'its row\'s address').toHaveAttribute('href', `${WEBTOON}/en/action/omniscient-reader/s2-ep-312-chapter-51-colossal-story-1-season-2-premiere/viewer?title_no=2154&episode_no=314`)
@@ -351,6 +352,7 @@ for (const [failure, episode, answer] of [['a 500', 315, { status: 500 }], ['a 5
     expect(Date.now() - waiting, 'and nothing more').toBeLessThan(13_000)
     expect(afresh((await relayed(page)).filter(url => url.startsWith(built('en', 2154, episode)))), 'once, then three times afresh').toEqual([false, true, true, true])
     await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' })).toHaveAttribute('href', new RegExp(`episode_no=${episode}$`))
+    await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' }), 'the line\'s alone').toHaveCount(0)
   })
 }
 
@@ -423,6 +425,7 @@ test('WEBTOON turned off in another tab stops the chapter at once, its pictures 
   await other.evaluate(() => localStorage.setItem('stub.sources.disabled', '["webtoon"]'))
   await expect(line(page).locator('p')).toHaveText('WEBTOON is off')
   await expect(line(page).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings#sources')
+  await expect(page.getByRole('link', { name: 'Read on WEBTOON' }), 'no Read on WEBTOON anywhere').toHaveCount(0)
   await expect(strip(page), 'the pictures gone').toHaveCount(0)
   const before = asked.length
   await page.mouse.wheel(0, 5_000)

@@ -679,7 +679,7 @@ const Chapter = () => {
             </Link>
           </h1>
           {shown?.kind === 'pictures' && percent !== undefined ? <span className="place">{intl.formatNumber(percent / 100, { style: 'percent' })}</span> : undefined}
-          {outLink(false)}
+          {off || (shown && shown.kind !== 'pictures') ? undefined : outLink(false)}
         </div>
       </div>
       {
