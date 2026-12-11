@@ -141,7 +141,8 @@ export const chapterAt = (rows: readonly ChapterRow[], number: number): number =
  * Chapter `uri` in its edition, the platform and the language its row's platform reads it on, among `rows` (newest first,
  * as `chapterRows` lists them): that row and platform, the nearest older and the nearest newer row holding the edition,
  * and the nearest newer row of each other edition `opens` takes, in the order of that row's platforms, then of the rows'.
- * Each comes with the platform holding the edition's chapter there. Nothing when no row holds `uri`.
+ * Each comes with the platform holding the edition's chapter there. `editions` are the platforms of its row `opens`
+ * takes, the one read among them: the same chapter in each edition the reader opens. Nothing when no row holds `uri`.
  */
 export const editionOf = (rows: readonly ChapterRow[], uri: string, opens: (platform: ChapterPlatform) => boolean) => {
   const at = rows.findIndex(row => row.platforms.some(platform => platform.uri === uri))
@@ -162,5 +163,6 @@ export const editionOf = (rows: readonly ChapterRow[], uri: string, opens: (plat
     previous: found(rows.slice(at + 1), edition(platform)),
     next: found(newer, edition(platform)),
     others: [...others].flatMap(other => found(newer, other) ?? []),
+    editions: rows[at]!.platforms.filter(opens),
   }
 }

@@ -5,7 +5,7 @@ import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, List, RotateCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -31,7 +31,8 @@ import { GET_MEDIA_DETAILS, useAskedAddress, useTrackingSummary } from '../home/
 import { currentMedia } from '../home/modal-media'
 import { editionOf } from '../home/units'
 import { getRoutePath, Route } from '../path'
-import { rowLeft, showRow } from '../scroll-reset'
+import { cancelReset, rowLeft, showRow } from '../scroll-reset'
+import { Choices } from './choices'
 import { ChapterPanel } from './panel'
 
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
@@ -160,6 +161,17 @@ const style = css`
     & > .button[aria-expanded='true'] {
       border-color: rgba(255, 255, 255, 0.3);
       background: rgba(255, 255, 255, 0.14);
+    }
+
+    & > .button[aria-disabled='true'] {
+      opacity: 0.5;
+      background: rgba(255, 255, 255, 0.06);
+      cursor: default;
+    }
+
+    .down {
+      margin-inline-start: -0.2rem;
+      opacity: 0.7;
     }
   }
 
@@ -522,6 +534,9 @@ const style = css`
         overflow: hidden;
         text-overflow: ellipsis;
       }
+      .down {
+        display: none;
+      }
     }
 
     .step .label {
@@ -631,13 +646,14 @@ const Chapter = () => {
     return () => { left = true }
   }, [chapterUri, retried, off])
 
-  // where the reader is, kept on the history entry: a chapter opens there on Back, else at its top, and its strip drawn
-  // again opens where it was
+  // where the reader is, kept on the history entry: a chapter opens there on Back, at the place a switch of edition
+  // carries (`switched`), else at its top, and its strip drawn again opens where it was
   const place = useRef(0)
+  const switched = useRef<number | undefined>(undefined)
   const opened = useRef<string | undefined>(undefined)
   if (opened.current !== chapterUri) {
     opened.current = chapterUri
-    place.current = rowLeft(PLACE) ?? 0
+    place.current = switched.current ?? rowLeft(PLACE) ?? 0
   }
   useEffect(() => showRow(PLACE, () => place.current), [])
   const [at, setAt] = useState<{ uri: string, percent: number }>()
@@ -660,9 +676,17 @@ const Chapter = () => {
   const drawn = useRef(false)
   useEffect(() => {
     setBars(true)
-    if (drawn.current) heading.current?.focus({ preventScroll: true })
+    if (drawn.current && switched.current === undefined) heading.current?.focus({ preventScroll: true })
     drawn.current = true
+    switched.current = undefined
   }, [chapterUri])
+  // another edition of the chapter, in the history entry of this one, so Back leaves the chapter; the window's reset
+  // that a new address asks is dropped, as the strip puts itself at the place carried
+  const switchTo = (uri: string) => {
+    switched.current = place.current
+    navigate(getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: uri }), { replace: true })
+    cancelReset()
+  }
 
   const next = edition?.next
   const ahead = !off && (percent ?? 0) >= AHEAD ? next?.platform.uri : undefined
@@ -804,13 +828,35 @@ const Chapter = () => {
       {
         rows?.length
           ? (
-            <div className="bar bottom">
+            // keyed, as the strip giving way to its waiting box took the bar's place, with the control the focus was on
+            <div key="bottom" className="bar bottom">
               <div>
                 {previousStep(intl.formatMessage({ id: 'Previous', defaultMessage: 'Previous' }))}
                 <div className="tools">
                   <button ref={chaptersControl} type="button" className="button" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
                     <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
                   </button>
+                  {
+                    edition
+                      ? (
+                        <Choices
+                          label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, {
+                            label: intl.formatMessage({ id: 'Language', defaultMessage: 'Language' }),
+                            names: languageName(intl, edition.platform.language ?? ''),
+                          })}
+                          choices={edition.editions.map(platform => ({
+                            key: platform.uri!,
+                            label: languageName(intl, platform.language ?? ''),
+                            mark: platform.language?.toUpperCase(),
+                            checked: platform === edition.platform,
+                          }))}
+                          onPick={switchTo}
+                        >
+                          <Languages size={20} aria-hidden="true"/><span>{edition.platform.language?.toUpperCase()}</span><ChevronDown className="down" size={16} aria-hidden="true"/>
+                        </Choices>
+                      )
+                      : undefined
+                  }
                 </div>
                 {next ? <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={intl.formatMessage({ id: 'Next', defaultMessage: 'Next' })}/> : undefined}
               </div>

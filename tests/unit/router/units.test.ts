@@ -453,3 +453,20 @@ test('previous and next stay in the edition being read, never another\'s, and at
   expect([named(prologue.previous), named(prologue.next)?.slice(0, 2)], 'French 0: none before it, its 1 after').toEqual([undefined, [1, 'webtoon:fr.2175-2']])
   expect(editionOf(rows, 'webtoon:en.2154-316', opens), 'a chapter no row holds').toBeUndefined()
 })
+
+// the language menu of the reader: the same chapter in each edition the reader opens, for a reader of English
+test('the reader\'s language menu lists the editions of the chapter\'s row the reader opens, never Naver Webtoon\'s Korean, and one where no other edition has it', async () => {
+  const korean = await answerOf(naver, 'ag:(anilist:119257,naver:ko.747269)', Object.fromEntries(['DESC', 'ASC'].map(sort => [
+    `https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=${sort}`, recorded(`naver/list-747269-${sort.toLowerCase()}.json`),
+  ])))
+  const editions = await answerOf(webtoon, `ag:(anilist:119257,${Object.entries(EDITIONS).map(([language, id]) => `webtoon:${language}.${id}`).join()})`, LISTS)
+  const rows = chapterRows(slotsOf(editions, korean), ['en'])
+  const opens = (platform: ChapterPlatform) => Boolean(READING_SITES.find(site => site.origin === platform.origin)?.reads)
+  const menu = (uri: string) => editionOf(rows, uri, opens)!.editions.map(platform => `${platform.language} ${platform.uri}`)
+  const chapter313 = ['en webtoon:en.2154-315', 'es webtoon:es.2208-315', 'fr webtoon:fr.2175-315', 'id webtoon:id.2109-315', 'th webtoon:th.2106-315', 'zh webtoon:zh.2089-315']
+  expect(rows.find(row => row.number === 313)!.platforms.map(platform => platform.origin), 'the control: Naver Webtoon\'s Korean is on the row').toContain('naver')
+  expect(menu('webtoon:en.2154-315'), 'English 313: WEBTOON\'s six, in the row\'s order').toEqual(chapter313)
+  expect(menu('webtoon:fr.2175-315'), 'from French 313, the same six').toEqual(chapter313)
+  expect(menu('webtoon:en.2154-313'), 'the afterword, a special English alone lists').toEqual(['en webtoon:en.2154-313'])
+  expect(menu('webtoon:de.2582-309'), 'German 309, which only Naver Webtoon numbers as well').toEqual(['de webtoon:de.2582-309'])
+})

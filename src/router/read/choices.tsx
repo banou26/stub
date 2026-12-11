@@ -1,0 +1,118 @@
+import type { ComponentChildren } from 'preact'
+
+import { css } from '@emotion/react'
+import {
+  autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
+  useClick, useDismiss, useFloating, useInteractions, useListNavigation, useRole
+} from '@floating-ui/react'
+import { Check } from 'lucide-react'
+import { useRef, useState } from 'preact/hooks'
+
+import { menuStyle } from '../../components/account-widget'
+
+const style = css`
+  .item[aria-checked='true'] {
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  .item:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: 2px;
+  }
+
+  .item > .end {
+    display: flex;
+    margin-inline-start: auto;
+    padding-inline-start: 1.6rem;
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .item[aria-checked='true'] > .end {
+    color: #fff;
+  }
+
+  @media (max-width: 768px) {
+    min-width: 22rem;
+
+    .item {
+      min-height: 4.4rem;
+      font-size: 1.5rem;
+    }
+  }
+`
+
+/** One of a menu's choices: its `label`, and the `mark` ending it where it is not the one `checked`. */
+export type Choice = { key: string, label: string, mark?: string, checked: boolean }
+
+/**
+ * A control of the reader's bottom bar, `children` drawn in it and `label` its name, opening above it a menu of
+ * `choices`, the one checked marked and focused. Picking another calls `onPick` with its key; the menu closes and the
+ * focus comes back to the control. With fewer than two choices it opens nothing and is disabled for a screen reader.
+ */
+export const Choices = ({ label, choices, onPick, children }: {
+  label: string
+  choices: readonly Choice[]
+  onPick: (key: string) => void
+  children: ComponentChildren
+}) => {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState<number | null>(null)
+  const items = useRef<(HTMLElement | null)[]>([])
+  const shut = choices.length < 2
+  const checked = choices.findIndex(choice => choice.checked)
+  const { refs, floatingStyles, context } = useFloating({
+    open,
+    onOpenChange: next => setOpen(next && !shut),
+    placement: 'top',
+    middleware: [offset(12), flip(), shift({ padding: 8 })],
+    whileElementsMounted: autoUpdate,
+  })
+  const { getReferenceProps, getFloatingProps, getItemProps } = useInteractions([
+    useClick(context),
+    useDismiss(context, { ancestorScroll: true }),
+    useRole(context, { role: 'menu', enabled: !shut }),
+    useListNavigation(context, { listRef: items, activeIndex: active, selectedIndex: checked, onNavigate: setActive, loop: true }),
+  ])
+  return (
+    <>
+      <button ref={refs.setReference} type="button" className="button" aria-label={label} aria-disabled={shut || undefined} {...getReferenceProps()}>
+        {children}
+      </button>
+      {
+        open
+          ? (
+            <FloatingPortal>
+              <FloatingFocusManager context={context} modal={false} initialFocus={Math.max(0, checked)}>
+                <div ref={refs.setFloating} style={floatingStyles} css={[menuStyle, style]} {...getFloatingProps()}>
+                  {choices.map((choice, index) => (
+                    <button
+                      key={choice.key}
+                      ref={element => { items.current[index] = element }}
+                      type="button"
+                      className="item"
+                      {...getItemProps({
+                        onClick: () => {
+                          setOpen(false)
+                          if (!choice.checked) onPick(choice.key)
+                        },
+                      })}
+                      role="menuitemradio"
+                      aria-checked={choice.checked}
+                    >
+                      {choice.label}
+                      <span className="end" aria-hidden="true">{choice.checked ? <Check size={16}/> : choice.mark}</span>
+                    </button>
+                  ))}
+                </div>
+              </FloatingFocusManager>
+            </FloatingPortal>
+          )
+          : undefined
+      }
+    </>
+  )
+}
