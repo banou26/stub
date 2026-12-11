@@ -36,6 +36,7 @@ import { getRoutePath, Route } from '../path'
 import { cancelReset, rowLeft, showRow } from '../scroll-reset'
 import { useResume } from '../watch/resume'
 import { Choices } from './choices'
+import { useReadingLiveActivity } from './live-activity'
 import { ChapterPanel } from './panel'
 import { createReadingLink, type ReadingLink } from './progress'
 import { showReaderSidebar } from './sidebar'
@@ -886,6 +887,15 @@ const Chapter = () => {
   // so each still hears the scroll it reports as it goes
   useLayoutEffect(() => () => link?.dispose(), [link])
   useResume(link, chapterUri, [chapterUri], false, reading?.start, READER_POSITIONS_KEY, true)
+  useReadingLiveActivity(link, chapterUri, {
+    uri: book?.uri,
+    title: bookTitle,
+    cover: book?.covers.at(0)?.url,
+    categories: book?.categories,
+    type: book?.type,
+    countryOfOrigin: book?.countryOfOrigin,
+    labels: labelsOf(book),
+  }, edition?.row.number)
   useEffect(() => {
     if (!link) return
     const away = () => link.hidden(document.visibilityState === 'hidden')

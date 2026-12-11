@@ -15,6 +15,7 @@ import { workerFakes } from './worker-fakes'
 // refused. The book is Omniscient Reader (anilist:119257), its chapter lists and ten chapters' pages on WEBTOON as
 // recorded (tests/fake-fetch.ts); a chapter's page WEBTOON never answered is made here and answered through the page's
 // `specWebtoon`. Every picture loads from WEBTOON's second picture host, which answers here with a box of one colour.
+// Social answers from this browser's storage (tests/fake-social.ts).
 
 const ROOT = join(import.meta.dirname, '..')
 const TYPES: Record<string, string> = {
@@ -43,6 +44,7 @@ const test = base.extend<object, { app: void }>({
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts')
             : undefined
         },
       }],
@@ -1382,7 +1384,7 @@ test('a screen reader hears the book and the chapter as the heading, and each pi
 
 
 // What reading reports (src/router/read/progress.ts): the stub list's count through the book's row at the chapter's end,
-// and the place kept under stub.reader.positions
+// the place kept under stub.reader.positions, and the card Social shares
 
 const titleRow = (page: Page) => page.locator('.actions .tracking-compact')
 /** The chapters read on the book's row at the chapter's end, and its status. */
@@ -1662,3 +1664,33 @@ for (const how of ['a key', 'a click on Next']) {
     expect(await keptPlaces(page), 'kept finished').toEqual([[EN_312, expect.any(Number)]])
   })
 }
+
+/** What Social was sent since the page loaded: each live activity, and each clear as null (tests/fake-social.ts). */
+const activities = (page: Page) => page.evaluate(() => (window as unknown as { specActivities?: unknown[] }).specActivities ?? [])
+
+test('the card friends see on Social: nothing on opening or at a key, one reading card at the viewer\'s first scroll with no clock, paused as the page hides, cleared as the chapter is left', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => {
+    localStorage.setItem('spec.social.live', JSON.stringify({ state: 'allowed' }))
+    localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
+  })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeVisible()
+  await page.keyboard.press('Tab')
+  await page.waitForTimeout(1_500)
+  expect(await activities(page), 'opening and a key').toEqual([])
+  await readOn(page, 5)
+  await expect.poll(() => activities(page)).toHaveLength(1)
+  const [card] = await activities(page) as Record<string, unknown>[]
+  // its links and Read on Stub are https alone (src/social/activity.ts), which this rig's http origin is not
+  expect(card).toMatchObject({ kind: 'reading', title: 'Omniscient Reader', detail: 'Chapter 312' })
+  expect(card, 'no clock').not.toHaveProperty('timestamps')
+  await readOn(page, 6, 'hide')
+  await expect.poll(() => activities(page)).toHaveLength(2)
+  expect((await activities(page))[1], 'paused').toMatchObject({ kind: 'reading', detail: 'Chapter 312 (Paused)' })
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(() => activities(page), 'cleared').toHaveLength(3)
+  expect((await activities(page))[2]).toBeNull()
+})
