@@ -37,6 +37,18 @@ import OMNISCIENT_ID from './fixtures/webtoon/omniscient-reader-id.json'
 import OMNISCIENT_TH from './fixtures/webtoon/omniscient-reader-th.json'
 import OMNISCIENT_ZH from './fixtures/webtoon/omniscient-reader-zh.json'
 import UNKNOWN_TITLE from './fixtures/webtoon/unknown-title.json'
+import WEBTOON_CHAPTERS from './fixtures/webtoon/pages/answers.json'
+import BASTARD_1 from './fixtures/webtoon/pages/bastard-1.html?raw'
+import WEBTOON_NOT_FOUND from './fixtures/webtoon/pages/not-found.html?raw'
+import OMNISCIENT_DE_309 from './fixtures/webtoon/pages/omniscient-reader-de-309.html?raw'
+import OMNISCIENT_EN_315 from './fixtures/webtoon/pages/omniscient-reader-en-315.html?raw'
+import OMNISCIENT_EN_316 from './fixtures/webtoon/pages/omniscient-reader-en-316.html?raw'
+import OMNISCIENT_ES_315 from './fixtures/webtoon/pages/omniscient-reader-es-315.html?raw'
+import OMNISCIENT_FR_315 from './fixtures/webtoon/pages/omniscient-reader-fr-315.html?raw'
+import OMNISCIENT_ID_315 from './fixtures/webtoon/pages/omniscient-reader-id-315.html?raw'
+import OMNISCIENT_TH_315 from './fixtures/webtoon/pages/omniscient-reader-th-315.html?raw'
+import OMNISCIENT_ZH_315 from './fixtures/webtoon/pages/omniscient-reader-zh-315.html?raw'
+import TOWER_OF_GOD_653 from './fixtures/webtoon/pages/tower-of-god-653.html?raw'
 import SOLO_LEVELING_SERIES from './fixtures/tapas/series-solo-leveling-comic.html?raw'
 import SOLO_LEVELING_NEWEST from './fixtures/tapas/episodes-202473-newest.json'
 import SOLO_LEVELING_OLDEST from './fixtures/tapas/episodes-202473-oldest.json'
@@ -65,6 +77,23 @@ const READING_PAGES: Record<string, string> = {
 }
 // WEBTOON's recorded lists by title (tests/fixtures/webtoon), every other title answered as WEBTOON answers one it lacks
 const WEBTOON_LISTS: Record<string, unknown> = { 2582: OMNISCIENT_DE, 2154: OMNISCIENT_EN, 2208: OMNISCIENT_ES, 2175: OMNISCIENT_FR, 2109: OMNISCIENT_ID, 2106: OMNISCIENT_TH, 2089: OMNISCIENT_ZH }
+const WEBTOON_PAGES: Record<string, string> = {
+  'bastard-1.html': BASTARD_1, 'not-found.html': WEBTOON_NOT_FOUND, 'omniscient-reader-de-309.html': OMNISCIENT_DE_309,
+  'omniscient-reader-en-315.html': OMNISCIENT_EN_315, 'omniscient-reader-en-316.html': OMNISCIENT_EN_316,
+  'omniscient-reader-es-315.html': OMNISCIENT_ES_315, 'omniscient-reader-fr-315.html': OMNISCIENT_FR_315,
+  'omniscient-reader-id-315.html': OMNISCIENT_ID_315, 'omniscient-reader-th-315.html': OMNISCIENT_TH_315,
+  'omniscient-reader-zh-315.html': OMNISCIENT_ZH_315, 'tower-of-god-653.html': TOWER_OF_GOD_653,
+}
+
+// A chapter's page on WEBTOON as recorded (tests/fixtures/webtoon/pages), by the address it answered; a retry's throwaway
+// `_` is left out, as WEBTOON left it out (tests/fixtures/webtoon/pages/README.md), and any other address is refused
+const webtoonPage = (input: string) => {
+  const asked = new URL(input)
+  asked.searchParams.delete('_')
+  const recorded = (WEBTOON_CHAPTERS as Record<string, { status: number, location?: string, page?: string }>)[asked.href]
+  if (!recorded) throw new TypeError(`no recorded answer for ${input}`)
+  return new Response(recorded.page ? WEBTOON_PAGES[recorded.page] : null, { status: recorded.status, headers: recorded.location ? { location: recorded.location } : {} })
+}
 
 const { title: BREAKING_BAD_TITLE } = BREAKING_BAD.data
 const BREAKING_BAD_ANSWER = { data: { title: { ...BREAKING_BAD_TITLE, cast: { edges: BREAKING_BAD_TITLE.cast.edges.map(({ node }) =>
@@ -297,11 +326,13 @@ const TMDB: Record<string, string> = {
 // its credits. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
-// Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic.
+// Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic; and
+// WEBTOON ten chapters' pages, a Fast Pass chapter's 404, and no other address on www.webtoons.com.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
   if (webtoon) return Response.json(WEBTOON_LISTS[webtoon] ?? UNKNOWN_TITLE)
+  if (typeof input === 'string' && input.startsWith('https://www.webtoons.com/')) return webtoonPage(input)
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
   if (malId) {
     // api.ani.zip's answer for an id it does not know, as for a film not out yet
