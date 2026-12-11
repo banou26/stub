@@ -39,7 +39,7 @@ const safe = (party: { getState: () => PartyState }) => {
   const { status } = party.getState()
   return ![...holds].some(held => held())
     && navigator.onLine
-    && !location.pathname.startsWith('/watch/')
+    && !['/watch/', '/read/'].some(page => location.pathname.startsWith(page))
     && status !== 'joining' && status !== 'active'
     && !document.activeElement?.matches(TYPING)
     && ![...document.querySelectorAll('video')].some(video => !video.paused && !video.ended)
@@ -62,9 +62,8 @@ export type UpdateGate = {
  * and looks for that moment again every second until then. A hidden tab goes as soon as it is safe.
  *
  * SAFE when online (a reload offline is the browser's error page), off `/watch` (stub cannot read the
- * playback of the cross-origin players it frames), with nothing held (`holdUpdatesWhile`), no
- * party joining or active, no text field focused and no video of this page
- * playing.
+ * playback of the cross-origin players it frames) and off `/read` (a reload loses the reader's place), with nothing
+ * held (`holdUpdatesWhile`), no party joining or active, no text field focused and no video of this page playing.
  *
  * GUARDED per tab (sessionStorage): at most two automatic reloads in five minutes. A refused reload
  * shows nothing and goes once the window has room.

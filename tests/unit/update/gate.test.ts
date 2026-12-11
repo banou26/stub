@@ -64,6 +64,18 @@ describe('an update waits for its safe moment', () => {
     expect(location.reload).toHaveBeenCalledOnce()
   })
 
+  test('on /read, until the page leaves it, so a reload never drops a reader\'s place', () => {
+    const { document, location, gate } = tab()
+    location.pathname = '/read/ag:(anilist:119257)/webtoon:en.2154-315'
+    gate.due()
+    vi.advanceTimersByTime(30_000)
+    expect(location.reload).not.toHaveBeenCalled()
+    expect(updating(document), 'nothing shows while it waits').toBeUndefined()
+    location.pathname = '/title/ag:(anilist:119257)'
+    vi.advanceTimersByTime(1_000)
+    expect(location.reload).toHaveBeenCalledOnce()
+  })
+
   test.each(['joining', 'active'] as const)('in a party %s, until it ends', status => {
     const { state, location, gate } = tab()
     state.party = status === 'joining'
