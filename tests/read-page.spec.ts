@@ -708,6 +708,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(items.nth(1), 'its two letters drawn at its end').toHaveText('SpanishES')
     expect(await items.evaluateAll(items => items.map(item => item.getAttribute('aria-checked'))), 'English checked').toEqual(['true', 'false', 'false', 'false', 'false', 'false'])
     await expect(items.first(), 'the focus on it').toBeFocused()
+    await page.mouse.move(1, 1)
+    await expect(control, 'lit while its menu is open').toHaveCSS('background-color', 'rgba(255, 255, 255, 0.14)')
     const [box, button] = await Promise.all([menu.boundingBox(), control.boundingBox()])
     expect(box!.y + box!.height, 'above the control').toBeLessThanOrEqual(button!.y)
     expect([box!.x >= 0, box!.x + box!.width <= width], 'inside the screen').toEqual([true, true])
@@ -721,6 +723,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.keyboard.press('Escape')
     await expect(menu).toHaveCount(0)
     await expect(control).toBeFocused()
+    await expect(control, 'and no more once it closes').not.toHaveCSS('background-color', 'rgba(255, 255, 255, 0.14)')
   })
 }
 

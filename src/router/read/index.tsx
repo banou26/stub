@@ -675,6 +675,10 @@ const style = css`
       font-size: 1.2rem;
       font-weight: 600;
 
+      &[aria-expanded='true'] {
+        background: rgba(255, 255, 255, 0.14);
+      }
+
       & > svg {
         order: -1;
         width: 2.4rem;
