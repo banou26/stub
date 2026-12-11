@@ -14,7 +14,6 @@ import { edgesOf, near, progressOf, RETRIES } from './strip'
  */
 export type Place = { top: number, progress: number, moved: number }
 
-/** A picture's failed loads, and whether it waits for its next. */
 type Tried = { failed: number, waiting: boolean }
 
 const style = css`
@@ -87,7 +86,6 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const [, setDrawn] = useState(0)
   const redraw = () => setDrawn(count => count + 1)
-  // the first picture, and the one the reader opens on, load before the others
   const lead = useMemo(() => {
     const edges = edgesOf(pictures, 1)
     return Math.max(0, edges.findIndex(edge => edge > place.current * edges.at(-1)!) - 1)

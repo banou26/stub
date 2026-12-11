@@ -130,7 +130,6 @@ export const returnTop = ({ from, to, kind }: Navigation): number | undefined =>
 export const backFromReader = ({ from, to, kind }: Navigation): boolean =>
   kind === 'pop' && from.pathname.startsWith('/read/') && !to.pathname.startsWith('/read/')
 
-/** What counts as the viewer scrolling for themselves, which ends a hold. */
 const TAKEOVER_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
 /** How long a page is held while it draws again, at most. */

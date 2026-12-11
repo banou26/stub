@@ -77,7 +77,6 @@ const NEEDS = defineMessages({
 /** Whether stub's own reader opens `platform`'s chapter: its site has a form stub reads it in (`reads`). */
 export const inReader = (platform: ChapterPlatform) => Boolean(platform.uri && SITES.get(platform.origin)?.reads)
 
-/** Where `platform`'s chapter of the book at `book` opens: stub's reader for one it opens, else the platform's page. */
 const opening = (book: string | undefined, platform: ChapterPlatform) => book && inReader(platform)
   ? { href: getRoutePath(Route.READ, { bookUri: book, chapterUri: platform.uri! }), external: false }
   : { href: platform.url, external: true }

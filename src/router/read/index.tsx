@@ -33,7 +33,6 @@ import { editionOf } from '../home/units'
 import { getRoutePath, Route } from '../path'
 import { rowLeft, showRow } from '../scroll-reset'
 
-/** What the page shows of a chapter: the platform's answer, or that every try of the read failed. */
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
 
 // A chapter's page on its platform from its uri alone, for Read on {name} where no row of the book names it
@@ -42,7 +41,6 @@ const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | 
 // The pictures of each chapter this tab has read, by uri, so Back to one and a Next read ahead draw their boxes at once
 const kept = new Map<string, ChapterPicture[]>()
 
-// The place the reader is kept under on its history entry, beside the home rows' (src/router/scroll-reset.ts)
 const PLACE = 'reader'
 
 /** How far down a chapter its next one is read ahead, in percent. */
@@ -592,7 +590,6 @@ const Chapter = () => {
     place.current = rowLeft(PLACE) ?? 0
   }
   useEffect(() => showRow(PLACE, () => place.current), [])
-  // how far down the chapter the reader is, in percent, once its strip tells it
   const [at, setAt] = useState<{ uri: string, percent: number }>()
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
