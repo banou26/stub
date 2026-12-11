@@ -436,6 +436,7 @@ test('WEBTOON turned off in another tab stops the chapter at once, its pictures 
   await expect(line(page).locator('p')).toHaveText('WEBTOON is off')
   await expect(line(page).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings#sources')
   await expect(page.getByRole('link', { name: 'Read on WEBTOON' }), 'no Read on WEBTOON anywhere').toHaveCount(0)
+  await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'the bars, gone while reading, back with the line').toEqual([true, true])
   await expect(strip(page), 'the pictures gone').toHaveCount(0)
   const before = asked.length
   await page.mouse.wheel(0, 5_000)

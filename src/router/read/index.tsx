@@ -700,7 +700,7 @@ const Chapter = () => {
   return (
     <div
       css={style}
-      className={[bottom && 'with-bottom', !bars && 'bars-gone'].filter(Boolean).join(' ') || undefined}
+      className={[bottom && 'with-bottom', !bars && shown?.kind === 'pictures' && 'bars-gone'].filter(Boolean).join(' ') || undefined}
       style={shown?.kind === 'pictures' ? { '--column': `${columnWidth(shown.pictures)}px` } : undefined}
     >
       <div className="bar top">
