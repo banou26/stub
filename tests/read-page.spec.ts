@@ -1763,7 +1763,8 @@ test('a chapter of pictures of uneven heights is kept by picture, and opens agai
   await page.setViewportSize({ width: 1440, height: 900 })
   await sizedChapter312(page, TOWER)
   await openChapter(page, EN_312, 5)
-  // 37 percent of five pictures is 85 percent into the second, 27 percent of the strip's length
+  // 37 percent of five pictures is 85 percent into the second, 27 percent of the strip's length. It is a whole
+  // thousandth, as the link keeps places, so it opens again within 1 px: a place between two opens up to half of one off
   await readOn(page, 37)
   await expect.poll(() => keptPlaces(page), 'kept by picture').toEqual([[EN_312, 370, 1000, expect.any(Number)]])
   const [index, into] = await pictureAtTop(page)
@@ -1792,6 +1793,7 @@ test('a place kept on a window 1440 px wide opens on the same picture, as far in
   await page.setViewportSize({ width: 1440, height: 900 })
   await sizedChapter312(page, TOWER)
   await openChapter(page, EN_312, 5)
+  // a whole thousandth, as the link keeps places, so the 1 px below is the width's rounding alone
   await readOn(page, 37)
   await expect.poll(() => keptPlaces(page)).toEqual([[EN_312, 370, 1000, expect.any(Number)]])
   const [index, into] = await pictureAtTop(page)
