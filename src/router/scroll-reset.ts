@@ -86,6 +86,19 @@ export const showRow = (row: string, left: () => number) => {
   return () => { shown.delete(row) }
 }
 
+const page = () => document.scrollingElement
+
+const heightOf = (name: string) => `${name} height`
+
+/**
+ * Lets `keepRows` keep where `box`, the page unless given, is scrolled under `name`, and how tall it is, for `holdAt`.
+ * Returns the function that ends that, for its unmount.
+ */
+export const showBox = (name: string, box: () => Element | null | undefined = page) => {
+  const ends = [showRow(name, () => box()?.scrollTop ?? 0), showRow(heightOf(name), () => box()?.scrollHeight ?? 0)]
+  return () => { for (const end of ends) end() }
+}
+
 let replacing: unknown
 
 /**
@@ -145,11 +158,16 @@ const jumpTo = (top: number) => { window.scrollTo({ top, left: 0, behavior: 'ins
 export const scrollToTop = () => { jumpTo(0) }
 
 /**
- * Puts `box`, the page unless given, at `top` on each frame until it is tall enough to stay there, the viewer scrolls
- * themselves, or HOLD_MS pass, whichever comes first; a frame with no box yet waits for it. Nothing for no `top` or 0.
+ * Puts `box`, the page unless given, where `showBox` kept it under `name` on the entry the page shows, on each frame
+ * until it is there and as tall as it was then, the viewer scrolls themselves, or HOLD_MS pass, whichever comes first; a
+ * frame with no box yet waits for it. Nothing for a box kept at its top, or never kept. Its place alone is not enough:
+ * at 390 px a book's page reached it once its details drew, its chapter list drew above the screen 34 ms later, and
+ * Chromium's scroll anchoring moved the window down by the list's 1,311 px (measured in the rig, 2026-12-11).
  */
-export const holdAt = (top: number | undefined, box: () => Element | null | undefined = () => document.scrollingElement) => {
+export const holdAt = (name: string, box: () => Element | null | undefined = page) => {
+  const top = rowLeft(name)
   if (!top) return
+  const height = rowLeft(heightOf(name)) ?? 0
   const until = Date.now() + HOLD_MS
   let frame = 0
   const stop = () => {
@@ -159,7 +177,7 @@ export const holdAt = (top: number | undefined, box: () => Element | null | unde
   const step = () => {
     const element = box()
     element?.scrollTo({ top, behavior: 'instant' })
-    if ((element && element.scrollTop >= top - 1) || Date.now() > until) stop()
+    if ((element && element.scrollTop >= top - 1 && element.scrollHeight >= height) || Date.now() > until) stop()
     else frame = requestAnimationFrame(step)
   }
   for (const event of TAKEOVER_EVENTS) addEventListener(event, stop, { passive: true })

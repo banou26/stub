@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks'
 
-import { backFromReader, cancelReset, carryRows, holdAt, keepRows, PREVIEW, resetsScroll, returnTop, rowLeft, scheduleReset, showRow, takeAskedTop, WINDOW } from '../router/scroll-reset'
+import { backFromReader, cancelReset, carryRows, holdAt, keepRows, PREVIEW, resetsScroll, returnTop, scheduleReset, showBox, takeAskedTop, WINDOW } from '../router/scroll-reset'
 import { pageOver } from '../router/page-under'
 import { scroller } from '../party/scroll'
 import type { Navigation, NavigationKind, Place } from '../router/scroll-reset'
@@ -37,8 +37,8 @@ const ScrollReset = () => {
         const top = resetsScroll(navigation) ? 0 : returnTop(navigation)
         if (top !== undefined) scheduleReset(top)
         else if (backFromReader(navigation)) {
-          holdAt(rowLeft(WINDOW))
-          holdAt(rowLeft(PREVIEW), scroller)
+          holdAt(WINDOW)
+          holdAt(PREVIEW, scroller)
         }
       }
       addEventListener(event, listener)
@@ -47,7 +47,7 @@ const ScrollReset = () => {
     // a browser without the Navigation API draws the home rows at their first cards after Back, as before STUB-412
     globalThis.navigation?.addEventListener('navigate', keepRows)
     globalThis.navigation?.addEventListener('currententrychange', carryRows)
-    const unshow = showRow(WINDOW, () => scrollY)
+    const unshow = showBox(WINDOW)
     return () => {
       cancelReset()
       unshow()

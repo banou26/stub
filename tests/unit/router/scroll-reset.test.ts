@@ -3,7 +3,7 @@
 // the top under itself, and neither errors.
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
-import { askForTop, backFromReader, cancelReset, carryRows, isHomeFamily, keepRows, resetPending, resetsScroll, returnTop, rowLeft, scheduleReset, scrollToTop, showRow, takeAskedTop } from '../../../src/router/scroll-reset'
+import { askForTop, backFromReader, cancelReset, carryRows, holdAt, isHomeFamily, keepRows, resetPending, resetsScroll, returnTop, rowLeft, scheduleReset, scrollToTop, showBox, showRow, takeAskedTop, WINDOW } from '../../../src/router/scroll-reset'
 import type { Navigation, NavigationKind } from '../../../src/router/scroll-reset'
 
 const at = (url: string) => {
@@ -177,6 +177,46 @@ describe('backFromReader', () => {
     expect(backFromReader(go(READ, TITLE, 'push'))).toBe(false)
     expect(backFromReader(go(WATCH, TITLE, 'pop')), 'Back from a video').toBe(false)
     expect(backFromReader(go(READ, '/read/ag:(anilist:119257)/webtoon:en.2154-314', 'pop')), 'the reader keeps its own').toBe(false)
+  })
+})
+
+// a book's page at 390 px, as measured in the rig on 2026-12-11: Back drew it 1,875 px tall, 3,826 with its details, then
+// 5,137 with its chapter list, which Chromium's scroll anchoring moved the window down by
+describe('holdAt', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  test('holds the page where it was left until it is as tall as it was, its chapter list drawn after its details', () => {
+    let state: unknown
+    vi.stubGlobal('navigation', { currentEntry: { getState: () => state }, updateCurrentEntry: (options: { state: unknown }) => { state = options.state } })
+    const pending = new Map<number, () => void>()
+    let next = 1
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { pending.set(next, callback); return next++ })
+    vi.stubGlobal('cancelAnimationFrame', (handle: number) => { pending.delete(handle) })
+    vi.stubGlobal('addEventListener', () => {})
+    vi.stubGlobal('removeEventListener', () => {})
+    const frame = () => {
+      const callbacks = [...pending.values()]
+      pending.clear()
+      for (const callback of callbacks) callback()
+    }
+    // a screen 844 px tall
+    const page = { scrollTop: 1813, scrollHeight: 5137, scrollTo: ({ top }: { top: number }) => { page.scrollTop = Math.min(top, page.scrollHeight - 844) } }
+    const end = showBox(WINDOW, () => page as unknown as Element)
+    keepRows()
+    end()
+
+    Object.assign(page, { scrollTop: 0, scrollHeight: 1875 })
+    holdAt(WINDOW, () => page as unknown as Element)
+    frame()
+    expect(page.scrollTop, 'drawn before its details, as far down as it goes').toBe(1031)
+    page.scrollHeight = 3826
+    frame()
+    expect(page.scrollTop, 'its details drawn').toBe(1813)
+    expect(pending.size, 'and held, its chapters not drawn yet').toBe(1)
+    Object.assign(page, { scrollTop: 3124, scrollHeight: 5137 })
+    frame()
+    expect(page.scrollTop, 'its chapter list drawn, the window moved past it by anchoring').toBe(1813)
+    expect(pending.size, 'and let go').toBe(0)
   })
 })
 

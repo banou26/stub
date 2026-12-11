@@ -136,53 +136,62 @@ const shown = (bar: ReturnType<typeof topBar>) => bar.evaluate(element => {
   return top >= 0 && bottom <= innerHeight
 })
 
-test('a WEBTOON chapter\'s row opens it in the reader in this tab, and Back returns to the list where it was; a Shonen Jump+ icon still opens a new tab', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`${origin}/title/${BOOK}`)
-  const row = page.locator('[data-chapters] .chapter').nth(6)
-  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-  await expect(row.locator('.platform')).toHaveCount(7)
-  await row.scrollIntoViewIfNeeded()
-  await page.evaluate(() => scrollBy(0, 120))
-  const where = await page.evaluate(() => scrollY)
-  await row.locator('a.open').click()
-  await expect(page).toHaveURL(reader(EN_313))
-  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
-  expect(page.context().pages(), 'no other tab').toHaveLength(1)
-  await page.goBack()
-  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-  await expect.poll(() => page.evaluate(() => scrollY), 'the list where it was').toBe(where)
+for (const [size, options] of [
+  ['1440 px', { viewport: { width: 1440, height: 900 } }],
+  ['a phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+  ['360 px', { viewport: { width: 360, height: 740 } }],
+] as const) {
+  test.describe(size, () => {
+    test.use(options)
 
-  await row.locator('a.platform').first().click()
-  await expect(page, 'its English WEBTOON icon too, the book named as the page names it').toHaveURL(new RegExp(`/read/ag:\\([^/]*anilist:119257[^/]*\\)/${EN_313}$`))
-  await page.goBack()
+    test('a WEBTOON chapter\'s row opens it in the reader in this tab, and Back returns to the list where it was; a Shonen Jump+ icon still opens a new tab', async ({ page }) => {
+      await page.goto(`${origin}/title/${BOOK}`)
+      const row = page.locator('[data-chapters] .chapter').nth(6)
+      await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+      await expect(row.locator('.platform')).toHaveCount(7)
+      await row.scrollIntoViewIfNeeded()
+      await page.evaluate(() => scrollBy(0, 120))
+      const where = await page.evaluate(() => scrollY)
+      // at its start, where no icon is over it
+      await row.locator('a.open').click({ position: { x: 4, y: 4 } })
+      await expect(page).toHaveURL(reader(EN_313))
+      await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+      expect(page.context().pages(), 'no other tab').toHaveLength(1)
+      await page.goBack()
+      await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+      await expect.poll(() => page.evaluate(() => scrollY), 'the list where it was').toBe(where)
 
-  await page.goto(`${origin}/title/ag:(anilist:105778)`)
-  const newest = page.locator('[data-chapters] .chapter').first()
-  await expect(newest.locator('.label')).toHaveText('Ch 232', { timeout: 30_000 })
-  const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.platform').click()])
-  await expect.poll(() => tab.url(), 'Shonen Jump+\'s chapter, in a new tab').toBe('https://shonenjumpplus.com/episode/17107094915254021268')
-  expect(page.url()).toContain('/title/')
-})
+      await row.locator('a.platform').first().click()
+      await expect(page, 'its English WEBTOON icon too, the book named as the page names it').toHaveURL(new RegExp(`/read/ag:\\([^/]*anilist:119257[^/]*\\)/${EN_313}$`))
+      await page.goBack()
 
-test('Back from the reader to a book\'s preview finds the preview where it was left, the chapter\'s row on screen', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto(`${origin}/media/${BOOK}`)
-  const preview = page.locator('[data-party-scroll]')
-  const row = preview.locator('[data-chapters] .chapter').nth(6)
-  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-  await row.scrollIntoViewIfNeeded()
-  const where = await preview.evaluate(box => box.scrollTop)
-  expect(where, 'the preview scrolled to it').toBeGreaterThan(0)
-  // at its start, where no icon is over it
-  await row.locator('a.open').click({ position: { x: 4, y: 4 } })
-  await expect(page).toHaveURL(reader(EN_313))
-  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
-  await page.goBack()
-  await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-  await expect.poll(() => preview.evaluate(box => box.scrollTop), 'the preview where it was').toBe(where)
-  await expect(row, 'its row on screen').toBeInViewport()
-})
+      await page.goto(`${origin}/title/ag:(anilist:105778)`)
+      const newest = page.locator('[data-chapters] .chapter').first()
+      await expect(newest.locator('.label')).toHaveText('Ch 232', { timeout: 30_000 })
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.platform').click()])
+      await expect.poll(() => tab.url(), 'Shonen Jump+\'s chapter, in a new tab').toBe('https://shonenjumpplus.com/episode/17107094915254021268')
+      expect(page.url()).toContain('/title/')
+    })
+
+    test('Back from the reader to a book\'s preview finds the preview where it was left, the chapter\'s row on screen', async ({ page }) => {
+      await page.goto(`${origin}/media/${BOOK}`)
+      const preview = page.locator('[data-party-scroll]')
+      const row = preview.locator('[data-chapters] .chapter').nth(6)
+      await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+      await row.scrollIntoViewIfNeeded()
+      const where = await preview.evaluate(box => box.scrollTop)
+      expect(where, 'the preview scrolled to it').toBeGreaterThan(0)
+      // at its start, where no icon is over it
+      await row.locator('a.open').click({ position: { x: 4, y: 4 } })
+      await expect(page).toHaveURL(reader(EN_313))
+      await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+      await page.goBack()
+      await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+      await expect.poll(() => preview.evaluate(box => box.scrollTop), 'the preview where it was').toBe(where)
+      await expect(row, 'its row on screen').toBeInViewport()
+    })
+  })
+}
 
 test('Continue opens the chapter after the one the viewer tracks in the reader, in this tab', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })

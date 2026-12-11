@@ -37,7 +37,7 @@ import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAsked
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
-import { PREVIEW, showRow } from '../scroll-reset'
+import { PREVIEW, showBox } from '../scroll-reset'
 import { scroller } from '../../party/scroll'
 import { ratingItems, readOn } from '../title/facts'
 import { useNow } from '../../utils/use-now'
@@ -906,7 +906,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   const title = useMemo(() => media?.titles?.at(0)?.title, [media])
   useDocumentTitle(title)
   useCanonical(media?.uri ?? params.uri, title)
-  useEffect(() => showRow(PREVIEW, () => scroller()?.scrollTop ?? 0), [])
+  useEffect(() => showBox(PREVIEW, scroller), [])
   const isMovie = Boolean(data?.media && isMovieMedia(data.media))
   const film = isMovie ? data?.media?.episodes.at(0) : undefined
   const { sources, answered } = useWatchSources(film, media?.uri ?? '', media?.handles)
