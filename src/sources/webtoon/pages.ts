@@ -1,15 +1,9 @@
 import type { FetchLike } from '../../worker/backoff'
 import type { ChapterAnswer, ChapterPicture } from '../reading/pages'
 
+import { asking, attribute, GONE, isRedirect, NOT_OPENED, opened } from '../reading/chapter-page'
 import { chapterOf, originUrl } from './address'
 import { PICTURES } from './extractor'
-
-const GONE = { kind: 'gone' } as const
-const NOT_OPENED = { kind: 'not-opened' } as const
-
-const isRedirect = ({ status }: Response) => status >= 300 && status < 400
-
-const attribute = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1]
 
 // `data-url`, never `src`, which from the third picture on is a placeholder until WEBTOON's script swaps it (2026-12-11)
 const pictureOf = (tag: string): ChapterPicture | undefined => {
@@ -24,7 +18,7 @@ const answerOf = (page: string, title: string, episode: string): ChapterAnswer =
   const param = /viewerParam:\s*\{([^}]*)\}/.exec(page)?.[1] ?? ''
   const named = /\btitleNo:\s*(\d+)/.exec(param)?.[1] === title && /\bepisodeNo:\s*(\d+)/.exec(param)?.[1] === episode
   const pictures = [...page.matchAll(/<img\b[^>]*\bclass="_images"[^>]*>/g)].map(([tag]) => pictureOf(tag))
-  return named && pictures.length && pictures.every(picture => picture !== undefined) ? { kind: 'pictures', pictures } : NOT_OPENED
+  return opened(named, pictures)
 }
 
 /**
@@ -45,12 +39,7 @@ const answerOf = (page: string, title: string, episode: string): ChapterAnswer =
 export const pages = async (id: string, fetch: FetchLike, retry = false): Promise<ChapterAnswer> => {
   const chapter = chapterOf(id)
   if (!chapter) return GONE
-  const token = retry ? Date.now().toString(36) : undefined
-  const ask = (url: URL) => {
-    const asked = new URL(url)
-    if (token) asked.searchParams.set('_', token)
-    return fetch(asked.href)
-  }
+  const ask = asking(fetch, retry)
   const built = new URL(chapter.address)
   let response = await ask(built)
   const location = isRedirect(response) && response.headers.get('location')
