@@ -70,9 +70,9 @@ const timestampsOf = (playback: WatchingPlayback, now: number): LiveActivity['ti
 }
 
 /**
- * Builds a `@banou/social` `LiveActivity` payload of `kind` for the currently watching video, or `undefined`
- * when no title is known yet. Uses `Stub`'s registered Discord app ID and canonical `https://` links. A reading carries
- * no timestamps, playing or paused.
+ * Builds a `@banou/social` `LiveActivity` payload of `kind` for the video being watched, or the chapter being read, or
+ * `undefined` when no title is known yet. Uses `Stub`'s registered Discord app ID and canonical `https://` links. A
+ * reading carries no timestamps, playing or paused.
  */
 export const watchingActivityOf = (
   input: WatchingMeta & WatchingPlayback,
@@ -141,11 +141,10 @@ const PASSING: readonly LiveActivityState['state'][] = ['no-name', 'locked', 'un
  * Reports one watch, or a read with `kind` reading, to Social's live activity, never installing Social: from the first
  * play, once Social says it may; while it plays, at once on a seek, a speed or a title changed and otherwise every
  * LIVE_ACTIVITY_HEARTBEAT_MS; once at a pause, whatever changes until the next play; cleared at the end or on
- * `dispose`. An answer from Social stands until
- * `refreshPermission`, except no Social name yet, the account's key locked and Social out of reach: those, and a send
- * Social refused for any reason but not allowed, are asked again at the next beat. With no title given
- * (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks Social anything, and clears at once
- * what it sent.
+ * `dispose`. An answer from Social stands until `refreshPermission`, except no Social name yet, the account's key
+ * locked and Social out of reach: those, and a send Social refused for any reason but not allowed, are asked again at
+ * the next beat. With no title given (`updateMeta(undefined)`, a title the viewer keeps out) it neither sends nor asks
+ * Social anything, and clears at once what it sent.
  */
 export const createLiveActivitySession = (
   calls: LiveActivityCalls,
