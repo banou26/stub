@@ -73,13 +73,16 @@ const reader = (chapter: string) => `${origin}/read/${BOOK}/${chapter}`
 const EN_313 = 'webtoon:en.2154-315'
 const EN_312 = 'webtoon:en.2154-314'
 
-/** A chapter's page WEBTOON never answered, made here: `count` pictures of 800 by `height` on its first picture host. */
-const madePage = (title: number, episode: number, count: number, height = 1280) => [
+/** A chapter's page WEBTOON never answered, made here: a picture of each of `sizes`, width by height, on its first picture host. */
+const sizedPage = (title: number, episode: number, sizes: readonly (readonly [number, number])[]) => [
   '<div id="_imageList">',
-  ...Array.from({ length: count }, (_, index) => `<img class="_images" data-url="https://webtoon-phinf.pstatic.net/made/${episode}/${index + 1}.jpg?type=q90" width="800" height="${height}.0">`),
+  ...sizes.map(([width, height], index) => `<img class="_images" data-url="https://webtoon-phinf.pstatic.net/made/${episode}/${index + 1}.jpg?type=q90" width="${width}" height="${height}.0">`),
   '</div>',
   `<script>window.__viewerState__ = { viewerParam: { titleNo: ${title}, episodeNo: ${episode}, } }</script>`,
 ].join('\n')
+/** A chapter's page WEBTOON never answered, made here: `count` pictures of 800 by `height` on its first picture host. */
+const madePage = (title: number, episode: number, count: number, height = 1280) =>
+  sizedPage(title, episode, Array.from({ length: count }, () => [800, height] as const))
 
 /** Has WEBTOON answer `answers` by address, from the next load on, over its recorded answers (tests/fake-fetch.ts). */
 const answerWebtoon = (page: Page, answers: Record<string, { status: number, body?: string }>) =>
@@ -1484,6 +1487,52 @@ test('reading a chapter moves Plan to read to Reading from 3 percent and raises 
   await expect(count(page), 'chapter 312 read').toHaveValue('312')
 })
 
+/** Tower of God's first chapter on Naver Webtoon, as the design measured it: five pictures 690 wide, of uneven heights. */
+const TOWER = [[690, 8280], [690, 6348], [690, 14_300], [690, 10_819], [690, 11_500]] as const
+/** English chapter 312, made with a picture of each of `sizes` (`sizedPage`). */
+const sizedChapter312 = (page: Page, sizes: readonly (readonly [number, number])[]) =>
+  answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: sizedPage(2154, 314, sizes) } })
+/** The picture at the screen's top, and how far into it in px. */
+const pictureAtTop = (page: Page) => page.evaluate(() => {
+  const pictures = [...document.querySelectorAll('ol.strip > li')]
+  const index = pictures.findIndex(picture => picture.getBoundingClientRect().bottom > 0)
+  return [index, -pictures[index]!.getBoundingClientRect().top] as const
+})
+
+test('a chapter of pictures of uneven heights is read past 85 percent of its pictures, not at 84, either well under 85 percent of its length', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  // six pictures 800 by 1280 and a last one ten times as tall: 85 percent of the seven is 37 percent of the strip
+  await sizedChapter312(page, [...Array.from({ length: 6 }, () => [800, 1280] as const), [800, 12_800]])
+  await openChapter(page, EN_312, 7)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await readOn(page, 84)
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: 84 percent of its pictures').toHaveValue('311')
+  await readOn(page, 86)
+  await expect(count(page), '86 percent of its pictures, 39 percent of its length').toHaveValue('312')
+})
+
+test('a chapter under seven screens, where 85 percent of its pictures is past its last screen, is read once its end is on the screen, not a pixel before', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  // four pictures, 5120 px: its last screen starts 4220 px down, 82 percent of its pictures, and 85 percent is 4352 px down
+  await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 4) } })
+  await openChapter(page, EN_312, 4)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await readOn(page, 82)
+  await page.evaluate(() => scrollBy({ top: document.querySelector('ol.strip')!.getBoundingClientRect().bottom - innerHeight - 1, behavior: 'instant' }))
+  await expect.poll(() => strip(page).evaluate(strip => strip.getBoundingClientRect().bottom - innerHeight), 'its end a pixel under the screen').toBe(1)
+  await expect(place(page), 'still in its last picture').toHaveText('82%')
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: its end a pixel under the screen').toHaveValue('311')
+  await page.evaluate(() => scrollBy({ top: 1, behavior: 'instant' }))
+  await expect(place(page), 'its end at the screen\'s bottom').toHaveText('100%')
+  await expect(count(page), 'chapter 312 read').toHaveValue('312')
+})
+
 // a chapter of 30 pictures (about 43 screens) and one of 4 (about 5), which End crosses in frames of under two screens
 for (const pictures of [30, 4]) {
   test(`End then Next on a chapter of ${pictures} pictures raise nothing and keep the place from before End, which Back to its end and a visit later keep too`, async ({ page }) => {
@@ -1707,6 +1756,77 @@ test('a chapter opens again where it was read to after a reload and from its row
   await expect(status(page), 'opened at its place, nothing started').toHaveValue('PLANNING')
   await readOn(page, 42)
   await expect(status(page), 'the control: the viewer\'s scroll').toHaveValue('WATCHING')
+})
+
+test('a chapter of pictures of uneven heights is kept by picture, and opens again on the same picture as far into it, after a reload and from its row', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await sizedChapter312(page, TOWER)
+  await openChapter(page, EN_312, 5)
+  // 37 percent of five pictures is 85 percent into the second, 27 percent of the strip's length
+  await readOn(page, 37)
+  await expect.poll(() => keptPlaces(page), 'kept by picture').toEqual([[EN_312, 370, 1000, expect.any(Number)]])
+  const [index, into] = await pictureAtTop(page)
+  expect([index, Math.abs(into - 0.85 * 6348) <= 1], 'the second picture, 85 percent into it').toEqual([1, true])
+  const same = async (how: string) => {
+    const [again, intoAgain] = await pictureAtTop(page)
+    expect(again, `${how}: the same picture`).toBe(index)
+    expect(Math.abs(intoAgain - into), `${how}: as far into it`).toBeLessThanOrEqual(1)
+  }
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(5, { timeout: 30_000 })
+  await expect(place(page), 'a reload').toHaveText('37%')
+  await same('a reload')
+
+  await plan(page)
+  const row = page.locator('[data-chapters] .chapter').nth(7)
+  await expect(row.locator('a.open')).toHaveAttribute('href', `/read/${BOOK}/${EN_312}`, { timeout: 30_000 })
+  await row.locator('a.open').click({ position: { x: 4, y: 4 } })
+  await expect(page).toHaveURL(reader(EN_312))
+  await expect(place(page), 'from its row').toHaveText('37%', { timeout: 30_000 })
+  await same('from its row')
+})
+
+test('a place kept on a window 1440 px wide opens on the same picture, as far into it, on one 390 px wide, as a place by picture names no width', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await sizedChapter312(page, TOWER)
+  await openChapter(page, EN_312, 5)
+  await readOn(page, 37)
+  await expect.poll(() => keptPlaces(page)).toEqual([[EN_312, 370, 1000, expect.any(Number)]])
+  const [index, into] = await pictureAtTop(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openChapter(page, EN_312, 5)
+  await expect(place(page), 'at its kept place').toHaveText('37%')
+  const [again, intoAgain] = await pictureAtTop(page)
+  expect(again, 'the same picture').toBe(index)
+  expect(Math.abs(intoAgain - into * 390 / 690), 'as far into it, drawn 390 px wide of its 690').toBeLessThanOrEqual(1)
+})
+
+test('the percent in the bar never goes down while the window only goes down, through pictures of uneven heights, at 1440 and 390 px', async ({ page }) => {
+  test.setTimeout(90_000)
+  await sizedChapter312(page, TOWER)
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await openChapter(page, EN_312, 5)
+    const read = await page.evaluate(async () => {
+      const frame = () => new Promise(requestAnimationFrame)
+      const percent = () => document.querySelector('.bar.top .place, .side .place')?.textContent
+      const read = [percent()]
+      // 300 px a step, under the two screens the reader takes for a jump, to the page's end
+      for (let step = 0; step < 1_000 && scrollY + innerHeight < document.documentElement.scrollHeight - 1; step++) {
+        scrollBy({ top: 300, behavior: 'instant' })
+        await frame()
+        await frame()
+        read.push(percent())
+      }
+      return read
+    })
+    const percents = read.map(text => Number.parseInt(text ?? ''))
+    expect(percents.filter((percent, step) => step > 0 && !(percent >= percents[step - 1]!)), `${width} px: none under the one before`).toEqual([])
+    expect([percents[0], percents.at(-1)], `${width} px: from its top to its end`).toEqual([0, 100])
+    expect(new Set(percents).size, `${width} px: the control, the percent moved all the way`).toBeGreaterThan(50)
+  }
 })
 
 test('Next to a chapter read ahead opens it at its kept place', async ({ page }) => {
