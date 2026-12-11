@@ -62,9 +62,10 @@ export const Footer = () => {
   // a version reads alike in every language
   const version = `v${__STUB_VERSION__}`
   const [onWatch] = useRoute(getRouterRoutePath(Route.WATCH))
+  const [onRead] = useRoute(getRouterRoutePath(Route.READ))
   const [onLoginCallback] = useRoute(getRouterRoutePath(Route.LOGIN_CALLBACK))
 
-  if (onWatch || onLoginCallback) return null
+  if (onWatch || onRead || onLoginCallback) return null
 
   return (
     <footer css={style}>

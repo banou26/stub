@@ -633,6 +633,7 @@ export const Header = () => {
   const [, navigate] = useLocation()
   const [onLoginCallback] = useRoute(getRouterRoutePath(Route.LOGIN_CALLBACK))
   const [onWatch] = useRoute(getRouterRoutePath(Route.WATCH))
+  const [onRead] = useRoute(getRouterRoutePath(Route.READ))
   const [onSearch] = useRoute(getRouterRoutePath(Route.SEARCH))
   // The filters live in the query string, so both halves of the box read it: the value shown, and the
   // filter set a keystroke must carry forward, so typing never wipes the year, season, format and
@@ -667,8 +668,8 @@ export const Header = () => {
 
   // /login/callback is an OAuth redirect target that calls close() on mount, not a page anyone reads.
   // A header there would mount the account broker's cross-origin iframe and a subscription that are
-  // torn down milliseconds later, so it stays bare. Every route a user actually browses gets the bar.
-  if (onLoginCallback) return null
+  // torn down milliseconds later, so it stays bare. The reader draws bars of its own in its place.
+  if (onLoginCallback || onRead) return null
   const searchLabel = intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })
   const settingsLabel = intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })
   const listLabel = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })

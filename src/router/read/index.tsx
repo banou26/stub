@@ -1,0 +1,725 @@
+import type { ComponentChildren } from 'preact'
+import type { RouteParams } from '../path'
+import type { ChapterAnswer, ChapterPicture } from '../../sources/reading/pages'
+import type { ReadingSite } from '../../sources/reading/sites'
+import type { ChapterPlatform, ChapterRow } from '../home/units'
+
+import { css } from '@emotion/react'
+import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, RotateCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { useIntl } from 'react-intl'
+import { useSubscription } from 'urql'
+import { Link, Redirect, useParams } from 'wouter'
+
+import { readChapter } from '../../worker'
+import { MediaDescriptionContentType } from '../../generated/graphql'
+import MediaTracking from '../../components/media-tracking'
+import Reader, { type Place } from '../../components/reader'
+import { columnWidth, RETRIES } from '../../components/reader/strip'
+import { layer } from '../../layers'
+import { asksReading } from '../../site'
+import { labelsOf } from '../../social/choices'
+import { languageName } from '../../sources/catalog'
+import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { READING_SITES } from '../../sources/reading/sites'
+import { chapterOf } from '../../sources/webtoon/address'
+import { useDocumentTitle } from '../../utils/use-document-title'
+import { useSetting } from '../../utils/use-setting'
+import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
+import { chapterName, inReader, useChapterRows } from '../home/chapters'
+import { GET_MEDIA_DETAILS, useAskedAddress, useTrackingSummary } from '../home/media-details'
+import { currentMedia } from '../home/modal-media'
+import { editionOf } from '../home/units'
+import { getRoutePath, Route } from '../path'
+import { rowLeft, showRow } from '../scroll-reset'
+
+/** What the page shows of a chapter: the platform's answer, or that every try of the read failed. */
+type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
+
+// A chapter's page on its platform from its uri alone, for Read on {name} where no row of the book names it
+const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | undefined>> = { webtoon: id => chapterOf(id)?.address }
+
+// The pictures of each chapter this tab has read, by uri, so Back to one and a Next read ahead draw their boxes at once
+const kept = new Map<string, ChapterPicture[]>()
+
+// The place the reader is kept under on its history entry, beside the home rows' (src/router/scroll-reset.ts)
+const PLACE = 'reader'
+
+/** How far down a chapter its next one is read ahead, in percent. */
+const AHEAD = 85
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+const button = `
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  min-height: 4.4rem;
+  padding: 0 1.4rem;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: inherit;
+  font-size: 1.4rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+
+  &.primary {
+    padding: 0 2rem;
+    border-color: #fff;
+    background: #fff;
+    color: #000;
+    font-weight: 700;
+  }
+  &.primary:hover { background: rgba(255, 255, 255, 0.85); color: #000; }
+`
+
+const ring = `
+  &:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.8);
+    outline-offset: 2px;
+  }
+`
+
+const style = css`
+  --top: 6.4rem;
+  --bottom: 7.6rem;
+  min-height: 100vh;
+  padding-top: var(--top);
+  color: #fff;
+
+  &.with-bottom {
+    padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .bar {
+    position: fixed;
+    inset-inline: 0;
+    z-index: ${layer.header};
+    background: #0f0f0f;
+    transition: translate 0.15s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+
+    & > div {
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+      max-width: 120rem;
+      height: 100%;
+      margin: 0 auto;
+      padding: 0 2.4rem;
+    }
+  }
+
+  .top {
+    top: var(--fkn-inset-top, 0px);
+    height: var(--top);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .bottom {
+    bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+
+    & > div {
+      height: var(--bottom);
+    }
+  }
+
+  /* a bar the keyboard reaches comes back, so a focused control is never off the screen */
+  &.bars-gone .top:not(:focus-within) {
+    translate: 0 calc(-100% - var(--fkn-inset-top, 0px));
+  }
+  &.bars-gone .bottom:not(:focus-within) {
+    translate: 0 100%;
+  }
+
+  h1 {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3rem;
+    min-width: 0;
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.22;
+    outline: none;
+  }
+
+  .chapter {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    .number {
+      margin-inline-end: 0.8rem;
+      font-weight: 700;
+    }
+  }
+
+  .book {
+    display: flex;
+    align-items: center;
+    max-width: 100%;
+    font-size: 1.4rem;
+    font-weight: 500;
+    color: rgba(255, 255, 255, 0.65);
+
+    & > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    & > svg {
+      display: none;
+    }
+    ${ring}
+  }
+
+  .place {
+    flex-shrink: 0;
+    font-size: 1.4rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.75);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .button {
+    ${button}
+    ${ring}
+    white-space: nowrap;
+  }
+
+  .step {
+    display: inline-flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    max-width: 26rem;
+    min-height: 5.6rem;
+    padding: 0.8rem 1.6rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 1rem;
+    background: rgb(28, 28, 30);
+    color: #fff;
+
+    &:hover { background: rgb(34, 34, 37); color: #fff; }
+    ${ring}
+
+    & > svg {
+      flex-shrink: 0;
+      width: 2.6rem;
+      height: 2.6rem;
+    }
+
+    & > span {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 0;
+    }
+
+    .label {
+      font-size: 1.5rem;
+      font-weight: 700;
+      overflow-wrap: anywhere;
+    }
+
+    .target {
+      overflow: hidden;
+      font-size: 1.2rem;
+      color: rgba(255, 255, 255, 0.65);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &.next {
+      justify-content: flex-end;
+      margin-inline-start: auto;
+      text-align: end;
+    }
+  }
+
+  .waiting {
+    width: min(var(--column, 80rem), 100%);
+    height: calc(100vh - var(--top));
+    margin: 0 auto;
+    background: rgb(38, 38, 40);
+  }
+
+  .line {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2rem;
+    width: min(var(--column, 80rem), calc(100% - 3.2rem));
+    min-height: 34rem;
+    margin: 0.8rem auto 4rem;
+    padding: 3.2rem 2.4rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 1rem;
+    background: rgb(28, 28, 30);
+    text-align: center;
+
+    & > p {
+      margin: 0;
+      font-size: 1.6rem;
+      font-weight: 600;
+    }
+
+    & > div {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 1.2rem;
+    }
+  }
+
+  .end {
+    display: flex;
+    flex-direction: column;
+    gap: 2.4rem;
+    width: min(var(--column, 80rem), 100%);
+    margin: 0 auto;
+    padding: 3.2rem 0 4rem;
+
+    & > .next-row {
+      display: flex;
+      gap: 1.2rem;
+    }
+
+    & > .next-row > .step {
+      flex-shrink: 0;
+      max-width: none;
+    }
+
+    & > .others {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.2rem;
+
+      & > .step {
+        max-width: none;
+        margin: 0;
+      }
+    }
+
+    & > .out {
+      align-self: center;
+    }
+  }
+
+  .card {
+    flex: 1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 1.6rem;
+    min-width: 0;
+    padding-block: 1.2rem;
+    padding-inline: 1.2rem 2rem;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 1rem;
+    background: rgb(28, 28, 30);
+    color: #fff;
+
+    &:hover { background: rgb(34, 34, 37); color: #fff; }
+    ${ring}
+
+    & > img, & > .picture {
+      display: block;
+      height: 9.6rem;
+      aspect-ratio: 3 / 2;
+      object-fit: cover;
+      border-radius: 0.6rem;
+      background: rgb(45, 45, 45);
+    }
+
+    & > span {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      min-width: 0;
+      line-height: 1.25;
+    }
+
+    .label {
+      font-size: 1.3rem;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.65);
+    }
+
+    .number {
+      font-size: 2rem;
+      font-weight: 700;
+    }
+
+    .title {
+      overflow-wrap: anywhere;
+      font-size: 1.5rem;
+    }
+
+    & > svg {
+      width: 2.8rem;
+      height: 2.8rem;
+    }
+  }
+
+  .tracking .tracking-compact {
+    margin-top: 0;
+  }
+
+  @media (max-width: 768px) {
+    --bottom: 6.8rem;
+
+    .bar > div {
+      gap: 0.8rem;
+      padding-block: 0;
+      padding-inline: 0.4rem 1.2rem;
+    }
+
+    h1 {
+      flex-direction: row;
+      align-items: center;
+      font-size: 1.4rem;
+    }
+
+    .chapter {
+      flex: 1;
+    }
+
+    /* the book's link is an arrow before the chapter's name, named by the book's title */
+    .book {
+      order: -1;
+      flex-shrink: 0;
+      justify-content: center;
+      width: 4.4rem;
+      height: 4.4rem;
+      color: #fff;
+
+      & > svg {
+        display: block;
+      }
+      & > svg:dir(rtl) {
+        scale: -1 1;
+      }
+      & > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+    }
+
+    .top .out {
+      display: none;
+    }
+
+    .bottom > div {
+      gap: 0.8rem;
+      padding: 0 0.8rem;
+    }
+
+    .bottom .step {
+      flex: 0 1 50%;
+      max-width: none;
+      padding: 0.6rem 1rem;
+    }
+
+    .step .label {
+      font-size: 1.4rem;
+    }
+
+    .end {
+      gap: 1.6rem;
+      padding: 2.4rem 1.6rem;
+
+      & > .next-row > .step {
+        flex: 0 0 10.4rem;
+        flex-direction: column;
+        justify-content: center;
+        padding: 1.2rem 0.6rem;
+        text-align: center;
+
+        & > span {
+          align-items: center;
+        }
+      }
+
+      & > .others {
+        gap: 0.8rem;
+      }
+
+      & > .others > .step {
+        gap: 0.6rem;
+        padding: 0.8rem 1rem;
+      }
+    }
+
+    .card {
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 1rem;
+      padding: 1rem;
+
+      & > img, & > .picture {
+        grid-column: 1 / -1;
+        width: 100%;
+        height: auto;
+      }
+    }
+  }
+`
+
+const Step = ({ href, label, target, next = false }: { href: string, label: string, target: string, next?: boolean }) => (
+  <Link className={next ? 'step next' : 'step'} href={href}>
+    {next ? undefined : <ChevronLeft aria-hidden="true"/>}
+    <span><span className="label">{label}</span><span className="target">{target}</span></span>
+    {next ? <ChevronRight aria-hidden="true"/> : undefined}
+  </Link>
+)
+
+/**
+ * A chapter of a book in stub's reader, at `/read/<book>/<chapter uri>`: its pictures read from the chapter's uri alone,
+ * the book's details and chapter rows asked at once beside them. A failed read is asked again afresh as RETRIES says
+ * before its line shows. The edition being read gives the previous and next chapters; at its end the next one waits as
+ * a card, or, at the edition's newest, the next chapter in each other edition the reader opens. The platform turned off,
+ * here or anywhere the setting follows, stops the chapter at once.
+ */
+const Chapter = () => {
+  const intl = useIntl()
+  const params = useParams<RouteParams['READ']>()
+  const bookUri = routeMediaUri(params.bookUri)
+  const chapterUri = decodeRouteUri(params.chapterUri)
+  const origin = chapterUri.slice(0, Math.max(0, chapterUri.indexOf(':')))
+  const site = READING_SITES.find(row => row.origin === origin)
+  const name = site?.name ?? origin
+  const off = useSetting(readDisabledSources, watchDisabledSources).includes(origin)
+
+  const asked = useAskedAddress(bookUri, undefined)
+  const [{ data, operation }] = useSubscription({
+    query: GET_MEDIA_DETAILS,
+    variables: { input: { ...asked, details: true }, descriptionInput: { type: MediaDescriptionContentType.Html }, details: true },
+    pause: !asked.uri,
+  })
+  const book = currentMedia({ data, operation }, asked.uri)
+  const bookTitle = book?.titles.at(0)?.title
+  useDocumentTitle(bookTitle)
+  const tracked = useTrackingSummary(book?.uri, book?.categories)
+  const rows = useChapterRows(asked, tracked, true)
+  const edition = rows && editionOf(rows, chapterUri, inReader)
+
+  // Retry's count, and what each read answered, by chapter
+  const [retried, setRetried] = useState(0)
+  const [answer, setAnswer] = useState<{ uri: string, shown: Shown }>()
+  const pictures = off ? undefined : kept.get(chapterUri)
+  const shown: Shown | undefined = off ? undefined : pictures ? { kind: 'pictures', pictures } : answer?.uri === chapterUri ? answer.shown : undefined
+  useEffect(() => {
+    if (off || kept.has(chapterUri)) return
+    let left = false
+    void (async () => {
+      for (const [index, pause] of [0, ...RETRIES.chapter].entries()) {
+        if (pause) await wait(pause)
+        const read = left ? undefined : await readChapter(chapterUri, retried > 0 || index > 0).catch(() => undefined)
+        if (left) return
+        if (read) {
+          if (read.kind === 'pictures') kept.set(chapterUri, read.pictures)
+          return setAnswer({ uri: chapterUri, shown: read })
+        }
+      }
+      setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
+    })()
+    return () => { left = true }
+  }, [chapterUri, retried, off])
+
+  // where the reader is, kept on the history entry, and where a chapter opens: there on Back, else at its top
+  const place = useRef(0)
+  const start = useRef<number | undefined>(undefined)
+  const opened = useRef<string | undefined>(undefined)
+  if (opened.current !== chapterUri) {
+    opened.current = chapterUri
+    start.current = rowLeft(PLACE)
+    place.current = start.current ?? 0
+  }
+  useEffect(() => showRow(PLACE, () => place.current), [])
+  // how far down the chapter the reader is, in percent, once its strip tells it
+  const [at, setAt] = useState<{ uri: string, percent: number }>()
+  const percent = at?.uri === chapterUri ? at.percent : undefined
+  const [bars, setBars] = useState(true)
+  const moved = ({ top, progress, moved }: Place) => {
+    place.current = top
+    const percent = Math.round(progress * 100)
+    setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
+    if (moved) setBars(moved < 0)
+  }
+  const heading = useRef<HTMLHeadingElement>(null)
+  const first = useRef(chapterUri)
+  useEffect(() => {
+    setBars(true)
+    if (first.current !== chapterUri) heading.current?.focus({ preventScroll: true })
+  }, [chapterUri])
+
+  const next = edition?.next
+  const ahead = !off && (percent ?? 0) >= AHEAD ? next?.platform.uri : undefined
+  useEffect(() => {
+    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind === 'pictures') kept.set(ahead, read.pictures) }, () => {})
+  }, [ahead])
+
+  const retry = () => {
+    kept.delete(chapterUri)
+    setAnswer(undefined)
+    setRetried(count => count + 1)
+  }
+  const broken = () => {
+    start.current = place.current
+    kept.delete(chapterUri)
+    setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
+  }
+
+  const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
+  const named = ({ row, platform }: { row: ChapterRow, platform: ChapterPlatform }) => chapterName(intl, { number: row.number, title: platform.title })
+  const chapter = edition && named(edition)
+  const out = edition?.platform.url ?? (site && ADDRESSES[site.family]?.(chapterUri.slice(origin.length + 1)))
+  const readOn = intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
+  const outLink = (primary: boolean) => out
+    ? <a className={primary ? 'button primary out' : 'button out'} href={out} target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden="true"/>{readOn}</a>
+    : undefined
+  const previousChapter = intl.formatMessage({ id: 'Previous chapter', defaultMessage: 'Previous chapter' })
+  const nextChapter = intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })
+  const previousStep = () => edition?.previous && <Step href={to(edition.previous.platform)} label={previousChapter} target={named(edition.previous).label}/>
+  const nextName = next && named(next)
+
+  const end = (
+    <div className="end">
+      {
+        next
+          ? (
+            <div className="next-row">
+              {previousStep()}
+              <Link className="card" href={to(next.platform)}>
+                {next.row.pictures[0] ? <img src={next.row.pictures[0]} alt="" referrerPolicy="no-referrer"/> : <span className="picture"/>}
+                <span>
+                  <span className="label">{nextChapter}</span>
+                  <span className="number">{nextName!.label}</span>
+                  {nextName!.title ? <span className="title" dir="auto">{nextName!.title}</span> : undefined}
+                </span>
+                <ChevronRight aria-hidden="true"/>
+              </Link>
+            </div>
+          )
+          : edition && (
+            <>
+              {previousStep()}
+              {
+                edition.others.length
+                  ? (
+                    <div className="others">
+                      {edition.others.map(other => (
+                        <Step
+                          key={other.platform.uri}
+                          next
+                          href={to(other.platform)}
+                          label={intl.formatMessage({ id: 'Next chapter in {language}', defaultMessage: 'Next chapter in {language}' }, { language: languageName(intl, other.platform.language ?? '') })}
+                          target={named(other).label}
+                        />
+                      ))}
+                    </div>
+                  )
+                  : undefined
+              }
+              {outLink(false)}
+            </>
+          )
+      }
+      <div className="tracking">
+        <MediaTracking
+          work={bookUri}
+          address={bookUri}
+          uri={book?.uri}
+          categories={book?.categories}
+          labels={labelsOf(book)}
+          title={bookTitle}
+          cover={book?.covers.at(0)?.url}
+          episodeCount={book?.episodeCount}
+          chapterCount={book?.chapterCount}
+          volumeCount={book?.volumeCount}
+          type={book?.type}
+          countryOfOrigin={book?.countryOfOrigin}
+        />
+      </div>
+    </div>
+  )
+
+  const line = (text: string, actions: ComponentChildren) => <div className="line" role="alert"><p>{text}</p><div>{actions}</div></div>
+  const bottom = edition?.previous || next
+  return (
+    <div
+      css={style}
+      className={[bottom && 'with-bottom', !bars && 'bars-gone'].filter(Boolean).join(' ') || undefined}
+      style={shown?.kind === 'pictures' ? { '--column': `${columnWidth(shown.pictures)}px` } : undefined}
+    >
+      <div className="bar top">
+        <div>
+          <h1 ref={heading} tabIndex={-1}>
+            <span className="chapter">
+              {chapter ? <><span className="number">{chapter.label}</span><span dir="auto">{chapter.title}</span></> : undefined}
+            </span>
+            <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+              <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
+            </Link>
+          </h1>
+          {shown?.kind === 'pictures' && percent !== undefined ? <span className="place">{intl.formatNumber(percent / 100, { style: 'percent' })}</span> : undefined}
+          {outLink(false)}
+        </div>
+      </div>
+      {
+        off
+          ? line(
+            intl.formatMessage({ id: '{name} is off', defaultMessage: '{name} is off' }, { name }),
+            <Link className="button primary" href={`${getRoutePath(Route.SETTINGS)}#sources`}>{intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })}</Link>,
+          )
+          : !shown ? <div className="waiting" aria-busy="true"/>
+          : shown.kind === 'pictures'
+            ? <><Reader key={chapterUri} pictures={shown.pictures} start={start.current} onPlace={moved} onBroken={broken} onTap={() => setBars(shown => !shown)}/>{end}</>
+          : shown.kind === 'failed'
+            ? line(
+              intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' }),
+              <><button type="button" className="button primary" onClick={retry}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>{outLink(false)}</>,
+            )
+            : line(intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name }), outLink(true))
+      }
+      {
+        bottom
+          ? (
+            <div className="bar bottom">
+              <div>
+                {previousStep()}
+                {next ? <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label}/> : undefined}
+              </div>
+            </div>
+          )
+          : undefined
+      }
+    </div>
+  )
+}
+
+/** The reading page where the site asks the reading platforms; elsewhere, the book's own page in its place. */
+const Read = () => {
+  const { bookUri } = useParams<RouteParams['READ']>()
+  return asksReading() ? <Chapter/> : <Redirect to={getRoutePath(Route.TITLE, { uri: bookUri })} replace/>
+}
+
+export default Read

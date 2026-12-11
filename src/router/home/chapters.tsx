@@ -71,6 +71,23 @@ const NEEDS = defineMessages({
   PAID: { id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' },
 })
 
+/** Whether stub's own reader opens `platform`'s chapter: its site has a form stub reads it in (`reads`). */
+export const inReader = (platform: ChapterPlatform) => Boolean(platform.uri && SITES.get(platform.origin)?.reads)
+
+/**
+ * A chapter's two names, from its row's number and a platform's `title`: its label, its number or Special, and its title,
+ * that one or else Chapter and its number.
+ */
+export const chapterName = (intl: IntlShape, chapter: { number?: number, title?: string }, view: ChapterView = 'compact') => {
+  const number = chapter.number === undefined ? undefined : String(chapter.number)
+  return {
+    label: number === undefined ? intl.formatMessage({ id: 'Special#a chapter with no number', defaultMessage: 'Special', description: 'a chapter with no number' })
+      : view === 'compact' ? intl.formatMessage({ id: 'Ch {number}', defaultMessage: 'Ch {number}' }, { number })
+      : number,
+    title: chapter.title ?? (number === undefined ? undefined : intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number })),
+  }
+}
+
 /** `on`, the words for where a chapter opens, then what reading it on `platform` needs, where it needs something. */
 const withNeeds = (intl: IntlShape, on: string, platform?: ChapterPlatform) =>
   !platform || platform.access === 'NONE' ? on : `${on}, ${intl.formatMessage(NEEDS[platform.access])}`
@@ -350,11 +367,7 @@ const Chapter = ({ row, view, hidden }: { row: ChapterRow, view: ChapterView, hi
   const intl = useIntl()
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const picture = row.pictures.find(url => !failed.has(url))
-  const number = row.number === undefined ? undefined : String(row.number)
-  const label = number === undefined ? intl.formatMessage({ id: 'Special#a chapter with no number', defaultMessage: 'Special', description: 'a chapter with no number' })
-    : view === 'compact' ? intl.formatMessage({ id: 'Ch {number}', defaultMessage: 'Ch {number}' }, { number })
-    : number
-  const title = row.title ?? (number === undefined ? undefined : intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number }))
+  const { label, title } = chapterName(intl, row, view)
   const read = intl.formatMessage({ id: 'Read#marked as read', defaultMessage: 'Read', description: 'marked as read' })
   const released = releaseDateDisplay(row.date, { locale: intl.locale })
   return (
