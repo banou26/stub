@@ -602,6 +602,7 @@ test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the s
   await expect(chaptersControl(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(panel(page).locator('.chapter .label'), 'the list the book\'s page draws, on the page holding 313').toHaveText(BOOK_ROWS)
   await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Chapters')
+  await expect(panel(page), 'beside the strip, not modal').not.toHaveAttribute('aria-modal', /./)
   await expect(reading(page)).toHaveCount(1)
   await expect(reading(page)).toHaveAttribute('aria-label', 'Ch 313, (S2) Ep. 313 - Chapter 51, Colossal Story (2)')
   await expect(reading(page), 'the focus on it').toBeFocused()
@@ -685,6 +686,49 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await expect(chaptersControl(page)).toBeFocused()
   })
 }
+
+/** Whether a screen reader finds a link named by `name` on the page, as Chromium's accessibility tree holds it. */
+const heard = async (page: Page, name: RegExp) => {
+  const session = await page.context().newCDPSession(page)
+  const { nodes } = await session.send('Accessibility.getFullAXTree')
+  await session.detach()
+  return nodes.some(node => !node.ignored && node.role?.value === 'link' && name.test(String(node.name?.value ?? '')))
+}
+
+test('at 390 px the chapter sheet is modal: Tab and Shift+Tab stay in it, the page under its scrim can be neither focused nor heard, and once it closes it can again', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const next = bottomBar(page).locator('a.step.next')
+  await expect(next).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  expect(await heard(page, /^Next chapter/), 'the control: Next, heard before').toBe(true)
+  await chaptersControl(page).click()
+  await expect(reading(page)).toBeFocused()
+  await expect(panel(page)).toHaveAttribute('aria-modal', 'true')
+  const inSheet = () => page.evaluate(() => Boolean(document.activeElement?.closest('[role="dialog"]')))
+  const controls = 'a[href], button:not([disabled]), input'
+  await panel(page).evaluate((dialog, controls) => [...dialog.querySelectorAll<HTMLElement>(controls)].at(-1)!.focus(), controls)
+  // the focus goes round through a guard at the sheet's end, which hands it on a frame later
+  await page.keyboard.press('Tab')
+  await expect.poll(inSheet, 'Tab from its last control').toBe(true)
+  await panel(page).evaluate((dialog, controls) => dialog.querySelector<HTMLElement>(controls)!.focus(), controls)
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(inSheet, 'Shift+Tab from its first').toBe(true)
+  for (let step = 0; step < 40; step++) {
+    await page.keyboard.press('Tab')
+    await expect.poll(inSheet, `Tab ${step + 1}`).toBe(true)
+  }
+  expect(await next.evaluate(link => { link.focus(); return document.activeElement === link }), 'Next, under the scrim, takes no focus').toBe(false)
+  expect(await heard(page, /^Next chapter/), 'nor is heard').toBe(false)
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(chaptersControl(page), 'the focus back on Chapters').toBeFocused()
+  expect(await heard(page, /^Next chapter/), 'Next heard again').toBe(true)
+  await next.focus()
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page, 'and pressed').toHaveURL(reader(EN_313))
+})
 
 const languageControl = (page: Page, name: string) => bottomBar(page).getByRole('button', { name: `Language: ${name}` })
 const MENU_313 = ['English', 'Spanish', 'French', 'Indonesian', 'Thai', 'Chinese']

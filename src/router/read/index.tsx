@@ -840,11 +840,11 @@ const Chapter = () => {
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
   const [panel, setPanel] = useState(false)
-  const chaptersControl = useRef<HTMLButtonElement>(null)
+  // Chapters gets the focus back once the panel is gone, as a phone's sheet keeps the page behind it inert until then
   const closePanel = () => {
     setPanel(false)
     setBars(true)
-    chaptersControl.current?.focus()
+    refocus.current = '.chapters'
   }
   const moved = ({ top, progress, moved }: Place) => {
     place.current = top
@@ -862,9 +862,9 @@ const Chapter = () => {
     setBars(true)
   }, [side])
   useEffect(() => () => showReaderSidebar(false), [])
-  // the control the focus was on as the controls moved between the bars and the sidebar, by its tag and classes, focused
-  // again in its new place; Width and the display button name themselves, as a pick in Width's menu has the focus outside
-  // them and a click leaves none on a button in Safari
+  // the control of the bars or the sidebar, by its tag and classes, that gets the focus after a draw that left it nowhere:
+  // the one it was on as the controls moved between them, else one a press names, Width and the display button as a pick
+  // in Width's menu has the focus outside them and a click leaves none on a button in Safari, and Chapters
   const refocus = useRef<string | undefined>(undefined)
   const root = useRef<HTMLDivElement>(null)
   const placed = useRef(side)
@@ -1022,7 +1022,7 @@ const Chapter = () => {
         {
           rows?.length
             ? (
-              <button ref={chaptersControl} type="button" className="button" aria-haspopup="dialog" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
+              <button type="button" className="button chapters" aria-haspopup="dialog" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
                 <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
               </button>
             )
@@ -1144,7 +1144,7 @@ const Chapter = () => {
           )
           : undefined
       }
-      {panel && rows ? <ChapterPanel book={params.bookUri} rows={rows} current={chapterUri} onClose={closePanel}/> : undefined}
+      {panel && rows ? <ChapterPanel book={params.bookUri} rows={rows} current={chapterUri} modal={windowWidth <= PHONE} onClose={closePanel}/> : undefined}
     </div>
   )
 }

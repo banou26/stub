@@ -1,6 +1,7 @@
 import type { ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
+import { FloatingFocusManager, useFloating } from '@floating-ui/react'
 import { X } from 'lucide-react'
 import { useEffect, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
@@ -92,17 +93,24 @@ const style = css`
 /**
  * The chapter list of the book at `book` (`Chapters`) inside stub's reader, the reader's `--top` and `--bottom` bars
  * around it: on a wide screen a panel at the end side between them, on a phone a sheet over two thirds of the screen
- * above a scrim. The chapter read, `current`, is marked, scrolled into sight and given the focus when it opens. A link it
- * opens in this tab calls `onClose`, as Escape, its close button and the scrim do; a link to the chapter read only
- * closes it.
+ * above a scrim, `modal` there: the page behind it inert and the focus kept inside. The chapter read, `current`, is
+ * marked, scrolled into sight and given the focus when it opens. A link it opens in this tab calls `onClose`, as Escape,
+ * its close button and the scrim do; a link to the chapter read only closes it.
  */
-export const ChapterPanel = ({ book, rows, current, onClose }: { book: string, rows: readonly ChapterRow[], current: string, onClose: () => void }) => {
+export const ChapterPanel = ({ book, rows, current, modal, onClose }: {
+  book: string
+  rows: readonly ChapterRow[]
+  current: string
+  modal: boolean
+  onClose: () => void
+}) => {
   const intl = useIntl()
-  const panel = useRef<HTMLDivElement>(null)
+  const { refs, context } = useFloating({ open: true })
+  const scrim = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const row = panel.current!.querySelector<HTMLElement>('.open[aria-current]')
+    const row = refs.floating.current!.querySelector<HTMLElement>('.open[aria-current]')
     row?.scrollIntoView({ block: 'center', behavior: 'instant' })
-    ;(row ?? panel.current!.querySelector<HTMLElement>('.close'))?.focus({ preventScroll: true })
+    ;(row ?? refs.floating.current!.querySelector<HTMLElement>('.close'))?.focus({ preventScroll: true })
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     addEventListener('keydown', escape)
     return () => removeEventListener('keydown', escape)
@@ -118,14 +126,16 @@ export const ChapterPanel = ({ book, rows, current, onClose }: { book: string, r
   const heading = intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })
   return (
     <div css={style}>
-      <div className="scrim" aria-hidden="true" onClick={onClose}/>
-      <div ref={panel} role="dialog" aria-label={heading} onClickCapture={stay} onClick={opened}>
-        <Chapters uri={book} rows={rows} current={current} className="narrow">
-          <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={onClose}>
-            <X size={18} aria-hidden="true"/>
-          </button>
-        </Chapters>
-      </div>
+      <div ref={scrim} className="scrim" aria-hidden="true" onClick={onClose}/>
+      <FloatingFocusManager context={context} disabled={!modal} initialFocus={-1} returnFocus={false} outsideElementsInert getInsideElements={() => [scrim.current!]}>
+        <div ref={refs.setFloating} role="dialog" aria-modal={modal || undefined} aria-label={heading} onClickCapture={stay} onClick={opened}>
+          <Chapters uri={book} rows={rows} current={current} className="narrow">
+            <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={onClose}>
+              <X size={18} aria-hidden="true"/>
+            </button>
+          </Chapters>
+        </div>
+      </FloatingFocusManager>
     </div>
   )
 }
