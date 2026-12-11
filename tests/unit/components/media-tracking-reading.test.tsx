@@ -145,11 +145,11 @@ test('a jump to the end and then Next raises nothing', async () => {
   expect(writes()).toEqual([])
 })
 
-test('a jump past 850 while paused keeps the chapter as finished, as a seek does an episode, and counts no read', async () => {
+test('a jump past 850 keeps no finished mark over the place it left, and counts no read', async () => {
   tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
   const { reads } = await opened()
   await reads(0.9, 20 * SCREEN)
-  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[CHAPTER, expect.any(Number)]])
+  expect(stored.get(READER_POSITIONS_KEY), 'the top, which keeps no point').toBeUndefined()
   expect(writes()).toEqual([])
 })
 

@@ -53,11 +53,12 @@ export type ReadingLink = ProgressLink & {
  * the viewer's has stopped for SETTLED_MS, on Next, on hiding the page, on an `acted` that ends a pause (so a chapter
  * that fits on one screen counts once the viewer acts in it) and on going idle while not paused. A report is paused
  * until the viewer's own first act in this chapter (a scroll, `acted` or Next); after a jump, one move of more than two
- * screens as End or a scroll bar drag makes, until the viewer scrolls again once it has stopped; while the page is
- * hidden; and after IDLE_MS with no act. It is ended with the strip's end on screen and not paused. A place with `moved`
- * 0 is the reader's own, neither reading nor a jump, and so is the first place after a `seek` that moves the strip,
- * which drops a pending scroll reset (src/router/scroll-reset.ts) and then calls `scroll`. `screen` is the window's
- * height; `now` and `wait` are the clock and the timers, for a test to drive.
+ * screens as End or a scroll bar drag makes, until the viewer scrolls again once it has stopped, each report meanwhile
+ * at the place the jump left rather than where it went; while the page is hidden; and after IDLE_MS with no act. It is
+ * ended with the strip's end on screen and not paused. A place with `moved` 0 is the reader's own, neither reading nor a
+ * jump, and so is the first place after a `seek` that moves the strip, which drops a pending scroll reset
+ * (src/router/scroll-reset.ts) and then calls `scroll`. `screen` is the window's height; `now` and `wait` are the clock
+ * and the timers, for a test to drive.
  */
 export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Date.now, wait: after = wait }: {
   /** Puts the strip at `time` thousandths at once, before the Reader tells its next place. */
@@ -68,6 +69,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
 }): ReadingLink => {
   const listeners = new Set<(state: PlaybackState) => void>()
   let time = 0
+  let held = 0
   let acted = false
   let away = false
   let idle = false
@@ -79,7 +81,7 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
   let unidle = () => {}
 
   const paused = () => !acted || jump !== 'none' || away || idle
-  const stateOf = (): PlaybackState => ({ paused: paused(), time, rate: 1, at: now() })
+  const stateOf = (): PlaybackState => ({ paused: paused(), time: jump === 'none' ? time : held, rate: 1, at: now() })
   const report = () => { const state = stateOf(); for (const listener of listeners) listener(state) }
   const idleFromNow = () => {
     unidle()
@@ -111,13 +113,16 @@ export const createReadingLink = ({ scroll, screen = () => innerHeight, now = Da
       scroll(target)
     },
     place: ({ progress, moved }) => {
+      const from = time
       time = Math.round(progress * LENGTH)
       if (own || !moved) {
         own = false
         return
       }
-      if (Math.abs(moved) > JUMP_SCREENS * screen()) jump = 'moving'
-      else if (jump === 'landed') jump = 'none'
+      if (Math.abs(moved) > JUMP_SCREENS * screen()) {
+        if (jump === 'none') held = from
+        jump = 'moving'
+      } else if (jump === 'landed') jump = 'none'
       act()
       unsettle()
       if (!live) return

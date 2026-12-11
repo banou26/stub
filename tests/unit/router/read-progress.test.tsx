@@ -138,7 +138,7 @@ describe('the link of a chapter in the reader', () => {
     scrolled(1, 2 * SCREEN + 1)
     scrolled(1, 40)
     clock.advance(SETTLED_MS)
-    expect(told().at(-1), 'the jump with the tail of its own motion').toEqual({ paused: true, time: 1000 })
+    expect(told().at(-1), 'the jump with the tail of its own motion, at the place it left').toEqual({ paused: true, time: 100 })
     expect(link.ended?.(), 'its end on screen, paused').toBe(false)
     scrolled(0.99, -100)
     clock.advance(SETTLED_MS)
@@ -190,7 +190,7 @@ describe('the link of a chapter in the reader', () => {
     await jumped.open()
     jumped.scrolled(1, 30 * SCREEN)
     jumped.link.next()
-    expect(jumped.told().at(-1)).toEqual({ paused: true, time: 1000 })
+    expect(jumped.told().at(-1)).toEqual({ paused: true, time: 0 })
     jumped.clock.advance(SETTLED_MS)
     expect(jumped.told(), 'the scroll\'s own report dropped').toHaveLength(2)
   })
@@ -252,6 +252,34 @@ describe("today's useResume, on the reader's link and key", () => {
     expect(scroll.mock.calls, 'once per link').toEqual([[420]])
     expect(kept()).toEqual([[CHAPTER, 500, 1000, expect.any(Number)]])
     expect(JSON.parse(stored.get(WATCH_POSITIONS_KEY)!), "the episodes' points as they were").toEqual([[CHAPTER, 600, 1000, 2]])
+  })
+
+  // Mutation: report where a jump went, and a look at a chapter's end puts a finished mark over its kept place.
+  test('a jump keeps the place it left, the page hidden or the chapter left after it, until the viewer scrolls on from it', async () => {
+    // a chapter resumed at its kept 400, then a jump to 950
+    const jumped = async () => {
+      keep(400)
+      const read = await opened(0)
+      read.scrolled(0.4, 12 * SCREEN)
+      read.scrolled(0.95, 20 * SCREEN)
+      return read
+    }
+    const hidden = await jumped()
+    await act(() => { hidden.link.hidden(true) })
+    expect(kept(), 'hidden').toEqual([[CHAPTER, 400, 1000, expect.any(Number)]])
+
+    const left = await jumped()
+    await act(() => { left.clock.advance(SETTLED_MS) })
+    unmount(hosts.pop()!)
+    left.link.dispose()
+    expect(kept(), 'left').toEqual([[CHAPTER, 400, 1000, expect.any(Number)]])
+
+    const on = await jumped()
+    await act(() => { on.clock.advance(SETTLED_MS) })
+    on.scrolled(0.96, 100)
+    await act(() => { on.clock.advance(SETTLED_MS) })
+    expect(on.told().at(-1)).toEqual({ paused: false, time: 960 })
+    expect(kept(), 'scrolled on').toEqual([[CHAPTER, expect.any(Number)]])
   })
 
   test('does not restore when the first report is already 30 thousandths in, as on Back to where the chapter was left', async () => {
