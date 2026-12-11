@@ -61,6 +61,12 @@ export type PlaybackLink = {
 }
 
 /**
+ * What the watch page's rules read of a player, `usePlayed` (src/components/media-tracking.tsx) and `useResume`
+ * (src/router/watch/resume.ts), and nothing else: any `PlaybackLink` is one.
+ */
+export type ProgressLink = Pick<PlaybackLink, 'onReport' | 'duration' | 'ended' | 'seek'>
+
+/**
  * The player events a change of state rides on; a heartbeat while playing covers drift between them. The
  * length arriving is one too, so a player opened paused is resumed once it knows how long it is.
  */

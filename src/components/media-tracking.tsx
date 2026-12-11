@@ -1,5 +1,5 @@
 import type { MediaTrackingSubscription } from '../generated/graphql'
-import type { PlaybackLink } from '../party/bridge'
+import type { ProgressLink } from '../party/bridge'
 import type { Labels } from '../social/choices'
 import type { Activity, TrackerOutcome } from '../tracking/compact'
 
@@ -128,7 +128,7 @@ type Props = {
   /** Whether the lines about stub's own list (StubListNotice) show under the row. */
   notice?: boolean
   /** The watch page's player, and the number of the episode it plays: watching it raises the trackers. */
-  link?: PlaybackLink
+  link?: ProgressLink
   episode?: number | null
 }
 
@@ -138,7 +138,7 @@ type Props = {
  * end, if it played. `started` turns true at the first playing report RESUME_FROM seconds in, where the
  * episode's point starts being kept, length or not.
  */
-const usePlayed = (link: PlaybackLink | undefined, episode: number | null | undefined) => {
+const usePlayed = (link: ProgressLink | undefined, episode: number | null | undefined) => {
   const [played, setPlayed] = useState({ episode, played: 0, started: false })
   useEffect(() => {
     if (!link) return

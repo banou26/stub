@@ -1,8 +1,8 @@
-import type { PlaybackLink } from '../../party/bridge'
+import type { ProgressLink } from '../../party/bridge'
 
 import { useEffect, useRef } from 'preact/hooks'
 
-import { episodeKeys, newestPosition, positions, RESUME_FROM, savePosition } from '../../utils/watch-positions'
+import { episodeKeys, newestPosition, positions, readPositions, RESUME_FROM, savePosition, WATCH_POSITIONS_KEY, type PositionsKey } from '../../utils/watch-positions'
 
 // the address key a scene search's link starts the player at, in whole seconds
 const START_PARAM = 't'
@@ -19,7 +19,8 @@ export const startOf = (search: string): number | undefined => {
 /**
  * Keeps where the player of `sourceUri` stopped on each of its reports (utils/watch-positions.ts), under
  * the source and the episode's `episodeKeys`, and once per player seeks it to `start` when the address
- * names one (`startOf`), or else to the newest point kept for any of `uris`, the episode's sources. It
+ * names one (`startOf`), or else to the newest point kept for any of `uris`, the episode's sources. The
+ * points are kept in, and found in, the store's `key`, the episodes' unless given. It
  * looks on each report with a length until it finds one, since a source of the episode can answer after
  * the player started, and gives up once the player is RESUME_FROM seconds in, a site that resumed by
  * itself or a viewer who played on, or once it moved back, a viewer who went there. Never for a party
@@ -27,7 +28,14 @@ export const startOf = (search: string): number | undefined => {
  * the FKN account at their pace while playing, and at once at a pause, when the page is hidden and when
  * the player goes.
  */
-export const useResume = (link: PlaybackLink | undefined, sourceUri: string | undefined, uris: readonly string[], guest: boolean, start?: number) => {
+export const useResume = (
+  link: ProgressLink | undefined,
+  sourceUri: string | undefined,
+  uris: readonly string[],
+  guest: boolean,
+  start?: number,
+  key: PositionsKey = WATCH_POSITIONS_KEY,
+) => {
   const latest = useRef({ uris, guest, start })
   latest.current = { uris, guest, start }
 
@@ -42,7 +50,7 @@ export const useResume = (link: PlaybackLink | undefined, sourceUri: string | un
       const duration = link.duration?.()
       const { uris, guest, start } = latest.current
       if (!asked && duration !== 0) {
-        const time = start ?? newestPosition(uris)?.[1]
+        const time = start ?? newestPosition(uris, readPositions(key))?.[1]
         const movedBack = last !== undefined && state.time < last - 1
         if (guest || (start === undefined && (state.time >= RESUME_FROM || movedBack))) asked = true
         else if (time !== undefined) {
@@ -53,7 +61,7 @@ export const useResume = (link: PlaybackLink | undefined, sourceUri: string | un
       const ended = link.ended?.()
       // a player that did not move reports again on a party starting or ending and on a rate change,
       // and a new saved time there would put an older place over another device's newer one
-      if (state.time !== last || ended) savePosition(sourceUri, { time: state.time, duration, ended }, episodeKeys(uris, sourceUri))
+      if (state.time !== last || ended) savePosition(sourceUri, { time: state.time, duration, ended }, episodeKeys(uris, sourceUri), key)
       if (state.paused && !paused) positions.flush()
       last = state.time
       paused = state.paused
@@ -63,5 +71,5 @@ export const useResume = (link: PlaybackLink | undefined, sourceUri: string | un
       document.removeEventListener('visibilitychange', hidden)
       positions.flush()
     }
-  }, [link, sourceUri])
+  }, [link, sourceUri, key])
 }

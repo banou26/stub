@@ -5,14 +5,14 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 
-import type { PlaybackLink } from '../../../../src/party/bridge'
+import type { PlaybackLink, ProgressLink } from '../../../../src/party/bridge'
 import type { PlaybackSource } from '../../../../src/party/plugin-link'
 import type { PlaybackState } from '../../../../src/party/protocol'
 
 import { linkMedia } from '../../../../src/party/bridge'
 import { pluginPlaybackLink } from '../../../../src/party/plugin-link'
 import { startOf, useResume, watchFrom } from '../../../../src/router/watch/resume'
-import { WATCH_POSITIONS_KEY } from '../../../../src/utils/watch-positions'
+import { READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../../../src/utils/watch-positions'
 
 const stored = new Map<string, string>()
 beforeEach(() => {
@@ -324,4 +324,26 @@ test('a viewer who moves back before any point is found is left where they went'
   grow(['cr:1', 'extsrc:7-3'])
   await link.report({ time: 8 })
   expect(link.seek).not.toHaveBeenCalled()
+})
+
+// Mutation: read and save the episodes' points whatever key is given, and the chapter opens at the episodes' point.
+test("a link of the four members the rules read, handed the reader's key, resumes from its points and keeps its own there", async () => {
+  const chapter = 'webtoon:en.2154-315'
+  stored.set(READER_POSITIONS_KEY, JSON.stringify([[chapter, 420, 1000, 1]]))
+  stored.set(WATCH_POSITIONS_KEY, JSON.stringify([[chapter, 600, 1000, 2]]))
+  const listeners = new Set<(state: PlaybackState) => void>()
+  const link: ProgressLink = {
+    onReport: listener => { listeners.add(listener); return () => { listeners.delete(listener) } },
+    duration: () => 1000,
+    ended: () => false,
+    seek: vi.fn<ProgressLink['seek']>(),
+  }
+  const Reading = () => { useResume(link, chapter, [chapter], false, undefined, READER_POSITIONS_KEY); return null }
+  hosts.push(mount(<Reading/>))
+  const report = (paused: boolean, time: number) => act(() => { for (const listener of listeners) listener({ paused, time, rate: 1, at: Date.now() }) })
+  await report(true, 0)
+  expect(vi.mocked(link.seek).mock.calls).toEqual([[420]])
+  await report(true, 500)
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[chapter, 500, 1000, expect.any(Number)]])
+  expect(kept(), "the episodes' points as they were").toEqual([[chapter, 600, 1000, 2]])
 })
