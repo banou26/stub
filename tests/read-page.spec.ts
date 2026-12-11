@@ -226,7 +226,8 @@ test('Continue opens the chapter after the one the viewer tracks in the reader, 
   await expect(row.getByRole('status')).toHaveText('Saved to Stub')
   const read = page.locator('.actions a.play.read')
   await expect(read).toHaveText('Continue', { timeout: 30_000 })
-  await expect(read).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
+  // the book's own address, which names the chapter once the page is there: the press below lands on it
+  await expect(read).toHaveAttribute('href', `/read/${BOOK}`)
   await read.click()
   await expect(page).toHaveURL(reader(EN_313))
   await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
