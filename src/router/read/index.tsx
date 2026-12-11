@@ -6,7 +6,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams } from 'wouter'
@@ -862,9 +862,10 @@ const Chapter = () => {
     setBars(true)
   }, [side])
   useEffect(() => () => showReaderSidebar(false), [])
-  // the control of the bars or the sidebar, by its tag and classes, that gets the focus after a draw that left it nowhere:
-  // the one it was on as the controls moved between them, else one a press names, Width and the display button as a pick
-  // in Width's menu has the focus outside them and a click leaves none on a button in Safari, and Chapters
+  // The control of the bars or the sidebar, by its tag and classes, that gets the focus after a draw left it on the body:
+  // the one that had it as the controls moved between them, or one a press names. Width and the display button are named
+  // because a pick in Width's menu has the focus in the menu, and a click focuses no button in Safari; Chapters because a
+  // phone's sheet keeps it inert until it is gone. Set in the commit that draws, so a later draw cannot drop the name.
   const refocus = useRef<string | undefined>(undefined)
   const root = useRef<HTMLDivElement>(null)
   const placed = useRef(side)
@@ -873,7 +874,7 @@ const Chapter = () => {
     const focused = document.activeElement
     if (focused?.closest('.side, .bar') && root.current?.contains(focused)) refocus.current ??= [focused.localName, ...focused.classList].join('.')
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (refocus.current && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(`:is(.side, .bar) ${refocus.current}`)?.focus({ preventScroll: true })
     refocus.current = undefined
   })

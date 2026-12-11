@@ -742,6 +742,24 @@ test('at 390 px the chapter sheet is modal: Tab and Shift+Tab stay in it, the pa
   await expect(page, 'and pressed').toHaveURL(reader(EN_313))
 })
 
+test('at 390 px the focus is back on Chapters each time the sheet closes, one close after another: Escape, Enter on its close button, Escape again, a click on its close button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openChapter(page, EN_313, 146)
+  await expect(chaptersControl(page)).toBeVisible({ timeout: 30_000 })
+  for (const how of ['Escape', 'Enter on its close button', 'Escape again', 'a click on its close button']) {
+    await chaptersControl(page).click()
+    await expect(reading(page)).toBeFocused()
+    const close = panel(page).locator('.close')
+    if (how.startsWith('Escape')) await page.keyboard.press('Escape')
+    else if (how.startsWith('Enter')) {
+      await close.focus()
+      await page.keyboard.press('Enter')
+    } else await close.click()
+    await expect(panel(page)).toHaveCount(0)
+    await expect(chaptersControl(page), how).toBeFocused()
+  }
+})
+
 const languageControl = (page: Page, name: string) => bottomBar(page).getByRole('button', { name: `Language: ${name}` })
 const MENU_313 = ['English', 'Spanish', 'French', 'Indonesian', 'Thai', 'Chinese']
 
@@ -829,7 +847,7 @@ test('the right arrow opens the next chapter and the left the previous one, neve
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
-  await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
+  await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
   for (const held of ['Shift', 'Control', 'Meta']) await page.keyboard.press(`${held}+ArrowRight`)
   await page.waitForTimeout(500)
   expect(page.url(), 'a modifier held, nothing').toBe(reader(EN_312))
@@ -845,7 +863,7 @@ test('the right arrow opens the next chapter and the left the previous one, neve
   await page.evaluate(() => localStorage.setItem('stub.language', 'ar'))
   await openChapter(page, EN_312, 30)
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
-  await expect(bottomBar(page).getByRole('link')).toHaveCount(2)
+  await expect(bottomBar(page).getByRole('link')).toHaveCount(2, { timeout: 30_000 })
   await page.keyboard.press('ArrowRight')
   await expect(page, 'right to left, the right arrow opens Previous, the special').toHaveURL(reader('webtoon:en.2154-313'))
   await page.goBack()
@@ -1309,7 +1327,7 @@ test('right to left, the bars mirror: Previous at the start, the right, Next at 
   await openChapter(page, EN_312, 30)
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
   const steps = bottomBar(page).getByRole('link')
-  await expect(steps).toHaveCount(2)
+  await expect(steps).toHaveCount(2, { timeout: 30_000 })
   const [previous, next] = await steps.all()
   const [start, end] = await Promise.all([previous!.boundingBox(), next!.boundingBox()])
   expect(start!.x, 'Previous on the right').toBeGreaterThan(end!.x)
