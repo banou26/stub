@@ -521,8 +521,7 @@ const Chapter = () => {
   const rows = useChapterRows(asked, tracked, true)
   const edition = rows && editionOf(rows, chapterUri, inReader)
 
-  // Retry's count, and what each read answered, by chapter
-  const [retried, setRetried] = useState(0)
+  const [retried, setRetried] = useState<{ uri: string }>()
   const [answer, setAnswer] = useState<{ uri: string, shown: Shown }>()
   const pictures = off ? undefined : kept.get(chapterUri)
   const shown: Shown | undefined = off ? undefined : pictures ? { kind: 'pictures', pictures } : answer?.uri === chapterUri ? answer.shown : undefined
@@ -532,7 +531,7 @@ const Chapter = () => {
     void (async () => {
       for (const [index, pause] of [0, ...RETRIES.chapter].entries()) {
         if (pause) await wait(pause)
-        const read = left ? undefined : await readChapter(chapterUri, retried > 0 || index > 0).catch(() => undefined)
+        const read = left ? undefined : await readChapter(chapterUri, retried?.uri === chapterUri || index > 0).catch(() => undefined)
         if (left) return
         if (read) {
           if (read.kind === 'pictures') kept.set(chapterUri, read.pictures)
@@ -580,7 +579,7 @@ const Chapter = () => {
   const retry = () => {
     kept.delete(chapterUri)
     setAnswer(undefined)
-    setRetried(count => count + 1)
+    setRetried({ uri: chapterUri })
   }
   const broken = () => {
     start.current = place.current

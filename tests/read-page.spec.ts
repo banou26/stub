@@ -334,6 +334,25 @@ test('a read that fails is asked again by itself, afresh, three times 1, 3 and 6
   expect(new URL((await relayed(page)).filter(url => url.startsWith(built('en', 2154, 315))).at(-1)!).searchParams.has('_')).toBe(true)
 })
 
+/** Whether each of `urls` carries the throwaway parameter that asks WEBTOON afresh. */
+const afresh = (urls: readonly string[]) => urls.map(url => new URL(url).searchParams.has('_'))
+
+test('Retry reads the chapter afresh, and a chapter opened after it is read as any first read is', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 500 } })
+  await page.goto(reader(EN_312))
+  await expect(line(page).locator('p')).toHaveText('Could not load this chapter', { timeout: 30_000 })
+  await page.evaluate(([address, body]) => Object.assign((window as unknown as { specWebtoon: object }).specWebtoon, { [address!]: { status: 200, body } }), [built('en', 2154, 314), madePage(2154, 314, 30)])
+  await line(page).getByRole('button', { name: 'Retry' }).click()
+  await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+  expect(afresh((await relayed(page)).filter(url => url.startsWith(built('en', 2154, 314)))).at(-1), 'Retry, afresh').toBe(true)
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  expect(afresh((await relayed(page)).filter(url => url.includes('episode_no=315'))), 'the next chapter, plainly').toEqual([false, false])
+})
+
 test('a picture that fails is loaded again three times, then its box offers Retry; three in a row failing show the chapter\'s line', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
