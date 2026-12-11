@@ -8,6 +8,8 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
 
+import { READING_SITES } from '../src/sources/reading/sites'
+import { LANGUAGE_KEY } from './languages'
 import { workerFakes } from './worker-fakes'
 
 // HOR-1114 (home's New episodes row: a heading like Current season's, its own page, and a place under Current
@@ -238,4 +240,272 @@ test('the New episodes row lands under Current season, headed as it is, and its 
     else await expect(recommended, `under ${tab}`).toBeHidden()
   }
   expect(recommendedAsked, 'the kept answer serves every tab').toHaveLength(asked)
+})
+
+// Continue reading, the owner's picks of 2026-12-11: stub.fkn.app's home draws every book being read under Continue
+// watching and first on its Reads tab, each on Continue watching's own card naming the chapter after the last one read and
+// opening the book's preview, from the reading lists alone. The books are AniList's answers in tests/fake-fetch.ts, read
+// with stub's own tracker through their pages' rows; their chapter lists answer from the platforms' recordings there,
+// through the page's relay, which keeps every address it is asked in `specRelayed`.
+const CHAINSAW_MAN = 'ag:(anilist:105778)'
+const OMNISCIENT_READER = 'ag:(anilist:119257)'
+const LOOK_BACK = 'ag:(anilist:136807)'
+const READING_HOSTS = new Set(READING_SITES.flatMap(site => [site.host, ...site.linkHosts ?? []]))
+const siteOrigin = (site: string) => origin.replace('127.0.0.1', `${site}.localhost`)
+const titleRow = (page: Page) => page.locator('.actions .tracking-compact')
+const homeRow = (page: Page, title: string) => page.locator('.home-row', { has: page.locator('h2.title', { hasText: new RegExp(`^${title}$`) }) })
+const reading = (page: Page) => homeRow(page, 'Continue reading')
+const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+/** Every reading platform's address the page asked through the relay since it loaded. */
+const readingAsked = async (page: Page) => (await page.evaluate(() => (window as unknown as { specRelayed?: string[] }).specRelayed ?? []))
+  .filter(url => READING_HOSTS.has(new URL(url).host))
+/** Each card's title, words under it and tag, the isolates around a value left out. */
+const cardTexts = (row: Locator) => row.locator('a.card').evaluateAll(cards => cards.map(card =>
+  ['.title', '.facts', '.kind-tag'].map(part => card.querySelector(part)?.textContent?.replace(/[\u2066-\u2069]/g, ''))))
+
+/** The chapters read its page's row on `at` shows once its lists answer. */
+const progressOn = async (page: Page, uri: string, at: string) => {
+  await page.goto(`${at}/title/${uri}`)
+  await expect(titleRow(page).locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  return titleRow(page).locator('input[name="compact-progress"]').inputValue()
+}
+
+/**
+ * Sets a book's chapters read to `progress` through its page's row on `at`, its + making it Reading, and returns its title
+ * once another tab reads it kept: the row says Saved to Stub after the + already, and leaving the page drops a save still
+ * on its way.
+ */
+const readTo = async (page: Page, uri: string, progress: number, at = origin) => {
+  await page.goto(`${at}/title/${uri}`)
+  const row = titleRow(page)
+  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await row.locator('.row > .edit .more').click()
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub', { timeout: 30_000 })
+  const input = row.locator('input[name="compact-progress"]')
+  if (progress !== 1) {
+    await input.fill(String(progress))
+    await input.press('Enter')
+  }
+  const other = await page.context().newPage()
+  await other.route(url => !url.href.startsWith(at), route => route.abort())
+  await expect.poll(() => progressOn(other, uri, at), { message: `${uri} at ${progress}, kept`, timeout: 60_000 }).toBe(String(progress))
+  await other.close()
+  return (await page.getByRole('heading', { level: 1 }).textContent())!
+}
+
+/** Marks a one-shot read through its page's Read toggle, which completes it, and waits for stub to keep it. */
+const readOneShot = async (page: Page, uri: string) => {
+  await page.goto(`${origin}/title/${uri}`)
+  const toggle = titleRow(page).locator('.row > .edit button.watched')
+  await expect(titleRow(page).locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await toggle.click()
+  await expect(titleRow(page).getByRole('status')).toHaveText('Saved to Stub', { timeout: 30_000 })
+  await page.goto(`${origin}/title/${uri}`)
+  await expect(titleRow(page).locator('select[name="compact-status"]'), 'the control: completed, kept').toHaveValue('COMPLETED', { timeout: 30_000 })
+}
+
+/** The tracker's files on the origin `page` is on, by path. */
+const trackerFiles = (page: Page) => page.evaluate(async () => {
+  const files: [string, string][] = []
+  const walk = async (directory: FileSystemDirectoryHandle, at: string): Promise<void> => {
+    for await (const [name, handle] of directory as unknown as AsyncIterable<[string, FileSystemHandle]>) {
+      if (handle instanceof FileSystemFileHandle) files.push([`${at}${name}`, await (await handle.getFile()).text()])
+      else await walk(handle as FileSystemDirectoryHandle, `${at}${name}/`)
+    }
+  }
+  await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle('tracking'), 'tracking/')
+  return files
+})
+
+/** Writes the tracker's `files` on the origin `page` is on, as an account's list lands on each site it is signed in to. */
+const writeTrackerFiles = (page: Page, files: [string, string][]) => page.evaluate(async files => {
+  for (const [path, text] of files) {
+    const parts = path.split('/')
+    let directory = await navigator.storage.getDirectory()
+    for (const part of parts.slice(0, -1)) directory = await directory.getDirectoryHandle(part, { create: true })
+    const writable = await (await directory.getFileHandle(parts.at(-1)!, { create: true })).createWritable()
+    await writable.write(text)
+    await writable.close()
+  }
+}, files)
+
+test('stub.fkn.app\'s home lists the books being read, the most recently moved first, under Current season and first on the Reads tab, each card naming the next chapter and opening the book\'s preview, and asks no reading platform', async ({ page }) => {
+  test.setTimeout(600_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const chainsaw = await readTo(page, CHAINSAW_MAN, 1)
+  const omniscient = await readTo(page, OMNISCIENT_READER, 312)
+  await readOneShot(page, LOOK_BACK)
+
+  const asked: string[] = []
+  page.on('request', request => { if (!request.url().startsWith(origin)) asked.push(request.url()) })
+  await page.goto(`${origin}/`)
+  const cards = reading(page).locator('a.card')
+  await expect(cards).toHaveCount(2, { timeout: 60_000 })
+  expect(await cardTexts(reading(page)), 'the most recently moved first, a completed one-shot left out').toEqual([[omniscient, 'Chapter 313', 'Webtoon'], [chainsaw, 'Chapter 2', 'Manga']])
+  await expect(reading(page).locator('h2.title a'), 'a plain heading').toHaveCount(0)
+  const books = homeRow(page, 'Popular reads')
+  await expect(books.locator('.category-item').first()).toBeVisible({ timeout: 60_000 })
+  const top = async (row: Locator) => (await row.boundingBox())!.y
+  expect(await top(reading(page)), 'under Current season').toBeGreaterThan(await top(homeRow(page, 'Current season')))
+  expect(await top(reading(page)), 'over Popular movies').toBeLessThan(await top(homeRow(page, 'Popular movies')))
+  await page.waitForTimeout(3_000)
+  expect(await readingAsked(page), 'no reading platform asked through the relay').toEqual([])
+  expect(asked.filter(url => READING_HOSTS.has(new URL(url).host) || new URL(url).host.endsWith('.pstatic.net')), 'nor from the browser').toEqual([])
+
+  const tab = (name: string) => page.locator('.category-bar').getByRole('button', { name, exact: true })
+  await tab('Reads').click()
+  await expect(page.locator('.home-row').first().locator('h2.title'), 'the Reads tab\'s first row').toHaveText('Continue reading')
+  await expect(page.locator('.home-row').nth(1).locator('h2.title')).toHaveText('Popular reads')
+  expect(await cardTexts(reading(page))).toEqual([[omniscient, 'Chapter 313', 'Webtoon'], [chainsaw, 'Chapter 2', 'Manga']])
+  for (const other of ['Anime', 'Series', 'Movies']) {
+    await tab(other).click()
+    await expect(reading(page), `not on the ${other} tab, which holds no book`).toHaveCount(0)
+  }
+  await tab('All').click()
+  await expect(cards).toHaveCount(2)
+  expect(await readingAsked(page), 'nor on any tab').toEqual([])
+
+  expect(await cards.first().getAttribute('href'), 'its preview').toMatch(/^\/media\/[^/]*anilist:119257[^/]*\/omniscient-reader$/)
+  await cards.first().click()
+  // the address grows into the book's aggregate once its other sources answer
+  await expect(page).toHaveURL(url => /^\/media\/[^/]*anilist:119257[^/]*\/omniscient-reader$/.test(decodeURIComponent(url.pathname)))
+  const preview = page.locator('.modal')
+  await expect(preview.locator('h2.title')).toHaveText(omniscient, { timeout: 30_000 })
+  const chapter = preview.locator('[data-chapters] .chapter', { has: page.locator('.label', { hasText: /^Ch 313$/ }) })
+  await expect(chapter, 'the chapter the card names, listed').toHaveCount(1, { timeout: 30_000 })
+  const read = preview.locator('.actions a.play.read')
+  await expect(read, 'where Continue opens the chapter the card names').toHaveText('Continue')
+  await expect(read).toHaveAttribute('href', (await chapter.locator('a.open').getAttribute('href'))!)
+  expect((await readingAsked(page)).length, 'the control: the preview asks its platforms, and the record hears it').toBeGreaterThan(0)
+
+  await readTo(page, CHAINSAW_MAN, 2)
+  await page.goto(`${origin}/`)
+  await expect(cards).toHaveCount(2, { timeout: 60_000 })
+  expect(await cardTexts(reading(page)), 'moved, so first').toEqual([[chainsaw, 'Chapter 3', 'Manga'], [omniscient, 'Chapter 313', 'Webtoon']])
+})
+
+test('Continue reading holds at 1440, 390 and 360 px and in Arabic with nothing scrolling sideways, and the keyboard reaches each card and opens it', async ({ page }) => {
+  test.setTimeout(400_000)
+  const chainsaw = await readTo(page, CHAINSAW_MAN, 1)
+  const omniscient = await readTo(page, OMNISCIENT_READER, 312)
+  for (const language of ['en', 'ar']) {
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    const words = language === 'ar' ? { heading: 'متابعة القراءة', chapters: ['الفصل 313', 'الفصل 2'], tags: ['ويبتون', 'مانغا'], season: 'الموسم الحالي' } : { heading: 'Continue reading', chapters: ['Chapter 313', 'Chapter 2'], tags: ['Webtoon', 'Manga'], season: 'Current season' }
+    for (const [width, height] of [[1440, 900], [390, 844], [360, 740]] as const) {
+      const where = `${language} at ${width} px`
+      await page.setViewportSize({ width, height })
+      await page.goto(`${origin}/`)
+      await expect(page.locator('html'), where).toHaveAttribute('lang', language === 'ar' ? 'ar' : /^en/, { timeout: 30_000 })
+      if (language === 'ar') await expect(page.locator('html'), 'the control: right to left').toHaveAttribute('dir', 'rtl')
+      const row = homeRow(page, words.heading)
+      await expect(row.locator('a.card'), where).toHaveCount(2, { timeout: 60_000 })
+      expect(await cardTexts(row), where).toEqual([[omniscient, words.chapters[0], words.tags[0]], [chainsaw, words.chapters[1], words.tags[1]]])
+      const theirs = homeRow(page, words.season)
+      await expect(theirs.locator('.category-item').first()).toBeVisible({ timeout: 60_000 })
+      const box = async (locator: Locator) => (await locator.boundingBox())!
+      // where a heading starts: its left, or its right read right to left
+      const start = ({ x, width }: { x: number, width: number }) => Math.round(language === 'ar' ? x + width : x)
+      const [heading, theirHeading] = [await box(row.locator('h2.title')), await box(theirs.locator('h2.title'))]
+      expect([start(heading), heading.height], `${where}: headed as Current season is`).toEqual([start(theirHeading), theirHeading.height])
+      const [first, second, theirCard] = [await box(row.locator('a.card').first()), await box(row.locator('a.card').nth(1)), await box(theirs.locator('.category-item').first())]
+      expect([first.x, first.width, first.height], `${where}: a card is Current season's, where it starts`).toEqual([theirCard.x, theirCard.width, theirCard.height])
+      expect(language === 'ar' ? first.x > second.x : first.x < second.x, `${where}: in the reading order`).toBe(true)
+      expect(await row.locator('a.card').first().evaluate(card => [...card.querySelectorAll('.title, .facts, .kind-tag')].every(part => {
+        const [inner, outer] = [part.getBoundingClientRect(), card.getBoundingClientRect()]
+        return inner.left >= outer.left && inner.right <= outer.right && part.scrollWidth <= part.clientWidth + 1
+      })), `${where}: its words inside the card`).toBe(true)
+      expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+    }
+  }
+
+  await page.evaluate(key => localStorage.removeItem(key), LANGUAGE_KEY)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/`)
+  const cards = reading(page).locator('a.card')
+  await expect(cards).toHaveCount(2, { timeout: 60_000 })
+  const season = homeRow(page, 'Current season')
+  await expect(season.locator('.category-item').first()).toBeVisible({ timeout: 60_000 })
+  await season.locator('.scroll-button.next').focus()
+  await page.keyboard.press('Tab')
+  await expect(cards.first(), 'the next stop after Current season').toBeFocused()
+  expect(await cards.first().evaluate(card => card.matches(':focus-visible') && getComputedStyle(card).outlineStyle !== 'none'), 'its focus ring').toBe(true)
+  await page.keyboard.press('Tab')
+  await expect(cards.nth(1)).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(url => /^\/media\/[^/]*anilist:105778[^/]*\/chainsaw-man$/.test(decodeURIComponent(url.pathname)))
+  await expect(page.locator('.modal h2.title')).toHaveText(chainsaw, { timeout: 30_000 })
+})
+
+test('Continue watching is as it was with Continue reading under it, which is not drawn while no book is being read', async ({ page }) => {
+  test.setTimeout(600_000)
+  await page.route('https://graphql.anilist.co/', route => route.fulfill({ json: { data: { Page: { media: Object.values(RECOMMENDED) } } }, headers: { 'access-control-allow-origin': '*' } }))
+  await page.goto(`${origin}/`)
+  const seasonal = season(page).locator('xpath=..').locator('a[href^="/media/"]')
+  await expect(seasonal.nth(WATCHED - 1)).toBeVisible({ timeout: 60_000 })
+  const uris = [...new Set(await seasonal.evaluateAll(links => links.map(link => link.getAttribute('href')!.slice('/media/'.length))))]
+  let watched = 0
+  for (const uri of uris) if (watched < 3 && await watch(page, uri)) watched++
+  expect(watched, 'the control: shows tracked by episode').toBe(3)
+  await readOneShot(page, LOOK_BACK)
+
+  const watching = homeRow(page, 'Continue watching')
+  const recommended = page.locator('.home-row', { has: page.locator('[data-recommendations]') })
+  const look = async () => {
+    await expect(watching.locator('a.card').first()).toBeVisible({ timeout: 60_000 })
+    await settledCount(watching.locator('a.card'))
+    await expect(recommended.locator('h2')).toHaveText('Recommended for you', { timeout: 30_000 })
+    return {
+      heading: await watching.locator('h2.title').boundingBox(),
+      cards: await watching.locator('a.card').evaluateAll(cards => cards.map(card => {
+        const { x, y, width, height } = card.getBoundingClientRect()
+        return [card.getAttribute('href'), card.textContent, Math.round(x), Math.round(y), Math.round(width), Math.round(height)]
+      })),
+    }
+  }
+  const before: Record<number, Awaited<ReturnType<typeof look>>> = {}
+  for (const [width, height] of VIEWPORTS) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${origin}/`)
+    before[width] = await look()
+    await page.waitForTimeout(3_000)
+    await expect(reading(page), `${width}: nothing being read, no row`).toHaveCount(0)
+  }
+
+  await readTo(page, CHAINSAW_MAN, 1)
+  for (const [width, height] of VIEWPORTS) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${origin}/`)
+    await expect(reading(page).locator('a.card'), `${width}: the control, a book being read`).toHaveCount(1, { timeout: 60_000 })
+    expect(await look(), `${width}: Continue watching as it was`).toEqual(before[width])
+    expect(await watching.evaluate(row => row.nextElementSibling?.querySelector('h2.title')?.textContent), `${width}: Continue reading right under it`).toBe('Continue reading')
+    expect(await reading(page).evaluate(row => Boolean(row.nextElementSibling?.querySelector('[data-recommendations]'))), `${width}: Recommended for you under Continue reading`).toBe(true)
+    expect(await overflowX(page), `${width}: nothing scrolls sideways`).toBe(0)
+  }
+})
+
+test('anime.fkn.app, movies.fkn.app and series.fkn.app draw no Continue reading, the books being read on their device or their account all the same', async ({ page }) => {
+  test.setTimeout(300_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const anime = siteOrigin('anime')
+  await page.route(url => url.href.startsWith(anime), route => route.continue())
+  await readTo(page, CHAINSAW_MAN, 1, anime)
+  await page.goto(`${anime}/`)
+  await expect(homeRow(page, 'Current season').locator('.category-item').first()).toBeVisible({ timeout: 60_000 })
+  await page.waitForTimeout(3_000)
+  await expect(reading(page), 'anime.fkn.app').toHaveCount(0)
+  const files = await trackerFiles(page)
+  expect(files.length, 'the control: the tracker\'s files read').toBeGreaterThan(0)
+  for (const [site, row] of [['movies', 'Popular movies'], ['series', 'Popular shows']] as const) {
+    const at = siteOrigin(site)
+    await page.route(url => url.href.startsWith(at), route => route.continue())
+    // a page of the site's origin that starts no app, so nothing reads the tracker's files before they are written
+    await page.route(`${at}/blank`, route => route.fulfill({ contentType: 'text/html', body: '<title>blank</title>' }))
+    await page.goto(`${at}/blank`)
+    await writeTrackerFiles(page, files)
+    expect((await trackerFiles(page)).length, `the control: ${site}.fkn.app holds them`).toBe(files.length)
+    await page.goto(`${at}/`)
+    await expect(homeRow(page, row).locator('.category-item').first()).toBeVisible({ timeout: 60_000 })
+    await page.waitForTimeout(3_000)
+    await expect(reading(page), `${site}.fkn.app`).toHaveCount(0)
+  }
 })
