@@ -66,6 +66,12 @@ test('kanji numerals past ten, and a decimal chapter', () => {
   expect(unitNumberOf('10.5화')).toBe(10.5)
 })
 
+// hand-made: 예고 alone, a notice, is a word a chapter's own title may hold, where 예고편 is the trailer
+test('a Korean chapter whose title speaks of a notice keeps its number', () => {
+  expect(unitNumberOf('23화 - 예고된 결말')).toBe(23)
+  expect(unitNumberOf('예고편')).toBeUndefined()
+})
+
 // hand-made: no recorded special shows a number beside its word
 test('a special\'s word wins over a number beside it', () => {
   expect(unitNumberOf('Episode 12 Afterword')).toBeUndefined()

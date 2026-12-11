@@ -17,7 +17,7 @@ const MARKERS = [/^\s*(\d+(?:\.\d+)?)\.?(?:\s|$)/, new RegExp(`第${NUMERAL}話`
 // Words only a special's title shows, as WEBTOON's `Season 1 Afterword`, its Thai `311.5 บทส่งท้าย ซีซัน 1`, Sunday
 // Webry's `おまけ`, Tapas's `Special Episode 21 (Series Finale)`, and Naver's side story `외전-20화`, counted on its own,
 // and trailer `예고편` (2026-12-08, 2026-12-10 and 2026-12-11)
-const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ', 'special episode', '외전', '예고']
+const SPECIAL_WORDS = ['afterword', 'บทส่งท้าย', 'おまけ', 'special episode', '외전', '예고편']
 
 const isSpecial = (title: string) => SPECIAL_WORDS.some(word => title.normalize('NFKC').toLowerCase().includes(word))
 
