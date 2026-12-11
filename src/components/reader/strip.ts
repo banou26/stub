@@ -85,13 +85,6 @@ export const near = (edges: readonly number[], at: number, screen: number): read
 }
 
 /**
- * How far down a strip `length` long the reader is when the screen, `screen` tall, starts `at` down it: 0 with the strip's
- * top at the screen's top or under it, 1 with its end at the screen's bottom or over it, and 1 for a strip the screen holds.
- */
-export const progressOf = (at: number, length: number, screen: number): number =>
-  length <= screen ? 1 : Math.min(1, Math.max(0, at / (length - screen)))
-
-/**
  * Where the reader is, by picture, when the screen, `screen` tall, starts `at` down the strip laid out at `edges`
  * (`edgesOf`): the picture at the screen's top and how far into it, over the chapter's picture count, so a place names
  * the same picture and share at any width and whatever the heights of the pictures above it. 0 with the strip's top at
@@ -107,9 +100,9 @@ export const placeOf = (edges: readonly number[], at: number, screen: number): n
 }
 
 /**
- * How far down the strip laid out at `edges` the screen, `screen` tall, starts at the place `place` (`placeOf`): that
- * picture's top and the same share of its height, so `placeOf` there reads `place` again, but past the strip's last
- * screen, where it reads 1. For 1 the strip's end is at the screen's bottom, and a strip the screen holds is at its top.
+ * How far down the strip laid out at `edges` the screen, `screen` tall, starts at `place` (`placeOf`): at the top of the
+ * picture it names and as far into it, so `placeOf` reads `place` there again, but past the strip's last screen, where
+ * it reads 1. For 1 the strip's end is at the screen's bottom, and a strip the screen holds is at its top.
  */
 export const atOf = (edges: readonly number[], place: number, screen: number): number => {
   const length = edges.at(-1)!

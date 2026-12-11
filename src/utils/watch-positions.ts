@@ -7,8 +7,8 @@ import { WATCHED_AT } from '../tracking/watched'
 export const WATCH_POSITIONS_KEY = 'stub.player.positions'
 
 /**
- * The same for each chapter read in stub's reader, its time in thousandths of the strip over a length of 1000, kept
- * apart so that chapters never push an episode's points out.
+ * The same for each chapter read in stub's reader, its time the place by picture in thousandths, over a length of 1000,
+ * kept apart so that chapters never push an episode's points out.
  */
 export const READER_POSITIONS_KEY = 'stub.reader.positions'
 

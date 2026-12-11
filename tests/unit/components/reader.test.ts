@@ -3,7 +3,7 @@
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { atOf, columnWidth, edgesOf, near, placeOf, progressOf, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
+import { atOf, columnWidth, edgesOf, near, placeOf, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
 
@@ -97,15 +97,6 @@ test('the share of the strip above the screen names the same picture, and as far
     expect(wide[0], `${top}: the same picture`).toBe(narrow[0])
     expect(wide[1], `${top}: as far into it`).toBeCloseTo(narrow[1]!, 6)
   }
-})
-
-test('how far down: none with the strip\'s top at the screen\'s or under it, all with its end at the screen\'s bottom, all for one screen', () => {
-  expect(progressOf(-64, 10_000, 900)).toBe(0)
-  expect(progressOf(0, 10_000, 900)).toBe(0)
-  expect(progressOf(9_100 * 0.42, 10_000, 900)).toBeCloseTo(0.42)
-  expect(progressOf(9_100, 10_000, 900)).toBe(1)
-  expect(progressOf(12_000, 10_000, 900)).toBe(1)
-  expect(progressOf(0, 700, 900), 'a strip the screen holds').toBe(1)
 })
 
 /** A made chapter of pictures `width` wide, one of each height in `heights`. */

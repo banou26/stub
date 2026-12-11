@@ -4,7 +4,7 @@ import type { PlaybackState } from '../../party/protocol'
 
 import { cancelReset } from '../scroll-reset'
 
-/** A chapter's length in a report: its `time` is how far down the strip the viewer is, in thousandths. */
+/** A chapter's length in a report: its `time` is where the viewer is by picture (`placeOf`), in thousandths. */
 const LENGTH = 1000
 
 /** How long a scroll of the viewer's has to have stopped before it is reported. */
@@ -40,7 +40,7 @@ const leaps = (event: Act) =>
 
 /**
  * A chapter in stub's reader as the watch page's rules read a player (`ProgressLink`), so `usePlayed` counts it and
- * `useResume` keeps and restores its place, with the strip's place as the time, in thousandths over a length of 1000.
+ * `useResume` keeps and restores its place, with its place by picture as the time, in thousandths over a length of 1000.
  * Fed by the reading page: `place` with each of the Reader's `onPlace`, `acted` with each keydown and pointerdown,
  * `hidden` when the page is hidden or shown, `next` on Next, and `dispose` when the chapter is left. A modifier key, a
  * key held with Alt, Ctrl or Meta (the browser's shortcuts, as Alt+Tab or Cmd+W) and a press on a link (which leaves

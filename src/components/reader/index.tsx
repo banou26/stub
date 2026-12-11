@@ -5,16 +5,16 @@ import { RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
-import { edgesOf, near, progressOf, RETRIES } from './strip'
+import { edgesOf, near, placeOf, RETRIES } from './strip'
 
 /**
  * Where the reader is: `top`, the share of the strip above the screen's top, which every width keeps, as each picture's
- * height follows the width; `progress`, how far down it is (`progressOf`); `moved`, how far the viewer just scrolled
- * the window, down positive, 0 for a scroll of the reader's own and for the browser's, which holds the window at the
- * page's end as the page under the strip gets shorter: a move up that leaves the window at the page's end, or that comes
- * FELT_MS after the viewer's last wheel, key, press, touch move or scroll; and `by`, how far the window just moved
- * whoever moved it, 0 for a scroll of the reader's own alone. A scroll bar dragged up tells the page of no press, so it
- * is no reading (`moved` 0), and still a move of the window (`by`), which is what the page's bars follow.
+ * height follows the width; `progress`, where it is by picture, from 0 to 1 (`placeOf`); `moved`, how far the viewer
+ * just scrolled the window, down positive, 0 for a scroll of the reader's own and for the browser's, which holds the
+ * window at the page's end as the page under the strip gets shorter: a move up that leaves the window at the page's end,
+ * or that comes FELT_MS after the viewer's last wheel, key, press, touch move or scroll; and `by`, how far the window
+ * just moved whoever moved it, 0 for a scroll of the reader's own alone. A scroll bar dragged up tells the page of no
+ * press, so it is no reading (`moved` 0), and still a move of the window (`by`), which is what the page's bars follow.
  */
 export type Place = { top: number, progress: number, moved: number, by: number }
 
@@ -113,7 +113,8 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
       // goes back first
       if (wide !== width) return jump()
       if (!own) place.current = Math.max(0, -top / height)
-      const next = near(edgesOf(pictures, wide), -top, innerHeight)
+      const edges = edgesOf(pictures, wide)
+      const next = near(edges, -top, innerHeight)
       setShown(shown => shown[0] === next[0] && shown[1] === next[1] ? shown : next)
       const { scrollHeight, clientHeight } = document.documentElement
       // the browser holds the window at the end of a page that got shorter, and what is under the strip can grow back
@@ -121,7 +122,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
       const theirs = !own && (scrollY > last || (scrollY < last && performance.now() - felt < FELT_MS && scrollY + clientHeight < scrollHeight - 1))
       if (theirs) feel()
       const by = own ? 0 : scrollY - last
-      told.current.onPlace?.({ top: place.current, progress: progressOf(-top, height, innerHeight), moved: theirs ? by : 0, by })
+      told.current.onPlace?.({ top: place.current, progress: placeOf(edges, -top, innerHeight), moved: theirs ? by : 0, by })
       last = scrollY
     }
     const jump = () => {

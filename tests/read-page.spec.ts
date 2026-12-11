@@ -123,12 +123,24 @@ const openChapter = async (page: Page, chapter: string, count: number) => {
   await expect(boxes(page)).toHaveCount(count, { timeout: 30_000 })
 }
 
-/** Scrolls the window so the reader is `percent` down its strip, as its top bar counts it. */
+/**
+ * Where the window is with the reader `percent` down its strip by picture, as its top bar counts it
+ * (src/components/reader/strip.ts): the picture `percent` of the way through the chapter's count at the screen's top, as
+ * far into it, and for 100 the strip's end at the screen's bottom.
+ */
+const windowAt = (page: Page, percent: number) => page.evaluate(percent => {
+  const strip = document.querySelector('ol.strip')!
+  if (percent >= 100) return scrollY + strip.getBoundingClientRect().bottom - innerHeight
+  const pictures = strip.children
+  const index = Math.floor(percent / 100 * pictures.length)
+  const { top, height } = pictures[index]!.getBoundingClientRect()
+  return scrollY + top + (percent / 100 * pictures.length - index) * height
+}, percent)
+
+/** Scrolls the window at once so the reader is `percent` down its strip by picture, as its top bar counts it. */
 const readTo = async (page: Page, percent: number) => {
-  await page.evaluate(percent => {
-    const { top, height } = document.querySelector('ol.strip')!.getBoundingClientRect()
-    scrollTo({ top: scrollY + top + percent / 100 * (height - innerHeight), behavior: 'instant' })
-  }, percent)
+  const at = await windowAt(page, percent)
+  await page.evaluate(at => scrollTo({ top: at, behavior: 'instant' }), at)
   await expect(place(page)).toHaveText(`${percent}%`)
 }
 
@@ -913,7 +925,7 @@ test('the place is kept across a change of width, 360 to 640 px and back', async
   const first = await page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0))
   await page.setViewportSize({ width: 640, height: 740 })
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0)), 'the same picture at the top').toBe(first)
-  await expect(place(page)).toHaveText(/^(39|40|41)%$/)
+  await expect(place(page), 'the same place, by picture at any width').toHaveText('40%')
   await page.setViewportSize({ width: 360, height: 740 })
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0)), 'and back').toBe(first)
   await expect(place(page)).toHaveText('40%')
@@ -953,7 +965,7 @@ test('the Width control opens above it a menu of three steps under its heading, 
     await expect(menu).toHaveCount(0)
     await expect.poll(() => stripWide(page), step).toBe(wide)
     await expect.poll(() => topPicture(page), `${step}: the same picture at the screen's top`).toBe(first)
-    await expect(place(page), `${step}: the same place`).toHaveText(/^(39|40|41)%$/)
+    await expect(place(page), `${step}: the same place, by picture at any width`).toHaveText('40%')
     await expect(control, 'the focus back on the control').toBeFocused()
     expect(await overflowX(page)).toBe(0)
     checked = step
@@ -1075,7 +1087,10 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
   await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
-  await readTo(page, 40)
+  // 39 percent of 30 pictures is 70 percent into the twelfth, about where 40 percent of the strip's length was: 40
+  // percent is the thirteenth's top edge, and the sidebar draws the strip 6 px lower (the page's top goes from 6.4rem
+  // to stub's header), which puts the twelfth's last 6 px at the screen's top there
+  await readTo(page, 39)
   await page.mouse.click(720, 450)
   await expect.poll(() => shown(bottomBar(page))).toBe(true)
   await expect(showSidebar(page)).toHaveAttribute('title', 'Show sidebar')
@@ -1092,7 +1107,7 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   await expect(page.locator('header'), 'stub\'s header above, as on the watch page').toHaveClass(/docked/)
   expect(await strip(page).getAttribute('data-spec'), 'the strip not drawn again').toBe('kept')
   expect(await topPicture(page), 'the same picture at the screen\'s top').toBe(first)
-  await expect(place(page), 'the same place').toHaveText('40%')
+  await expect(place(page), 'the same place').toHaveText('39%')
   for (const control of sidebarControls(page)) await expect(control).toBeVisible()
   const [side, column, header] = await Promise.all([sidebar(page).boundingBox(), strip(page).boundingBox(), page.locator('header').boundingBox()])
   expect([side!.x >= 0, side!.x + side!.width <= column!.x, side!.y >= header!.y + header!.height], 'beside the strip, at its start side, under the header').toEqual([true, true, true])
@@ -1100,7 +1115,7 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   expect(await overflowX(page)).toBe(0)
   await page.mouse.move(720, 450)
   await page.mouse.wheel(0, 4_000)
-  await expect.poll(() => place(page).textContent()).not.toBe('40%')
+  await expect.poll(() => place(page).textContent()).not.toBe('39%')
   for (const control of sidebarControls(page)) await expect(control, 'in sight as the strip scrolls').toBeInViewport({ ratio: 1 })
   expect((await sidebar(page).boundingBox())!.y, 'where it was').toBe(side!.y)
   expect(await page.evaluate(() => localStorage.getItem('stub.reader.display')), 'kept').toBe('sidebar')
@@ -1423,16 +1438,16 @@ const plan = async (page: Page) => {
 
 /**
  * Scrolls the window as the viewer does, a screen a step and two frames apart, so no move is more than two screens, which
- * the reader takes for a jump, until the reader is `percent` down its strip; then, `then` given, at once, within the
- * second a scroll takes to be reported, clicks what it names or hides the page, and answers the places kept right after.
+ * the reader takes for a jump, until the reader is `percent` down its strip by picture (`windowAt`); then, `then` given,
+ * at once, within the second a scroll takes to be reported, clicks what it names or hides the page, and answers the
+ * places kept right after.
  */
 const readOn = async (page: Page, percent: number, then?: string) => {
-  const kept = await page.evaluate(async ([percent, then]) => {
+  const at = await windowAt(page, percent)
+  const kept = await page.evaluate(async ([at, then]) => {
     const frame = () => new Promise(requestAnimationFrame)
-    const strip = document.querySelector('ol.strip')!
     for (let step = 0; step < 1_000; step++) {
-      const { top, height } = strip.getBoundingClientRect()
-      const left = top + percent! / 100 * (height - innerHeight)
+      const left = at! - scrollY
       if (Math.abs(left) < 1) break
       scrollBy({ top: Math.sign(left) * Math.min(innerHeight, Math.abs(left)), behavior: 'instant' })
       await frame()
@@ -1443,7 +1458,7 @@ const readOn = async (page: Page, percent: number, then?: string) => {
       document.dispatchEvent(new Event('visibilitychange'))
     } else if (then) document.querySelector<HTMLElement>(then)!.click()
     return localStorage.getItem('stub.reader.positions')
-  }, [percent, then] as const)
+  }, [at, then] as const)
   if (!then) await expect(place(page)).toHaveText(`${percent}%`)
   return JSON.parse(kept ?? '[]') as unknown[]
 }
@@ -1797,11 +1812,9 @@ test('WEBTOON turned off and on again in another tab sends no card and keeps not
   await openChapter(page, EN_313, 146)
   await rowsAnswered(page, EN_312)
   await readOn(page, 44)
-  // 443.7 thousandths, about 55 px above 444
-  await page.evaluate(() => {
-    const { top, height } = document.querySelector('ol.strip')!.getBoundingClientRect()
-    scrollTo({ top: scrollY + top + 0.4437 * (height - innerHeight), behavior: 'instant' })
-  })
+  // 443.7 thousandths by picture: three tenths of a thousandth of 146 pictures, about 56 px of a 1280 px one, above 444
+  const at = await windowAt(page, 44.37)
+  await page.evaluate(at => scrollTo({ top: at, behavior: 'instant' }), at)
   await expect.poll(() => keptPlaces(page)).toEqual([[EN_313, 444, 1000, expect.any(Number)]])
   await expect.poll(() => activities(page)).toHaveLength(1)
   const kept = await keptPlaces(page)

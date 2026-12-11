@@ -15,7 +15,7 @@ import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { columnWidth, PHONE, progressOf, RETRIES, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
+import { atOf, columnWidth, edgesOf, PHONE, placeOf, RETRIES, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -51,7 +51,7 @@ const kept = new Map<string, ChapterPicture[]>()
 
 const PLACE = 'reader'
 
-/** How far down a chapter its next one is read ahead, in percent. */
+/** How far into a chapter, by picture, its next one is read ahead, in percent. */
 const AHEAD = 85
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -853,7 +853,8 @@ const Chapter = () => {
 
   // where the reader is, its `top` kept on the history entry: a chapter opens there on Back, at the place a switch of
   // edition carries (`switched`), else at its top, and its strip drawn again opens where it was. Its `time` is the same
-  // place in the link's thousandths, unknown until the strip tells it but where a switch hands it over
+  // place by picture (`placeOf`), in the link's thousandths, unknown until the strip tells it but where a switch hands
+  // it over
   const place = useRef<{ top: number, time?: number }>({ top: 0 })
   const switched = useRef<{ top: number, time?: number } | undefined>(undefined)
   const opened = useRef<string | undefined>(undefined)
@@ -878,10 +879,11 @@ const Chapter = () => {
         scroll: time => {
           const strip = root.current?.querySelector('ol.strip')
           if (!strip) return
-          const { top, height } = strip.getBoundingClientRect()
-          if (Math.round(progressOf(-top, height, innerHeight) * 1000) === time) return
+          const { top, width } = strip.getBoundingClientRect()
+          const edges = edgesOf(shown.pictures, width)
+          if (Math.round(placeOf(edges, -top, innerHeight) * 1000) === time) return
           sought.current = true
-          scrollTo({ top: scrollY + top + time / 1000 * Math.max(0, height - innerHeight), behavior: 'instant' })
+          scrollTo({ top: scrollY + top + atOf(edges, time / 1000, innerHeight), behavior: 'instant' })
         },
       }),
     }
