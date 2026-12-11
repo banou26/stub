@@ -1,0 +1,80 @@
+// The rules of stub's reader (src/components/reader/strip.ts) on WEBTOON's chapters as recorded
+// (tests/fixtures/webtoon/pages), read into their pictures as the worker reads them.
+import { expect, test } from 'vite-plus/test'
+
+import { columnWidth, edgesOf, near, progressOf } from '../../../src/components/reader/strip'
+import { pages } from '../../../src/sources/webtoon/pages'
+import { answer } from '../../fake-fetch'
+
+const picturesOf = async (id: string) => {
+  const chapter = await pages(id, async url => (await answer(url))!)
+  if (chapter.kind !== 'pictures') throw new Error(`${id}: ${chapter.kind}`)
+  return chapter.pictures
+}
+
+test('a chapter is drawn at the picture width covering the most of its length: 700 past an 800 px notice, 800 past a 690 px one', async () => {
+  expect(columnWidth(await picturesOf('id.2109-315')), 'the Indonesian edition, an 800 px notice, then 700').toBe(700)
+  expect(columnWidth(await picturesOf('zh.2089-315')), 'the Chinese edition, a 690 px notice, then 800').toBe(800)
+  expect(columnWidth(await picturesOf('en.95-653')), 'Tower of God, 700 throughout').toBe(700)
+  expect(columnWidth(await picturesOf('en.2154-315'))).toBe(800)
+})
+
+test('every picture is drawn at the column\'s width, a notice of another width too, its height kept in its proportions', async () => {
+  const pictures = await picturesOf('id.2109-315')
+  const edges = edgesOf(pictures, 700)
+  expect(edges, 'a start for each picture, and the strip\'s end').toHaveLength(pictures.length + 1)
+  expect(edges[1], 'the 800 by 880 notice at 700 wide').toBeCloseTo(770)
+  expect(edges[2]! - edges[1]!, 'a 700 by 1000 picture at 700 wide').toBeCloseTo(1000)
+  expect(edgesOf(pictures, 360)[2]! - edgesOf(pictures, 360)[1]!, 'and at 360').toBeCloseTo(360 * 1000 / 700)
+  expect(edgesOf(await picturesOf('en.2154-315'), 800).at(-1), 'the English chapter\'s strip at 800').toBeCloseTo(186_502)
+})
+
+// the Chinese edition's 238 pictures are 800 by 730 to 850 or so, and the English edition's 800 by 1280: the window keeps
+// as many as fit its five screens, about 25 to 35 MB of pictures decoded on a phone and on a desktop alike
+test('only the pictures within a screen above the screen and three under it are kept, a few wherever the reader is in 239 pictures', async () => {
+  const pictures = await picturesOf('zh.2089-315')
+  for (const [width, screen, most] of [[360, 740, 13], [800, 900, 8]] as const) {
+    const edges = edgesOf(pictures, width)
+    const length = edges.at(-1)!
+    for (let at = -64; at < length + screen; at += screen / 3) {
+      const [first, last] = near(edges, at, screen)
+      expect(Math.max(0, last - first + 1), `${width} px, ${Math.round(at)} down`).toBeLessThanOrEqual(most)
+      if (first <= last) {
+        expect(edges[first + 1]!, `${width} px, ${Math.round(at)} down: the first kept reaches a screen above`).toBeGreaterThan(at - screen)
+        expect(edges[last]!, `${width} px, ${Math.round(at)} down: the last kept starts within three screens under`).toBeLessThan(at + 4 * screen)
+      }
+      if (first > 0) expect(edges[first]!, 'the one before it ends above that').toBeLessThanOrEqual(at - screen)
+      if (last >= 0 && last < pictures.length - 1) expect(edges[last + 1]!, 'the one after it starts under that').toBeGreaterThanOrEqual(at + 4 * screen)
+    }
+    expect(near(edges, -64, screen)[0], `${width} px: the strip's top under the bar keeps its first picture`).toBe(0)
+    const [first, last] = near(edges, length + 2 * screen, screen)
+    expect(first > last, `${width} px: two screens past its end, none`).toBe(true)
+  }
+  const english = edgesOf(await picturesOf('en.2154-315'), 360)
+  const kept = Array.from({ length: 200 }, (_, step) => near(english, step * english.at(-1)! / 200, 740)).map(([first, last]) => last - first + 1)
+  expect(Math.max(...kept), 'the English edition at 360 px').toBe(8)
+})
+
+test('the share of the strip above the screen names the same picture, and as far into it, at any width', async () => {
+  const pictures = await picturesOf('id.2109-315')
+  const at = (width: number, top: number) => {
+    const edges = edgesOf(pictures, width)
+    const y = top * edges.at(-1)!
+    const index = edges.findIndex(edge => edge > y) - 1
+    return [index, (y - edges[index]!) / (edges[index + 1]! - edges[index]!)]
+  }
+  for (const top of [0.0003, 0.25, 0.5, 0.95]) {
+    const [narrow, wide] = [at(360, top), at(640, top)]
+    expect(wide[0], `${top}: the same picture`).toBe(narrow[0])
+    expect(wide[1], `${top}: as far into it`).toBeCloseTo(narrow[1]!, 6)
+  }
+})
+
+test('how far down: none with the strip\'s top at the screen\'s or under it, all with its end at the screen\'s bottom, all for one screen', () => {
+  expect(progressOf(-64, 10_000, 900)).toBe(0)
+  expect(progressOf(0, 10_000, 900)).toBe(0)
+  expect(progressOf(9_100 * 0.42, 10_000, 900)).toBeCloseTo(0.42)
+  expect(progressOf(9_100, 10_000, 900)).toBe(1)
+  expect(progressOf(12_000, 10_000, 900)).toBe(1)
+  expect(progressOf(0, 700, 900), 'a strip the screen holds').toBe(1)
+})

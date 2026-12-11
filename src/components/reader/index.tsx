@@ -1,0 +1,191 @@
+import type { ChapterPicture } from '../../sources/reading/pages'
+
+import { css } from '@emotion/react'
+import { RotateCw } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useIntl } from 'react-intl'
+
+import { edgesOf, near, progressOf, RETRIES } from './strip'
+
+/**
+ * Where the reader is: `top`, the share of the strip above the screen's top, which every width keeps, as each picture's
+ * height follows the width; `progress`, how far down it is (`progressOf`); and `moved`, how far the viewer just scrolled
+ * the window, down positive, 0 for a scroll of the reader's own.
+ */
+export type Place = { top: number, progress: number, moved: number }
+
+/** A picture's failed loads, and whether it waits for its next. */
+type Tried = { failed: number, waiting: boolean }
+
+const style = css`
+  width: min(var(--column, 100%), 100%);
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+
+  & > li {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgb(38, 38, 40);
+  }
+
+  & > li > img, & > li > span {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  & > li.failed {
+    background: rgb(28, 28, 30);
+  }
+
+  & > li > button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.8rem;
+    height: 4.4rem;
+    padding: 0 1.4rem;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0.6rem;
+    background: rgba(255, 255, 255, 0.06);
+    color: #fff;
+    font: inherit;
+    font-size: 1.4rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover { background: rgba(255, 255, 255, 0.14); }
+    &:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 2px;
+    }
+  }
+`
+
+/**
+ * Stub's reader: a chapter's `pictures` as one strip the window scrolls, each at the strip's full width in a box of its
+ * size drawn before it loads, and only those near the screen on the page, the others empty boxes. It opens at `start`
+ * (`Place.top`), or at the window's top when not given, puts the same place back after any change of its width, and tells
+ * `onPlace` each move. A picture that fails is loaded again as RETRIES says, then its box offers Retry; three in a row
+ * failing so calls `onBroken`. A click on the strip that is on none of its controls calls `onTap`.
+ */
+const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
+  pictures: readonly ChapterPicture[]
+  start?: number
+  onPlace?: (place: Place) => void
+  onBroken?: () => void
+  onTap?: () => void
+}) => {
+  const intl = useIntl()
+  const strip = useRef<HTMLOListElement>(null)
+  const place = useRef(start ?? 0)
+  const told = useRef({ onPlace, onBroken })
+  told.current = { onPlace, onBroken }
+  const [shown, setShown] = useState<readonly [number, number]>([0, -1])
+  const tries = useRef(new Map<number, Tried>())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const [, setDrawn] = useState(0)
+  const redraw = () => setDrawn(count => count + 1)
+  // the first picture, and the one the reader opens on, load before the others
+  const lead = useMemo(() => {
+    const edges = edgesOf(pictures, 1)
+    return Math.max(0, edges.findIndex(edge => edge > place.current * edges.at(-1)!) - 1)
+  }, [])
+
+  useLayoutEffect(() => {
+    const element = strip.current!
+    let width = 0
+    let last = scrollY
+    let frame = 0
+    const update = (own: boolean) => {
+      const { top, height, width: wide } = element.getBoundingClientRect()
+      // a scroll heard after the strip's width changed and before the observer is told is the browser's: the place
+      // goes back first
+      if (wide !== width) return jump()
+      if (!own) place.current = Math.max(0, -top / height)
+      const next = near(edgesOf(pictures, wide), -top, innerHeight)
+      setShown(shown => shown[0] === next[0] && shown[1] === next[1] ? shown : next)
+      told.current.onPlace?.({ top: place.current, progress: progressOf(-top, height, innerHeight), moved: own ? 0 : scrollY - last })
+      last = scrollY
+    }
+    const jump = () => {
+      const { top, height, width: wide } = element.getBoundingClientRect()
+      width = wide
+      scrollTo({ top: place.current > 0 ? scrollY + top + place.current * height : 0, behavior: 'instant' })
+      update(true)
+    }
+    const scrolled = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0
+        update(false)
+      })
+    }
+    const resized = new ResizeObserver(() => update(true))
+    jump()
+    resized.observe(element)
+    addEventListener('scroll', scrolled, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      resized.disconnect()
+      removeEventListener('scroll', scrolled)
+    }
+  }, [])
+  useEffect(() => () => { for (const timer of timers.current) clearTimeout(timer) }, [])
+
+  const gaveUp = (index: number) => (tries.current.get(index)?.failed ?? 0) > RETRIES.picture.length
+  const fail = (index: number) => {
+    const failed = (tries.current.get(index)?.failed ?? 0) + 1
+    const wait = RETRIES.picture[failed - 1]
+    tries.current.set(index, { failed, waiting: wait !== undefined })
+    if (wait !== undefined) {
+      timers.current.add(setTimeout(() => {
+        tries.current.set(index, { failed, waiting: false })
+        redraw()
+      }, wait))
+    } else if ([index - 2, index - 1, index].some(first => [0, 1, 2].every(step => gaveUp(first + step)))) told.current.onBroken?.()
+    redraw()
+  }
+  const retry = (index: number) => {
+    tries.current.delete(index)
+    redraw()
+  }
+
+  const retryLabel = intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })
+  return (
+    <ol
+      ref={strip}
+      css={style}
+      className="strip"
+      onClick={event => { if (!(event.target as Element).closest('a, button')) onTap?.() }}
+    >
+      {pictures.map((picture, index) => {
+        const name = intl.formatMessage({ id: 'Page {page} of {pages}', defaultMessage: 'Page {page} of {pages}' }, { page: index + 1, pages: pictures.length })
+        const tried = tries.current.get(index)
+        return (
+          <li key={index} className={gaveUp(index) ? 'failed' : undefined} style={{ aspectRatio: `${picture.width} / ${picture.height}` }}>
+            {
+              gaveUp(index)
+                ? <button type="button" onClick={() => retry(index)}><RotateCw size={18} aria-hidden="true"/>{retryLabel}</button>
+                : index >= shown[0] && index <= shown[1] && !tried?.waiting
+                  ? (
+                    <img
+                      key={tried?.failed ?? 0}
+                      src={picture.url}
+                      alt={name}
+                      decoding="async"
+                      referrerPolicy="no-referrer"
+                      fetchPriority={index === 0 || index === lead ? 'high' : undefined}
+                      onError={() => fail(index)}
+                    />
+                  )
+                  : <span role="img" aria-label={name}/>
+            }
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+export default Reader
