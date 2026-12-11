@@ -5,20 +5,27 @@ import { disabledOrigins } from '../../worker/disabled-origins'
 import { pages as webtoon } from '../webtoon/pages'
 import { READING_SITES, type ReadingSite } from './sites'
 
-/** A picture of a chapter: its address, and the size its platform draws it at, a height possibly fractional. */
-export type ChapterPicture = { url: string, width: number, height: number }
+/**
+ * A picture of a chapter: its address, and the size its platform draws it at, a height possibly fractional. `exact` is
+ * false where the platform's page gives no size, so the size is a stand-in the picture's own replaces once it loads.
+ */
+export type ChapterPicture = { url: string, width: number, height: number, exact?: false }
 
 /**
  * What reading a chapter's page answers:
  *
- * - `pictures`: every picture of the chapter, in reading order;
+ * - `pictures`: every picture of the chapter, in reading order, and where the platform's page names them, the chapter's
+ *   `title`, its `previous` and `next` chapters in the platform's own order as unit uris (none at either end), and
+ *   whether that next chapter is locked, `nextLocked`;
  * - `gone`: the platform answered that the chapter is not there, as it answers a chapter no longer free and one that
  *   never existed alike;
  * - `not-opened`: the platform answered a page that shows no chapter, or shows another than the one asked.
  *
  * A read that fails (a relay error, a 5xx, no network) throws.
  */
-export type ChapterAnswer = { kind: 'pictures', pictures: ChapterPicture[] } | { kind: 'gone' | 'not-opened' }
+export type ChapterAnswer =
+  | { kind: 'pictures', pictures: ChapterPicture[], previous?: string, next?: string, nextLocked?: boolean, title?: string }
+  | { kind: 'gone' | 'not-opened' }
 
 const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon }
 
