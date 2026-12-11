@@ -60,3 +60,13 @@ Each page is cut to three parts, every kept line as recorded and in its order:
 The English episode 315's real address with `&_=r1` answered 200 with the same 146 pictures (01:58:39), and its built
 address with `&_=r1` answered 301 to the real address without `_=r1` (01:58:43). Neither page is kept; they are why the
 rig answers an address carrying `_` as the one without it.
+
+## Hand-made in the tests, and never answered by WEBTOON
+
+- A built address redirecting to Bastard's old address (which then redirects again, as recorded), to `m.webtoons.com`,
+  to `http://www.webtoons.com`, to another host, with no `location`, and to an absolute address on `www.webtoons.com`,
+  the form WEBTOON wrote from its phone host.
+- The built address of episode 99999 redirecting to its address with the slug `x`.
+- The English episode 315's real address answering episode 316's page, the French episode 315's page, its own page
+  without its picture list or with that list empty, its own page with one picture's height or address removed, the 404
+  page with a 200, a 500, a 503, and a fetch that fails.
