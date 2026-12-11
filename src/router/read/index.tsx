@@ -6,7 +6,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams } from 'wouter'
@@ -15,7 +15,7 @@ import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { columnWidth, PHONE, RETRIES, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
+import { columnWidth, PHONE, progressOf, RETRIES, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -27,14 +27,17 @@ import { READER_WIDTHS, readReaderDisplay, readReaderWidth, setReaderDisplay, se
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
+import { READER_POSITIONS_KEY } from '../../utils/watch-positions'
 import { chapterName, inReader, useChapterRows } from '../home/chapters'
 import { GET_MEDIA_DETAILS, useAskedAddress, useTrackingSummary } from '../home/media-details'
 import { currentMedia } from '../home/modal-media'
 import { editionOf } from '../home/units'
 import { getRoutePath, Route } from '../path'
 import { cancelReset, rowLeft, showRow } from '../scroll-reset'
+import { useResume } from '../watch/resume'
 import { Choices } from './choices'
 import { ChapterPanel } from './panel'
+import { createReadingLink, type ReadingLink } from './progress'
 import { showReaderSidebar } from './sidebar'
 
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
@@ -117,6 +120,13 @@ const style = css`
   min-height: 100vh;
   padding-top: var(--top);
   color: #fff;
+
+  /* the strip keeps its own place (components/reader): the browser's anchoring would move the window back down after
+     holding it at the end of a page that got shorter as what is under the strip draws, a move the reader takes for the
+     viewer's. Chromium reads it on the body, not on the root element (measured 2026-12-12) */
+  body:has(&) {
+    overflow-anchor: none;
+  }
 
   &.with-bottom {
     padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
@@ -232,7 +242,7 @@ const style = css`
 
     & > .side {
       grid-column: 1;
-      grid-row: 1 / span 2;
+      grid-row: 1 / span 3;
     }
   }
 
@@ -514,7 +524,11 @@ const style = css`
     gap: 2.4rem;
     width: min(var(--column, 80rem), 100%);
     margin: 0 auto;
-    padding: 3.2rem 0 4rem;
+    padding: 3.2rem 0 2.4rem;
+
+    &:empty {
+      padding-bottom: 0;
+    }
 
     & > .next-row {
       display: flex;
@@ -600,6 +614,12 @@ const style = css`
       width: 2.8rem;
       height: 2.8rem;
     }
+  }
+
+  .tracking {
+    width: min(var(--column, 80rem), 100%);
+    margin: 0 auto;
+    padding-bottom: 4rem;
   }
 
   .tracking .tracking-compact {
@@ -720,7 +740,7 @@ const style = css`
 
     .end {
       gap: 1.6rem;
-      padding: 2.4rem 1.6rem;
+      padding: 2.4rem 1.6rem 1.6rem;
 
       & > .next-row > .step {
         flex: 0 0 10.4rem;
@@ -744,6 +764,10 @@ const style = css`
       }
     }
 
+    .tracking {
+      padding: 0 1.6rem 2.4rem;
+    }
+
     .card {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 1rem;
@@ -759,8 +783,8 @@ const style = css`
 `
 
 /** A link to a chapter, `label` over its `target`; on a phone's bar, `word` alone under its icon. */
-const Step = ({ href, label, target, word, next = false }: { href: string, label: string, target: string, word?: string, next?: boolean }) => (
-  <Link className={next ? 'step next' : 'step'} href={href}>
+const Step = ({ href, label, target, word, next = false, onClick }: { href: string, label: string, target: string, word?: string, next?: boolean, onClick?: () => void }) => (
+  <Link className={next ? 'step next' : 'step'} href={href} onClick={onClick}>
     {next ? undefined : <ChevronLeft aria-hidden="true"/>}
     <span><span className="label">{label}</span><span className="target">{target}</span></span>
     {word ? <span className="word" aria-hidden="true">{word}</span> : undefined}
@@ -826,16 +850,55 @@ const Chapter = () => {
     return () => { left = true }
   }, [chapterUri, retried, off])
 
-  // where the reader is, kept on the history entry: a chapter opens there on Back, at the place a switch of edition
-  // carries (`switched`), else at its top, and its strip drawn again opens where it was
-  const place = useRef(0)
-  const switched = useRef<number | undefined>(undefined)
+  // where the reader is, its `top` kept on the history entry: a chapter opens there on Back, at the place a switch of
+  // edition carries (`switched`), else at its top, and its strip drawn again opens where it was. Its `time` is the same
+  // place in the link's thousandths, unknown until the strip tells it but where a switch hands it over
+  const place = useRef<{ top: number, time?: number }>({ top: 0 })
+  const switched = useRef<{ top: number, time?: number } | undefined>(undefined)
   const opened = useRef<string | undefined>(undefined)
   if (opened.current !== chapterUri) {
     opened.current = chapterUri
-    place.current = switched.current ?? rowLeft(PLACE) ?? 0
+    place.current = switched.current ?? { top: rowLeft(PLACE) ?? 0 }
   }
-  useEffect(() => showRow(PLACE, () => place.current), [])
+  useEffect(() => showRow(PLACE, () => place.current.top), [])
+
+  const root = useRef<HTMLDivElement>(null)
+  // the chapter as the watch page's rules read a player, one per strip, made in the render that draws it, as the
+  // Reader's first place is where the link starts; it is resumed at the place the page already knows (`start`), else
+  // at the chapter's kept one
+  const reading = useMemo(() => shown?.kind === 'pictures'
+    ? {
+      start: place.current.time,
+      link: createReadingLink({
+        // a strip that already reads `time` stays, so a seek there leaves the next move the viewer's
+        scroll: time => {
+          const strip = root.current?.querySelector('ol.strip')
+          if (!strip) return
+          const { top, height } = strip.getBoundingClientRect()
+          if (Math.round(progressOf(-top, height, innerHeight) * 1000) !== time) scrollTo({ top: scrollY + top + time / 1000 * Math.max(0, height - innerHeight), behavior: 'instant' })
+        },
+      }),
+    }
+    : undefined, [chapterUri, shown?.kind === 'pictures'])
+  const link = reading?.link
+  // in a layout effect declared before every hook that listens to the link: a chapter changed in the page runs it before
+  // any effect's cleanup, the tracking row's among them, and the page leaving runs this component's cleanups in order,
+  // so each still hears the scroll it reports as it goes
+  useLayoutEffect(() => () => link?.dispose(), [link])
+  useResume(link, chapterUri, [chapterUri], false, reading?.start, READER_POSITIONS_KEY, true)
+  useEffect(() => {
+    if (!link) return
+    const away = () => link.hidden(document.visibilityState === 'hidden')
+    away()
+    document.addEventListener('visibilitychange', away)
+    addEventListener('keydown', link.acted)
+    addEventListener('pointerdown', link.acted)
+    return () => {
+      document.removeEventListener('visibilitychange', away)
+      removeEventListener('keydown', link.acted)
+      removeEventListener('pointerdown', link.acted)
+    }
+  }, [link])
   const [at, setAt] = useState<{ uri: string, percent: number }>()
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
@@ -846,8 +909,10 @@ const Chapter = () => {
     setBars(true)
     refocus.current = '.chapters'
   }
-  const moved = ({ top, progress, moved }: Place) => {
-    place.current = top
+  const moved = (where: Place) => {
+    const { top, progress, moved } = where
+    link?.place(where)
+    place.current = { top, time: Math.round(progress * 1000) }
     const percent = Math.round(progress * 100)
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
     if (moved) setBars(moved < 0)
@@ -867,7 +932,6 @@ const Chapter = () => {
   // because a pick in Width's menu has the focus in the menu, and a click focuses no button in Safari; Chapters because a
   // phone's sheet keeps it inert until it is gone. Set in the commit that draws, so a later draw cannot drop the name.
   const refocus = useRef<string | undefined>(undefined)
-  const root = useRef<HTMLDivElement>(null)
   const placed = useRef(side)
   if (placed.current !== side) {
     placed.current = side
@@ -908,16 +972,17 @@ const Chapter = () => {
   const broken = () => setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
 
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
-  // the chapters the arrows open, read when a key is pressed, as one pressed right after a change of chapter came before
-  // a listener added again would
-  const steps = useRef<Partial<Record<'previous' | 'next', string>>>({})
-  steps.current = { previous: edition?.previous && to(edition.previous.platform), next: next && to(next.platform) }
+  // the chapters the arrows open and the link Next reports on, read when a key is pressed, as one pressed right after a
+  // change of chapter came before a listener added again would
+  const steps = useRef<{ previous?: string, next?: string, link?: ReadingLink }>({})
+  steps.current = { previous: edition?.previous && to(edition.previous.platform), next: next && to(next.platform), link }
   useEffect(() => {
     const keyed = (event: KeyboardEvent) => {
       const step = stepOf(event, document.documentElement.dir === 'rtl')
       const href = step && steps.current[step]
       if (!href) return
       event.preventDefault()
+      if (step === 'next') steps.current.link?.next()
       navigate(href)
     }
     addEventListener('keydown', keyed)
@@ -939,7 +1004,8 @@ const Chapter = () => {
   const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
   const displayLabel = side ? intl.formatMessage({ id: 'Hide sidebar', defaultMessage: 'Hide sidebar' }) : intl.formatMessage({ id: 'Show sidebar', defaultMessage: 'Show sidebar' })
   const languageLabel = intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })
-  const nextStep = (word?: string) => next && <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={word}/>
+  const read = () => link?.next()
+  const nextStep = (word?: string) => next && <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={word} onClick={read}/>
   const menuAt = side ? (document.documentElement.dir === 'rtl' ? 'left-start' : 'right-start') : 'top'
 
   const end = (
@@ -949,7 +1015,7 @@ const Chapter = () => {
           ? (
             <div className="next-row">
               {previousStep()}
-              <Link className="card" href={to(next.platform)}>
+              <Link className="card" href={to(next.platform)} onClick={read}>
                 {next.row.pictures[0] ? <img src={next.row.pictures[0]} alt="" referrerPolicy="no-referrer"/> : <span className="picture"/>}
                 <span>
                   <span className="label">{nextChapter}</span>
@@ -974,6 +1040,7 @@ const Chapter = () => {
                           href={to(other.platform)}
                           label={intl.formatMessage({ id: 'Next chapter in {language}', defaultMessage: 'Next chapter in {language}' }, { language: languageName(intl, other.platform.language ?? '') })}
                           target={named(other).label}
+                          onClick={read}
                         />
                       ))}
                     </div>
@@ -984,22 +1051,6 @@ const Chapter = () => {
             </>
           )
       }
-      <div className="tracking">
-        <MediaTracking
-          work={bookUri}
-          address={bookUri}
-          uri={book?.uri}
-          categories={book?.categories}
-          labels={labelsOf(book)}
-          title={bookTitle}
-          cover={book?.covers.at(0)?.url}
-          episodeCount={book?.episodeCount}
-          chapterCount={book?.chapterCount}
-          volumeCount={book?.volumeCount}
-          type={book?.type}
-          countryOfOrigin={book?.countryOfOrigin}
-        />
-      </div>
     </div>
   )
 
@@ -1123,13 +1174,35 @@ const Chapter = () => {
           )
           : !shown ? <div className="waiting" aria-busy="true"/>
           : shown.kind === 'pictures'
-            ? <><Reader key={chapterUri} pictures={shown.pictures} start={place.current} onPlace={moved} onBroken={broken} onTap={() => setBars(shown => !shown)}/>{end}</>
+            ? <><Reader key={chapterUri} pictures={shown.pictures} start={place.current.top} onPlace={moved} onBroken={broken} onTap={() => setBars(shown => !shown)}/>{end}</>
           : shown.kind === 'failed'
             ? line(
               intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' }),
               <><button type="button" className="button primary" onClick={retry}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>{outLink(false)}</>,
             )
             : line(intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name }), outLink(true))
+      }
+      {
+        // the book's row, drawn on while the next chapter loads so it writes the read Next reported; keyed, as an unkeyed
+        // div in its place (the waiting box, a line) would take its element, and the row would go with the read
+        <div key="tracking" className="tracking" hidden={shown?.kind !== 'pictures'}>
+          <MediaTracking
+            work={bookUri}
+            address={bookUri}
+            uri={book?.uri}
+            categories={book?.categories}
+            labels={labelsOf(book)}
+            title={bookTitle}
+            cover={book?.covers.at(0)?.url}
+            episodeCount={book?.episodeCount}
+            chapterCount={book?.chapterCount}
+            volumeCount={book?.volumeCount}
+            type={book?.type}
+            countryOfOrigin={book?.countryOfOrigin}
+            link={link}
+            episode={edition?.row.number}
+          />
+        </div>
       }
       {
         tools && !side

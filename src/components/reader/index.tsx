@@ -10,7 +10,8 @@ import { edgesOf, near, progressOf, RETRIES } from './strip'
 /**
  * Where the reader is: `top`, the share of the strip above the screen's top, which every width keeps, as each picture's
  * height follows the width; `progress`, how far down it is (`progressOf`); and `moved`, how far the viewer just scrolled
- * the window, down positive, 0 for a scroll of the reader's own.
+ * the window, down positive, 0 for a scroll of the reader's own and for the browser's, which holds the window at the
+ * page's end as the page under the strip gets shorter.
  */
 export type Place = { top: number, progress: number, moved: number }
 
@@ -104,7 +105,9 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
       if (!own) place.current = Math.max(0, -top / height)
       const next = near(edgesOf(pictures, wide), -top, innerHeight)
       setShown(shown => shown[0] === next[0] && shown[1] === next[1] ? shown : next)
-      told.current.onPlace?.({ top: place.current, progress: progressOf(-top, height, innerHeight), moved: own ? 0 : scrollY - last })
+      const { scrollHeight, clientHeight } = document.documentElement
+      const held = scrollY < last && scrollY + clientHeight >= scrollHeight - 1
+      told.current.onPlace?.({ top: place.current, progress: progressOf(-top, height, innerHeight), moved: own || held ? 0 : scrollY - last })
       last = scrollY
     }
     const jump = () => {

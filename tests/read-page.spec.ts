@@ -71,10 +71,10 @@ const reader = (chapter: string) => `${origin}/read/${BOOK}/${chapter}`
 const EN_313 = 'webtoon:en.2154-315'
 const EN_312 = 'webtoon:en.2154-314'
 
-/** A chapter's page WEBTOON never answered, made here: `count` pictures of 800 by 1280 on its first picture host. */
-const madePage = (title: number, episode: number, count: number) => [
+/** A chapter's page WEBTOON never answered, made here: `count` pictures of 800 by `height` on its first picture host. */
+const madePage = (title: number, episode: number, count: number, height = 1280) => [
   '<div id="_imageList">',
-  ...Array.from({ length: count }, (_, index) => `<img class="_images" data-url="https://webtoon-phinf.pstatic.net/made/${episode}/${index + 1}.jpg?type=q90" width="800" height="1280.0">`),
+  ...Array.from({ length: count }, (_, index) => `<img class="_images" data-url="https://webtoon-phinf.pstatic.net/made/${episode}/${index + 1}.jpg?type=q90" width="800" height="${height}.0">`),
   '</div>',
   `<script>window.__viewerState__ = { viewerParam: { titleNo: ${title}, episodeNo: ${episode}, } }</script>`,
 ].join('\n')
@@ -303,7 +303,7 @@ test('the end of a chapter: Previous chapter beside a card for the next one, its
   const [step, picture] = await Promise.all([previous.boundingBox(), card.boundingBox()])
   expect(step!.x + step!.width, 'Previous at the start, beside the card').toBeLessThanOrEqual(picture!.x)
   expect(Math.abs(step!.y - picture!.y), 'on one line').toBeLessThan(2)
-  const tracking = end.locator('.tracking .tracking-compact')
+  const tracking = page.locator('.tracking .tracking-compact')
   await expect(tracking).toBeVisible()
   expect((await tracking.boundingBox())!.y, 'the tracking row under them').toBeGreaterThan(picture!.y + picture!.height)
   await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapter Special', 'Next chapter Ch 313'], { useInnerText: true })
@@ -569,10 +569,10 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   const order: string[] = []
   for (let step = 0; step < 40 && !await previous.evaluate(link => link === document.activeElement); step++) {
     await page.keyboard.press('Tab')
-    order.push(await page.evaluate(() => document.activeElement?.closest('.bar, .end, ol')?.className.split(' ').find(name => !name.startsWith('css-')) ?? ''))
+    order.push(await page.evaluate(() => document.activeElement?.closest('.bar, .end, .tracking, ol')?.className.split(' ').find(name => !name.startsWith('css-')) ?? ''))
   }
   await expect(previous, 'the bottom bar, reached by Tab').toBeFocused()
-  expect([...new Set(order)], 'the end, then the bottom bar').toEqual(['end', 'bar'])
+  expect([...new Set(order)], 'the end, the book\'s tracking row, then the bottom bar').toEqual(['end', 'tracking', 'bar'])
   await expect.poll(() => shown(bottomBar(page)), 'a bar reached comes back').toBe(true)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(reader(EN_312))
@@ -1380,3 +1380,285 @@ test('a screen reader hears the book and the chapter as the heading, and each pi
   await expect(page.getByRole('dialog', { name: 'Chapters' }).getByRole('button', { name: 'Close' })).toBeVisible()
 })
 
+
+// What reading reports (src/router/read/progress.ts): the stub list's count through the book's row at the chapter's end,
+// and the place kept under stub.reader.positions
+
+const titleRow = (page: Page) => page.locator('.actions .tracking-compact')
+/** The chapters read on the book's row at the chapter's end, and its status. */
+const count = (page: Page) => page.locator('.tracking input[name="compact-progress"]')
+const status = (page: Page) => page.locator('.tracking select[name="compact-status"]')
+/** What this browser keeps of each chapter read, oldest first: its place in thousandths, or that it was finished. */
+const keptPlaces = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('stub.reader.positions') ?? '[]') as unknown[])
+
+/** Sets the chapters read of the book on stub's own list to `progress`, through the row of the book's page. */
+const track = async (page: Page, progress: number) => {
+  await page.goto(`${origin}/title/${BOOK}`)
+  const row = titleRow(page)
+  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await row.locator('.row > .edit .more').click()
+  await row.locator('input[name="compact-progress"]').fill(String(progress))
+  await row.locator('input[name="compact-progress"]').press('Enter')
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub')
+}
+
+/** Moves the book on stub's own list to Plan to read, through the row of the book's page. */
+const plan = async (page: Page) => {
+  await page.goto(`${origin}/title/${BOOK}`)
+  const row = titleRow(page)
+  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await row.locator('select[name="compact-status"]').selectOption('PLANNING')
+  await expect(row.getByRole('status')).toHaveText('Saved to Stub')
+}
+
+/**
+ * Scrolls the window as the viewer does, a screen a step and two frames apart, so no move is more than two screens, which
+ * the reader takes for a jump, until the reader is `percent` down its strip; then, `then` given, at once, within the
+ * second a scroll takes to be reported, clicks what it names or hides the page, and answers the places kept right after.
+ */
+const readOn = async (page: Page, percent: number, then?: string) => {
+  const kept = await page.evaluate(async ([percent, then]) => {
+    const frame = () => new Promise(requestAnimationFrame)
+    const strip = document.querySelector('ol.strip')!
+    for (let step = 0; step < 1_000; step++) {
+      const { top, height } = strip.getBoundingClientRect()
+      const left = top + percent! / 100 * (height - innerHeight)
+      if (Math.abs(left) < 1) break
+      scrollBy({ top: Math.sign(left) * Math.min(innerHeight, Math.abs(left)), behavior: 'instant' })
+      await frame()
+      await frame()
+    }
+    if (then === 'hide') {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      document.dispatchEvent(new Event('visibilitychange'))
+    } else if (then) document.querySelector<HTMLElement>(then)!.click()
+    return localStorage.getItem('stub.reader.positions')
+  }, [percent, then] as const)
+  if (!then) await expect(place(page)).toHaveText(`${percent}%`)
+  return JSON.parse(kept ?? '[]') as unknown[]
+}
+
+test('reading a chapter moves Plan to read to Reading from 3 percent and raises stub\'s list by its own number past 85 percent, not at 84', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  await plan(page)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(status(page)).toHaveValue('PLANNING', { timeout: 30_000 })
+  await expect(count(page)).toHaveValue('311')
+  await readOn(page, 2)
+  await page.waitForTimeout(1_500)
+  await expect(status(page), 'the control: 2 percent').toHaveValue('PLANNING')
+  await readOn(page, 4)
+  await expect(status(page), 'Reading from 3 percent').toHaveValue('WATCHING')
+  await readOn(page, 84)
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: 84 percent').toHaveValue('311')
+  await readOn(page, 86)
+  await expect(count(page), 'chapter 312 read').toHaveValue('312')
+})
+
+// a chapter of 30 screens, and one of 4 pictures, about 5 screens, which End crosses in frames of under two screens
+for (const pictures of [30, 4]) {
+  test(`End then Next on a chapter of ${pictures} pictures raise nothing and keep the place from before End, which Back to its end and a visit later keep too`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await track(page, 311)
+    await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, pictures) } })
+    await openChapter(page, EN_312, pictures)
+    await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+    await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+    await readOn(page, 40)
+    await page.waitForTimeout(1_500)
+    const first = await topPicture(page)
+    expect(await keptPlaces(page), 'the control: the place read to, kept').toEqual([[EN_312, 400, 1000, expect.any(Number)]])
+    await page.keyboard.press('End')
+    await expect(place(page)).toHaveText('100%')
+    await page.locator('.end .card').click()
+    await expect(page).toHaveURL(reader(EN_313))
+    await page.waitForTimeout(1_500)
+    await expect(count(page), 'nothing raised').toHaveValue('311')
+
+    await page.goBack()
+    await expect(page).toHaveURL(reader(EN_312))
+    await expect(place(page), 'Back, at its end').toHaveText('100%')
+    await page.waitForTimeout(1_500)
+    await topBar(page).getByRole('link', { name: 'Omniscient Reader' }).click()
+    await expect(page).toHaveURL(new RegExp(`/title/ag:\\([^/]*anilist:119257`))
+    await page.goBack()
+    await expect(place(page), 'Back again, at its end').toHaveText('100%')
+    await page.waitForTimeout(1_500)
+    await expect(count(page), 'still nothing raised').toHaveValue('311')
+    expect(await keptPlaces(page), 'the place before End').toEqual([[EN_312, 400, 1000, expect.any(Number)]])
+
+    await openChapter(page, EN_312, pictures)
+    await expect(place(page), 'the next visit, where it was before End').toHaveText('40%')
+    expect(await topPicture(page)).toBe(first)
+  })
+}
+
+test('a scroll to 86 percent still moving when End is pressed counts the chapter read, and Next after it raises stub\'s list', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await readOn(page, 84)
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: 84 percent').toHaveValue('311')
+  await readOn(page, 86)
+  await page.keyboard.press('End')
+  await expect(place(page)).toHaveText('100%')
+  await page.locator('.end .card').click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(count(page)).toHaveValue('312')
+})
+
+test('a chapter read to its end and Next pressed at once count it read while the next chapter\'s pictures are held back, the book\'s row the same element through the wait', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  // chapter 313's page answers 503 until the spec lets it through
+  await page.addInitScript(([made, body, held]) => Object.assign(window, {
+    specWebtoon: { [made!]: { status: 200, body }, get [held!]() { return (window as unknown as { specHeld?: boolean }).specHeld === false ? undefined : { status: 503 } } },
+  }), [built('en', 2154, 314), madePage(2154, 314, 30), built('en', 2154, 315)])
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await page.locator('.tracking').evaluate(row => { row.dataset.spec = 'kept' })
+  await readOn(page, 100, '.end .card')
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(page.locator('.waiting'), 'its pictures held back').toBeVisible()
+  await expect(count(page), 'read, through the wait').toHaveValue('312')
+  await expect(page.locator('.tracking'), 'the same row').toHaveAttribute('data-spec', 'kept')
+  await page.evaluate(() => Object.assign(window, { specHeld: false }))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(page.locator('.tracking'), 'the same row once they come').toHaveAttribute('data-spec', 'kept')
+  await expect(page.locator('.tracking .tracking-compact')).toBeAttached()
+})
+
+test('a chapter read to its end and Previous pressed at once count it read, the previous one still loading', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await expect(page.locator('.end .next-row > .step')).toHaveAttribute('href', `/read/${BOOK}/webtoon:en.2154-313`, { timeout: 30_000 })
+  await readOn(page, 100, '.end .next-row > .step')
+  await expect(page).toHaveURL(reader('webtoon:en.2154-313'))
+  await expect(page.locator('.waiting'), 'the special, WEBTOON answering nothing for it').toBeVisible()
+  await expect(count(page)).toHaveValue('312')
+})
+
+test('a chapter read past 85 percent and its page hidden within the second counts it read, kept finished at once', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 311)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  expect(await readOn(page, 90, 'hide'), 'kept finished as the page hides').toEqual([[EN_312, expect.any(Number)]])
+  await expect(count(page)).toHaveValue('312')
+})
+
+test('a chapter read past 85 percent and left at once for the book\'s page keeps its finished mark', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeVisible({ timeout: 30_000 })
+  await readOn(page, 90, '.bar.top a.book')
+  await expect(page).toHaveURL(new RegExp(`/title/ag:\\([^/]*anilist:119257`))
+  expect(await keptPlaces(page)).toEqual([[EN_312, expect.any(Number)]])
+})
+
+test('a chapter opens again where it was read to after a reload and from its row on the book\'s page, the same picture on screen, and nothing counts until the viewer scrolls on', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await readOn(page, 40)
+  await page.waitForTimeout(1_500)
+  const first = await topPicture(page)
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+  await expect(place(page), 'a reload').toHaveText('40%')
+  expect(await topPicture(page)).toBe(first)
+
+  await plan(page)
+  const row = page.locator('[data-chapters] .chapter').nth(7)
+  await expect(row.locator('a.open')).toHaveAttribute('href', `/read/${BOOK}/${EN_312}`, { timeout: 30_000 })
+  await row.locator('a.open').click({ position: { x: 4, y: 4 } })
+  await expect(page).toHaveURL(reader(EN_312))
+  await expect(place(page), 'from its row').toHaveText('40%', { timeout: 30_000 })
+  expect(await topPicture(page)).toBe(first)
+  await expect(status(page)).toHaveValue('PLANNING', { timeout: 30_000 })
+  await page.waitForTimeout(1_500)
+  await expect(status(page), 'opened at its place, nothing started').toHaveValue('PLANNING')
+  await readOn(page, 42)
+  await expect(status(page), 'the control: the viewer\'s scroll').toHaveValue('WATCHING')
+})
+
+test('Next to a chapter read ahead opens it at its kept place', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(chapter => localStorage.setItem('stub.reader.positions', JSON.stringify([[chapter, 500, 1000, Date.now()]])), EN_313)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await readOn(page, 90)
+  await expect.poll(async () => (await relayed(page)).filter(url => url.includes('episode_no=315')), 'read ahead').toHaveLength(2)
+  await page.locator('.end .card').click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page), 'its boxes at once').toHaveCount(146)
+  await expect(place(page), 'at its kept place').toHaveText('50%')
+})
+
+test('a language picked opens the other edition at the place handed over, not at the one that edition kept, near the top too', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const THAI = 'webtoon:th.2106-315'
+  await page.addInitScript(chapters => localStorage.setItem('stub.reader.positions', JSON.stringify(chapters.map(chapter => [chapter, 100, 1000, Date.now()]))), [EN_313, THAI])
+  await openChapter(page, EN_313, 146)
+  await expect(place(page), 'the control: English opened at its kept place').toHaveText('10%')
+  await rowsAnswered(page, EN_312)
+  for (const [percent, from, to, uri, pictures] of [[40, 'English', 'Thai', THAI, 187], [2, 'Thai', 'English', EN_313, 146]] as const) {
+    await readTo(page, percent)
+    // a click on the strip brings back the bars a scroll down took away
+    if (await page.locator('.bars-gone').count()) await page.mouse.click(720, 450)
+    await expect.poll(() => shown(bottomBar(page))).toBe(true)
+    await languageControl(page, from).click()
+    await page.getByRole('menuitemradio', { name: to }).click()
+    await expect(page).toHaveURL(reader(uri))
+    await expect(boxes(page)).toHaveCount(pictures, { timeout: 30_000 })
+    await page.waitForTimeout(500)
+    await expect(place(page), `${to}, at ${percent} percent`).toHaveText(`${percent}%`)
+  }
+})
+
+for (const how of ['a key', 'a click on Next']) {
+  test(`a chapter that fits on one screen counts nothing and keeps nothing on opening or when left, and is read once the viewer acts in it: ${how}`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await track(page, 311)
+    await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 1, 400) } })
+    await openChapter(page, EN_312, 1)
+    await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+    const next = bottomBar(page).getByRole('link', { name: /Next chapter/ })
+    await expect(next).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+    await page.waitForTimeout(1_500)
+    await topBar(page).getByRole('link', { name: 'Omniscient Reader' }).click()
+    await expect(titleRow(page).locator('input[name="compact-progress"]'), 'nothing counted').toHaveValue('311', { timeout: 30_000 })
+    expect(await keptPlaces(page), 'nothing kept').toEqual([])
+    await page.goBack()
+    await expect(page).toHaveURL(reader(EN_312))
+    await expect(next).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+    await expect(count(page), 'the row answered again').toHaveValue('311', { timeout: 30_000 })
+    if (how === 'a key') await page.keyboard.press('ArrowRight')
+    else await next.click()
+    await expect(page).toHaveURL(reader(EN_313))
+    await expect(count(page)).toHaveValue('312')
+    expect(await keptPlaces(page), 'kept finished').toEqual([[EN_312, expect.any(Number)]])
+  })
+}
