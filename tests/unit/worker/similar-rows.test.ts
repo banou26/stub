@@ -154,14 +154,17 @@ test('the consumer\'s own PART_OF claim hangs the run off nothing', async () => 
   expect((await asked('anilist:1')).map(question => question.showId)).toEqual(['X'])
 })
 
-// The older store sent the first 200 in the order it took them, which the graph does not keep: the change sends the first
-// 200 in sort order. The recorded season has no run with more than 200 episode titles.
-// Mutation: drop the sort in `similarRows`, and the 200 start at the last episode.
-test('more than 200 episode titles send the first 200 in sort order', async () => {
-  const number = (index: number) => String(index).padStart(3, '0')
-  await land({ ...RUN, episodes: Array.from({ length: 205 }, (_, index) => episode(`anilist:1-${205 - index}`, 'anilist:1', `Episode ${number(205 - index)}`, 205 - index)) })
+// A long series sends the first 200 of its episode titles as the older store listed them: the rows in the order they were
+// described, each one's episodes by number, a number's titles together. Kitsu's row is described first, as the older
+// store's union also lists it. The recorded season has no run with more than 200 episode titles.
+// Mutation: sort the titles, and the 200 are Chapter 1, Chapter 10, Chapter 100 and on; list the rows one after the
+// other, and the 200 are Kitsu's alone.
+test('more than 200 episode titles send the first 200 by number', async () => {
+  const numbers = Array.from({ length: 205 }, (_, index) => index + 1)
+  await land(row('kitsu:7', ['Show'], { handles: [sameAs(bare('anilist:1'))], episodes: numbers.map(n => episode(`kitsu:7-${n}`, 'kitsu:7', `Chapter ${n}`, n)) }))
+  await land({ ...RUN, episodes: numbers.map(n => episode(`anilist:1-${n}`, 'anilist:1', `Episode ${n}`, n)) })
 
-  expect((await asked('anilist:1'))[0]?.episodeTitles).toEqual(Array.from({ length: 200 }, (_, index) => `Episode ${number(index + 1)}`))
+  expect((await asked('anilist:1'))[0]?.episodeTitles).toEqual(numbers.slice(0, 100).flatMap(n => [`Chapter ${n}`, `Episode ${n}`]))
 })
 
 // A recording, or a plugin, can carry Netflix's echo of the address with no stamp: the graph reads the echo off the id

@@ -832,7 +832,7 @@ export type SimilarRows = {
   claimedShows: (rows: readonly Media[]) => Media[]
   /** Every show `rows` hang off, each with the shows a sameness claim joins it to. */
   containers: (rows: readonly Media[]) => Media[]
-  /** The titles of the episodes `rows` hold, sorted. */
+  /** The titles of the episodes `rows` hold: the rows in turn, each one's episodes by number, a number's titles together. */
   episodeTitles: (rows: readonly Media[]) => string[]
 }
 
@@ -992,16 +992,17 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
     const members = await component(show)
     for (const member of members) widened.set(member.uri, members)
   }
-  const episodes = new Map<string, string[]>()
+  const episodes = new Map<string, { number: number, titles: string[] }[]>()
   const listed = rows.length
     ? await query(
-      'UNWIND $uris AS u MATCH (m:Media {uri: u})-[:HAS_EPISODE]->(e:Episode) RETURN u AS uri, e.titles AS titles',
+      'UNWIND $uris AS u MATCH (m:Media {uri: u})-[:HAS_EPISODE]->(e:Episode) RETURN u AS uri, e.episodeNumber AS number, e.titles AS titles',
       { uris: rows.map(media => media.uri) }
     )
     : []
-  for (const { uri, titles } of listed) {
+  for (const { uri, number, titles } of listed) {
     const list = (Array.isArray(titles) ? titles : parse<unknown[]>(titles) ?? []) as { title: string }[]
-    episodes.set(textOf(uri), [...episodes.get(textOf(uri)) ?? [], ...list.map(title => title.title)])
+    const episode = { number: typeof number === 'number' ? number : Infinity, titles: list.map(title => title.title) }
+    episodes.set(textOf(uri), [...episodes.get(textOf(uri)) ?? [], episode])
   }
 
   return {
@@ -1014,7 +1015,15 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
     },
     claimedShows: kept => showsOf(kept, true),
     containers: kept => [...new Map(showsOf(kept, false).flatMap(show => widened.get(show.uri) ?? [show]).map(media => [media.uri, media])).values()],
-    episodeTitles: kept => kept.flatMap(media => episodes.get(media.uri) ?? []).sort(),
+    episodeTitles: kept => {
+      // a number's titles together where it first appears, as the older store grouped them (`mergeByEpisodeNumber`)
+      const byNumber = new Map<unknown, string[]>()
+      for (const episode of kept.flatMap(media => (episodes.get(media.uri) ?? []).toSorted((a, b) => a.number - b.number))) {
+        const key = Number.isInteger(episode.number) && episode.number > 0 ? episode.number : episode
+        byNumber.set(key, [...byNumber.get(key) ?? [], ...episode.titles])
+      }
+      return [...byNumber.values()].flat()
+    },
   }
 }
 
