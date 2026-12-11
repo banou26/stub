@@ -1006,7 +1006,7 @@ const Chapter = () => {
   const tools = rows?.length
     ? (
       <div className="tools">
-        <button ref={chaptersControl} type="button" className="button" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
+        <button ref={chaptersControl} type="button" className="button" aria-haspopup="dialog" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
           <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
         </button>
         {
@@ -1014,7 +1014,7 @@ const Chapter = () => {
             ? (
               <Choices
                 className="language"
-                label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: languageLabel, names: languageName(intl, edition.platform.language ?? '') })}
+                label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: languageLabel, names: `${languageName(intl, edition.platform.language ?? '')} (${edition.platform.language?.toUpperCase()})` })}
                 choices={edition.editions.map(platform => ({
                   key: platform.uri!,
                   label: languageName(intl, platform.language ?? ''),

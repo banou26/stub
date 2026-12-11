@@ -696,6 +696,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await rowsAnswered(page, EN_312)
     const control = languageControl(page, 'English')
     await expect(control).toHaveText('EN', { useInnerText: true })
+    await expect(control, 'its name holding the letters it draws').toHaveAccessibleName('Language: English (EN)')
+    await expect(control).toHaveAttribute('title', 'Language: English (EN)')
     await expect(control).toHaveAttribute('aria-haspopup', 'menu')
     await expect(control).toHaveAttribute('aria-expanded', 'false')
     await control.click()
@@ -741,6 +743,7 @@ test('picking a language opens that edition\'s chapter at the same share of its 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 313')
   await expect(languageControl(page, 'Thai'), 'the focus back on the control, which says Thai').toBeFocused()
   await expect(languageControl(page, 'Thai')).toHaveText('TH', { useInnerText: true })
+  await expect(languageControl(page, 'Thai')).toHaveAccessibleName('Language: Thai (TH)')
   await page.goBack()
   await expect(page, 'Back leaves the chapter').toHaveURL(new RegExp(`/title/ag:\\([^/]*anilist:119257`))
 })
@@ -751,7 +754,7 @@ test('where no other edition has the chapter, the language control is drawn and 
   await answerWebtoon(page, { [built('en', 2154, 313)]: { status: 200, body: madePage(2154, 313, 12) } })
   await openChapter(page, 'webtoon:en.2154-313', 12)
   await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_312}`, { timeout: 30_000 })
-  const control = bottomBar(page).getByRole('button', { name: 'Language: English', disabled: true })
+  const control = bottomBar(page).getByRole('button', { name: 'Language: English (EN)', disabled: true })
   await expect(control).toHaveText('EN', { useInnerText: true })
   await expect(control).not.toHaveAttribute('aria-haspopup', /./)
   await expect(control).not.toHaveAttribute('aria-expanded', /./)
@@ -969,7 +972,7 @@ const sidebarControls = (page: Page) => [
   sidebar(page).getByRole('link', { name: 'Previous chapter Special' }),
   sidebar(page).getByRole('link', { name: 'Next chapter Ch 313' }),
   sidebar(page).getByRole('button', { name: 'Chapters' }),
-  sidebar(page).getByRole('button', { name: 'Language: English' }),
+  sidebar(page).getByRole('button', { name: 'Language: English (EN)' }),
   sidebar(page).getByRole('button', { name: 'Width: Chapter width' }),
   sidebar(page).getByRole('button', { name: 'Full screen' }),
   hideSidebar(page),
@@ -1049,7 +1052,7 @@ test('from the sidebar Next, Chapters, the language and Width work as from the b
   await expect(chapters).toBeFocused()
 
   await readTo(page, 40)
-  const language = sidebar(page).getByRole('button', { name: 'Language: English' })
+  const language = sidebar(page).getByRole('button', { name: 'Language: English (EN)' })
   expect(await language.innerText(), 'its word and the edition\'s letters').toMatch(/^Language\s*EN$/)
   await language.click()
   const menu = page.getByRole('menu')
@@ -1059,7 +1062,7 @@ test('from the sidebar Next, Chapters, the language and Width work as from the b
   await expect(page).toHaveURL(reader('webtoon:th.2106-315'))
   await expect(boxes(page)).toHaveCount(187, { timeout: 30_000 })
   await expect(place(page), 'the same share of the strip').toHaveText(/^(39|40|41)%$/)
-  await expect(sidebar(page).getByRole('button', { name: 'Language: Thai' })).toBeFocused()
+  await expect(sidebar(page).getByRole('button', { name: 'Language: Thai (TH)' })).toBeFocused()
 
   await sidebar(page).getByRole('button', { name: /^Width: / }).click()
   await page.getByRole('menuitemradio', { name: 'Narrow' }).click()
@@ -1116,7 +1119,7 @@ test('by keyboard through the sidebar: after stub\'s header, each control in ord
     await page.keyboard.press('Tab')
   }
   expect(order).toEqual([
-    'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English', 'Width: Chapter width',
+    'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English (EN)', 'Width: Chapter width',
     'Full screen', 'Hide sidebar', 'Read on WEBTOON', order[9],
   ])
   expect(await page.evaluate(() => document.activeElement?.closest('.end, ol')?.className.split(' ').find(name => !name.startsWith('css-'))), 'then the end').toBe('end')
@@ -1223,6 +1226,7 @@ test('a screen reader hears the book and the chapter as the heading, and each pi
   await expect(strip(page).locator('li').last().locator('img'), 'the control: no picture there').toHaveCount(0)
   await expect(bottomBar(page).getByRole('link', { name: 'Previous chapter Ch 312' })).toBeVisible()
   await expect(bottomBar(page).getByRole('button', { name: 'Chapters', expanded: false })).toBeVisible()
+  await expect(chaptersControl(page), 'it opens a dialog').toHaveAttribute('aria-haspopup', 'dialog')
   await chaptersControl(page).click()
   await expect(page.getByRole('dialog', { name: 'Chapters' }).getByRole('link', { name: 'Ch 313, (S2) Ep. 313 - Chapter 51, Colossal Story (2)' }), 'the chapter read, the current page').toHaveAttribute('aria-current', 'page')
   await expect(page.getByRole('dialog', { name: 'Chapters' }).locator('.chapter [aria-current]'), 'it alone').toHaveCount(1)
