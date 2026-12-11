@@ -5,9 +5,9 @@ import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, RotateCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, MoveHorizontal, RotateCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { useIntl } from 'react-intl'
+import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams } from 'wouter'
 
@@ -15,7 +15,7 @@ import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { columnWidth, RETRIES, stepOf } from '../../components/reader/strip'
+import { columnWidth, PHONE, RETRIES, stepOf, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -23,6 +23,7 @@ import { languageName } from '../../sources/catalog'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { READING_SITES } from '../../sources/reading/sites'
 import { chapterOf } from '../../sources/webtoon/address'
+import { READER_WIDTHS, readReaderWidth, setReaderWidth, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
@@ -49,6 +50,17 @@ const PLACE = 'reader'
 const AHEAD = 85
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+const watchResize = (listener: () => void) => {
+  addEventListener('resize', listener)
+  return () => removeEventListener('resize', listener)
+}
+
+const WIDTH_NAMES = defineMessages({
+  narrow: { id: 'Narrow', defaultMessage: 'Narrow' },
+  chapter: { id: 'Chapter width', defaultMessage: 'Chapter width' },
+  full: { id: 'Full width', defaultMessage: 'Full width' },
+})
 
 const button = `
   display: inline-flex;
@@ -435,7 +447,7 @@ const style = css`
     margin-top: 0;
   }
 
-  @media (max-width: 768px) {
+  @media (max-width: ${PHONE}px) {
     --bottom: 6.8rem;
 
     &.with-panel {
@@ -610,6 +622,8 @@ const Chapter = () => {
   const site = READING_SITES.find(row => row.origin === origin)
   const name = site?.name ?? origin
   const off = useSetting(readDisabledSources, watchDisabledSources).includes(origin)
+  const width = useSetting(readReaderWidth, watchReaderWidth)
+  const windowWidth = useSetting(() => innerWidth, watchResize)
 
   const asked = useAskedAddress(bookUri, undefined)
   const [{ data, operation }] = useSubscription({
@@ -729,6 +743,7 @@ const Chapter = () => {
   const nextChapter = intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })
   const previousStep = (word?: string) => edition?.previous && <Step href={to(edition.previous.platform)} label={previousChapter} target={named(edition.previous).label} word={word}/>
   const nextName = next && named(next)
+  const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
 
   const end = (
     <div className="end">
@@ -796,7 +811,7 @@ const Chapter = () => {
     <div
       css={style}
       className={[rows?.length && 'with-bottom', panel && 'with-panel', !bars && !panel && shown?.kind === 'pictures' && 'bars-gone'].filter(Boolean).join(' ') || undefined}
-      style={shown?.kind === 'pictures' ? { '--column': `${columnWidth(shown.pictures)}px` } : undefined}
+      style={shown?.kind === 'pictures' ? { '--column': `${stripWidth(width, columnWidth(shown.pictures), windowWidth)}px` } : undefined}
     >
       <div className="bar top">
         <div>
@@ -843,6 +858,7 @@ const Chapter = () => {
                     edition
                       ? (
                         <Choices
+                          className="language"
                           label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, {
                             label: intl.formatMessage({ id: 'Language', defaultMessage: 'Language' }),
                             names: languageName(intl, edition.platform.language ?? ''),
@@ -856,6 +872,21 @@ const Chapter = () => {
                           onPick={switchTo}
                         >
                           <Languages size={20} aria-hidden="true"/><span>{edition.platform.language?.toUpperCase()}</span><ChevronDown className="down" size={16} aria-hidden="true"/>
+                        </Choices>
+                      )
+                      : undefined
+                  }
+                  {
+                    windowWidth > PHONE
+                      ? (
+                        <Choices
+                          className="width"
+                          label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: widthLabel, names: intl.formatMessage(WIDTH_NAMES[width]) })}
+                          heading={widthLabel}
+                          choices={READER_WIDTHS.map(step => ({ key: step, label: intl.formatMessage(WIDTH_NAMES[step]), checked: step === width }))}
+                          onPick={setReaderWidth}
+                        >
+                          <MoveHorizontal size={20} aria-hidden="true"/><span>{widthLabel}</span>
                         </Choices>
                       )
                       : undefined

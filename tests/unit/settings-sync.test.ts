@@ -22,6 +22,7 @@ import { CARRIED_LANGUAGE_KEY, LANGUAGE_KEY as LANGUAGE, pickLanguage, readPicke
 import { DISPLAY_MODE_KEY, readDisplayMode } from '../../src/router/search/display'
 import { COMPACT_PREFS_KEY, viewerPrefs } from '../../src/tracking/compact-prefs'
 import { SOCIAL_CATEGORIES_KEY as POSTED, SOCIAL_NEVER_KEY as NEVER } from '../../src/social/choices'
+import { READER_WIDTH_KEY as READER_WIDTH } from '../../src/utils/reader-view'
 import { fknTrackerCloud } from '../../src/tracking/fkn-cloud'
 import { fknWorld, mutex } from './tracking/fkn-fake'
 
@@ -439,6 +440,26 @@ describe('settings on the FKN account', () => {
 
     await anime.sync.check()
     expect([POSTED, NEVER, AUTOPLAY].map(key => anime.settings.getItem(key))).toEqual([choices[POSTED], choices[NEVER], 'off'])
+  })
+
+  test("the reader's width follows the account, and a version from before it keeps it there, telling nothing of it", async () => {
+    const world = fknWorld()
+    const reading = site(world.browser({ account: 'alice' }))
+    await reading.sync.check()
+    await reading.set(READER_WIDTH, 'narrow')
+    expect(fileOf(world, 'alice')).toEqual({ [READER_WIDTH]: 'narrow' })
+
+    const older = tab(world.browser({ account: 'alice' }), undefined, undefined, SETTINGS_KEYS.filter(key => key !== READER_WIDTH))
+    await older.sync.check()
+    await older.set(AUTOPLAY, 'off')
+    expect(fileOf(world, 'alice'), 'its own edit written beside it').toEqual({ [READER_WIDTH]: 'narrow', [AUTOPLAY]: 'off' })
+    expect(older.heard, 'its own edit heard').toContain(AUTOPLAY)
+    expect(older.heard, 'and nothing of the width').not.toContain(READER_WIDTH)
+
+    const phone = site(world.browser({ account: 'alice' }))
+    await phone.sync.check()
+    expect(phone.settings.getItem(READER_WIDTH), 'another device on this version').toBe('narrow')
+    expect(phone.heard, 'which hears it').toContain(READER_WIDTH)
   })
 })
 

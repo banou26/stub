@@ -26,6 +26,7 @@ import { BLUR_EPISODE_SCORES_KEY } from '../../../src/utils/blur-episode-scores'
 import { OPEN_IN_NEW_TAB_KEY } from '../../../src/utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from '../../../src/utils/watch-source-view'
 import { CHAPTER_VIEW_KEY } from '../../../src/utils/chapter-view'
+import { READER_WIDTH_KEY } from '../../../src/utils/reader-view'
 import { ACCOUNT_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
 import { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from '../../../src/social/choices'
 import { STORED } from '../../../src/router/privacy/stored-data'
@@ -43,7 +44,7 @@ describe('what stub keeps per viewer', () => {
     expect(byId('tab-source-settings').keys).toEqual({ store: 'session', names: [TAB_VALUES_KEY] })
     expect(byId('settings').keys).toEqual({
       store: 'local',
-      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, ACCOUNT_SETTINGS_KEY],
+      names: [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY, ACCOUNT_SETTINGS_KEY],
     })
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })
@@ -155,7 +156,7 @@ describe('what stub keeps per viewer', () => {
     expect(kept.lasts).toContain("The account's copy is deleted with your FKN account")
     expect(kept.lasts).toContain("this browser's copy of it when you sign out")
     expect(kept.what).toContain('What you set while signed out joins the next FKN account signed in on this browser, unless that account already set it.')
-    expect(kept.what).toContain("how watch sources and a manga's or a webtoon's chapters are shown")
+    expect(kept.what).toContain("how watch sources and a manga's or a webtoon's chapters are shown, the reader's width")
     expect(kept.what).toContain('the play order, the merge order, the audio and subtitle languages')
   })
 

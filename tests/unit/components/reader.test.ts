@@ -3,7 +3,7 @@
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { columnWidth, edgesOf, near, progressOf, stepOf } from '../../../src/components/reader/strip'
+import { columnWidth, edgesOf, near, progressOf, stepOf, stripWidth } from '../../../src/components/reader/strip'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
 
@@ -28,6 +28,19 @@ test('every picture is drawn at the column\'s width, a notice of another width t
   expect(edges[2]! - edges[1]!, 'a 700 by 1000 picture at 700 wide').toBeCloseTo(1000)
   expect(edgesOf(pictures, 360)[2]! - edgesOf(pictures, 360)[1]!, 'and at 360').toBeCloseTo(360 * 1000 / 700)
   expect(edgesOf(await picturesOf('en.2154-315'), 800).at(-1), 'the English chapter\'s strip at 800').toBeCloseTo(186_502)
+})
+
+test('the width setting draws the strip at three quarters of the chapter\'s own width, at it, or at the window\'s, and at the window\'s on a phone whatever it is', async () => {
+  const chapter = columnWidth(await picturesOf('en.2154-315'))
+  const tower = columnWidth(await picturesOf('en.95-653'))
+  expect([stripWidth('narrow', chapter, 1440), stripWidth('chapter', chapter, 1440), stripWidth('full', chapter, 1440)]).toEqual([600, 800, 1440])
+  expect([stripWidth('narrow', tower, 1280), stripWidth('chapter', tower, 1280), stripWidth('full', tower, 1280)], 'a chapter 700 wide').toEqual([525, 700, 1280])
+  expect(stripWidth('chapter', chapter, 1024), 'a window wider than the chapter').toBe(800)
+  for (const step of ['narrow', 'chapter', 'full'] as const) {
+    expect(stripWidth(step, chapter, 768), `${step} at 768 px, a phone's layout`).toBe(768)
+    expect(stripWidth(step, tower, 390), `${step} at 390 px`).toBe(390)
+  }
+  expect(stripWidth('narrow', chapter, 769), 'the control: one pixel wider').toBe(600)
 })
 
 // the Chinese edition's 238 pictures are 800 by 730 to 850 or so, and the English edition's 800 by 1280: the window keeps

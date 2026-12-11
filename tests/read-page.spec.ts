@@ -829,6 +829,67 @@ test('the place is kept across a change of width, 360 to 640 px and back', async
   await expect(place(page)).toHaveText('40%')
 })
 
+const widthControl = (page: Page) => bottomBar(page).getByRole('button', { name: /^Width: / })
+/** The first picture whose box reaches under the screen's top. */
+const topPicture = (page: Page) => page.evaluate(() => [...document.querySelectorAll('ol.strip > li')].findIndex(box => box.getBoundingClientRect().bottom > 0))
+const stripWide = (page: Page) => strip(page).evaluate(strip => strip.getBoundingClientRect().width)
+
+test('the Width control opens above it a menu of three steps under its heading, the one in use checked; each draws the strip at its width with the place kept, and the one picked is kept across a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, EN_313, 146)
+  await rowsAnswered(page, EN_312)
+  await readTo(page, 40)
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  const first = await topPicture(page)
+  const window = await page.evaluate(() => document.documentElement.clientWidth)
+  const control = widthControl(page)
+  await expect(control).toHaveText('Width')
+  await expect(control).toHaveAttribute('aria-haspopup', 'menu')
+  expect(await stripWide(page), 'the chapter\'s own width').toBe(800)
+  let checked = 'Chapter width'
+  for (const [step, wide] of [['Narrow', 600], ['Full width', window], ['Chapter width', 800]] as const) {
+    await expect(control, 'named by the step in use').toHaveAccessibleName(`Width: ${checked}`)
+    await control.click()
+    const menu = page.getByRole('menu')
+    await expect(menu.locator('.head'), 'under its heading').toHaveText('Width')
+    const items = menu.getByRole('menuitemradio')
+    await expect(items).toHaveText(['Narrow', 'Chapter width', 'Full width'])
+    await expect(menu.getByRole('menuitemradio', { checked: true }), 'the one in use checked').toHaveAccessibleName(checked)
+    await expect(menu.getByRole('menuitemradio', { checked: true }), 'and focused').toBeFocused()
+    const [box, button] = await Promise.all([menu.boundingBox(), control.boundingBox()])
+    expect(box!.y + box!.height, 'above the control').toBeLessThanOrEqual(button!.y)
+    await menu.getByRole('menuitemradio', { name: step }).click()
+    await expect(menu).toHaveCount(0)
+    await expect.poll(() => stripWide(page), step).toBe(wide)
+    await expect.poll(() => topPicture(page), `${step}: the same picture at the screen's top`).toBe(first)
+    await expect(place(page), `${step}: the same place`).toHaveText(/^(39|40|41)%$/)
+    await expect(control, 'the focus back on the control').toBeFocused()
+    expect(await overflowX(page)).toBe(0)
+    checked = step
+  }
+  expect(await page.evaluate(() => localStorage.getItem('stub.reader.width')), 'the chapter\'s width keeps nothing').toBe(null)
+  await control.click()
+  await page.getByRole('menuitemradio', { name: 'Full width' }).click()
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await rowsAnswered(page, EN_312)
+  await expect.poll(() => stripWide(page), 'kept across a reload').toBe(window)
+  await expect(widthControl(page)).toHaveAccessibleName('Width: Full width')
+})
+
+test('on a phone the strip is the screen\'s width whatever the width picked, and no Width control is drawn', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => localStorage.setItem('stub.reader.width', 'narrow'))
+  await openChapter(page, EN_313, 146)
+  await rowsAnswered(page, EN_312)
+  expect(await stripWide(page)).toBe(390)
+  await expect(bottomBar(page).getByRole('button', { name: /^Width/ })).toHaveCount(0)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect.poll(() => stripWide(page), 'the control: narrow at 1440 px').toBe(600)
+  await expect(widthControl(page)).toHaveAccessibleName('Width: Narrow')
+})
+
 test('right to left, the bars mirror: Previous at the start, the right, Next at the end, the chevrons turned, nothing sideways', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))

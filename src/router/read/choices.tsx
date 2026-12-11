@@ -22,6 +22,15 @@ const style = css`
     outline-offset: 2px;
   }
 
+  .head {
+    padding: 0.6rem 1.1rem 0.8rem;
+    font-size: 1.2rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.6);
+  }
+
   .item > .end {
     display: flex;
     margin-inline-start: auto;
@@ -46,17 +55,20 @@ const style = css`
 `
 
 /** One of a menu's choices: its `label`, and the `mark` ending it where it is not the one `checked`. */
-export type Choice = { key: string, label: string, mark?: string, checked: boolean }
+export type Choice<K extends string = string> = { key: K, label: string, mark?: string, checked: boolean }
 
 /**
  * A control of the reader's bottom bar, `children` drawn in it and `label` its name, opening above it a menu of
- * `choices`, the one checked marked and focused. Picking another calls `onPick` with its key; the menu closes and the
- * focus comes back to the control. With fewer than two choices it opens nothing and is disabled for a screen reader.
+ * `choices` under its `heading`, the one checked marked and focused. Picking another calls `onPick` with its key; the
+ * menu closes and the focus comes back to the control. With fewer than two choices it opens nothing and is disabled for
+ * a screen reader.
  */
-export const Choices = ({ label, choices, onPick, children }: {
+export const Choices = <K extends string,>({ label, heading, choices, onPick, className, children }: {
   label: string
-  choices: readonly Choice[]
-  onPick: (key: string) => void
+  heading?: string
+  choices: readonly Choice<K>[]
+  onPick: (key: K) => void
+  className: string
   children: ComponentChildren
 }) => {
   const [open, setOpen] = useState(false)
@@ -79,7 +91,7 @@ export const Choices = ({ label, choices, onPick, children }: {
   ])
   return (
     <>
-      <button ref={refs.setReference} type="button" className="button" aria-label={label} aria-disabled={shut || undefined} {...getReferenceProps()}>
+      <button ref={refs.setReference} type="button" className={`button ${className}`} aria-label={label} aria-disabled={shut || undefined} {...getReferenceProps()}>
         {children}
       </button>
       {
@@ -88,6 +100,7 @@ export const Choices = ({ label, choices, onPick, children }: {
             <FloatingPortal>
               <FloatingFocusManager context={context} modal={false} initialFocus={Math.max(0, checked)}>
                 <div ref={refs.setFloating} style={floatingStyles} css={[menuStyle, style]} {...getFloatingProps()}>
+                  {heading ? <div className="head" aria-hidden="true">{heading}</div> : undefined}
                   {choices.map((choice, index) => (
                     <button
                       key={choice.key}

@@ -2,6 +2,7 @@
 // tested alone.
 
 import type { ChapterPicture } from '../../sources/reading/pages'
+import type { ReaderWidth } from '../../utils/reader-view'
 
 /**
  * How often a failed read is asked again by itself before its failure shows, and how long it waits before each new try,
@@ -26,6 +27,23 @@ export const columnWidth = (pictures: readonly ChapterPicture[]): number => {
   for (const { width, height } of pictures) covered.set(width, (covered.get(width) ?? 0) + height / width)
   return [...covered].reduce((best, entry) => entry[1] > best[1] ? entry : best, [0, 0])[0]
 }
+
+/** The widest window drawn with a phone's layout, as the reader's CSS has it. */
+export const PHONE = 768
+
+const WIDTHS: Record<ReaderWidth, (chapter: number, window: number) => number> = {
+  narrow: chapter => Math.round(chapter * 3 / 4),
+  chapter: chapter => chapter,
+  full: (_, window) => window,
+}
+
+/**
+ * How wide the strip is drawn at the width `step` in a window `window` wide, for a chapter `chapter` wide (`columnWidth`):
+ * narrow is three quarters of the chapter's own width, so a picture shows more of its height on a laptop's screen, and
+ * full is the window's. On a phone the strip is the window's width whatever the step.
+ */
+export const stripWidth = (step: ReaderWidth, chapter: number, window: number): number =>
+  window > PHONE ? WIDTHS[step](chapter, window) : window
 
 /** Where each picture starts down a strip `width` wide, every picture at that width, then where the last one ends. */
 export const edgesOf = (pictures: readonly ChapterPicture[], width: number): number[] => {
