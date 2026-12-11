@@ -375,7 +375,11 @@ test('stub.fkn.app\'s home lists the books being read, the most recently moved f
   await expect(chapter, 'the chapter the card names, listed').toHaveCount(1, { timeout: 30_000 })
   const read = preview.locator('.actions a.play.read')
   await expect(read, 'where Continue opens the chapter the card names').toHaveText('Continue')
-  await expect(read).toHaveAttribute('href', (await chapter.locator('a.open').getAttribute('href'))!)
+  const opens = (await chapter.locator('a.open').getAttribute('href'))!
+  // the button opens the book's own reader address, which names the chapter itself and takes its address in its place
+  await expect(read).toHaveAttribute('href', opens.slice(0, opens.lastIndexOf('/')))
+  await read.click()
+  await expect(page, 'the chapter the card names').toHaveURL(`${origin}${opens}`, { timeout: 30_000 })
   expect((await readingAsked(page)).length, 'the control: the preview asks its platforms, and the record hears it').toBeGreaterThan(0)
 
   await readTo(page, CHAINSAW_MAN, 2)
