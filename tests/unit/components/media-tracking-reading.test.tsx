@@ -4,7 +4,7 @@ import { mount, unmount, withIntl } from './dom'
 // A chapter read in stub's reader counts through the tracking row's own rules (usePlayed), fed by the reader's link
 // (src/router/read/progress.ts) as a player's link feeds them on the watch page.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useMemo, useState } from 'preact/hooks'
 import { act } from 'preact/test-utils'
 
 import type { CompactTracking } from '../../../src/tracking/compact'
@@ -66,23 +66,26 @@ const prefs = () => {
   return createCompactPrefs({ getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } })
 }
 
-// the reading page as it will mount the rules: the row with the chapter's number, and the resume on the same link
+// the book's tracking row with the chapter's number
+const Row = ({ link, chapter }: { link: ReadingLink | undefined, chapter: number }) => (
+  <MediaTracking
+    work={BOOK}
+    address={BOOK}
+    uri={BOOK}
+    title="Omniscient Reader"
+    categories={['MANGA']}
+    chapterCount={400}
+    type={MediaType.Manga}
+    prefsStore={prefs()}
+    link={link}
+    episode={chapter}
+  />
+)
+
+// the reading page as it will mount the rules: the row, and the resume on the same link
 const Page = ({ link, chapter }: { link: ReadingLink | undefined, chapter: number }) => {
   useResume(link, CHAPTER, [CHAPTER], false, undefined, READER_POSITIONS_KEY)
-  return (
-    <MediaTracking
-      work={BOOK}
-      address={BOOK}
-      uri={BOOK}
-      title="Omniscient Reader"
-      categories={['MANGA']}
-      chapterCount={400}
-      type={MediaType.Manga}
-      prefsStore={prefs()}
-      link={link}
-      episode={chapter}
-    />
-  )
+  return <Row link={link} chapter={chapter}/>
 }
 
 /** A chapter opened in the reader at `progress`, its link fed by the test as the Reader and the viewer would. */
@@ -259,28 +262,62 @@ test('opening a chapter with a kept place, and the reader\'s own scroll to it, s
   expect(writes()).toEqual([{ status: 'WATCHING' }])
 })
 
-// Mutation: draw the row with the strip alone, as the end block does, and it goes in the render that left for the next
-// chapter, before it could write the read Next reported.
-test('Next counts the read it reports while the row stays drawn through the wait for the next chapter, linkless', async () => {
-  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+/**
+ * The reading page's shape as the mount draws it, with chapter 315's pictures known and the others still loading: its
+ * bars, the strip and its end block or the waiting box, and the row in a keyed slot of its own; the link made with the
+ * strip, disposed in a layout effect declared before the hooks that listen to it. `go` moves it to another chapter.
+ */
+const book = async () => {
   const read = reading()
   read.link.place({ progress: 0, moved: 0 })
   let go = (_chapter: number) => {}
   const Book = () => {
     const [chapter, setChapter] = useState(315)
     go = setChapter
-    const link = chapter === 315 ? read.link : undefined
-    return <>{link ? <ol className="strip"/> : <div className="waiting"/>}<Page link={link} chapter={chapter}/></>
+    const pictures = chapter === 315
+    const link = useMemo(() => pictures ? read.link : undefined, [chapter, pictures])
+    useLayoutEffect(() => () => link?.dispose(), [link])
+    useResume(link, `webtoon:en.2154-${chapter}`, [`webtoon:en.2154-${chapter}`], false, undefined, READER_POSITIONS_KEY)
+    return (
+      <div>
+        <div className="bar top"/>
+        {pictures ? <><ol className="strip"/><div className="end"/></> : <div className="waiting"/>}
+        <div key="tracking" className="tracking" hidden={!pictures}><Row link={link} chapter={chapter}/></div>
+        <div className="bar bottom"/>
+      </div>
+    )
   }
   hosts.push(mount(withIntl(<Book/>)))
   await settle()
-  await act(() => { read.scrolled(0.9, SCREEN) })
+  return { ...read, go: (chapter: number) => go(chapter) }
+}
+
+// Mutation: leave the row's slot unkeyed, and the waiting box takes its element, so the row goes in the render that left
+// for the next chapter, before it could write the read Next reported.
+test('Next counts the read it reports while the row stays drawn through the wait for the next chapter, linkless', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { link, scrolled, go } = await book()
+  await act(() => { scrolled(0.9, SCREEN) })
   await act(() => {
-    read.link.next()
+    link.next()
     go(316)
   })
   await settle()
   expect(writes()).toEqual([{ progress: 315 }])
+})
+
+// Mutation: dispose the link in an effect, not a layout effect, and the row stops listening before it reports the scroll.
+test('Previous half a second after a scroll to 900, to a chapter still loading, counts the read the link reports as it goes', async () => {
+  tracking = { summary: null, disagreements: [], answers: [listed('WATCHING', 314)] }
+  const { clock, scrolled, go } = await book()
+  await act(() => {
+    scrolled(0.9, SCREEN)
+    clock.advance(SETTLED_MS / 2)
+  })
+  await act(() => { go(314) })
+  await settle()
+  expect(writes()).toEqual([{ progress: 315 }])
+  expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!), 'kept finished').toEqual([[CHAPTER, expect.any(Number)]])
 })
 
 test('a chapter that fits on one screen raises nothing on opening, and counts once the viewer acts in it', async () => {
