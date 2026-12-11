@@ -9,13 +9,13 @@ import { ArrowLeft, ChevronLeft, ChevronRight, ExternalLink, RotateCw } from 'lu
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
-import { Link, Redirect, useParams } from 'wouter'
+import { Link, Redirect, useLocation, useParams } from 'wouter'
 
 import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { columnWidth, RETRIES } from '../../components/reader/strip'
+import { columnWidth, RETRIES, stepOf } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -539,6 +539,7 @@ const Step = ({ href, label, target, word, next = false }: { href: string, label
 const Chapter = () => {
   const intl = useIntl()
   const params = useParams<RouteParams['READ']>()
+  const [, navigate] = useLocation()
   const bookUri = routeMediaUri(params.bookUri)
   const chapterUri = decodeRouteUri(params.chapterUri)
   const origin = chapterUri.slice(0, Math.max(0, chapterUri.indexOf(':')))
@@ -621,6 +622,18 @@ const Chapter = () => {
   const broken = () => setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
 
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
+  const steps = { previous: edition?.previous && to(edition.previous.platform), next: next && to(next.platform) }
+  useEffect(() => {
+    const keyed = (event: KeyboardEvent) => {
+      const step = stepOf(event, document.documentElement.dir === 'rtl')
+      const href = step && steps[step]
+      if (!href) return
+      event.preventDefault()
+      navigate(href)
+    }
+    addEventListener('keydown', keyed)
+    return () => removeEventListener('keydown', keyed)
+  }, [steps.previous, steps.next])
   const named = ({ row, platform }: { row: ChapterRow, platform: ChapterPlatform }) => chapterName(intl, { number: row.number, title: platform.title })
   const chapter = edition && named(edition)
   useDocumentTitle(chapter && bookTitle ? `${chapter.label} - ${bookTitle}` : bookTitle)

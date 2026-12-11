@@ -1,4 +1,5 @@
-// The rules of stub's reader, its strip's geometry and its retries, with no imports but a type, so each is tested alone.
+// The rules of stub's reader, its strip's geometry, its retries and its keys, with no imports but a type, so each is
+// tested alone.
 
 import type { ChapterPicture } from '../../sources/reading/pages'
 
@@ -54,3 +55,24 @@ export const near = (edges: readonly number[], at: number, screen: number): read
  */
 export const progressOf = (at: number, length: number, screen: number): number =>
   length <= screen ? 1 : Math.min(1, Math.max(0, at / (length - screen)))
+
+// each arrow's chapter, left to right and right to left, so the arrow points where the chevron does
+const ARROWS: Partial<Record<string, readonly ['previous' | 'next', 'previous' | 'next']>> = {
+  ArrowLeft: ['previous', 'next'],
+  ArrowRight: ['next', 'previous'],
+}
+
+/** What the reader keeps its keys away from: a field, a select, a menu and a panel. */
+const TAKEN = 'input, select, textarea, [contenteditable], [role="menu"], [role="dialog"]'
+
+/**
+ * The chapter a key opens: the left and right arrows the previous and the next, swapped on a page read right to left
+ * (`rtl`). None with a modifier held, held down, handled already, or pressed where the focus is on what TAKEN names.
+ */
+export const stepOf = (
+  event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'repeat' | 'defaultPrevented' | 'target'>,
+  rtl: boolean,
+): 'previous' | 'next' | undefined =>
+  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || event.defaultPrevented || (event.target as Element | null)?.closest?.(TAKEN)
+    ? undefined
+    : ARROWS[event.key]?.[rtl ? 1 : 0]

@@ -1,8 +1,9 @@
 // The rules of stub's reader (src/components/reader/strip.ts) on WEBTOON's chapters as recorded
 // (tests/fixtures/webtoon/pages), read into their pictures as the worker reads them.
+import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { columnWidth, edgesOf, near, progressOf } from '../../../src/components/reader/strip'
+import { columnWidth, edgesOf, near, progressOf, stepOf } from '../../../src/components/reader/strip'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
 
@@ -77,4 +78,24 @@ test('how far down: none with the strip\'s top at the screen\'s or under it, all
   expect(progressOf(9_100, 10_000, 900)).toBe(1)
   expect(progressOf(12_000, 10_000, 900)).toBe(1)
   expect(progressOf(0, 700, 900), 'a strip the screen holds').toBe(1)
+})
+
+test('the left and right arrows open the previous and the next chapter, swapped right to left, and leave a field, a select, a menu and a panel alone, as a modifier does', () => {
+  const { document } = parseHTML(`<!doctype html><html><body>
+    <a href="/read/x">a link</a><input><select><option>one</option></select><textarea></textarea><span contenteditable="true">typed</span>
+    <div role="menu"><button role="menuitemradio">French</button></div><div role="dialog"><a href="/read/y">a row</a></div>
+  </body></html>`)
+  const press = (key: string, target: Element | null = document.body, held: Partial<KeyboardEvent> = {}) => ({
+    key, target, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, defaultPrevented: false, ...held,
+  })
+  expect([stepOf(press('ArrowLeft'), false), stepOf(press('ArrowRight'), false)], 'left to right').toEqual(['previous', 'next'])
+  expect([stepOf(press('ArrowLeft'), true), stepOf(press('ArrowRight'), true)], 'right to left, where the chevrons turn').toEqual(['next', 'previous'])
+  expect(stepOf(press('ArrowRight', document.querySelector('a')), false), 'from a link of the bars').toBe('next')
+  for (const key of ['ArrowUp', 'ArrowDown', 'n', 'p', 'j', 'k', ' ']) expect(stepOf(press(key), false), `${key}: no single letter, and up and down scroll`).toBeUndefined()
+  for (const held of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey', 'repeat', 'defaultPrevented'] as const) {
+    expect(stepOf(press('ArrowRight', document.body, { [held]: true }), false), held).toBeUndefined()
+  }
+  for (const selector of ['input', 'select', 'textarea', '[contenteditable]', '[role="menuitemradio"]', '[role="dialog"] a']) {
+    expect(stepOf(press('ArrowLeft', document.querySelector(selector)), false), selector).toBeUndefined()
+  }
 })
