@@ -172,13 +172,14 @@ const SELECTION_SEPARATOR = '\u0000'
 
 let episodesKept = true
 
-// The similar consumer's own answers, whose episode titles its next question of the run carries (`similarRows`).
-const CONSUMER_POSITIONS = new Set(['similarMedia', 'containingMedia', 'similarMedia.episodes', 'containingMedia.episodes'])
+// The episodes of the similar consumer's own answers, whose titles its next question of the run carries (`similarRows`):
+// logged as episode answers, so the media answer's own row stays without them, as the private source store keeps it
+const CONSUMER_EPISODES = new Set(['similarMedia.episodes', 'containingMedia.episodes'])
 
 /**
  * Whether answers keep their episodes, as they do unless a caller that never reads an episode says otherwise: a media
  * answer is then logged without its `episodes` and an episode answer not at all, so the graph holds none but those of
- * the similar consumer's own answers.
+ * the similar consumer's own answers, logged as episode answers.
  */
 export const keepEpisodes = (kept: boolean): void => { episodesKept = kept }
 
@@ -273,10 +274,9 @@ export const recordAnswers = (
 ): Promise<void> | undefined => {
   if (!graphEnabled()) return undefined
   const kind = answerKindOf(info, typeName)
-  const kept = episodesKept || CONSUMER_POSITIONS.has(positionKeyOf(info))
-  if (!kind || (kind === 'episode' && !kept)) return undefined
+  if (!kind || (kind === 'episode' && !episodesKept && !CONSUMER_EPISODES.has(positionKeyOf(info)))) return undefined
   const values = (Array.isArray(result) ? result : [result]).filter(isRecord)
-    .map(value => kind === 'media' && !kept ? { ...value, episodes: undefined } : value)
+    .map(value => kind === 'media' && !episodesKept ? { ...value, episodes: undefined } : value)
   if (!values.length) return undefined
   const operation = operationOf(info)
   return Promise.all(values.map(value => draftOf(kind, operation, value)))

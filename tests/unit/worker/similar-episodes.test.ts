@@ -1,16 +1,19 @@
 // The link preview Function keeps no episode in its graph (`keepEpisodes(false)` in src/preview/index.ts), but the
 // similar consumer's own answers keep theirs: a later question of the run carries the episode titles a Netflix season
-// answered with. Replayed through the sources' own ingest hook (`makeExtractor`), as the Function runs it.
+// answered with, and the answer's body in the private source store's inbox carries none. Replayed through the sources'
+// own ingest hook (`makeExtractor`), as the Function runs it.
 import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 
 import type { SimilarMediaInput } from '../../../src/generated/schema/types.generated'
+import type { Run } from '../../../src/preview/inbox'
 import type { SimilarOutcome } from '../../../src/sources/similar'
 
 // see tests/unit/worker/graph/read.test.ts: urql's CommonJS build cannot load here, and nothing below calls it
 vi.mock('urql', () => ({ Client: class {}, fetchExchange: {}, mapExchange: () => ({}), getOperationName: () => undefined }))
 
 const { makeExtractor } = await import('../../../src/worker/extractor')
-const { closeGraph, enableGraph, keepEpisodes, setReadStore } = await import('../../../src/worker/graph')
+const { closeGraph, enableGraph, exportAnswers, keepEpisodes, setReadStore } = await import('../../../src/worker/graph')
+const { inboxLines } = await import('../../../src/preview/inbox')
 const { SIMILAR_MEDIA_DOCUMENT } = await import('../../../src/worker/similar-document')
 const { closeRoot, openRoot } = await import('../../../src/worker/request-context')
 const { resolveSimilarRuns } = await import('../../../src/worker/similar-consumer')
@@ -50,8 +53,9 @@ afterAll(async () => {
   await closeGraph()
 })
 
-// Mutation: drop the consumer's positions from `recordAnswers`' episode rule, and Crunchyroll is never asked again.
-test('a question after a Netflix answer carries that season\'s episode titles', async () => {
+// Mutation: drop the consumer's positions from `recordAnswers`' episode rule, and Crunchyroll is never asked again; log
+// the Netflix answer with its episodes, and its inbox body carries them.
+test('a question after a Netflix answer carries that season\'s episode titles, its inbox body none', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   // the title the preview draws, which selects no episode
   await serve(anilist, 'subscription { media(input: { uri: "anilist:1" }) { uri titles { title } handles { relation node { uri } } } }')
@@ -75,4 +79,8 @@ test('a question after a Netflix answer carries that season\'s episode titles', 
     ['nf', []],
     ['cr', ['Pilot', 'Second', 'Third']],
   ])
+  const run: Run = { run: 'anilist:1', handles: [], settled: true, fetchedAt: '2026-12-11T00:00:00.000Z', writer: { by: 'stub-preview', stub: '0', commit: '0' }, regionOf: () => null }
+  const season = inboxLines(await exportAnswers(), run).find(line => line.index.source === 'nf')
+  expect(season?.body.selection).toEqual(['id', 'origin', 'scope', 'titles', 'uri'])
+  expect(season?.body.body).toBe(JSON.stringify({ ...SEASON, episodes: undefined }))
 })
