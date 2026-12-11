@@ -464,6 +464,21 @@ test('after Next by a click the bars still go scrolling down, the heading focuse
   await expect.poll(() => shown(topBar(page)), 'the bar the keyboard reached').toBe(true)
 })
 
+test('the focus goes to the heading on every change of chapter, back to the one first opened too', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading, 'not on the first draw').not.toBeFocused()
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(heading).toBeFocused()
+  await bottomBar(page).getByRole('link', { name: /Previous chapter/ }).click()
+  await expect(page).toHaveURL(reader(EN_312))
+  await expect(heading).toContainText('Ch 312')
+  await expect(heading, 'back to the first').toBeFocused()
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 

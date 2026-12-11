@@ -564,10 +564,11 @@ const Chapter = () => {
     if (moved) setBars(moved < 0)
   }
   const heading = useRef<HTMLHeadingElement>(null)
-  const first = useRef(chapterUri)
+  const drawn = useRef(false)
   useEffect(() => {
     setBars(true)
-    if (first.current !== chapterUri) heading.current?.focus({ preventScroll: true })
+    if (drawn.current) heading.current?.focus({ preventScroll: true })
+    drawn.current = true
   }, [chapterUri])
 
   const next = edition?.next
