@@ -35,6 +35,7 @@ test("the reader's key draws the chapters kept and hears one saved, never an epi
   const episodes = drawn()
   expect(chapters.textContent).toBe('webtoon:en.2154-314')
   save('webtoon:en.2154-315', { time: 300, duration: 1000 }, [], READER_POSITIONS_KEY)
+  expect(chapters.textContent).toBe('webtoon:en.2154-314 webtoon:en.2154-315')
   save('nf:1', { time: 700, duration: 1400 })
   expect(chapters.textContent).toBe('webtoon:en.2154-314 webtoon:en.2154-315')
   expect(episodes.textContent).toBe('nf:1')
