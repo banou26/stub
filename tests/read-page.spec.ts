@@ -2411,6 +2411,27 @@ test('past its hour, a Tapas picture that gave up before a fresh read giving the
   expect(await episodeReads(page, EPISODES[0])).toHaveLength(2)
 })
 
+test('past its hour, a Tapas picture\'s Retry pressed while its page is read afresh, the viewer scrolling about, reads it no second time; it draws once the read answers', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const clock = { now: 0 }
+  const asked = await expiringPictures(page, clock)
+  await episode0Reads(page, [])
+  await expired(page, clock)
+  await holdRead(page, READ_AGAIN)
+  await page.evaluate(() => scrollTo({ top: 1_800, behavior: 'instant' }))
+  const retry = boxes(page).nth(3).getByRole('button', { name: 'Retry' })
+  await expect(retry, 'picture 4, while its page is read').toBeVisible({ timeout: 20_000 })
+  await retry.click()
+  await expect.poll(() => hours(asked, 3), 'Retry pressed: asked again, refused').toHaveLength(5)
+  for (let round = 0; round < 3; round++) await scrollAbout(page)
+  expect(await episodeReads(page, EPISODES[0]), 'while its page is read').toHaveLength(2)
+  await page.evaluate(() => (window as unknown as Spec).specRelease!())
+  await expect.poll(() => drawn(page, 3), 'drawn').toBeGreaterThan(0)
+  expect(hours(asked, 3).at(-1), 'at its new address').toBe(EXP_2)
+  expect(await episodeReads(page, EPISODES[0]), 'read afresh once').toHaveLength(2)
+})
+
 test.describe('a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
