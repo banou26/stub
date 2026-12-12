@@ -687,7 +687,6 @@
   "in {countdown}": "{countdown} 후",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {상태 \"읽는 중\"} REWATCHING {상태 \"다시 읽는 중\"} COMPLETED {상태 \"완료\"} PAUSED {상태 \"일시 중지\"} DROPPED {상태 \"중단\"} PLANNING {상태 \"읽을 예정\"} other {Stub이 모르는 상태}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {상태 \"보는 중\"} REWATCHING {상태 \"다시 보는 중\"} COMPLETED {상태 \"완료\"} PAUSED {상태 \"일시 중지\"} DROPPED {상태 \"중단\"} PLANNING {상태 \"볼 예정\"} other {Stub이 모르는 상태}}",
-  "new key#a friend whose Social signing key changed": "새 키",
   "no score": "점수 없음",
   "stub v{version}, commit {commit}": "stub v{version}, 커밋 {commit}",
   "trace.moe could not search this picture.": "trace.moe에서 이 이미지를 검색하지 못했어요.",

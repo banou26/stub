@@ -687,7 +687,6 @@
   "in {countdown}": "dalam {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {status Membaca} REWATCHING {status Baca semula} COMPLETED {status Selesai} PAUSED {status Ditangguhkan} DROPPED {status Digugurkan} PLANNING {status Akan dibaca} other {status yang tidak dikenali Stub}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {status Menonton} REWATCHING {status Tonton semula} COMPLETED {status Selesai} PAUSED {status Ditangguhkan} DROPPED {status Digugurkan} PLANNING {status Akan ditonton} other {status yang tidak dikenali Stub}}",
-  "new key#a friend whose Social signing key changed": "kunci baharu",
   "no score": "tiada skor",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe tidak dapat mencari gambar ini.",

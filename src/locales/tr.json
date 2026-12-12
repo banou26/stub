@@ -687,7 +687,6 @@
   "in {countdown}": "{countdown} sonra",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {Okunuyor durumu} REWATCHING {Yine okunuyor durumu} COMPLETED {Tamamlandı durumu} PAUSED {Ara verildi durumu} DROPPED {Bırakıldı durumu} PLANNING {Okunacak durumu} other {Stub'ın bilmediği bir durum}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {İzleniyor durumu} REWATCHING {Yine izleniyor durumu} COMPLETED {Tamamlandı durumu} PAUSED {Ara verildi durumu} DROPPED {Bırakıldı durumu} PLANNING {İzlenecek durumu} other {Stub'ın bilmediği bir durum}}",
-  "new key#a friend whose Social signing key changed": "yeni anahtar",
   "no score": "puan yok",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe bu resimle arama yapamadı.",

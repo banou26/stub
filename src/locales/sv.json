@@ -687,7 +687,6 @@
   "in {countdown}": "om {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {statusen Läser} REWATCHING {statusen Läser om} COMPLETED {statusen Klar} PAUSED {statusen Pausad} DROPPED {statusen Avbruten} PLANNING {statusen Planerad} other {en status som Stub inte känner till}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {statusen Tittar} REWATCHING {statusen Tittar om} COMPLETED {statusen Klar} PAUSED {statusen Pausad} DROPPED {statusen Avbruten} PLANNING {statusen Planerad} other {en status som Stub inte känner till}}",
-  "new key#a friend whose Social signing key changed": "ny nyckel",
   "no score": "inget betyg",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe kunde inte söka med bilden.",

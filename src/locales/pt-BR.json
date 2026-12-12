@@ -687,7 +687,6 @@
   "in {countdown}": "em {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {o status Lendo} REWATCHING {o status Relendo} COMPLETED {o status Completo} PAUSED {o status Pausado} DROPPED {o status Abandonado} PLANNING {o status Para ler} other {um status que o Stub não conhece}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {o status Assistindo} REWATCHING {o status Revendo} COMPLETED {o status Completo} PAUSED {o status Pausado} DROPPED {o status Abandonado} PLANNING {o status Para assistir} other {um status que o Stub não conhece}}",
-  "new key#a friend whose Social signing key changed": "nova chave",
   "no score": "sem nota",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "O trace.moe não conseguiu buscar esta imagem.",

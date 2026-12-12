@@ -2,7 +2,7 @@
 import { mount, unmount, withIntl } from './dom'
 
 import type { PartyMessage } from '../../../src/party/protocol'
-import { createPartyStore, type PartyStore, type SocialPresenceApi } from '../../../src/party/store'
+import { createPartyStore, type PartyStore } from '../../../src/party/store'
 
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
@@ -11,6 +11,7 @@ import { memoryLocation } from 'wouter/memory-location'
 
 import { decodePartyMessage, encodePartyMessage } from '../../../src/party/protocol'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
+import { fakePresence } from '../party/fake-presence'
 
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
 vi.mock('../../../src/party', () => ({ party: new Proxy({}, { get: (_, key) => current.store[key as keyof PartyStore] }) }))
@@ -148,22 +149,11 @@ test('a follower with other sources than the host\'s still sees the host\'s poin
   expect(host.querySelector('.tag')?.textContent).toBe('host')
 })
 
-test('ghost cursor shows the host\'s verified Social name and avatar', async () => {
+test('ghost cursor shows the host\'s name and picture as Social proves them', async () => {
   const fake = fakeRoom({ self: 'me', owner: 'host', members: ['host', 'me'] })
-  const participants = [{ memberId: 'host', status: 'friend' as const, identity: { handle: 'mika#T', name: 'mika', displayName: 'Mika', avatar: 'data:image/png;base64,HOST' }, self: false }]
-  const social: SocialPresenceApi = {
-    attach: async () => ({
-      participants: () => participants,
-      of: id => participants.find(p => p.memberId === id) ?? { memberId: id, status: 'silent', identity: null, self: id === 'me' },
-      on: () => () => {},
-      ingest: () => false,
-      memberJoined: () => {},
-      memberLeft: () => {},
-      announce: async () => {},
-      detach: async () => {},
-    }),
-  }
-  current.store = createPartyStore(api(fake.room), memoryStorage(), social)
+  const social = fakePresence()
+  social.prove('host', { name: 'mika', displayName: 'Mika', friend: true, picture: 'data:image/png;base64,HOST' })
+  current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
   await current.store.join(INVITE)
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
   const location = memoryLocation({ path: PAGE })

@@ -108,7 +108,6 @@ const style = css`
 
   .badge.you { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.8); }
   .badge.friend { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
-  .badge.warn { background: rgba(251, 146, 60, 0.18); color: #fb923c; }
 
   button, input {
     font-family: inherit;
@@ -278,25 +277,24 @@ const Party = () => {
           <div className="section">
             <div className="label">{intl.formatMessage({ id: 'In the party ({count})', defaultMessage: 'In the party ({count})' }, { count: members.length })}</div>
             {members.map(member => {
-              const verified = member.identity?.identity
-              const atName = verified ? `@${verified.name}` : undefined
-              const showHandle = Boolean(verified && member.name && member.name !== verified.name)
+              const person = party.personOf(member.id)
+              const atName = person ? `@${person.name}` : undefined
+              const showHandle = Boolean(person && member.name && member.name !== person.name)
               return (
                 <div key={member.id} className="row" data-member={member.id}>
-                  <PartyAvatar participant={member.identity} size={28}/>
+                  <PartyAvatar person={person} size={28}/>
                   {atName
                     ? (showHandle
                       ? <>
                           <span className="name">{member.name}</span>
-                          <span className="handle" title={verified!.handle}>{atName}</span>
+                          <span className="handle">{atName}</span>
                         </>
-                      : <span className="name grow" title={verified!.handle}>{atName}</span>)
+                      : <span className="name grow">{atName}</span>)
                     : <>
                         {member.name ? <span className="name">{member.name}</span> : null}
                         <span className="id" title={member.id}>{member.id}</span>
                       </>}
-                  {member.identity?.status === 'friend' && <span className="badge friend">{intl.formatMessage({ id: 'friend#a party member who is your Social friend', defaultMessage: 'friend', description: 'a party member who is your Social friend' })}</span>}
-                  {member.identity?.status === 'rekeyed' && <span className="badge warn">{intl.formatMessage({ id: 'new key#a friend whose Social signing key changed', defaultMessage: 'new key', description: 'a friend whose Social signing key changed' })}</span>}
+                  {person?.friend && <span className="badge friend">{intl.formatMessage({ id: 'friend#a party member who is your Social friend', defaultMessage: 'friend', description: 'a party member who is your Social friend' })}</span>}
                   {member.host && <span className="badge">{intl.formatMessage({ id: 'host#the party\'s host', defaultMessage: 'host', description: 'the party\'s host' })}</span>}
                   {member.self && <span className="badge you">{intl.formatMessage({ id: 'you#the viewer, among the party', defaultMessage: 'you', description: 'the viewer, among the party' })}</span>}
                   {state.role === 'host' && !member.self && (

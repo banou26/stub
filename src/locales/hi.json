@@ -687,7 +687,6 @@
   "in {countdown}": "{countdown} में",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {स्थिति पढ़ रहे हैं} REWATCHING {स्थिति फिर से पढ़ रहे हैं} COMPLETED {स्थिति पूरा हुआ} PAUSED {स्थिति रुका हुआ} DROPPED {स्थिति छोड़ दिया} PLANNING {स्थिति पढ़ने की योजना} other {ऐसी स्थिति जिसे Stub नहीं जानता}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {स्थिति देख रहे हैं} REWATCHING {स्थिति फिर से देख रहे हैं} COMPLETED {स्थिति पूरा हुआ} PAUSED {स्थिति रुका हुआ} DROPPED {स्थिति छोड़ दिया} PLANNING {स्थिति देखने की योजना} other {ऐसी स्थिति जिसे Stub नहीं जानता}}",
-  "new key#a friend whose Social signing key changed": "नई कुंजी",
   "no score": "कोई स्कोर नहीं",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe यह तस्वीर नहीं खोज सका।",

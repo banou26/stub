@@ -115,7 +115,7 @@ const PartyCursor = () => {
   // what the host calls itself, which everyone repeats on a heartbeat, rather than only what it has
   // said in the chat: a host that never typed anything used to be labelled "host" for ever
   const name = state.status === 'active' ? party.nameOf(state.owner) : undefined
-  const hostIdentity = state.status === 'active' ? party.identityOf(state.owner) : undefined
+  const host = state.status === 'active' ? party.personOf(state.owner) : undefined
   return (
     <div
       css={style}
@@ -126,7 +126,7 @@ const PartyCursor = () => {
         <path d="M2 2 L2 17 L6.5 13 L9.5 20 L12 19 L9 12.5 L15 12 Z" fill="#4ade80" stroke="#06120a" strokeWidth="1.2" strokeLinejoin="round"/>
       </svg>
       <span className="tag">
-        <PartyAvatar participant={hostIdentity} size={16}/>
+        <PartyAvatar person={host} size={16}/>
         <span>{name ?? intl.formatMessage({ id: 'host#the party\'s host', defaultMessage: 'host', description: 'the party\'s host' })}</span>
       </span>
     </div>

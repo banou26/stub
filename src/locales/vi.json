@@ -687,7 +687,6 @@
   "in {countdown}": "sau {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {trạng thái Đang đọc} REWATCHING {trạng thái Đang đọc lại} COMPLETED {trạng thái Đã đọc xong} PAUSED {trạng thái Tạm dừng} DROPPED {trạng thái Bỏ dở} PLANNING {trạng thái Dự định đọc} other {một trạng thái Stub không biết}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {trạng thái Đang xem} REWATCHING {trạng thái Đang xem lại} COMPLETED {trạng thái Đã xem xong} PAUSED {trạng thái Tạm dừng} DROPPED {trạng thái Bỏ dở} PLANNING {trạng thái Dự định xem} other {một trạng thái Stub không biết}}",
-  "new key#a friend whose Social signing key changed": "khóa mới",
   "no score": "chưa có điểm",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe không thể tìm kiếm hình ảnh này.",

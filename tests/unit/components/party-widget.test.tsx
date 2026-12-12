@@ -2,7 +2,7 @@
 import { button, mount, unmount, withIntl } from './dom'
 
 import type { Grants, PartyMessage } from '../../../src/party/protocol'
-import { createPartyStore, type PartyStore, type SocialPresenceApi } from '../../../src/party/store'
+import { createPartyStore, type PartyStore } from '../../../src/party/store'
 
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
@@ -12,6 +12,7 @@ import { memoryLocation } from 'wouter/memory-location'
 import { decodePartyMessage, encodePartyMessage } from '../../../src/party/protocol'
 import { inviteFromHash } from '../../../src/party/invite'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
+import { fakePresence } from '../party/fake-presence'
 
 // the REAL store, over a fake room each test builds, behind the module every component imports
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
@@ -272,28 +273,13 @@ describe('the widget\'s English', () => {
     }
   })
 
-  test('open menu renders social avatar strip with overflow count when verified members exist', async () => {
-    const members = Array.from({ length: 8 }, (_, index) => index === 0 ? 'host' : `m${index}`)
-    const participants = members.map((memberId, index) => ({
-      memberId,
-      status: 'verified' as const,
-      identity: { handle: `u${index}#T`, name: `user${index}`, displayName: `User ${index}`, avatar: `data:image/png;base64,U${index}` },
-      self: memberId === 'host',
-    }))
-    const social: SocialPresenceApi = {
-      attach: async () => ({
-        participants: () => participants,
-        of: id => participants.find(p => p.memberId === id) ?? { memberId: id, status: 'silent', identity: null, self: id === 'host' },
-        on: () => () => {},
-        ingest: () => false,
-        memberJoined: () => {},
-        memberLeft: () => {},
-        announce: async () => {},
-        detach: async () => {},
-      }),
-    }
+  test('open menu renders social avatar strip with overflow count when Social proves members', async () => {
+    const members = Array.from({ length: 9 }, (_, index) => index === 0 ? 'host' : `m${index}`)
+    const social = fakePresence()
+    // the ninth, whom Social has not proved, is in no strip
+    members.slice(0, 8).forEach((memberId, index) => social.prove(memberId, { name: `user${index}`, displayName: `User ${index}`, picture: `data:image/png;base64,U${index}` }))
     const fake = fakeRoom({ self: 'host', owner: 'host', members })
-    current.store = createPartyStore(api(fake.room), memoryStorage(), social)
+    current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
     await current.store.create()
     const location = memoryLocation({ path: HOST_PAGE })
     const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}><PartyWidget/></Router>))

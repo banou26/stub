@@ -1,7 +1,7 @@
 // FIRST: ./dom installs the document @emotion/react reads at module scope.
 import { mount, unmount, withIntl } from './dom'
 
-import { createPartyStore, type PartyStore, type SocialPresenceApi } from '../../../src/party/store'
+import { createPartyStore, type PartyStore } from '../../../src/party/store'
 
 import type { PartyMessage } from '../../../src/party/protocol'
 
@@ -10,6 +10,7 @@ import { act } from 'preact/test-utils'
 
 import { decodePartyMessage, encodePartyMessage } from '../../../src/party/protocol'
 import { api, fakeRoom, memoryStorage } from '../party/fake-room'
+import { fakePresence } from '../party/fake-presence'
 
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
@@ -174,22 +175,11 @@ describe('the host sees each follower\'s status', () => {
   })
 })
 
-test('follower rows show verified Social avatar and name in grants table', async () => {
+test('follower rows show the picture and name Social proves in grants table', async () => {
   const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host', 'ann'] })
-  const participants = [{ memberId: 'ann', status: 'friend' as const, identity: { handle: 'ann#T', name: 'ann', displayName: 'Ann Social', avatar: 'data:image/png;base64,ANN' }, self: false }]
-  const social: SocialPresenceApi = {
-    attach: async () => ({
-      participants: () => participants,
-      of: id => participants.find(p => p.memberId === id) ?? { memberId: id, status: 'silent', identity: null, self: id === 'host' },
-      on: () => () => {},
-      ingest: () => false,
-      memberJoined: () => {},
-      memberLeft: () => {},
-      announce: async () => {},
-      detach: async () => {},
-    }),
-  }
-  current.store = createPartyStore(api(fake.room), memoryStorage(), social)
+  const social = fakePresence()
+  social.prove('ann', { name: 'ann', displayName: 'Ann Social', friend: true, picture: 'data:image/png;base64,ANN' })
+  current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
   await current.store.create()
   const host = mount(withIntl(<PartyGrants/>))
   hosts.push(host)

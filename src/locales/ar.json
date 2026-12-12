@@ -687,7 +687,6 @@
   "in {countdown}": "بعد {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "بالحالة {status, select, WATCHING {«أقرؤه»} REWATCHING {«أعيد قراءته»} COMPLETED {«مكتمل»} PAUSED {«متوقف مؤقتًا»} DROPPED {«متروك»} PLANNING {«سأقرؤه»} other {لا يعرفها Stub}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "بالحالة {status, select, WATCHING {«أشاهده»} REWATCHING {«أعيد مشاهدته»} COMPLETED {«مكتمل»} PAUSED {«متوقف مؤقتًا»} DROPPED {«متروك»} PLANNING {«سأشاهده»} other {لا يعرفها Stub}}",
-  "new key#a friend whose Social signing key changed": "مفتاح جديد",
   "no score": "بلا تقييم",
   "stub v{version}, commit {commit}": "stub الإصدار {version}، الإيداع {commit}",
   "trace.moe could not search this picture.": "تعذّر على trace.moe البحث في هذه الصورة.",

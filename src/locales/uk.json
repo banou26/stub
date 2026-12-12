@@ -687,7 +687,6 @@
   "in {countdown}": "через {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {статус «Читаю»} REWATCHING {статус «Перечитую»} COMPLETED {статус «Прочитано»} PAUSED {статус «Відкладено»} DROPPED {статус «Покинуто»} PLANNING {статус «У планах»} other {статус, якого Stub не знає}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {статус «Дивлюся»} REWATCHING {статус «Переглядаю»} COMPLETED {статус «Переглянуто»} PAUSED {статус «Відкладено»} DROPPED {статус «Покинуто»} PLANNING {статус «У планах»} other {статус, якого Stub не знає}}",
-  "new key#a friend whose Social signing key changed": "новий ключ",
   "no score": "без оцінки",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe не зміг виконати пошук за цим зображенням.",

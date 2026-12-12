@@ -687,7 +687,6 @@
   "in {countdown}": "{countdown}後",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {狀態「在讀」} REWATCHING {狀態「重讀中」} COMPLETED {狀態「讀過」} PAUSED {狀態「擱置」} DROPPED {狀態「拋棄」} PLANNING {狀態「想讀」} other {Stub 不認得的狀態}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {狀態「在看」} REWATCHING {狀態「重看中」} COMPLETED {狀態「看過」} PAUSED {狀態「擱置」} DROPPED {狀態「拋棄」} PLANNING {狀態「想看」} other {Stub 不認得的狀態}}",
-  "new key#a friend whose Social signing key changed": "新金鑰",
   "no score": "無評分",
   "stub v{version}, commit {commit}": "stub v{version}，提交 {commit}",
   "trace.moe could not search this picture.": "trace.moe 無法搜尋這張圖片。",

@@ -1,6 +1,6 @@
 import type { rooms } from '@fkn/lib'
 import type { EmbedTracks, TrackKind } from '../embed-tracks'
-import type { Participant, Presence, RoomBinding } from '../social'
+import type { Person, Presence, Social } from '../social'
 import type { Ask, Control, Grants, PartyMessage, PlaybackState } from './protocol'
 import type { MyTrack } from './tracks'
 import type { FollowerStatus } from './status'
@@ -30,11 +30,11 @@ export type PartyState =
   | { status: 'ended', reason: PartyEndReason }
   | { status: 'failed', code: rooms.RoomsErrorCode | 'unknown' }
 
-/** The slice of `@banou/social` room presence the party store uses, injectable for tests. */
-export type SocialPresenceApi = { attach: (binding: RoomBinding) => Promise<Presence> }
+/** The slice of `@banou/social` the party store uses, who Social proves in a room, injectable for tests. */
+export type SocialPresenceApi = Pick<Social, 'presence'>
 
-/** Who is in the party, as the party page lists them. */
-export type PartyMember = { id: string, name?: string, identity?: Participant, host: boolean, self: boolean }
+/** Who is in the party, as the party page lists them; who Social proves they are is read at each draw (`personOf`). */
+export type PartyMember = { id: string, name?: string, host: boolean, self: boolean }
 
 /**
  * One line of the room's chat. `seq` is the api's, so two tabs order it the same way. A line is what a member typed,
@@ -73,16 +73,19 @@ export type PartyStore = {
   resume: () => Promise<void>
   /** Steering is the host's; talking is anyone's. A guest's steering message is dropped here. */
   send: (message: PartyMessage) => void
-  /** Everyone in the party, names and verified social identities included where known. */
+  /** Everyone in the party, with the names known. */
   roster: () => Promise<PartyMember[]>
   /**
-   * What a member is called: friend nickname, verified Social name, self-declared nickname, or
-   * undefined when none is known.
+   * What a member is called: what Social calls them once it proves who they are (a friend's nickname, else their
+   * display name, else their Social name), else the name they gave the party, else undefined.
    */
   nameOf: (id: string) => string | undefined
-  /** Verified Social participant for a member, or undefined while silent/unverified. */
-  identityOf: (id: string) => Participant | undefined
-  /** Subscribes to Social room presence updates (names, avatars, friend badges). */
+  /**
+   * Who Social proves a member is, or undefined until it does. Its `picture` is a `blob:` address a later change may
+   * revoke: read it at each draw and never keep it.
+   */
+  personOf: (id: string) => Person | undefined
+  /** Subscribes to Social room presence updates (names, pictures, friend marks). */
   onPresence: (listener: () => void) => () => void
   /** The chat so far, newest last. */
   chat: () => PartyChatLine[]
@@ -208,16 +211,11 @@ const defaultStorage = (): StorageLike | undefined => {
 const isRoomsError = (error: unknown): error is rooms.RoomsError =>
   error instanceof Error && typeof (error as { code?: unknown }).code === 'string'
 
-const MAX_PENDING_SOCIAL = 64
-
 export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined = defaultStorage(), social?: SocialPresenceApi): PartyStore => {
   let state: PartyState = { status: 'idle' }
   let room: Room | undefined
   let unlisten: (() => void) | undefined
   let presence: Presence | undefined
-  let presenceUnlisten: (() => void) | undefined
-  let pendingSocial: { from: string, frame: string, at: number, seq: number }[] = []
-  let pendingMembership: { type: 'joined' | 'left', id: string }[] = []
   const presenceListeners = new Set<() => void>()
   const snapshot: PartySnapshot = { path: '/', y: 0 }
   const stateListeners = new Set<(state: PartyState) => void>()
@@ -265,20 +263,8 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
 
   const tell = (message: PartyMessage, meta: PartyMessageMeta) => { for (const listener of messageListeners) listener(message, meta) }
   const notifyPresence = () => { for (const listener of presenceListeners) listener() }
-  const verifiedOf = (id: string): Participant | undefined => {
-    const participant = presence?.of(id)
-    return participant?.identity ? participant : undefined
-  }
-  const resolvedNameOf = (id: string): string | undefined => {
-    const participant = verifiedOf(id)
-    const identity = participant?.identity
-    if (identity) {
-      if (participant.status === 'friend' && identity.nickname?.trim()) return identity.nickname.trim()
-      if (identity.displayName.trim()) return identity.displayName.trim()
-      if (identity.name) return identity.name
-    }
-    return names.get(id)
-  }
+  const personOf = (id: string): Person | undefined => presence?.of(id).person ?? undefined
+  const nameOf = (id: string): string | undefined => personOf(id)?.displayName || names.get(id)
 
   const memberCount = async (joined: Room) => {
     const members = await joined.members().catch(() => undefined)
@@ -419,14 +405,10 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     clock = undefined
     pings.clear()
     mine = FOLLOW_PARTY
-    presenceUnlisten?.()
-    presenceUnlisten = undefined
-    const detaching = presence
+    const ending = presence
     presence = undefined
-    pendingSocial = []
-    pendingMembership = []
-    if (detaching) {
-      void detaching.detach().catch(() => {})
+    if (ending) {
+      ending.end()
       notifyPresence()
     }
   }
@@ -443,6 +425,15 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     partyTracks = {}
     setState({ status: 'active', role, invite: joined.invite, members: 1, self: joined.self.id, owner: joined.owner })
     remember(joined.invite)
+    // Social hears the room's members and its own frames itself, carried in the party's messages
+    presence = social?.presence(joined, {
+      wrap: frame => encodePartyMessage({ t: 'social', p: frame }),
+      unwrap: text => {
+        const message = decodePartyMessage(text)
+        return message?.t === 'social' ? message.p : null
+      },
+    })
+    presence?.on(notifyPresence)
 
     unlisten = await joined.on(event => {
       if (room !== joined) return
@@ -494,13 +485,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
             if (role === 'host' && message.c === 'subs') choose('subtitles', message.sub)
             if (role === 'host' && message.c === 'audio') choose('audio', message.audio)
           }
-          if (message.t === 'social') {
-            if (presence) presence.ingest(from, message.p, event.message.at, event.message.seq)
-            else if (pendingSocial.length < MAX_PENDING_SOCIAL) {
-              pendingSocial.push({ from, frame: message.p, at: event.message.at, seq: event.message.seq })
-            }
-            return
-          }
+          if (message.t === 'social') return
           if (message.t === 'name') names.set(from, message.name)
           if (message.t === 'status' && role === 'host' && !self) {
             const { t: _, ...told } = message
@@ -520,10 +505,6 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
           // it again, since a joiner heard none of the introductions.
           if (role === 'host') send(whereWeAre())
           if (ownName) send({ t: 'name', name: ownName })
-          if (presence) presence.memberJoined(event.member.id)
-          else if (social && pendingMembership.length < MAX_PENDING_SOCIAL) {
-            pendingMembership.push({ type: 'joined', id: event.member.id })
-          }
           void memberCount(joined)
           return
         }
@@ -538,10 +519,6 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
           // stays: the same tab comes back with the same id after the seat hold, and "everyone except
           // Sam" must not lift because Sam's connection dropped.
           statuses.delete(event.id)
-          if (presence) presence.memberLeft(event.id)
-          else if (social && pendingMembership.length < MAX_PENDING_SOCIAL) {
-            pendingMembership.push({ type: 'left', id: event.id })
-          }
           const entry = issued?.by[event.id]
           if (role === 'host' && issued && entry && !Object.values(entry).includes(false)) {
             issued = { ...issued, by: Object.fromEntries(Object.entries(issued.by).filter(([id]) => id !== event.id)) }
@@ -565,37 +542,6 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     introductions = setInterval(() => { if (ownName) send({ t: 'name', name: ownName }) }, NAME_HEARTBEAT_MS)
     if (ownName) send({ t: 'name', name: ownName })
     void memberCount(joined)
-    if (social) {
-      const currentRoom = joined
-      void social.attach({
-        roomId: joined.id,
-        selfMemberId: joined.self.id,
-        send: frame => { if (room === currentRoom) send({ t: 'social', p: frame }) },
-      }).then(async attached => {
-        if (room !== currentRoom) {
-          await attached.detach().catch(() => {})
-          return
-        }
-        const currentMembers = await joined.members().catch(() => [])
-        if (room !== currentRoom) {
-          await attached.detach().catch(() => {})
-          return
-        }
-        presence = attached
-        presenceUnlisten = attached.on(() => notifyPresence())
-        for (const member of currentMembers) {
-          if (member.id !== joined.self.id) attached.memberJoined(member.id)
-        }
-        for (const event of pendingMembership.splice(0)) {
-          if (event.type === 'joined' && event.id !== joined.self.id) attached.memberJoined(event.id)
-          else if (event.type === 'left') attached.memberLeft(event.id)
-        }
-        for (const buffered of pendingSocial.splice(0)) {
-          attached.ingest(buffered.from, buffered.frame, buffered.at, buffered.seq)
-        }
-        notifyPresence()
-      }, () => {})
-    }
     void joined.closed.then(({ reason }) => {
       if (room !== joined) return
       detach()
@@ -683,26 +629,22 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
       }
       if (!following) { following = true; setState({ ...state }) }
     },
-    nameOf: resolvedNameOf,
-    identityOf: verifiedOf,
+    nameOf,
+    personOf,
     onPresence: listener => { presenceListeners.add(listener); return () => { presenceListeners.delete(listener) } },
     roster: async () => {
       if (!room) return []
       const current = room
       const members = await current.members().catch(() => [])
-      return members.map(member => {
-        const identity = verifiedOf(member.id)
-        return {
-          id: member.id,
-          name: resolvedNameOf(member.id),
-          ...identity ? { identity } : {},
-          host: member.id === current.owner,
-          self: member.id === current.self.id,
-        }
-      })
+      return members.map(member => ({
+        id: member.id,
+        name: nameOf(member.id),
+        host: member.id === current.owner,
+        self: member.id === current.self.id,
+      }))
     },
     chat: () => lines.map(line => {
-      const name = resolvedNameOf(line.from) ?? line.name
+      const name = nameOf(line.from) ?? line.name
       return name === line.name ? line : { ...line, name }
     }),
     setName: name => {

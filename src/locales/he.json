@@ -687,7 +687,6 @@
   "in {countdown}": "בעוד {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "בסטטוס {status, select, WATCHING {״בקריאה״} REWATCHING {״קריאה חוזרת״} COMPLETED {״הושלם״} PAUSED {״מושהה״} DROPPED {״ננטש״} PLANNING {״מתוכנן״} other {ש-Stub לא מכיר}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "בסטטוס {status, select, WATCHING {״בצפייה״} REWATCHING {״צפייה חוזרת״} COMPLETED {״הושלם״} PAUSED {״מושהה״} DROPPED {״ננטש״} PLANNING {״מתוכנן״} other {ש-Stub לא מכיר}}",
-  "new key#a friend whose Social signing key changed": "מפתח חדש",
   "no score": "ללא ציון",
   "stub v{version}, commit {commit}": "stub גרסה {version}, קומיט {commit}",
   "trace.moe could not search this picture.": "trace.moe לא הצליח לחפש את התמונה הזו.",

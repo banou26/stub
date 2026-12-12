@@ -234,7 +234,7 @@ const PartyChat = () => {
               : (
                 <div key={line.seq} className={`line${line.self ? ' self' : ''}`}>
                   <span className="who">
-                    <PartyAvatar participant={party.identityOf(line.from)} size={18}/>
+                    <PartyAvatar person={party.personOf(line.from)} size={18}/>
                     <span>{memberLabel(intl, line, owner)}</span>
                   </span>
                   <span className="text">{line.text}</span>

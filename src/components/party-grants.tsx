@@ -162,7 +162,7 @@ const PartyGrants = ({ page }: { page?: string }) => {
                 <th scope="row" title={label}>
                   <span className="who">
                     {shown && <StatusIcon s={shown.s}/>}
-                    <PartyAvatar participant={member.identity} size={18}/>
+                    <PartyAvatar person={party.personOf(member.id)} size={18}/>
                     <span className="name">{label}</span>
                     {shown?.time !== undefined && <span className="time">{clockText(shown.time, durationLocale())}</span>}
                   </span>

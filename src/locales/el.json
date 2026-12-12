@@ -687,7 +687,6 @@
   "in {countdown}": "σε {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {την κατάσταση «Το διαβάζω»} REWATCHING {την κατάσταση «Το ξαναδιαβάζω»} COMPLETED {την κατάσταση «Το τελείωσα»} PAUSED {την κατάσταση «Σε παύση»} DROPPED {την κατάσταση «Το παράτησα»} PLANNING {την κατάσταση «Θα το διαβάσω»} other {μια κατάσταση που δεν γνωρίζει το Stub}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {την κατάσταση «Το βλέπω»} REWATCHING {την κατάσταση «Το ξαναβλέπω»} COMPLETED {την κατάσταση «Το τελείωσα»} PAUSED {την κατάσταση «Σε παύση»} DROPPED {την κατάσταση «Το παράτησα»} PLANNING {την κατάσταση «Θα το δω»} other {μια κατάσταση που δεν γνωρίζει το Stub}}",
-  "new key#a friend whose Social signing key changed": "νέο κλειδί",
   "no score": "χωρίς βαθμολογία",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "Το trace.moe δεν μπόρεσε να κάνει αναζήτηση με αυτή την εικόνα.",

@@ -2,12 +2,13 @@
 import { mount, unmount, withIntl } from './dom'
 
 import type { PartyMessage, PlaybackState } from '../../../src/party/protocol'
-import { createPartyStore, type PartyStore, type SocialPresenceApi } from '../../../src/party/store'
+import { createPartyStore, type PartyStore } from '../../../src/party/store'
 
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
 
 import { encodePartyMessage } from '../../../src/party/protocol'
+import { fakePresence } from '../party/fake-presence'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
 
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
@@ -141,23 +142,10 @@ describe('the chat\'s English', () => {
     expect(host.querySelector('.empty')).toBeNull()
   })
 
-  test('renders verified Social username and avatar in chat and updates lines when presence arrives', async () => {
+  test('renders the name and picture Social proves in chat, and updates lines when presence arrives', async () => {
     const fake = fakeRoom({ self: 'me', owner: 'host', members: ['host', 'me', 'alice1'] })
-    const map = new Map<string, { memberId: string, status: 'verified', identity: { handle: string, name: string, displayName: string, avatar: string | null }, self: boolean }>()
-    const listeners = new Set<(list: unknown[]) => void>()
-    const social: SocialPresenceApi = {
-      attach: async () => ({
-        participants: () => [...map.values()],
-        of: id => map.get(id) ?? { memberId: id, status: 'silent', identity: null, self: id === 'me' },
-        on: l => { listeners.add(l as never); return () => listeners.delete(l as never) },
-        ingest: () => false,
-        memberJoined: () => {},
-        memberLeft: () => {},
-        announce: async () => {},
-        detach: async () => {},
-      }),
-    }
-    current.store = createPartyStore(api(fake.room), memoryStorage(), social)
+    const social = fakePresence()
+    current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
     await current.store.join(INVITE)
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
 
@@ -170,10 +158,7 @@ describe('the chat\'s English', () => {
     expect(host.querySelector('.line .who')?.textContent).toBe('alice1')
     expect(host.querySelector('.line .party-avatar')).toBeNull()
 
-    await act(async () => {
-      map.set('alice1', { memberId: 'alice1', status: 'verified', identity: { handle: 'alice#H', name: 'alice', displayName: 'Alice', avatar: 'data:image/png;base64,BBB' }, self: false })
-      for (const l of listeners) l([...map.values()])
-    })
+    await act(async () => { social.prove('alice1', { name: 'alice', displayName: 'Alice', picture: 'data:image/png;base64,BBB' }) })
     expect(host.querySelector('.line .who')?.textContent).toBe('Alice')
     expect(host.querySelector('.line .party-avatar img')?.getAttribute('src')).toBe('data:image/png;base64,BBB')
   })

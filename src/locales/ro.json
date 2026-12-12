@@ -687,7 +687,6 @@
   "in {countdown}": "în {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {starea În curs} REWATCHING {starea Recitire} COMPLETED {starea Terminat} PAUSED {starea În pauză} DROPPED {starea Abandonat} PLANNING {starea De citit} other {o stare pe care Stub nu o cunoaște}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {starea În curs} REWATCHING {starea Revizionare} COMPLETED {starea Terminat} PAUSED {starea În pauză} DROPPED {starea Abandonat} PLANNING {starea De văzut} other {o stare pe care Stub nu o cunoaște}}",
-  "new key#a friend whose Social signing key changed": "cheie nouă",
   "no score": "fără scor",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe nu a putut căuta această imagine.",

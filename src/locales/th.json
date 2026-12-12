@@ -687,7 +687,6 @@
   "in {countdown}": "ในอีก {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {สถานะกำลังอ่าน} REWATCHING {สถานะอ่านซ้ำ} COMPLETED {สถานะอ่านจบแล้ว} PAUSED {สถานะพักไว้} DROPPED {สถานะเลิกอ่าน} PLANNING {สถานะวางแผนจะอ่าน} other {สถานะที่ Stub ไม่รู้จัก}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {สถานะกำลังดู} REWATCHING {สถานะดูซ้ำ} COMPLETED {สถานะดูจบแล้ว} PAUSED {สถานะพักไว้} DROPPED {สถานะเลิกดู} PLANNING {สถานะวางแผนจะดู} other {สถานะที่ Stub ไม่รู้จัก}}",
-  "new key#a friend whose Social signing key changed": "คีย์ใหม่",
   "no score": "ไม่มีคะแนน",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe ค้นหารูปภาพนี้ไม่ได้",

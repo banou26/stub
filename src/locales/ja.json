@@ -687,7 +687,6 @@
   "in {countdown}": "あと{countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {ステータス「読書中」} REWATCHING {ステータス「再読中」} COMPLETED {ステータス「読了」} PAUSED {ステータス「一時停止中」} DROPPED {ステータス「読書中止」} PLANNING {ステータス「読書予定」} other {Stub の知らないステータス}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {ステータス「視聴中」} REWATCHING {ステータス「再視聴中」} COMPLETED {ステータス「視聴完了」} PAUSED {ステータス「一時停止中」} DROPPED {ステータス「視聴中止」} PLANNING {ステータス「視聴予定」} other {Stub の知らないステータス}}",
-  "new key#a friend whose Social signing key changed": "新しい鍵",
   "no score": "スコアなし",
   "stub v{version}, commit {commit}": "stub v{version}、コミット {commit}",
   "trace.moe could not search this picture.": "trace.moe でこの画像を検索できませんでした。",

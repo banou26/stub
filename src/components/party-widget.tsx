@@ -273,7 +273,7 @@ const PartyWidget = () => {
     void party.roster().then(list => { if (!cancelled) setRoster(list) })
     return () => { cancelled = true }
   }, [open, live, memberCount, presence])
-  const socialMembers = roster.filter(member => member.identity?.identity)
+  const socialMembers = roster.filter(member => party.personOf(member.id))
   const renderAvatars = () => {
     if (!socialMembers.length) return undefined
     const shown = socialMembers.slice(0, 6)
@@ -282,7 +282,7 @@ const PartyWidget = () => {
       <div className="avatars">
         {shown.map(member => (
           <span key={member.id} className="avatars-member" title={member.name ?? member.id}>
-            <PartyAvatar participant={member.identity} size={24}/>
+            <PartyAvatar person={party.personOf(member.id)} size={24}/>
           </span>
         ))}
         {extra > 0 && <span className="avatars-more">{intl.formatNumber(extra, { signDisplay: 'always' })}</span>}

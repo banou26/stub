@@ -687,7 +687,6 @@
   "in {countdown}": "{countdown} múlva",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {állapot: Olvasom} REWATCHING {állapot: Újraolvasom} COMPLETED {állapot: Befejezve} PAUSED {állapot: Szüneteltetve} DROPPED {állapot: Abbahagyva} PLANNING {állapot: Tervezem} other {a Stub számára ismeretlen állapot}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {állapot: Nézem} REWATCHING {állapot: Újranézem} COMPLETED {állapot: Befejezve} PAUSED {állapot: Szüneteltetve} DROPPED {állapot: Abbahagyva} PLANNING {állapot: Tervezem} other {a Stub számára ismeretlen állapot}}",
-  "new key#a friend whose Social signing key changed": "új kulcs",
   "no score": "nincs pontszám",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "A trace.moe nem tudott keresni ezzel a képpel.",

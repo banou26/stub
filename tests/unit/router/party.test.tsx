@@ -1,7 +1,7 @@
 // FIRST: ../components/dom installs the document @emotion/react reads at module scope.
 import { mount, unmount, withIntl } from '../components/dom'
 
-import { createPartyStore, type PartyStore, type SocialPresenceApi } from '../../../src/party/store'
+import { createPartyStore, type PartyStore } from '../../../src/party/store'
 
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
@@ -10,6 +10,7 @@ import { memoryLocation } from 'wouter/memory-location'
 
 import { encodePartyMessage } from '../../../src/party/protocol'
 import { inviteFromHash } from '../../../src/party/invite'
+import { fakePresence } from '../party/fake-presence'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
 
 // the REAL store, over a fake room each test builds, behind the module the page imports
@@ -111,27 +112,15 @@ describe('the party page\'s English', () => {
     expect(host.querySelector('.section:last-child button')?.textContent).toBe(' End party')
   })
 
-  test('renders verified Social avatar, username, @handle and friend/rekeyed badges cleanly', async () => {
-    const listeners = new Set<(list: unknown[]) => void>()
-    const participants = [
-      { memberId: 'host', status: 'friend' as const, identity: { handle: 'host#TAG1', name: 'alice', displayName: 'Alice', avatar: 'data:image/png;base64,AAAA', nickname: 'Ali' }, self: true },
-      { memberId: 'bob', status: 'verified' as const, identity: { handle: 'bob#TAG2', name: 'bob', displayName: '', avatar: null, identicon: 'data:image/svg+xml,bob' }, self: false },
-      { memberId: 'eve', status: 'rekeyed' as const, identity: { handle: 'eve#TAG3', name: 'eve', displayName: 'Eve', avatar: null }, self: false },
-    ]
-    const social: SocialPresenceApi = {
-      attach: async () => ({
-        participants: () => participants,
-        of: id => participants.find(p => p.memberId === id) ?? { memberId: id, status: 'silent', identity: null, self: id === 'host' },
-        on: listener => { listeners.add(listener as never); return () => listeners.delete(listener as never) },
-        ingest: () => false,
-        memberJoined: () => {},
-        memberLeft: () => {},
-        announce: async () => {},
-        detach: async () => {},
-      }),
-    }
+  // Mutation: read the friend mark from anything but Social's own word, and a friend under a new key shows as one.
+  test('renders the picture, the name and the @name Social proves, and the friend mark Social gives, with no other', async () => {
+    const social = fakePresence()
+    social.prove('host', { name: 'alice', displayName: 'Ali', friend: true, picture: 'data:image/png;base64,AAAA' })
+    social.prove('bob', { name: 'bob', displayName: 'bob', picture: 'data:image/svg+xml,bob' })
+    // a friend under a new key, whom Social shows by name and no longer as a friend
+    social.prove('eve', { name: 'eve', displayName: 'Eve' })
     const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host', 'bob', 'eve'] })
-    current.store = createPartyStore(api(fake.room), memoryStorage(), social)
+    current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
     const host = await page('', store => store.create())
 
     const hostRow = host.querySelector('[data-member="host"]')!
@@ -145,36 +134,36 @@ describe('the party page\'s English', () => {
     expect(bobRow.querySelector('.name.grow')?.textContent).toBe('@bob')
 
     const eveRow = host.querySelector('[data-member="eve"]')!
-    expect(eveRow.querySelector('.badge.warn')?.textContent).toBe('new key')
+    expect([eveRow.querySelector('.name')?.textContent, eveRow.querySelector('.handle')?.textContent]).toEqual(['Eve', '@eve'])
+    expect([...eveRow.querySelectorAll('.badge')].map(b => b.textContent)).toEqual([])
   })
 
-  test('ignores empty/unsafe avatar URLs and uses friend nickname initial as fallback', async () => {
-    const participants = [
-      { memberId: 'host', status: 'friend' as const, identity: { handle: 'host#TAG1', name: 'alice', displayName: 'Alice', avatar: '', identicon: 'data:image/svg+xml,fallback', nickname: 'Zed' }, self: true },
-      { memberId: 'bob', status: 'verified' as const, identity: { handle: 'bob#TAG2', name: 'bob', displayName: 'Bob', avatar: 'javascript:alert(1)' }, self: false },
-      { memberId: 'carol', status: 'friend' as const, identity: { handle: 'carol#TAG3', name: 'carol', displayName: 'Carol', avatar: null, nickname: 'Mina' }, self: false },
-    ]
-    const social: SocialPresenceApi = {
-      attach: async () => ({
-        participants: () => participants,
-        of: id => participants.find(p => p.memberId === id) ?? { memberId: id, status: 'silent', identity: null, self: id === 'host' },
-        on: () => () => {},
-        ingest: () => false,
-        memberJoined: () => {},
-        memberLeft: () => {},
-        announce: async () => {},
-        detach: async () => {},
-      }),
-    }
+  test('reads each picture at each draw: a change of Social draws the new one', async () => {
+    const social = fakePresence()
+    social.prove('host', { picture: 'blob:https://stub.test/first' })
+    const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host'] })
+    current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
+    const host = await page('', store => store.create())
+    const picture = () => host.querySelector('[data-member="host"] .party-avatar img')?.getAttribute('src')
+    expect(picture()).toBe('blob:https://stub.test/first')
+    await act(() => { social.prove('host', { picture: 'blob:https://stub.test/second' }) })
+    await settle()
+    expect(picture()).toBe('blob:https://stub.test/second')
+  })
+
+  test('ignores an empty or unsafe picture and draws the initial of the name Social gives, a nickname included', async () => {
+    const social = fakePresence()
+    social.prove('host', { name: 'alice', displayName: 'Zed', friend: true, picture: '' })
+    social.prove('bob', { name: 'bob', displayName: 'Bob', picture: 'javascript:alert(1)' })
+    social.prove('carol', { name: 'carol', displayName: 'Mina', friend: true, picture: 'https://evil.example/carol.png' })
     const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host', 'bob', 'carol'] })
-    current.store = createPartyStore(api(fake.room), memoryStorage(), social)
+    current.store = createPartyStore(api(fake.room), memoryStorage(), social.social)
     const host = await page('', store => store.create())
 
-    expect(host.querySelector('[data-member="host"] .party-avatar img')?.getAttribute('src')).toBe('data:image/svg+xml,fallback')
-    expect(host.querySelector('[data-member="bob"] .party-avatar img')).toBeNull()
-    expect(host.querySelector('[data-member="bob"] .party-avatar')?.textContent).toBe('B')
-    expect(host.querySelector('[data-member="carol"] .party-avatar img')).toBeNull()
-    expect(host.querySelector('[data-member="carol"] .party-avatar')?.textContent).toBe('M')
+    for (const [member, initial] of [['host', 'Z'], ['bob', 'B'], ['carol', 'M']]) {
+      expect(host.querySelector(`[data-member="${member}"] .party-avatar img`), member).toBeNull()
+      expect(host.querySelector(`[data-member="${member}"] .party-avatar`)?.textContent, member).toBe(initial)
+    }
   })
 })
 

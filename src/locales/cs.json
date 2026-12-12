@@ -687,7 +687,6 @@
   "in {countdown}": "za {countdown}",
   "it as {status, select, WATCHING {Reading} REWATCHING {Rereading} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to read} other {a status stub does not know}}": "{status, select, WATCHING {stav Čtu} REWATCHING {stav Znovu čtu} COMPLETED {stav Dokončeno} PAUSED {stav Pozastaveno} DROPPED {stav Zahozeno} PLANNING {stav Plánuji} other {stav, který Stub nezná}}",
   "it as {status, select, WATCHING {Watching} REWATCHING {Rewatching} COMPLETED {Completed} PAUSED {Paused} DROPPED {Dropped} PLANNING {Plan to watch} other {a status stub does not know}}": "{status, select, WATCHING {stav Sleduji} REWATCHING {stav Znovu sleduji} COMPLETED {stav Dokončeno} PAUSED {stav Pozastaveno} DROPPED {stav Zahozeno} PLANNING {stav Plánuji} other {stav, který Stub nezná}}",
-  "new key#a friend whose Social signing key changed": "nový klíč",
   "no score": "bez hodnocení",
   "stub v{version}, commit {commit}": "stub v{version}, commit {commit}",
   "trace.moe could not search this picture.": "trace.moe nedokázal tento obrázek prohledat.",
