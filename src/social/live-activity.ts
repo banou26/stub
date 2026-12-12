@@ -92,9 +92,8 @@ export const watchingActivityOf = (
  * no title given (`updateMeta(undefined)`, a title the viewer keeps out). A read is never first shown paused. Its speed
  * is the one the viewer picked, which a watch party's catch-up nudge (`nudgeOf`) leaves as it was, or each nudge would
  * move Discord's end time and back. From the first report that plays with a title it listens to Social's access until
- * `dispose`: it sets nothing until Social answers, nor while Social answers live activity not allowed, and shows what
- * plays as soon as Social says it is; Social not ready takes each set, and shows one once it can. `dispose` ends the
- * session.
+ * `dispose`, which the library reads again each time the page shows: it sets nothing until Social answers that live
+ * activity is allowed, and shows what plays as soon as it does. `dispose` ends the session.
  */
 export const createLiveActivitySession = (
   calls: Pick<Social, 'activity' | 'onAccess'>,
@@ -124,7 +123,7 @@ export const createLiveActivitySession = (
       access = next
       show()
     })
-    if (!access || (access.ready && !access.activity)) return hide()
+    if (!access?.ready || !access.activity) return hide()
     if (last.paused && (pauseShown || (kind === 'reading' && shows !== 'playing'))) return
     const time = last.paused ? last.time : last.time + (now() - last.at) / 1000 * last.rate
     const activity = watchingActivityOf({ ...meta, ...last, time }, origin(), kind)

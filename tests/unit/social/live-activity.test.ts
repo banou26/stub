@@ -240,16 +240,21 @@ describe('createLiveActivitySession', () => {
     }
   })
 
-  // Social cannot tell yet: it takes each set, and shows the next once it can
-  test('Social not ready takes each set, whatever the reason', async () => {
+  // Mutation: set while Social cannot tell, and what plays reaches Social before it read the viewer's allow.
+  test('nothing is set while Social is not ready, whatever the reason, and it plays from where it is once Social is', async () => {
     for (const reason of ['unavailable', 'locked', 'setup', 'signed-out'] as const) {
+      let now = 1_700_000_000_000
       const fake = fakeCalls({ ready: false, reason })
-      const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => 1_700_000_000_000 })
+      const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
       session.updateMeta(BASE_META)
       session.report({ paused: false, time: 10, rate: 1, duration: 1440 })
       await flushMicrotasks()
+      now += 5_000
       session.report({ paused: false, time: 15, rate: 1, duration: 1440 })
-      expect(fake.sets.map(activity => activity?.playback?.position), reason).toEqual([10, 15])
+      expect(fake.sets, reason).toEqual([])
+      now += 3_000
+      fake.tell(ALLOWED)
+      expect(fake.sets.map(activity => activity?.playback?.position), reason).toEqual([18])
       session.dispose()
     }
   })
