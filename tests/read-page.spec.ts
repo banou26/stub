@@ -1954,10 +1954,11 @@ test('the card friends see on Social: nothing on opening or at a key, one readin
 })
 
 // Social tells the open page each answer given there (@banou/social 0.1.2), so a card held back until Social allows it
-// shows once it does, from the chapter as it is read then
+// shows once it does, from the chapter as it is read then. Social out of reach, its package not connected, is the
+// library's to try again each 30 s (tests/unit/social/live-activity-library.test.ts)
 for (const [how, first] of [
   ['asked there', { ready: true, posts: [], activity: false, asked: ['activity'] }],
-  ['out of reach', { ready: false, reason: 'unavailable' }],
+  ['answering unavailable', { ready: false, reason: 'unavailable' }],
 ] as const) {
   test(`the card friends see on Social, with Social ${how} at the first scroll: none until Social allows it, then one at once, with no scroll`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
