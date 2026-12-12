@@ -12,22 +12,30 @@ vi.mock('lucide-react', () => Object.fromEntries(['Check', 'ChevronDown', 'Searc
 // broker: `installed` says whether stub installed it, `access` what it answers, `down` makes each call throw, and a read
 // of where the viewer stands answers once `answered` settles. An ask is recorded as Social records it: posts asked
 // until the viewer allows them, and for an app allowed to post, the kinds it lacks asked beside the ones it keeps.
+// As Social's package, each watch the page opens reads at once, then is told each change: an ask or a stop at once, and
+// one made on Social (`social.tell()`, after a write of `access`), which a write alone is until Social tells it, as
+// one made on another device is for up to a minute. `reads` counts the page's own reads, never a watch's.
 // Social's popup is `window.open`, which `opened` records and which opens nothing, as a browser blocking it.
 
 type Access = import('@banou/social').Access
 type Ready = Extract<Access, { ready: true }>
 
-const social = vi.hoisted(() => ({
-  installed: false,
-  down: false,
-  access: { ready: true, posts: [], activity: false, asked: [] } as Access,
-  installs: 0,
-  reads: 0,
-  asks: [] as object[],
-  stops: [] as string[][],
-  answered: Promise.resolve(),
-  close: () => {},
-}))
+const social = vi.hoisted(() => {
+  const state = {
+    installed: false,
+    down: false,
+    access: { ready: true, posts: [], activity: false, asked: [] } as Access,
+    installs: 0,
+    reads: 0,
+    asks: [] as object[],
+    stops: [] as string[][],
+    answered: Promise.resolve(),
+    watches: new Set<(access: Access) => void>(),
+    close: () => {},
+    tell: () => { for (const watch of state.watches) watch(state.access) },
+  }
+  return state
+})
 vi.mock('@fkn/lib/packages', () => ({
   install: async (_uri: string, options: { noConfirm?: boolean }) => {
     social.installs++
@@ -44,6 +52,20 @@ vi.mock('@fkn/lib/packages', () => ({
           social.reads++
           return social.access
         },
+        // told what it was not told last, a turn later, as over the connection
+        watch: async (told: (access: Access) => void) => {
+          if (social.down) throw new Error('down')
+          let last = ''
+          const watch = (now: Access) => {
+            const said = JSON.stringify(now)
+            if (said === last) return
+            last = said
+            queueMicrotask(() => told(now))
+          }
+          social.watches.add(watch)
+          void social.answered.then(() => { if (social.watches.has(watch)) watch(social.access) })
+          return async () => { social.watches.delete(watch) }
+        },
         ask: async (want: { posts?: Ready['posts'], activity?: true }) => {
           if (social.down) throw new Error('down')
           social.asks.push(want)
@@ -52,12 +74,14 @@ vi.mock('@fkn/lib/packages', () => ({
           if (want.posts?.some(kind => !now.posts.includes(kind))) asked.add('posts')
           if (want.activity && !now.activity) asked.add('activity')
           social.access = { ...now, asked: [...asked] }
+          social.tell()
           return social.access
         },
         stop: async (what: ('posts' | 'activity')[]) => {
           social.stops.push(what)
           const now = social.access as Ready
           social.access = { ...now, ...what.includes('posts') ? { posts: [] } : {}, ...what.includes('activity') ? { activity: false } : {}, asked: now.asked.filter(one => !what.includes(one)) }
+          social.tell()
           return social.access
         },
       },
@@ -94,7 +118,7 @@ afterEach(() => { vi.unstubAllGlobals() })
 beforeEach(() => {
   // the one connection the page keeps ends, so each test connects afresh
   social.close()
-  Object.assign(social, { installed: false, down: false, access: NOTHING, installs: 0, reads: 0, asks: [], stops: [], answered: Promise.resolve() })
+  Object.assign(social, { installed: false, down: false, access: NOTHING, installs: 0, reads: 0, asks: [], stops: [], answered: Promise.resolve(), watches: new Set() })
 })
 
 const hosts: HTMLElement[] = []
@@ -151,6 +175,7 @@ test('reads where the viewer stands each time it is shown or comes back into vie
   social.access = { ...NOTHING, asked: ['posts'] }
   const { on, line } = await render()
   expect([on(), line()]).toEqual([true, [['BUTTON', 'Allow it on Social.']]])
+  // a change Social has not told yet, as one made on another device for up to a minute
   social.access = VIDEOS
   await shown()
   expect([on(), line(), social.reads, social.asks]).toEqual([true, [], 2, []])
@@ -293,12 +318,13 @@ describe('what is posted, under Post to Social', () => {
     expect(line(), 'no book posted any more').toBeNull()
     expect(social.asks, 'turning it off asks nothing').toHaveLength(1)
 
-    // the viewer allowed reads on Social: the page reads it when it comes back into view
+    // the viewer allowed reads on Social, which tells the open page itself (@banou/social 0.1.2): no return to it needed
     await flip(host, 'Webtoons', true)
     await settle()
     expect(social.asks).toHaveLength(2)
     social.access = { ...NOTHING, posts: ['started', 'watched', 'completed', 'read'] }
-    await shown()
+    social.tell()
+    await settle()
     expect(line()).toBeNull()
     await flip(host, 'Manga', true)
     expect(social.asks, 'reads are allowed: another book switch asks nothing').toHaveLength(2)
@@ -450,12 +476,30 @@ describe('Share live activity on Social', () => {
     expect(popups(), "its line opens Social on stub's asks").toEqual(['/embed/apps', '/embed/apps'])
     await settle()
 
+    // allowed on Social, which tells the open page itself (@banou/social 0.1.2): no return to it needed
     social.access = { ...NOTHING, activity: true }
-    await shown()
+    social.tell()
+    await settle()
     expect([live.on(), live.line()]).toEqual([true, []])
 
     await live.press(false)
     expect([social.stops, live.on()]).toEqual([[['activity']], false])
+  })
+
+  // Mutation: read Social's access once as the page shows, and an answer given on Social shows only once it is shown again.
+  test('an Allow given on Social turns both switches on in the open page by itself, reading nothing, and a Stop there turns them off', async () => {
+    social.installed = true
+    const { host, on } = await render()
+    const live = liveElements(host)
+    expect([on(), live.on(), social.reads]).toEqual([false, false, 1])
+    social.access = { ...VIDEOS, activity: true } as Access
+    social.tell()
+    await settle()
+    expect([on(), live.on(), live.line(), social.reads], 'told, not read').toEqual([true, true, [], 1])
+    social.access = NOTHING
+    social.tell()
+    await settle()
+    expect([on(), live.on(), social.reads]).toEqual([false, false, 1])
   })
 
   test("its own ask reads its own line, apart from Post to Social's", async () => {
