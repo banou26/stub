@@ -628,22 +628,28 @@ describe('a tracker that has not answered yet', () => {
     expect(card.querySelector('select, button, .why')).toBeNull()
   })
 
-  // a signed out tracker's Log in is wider than its loading chip, so on a phone the row grew a line as they answered
-  test('with a sign in and its site not connected here holds its Log in\'s words, hidden, and one connected or with no sign in draws its spinner alone', () => {
+  // A connection remembered here can still answer signed out. The width of the control needs
+  // to be the same while it loads and whichever of the two answers arrives.
+  test('every tracker with a sign-in holds the same space for its spinner, check and Log in', () => {
     const signIn = async (): Promise<WindowSignIn> => 'authed'
-    const trakt: CompactAnswer = { ...mal, tracker: { ...mal.tracker, id: 'trakt', name: 'Trakt' } }
+    const signIns = { anilist: signIn, mal: signIn }
     const { host } = render({
-      tracking: { ...tracking, answers: [anilist, mal, stub, trakt].map(answer => ({ ...answer, state: 'LOADING', entry: null })) },
-      signIns: { anilist: signIn, mal: signIn, trakt: signIn },
-      connected: id => id === 'anilist',
+      tracking: { ...tracking, answers: [anilist, mal, stub].map(answer => ({ ...answer, state: 'LOADING', entry: null })) },
+      signIns,
     })
-    const room = (id: string) => {
-      const words = chip(host, id).querySelector('[role="img"].room > .words')
+    const room = (element: HTMLElement) => {
+      const words = element.querySelector('.slot.room > .words')
       return words && [words.getAttribute('data-reserve'), words.getAttribute('aria-hidden')]
     }
-    expect(['anilist', 'mal', 'stub', 'trakt'].map(room)).toEqual([null, ['Log in', 'true'], null, ['Log in', 'true']])
+    expect(['anilist', 'mal', 'stub'].map(id => room(chip(host, id)))).toEqual([['Log in', 'true'], ['Log in', 'true'], null])
     expect(named(host, 'MyAnimeList loading').querySelector('[data-icon="LoaderCircle"]'), 'its spinner over them').toBeTruthy()
     expect(chip(host, 'mal').querySelector('input, button.login-button'), 'and nothing to press').toBeNull()
+
+    const ready = render({ signIns }).host
+    expect(room(chip(ready, 'anilist'))).toEqual(['Log in', 'true'])
+    expect(chip(ready, 'anilist').querySelector('input[type="checkbox"]')).toBeTruthy()
+    expect(chip(ready, 'anilist').querySelector('button.login-button')).toBeNull()
+    expect(room(chip(ready, 'stub'))).toBeNull()
   })
 })
 

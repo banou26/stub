@@ -3435,20 +3435,73 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
  * The tracking row at every change of the page: its height, how far under its top what follows it starts, and its
  * trackers' chips, each `id:width` and `loading` while it has not answered, once the worker has named them.
  */
-const watchRowBelow = (page: Page) => page.addInitScript(() => {
+const watchRowBelow = (page: Page, selector = '.actions .tracking-compact') => page.addInitScript(selector => {
   const seen: { height: number, below: number | null, chips: string[], widths: number[] }[] = []
   Object.assign(window, { rowBelow: seen })
   new MutationObserver(() => {
-    const row = document.querySelector('.actions .tracking-compact')
+    const row = document.querySelector(selector)
     if (!row) return
     const { top, height } = row.getBoundingClientRect()
-    const next = row.closest('.actions')?.nextElementSibling
+    const next = (row.closest('.actions') ?? row).nextElementSibling
     const chips = [...row.querySelectorAll('[data-chip]')].map(chip => chip.getAttribute('data-chip')!)
     const widths = [...row.querySelectorAll('.platforms > .chip')].map(chip => chip.getBoundingClientRect().width)
     seen.push({ height, below: next ? next.getBoundingClientRect().top - top : null, chips, widths })
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
-})
+}, selector)
 const rowBelow = (page: Page) => page.evaluate(() => (window as unknown as { rowBelow: { height: number, below: number | null, chips: string[], widths: number[] }[] }).rowBelow)
+
+// Spec Over names AniList alone and the offline catalogue has no second id for it. A fourth
+// loading chip used to disappear with a whole line, changing the height under the description.
+test('a preview with one catalogue list keeps the same tracker rows as it loads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await watchRowBelow(page, '.modal .columns > .main > .tracking-compact')
+  await preview(page, OVER, 'Spec Over')
+  const row = modal(page).locator('.tracking-compact')
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  const frames = await rowBelow(page)
+  expect(frames[0]!.chips).toEqual([])
+  expect(frames.at(-1)!.chips).toEqual(['anilist', 'stub', 'trakt'])
+  expect([...new Set(frames.map(frame => frame.height))], 'one height even before the worker names the trackers').toEqual([(await row.boundingBox())!.height])
+  expect(new Set(frames.map(frame => frame.widths.join(' '))).size).toBe(1)
+})
+
+// The converse needs room too. MyAnimeList does not supply an AniList id, but the
+// bundled catalogue knows the pair before the first tracker answer arrives.
+test('a MyAnimeList address with an AniList counterpart keeps room for both lists', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await watchRowBelow(page)
+  await page.goto(`${origin}/title/ag:(mal:1)`)
+  const row = titleRow(page)
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(4, { timeout: 30_000 })
+  const frames = await rowBelow(page)
+  expect(frames[0]!.chips).toEqual([])
+  expect(frames.at(-1)!.chips).toEqual(['anilist', 'mal', 'stub', 'trakt'])
+  expect([...new Set(frames.map(frame => frame.height))]).toEqual([(await row.boundingBox())!.height])
+  expect(new Set(frames.map(frame => frame.widths.join(' '))).size).toBe(1)
+})
+
+for (const language of ['en', 'de'] as const) {
+  test(`an expired login keeps the tracker row and what follows it in place in ${language} at 360, 390 and 769 px`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.addInitScript(([key, value]) => {
+      if (window !== window.top) return
+      localStorage.setItem(key!, value!)
+      localStorage.setItem('stub.sessions', JSON.stringify(['anilist', 'mal', 'trakt']))
+    }, [LANGUAGE_KEY, language])
+    await watchRowBelow(page)
+    for (const [width, height] of [[360, 740], [390, 844], [769, 1024]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(`${origin}/title/${RATED}`)
+      const row = titleRow(page)
+      await expect(row.locator('[data-chip] .login-button'), 'all three sites answered signed out').toHaveCount(3, { timeout: 30_000 })
+      const frames = await rowBelow(page)
+      expect(frames[0]!.chips, 'observed the unnamed places').toEqual([])
+      expect([...new Set(frames.map(frame => frame.height))], `${width}: the row stays the same height`).toEqual([(await row.boundingBox())!.height])
+      expect(new Set(frames.flatMap(({ below }) => below === null ? [] : [below])).size, `${width}: the next line stays in place`).toBe(1)
+      expect(await overflowX(page)).toBe(0)
+    }
+  })
+}
 
 // Before the worker names the trackers the first draw can already move everything below the row. Count it too.
 for (const language of ['en', 'ja', 'ar', 'de'] as const) {

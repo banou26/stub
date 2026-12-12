@@ -403,3 +403,34 @@ test('a book with no chapter on a platform stub\'s reader opens gets the reader\
   await expect.poll(asked, 'asked again').toBeGreaterThan(before)
   await expect(line.locator('p')).toHaveText('Could not load this chapter', { timeout: 60_000 })
 })
+
+for (const progress of [undefined, 312]) {
+  test(`a working AniList connection keeps the book tracker widths with ${progress ? 'a Sync all action' : 'no pending sync'} and no empty line`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await aniList(page, { held: true, progress })
+    for (const [width, height] of [[360, 740], [390, 844], [769, 1024]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(`${origin}/title/ag:(anilist:119257,malmanga:132214)`)
+      const row = page.locator('.actions .tracking-compact')
+      const chip = row.locator('[data-chip="anilist"]')
+      await expect(chip).toHaveClass(/loading/, { timeout: 30_000 })
+      await expect.poll(() => aniListAsked(page), { timeout: 30_000 }).not.toHaveLength(0)
+      const measure = () => row.evaluate(element => {
+        const { height, top } = element.getBoundingClientRect()
+        const last = Math.max(...[...element.querySelectorAll('.platforms > *, .row > .edit > *')].map(item => item.getBoundingClientRect().bottom))
+        return { height, empty: top + height - last, widths: [...element.querySelectorAll('[data-chip]')].map(item => item.getBoundingClientRect().width) }
+      })
+      const loading = await measure()
+      await page.evaluate(() => Object.assign((window as unknown as { specAniList: object }).specAniList, { held: false }))
+      await expect(chip.getByRole('checkbox')).toBeVisible({ timeout: 30_000 })
+      await expect(row.locator('[data-chip].loading')).toHaveCount(0)
+      const ready = await measure()
+      // A difference in progress adds a real action beside the chips. It may need another line.
+      await expect(row.locator('.sync-all')).toHaveCount(progress ? 1 : 0)
+      if (!progress) expect(ready.height, `${width}: the controls stay the same height`).toBe(loading.height)
+      expect(ready.widths, `${width}: the connected control keeps its width`).toEqual(loading.widths)
+      expect(ready.empty, `${width}: no empty line`).toBeLessThan(10)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    }
+  })
+}

@@ -184,8 +184,8 @@ const style = css`
     &.off > .logo-button { opacity: 0.45; }
     &.cannot > .logo-button, &.loading > .logo-button { opacity: 0.35; }
     .login-button, .room > .words { height: 2.6rem; padding: 0 0.8rem; font-size: 1.2rem; }
-    /* a tracker whose site is not connected on this device answers signed out, so until it answers its chip holds the
-       room of its Log in: the same words, hidden, with the spinner over them, which is right in every language */
+    /* A remembered login can have expired. The spinner, check and disabled mark take the
+       same space as the localised Log in button. The entire check area is still clickable. */
     .slot.room { display: grid; place-items: center; width: auto; height: auto; }
     .room > * { grid-area: 1 / 1; }
     .room > .words { visibility: hidden; }
@@ -583,7 +583,7 @@ const Chip = (
  * hears the strongest change since the last one it heard (`activityOf`): a burst of + presses is one.
  */
 const TrackingCompact = (
-  { tracking, places = ['stub'], episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, connected = () => true, prefs, onPrefs }:
+  { tracking, places = ['stub'], episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, prefs, onPrefs }:
   {
     tracking: CompactTracking | null | undefined
     /** Space for the trackers this address names, until the worker answers. */
@@ -601,11 +601,6 @@ const TrackingCompact = (
     onRemove: (targets: string[]) => Promise<TrackerOutcome[]>
     onActivity?: (activity: Activity) => void
     signIns?: SignIns
-    /**
-     * Whether a tracker's site is connected on this device. One with a sign in that is not answers signed out without
-     * asking its site, so until it answers its chip already takes its Log in's room.
-     */
-    connected?: (tracker: string) => boolean
     prefs: CompactPrefs
     onPrefs: (prefs: CompactPrefs) => void
   }
@@ -916,15 +911,13 @@ const TrackingCompact = (
   const cannotTrack = (name: string, reason: Said) =>
     intl.formatMessage({ id: '{name} cannot track this media: {reason}', defaultMessage: '{name} cannot track this media: {reason}' }, { name, reason: wordsOf(reason) })
   const trackersLoading = intl.formatMessage({ id: 'Trackers loading', defaultMessage: 'Trackers loading' })
-  const loadingSlot = (id: string, label?: string) => {
-    const login = Boolean(signIns[id]) && !connected(id)
-    return (
-      <span className={`slot${login ? ' room' : ''}`} role={label ? 'img' : undefined} aria-label={label}>
-        {label ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
-        {login ? <span className="words" aria-hidden="true" data-reserve={intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}/> : undefined}
-      </span>
-    )
-  }
+  const slot = (id: string, child: ComponentChild, label?: string) => (
+    <span className={`slot${signIns[id] ? ' room' : ''}`} role={label ? 'img' : undefined} aria-label={label}>
+      {child}
+      {signIns[id] ? <span className="words" aria-hidden="true" data-reserve={intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}/> : undefined}
+    </span>
+  )
+  const loadingSlot = (id: string, label?: string) => slot(id, label ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined, label)
   // what a screen reader hears once a save settles
   const heard = ({ name, outcome, fields, error }: Settled & { name: string }) =>
     saved({ outcome })
@@ -1081,7 +1074,7 @@ const TrackingCompact = (
             if (target.kind === 'cannot') {
               return (
                 <Chip key={id} {...chip} className="chip cannot">
-                  <span className="slot" role="img" aria-label={cannotTrack(name, target.reason)}><Minus size={14} aria-hidden="true"/></span>
+                  {slot(id, <Minus size={14} aria-hidden="true"/>, cannotTrack(name, target.reason))}
                 </Chip>
               )
             }
@@ -1099,11 +1092,9 @@ const TrackingCompact = (
                     checked={target.checked}
                     onChange={event => setChecked(id, event.currentTarget.checked)}
                   />
-                  <span className="slot">
-                    {busy
-                      ? <LoaderCircle size={14} className="spin" aria-hidden="true"/>
-                      : target.checked ? <span className="check"><Check size={11} aria-hidden="true"/></span> : <span className="ring"/>}
-                  </span>
+                  {slot(id, busy
+                    ? <LoaderCircle size={14} className="spin" aria-hidden="true"/>
+                    : target.checked ? <span className="check"><Check size={11} aria-hidden="true"/></span> : <span className="ring"/>)}
                 </label>
                 <Badge answer={answer} failed={failed}/>
                 {problem ? <span id={`compact-hint-${id}`} className="sr-only">{problem}</span> : undefined}

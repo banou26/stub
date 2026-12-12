@@ -162,18 +162,23 @@ const usePlayed = (link: ProgressLink | undefined, episode: number | null | unde
 }
 
 /**
- * Space for the chips before the first answer, using only ids already on the page. A video id in the
- * anime catalogue can name both lists through the worker's table. Books never use that table. Only the
- * worker decides which trackers to show, including any it finds as the address grows.
+ * Space for the chips before the worker names them. AniList details include the MyAnimeList
+ * handle whenever idMal is set. A bare link, MyAnimeList or another catalogue alone says
+ * nothing about a pairing, so keep room for both lists until the worker checks its table.
+ * Only the worker's answer ever creates controls.
  */
-const placesFor = (uri: string, medium: Medium | undefined) => {
+const placesFor = (uri: string, medium: Medium | undefined, details: boolean) => {
   const places: string[] = []
   if (medium === Medium.Book) {
     if (catalogueTargetOf(uri, 'anilist', undefined, medium).kind !== 'none') places.push('anilist')
     if (catalogueTargetOf(uri, 'malmanga', undefined, medium).kind !== 'none') places.push('mal')
   } else {
     const identity = identify(uri)
-    if (identity.kind === 'catalogue' || identity.kind === 'ambiguous') places.push('anilist', 'mal')
+    if (identity.kind === 'catalogue' || identity.kind === 'ambiguous') {
+      places.push('anilist')
+      const aniListOnly = details && identity.kind === 'catalogue' && identity.ids.length === 1 && identity.ids[0]!.startsWith('anilist:')
+      if (!aniListOnly) places.push('mal')
+    }
     if (seasonOf(uri)) places.push(CRUNCHYROLL_TRACKER_ID)
     if (traktKeyOf(uri).kind !== 'none') places.push('trakt')
   }
@@ -235,7 +240,7 @@ const WorkTracking = (
     <>
       <TrackingCompact
         tracking={ready ? shown.current : loadingOf(shown.current)}
-        places={!shown.current && asked && prefs.expanded !== false ? placesFor(asked, book?.medium) : undefined}
+        places={!shown.current && asked && prefs.expanded !== false ? placesFor(asked, book?.medium, ready) : undefined}
         episodeCount={ready ? count : undefined}
         movie={movie}
         book={book && { type, volumeCount: ready ? volumeCount : undefined }}
@@ -245,7 +250,6 @@ const WorkTracking = (
         onRemove={onRemove}
         onActivity={onActivity}
         signIns={trackerSignIns}
-        connected={isSiteConnected}
         prefs={prefs}
         onPrefs={onPrefs}
       />

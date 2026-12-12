@@ -94,6 +94,9 @@ afterEach(() => {
 
 // The worker has not yet named the trackers. Reserve only space, never a tracker to act on or write.
 test.each([
+  ['ag:(anilist:900142)', 'ANIME', 3],
+  ['ag:(mal:1)', 'ANIME', 4],
+  ['ag:(offline:mal-1)', 'ANIME', 4],
   ['ag:(anilist:1,mal:2)', 'ANIME', 4],
   ['ag:(anilist:1,mal:2,cr:G1-S1)', 'ANIME', 5],
   ['ag:(anilist:1,mal:2,cr:G1)', 'ANIME', 4],
