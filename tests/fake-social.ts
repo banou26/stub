@@ -4,12 +4,17 @@ import type { Access, Capability, LiveActivity, Want } from '@banou/social'
 // never answers there, so a real connection would wait forever: here Social's package is installed for stub once
 // SPEC_SOCIAL_KEY in this browser's storage holds an access, and answers with it. An ask for posts is allowed at once;
 // one for live activity is asked, as Social answers until the viewer allows it there, which a spec does by writing
-// SPEC_SOCIAL_KEY. A stop takes either away. Social's popup never opens: its address is kept in the page's
-// `specPopups`, and it closes at once, as a viewer closing it unanswered. Each change of what a live activity session
-// shows, an activity or nothing as null, is kept in the page's `specActivities`, in order: as Social, a set equal to
-// what shows changes nothing, and none shows while live activity is not allowed.
+// SPEC_SOCIAL_KEY. A stop takes either away. A watch is told the access at once, then each change of SPEC_SOCIAL_KEY
+// within WATCH_MS, the spec's own writes included, as Social tells an answer given in this browser at once.
+// Social's popup never opens: its address is kept in the page's `specPopups`, and it closes at once, as a viewer
+// closing it unanswered. Each change of what a live activity session shows, an activity or nothing as null, is kept
+// in the page's `specActivities`, in order: as Social, a set equal to what shows changes nothing, and none shows while
+// live activity is not allowed.
 
 export const SPEC_SOCIAL_KEY = 'spec.social'
+
+// a write in the page itself fires no storage event there, so a watch reads the storage again this often
+const WATCH_MS = 100
 
 const NOTHING: Access = { ready: true, posts: [], activity: false, asked: [] }
 
@@ -58,6 +63,19 @@ export const connect = async () => {
   return {
     remote: {
       access: async () => read() ?? NOTHING,
+      watch: async (told: (access: Access) => void) => {
+        let last = ''
+        const look = () => {
+          const now = read() ?? NOTHING
+          const said = JSON.stringify(now)
+          if (said === last) return
+          last = said
+          told(now)
+        }
+        queueMicrotask(look)
+        const every = setInterval(look, WATCH_MS)
+        return async () => clearInterval(every)
+      },
       ask: async ({ posts, activity }: Want) => changed(access => {
         const asked = new Set(access.asked)
         if (posts) asked.delete('posts')

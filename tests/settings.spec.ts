@@ -1173,8 +1173,23 @@ const ALLOWED = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 const NEVER_KEY = 'stub.social.never'
 const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
 
+// each error a page `tracking` opened logged, uncaught or on the console: @banou/social calls Social's package (here
+// tests/fake-social.ts) in the page, where a call that fails shows nowhere else
+const logged = new Map<Page, string[]>()
+test.afterEach(({ page }) => {
+  const errors = logged.get(page) ?? []
+  logged.delete(page)
+  expect(errors.filter(error => /watch/.test(error)), "Social's library").toEqual([])
+})
+
 /** Opens Tracking with Social answering the access `social`, nothing installed when null, and `seed` in this browser's storage. */
 const tracking = async (page: Page, social: object | null = ALLOWED, seed: Record<string, string> = {}) => {
+  if (!logged.has(page)) {
+    const errors: string[] = []
+    logged.set(page, errors)
+    page.on('pageerror', error => errors.push(error.stack ?? error.message))
+    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
+  }
   await page.goto(`${origin}/legal`)
   await page.evaluate(([social, seed]) => {
     if (social) localStorage.setItem('spec.social', JSON.stringify(social))
@@ -1410,16 +1425,32 @@ test('Share live activity on Social, pressed, is asked with a line to Social unt
     await liveLine.click()
     await expect.poll(() => popups(page), "the line opens Social on stub's asks").toEqual(['/embed/apps'])
 
+    // allowed on Social, which tells the open page itself (@banou/social 0.1.2): no reload needed
     await page.evaluate(() => localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] })))
-    await page.reload()
-    await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
-    await expect(shareLiveActivity(page)).toBeChecked()
     await expect(liveLine).toHaveCount(0)
+    await expect(shareLiveActivity(page)).toBeChecked()
 
     await shareLiveActivity(page).click()
     await expect(shareLiveActivity(page)).not.toBeChecked()
     expect(JSON.parse((await readLocal(page))['spec.social']!)).toEqual(NOTHING)
   }
+})
+
+// Social tells the open page each answer given there (@banou/social 0.1.2): the switches follow it with no reload
+test('with Tracking open, Social set up and allowing stub turns both switches on by itself, and a Stop made there turns them off', async ({ page }) => {
+  const answered = (social: object) => page.evaluate(social => localStorage.setItem('spec.social', JSON.stringify(social)), social)
+  await tracking(page, { ready: false, reason: 'setup' })
+  await expect(page.locator('[data-setting="social"] .line')).toHaveText('Pick a name on Social first.')
+  await expect(postToSocial(page)).not.toBeChecked()
+  await expect(shareLiveActivity(page)).not.toBeChecked()
+  await answered({ ...ALLOWED, activity: true })
+  await expect(postToSocial(page)).toBeChecked()
+  await expect(shareLiveActivity(page)).toBeChecked()
+  await expect(page.locator('[data-setting="social"] .line, [data-setting="social-live"] .line')).toHaveCount(0)
+  await answered(NOTHING)
+  await expect(postToSocial(page)).not.toBeChecked()
+  await expect(shareLiveActivity(page)).not.toBeChecked()
+  expect(await popups(page), 'nothing asked').toEqual([])
 })
 
 for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
