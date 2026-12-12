@@ -76,11 +76,11 @@ const Privacy = () => (
     <h2>Sign-ins to other sites</h2>
     <p>
       stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks
-      your AniList, MyAnimeList and Trakt lists with your own accounts on those sites. Without the FKN browser extension, you sign in on each site's own page, in an
-      FKN window, and the cookies that sign-in sets are kept by FKN, in a cookie jar every fkn.app app shares,
-      and not by stub. Signing out in <Link to="/settings#sources">Settings, under Sources</Link>, removes
-      that site's cookies from FKN. The site itself is not told, so its session stays valid there until it
-      expires, held by nobody.
+      your AniList, MyAnimeList and Trakt lists with your own accounts on those sites. Without the FKN browser extension,
+      you sign in on each site's own page, in an FKN window, and the cookies that sign-in sets are kept by FKN,
+      in a cookie jar every fkn.app app shares, and not by stub. Signing out in{' '}
+      <Link to="/settings#sources">Settings, under Sources</Link>, removes that site's cookies from FKN. The site
+      itself is not told, so its session stays valid there until it expires, held by nobody.
     </p>
     <p>
       With the extension, stub uses your browser's own sessions for these sites and for Netflix. Those stay
@@ -184,8 +184,9 @@ const Privacy = () => (
     </ul>
     <p>
       A chapter opened in stub's reader is read from that site's chapter page the same way (www.webtoons.com for WEBTOON),
-      and its pictures load from the same image server. Once you log in to Tapas in stub, a chapter Tapas did not open is
-      asked for again with your Tapas session, so Tapas sees that read as yours.
+      and its pictures load from the same image server. stub first tries to open each chapter without using
+      your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your
+      account. Tapas can link that request to you.
     </p>
     <p>
       JustWatch is asked for the streaming links of your country: the one you picked in{' '}

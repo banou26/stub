@@ -160,7 +160,7 @@ test('says stub opens the Tapas chapters the account can read, and asks Tapas ag
   const { host, text: page } = text()
   expect(page).toContain('stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks your AniList, MyAnimeList and Trakt lists with your own accounts on those sites. Without the FKN browser extension')
   const read = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('A chapter opened in stub\'s reader'))
-  expect(read?.textContent?.replace(/\s+/g, ' ').trim(), 'right after the sentence on the reader').toBe('A chapter opened in stub\'s reader is read from that site\'s chapter page the same way (www.webtoons.com for WEBTOON), and its pictures load from the same image server. Once you log in to Tapas in stub, a chapter Tapas did not open is asked for again with your Tapas session, so Tapas sees that read as yours.')
+  expect(read?.textContent?.replace(/\s+/g, ' ').trim(), 'right after the sentence on the reader').toBe('A chapter opened in stub\'s reader is read from that site\'s chapter page the same way (www.webtoons.com for WEBTOON), and its pictures load from the same image server. stub first tries to open each chapter without using your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your account. Tapas can link that request to you.')
 })
 
 test('says what a source added in Settings or by a link is told of the viewer: the languages, and what they entered for it', () => {
