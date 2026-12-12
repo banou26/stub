@@ -12,6 +12,7 @@ const calls = vi.hoisted(() => ({
   signOutOfCrunchyroll: vi.fn(async () => {}),
   signInToCrunchyroll: vi.fn(async () => 'authed' as const),
   signInToMal: vi.fn(async () => 'closed' as const),
+  signInToTapas: vi.fn(async () => 'authed' as const),
   checkCrunchyroll: vi.fn(async (_backend: string, _deps: Record<string, unknown>) => 'signed-in' as const),
   record: vi.fn((_site: string, _state: string, _now?: number) => {}),
   recordSignOut: vi.fn((_site: string) => {}),
@@ -30,6 +31,7 @@ vi.mock('../../../src/tracking/site-sessions', () => ({
   signOutOfSite: calls.signOutOfSite,
   signOutOfCrunchyroll: calls.signOutOfCrunchyroll,
   signInToCrunchyroll: calls.signInToCrunchyroll,
+  signInToTapas: calls.signInToTapas,
 }))
 
 const { attachFrame, fetch } = await import('@fkn/lib')
@@ -83,6 +85,15 @@ test("a tracking site's Sign in and Sign out are that site's", async () => {
   expect(calls.signInToMal).toHaveBeenCalledTimes(1)
   await sites.signOut('anilist', 'cloud')
   expect(calls.signOutOfSite).toHaveBeenCalledWith('anilist', 'cloud')
+})
+
+// its window, what it connects and the hosts its sign out clears are tests/unit/tracking/site-sessions.test.ts's
+test("Tapas's Sign in is its own log in, and its Sign out the one every site's card has", async () => {
+  expect(await sites.signIn('tapas')).toBe('authed')
+  expect(calls.signInToTapas).toHaveBeenCalledTimes(1)
+  expect(calls.signInToMal).not.toHaveBeenCalled()
+  await sites.signOut('tapas', 'cloud')
+  expect(calls.signOutOfSite).toHaveBeenCalledWith('tapas', 'cloud')
 })
 
 const settled = () => new Promise(resolve => setTimeout(resolve, 0))

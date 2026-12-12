@@ -92,9 +92,10 @@ const signedInTo = (site: StatusSite) => {
   return remembered.status
 }
 
+// Tapas joined the list once stub's reader logs in to it (APP-1407), its card gaining a tracker's site's sign in
 test('lists the sites stub signs in to, and not the FKN account the header already shows', () => {
   const { host } = render()
-  expect([...host.querySelectorAll('[data-account]')].map(row => row.getAttribute('data-account')!).sort((a, b) => a.localeCompare(b))).toEqual(['anilist', 'crunchyroll', 'mal', 'netflix', 'prime', 'trakt'])
+  expect([...host.querySelectorAll('[data-account]')].map(row => row.getAttribute('data-account')!).sort((a, b) => a.localeCompare(b))).toEqual(['anilist', 'crunchyroll', 'mal', 'netflix', 'prime', 'tapas', 'trakt'])
 })
 
 describe('Crunchyroll on the cloud', () => {
@@ -287,6 +288,50 @@ describe('AniList and MyAnimeList', () => {
   })
 })
 
+// the log in stub's reader opens for a chapter Tapas did not open, on Tapas's card as a tracker's site's is on its own
+describe('Tapas', () => {
+  test('on the cloud, not connected, offers Sign in inside the click; connected, Sign out once asked twice, which every fkn.app app follows', async () => {
+    const sites = fakeSites()
+    const { row } = render({ sites })
+    expect(chip(row('tapas'))).toBe('Not connected')
+    await act(async () => { button(row('tapas'), 'Sign in')!.click() })
+    expect(sites.signIn).toHaveBeenCalledWith('tapas')
+    await flush()
+
+    await act(async () => { button(row('tapas'), 'Sign out')!.click() })
+    expect(row('tapas').querySelector('.confirm p')!.textContent).toBe('Sign out of Tapas in every fkn.app app?')
+    expect(sites.signOut).not.toHaveBeenCalled()
+    await act(async () => { button(row('tapas'), 'Yes, sign out')!.click() })
+    await flush()
+    expect(sites.signOut).toHaveBeenCalledWith('tapas', 'cloud')
+    expect(chip(row('tapas'))).toBe('Not connected')
+    expect(button(row('tapas'), 'Sign in')).toBeTruthy()
+  })
+
+  test('with the extension, Connect, then Disconnect, and Open tapas.io once stub found the browser logged out there', async () => {
+    const sites = fakeSites()
+    const { status, statuses } = fakeStatus()
+    const { row } = render({ backend: 'extension', sites, status })
+    await act(async () => { button(row('tapas'), 'Connect')!.click() })
+    expect(sites.signIn).toHaveBeenCalledWith('tapas')
+    await flush()
+    expect(button(row('tapas'), 'Sign out'), 'the session is the browser\'s own').toBeFalsy()
+    expect(button(row('tapas'), 'Disconnect')).toBeTruthy()
+
+    await act(async () => { statuses.record('tapas', 'signed-out', NOW) })
+    expect(chip(row('tapas'))).toBe('Signed out')
+    expect(row('tapas').querySelectorAll('.actions button')).toHaveLength(0)
+    expect(row('tapas').querySelector('.actions a')?.getAttribute('href')).toBe('https://tapas.io')
+    expect(row('tapas').querySelector('.actions a')?.textContent).toBe('Open tapas.io')
+  })
+
+  test('shows what the reader\'s session read last learned', () => {
+    const { row } = render({ sites: fakeSites(['tapas']), status: signedInTo('tapas') })
+    expect(chip(row('tapas'))).toBe('Signed in')
+    expect(button(row('tapas'), 'Sign out')!.getAttribute('aria-label')).toBe('Sign out of Tapas')
+  })
+})
+
 describe('with the FKN extension', () => {
   test("Crunchyroll runs on the browser's own session: no stub sign out, and where to end it", () => {
     const { row } = render({ backend: 'extension' })
@@ -322,7 +367,7 @@ describe('Netflix', () => {
 
 test('while it is not known yet whether the extension runs, no site offers an action', () => {
   const { row } = render({ backend: undefined, sites: fakeSites(['anilist']) })
-  for (const id of ['crunchyroll', 'prime', 'anilist', 'mal', 'trakt', 'netflix']) expect(row(id).querySelectorAll('button'), id).toHaveLength(0)
+  for (const id of ['crunchyroll', 'prime', 'anilist', 'mal', 'trakt', 'tapas', 'netflix']) expect(row(id).querySelectorAll('button'), id).toHaveLength(0)
 })
 
 describe('for a screen reader', () => {

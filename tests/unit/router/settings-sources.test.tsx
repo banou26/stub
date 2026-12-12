@@ -192,11 +192,12 @@ test('hiding a source\'s icon keeps the source on, and IMDb\'s icon is hidden as
 })
 
 // the owner, 2026-10-25 (HOR-1019): "I think we can completely remove that Accounts category and also merge it with the Sources category"
+// Tapas's card holds a sign-in since stub's reader logs in to it (APP-1407)
 test('the country comes first, and the sources stub signs in to hold their sign-in in their card, and no other card does', () => {
   const { host } = render()
   expect(host.querySelector('.rows > .row')?.getAttribute('data-setting')).toBe('country')
   const accounts = [...host.querySelectorAll('[data-account]')].map(account => [account.closest('[data-source]')!.getAttribute('data-source'), account.getAttribute('data-account')])
-  expect(accounts).toEqual([['cr', 'crunchyroll'], ['amazon', 'prime'], ['nf', 'netflix'], ['mal', 'mal'], ['anilist', 'anilist'], ['trakt', 'trakt']])
+  expect(accounts).toEqual([['cr', 'crunchyroll'], ['amazon', 'prime'], ['nf', 'netflix'], ['mal', 'mal'], ['anilist', 'anilist'], ['trakt', 'trakt'], ['tapas', 'tapas']])
 })
 
 test('with nothing added, says so in place of the list', () => {

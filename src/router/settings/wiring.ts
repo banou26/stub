@@ -8,7 +8,7 @@ import { PRIME_DOMAINS, primeSignedIn, primeSignInUrl, primeSiteFor } from '../.
 import { viewerCountry } from '../../sources/country'
 import { checkCrunchyroll } from '../../sources/crunchyroll/sign-in-check'
 import { signInThroughWindow } from '../../sources/login-window'
-import { isSiteConnected, signInToCrunchyroll, signOutOfCrunchyroll, signOutOfSite, trackerSignIns, watchSite } from '../../tracking/site-sessions'
+import { isSiteConnected, signInToCrunchyroll, signInToTapas, signOutOfCrunchyroll, signOutOfSite, trackerSignIns, watchSite } from '../../tracking/site-sessions'
 import { createRefresh, rememberSignIn, siteStatuses } from '../../tracking/site-status'
 import { mountHiddenFrame } from '../../utils/hidden-frame'
 
@@ -25,11 +25,11 @@ export const prime: AccountsProps['prime'] = {
   signOut: () => clearCloudCookies(PRIME_DOMAINS).then(() => siteStatuses.recordSignOut('prime')),
 }
 
-/** What the AniList and MyAnimeList cards in Settings reach. */
+/** What the AniList, MyAnimeList, Trakt and Tapas cards in Settings reach. */
 export const sites: AccountsProps['sites'] = {
   isConnected: isSiteConnected,
   watch: watchSite,
-  signIn: site => trackerSignIns[site]!(),
+  signIn: site => site === 'tapas' ? signInToTapas() : trackerSignIns[site]!(),
   signOut: signOutOfSite,
 }
 

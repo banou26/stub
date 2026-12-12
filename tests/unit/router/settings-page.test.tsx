@@ -77,6 +77,10 @@ const open = async (hash = '') => {
 // linkedom implements no `checked` property, so Preact renders the attribute until a flip sets one
 const isOn = (input: HTMLInputElement) => (input.checked as boolean | undefined) ?? input.hasAttribute('checked')
 
+// the cards holding a sign-in: Crunchyroll's, Prime Video's, Netflix's, AniList's, MyAnimeList's, Trakt's and, since
+// stub's reader logs in to it (APP-1407), Tapas's
+const SIGN_INS = 7
+
 const shown = (host: HTMLElement) => ({
   panels: [...host.querySelectorAll('[data-section]')].map(panel => panel.getAttribute('data-section')),
   heading: host.querySelector('h2')?.textContent,
@@ -96,11 +100,11 @@ test('names the page and its list of categories', async () => {
 })
 
 test('with no fragment, shows Sources and only Sources, its cards holding the sign-ins', async () => {
-  expect(shown(await open())).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: 6 })
+  expect(shown(await open())).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: SIGN_INS })
 })
 
 test('#sources shows Sources and only Sources', async () => {
-  expect(shown(await open('#sources'))).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: 6 })
+  expect(shown(await open('#sources'))).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: SIGN_INS })
 })
 
 test('#playback shows Playback, autoplay on until turned off, and the audio and subtitles a player starts in', async () => {
@@ -269,7 +273,7 @@ test('a merge move is kept as the whole order, leaves the play order, and anothe
 
 for (const removed of ['#accounts', '#data']) {
   test(`${removed}, a category that is gone, shows Sources`, async () => {
-    expect(shown(await open(removed))).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: 6 })
+    expect(shown(await open(removed))).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: SIGN_INS })
   })
 }
 
@@ -284,7 +288,7 @@ test('a change of fragment switches the panel, and back', async () => {
 test('a pushState that drops the fragment, as the header\'s Settings link sends, shows Sources', async () => {
   const host = await open('#playback')
   await go('', 'pushState')
-  expect(shown(host)).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: 6 })
+  expect(shown(host)).toEqual({ panels: ['sources'], heading: 'Sources', current: ['Sources'], accountRows: SIGN_INS })
 })
 
 // a panel with that id would be a fragment target, which the browser scrolls to on a reload

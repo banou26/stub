@@ -227,6 +227,8 @@ const TRACKER_SITES = ([
   { site: 'anilist', name: 'AniList', host: 'anilist.co' },
   { site: 'mal', name: 'MyAnimeList', host: 'myanimelist.net' },
   { site: 'trakt', name: 'Trakt', host: 'app.trakt.tv' },
+  // the log in stub's reader opens for a chapter Tapas did not open
+  { site: 'tapas', name: 'Tapas', host: 'tapas.io' },
 ] satisfies { site: TrackerSite, name: string, host: string }[]).filter(entry => siteAsks(entry.site))
 
 const Tracker = ({ site, name, host, heading, backend, sites, status }: (typeof TRACKER_SITES)[number] & { heading: Heading } & Pick<AccountsProps, 'backend' | 'sites' | 'status'>) => {

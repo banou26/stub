@@ -781,6 +781,47 @@ describe('signing out of a site', () => {
     expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'not-connected' })
   })
 
+  test("Tapas's card: on the cloud its sign out removes tapas.io's cookies alone from FKN's jar and remembers it, with the extension it only disconnects", async () => {
+    const { signOutOfSite, isSiteConnected } = await load()
+    recordFrames()
+    stored.set('stub.sessions', JSON.stringify(['tapas', 'mal']))
+    const clearCookies = vi.fn(async () => {})
+    attach.mockResolvedValueOnce({ clearCookies })
+    await signOutOfSite('tapas', 'cloud')
+    expect(isSiteConnected('tapas')).toBe(false)
+    expect(isSiteConnected('mal'), 'the other site stays connected').toBe(true)
+    expect(attach).toHaveBeenCalledWith({ iframe: expect.anything(), domains: ['tapas.io'], cookies: 'persistent' })
+    expect(clearCookies).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(stored.get('stub.site-status')!).tapas.state).toBe('signed-out')
+
+    attach.mockClear()
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    stored.delete('stub.site-status')
+    await signOutOfSite('tapas', 'extension')
+    expect(isSiteConnected('tapas')).toBe(false)
+    expect(attach, 'nothing cleared: the browser\'s own session').not.toHaveBeenCalled()
+    expect(stored.get('stub.site-status'), 'nothing remembered').toBeUndefined()
+  })
+
+  test("Tapas's Sign in in Settings is its log in window, returning to a free episode, connecting Tapas; with the extension it only connects", async () => {
+    const { signInToTapas } = await load()
+    const goto = vi.fn(async (_url: string, _options?: unknown) => {})
+    attach.mockResolvedValueOnce({ backend: () => 'cloud' as const, goto, closed: Promise.resolve(), close: async () => {}, on: vi.fn(), locator: () => ({ exists: async () => false }) })
+    const ending = signInToTapas()
+    expect(attach, 'opened in the click').toHaveBeenCalledWith({ window: {}, domains: ['tapas.io', 'www.facebook.com', 'accounts.google.com'], cookies: 'persistent' })
+    expect(await ending).toBe('closed')
+    expect(goto).toHaveBeenCalledWith('https://tapas.io/account/signin?from=https://tapas.io/episode/2095753', expect.objectContaining({ waitUntil: 'commit' }))
+    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+
+    stored.delete('stub.sessions')
+    extension.exposed = true
+    const { ExtensionOperationUnsupportedError } = await import('@fkn/lib')
+    attach.mockRejectedValueOnce(new ExtensionOperationUnsupportedError('attachWindow', 3, 'window mode is served by the cloud backend'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await signInToTapas(), 'the extension: Connect').toBe('unsupported')
+    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+  })
+
   test("with the extension, only disconnects: the session is the browser's own and FKN clears none of it", async () => {
     extension.exposed = true
     const { signOutOfSite, isSiteConnected } = await load()

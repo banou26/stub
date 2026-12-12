@@ -36,7 +36,7 @@ import {
 import tapasPageScript from '../sources/tapas/session-page.ts?page-script'
 import { readEpisode } from '../sources/tapas/session-page'
 import {
-  TAPAS_DOMAINS, TAPAS_ORIGIN, TAPAS_REASON, TAPAS_SESSION_URL, createTapasLoginAdapter, createTapasUnlockAdapter,
+  TAPAS_DOMAINS, TAPAS_ORIGIN, TAPAS_REASON, TAPAS_SESSION_URL, TAPAS_SIGN_OUT_DOMAINS, createTapasLoginAdapter, createTapasUnlockAdapter,
 } from '../sources/tapas/session'
 import { attachCookies, detectBackend, type FknBackend } from '../utils/fkn-backend'
 import { mountHiddenFrame } from '../utils/hidden-frame'
@@ -282,10 +282,23 @@ export const readingLogIns: Partial<Record<ReadingSite['family'], { logIn: (id: 
   tapas: { logIn: logInToTapas, unlock: unlockOnTapas },
 }
 
-/** The sites a tracker reaches with the viewer's own session, by stub's name for them. */
-export type TrackerSite = 'anilist' | 'mal' | 'trakt'
+// Settings has no chapter of its own, so its log in returns to a free episode, Solo Leveling's Episode 0, which Tapas
+// opens signed out (2026-12-12): the window's check reads the episode's own page
+const SIGN_IN_EPISODE = 'en.solo_leveling_comic-2095753'
 
-const SITE_DOMAINS: Record<TrackerSite, string[]> = { anilist: ANILIST_DOMAINS, mal: MAL_DOMAINS, trakt: TRAKT_SIGN_OUT_DOMAINS }
+/**
+ * Tapas's Sign in on its card in Settings: its log in in an FKN window, as a tracker's site's; with the FKN extension
+ * the lib serves no such window, so it only connects Tapas (`unsupported`), as Connect does a tracker's site. Call it
+ * directly in the click handler.
+ */
+export const signInToTapas = (): Promise<WindowSignIn> =>
+  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(SIGN_IN_EPISODE)), { frames, connections })
+    .then(rememberSignIn(siteStatuses, 'tapas'))
+
+/** The sites stub reaches with the viewer's own session and whose card in Settings signs in and out, by stub's name for them. */
+export type TrackerSite = 'anilist' | 'mal' | 'trakt' | 'tapas'
+
+const SITE_DOMAINS: Record<TrackerSite, string[]> = { anilist: ANILIST_DOMAINS, mal: MAL_DOMAINS, trakt: TRAKT_SIGN_OUT_DOMAINS, tapas: TAPAS_SIGN_OUT_DOMAINS }
 
 /**
  * Whether the viewer signed in to the site through stub on this device, named by stub's name for it, which is its
