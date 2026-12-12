@@ -128,11 +128,22 @@ export const holdAt = (before: readonly number[], after: readonly number[], at: 
 }
 
 /**
+ * Where each picture's box starts down the strip in "Pages, one picture each", where every picture is a box `page` tall,
+ * the picture whole inside it, then where the last one ends.
+ */
+export const boxesOf = (count: number, page: number): number[] => Array.from({ length: count + 1 }, (_, index) => index * page)
+
+/**
  * The strip as laid out now. Each height is kept at its picture's listed width. While any box on or
  * below the screen is still a stand-in, its end can move down. Report the picture and fraction then,
  * even on a screen that looks like the last, so a taller picture never takes a finished chapter back.
+ * With `page`, every picture is a box that tall (`boxesOf`), whatever its own height.
  */
-export const stripLayout = (pictures: readonly ChapterPicture[], width: number, heights: ReadonlyMap<number, number>) => {
+export const stripLayout = (pictures: readonly ChapterPicture[], width: number, heights: ReadonlyMap<number, number>, page?: number) => {
+  if (page !== undefined) {
+    const edges = boxesOf(pictures.length, page)
+    return { edges, progress: (at: number, screen: number) => placeOf(edges, at, screen) }
+  }
   const edges = edgesOf(pictures, width, heights)
   const last = pictures.findLastIndex((picture, index) => picture.exact === false && !heights.has(index))
   const progress = (at: number, screen: number) => last >= 0 && at < edges[last + 1]!
@@ -148,7 +159,7 @@ const ARROWS: Partial<Record<string, readonly ['previous' | 'next', 'previous' |
 }
 
 /** What the reader keeps its keys away from: a field, a select, a menu and a panel. */
-const TAKEN = 'input, select, textarea, [contenteditable], [role="menu"], [role="dialog"]'
+export const TAKEN ='input, select, textarea, [contenteditable], [role="menu"], [role="dialog"]'
 
 /**
  * The chapter a key opens: the left and right arrows the previous and the next, swapped on a page read right to left

@@ -1,0 +1,183 @@
+// The rules of the reader's pages, with no imports but types and the strip's own rules, so each is tested alone: where a
+// page starts and ends in each way of turning pages, the turns kept for turning back, where a gap between panels lies
+// in a page's last third, and what a key or a click turns.
+
+import type { PageMode } from '../../utils/reader-view'
+
+import { atOf, placeOf, TAKEN } from './strip'
+
+/**
+ * How far a page turn goes down the strip where no gap ends the page, in screens: the next page shows again the last 12
+ * percent of the one before.
+ */
+export const STEP = 0.88
+
+/** Where a page's last third starts, as a share of the page from its top: the part searched for a gap. */
+export const GAP_FROM = 2 / 3
+
+// a pixel's rounding, which a scroll of the window makes, is no other place
+const EDGE = 0.5
+
+/**
+ * Where the page after the one starting `at` starts, down the strip laid out at `edges` (`edgesOf`, or `boxesOf` for
+ * "Pages, one picture each") with a page `screen` tall: the next picture's box in `image`; at `cut` where the page ends
+ * at a gap; else STEP screens further, but never past the strip's last screen, so the last page ends at the strip's end.
+ * Undefined on the last page, the one whose page reaches the strip's end: the chapter's end comes after it.
+ */
+export const nextStart = (edges: readonly number[], at: number, screen: number, mode: PageMode, cut?: number): number | undefined => {
+  const length = edges.at(-1)!
+  if (at + screen >= length - EDGE) return undefined
+  if (mode === 'image') return edges.find(edge => edge > at + EDGE)
+  return mode === 'gaps' && cut !== undefined && cut > at + EDGE ? cut : Math.min(at + screen * STEP, length - screen)
+}
+
+/**
+ * Where the last page starts: the last picture's box in `image`, else the strip's last screen, or `first` for a strip a
+ * page holds. `first` is where the first page starts, the window's top: above the strip's top by the room over it.
+ */
+export const lastStart = (edges: readonly number[], screen: number, mode: PageMode, first: number): number =>
+  mode === 'image' ? edges.at(-2)! : Math.max(first, edges.at(-1)! - screen)
+
+/**
+ * Where a turn back from the page starting `at` goes where no turn forward came to it: the last page from the chapter's
+ * end, the picture's box before in `image`, else STEP screens back, never above `first`. Undefined on the first page.
+ */
+export const previousStart = (edges: readonly number[], at: number, screen: number, mode: PageMode, first: number): number | undefined => {
+  if (at <= first + EDGE) return undefined
+  if (at >= edges.at(-1)! - EDGE) return lastStart(edges, screen, mode, first)
+  if (mode === 'image') return edges.findLast(edge => edge < at - EDGE) ?? first
+  return Math.max(first, at - screen * STEP)
+}
+
+/**
+ * Where the page starting `at` stops showing the strip, the rest of the screen covered: at its `cut`, or at the strip's
+ * end where the page reaches past it. Undefined where the page shows the strip to the screen's bottom, and always in
+ * `image`, whose every page is a box of its own.
+ */
+export const pageEnd = (edges: readonly number[], at: number, screen: number, mode: PageMode, cut?: number): number | undefined => {
+  if (mode === 'image') return undefined
+  const end = Math.min(edges.at(-1)!, mode === 'gaps' && cut !== undefined ? cut : Infinity)
+  return end < at + screen - EDGE ? end : undefined
+}
+
+/**
+ * A place down the strip as the turns keep it, which a picture's height learned above it does not move: a place by
+ * picture (`placeOf`) on the strip, the pixels themselves above its top, where nothing is drawn.
+ */
+export const markOf = (edges: readonly number[], at: number): number => at <= 0 ? at : placeOf(edges, at, 0)
+
+/** Where a place `markOf` gave is down the strip laid out at `edges`. */
+export const atMark = (edges: readonly number[], mark: number): number => mark <= 0 ? mark : atOf(edges, mark, 0)
+
+/**
+ * The pages turned forward from in one visit to a strip, so a turn back lands on the page the turn forward came from,
+ * whatever start the rules would give there: the last page, which ends at the strip's end, and a page that ended at a
+ * gap. Places are `markOf`'s. A turn back from anywhere a turn did not bring the reader, a page sought, a jump, a resize,
+ * forgets them all, as does `clear`.
+ */
+export const createTurns = () => {
+  let from: number[] = []
+  let to: number | undefined
+  const same = (edges: readonly number[], one: number, other: number) => Math.abs(atMark(edges, one) - atMark(edges, other)) <= 1
+  return {
+    /** Keeps that a turn forward left the page at `start` for the page at `next`. */
+    forward: (edges: readonly number[], start: number, next: number) => {
+      if (to === undefined || !same(edges, to, start)) from = []
+      from.push(start)
+      to = next
+    },
+    /** The page a turn back from `start` lands on, or undefined where no turn forward brought the reader to `start`. */
+    back: (edges: readonly number[], start: number): number | undefined => {
+      if (to === undefined || !same(edges, to, start) || !from.length) {
+        from = []
+        to = undefined
+        return undefined
+      }
+      to = from.pop()!
+      return to
+    },
+    clear: () => {
+      from = []
+      to = undefined
+    },
+  }
+}
+
+// a pixel near white or near black in each channel, as a gutter's white and its black are drawn, JPEG's noise included
+const LIGHT = 235
+const DARK = 24
+
+/**
+ * Where a page can end between two panels, in the pixels of its last third, `data` (RGBA, `width` by `height`, as
+ * `getImageData` gives them): the middle row of the lowest band of at least `minimum` rows each near white, or each near
+ * black, across the whole width, as a gutter between panels runs. A row with anything drawn in it, a line of a speech
+ * bubble's text, an edge of a bubble whose white does not cross the picture, a sky's colour, breaks a band, and a band
+ * under `minimum` rows, as the room between two lines of text, is none. Undefined where there is none, and where the
+ * whole of it is blank, which tells nothing of where a panel ends.
+ */
+export const findGap = (data: Uint8ClampedArray, width: number, height: number, minimum: number): number | undefined => {
+  const toneOf = (row: number) => {
+    let light = true
+    let dark = true
+    for (let index = row * width * 4, end = index + width * 4; index < end && (light || dark); index += 4) {
+      const low = Math.min(data[index]!, data[index + 1]!, data[index + 2]!)
+      const high = Math.max(data[index]!, data[index + 1]!, data[index + 2]!)
+      light &&= low >= LIGHT
+      dark &&= high <= DARK
+    }
+    return light ? 1 : dark ? -1 : 0
+  }
+  let found: number | undefined
+  let drawn = false
+  for (let row = 0; row < height;) {
+    const tone = toneOf(row)
+    const start = row++
+    if (!tone) {
+      drawn = true
+      continue
+    }
+    while (row < height && toneOf(row) === tone) row++
+    if (row - start >= minimum) found = start + Math.floor((row - start) / 2)
+  }
+  return drawn ? found : undefined
+}
+
+/** What a page turn does: the page after, the one before, the first or the last. */
+export type Turn = 'next' | 'previous' | 'first' | 'last'
+
+// each key's turn, left to right and right to left, so an arrow points the way the chevrons do
+const KEYS: Partial<Record<string, readonly [Turn, Turn]>> = {
+  ArrowRight: ['next', 'previous'],
+  ArrowLeft: ['previous', 'next'],
+  PageDown: ['next', 'next'],
+  PageUp: ['previous', 'previous'],
+  Home: ['first', 'first'],
+  End: ['last', 'last'],
+}
+
+// what Space presses, rather than turning a page
+const PRESSED = 'button, summary, [role="button"]'
+
+/**
+ * The page a key turns: the right arrow, Page Down and Space the next, the left arrow, Page Up and Shift with Space the
+ * one before, the arrows swapped on a page read right to left (`rtl`); Home and End the first and the last. None with
+ * Alt, Ctrl or Meta held, Shift with any other key, a key held down, one handled already, one pressed where the focus is
+ * on what the strip's arrows leave alone (`stepOf`), nor Space on a button.
+ */
+export const turnOf = (
+  event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'repeat' | 'defaultPrevented' | 'target'>,
+  rtl: boolean,
+): Turn | undefined => {
+  const target = event.target as Element | null
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented || target?.closest?.(TAKEN)) return
+  if (event.key === ' ') return target?.closest?.(PRESSED) ? undefined : event.shiftKey ? 'previous' : 'next'
+  return event.shiftKey ? undefined : KEYS[event.key]?.[rtl ? 1 : 0]
+}
+
+/**
+ * The page a click or a tap at `x` turns in a window `width` wide: the third at the end side, the right or the left on a
+ * page read right to left (`rtl`), the next; the third at the start side the one before; the middle none, which shows or
+ * hides the bars.
+ */
+export const sideOf = (x: number, width: number, rtl: boolean): 'next' | 'previous' | 'middle' =>
+  x < width / 3 ? (rtl ? 'next' : 'previous') : x >= width * 2 / 3 ? (rtl ? 'previous' : 'next') : 'middle'

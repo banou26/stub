@@ -1,0 +1,256 @@
+// The rules of the reader's pages (src/components/reader/pagination.ts) on WEBTOON's and Tapas's chapters as recorded
+// (tests/fixtures/webtoon/pages, tests/fixtures/tapas/pages), on Tower of God's heights on Naver Webtoon as the strip
+// learns them, and the gap finder on pictures made here, pixel by pixel.
+import { readFileSync } from 'node:fs'
+import { parseHTML } from 'linkedom'
+import { expect, test } from 'vite-plus/test'
+
+import { atMark, createTurns, findGap, lastStart, markOf, nextStart, pageEnd, previousStart, sideOf, STEP, turnOf } from '../../../src/components/reader/pagination'
+import { boxesOf, edgesOf, placeOf } from '../../../src/components/reader/strip'
+import { pages as tapasPages } from '../../../src/sources/tapas/pages'
+import { pages } from '../../../src/sources/webtoon/pages'
+import { answer } from '../../fake-fetch'
+
+const picturesOf = async (id: string) => {
+  const chapter = await pages(id, async url => (await answer(url))!)
+  if (chapter.kind !== 'pictures') throw new Error(`${id}: ${chapter.kind}`)
+  return chapter.pictures
+}
+
+const episode0 = async () => {
+  const chapter = await tapasPages('en.solo_leveling_comic-2095753', async () => new Response(readFileSync(new URL('../../fixtures/tapas/pages/solo-leveling-2095753.html', import.meta.url), 'utf-8')))
+  if (chapter.kind !== 'pictures') throw new Error(chapter.kind)
+  return chapter.pictures
+}
+
+/** A made chapter of pictures `width` wide, one of each height in `heights`. */
+const madeOf = (heights: readonly number[], width = 690) => heights.map((height, index) => ({ url: `https://pictures.test/${index}.jpg`, width, height }))
+/** Tower of God's first chapter on Naver Webtoon, its five pictures 690 wide, as the design measured them. */
+const TOWER = madeOf([8280, 6348, 14_300, 10_819, 11_500])
+/** The same five as the strip draws them before any has loaded: Naver's page sizes none. */
+const STAND_INS = TOWER.map(picture => ({ ...picture, height: 1600, exact: false as const }))
+
+/** The strips as the reader draws them, each with the screen it is read on and where its first page starts. */
+const strips = async () => {
+  const english = await picturesOf('en.2154-315')
+  const tapas = await episode0()
+  return [
+    ['WEBTOON\'s 146 pictures, 800 wide', edgesOf(english, 800), 900, -64],
+    ['WEBTOON\'s 146 pictures on a phone', edgesOf(english, 360), 740, -64],
+    ['Tapas\'s 31 pictures, 940 wide', edgesOf(tapas, 940), 900, -64],
+    ['Tower of God, 690 wide', edgesOf(TOWER, 690), 900, -64],
+    ['Tower of God on a phone', edgesOf(TOWER, 390), 844, -64],
+    ['Tower of God beside the sidebar', edgesOf(TOWER, 690), 830, 0],
+  ] as const
+}
+
+/** Every page start from `first` on, turning forward with `cutOf`'s cut on each page, to the last page. */
+const forward = (edges: readonly number[], screen: number, mode: 'overlap' | 'gaps' | 'image', first: number, cutOf: (at: number) => number | undefined = () => undefined) => {
+  const starts = [first]
+  for (let next = nextStart(edges, first, screen, mode, cutOf(first)); next !== undefined; next = nextStart(edges, starts.at(-1)!, screen, mode, cutOf(starts.at(-1)!))) {
+    if (starts.length > 5_000) throw new Error('no last page')
+    starts.push(next)
+  }
+  return starts
+}
+
+test('overlapping: each page starts 88 percent of a screen under the one before, and the last ends at the strip\'s end', async () => {
+  for (const [name, edges, screen, first] of await strips()) {
+    const length = edges.at(-1)!
+    const starts = forward(edges, screen, 'overlap', first)
+    const steps = starts.slice(1).map((start, index) => start - starts[index]!)
+    expect(steps.slice(0, -1).every(step => Math.abs(step - screen * STEP) < 1e-6), `${name}: a step of 88 percent`).toBe(true)
+    expect(steps.at(-1)!, `${name}: the last step at most that, the last page shown whole`).toBeLessThanOrEqual(screen * STEP + 1e-6)
+    expect(steps.every(step => step > 0), `${name}: each page further down`).toBe(true)
+    expect(starts.at(-1), `${name}: the last page ends at the strip's end`).toBeCloseTo(length - screen, 6)
+    expect(lastStart(edges, screen, 'overlap', first), `${name}: and End goes there`).toBeCloseTo(length - screen, 6)
+    expect(starts.every(start => pageEnd(edges, start, screen, 'overlap') === undefined), `${name}: every page shows the strip to the screen's bottom`).toBe(true)
+    expect(nextStart(edges, starts.at(-1)!, screen, 'overlap'), `${name}: after the last page, the end`).toBeUndefined()
+    expect(Math.round(placeOf(edges, starts.at(-1)!, screen) * 100), `${name}: the last page reads 100 percent`).toBe(100)
+  }
+})
+
+test('forward then back lands on each page turned from, the last one\'s and a cut one\'s too, and back from the first page is none', async () => {
+  for (const [name, edges, screen, first] of await strips()) {
+    // a cut a fifth of the way into each page's last third, where the page starts on a whole hundred pixels
+    const cutOf = (at: number) => Math.round(at) % 100 === 0 ? at + screen * 0.8 : undefined
+    for (const [mode, cuts] of [['overlap', undefined], ['gaps', cutOf]] as const) {
+      const starts = forward(edges, screen, mode, first, cuts)
+      const turns = createTurns()
+      starts.slice(1).forEach((start, index) => turns.forward(edges, markOf(edges, starts[index]!), markOf(edges, start)))
+      const back: number[] = [starts.at(-1)!]
+      for (let mark = turns.back(edges, markOf(edges, back.at(-1)!)); mark !== undefined; mark = turns.back(edges, markOf(edges, back.at(-1)!))) back.push(atMark(edges, mark))
+      expect(back.reverse().map(at => Math.round(at * 1000)), `${name}, ${mode}: the same starts`).toEqual(starts.map(at => Math.round(at * 1000)))
+      expect(previousStart(edges, first, screen, mode, first), `${name}, ${mode}: none before the first`).toBeUndefined()
+    }
+  }
+})
+
+test('a turn back with no turn forward before it goes 88 percent of a screen up, and from the chapter\'s end to the last page', async () => {
+  for (const [name, edges, screen, first] of await strips()) {
+    const length = edges.at(-1)!
+    for (let at = first + 1; at < length - screen; at += screen / 3) {
+      const back = previousStart(edges, at, screen, 'overlap', first)!
+      expect(back, `${name}, ${Math.round(at)}: never above the first page`).toBeGreaterThanOrEqual(first)
+      expect(at - back, `${name}, ${Math.round(at)}: at most 88 percent up, nothing between skipped`).toBeLessThanOrEqual(screen * STEP + 1e-6)
+    }
+    expect(previousStart(edges, length, screen, 'gaps', first), `${name}: the end's page goes back to the last`).toBeCloseTo(length - screen, 6)
+    const turns = createTurns()
+    turns.forward(edges, markOf(edges, first), markOf(edges, first + screen * STEP))
+    expect(turns.back(edges, markOf(edges, first + screen * STEP + 40)), `${name}: from a page no turn brought the reader to, nothing kept`).toBeUndefined()
+    expect(turns.back(edges, markOf(edges, first + screen * STEP)), `${name}: and it is forgotten`).toBeUndefined()
+  }
+})
+
+test('cut at gaps: a page with a gap ends at it and the next starts there; one with none overlaps; the last ends at the strip\'s end, covered under it', async () => {
+  for (const [name, edges, screen, first] of await strips()) {
+    const length = edges.at(-1)!
+    const at = first + screen * 3
+    const cut = at + screen * 0.75
+    expect(pageEnd(edges, at, screen, 'gaps', cut), `${name}: the page shows the strip down to its gap`).toBe(cut)
+    expect(nextStart(edges, at, screen, 'gaps', cut), `${name}: and the next starts on it`).toBe(cut)
+    expect(nextStart(edges, at, screen, 'gaps'), `${name}: with none, 88 percent further`).toBeCloseTo(at + screen * STEP, 6)
+    expect(pageEnd(edges, at, screen, 'gaps'), `${name}: shown to the screen's bottom`).toBeUndefined()
+    expect(nextStart(edges, at, screen, 'overlap', cut), `${name}: overlapping takes no cut`).toBe(at + screen * STEP)
+    const late = length - screen * 1.2
+    const after = nextStart(edges, late, screen, 'gaps', late + screen * 0.9)!
+    expect(after, `${name}: a cut near the end starts the last page`).toBeCloseTo(late + screen * 0.9, 6)
+    expect(nextStart(edges, after, screen, 'gaps'), `${name}: which is the last`).toBeUndefined()
+    expect(pageEnd(edges, after, screen, 'gaps'), `${name}: its strip ends at the strip's end, the rest covered`).toBeCloseTo(length, 6)
+  }
+})
+
+test('one picture each: each picture is a page a screen tall, the first at the strip\'s top and the last the last picture', async () => {
+  for (const [name, pictures, screen] of [
+    ['WEBTOON\'s 146 pictures', await picturesOf('en.2154-315'), 900],
+    ['Tapas\'s 31 pictures', await episode0(), 844],
+    ['Tower of God', TOWER, 900],
+  ] as const) {
+    const edges = boxesOf(pictures.length, screen)
+    const starts = forward(edges, screen, 'image', 0)
+    expect(starts, `${name}: one page a picture`).toEqual(pictures.map((_, index) => index * screen))
+    expect(lastStart(edges, screen, 'image', 0)).toBe((pictures.length - 1) * screen)
+    expect(starts.map(at => pageEnd(edges, at, screen, 'image')).every(end => end === undefined), `${name}: no page covered`).toBe(true)
+    expect(starts.map(at => placeOf(edges, at, screen)).slice(0, 3), `${name}: each read by its picture`).toEqual([0, 1 / pictures.length, 2 / pictures.length])
+    expect(placeOf(edges, starts.at(-1)!, screen), `${name}: the last picture is the end`).toBe(1)
+    expect(previousStart(edges, 3 * screen, screen, 'image', 0)).toBe(2 * screen)
+    expect(previousStart(edges, 3 * screen + 200, screen, 'image', 0), `${name}: from inside a page, its own top`).toBe(3 * screen)
+    expect(previousStart(edges, edges.at(-1)!, screen, 'image', 0), `${name}: the end goes back to the last picture`).toBe((pictures.length - 1) * screen)
+  }
+})
+
+test('a strip shorter than a screen is one page, covered under its end, then the chapter\'s end', () => {
+  const edges = edgesOf(madeOf([400, 300]), 690)
+  expect(nextStart(edges, -64, 900, 'overlap'), 'no page after the first').toBeUndefined()
+  expect(nextStart(edges, -64, 900, 'gaps', 500)).toBeUndefined()
+  expect(lastStart(edges, 900, 'overlap', -64), 'the first is the last').toBe(-64)
+  expect(previousStart(edges, -64, 900, 'overlap', -64)).toBeUndefined()
+  expect(pageEnd(edges, -64, 900, 'overlap'), 'the rest of the screen covered').toBe(700)
+  expect(previousStart(edges, 700, 900, 'overlap', -64), 'and back from the end to it').toBe(-64)
+  expect(forward(boxesOf(2, 900), 900, 'image', 0), 'one picture each: two pages').toEqual([0, 900])
+})
+
+test('Naver\'s heights learned as its pictures arrive move no page kept: a turn back lands on the same picture, as far into it', () => {
+  const screen = 900
+  const before = edgesOf(STAND_INS, 690)
+  const starts = forward(before, screen, 'overlap', -64).slice(0, 5)
+  const turns = createTurns()
+  starts.slice(1).forEach((start, index) => turns.forward(before, markOf(before, starts[index]!), markOf(before, start)))
+  const places = starts.map(at => markOf(before, at))
+  const after = edgesOf(TOWER, 690)
+  // the reader's own strip holds the page under the reader as each height lands (holdAt), so the window is at the same mark
+  const landed: number[] = [places.at(-1)!]
+  for (let mark = turns.back(after, landed.at(-1)!); mark !== undefined; mark = turns.back(after, landed.at(-1)!)) landed.push(mark)
+  expect(landed.reverse(), 'the same places by picture').toEqual(places)
+  expect(atMark(after, places[2]!), 'now further down in pixels').toBeGreaterThan(atMark(before, places[2]!) * 4)
+  expect(markOf(after, atMark(after, places[3]!)), 'read there again').toBeCloseTo(places[3]!, 12)
+  expect(atMark(after, -64), 'the room over the strip unmoved').toBe(-64)
+})
+
+/** A made picture, `width` wide, of rows each painted by `paint(x, y)`. */
+const made = (width: number, height: number, paint: (x: number, y: number) => readonly [number, number, number]) => {
+  const data = new Uint8ClampedArray(width * height * 4)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [r, g, b] = paint(x, y)
+      data.set([r, g, b, 255], (y * width + x) * 4)
+    }
+  }
+  return data
+}
+const WHITE = [255, 255, 255] as const
+const BLACK = [0, 0, 0] as const
+// art: a figure's colours, changing across a row and down the page, never a whole row of one tone
+const art = (x: number, y: number) => [(x * 7 + y * 3) % 200 + 30, (x * 3 + y * 5) % 180 + 40, (x + y) % 150 + 60] as const
+// JPEG's noise in a white gutter: every pixel near white, none exactly so
+const noisy = (x: number, y: number) => [250 - (x * 13 + y * 7) % 14, 252 - (x * 5 + y) % 16, 249 - (x + y * 11) % 12] as const
+
+test('a gap is the middle of a band of white, or of black, rows across the whole picture, the lowest one, at least as tall as asked', () => {
+  const [width, height, minimum] = [120, 200, 12]
+  const gutter = made(width, height, (x, y) => y >= 120 && y < 150 ? WHITE : art(x, y))
+  expect(findGap(gutter, width, height, minimum), 'a white gutter').toBe(135)
+  expect(findGap(made(width, height, (x, y) => y >= 120 && y < 150 ? BLACK : art(x, y)), width, height, minimum), 'a black gutter').toBe(135)
+  expect(findGap(made(width, height, (x, y) => y >= 120 && y < 150 ? noisy(x, y) : art(x, y)), width, height, minimum), 'a scanned gutter, near white').toBe(135)
+  expect(findGap(made(width, height, (x, y) => y >= 120 && y < 150 && !(x === 60 && y === 135) ? WHITE : art(x, y)), width, height, minimum), 'a speck splits it in two bands, of 15 and 14').toBe(143)
+  expect(findGap(made(width, height, (x, y) => (y >= 20 && y < 60) || (y >= 120 && y < 150) ? WHITE : art(x, y)), width, height, minimum), 'the lower of two').toBe(135)
+  expect(findGap(made(width, height, (x, y) => (y >= 20 && y < 60) || (y >= 120 && y < 130) ? WHITE : art(x, y)), width, height, minimum), 'a band under the minimum is none').toBe(40)
+  expect(findGap(made(width, height, (x, y) => y >= 120 && y < 150 ? (y < 135 ? WHITE : BLACK) : art(x, y)), width, height, minimum), 'white over black, each band its own').toBe(142)
+  expect(findGap(made(width, height, (x, y) => y >= 180 ? WHITE : art(x, y)), width, height, minimum), 'one running off the bottom').toBe(190)
+})
+
+test('no gap inside a speech bubble, between its lines, in a sky, nor on a blank page', () => {
+  const [width, height, minimum] = [120, 200, 12]
+  // a bubble's white in the middle of the art, the art on both its sides
+  const bubble = made(width, height, (x, y) => ((x - 60) / 45) ** 2 + ((y - 100) / 60) ** 2 < 1 ? WHITE : art(x, y))
+  expect(findGap(bubble, width, height, minimum), 'a speech bubble\'s white inside').toBeUndefined()
+  // a bubble with no outline on a white page: its text lines 8 rows tall, 6 rows apart, white across between them
+  const text = made(width, height, (x, y) => y >= 40 && y < 180 && (y - 40) % 14 < 8 && x > 20 && x < 100 && x % 3 ? BLACK : y < 30 ? art(x, y) : WHITE)
+  expect(findGap(text, width, height, minimum), 'not the room between its lines: under the last one').toBe(187)
+  expect(findGap(made(width, height, (x, y) => y < 30 || y >= 180 ? art(x, y) : y >= 40 && (y - 40) % 14 < 8 && x > 20 && x < 100 && x % 3 ? BLACK : WHITE), width, height, minimum), 'the control: with art under its last line, none').toBeUndefined()
+  // a sky: light blue fading to a pale blue, each row of one colour, none near white
+  const sky = made(width, height, (_, y) => [150 + Math.round(y / 3), 190 + Math.round(y / 5), 230 + Math.round(y / 40)])
+  expect(findGap(sky, width, height, minimum), 'a sky').toBeUndefined()
+  expect(findGap(made(width, height, () => WHITE), width, height, minimum), 'a blank page').toBeUndefined()
+  expect(findGap(made(width, height, () => BLACK), width, height, minimum), 'a black one').toBeUndefined()
+  expect(findGap(made(width, height, (x, y) => y < 100 ? WHITE : BLACK), width, height, minimum), 'nothing drawn at all').toBeUndefined()
+})
+
+test('a gap that straddles two files is one band across them', () => {
+  const [width, minimum] = [100, 12]
+  // the first file ends in 10 rows of white, the next starts with 10, each band alone under the minimum
+  const end = made(width, 80, (x, y) => y >= 70 ? WHITE : art(x, y))
+  const start = made(width, 80, (x, y) => y < 10 ? WHITE : art(x, y + 80))
+  expect([findGap(end, width, 80, minimum), findGap(start, width, 80, minimum)], 'each file alone').toEqual([undefined, undefined])
+  const both = new Uint8ClampedArray(end.length + start.length)
+  both.set(end)
+  both.set(start, end.length)
+  expect(findGap(both, width, 160, minimum), 'the two as one page draws them').toBe(80)
+})
+
+test('the right arrow, Page Down and Space turn to the next page, the left one, Page Up and Shift with Space back, mirrored right to left; Home and End to the first and the last', () => {
+  const { document } = parseHTML(`<!doctype html><html><body>
+    <a href="/read/x">a link</a><button>Chapters</button><input>
+    <div role="menu"><button role="menuitemradio">Scroll</button></div><div role="dialog"><a href="/read/y">a row</a></div>
+  </body></html>`)
+  const press = (key: string, target: Element | null = document.body, held: Partial<KeyboardEvent> = {}) => ({
+    key, target, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, defaultPrevented: false, ...held,
+  })
+  expect(['ArrowRight', 'PageDown', ' ', 'ArrowLeft', 'PageUp', 'Home', 'End'].map(key => turnOf(press(key), false))).toEqual(['next', 'next', 'next', 'previous', 'previous', 'first', 'last'])
+  expect(turnOf(press(' ', document.body, { shiftKey: true }), false), 'Shift with Space').toBe('previous')
+  expect([turnOf(press('ArrowRight'), true), turnOf(press('ArrowLeft'), true), turnOf(press('PageDown'), true)], 'right to left, the arrows alone swap').toEqual(['previous', 'next', 'next'])
+  expect(turnOf(press('ArrowRight', document.querySelector('a')), false), 'from a link').toBe('next')
+  expect(turnOf(press('PageDown', document.querySelector('button')), false), 'Page Down on a button').toBe('next')
+  expect(turnOf(press(' ', document.querySelector('button')), false), 'Space presses a button').toBeUndefined()
+  for (const key of ['ArrowUp', 'ArrowDown', 'Enter', 'n']) expect(turnOf(press(key), false), key).toBeUndefined()
+  for (const held of ['altKey', 'ctrlKey', 'metaKey', 'repeat', 'defaultPrevented'] as const) {
+    expect(turnOf(press('PageDown', document.body, { [held]: true }), false), held).toBeUndefined()
+  }
+  expect(turnOf(press('ArrowRight', document.body, { shiftKey: true }), false), 'Shift with an arrow').toBeUndefined()
+  for (const selector of ['input', '[role="menuitemradio"]', '[role="dialog"] a']) expect(turnOf(press('ArrowRight', document.querySelector(selector)), false), selector).toBeUndefined()
+})
+
+test('a click on the end third of the window turns to the next page, on the start third back, mirrored right to left, and the middle third turns none', () => {
+  expect([0, 479, 480, 959, 960, 1439].map(x => sideOf(x, 1440, false))).toEqual(['previous', 'previous', 'middle', 'middle', 'next', 'next'])
+  expect([0, 479, 480, 960, 1439].map(x => sideOf(x, 1440, true)), 'right to left').toEqual(['next', 'next', 'middle', 'previous', 'previous'])
+  expect([10, 200, 380].map(x => sideOf(x, 390, false)), 'a phone').toEqual(['previous', 'middle', 'next'])
+})
