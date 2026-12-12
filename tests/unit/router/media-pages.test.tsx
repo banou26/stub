@@ -1026,6 +1026,22 @@ describe('a chapter stub\'s reader opens', () => {
       expect(read(book), 'caught up: the address, which opens the chapter read at its end').toEqual([BOOK_READER, null, 'Continue'])
     })
 
+    // Mutation: hand the button's rule the chapters as settled whatever their list says.
+    test(`${name}: where an edition the book links lists no chapter, the big button opens the book's own reader address until the chapters settle`, () => {
+      const read = (settled: boolean) => {
+        answers.unitsByUri[book.uri] = { ...units, settled }
+        const { host, answer } = open(book.uri)
+        answer({ ...book, streamingLinks: [...reader, { ...reader[0]!, url: 'https://www.webtoons.com/de/action/omniscient-reader/list?title_no=2582', language: 'de' }] })
+        const link = root(host).querySelector('.actions a.play.read')!
+        const seen = [link.getAttribute('href'), link.getAttribute('target')]
+        unmount(hosts.pop()!)
+        return seen
+      }
+      answers.bookSummaryByUri[book.uri] = null
+      expect(read(false), 'English listed and counted, German still to come').toEqual([BOOK_READER, null])
+      expect(read(true), 'settled with no German chapter').toEqual([READER, null])
+    })
+
     // Mutation: hand the button the book of a novel.
     test(`${name}: a light novel's big button opens its reader's page as before, even on a site stub's reader opens`, () => {
       const novel = { ...book, categories: ['NOVEL'], type: 'NOVEL' }

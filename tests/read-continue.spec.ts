@@ -332,6 +332,19 @@ test('the control: with WEBTOON\'s German edition listing nothing, the book\'s o
   expect(took.drawn, 'not before the rows settle or the deadline').toBeGreaterThan(2_000)
 })
 
+// Mutation: hand the button's rule the chapters as settled whatever their list says.
+test('the control: with WEBTOON\'s German edition listing nothing, the book\'s button keeps its own reader address once English\'s rows and the count are in', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await aniList(page, { progress: 312 })
+  await webtoonLists(page, { none: [GERMAN] })
+  await watchReadButton(page)
+  await page.goto(`${origin}/title/${BOOK}`)
+  await expect(page.locator('.actions .tracking-compact input[name="compact-progress"]'), 'the count').toHaveValue('312', { timeout: 30_000 })
+  await expect(page.locator(`[data-chapters] .chapter a.open[href="${BOOK_READER}/${EN_313}"]`), 'English 313 listed').toHaveCount(1, { timeout: 30_000 })
+  await page.waitForTimeout(1_000)
+  expect(await page.evaluate(() => (window as unknown as { readButtonSeen: string[] }).readButtonSeen), 'German still to come').toEqual([BOOK_READER])
+})
+
 // Mutation: open on any row once the count is known.
 test('a reader of English is never sent to Korean while WEBTOON\'s rows are still to come, Naver Webtoon\'s in', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
