@@ -75,6 +75,16 @@ const freshening = new Map<string, Promise<void>>()
 const unheld = new Set<string>()
 const checking = new Set<string>()
 
+// A platform stub reads on the viewer's session forgets every answer this tab kept of it once that session changed
+// (a log in, a sign out, here or in another tab) and once it is turned off, since some were read on that session
+const forget = (origin: string) => { for (const uri of kept.keys()) if (uri.startsWith(`${origin}:`)) kept.delete(uri) }
+const SESSION_SITES = READING_SITES.filter(({ family }) => readingLogIns[family])
+for (const { origin, family } of SESSION_SITES) readingLogIns[family]!.watch(() => forget(origin))
+watchDisabledSources(() => {
+  const off = readDisabledSources()
+  for (const { origin } of SESSION_SITES) if (off.includes(origin)) forget(origin)
+})
+
 /** The name the strip's place is kept under on each history entry (`rowLeft`). */
 export const PLACE = 'reader'
 
@@ -1072,9 +1082,9 @@ const Chapter = () => {
   const landing = useRef<string | undefined>(undefined)
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
-  // the window opens first thing, with the press's own activation. Once it ended, however but blocked, every chapter of
-  // the platform this tab found not opened is read again, the one on screen at once, on the session the window
-  // connected; a log in that ended logged in is checked by that read
+  // the window opens first thing, with the press's own activation. Once it ended, however but blocked, the platform's
+  // session changed, so this tab forgot what it kept of the platform (`forget`), and the chapter on screen is read again
+  // at once, on the session the window connected; a log in that ended logged in is checked by that read
   const openWindow = (kind: Exclude<Offer, 'link'>) => {
     const uri = chapterUri
     const ending = kind === 'log-in' ? logIns!.logIn(uri.slice(origin.length + 1)) : logIns!.unlock(uri.slice(origin.length + 1))
@@ -1086,7 +1096,6 @@ const Chapter = () => {
         return
       }
       if (kind === 'log-in' && outcome === 'authed') checking.add(uri)
-      for (const [each, answer] of kept) if (answer.kind === 'not-opened' && each.startsWith(`${origin}:`)) kept.delete(each)
       if (!mounted.current) return
       landing.current = uri === current.current ? uri : undefined
       setAnswer(undefined)

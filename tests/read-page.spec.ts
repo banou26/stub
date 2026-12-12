@@ -2601,8 +2601,11 @@ type WindowsSpec = { specWindow?: WindowSpec, specWindows?: unknown[], specTapas
 /** Has the session answer `answers` by episode, from the next load on. */
 const answerSession = (page: Page, answers: Record<number, SessionAnswer>) =>
   page.addInitScript(answers => Object.assign(window, { specTapasSession: answers }), answers)
-/** Tapas connected on this device, as by a log in on an earlier visit. */
-const connected = (page: Page) => page.addInitScript(() => localStorage.setItem('stub.sessions', JSON.stringify(['tapas'])))
+/**
+ * Tapas connected on this device, as by a log in on an earlier visit: by the top document alone, as an init script runs
+ * in every frame too, and a frame of stub's origin loaded later (a sign out's) would connect it again.
+ */
+const connected = (page: Page) => page.addInitScript(() => { if (window === window.top) localStorage.setItem('stub.sessions', JSON.stringify(['tapas'])) })
 /** FKN's window from the next load on: the outcome it ends on, held until `release`, and what the session answers after it. */
 const windowEnds = (page: Page, spec: WindowSpec) => page.addInitScript(spec => Object.assign(window, { specWindow: spec }), spec)
 const release = (page: Page, spec: WindowSpec = {}) => page.evaluate(spec => {
@@ -2621,11 +2624,13 @@ const heading = (page: Page) => page.locator('.bar.top h1, .side h1')
 /** Every key and value this page keeps in either storage, as one string each. */
 const storedText = (page: Page) => page.evaluate(() => [localStorage, sessionStorage].flatMap(storage =>
   Object.keys(storage).map(key => `${key}=${storage.getItem(key)}`)))
-/** Opens episode `id` in this tab with no load, as a link in the page does. */
-const goInPage = (page: Page, id: number) => page.evaluate(path => {
+/** Opens `path` in this tab with no load, as a link in the page does. */
+const inPage = (page: Page, path: string) => page.evaluate(path => {
   history.pushState(null, '', path)
   dispatchEvent(new PopStateEvent('popstate'))
-}, `/read/${SOLO_LEVELING}/${episode(id)}`)
+}, path)
+/** Opens episode `id` in this tab with no load. */
+const goInPage = (page: Page, id: number) => inPage(page, `/read/${SOLO_LEVELING}/${episode(id)}`)
 
 for (const [size, options] of [
   ['1440 px', { viewport: { width: 1440, height: 900 } }],
@@ -2791,18 +2796,26 @@ for (const [language, words] of [
   })
 }
 
-test('Tapas turned off: the page says so with Settings, no Log in, and nothing is read on the session', async ({ page }) => {
+test('Tapas turned off: the page says so with Settings, no Log in, and nothing is read on the session; turned on, the episode is read afresh', async ({ page }) => {
+  test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await connected(page)
   await answerSession(page, { [EPISODES[4]]: { status: 200, body: LOCKED_4 } })
   await page.goto(tapasReader(EPISODES[4]))
   await expect(line(page).getByRole('button', { name: 'Read on Tapas' })).toBeVisible({ timeout: 30_000 })
   const other = await page.context().newPage()
+  await other.route(url => !url.href.startsWith(origin), route => route.abort())
   await other.goto(`${origin}/settings`)
   await other.evaluate(() => localStorage.setItem('stub.sources.disabled', '["tapas"]'))
   await expect(line(page).locator('p')).toHaveText('Tapas is off')
   await expect(line(page).getByRole('link', { name: 'Settings' })).toBeVisible()
   await expect(line(page).getByRole('button')).toHaveCount(0)
+  // what this tab read before it was off is not drawn again: it is asked again, on the session it reads now
+  await other.evaluate(() => localStorage.removeItem('stub.sources.disabled'))
+  await expect.poll(() => sessionReads(page, EPISODES[4]), { message: 'read afresh once on again', timeout: 30_000 }).toHaveLength(2)
+  await expect(line(page).getByRole('button', { name: 'Read on Tapas' })).toBeVisible({ timeout: 30_000 })
+  await other.evaluate(() => localStorage.setItem('stub.sources.disabled', '["tapas"]'))
+  await expect(line(page).locator('p')).toHaveText('Tapas is off', { timeout: 30_000 })
   await page.reload()
   await expect(line(page).locator('p')).toHaveText('Tapas is off', { timeout: 30_000 })
   await page.waitForTimeout(1_500)
@@ -2810,6 +2823,25 @@ test('Tapas turned off: the page says so with Settings, no Log in, and nothing i
   expect(await framesLoaded(page), 'no page of tapas.io loaded').toBe(0)
   await other.evaluate(() => localStorage.removeItem('stub.sources.disabled'))
   await other.close()
+})
+
+test('signed out of Tapas in Settings, Back to an episode read on the session offers Log in to Tapas, and reads it on no session', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connected(page)
+  await answerSession(page, { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } })
+  await openEpisode(page, EPISODES[4], 31)
+  expect(await sessionReads(page, EPISODES[4])).toHaveLength(1)
+
+  await inPage(page, '/settings#sources')
+  const card = page.locator('[data-account="tapas"]')
+  await card.getByRole('button', { name: 'Sign out of Tapas', exact: true }).click({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Yes, sign out' }).click()
+  await expect(card).toContainText('Not connected')
+  await page.goBack()
+  await expect(line(page).getByRole('button', { name: 'Log in to Tapas' }), 'the episode read again, on no session').toBeVisible({ timeout: 30_000 })
+  await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+  await expect(boxes(page), 'nothing drawn from the read on the session').toHaveCount(0)
+  expect(await sessionReads(page, EPISODES[4]), 'nothing asked of the session signed out of').toHaveLength(1)
 })
 
 test('read ahead asks nothing of the session; Next opens the episode it found not opened on the session, and Next from there a locked one\'s Read on Tapas', async ({ page }) => {

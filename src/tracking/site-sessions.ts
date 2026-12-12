@@ -276,10 +276,15 @@ export const unlockOnTapas = (id: string): Promise<WindowSignIn> =>
 /**
  * What stub's reader offers on a reading platform it logs in to, by the platform's family, for a chapter by its id:
  * `logIn` the platform's own log in, `unlock` the chapter's own page once logged in. Each opens its window, so it is
- * called first thing in the click.
+ * called first thing in the click. `watch` calls its listener after every change of the platform's session on this
+ * device: a log in or a sign out, here or in another document of this browser.
  */
-export const readingLogIns: Partial<Record<ReadingSite['family'], { logIn: (id: string) => Promise<WindowSignIn>, unlock: (id: string) => Promise<WindowSignIn> }>> = {
-  tapas: { logIn: logInToTapas, unlock: unlockOnTapas },
+export const readingLogIns: Partial<Record<ReadingSite['family'], {
+  logIn: (id: string) => Promise<WindowSignIn>
+  unlock: (id: string) => Promise<WindowSignIn>
+  watch: (listener: () => void) => () => void
+}>> = {
+  tapas: { logIn: logInToTapas, unlock: unlockOnTapas, watch: listener => frames.watch('tapas', listener) },
 }
 
 // Settings has no chapter of its own, so its log in returns to a free episode, Solo Leveling's Episode 0, which Tapas
