@@ -78,10 +78,18 @@ test('forward then back lands on each page turned from, the last one\'s and a cu
       const starts = forward(edges, screen, mode, first, cuts)
       const turns = createTurns()
       starts.slice(1).forEach((start, index) => turns.forward(edges, markOf(edges, starts[index]!), markOf(edges, start)))
+      // each turn back as the reader turns it, the rules' own start offered beside the page kept
+      const turnBack = (at: number) => {
+        const previous = previousStart(edges, at, screen, mode, first)
+        const mark = turns.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous))
+        return mark === undefined ? undefined : atMark(edges, mark)
+      }
       const back: number[] = [starts.at(-1)!]
-      for (let mark = turns.back(edges, markOf(edges, back.at(-1)!)); mark !== undefined; mark = turns.back(edges, markOf(edges, back.at(-1)!))) back.push(atMark(edges, mark))
+      for (let at = turnBack(back.at(-1)!); at !== undefined; at = turnBack(back.at(-1)!)) back.push(at)
       expect(back.reverse().map(at => Math.round(at * 1000)), `${name}, ${mode}: the same starts`).toEqual(starts.map(at => Math.round(at * 1000)))
       expect(previousStart(edges, first, screen, mode, first), `${name}, ${mode}: none before the first`).toBeUndefined()
+      const again = starts.slice(1).map((_, index) => atMark(edges, turns.forward(edges, markOf(edges, starts[index]!), markOf(edges, nextStart(edges, starts[index]!, screen, mode)!))))
+      expect(again.map(at => Math.round(at * 1000)), `${name}, ${mode}: and forward again, the same starts, a cut one's too`).toEqual(starts.slice(1).map(at => Math.round(at * 1000)))
     }
   }
 })
@@ -97,8 +105,9 @@ test('a turn back with no turn forward before it goes 88 percent of a screen up,
     expect(previousStart(edges, length, screen, 'gaps', first), `${name}: the end's page goes back to the last`).toBeCloseTo(length - screen, 6)
     const turns = createTurns()
     turns.forward(edges, markOf(edges, first), markOf(edges, first + screen * STEP))
-    expect(turns.back(edges, markOf(edges, first + screen * STEP + 40)), `${name}: from a page no turn brought the reader to, nothing kept`).toBeUndefined()
-    expect(turns.back(edges, markOf(edges, first + screen * STEP)), `${name}: and it is forgotten`).toBeUndefined()
+    expect(turns.back(edges, markOf(edges, first + screen * STEP + 40), 0.5), `${name}: from a page no turn brought the reader to, the rules' own`).toBe(0.5)
+    expect(turns.back(edges, markOf(edges, first + screen * STEP)), `${name}: the turn forward forgotten`).toBeUndefined()
+    expect(turns.back(edges, markOf(edges, first)), `${name}: and before the first page, none`).toBeUndefined()
   }
 })
 
@@ -162,6 +171,8 @@ test('Naver\'s heights learned as its pictures arrive move no page kept: a turn 
   const landed: number[] = [places.at(-1)!]
   for (let mark = turns.back(after, landed.at(-1)!); mark !== undefined; mark = turns.back(after, landed.at(-1)!)) landed.push(mark)
   expect(landed.reverse(), 'the same places by picture').toEqual(places)
+  const ahead = places.slice(0, -1).map(mark => turns.forward(after, mark, markOf(after, atMark(after, mark) + screen * STEP)))
+  expect(ahead, 'and forward again, the same pages, not 88 percent of a screen at the heights learned').toEqual(places.slice(1))
   expect(atMark(after, places[2]!), 'now further down in pixels').toBeGreaterThan(atMark(before, places[2]!) * 4)
   expect(markOf(after, atMark(after, places[3]!)), 'read there again').toBeCloseTo(places[3]!, 12)
   expect(atMark(after, -64), 'the room over the strip unmoved').toBe(-64)

@@ -1,0 +1,338 @@
+import type { ChapterPicture } from '../../sources/reading/pages'
+import type { PageMode } from '../../utils/reader-view'
+import type { Turn } from './pagination'
+
+import { css } from '@emotion/react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useIntl } from 'react-intl'
+
+import { atMark, createTurns, findGap, GAP_FROM, lastStart, markOf, nextStart, pageEnd, previousStart, sideOf, turnOf } from './pagination'
+import { stripLayout } from './strip'
+
+/** The shortest band that ends a page at a gap, as a share of the strip's width: taller than the room between two lines of a bubble's text. */
+const GAP_MIN = 0.03
+
+/** The widest a page's last third is read at, in pixels, and its most rows: a picture's own pixels, where it is no wider. */
+const READ_WIDTH = 1024
+const READ_ROWS = 1024
+
+/** How long a wheel has to rest before its next move is a new gesture, in milliseconds: a trackpad's flick goes on moving the wheel for a second or more. */
+const WHEEL_REST_MS = 200
+
+/** How far a gesture moves the wheel before it turns a page, in pixels, so a trackpad's touch alone turns none. */
+const WHEEL_TURNS = 20
+
+/** What the page's clicks and wheel leave alone: a control, the bars, the sidebar, a panel and a menu. */
+const CONTROLS = 'a, button, input, select, textarea, label, summary, .bar, .side, .scrim, [role="dialog"], [role="menu"]'
+
+const style = css`
+  & > .page-cover {
+    position: fixed;
+    bottom: 0;
+    background: #0f0f0f;
+  }
+
+  & > .turn {
+    position: fixed;
+    top: 50%;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    height: 4.4rem;
+    padding: 0 1.4rem;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0.6rem;
+    background: rgb(28, 28, 30);
+    color: #fff;
+    font: inherit;
+    font-size: 1.4rem;
+    font-weight: 600;
+    translate: 0 -50%;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 2px;
+    }
+
+    &:not(:focus-visible) {
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      border: none;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    &[aria-disabled='true'] {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    & > svg:dir(rtl) {
+      scale: -1 1;
+    }
+  }
+
+  & > .previous {
+    inset-inline-start: 1.6rem;
+  }
+
+  & > .next {
+    inset-inline-end: 1.6rem;
+  }
+`
+
+/**
+ * Where a page started down the strip, as a key of the cuts kept: the place `markOf` gives, to a ten millionth of a
+ * picture, a fraction of a pixel on any strip.
+ */
+const keyOf = (mark: number) => Math.round(mark * 1e7)
+
+/**
+ * Where the page starting `at` ends at a gap, down the strip laid out at `edges` (`element`, its boxes `wide`), a page
+ * `screen` tall: its last third read from the pictures drawn there, each from the bytes the page holds (./picture-bytes.ts)
+ * and so readable, for `findGap`. `pending` while a picture of that third has not arrived; null where it has no gap or
+ * a picture of it cannot be read, drawn from its own address or given up on.
+ */
+const cutOf = (element: HTMLOListElement, edges: readonly number[], at: number, screen: number, wide: number): number | null | 'pending' => {
+  const from = at + screen * GAP_FROM
+  const to = at + screen
+  const drawn: [number, HTMLImageElement][] = []
+  for (let index = Math.max(0, edges.findIndex(edge => edge > from) - 1); index < edges.length - 1 && edges[index]! < to; index++) {
+    const box = element.children[index]
+    if (!box || box.classList.contains('failed')) return null
+    const img = box.querySelector('img')
+    if (!img || !img.complete) return 'pending'
+    if (!img.currentSrc.startsWith('blob:') || !img.naturalWidth) return null
+    drawn.push([index, img])
+  }
+  if (!drawn.length) return null
+  const columns = Math.min(READ_WIDTH, Math.max(...drawn.map(([, img]) => img.naturalWidth)))
+  const rows = Math.max(1, Math.min(READ_ROWS, Math.round(to - from)))
+  const scale = rows / (to - from)
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = columns
+    canvas.height = rows
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) return null
+    // where no picture is drawn, as the box behind a picture is: neither a gutter's white nor its black
+    context.fillStyle = 'rgb(38, 38, 40)'
+    context.fillRect(0, 0, columns, rows)
+    for (const [index, img] of drawn) {
+      const [top, bottom] = [edges[index]!, edges[index + 1]!]
+      const [start, end] = [Math.max(from, top), Math.min(to, bottom)]
+      const own = img.naturalHeight / (bottom - top)
+      context.drawImage(img, 0, (start - top) * own, img.naturalWidth, (end - start) * own, 0, (start - from) * scale, columns, (end - start) * scale)
+    }
+    const row = findGap(context.getImageData(0, 0, columns, rows).data, columns, rows, Math.max(2, Math.ceil(wide * GAP_MIN * scale)))
+    return row === undefined ? null : from + (row + 0.5) / scale
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The reader's pages, over its strip (./index.tsx) in a page mode: the window shows one page, the strip from where the
+ * page starts, at the window's top under `inset`, a screen down or to its `cut`, and the rest covered in the page's
+ * background; the reader turns the pages, and every place, percent and count reads the window as when it scrolls.
+ *
+ * - `overlap`: each page a screen of the strip, the next starting STEP screens further, the last at the strip's end.
+ * - `gaps`: as `overlap`, but a page whose last third shows a gap between panels (`findGap`) ends there, and the next
+ *   starts there. That third stays covered until its pictures have arrived; then it is uncovered down to the cut, or
+ *   wholly where there is none or a picture cannot be read. A page's cut, once found, is kept for the visit.
+ * - `image`: each picture a page, whole (the strip drawn in boxes, `page` tall).
+ *
+ * After the last page comes the chapter's end, the strip's end at the page's top. A click or a tap on the window's end
+ * third turns to the next page, on its start third to the one before, mirrored right to left; on the middle third it
+ * calls `onTap`. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
+ * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside
+ * (`stepOf`). `onTurned` is told each turn, not a jump to the first or last page. Nothing is turned by a click or the
+ * wheel while `paused`.
+ */
+export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, onTurned, onTap }: {
+  mode: PageMode
+  pictures: readonly ChapterPicture[]
+  heights: ReadonlyMap<number, number>
+  page?: number
+  inset: number
+  paused: boolean
+  strip: () => HTMLOListElement | null | undefined
+  area: () => HTMLElement | null
+  onTurned: (turn: 'next' | 'previous') => void
+  onTap: () => void
+}) => {
+  const intl = useIntl()
+  const cover = useRef<HTMLDivElement>(null)
+  const [ends, setEnds] = useState<readonly [boolean, boolean]>([true, false])
+  const turns = useRef(createTurns())
+  // each page's cut once found, by where it starts, at the strip's width and page's height they were found at
+  const cuts = useRef(new Map<number, number | null>())
+  const shape = useRef('')
+  const props = useRef({ mode, pictures, heights, page, inset, paused, onTurned, onTap })
+  props.current = { mode, pictures, heights, page, inset, paused, onTurned, onTap }
+
+  const read = () => {
+    const element = strip()
+    if (!element) return
+    const { mode, pictures, heights, page, inset } = props.current
+    const { top, left, right, width } = element.getBoundingClientRect()
+    const screen = innerHeight - inset
+    const { edges } = stripLayout(pictures, width, heights, page)
+    const at = inset - top
+    const now = `${mode} ${width} ${screen} ${inset}`
+    if (shape.current !== now) {
+      shape.current = now
+      cuts.current.clear()
+      turns.current.clear()
+    }
+    // where the page shows the strip to: its cut, the line its covered third starts at, or the strip's end
+    let end = pageEnd(edges, at, screen, mode)
+    let next: number | undefined
+    if (mode === 'gaps' && nextStart(edges, at, screen, mode) !== undefined) {
+      const key = keyOf(markOf(edges, at))
+      let cut = cuts.current.get(key)
+      if (cut === undefined) {
+        const found = cutOf(element, edges, at, screen, width)
+        if (found === 'pending') end = next = at + screen * GAP_FROM
+        else cuts.current.set(key, cut = found)
+      }
+      if (cut !== undefined && cut !== null) end = next = cut
+    }
+    return { element, edges, screen, at, first: at - scrollY, end, next, left, right, width }
+  }
+
+  // the cover and the buttons, for the page now shown: drawn at once after a turn, before the browser paints
+  const paint = () => {
+    const now = read()
+    if (!now || !cover.current) return
+    const { edges, screen, at, first, end, left, right, width } = now
+    const { inset } = props.current
+    const shown = end !== undefined && end < at + screen
+    cover.current.hidden = !shown
+    if (shown) {
+      cover.current.style.top = `${inset + Math.max(0, end - at)}px`
+      cover.current.style.insetInlineStart = `${document.documentElement.dir === 'rtl' ? document.documentElement.clientWidth - right : left}px`
+      cover.current.style.inlineSize = `${width}px`
+    }
+    const length = edges.at(-1)!
+    setEnds(ends => ends[0] === at <= first + 0.5 && ends[1] === at >= length - 0.5 ? ends : [at <= first + 0.5, at >= length - 0.5])
+  }
+
+  const go = (from: number, to: number) => {
+    scrollTo({ top: scrollY + to - from, behavior: 'instant' })
+    paint()
+  }
+
+  /** Turns the page as `turn` says, and whether it did: none past either end. */
+  const turn = (turn: Turn): boolean => {
+    const now = read()
+    if (!now) return false
+    const { edges, screen, at, first, next } = now
+    const { mode, onTurned } = props.current
+    const length = edges.at(-1)!
+    if (turn === 'next') {
+      if (at >= length - 0.5) return false
+      go(at, atMark(edges, turns.current.forward(edges, markOf(edges, at), markOf(edges, nextStart(edges, at, screen, mode, next) ?? length))))
+      onTurned('next')
+      return true
+    }
+    if (turn === 'previous') {
+      const previous = previousStart(edges, at, screen, mode, first)
+      const to = turns.current.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous))
+      if (to === undefined) return false
+      go(at, atMark(edges, to))
+      onTurned('previous')
+      return true
+    }
+    turns.current.clear()
+    const to = turn === 'first' ? first : lastStart(edges, screen, mode, first)
+    if (Math.abs(to - at) >= 0.5) go(at, to)
+    return true
+  }
+  const turning = useRef(turn)
+  turning.current = turn
+
+  useLayoutEffect(() => {
+    paint()
+    let frame = 0
+    const later = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0
+        paint()
+      })
+    }
+    const element = strip()
+    const changed = new MutationObserver(later)
+    if (element) changed.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class'] })
+    element?.addEventListener('load', later, true)
+    element?.addEventListener('error', later, true)
+    addEventListener('scroll', later, { passive: true })
+    addEventListener('resize', later)
+    return () => {
+      cancelAnimationFrame(frame)
+      changed.disconnect()
+      element?.removeEventListener('load', later, true)
+      element?.removeEventListener('error', later, true)
+      removeEventListener('scroll', later)
+      removeEventListener('resize', later)
+    }
+  }, [mode, page, inset])
+
+  useEffect(() => {
+    const rtl = () => document.documentElement.dir === 'rtl'
+    // before the reader's arrows, which open the chapter beside where no page is turned (`stepOf` reads it handled)
+    const keyed = (event: KeyboardEvent) => {
+      const turn = turnOf(event, rtl())
+      if (turn && turning.current(turn)) event.preventDefault()
+    }
+    const inPage = (event: Event) => {
+      const target = event.target as Element
+      return !props.current.paused && target instanceof Element && Boolean(area()?.contains(target)) && !target.closest(CONTROLS)
+    }
+    const clicked = (event: MouseEvent) => {
+      if (event.button || event.defaultPrevented || !inPage(event)) return
+      const side = sideOf(event.clientX, innerWidth, rtl())
+      if (side === 'middle') props.current.onTap()
+      else turning.current(side)
+    }
+    let rested = -Infinity
+    let moved = 0
+    let turned = false
+    const wheeled = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || !inPage(event)) return
+      if (event.timeStamp - rested > WHEEL_REST_MS) {
+        moved = 0
+        turned = false
+      }
+      rested = event.timeStamp
+      if (turned) return
+      moved += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1)
+      if (Math.abs(moved) < WHEEL_TURNS) return
+      turned = true
+      turning.current(moved > 0 ? 'next' : 'previous')
+    }
+    addEventListener('keydown', keyed, { capture: true })
+    addEventListener('click', clicked)
+    addEventListener('wheel', wheeled, { passive: true })
+    return () => {
+      removeEventListener('keydown', keyed, { capture: true })
+      removeEventListener('click', clicked)
+      removeEventListener('wheel', wheeled)
+    }
+  }, [])
+
+  return (
+    <div css={style} className="pages">
+      <div ref={cover} className="page-cover" hidden/>
+      <button type="button" className="turn previous" aria-disabled={ends[0] || undefined} onClick={() => turn('previous')}>
+        <ChevronLeft size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Previous page', defaultMessage: 'Previous page' })}
+      </button>
+      <button type="button" className="turn next" aria-disabled={ends[1] || undefined} onClick={() => turn('next')}>
+        {intl.formatMessage({ id: 'Next page', defaultMessage: 'Next page' })}<ChevronRight size={20} aria-hidden="true"/>
+      </button>
+    </div>
+  )
+}

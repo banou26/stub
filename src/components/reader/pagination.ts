@@ -70,34 +70,44 @@ export const markOf = (edges: readonly number[], at: number): number => at <= 0 
 export const atMark = (edges: readonly number[], mark: number): number => mark <= 0 ? mark : atOf(edges, mark, 0)
 
 /**
- * The pages turned forward from in one visit to a strip, so a turn back lands on the page the turn forward came from,
- * whatever start the rules would give there: the last page, which ends at the strip's end, and a page that ended at a
- * gap. Places are `markOf`'s. A turn back from anywhere a turn did not bring the reader, a page sought, a jump, a resize,
- * forgets them all, as does `clear`.
+ * The pages turned in one visit to a strip, so a turn lands on the page a turn the other way came from, whatever start
+ * the rules would give there now: the last page, which ends at the strip's end, a page that ended at a gap, and a page
+ * kept by picture while the heights of the pictures above it were learned. Places are `markOf`'s. A turn from anywhere
+ * a turn did not bring the reader, a page sought, a jump, a resize, forgets them all, as does `clear`.
  */
 export const createTurns = () => {
-  let from: number[] = []
+  let behind: number[] = []
+  let ahead: number[] = []
   let to: number | undefined
   const same = (edges: readonly number[], one: number, other: number) => Math.abs(atMark(edges, one) - atMark(edges, other)) <= 1
+  const kept = (edges: readonly number[], start: number) => {
+    if (to !== undefined && same(edges, to, start)) return true
+    behind = []
+    ahead = []
+    to = undefined
+    return false
+  }
   return {
-    /** Keeps that a turn forward left the page at `start` for the page at `next`. */
-    forward: (edges: readonly number[], start: number, next: number) => {
-      if (to === undefined || !same(edges, to, start)) from = []
-      from.push(start)
-      to = next
+    /** Where a turn forward from the page at `start` lands: the page a turn back left, else `next`. */
+    forward: (edges: readonly number[], start: number, next: number): number => {
+      const known = kept(edges, start) ? ahead.pop() : undefined
+      if (known === undefined) ahead = []
+      behind.push(start)
+      return to = known ?? next
     },
-    /** The page a turn back from `start` lands on, or undefined where no turn forward brought the reader to `start`. */
-    back: (edges: readonly number[], start: number): number | undefined => {
-      if (to === undefined || !same(edges, to, start) || !from.length) {
-        from = []
-        to = undefined
-        return undefined
-      }
-      to = from.pop()!
-      return to
+    /**
+     * Where a turn back from the page at `start` lands: the page a turn forward left, else `previous`, or undefined
+     * where it is none, before the first page.
+     */
+    back: (edges: readonly number[], start: number, previous?: number): number | undefined => {
+      const known = kept(edges, start) ? behind.pop() : undefined
+      if (known === undefined && previous === undefined) return undefined
+      ahead.push(start)
+      return to = known ?? previous
     },
     clear: () => {
-      from = []
+      behind = []
+      ahead = []
       to = undefined
     },
   }

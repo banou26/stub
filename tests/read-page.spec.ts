@@ -3659,3 +3659,446 @@ test('a Naver Webtoon placeholder can fit on screen without counting the chapter
     last.resolve()
   }
 })
+
+// The reader's pages (src/components/reader/pages.tsx): a reading mode kept as the Reading menu keeps it, English chapter
+// 312 made with 30 pictures of 800 by 1280, a strip 38,400 px long, its first page at the window's top, 64 px over the
+// strip's, on a window 900 px tall.
+const keepMode = (page: Page, mode: 'gaps' | 'overlap' | 'image') => page.addInitScript(mode => localStorage.setItem('stub.reader.mode', mode), mode)
+/** Picks the reading mode `mode` as another tab of this browser does, which the reader follows at once. */
+const modeFromAnotherTab = (page: Page, mode: 'scroll' | 'gaps' | 'overlap' | 'image') => page.evaluate(mode => {
+  if (mode === 'scroll') localStorage.removeItem('stub.reader.mode')
+  else localStorage.setItem('stub.reader.mode', mode)
+  dispatchEvent(new StorageEvent('storage', { key: 'stub.reader.mode', newValue: mode === 'scroll' ? null : mode, storageArea: localStorage }))
+}, mode)
+/** Where the page shown starts down the strip: how far the strip's top is over the window's. */
+const pageStart = (page: Page) => strip(page).evaluate(strip => -strip.getBoundingClientRect().top)
+/** Waits for the page shown to start `at` down the strip, to a pixel. */
+const startsAt = (page: Page, at: number, why?: string) => expect.poll(async () => Math.abs(await pageStart(page) - at), why).toBeLessThanOrEqual(1)
+const pageCover = (page: Page) => page.locator('.page-cover')
+/** Where the cover starts down the window, or null where none is drawn. */
+const coverTop = (page: Page) => pageCover(page).evaluate(cover => (cover as HTMLElement).hidden ? null : cover.getBoundingClientRect().top)
+const bars = (page: Page) => Promise.all([shown(topBar(page)), shown(bottomBar(page))])
+const SCREEN = 900
+const STEP = 792
+const LAST = 30 * 1280 - SCREEN
+
+test('overlapping pages: the window no longer scrolls; a click on the end third turns to the next page, 88 percent of a screen down, on the start third back, the middle third shows or hides the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  await startsAt(page, -64, 'the first page at the window\'s top, as the strip opens')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'the window scrolls no more').toBe('hidden')
+  expect(await coverTop(page), 'every page shows the strip to the screen\'s bottom').toBe(null)
+  // over the picture, in the end third: the mouse over it hides the bars
+  await page.mouse.move(1000, 450)
+  await expect.poll(() => bars(page)).toEqual([false, false])
+  await page.mouse.click(720, 450)
+  await expect.poll(() => bars(page), 'the middle third shows them').toEqual([true, true])
+  await startsAt(page, -64, 'and turns no page')
+  await page.mouse.click(1000, 450)
+  await startsAt(page, -64 + STEP, 'the end third: the next page')
+  await expect.poll(() => bars(page), 'a turn forward hides the bars').toEqual([false, false])
+  await page.mouse.click(1300, 450)
+  await startsAt(page, -64 + 2 * STEP, 'in the margin too')
+  await page.mouse.click(720, 450)
+  await expect.poll(() => bars(page)).toEqual([true, true])
+  await page.mouse.click(400, 450)
+  await startsAt(page, -64 + STEP, 'the start third: the page before')
+  expect(await bars(page), 'a turn back leaves the bars as they are').toEqual([true, true])
+  await page.mouse.click(1000, 450)
+  await expect.poll(() => bars(page)).toEqual([false, false])
+  await page.mouse.click(400, 450)
+  await startsAt(page, -64 + STEP)
+  await page.waitForTimeout(300)
+  expect(await bars(page), 'gone, and still gone').toEqual([false, false])
+  await page.mouse.click(100, 450)
+  await startsAt(page, -64)
+  await page.mouse.click(100, 450)
+  await page.waitForTimeout(300)
+  await startsAt(page, -64, 'none before the first page')
+  expect(page.url(), 'and a click opens no chapter').toBe(reader(EN_312))
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('overlapping pages by keyboard: the arrows, Page Down and Up, Space and Shift with Space turn a page, Home and End go to the first and the last, the end is a page of its own, and the arrows past either end open the chapter beside', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  for (const [key, at] of [
+    ['ArrowRight', -64 + STEP], ['PageDown', -64 + 2 * STEP], ['Space', -64 + 3 * STEP], ['Shift+Space', -64 + 2 * STEP],
+    ['PageUp', -64 + STEP], ['ArrowLeft', -64], ['End', LAST], ['Home', -64], ['End', LAST],
+  ] as const) {
+    await page.keyboard.press(key)
+    await startsAt(page, at, key)
+  }
+  await expect(page.locator('.end .card'), 'the end under the last page').not.toBeInViewport()
+  await page.keyboard.press('ArrowRight')
+  await startsAt(page, LAST + SCREEN, 'after the last page, the end')
+  await expect(page.locator('.end .card'), 'the next chapter\'s card on it').toBeInViewport()
+  await expect(boxes(page).last(), 'and no picture').not.toBeInViewport()
+  await page.keyboard.press('ArrowLeft')
+  await startsAt(page, LAST, 'back to the last page')
+  await page.keyboard.press('ArrowRight')
+  await startsAt(page, LAST + SCREEN)
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(300)
+  expect(page.url(), 'Page Down and Space open no chapter').toBe(reader(EN_312))
+  await page.keyboard.press('ArrowRight')
+  await expect(page, 'the arrow past the end, the next chapter').toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await startsAt(page, -64, 'on its first page')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page, 'the arrow before the first page, the chapter before').toHaveURL(reader(EN_312))
+})
+
+test('overlapping pages: a wheel turns one page a gesture, down the next and up the one before, however long a trackpad\'s flick goes on', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await page.mouse.move(720, 450)
+  const flick = async (delta: number) => {
+    for (const step of [4, 20, 60, 90, 70, 40, 25, 12, 6, 3, 2, 1, 1]) {
+      await page.mouse.wheel(0, Math.sign(delta) * step)
+      await page.waitForTimeout(16)
+    }
+    await page.waitForTimeout(400)
+  }
+  await flick(1)
+  await startsAt(page, -64 + STEP, 'one flick down, one page')
+  await flick(1)
+  await startsAt(page, -64 + 2 * STEP, 'another, another page')
+  await flick(-1)
+  await startsAt(page, -64 + STEP, 'up, the page before')
+  await page.mouse.wheel(0, 100)
+  await startsAt(page, -64 + 2 * STEP, 'a mouse wheel\'s notch')
+})
+
+test('right to left, the thirds and the arrows mirror: the left third and the left arrow turn to the next page, and the left arrow past the end opens the next chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
+  await page.mouse.click(100, 450)
+  await startsAt(page, -64 + STEP, 'the left third, the end side')
+  await page.mouse.click(1300, 450)
+  await startsAt(page, -64, 'the right third, the start side')
+  await page.keyboard.press('ArrowLeft')
+  await startsAt(page, -64 + STEP, 'the left arrow, the next page')
+  await page.keyboard.press('ArrowRight')
+  await startsAt(page, -64, 'the right arrow, the one before')
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await startsAt(page, LAST + SCREEN, 'the end')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page, 'the left arrow past it, the next chapter').toHaveURL(reader(EN_313))
+  expect(await overflowX(page)).toBe(0)
+})
+
+test.describe('pages on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('a tap on the end third turns to the next page, on the start third back, and on the middle third shows or hides the bars', async ({ page }) => {
+    await keepMode(page, 'overlap')
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    // 30 pictures 390 wide, a strip 18,720 px long
+    const step = 844 * 0.88
+    await startsAt(page, -64)
+    expect(await bars(page)).toEqual([true, true])
+    await page.tap('ol.strip', { position: { x: 195, y: 300 } })
+    await expect.poll(() => bars(page), 'the middle third hides them').toEqual([false, false])
+    await page.tap('ol.strip', { position: { x: 195, y: 300 } })
+    await expect.poll(() => bars(page), 'and shows them').toEqual([true, true])
+    await page.touchscreen.tap(360, 400)
+    await startsAt(page, -64 + step, 'the end third')
+    await expect.poll(() => bars(page), 'a turn forward hides them').toEqual([false, false])
+    await page.touchscreen.tap(360, 400)
+    await startsAt(page, -64 + 2 * step)
+    await page.touchscreen.tap(30, 400)
+    await startsAt(page, -64 + step, 'the start third')
+    expect(await bars(page), 'gone still').toEqual([false, false])
+    expect(await overflowX(page)).toBe(0)
+  })
+})
+
+test('two buttons a keyboard reaches turn the pages, Previous page and Next page, hidden until focused and then in sight with their ring', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const [previous, next] = [page.getByRole('button', { name: 'Previous page' }), page.getByRole('button', { name: 'Next page' })]
+  expect(await next.evaluate(button => button.getBoundingClientRect().width), 'hidden').toBeLessThanOrEqual(1)
+  await expect(previous, 'none before the first page').toHaveAttribute('aria-disabled', 'true')
+  await page.getByRole('heading', { level: 1 }).focus()
+  for (let step = 0; step < 30 && !await next.evaluate(button => button === document.activeElement); step++) await page.keyboard.press('Tab')
+  await expect(next).toBeFocused()
+  expect((await next.boundingBox())!.width, 'in sight once focused').toBeGreaterThan(44)
+  await expect(next).toBeInViewport({ ratio: 1 })
+  expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), 'its ring').toEqual(['solid', '2px'])
+  await page.keyboard.press('Enter')
+  await startsAt(page, -64 + STEP, 'Enter')
+  await page.keyboard.press('Space')
+  await startsAt(page, -64 + 2 * STEP, 'Space presses it, one page')
+  await expect(next, 'the focus kept on it').toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(previous).toBeFocused()
+  await expect(previous).not.toHaveAttribute('aria-disabled')
+  await page.keyboard.press('Enter')
+  await startsAt(page, -64 + STEP)
+  await page.keyboard.press('End')
+  await next.focus()
+  await page.keyboard.press('Enter')
+  await startsAt(page, LAST + SCREEN, 'to the end')
+  await expect(next, 'none after the end').toHaveAttribute('aria-disabled', 'true')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  expect(page.url(), 'and it opens no chapter').toBe(reader(EN_312))
+})
+
+test('with reduced motion a page turns at once, and the bars come and go with no transition', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const moves = await page.evaluate(async () => {
+    const seen: number[] = []
+    const watch = () => seen.push(scrollY)
+    addEventListener('scroll', watch)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))
+    for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame)
+    removeEventListener('scroll', watch)
+    return [...new Set(seen)]
+  })
+  expect(moves, 'one move, straight to the next page').toEqual([-64 + STEP + 64])
+  expect(await topBar(page).evaluate(bar => getComputedStyle(bar).transitionDuration)).toBe('0s')
+})
+
+/** Turns pages forward with Page Down until the bar reads `percent` or more, a turn at a time, and answers how many it took. */
+const turnTo = async (page: Page, percent: number) => {
+  for (let turns = 0; turns < 200; turns++) {
+    if (Number.parseInt(await place(page).textContent() ?? '0') >= percent) return turns
+    const at = await pageStart(page)
+    await page.keyboard.press('PageDown')
+    await expect.poll(() => pageStart(page)).not.toBe(at)
+  }
+  throw new Error(`never ${percent}%`)
+}
+
+test('reading a chapter page by page counts it once its last page is shown and raises stub\'s list once; the control, End to the last page, counts nothing', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await track(page, 311)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await page.keyboard.press('End')
+  await expect(place(page)).toHaveText('100%')
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: End to the last page').toHaveValue('311')
+  expect(await keptPlaces(page), 'and nothing kept').toEqual([])
+
+  await openChapter(page, EN_312, 30)
+  await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+  await turnTo(page, 84)
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: 84 percent').toHaveValue('311')
+  expect(await turnTo(page, 100), 'turned to the last page').toBeGreaterThan(0)
+  await expect(count(page), 'chapter 312 read').toHaveValue('312')
+  await expect.poll(() => keptPlaces(page), 'kept finished').toEqual([[EN_312, expect.any(Number)]])
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('PageUp')
+  await page.keyboard.press('PageDown')
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'once').toHaveValue('312')
+})
+
+test('in a page mode the next chapter is read ahead past 85 percent, as when the strip scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await turnTo(page, 70)
+  await page.waitForTimeout(500)
+  expect((await relayed(page)).filter(url => url.includes('episode_no=315')), 'nothing read ahead yet').toEqual([])
+  await turnTo(page, 86)
+  await expect.poll(async () => (await relayed(page)).filter(url => url.includes('episode_no=315')), 'the next chapter read ahead').toEqual([built('en', 2154, 315), `${WEBTOON}/en/action/omniscient-reader/s2-ep-313-chapter-51-colossal-story-2/viewer?title_no=2154&episode_no=315`])
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page), 'read ahead, its boxes at once').toHaveCount(146)
+})
+
+test('the percent and the place kept are the same in Scroll and in each page mode at the same picture, a kept place opens on a page starting there, and a change of mode keeps the picture at the top', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await readOn(page, 40)
+  await expect.poll(() => keptPlaces(page), 'scrolled to 40 percent, kept').toEqual([[EN_312, 400, 1000, expect.any(Number)]])
+  const edge = () => boxes(page).nth(12).evaluate(box => box.getBoundingClientRect().top)
+  expect(await topPicture(page)).toBe(12)
+  const before = await edge()
+  for (const mode of ['overlap', 'gaps', 'scroll', 'gaps', 'overlap'] as const) {
+    await modeFromAnotherTab(page, mode)
+    await expect.poll(() => page.evaluate(() => document.querySelector('.paged') !== null), mode).toBe(mode !== 'scroll')
+    expect(Math.abs(await edge() - before), `${mode}: the picture at the top, within a pixel`).toBeLessThanOrEqual(1)
+    await expect(place(page), `${mode}: the same percent`).toHaveText('40%')
+  }
+  for (const mode of ['overlap', 'gaps', 'image'] as const) {
+    await keepMode(page, mode)
+    await openChapter(page, EN_312, 30)
+    await expect(place(page), `${mode}: the place kept, the same percent`).toHaveText('40%', { timeout: 30_000 })
+    await expect.poll(() => topPicture(page), `${mode}: the same picture`).toBe(12)
+    await expect.poll(() => edge(), `${mode}: a page starting at it`).toBe(0)
+    await page.keyboard.press('PageDown')
+    await expect(place(page)).not.toHaveText('40%')
+    await page.keyboard.press('PageUp')
+    await expect(place(page), `${mode}: back on it`).toHaveText('40%')
+    await expect.poll(() => edge()).toBe(0)
+  }
+  await page.addInitScript(() => localStorage.removeItem('stub.reader.mode'))
+  await openChapter(page, EN_312, 30)
+  await expect(place(page), 'and in Scroll again').toHaveText('40%', { timeout: 30_000 })
+  await expect.poll(() => edge()).toBe(0)
+})
+
+for (const [width, height] of [[320, 640], [360, 740], [390, 844], [768, 1024], [1440, 900]] as const) {
+  test(`at ${width} px a page mode scrolls nothing sideways: a page, the end's page, and in each mode`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await keepMode(page, 'overlap')
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    for (const mode of ['overlap', 'gaps', 'image'] as const) {
+      await modeFromAnotherTab(page, mode)
+      await page.keyboard.press('Home')
+      await page.keyboard.press('PageDown')
+      expect(await overflowX(page), `${mode}: a page`).toBe(0)
+      await page.keyboard.press('End')
+      await page.keyboard.press('PageDown')
+      await expect(page.locator('.end .card')).toBeInViewport()
+      expect(await overflowX(page), `${mode}: the end`).toBe(0)
+    }
+  })
+}
+
+test('in a page mode Chapters, Width, Full screen and the sidebar work as when the strip scrolls, the page kept', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  for (let turn = 0; turn < 3; turn++) await page.keyboard.press('PageDown')
+  await startsAt(page, -64 + 3 * STEP)
+  const [first, edge] = await pictureAtTop(page)
+  const kept = async (why: string) => {
+    await expect.poll(async () => {
+      const [index, offset] = await pictureAtTop(page)
+      return index === first ? Math.abs(offset / await boxes(page).nth(index).evaluate(box => box.getBoundingClientRect().height) - edge / 1280) : Infinity
+    }, why).toBeLessThanOrEqual(0.002)
+  }
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+
+  await chaptersControl(page).click()
+  await expect(reading(page)).toBeFocused()
+  await page.mouse.click(1000, 450)
+  await expect(panel(page), 'a click outside closes the list').toHaveCount(0)
+  await startsAt(page, -64 + 3 * STEP, 'and turns no page')
+  await chaptersControl(page).click()
+  await page.keyboard.press('PageDown')
+  await startsAt(page, -64 + 3 * STEP, 'Page Down in the list turns no page')
+  await page.keyboard.press('Escape')
+  await expect(chaptersControl(page)).toBeFocused()
+
+  await widthControl(page).click()
+  await page.getByRole('menuitemradio', { name: 'Narrow' }).click()
+  await expect.poll(() => stripWide(page)).toBe(600)
+  await kept('narrow: the same place at the page\'s top')
+  await page.keyboard.press('PageDown')
+  await page.keyboard.press('PageUp')
+  await kept('narrow: a page turned and back')
+  await widthControl(page).click()
+  await page.getByRole('menuitemradio', { name: 'Chapter width' }).click()
+  await expect.poll(() => stripWide(page)).toBe(800)
+  await kept('chapter width')
+
+  await bottomBar(page).getByRole('button', { name: 'Full screen' }).click()
+  await expect.poll(() => fullScreen(page)).toBe('html')
+  await kept('in full screen')
+  const at = await pageStart(page)
+  await page.keyboard.press('PageDown')
+  await startsAt(page, at + await page.evaluate(() => innerHeight) * 0.88, 'a page of the full screen')
+  await page.keyboard.press('PageUp')
+  await bottomBar(page).getByRole('button', { name: 'Exit full screen' }).click()
+  await expect.poll(() => fullScreen(page)).toBe(null)
+  await kept('out of it')
+
+  await showSidebar(page).click()
+  await expect(sidebar(page)).toBeVisible()
+  const header = (await page.locator('header').boundingBox())!
+  await expect.poll(async () => (await pictureAtTop(page))[0], 'beside the sidebar, a page starts under stub\'s header').toBeGreaterThanOrEqual(first)
+  const under = () => strip(page).evaluate((strip, line) => line - strip.getBoundingClientRect().top, header.y + header.height)
+  const start = await under()
+  await page.keyboard.press('PageDown')
+  await expect.poll(async () => Math.abs(await under() - start - (SCREEN - header.height) * 0.88), 'a page the window\'s height under the header').toBeLessThanOrEqual(1)
+  await page.mouse.click(1300, 450)
+  await expect.poll(async () => Math.abs(await under() - start - 2 * (SCREEN - header.height) * 0.88), 'a click on the end third').toBeLessThanOrEqual(1)
+  await sidebar(page).getByRole('button', { name: 'Chapters' }).click()
+  await expect(reading(page)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await hideSidebar(page).click()
+  await expect(sidebar(page)).toHaveCount(0)
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('in a page mode a Naver Webtoon chapter keeps the page under the reader still as its heights arrive, and a turn back lands on the page turned from', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  const held = TOWER.map(() => Promise.withResolvers<void>())
+  await answerWebtoon(page, { [naverAt(314)]: { status: 200, body: madeNaver(314, held.length) }, [naverAt(315)]: { status: 302 } })
+  await page.route(NAVER_PICTURES, async route => {
+    const index = Number(/\/(\d+)\.jpg$/.exec(route.request().url())![1])
+    await held[index]!.promise
+    await route.fulfill(naverSvg(TOWER[index]![1]))
+  })
+  try {
+    await page.goto(reader(korean(314)), { waitUntil: 'domcontentloaded' })
+    await expect(boxes(page)).toHaveCount(held.length, { timeout: 30_000 })
+    // five stand-ins 1600 tall at 690 wide: a page into the third picture
+    for (let turn = 0; turn < 5; turn++) await page.keyboard.press('PageDown')
+    await startsAt(page, -64 + 5 * STEP)
+    const [index, offset] = await pictureAtTop(page)
+    expect(index).toBe(2)
+    const share = offset / 1600
+    await expect(place(page)).toHaveText('49%')
+    // the first picture is a screen and more over the window, where no picture is drawn
+    for (const learned of [1, 2]) {
+      held[learned]!.resolve()
+      await expect.poll(() => boxes(page).nth(learned).evaluate(box => box.getBoundingClientRect().height)).toBeCloseTo(TOWER[learned]![1], 0)
+      await expect.poll(async () => {
+        const [at, into] = await pictureAtTop(page)
+        return at === 2 ? Math.abs(into / await boxes(page).nth(2).evaluate(box => box.getBoundingClientRect().height) - share) : Infinity
+      }, `picture ${learned} learned: the same part of the third at the top`).toBeLessThanOrEqual(0.001)
+      await expect(place(page)).toHaveText('49%')
+    }
+    await page.keyboard.press('PageUp')
+    await expect.poll(async () => (await pictureAtTop(page))[0], 'a turn back after the heights').toBeLessThanOrEqual(2)
+    await page.keyboard.press('PageDown')
+    await expect(place(page), 'and forward, the same page').toHaveText('49%')
+  } finally {
+    for (const answer of held) answer.resolve()
+  }
+})

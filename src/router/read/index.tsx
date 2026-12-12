@@ -17,6 +17,7 @@ import { MediaDescriptionContentType } from '../../generated/graphql'
 import { ReaderHeader } from '../../components/header'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
+import { Pages } from '../../components/reader/pages'
 import { atOf, columnWidth, PHONE, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripLayout, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
@@ -29,7 +30,7 @@ import { chapterOf as naverChapterOf } from '../../sources/naver/address'
 import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
 import { readingLogIns } from '../../tracking/site-sessions'
-import { READER_WIDTHS, readReaderDisplay, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderWidth } from '../../utils/reader-view'
+import { READER_WIDTHS, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
@@ -188,8 +189,25 @@ export const style = css`
     overflow-anchor: none;
   }
 
+  /* in a page mode the reader turns the pages, and the window moves only as they turn; its scroll bar's room is kept,
+     so the strip is as wide as when it scrolls */
+  html:has(&.paged) {
+    overflow: hidden;
+    scrollbar-gutter: stable;
+  }
+
   &.with-bottom {
     padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* room under the strip for its end to be a page of its own, at the window's top */
+  &.paged {
+    padding-bottom: 100vh;
+  }
+
+  /* each picture a page from the window's top, the bars over it as over the strip */
+  &.one-each:not(.with-side) {
+    padding-top: 0;
   }
 
   & > .bar {
@@ -906,6 +924,7 @@ const Chapter = () => {
   const windowHeight = useSetting(() => innerHeight, watchResize)
   const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
   const display = useSetting(readReaderDisplay, watchReaderDisplay)
+  const mode = useSetting(readReaderMode, watchReaderMode)
 
   const asked = useAskedAddress(bookUri, undefined)
   const [{ data, operation }] = useSubscription({
@@ -995,6 +1014,9 @@ const Chapter = () => {
   const root = useRef<HTMLDivElement>(null)
   // set while the move a seek made is not told yet, which is the reader's own, as the link reads it
   const sought = useRef(false)
+  // how the strip is laid out for a seek, which the link's own `scroll` reads as it is when it seeks: each picture's
+  // box a page tall in "Pages, one picture each", and the room stub's header takes over a page
+  const view = useRef<{ page?: number, inset: number }>({ inset: 0 })
   // the chapter as the watch page's rules read a player, one per strip, made in the render that draws it, as the
   // Reader's first place is where the link starts; it is resumed at the place the page already knows (`start`), else
   // at the chapter's kept one
@@ -1008,10 +1030,14 @@ const Chapter = () => {
           const strip = root.current?.querySelector('ol.strip')
           if (!strip) return
           const { top, width } = strip.getBoundingClientRect()
-          const { edges, progress } = stripLayout(shown.pictures, width, heightsOf(shown.pictures))
-          if (Math.round(progress(-top, innerHeight) * 1000) === time) return
+          const { page, inset } = view.current
+          const { edges, progress } = stripLayout(shown.pictures, width, heightsOf(shown.pictures), page)
+          if (Math.round(progress(inset - top, innerHeight - inset) * 1000) === time) return
           sought.current = true
-          scrollTo({ top: scrollY + top + atOf(edges, time / 1000, innerHeight), behavior: 'instant' })
+          // a box is a page: the one holding the place
+          const count = shown.pictures.length
+          const at = page === undefined ? atOf(edges, time / 1000, innerHeight - inset) : edges[Math.min(count - 1, Math.floor(time / 1000 * count + 1e-9))]!
+          scrollTo({ top: scrollY + top - inset + at, behavior: 'instant' })
         },
       }),
     }
@@ -1071,8 +1097,9 @@ const Chapter = () => {
     const percent = progress === 1 ? 100 : Math.min(99, Math.round(progress * 100))
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
     // by the window's own move, the viewer's or not: a scroll bar dragged up brings the bars back as a wheel does, and a
-    // move down takes them away but with the mouse off the picture, on its way to a bar
-    if (by && !sought.current) setBars(by < 0 || overPicture.current === false)
+    // move down takes them away but with the mouse off the picture, on its way to a bar. In a page mode the window moves
+    // as the pages turn, whose own rule the bars follow (`turned`)
+    if (by && !sought.current && !paged) setBars(by < 0 || overPicture.current === false)
     sought.current = false
   }
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
@@ -1080,6 +1107,13 @@ const Chapter = () => {
   const column = stripWidth(width, chapterWidth ?? 80 * rem, windowWidth)
   const roomy = sidebarFits(windowWidth, windowHeight, column, rem)
   const side = roomy && display === 'sidebar'
+  const paged = mode !== 'scroll' && shown?.kind === 'pictures'
+  // a page starts under stub's header, which stays over the strip beside the sidebar where the bars go
+  const inset = paged && side ? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stub-header-height')) * rem : 0
+  const page = paged && mode === 'image' ? windowHeight - inset : undefined
+  view.current = { page, inset }
+  // a turn forward hides the bars as a scroll down does, and a turn back leaves them as they are
+  const turned = (turn: 'next' | 'previous') => { if (turn === 'next') setBars(overPicture.current === false) }
   useEffect(() => {
     showReaderSidebar(side)
     // the mouse is not followed beside the sidebar, so where it is once the bars are back is unknown
@@ -1438,8 +1472,9 @@ const Chapter = () => {
       css={style}
       onPointerMove={event => {
         if (side || panel || event.buttons || event.pointerType !== 'mouse') return
-        // a picture's Retry is the picture's: a bar brought back over it would take the click meant for it
-        crossing(!!(event.target as Element).closest('ol.strip'))
+        // a picture's Retry is the picture's: a bar brought back over it would take the click meant for it. So is the
+        // cover under a page's cut
+        crossing(!!(event.target as Element).closest('ol.strip, .page-cover'))
       }}
       onPointerLeave={event => {
         if (!side && !panel && event.pointerType === 'mouse') crossing(false)
@@ -1447,7 +1482,7 @@ const Chapter = () => {
       // a touch or a pen leaves where the mouse is unknown, so its scroll down hides the bars as it did
       onPointerDown={event => { if (event.pointerType !== 'mouse') overPicture.current = undefined }}
       className={[
-        tools && !side && 'with-bottom', side && 'with-side',
+        tools && !side && 'with-bottom', side && 'with-side', paged && 'paged', page !== undefined && 'one-each',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
       ].filter(Boolean).join(' ') || undefined}
       style={chapterWidth ? { '--column': `${column}px` } : undefined}
@@ -1467,16 +1502,37 @@ const Chapter = () => {
           : shown.kind === 'pictures'
             ? (
               <>
+                {
+                  paged
+                    ? (
+                      <Pages
+                        key={`pages ${chapterUri}`}
+                        mode={mode}
+                        pictures={shown.pictures}
+                        heights={heightsOf(shown.pictures)}
+                        page={page}
+                        inset={inset}
+                        paused={panel}
+                        strip={() => root.current?.querySelector('ol.strip')}
+                        area={() => root.current}
+                        onTurned={turned}
+                        onTap={() => setBars(shown => !shown)}
+                      />
+                    )
+                    : undefined
+                }
                 <Reader
                   key={chapterUri}
                   pictures={shown.pictures}
                   sidebar={side}
                   heights={heightsOf(shown.pictures)}
                   start={place.current.top}
+                  page={page}
+                  inset={inset}
                   onPlace={moved}
                   onBroken={broken}
                   onFailed={site && EXPIRING.has(site.family) ? freshen : undefined}
-                  onTap={() => setBars(shown => !shown)}
+                  onTap={paged ? undefined : () => setBars(shown => !shown)}
                 />
                 {end}
               </>
