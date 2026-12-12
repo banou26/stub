@@ -1028,10 +1028,11 @@ describe('a chapter stub\'s reader opens', () => {
 
     // Mutation: hand the button's rule the chapters as settled whatever their list says.
     test(`${name}: where an edition the book links lists no chapter, the big button opens the book's own reader address until the chapters settle`, () => {
+      const german = { ...book, streamingLinks: [...reader, { ...reader[0]!, url: 'https://www.webtoons.com/de/action/omniscient-reader/list?title_no=2582', language: 'de' }] }
       const read = (settled: boolean) => {
         answers.unitsByUri[book.uri] = { ...units, settled }
         const { host, answer } = open(book.uri)
-        answer({ ...book, streamingLinks: [...reader, { ...reader[0]!, url: 'https://www.webtoons.com/de/action/omniscient-reader/list?title_no=2582', language: 'de' }] })
+        answer(german)
         const link = root(host).querySelector('.actions a.play.read')!
         const seen = [link.getAttribute('href'), link.getAttribute('target')]
         unmount(hosts.pop()!)
