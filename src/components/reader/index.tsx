@@ -78,10 +78,11 @@ const style = css`
  * `onPlace` each move. A picture that fails is loaded again as RETRIES says, then its box offers Retry; three in a row
  * failing so calls `onBroken`. A click on the strip that is on none of its controls calls `onTap`.
  *
- * A picture that fails calls `onFailed`, once, and again only after a picture loads or a box's Retry is pressed, so a
- * strip whose every address fails asks for new ones once. New `pictures`, given only as many and of the same sizes
- * (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that gave up
- * loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
+ * A picture that fails calls `onFailed`, once, and again only once a picture that failed loads or a box's Retry is
+ * pressed, so a strip whose addresses keep failing asks for new ones once, however it is scrolled. New `pictures`, given
+ * only as many and of the same sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet
+ * takes its new one, a box that gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so
+ * it is not asked again.
  */
 const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
@@ -99,6 +100,8 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   const [shown, setShown] = useState<readonly [number, number]>([0, -1])
   const tries = useRef(new Map<number, Tried>())
   const loaded = useRef(new Map<number, string>())
+  // the boxes that failed and have not loaded since, which alone tell that new addresses helped
+  const failing = useRef(new Set<number>())
   const armed = useRef(true)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const [, setDrawn] = useState(0)
@@ -167,6 +170,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   }
   const fail = (index: number) => {
     loaded.current.delete(index)
+    failing.current.add(index)
     if (armed.current) {
       armed.current = false
       told.current.onFailed?.()
@@ -216,7 +220,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
                       fetchPriority={index === 0 || index === lead ? 'high' : undefined}
                       onLoad={() => {
                         loaded.current.set(index, url)
-                        armed.current = true
+                        if (failing.current.delete(index)) armed.current = true
                       }}
                       onError={() => fail(index)}
                     />

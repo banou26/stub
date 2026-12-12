@@ -2352,6 +2352,65 @@ for (const [how, again] of [
   })
 }
 
+/** Scrolls the window back over the first pictures, drawn, on to new ones far down, then to picture 4, a pause at each. */
+const scrollAbout = async (page: Page) => {
+  for (const top of [0, 9_000, 1_800]) {
+    await page.evaluate(top => scrollTo({ top, behavior: 'instant' }), top)
+    await page.waitForTimeout(400)
+  }
+}
+/** Has picture `index` of Episode 0 refused at every address, the others answered as any, and keeps every address asked. */
+const failingPicture = async (page: Page, index: number) => {
+  const asked: string[] = []
+  await page.route(TAPAS_PICTURES, route => {
+    const url = route.request().url()
+    asked.push(url)
+    return route.fulfill(pathOf(url) === EPISODE_0_PATHS[index] ? { status: 500, body: '' } : tapasPicture(url))
+  })
+  return asked
+}
+
+// a picture drawn again, back on the page, and a new one drawn are no sign that new addresses would help
+for (const [how, again] of [
+  ['new addresses', READ_AGAIN],
+  ['the same addresses', { status: 200, page: 'solo-leveling-2095753.html' }],
+  ['a failure', { status: 500 }],
+] as const) {
+  test(`within its hour, a Tapas picture refused at every address reads its page afresh once, the read giving ${how}, however the viewer scrolls back over the pictures drawn and on to new ones`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await failingPicture(page, 3)
+    await episode0Reads(page, [again])
+    await openEpisode(page, EPISODES[0], 31)
+    for (const index of [0, 1, 2]) await expect.poll(() => drawn(page, index), `picture ${index + 1}`).toBeGreaterThan(0)
+    await page.evaluate(() => scrollTo({ top: 1_800, behavior: 'instant' }))
+    await expect.poll(() => episodeReads(page, EPISODES[0]), 'picture 4 refused: its page read afresh').toHaveLength(2)
+    const retry = boxes(page).nth(3).getByRole('button', { name: 'Retry' })
+    for (let round = 0; round < 20 && !await retry.isVisible(); round++) await scrollAbout(page)
+    await expect(retry, 'picture 4, after its tries').toBeVisible()
+    for (let round = 0; round < 3; round++) await scrollAbout(page)
+    expect(await episodeReads(page, EPISODES[0]), 'read afresh once').toHaveLength(2)
+  })
+}
+
+test('past its hour, a Tapas picture that gave up before a fresh read giving the same addresses answers stays on Retry, not asked again', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const clock = { now: 0 }
+  const asked = await expiringPictures(page, clock)
+  await episode0Reads(page, [])
+  await expired(page, clock)
+  await holdRead(page, { status: 200, page: 'solo-leveling-2095753.html' })
+  await page.evaluate(() => scrollTo({ top: 1_800, behavior: 'instant' }))
+  const retry = boxes(page).nth(3).getByRole('button', { name: 'Retry' })
+  await expect(retry, 'picture 4, while its page is read').toBeVisible({ timeout: 20_000 })
+  await page.evaluate(() => (window as unknown as Spec).specRelease!())
+  await page.waitForTimeout(2_500)
+  await expect(retry, 'the same addresses').toBeVisible()
+  expect(hours(asked, 3), 'once, then three more, and no more').toEqual([EXP_1, EXP_1, EXP_1, EXP_1])
+  expect(await episodeReads(page, EPISODES[0])).toHaveLength(2)
+})
+
 test('a WEBTOON picture that fails reads no page: it retries, then offers Retry', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })

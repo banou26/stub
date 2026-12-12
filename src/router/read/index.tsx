@@ -1012,7 +1012,8 @@ const Chapter = () => {
 
   const [, setFreshened] = useState(0)
   // a picture of the chapter failed: its page read afresh, one read at a time, gives the strip new addresses where it
-  // lists the same pictures, and else the pictures retry as any other platform's
+  // lists the same pictures at other addresses, and else the pictures retry as any other platform's, the boxes that gave
+  // up left as they are
   const freshen = () => {
     const uri = chapterUri
     if (freshening.has(uri)) return
@@ -1020,6 +1021,7 @@ const Chapter = () => {
     void readChapter(uri, true).then(read => {
       const listed = kept.get(uri)
       if (read.kind !== 'pictures' || listed?.kind !== 'pictures' || !sameSizes(read.pictures, listed.pictures)) return
+      if (read.pictures.every(({ url }, index) => url === listed.pictures[index]!.url)) return
       kept.set(uri, read)
       setFreshened(count => count + 1)
     }, () => {}).finally(() => freshening.delete(uri))
