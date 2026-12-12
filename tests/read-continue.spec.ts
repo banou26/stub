@@ -408,6 +408,16 @@ for (const progress of [undefined, 312]) {
   test(`a working AniList connection keeps the book tracker widths with ${progress ? 'a Sync all action' : 'no pending sync'} and no empty line`, async ({ page }) => {
     test.setTimeout(90_000)
     await aniList(page, { held: true, progress })
+    // The address already identifies a book. Its format, and so the word Chapters, arrive
+    // with the details, sometimes before Playwright sees the first named tracker.
+    await page.addInitScript(() => {
+      const heights: number[] = []
+      Object.assign(window, { bookRowHeights: heights })
+      new MutationObserver(() => {
+        const row = document.querySelector('.actions .tracking-compact')
+        if (row && !row.querySelector('.sync-all')) heights.push(row.getBoundingClientRect().height)
+      }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+    })
     for (const [width, height] of [[360, 740], [390, 844], [769, 1024]] as const) {
       await page.setViewportSize({ width, height })
       await page.goto(`${origin}/title/ag:(anilist:119257,malmanga:132214)`)
@@ -424,9 +434,12 @@ for (const progress of [undefined, 312]) {
       await page.evaluate(() => Object.assign((window as unknown as { specAniList: object }).specAniList, { held: false }))
       await expect(chip.getByRole('checkbox')).toBeVisible({ timeout: 30_000 })
       await expect(row.locator('[data-chip].loading')).toHaveCount(0)
+      await expect(row.locator('.row > .edit .word')).toHaveText('Chapters')
       const ready = await measure()
       // A difference in progress adds a real action beside the chips. It may need another line.
       await expect(row.locator('.sync-all')).toHaveCount(progress ? 1 : 0)
+      const heights = await page.evaluate(() => [...new Set((window as unknown as { bookRowHeights: number[] }).bookRowHeights)])
+      expect(heights, `${width}: from the very first frame until a new action appears`).toEqual([loading.height])
       if (!progress) expect(ready.height, `${width}: the controls stay the same height`).toBe(loading.height)
       expect(ready.widths, `${width}: the connected control keeps its width`).toEqual(loading.widths)
       expect(ready.empty, `${width}: no empty line`).toBeLessThan(10)

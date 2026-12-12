@@ -34,7 +34,7 @@ const WORDS = defineMessages({
 })
 
 /** A count a row or a card edits: the entry's field it reads and writes, the row's total it runs to, its word and its +. */
-export type Count = { field: 'progress' | 'progressVolumes', total: 'total' | 'volumeTotal', word?: MessageDescriptor, more: MessageDescriptor }
+export type Count = { field: 'progress' | 'progressVolumes', total: 'total' | 'volumeTotal', word?: MessageDescriptor, reserve?: MessageDescriptor, more: MessageDescriptor }
 
 /** A count set to `value`, as the fields it writes. */
 export const changeOf = (count: Count, value: number): Fields => count.field === 'progress' ? { progress: value } : { progressVolumes: value }
@@ -42,8 +42,9 @@ export const changeOf = (count: Count, value: number): Fields => count.field ===
 export const EPISODES: Count = { field: 'progress', total: 'total', word: WORDS.episodes, more: WORDS.oneEpisode }
 export const CHAPTERS: Count = { field: 'progress', total: 'total', word: WORDS.chapters, more: WORDS.oneChapter }
 export const VOLUMES: Count = { field: 'progressVolumes', total: 'volumeTotal', word: WORDS.volumes, more: WORDS.oneVolume }
-// a book's count before its format is known, with no word, which may yet turn out to be Volumes
-const UNTOLD: Count = { field: 'progress', total: 'total', more: WORDS.oneChapter }
+// Before the format is known reserve the common label's space. Do not show or announce
+// Chapters yet, since a novel will turn out to use Volumes.
+const UNTOLD: Count = { field: 'progress', total: 'total', reserve: WORDS.chapters, more: WORDS.oneChapter }
 
 /** A medium's words: the six statuses by the list's own names for them, and the toggle of a work in one part. */
 export type Terms = { statuses: Record<string, MessageDescriptor>, single: MessageDescriptor }

@@ -94,6 +94,7 @@ const style = css`
   button.watched.on svg { opacity: 1; }
 
   .progress-field {
+    .word[data-reserve]::before { content: attr(data-reserve); visibility: hidden; }
     input {
       width: 4.4ch;
       padding: 0;
@@ -350,7 +351,9 @@ const CountField = (
 
   return (
     <span className="progress-field">
-      <label for={name} className="word">{count.word && intl.formatMessage(count.word)}</label>
+      <label for={name} className="word" data-reserve={count.reserve && intl.formatMessage(count.reserve)}>
+        {count.word && intl.formatMessage(count.word)}
+      </label>
       <input
         id={name}
         aria-label={count.word ? undefined : intl.formatMessage({ id: 'Progress', defaultMessage: 'Progress' })}

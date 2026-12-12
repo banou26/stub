@@ -17,6 +17,8 @@ describe('what a tracking row counts', () => {
     expect(Object.fromEntries(Object.entries(ROW_COUNT).map(([type, count]) => [type, count.field]))).toEqual({ MANGA: 'progress', ONE_SHOT: 'progress', NOVEL: 'progressVolumes' })
     expect(['MANGA', 'ONE_SHOT', 'NOVEL'].map(type => countingOf({ type, volumeCount: 3 }).row)).toEqual([CHAPTERS, CHAPTERS, VOLUMES])
     expect(countingOf({ type: 'MANGA' }).terms, 'a reader\'s words').toBe(TERMS.BOOK)
+    expect(countingOf({ type: null }).row.reserve).toBe(CHAPTERS.word)
+    expect(countingOf({ type: 'NOVEL' }).row.reserve).toBeUndefined()
     expect(words([countingOf({ type: null }).row]), 'no word before its details tell its format').toEqual([undefined])
   })
 
