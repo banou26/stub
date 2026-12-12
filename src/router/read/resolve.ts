@@ -5,7 +5,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Tracked } from '../title/facts'
 import type { KeptPosition } from '../../utils/watch-positions'
 
-import { spokenLanguages } from '../home/units'
+import { platformFor, spokenLanguages } from '../home/units'
 import { readRow } from '../title/facts'
 import { readEdition } from '../../sources/reading/links'
 import { newestKept, newestPosition } from '../../utils/watch-positions'
@@ -40,11 +40,10 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
   const last = counted && newestKept(uris(counted), kept)
   const holds = (language: string | undefined) => (row: ChapterRow) => readable(row).some(platform => platform.language === language)
   const first = readable(named ?? opening[0]!)[0]!
-  const language = last
-    ? readable(counted).find(platform => platform.uri === last[0])!.language
-    : spokenLanguages(languages).find(spoken => rows.some(holds(spoken))) ?? first.language
+  const previous = last && readable(counted).find(platform => platform.uri === last[0])
+  const language = previous ? previous.language : spokenLanguages(languages).find(spoken => rows.some(holds(spoken))) ?? first.language
   const own = rows.filter(holds(language))
-  const at = (row: ChapterRow, end = false): Opened => ({ uri: readable(row).find(platform => platform.language === language)!.uri!, end })
+  const at = (row: ChapterRow, end = false): Opened => ({ uri: platformFor(readable(row).filter(platform => platform.language === language), previous)!.uri!, end })
   const next = readRow(own, summary).row
   if (next) return at(next)
   // caught up in that language: the chapter read last in it, at its end, which offers each other language's next one

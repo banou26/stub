@@ -84,6 +84,13 @@ const READING_PAGES: Record<string, string> = {
 }
 // WEBTOON's recorded lists by title (tests/fixtures/webtoon), every other title answered as WEBTOON answers one it lacks
 const WEBTOON_LISTS: Record<string, unknown> = { 2582: OMNISCIENT_DE, 2154: OMNISCIENT_EN, 2208: OMNISCIENT_ES, 2175: OMNISCIENT_FR, 2109: OMNISCIENT_ID, 2106: OMNISCIENT_TH, 2089: OMNISCIENT_ZH }
+// Spec Two Readers borrows the shape of the episode lists. Its numbering and addresses are made here.
+for (const [language, id] of [['en', 900161], ['fr', 900162]] as const) {
+  WEBTOON_LISTS[id] = { result: { episodeList: [1, 2, 3, 4, 5].map(number => ({
+    ...OMNISCIENT_EN.result.episodeList[0], episodeNo: number + 1, episodeTitle: `Episode ${number}`,
+    viewerLink: `/${language}/action/spec/episode-${number}/viewer?title_no=${id}&episode_no=${number + 1}`,
+  })) } }
+}
 const WEBTOON_PAGES: Record<string, string> = {
   'bastard-1.html': BASTARD_1, 'not-found.html': WEBTOON_NOT_FOUND, 'omniscient-reader-de-309.html': OMNISCIENT_DE_309,
   'omniscient-reader-en-315.html': OMNISCIENT_EN_315, 'omniscient-reader-en-316.html': OMNISCIENT_EN_316,
@@ -270,6 +277,15 @@ const SPEC_LONG_READER = { data: { Media: {
   externalLinks: [...CHAINSAW_MAN.data.Media.externalLinks, { ...CHAINSAW_MAN.data.Media.externalLinks.find(link => link.site === 'MANGA Plus')!, language: 'Arabic' }]
     .map(link => link.site === 'MANGA Plus' ? { ...link, site: 'MANGA Plus by SHUEISHA Global Reading Service' } : link),
 } } }
+// No recorded title has both platforms in English. Keep the made title separate from both recordings.
+const SPEC_TWO_READERS = { data: { Media: {
+  ...SOLO_LEVELING.data.Media, id: 900161, idMal: null, title: { ...SOLO_LEVELING.data.Media.title, english: 'Spec Two Readers' },
+  externalLinks: [
+    ...SOLO_LEVELING.data.Media.externalLinks,
+    ...OMNISCIENT_READER.data.Media.externalLinks.filter(link => link.site === 'WEBTOON' && ['English', 'French'].includes(link.language ?? ''))
+      .map(link => ({ ...link, url: link.language === 'English' ? 'https://www.webtoons.com/en/action/spec/list?title_no=900161' : 'https://www.webtoons.com/fr/action/spec/list?title_no=900162' })),
+  ],
+} } }
 // Look Back, read without its credits, with Chainsaw Man's, so its page settles as the others' do
 const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSAW_MAN.data.Media.characters, staff: CHAINSAW_MAN.data.Media.staff } } }
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
@@ -432,7 +448,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
-  const book = [...BOOKS, SPEC_LONG_READER, LOOK_BACK, SOLO_LEVELING].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
+  const book = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, LOOK_BACK, SOLO_LEVELING].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
   if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })

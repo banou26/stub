@@ -148,31 +148,54 @@ export const chapterAt = (rows: readonly ChapterRow[], number: number): number =
 }
 
 /**
- * Chapter `uri` in its edition, the platform and the language its row's platform reads it on, among `rows` (newest first,
- * as `chapterRows` lists them): that row and platform, the nearest older and the nearest newer row holding the edition,
- * and the nearest newer row of each other edition `opens` takes, in the order of that row's platforms, then of the rows'.
- * Each comes with the platform holding the edition's chapter there. `editions` are the platforms of its row `opens`
- * takes, the one read among them: the same chapter in each edition the reader opens. Nothing when no row holds `uri`.
+ * Among the reader's copies of a single chapter in one language, stay with the current platform
+ * while it opens the chapter. Otherwise take the first free copy in the row's order. If none opens,
+ * leave the reader on the requested site where they can still sign in or open the publisher's page.
  */
-export const editionOf = (rows: readonly ChapterRow[], uri: string, opens: (platform: ChapterPlatform) => boolean) => {
+export const platformFor = (copies: readonly ChapterPlatform[], current?: ChapterPlatform, refused?: ReadonlySet<string>) => {
+  const here = current && (copies.find(item => item.uri === current.uri) ?? copies.find(item => item.origin === current.origin))
+  const free = (item: ChapterPlatform) => item.access === 'NONE' && item.uri && !refused?.has(item.uri)
+  return here && free(here) ? here : copies.find(free) ?? here ?? copies[0]
+}
+
+// A missing language cannot establish that two translations are the same.
+const languageOf = (platform: ChapterPlatform) => platform.language || `origin:${platform.origin}`
+
+/**
+ * Chapter `uri` on its own platform and the preferred copy on arrival. Previous and Next stay in
+ * the same language. Each other language has one choice on the menu and one next chapter at the end.
+ * Only the copies in the language being read share a place. A list numbered by a platform's own
+ * sequence has only that platform on each row (`chapterRows`).
+ */
+export const editionOf = (
+  rows: readonly ChapterRow[], uri: string, opens: (platform: ChapterPlatform) => boolean, refused?: ReadonlySet<string>,
+) => {
   const at = rows.findIndex(row => row.platforms.some(platform => platform.uri === uri))
   if (at < 0) return undefined
-  const edition = (platform: ChapterPlatform) => `${platform.origin} ${platform.language}`
-  const holds = (of: string) => (platform: ChapterPlatform) => edition(platform) === of
-  const found = (range: readonly ChapterRow[], of: string) => {
-    const row = range.find(row => row.platforms.some(holds(of)))
-    return row && { row, platform: row.platforms.find(holds(of))! }
+  const row = rows[at]!
+  const platform = row.platforms.find(item => item.uri === uri)!
+  const language = languageOf(platform)
+  const available = (item: ChapterPlatform) => item.uri && opens(item)
+  const copies = (row: ChapterRow, key: string) => row.platforms.filter(item => languageOf(item) === key && available(item))
+  const found = (range: readonly ChapterRow[], key: string) => {
+    for (const row of range) {
+      const source = platformFor(copies(row, key), key === language ? platform : undefined, refused)
+      if (source) return { row, platform: source }
+    }
   }
-  const platform = rows[at]!.platforms.find(platform => platform.uri === uri)!
+  const choices = (row: ChapterRow) => row.platforms.filter(available).map(languageOf)
+  const menu = new Set(choices(row))
+  const others = new Set([...menu, ...rows.flatMap(choices)])
+  others.delete(language)
   const newer = rows.slice(0, at).reverse()
-  const others = new Set([rows[at]!, ...rows].flatMap(row => row.platforms.filter(opens).map(edition)))
-  others.delete(edition(platform))
+  const same = copies(row, language)
   return {
-    row: rows[at]!,
-    platform,
-    previous: found(rows.slice(at + 1), edition(platform)),
-    next: found(newer, edition(platform)),
-    others: [...others].flatMap(other => found(newer, other) ?? []),
-    editions: rows[at]!.platforms.filter(opens),
+    row, platform,
+    preferred: platformFor(same, platform, refused) ?? platform,
+    addresses: same.map(item => item.uri!),
+    previous: found(rows.slice(at + 1), language),
+    next: found(newer, language),
+    others: [...others].flatMap(key => found(newer, key) ?? []),
+    editions: [...menu].map(key => key === language ? platform : platformFor(copies(row, key), undefined, refused)!),
   }
 }

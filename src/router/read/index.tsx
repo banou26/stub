@@ -22,6 +22,7 @@ import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
 import { languageName } from '../../sources/catalog'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { readEdition } from '../../sources/reading/links'
 import { READING_SITES } from '../../sources/reading/sites'
 import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
@@ -31,7 +32,7 @@ import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
 import { READER_POSITIONS_KEY } from '../../utils/watch-positions'
-import { chapterName, inReader, useChapterRows } from '../home/chapters'
+import { chapterName, inReader, useChapterList } from '../home/chapters'
 import { GET_MEDIA_DETAILS, useAskedAddress, useTrackingSummary } from '../home/media-details'
 import { currentMedia } from '../home/modal-media'
 import { editionOf } from '../home/units'
@@ -43,6 +44,7 @@ import { useReadingLiveActivity } from './live-activity'
 import { didNotHold, offerOf } from './log-in'
 import { ChapterPanel } from './panel'
 import { createReadingLink, type ReadingLink } from './progress'
+import { COUNT_WAIT_MS } from './resolve'
 import { showReaderSidebar } from './sidebar'
 
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
@@ -861,7 +863,9 @@ const Chapter = () => {
   const origin = chapterUri.slice(0, Math.max(0, chapterUri.indexOf(':')))
   const site = READING_SITES.find(row => row.origin === origin)
   const name = site?.name ?? origin
-  const off = useSetting(readDisabledSources, watchDisabledSources).includes(origin)
+  const disabled = useSetting(readDisabledSources, watchDisabledSources)
+  const off = disabled.includes(origin)
+  const opens = (item: ChapterPlatform) => inReader(item) && !disabled.includes(item.origin)
   const width = useSetting(readReaderWidth, watchReaderWidth)
   const windowWidth = useSetting(() => innerWidth, watchResize)
   const windowHeight = useSetting(() => innerHeight, watchResize)
@@ -877,15 +881,47 @@ const Chapter = () => {
   const book = currentMedia({ data, operation }, asked.uri)
   const bookTitle = book?.titles.at(0)?.title
   const tracked = useTrackingSummary(book?.uri, book?.categories)
-  const rows = useChapterRows(asked, tracked, true)
-  const edition = rows && editionOf(rows, chapterUri, inReader)
+  const { rows, settled } = useChapterList(asked, tracked, true)
+  const refused = useRef(new Set<string>())
+  // A window stays busy across chapter changes. On its own chapter, a list that answers
+  // after the reader pressed Log in must let the window and the ensuing read finish first.
+  const [opening, setOpening] = useState<{ uri: string, kind: Exclude<Offer, 'link'> }>()
+  const landing = useRef<string | undefined>(undefined)
 
   const [retried, setRetried] = useState<{ uri: string }>()
   const [answer, setAnswer] = useState<{ uri: string, shown: Shown }>()
   const own = answer?.uri === chapterUri ? answer.shown : undefined
   const known = kept.get(chapterUri)
-  const shown: Shown | undefined = off ? undefined : own?.kind !== 'failed' && known ? known : own
+  const result: Shown | undefined = off ? undefined : own?.kind !== 'failed' && known ? known : own
+  const declined = result?.kind === 'not-opened' || result?.kind === 'gone'
+  // Only the platform's answer rules it out, for this visit. A failed request still offers Retry.
+  if (declined) refused.current.add(chapterUri)
+  if (result?.kind === 'pictures') refused.current.delete(chapterUri)
+  const held = (uri: string | undefined) => uri && rows ? editionOf(rows, uri, opens, refused.current) : undefined
+  const edition = held(chapterUri)
+  const preferred = edition?.preferred.uri
+  const chosen = opening?.uri === chapterUri || (!result && landing.current === chapterUri)
+  const replacement = !off && !chosen && (!result || declined) && preferred !== chapterUri ? preferred : undefined
+
+  // On a direct link the chapter can answer before the lists. Give a second platform time to
+  // supply this translation before showing the sign-in offer. A stalled list cannot hold it forever.
+  const waiting = declined && !settled && !replacement && (!edition || !book?.streamingLinks || book.streamingLinks.some(link => {
+    const other = readEdition(link.url)
+    return other && other.origin !== origin && other.language === edition.platform.language && !disabled.includes(other.origin)
+  }))
+  const [late, setLate] = useState<string>()
   useEffect(() => {
+    setLate(undefined)
+    if (!waiting) return
+    const timer = setTimeout(() => setLate(chapterUri), COUNT_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [chapterUri, waiting])
+  const shown = replacement || (waiting && late !== chapterUri) ? undefined : result
+  useEffect(() => {
+    if (replacement) {
+      navigate(getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: replacement }), { replace: true })
+      return
+    }
     if (off || kept.has(chapterUri)) return
     let left = false
     void (async () => {
@@ -903,7 +939,7 @@ const Chapter = () => {
       setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
     })()
     return () => { left = true }
-  }, [chapterUri, retried, off])
+  }, [chapterUri, retried, off, replacement])
 
   // where the reader is, its `top` kept on the history entry: a chapter opens there on Back, at the place a switch of
   // edition carries (`switched`), else at its top, and its strip drawn again opens where it was. Its `time` is the same
@@ -947,7 +983,7 @@ const Chapter = () => {
   // any effect's cleanup, the tracking row's among them, and the page leaving runs this component's cleanups in order,
   // so each still hears the scroll it reports as it goes
   useLayoutEffect(() => () => link?.dispose(), [link])
-  useResume(link, chapterUri, [chapterUri], false, reading?.start, READER_POSITIONS_KEY, true)
+  useResume(link, chapterUri, edition?.addresses ?? [chapterUri], false, reading?.start, READER_POSITIONS_KEY, true)
   useReadingLiveActivity(link, chapterUri, {
     uri: book?.uri,
     title: bookTitle,
@@ -1035,12 +1071,27 @@ const Chapter = () => {
   // is drawn while its page is not read or names none a row holds; elsewhere the edition's own in the rows
   const ordered = site !== undefined && OWN_ORDER.has(site.family)
   const answered = shown?.kind === 'pictures' || shown?.kind === 'not-opened' ? shown : undefined
-  const held = (uri: string | undefined) => uri && rows ? editionOf(rows, uri, inReader) : undefined
-  const previous = ordered ? held(answered?.previous) : edition?.previous
-  const next = ordered ? held(answered?.next) : edition?.next
+  const neighbour = (direction: 'previous' | 'next') => {
+    const listed = edition?.[direction]
+    if (!ordered) return listed
+    if (!answered) return
+    const uri = answered[direction]
+    if (uri) {
+      const named = held(uri)
+      return named && { row: named.row, platform: named.preferred }
+    }
+    // Only cross a platform's end for the immediately adjacent printed chapter. Never jump
+    // the gap between the oldest and newest windows, or guess the number of a special.
+    const number = edition?.row.number
+    if (number !== undefined && listed && listed.platform.origin !== origin && listed.platform.access === 'NONE'
+      && listed.row.number === number + (direction === 'next' ? 1 : -1)) return listed
+  }
+  const previous = neighbour('previous')
+  const next = neighbour('next')
   // never a chapter its row says needs an account or a payment, which the read would not open, and never on the viewer's
   // session; a chapter it finds not opened is not kept, so once opened it is read again, on that session where it reads
-  const ahead = !off && (percent ?? 0) >= AHEAD && next?.platform.access === 'NONE' ? next.platform.uri : undefined
+  const ahead = !off && (percent ?? 0) >= AHEAD && next?.platform.access === 'NONE' && next.platform.uri
+    && !refused.current.has(next.platform.uri) ? next.platform.uri : undefined
   useEffect(() => {
     if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused' && read.kind !== 'not-opened') kept.set(ahead, read) }, () => {})
   }, [ahead])
@@ -1074,15 +1125,10 @@ const Chapter = () => {
 
   // the platform's own log in, or the chapter's own page once logged in, in a window, for the chapter on screen
   const logIns = site && readingLogIns[site.family]
-  // A route change can leave the previous chapter's window open. Keep the reader busy until
-  // it closes, so a second press cannot start another sign-in.
-  const [opening, setOpening] = useState<Exclude<Offer, 'link'>>()
   // the window that did not open, the browser's block or FKN's refusal, said on its chapter's line
   const [ended, setEnded] = useState<{ uri: string, kind: Exclude<Offer, 'link'>, outcome: 'blocked' | 'unsupported' }>()
   const current = useRef(chapterUri)
   current.current = chapterUri
-  // the chapter whose read after a window gets the focus once it is drawn
-  const landing = useRef<string | undefined>(undefined)
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
   // the platform's session changed while the chapter is on screen, by a log in or a sign out in this tab or another, a
@@ -1099,7 +1145,7 @@ const Chapter = () => {
     const uri = chapterUri
     const ending = kind === 'log-in' ? logIns!.logIn(uri.slice(origin.length + 1)) : logIns!.unlock(uri.slice(origin.length + 1))
     setEnded(undefined)
-    setOpening(kind)
+    setOpening({ uri, kind })
     ending.then(outcome => {
       if ((outcome === 'blocked' || outcome === 'unsupported') && mounted.current) setEnded({ uri, kind, outcome })
       if (outcome === 'blocked') return
@@ -1209,7 +1255,7 @@ const Chapter = () => {
           ? intl.formatMessage({ id: 'Sign in to {name} in this browser, then press Log in again.', defaultMessage: 'Sign in to {name} in this browser, then press Log in again.' }, { name })
           : intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name })
     if (offer === 'link') return line(text, outLink(true))
-    const busy = opening === offer
+    const busy = opening?.kind === offer
     const label = offer === 'unlock' ? readOn
       : busy ? intl.formatMessage({ id: 'Logging in', defaultMessage: 'Logging in' })
       : intl.formatMessage({ id: 'Log in to {name}', defaultMessage: 'Log in to {name}' }, { name })

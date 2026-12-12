@@ -51,7 +51,7 @@ const test = base.extend<object, { app: void }>({
         resolveId: (source, importer) => {
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
-            : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            : path === fetch ? join(ROOT, 'tests', 'read-continue-fetch.ts')
             // site-sessions.ts's frames alone: the page function the fake runs reads the real module's names
             : path === sessions && importer === siteSessions ? join(ROOT, 'tests', 'read-page-sessions.ts')
             : path === loginWindow ? join(ROOT, 'tests', 'read-page-window.ts')
@@ -3052,4 +3052,135 @@ test('an episode read on the session past its hour reads its page afresh on the 
   }
   expect(await sessionReads(page, EPISODES[4]), 'read on the session when opened, then afresh once').toHaveLength(2)
   expect(await episodeReads(page, EPISODES[4]), 'each after a signed out read that does not open it').toHaveLength(2)
+})
+
+// A made title with two English editions and a French one (tests/fake-fetch.ts).
+const BOTH = 'ag:(anilist:900161)'
+const both = (chapter: string) => `/read/${BOTH}/${chapter}`
+const copy = (number: number) => `webtoon:en.900161-${number + 1}`
+const secondSite = (page: Page, missing?: number) => answerWebtoon(page, Object.fromEntries(
+  [1, 2, 3, 4, 5].map(number => [built('en', 900161, number + 1), number === missing
+    ? { status: 404 }
+    : { status: 200, body: madePage(900161, number + 1, 30) }]),
+))
+const readsOf = async (page: Page, number: number) => (await relayed(page)).filter(url => url === built('en', 900161, number + 1))
+
+test.describe('two English sources', () => {
+  test.setTimeout(90_000)
+  for (const width of [1440, 390]) {
+    test(`at ${width} px, stay on Tapas for a free episode, then read ahead and open the free copy on WEBTOON`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 })
+      await madeFreeEpisodes(page)
+      await secondSite(page)
+      await page.goto(origin + both(episode(EPISODES[3])))
+      await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+      const next = bottomBar(page).locator('.step.next')
+      await expect(next).toHaveAttribute('href', both(copy(4)), { timeout: 30_000 })
+      await expect(page.locator('.end .card')).toHaveAttribute('href', both(copy(4)))
+      await expect(bottomBar(page).locator('.step:not(.next)')).toHaveAttribute('href', both(episode(EPISODES[2])))
+      expect(await readsOf(page, 3), 'never asks for a second copy of an open episode').toEqual([])
+      await languageControl(page, 'English').click()
+      const languages = page.getByRole('menuitemradio')
+      await expect(languages).toHaveCount(2)
+      await expect(page.getByRole('menuitemradio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
+      await expect(page.getByRole('menuitemradio', { name: 'French' })).toHaveAttribute('aria-checked', 'false')
+      await page.keyboard.press('Escape')
+      await readOn(page, 86)
+      await expect.poll(() => readsOf(page, 4)).toHaveLength(1)
+      expect(await episodeReads(page, EPISODES[4]), 'no prefetch of a paid episode').toEqual([])
+      await page.keyboard.press('ArrowRight')
+      await expect(page).toHaveURL(origin + both(copy(4)))
+      await expect(boxes(page)).toHaveCount(30)
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 4')
+      await expect(bottomBar(page).locator('.step:not(.next)')).toHaveAttribute('href', both(copy(3)))
+      await expect(next).toHaveAttribute('href', both(copy(5)))
+      expect(await episodeReads(page, EPISODES[4])).toEqual([])
+      expect(page.context().pages()).toHaveLength(1)
+    })
+  }
+
+  test('a direct link replaces the locked copy in history and resumes the other English copy', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await secondSite(page)
+    await page.addInitScript(([en, fr]) => {
+      if (window !== window.top) return
+      localStorage.setItem('stub.reader.positions', JSON.stringify([[en, 430, 1000, Date.now() - 1], [fr, 770, 1000, Date.now()]]))
+    }, [episode(EPISODES[4]), 'webtoon:fr.900162-5'])
+    await page.goto(`${origin}/title/${BOTH}`)
+    await expect(page.locator(`a.platform[href="${both(episode(EPISODES[4]))}"]`).first()).toBeAttached({ timeout: 30_000 })
+    await expect(page).toHaveURL(/\/title\/ag:\(anilist:900161,.*\)\/spec-two-readers$/)
+    const title = page.url()
+    await inPage(page, both(episode(EPISODES[4])))
+    await expect(page).toHaveURL(origin + both(copy(4)), { timeout: 30_000 })
+    await expect(place(page)).toHaveText('43%', { timeout: 30_000 })
+    await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' })).toBeVisible()
+    await readOn(page, 54)
+    await expect.poll(async () => (await keptPlaces(page)).at(-1)).toEqual([copy(4), 540, 1000, expect.any(Number)])
+    await page.goBack()
+    await expect(page).toHaveURL(title)
+  })
+
+  test('when a free copy is gone, use the other free copy once', async ({ page }) => {
+    await secondSite(page, 3)
+    await madeFreeEpisodes(page)
+    await page.goto(origin + both(copy(3)))
+    await expect(page).toHaveURL(origin + both(episode(EPISODES[3])), { timeout: 30_000 })
+    await expect(boxes(page)).toHaveCount(31)
+    expect(await readsOf(page, 3)).toHaveLength(1)
+    expect(await episodeReads(page, EPISODES[3])).toHaveLength(1)
+    await expect(bottomBar(page).locator('.step.next')).toHaveAttribute('href', both(copy(4)))
+  })
+
+  test('a failed request offers Retry on the current source, even if another copy exists', async ({ page }) => {
+    await answerWebtoon(page, { [built('en', 900161, 4)]: { status: 503 } })
+    await madeFreeEpisodes(page)
+    await page.goto(origin + both(copy(3)))
+    await expect(line(page).getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 30_000 })
+    await expect(page).toHaveURL(origin + both(copy(3)))
+    const attempts = (await relayed(page)).filter(url => url.startsWith(built('en', 900161, 4)))
+    expect(afresh(attempts)).toEqual([false, true, true, true])
+    expect(await episodeReads(page, EPISODES[3])).toEqual([])
+  })
+
+  test('when both free copies have gone, stop after one switch without changing language', async ({ page }) => {
+    await secondSite(page, 3)
+    await answerTapas(page, { [tapasAt(EPISODES[3])]: { status: 404 } })
+    await page.goto(origin + both(copy(3)))
+    await expect(page).toHaveURL(origin + both(episode(EPISODES[3])), { timeout: 30_000 })
+    await expect(line(page).getByRole('link', { name: 'Read on Tapas' })).toBeVisible()
+    expect(await readsOf(page, 3)).toHaveLength(1)
+    expect(await episodeReads(page, EPISODES[3])).toHaveLength(1)
+    expect((await relayed(page)).filter(url => url.startsWith(`${WEBTOON}/fr/`))).toEqual([])
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  test('a late chapter list leaves a sign-in in progress alone and waits for the chosen site to answer', async ({ page }) => {
+    await secondSite(page)
+    await page.addInitScript(() => Object.assign(window, { specWebtoonLists: { held: true } }))
+    await windowEnds(page, { outcome: 'authed', held: true, session: { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } } })
+    await page.goto(origin + both(episode(EPISODES[4])))
+    const logIn = line(page).getByRole('button', { name: 'Log in to Tapas' })
+    await logIn.click({ timeout: 30_000 })
+    await expect.poll(() => windowsOpened(page)).toHaveLength(1)
+    await page.evaluate(() => Object.assign((window as unknown as { specWebtoonLists: object }).specWebtoonLists, { held: false }))
+    // The French choice confirms that WEBTOON's rows have arrived while the window is still open.
+    await languageControl(page, 'English').click()
+    await expect(page.getByRole('menuitemradio', { name: 'French' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(line(page).getByRole('button', { name: 'Logging in' })).toBeDisabled()
+    await release(page)
+    await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+    await expect(page).toHaveURL(origin + both(episode(EPISODES[4])))
+    expect(await sessionReads(page, EPISODES[4])).toHaveLength(1)
+    expect(await readsOf(page, 4)).toEqual([])
+  })
+
+  test('turning WEBTOON off leaves a locked episode with its own sign-in offer', async ({ page }) => {
+    await page.addInitScript(() => { if (window === window.top) localStorage.setItem('stub.sources.disabled', '["webtoon"]') })
+    await secondSite(page)
+    await page.goto(origin + both(episode(EPISODES[4])))
+    await expect(line(page).getByRole('button', { name: 'Log in to Tapas' })).toBeVisible({ timeout: 30_000 })
+    await expect(page).toHaveURL(origin + both(episode(EPISODES[4])))
+    expect(await readsOf(page, 4)).toEqual([])
+  })
 })
