@@ -268,8 +268,8 @@ test('home\'s banner on a book stub\'s reader shows reads Read and opens the boo
   expect(page.context().pages(), 'no other tab').toHaveLength(1)
 })
 
-// Mutations: name the chapter from the count before it is known, or on a place kept in the viewer's languages alone;
-// point the button at the book's own address whatever it can name.
+// Mutations: look for a kept place in the viewer's languages alone; point the button at the book's own address whatever
+// it can name.
 test('the button names the chapter the book\'s own address opens for the same count, places kept and languages, and a press lands there at once, with no waiting box', async ({ page }) => {
   test.setTimeout(150_000)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -305,7 +305,7 @@ const resolvedIn = async (page: Page, chapter: string) => {
   return { drawn: Math.round(at - waited!), loaded: Math.round(at) }
 }
 
-// Mutation: wait for the rows to settle whatever they hold.
+// Mutations: wait for the rows to settle whatever they hold; leave the book's links out.
 test('typed in the address bar, the book\'s own address opens the chapter after the count as soon as WEBTOON\'s rows and the count are in', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await aniList(page, { progress: 312 })
