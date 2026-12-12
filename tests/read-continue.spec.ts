@@ -11,12 +11,14 @@ import { build } from 'vite-plus'
 import { drawMontserrat } from './montserrat'
 import { workerFakes } from './worker-fakes'
 
-// A book's big button and home's banner open the book at its own reader address, `/read/<book>`, which names the chapter
-// itself and takes that chapter's address in its place (src/router/read/book.tsx). Built and served as
-// tests/read-page.spec.ts serves the reader, every request leaving this origin refused, the book Omniscient Reader
-// (anilist:119257) with its chapter lists and pages on WEBTOON as recorded (tests/fake-fetch.ts). AniList's tracker reads
-// the viewer's list through anilist.co's page, answered here from the page's `specAniList`
-// (tests/read-continue-sessions.ts), so a spec holds its answer and says the count.
+// A book's big button names the chapter its own reader address, `/read/<book>`, would open once the page has the rows and
+// the count, and opens that address before; home's banner opens the address. The address names the chapter itself and
+// takes that chapter's address in its place (src/router/read/book.tsx). Built and served as tests/read-page.spec.ts serves
+// the reader, every request leaving this origin refused, the book Omniscient Reader (anilist:119257) with its chapter
+// lists and pages on WEBTOON and Naver Webtoon as recorded (tests/fake-fetch.ts). AniList's tracker reads the viewer's
+// list through anilist.co's page, answered here from the page's `specAniList` (tests/read-continue-sessions.ts), so a
+// spec holds its answer and says the count; WEBTOON's lists are held while the page's `specWebtoonLists.held` is true,
+// and the title numbers in its `none` list nothing (tests/read-continue-fetch.ts).
 
 const ROOT = join(import.meta.dirname, '..')
 const TYPES: Record<string, string> = {
@@ -45,7 +47,7 @@ const test = base.extend<object, { app: void }>({
         resolveId: (source, importer) => {
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
-            : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            : path === fetch ? join(ROOT, 'tests', 'read-continue-fetch.ts')
             : path === sessions ? join(ROOT, 'tests', 'read-continue-sessions.ts')
             : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts')
             : undefined
@@ -72,8 +74,14 @@ const CHAINSAW_MAN = 'ag:(anilist:105778)'
 const PICTURES = /^https:\/\/swebtoon-phinf\.pstatic\.net\//
 const reader = (chapter: string) => `${origin}/read/${BOOK}/${chapter}`
 const BOOK_READER = `/read/${BOOK}`
-// English chapter 313, WEBTOON's newest in English, which Naver Webtoon's Korean 314 to 319 follow
+// English chapter 313, WEBTOON's newest in English, which Naver Webtoon's Korean 314 to 319 follow, and the first, the
+// prologue; Spanish chapter 313
 const EN_313 = 'webtoon:en.2154-315'
+const EN_0 = 'webtoon:en.2154-1'
+const ES_313 = 'webtoon:es.2208-315'
+const PICTURES_IN: Record<string, number> = { [EN_313]: 146, [ES_313]: 147 }
+// WEBTOON's German edition of the book
+const GERMAN = '2582'
 const CHAPTER_1 = 'https://shonenjumpplus.com/episode/10834108156650024834'
 
 test.beforeEach(async ({ page }) => {
@@ -97,6 +105,14 @@ const aniList = (page: Page, answer: { held?: boolean, progress?: number }) => p
 /** Every question the AniList tracker asked anilist.co's page since the page loaded. */
 const aniListAsked = (page: Page) => page.evaluate(() => (window as unknown as { specAniListAsked?: string[] }).specAniListAsked ?? [])
 
+/** WEBTOON's lists held while `held`, those of the title numbers in `none` listing nothing, from the next load on. */
+const webtoonLists = (page: Page, lists: { held?: boolean, none?: string[] }) =>
+  page.addInitScript(lists => Object.assign(window, { specWebtoonLists: lists }), lists)
+/** Lets WEBTOON's held lists answer. */
+const releaseWebtoon = (page: Page) => page.evaluate(() => Object.assign((window as unknown as { specWebtoonLists: object }).specWebtoonLists, { held: false }))
+/** Whether the page asked Naver Webtoon's list of the book. */
+const naverAsked = (page: Page) => page.evaluate(() => ((window as unknown as { specRelayed?: string[] }).specRelayed ?? []).some(url => url.startsWith('https://comic.naver.com/api/article/list?')))
+
 /** The browser's languages, in order, from the next load on. */
 const browserLanguages = (page: Page, languages: string[]) =>
   page.addInitScript(asked => Object.defineProperty(navigator, 'languages', { configurable: true, get: () => asked }), languages)
@@ -111,13 +127,45 @@ const watchReadButton = (page: Page) => page.addInitScript(() => {
   }).observe(document, { subtree: true, childList: true, attributes: true })
 })
 
-// Mutations: wait for the chapters before pointing the button inside; point it at a chapter.
-test('a book\'s big button opens its own reader address from its first draw, in this tab; one whose chapters are on the shared Japanese viewer opens the chapter\'s page in a new tab', async ({ page }) => {
+/**
+ * From the next load on, `specMoves`: each path the page moved to after its load and when, `performance.now()`, a
+ * history entry's state kept on the same path left out; `specPressed`, when the first press landed; and `specWaited`,
+ * when a book's own reader address first drew its waiting box.
+ */
+const watchMoves = (page: Page) => page.addInitScript(() => {
+  const spec = window as unknown as { specMoves: [string, number][], specPressed?: number, specWaited?: number }
+  spec.specMoves = []
+  let at = decodeURIComponent(location.pathname)
+  navigation.addEventListener('currententrychange', () => {
+    const path = decodeURIComponent(location.pathname)
+    if (path !== at) spec.specMoves.push([at = path, performance.now()])
+  })
+  document.addEventListener('click', () => { spec.specPressed ??= performance.now() }, true)
+  new MutationObserver(() => {
+    if (spec.specWaited === undefined && /^\/read\/[^/]+$/.test(location.pathname) && document.querySelector('.waiting')) spec.specWaited = performance.now()
+  }).observe(document, { subtree: true, childList: true })
+})
+/** What `watchMoves` saw, the moves since the press alone once there was one. */
+const moves = (page: Page) => page.evaluate(() => {
+  const spec = window as unknown as { specMoves: [string, number][], specPressed?: number, specWaited?: number }
+  const pressed = spec.specPressed
+  return { moves: spec.specMoves.filter(([, at]) => pressed === undefined || at >= pressed), pressed, waited: spec.specWaited }
+})
+
+// Mutations: wait for the chapters before pointing the button inside; leave it on the book's own address once it can name
+// the chapter.
+test('a book\'s big button opens its own reader address from its first draw, in this tab, and names the chapter once WEBTOON\'s rows and the count are in; one whose chapters are on the shared Japanese viewer opens the chapter\'s page in a new tab', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await watchReadButton(page)
+  await webtoonLists(page, { held: true })
   await page.goto(`${origin}/title/${BOOK}`)
-  await expect(page.locator('[data-chapters] .chapter .label').first(), 'its chapters listed').toHaveText('Ch 319', { timeout: 30_000 })
-  expect(await page.evaluate(() => (window as unknown as { readButtonSeen: string[] }).readButtonSeen), 'before and after its chapters answered').toEqual([BOOK_READER])
+  await expect(page.locator('[data-chapters] .chapter .label').first(), 'Naver Webtoon\'s chapters listed').toHaveText('Ch 319', { timeout: 30_000 })
+  await expect(readButton(page)).toHaveText('Read', { timeout: 30_000 })
+  await page.waitForTimeout(1_000)
+  expect(await page.evaluate(() => (window as unknown as { readButtonSeen: string[] }).readButtonSeen), 'with WEBTOON\'s rows still to come').toEqual([BOOK_READER])
+  await releaseWebtoon(page)
+  await expect(readButton(page), 'its first chapter, in English').toHaveAttribute('href', `${BOOK_READER}/${EN_0}`, { timeout: 30_000 })
+  expect(await page.evaluate(() => (window as unknown as { readButtonSeen: string[] }).readButtonSeen), 'from its first draw').toEqual([BOOK_READER, `${BOOK_READER}/${EN_0}`])
   await expect(readButton(page)).not.toHaveAttribute('target', /./)
 
   await browserLanguages(page, ['en-US', 'ja'])
@@ -139,6 +187,7 @@ for (const [size, options] of [
     // Mutations: resolve on the count the summary has; push the chapter's address; leave the header drawn.
     test('pressed while AniList has not answered, the button\'s address keeps the reader\'s waiting box, then takes the chapter after its count in its place, and Back returns to the book\'s page', async ({ page }) => {
       await aniList(page, { held: true, progress: 312 })
+      await watchMoves(page)
       await page.goto(`${origin}/title/${BOOK}`)
       await expect(readButton(page)).toHaveAttribute('href', BOOK_READER, { timeout: 30_000 })
       await readButton(page).click()
@@ -151,6 +200,9 @@ for (const [size, options] of [
       await expect(page, 'still waiting on AniList').toHaveURL(`${origin}${BOOK_READER}`)
       await page.evaluate(() => Object.assign((window as unknown as { specAniList: object }).specAniList, { held: false }))
       await expect(page, 'chapter 313, after the 312 AniList counts').toHaveURL(reader(EN_313), { timeout: 30_000 })
+      const seen = await moves(page)
+      expect(seen.moves.map(([path]) => path), 'through the book\'s own address').toEqual([BOOK_READER, `${BOOK_READER}/${EN_313}`])
+      expect(seen.waited, 'its waiting box drawn').toBeDefined()
       await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
       expect(page.context().pages(), 'no other tab').toHaveLength(1)
       await page.goBack()
@@ -216,13 +268,85 @@ test('home\'s banner on a book stub\'s reader shows reads Read and opens the boo
   expect(page.context().pages(), 'no other tab').toHaveLength(1)
 })
 
-test('a book\'s own reader address typed in the address bar opens the chapter after the count', async ({ page }) => {
+// Mutations: name the chapter from the count before it is known, or on a place kept in the viewer's languages alone;
+// point the button at the book's own address whatever it can name.
+test('the button names the chapter the book\'s own address opens for the same count, places kept and languages, and a press lands there at once, with no waiting box', async ({ page }) => {
+  test.setTimeout(150_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await aniList(page, { progress: 312 })
+  await watchMoves(page)
+  for (const [kept, chapter] of [[undefined, EN_313], [ES_313, ES_313]] as const) {
+    const where = kept ? 'a place kept at 400 in Spanish 313, for a reader of English' : 'nothing kept'
+    if (kept) await page.evaluate(chapter => localStorage.setItem('stub.reader.positions', JSON.stringify([[chapter, 400, 1000, Date.now()]])), kept)
+    await page.goto(`${origin}/title/${BOOK}`)
+    await expect(readButton(page), where).toHaveAttribute('href', `${BOOK_READER}/${chapter}`, { timeout: 30_000 })
+    await readButton(page).click()
+    await expect(page, where).toHaveURL(reader(chapter))
+    const { moves: moved, pressed, waited } = await moves(page)
+    expect(moved.map(([path]) => path), `${where}: straight to the chapter`).toEqual([`${BOOK_READER}/${chapter}`])
+    expect(waited, `${where}: no waiting box of the book's own address`).toBeUndefined()
+    const took = moved[0]![1] - pressed!
+    console.log(`${where}: from the press to the chapter's address, ${Math.round(took)} ms`)
+    expect(took, `${where}: within a second`).toBeLessThan(1_000)
+    await expect(boxes(page)).toHaveCount(PICTURES_IN[chapter]!, { timeout: 30_000 })
+    if (kept) await expect(place(page), `${where}: at its kept place`).toHaveText('40%')
+
+    await page.goto(`${origin}${BOOK_READER}`)
+    await expect(page, `${where}: the book's own address typed, the same chapter`).toHaveURL(reader(chapter), { timeout: 30_000 })
+    await expect(boxes(page)).toHaveCount(PICTURES_IN[chapter]!, { timeout: 30_000 })
+  }
+})
+
+/** From the book's own address drawing its waiting box to its replace by the chapter's, and from the page's load to it. */
+const resolvedIn = async (page: Page, chapter: string) => {
+  const { moves: moved, waited } = await moves(page)
+  const [path, at] = moved.at(-1)!
+  expect(path).toBe(`${BOOK_READER}/${chapter}`)
+  return { drawn: Math.round(at - waited!), loaded: Math.round(at) }
+}
+
+// Mutation: wait for the rows to settle whatever they hold.
+test('typed in the address bar, the book\'s own address opens the chapter after the count as soon as WEBTOON\'s rows and the count are in', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await aniList(page, { progress: 312 })
+  await watchMoves(page)
   await page.goto(`${origin}${BOOK_READER}`)
   await expect(page).toHaveURL(reader(EN_313), { timeout: 30_000 })
+  const took = await resolvedIn(page, EN_313)
+  console.log(`typed: from the waiting box to the chapter's address, ${took.drawn} ms; from the load, ${took.loaded} ms`)
+  expect(took.drawn, 'well before the deadline').toBeLessThan(2_000)
   await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 313')
+})
+
+// Mutation: open on the rows of some of the editions the book's links name.
+test('the control: with WEBTOON\'s German edition listing nothing, the book\'s own address waits for the rows to settle or the deadline', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await aniList(page, { progress: 312 })
+  await webtoonLists(page, { none: [GERMAN] })
+  await watchMoves(page)
+  await page.goto(`${origin}${BOOK_READER}`)
+  await expect(page).toHaveURL(reader(EN_313), { timeout: 30_000 })
+  const took = await resolvedIn(page, EN_313)
+  console.log(`German listing nothing: from the waiting box to the chapter's address, ${took.drawn} ms; from the load, ${took.loaded} ms`)
+  expect(took.drawn, 'not before the rows settle or the deadline').toBeGreaterThan(2_000)
+})
+
+// Mutation: open on any row once the count is known.
+test('a reader of English is never sent to Korean while WEBTOON\'s rows are still to come, Naver Webtoon\'s in', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await aniList(page, { progress: 312 })
+  await webtoonLists(page, { held: true })
+  await watchMoves(page)
+  await page.goto(`${origin}${BOOK_READER}`)
+  await expect.poll(() => naverAsked(page), { message: 'Naver Webtoon\'s list asked', timeout: 30_000 }).toBe(true)
+  // under the deadline, past which the address opens with what it has
+  await page.waitForTimeout(1_000)
+  await expect(page, 'still waiting on WEBTOON').toHaveURL(`${origin}${BOOK_READER}`)
+  await expect(page.locator('.waiting')).toBeVisible()
+  await releaseWebtoon(page)
+  await expect(page, 'English 313').toHaveURL(reader(EN_313), { timeout: 30_000 })
+  expect((await moves(page)).moves.map(([path]) => path), 'no other address before it').toEqual([`${BOOK_READER}/${EN_313}`])
 })
 
 // Mutation: let Retry draw the line again with nothing asked anew.
