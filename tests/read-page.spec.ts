@@ -9,6 +9,7 @@ import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
+import { expectNoSocialErrors } from './social-errors'
 import { workerFakes } from './worker-fakes'
 
 // Stub's reader, built and served as tests/title-page.spec.ts serves the title page, every request leaving this origin
@@ -1913,24 +1914,16 @@ for (const how of ['a key', 'a click on Next']) {
 /** What Social showed since the page loaded: each live activity, and nothing as null (tests/fake-social.ts). */
 const activities = (page: Page) => page.evaluate(() => (window as unknown as { specActivities?: unknown[] }).specActivities ?? [])
 
-/**
- * Each error the page logs from now on, uncaught or on the console, that names a watch: @banou/social watches Social's
- * package (tests/fake-social.ts) in the page, where a call that fails shows nowhere else.
- */
-const watchErrors = (page: Page) => {
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.stack ?? error.message))
-  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  return () => errors.filter(error => /watch/.test(error))
-}
+const seedSocial = (page: Page, access: object = { ready: true, posts: [], activity: true, asked: [] }) =>
+  page.addInitScript(access => {
+    if (window !== window.top) return
+    localStorage.setItem('spec.social', JSON.stringify(access))
+    localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
+  }, access)
 
 test('the card friends see on Social: nothing on opening or at a key, one reading card at the viewer\'s first scroll with no clock, paused as the page hides, cleared as the chapter is left', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  const errors = watchErrors(page)
-  await page.addInitScript(() => {
-    localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] }))
-    localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
-  })
+  await seedSocial(page)
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
   await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
@@ -1950,7 +1943,7 @@ test('the card friends see on Social: nothing on opening or at a key, one readin
   await page.keyboard.press('ArrowLeft')
   await expect.poll(() => activities(page), 'cleared').toHaveLength(3)
   expect((await activities(page))[2]).toBeNull()
-  expect(errors()).toEqual([])
+  await expectNoSocialErrors(page)
 })
 
 // Social tells the open page each answer given there (@banou/social 0.1.2), so a card held back until Social allows it
@@ -1962,11 +1955,7 @@ for (const [how, first] of [
 ] as const) {
   test(`the card friends see on Social, with Social ${how} at the first scroll: none until Social allows it, then one at once, with no scroll`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
-    const errors = watchErrors(page)
-    await page.addInitScript(first => {
-      localStorage.setItem('spec.social', JSON.stringify(first))
-      localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
-    }, first)
+    await seedSocial(page, first)
     await madeChapter312(page)
     await openChapter(page, EN_312, 30)
     await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
@@ -1978,18 +1967,14 @@ for (const [how, first] of [
     const [card] = await activities(page) as Record<string, unknown>[]
     expect(card).toMatchObject({ kind: 'reading', title: 'Omniscient Reader', detail: 'Chapter 312' })
     expect(card, 'no clock').not.toHaveProperty('playback')
-    expect(errors()).toEqual([])
+    await expectNoSocialErrors(page)
   })
 }
 
 test('WEBTOON turned off and on again in another tab sends no card and keeps nothing anew, the strip drawn again where it was and not moved to a whole thousandth', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const errors = watchErrors(page)
-  await page.addInitScript(() => {
-    localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] }))
-    localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
-  })
+  await seedSocial(page)
   await openChapter(page, EN_313, 146)
   await rowsAnswered(page, EN_312)
   await readOn(page, 44)
@@ -2011,7 +1996,7 @@ test('WEBTOON turned off and on again in another tab sends no card and keeps not
   expect(await activities(page), 'no card since the clear').toEqual([expect.objectContaining({ kind: 'reading' }), null])
   expect(await keptPlaces(page), 'nothing kept anew').toEqual(kept)
   await other.close()
-  expect(errors()).toEqual([])
+  await expectNoSocialErrors(page)
 })
 
 test('a chapter opened at its kept place keeps its bars, by its address and by Next, the focus on a heading in sight, and the viewer\'s scroll down still takes them', async ({ page }) => {

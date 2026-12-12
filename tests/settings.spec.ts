@@ -13,6 +13,7 @@ import { PLUGIN_VALUES_KEY } from '../src/plugin-list'
 import { shortenPath, SHORT_PATH } from '../src/utils/share-link'
 import { CONFIGURED_SOURCE, SPEC_CONFIGURED_KEY, SPEC_NO_TEMPORARY_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
+import { expectNoSocialErrors } from './social-errors'
 
 const ALL = builtInSources.length
 
@@ -1173,23 +1174,14 @@ const ALLOWED = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 const NEVER_KEY = 'stub.social.never'
 const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
 
-// each error a page `tracking` opened logged, uncaught or on the console: @banou/social calls Social's package (here
-// tests/fake-social.ts) in the page, where a call that fails shows nowhere else
-const logged = new Map<Page, string[]>()
-test.afterEach(({ page }) => {
-  const errors = logged.get(page) ?? []
-  logged.delete(page)
-  expect(errors.filter(error => /watch/.test(error)), "Social's library").toEqual([])
+const trackingPages = new WeakSet<Page>()
+test.afterEach(async ({ page }) => {
+  if (trackingPages.has(page)) await expectNoSocialErrors(page)
 })
 
 /** Opens Tracking with Social answering the access `social`, nothing installed when null, and `seed` in this browser's storage. */
 const tracking = async (page: Page, social: object | null = ALLOWED, seed: Record<string, string> = {}) => {
-  if (!logged.has(page)) {
-    const errors: string[] = []
-    logged.set(page, errors)
-    page.on('pageerror', error => errors.push(error.stack ?? error.message))
-    page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
-  }
+  trackingPages.add(page)
   await page.goto(`${origin}/legal`)
   await page.evaluate(([social, seed]) => {
     if (social) localStorage.setItem('spec.social', JSON.stringify(social))
