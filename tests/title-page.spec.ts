@@ -1262,6 +1262,21 @@ test('the title page\'s trackers start as chips, and once folded stay folded ove
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), COMPACT_PREFS_KEY), 'kept as a fold').toEqual({ targets: {}, expanded: false })
 })
 
+// APP-1263: Dark Reader coloured html on series.fkn.app, and past body's screen-tall box the page showed its grey
+test('a title page taller than the screen paints html and body stub\'s own colour, and tells the browser and Dark Reader it is dark', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/title/${RATED}`)
+  await expect(page.locator('[data-episodes] .episode').first()).toBeVisible({ timeout: 30_000 })
+  const painted = await page.evaluate(() => ({
+    tall: document.documentElement.scrollHeight > innerHeight,
+    html: getComputedStyle(document.documentElement).backgroundColor,
+    body: getComputedStyle(document.body).backgroundColor,
+    scheme: getComputedStyle(document.documentElement).colorScheme,
+    said: [...document.head.querySelectorAll('meta[name="color-scheme"], meta[name="darkreader-lock"]')].map(meta => [meta.getAttribute('name'), meta.getAttribute('content')]),
+  }))
+  expect(painted).toEqual({ tall: true, html: 'rgb(15, 15, 15)', body: 'rgb(15, 15, 15)', scheme: 'dark', said: [['color-scheme', 'dark'], ['darkreader-lock', null]] })
+})
+
 // APP-1390: stub's own list drew its initial where every other tracker draws its icon
 test('stub\'s own list draws stub\'s mark in its tile, its chip and its card, from no address, named as before', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
