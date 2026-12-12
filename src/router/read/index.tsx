@@ -416,10 +416,10 @@ export const style = css`
   }
 
   /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next */
-  &.bars-gone .top:not(:has(:is(a, button):focus-visible)) {
+  &.bars-gone:not(:has(.bar [aria-expanded='true'])) .top:not(:has(:is(a, button):focus-visible, input:focus)) {
     translate: 0 calc(-100% - var(--fkn-inset-top, 0px));
   }
-  &.bars-gone .bottom:not(:has(:is(a, button):focus-visible)) {
+  &.bars-gone:not(:has(.bar [aria-expanded='true'])) .bottom:not(:has(:is(a, button):focus-visible)) {
     translate: 0 100%;
   }
 
@@ -1022,6 +1022,15 @@ const Chapter = () => {
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
   const [panel, setPanel] = useState(false)
+  // Only a crossing changes the bars. Moving over the next picture, a click and an upward
+  // scroll must not immediately cancel one another. A stationary pointer can also get
+  // pointerenter events when the chapter changes underneath it, so use actual mouse moves.
+  const overPicture = useRef<boolean | undefined>(undefined)
+  const crossing = (over: boolean) => {
+    if (overPicture.current === over) return
+    overPicture.current = over
+    setBars(!over)
+  }
   // Chapters gets the focus back once the panel is gone, as a phone's sheet keeps the page behind it inert until then
   const closePanel = () => {
     setPanel(false)
@@ -1035,7 +1044,7 @@ const Chapter = () => {
     const percent = progress === 1 ? 100 : Math.min(99, Math.round(progress * 100))
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
     // by the window's own move, the viewer's or not: a scroll bar dragged up brings the bars back as a wheel does
-    if (by && !sought.current) setBars(by < 0)
+    if (by && !sought.current) setBars(by < 0 || overPicture.current === false)
     sought.current = false
   }
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
@@ -1045,6 +1054,7 @@ const Chapter = () => {
   const side = roomy && display === 'sidebar'
   useEffect(() => {
     showReaderSidebar(side)
+    overPicture.current = undefined
     setBars(true)
   }, [side])
   useEffect(() => () => showReaderSidebar(false), [])
@@ -1066,6 +1076,7 @@ const Chapter = () => {
   const heading = useRef<HTMLHeadingElement>(null)
   const drawn = useRef(false)
   useEffect(() => {
+    overPicture.current = undefined
     setBars(true)
     if (drawn.current && switched.current === undefined) heading.current?.focus({ preventScroll: true })
     drawn.current = true
@@ -1391,6 +1402,16 @@ const Chapter = () => {
     <div
       ref={root}
       css={style}
+      onPointerMove={event => {
+        if (side || panel || event.buttons || event.pointerType !== 'mouse') return
+        const target = event.target as Element
+        crossing(!!target.closest('ol.strip') && !target.closest('button'))
+      }}
+      onPointerLeave={event => {
+        if (!side && !panel && event.pointerType === 'mouse') crossing(false)
+      }}
+      onPointerDown={event => { if (event.pointerType !== 'mouse') overPicture.current = undefined }}
+      onKeyDown={() => { overPicture.current = undefined }}
       className={[
         tools && !side && 'with-bottom', side && 'with-side',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
