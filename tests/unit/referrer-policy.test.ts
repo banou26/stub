@@ -7,9 +7,10 @@ import { expect, test } from 'vite-plus/test'
 // A picture writes its referrer policy first, with only its key before it: no src, srcSet or spread that may hold one.
 // preact sets a new element's properties in the order they are written, and Chromium starts loading a picture it still
 // holds in memory, as after a reload, the moment its src or srcset is set, with the policy the element has then. On a
-// first load the picture starts later, once the policy is set, so only a reload showed it: a reading platform's image
-// host was told stub's address for every picture (measured 2026-12-12, tests/read-page.spec.ts). An iframe starts
-// loading only once it is in the document, after all its properties are set.
+// first load the picture starts later, once the policy is set, so only a reload showed it: after one, the browser asked
+// for every picture with stub's address (measured 2026-12-12, tests/read-page.spec.ts), and a host receives that
+// address whenever the browser has to ask again for a picture it holds, as for an answer that must be checked again.
+// An iframe starts loading only once it is in the document, after all its properties are set.
 const ROOT = join(import.meta.dirname, '..', '..')
 const SOURCES = join(ROOT, 'src')
 
