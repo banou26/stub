@@ -1074,7 +1074,9 @@ const Chapter = () => {
 
   // the platform's own log in, or the chapter's own page once logged in, in a window, for the chapter on screen
   const logIns = site && readingLogIns[site.family]
-  const [windowed, setWindowed] = useState<{ uri: string, kind: Exclude<Offer, 'link'> }>()
+  // A route change can leave the previous chapter's window open. Keep the reader busy until
+  // it closes, so a second press cannot start another sign-in.
+  const [opening, setOpening] = useState<Exclude<Offer, 'link'>>()
   // the window that did not open, the browser's block or FKN's refusal, said on its chapter's line
   const [ended, setEnded] = useState<{ uri: string, kind: Exclude<Offer, 'link'>, outcome: 'blocked' | 'unsupported' }>()
   const current = useRef(chapterUri)
@@ -1097,7 +1099,7 @@ const Chapter = () => {
     const uri = chapterUri
     const ending = kind === 'log-in' ? logIns!.logIn(uri.slice(origin.length + 1)) : logIns!.unlock(uri.slice(origin.length + 1))
     setEnded(undefined)
-    setWindowed({ uri, kind })
+    setOpening(kind)
     ending.then(outcome => {
       if ((outcome === 'blocked' || outcome === 'unsupported') && mounted.current) setEnded({ uri, kind, outcome })
       if (outcome === 'blocked') return
@@ -1105,7 +1107,7 @@ const Chapter = () => {
       landing.current = uri === current.current ? uri : undefined
     }, (error: unknown) => {
       console.error('The window on the platform failed', error)
-    }).finally(() => { if (mounted.current) setWindowed(undefined) })
+    }).finally(() => { if (mounted.current) setOpening(undefined) })
   }
 
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
@@ -1207,7 +1209,6 @@ const Chapter = () => {
           ? intl.formatMessage({ id: 'Sign in to {name} in this browser, then press Log in again.', defaultMessage: 'Sign in to {name} in this browser, then press Log in again.' }, { name })
           : intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name })
     if (offer === 'link') return line(text, outLink(true))
-    const opening = windowed?.uri === chapterUri ? windowed.kind : undefined
     const busy = opening === offer
     const label = offer === 'unlock' ? readOn
       : busy ? intl.formatMessage({ id: 'Logging in', defaultMessage: 'Logging in' })
