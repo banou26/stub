@@ -14,6 +14,7 @@ import { Link, Redirect, useLocation, useParams } from 'wouter'
 
 import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
+import { ReaderHeader } from '../../components/header'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
 import { atOf, columnWidth, PHONE, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripLayout, stripWidth } from '../../components/reader/strip'
@@ -210,6 +211,30 @@ export const style = css`
       height: 100%;
       margin: 0 auto;
       padding: 0 2.4rem;
+    }
+  }
+
+  .bar.top > .reader-nav {
+    max-width: 164rem;
+    gap: 1.6rem;
+    padding-inline: 2.4rem;
+
+    h1 { border-inline-start: 1px solid rgba(255, 255, 255, 0.15); padding-inline-start: 1.6rem; }
+    .book { gap: 0.4rem; }
+    .book svg { display: block; flex: none; width: 1.5rem; height: 1.5rem; }
+    .book svg:dir(rtl) { scale: -1 1; }
+    .out { min-width: 0; }
+
+    @media (max-width: 1099px) {
+      gap: 0.8rem;
+      padding-inline: 1.2rem;
+    }
+    @media (max-width: ${PHONE}px) {
+      gap: 0;
+      padding-inline: 0.4rem;
+      h1 { padding: 0; border: none; gap: 0; }
+      .book svg { width: 2.4rem; height: 2.4rem; }
+      .place { margin-inline: 0.3rem; }
     }
   }
 
@@ -1430,7 +1455,7 @@ const Chapter = () => {
       {
         side
           ? <div className="side"><div className="head">{headline}{where}</div><div className="list">{previousStep()}{nextStep()}{tools}{readOut}</div></div>
-          : <div className="bar top"><div>{headline}{where}{readOut}</div></div>
+          : <ReaderHeader>{headline}{where}{readOut}</ReaderHeader>
       }
       {
         off

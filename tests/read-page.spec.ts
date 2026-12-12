@@ -518,6 +518,61 @@ test('WEBTOON turned off in another tab stops the chapter at once, its pictures 
   await other.close()
 })
 
+test('the single reading bar has separate home and book links, search, My list and Settings', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, EN_313, 146)
+  const bar = topBar(page)
+  const home = bar.getByRole('link', { name: 'stub', exact: true })
+  const field = bar.getByRole('textbox', { name: 'Search' })
+  await expect(home).toHaveAttribute('href', '/')
+  await expect(home.locator('svg')).toBeVisible()
+  await expect(bar.getByRole('link', { name: 'Omniscient Reader' })).toHaveAttribute('href', /^\/title\//)
+  await expect(bar.getByRole('link', { name: 'My list' })).toHaveAttribute('href', '/list')
+  await expect(bar.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
+  await expect(bar.getByRole('link', { name: 'Read on WEBTOON' })).toBeVisible()
+  await expect(field).toBeVisible()
+  await expect(bar.locator('button.picture')).toBeVisible()
+  await expect(page.locator('header')).toHaveCount(0)
+  expect((await bar.boundingBox())!.height).toBe(64)
+  await field.fill('One Piece')
+  await field.press('ArrowLeft')
+  await expect(page).toHaveURL(reader(EN_313))
+  await field.press('Enter')
+  await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('One Piece')
+  await page.goBack()
+  await expect(page).toHaveURL(reader(EN_313))
+  await home.click()
+  await expect(page).toHaveURL(`${origin}/`)
+})
+
+test('reader search takes over the one bar on small screens, closes with Escape and never moves the chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openChapter(page, EN_313, 146)
+  const bar = topBar(page)
+  const search = bar.getByRole('button', { name: 'Search', exact: true })
+  const input = bar.getByRole('textbox', { name: 'Search' })
+  const start = await strip(page).boundingBox()
+  await search.click()
+  await expect(input).toBeFocused()
+  await input.fill('hello')
+  await input.press('Escape')
+  await expect(input).toBeHidden()
+  await expect(search).toBeFocused()
+  await search.click()
+  await bar.getByRole('button', { name: 'Close search' }).click()
+  expect(await strip(page).boundingBox()).toEqual(start)
+  await expect(page).toHaveURL(reader(EN_313))
+  for (const width of [320, 360, 390, 768, 769, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(bar.locator('a.logo')).toBeVisible()
+    await expect(bar.locator('a.book')).toBeVisible()
+    await expect(bar.locator('a.list-link')).toBeVisible()
+    await expect(bar.locator('a[href="/settings"]')).toBeVisible()
+    expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth), String(width)).toBe(0)
+    expect(await overflowX(page)).toBe(0)
+  }
+})
+
 test('the bars go scrolling down and come back scrolling up, and stub\'s own header and footer are not drawn', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeChapter312(page)
@@ -788,6 +843,8 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 30) } })
   await openChapter(page, EN_313, 146)
   await page.keyboard.press('Tab')
+  await expect(topBar(page).getByRole('link', { name: 'stub', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
   await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' })).toBeFocused()
@@ -796,6 +853,10 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await page.keyboard.press('PageDown')
   await expect.poll(() => page.evaluate(() => scrollY), 'the page keys scroll').toBeGreaterThan(1_000)
   await expect.poll(() => shown(bottomBar(page)), 'the bars go').toBe(false)
+  for (const control of ['input[type="text"]', '.picture', '.list-link', 'a[href="/settings"]']) {
+    await page.keyboard.press('Tab')
+    await expect(topBar(page).locator(control)).toBeFocused()
+  }
   const previous = bottomBar(page).getByRole('link', { name: /Previous chapter/ })
   const order: string[] = []
   for (let step = 0; step < 40 && !await previous.evaluate(link => link === document.activeElement); step++) {
@@ -1456,7 +1517,11 @@ test('in a window too short for the sidebar\'s whole column the bars are drawn w
   await expect(sidebar(page)).toHaveCount(0)
   await expect(page.locator('header')).toHaveCount(0)
   await expect(page.getByRole('button', { name: /sidebar/ })).toHaveCount(0)
-  for (const control of await page.locator('.bar').locator('a, button').all()) await expect(control, 'every control in sight').toBeInViewport({ ratio: 1 })
+  await expect(topBar(page).getByRole('textbox', { name: 'Search' })).toBeVisible()
+  await expect(topBar(page).getByRole('button', { name: 'Close search', includeHidden: true })).toBeHidden()
+  for (const control of await page.locator('.bar').locator('a:visible, button:visible, input:visible').all()) {
+    await expect(control, 'each visible control fits in the short viewport').toBeInViewport({ ratio: 1 })
+  }
   // chapter 312's column, the tallest the rig has: its title on three lines, both steps
   await page.setViewportSize({ width: 1440, height: 700 })
   await expect(sidebar(page), 'the control: 700 px tall').toBeVisible()

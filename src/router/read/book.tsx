@@ -8,6 +8,7 @@ import { Link, Redirect, useLocation, useParams } from 'wouter'
 
 import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
+import { ReaderHeader } from '../../components/header'
 import { asksReading } from '../../site'
 import { safeHttpUrl } from '../../utils/url'
 import { useDocumentTitle } from '../../utils/use-document-title'
@@ -89,16 +90,14 @@ const Book = ({ retry }: { retry: () => void }) => {
   const out = safeHttpUrl(reader?.url)
   return (
     <div css={style}>
-      <div className="bar top">
-        <div>
-          <h1>
-            <span className="chapter"/>
-            <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
-              <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
-            </Link>
-          </h1>
-        </div>
-      </div>
+      <ReaderHeader>
+        <h1>
+          <span className="chapter"/>
+          <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+            <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
+          </Link>
+        </h1>
+      </ReaderHeader>
       {
         opened === null
           ? (

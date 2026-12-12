@@ -1,3 +1,5 @@
+import type { ComponentChildren } from 'preact'
+
 import { css } from '@emotion/react'
 import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
@@ -69,6 +71,49 @@ const ICON_ALONE = `
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+`
+
+// Search can take over the single row in both headers.
+const collapsedSearch = css`
+  /* the row's own buttons are taller than the field, so they would show around it */
+  &.searching > :not(.search) {
+    visibility: hidden;
+  }
+
+  .search {
+    display: none;
+
+    &.open {
+      display: flex;
+      position: absolute;
+      inset-inline: 1rem;
+      top: 50%;
+      transform: translateY(-50%);
+      width: auto;
+      background: #232323;
+    }
+  }
+
+  /* the close button beside it is its end inset, and the picture button sits between them */
+  .search input,
+  .search:has(.picture) input {
+    padding-inline: 0.8rem 0;
+  }
+
+  .search .picture {
+    position: static;
+    transform: none;
+  }
+
+  .search-close {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 0 1rem;
+    border: none;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.6);
   }
 `
 
@@ -442,52 +487,51 @@ const style = css`
       border: none;
     }
 
-    /* the row's own buttons are taller than the field, so they would show around it */
-    &.searching > .start,
-    &.searching > .search-toggle,
-    &.searching > .actions {
-      visibility: hidden;
-    }
-
-    .search {
-      display: none;
-
-      &.open {
-        display: flex;
-        position: absolute;
-        inset-inline: 1rem;
-        top: 50%;
-        transform: translateY(-50%);
-        width: auto;
-        background: #232323;
-      }
-    }
-
-    /* the close button beside it is its end inset, and the picture button sits between them */
-    .search input,
-    .search:has(.picture) input {
-      padding-inline: 0.8rem 0;
-    }
-
-    .search .picture {
-      position: static;
-      transform: none;
-    }
-
-    .search-close {
-      display: flex;
-      flex-shrink: 0;
-      align-items: center;
-      padding: 0 1rem;
-      border: none;
-      background: transparent;
-      color: rgba(255, 255, 255, 0.6);
-    }
+    ${collapsedSearch}
   }
 
   /* the row's ends leave comfortable room beside the search button at 380 px and below */
   @media (max-width: 380px) {
     padding: 0 0.4rem;
+  }
+
+  /* The reader owns the fixed bar. Use its one row for navigation and chapter details. */
+  &.reader-nav {
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    background: none;
+    pointer-events: auto;
+
+    .sites-toggle { display: flex; }
+    .search { width: min(29vw, 38rem); }
+    .list-link { display: flex; }
+    .logo, .icon-button, .sites-toggle {
+      &:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+    }
+
+    @media (max-width: 1099px) {
+      .search-toggle { display: flex; }
+      ${collapsedSearch}
+      .search.open { height: 4.6rem; }
+      .search input { min-width: 0; font-size: 1.6rem; }
+      .search .picture, .search-close { flex: none; width: 4.4rem; height: 4.4rem; justify-content: center; }
+    }
+
+    @media (max-width: 768px) {
+      .sites-toggle { display: none; }
+      .actions { gap: 0; }
+      .logo, .icon-button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 4.4rem;
+        height: 4.4rem;
+        border: none;
+        color: rgba(255, 255, 255, 0.85);
+      }
+      .logo .icon { width: 2.4rem; height: 2.4rem; }
+    }
   }
 `
 
@@ -665,14 +709,26 @@ const Wordmark = () => {
 }
 
 export const Header = () => {
-  const intl = useIntl()
-  const [, navigate] = useLocation()
   const [onLoginCallback] = useRoute(getRouterRoutePath(Route.LOGIN_CALLBACK))
   const [onWatch] = useRoute(getRouterRoutePath(Route.WATCH))
   const [onChapter] = useRoute(getRouterRoutePath(Route.READ))
   const [onBook] = useRoute(getRouterRoutePath(Route.READ_BOOK))
   const onRead = onChapter || onBook
   const readerSide = useSetting(readerSidebar, watchReaderSidebar)
+  // The login callback closes immediately. A reader with bars supplies its own navigation.
+  if (onLoginCallback || (onRead && !readerSide)) return null
+  return <Navigation docked={onWatch || onRead}/>
+}
+
+/** Site navigation in the reader's top bar, with chapter details in the same row. */
+export const ReaderHeader = ({ children }: { children: ComponentChildren }) =>
+  <div className="bar top"><Navigation reader={children}/></div>
+
+const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentChildren }) => {
+  const intl = useIntl()
+  const [, navigate] = useLocation()
+  const inReader = reader !== undefined
+  const Row = inReader ? 'div' : 'header'
   const [onSearch] = useRoute(getRouterRoutePath(Route.SEARCH))
   // The filters live in the query string, so both halves of the box read it: the value shown, and the
   // filter set a keystroke must carry forward, so typing never wipes the year, season, format and
@@ -705,32 +761,40 @@ export const Header = () => {
     navigate(searchPath({ ...filters, query: trimmed }), { replace: onSearch })
   }
 
-  // /login/callback is an OAuth redirect target that calls close() on mount, not a page anyone reads.
-  // A header there would mount the account broker's cross-origin iframe and a subscription that are
-  // torn down milliseconds later, so it stays bare. The reader draws its own bars where the header would be, and keeps
-  // the header only when its controls are in its sidebar.
-  if (onLoginCallback || (onRead && !readerSide)) return null
+  const toggle = useRef<HTMLButtonElement>(null)
+  const closeSearch = () => {
+    setSearchOpen(false)
+    if (inReader) {
+      setQuery('')
+      requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }))
+    }
+  }
   const searchLabel = intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })
   const settingsLabel = intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })
   const listLabel = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })
   const calendarLabel = intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })
 
   return (
-    <header css={style} className={[(onWatch || onRead) && 'docked', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
+    <Row css={style} className={[docked && 'docked', inReader && 'reader-nav', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
       <div className="start">
         <Wordmark/>
-        <PoweredByFkn
-          className="powered"
-          label={intl.formatMessage({ id: 'Powered by FKN', defaultMessage: 'Powered by FKN' })}
-          linkLabel={intl.formatMessage({ id: 'How it works', defaultMessage: 'How it works' })}
-          href="https://docs.fkn.dev/user/"
-        />
-        {siteLinks.length > 0 && (
-          <nav className="sites">
-            <SiteLinks/>
-          </nav>
+        {!inReader && (
+          <>
+            <PoweredByFkn
+              className="powered"
+              label={intl.formatMessage({ id: 'Powered by FKN', defaultMessage: 'Powered by FKN' })}
+              linkLabel={intl.formatMessage({ id: 'How it works', defaultMessage: 'How it works' })}
+              href="https://docs.fkn.dev/user/"
+            />
+            {siteLinks.length > 0 && (
+              <nav className="sites">
+                <SiteLinks/>
+              </nav>
+            )}
+          </>
         )}
       </div>
+      {reader}
       <form
         ref={formRef}
         className={searchOpen ? 'search open' : 'search'}
@@ -741,23 +805,25 @@ export const Header = () => {
         }}
         // an empty field closes once focus leaves it, and stays open while focus moves on to its own buttons
         onFocusOut={event => {
-          if (!query.trim() && !event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchOpen(false)
+          if ((inReader || !query.trim()) && !event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchOpen(false)
         }}
       >
         <input
           ref={inputRef}
           type="text"
           value={query}
-          placeholder={intl.formatMessage(PLACEHOLDERS[site])}
+          enterKeyHint="search"
+          placeholder={inReader ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
           aria-label={searchLabel}
           onInput={event => {
             const value = event.currentTarget.value
             setQuery(value)
-            runSearch(value)
+            // Leaving a chapter replaces this field with the site's. Wait for Enter here.
+            if (!inReader) runSearch(value)
           }}
           onKeyDown={event => {
             if (event.key !== 'Escape') return
-            setSearchOpen(false)
+            closeSearch()
             inputRef.current?.blur()
           }}
         />
@@ -768,13 +834,14 @@ export const Header = () => {
           aria-label={intl.formatMessage({ id: 'Close search', defaultMessage: 'Close search' })}
           // keeps the field focused through the press, so its blur does not close the row under the finger
           onPointerDown={event => event.preventDefault()}
-          onClick={() => setSearchOpen(false)}
+          onClick={closeSearch}
         >
           <X size={18}/>
         </button>
       </form>
       <button
         type="button"
+        ref={toggle}
         className="icon-button search-toggle"
         aria-label={searchLabel}
         aria-expanded={searchOpen}
@@ -783,7 +850,7 @@ export const Header = () => {
         <Search size={20}/>
       </button>
       <div className="actions">
-        <PartyWidget/>
+        {!inReader && <PartyWidget/>}
         {/* the trackers keep anime alone */}
         {site === 'anime' || site === 'stub'
           ? (
@@ -802,9 +869,9 @@ export const Header = () => {
         <Link to={getRoutePath(Route.SETTINGS)} className="icon-button" aria-label={settingsLabel} title={settingsLabel}>
           <Settings size={20}/>
         </Link>
-        <AccountWidget/>
+        {!inReader && <AccountWidget/>}
       </div>
-    </header>
+    </Row>
   )
 }
 
