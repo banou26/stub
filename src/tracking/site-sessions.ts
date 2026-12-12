@@ -1,10 +1,12 @@
 // The main thread's session frames, one per site a tracker reaches with the viewer's own session
-// (anilist.co, myanimelist.net, app.trakt.tv and www.crunchyroll.com), the sign in that connects a
-// site on this device and the sign out that disconnects it. src/worker.ts exposes `sessionResolvers`
-// to the worker on the `sessions` osra key.
+// (anilist.co, myanimelist.net, app.trakt.tv and www.crunchyroll.com) and per reading platform whose
+// chapters stub's reader reads on it (tapas.io), the sign in that connects a site on this device and
+// the sign out that disconnects it. src/worker.ts exposes `sessionResolvers` to the worker on the
+// `sessions` osra key.
 
 import type { WindowSignIn } from '../sources/login-window'
-import type { PageApi } from './site-session'
+import type { ReadingSite } from '../sources/reading/sites'
+import type { PageApi, SiteSessionResolvers } from './site-session'
 
 import { createSessionSync } from '@banou/fkn-3p-auth'
 import { attachFrame } from '@fkn/lib'
@@ -13,6 +15,7 @@ import { expose } from 'osra'
 import anilistPageScript from '../sources/anilist/session-page.ts?page-script'
 import { ANILIST_DOMAINS, ANILIST_LOGIN_URL, ANILIST_ORIGIN, ANILIST_SESSION_URL, anilistSignedIn } from '../sources/anilist/session'
 import { clearCloudCookies } from '../sources/cloud-sign-out'
+import { readDisabledSources, watchDisabledSources } from '../sources/disabled-sources'
 import crunchyrollPageScript from '../sources/crunchyroll/session-page.ts?page-script'
 import {
   CRUNCHYROLL_BASE_URL, CRUNCHYROLL_DOMAINS, CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL, CRUNCHYROLL_TRACKER_ID, crunchyrollSignedIn,
@@ -29,19 +32,26 @@ import {
   TRAKT_SIGN_OUT_DOMAINS,
   createTraktAuthAdapter,
 } from '../sources/trakt/session'
+import tapasPageScript from '../sources/tapas/session-page.ts?page-script'
+import {
+  TAPAS_DOMAINS, TAPAS_ORIGIN, TAPAS_REASON, TAPAS_SESSION_URL, createTapasLoginAdapter, createTapasUnlockAdapter,
+} from '../sources/tapas/session'
 import { attachCookies, detectBackend, type FknBackend } from '../utils/fkn-backend'
 import { mountHiddenFrame } from '../utils/hidden-frame'
 import { CONNECTED_CHANNEL, CONNECTED_KEY, connectedSites, createConnections, disconnectAndReload, signInAndConnect, siteSessionResolvers } from './connections'
 import { evaluationPermissionBatch } from './permission-batch'
 import { createSessionFrames } from './session-frames'
-import { rememberSignIn, siteStatuses } from './site-status'
+import { recordSessionAnswer, rememberSignIn, siteStatuses } from './site-status'
 
 const ANILIST_REASON = 'Read and update your AniList list with your own anilist.co session'
 const MAL_REASON = 'Read and update your MyAnimeList list with your own myanimelist.net session'
 const TRAKT_REASON = 'Read and update your Trakt history, watchlist and ratings with your own app.trakt.tv session'
 const CRUNCHYROLL_REASON = 'Read and update your Crunchyroll history, ratings and Watchlist with your crunchyroll.com session'
 
-const SESSION_SITE_IDS = ['anilist', 'mal', 'trakt', CRUNCHYROLL_TRACKER_ID] as const
+const SESSION_SITE_IDS = ['anilist', 'mal', 'trakt', CRUNCHYROLL_TRACKER_ID, 'tapas'] as const
+
+// the reading platforms read on the viewer's session, each by its origin, which is also its session site's id
+const READING_SESSION_SITES: readonly string[] = ['tapas']
 
 const readTraktSessionGen = (): string | undefined => {
   try { return localStorage.getItem(TRAKT_SESSION_GEN_KEY) ?? undefined } catch { return undefined }
@@ -88,6 +98,13 @@ const frames = createSessionFrames<PageApi>(
     domains: CRUNCHYROLL_DOMAINS,
     reason: CRUNCHYROLL_REASON,
     pageScript: crunchyrollPageScript,
+  }, {
+    id: 'tapas',
+    url: TAPAS_SESSION_URL,
+    origin: TAPAS_ORIGIN,
+    domains: TAPAS_DOMAINS,
+    reason: TAPAS_REASON,
+    pageScript: tapasPageScript,
   }],
   {
     // the backend the sign-in picks too, so the frame reads the session the sign-in reached. On the
@@ -112,7 +129,24 @@ const frames = createSessionFrames<PageApi>(
   },
 )
 
-export const sessionResolvers = siteSessionResolvers(frames, connections)
+// a reading platform turned off in Settings is read on no session: its frame goes at once, and none is attached while
+// it stays off
+const turnedOff = (site: string) => READING_SESSION_SITES.includes(site) && readDisabledSources().includes(site)
+watchDisabledSources(() => {
+  for (const site of READING_SESSION_SITES) if (turnedOff(site)) frames.reattach(site)
+})
+
+const resolvers = siteSessionResolvers(frames, connections, { off: turnedOff })
+
+export const sessionResolvers: SiteSessionResolvers = {
+  ...resolvers,
+  // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
+  call: async (site, method, arg, options) => {
+    const result = await resolvers.call(site, method, arg, options)
+    if (site === 'tapas' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'tapas', result.response)
+    return result
+  },
+}
 
 // a site signed in to or out of in another document of this browser is read again here: the player runs
 // in the embed's own document, and its sign in connects Crunchyroll from there
@@ -189,6 +223,33 @@ export const trackerSignIns: Record<string, () => Promise<WindowSignIn>> = {
   mal: signInToMyAnimeList,
   trakt: signInToTrakt,
   [CRUNCHYROLL_TRACKER_ID]: signInToCrunchyroll,
+}
+
+/**
+ * Opens Tapas's own log in page in an FKN window, for the episode `id` (`en.solo_leveling_comic-2099909`), which Tapas
+ * returns to once logged in; whatever the window's end but a blocked one, Tapas is connected here and its session
+ * frame loads afresh, as a tracker's site after its sign in. Call it directly in the click handler. Throws for an id
+ * naming no episode.
+ */
+export const logInToTapas = (id: string): Promise<WindowSignIn> =>
+  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(id)), { frames, connections })
+    .then(rememberSignIn(siteStatuses, 'tapas'))
+
+/**
+ * Opens the episode `id`'s own Tapas page in an FKN window, where Tapas offers its own unlock; the window ends once the
+ * page lists the episode's pictures, and Tapas's session frame then loads afresh. Stub presses nothing there. Call it
+ * directly in the click handler. Throws for an id naming no episode.
+ */
+export const unlockOnTapas = (id: string): Promise<WindowSignIn> =>
+  signInAndConnect('tapas', () => signInWithAdapter(createTapasUnlockAdapter(id)), { frames, connections })
+
+/**
+ * What stub's reader offers on a reading platform it logs in to, by the platform's family, for a chapter by its id:
+ * `logIn` the platform's own log in, `unlock` the chapter's own page once logged in. Each opens its window, so it is
+ * called first thing in the click.
+ */
+export const readingLogIns: Partial<Record<ReadingSite['family'], { logIn: (id: string) => Promise<WindowSignIn>, unlock: (id: string) => Promise<WindowSignIn> }>> = {
+  tapas: { logIn: logInToTapas, unlock: unlockOnTapas },
 }
 
 /** The sites a tracker reaches with the viewer's own session, by stub's name for them. */

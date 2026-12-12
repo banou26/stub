@@ -20,6 +20,7 @@ import { fetchPerson, fetchPersonCreditsPage, type PersonCursors } from '../pers
 import { searchScene } from '../scene/search'
 import { readChapter } from '../sources/reading/pages'
 import { fetch as upstreamFetch } from './fetch'
+import { READING_SESSIONS } from './reading-sessions'
 
 export type ServerContext = YogaInitialContext & {
 
@@ -120,8 +121,10 @@ export const osraResolvers = {
   fetchPerson: (uri: string, hintTitle?: string) => fetchPerson(uri, upstreamFetch, hintTitle),
   fetchPersonCreditsPage: (cursors: PersonCursors) => fetchPersonCreditsPage(cursors, upstreamFetch),
   fetchImdbTitleCredits: (imdbId: string) => fetchImdbTitleCredits(imdbId, upstreamFetch),
-  // one read a try, with no backoff: the page asks a failed read again itself (RETRIES, src/components/reader/strip.ts)
-  readChapter: (uri: string, retry?: boolean) => readChapter(uri, upstreamFetch, retry),
+  // one read a try, with no backoff: the page asks a failed read again itself (RETRIES, src/components/reader/strip.ts).
+  // `opened` for a chapter the viewer opened themselves, never for one read ahead: only then may a chapter its platform
+  // did not open be read again on the viewer's own session (./reading-sessions.ts)
+  readChapter: (uri: string, retry?: boolean, opened?: boolean) => readChapter(uri, upstreamFetch, retry, undefined, opened ? READING_SESSIONS : undefined),
 }
 
 export type Resolvers = typeof osraResolvers

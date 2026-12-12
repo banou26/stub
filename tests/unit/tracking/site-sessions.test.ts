@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { expose } from 'osra'
 
 import { CRUNCHYROLL_DOMAINS, CRUNCHYROLL_LOGIN_URL } from '../../../src/sources/crunchyroll/session'
+import { TAPAS_REASON } from '../../../src/sources/tapas/session'
 import { SIGNED_IN_MARKER, TRAKT_LOGIN_BUTTON, TRAKT_LOGIN_DOMAINS, TRAKT_LOGIN_INTERACTION_REASON } from '../../../src/sources/trakt/session'
 import { CONNECTED_CHANNEL } from '../../../src/tracking/connections'
 import { SESSION_PORT_MESSAGE } from '../../../src/tracking/session-frames'
@@ -30,6 +31,7 @@ vi.mock('../../../src/sources/anilist/session-page.ts?page-script', () => ({ def
 vi.mock('../../../src/sources/mal/session-page.ts?page-script', () => ({ default: 'function () { return "the MyAnimeList page script" }' }))
 vi.mock('../../../src/sources/trakt/session-page.ts?page-script', () => ({ default: 'function () { return "the Trakt page script" }' }))
 vi.mock('../../../src/sources/crunchyroll/session-page.ts?page-script', () => ({ default: 'function () { return "the Crunchyroll page script" }' }))
+vi.mock('../../../src/sources/tapas/session-page.ts?page-script', () => ({ default: 'function () { return "the Tapas page script" }' }))
 
 const stored = new Map<string, string>()
 vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } })
@@ -426,6 +428,128 @@ test('a sign in in another document to a site already connected arrives on the c
 // Each tab its own module over the one localStorage and BroadcastChannel. A browser tells every other
 // document of a write that changed a value, never the writer and never of a write that changed nothing,
 // so a tab writes through a view of its own (`act`), and `hears` hands it what reached it.
+describe("Tapas's session on this device", () => {
+  const EPISODE_4 = 'en.solo_leveling_comic-2099909'
+  const LOGGED_OUT = { kind: 'answered', status: 200, page: '', signedIn: false }
+
+  /** A window on Tapas whose page answers each mark `marks` names, and none other, until the viewer closes it. */
+  const tapasWindow = (marks: Record<string, boolean> = {}) => {
+    const goto = vi.fn(async (_url: string, _options?: unknown) => {})
+    const locator = vi.fn((selector: string) => ({ exists: async () => marks[selector] ?? false }))
+    return { login: { backend: () => 'cloud' as const, goto, closed: new Promise(() => {}), close: async () => {}, on: vi.fn(), locator, evaluate: vi.fn() }, goto, locator }
+  }
+
+  test('on the cloud its hidden frame is an empty page at tapas.io, running the Tapas page script with stub\'s reason, and what a read says of the log in is remembered', async () => {
+    const { sessionResolvers } = await load()
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' }), 'nothing attached before a log in').toEqual({ kind: 'not-connected' })
+    expect(attach).not.toHaveBeenCalled()
+
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    const page = hiddenFrame({ episode: async () => LOGGED_OUT })
+    attach.mockResolvedValueOnce(page.frame)
+
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({ kind: 'response', response: LOGGED_OUT })
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({
+      domains: ['tapas.io'],
+      cookies: 'persistent',
+      blank: { url: 'https://tapas.io/' },
+      permissions: [{ category: 'evaluation', reason: TAPAS_REASON }],
+    }))
+    expect(page.goto).not.toHaveBeenCalled()
+    expect(page.evaluate).toHaveBeenCalledWith('function () { return "the Tapas page script" }', expect.objectContaining({ kind: 'serve' }))
+    expect(page.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: SESSION_PORT_MESSAGE }), 'https://tapas.io', expect.any(Array))
+    expect(JSON.parse(stored.get('stub.site-status')!), 'its state and when, nothing else').toEqual({ tapas: { state: 'signed-out', checkedAt: expect.any(Number) } })
+  })
+
+  test('turned off in Settings, its frame goes at once and none is attached until it is back on', async () => {
+    const { sessionResolvers } = await load()
+    const { setSourceEnabled } = await import('../../../src/sources/disabled-sources')
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    const first = hiddenFrame({ episode: async () => LOGGED_OUT })
+    attach.mockResolvedValueOnce(first.frame)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    expect(attach).toHaveBeenCalledTimes(1)
+
+    setSourceEnabled('tapas', false)
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({ kind: 'not-connected' })
+    expect(attach, 'nothing attached while off').toHaveBeenCalledTimes(1)
+
+    // this page's storage here has no removeItem, which turning the last source back on calls
+    stored.delete('stub.sources.disabled')
+    attach.mockResolvedValueOnce(hiddenFrame({ episode: async () => LOGGED_OUT }).frame)
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({ kind: 'response', response: LOGGED_OUT })
+    expect(attach, 'its frame was dropped, so it is attached again').toHaveBeenCalledTimes(2)
+  })
+
+  test('another platform turned off leaves its frame as it is', async () => {
+    const { sessionResolvers } = await load()
+    const { setSourceEnabled } = await import('../../../src/sources/disabled-sources')
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    attach.mockResolvedValueOnce(hiddenFrame({ episode: async () => LOGGED_OUT }).frame)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    setSourceEnabled('webtoon', false)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    expect(attach).toHaveBeenCalledTimes(1)
+  })
+
+  test('its log in opens Tapas\'s own log in page for the episode in an FKN window, first thing, asking no card, then connects it and loads its frame afresh', async () => {
+    const { logInToTapas, readingLogIns, sessionResolvers } = await load()
+    expect(readingLogIns.tapas?.logIn).toBe(logInToTapas)
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    attach.mockResolvedValueOnce(hiddenFrame({ episode: async () => LOGGED_OUT }).frame)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    stored.delete('stub.sessions')
+
+    const window = tapasWindow()
+    window.login.closed = Promise.resolve()
+    attach.mockResolvedValueOnce(window.login)
+    const ending = logInToTapas(EPISODE_4)
+    expect(attach, 'opened in the click, before anything is awaited').toHaveBeenCalledTimes(2)
+    expect(await ending).toBe('closed')
+    expect(attach).toHaveBeenLastCalledWith({ window: {}, domains: ['tapas.io', 'www.facebook.com', 'accounts.google.com'], cookies: 'persistent' })
+    expect(window.goto).toHaveBeenCalledWith('https://tapas.io/account/signin?from=https://tapas.io/episode/2099909', expect.objectContaining({ waitUntil: 'commit' }))
+    expect(JSON.parse(stored.get('stub.sessions')!), 'connected here, so the chapter is read on it').toEqual(['tapas'])
+    expect(JSON.parse(stored.get('stub.site-status')!).tapas.state, 'a closed window remembers nothing of a log in').toBe('signed-out')
+
+    attach.mockResolvedValueOnce(hiddenFrame({ episode: async () => LOGGED_OUT }).frame)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    expect(attach, 'its frame loaded afresh').toHaveBeenCalledTimes(3)
+  })
+
+  test('a log in whose window ends on the episode with no header Log in is remembered as one', async () => {
+    const { logInToTapas } = await load()
+    const window = tapasWindow({ '[data-ep-id="2099909"]': true })
+    attach.mockResolvedValueOnce(window.login)
+
+    expect(await logInToTapas(EPISODE_4)).toBe('authed')
+    expect(window.login.evaluate, 'no code of stub\'s in the window').not.toHaveBeenCalled()
+    expect(JSON.parse(stored.get('stub.site-status')!).tapas.state).toBe('signed-in')
+  })
+
+  test('its unlock opens the episode\'s own Tapas page in the same window, first thing, asking no card, ending once the page lists a picture', async () => {
+    const { readingLogIns, unlockOnTapas } = await load()
+    expect(readingLogIns.tapas?.unlock).toBe(unlockOnTapas)
+    const window = tapasWindow({ '[data-ep-id="2099909"]': true, 'img.content__img': true })
+    attach.mockResolvedValueOnce(window.login)
+
+    const ending = unlockOnTapas(EPISODE_4)
+    expect(attach, 'opened in the click').toHaveBeenCalledTimes(1)
+    expect(await ending).toBe('authed')
+    expect(attach).toHaveBeenCalledWith({ window: {}, domains: ['tapas.io', 'www.facebook.com', 'accounts.google.com'], cookies: 'persistent' })
+    expect(window.goto).toHaveBeenCalledWith('https://tapas.io/episode/2099909', expect.objectContaining({ waitUntil: 'commit' }))
+    expect(window.login.evaluate, 'nothing pressed or run in it').not.toHaveBeenCalled()
+    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+  })
+
+  test('a window the browser blocked connects nothing', async () => {
+    const { logInToTapas } = await load()
+    const { FrameWindowBlockedError } = await import('@fkn/lib')
+    attach.mockRejectedValueOnce(new FrameWindowBlockedError())
+    expect(await logInToTapas(EPISODE_4)).toBe('blocked')
+    expect(stored.get('stub.sessions')).toBeUndefined()
+  })
+})
+
 describe('two tabs', () => {
   const twoTabs = async () => {
     const inboxes: { key: string, oldValue: string | null, newValue: string }[][] = []

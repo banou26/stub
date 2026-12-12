@@ -15,6 +15,7 @@ import { PICTURES as NAVER_PICTURES } from '../../src/sources/naver/extractor'
 import { CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL } from '../../src/sources/crunchyroll/session'
 import { serviceLogo } from '../../src/sources/justwatch/logos'
 import { MAL_LOGIN_URL, MAL_SESSION_URL } from '../../src/sources/mal/session'
+import { createTapasLoginAdapter, createTapasUnlockAdapter, TAPAS_SESSION_URL } from '../../src/sources/tapas/session'
 import { TRAKT_LOGIN_URL, TRAKT_SESSION_URL } from '../../src/sources/trakt/session'
 import { historyEntry, historyMedia, SHARDS } from '../../src/sources/offline/history'
 import { loadShard } from '../../src/sources/offline/history-shards'
@@ -28,6 +29,7 @@ const { fkn } = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.jso
 const network = networkOf(fkn, name => getDomain(name, { allowPrivateDomains: true }) === null)
 const hostOf = (url: string) => new URL(url).hostname
 const unlisted = (hosts: Iterable<string>) => [...new Set(hosts)].filter(host => !network.hosts.includes(host))
+const TAPAS_EPISODE = 'en.solo_leveling_comic-2099909'
 
 // the owner's answer of 2026-11-20: FKN's package searches and lookups on npm stay outside the rule
 test('every entry is a site fkn-sign accepts and keeps, none an FKN page and neither of npm\'s', () => {
@@ -47,6 +49,9 @@ test('names every host stub asks from the browser, every source icon it draws an
     ...builtInSources.flatMap(({ icon }) => icon && !icon.startsWith('data:') ? [hostOf(icon)] : []),
     hostOf(serviceLogo('nf')!),
     ...[ANILIST_LOGIN_URL, ANILIST_SESSION_URL, CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL, MAL_LOGIN_URL, MAL_SESSION_URL, TRAKT_LOGIN_URL, TRAKT_SESSION_URL].map(hostOf),
+    // Tapas's log in and unlock windows start on tapas.io, its session frame too; Facebook's and Google's hosts are the
+    // windows' domains alone, crossed only inside them, as Trakt's Google host is
+    ...[createTapasLoginAdapter(TAPAS_EPISODE).entryUrl, createTapasUnlockAdapter(TAPAS_EPISODE).entryUrl, TAPAS_SESSION_URL].map(hostOf),
     ...['US', 'GB', 'DE', 'JP', 'FR'].map(country => hostOf(primeSignInUrl(primeSiteFor(country)))),
   ]
   expect(unlisted(needed)).toEqual([])

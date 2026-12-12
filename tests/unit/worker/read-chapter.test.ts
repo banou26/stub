@@ -1,12 +1,17 @@
 // The worker call a page makes for a chapter's pictures (src/worker/yoga.ts `readChapter`): refused before any request
 // for a platform the viewer turned off, a platform stub's own reader does not read, and on a site that asks no reading
 // platform; otherwise read once a try through the plain fetch, with no backoff of its own, as the page asks a failed read
-// again itself, here answered as the browser rig answers WEBTOON and Tapas (tests/fake-fetch.ts).
+// again itself, here answered as the browser rig answers WEBTOON and Tapas (tests/fake-fetch.ts). A chapter the viewer
+// opened that its platform did not open is read again on their own session, faked here.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-const { asked } = vi.hoisted(() => ({ asked: [] as string[] }))
+const { asked, session } = vi.hoisted(() => ({ asked: [] as string[], session: { asked: [] as string[], answer: undefined as unknown } }))
 
 vi.mock('urql', () => ({ Client: class {}, fetchExchange: {}, mapExchange: () => ({}), getOperationName: () => undefined }))
+// the reads on the viewer's own session (src/worker/reading-sessions.ts), each kept and answered with `session.answer`
+vi.mock('../../../src/worker/reading-sessions', () => ({
+  READING_SESSIONS: { tapas: async (id: string) => { session.asked.push(id); return session.answer } },
+}))
 vi.mock('../../../src/worker/fetch', async () => {
   const { answer } = await import('../../fake-fetch')
   const recorded = (path: string) => async (input: string | URL) => {
@@ -26,14 +31,59 @@ const REAL = 'https://www.webtoons.com/en/action/omniscient-reader/s2-ep-313-cha
 
 afterEach(() => {
   asked.length = 0
+  session.asked.length = 0
+  session.answer = undefined
   setSite('stub')
   osraResolvers.setDisabledSources([])
 })
 
-const read = async (uri: string, retry?: boolean) => {
-  const chapter = await osraResolvers.readChapter(uri, retry)
+const read = async (uri: string, retry?: boolean, opened?: boolean) => {
+  const chapter = await osraResolvers.readChapter(uri, retry, opened)
   return { kind: chapter.kind, pictures: chapter.kind === 'pictures' ? chapter.pictures.length : undefined, asked: asked.splice(0) }
 }
+
+const EPISODE_4 = 'tapas:en.solo_leveling_comic-2099909'
+const LOGGED_IN = { kind: 'not-opened', previous: 'tapas:en.solo_leveling_comic-2099907', next: 'tapas:en.solo_leveling_comic-2099910', signedIn: true }
+
+test('a Tapas episode the viewer opened that its signed out read did not open is read again on their session, whose answer stands', async () => {
+  session.answer = LOGGED_IN
+  expect(await osraResolvers.readChapter(EPISODE_4, false, true)).toEqual(LOGGED_IN)
+  expect(session.asked, 'by its id, once').toEqual(['en.solo_leveling_comic-2099909'])
+  expect(asked, 'after the signed out read').toEqual([expect.stringMatching(/^without backoff https:\/\/tapas\.io\/episode\/2099909\?_=\w+$/)])
+})
+
+test('read ahead, a chapter the viewer did not open, is never read on their session', async () => {
+  session.answer = LOGGED_IN
+  expect(await read(EPISODE_4)).toEqual({ kind: 'not-opened', pictures: undefined, asked: [expect.stringMatching(/2099909/)] })
+  expect(await read(EPISODE_4, true)).toMatchObject({ kind: 'not-opened' })
+  expect(session.asked, 'not once').toEqual([])
+  await read(EPISODE_4, false, true)
+  expect(session.asked, 'the control: opened, it is').toHaveLength(1)
+})
+
+test('a chapter the signed out read opens, one Tapas has not, or Tapas turned off, is never read on the session', async () => {
+  session.answer = LOGGED_IN
+  expect((await read('tapas:en.solo_leveling_comic-2095753', false, true)).kind).toBe('pictures')
+  expect((await read('tapas:en.solo_leveling_comic-999999999', false, true)).kind, 'a 404').toBe('gone')
+  expect((await read('webtoon:en.2154-315', false, true)).kind, 'WEBTOON').toBe('pictures')
+  osraResolvers.setDisabledSources(['tapas'])
+  expect(await read(EPISODE_4, false, true)).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
+  expect(session.asked).toEqual([])
+})
+
+test('where the session sent nothing, as before the viewer connected Tapas here, the signed out answer stands', async () => {
+  expect(await osraResolvers.readChapter(EPISODE_4, false, true)).toEqual({ kind: 'not-opened', previous: LOGGED_IN.previous, next: LOGGED_IN.next })
+  expect(session.asked, 'asked all the same').toHaveLength(1)
+})
+
+test('a session page naming no episode before or after, as a redirect, keeps those the signed out page named', async () => {
+  session.answer = { kind: 'not-opened' }
+  expect(await osraResolvers.readChapter(EPISODE_4, false, true)).toEqual({ kind: 'not-opened', previous: LOGGED_IN.previous, next: LOGGED_IN.next })
+  session.answer = { kind: 'not-opened', previous: 'tapas:en.solo_leveling_comic-1', signedIn: false }
+  expect(await osraResolvers.readChapter(EPISODE_4, false, true), 'its own where it names them').toEqual({ kind: 'not-opened', previous: 'tapas:en.solo_leveling_comic-1', next: LOGGED_IN.next, signedIn: false })
+  session.answer = { kind: 'pictures', pictures: [{ url: 'https://us-a.tapas.io/pc/a.jpg', width: 940, height: 1881 }] }
+  expect(await osraResolvers.readChapter(EPISODE_4, false, true), 'its pictures as they are').toEqual(session.answer)
+})
 
 test('a WEBTOON chapter is read through the plain fetch, with no backoff, and a retry is passed on', async () => {
   expect(await read(CHAPTER)).toEqual({

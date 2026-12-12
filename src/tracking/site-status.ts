@@ -7,7 +7,7 @@ import type { FknBackend } from '../utils/fkn-backend'
 export const SITE_STATUS_KEY = 'stub.site-status'
 
 /** The sites whose sign-in state stub remembers, by stub's name for them. */
-export type StatusSite = 'crunchyroll' | 'prime' | 'anilist' | 'mal' | 'trakt'
+export type StatusSite = 'crunchyroll' | 'prime' | 'anilist' | 'mal' | 'trakt' | 'tapas'
 
 export type SiteState = 'signed-in' | 'signed-out'
 
@@ -130,7 +130,16 @@ export const rememberSignIn = <Outcome extends string>(statuses: Pick<SiteStatus
   return outcome
 }
 
-type TrackerStatusSite = Exclude<StatusSite, 'crunchyroll' | 'prime'>
+/**
+ * Remembers what a read on the site's session says of its log in, where the page it read said: a `signedIn` of true or
+ * false in what the session's page handed back. Nothing else of the answer is read.
+ */
+export const recordSessionAnswer = (statuses: Pick<SiteStatuses, 'record'>, site: StatusSite, answer: unknown): void => {
+  const said = (answer as { signedIn?: unknown } | null)?.signedIn
+  if (typeof said === 'boolean') statuses.record(site, said ? 'signed-in' : 'signed-out')
+}
+
+type TrackerStatusSite = Exclude<StatusSite, 'crunchyroll' | 'prime' | 'tapas'>
 const TRACKER_SITES: readonly string[] = ['anilist', 'mal', 'trakt'] satisfies TrackerStatusSite[]
 
 /**

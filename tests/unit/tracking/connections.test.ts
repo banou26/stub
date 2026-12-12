@@ -82,6 +82,23 @@ describe('the sessions the worker reaches', () => {
     expect(await siteSessionResolvers(frames, connections).call('anilist', 'graphql', { query: 'query { Viewer { id } }' })).toEqual({ kind: 'not-connected' })
   })
 
+  test('answer not-connected, and attach nothing, for a site the viewer turned off, connected or not', async () => {
+    const episode = vi.fn(async () => ({ kind: 'redirect' }))
+    const { frames, use } = fakeFrames({ tapas: { episode }, anilist: { graphql: async () => RESPONSE } })
+    const connections = pageConnections()
+    connections.connect('tapas')
+    connections.connect('anilist')
+    const off = new Set(['tapas'])
+    const resolvers = siteSessionResolvers(frames, connections, { off: site => off.has(site) })
+
+    expect(await resolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({ kind: 'not-connected' })
+    expect(use).not.toHaveBeenCalled()
+    expect(await resolvers.call('anilist', 'graphql', {}), 'another site').toEqual({ kind: 'response', response: RESPONSE })
+    off.clear()
+    expect(await resolvers.call('tapas', 'episode', { episode: '2099909' }), 'the control: back on').toEqual({ kind: 'response', response: { kind: 'redirect' } })
+    expect(episode).toHaveBeenCalledTimes(1)
+  })
+
   // Mutation: reload instead, and every reattach tells the watchers, so every tracker forgets and reads again.
   test("a reattach drops that site's frame and tells no watcher", async () => {
     const { frames, reload, reattach } = fakeFrames()

@@ -95,11 +95,16 @@ const isRefused = (error: unknown) => {
 /**
  * The main thread's half of the worker's `sessions` channel: a call runs the named method of the page
  * script on the named site's page, and on no other site's. A site FKN refused to run stub's page on
- * answers not-connected, as one never connected does.
+ * answers not-connected, as one never connected does, and so does a site `off` says the viewer turned
+ * off, with nothing attached or sent.
  */
-export const siteSessionResolvers = (frames: SessionFrames<PageApi>, connections: Connections): SiteSessionResolvers => ({
+export const siteSessionResolvers = (
+  frames: SessionFrames<PageApi>,
+  connections: Connections,
+  { off = () => false }: { off?: (site: string) => boolean } = {},
+): SiteSessionResolvers => ({
   call: async (site, method, arg, options) => {
-    if (!connections.isConnected(site)) return { kind: 'not-connected' }
+    if (off(site) || !connections.isConnected(site)) return { kind: 'not-connected' }
     try {
       return {
         kind: 'response',

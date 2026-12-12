@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vite-plus/test'
 import type { SiteState, StatusSite } from '../../../src/tracking/site-status'
 import type { FknBackend } from '../../../src/utils/fkn-backend'
 
-import { createRefresh, createSiteStatuses, FRESH_MS, recordTrackerAnswers, rememberSignIn, SITE_STATUS_KEY } from '../../../src/tracking/site-status'
+import { createRefresh, createSiteStatuses, FRESH_MS, recordSessionAnswer, recordTrackerAnswers, rememberSignIn, SITE_STATUS_KEY } from '../../../src/tracking/site-status'
 
 const memory = (initial: Record<string, string> = {}) => {
   const values = new Map(Object.entries(initial))
@@ -192,6 +192,21 @@ test('a sign-in through a window is remembered as signed in only when it says au
 
   expect(['closed', 'blocked', 'unsupported', 'authed'].map(remember)).toEqual(['closed', 'blocked', 'unsupported', 'authed'])
   expect(record.mock.calls).toEqual([['crunchyroll', 'signed-in']])
+})
+
+test('a read on Tapas\'s session is remembered by its page\'s yes or no alone, and a page that said neither by nothing', () => {
+  const record = vi.fn()
+  for (const said of [
+    { kind: 'answered', status: 200, page: '', signedIn: true },
+    { kind: 'answered', status: 200, page: '', signedIn: false },
+    { kind: 'answered', status: 200, page: '' },
+    { kind: 'redirect' },
+    { kind: 'answered', status: 200, page: '', signedIn: 'true' },
+    null,
+    undefined,
+  ]) recordSessionAnswer({ record }, 'tapas', said)
+
+  expect(record.mock.calls).toEqual([['tapas', 'signed-in'], ['tapas', 'signed-out']])
 })
 
 const answer = (tracker: string, state: string) => ({ state, tracker: { id: tracker } })
