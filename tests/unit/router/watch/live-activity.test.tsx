@@ -1,7 +1,6 @@
 // FIRST: ../../components/dom installs the document @emotion/react reads at module scope.
 import { mount, unmount } from '../../components/dom'
 
-import type { LiveActivity } from '@banou/social'
 import type { PlaybackLink } from '../../../../src/party/bridge'
 import type { PlaybackState } from '../../../../src/party/protocol'
 import type { PostedTitle } from '../../../../src/social/choices'
@@ -12,35 +11,13 @@ import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import { setNeverPosted, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from '../../../../src/social/choices'
+import { ALLOWED, live as fake } from '../../social/fake-live'
 
-// Social as the watch page reaches it: every call is kept, a set included whatever Social answers it
-const fake = vi.hoisted(() => ({
-  state: { state: 'allowed' as 'allowed' | 'off' | 'asked' },
-  asks: 0,
-  sent: [] as LiveActivity[],
-  clears: 0,
-}))
-
+// Social as the watch page reaches it (../../social/fake-live): each set as it reaches Social, and the access
 vi.mock('../../../../src/social', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/social')>()
-  return {
-    ...actual,
-    social: {
-      ...actual.social,
-      liveActivity: async () => {
-        fake.asks++
-        return fake.state
-      },
-      setActivity: async (activity: LiveActivity) => {
-        fake.sent.push(activity)
-        return fake.state.state === 'allowed' ? { ok: true as const } : { ok: false as const, reason: 'not-allowed' as const }
-      },
-      clearActivity: async () => {
-        fake.clears++
-        return { ok: true as const }
-      },
-    },
-  }
+  const { live } = await import('../../social/fake-live')
+  return { ...actual, social: { ...actual.social, ...live.calls } }
 })
 
 const { useWatchLiveActivity } = await import('../../../../src/router/watch/live-activity')
@@ -49,7 +26,7 @@ const { useWatchLiveActivity } = await import('../../../../src/router/watch/live
 const stored = new Map<string, string>()
 const hosts: HTMLElement[] = []
 beforeEach(() => {
-  Object.assign(fake, { state: { state: 'allowed' }, asks: 0, sent: [], clears: 0 })
+  fake.reset()
   stored.clear()
   vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
   vi.stubGlobal('localStorage', {
@@ -111,43 +88,46 @@ const Probe = ({ link, sourceUri, meta }: { link: PlaybackLink | undefined, sour
   return null
 }
 
-test('publishes on play, pauses cleanly, handles visibility grant, and clears on unmount', async () => {
-  fake.state = { state: 'off' }
+test('sets on play once Social allows it, the pause once, and ends the session on unmount', async () => {
+  fake.reset({ ready: true, posts: [], activity: false, asked: ['activity'] })
   const link = fakeLink(1440)
   const host = mount(<Probe link={link} sourceUri="cr:1" meta={META}/>)
   hosts.push(host)
 
   await link.emit(false, 10)
-  expect([fake.asks, fake.sent], 'nothing leaves while Social has not allowed it').toEqual([1, []])
+  expect([fake.listens, fake.sets], 'nothing leaves while Social has not allowed it').toEqual([1, []])
 
-  fake.state = { state: 'allowed' }
-  await act(async () => {
-    document.dispatchEvent(new Event('visibilitychange'))
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-  expect(fake.sent).toHaveLength(1)
-  expect(fake.sent[0]!.title).toBe('One Piece')
-  expect(fake.sent[0]!.detail).toBe('E1015 - Straw Hat Luffy')
-  expect(fake.sent[0]!.timestamps).toBeDefined()
+  // allowed on Social: the library tells it when the page shows again
+  await act(() => { fake.tell(ALLOWED) })
+  expect(fake.sets.map(activity => [activity?.title, activity?.detail, activity?.playback?.duration])).toEqual([['One Piece', 'E1015 - Straw Hat Luffy', 1440]])
 
   await link.emit(true, 12)
-  expect(fake.sent).toHaveLength(2)
-  expect(fake.sent[1]!.detail).toBe('E1015 - Straw Hat Luffy (Paused)')
-  expect(fake.sent[1]!.timestamps).toBeUndefined()
+  expect(fake.sets).toHaveLength(2)
+  expect([fake.sets[1]!.detail, fake.sets[1]!.playback]).toEqual(['E1015 - Straw Hat Luffy', { position: 12, duration: 1440, rate: 1, paused: 'Paused' }])
 
   await act(async () => {
     render(<Probe link={link} sourceUri="cr:1" meta={{ ...META, pausedLabel: 'En pause' }}/>, host)
     await Promise.resolve()
     await Promise.resolve()
   })
-  expect(fake.sent, 'the paused status goes out once').toHaveLength(2)
+  expect(fake.sets, 'the pause goes out once').toHaveLength(2)
   await link.emit(false, 12)
-  expect(fake.sent).toHaveLength(3)
-  expect(fake.sent[2]!.detail).toBe('E1015 - Straw Hat Luffy')
+  expect(fake.sets).toHaveLength(3)
+  expect(fake.sets[2]!.playback?.paused).toBeUndefined()
 
   unmount(hosts.pop()!)
-  expect(fake.clears).toBe(1)
+  expect([fake.sessions, fake.ended, fake.sets.at(-1)]).toEqual([1, 1, null])
+})
+
+test('one session for each player: a source switched ends the one before', async () => {
+  const link = fakeLink()
+  const host = mount(<Probe link={link} sourceUri="cr:1" meta={META}/>)
+  hosts.push(host)
+  await link.emit(false, 10)
+  await act(() => { render(<Probe link={link} sourceUri="cr:2" meta={META}/>, host) })
+  await link.emit(false, 12)
+  expect([fake.sessions, fake.ended]).toEqual([2, 1])
+  expect(fake.sets.map(activity => activity?.playback?.position ?? null)).toEqual([10, null, 12])
 })
 
 test('a title the Post to Social choices keep out is never shared, and Social is not asked about it', async () => {
@@ -167,7 +147,7 @@ test('a title the Post to Social choices keep out is never shared, and Social is
     await link.emit(false, 10)
     await link.emit(true, 15)
     unmount(hosts.pop()!)
-    expect([fake.asks, fake.sent, fake.clears], name).toEqual([0, [], 0])
+    expect([fake.listens, fake.sets], name).toEqual([0, []])
   }
 
   stored.clear()
@@ -175,22 +155,22 @@ test('a title the Post to Social choices keep out is never shared, and Social is
   const link = fakeLink()
   hosts.push(mount(<Probe link={link} sourceUri="cr:1" meta={META}/>))
   await link.emit(false, 10)
-  expect(fake.sent.map(({ title }) => title), 'the control: a pick the title does not carry').toEqual(['One Piece'])
+  expect(fake.sets.map(activity => activity?.title), 'the control: a pick the title does not carry').toEqual(['One Piece'])
 })
 
 test('a choice that keeps the title out while it plays clears it at once, and one put back shares it again', async () => {
   const link = fakeLink()
   hosts.push(mount(<Probe link={link} sourceUri="cr:1" meta={META}/>))
   await link.emit(false, 10)
-  expect([fake.sent.length, fake.clears]).toEqual([1, 0])
+  expect(fake.sets).toHaveLength(1)
 
   await act(() => { setNeverPosted(['Adventure']) })
   await flush()
-  expect([fake.sent.length, fake.clears], 'cleared without waiting for a report').toEqual([1, 1])
+  expect(fake.sets.at(-1), 'cleared without waiting for a report').toBeNull()
   await link.emit(false, 15)
-  expect(fake.sent, 'and nothing sent while it is kept out').toHaveLength(1)
+  expect(fake.sets, 'and nothing sent while it is kept out').toHaveLength(2)
 
   await act(() => { setNeverPosted([]) })
   await flush()
-  expect(fake.sent.map(({ title }) => title)).toEqual(['One Piece', 'One Piece'])
+  expect(fake.sets.map(activity => activity?.title ?? null)).toEqual(['One Piece', null, 'One Piece'])
 })

@@ -12,6 +12,7 @@ import { print } from 'graphql'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { share } from '../../components/share'
+import { live as shares } from '../../social/fake-live'
 
 const navigate = vi.fn()
 // the episode, and what an address names of it, which leaves the added source's release out
@@ -134,26 +135,16 @@ vi.mock('../../../../src/plugins', () => ({
   },
 }))
 vi.mock('../../../../src/party/use-party', () => ({ useParty: () => party, usePartyMessages: () => {} }))
-// every save the tracking row hands Post to Social's poster, and every live activity call, Social allowing it
+// every save the tracking row hands Post to Social's poster, and every live activity set (../../social/fake-live),
+// Social allowing it
 const posts = vi.hoisted(() => [] as object[])
-const shares = vi.hoisted(() => ({ asks: 0, sent: [] as { title: string }[] }))
 vi.mock('../../../../src/social', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../../src/social')>()
+  const { live } = await import('../../social/fake-live')
   return {
     ...actual,
     postActivity: async (saved: object) => { posts.push(saved) },
-    social: {
-      ...actual.social,
-      liveActivity: async () => {
-        shares.asks++
-        return { state: 'allowed' as const }
-      },
-      setActivity: async (activity: { title: string }) => {
-        shares.sent.push(activity)
-        return { ok: true as const }
-      },
-      clearActivity: async () => ({ ok: true as const }),
-    },
+    social: { ...actual.social, ...live.calls },
   }
 })
 // the backend is known once `held` settles; FKN's install card answers `installs`
@@ -2791,7 +2782,7 @@ test("live activity shares a title as Post to Social would post its watch, by th
     ['filed as a movie, movies switched off', { ...settled, categories: ['MOVIE'] }, { [SOCIAL_CATEGORIES_KEY]: '{"movies":false}' }, []],
   ]
   for (const [name, fields, choices, shared] of cases) {
-    Object.assign(shares, { asks: 0, sent: [] })
+    shares.reset()
     stored.clear()
     for (const [key, value] of Object.entries(choices)) stored.set(key, value)
     const { rerender } = await atTheEnd()
@@ -2799,7 +2790,7 @@ test("live activity shares a title as Post to Social would post its watch, by th
     rerender()
     await report({ paused: false, time: 10 })
     await settle()
-    expect([shares.asks, shares.sent.map(({ title }) => title)], name).toEqual([shared.length, shared])
+    expect([shares.listens, shares.sets.map(activity => activity?.title)], name).toEqual([shared.length, shared])
     unmount(hosts.pop()!)
   }
 })

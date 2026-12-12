@@ -11,11 +11,11 @@ import { createLiveActivitySession } from '../../social/live-activity'
 import { useSetting } from '../../utils/use-setting'
 
 /**
- * Reports what the viewer is watching on `link`, or reading with `kind` reading, to Social's live activity hub (which
- * forwards to Discord Rich Presence when enabled on Social) without forcing Social installation, clearing when
- * the player unmounts, switches source, or finishes playback. Nothing about the title is shared unless the viewer's
- * Post to Social choices would post a watch of it, or a read (`isPosted`), and a choice that keeps it out clears it at
- * once.
+ * Shows what the viewer is watching on `link`, or reading with `kind` reading, as Social's live activity (which Social
+ * shows on Discord when connected there), in one session per player that never installs Social, cleared when playback
+ * finishes and ended when the player unmounts or switches source. Nothing about the title is shared unless the
+ * viewer's Post to Social choices would post a watch of it, or a read (`isPosted`), and a choice that keeps it out
+ * clears it at once.
  */
 export const useWatchLiveActivity = (
   link: Pick<PlaybackLink, 'onReport' | 'duration' | 'ended'> | undefined,
@@ -39,11 +39,6 @@ export const useWatchLiveActivity = (
     sessionRef.current = session
     session.updateMeta(latestMeta.current)
 
-    const onVisible = () => {
-      if (document.visibilityState !== 'hidden') session.refreshPermission()
-    }
-    document.addEventListener('visibilitychange', onVisible)
-
     const stop = link.onReport(state => {
       session.report({
         paused: state.paused,
@@ -56,7 +51,6 @@ export const useWatchLiveActivity = (
 
     return () => {
       stop()
-      document.removeEventListener('visibilitychange', onVisible)
       session.dispose()
       if (sessionRef.current === session) sessionRef.current = undefined
     }
