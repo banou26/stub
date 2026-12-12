@@ -2835,8 +2835,8 @@ test('read ahead asks nothing of the session; Next opens the episode it found no
   expect(await episodeReads(page, EPISODES[3]), 'opened, read again signed out').toHaveLength(2)
   expect(await sessionReads(page, EPISODES[3]), 'then on the session, once').toHaveLength(1)
 
+  // a chapter opened shows its bars
   await stepTo(page, 'Next', EPISODES[4])
-  await page.mouse.click(720, 450)
   await expect.poll(() => shown(bottomBar(page))).toBe(true)
   await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
   await expect(page).toHaveURL(tapasReader(EPISODES[4]))
