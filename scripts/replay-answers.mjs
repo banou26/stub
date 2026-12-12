@@ -15,8 +15,8 @@
  *
  * WHAT IT PRINTS. The ingest report (`rows in`, `ms`, what was written per table, the quarantine and
  * its reasons, the foreign nested episodes the owner rule declines), then a second ingest of the same
- * rows, which must report nothing: that is the idempotence contract of 4.2 step 3, measured rather
- * than asserted. Then the merge: the scheduler's `DEFAULT_PLUGINS` run in passes until one applies
+ * rows, which must report nothing: that is the idempotence contract of 4.2 step 3.
+ * Then the merge: the scheduler's `DEFAULT_PLUGINS` run in passes until one applies
  * nothing, which is the fixed point a page settles at, and the row count of every table.
  *
  * WHAT `--dump DIR` WRITES. Three files of `<Table> <row as JSON>` lines, sorted, so two commits
@@ -38,6 +38,7 @@ import { createInterface } from 'node:readline'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
 
 import { createServer, createServerModuleRunner } from 'vite-plus'
 
@@ -47,14 +48,22 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 // that does not converge, and a third would only hide it
 const MAX_PASSES = 3
 
-const argOf = (name, fallback) => {
-  const index = process.argv.indexOf(`--${name}`)
-  return index === -1 ? fallback : process.argv[index + 1]
+const { values: { file: FILE, limit, dump: DUMP } } = parseArgs({
+  options: {
+    file: { type: 'string', default: 'corpus/season/summer-2026/answers.jsonl' },
+    limit: { type: 'string' },
+    dump: { type: 'string' },
+  },
+})
+const LIMIT = limit === undefined ? Infinity : Number(limit)
+if (limit !== undefined && (!Number.isSafeInteger(LIMIT) || LIMIT < 1)) {
+  console.error('--limit must be a positive integer')
+  process.exit(1)
 }
-
-const FILE = argOf('file', 'corpus/season/summer-2026/answers.jsonl')
-const LIMIT = Number(argOf('limit', '0')) || Infinity
-const DUMP = argOf('dump', undefined)
+if (DUMP === '') {
+  console.error('--dump needs a directory')
+  process.exit(1)
+}
 
 if (!existsSync(FILE)) {
   console.error(`no answer log at ${FILE}. Record one with \`npm run corpus:walk\`, or pass --file.`)
@@ -111,12 +120,20 @@ const print = (label, report) => {
 console.log(`${FILE}: ${rows.length} rows read${skipped ? `, ${skipped} unparsable line(s) skipped` : ''}`)
 print('first pass', await replayAnswers(rows))
 // the control: the same rows again must write nothing, or a recorded page is not replayable
-print('second pass', await replayAnswers(rows))
+const second = await replayAnswers(rows)
+print('second pass', second)
+if (Object.values(second.written).some(total => total > 0)) {
+  console.error('replaying the same answers wrote more rows')
+  process.exitCode = 1
+}
 
 for (let passes = 1; ; passes += 1) {
   const pass = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: false })
   console.log(`merge pass ${passes}: ${pass.iterations} iterations, ${pass.changes.length} changes, ${pass.ms} ms`)
-  for (const run of pass.runs.filter(entry => entry.failed)) console.log(`  failed: ${run.id} (iteration ${run.iteration}): ${run.failed}`)
+  for (const run of pass.runs.filter(entry => entry.failed !== undefined)) {
+    console.error(`  failed: ${run.id} (iteration ${run.iteration}): ${run.failed}`)
+    process.exitCode = 1
+  }
   for (const anomaly of pass.anomalies) console.log(`  ${anomaly.rule}: ${anomaly.detail}`)
   if (!pass.changes.length) break
   if (passes === MAX_PASSES) {
@@ -200,7 +217,7 @@ if (DUMP) {
   mkdirSync(DUMP, { recursive: true })
   for (const [name, list] of Object.entries(await dumpTables())) {
     list.sort(byText)
-    const text = `${list.join('\n')}\n`
+    const text = list.length ? `${list.join('\n')}\n` : ''
     writeFileSync(resolve(DUMP, `${name}.jsonl`), text)
     console.log(`${name}.jsonl: ${list.length} lines, sha256 ${createHash('sha256').update(text).digest('hex')}`)
   }

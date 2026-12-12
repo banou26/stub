@@ -145,7 +145,9 @@ table as sorted `<Table> <row as JSON>` lines in three files: `all.jsonl` (every
 cluster's episode list, every `Slot` row and every `FILLS` edge). To show that a change leaves every
 answer of the engine as it was, dump the season at the base commit and at the change and compare the
 hashes of `noversion.jsonl` and `episodes.jsonl`. `all.jsonl` differs whenever `AGGREGATE_VERSION` or
-the clock does. `tests/unit/tools/replay-answers.test.ts` runs the tool on the fixture dump in
+the clock does. Give `--limit` a positive row count to replay just the start of a recording. The command
+fails if the second ingest writes anything, a plugin fails, or the merge keeps changing rows.
+`tests/unit/tools/replay-answers.test.ts` runs the tool on the fixture dump in
 `tests/unit/tools/fixtures/`, so the tool cannot stop starting without a red test.
 
 The walk carries its own control (`scripts/walk-season-answers.mjs:42-51`): the first page must yield

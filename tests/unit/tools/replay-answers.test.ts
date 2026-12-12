@@ -22,9 +22,11 @@ type Run = { stdout: string, files: Record<(typeof FILES)[number], string> }
 let work: string
 let runs: [Run, Run]
 
-const replay = async (name: string): Promise<Run> => {
+const invoke = (...args: string[]) => promisify(execFile)(process.execPath, ['scripts/replay-answers.mjs', '--file', FIXTURE, ...args], { cwd: ROOT })
+
+const replay = async (name: string, ...args: string[]): Promise<Run> => {
   const dir = join(work, name)
-  const { stdout } = await promisify(execFile)(process.execPath, ['scripts/replay-answers.mjs', '--file', FIXTURE, '--dump', dir], { cwd: ROOT })
+  const { stdout } = await invoke('--dump', dir, ...args)
   return { stdout, files: Object.fromEntries(FILES.map(file => [file, readFileSync(join(dir, `${file}.jsonl`), 'utf8')])) as Run['files'] }
 }
 
@@ -40,6 +42,16 @@ afterAll(() => {
 })
 
 describe('corpus:replay', () => {
+  test('a limit of one reads just the origin, with no blank line in the empty episode dump', async () => {
+    const { stdout, files } = await replay('one', '--limit', '1')
+    expect(stdout).toContain('first pass: 1 rows in')
+    expect(files.episodes).toBe('')
+  })
+
+  test.each([['--dump'], ['--limit', 'many']])('an invalid %s fails before replaying the season', async (...args) => {
+    await expect(invoke(...args)).rejects.toMatchObject({ stderr: expect.stringContaining(args[0]!), stdout: '' })
+  })
+
   test('a second ingest of the same rows writes nothing, and the merge ends on a pass that changes nothing', () => {
     const [{ stdout }] = runs
     expect(stdout).toMatch(/second pass: 6 rows in, \d+ ms\n {2}written: nothing\n/)
