@@ -183,7 +183,12 @@ const style = css`
     .badge.red { background: #f87171; }
     &.off > .logo-button { opacity: 0.45; }
     &.cannot > .logo-button, &.loading > .logo-button { opacity: 0.35; }
-    .login-button { height: 2.6rem; padding: 0 0.8rem; font-size: 1.2rem; }
+    .login-button, .room > .words { height: 2.6rem; padding: 0 0.8rem; font-size: 1.2rem; }
+    /* a tracker whose site is not connected on this device answers signed out, so until it answers its chip holds the
+       room of its Log in: the same words, hidden, with the spinner over them, which is right in every language */
+    .slot.room { display: grid; place-items: center; width: auto; height: auto; }
+    .room > * { grid-area: 1 / 1; }
+    .room > .words { display: flex; align-items: center; border: 0.1rem solid transparent; visibility: hidden; }
   }
 
   /* fixed and not portalled, so inside the modal it paints over the episode rows' z-index 1 links */
@@ -234,7 +239,7 @@ const style = css`
     .platforms { gap: 0.8rem; }
     .chip { gap: 0.4rem; padding: 0 0.4rem; }
     .chip > label { margin: 0 -0.4rem; padding: 0 0.4rem; }
-    .chip .login-button { padding: 0 0.6rem; }
+    .chip .login-button, .chip .room > .words { padding: 0 0.6rem; }
   }
 
   /* an unscored star, the status and 97 / 232 took 337 px of a 360 px phone's 328 on the title page and 316 in the
@@ -577,7 +582,7 @@ const Chip = (
  * hears the strongest change since the last one it heard (`activityOf`): a burst of + presses is one.
  */
 const TrackingCompact = (
-  { tracking, episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, prefs, onPrefs }:
+  { tracking, episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, connected = () => true, prefs, onPrefs }:
   {
     tracking: CompactTracking | null | undefined
     /** The episodes a video counts, the chapters a book does. */
@@ -593,6 +598,11 @@ const TrackingCompact = (
     onRemove: (targets: string[]) => Promise<TrackerOutcome[]>
     onActivity?: (activity: Activity) => void
     signIns?: SignIns
+    /**
+     * Whether a tracker's site is connected on this device. One with a sign in that is not answers signed out without
+     * asking its site, so until it answers its chip already takes its Log in's room.
+     */
+    connected?: (tracker: string) => boolean
     prefs: CompactPrefs
     onPrefs: (prefs: CompactPrefs) => void
   }
@@ -1041,9 +1051,13 @@ const TrackingCompact = (
               card: () => card(answer, target),
             }
             if (target.kind === 'loading') {
+              const login = Boolean(signIns[id]) && !connected(id)
               return (
                 <Chip key={id} {...chip} className="chip loading" busy>
-                  <span className="slot" role="img" aria-label={intl.formatMessage({ id: '{name} loading', defaultMessage: '{name} loading' }, { name })}><LoaderCircle size={14} className="spin" aria-hidden="true"/></span>
+                  <span className={`slot${login ? ' room' : ''}`} role="img" aria-label={intl.formatMessage({ id: '{name} loading', defaultMessage: '{name} loading' }, { name })}>
+                    <LoaderCircle size={14} className="spin" aria-hidden="true"/>
+                    {login ? <span className="words" aria-hidden="true">{intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}</span> : undefined}
+                  </span>
                 </Chip>
               )
             }

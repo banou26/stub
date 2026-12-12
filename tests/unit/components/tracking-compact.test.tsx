@@ -627,6 +627,24 @@ describe('a tracker that has not answered yet', () => {
     expect(card.querySelector('.head')?.textContent).toContain('MyAnimeList')
     expect(card.querySelector('select, button, .why')).toBeNull()
   })
+
+  // a signed out tracker's Log in is wider than its loading chip, so on a phone the row grew a line as they answered
+  test('with a sign in and its site not connected here holds its Log in\'s words, hidden, and one connected or with no sign in draws its spinner alone', () => {
+    const signIn = async (): Promise<WindowSignIn> => 'authed'
+    const trakt: CompactAnswer = { ...mal, tracker: { ...mal.tracker, id: 'trakt', name: 'Trakt' } }
+    const { host } = render({
+      tracking: { ...tracking, answers: [anilist, mal, stub, trakt].map(answer => ({ ...answer, state: 'LOADING', entry: null })) },
+      signIns: { anilist: signIn, mal: signIn, trakt: signIn },
+      connected: id => id === 'anilist',
+    })
+    const room = (id: string) => {
+      const words = chip(host, id).querySelector('[role="img"].room > .words')
+      return words && [words.textContent, words.getAttribute('aria-hidden')]
+    }
+    expect(['anilist', 'mal', 'stub', 'trakt'].map(room)).toEqual([null, ['Log in', 'true'], null, ['Log in', 'true']])
+    expect(named(host, 'MyAnimeList loading').querySelector('[data-icon="LoaderCircle"]'), 'its spinner over them').toBeTruthy()
+    expect(chip(host, 'mal').querySelector('input, button.login-button'), 'and nothing to press').toBeNull()
+  })
 })
 
 // HOR-329: a movie is watched or not, so its row and cards carry one Watched toggle instead of a count

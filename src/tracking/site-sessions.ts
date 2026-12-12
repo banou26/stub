@@ -196,8 +196,11 @@ export type TrackerSite = 'anilist' | 'mal' | 'trakt'
 
 const SITE_DOMAINS: Record<TrackerSite, string[]> = { anilist: ANILIST_DOMAINS, mal: MAL_DOMAINS, trakt: TRAKT_SIGN_OUT_DOMAINS }
 
-/** Whether the viewer signed in to the site through stub on this device. */
-export const isSiteConnected = (site: TrackerSite): boolean => connections.isConnected(site)
+/**
+ * Whether the viewer signed in to the site through stub on this device, named by stub's name for it, which is its
+ * tracker's id, Crunchyroll's too. Until then that tracker answers SIGNED_OUT without asking the site.
+ */
+export const isSiteConnected = (site: string): boolean => connections.isConnected(site)
 
 /** Called after every sign in to the site and every sign out of it. */
 export const watchSite = (site: TrackerSite, listener: () => void): (() => void) => frames.watch(site, listener)

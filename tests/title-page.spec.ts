@@ -3416,6 +3416,53 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
   }
 })
 
+/**
+ * The tracking row at every change of the page: its height, how far under its top what follows it starts, and its
+ * trackers' chips, each `id:width` and `loading` while it has not answered, once the worker has named them.
+ */
+const watchRowBelow = (page: Page) => page.addInitScript(() => {
+  const seen: { height: number, below: number | null, chips: string[] }[] = []
+  Object.assign(window, { rowBelow: seen })
+  new MutationObserver(() => {
+    const row = document.querySelector('.actions .tracking-compact')
+    if (!row) return
+    const { top, height } = row.getBoundingClientRect()
+    const next = row.closest('.actions')?.nextElementSibling
+    const chips = [...row.querySelectorAll('[data-chip]')].map(chip => `${chip.getAttribute('data-chip')}:${chip.getBoundingClientRect().width}${chip.classList.contains('loading') ? ' loading' : ''}`)
+    seen.push({ height, below: next ? next.getBoundingClientRect().top - top : null, chips })
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
+})
+const rowBelow = (page: Page) => page.evaluate(() => (window as unknown as { rowBelow: { height: number, below: number | null, chips: string[] }[] }).rowBelow)
+
+// APP-1322 opened the trackers into chips, and a tracker signed out answers a Log in chip wider than its loading one:
+// for a viewer signed in to none of AniList, MyAnimeList and Trakt, a show's row grew a line on a phone as they
+// answered, and at 769 px, moving everything under it (2026-12-12). None is connected here, so each answers signed out
+for (const language of ['en', 'ja', 'ar'] as const) {
+  test(`a show's four trackers keep the row as tall, and what is under it in its place, from the first draw of their chips to their answers, signed out, at 390, 360 and 769 px${language === 'en' ? '' : ` in ${language}`}`, async ({ page }) => {
+    test.setTimeout(180_000)
+    if (language !== 'en') await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    const login = language === 'en' ? 'Log in' : catalogues()[language]!['Log in']!
+    await watchRowBelow(page)
+    for (const [width, height] of [[390, 844], [360, 740], [769, 1024]] as const) {
+      await page.setViewportSize({ width, height })
+      await page.goto(`${origin}/title/${RATED}`)
+      const row = titleRow(page)
+      await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(4, { timeout: 30_000 })
+      const where = `${width} px${language === 'en' ? '' : ` in ${language}`}`
+      expect(await row.locator('[data-chip] .login-button').allTextContents(), `${where}: AniList, MyAnimeList and Trakt signed out`).toEqual([login, login, login])
+      const settled = (await row.boundingBox())!.height
+      const all = await rowBelow(page)
+      // before the worker names the trackers, a row drawn as one loading chip cannot know how many it will hold
+      const seen = all.slice(all.findIndex(({ chips }) => chips.length))
+      expect(seen[0]!.chips.every(chip => chip.endsWith(' loading')), `${where}, the control: drawn loading first`).toBe(true)
+      expect([...new Set(seen.map(({ chips }) => chips.map(chip => chip.replace(/ loading$/, '')).join(' ')))], `${where}: each chip as wide loading as answered`).toHaveLength(1)
+      expect([...new Set(seen.map(({ height }) => height))], `${where}: the row's heights from the first draw of its chips`).toEqual([settled])
+      expect(new Set(seen.flatMap(({ below }) => below === null ? [] : [below])).size, `${where}: what is under it, in its place`).toBe(1)
+      expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+    }
+  })
+}
+
 test('a chapter raised by + and a number typed are kept on stub\'s list, and a volume changed on its card, over a reload', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openBook(page, CHAINSAW_MAN)

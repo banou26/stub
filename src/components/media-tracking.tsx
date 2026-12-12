@@ -220,6 +220,7 @@ const WorkTracking = (
         onRemove={onRemove}
         onActivity={onActivity}
         signIns={trackerSignIns}
+        connected={isSiteConnected}
         prefs={prefs}
         onPrefs={onPrefs}
       />
