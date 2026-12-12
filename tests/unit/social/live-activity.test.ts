@@ -3,6 +3,7 @@ import type { Access } from '@banou/social'
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import {
+  ACCESS_AGAIN_MS,
   createLiveActivitySession,
   PAUSED_FOR_MS,
   STUB_DISCORD_APPLICATION_ID,
@@ -230,7 +231,7 @@ describe('createLiveActivitySession', () => {
         now += 5_000
       }
       session.updateMeta({ ...BASE_META, episodeName: 'E1016' })
-      expect([fake.listens, fake.sets], asked.join()).toEqual([1, []])
+      expect([fake.listens, fake.reads, fake.sets], `${asked.join()}: an off stands until Social tells`).toEqual([1, 0, []])
 
       fake.tell(ALLOWED)
       expect(fake.sets.map(activity => [activity?.detail, activity?.playback?.position]), asked.join()).toEqual([['E1016', 120]])
@@ -241,7 +242,7 @@ describe('createLiveActivitySession', () => {
   })
 
   // Mutation: set while Social cannot tell, and what plays reaches Social before it read the viewer's allow.
-  test('nothing is set while Social is not ready, whatever the reason, and it plays from where it is once Social is', async () => {
+  test('nothing is set while Social is not ready, whatever the reason, and it plays from where it is once Social tells it is', async () => {
     for (const reason of ['unavailable', 'locked', 'setup', 'signed-out'] as const) {
       let now = 1_700_000_000_000
       const fake = fakeCalls({ ready: false, reason })
@@ -257,6 +258,56 @@ describe('createLiveActivitySession', () => {
       expect(fake.sets.map(activity => activity?.playback?.position), reason).toEqual([18])
       session.dispose()
     }
+  })
+
+  // Mutation: read the access only when Social tells it, and Social out of reach a minute as a watch starts shares none
+  // of it until the page is hidden and shown again.
+  test('while Social answers not ready, a report that plays reads the access again every 45 seconds, and sets once it is ready', async () => {
+    vi.useFakeTimers()
+    for (const reason of ['unavailable', 'locked', 'setup', 'signed-out'] as const) {
+      const start = 1_700_000_000_000
+      let now = start
+      const fake = fakeCalls({ ready: false, reason })
+      const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
+      session.updateMeta(BASE_META)
+      const playFor = async (ms: number, paused = false) => {
+        for (let at = 0; at < ms; at += 5_000) {
+          session.report({ paused, time: (now - start) / 1000, rate: 1, duration: 1440 })
+          await vi.advanceTimersByTimeAsync(5_000)
+          now += 5_000
+        }
+      }
+
+      await playFor(ACCESS_AGAIN_MS)
+      expect([fake.reads, fake.sets], `${reason}: the first answer stands 45 seconds`).toEqual([0, []])
+      await playFor(5_000)
+      expect([fake.reads, fake.sets], `${reason}: a read is not a set`).toEqual([1, []])
+      fake.answer(ALLOWED)
+      await playFor(40_000)
+      await playFor(60_000, true)
+      expect([fake.reads, fake.sets], `${reason}: a pause reads nothing`).toEqual([1, []])
+      await playFor(5_000)
+      expect([fake.listens, fake.reads, fake.sets.map(activity => activity?.playback?.position)], reason).toEqual([1, 2, [150]])
+      await playFor(90_000)
+      expect(fake.reads, `${reason}: ready, it is not read again`).toBe(2)
+      session.dispose()
+    }
+  })
+
+  // Mutation: take every answer of a read of the access, and one sent before Social told a newer one hides what shows.
+  test('a read of the access that Social answers after it told a newer one is dropped', async () => {
+    let now = 1_700_000_000_000
+    const fake = fakeCalls({ ready: false, reason: 'unavailable' })
+    const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
+    session.updateMeta(BASE_META)
+    session.report({ paused: false, time: 0, rate: 1, duration: 1440 })
+    await flushMicrotasks()
+    now += ACCESS_AGAIN_MS
+    session.report({ paused: false, time: 45, rate: 1, duration: 1440 })
+    fake.tell(ALLOWED)
+    await flushMicrotasks()
+    expect([fake.reads, fake.sets.map(activity => activity?.playback?.position ?? null)]).toEqual([1, [45]])
+    session.dispose()
   })
 
   test('a pause shows once: a change under it while paused sets nothing more, and it ends after two minutes, until a play', async () => {

@@ -13,6 +13,13 @@ export const STUB_DISCORD_APPLICATION_ID = '1580328645589864680'
  */
 export const PAUSED_FOR_MS = 120_000
 
+/**
+ * How often a session reads Social's access again while Social answers not ready: the library tells a listener again
+ * only when the page shows, or after an ask, a setup or a stop, so Social out of reach a minute would otherwise share
+ * nothing of a watch until the page is hidden and shown.
+ */
+export const ACCESS_AGAIN_MS = 45_000
+
 // the longest link Social keeps for a line or a picture (`titleLink`, `imageLink`), and for any other (`link`, `image`,
 // a button's)
 const MAX_FIELD_LINK = 256
@@ -92,11 +99,12 @@ export const watchingActivityOf = (
  * no title given (`updateMeta(undefined)`, a title the viewer keeps out). A read is never first shown paused. Its speed
  * is the one the viewer picked, which a watch party's catch-up nudge (`nudgeOf`) leaves as it was, or each nudge would
  * move Discord's end time and back. From the first report that plays with a title it listens to Social's access until
- * `dispose`, which the library reads again each time the page shows: it sets nothing until Social answers that live
+ * `dispose`, which the library reads again each time the page shows, and reads it again itself at a report that plays
+ * while Social answers not ready, at most every ACCESS_AGAIN_MS: it sets nothing until Social answers that live
  * activity is allowed, and shows what plays as soon as it does. `dispose` ends the session.
  */
 export const createLiveActivitySession = (
-  calls: Pick<Social, 'activity' | 'onAccess'>,
+  calls: Pick<Social, 'activity' | 'onAccess' | 'access'>,
   { origin, now = Date.now, kind = 'watching' }: { origin: () => string, now?: () => number, kind?: WatchingKind },
 ) => {
   const live = calls.activity()
@@ -109,6 +117,9 @@ export const createLiveActivitySession = (
   let pause: ReturnType<typeof setTimeout> | undefined
   let unlisten: (() => void) | undefined
   let access: Access | undefined
+  // when the access was last read, and the answers heard so far, so that a read answered after a newer answer is dropped
+  let readAt = 0
+  let heard = 0
 
   const hide = () => {
     clearTimeout(pause)
@@ -116,13 +127,26 @@ export const createLiveActivitySession = (
     shows = 'nothing'
   }
 
+  const hear = (next: Access) => {
+    heard++
+    access = next
+    show()
+  }
+
+  const readAgain = () => {
+    if (!access || access.ready || now() - readAt < ACCESS_AGAIN_MS) return
+    readAt = now()
+    const before = heard
+    void calls.access().then(next => { if (heard === before) hear(next) })
+  }
+
   const show = () => {
     if (disposed) return
     if (!meta || !last) return hide()
-    unlisten ??= calls.onAccess(next => {
-      access = next
-      show()
-    })
+    if (!unlisten) {
+      readAt = now()
+      unlisten = calls.onAccess(hear)
+    }
     if (!access?.ready || !access.activity) return hide()
     if (last.paused && (pauseShown || (kind === 'reading' && shows !== 'playing'))) return
     const time = last.paused ? last.time : last.time + (now() - last.at) / 1000 * last.rate
@@ -151,6 +175,7 @@ export const createLiveActivitySession = (
       if (!playback.paused) pauseShown = false
       const rate = last && nudgeOf(rateOf(playback), last.rate) ? last.rate : rateOf(playback)
       last = { ...playback, time: timeOf(playback), rate, at: now() }
+      if (!playback.paused) readAgain()
       show()
     },
 
