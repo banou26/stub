@@ -115,22 +115,30 @@ test('a read again gives the same pictures at the same paths and sizes, each wit
   expect(again.pictures.every(({ url }, index) => url !== first.pictures[index]!.url)).toBe(true)
 })
 
-test('a page Tapas filters is not opened: a wait or pay episode and a paid one, each naming itself', async () => {
-  expect((await read('en.solo_leveling_comic-2099909')).chapter).toEqual({ kind: 'not-opened' })
-  expect((await read('en.solo_leveling_comic-2860622')).chapter).toEqual({ kind: 'not-opened' })
+// Episode 4's neighbours as its page names them
+const EPISODE_4_NEIGHBOURS = { previous: 'tapas:en.solo_leveling_comic-2099907', next: 'tapas:en.solo_leveling_comic-2099910' }
+
+test('a page Tapas filters is not opened: a wait or pay episode and a paid one, each naming itself and the episodes before and after it', async () => {
+  expect((await read('en.solo_leveling_comic-2099909')).chapter).toStrictEqual({ kind: 'not-opened', ...EPISODE_4_NEIGHBOURS })
+  expect((await read('en.solo_leveling_comic-2860622')).chapter, 'the newest, `-1` naming none after it')
+    .toStrictEqual({ kind: 'not-opened', previous: 'tapas:en.solo_leveling_comic-2854597', next: undefined })
   const filtered = EPISODE_0_PAGE.replace('<div class="viewer">', '<div class="viewer viewer--filtered">')
   expect(filtered).not.toBe(EPISODE_0_PAGE)
-  expect((await read(EPISODE_0, { [at(2095753)]: page(filtered) })).chapter, 'Episode 0 marked filtered, pictures and all').toEqual({ kind: 'not-opened' })
+  expect((await read(EPISODE_0, { [at(2095753)]: page(filtered) })).chapter, 'Episode 0 marked filtered, pictures and all')
+    .toStrictEqual({ kind: 'not-opened', previous: undefined, next: 'tapas:en.solo_leveling_comic-2099900' })
   expect((await read(EPISODE_0, { [at(2095753)]: page(EPISODE_0_PAGE) })).chapter.kind, 'the control: as recorded').toBe('pictures')
 })
 
-test('a page naming another episode, or none, is not opened', async () => {
+test('a page naming another episode, or none, is not opened, naming no episode before or after it', async () => {
   const PROLOGUE_PAGE = fixture('villains-1901076.html')
-  expect((await read(EPISODE_0, { [at(2095753)]: page(PROLOGUE_PAGE) })).chapter).toEqual({ kind: 'not-opened' })
-  expect((await read(PROLOGUE, { [at(1901076)]: page(EPISODE_0_PAGE) })).chapter).toEqual({ kind: 'not-opened' })
+  expect((await read(EPISODE_0, { [at(2095753)]: page(PROLOGUE_PAGE) })).chapter).toStrictEqual({ kind: 'not-opened' })
+  expect((await read(PROLOGUE, { [at(1901076)]: page(EPISODE_0_PAGE) })).chapter).toStrictEqual({ kind: 'not-opened' })
   const unnamed = EPISODE_0_PAGE.replace(' data-ep-id="2095753"', '')
   expect(unnamed).not.toBe(EPISODE_0_PAGE)
-  expect((await read(EPISODE_0, { [at(2095753)]: page(unnamed) })).chapter).toEqual({ kind: 'not-opened' })
+  expect((await read(EPISODE_0, { [at(2095753)]: page(unnamed) })).chapter).toStrictEqual({ kind: 'not-opened' })
+  const otherFiltered = EPISODE_4_PAGE.replace('data-ep-id="2099909"', 'data-ep-id="2099908"')
+  expect(otherFiltered).not.toBe(EPISODE_4_PAGE)
+  expect((await read('en.solo_leveling_comic-2099909', { [at(2099909)]: page(otherFiltered) })).chapter, 'a filtered page of another episode').toStrictEqual({ kind: 'not-opened' })
   // the controls: each page for its own episode
   expect((await read(PROLOGUE, { [at(1901076)]: page(PROLOGUE_PAGE) })).chapter.kind).toBe('pictures')
   expect((await read(EPISODE_0, { [at(2095753)]: page(EPISODE_0_PAGE) })).chapter.kind).toBe('pictures')
@@ -251,10 +259,10 @@ test('on the session, every page the signed out read is tested on answers the sa
 
 test('on the session, a page not opened says whether the session is logged in: logged in and still filtered, signed out, or neither', async () => {
   const ID = 'en.solo_leveling_comic-2099909'
-  expect((await onSession(ID, loggedIn(EPISODE_4_PAGE))).chapter, 'logged in, Episode 4 not unlocked').toStrictEqual({ kind: 'not-opened', signedIn: true })
-  expect((await onSession(ID, EPISODE_4_PAGE)).chapter, 'as recorded, signed out').toStrictEqual({ kind: 'not-opened', signedIn: false })
-  expect((await onSession(ID, silent(EPISODE_4_PAGE))).chapter, 'a page that says neither').toStrictEqual({ kind: 'not-opened' })
-  expect((await read(ID, { [at(2099909)]: page(loggedIn(EPISODE_4_PAGE)) })).chapter, 'the control: the signed out read never says').toStrictEqual({ kind: 'not-opened' })
+  expect((await onSession(ID, loggedIn(EPISODE_4_PAGE))).chapter, 'logged in, Episode 4 not unlocked').toStrictEqual({ kind: 'not-opened', ...EPISODE_4_NEIGHBOURS, signedIn: true })
+  expect((await onSession(ID, EPISODE_4_PAGE)).chapter, 'as recorded, signed out').toStrictEqual({ kind: 'not-opened', ...EPISODE_4_NEIGHBOURS, signedIn: false })
+  expect((await onSession(ID, silent(EPISODE_4_PAGE))).chapter, 'a page that says neither').toStrictEqual({ kind: 'not-opened', ...EPISODE_4_NEIGHBOURS })
+  expect((await read(ID, { [at(2099909)]: page(loggedIn(EPISODE_4_PAGE)) })).chapter, 'the control: the signed out read never says').toStrictEqual({ kind: 'not-opened', ...EPISODE_4_NEIGHBOURS })
 })
 
 test('on the session, a redirect is not opened and says nothing of a log in, a 404 is gone, and any other status throws', async () => {

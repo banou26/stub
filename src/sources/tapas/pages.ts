@@ -29,8 +29,11 @@ const answerOf = (page: string, series: string, episode: string): ChapterAnswer 
     const id = attribute(unit, name)
     return id && /^\d+$/.test(id) ? `${origin}:${series}-${id}` : undefined
   }
+  const neighbours = { previous: uriOf('data-prev-id'), next: uriOf('data-next-id') }
+  // a page Tapas filters still names its episode's neighbours (2026-12-12), so the reader goes on from it in Tapas's order
+  if (named && isFiltered(page)) return { ...NOT_OPENED, ...neighbours }
   const title = attribute(unit, 'data-ep-title')
-  return opened(named && !isFiltered(page), pictures, { previous: uriOf('data-prev-id'), next: uriOf('data-next-id'), title: title && decodeEntities(title) })
+  return opened(named, pictures, { ...neighbours, title: title && decodeEntities(title) })
 }
 
 // what both reads answer for a status that is no redirect: gone for a 404, the page read for a 2xx, and a throw for any
@@ -52,8 +55,9 @@ const answerAt = async (id: string, chapter: NonNullable<ReturnType<typeof chapt
  *   us-a.tapas.io over https with a width and a height, in reading order, at the address the page gives, where it loads
  *   with no Referer. Beside them the episode's title, and the episodes before and after it in Tapas's own order.
  * - Gone for a 404, which an episode that never existed gets, and for an id naming no episode, which asks nothing.
- * - Not opened for a page Tapas filters, as it does a wait or pay episode and a paid one signed out, for any other page
- *   that shows no picture or another episode, and for a redirect, never followed.
+ * - Not opened for a page Tapas filters, as it does a wait or pay episode and a paid one signed out, with the episodes
+ *   before and after it the page names; for any other page that shows no picture or another episode, and for a
+ *   redirect, never followed.
  * - Any other status throws, as a fetch that fails does.
  */
 export const pages = async (id: string, fetch: FetchLike): Promise<ChapterAnswer> => {

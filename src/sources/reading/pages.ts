@@ -19,16 +19,17 @@ export type ChapterPicture = { url: string, width: number, height: number, exact
  *   whether that next chapter is locked, `nextLocked`;
  * - `gone`: the platform answered that the chapter is not there, as it answers a chapter no longer free and one that
  *   never existed alike;
- * - `not-opened`: the platform answered a page that shows no chapter, or shows another than the one asked; on a read
- *   with the viewer's own session, `signedIn` is whether that page said the session is logged in to the platform, where
- *   it said.
+ * - `not-opened`: the platform answered a page that shows no chapter, or shows another than the one asked; where that
+ *   page names the chapter asked and its `previous` and `next` chapters, they are given as for `pictures`; on a read with
+ *   the viewer's own session, `signedIn` is whether that page said the session is logged in to the platform, where it
+ *   said.
  *
  * A read that fails (a relay error, a 5xx, no network) throws.
  */
 export type ChapterAnswer =
   | { kind: 'pictures', pictures: ChapterPicture[], previous?: string, next?: string, nextLocked?: boolean, title?: string }
   | { kind: 'gone' }
-  | { kind: 'not-opened', signedIn?: boolean }
+  | { kind: 'not-opened', previous?: string, next?: string, signedIn?: boolean }
 
 const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon }
 
