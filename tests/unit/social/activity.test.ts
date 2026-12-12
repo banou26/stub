@@ -1,8 +1,8 @@
-import type { Post, PublishAnswer, PublishingState } from '@banou/social'
+import type { Post, PostAnswer } from '@banou/social'
 
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-import { activityOrigin, clip, createPoster, postOf, READ_EVERY } from '../../../src/social/activity'
+import { activityOrigin, createPoster, postOf, READ_EVERY } from '../../../src/social/activity'
 import { readSocialChoices, type SocialChoices } from '../../../src/social/choices'
 import { activityOf, holds } from '../../../src/tracking/compact'
 
@@ -84,22 +84,11 @@ describe('the post a save makes', () => {
     expect(postOf({ ...saved, title: 'あ'.repeat(29) }, ORIGIN)!.link).toBe(page)
   })
 
-  test("within Social's caps: 150 code points of title, 40 of detail, an https image of 300 characters at most", () => {
-    const capped = postOf({ ...saved, title: `  ${'あ'.repeat(200)}`, detail: 'x'.repeat(60) }, ORIGIN)!
-    expect(Array.from(capped.title)).toEqual(Array(150).fill('あ'))
-    expect(capped.detail).toBe('x'.repeat(40))
-    expect(postOf({ ...saved, cover: 'http://img.anili.st/frieren.jpg' }, ORIGIN)!.image).toBeUndefined()
-    expect(postOf({ ...saved, cover: `https://img.anili.st/${'a'.repeat(300)}.jpg` }, ORIGIN)!.image).toBeUndefined()
-  })
-
-  // Social refuses a line holding any of these, so a post or a live activity holding one would be dropped whole
-  test('a line as Social takes it: breaks and runs of spaces as one space, no control or bidi character, no lone surrogate', () => {
-    expect(clip('\u2068E5 - \u202aHello\u202c\n\tWorld\u0007\u2069 ', 128)).toBe('E5 - Hello World')
-    expect(clip('\ud800bad', 10)).toBe('�bad')
-    expect(Array.from(clip('a😀b'.repeat(60), 128))).toHaveLength(128)
-    expect(postOf({ ...saved, title: 'Frieren:\n\u2068Beyond\u2069 Journey’s End', detail: 'Episode\t5\u0000' }, ORIGIN)).toMatchObject({
-      title: 'Frieren: Beyond Journey’s End', detail: 'Episode 5',
-    })
+  // Social cuts the text to its caps, takes its controls out and drops a cover it cannot use, where a link too long
+  // would have the post refused
+  test('the title, the episode and the cover as the save holds them, for Social to cut', () => {
+    const long = { ...saved, title: `${'あ'.repeat(200)}\u2068`, detail: 'x'.repeat(60), cover: 'http://img.anili.st/frieren.jpg' }
+    expect(postOf(long, ORIGIN)).toMatchObject({ title: long.title, detail: long.detail, image: long.cover })
   })
 
   test('none with no title, no one id for the show, or no https page for it', () => {
@@ -114,35 +103,19 @@ describe('the post a save makes', () => {
 })
 
 describe('the poster', () => {
-  const fake = (state: PublishingState, answer: PublishAnswer = { ok: true, id: 'entry' }) => {
+  const fake = (answer: PostAnswer = { ok: true, id: 'entry' }) => {
     const posted: Post[] = []
-    return { posted, publishing: vi.fn(async () => state), publish: vi.fn(async (post: Post) => { posted.push(post); return answer }) }
+    return { posted, post: vi.fn(async (post: Post) => { posted.push(post); return answer }) }
   }
 
-  test('posts only while the viewer allowed it, and only the kinds allowed', async () => {
-    for (const state of [{ state: 'off' }, { state: 'asked' }, { state: 'no-name' }, { state: 'unavailable' }, { state: 'allowed', kinds: ['started'] }] as PublishingState[]) {
-      const calls = fake(state)
-      await createPoster(calls, () => ORIGIN)(saved)
-      expect(calls.publishing, state.state).toHaveBeenCalledOnce()
-      expect(calls.posted, state.state).toEqual([])
+  // Social answers not-allowed for a kind the viewer has not allowed, and too-many past 10 an hour
+  test('posts each save at once, whatever Social answered the one before, and a refused post is dropped, never sent again', async () => {
+    for (const reason of ['not-allowed', 'too-many', 'unavailable'] as const) {
+      const calls = fake({ ok: false, reason })
+      const post = createPoster(calls, () => ORIGIN)
+      for (let episode = 1; episode <= 12; episode++) await post({ ...saved, detail: `Episode ${episode}` })
+      expect(calls.posted.map(({ detail }) => detail), reason).toEqual(Array.from({ length: 12 }, (_, at) => `Episode ${at + 1}`))
     }
-    const calls = fake({ state: 'allowed', kinds: ['started', 'watched', 'completed'] })
-    await createPoster(calls, () => ORIGIN)(saved)
-    expect(calls.posted).toEqual([postOf(saved, ORIGIN)])
-  })
-
-  test('at most 10 an hour from the page, and a refused post is dropped, never sent again', async () => {
-    let now = 1_000_000
-    const calls = fake({ state: 'allowed', kinds: ['watched'] }, { ok: false, reason: 'too-many' })
-    const post = createPoster(calls, () => ORIGIN, () => now)
-    for (let episode = 1; episode <= 12; episode++) await post({ ...saved, detail: `Episode ${episode}` })
-    expect(calls.posted.map(({ detail }) => detail)).toEqual(Array.from({ length: 10 }, (_, at) => `Episode ${at + 1}`))
-    now += HOUR - 1
-    await post({ ...saved, detail: 'Episode 13' })
-    expect(calls.posted).toHaveLength(10)
-    now += 1
-    await post({ ...saved, detail: 'Episode 14' })
-    expect(calls.posted.at(-1)?.detail).toBe('Episode 14')
   })
 
   // the viewer's choices as they stand when each save lands, the defaults unless given
@@ -150,12 +123,11 @@ describe('the poster', () => {
   const books = (): SocialChoices => ({ ...readSocialChoices(), posted: { ...readSocialChoices().posted, manga: true } })
 
   test("a book's start and completion are posted only with its switch on, as a show's are, and never as a watch", async () => {
-    const allowed = { state: 'allowed', kinds: ['started', 'watched', 'completed'] } as PublishingState
-    const off = fake(allowed)
+    const off = fake()
     for (const kind of ['started', 'completed', 'watched'] as const) await createPoster(off, () => ORIGIN)({ kind, ...CHAINSAW_MAN })
-    expect([off.publishing.mock.calls.length, off.posted], 'Manga off, as it is until the viewer turns it on').toEqual([0, []])
+    expect(off.posted, 'Manga off, as it is until the viewer turns it on').toEqual([])
 
-    const on = fake(allowed)
+    const on = fake()
     const post = createPoster(on, () => ORIGIN, Date.now, books)
     for (const kind of ['started', 'completed'] as const) await post({ kind, ...CHAINSAW_MAN })
     await post({ kind: 'watched', detail: 'Episode 98', ...CHAINSAW_MAN })
@@ -167,13 +139,12 @@ describe('the poster', () => {
   // a chapter takes minutes, and Social keeps 10 posts an hour from an app: a reader raising one chapter after another
   // would fill the hour, and the book's Finished and any episode watched in it would be dropped
   describe("a title's reads", () => {
-    const READS = { state: 'allowed', kinds: ['started', 'watched', 'read', 'completed'] } as PublishingState
     const read = (chapter: number) => ({ kind: 'read' as const, detail: `Chapter ${chapter}`, ...CHAINSAW_MAN })
     const settle = () => vi.advanceTimersByTimeAsync(0)
 
     test('the first posts at once, and those raised within half an hour are held: the latest alone posts when the time is up', async () => {
       vi.useFakeTimers()
-      const calls = fake(READS)
+      const calls = fake()
       const post = createPoster(calls, () => ORIGIN, Date.now, books)
       await post(read(3))
       expect(calls.posted.map(({ detail }) => detail)).toEqual(['Chapter 3'])
@@ -200,7 +171,7 @@ describe('the poster', () => {
 
     test('a book finished drops the read held, and its completion posts at once', async () => {
       vi.useFakeTimers()
-      const calls = fake(READS)
+      const calls = fake()
       const post = createPoster(calls, () => ORIGIN, Date.now, books)
       await post(read(96))
       await post(read(97))
@@ -212,7 +183,7 @@ describe('the poster', () => {
 
     test('another title is paced by itself, under whatever address its cluster has grown to, and a watch is never held', async () => {
       vi.useFakeTimers()
-      const calls = fake(READS)
+      const calls = fake()
       const post = createPoster(calls, () => ORIGIN, Date.now, books)
       const OTHER = { ...CHAINSAW_MAN, title: 'Look Back', uri: 'ag:(anilist:132029)' }
       await post(read(3))
@@ -229,7 +200,7 @@ describe('the poster', () => {
     test('a read held is posted by the choices as they stand when its time is up', async () => {
       vi.useFakeTimers()
       let choices = books()
-      const calls = fake(READS)
+      const calls = fake()
       const post = createPoster(calls, () => ORIGIN, Date.now, () => choices)
       await post(read(3))
       await post(read(4))
@@ -242,12 +213,12 @@ describe('the poster', () => {
 
   test('a title the choices keep out is dropped without asking Social, and a change applies from the next save', async () => {
     let choices: SocialChoices = { ...readSocialChoices(), never: ['ecchi'] }
-    const calls = fake({ state: 'allowed', kinds: ['started', 'watched', 'completed'] })
+    const calls = fake()
     const post = createPoster(calls, () => ORIGIN, Date.now, () => choices)
     const labels = { genres: ['Adventure', 'Ecchi'], tags: [], adult: false }
     await post({ ...saved, labels })
     await post(saved)
-    expect([calls.publishing.mock.calls.length, calls.posted], 'its genre picked, and its labels not known').toEqual([0, []])
+    expect(calls.posted, 'its genre picked, and its labels not known').toEqual([])
     choices = readSocialChoices()
     await post({ ...saved, labels })
     expect(calls.posted).toEqual([postOf(saved, ORIGIN)])
@@ -264,9 +235,10 @@ describe('the poster', () => {
   })
 
   test('never throws, whatever fails', async () => {
-    const calls = { publishing: vi.fn(async (): Promise<PublishingState> => { throw new Error('gone') }), publish: vi.fn() }
+    const calls = { post: vi.fn(async (): Promise<PostAnswer> => { throw new Error('gone') }) }
     await expect(createPoster(calls, () => ORIGIN)(saved)).resolves.toBeUndefined()
+    expect(calls.post).toHaveBeenCalledOnce()
     await expect(createPoster(calls, () => { throw new ReferenceError('location is not defined') })(saved)).resolves.toBeUndefined()
-    expect(calls.publish).not.toHaveBeenCalled()
+    expect(calls.post).toHaveBeenCalledOnce()
   })
 })

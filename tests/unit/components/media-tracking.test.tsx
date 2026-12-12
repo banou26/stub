@@ -65,18 +65,16 @@ const remembered = vi.hoisted(() => ({ recordTrackerAnswers: vi.fn(), siteStatus
 vi.mock('../../../src/tracking/site-status', () => remembered)
 // the page's worker, which Unlock asks to check the account again
 vi.mock('../../../src/worker', () => ({ trackerCheck: async () => {} }))
-// Social's package, installed for stub and answering as `state` says
-const social = vi.hoisted(() => ({ state: { state: 'off' } as { state: string, kinds?: string[] }, posted: [] as object[], asked: 0 }))
+// Social's package, installed for stub: it keeps a post of a kind the viewer allowed, `kinds`, and refuses any other,
+// and `sent` counts every post it is sent
+const social = vi.hoisted(() => ({ kinds: [] as string[], posted: [] as object[], sent: 0 }))
 vi.mock('@fkn/lib/packages', () => ({
   install: async () => { throw new Error('no install here') },
   connect: async () => ({
     remote: {
-      hello: async () => ({ protocol: 2, min: 1 }),
-      publishing: async () => {
-        social.asked++
-        return social.state
-      },
-      publish: async (post: object) => {
+      post: async (post: { kind: string }) => {
+        social.sent++
+        if (!social.kinds.includes(post.kind)) return { ok: false, reason: 'not-allowed' }
         social.posted.push(post)
         return { ok: true, id: 'entry' }
       },
@@ -86,8 +84,8 @@ vi.mock('@fkn/lib/packages', () => ({
   }),
 }))
 
-// each save gets a poster of its own, so no test meets the cap of 10 posts an hour that the tests before it filled; the
-// cap is pinned in tests/unit/social/activity.test.ts
+// each save gets a poster of its own, so no title's read waits on one a test before it posted; that pacing is pinned in
+// tests/unit/social/activity.test.ts
 vi.mock('../../../src/social', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../src/social')>()
   const { activityOrigin, createPoster } = await import('../../../src/social/activity')
@@ -738,8 +736,8 @@ describe("a book's activity", () => {
   const SETTLED = { genres: [], tags: [], adult: false }
   beforeEach(() => {
     social.posted.length = 0
-    social.asked = 0
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'read', 'completed'] }
+    social.sent = 0
+    social.kinds = ['started', 'watched', 'read', 'completed']
     vi.stubGlobal('location', { origin: 'https://stub.fkn.app' })
     stubSettings()
   })
@@ -756,7 +754,7 @@ describe("a book's activity", () => {
     await act(async () => { select.dispatchEvent(new Event('change', { bubbles: true })) })
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(saves(), 'both saved').toEqual([[MANGA, { progress: 4, status: 'COMPLETED' }]])
-    expect([social.asked, social.posted]).toEqual([0, []])
+    expect([social.sent, social.posted]).toEqual([0, []])
 
     // the control: a show's raise on the same rig posts
     while (hosts.length) unmount(hosts.pop()!)
@@ -785,7 +783,7 @@ describe("a book's activity", () => {
     await change(host)
     await act(async () => { await vi.advanceTimersByTimeAsync(2000) })
     expect(saves()).toEqual([[MANGA, expect.objectContaining(saved)]])
-    expect([social.asked, social.posted]).toEqual([0, []])
+    expect([social.sent, social.posted]).toEqual([0, []])
 
     while (hosts.length) unmount(hosts.pop()!)
     answered.set('media:1', trackingFor('media:1', answers('media:1'), listed))
@@ -816,7 +814,7 @@ describe("a book's activity", () => {
   // someone who allowed stub before it posted reads, and has not answered Social's card for them
   test('with Manga on and reads not allowed on Social, a chapter raised posts nothing, and the start still does', async () => {
     vi.useFakeTimers()
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.kinds = ['started', 'watched', 'completed']
     setPosted('manga', true)
     answered.set(MANGA, { ...trackingFor(MANGA, [answer('stub', MANGA, 'NOT_LISTED')]), _id: `tracking:book:${MANGA}` })
     const { host } = render({ work: MANGA, uri: MANGA, categories: ['MANGA'], book: { type: MediaType.Manga, chapterCount: 232, volumeCount: 24, countryOfOrigin: 'JP' }, labels: SETTLED })
@@ -931,7 +929,7 @@ describe("posting to the viewer's Social page", () => {
   beforeEach(() => {
     answered.set(FRIEREN, tracking)
     social.posted.length = 0
-    social.asked = 0
+    social.sent = 0
     vi.stubGlobal('location', { origin: 'https://anime.fkn.app' })
     stubSettings()
   })
@@ -943,12 +941,12 @@ describe("posting to the viewer's Social page", () => {
     await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="One episode more"]')!.click() })
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     expect(sent.map(({ operation }) => operation)).toEqual(['SaveListEntry'])
-    await vi.waitFor(() => expect(social.asked).toBe(1))
+    await vi.waitFor(() => expect(social.sent).toBe(1))
     await act(async () => { await vi.advanceTimersByTimeAsync(10) })
   }
 
   test('a raised episode count posts once while allowed, with its episode, the show and the id stub keeps it under', async () => {
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.kinds = ['started', 'watched', 'completed']
     await raise()
     expect(social.posted).toStrictEqual([{
       kind: 'watched',
@@ -960,7 +958,7 @@ describe("posting to the viewer's Social page", () => {
   })
 
   test('nothing about a show whose genre or tag the viewer keeps out, nor while its labels are not known, and Social is not asked', async () => {
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.kinds = ['started', 'watched', 'completed']
     setNeverPosted(['nudity'])
     for (const labels of [{ genres: ['Fantasy'], tags: ['Nudity'], adult: false }, undefined]) {
       vi.useFakeTimers()
@@ -968,7 +966,7 @@ describe("posting to the viewer's Social page", () => {
       await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="One episode more"]')!.click() })
       await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
       expect(sent.map(({ operation }) => operation), JSON.stringify(labels)).toEqual(['SaveListEntry'])
-      expect([social.asked, social.posted], JSON.stringify(labels)).toEqual([0, []])
+      expect([social.sent, social.posted], JSON.stringify(labels)).toEqual([0, []])
       while (hosts.length) unmount(hosts.pop()!)
       sent.length = 0
     }
@@ -998,7 +996,7 @@ describe("posting to the viewer's Social page", () => {
 
   test('auto-watching an episode past 85% posts watched activity with canonical sandbox origin', async () => {
     vi.stubGlobal('location', { origin: 'https://0x3lk9k4779agjbj1og4i6hu.sdbx.app', hostname: '0x3lk9k4779agjbj1og4i6hu.sdbx.app' })
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.kinds = ['started', 'watched', 'completed']
     let report: (s: { paused: boolean, time: number, rate: number, at: number }) => void = () => {}
     renderWatch({
       apply: () => {},
@@ -1018,14 +1016,14 @@ describe("posting to the viewer's Social page", () => {
     }])
   })
 
-  test('nothing while off or asked', async () => {
-    for (const state of [{ state: 'off' }, { state: 'asked' }]) {
-      social.state = state
+  test('nothing while Social has not allowed it, whatever was asked', async () => {
+    for (const kinds of [[], ['started', 'completed']]) {
+      social.kinds = kinds
       await raise()
-      expect(social.posted, state.state).toEqual([])
+      expect(social.posted, kinds.join()).toEqual([])
       while (hosts.length) unmount(hosts.pop()!)
       sent.length = 0
-      social.asked = 0
+      social.sent = 0
     }
   })
 })

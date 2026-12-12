@@ -1,4 +1,4 @@
-import type { Post, PublishingState } from '@banou/social'
+import type { Post, Social } from '@banou/social'
 import type { Activity } from '../tracking/compact'
 
 import { isPosted, readSocialChoices, type PostedTitle } from './choices'
@@ -16,12 +16,10 @@ export const activityOrigin = (loc: { origin: string, hostname?: string } = glob
   return inFknSandbox({ hostname }) ? CANONICAL_SANDBOX_ORIGIN : loc.origin
 }
 
-// Social's caps: code points after NFC for the text, characters for a link, printable ASCII for the subject
-const MAX_TITLE = 150
-const MAX_DETAIL = 40
+// Social refuses a post whose link runs past 300 characters, and drops a subject that is not printable ASCII of at
+// most 64, after which that title's posts no longer replace each other
 const MAX_LINK = 300
 const SUBJECT = /^[\x20-\x7e]{1,64}$/
-const MAX_POSTS_AN_HOUR = 10
 const HOUR = 3_600_000
 /**
  * How often one title's reads are posted. A chapter takes minutes and Social keeps 10 posts an hour from an app, so a
@@ -37,14 +35,6 @@ const subjectOf = (uri: string) => {
   const id = identity.kind === 'catalogue' || identity.kind === 'keys' ? entryMediaUri(newEntryIdentity(identity)) : null
   return id && SUBJECT.test(id) ? id : undefined
 }
-
-// what Social refuses in a line: a control character (C0, DEL, C1) and a bidi embedding, override or isolate, which
-// entryLabelParts puts around an episode's own title
-const UNSHOWN = /[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu
-
-/** `text` as a line Social takes, of at most `max` code points: one space for each run of spaces or breaks, nothing it refuses, NFC. */
-export const clip = (text: string, max: number) =>
-  Array.from(text.toWellFormed().replace(/\s+/g, ' ').replace(UNSHOWN, '').replace(/ +/g, ' ').normalize('NFC').trim()).slice(0, max).join('').trimEnd()
 
 /** `value` as the https link Social keeps, of at most `max` characters, or none. */
 export const httpsLink = (value: string, max = MAX_LINK) => {
@@ -74,45 +64,34 @@ export type Saved = { kind: Activity['kind'], detail?: string, title?: string | 
 
 /**
  * The post a save makes from a page on `origin`, or none: with no title, no stable id for the media, or no https
- * link to its page there (`titleLink`), since Social refuses one.
+ * link to its page there (`titleLink`), since Social refuses one. Social cuts the text to its caps and drops a cover
+ * it cannot use.
  */
 export const postOf = ({ kind, detail, title, uri, cover }: Saved, origin: string): Post | undefined => {
-  const subject = subjectOf(uri)
   const link = titleLink(uri, title, origin)
-  const named = title ? clip(title, MAX_TITLE) : ''
-  if (!link || !named) return undefined
-  const image = cover ? httpsLink(cover) : undefined
-  const line = detail ? clip(detail, MAX_DETAIL) : ''
-  return { kind, title: named, link, ...line ? { detail: line } : {}, ...image ? { image } : {}, subject }
+  if (!link || !title?.trim()) return undefined
+  return { kind, title, link, ...detail ? { detail } : {}, ...cover ? { image: cover } : {}, subject: subjectOf(uri) }
 }
 
 /**
- * Posts a save while the viewer allowed it and its kind, and the viewer's choices as they stand then post it
- * (`isPosted`), at most 10 an hour from this page, and one title's reads at most every `READ_EVERY`. Nothing is kept:
- * a post refused, kept out or over the cap is dropped, and Social is not asked about one the choices keep out. Never
- * throws, so the tracking row never hears of it.
+ * Posts a save while the viewer's choices as they stand then post it (`isPosted`), and one title's reads at most every
+ * `READ_EVERY`. Social takes it only while the viewer allowed its kind, and at most 10 an hour. Nothing is kept: a post
+ * refused or kept out is dropped, and Social is sent none the choices keep out. Never throws, so the tracking row
+ * never hears of it.
  */
 export const createPoster = (
-  calls: { publishing: () => Promise<PublishingState>, publish: (post: Post) => Promise<unknown> },
+  calls: Pick<Social, 'post'>,
   origin: () => string,
   now = Date.now,
   choices = readSocialChoices,
 ) => {
-  const sent: number[] = []
   // each title's last read posted, and the read held since, by the id its posts are kept under
   const reads = new Map<string, { at: number, held?: Saved }>()
   const send = async (saved: Saved): Promise<void> => {
     try {
       if (!isPosted(choices(), saved.kind, saved)) return
       const post = postOf(saved, origin())
-      if (!post) return
-      const current = await calls.publishing()
-      if (current.state !== 'allowed' || !current.kinds.includes(post.kind)) return
-      const at = now()
-      while (sent.length && sent[0]! <= at - HOUR) sent.shift()
-      if (sent.length >= MAX_POSTS_AN_HOUR) return
-      sent.push(at)
-      await calls.publish(post)
+      if (post) await calls.post(post)
     } catch {}
   }
   return async (saved: Saved): Promise<void> => {
