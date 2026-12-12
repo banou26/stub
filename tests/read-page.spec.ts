@@ -236,7 +236,7 @@ test('Continue opens the chapter after the one the viewer tracks in the reader, 
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/title/${BOOK}`)
   const row = page.locator('.actions .tracking-compact')
-  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   await row.locator('.row > .edit .more').click()
   await row.locator('input[name="compact-progress"]').fill('312')
   await row.locator('input[name="compact-progress"]').press('Enter')
@@ -1440,7 +1440,7 @@ const keptPlaces = (page: Page) => page.evaluate(() => JSON.parse(localStorage.g
 const track = async (page: Page, progress: number, book = BOOK) => {
   await page.goto(`${origin}/title/${book}`)
   const row = titleRow(page)
-  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   await row.locator('.row > .edit .more').click()
   await row.locator('input[name="compact-progress"]').fill(String(progress))
   await row.locator('input[name="compact-progress"]').press('Enter')
@@ -1451,7 +1451,7 @@ const track = async (page: Page, progress: number, book = BOOK) => {
 const plan = async (page: Page) => {
   await page.goto(`${origin}/title/${BOOK}`)
   const row = titleRow(page)
-  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   await row.locator('select[name="compact-status"]').selectOption('PLANNING')
   await expect(row.getByRole('status')).toHaveText('Saved to Stub')
 }
