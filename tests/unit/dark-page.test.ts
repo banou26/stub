@@ -18,7 +18,7 @@ describe('stub\'s pages say they are dark', () => {
     expect(head(path)).toContain('<meta name="darkreader-lock" />')
   })
 
-  test('the app paints html as it paints body, so no colour of another\'s shows past body\'s screen', () => {
+  test('the app gives html and body the same dark background', () => {
     // src/index.tsx's root styles, as the app's Global writes them
     const rule = (selector: string) => new RegExp(`\\n  ${selector} \\{([^}]*)\\}`).exec(text('src/index.tsx'))![1]!
     const background = (selector: string) => /background-color: (#[0-9a-f]+);/.exec(rule(selector))?.[1]

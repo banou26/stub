@@ -72,8 +72,7 @@ const style = css`
     padding: 0;
   }
 
-  /* body's colour on html too: body paints its own 100vh box alone once anything colours html, as a dark theme
-     extension does, and that colour would show below the first screen */
+  /* The page below body's 100vh box uses the same background. Dark Reader reads the opt-out in index.html. */
   html {
     font-size: 62.5%;
     height: 100vh;
