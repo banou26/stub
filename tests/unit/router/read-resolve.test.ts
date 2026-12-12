@@ -1,6 +1,8 @@
 // The chapter a book's own reader address opens (src/router/read/resolve.ts), on made rows in the shape the list's query
 // answers: a webtoon on WEBTOON in English and French, and on Naver Webtoon in Korean ahead of them, each opened by
 // stub's reader here, as the design has it once Naver Webtoon is.
+import type { KeptPosition } from '../../../src/utils/watch-positions'
+
 import { expect, test } from 'vite-plus/test'
 
 import { chapterRows, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
@@ -69,6 +71,21 @@ test('a book with no row in the viewer\'s languages and no place kept opens its 
   const rows = chapterRows([slot(2, KO), slot(1, KO)], ['en'])
   expect(resolve({ rows })).toEqual({ uri: uri(KO, 1), end: false })
   expect(resolve({ rows, tracking: answered(1, 'LISTED') })).toEqual({ uri: uri(KO, 2), end: false })
+})
+
+test('the row is named among those the reader opens, so a chapter on another platform alone, listed later, moves neither the first edition nor the place kept', () => {
+  // Mutation: name the row among every platform's rows.
+  const ZH: [string, string] = ['webtoon', 'zh']
+  const DE: [string, string] = ['webtoon', 'de']
+  const opens = (platform: { origin: string }) => platform.origin === 'webtoon'
+  const slots = [slot(22, ZH), slot(15, FR, ZH), slot(1, FR, ZH)]
+  const ja = { languages: ['ja'], opens }
+  expect(resolve({ ...ja, rows: chapterRows(slots, ['ja']) }), 'no language of the viewer\'s: the first edition, French').toEqual({ uri: uri(FR, 1), end: false })
+  expect(resolve({ ...ja, rows: chapterRows([...slots, slot(0, KO)], ['ja']) }), 'Naver Webtoon\'s chapter 0 in').toEqual({ uri: uri(FR, 1), end: false })
+  const kept = { languages: ['fr'], opens, kept: [[uri(DE, 1), 400, 1000, 1]] as KeptPosition[] }
+  const german = [slot(2, FR, DE), slot(1, FR, DE)]
+  expect(resolve({ ...kept, rows: chapterRows(german, ['fr']) }), 'a place kept in German').toEqual({ uri: uri(DE, 1), end: false })
+  expect(resolve({ ...kept, rows: chapterRows([...german, slot(0, KO)], ['fr']) }), 'a place kept in German, Naver Webtoon\'s chapter 0 in').toEqual({ uri: uri(DE, 1), end: false })
 })
 
 test('no row on a platform the reader opens: nothing to open, once the rows settled', () => {

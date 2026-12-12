@@ -26,8 +26,11 @@ export type Opened = { uri: string, end: boolean }
 const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPosition[], languages: readonly string[], opens: (platform: ChapterPlatform) => boolean): Opened | null => {
   const readable = (row: ChapterRow) => row.platforms.filter(platform => platform.uri && opens(platform))
   const uris = (row: ChapterRow | undefined) => row ? readable(row).map(platform => platform.uri!) : []
-  if (!rows.some(row => readable(row).length)) return null
-  const { row: named } = readRow(rows, summary)
+  // the row named among those it opens: a row of another platform alone, listed after the rest, would move the place
+  // kept and the first edition
+  const opening = rows.filter(row => readable(row).length)
+  if (!opening.length) return null
+  const { row: named } = readRow(opening, summary)
   // the place is the account's, where the languages are partly the device's: one kept on another device in another
   // language opens there
   const place = newestPosition(uris(named), kept)
@@ -36,7 +39,7 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
   const counted = rows.find(row => row.number === count)
   const last = counted && newestKept(uris(counted), kept)
   const holds = (language: string | undefined) => (row: ChapterRow) => readable(row).some(platform => platform.language === language)
-  const first = (named && readable(named)[0]) ?? rows.flatMap(readable)[0]!
+  const first = readable(named ?? opening[0]!)[0]!
   const language = last
     ? readable(counted).find(platform => platform.uri === last[0])!.language
     : spokenLanguages(languages).find(spoken => rows.some(holds(spoken))) ?? first.language
@@ -47,7 +50,7 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
   // caught up in that language: the chapter read last in it, at its end, which offers each other language's next one
   const read = own.find(row => row.number !== undefined && row.number <= count)
   if (read) return at(read, true)
-  return named && readable(named).length ? { uri: first.uri!, end: false } : at(readRow(own, undefined).row!)
+  return named ? { uri: first.uri!, end: false } : at(readRow(own, undefined).row!)
 }
 
 // Whether every edition stub's reader shows that the book's `links` name has a chapter among `rows`: the platforms answer
@@ -61,13 +64,14 @@ const complete = (rows: readonly ChapterRow[], links: readonly { url: string }[]
 
 /**
  * The chapter `/read/<book>` opens among the book's `rows` (`chapterRows`) on a platform stub's reader `opens`, as the
- * book's big button names it (`readRow`) from the count in `tracking`:
+ * book's big button names it (`readRow`) from the count in `tracking`, among the rows holding such a platform:
  *
  * 1. on the named row, the newest place `kept` there that is not finished (`newestPosition`), on any platform and in any
  *    language;
  * 2. else in the language being read, that of the newest place kept on the count's own row, else the first of the viewer's
- *    `languages` the rows hold, else the named row's first platform's (the book's first edition), the row the button names
- *    among the rows in that language, on its platform in it;
+ *    `languages` the rows hold, else that of the first platform it opens on the named row, in the editions' order (the
+ *    book's first edition), else with no row named on the newest row: the row the button names among the rows in that
+ *    language, on its platform in it;
  * 3. caught up in that language, the chapter read last in it, the newest of its rows at or under the count, at its end;
  * 4. else the named row's first platform, else the language's first chapter.
  *
