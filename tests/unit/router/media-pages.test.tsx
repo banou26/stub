@@ -172,9 +172,10 @@ const modal = () => document.body.querySelector('.modal')!
 // each element's own classes, without emotion's
 const classes = (elements: Iterable<Element>) => [...elements]
   .map(element => element.className.split(' ').filter(name => name && !name.startsWith('css-')).join('.'))
-// every placeholder drawn, by its own classes: the outermost element a reader is told to skip
+// The page's title, details and episodes. The separate tracker subscription never answers in this fixture.
+// Its loading chips and their accessible names are covered in media-tracking-watched.test.tsx.
 const pending = (root: Element) => classes([...root.querySelectorAll('[aria-hidden="true"]')]
-  .filter(element => !element.parentElement!.closest('[aria-hidden="true"]')))
+  .filter(element => !element.parentElement!.closest('[aria-hidden="true"], .tracking-compact')))
 // the lines of facts every anime has, each held until it arrives, the genres' and the tags' as tall as their pills
 const HELD_FACTS = [...Array<string>(8).fill('fact.placeholder'), 'fact.placeholder.pills', 'fact.placeholder.pills', 'fact.placeholder']
 // each fact's label, and its value or that it is held

@@ -8,6 +8,9 @@ import { createServer } from 'vite-plus'
 test('a cold dev server shows home in one document', async ({ page }) => {
   test.setTimeout(90_000)
   const root = resolve(import.meta.dirname, '..')
+  // Vite sets NODE_ENV to development. A later production build in this worker must start
+  // with its old value or the dev transform runs before the pseudo-language plugin.
+  const nodeEnv = process.env.NODE_ENV
   const cacheDir = mkdtempSync(resolve(root, 'node_modules/.vite-cold-'))
   try {
     const server = await createServer({
@@ -30,6 +33,8 @@ test('a cold dev server shows home in one document', async ({ page }) => {
       await server.close()
     }
   } finally {
+    if (nodeEnv === undefined) delete process.env.NODE_ENV
+    else process.env.NODE_ENV = nodeEnv
     rmSync(cacheDir, { recursive: true, force: true })
   }
 })

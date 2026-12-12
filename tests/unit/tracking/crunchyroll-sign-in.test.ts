@@ -57,7 +57,7 @@ const live: { close: () => void }[] = []
 
 const load = async () => {
   vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } })
-  vi.stubGlobal('location', { origin: 'https://anime.fkn.app' })
+  vi.stubGlobal('location', new URL('https://anime.fkn.app'))
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
   vi.stubGlobal('BroadcastChannel', fakeBroadcastChannel())
   const { sessionResolvers } = await import('../../../src/tracking/site-sessions')
