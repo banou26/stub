@@ -167,6 +167,9 @@ test('switches sources and subsources from inside the player without leaving ful
     expect(switchIdx).toBeGreaterThan(-1)
     expect(switchIdx).toBeLessThan(settingsIdx)
 
+    // The controls can hide while the pointer is on the source cards. Move back over the
+    // player before clicking. The video itself receives a click on a hidden button.
+    await page.locator('.stage iframe').hover()
     await embed.locator('button.full-screen').click()
     await expect.poll(() => page.evaluate(() => document.fullscreenElement?.className ?? null)).toBe('stage')
 
