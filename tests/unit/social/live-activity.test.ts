@@ -28,6 +28,7 @@ const DISCORD = { applicationId: STUB_DISCORD_APPLICATION_ID, name: 'Stub', show
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('watchingActivityOf', () => {
@@ -260,10 +261,11 @@ describe('createLiveActivitySession', () => {
     }
   })
 
-  // Mutation: read the access only when Social tells it, and Social out of reach a minute as a watch starts shares none
-  // of it until the page is hidden and shown again.
-  test('while Social answers not ready, a report that plays reads the access again every 45 seconds, and sets once it is ready', async () => {
+  // Mutation: read the access only when Social tells it, and Social back while a video plays in a hidden tab shares none
+  // of it until the tab shows: there neither the library nor Social's package reads it (@banou/social 0.1.2).
+  test('in a hidden page, while Social answers not ready, a report that plays reads the access again every 45 seconds, and sets once it is ready', async () => {
     vi.useFakeTimers()
+    vi.stubGlobal('document', { visibilityState: 'hidden' })
     for (const reason of ['unavailable', 'locked', 'setup', 'signed-out'] as const) {
       const start = 1_700_000_000_000
       let now = start
@@ -294,8 +296,30 @@ describe('createLiveActivitySession', () => {
     }
   })
 
+  // Mutation: read it again in a page that shows too, a second clock beside Social's own, which tells each change there.
+  test('in a page that shows, a report reads nothing itself, whatever Social answers, and what Social tells shows at once', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('document', { visibilityState: 'visible' })
+    for (const reason of ['unavailable', 'locked', 'setup', 'signed-out'] as const) {
+      let now = 1_700_000_000_000
+      const fake = fakeCalls({ ready: false, reason })
+      const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
+      session.updateMeta(BASE_META)
+      for (let at = 0; at < 3 * ACCESS_AGAIN_MS; at += 5_000) {
+        session.report({ paused: false, time: at / 1000, rate: 1, duration: 1440 })
+        await vi.advanceTimersByTimeAsync(5_000)
+        now += 5_000
+      }
+      expect([fake.listens, fake.reads, fake.sets], reason).toEqual([1, 0, []])
+      fake.tell(ALLOWED)
+      expect(fake.sets.map(activity => activity?.playback?.position), `${reason}: told`).toEqual([135])
+      session.dispose()
+    }
+  })
+
   // Mutation: take every answer of a read of the access, and one sent before Social told a newer one hides what shows.
   test('a read of the access that Social answers after it told a newer one is dropped', async () => {
+    vi.stubGlobal('document', { visibilityState: 'hidden' })
     let now = 1_700_000_000_000
     const fake = fakeCalls({ ready: false, reason: 'unavailable' })
     const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })

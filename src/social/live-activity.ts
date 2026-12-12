@@ -8,17 +8,20 @@ export const STUB_DISCORD_APPLICATION_ID = '1580328645589864680'
 
 /**
  * How long a pause shows, as Social shows one. A session sets nothing once it is over: the library sets a session's
- * last activity again when the page comes back into view or reconnects, which would show a pause that ended for as long
- * again.
+ * last activity again each time Social tells it live activity is allowed (as the page shows again, over a new
+ * connection, at a change), which would show a pause that ended for as long again.
  */
 export const PAUSED_FOR_MS = 120_000
 
 /**
- * How often a session reads Social's access again while Social answers not ready: the library tells a listener again
- * only when the page shows, or after an ask, a setup or a stop, so Social out of reach a minute would otherwise share
- * nothing of a watch until the page is hidden and shown.
+ * How often a session in a hidden page reads Social's access again while Social answers not ready. Where the page
+ * shows, Social tells each change and the library tries again while Social is out of reach (@banou/social 0.1.2); in a
+ * hidden page neither reads it until the page shows, so Social back while a video plays in a hidden tab would share
+ * nothing of it until the tab shows.
  */
 export const ACCESS_AGAIN_MS = 45_000
+
+const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
 // the longest link Social keeps for a line or a picture (`titleLink`, `imageLink`), and for any other (`link`, `image`,
 // a button's)
@@ -99,7 +102,7 @@ export const watchingActivityOf = (
  * no title given (`updateMeta(undefined)`, a title the viewer keeps out). A read is never first shown paused. Its speed
  * is the one the viewer picked, which a watch party's catch-up nudge (`nudgeOf`) leaves as it was, or each nudge would
  * move Discord's end time and back. From the first report that plays with a title it listens to Social's access until
- * `dispose`, which the library reads again each time the page shows, and reads it again itself at a report that plays
+ * `dispose`, which Social tells at each change, and in a hidden page reads it again itself at a report that plays
  * while Social answers not ready, at most every ACCESS_AGAIN_MS: it sets nothing until Social answers that live
  * activity is allowed, and shows what plays as soon as it does. `dispose` ends the session.
  */
@@ -134,7 +137,7 @@ export const createLiveActivitySession = (
   }
 
   const readAgain = () => {
-    if (!access || access.ready || now() - readAt < ACCESS_AGAIN_MS) return
+    if (!access || access.ready || !hidden() || now() - readAt < ACCESS_AGAIN_MS) return
     readAt = now()
     const before = heard
     void calls.access().then(next => { if (heard === before) hear(next) })
