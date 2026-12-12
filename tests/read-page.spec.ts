@@ -357,12 +357,9 @@ test('the end of a chapter: Previous chapter beside a card for the next one, its
   await expect(page).toHaveURL(reader(EN_313))
 })
 
-test('at the newest German chapter there is no Next: the end offers the next chapter in each other language the reader opens, named in full, and Read on WEBTOON', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await openChapter(page, 'webtoon:de.2582-309', 105)
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 308Ep.308')
-  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
-  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapter Ch 307'], { useInnerText: true })
+// The same choices must fit on a phone. Check their destinations too, so a duplicate
+// language cannot take the place of the Korean Naver edition.
+const expectOtherEditions = async (page: Page) => {
   const others = page.locator('.end .others > .step')
   await expect(others).toHaveText([
     'Next chapter in KoreanCh 311', 'Next chapter in EnglishCh 311', 'Next chapter in SpanishCh 311', 'Next chapter in FrenchCh 312',
@@ -372,6 +369,15 @@ test('at the newest German chapter there is no Next: the end offers the next cha
     '/read/' + BOOK + '/naver:ko.747269-312',
     ...['en.2154-312', 'es.2208-312', 'fr.2175-314', 'id.2109-312', 'th.2106-312', 'zh.2089-312'].map(id => '/read/' + BOOK + '/webtoon:' + id),
   ])
+}
+
+test('at the newest German chapter there is no Next: the end offers the next chapter in each other language the reader opens, named in full, and Read on WEBTOON', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, 'webtoon:de.2582-309', 105)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 308Ep.308')
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapter Ch 307'], { useInnerText: true })
+  await expectOtherEditions(page)
   const out = page.locator('.end > .out')
   await expect(out).toHaveText('Read on WEBTOON')
   await expect(out).toHaveAttribute('href', `${WEBTOON}/de/fantasy/omniscient-reader/ep308/viewer?title_no=2582&episode_no=309`)
@@ -932,7 +938,7 @@ test('at 360 px nothing scrolls sideways: the bars, the strip, the end, the caug
   expect(card!.x + card!.width, 'the card inside the screen').toBeLessThanOrEqual(360)
   expect(previous!.width, 'Previous beside it').toBeGreaterThan(0)
   await openChapter(page, 'webtoon:de.2582-309', 105)
-  await expect(page.locator('.end .others > .step')).toHaveCount(6)
+  await expectOtherEditions(page)
   await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
   expect(await overflowX(page), 'the caught-up end').toBe(0)
   await page.goto(reader('webtoon:en.2154-317'))
