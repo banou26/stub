@@ -68,6 +68,14 @@ const style = css`
     .platforms { flex-basis: 100%; }
   }
 
+  /* Above 768 px the two groups can share a line. Reserve the widths of Log in and
+     the chapter field in Montserrat (55.23 and 164.23 px) so loading the font does
+     not push the controls onto a new line. Longer translations can still grow. */
+  @media (min-width: 769px) {
+    .platforms.expanded .login-button, .platforms.expanded .room > .words { min-width: 5.6rem; }
+    .platforms.expanded + .edit .progress-field { min-width: 16.5rem; }
+  }
+
   button, select, .progress-field, .chip, .room > .words {
     display: flex;
     align-items: center;

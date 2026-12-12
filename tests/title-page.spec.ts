@@ -3518,6 +3518,30 @@ for (const language of ['en', 'de'] as const) {
   })
 }
 
+// A cold title can draw the controls in the system font before Montserrat loads.
+// The book has no final chapter count, so only the font changes between these measurements.
+test('the expanded book trackers keep their height when Montserrat replaces the fallback font', async ({ page }) => {
+  await page.setViewportSize({ width: 769, height: 1024 })
+  await openBook(page, OMNISCIENT_READER)
+  const row = titleRow(page)
+  await bookRow(row)
+  for (const width of [769, 775, 800, 390, 360]) {
+    await page.setViewportSize({ width, height: 1024 })
+    const [before, after] = await row.evaluate(element => {
+      const measure = () => {
+        const { top, height } = element.getBoundingClientRect()
+        return [height, element.closest('.actions')!.nextElementSibling!.getBoundingClientRect().top - top]
+      }
+      element.style.fontFamily = 'system-ui, sans-serif'
+      const fallback = measure()
+      element.style.removeProperty('font-family')
+      return [fallback, measure()]
+    })
+    expect(after, `${width}: row and first content below`).toEqual(before)
+    expect(await overflowX(page)).toBe(0)
+  }
+})
+
 // Before the worker names the trackers the first draw can already move everything below the row. Count it too.
 for (const language of ['en', 'ja', 'ar', 'de'] as const) {
   for (const [kind, uri, count] of [['show', RATED, 4], ['book', CHAINSAW_MAN, 3]] as const) {
