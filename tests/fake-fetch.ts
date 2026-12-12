@@ -52,6 +52,13 @@ import TOWER_OF_GOD_653 from './fixtures/webtoon/pages/tower-of-god-653.html?raw
 import SOLO_LEVELING_SERIES from './fixtures/tapas/series-solo-leveling-comic.html?raw'
 import SOLO_LEVELING_NEWEST from './fixtures/tapas/episodes-202473-newest.json'
 import SOLO_LEVELING_OLDEST from './fixtures/tapas/episodes-202473-oldest.json'
+import TAPAS_EPISODES from './fixtures/tapas/pages/answers.json'
+import TAPAS_NOT_FOUND from './fixtures/tapas/pages/not-found.html?raw'
+import SOLO_LEVELING_0 from './fixtures/tapas/pages/solo-leveling-2095753.html?raw'
+import SOLO_LEVELING_0_AGAIN from './fixtures/tapas/pages/solo-leveling-2095753-again.html?raw'
+import SOLO_LEVELING_4 from './fixtures/tapas/pages/solo-leveling-2099909.html?raw'
+import SOLO_LEVELING_SPECIAL_21 from './fixtures/tapas/pages/solo-leveling-2860622.html?raw'
+import VILLAINS_PROLOGUE from './fixtures/tapas/pages/villains-1901076.html?raw'
 import OMNISCIENT_NAVER_NEWEST from './fixtures/naver/list-747269-desc.json'
 import OMNISCIENT_NAVER_FIRST from './fixtures/naver/list-747269-asc.json'
 
@@ -85,6 +92,11 @@ const WEBTOON_PAGES: Record<string, string> = {
   'omniscient-reader-zh-315.html': OMNISCIENT_ZH_315, 'tower-of-god-653.html': TOWER_OF_GOD_653,
 }
 
+const TAPAS_PAGES: Record<string, string> = {
+  'not-found.html': TAPAS_NOT_FOUND, 'solo-leveling-2095753.html': SOLO_LEVELING_0, 'solo-leveling-2095753-again.html': SOLO_LEVELING_0_AGAIN,
+  'solo-leveling-2099909.html': SOLO_LEVELING_4, 'solo-leveling-2860622.html': SOLO_LEVELING_SPECIAL_21, 'villains-1901076.html': VILLAINS_PROLOGUE,
+}
+
 /** An answer of WEBTOON's for an address: its status, its `location` for a redirect, and its page, recorded or a spec's own. */
 type WebtoonAnswer = { status: number, location?: string, page?: string, body?: string }
 
@@ -97,6 +109,20 @@ const webtoonPage = (input: string) => {
   const recorded = (globalThis as { specWebtoon?: Record<string, WebtoonAnswer> }).specWebtoon?.[asked.href] ?? (WEBTOON_CHAPTERS as Record<string, WebtoonAnswer>)[asked.href]
   if (!recorded) throw new TypeError(`no recorded answer for ${input}`)
   return new Response(recorded.body ?? (recorded.page ? WEBTOON_PAGES[recorded.page] : null), { status: recorded.status, headers: recorded.location ? { location: recorded.location } : {} })
+}
+
+/** An answer of Tapas's for an episode's address: its status, and its page, recorded (by its file's name) or a spec's own. */
+type TapasAnswer = { status: number, page?: string, body?: string }
+
+// An episode's page on Tapas as a spec answers it through the page's `specTapas`, an answer or a promise of one so a spec
+// can hold a read back, else as recorded (tests/fixtures/tapas/pages), by its address without the throwaway `_` every
+// read carries, as Tapas answered `_=r1` (tests/fixtures/tapas/pages/README.md); any other episode is refused
+const tapasPage = async (input: string) => {
+  const asked = new URL(input)
+  asked.searchParams.delete('_')
+  const recorded = await (globalThis as { specTapas?: Record<string, TapasAnswer | Promise<TapasAnswer>> }).specTapas?.[asked.href] ?? (TAPAS_EPISODES as Record<string, TapasAnswer>)[asked.href]
+  if (!recorded) throw new TypeError(`no recorded answer for ${input}`)
+  return new Response(recorded.body ?? (recorded.page ? TAPAS_PAGES[recorded.page] : null), { status: recorded.status })
 }
 
 const { title: BREAKING_BAD_TITLE } = BREAKING_BAD.data
@@ -332,12 +358,14 @@ const TMDB: Record<string, string> = {
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
 // Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic; and
 // WEBTOON ten chapters' pages, a Fast Pass chapter's 404, and no other address on www.webtoons.com but those a spec
-// answers itself through the page's `specWebtoon`.
+// answers itself through the page's `specWebtoon`; and Tapas four episodes' pages, a missing episode's 404, and no other
+// episode but those a spec answers itself through the page's `specTapas`.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
   if (webtoon) return Response.json(WEBTOON_LISTS[webtoon] ?? UNKNOWN_TITLE)
   if (typeof input === 'string' && input.startsWith('https://www.webtoons.com/')) return webtoonPage(input)
+  if (typeof input === 'string' && input.startsWith('https://tapas.io/episode/')) return tapasPage(input)
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
   if (malId) {
     // api.ani.zip's answer for an id it does not know, as for a film not out yet
