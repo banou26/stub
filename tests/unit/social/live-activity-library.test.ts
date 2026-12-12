@@ -6,15 +6,17 @@ import { createLiveActivitySession, PAUSED_FOR_MS, type WatchingKind, type Watch
 
 // A session over @banou/social itself, as a page has it, the library built over a stand-in for Social's package behind
 // fkn.app's broker (@fkn/lib/packages), as tests/unit/router/settings-tracking.test.tsx builds Tracking. `reached` says
-// whether the broker reaches the package, and `access` what it answers. Its watch is the package's (Social's
-// src/package/grants.ts): it reads at once, again each minute, which is how it learns what nothing tells it (Social set
-// up, unlocked or back in reach), and at once at `changed()`, as at an answer given in this browser, but after its first
-// read nothing while the page is hidden, and tells each answer other than the last. Every live activity that reaches it
-// is kept in `sets`, in order. The page shows all along unless a test hides it.
+// whether the broker reaches the package, `watches` whether it has a watch call, and `access` what it answers. Its
+// watch is the package's (Social's src/package/grants.ts): it reads at once, again each minute, which is how it learns
+// what nothing tells it (Social set up, unlocked or back in reach), and at once at `changed()`, as at an answer given in
+// this browser, but after its first read nothing while the page is hidden, and tells each answer other than the last.
+// Every live activity that reaches it is kept in `sets`, in order. The page shows all along unless a test hides it.
 
 const hub = vi.hoisted(() => {
   const state = {
     reached: true,
+    // false: the package has no watch call, as one older than 0.1.2
+    watches: true,
     access: { ready: false, reason: 'unavailable' } as import('@banou/social').Access,
     sets: [] as (import('@banou/social').LiveActivity | null)[],
     looks: new Set<() => void>(),
@@ -37,6 +39,7 @@ vi.mock('@fkn/lib/packages', () => ({
       remote: {
         access: async () => hub.access,
         watch: async (told: (access: Access) => void) => {
+          if (!hub.watches) throw new Error('no such call')
           let last = ''
           let looks = 0
           const look = () => {
@@ -78,7 +81,7 @@ let social: Social
 const sessions: ReturnType<typeof createLiveActivitySession>[] = []
 beforeEach(async () => {
   vi.useFakeTimers({ now: START })
-  Object.assign(hub, { reached: true, access: ALLOWED, sets: [], looks: new Set(), closes: new Set() })
+  Object.assign(hub, { reached: true, watches: true, access: ALLOWED, sets: [], looks: new Set(), closes: new Set() })
   page.visibilityState = 'visible'
   // a page of its own each test: the library keeps its one connection and its listeners in the module
   vi.resetModules()
@@ -158,24 +161,27 @@ describe("a watch started while Social is not ready, over @banou/social's own wa
     live.dispose()
   })
 
-  // In a hidden page the library tries nothing again and Social's package reads nothing until the page shows
-  // (@banou/social 0.1.2), so there the session reads the access itself, at a report that plays, at most every
-  // ACCESS_AGAIN_MS. Mutation: read it nowhere, and Social back while a video plays in a hidden tab shares none of it
-  // until the tab shows.
-  for (const reason of ['out of reach', 'unavailable'] as const) {
-    test(`${reason}, in a page hidden all along: shows at the first report 45 s after the session last read Social`, async () => {
-      page.visibilityState = 'hidden'
-      Object.assign(hub, reason === 'out of reach' ? { reached: false } : { access: { ready: false, reason } })
-      const live = session()
-      live.updateMeta(META)
-      await play(live, 50)
-      Object.assign(hub, { reached: true, access: ALLOWED })
-      await play(live, 90)
-      expect(hub.sets, 'none at 60 s').toEqual([])
-      await play(live, 95)
-      expect(positions(), 'at the report of 90 s, 45 s after the one before').toEqual([90])
-      live.dispose()
-    })
+  // Where nothing tells the library a change, the session reads the access itself, at a report that plays, at most
+  // every ACCESS_AGAIN_MS: in a hidden page the library tries nothing again and Social's package reads nothing until the
+  // page shows, and a package older than 0.1.2, under the same connect tag, has no watch. Mutation: read it nowhere, or
+  // only in a hidden page, and Social back while a video plays shares none of it until the page is hidden and shown.
+  for (const where of ['in a page hidden all along', 'over a package with no watch call'] as const) {
+    for (const reason of ['out of reach', 'unavailable'] as const) {
+      test(`${reason}, ${where}: shows at the first report 45 s after the session last read Social`, async () => {
+        if (where === 'in a page hidden all along') page.visibilityState = 'hidden'
+        else hub.watches = false
+        Object.assign(hub, reason === 'out of reach' ? { reached: false } : { access: { ready: false, reason } })
+        const live = session()
+        live.updateMeta(META)
+        await play(live, 50)
+        Object.assign(hub, { reached: true, access: ALLOWED })
+        await play(live, 90)
+        expect(hub.sets, 'none at 60 s').toEqual([])
+        await play(live, 95)
+        expect(positions(), 'at the report of 90 s, 45 s after the one before').toEqual([90])
+        live.dispose()
+      })
+    }
   }
 
   // the card shows once allowed, from where the video plays then, without waiting for the player's next event
