@@ -1992,7 +1992,6 @@ test('a chapter opened at its kept place keeps its bars, by its address and by N
   await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'the control: scrolling down').toEqual([false, false])
 })
 
-
 // Tapas: Solo Leveling (anilist:105398), its two windows of rows as recorded and the pages of its Episode 0, its wait or
 // pay Episode 4 and its bought Special Episode 21 (tests/fixtures/tapas); an episode Tapas never answered is made here
 // from Episode 0's page and answered through the page's `specTapas`. Its rows: five specials, then Episodes 19, 4, 3, 2,
@@ -2001,7 +2000,7 @@ test('a chapter opened at its kept place keeps its bars, by its address and by N
 const SOLO_LEVELING = 'ag:(anilist:105398)'
 const EPISODES = { 0: 2095753, 1: 2099900, 2: 2099901, 3: 2099907, 4: 2099909, 19: 2100125 } as const
 const episode = (id: number) => `tapas:en.solo_leveling_comic-${id}`
-const tapasReader = (id: number, book = SOLO_LEVELING) => `${origin}/read/${book}/${episode(id)}`
+const tapasReader = (id: number) => `${origin}/read/${SOLO_LEVELING}/${episode(id)}`
 const tapasAt = (id: number) => `https://tapas.io/episode/${id}`
 const EPISODE_0_PAGE = readFileSync(join(ROOT, 'tests', 'fixtures', 'tapas', 'pages', 'solo-leveling-2095753.html'), 'utf-8')
 
