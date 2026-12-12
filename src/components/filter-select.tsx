@@ -74,7 +74,7 @@ const menuStyle = css`
   z-index: ${layer.filterMenu};
   width: max-content;
   min-width: 22rem;
-  max-width: 34rem;
+  max-width: min(34rem, calc(100vw - 1.6rem));
   padding: 0.6rem;
   border-radius: 0.8rem;
   border: 1px solid rgba(255, 255, 255, 0.15);
@@ -83,6 +83,10 @@ const menuStyle = css`
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+
+  /* Leave room for the translated placeholder beside the search icon. The default input width
+     depends on the system font, and can leave only 171 px for a 192 px label. */
+  &:has(.filter) { min-width: min(26rem, calc(100vw - 1.6rem)); }
 
   .filter {
     display: flex;
