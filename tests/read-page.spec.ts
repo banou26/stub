@@ -4102,3 +4102,93 @@ test('in a page mode a Naver Webtoon chapter keeps the page under the reader sti
     for (const answer of held) answer.resolve()
   }
 })
+
+/** English chapter 312 made with a picture of each of `sizes`, each drawn at its own size wherever it is asked. */
+const sizedPictures312 = async (page: Page, sizes: readonly (readonly [number, number])[]) => {
+  await sizedChapter312(page, sizes)
+  await page.route(/^https:\/\/swebtoon-phinf\.pstatic\.net\/made\/314\/(\d+)\.jpg/, route => {
+    const [width, height] = sizes[Number(/\/(\d+)\.jpg/.exec(route.request().url())![1]) - 1]!
+    return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#469"/></svg>` })
+  })
+}
+
+/** How the picture of box `index` is drawn: its box, and the picture's own rectangle inside it, as `object-fit: contain` draws it. */
+const drawnPicture = (page: Page, index: number) => boxes(page).nth(index).evaluate(box => {
+  const img = box.querySelector('img')
+  if (!img?.naturalWidth) return 'not drawn'
+  const { left, top, width, height } = box.getBoundingClientRect()
+  const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight)
+  const [drawnWidth, drawnHeight] = [img.naturalWidth * scale, img.naturalHeight * scale]
+  return {
+    box: [left, top, width, height].map(Math.round),
+    fit: getComputedStyle(img).objectFit,
+    picture: [left + (width - drawnWidth) / 2, top + (height - drawnHeight) / 2, drawnWidth, drawnHeight].map(Math.round),
+  }
+})
+
+test('one picture each: each picture is a page, whole, as large as the strip\'s width and the screen let it, centred; the pages turn by picture, the end after the last', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'image')
+  // a page, a long strip's picture and a picture wider than the strip
+  await sizedPictures312(page, [[800, 1280], [800, 8000], [1600, 800], [800, 1280], [800, 1280]])
+  await openChapter(page, EN_312, 5)
+  await expect.poll(() => drawn(page, 0)).toBe(800)
+  expect(await drawnPicture(page, 0), 'a page, as tall as the screen').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [439, 0, 563, SCREEN] })
+  await expect(place(page)).toHaveText('0%')
+  await page.mouse.click(1300, 450)
+  await startsAt(page, SCREEN, 'the next picture')
+  await expect.poll(() => drawn(page, 1)).toBe(800)
+  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [675, 0, 90, SCREEN] })
+  await expect(place(page), 'the place by picture').toHaveText('20%')
+  await page.keyboard.press('PageDown')
+  await startsAt(page, 2 * SCREEN)
+  await expect.poll(() => drawn(page, 2)).toBe(1600)
+  expect(await drawnPicture(page, 2), 'the wide one to the strip\'s width, centred down the screen').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [320, 250, 800, 400] })
+  await expect(boxes(page).nth(1), 'and nothing of the one before').not.toBeInViewport()
+  await expect(boxes(page).nth(3), 'nor of the one after').not.toBeInViewport()
+  expect(await coverTop(page), 'no cover: a box is a page').toBe(null)
+  await page.keyboard.press('End')
+  await startsAt(page, 4 * SCREEN, 'End: the last picture')
+  await expect(place(page)).toHaveText('100%')
+  await page.keyboard.press('ArrowRight')
+  await startsAt(page, 5 * SCREEN, 'then the end')
+  await expect(page.locator('.end .card')).toBeInViewport()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Home')
+  await startsAt(page, 0, 'Home: the first')
+  await expect.poll(() => drawn(page, 0)).toBe(800)
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await expect.poll(() => drawnPicture(page, 0), 'a window less tall, a page less tall').toEqual({ box: [320, 0, 800, 700], fit: 'contain', picture: [501, 0, 438, 700] })
+  await page.keyboard.press('PageDown')
+  await startsAt(page, 700)
+  expect(await overflowX(page)).toBe(0)
+})
+
+test('one picture each: a change of mode shows the picture at the top of the screen, and back in the strip it is at the screen\'s top; beside the sidebar each page is under stub\'s header', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  await readOn(page, 41)
+  expect(await pictureAtTop(page), 'scrolled a third into picture 12').toEqual([12, expect.closeTo(1280 * 0.3, 0)])
+  await modeFromAnotherTab(page, 'image')
+  await expect.poll(() => pageStart(page), 'its box the page shown').toBe(12 * SCREEN)
+  await expect(place(page)).toHaveText('40%')
+  await page.keyboard.press('PageDown')
+  await expect(place(page)).toHaveText('43%')
+  await modeFromAnotherTab(page, 'overlap')
+  await expect.poll(async () => (await pictureAtTop(page)).map(value => Math.round(value) + 0), 'picture 13 at the top of the strip again').toEqual([13, 0])
+  await expect(place(page)).toHaveText('43%')
+
+  await modeFromAnotherTab(page, 'image')
+  await page.mouse.click(720, 450)
+  await showSidebar(page).click()
+  await expect(sidebar(page)).toBeVisible()
+  const header = (await page.locator('header').boundingBox())!
+  await expect.poll(() => boxes(page).nth(13).evaluate(box => [Math.round(box.getBoundingClientRect().top), Math.round(box.getBoundingClientRect().height)]), 'under the header, as tall as the room under it').toEqual([Math.round(header.y + header.height), Math.round(SCREEN - header.y - header.height)])
+  await expect(place(page)).toHaveText('43%')
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => boxes(page).nth(14).evaluate(box => Math.round(box.getBoundingClientRect().top))).toBe(Math.round(header.y + header.height))
+  await expect(place(page)).toHaveText('47%')
+})
+
