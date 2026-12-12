@@ -1,7 +1,7 @@
 // The worker call a page makes for a chapter's pictures (src/worker/yoga.ts `readChapter`): refused before any request
 // for a platform the viewer turned off, a platform stub's own reader does not read, and on a site that asks no reading
 // platform; otherwise read once a try through the plain fetch, with no backoff of its own, as the page asks a failed read
-// again itself, here answered as the browser rig answers WEBTOON and Tapas (tests/fake-fetch.ts). A chapter the viewer
+// again itself, here answered as the browser rig answers WEBTOON, Naver Webtoon and Tapas (tests/fake-fetch.ts). A chapter the viewer
 // opened that its platform did not open is read again on their own session, faked here.
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -103,6 +103,17 @@ test('a Tapas episode is read through the plain fetch, with no backoff, every re
   expect(await read('tapas:en.solo_leveling_comic-2095753'), 'turned off').toEqual({ kind: 'refused', pictures: undefined, asked: [] })
 })
 
+test('a free Naver chapter opens, a redirect stays closed, and disabling the source makes no request', async () => {
+  const uri = 'naver:ko.747269-316'
+  const url = 'without backoff https://comic.naver.com/webtoon/detail?titleId=747269&no='
+  expect(await read(uri)).toEqual({ kind: 'pictures', pictures: 100, asked: [url + '316'] })
+  expect(await read('naver:ko.747269-321')).toEqual({ kind: 'not-opened', pictures: undefined, asked: [url + '321'] })
+  const { asked: again } = await read(uri, true)
+  expect(again).toEqual([expect.stringMatching(/&_=\w+$/)])
+  osraResolvers.setDisabledSources(['naver'])
+  expect(await read(uri)).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
+})
+
 test('WEBTOON turned off is refused with no request, and read again once it is back on', async () => {
   osraResolvers.setDisabledSources(['tapas', 'webtoon'])
   expect(await read(CHAPTER)).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
@@ -111,7 +122,7 @@ test('WEBTOON turned off is refused with no request, and read again once it is b
 })
 
 test('a platform stub\'s own reader does not read, or no reading platform at all, is refused with no request', async () => {
-  for (const uri of ['naver:ko.747269-1', 'jumpplus:ja.e10834108156650024834-1', 'anilist:en.2154-315', 'en.2154-315', '']) {
+  for (const uri of ['jumpplus:ja.e10834108156650024834-1', 'anilist:en.2154-315', 'en.2154-315', '']) {
     expect(await read(uri), uri).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
   }
 })

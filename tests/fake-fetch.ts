@@ -59,6 +59,9 @@ import SOLO_LEVELING_0_AGAIN from './fixtures/tapas/pages/solo-leveling-2095753-
 import SOLO_LEVELING_4 from './fixtures/tapas/pages/solo-leveling-2099909.html?raw'
 import SOLO_LEVELING_SPECIAL_21 from './fixtures/tapas/pages/solo-leveling-2860622.html?raw'
 import VILLAINS_PROLOGUE from './fixtures/tapas/pages/villains-1901076.html?raw'
+import NAVER_CHAPTERS from './fixtures/naver/pages/answers.json'
+import OMNISCIENT_KO_314 from './fixtures/naver/pages/omniscient-reader-314.html?raw'
+import OMNISCIENT_KO_316 from './fixtures/naver/pages/omniscient-reader-316.html?raw'
 import OMNISCIENT_NAVER_NEWEST from './fixtures/naver/list-747269-desc.json'
 import OMNISCIENT_NAVER_FIRST from './fixtures/naver/list-747269-asc.json'
 
@@ -107,15 +110,22 @@ const TAPAS_PAGES: Record<string, string> = {
 /** An answer of WEBTOON's for an address: its status, its `location` for a redirect, and its page, recorded or a spec's own. */
 type WebtoonAnswer = { status: number, location?: string, page?: string, body?: string }
 
-// A chapter's page on WEBTOON as a spec answers it through the page's `specWebtoon`, else as recorded
+const NAVER_PAGES: Record<string, string> = {
+  'omniscient-reader-314.html': OMNISCIENT_KO_314, 'omniscient-reader-316.html': OMNISCIENT_KO_316,
+}
+
+// A chapter's page on WEBTOON or Naver Webtoon as a spec answers it through the page's `specWebtoon`, else as recorded
 // (tests/fixtures/webtoon/pages), by the address it answered; a retry's throwaway `_` is left out, as WEBTOON left it out
 // (tests/fixtures/webtoon/pages/README.md), and any other address is refused
 const webtoonPage = (input: string) => {
   const asked = new URL(input)
   asked.searchParams.delete('_')
-  const recorded = (globalThis as { specWebtoon?: Record<string, WebtoonAnswer> }).specWebtoon?.[asked.href] ?? (WEBTOON_CHAPTERS as Record<string, WebtoonAnswer>)[asked.href]
-  if (!recorded) throw new TypeError(`no recorded answer for ${input}`)
-  return new Response(recorded.body ?? (recorded.page ? WEBTOON_PAGES[recorded.page] : null), { status: recorded.status, headers: recorded.location ? { location: recorded.location } : {} })
+  const naver = asked.host === 'comic.naver.com'
+  const records = naver ? NAVER_CHAPTERS : WEBTOON_CHAPTERS
+  const pages = naver ? NAVER_PAGES : WEBTOON_PAGES
+  const recorded = (globalThis as { specWebtoon?: Record<string, WebtoonAnswer> }).specWebtoon?.[asked.href] ?? (records as Record<string, WebtoonAnswer>)[asked.href]
+  if (!recorded || (recorded.page && !pages[recorded.page])) throw new TypeError(`no recorded answer for ${input}`)
+  return new Response(recorded.body ?? (recorded.page ? pages[recorded.page] : null), { status: recorded.status, headers: recorded.location ? { location: recorded.location } : {} })
 }
 
 /** An answer of Tapas's for an episode's address: its status, and its page, recorded (by its file's name) or a spec's own. */
@@ -380,7 +390,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
   if (webtoon) return Response.json(WEBTOON_LISTS[webtoon] ?? UNKNOWN_TITLE)
-  if (typeof input === 'string' && input.startsWith('https://www.webtoons.com/')) return webtoonPage(input)
+  if (typeof input === 'string' && (input.startsWith('https://www.webtoons.com/') || input.startsWith('https://comic.naver.com/webtoon/detail?'))) return webtoonPage(input)
   if (typeof input === 'string' && input.startsWith('https://tapas.io/episode/')) return tapasPage(input)
   const malId = typeof input === 'string' ? input.match(/^https:\/\/api\.ani\.zip\/mappings\?mal_id=(\d+)/)?.[1] : undefined
   if (malId) {

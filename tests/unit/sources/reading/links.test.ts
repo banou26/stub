@@ -117,7 +117,7 @@ test('stub\'s reader shows a book from its link only on a site it reads, at an e
   expect(readEdition('https://www.webtoons.com/en/canvas/charlotte-and-dribs/list?title_no=1122791'), 'a Canvas work').toBeUndefined()
   expect(readEdition('https://shonenjumpplus.com/episode/10834108156650024834'), 'the shared Japanese viewer').toBeUndefined()
   expect(readEdition('https://tapas.io/series/solo-leveling-comic/info'), 'a Tapas series, in English').toEqual({ origin: 'tapas', language: 'en' })
-  expect(readEdition('https://comic.naver.com/webtoon/list?titleId=747269'), 'a site with no form stub reads it in yet').toBeUndefined()
+  expect(readEdition('https://comic.naver.com/webtoon/list?titleId=747269'), 'Naver Webtoon in Korean').toEqual({ origin: 'naver', language: 'ko' })
   expect(readEdition('https://mangaplus.shueisha.co.jp/titles/100037'), 'no reading site').toBeUndefined()
   expect(readEdition('https://www.webtoons.com/list?title_no=3'), 'no edition').toBeUndefined()
   expect(readEdition('not a url')).toBeUndefined()

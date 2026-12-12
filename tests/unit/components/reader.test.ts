@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { atOf, columnWidth, edgesOf, near, placeOf, sameSizes, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
+import { atOf, columnWidth, edgesOf, holdAt, near, placeOf, stripLayout, sameSizes, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
 import { pages as tapasPages } from '../../../src/sources/tapas/pages'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
@@ -125,6 +125,53 @@ test('a Tapas episode read again lists the same pictures for the strip at new ad
 const madeOf = (heights: readonly number[], width = 690) => heights.map((height, index) => ({ url: `https://pictures.test/${index}.jpg`, width, height }))
 /** Tower of God's first chapter on Naver Webtoon, its five pictures 690 wide, as the design measured them. */
 const TOWER = madeOf([8280, 6348, 14_300, 10_819, 11_500])
+
+const boxes = TOWER.map(picture => ({ ...picture, height: 1600, exact: false as const }))
+
+test('learning a picture height holds the picture and fraction at the top of the screen, including the last screen', () => {
+  const before = edgesOf(boxes, 690)
+  const after = edgesOf(TOWER, 690)
+  expect(holdAt(before, after, -70), 'the reader header still in view').toBe(-70)
+  expect(holdAt(before, after, 0)).toBe(0)
+  expect(holdAt(before, after, 400), 'a quarter into the first, now 8280 high').toBe(2070)
+  expect(holdAt(before, after, 1600), 'the exact start of the second').toBe(8280)
+  expect(holdAt(before, after, 6800), 'a quarter into the last, even with the end on screen').toBeCloseTo(after[4]! + 11_500 / 4)
+  expect(holdAt(before, after, 8050), 'the end controls stay put').toBe(after.at(-1)! + 50)
+})
+
+test('an end made of stand-ins never reports finished, and each height lands without losing the kept place', () => {
+  for (const width of [360, 390, 690, 1077]) {
+    const heights = new Map<number, number>()
+    let layout = stripLayout(boxes, width, heights)
+    let at = atOf(layout.edges, 0.85, 0)
+    const screen = 2000
+    expect(at + screen).toBeGreaterThan(layout.edges.at(-1)!)
+    expect(layout.progress(at, screen)).toBeCloseTo(0.85)
+    expect(Math.round(layout.progress(at, screen) * 1000)).toBe(850)
+    // The picture at the top and its neighbours can finish in any order.
+    for (const index of [2, 0, 4, 3, 1]) {
+      heights.set(index, TOWER[index]!.height)
+      const next = stripLayout(boxes, width, heights)
+      at = holdAt(layout.edges, next.edges, at)
+      expect(next.progress(at, screen)).toBeCloseTo(0.85, 9)
+      expect(atOf(next.edges, 0.85, screen)).toBeCloseTo(at, 6)
+      layout = next
+    }
+    expect(layout.edges).toEqual(edgesOf(TOWER, width))
+    expect(layout.progress(layout.edges.at(-1)! - screen, screen)).toBe(1)
+  }
+})
+
+test('only stand-ins still in or below the view can postpone the end, including a chapter that looks one screen tall', () => {
+  const single = boxes.slice(0, 1)
+  expect(stripLayout(single, 390, new Map()).progress(0, 1024)).toBe(0)
+  expect(stripLayout(single, 390, new Map([[0, 900]])).progress(0, 1024)).toBe(1)
+  const last = stripLayout(boxes, 690, new Map([[4, 700]]))
+  expect(last.progress(6400, 900), 'unknown sizes all above').toBe(1)
+  expect(last.progress(6300, 900), 'one unknown still on screen').toBeLessThan(1)
+  const exact = stripLayout(TOWER, 690, new Map())
+  expect(exact.progress(exact.edges.at(-1)! - 900, 900)).toBe(1)
+})
 
 test('where the reader is, by picture: the picture at the screen\'s top and how far into it, over the chapter\'s picture count', () => {
   const even = edgesOf(madeOf(Array.from({ length: 10 }, () => 1000), 1000), 1000)

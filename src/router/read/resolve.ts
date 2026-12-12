@@ -20,8 +20,8 @@ export const COUNT_WAIT_MS = 5_000
 /** The viewer's tracking of the book once its subscription answered for it: the summary, and each tracker's state. */
 export type Counted = { summary?: Tracked, answers: readonly { state: string }[] }
 
-/** A chapter to open: its uri, and whether at its end rather than at its top or its kept place. */
-export type Opened = { uri: string, end: boolean }
+/** The chapter to open, at its end or its kept place. A lookup can name a chapter missing from the rows. */
+export type Opened = { uri: string, end: boolean, lookup?: { uri: string, after: number } }
 
 const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPosition[], languages: readonly string[], opens: (platform: ChapterPlatform) => boolean): Opened | null => {
   const readable = (row: ChapterRow) => row.platforms.filter(platform => platform.uri && opens(platform))
@@ -48,7 +48,17 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
   if (next) return at(next)
   // caught up in that language: the chapter read last in it, at its end, which offers each other language's next one
   const read = own.find(row => row.number !== undefined && row.number <= count)
-  if (read) return at(read, true)
+  if (read) {
+    const fallback = at(read, true)
+    // A gap between Naver's first and newest 20 rows is not the end of the book. Only ask for the
+    // index on opening Continue, never while drawing the button, and only in the reader's language.
+    if (language && (last || spokenLanguages(languages).includes(language))) {
+      const uri = own.filter(row => row.number !== undefined && row.number > count + 1).flatMap(readable)
+        .find(item => item.language === language && item.origin === 'naver' && item.access === 'NONE')?.uri
+      if (uri) return { ...fallback, lookup: { uri, after: count } }
+    }
+    return fallback
+  }
   return named ? { uri: first.uri!, end: false } : at(readRow(own, undefined).row!)
 }
 

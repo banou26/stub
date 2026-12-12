@@ -435,8 +435,10 @@ test('previous and next stay in the edition being read, never another\'s, and at
   expect(rows.slice(0, 6).map(row => row.platforms.map(platform => platform.origin).join()), 'the control: Naver Webtoon\'s newer rows come first').toEqual(Array(6).fill('naver'))
   const newest = editionOf(rows, 'webtoon:en.2154-315', opens)!
   expect(named(newest), 'English 313').toEqual([313, 'webtoon:en.2154-315', '(S2) Ep. 313 - Chapter 51, Colossal Story (2)'])
-  expect([named(newest.previous), named(newest.next), newest.others], 'its end: no Next, never Naver\'s 314, and no other edition past 313').toEqual([
-    [312, 'webtoon:en.2154-314', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)'], undefined, [],
+  expect([named(newest.previous), named(newest.next), newest.others.map(named)], 'its end: no Next, Korean 314 offered separately').toEqual([
+    [312, 'webtoon:en.2154-314', '(S2) Ep. 312 - Chapter 51, Colossal Story (1) (Season 2 Premiere)'], undefined, [
+      [314, 'naver:ko.747269-316', '314. Ep.51 거대 설화 (3)'],
+    ],
   ])
   const premiere = editionOf(rows, 'webtoon:en.2154-314', opens)!
   expect([named(premiere.previous), named(premiere.next)], 'English 312: the afterword before it, 313 after').toEqual([
@@ -446,7 +448,7 @@ test('previous and next stay in the edition being read, never another\'s, and at
   expect(named(german), 'German 309, its own title on a row Naver\'s opens').toEqual([308, 'webtoon:de.2582-309', 'Ep.308'])
   expect([named(german.previous), named(german.next)], 'its newest: 307 before it and nothing after').toEqual([[307, 'webtoon:de.2582-308', 'Ep.307'], undefined])
   expect(german.others.map(found => [found.platform.language, found.row.number, found.platform.uri]), 'the next chapter in each other edition, French\'s its 312').toEqual([
-    ['en', 311, 'webtoon:en.2154-312'], ['es', 311, 'webtoon:es.2208-312'], ['fr', 312, 'webtoon:fr.2175-314'],
+    ['ko', 311, 'naver:ko.747269-312'], ['en', 311, 'webtoon:en.2154-312'], ['es', 311, 'webtoon:es.2208-312'], ['fr', 312, 'webtoon:fr.2175-314'],
     ['id', 311, 'webtoon:id.2109-312'], ['th', 311, 'webtoon:th.2106-312'], ['zh', 311, 'webtoon:zh.2089-312'],
   ])
   const prologue = editionOf(rows, 'webtoon:fr.2175-1', opens)!
@@ -455,7 +457,7 @@ test('previous and next stay in the edition being read, never another\'s, and at
 })
 
 // the language menu of the reader: the same chapter in each edition the reader opens, for a reader of English
-test('the reader\'s language menu lists the editions of the chapter\'s row the reader opens, never Naver Webtoon\'s Korean, and one where no other edition has it', async () => {
+test('the reader\'s language menu lists the editions of the chapter\'s row the reader opens, including Naver Webtoon\'s Korean, and one where no other edition has it', async () => {
   const korean = await answerOf(naver, 'ag:(anilist:119257,naver:ko.747269)', Object.fromEntries(['DESC', 'ASC'].map(sort => [
     `https://comic.naver.com/api/article/list?titleId=747269&page=1&sort=${sort}`, recorded(`naver/list-747269-${sort.toLowerCase()}.json`),
   ])))
@@ -463,12 +465,12 @@ test('the reader\'s language menu lists the editions of the chapter\'s row the r
   const rows = chapterRows(slotsOf(editions, korean), ['en'])
   const opens = (platform: ChapterPlatform) => Boolean(READING_SITES.find(site => site.origin === platform.origin)?.reads)
   const menu = (uri: string) => editionOf(rows, uri, opens)!.editions.map(platform => `${platform.language} ${platform.uri}`)
-  const chapter313 = ['en webtoon:en.2154-315', 'es webtoon:es.2208-315', 'fr webtoon:fr.2175-315', 'id webtoon:id.2109-315', 'th webtoon:th.2106-315', 'zh webtoon:zh.2089-315']
+  const chapter313 = ['en webtoon:en.2154-315', 'es webtoon:es.2208-315', 'fr webtoon:fr.2175-315', 'id webtoon:id.2109-315', 'th webtoon:th.2106-315', 'zh webtoon:zh.2089-315', 'ko naver:ko.747269-315']
   expect(rows.find(row => row.number === 313)!.platforms.map(platform => platform.origin), 'the control: Naver Webtoon\'s Korean is on the row').toContain('naver')
-  expect(menu('webtoon:en.2154-315'), 'English 313: WEBTOON\'s six, in the row\'s order').toEqual(chapter313)
-  expect(menu('webtoon:fr.2175-315'), 'from French 313, the same six').toEqual(chapter313)
+  expect(menu('webtoon:en.2154-315'), 'English 313: all seven, in the row\'s order').toEqual(chapter313)
+  expect(menu('webtoon:fr.2175-315'), 'from French 313, the same seven').toEqual(chapter313)
   expect(menu('webtoon:en.2154-313'), 'the afterword, a special English alone lists').toEqual(['en webtoon:en.2154-313'])
-  expect(menu('webtoon:de.2582-309'), 'German 309, which only Naver Webtoon numbers as well').toEqual(['de webtoon:de.2582-309'])
+  expect(menu('webtoon:de.2582-309'), 'German 309, which only Naver Webtoon numbers as well').toEqual(['de webtoon:de.2582-309', 'ko naver:ko.747269-309'])
 })
 
 // each platform once on a row, the owner's word of 2026-12-11: "webtoon should only show once, not once per language"

@@ -192,7 +192,7 @@ for (const [size, options] of [
       await page.goto(`${origin}/title/${BOOK}`)
       const row = page.locator('[data-chapters] .chapter').nth(6)
       await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-      // Naver alone draws this row first, opening Naver's site in a new tab, until WEBTOON's editions answer
+      // Naver draws its Korean row first. Wait for WEBTOON's English edition before clicking.
       await expect(row.locator('a.open')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
       await expect(row.locator('.platform'), 'each platform once').toHaveCount(2)
       await row.scrollIntoViewIfNeeded()
@@ -224,7 +224,7 @@ for (const [size, options] of [
       const preview = page.locator('[data-party-scroll]')
       const row = preview.locator('[data-chapters] .chapter').nth(6)
       await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
-      // Naver alone draws this row first, opening Naver's site in a new tab, until WEBTOON's editions answer
+      // Naver draws its Korean row first. Wait for WEBTOON's English edition before clicking.
       await expect(row.locator('a.open')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`)
       await expect(row.locator('.platform'), 'each platform once').toHaveCount(2)
       await row.scrollIntoViewIfNeeded()
@@ -365,11 +365,13 @@ test('at the newest German chapter there is no Next: the end offers the next cha
   await expect(bottomBar(page).getByRole('link')).toHaveText(['Previous chapter Ch 307'], { useInnerText: true })
   const others = page.locator('.end .others > .step')
   await expect(others).toHaveText([
-    'Next chapter in EnglishCh 311', 'Next chapter in SpanishCh 311', 'Next chapter in FrenchCh 312',
+    'Next chapter in KoreanCh 311', 'Next chapter in EnglishCh 311', 'Next chapter in SpanishCh 311', 'Next chapter in FrenchCh 312',
     'Next chapter in IndonesianCh 311', 'Next chapter in ThaiCh 311', 'Next chapter in ChineseCh 311',
   ])
-  expect(await others.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual(
-    ['en.2154-312', 'es.2208-312', 'fr.2175-314', 'id.2109-312', 'th.2106-312', 'zh.2089-312'].map(id => `/read/${BOOK}/webtoon:${id}`))
+  expect(await others.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual([
+    '/read/' + BOOK + '/naver:ko.747269-312',
+    ...['en.2154-312', 'es.2208-312', 'fr.2175-314', 'id.2109-312', 'th.2106-312', 'zh.2089-312'].map(id => '/read/' + BOOK + '/webtoon:' + id),
+  ])
   const out = page.locator('.end > .out')
   await expect(out).toHaveText('Read on WEBTOON')
   await expect(out).toHaveAttribute('href', `${WEBTOON}/de/fantasy/omniscient-reader/ep308/viewer?title_no=2582&episode_no=309`)
@@ -685,7 +687,7 @@ test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the s
   await expect(page, 'a step of history').toHaveURL(reader(EN_313))
 })
 
-test('the chapter panel closes on Escape, its close button and a click on the chapter read, which stays where it was with no step of history, the focus back on Chapters; its other platforms\' icons open a new tab, and the arrows inside it open no chapter', async ({ page }) => {
+test('the chapter panel closes on Escape, its close button and a click on the chapter read, which stays where it was with no step of history, the focus back on Chapters, and the arrows inside it open no chapter', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await openChapter(page, EN_313, 146)
   await rowsAnswered(page, EN_312)
@@ -709,12 +711,6 @@ test('the chapter panel closes on Escape, its close button and a click on the ch
   await page.mouse.click(400, 450)
   await expect.poll(() => shown(bottomBar(page))).toBe(true)
   await chaptersControl(page).click()
-  const naver = panel(page).locator('.chapter').nth(6).locator('a.platform[target="_blank"]').first()
-  await expect(naver).toHaveAttribute('href', /^https:\/\/comic\.naver\.com\//)
-  const [tab] = await Promise.all([page.context().waitForEvent('page'), naver.click()])
-  await tab.close()
-  await expect(panel(page), 'open still').toBeVisible()
-  expect(page.url()).toBe(reader(EN_313))
   const [steps, first] = [await page.evaluate(() => history.length), await topPicture(page)]
   await reading(page).click({ position: { x: 4, y: 4 } })
   await expect(panel(page)).toHaveCount(0)
@@ -813,10 +809,10 @@ test('at 390 px the focus is back on Chapters each time the sheet closes, one cl
 })
 
 const languageControl = (page: Page, name: string) => bottomBar(page).getByRole('button', { name: `Language: ${name}` })
-const MENU_313 = ['English', 'Spanish', 'French', 'Indonesian', 'Thai', 'Chinese']
+const MENU_313 = ['English', 'Korean', 'Spanish', 'French', 'Indonesian', 'Thai', 'Chinese']
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-  test(`at ${width} px the language control shows the edition read by its two letters, and opens above it a menu naming in full each edition of the chapter the reader opens, the one read checked and focused, never Naver Webtoon's Korean`, async ({ page }) => {
+  test(`at ${width} px the language control shows the edition read by its two letters, and opens above it a menu naming in full each edition of the chapter the reader opens, the one read checked and focused, including Naver Webtoon's Korean`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await openChapter(page, EN_313, 146)
     await rowsAnswered(page, EN_312)
@@ -831,8 +827,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     const items = menu.getByRole('menuitemradio')
     await expect(items).toHaveCount(MENU_313.length)
     for (const [index, name] of MENU_313.entries()) await expect(items.nth(index)).toHaveAccessibleName(name)
-    await expect(items.nth(1), 'its two letters drawn at its end').toHaveText('SpanishES')
-    expect(await items.evaluateAll(items => items.map(item => item.getAttribute('aria-checked'))), 'English checked').toEqual(['true', 'false', 'false', 'false', 'false', 'false'])
+    await expect(items.nth(1), 'its two letters drawn at its end').toHaveText('KoreanKO')
+    expect(await items.evaluateAll(items => items.map(item => item.getAttribute('aria-checked'))), 'English checked').toEqual(MENU_313.map(name => String(name === 'English')))
     await expect(items.first(), 'the focus on it').toBeFocused()
     await page.mouse.move(1, 1)
     await expect(control, 'lit while its menu is open').toHaveCSS('background-color', 'rgba(255, 255, 255, 0.14)')
@@ -892,7 +888,7 @@ test('where no other edition has the chapter, the language control is drawn and 
   await page.waitForTimeout(500)
   await expect(page.getByRole('menu'), 'no menu').toHaveCount(0)
   await openChapter(page, EN_313, 146)
-  await expect(bottomBar(page).getByRole('button', { name: 'Language: English', disabled: false }), 'the control: one with six editions').toHaveAttribute('aria-haspopup', 'menu', { timeout: 30_000 })
+  await expect(bottomBar(page).getByRole('button', { name: 'Language: English', disabled: false }), 'the control: one with seven editions').toHaveAttribute('aria-haspopup', 'menu', { timeout: 30_000 })
 })
 
 test('the right arrow opens the next chapter and the left the previous one, never with a modifier held, and right to left they swap, as the chevrons do', async ({ page }) => {
@@ -3183,4 +3179,205 @@ test.describe('two English sources', () => {
     await expect(page).toHaveURL(origin + both(episode(EPISODES[4])))
     expect(await readsOf(page, 4)).toEqual([])
   })
+})
+
+// Naver Webtoon lists the pictures without sizes. Only the images themselves tell the reader how tall the boxes are.
+const naverAt = (no: number) => `https://comic.naver.com/webtoon/detail?titleId=747269&no=${no}`
+const korean = (no: number) => `naver:ko.747269-${no}`
+// Chapter thumbnails share the same folder as the strip. Leave them out of the counts and waits.
+const NAVER_PICTURES = /^https:\/\/shared-comic\.pstatic\.net\/thumb\/webtoon\/747269\/\d+\/(?!thumbnail_)/
+const naverSvg = (height: number) => ({
+  contentType: 'image/svg+xml',
+  body: `<svg xmlns="http://www.w3.org/2000/svg" width="690" height="${height}"><rect width="100%" height="100%" fill="#609"/></svg>`,
+})
+
+const madeNaver = (no: number, count: number) => [
+  '<script>',
+  'titleId: 747269,',
+  `article: {"no":${no},"subtitle":"A chapter"},`,
+  `prevArticle: {no: '${no - 1}'}, nextArticle: {no: '${no + 1}'},`,
+  '</script>',
+  ...Array.from({ length: count }, (_, index) => `<img id="content_image_${index}" src="https://image-comic.pstatic.net/webtoon/747269/${no}/${index}.jpg">`),
+].join('\n')
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`at ${width} px a Naver Webtoon chapter opens from the chapter panel in this tab, with its own order and no read ahead into the locked next chapter`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width, height })
+    const asked: string[] = []
+    const referers: string[] = []
+    const pictures = pictureRequests(page)
+    await page.route(NAVER_PICTURES, async route => {
+      asked.push(route.request().url())
+      const referer = await route.request().headerValue('referer')
+      if (referer) referers.push(referer)
+      await route.fulfill(naverSvg(1600))
+    })
+    await answerWebtoon(page, { [naverAt(317)]: { status: 302 } })
+    await openChapter(page, EN_313, 146)
+    await rowsAnswered(page, EN_312)
+    await chaptersControl(page).click()
+    const icon = panel(page).locator(`a.platform[href="/read/${BOOK}/${korean(316)}"]`)
+    await expect(icon).not.toHaveAttribute('target', '_blank')
+    await icon.click()
+    await expect(page).toHaveURL(reader(korean(316)))
+    await expect(panel(page)).toHaveCount(0)
+    await expect(boxes(page)).toHaveCount(100, { timeout: 30_000 })
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 314')
+    const source = topBar(page).locator('a.out')
+    await expect(source).toHaveAttribute('href', naverAt(316))
+    if (width > 768) await expect(source).toHaveAccessibleName('Read on Naver Webtoon')
+    else await expect(source).toBeHidden()
+    await expect(bottomBar(page).getByRole('link', { name: /Previous chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${korean(315)}`)
+    await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${korean(317)}`)
+    await expect.poll(() => drawn(page, 0)).toBe(690)
+    expect(asked.length, 'only pictures near the screen').toBeLessThan(10)
+    expect(asked[0]).toContain('/webtoon/747269/316/')
+    expect(asked[0]).not.toContain('?')
+    expect(await overflowX(page)).toBe(0)
+    await readTo(page, 90)
+    await expect.poll(() => drawn(page, 90)).toBe(690)
+    expect(pictures.filter(url => url.startsWith('https://image-comic.pstatic.net/')), 'never the first host').toEqual([])
+    expect(referers, 'the image host never receives the page address').toEqual([])
+    expect((await relayed(page)).filter(url => url.startsWith(naverAt(317)))).toEqual([])
+    await page.locator('.end .card').click()
+    await expect(page).toHaveURL(reader(korean(317)))
+    await expect(line(page).locator('p')).toHaveText('Naver Webtoon did not open this chapter')
+    await expect(line(page).getByRole('link', { name: 'Read on Naver Webtoon' })).toHaveAttribute('href', naverAt(317))
+    expect((await relayed(page)).filter(url => url.startsWith(naverAt(317)))).toHaveLength(1)
+    expect(page.context().pages()).toHaveLength(1)
+  })
+
+  test(`at ${width} px a Naver Webtoon chapter holds the same part of a picture as its height and a height above arrive, through resizing and Back`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width, height })
+    // The heights of Tower of God's first chapter on a row of the recorded book, learned out of order.
+    const held = TOWER.map(() => Promise.withResolvers<void>())
+    await answerWebtoon(page, {
+      [naverAt(314)]: { status: 200, body: madeNaver(314, held.length) },
+      [naverAt(315)]: { status: 302 },
+    })
+    await page.route(NAVER_PICTURES, async route => {
+      const index = Number(/\/(\d+)\.jpg$/.exec(route.request().url())![1])
+      await held[index]!.promise
+      await route.fulfill(naverSvg(TOWER[index]![1]))
+    })
+    await track(page, 311)
+    await page.goto(reader(korean(314)), { waitUntil: 'domcontentloaded' })
+    await expect(boxes(page)).toHaveCount(held.length, { timeout: 30_000 })
+    await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+    const boxHeight = (index: number) => boxes(page).nth(index).evaluate(box => box.getBoundingClientRect().height)
+    const atWidth = (height: number) => height * Math.min(width, 690) / 690
+    const still = async (expected: number) => {
+      await expect.poll(async () => {
+        const [index, offset] = await pictureAtTop(page)
+        return index === 2 ? Math.abs(offset - expected) : Infinity
+      }, 'one fifth of the way into the third picture').toBeLessThanOrEqual(2)
+      await expect(place(page)).toHaveText('44%')
+    }
+    try {
+      expect(await boxHeight(0)).toBeCloseTo(atWidth(1600), 1)
+      await readOn(page, 44)
+      await expect.poll(() => keptPlaces(page)).toEqual([[korean(314), 440, 1000, expect.any(Number)]])
+      await still(atWidth(1600) / 5)
+      // At 390 px the fifth lands between two screen pixels. Keep the fraction the browser reached.
+      const fraction = (await pictureAtTop(page))[1] / await boxHeight(2)
+      for (const index of [1, 2]) {
+        held[index]!.resolve()
+        await expect.poll(() => boxHeight(index)).toBeCloseTo(atWidth(TOWER[index]![1]), 1)
+        await still(atWidth(index === 1 ? 1600 : TOWER[2][1]) * fraction)
+      }
+      await page.setViewportSize({ width: 360, height: 740 })
+      await expect.poll(() => boxHeight(2)).toBeCloseTo(TOWER[2][1] * 360 / 690, 1)
+      await still(TOWER[2][1] * 360 / 690 * fraction)
+      await page.setViewportSize({ width, height })
+      await expect.poll(() => boxHeight(2)).toBeCloseTo(atWidth(TOWER[2][1]), 1)
+      await still(atWidth(TOWER[2][1]) * fraction)
+      await page.locator('.end .card').evaluate((a: HTMLAnchorElement) => a.click())
+      await expect(page).toHaveURL(reader(korean(315)))
+      await expect(line(page).locator('p')).toHaveText('Naver Webtoon did not open this chapter')
+      await page.goBack()
+      await expect(page).toHaveURL(reader(korean(314)))
+      await expect(boxes(page)).toHaveCount(held.length, { timeout: 30_000 })
+      await still(atWidth(TOWER[2][1]) * fraction)
+      expect(await boxHeight(1), 'the learned size above the window, kept for Back').toBeCloseTo(atWidth(TOWER[1][1]), 1)
+      await expect(count(page), 'a layout change is no reading').toHaveValue('311')
+      expect(await keptPlaces(page)).toEqual([[korean(314), 440, 1000, expect.any(Number)]])
+    } finally {
+      for (const answer of held) answer.resolve()
+    }
+  })
+}
+
+test('Continue in Korean crosses the gap between Naver’s first and latest 20 rows, counts the printed chapter and resumes inside it', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Naver includes the earlier entries as well. The overlap lets the reader verify where numbering starts.
+  const list = [1, 2, 20, 21, 22, 23].map(no => ({ no, subtitle: `${no - 1}. A chapter`, charge: false }))
+  const listed = (no: number) => `${madeNaver(no, 5)}\narticleList: ${JSON.stringify(list)},`
+  await answerWebtoon(page, {
+    [naverAt(21)]: { status: 200, body: listed(21) },
+    [naverAt(22)]: { status: 200, body: listed(22) },
+  })
+  await page.route(NAVER_PICTURES, route => route.fulfill(naverSvg(1600)))
+  await track(page, 19)
+  await page.evaluate(() => localStorage.setItem('stub.language', 'ko'))
+  await page.reload()
+  const button = page.locator('.actions a.play.read')
+  await expect(button).toHaveText('이어 읽기', { timeout: 30_000 })
+  await expect(button).toHaveAttribute('href', /^\/read\/ag:\(anilist:119257,[^/]*naver:ko\.747269[^/]*\)$/)
+  const read = (await button.getAttribute('href'))!
+  expect((await relayed(page)).filter(url => url.startsWith(naverAt(316))), 'drawing the button asks for no chapter').toEqual([])
+  await button.click()
+  await expect(page).toHaveURL(`${origin}${read}/${korean(21)}`, { timeout: 30_000 })
+  await expect(boxes(page)).toHaveCount(5, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 }).locator('.number')).toContainText('20')
+  await expect(bottomBar(page).locator('.step.next')).toHaveAttribute('href', `${read}/${korean(22)}`)
+  await expect(bottomBar(page).locator('.step:not(.next)')).toHaveAttribute('href', `${read}/${korean(20)}`)
+  await expect.poll(() => drawn(page, 0)).toBe(690)
+  expect((await relayed(page)).filter(url => url.startsWith(naverAt(316)))).toHaveLength(1)
+  await readOn(page, 44)
+  await expect.poll(() => keptPlaces(page)).toEqual([[korean(21), 440, 1000, expect.any(Number)]])
+  await page.goto(`${origin}/read/${BOOK}`)
+  await expect(page).toHaveURL(reader(korean(21)), { timeout: 30_000 })
+  await expect(place(page)).toHaveText('44%', { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 }).locator('.number')).toContainText('20')
+  await expect(count(page)).toHaveValue('19', { timeout: 30_000 })
+  await readOn(page, 86)
+  await expect.poll(() => keptPlaces(page)).toEqual([[korean(21), expect.any(Number)]])
+  await expect(count(page)).toHaveValue('20')
+  await page.locator('.end .card').click()
+  await expect(page).toHaveURL(reader(korean(22)))
+  await expect(boxes(page)).toHaveCount(5)
+  await expect(page.getByRole('heading', { level: 1 }).locator('.number')).toContainText('21')
+})
+
+test('a Naver Webtoon placeholder can fit on screen without counting the chapter as finished', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const last = Promise.withResolvers<void>()
+  await answerWebtoon(page, { [naverAt(314)]: { status: 200, body: madeNaver(314, 2) } })
+  await page.route(NAVER_PICTURES, async route => {
+    const second = route.request().url().endsWith('/1.jpg')
+    if (second) await last.promise
+    await route.fulfill(naverSvg(second ? 8280 : 1600))
+  })
+  await track(page, 311)
+  try {
+    await page.goto(reader(korean(314)), { waitUntil: 'domcontentloaded' })
+    await expect(boxes(page)).toHaveCount(2, { timeout: 30_000 })
+    await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
+    await expect.poll(() => drawn(page, 0)).toBe(690)
+    await readOn(page, 74)
+    expect(await strip(page).evaluate(s => s.getBoundingClientRect().bottom), 'the apparent end is in sight').toBeLessThan(900)
+    await expect.poll(() => keptPlaces(page)).toEqual([[korean(314), 740, 1000, expect.any(Number)]])
+    last.resolve()
+    await expect.poll(() => boxes(page).last().evaluate(el => el.getBoundingClientRect().height)).toBe(8280)
+    await expect(place(page)).toHaveText('74%')
+    await expect(count(page)).toHaveValue('311')
+    await readOn(page, 86)
+    await expect(count(page), 'the reader scrolled on').toHaveValue('312')
+  } finally {
+    last.resolve()
+  }
 })

@@ -70,11 +70,11 @@ export const sameSizes = (pictures: readonly ChapterPicture[], others: readonly 
   pictures.length === others.length && pictures.every(({ width, height }, index) => others[index]!.width === width && others[index]!.height === height)
 
 /** Where each picture starts down a strip `width` wide, every picture at that width, then where the last one ends. */
-export const edgesOf = (pictures: readonly ChapterPicture[], width: number): number[] => {
+export const edgesOf = (pictures: readonly ChapterPicture[], width: number, heights?: ReadonlyMap<number, number>): number[] => {
   let top = 0
-  return [...pictures.map(({ width: own, height }) => {
+  return [...pictures.map(({ width: own, height }, index) => {
     const at = top
-    top += width * height / own
+    top += width * (heights?.get(index) ?? height) / own
     return at
   }), top]
 }
@@ -117,6 +117,28 @@ export const atOf = (edges: readonly number[], place: number, screen: number): n
   const count = edges.length - 1
   const index = Math.floor(place * count)
   return edges[index]! + (place * count - index) * (edges[index + 1]! - edges[index]!)
+}
+
+/** The same picture and fraction at the top after learning a height. A zero-height screen keeps
+ * the last visible picture distinct from the end. Above and below the strip, hold the gap in pixels. */
+export const holdAt = (before: readonly number[], after: readonly number[], at: number): number => {
+  if (at <= 0) return at
+  if (at >= before.at(-1)!) return after.at(-1)! + (at - before.at(-1)!)
+  return atOf(after, placeOf(before, at, 0), 0)
+}
+
+/**
+ * The strip as laid out now. Each height is kept at its picture's listed width. While any box on or
+ * below the screen is still a stand-in, its end can move down. Report the picture and fraction then,
+ * even on a screen that looks like the last, so a taller picture never takes a finished chapter back.
+ */
+export const stripLayout = (pictures: readonly ChapterPicture[], width: number, heights: ReadonlyMap<number, number>) => {
+  const edges = edgesOf(pictures, width, heights)
+  const last = pictures.findLastIndex((picture, index) => picture.exact === false && !heights.has(index))
+  const progress = (at: number, screen: number) => last >= 0 && at < edges[last + 1]!
+    ? Math.min(0.999, placeOf(edges, at, 0))
+    : placeOf(edges, at, screen)
+  return { edges, progress }
 }
 
 // each arrow's chapter, left to right and right to left, so the arrow points where the chevron does

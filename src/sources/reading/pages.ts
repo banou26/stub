@@ -2,6 +2,7 @@ import type { FetchLike } from '../../worker/backoff'
 
 import { site, siteAsks, type Site } from '../../site'
 import { disabledOrigins } from '../../worker/disabled-origins'
+import { pages as naver } from '../naver/pages'
 import { pages as tapas } from '../tapas/pages'
 import { pages as webtoon } from '../webtoon/pages'
 import { READING_SITES, type ReadingSite } from './sites'
@@ -12,12 +13,15 @@ import { READING_SITES, type ReadingSite } from './sites'
  */
 export type ChapterPicture = { url: string, width: number, height: number, exact?: false }
 
+/** A chapter listed on the chapter page itself, including those outside the book's first and latest rows. */
+export type ListedChapter = { uri: string, title: string, number?: number, locked: boolean }
+
 /**
  * What reading a chapter's page answers:
  *
  * - `pictures`: every picture of the chapter, in reading order, and where the platform's page names them, the chapter's
  *   `title`, its `previous` and `next` chapters in the platform's own order as unit uris (none at either end), and
- *   whether that next chapter is locked, `nextLocked`;
+ *   whether that next chapter is locked, `nextLocked`, and the chapter index on the page, `list`;
  * - `gone`: the platform answered that the chapter is not there, as it answers a chapter no longer free and one that
  *   never existed alike;
  * - `not-opened`: the platform answered a page that shows no chapter, or shows another than the one asked; where that
@@ -28,11 +32,11 @@ export type ChapterPicture = { url: string, width: number, height: number, exact
  * A read that fails (a relay error, a 5xx, no network) throws.
  */
 export type ChapterAnswer =
-  | { kind: 'pictures', pictures: ChapterPicture[], previous?: string, next?: string, nextLocked?: boolean, title?: string }
+  | { kind: 'pictures', pictures: ChapterPicture[], previous?: string, next?: string, nextLocked?: boolean, title?: string, list?: ListedChapter[] }
   | { kind: 'gone' }
   | { kind: 'not-opened', previous?: string, next?: string, signedIn?: boolean }
 
-const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon, tapas }
+const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon, tapas, naver }
 
 /**
  * A chapter's read on the viewer's own session on its platform, by the chapter's id: the platform's answer, or nothing

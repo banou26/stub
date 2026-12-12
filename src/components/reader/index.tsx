@@ -5,7 +5,7 @@ import { RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
-import { edgesOf, near, placeOf, RETRIES } from './strip'
+import { edgesOf, holdAt, near, RETRIES, stripLayout } from './strip'
 
 /**
  * Where the reader is: `top`, the share of the strip above the screen's top, which every width keeps, as each picture's
@@ -85,9 +85,11 @@ const style = css`
  * sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that
  * gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
  */
-const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }: {
+const Reader = ({ pictures, heights, sidebar, start, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
   sidebar: boolean
+  /** Heights learned at each picture's listed width, kept for Back and shared with seeks. */
+  heights: Map<number, number>
   start?: number
   onPlace?: (place: Place) => void
   onBroken?: () => void
@@ -96,6 +98,7 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
 }) => {
   const intl = useIntl()
   const strip = useRef<HTMLOListElement>(null)
+  const learn = useRef<(index: number, img: HTMLImageElement) => void>(undefined)
   const place = useRef(start ?? 0)
   const told = useRef({ onPlace, onBroken, onFailed })
   told.current = { onPlace, onBroken, onFailed }
@@ -111,7 +114,7 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
   const [, setDrawn] = useState(0)
   const redraw = () => setDrawn(count => count + 1)
   const lead = useMemo(() => {
-    const edges = edgesOf(pictures, 1)
+    const edges = edgesOf(pictures, 1, heights)
     return Math.max(0, edges.findIndex(edge => edge > place.current * edges.at(-1)!) - 1)
   }, [])
 
@@ -129,8 +132,10 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
       // a scroll heard after the strip's width changed and before the observer is told is the browser's: the place
       // goes back first
       if (wide !== width) return jump()
-      if (!own) place.current = Math.max(0, -top / height)
-      const edges = edgesOf(pictures, wide)
+      // A scroll event from our own correction can arrive a frame later, rounded to a whole pixel.
+      // Keep the exact fraction until the viewer moves, or the next tall picture magnifies that rounding.
+      if (!own && scrollY !== last) place.current = Math.max(0, -top / height)
+      const { edges, progress } = stripLayout(pictures, wide, heights)
       const next = near(edges, -top, innerHeight)
       setShown(shown => shown[0] === next[0] && shown[1] === next[1] ? shown : next)
       const { scrollHeight, clientHeight } = document.documentElement
@@ -139,13 +144,33 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
       const theirs = !own && (scrollY > last || (scrollY < last && performance.now() - felt < FELT_MS && scrollY + clientHeight < scrollHeight - 1))
       if (theirs) feel()
       const by = own ? 0 : scrollY - last
-      told.current.onPlace?.({ top: place.current, progress: placeOf(edges, -top, innerHeight), moved: theirs ? by : 0, by })
+      told.current.onPlace?.({ top: place.current, progress: progress(-top, innerHeight), moved: theirs ? by : 0, by })
       last = scrollY
     }
     const jump = () => {
       const { top, height, width: wide } = element.getBoundingClientRect()
       width = wide
       scrollTo({ top: place.current > 0 ? scrollY + top + place.current * height : 0, behavior: 'instant' })
+      update(true)
+    }
+    learn.current = (index, img) => {
+      const picture = pictures[index]!
+      if (picture.exact !== false || heights.has(index) || !img.naturalWidth || !img.naturalHeight) return
+      // A scroll awaiting its frame still belongs to the viewer. Count it before moving the window ourselves.
+      if (scrollY !== last) update(false)
+      if (element.getBoundingClientRect().width !== width) jump()
+      const { top, height: length } = element.getBoundingClientRect()
+      const before = edgesOf(pictures, width, heights)
+      const height = picture.width * img.naturalHeight / img.naturalWidth
+      heights.set(index, height)
+      const offset = top < 0 ? place.current * length : -top
+      const at = holdAt(before, edgesOf(pictures, width, heights), offset)
+      // Change the box and restore the same part of the picture in one turn, before the browser paints.
+      img.parentElement!.style.aspectRatio = `${picture.width} / ${height}`
+      if (at !== -top) scrollTo({ top: scrollY + top + at, behavior: 'instant' })
+      const box = element.getBoundingClientRect()
+      const reached = Math.abs(at + box.top) <= 1 ? at : -box.top
+      place.current = Math.max(0, reached / box.height)
       update(true)
     }
     const scrolled = () => {
@@ -160,6 +185,7 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
     addEventListener('scroll', scrolled, { passive: true })
     for (const input of INPUTS) addEventListener(input, feel, { capture: true, passive: true })
     return () => {
+      learn.current = undefined
       cancelAnimationFrame(frame)
       resized.disconnect()
       removeEventListener('scroll', scrolled)
@@ -225,7 +251,7 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
         const tried = tries.current.get(index)
         const url = loaded.current.get(index) ?? picture.url
         return (
-          <li key={index} className={gaveUp(index) ? 'failed' : undefined} style={{ aspectRatio: `${picture.width} / ${picture.height}` }}>
+          <li key={index} className={gaveUp(index) ? 'failed' : undefined} style={{ aspectRatio: `${picture.width} / ${heights.get(index) ?? picture.height}` }}>
             {
               gaveUp(index)
                 ? <button type="button" onClick={() => retry(index)}><RotateCw size={18} aria-hidden="true"/>{retryLabel}</button>
@@ -238,8 +264,9 @@ const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }
                       alt={name}
                       decoding="async"
                       fetchPriority={index === 0 || index === lead ? 'high' : undefined}
-                      onLoad={() => {
+                      onLoad={event => {
                         loaded.current.set(index, url)
+                        learn.current?.(index, event.currentTarget)
                         if (failing.current.delete(index)) armed.current = true
                       }}
                       onError={() => fail(index)}

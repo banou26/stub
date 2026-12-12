@@ -1,7 +1,8 @@
 import type { FetchLike } from '../../worker/backoff'
-import type { ChapterAnswer, ChapterPicture } from '../reading/pages'
+import type { ChapterAnswer, ChapterPicture, ListedChapter } from '../reading/pages'
 
 import { asking, attribute, GONE, isRedirect, NOT_OPENED, opened } from '../reading/chapter-page'
+import { numberUnits } from '../reading/units'
 import { chapterOf } from './address'
 import { origin, PICTURES } from './extractor'
 
@@ -30,6 +31,28 @@ const articleOf = (page: string): { no?: unknown, subtitle?: unknown } | undefin
   }
 }
 
+// The book lists two windows of 20 chapters. The reader page lists the free chapters between them too.
+// Keep only an ordered index containing this chapter. A broken index must never cost the reader the pictures.
+const listOf = (page: string, edition: string, current: string): ListedChapter[] | undefined => {
+  const text = /^\s*articleList: (\[.*\]),$/m.exec(page)?.[1]
+  if (!text) return
+  try {
+    const rows = JSON.parse(text) as { no: number, subtitle: string, charge: boolean }[]
+    let previous = 0
+    for (const row of rows) {
+      if (!Number.isSafeInteger(row?.no) || row.no <= previous || typeof row.subtitle !== 'string' || typeof row.charge !== 'boolean') return
+      previous = row.no
+    }
+    if (!rows.some(row => String(row.no) === current)) return
+    const numbers = numberUnits(rows.map(row => ({ title: row.subtitle, sequence: row.no })))
+    return rows.map((row, index) => ({
+      uri: `${edition}-${row.no}`, title: row.subtitle, number: numbers[index]!.unitNumber, locked: row.charge,
+    }))
+  } catch {
+    return undefined
+  }
+}
+
 const answerOf = (page: string, { language, title, no }: NonNullable<ReturnType<typeof chapterOf>>): ChapterAnswer => {
   const article = articleOf(page)
   const named = /\btitleId: (\d+),/.exec(page)?.[1] === title && String(article?.no) === no
@@ -43,7 +66,9 @@ const answerOf = (page: string, { language, title, no }: NonNullable<ReturnType<
     return at ? `${origin}:${language}.${title}-${at}` : undefined
   }
   const next = neighbour('nextArticle')
+  const list = named && listOf(page, `${origin}:${language}.${title}`, no)
   return opened(named, pictures, {
+    ...(list && { list }),
     previous: uriOf(neighbour('prevArticle')),
     next: uriOf(next),
     nextLocked: /\bcharge: true\b/.test(next),

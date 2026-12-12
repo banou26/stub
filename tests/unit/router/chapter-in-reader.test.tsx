@@ -14,8 +14,9 @@ const platform = (origin: string, access: ChapterPlatform['access']): ChapterPla
   ({ origin, uri: `${origin}:en.x-1`, url: 'https://example.org/1', own: true, access })
 
 // the owner's 1B (2026-12-12): a chapter the platform does not open signed out opens stub's reader too, on its page
-test('a Tapas chapter opens stub\'s reader whatever reading it needs, one that needs an account or a payment too', () => {
+test('a Tapas, WEBTOON or Naver Webtoon chapter opens stub\'s reader whatever reading it needs, one that needs an account or a payment too', () => {
   for (const access of ['NONE', 'ACCOUNT', 'PAID'] as const) {
+    expect(inReader(platform('naver', access)), `Naver Webtoon, ${access}`).toBe(true)
     expect(inReader(platform('tapas', access)), `Tapas, ${access}`).toBe(true)
     expect(inReader(platform('webtoon', access)), `WEBTOON, ${access}`).toBe(true)
   }

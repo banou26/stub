@@ -3823,7 +3823,7 @@ test('a webtoon on Tapas lists its specials above its first episodes, each row a
   }
 })
 
-const NAVER = 'https://comic.naver.com/webtoon/detail?titleId=747269'
+const NAVER = `/read/${OMNISCIENT_READER}/naver:ko.747269-`
 
 // Omniscient Reader on Naver Webtoon, as recorded: its Korean rows join WEBTOON's by number, and its paid early rows,
 // which no other edition lists yet, come above its newest free one
@@ -3844,10 +3844,10 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
     const paid = rows.first()
     await expect(paid.locator('.title')).toHaveText('319. Ep.53 구원의 마왕 (1)')
     expect(await platformsOf(paid), `${width} px: on Naver Webtoon alone, in Korean, bought`).toEqual([['Read on Naver Webtoon in Korean, Premium', 'KO']])
-    await expect(paid.locator('a.open')).toHaveAttribute('href', `${NAVER}&no=321`)
-    await expect(paid.locator('a.open')).toHaveAttribute('target', '_blank')
+    await expect(paid.locator('a.open')).toHaveAttribute('href', `${NAVER}321`)
+    await expect(paid.locator('a.open')).not.toHaveAttribute('target', '_blank')
     await expect(paid.locator('.date'), 'free in 32 days, which is no date').toHaveCount(0)
-    await expect(rows.nth(5).locator('a.open'), 'the newest free one').toHaveAttribute('href', `${NAVER}&no=316`)
+    await expect(rows.nth(5).locator('a.open'), 'the newest free one').toHaveAttribute('href', `${NAVER}316`)
     await expect(rows.nth(5).locator('.date')).toHaveAttribute('datetime', '2026-12-08')
     const joined = rows.nth(6)
     await expect(joined.locator('.title'), 'WEBTOON\'s English first').toHaveText('(S2) Ep. 313 - Chapter 51, Colossal Story (2)')
@@ -3855,7 +3855,7 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
       ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'],
     ])
     const icon = joined.locator('.platforms > a.platform').nth(1)
-    await expect(icon).toHaveAttribute('href', `${NAVER}&no=315`)
+    await expect(icon).toHaveAttribute('href', `${NAVER}315`)
     await expect(icon.locator('img'), 'AniList\'s icon for Naver Webtoon').toHaveAttribute('src', naver.icon!)
     await joined.scrollIntoViewIfNeeded()
     await expect.poll(() => icon.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its icon`).toBe(64)
@@ -3865,9 +3865,9 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
     expect((await pillLook(icon.locator('.language'))).contrast, `${width} px: its mark holds AA`).toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
 
-    const [tab] = await Promise.all([page.context().waitForEvent('page'), icon.click()])
-    await expect.poll(() => tab.url(), `${width} px: its icon opens Naver's chapter in a new tab`).toBe(`${NAVER}&no=315`)
-    await tab.close()
+    await icon.click()
+    await expect(page).toHaveURL(origin + NAVER + '315')
+    expect(page.context().pages(), 'the chapter opens in this tab').toHaveLength(1)
   }
 
   // a reader of Korean, the page in Korean
@@ -3878,7 +3878,7 @@ test('a webtoon\'s Naver Webtoon chapters join WEBTOON\'s, its icon marked KO af
   const rows = chapterList(page).locator('.chapter')
   await expect(rows.nth(6).locator('.title'), 'Naver\'s title first').toHaveText('313. Ep.51 거대 설화 (2)', { timeout: 30_000 })
   await expect.poll(async () => (await platformsOf(rows.nth(6))).map(([, mark]) => mark), 'Naver Webtoon first, unmarked, then WEBTOON by its English').toEqual([null, 'EN'])
-  await expect(rows.nth(6).locator('a.open'), 'the row opens Naver\'s chapter').toHaveAttribute('href', `${NAVER}&no=315`)
+  await expect(rows.nth(6).locator('a.open'), 'the row opens Naver\'s chapter').toHaveAttribute('href', `${NAVER}315`)
   await expect(rows.nth(8).locator('.title'), 'Naver\'s own afterword').toHaveText('시즌1 후기 만화')
   expect(await overflowX(page)).toBe(0)
 })
@@ -4275,13 +4275,13 @@ test('for a reader of Korean, Omniscient Reader\'s Continue at chapter 314 opens
     else await page.goto(`${origin}/media/${OMNISCIENT_READER}`)
     const root = where === 'its page' ? page : modal(page)
     const read = readButton(root)
-    await expect(read, where).toHaveAttribute('href', `${NAVER}&no=317`, { timeout: 30_000 })
+    await expect(read, where).toHaveAttribute('href', `${NAVER}317`, { timeout: 30_000 })
     await expect(read, where).toHaveText('이어 읽기')
     await expect(read, `${where}: where it opens, and that it is paid, in its tooltip`).toHaveAttribute('title', 'Naver Webtoon에서 읽기, 프리미엄')
-    const icon = chapterList(root).locator(`.chapter a.platform[href="${NAVER}&no=317"]`)
+    const icon = chapterList(root).locator(`.chapter a.platform[href="${NAVER}317"]`)
     await expect(icon, `${where}: as its row's icon says`).toHaveAttribute('title', 'Naver Webtoon에서 읽기, 프리미엄')
     await expect(icon.locator('.lock')).toHaveCount(1)
-    const free = chapterList(root).locator(`.chapter a.platform[href="${NAVER}&no=316"]`)
+    const free = chapterList(root).locator(`.chapter a.platform[href="${NAVER}316"]`)
     await expect(free, `${where}: the control, the free 314th`).toHaveAttribute('title', 'Naver Webtoon에서 읽기')
     await expect(free.locator('.lock')).toHaveCount(0)
   }

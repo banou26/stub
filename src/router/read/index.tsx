@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import type { RouteParams } from '../path'
-import type { ChapterAnswer } from '../../sources/reading/pages'
+import type { ChapterAnswer, ChapterPicture, ListedChapter } from '../../sources/reading/pages'
 import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Offer } from './log-in'
@@ -16,7 +16,7 @@ import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { atOf, columnWidth, edgesOf, PHONE, placeOf, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
+import { atOf, columnWidth, PHONE, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripLayout, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -24,6 +24,7 @@ import { languageName } from '../../sources/catalog'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { readEdition } from '../../sources/reading/links'
 import { READING_SITES } from '../../sources/reading/sites'
+import { chapterOf as naverChapterOf } from '../../sources/naver/address'
 import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
 import { readingLogIns } from '../../tracking/site-sessions'
@@ -42,6 +43,7 @@ import { useResume } from '../watch/resume'
 import { Choices } from './choices'
 import { useReadingLiveActivity } from './live-activity'
 import { didNotHold, offerOf } from './log-in'
+import { chapterFromIndex, shareList } from './naver-index'
 import { ChapterPanel } from './panel'
 import { createReadingLink, type ReadingLink } from './progress'
 import { COUNT_WAIT_MS } from './resolve'
@@ -53,12 +55,13 @@ type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
 const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | undefined>> = {
   webtoon: id => chapterOf(id)?.address,
   tapas: id => tapasChapterOf(id)?.address,
+  naver: id => naverChapterOf(id)?.address,
 }
 
 // The platforms whose chapter pages name the chapters before and after in the platform's own order, which Previous and
 // Next follow alone: their lists are two windows of 20 rows, the first and the newest, whose gap the rows' own order
 // would jump
-const OWN_ORDER: ReadonlySet<ReadingSite['family']> = new Set(['tapas'])
+const OWN_ORDER: ReadonlySet<ReadingSite['family']> = new Set(['tapas', 'naver'])
 
 // The platforms whose picture addresses stop answering: Tapas signs each for the hour after its page is read, and
 // refuses it past it (2026-12-12), so a picture that fails reads the page afresh for new ones
@@ -67,6 +70,21 @@ const EXPIRING: ReadonlySet<ReadingSite['family']> = new Set(['tapas'])
 // Each chapter's answer this tab has read, by uri, so Back to one and a Next read ahead draw it at once and nothing is
 // asked twice; a failed read is not kept
 const kept = new Map<string, ChapterAnswer>()
+const indexes = new Map<string, ListedChapter[]>()
+const keepChapter = (uri: string, answer: ChapterAnswer) => {
+  kept.set(uri, answer.kind === 'pictures' && answer.list ? { ...answer, list: shareList(indexes, answer.list) } : answer)
+}
+
+// Back uses the same boxes as the chapter we left. Forget the heights with the chapter's pictures.
+const learned = new WeakMap<readonly ChapterPicture[], Map<number, number>>()
+const heightsOf = (pictures: readonly ChapterPicture[]) => {
+  let heights = learned.get(pictures)
+  if (!heights) {
+    heights = new Map()
+    learned.set(pictures, heights)
+  }
+  return heights
+}
 
 // The fresh reads of chapters' pages for a picture that failed, by uri, while they are read, so a chapter is read one at
 // a time
@@ -849,7 +867,7 @@ const Step = ({ href, label, target, word, next = false, onClick }: { href: stri
 /**
  * A chapter of a book in stub's reader, at `/read/<book>/<chapter uri>`: its pictures read from the chapter's uri alone,
  * the book's details and chapter rows asked at once beside them. A failed read is asked again afresh as RETRIES says
- * before its line shows. The edition being read gives the previous and next chapters, on Tapas those its page names
+ * before its line shows. The edition being read gives the previous and next chapters, on Tapas and Naver those its page names
  * where a row holds them; at its end the next one waits as a card, or, at the edition's newest, the next chapter in each
  * other edition the reader opens. The platform turned off, here or anywhere the setting follows, stops the chapter at
  * once.
@@ -897,7 +915,10 @@ const Chapter = () => {
   // Only the platform's answer rules it out, for this visit. A failed request still offers Retry.
   if (declined) refused.current.add(chapterUri)
   if (result?.kind === 'pictures') refused.current.delete(chapterUri)
-  const held = (uri: string | undefined) => uri && rows ? editionOf(rows, uri, opens, refused.current) : undefined
+  const index = result?.kind === 'pictures' && result.list
+  const held = (uri: string | undefined) => uri && rows
+    ? editionOf(rows, uri, opens, refused.current) ?? (index ? chapterFromIndex(rows, index, uri) : undefined)
+    : undefined
   const edition = held(chapterUri)
   const preferred = edition?.preferred.uri
   const chosen = opening?.uri === chapterUri || (!result && landing.current === chapterUri)
@@ -931,7 +952,7 @@ const Chapter = () => {
         const read = left ? undefined : await readChapter(chapterUri, retried?.uri === chapterUri || index > 0, true).catch(() => undefined)
         if (left) return
         if (read) {
-          if (read.kind !== 'refused') kept.set(chapterUri, read)
+          if (read.kind !== 'refused') keepChapter(chapterUri, read)
           if (checking.delete(chapterUri) && didNotHold(read)) unheld.add(origin)
           return setAnswer({ uri: chapterUri, shown: read })
         }
@@ -970,8 +991,8 @@ const Chapter = () => {
           const strip = root.current?.querySelector('ol.strip')
           if (!strip) return
           const { top, width } = strip.getBoundingClientRect()
-          const edges = edgesOf(shown.pictures, width)
-          if (Math.round(placeOf(edges, -top, innerHeight) * 1000) === time) return
+          const { edges, progress } = stripLayout(shown.pictures, width, heightsOf(shown.pictures))
+          if (Math.round(progress(-top, innerHeight) * 1000) === time) return
           sought.current = true
           scrollTo({ top: scrollY + top + atOf(edges, time / 1000, innerHeight), behavior: 'instant' })
         },
@@ -1020,7 +1041,7 @@ const Chapter = () => {
     const { top, progress, by } = where
     link?.place(where)
     place.current = { top, time: Math.round(progress * 1000) }
-    const percent = Math.round(progress * 100)
+    const percent = progress === 1 ? 100 : Math.min(99, Math.round(progress * 100))
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
     // by the window's own move, the viewer's or not: a scroll bar dragged up brings the bars back as a wheel does
     if (by && !sought.current) setBars(by < 0)
@@ -1067,8 +1088,8 @@ const Chapter = () => {
     cancelReset()
   }
 
-  // on a platform that names them on its pages, the chapters it names, each where a row of the book holds it, so none
-  // is drawn while its page is not read or names none a row holds; elsewhere the edition's own in the rows
+  // Follow the platform's own neighbours even where the book skips the middle of the list.
+  // Without those names, a Next at the boundary could jump straight to the newest chapters.
   const ordered = site !== undefined && OWN_ORDER.has(site.family)
   const answered = shown?.kind === 'pictures' || shown?.kind === 'not-opened' ? shown : undefined
   const neighbour = (direction: 'previous' | 'next') => {
@@ -1090,10 +1111,11 @@ const Chapter = () => {
   const next = neighbour('next')
   // never a chapter its row says needs an account or a payment, which the read would not open, and never on the viewer's
   // session; a chapter it finds not opened is not kept, so once opened it is read again, on that session where it reads
-  const ahead = !off && (percent ?? 0) >= AHEAD && next?.platform.access === 'NONE' && next.platform.uri
+  const locked = answered?.kind === 'pictures' && answered.nextLocked && next?.platform.origin === origin
+  const ahead = !off && !locked && (percent ?? 0) >= AHEAD && next?.platform.access === 'NONE' && next.platform.uri
     && !refused.current.has(next.platform.uri) ? next.platform.uri : undefined
   useEffect(() => {
-    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused' && read.kind !== 'not-opened') kept.set(ahead, read) }, () => {})
+    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused' && read.kind !== 'not-opened') keepChapter(ahead, read) }, () => {})
   }, [ahead])
 
   const [, setFreshened] = useState(0)
@@ -1109,7 +1131,7 @@ const Chapter = () => {
         const listed = kept.get(uri)
         if (read.kind !== 'pictures' || listed?.kind !== 'pictures' || !sameSizes(read.pictures, listed.pictures)) return
         if (read.pictures.every(({ url }, index) => url === listed.pictures[index]!.url)) return
-        kept.set(uri, read)
+        keepChapter(uri, read)
       }, () => {}).finally(() => freshening.delete(uri))
       freshening.set(uri, asked)
     }
@@ -1403,6 +1425,7 @@ const Chapter = () => {
                   key={chapterUri}
                   pictures={shown.pictures}
                   sidebar={side}
+                  heights={heightsOf(shown.pictures)}
                   start={place.current.top}
                   onPlace={moved}
                   onBroken={broken}

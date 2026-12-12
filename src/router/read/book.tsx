@@ -6,6 +6,7 @@ import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams } from 'wouter'
 
+import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import { asksReading } from '../../site'
 import { safeHttpUrl } from '../../utils/url'
@@ -19,6 +20,7 @@ import { getRoutePath, Route } from '../path'
 import { cancelReset, keepRow } from '../scroll-reset'
 import { readOn } from '../title/facts'
 import { PLACE, style } from './index'
+import { continueFromIndex } from './naver-index'
 import { COUNT_WAIT_MS } from './resolve'
 
 /**
@@ -52,11 +54,34 @@ const Book = ({ retry }: { retry: () => void }) => {
   const opened = useBookChapter({ rows, settled, links: book?.streamingLinks, tracking, late })
   useEffect(() => {
     if (!opened) return
-    if (opened.end) keepRow(PLACE, 1)
-    navigate(getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: opened.uri }), { replace: true })
-    // the strip puts itself at the end kept, which the window's reset a new address asks would undo
-    if (opened.end) cancelReset()
-  }, [opened?.uri, opened?.end])
+    const go = (uri: string, end: boolean) => {
+      if (end) keepRow(PLACE, 1)
+      navigate(getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: uri }), { replace: true })
+      // The strip opens at the end we kept. A scroll reset on the new address would undo it.
+      if (end) cancelReset()
+    }
+    const { lookup } = opened
+    if (!lookup || !rows) return go(opened.uri, opened.end)
+
+    // A page we cannot read, or one whose index disagrees with the book, must not strand Continue.
+    let left = false
+    const finish = (uri?: string) => {
+      if (left) return
+      left = true
+      clearTimeout(timer)
+      if (uri) go(uri, false)
+      else go(opened.uri, opened.end)
+    }
+    const timer = setTimeout(() => finish(), COUNT_WAIT_MS)
+    void readChapter(lookup.uri).then(answer => {
+      const list = answer.kind === 'pictures' && answer.list
+      finish(list ? continueFromIndex(rows, list, lookup.after) : undefined)
+    }, () => finish())
+    return () => {
+      left = true
+      clearTimeout(timer)
+    }
+  }, [opened?.uri, opened?.end, opened?.lookup?.uri, opened?.lookup?.after])
 
   if (notKept({ data, operation }, asked.uri)) return <NotFound/>
 

@@ -93,7 +93,7 @@ test('the addresses measured loading there with no Referer, or another site\'s, 
 
 test('each page\'s own title and neighbours in Naver\'s order, as uris, `no: \'\'` naming none, and whether the next is charged', async () => {
   for (const [id, , named] of CHAPTERS) {
-    const { kind, pictures, ...rest } = await picturesOf(id)
+    const { kind, pictures, list, ...rest } = await picturesOf(id)
     expect(rest, id).toEqual(named)
   }
 })
@@ -191,4 +191,21 @@ test('any other answer throws, as a fetch that fails does', async () => {
   await expect(read('ko.747269-316', { [OR_316]: page('', 503) })).rejects.toThrow('HTTP 503')
   await expect(read('ko.747269-316', { [OR_316]: () => { throw new TypeError('Failed to fetch') } })).rejects.toThrow('Failed to fetch')
   expect((await read('ko.747269-316', { [OR_316]: page(OR_316_PAGE) })).chapter.kind, 'the control: a 200').toBe('pictures')
+})
+
+test('the chapter index uses the printed number, keeping the prologue, specials and the first paid chapter distinct', async () => {
+  const { list } = await picturesOf('ko.747269-316')
+  expect(list?.find(item => item.uri.endsWith('-1'))?.number).toBe(0)
+  expect(list?.find(item => item.uri.endsWith('-21'))?.number).toBe(20)
+  expect(list?.find(item => item.uri.endsWith('-313'))?.number).toBeUndefined()
+  expect(list?.at(-2)).toEqual({ uri: 'naver:ko.747269-316', title: '314. Ep.51 거대 설화 (3)', number: 314, locked: false })
+  expect(list?.at(-1)).toMatchObject({ uri: 'naver:ko.747269-317', number: 315, locked: true })
+})
+
+test('a broken or unrelated chapter list leaves the current chapter readable and provides no chapter numbers', async () => {
+  const current = { no: 316, charge: false, subtitle: '314. Ep.51' }
+  for (const data of ['[', '{}', 'null', '[]', '[null]', JSON.stringify([current, current]), JSON.stringify([{ ...current, no: 1 }]), JSON.stringify([current, { ...current, no: 315 }])]) {
+    const body = OR_316_PAGE.replace(/^\s*articleList: .*$/m, '    articleList: ' + data + ',')
+    expect((await picturesOf('ko.747269-316', { [OR_316]: page(body) })).list, data).toBeUndefined()
+  }
 })

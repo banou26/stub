@@ -17,7 +17,9 @@ Each page is cut to three parts, every kept line as recorded and in its order:
   hold only tabs and spaces removed;
 - the `<script>` line before `window.__state__ = {`, through the end of its `nextArticle` object: the title's
   `titleId`, the chapter's `article` (one line of JSON with its `no` and `subtitle`), then `prevArticle` and
-  `nextArticle` with their `no` (`''` for none) and the next one's `charge`. The `articleList` after it is left out.
+  `nextArticle` with their `no` (`''` for none) and the next one's `charge`. Only `omniscient-reader-316.html` also keeps a sample of the following
+  `articleList`, with just `no`, `subtitle` and `charge` for the prologue, the first window boundary, the
+  afterword and the latest chapters. The other pages omit it.
 
 | File | Chapter | Asked at | Answer | Lines kept of the recorded page |
 | --- | --- | --- | --- | --- |

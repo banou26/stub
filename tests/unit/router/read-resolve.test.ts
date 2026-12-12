@@ -137,3 +137,16 @@ test('Naver Webtoon\'s rows answering first never open Korean for a reader of En
   expect(resolve({ rows: both, settled: false, links }), 'then WEBTOON\'s').toEqual({ uri: uri(EN, 1), end: false })
   expect(resolve({ rows: korean, settled: true, links }), 'the control: settled with Korean alone, its first edition').toEqual({ uri: uri(KO, 1), end: false })
 })
+
+test('Continue inside a gap in the Korean list asks for the newest free chapter index, keeping the old fallback', () => {
+  const rows = rowsFor(['ko'], [slot(52, KO), slot(51, KO), slot(50, KO), slot(20, KO), slot(1, KO)])
+  rows[0]!.platforms[0]!.access = 'PAID'
+  const tracked = (number: number) => resolve({ rows, languages: ['ko-KR'], tracking: answered(number, 'LISTED') })
+  expect(tracked(19), 'the first window').toEqual({ uri: uri(KO, 20), end: false })
+  expect(tracked(20), 'the first gap').toEqual({ uri: uri(KO, 20), end: true, lookup: { uri: uri(KO, 51), after: 20 } })
+  expect(tracked(37), 'the middle').toEqual({ uri: uri(KO, 20), end: true, lookup: { uri: uri(KO, 51), after: 37 } })
+  expect(tracked(49), 'the newer window').toEqual({ uri: uri(KO, 50), end: false })
+  expect(tracked(52), 'caught up').toEqual({ uri: uri(KO, 52), end: true })
+  expect(resolve({ rows, languages: ['es'], tracking: answered(37, 'LISTED') }), 'no Korean requested').toEqual({ uri: uri(KO, 20), end: true })
+  expect(resolve({ rows, languages: ['ko'], tracking: answered(37, 'LISTED'), opens: () => false }), 'turned off').toBeNull()
+})
