@@ -2411,6 +2411,39 @@ test('past its hour, a Tapas picture that gave up before a fresh read giving the
   expect(await episodeReads(page, EPISODES[0])).toHaveLength(2)
 })
 
+test.describe('a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  /** Each box of the strip: R where it gave up and offers Retry, else a dot. */
+  const gaveUp = (page: Page) => boxes(page).evaluateAll(boxes => boxes.map(box => box.classList.contains('failed') ? 'R' : '.').join(''))
+
+  for (const [how, again] of [['answers new addresses', READ_AGAIN], ['fails', { status: 500 }]] as const) {
+    test(`past its hour, Tapas pictures that give up three in a row while their page is read afresh keep the strip; the read ${how}`, async ({ page }) => {
+      test.setTimeout(90_000)
+      const clock = { now: 0 }
+      const asked = await expiringPictures(page, clock)
+      await episode0Reads(page, [])
+      await expired(page, clock)
+      await holdRead(page, again)
+      await page.evaluate(() => scrollTo({ top: 6_000, behavior: 'instant' }))
+      await expect.poll(() => gaveUp(page), { message: 'three in a row gave up, while the page is read', timeout: 30_000 }).toMatch(/RRR/)
+      await page.waitForTimeout(1_000)
+      await expect(line(page), 'the strip kept').toHaveCount(0)
+      await expect(strip(page)).toBeVisible()
+      const given = [...(await gaveUp(page)).matchAll(/R/g)].map(({ index }) => index)
+      await page.evaluate(() => (window as unknown as Spec).specRelease!())
+      if (again === READ_AGAIN) {
+        for (const index of given) await expect.poll(() => drawn(page, index), `picture ${index + 1}, drawn`).toBeGreaterThan(0)
+        expect(hours(asked, given[0]!).at(-1), 'at its new address').toBe(EXP_2)
+        await expect(line(page)).toHaveCount(0)
+      } else {
+        await expect(line(page).locator('p'), 'then as any other platform\'s').toHaveText('Could not load this chapter')
+      }
+      expect(await episodeReads(page, EPISODES[0]), 'read afresh once').toHaveLength(2)
+    })
+  }
+})
+
 test('a WEBTOON picture that fails reads no page: it retries, then offers Retry', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })

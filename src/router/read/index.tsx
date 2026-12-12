@@ -63,8 +63,9 @@ const EXPIRING: ReadonlySet<ReadingSite['family']> = new Set(['tapas'])
 // asked twice; a failed read is not kept
 const kept = new Map<string, ChapterAnswer>()
 
-// The chapters whose page is being read afresh for a picture that failed, so a chapter is read one at a time
-const freshening = new Set<string>()
+// The fresh reads of chapters' pages for a picture that failed, by uri, while they are read, so a chapter is read one at
+// a time
+const freshening = new Map<string, Promise<void>>()
 
 /** The name the strip's place is kept under on each history entry (`rowLeft`). */
 export const PLACE = 'reader'
@@ -1013,18 +1014,20 @@ const Chapter = () => {
   const [, setFreshened] = useState(0)
   // a picture of the chapter failed: its page read afresh, one read at a time, gives the strip new addresses where it
   // lists the same pictures at other addresses, and else the pictures retry as any other platform's, the boxes that gave
-  // up left as they are
+  // up left as they are. Each strip that asked is drawn again once it settled, one opened while it was read too
   const freshen = () => {
     const uri = chapterUri
-    if (freshening.has(uri)) return
-    freshening.add(uri)
-    void readChapter(uri, true).then(read => {
-      const listed = kept.get(uri)
-      if (read.kind !== 'pictures' || listed?.kind !== 'pictures' || !sameSizes(read.pictures, listed.pictures)) return
-      if (read.pictures.every(({ url }, index) => url === listed.pictures[index]!.url)) return
-      kept.set(uri, read)
-      setFreshened(count => count + 1)
-    }, () => {}).finally(() => freshening.delete(uri))
+    let asked = freshening.get(uri)
+    if (!asked) {
+      asked = readChapter(uri, true).then(read => {
+        const listed = kept.get(uri)
+        if (read.kind !== 'pictures' || listed?.kind !== 'pictures' || !sameSizes(read.pictures, listed.pictures)) return
+        if (read.pictures.every(({ url }, index) => url === listed.pictures[index]!.url)) return
+        kept.set(uri, read)
+      }, () => {}).finally(() => freshening.delete(uri))
+      freshening.set(uri, asked)
+    }
+    return asked.then(() => setFreshened(count => count + 1))
   }
 
   // a chapter whose pictures broke keeps its list, which Retry draws again with no read

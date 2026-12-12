@@ -79,17 +79,18 @@ const style = css`
  * failing so calls `onBroken`. A click on the strip that is on none of its controls calls `onTap`.
  *
  * A picture that fails calls `onFailed`, once, and again only once a picture that failed loads or a box's Retry is
- * pressed, so a strip whose addresses keep failing asks for new ones once, however it is scrolled. New `pictures`, given
- * only as many and of the same sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet
- * takes its new one, a box that gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so
- * it is not asked again.
+ * pressed, so a strip whose addresses keep failing asks for new ones once, however it is scrolled. What it returns
+ * settles once the new addresses are given, or there are none; until then boxes that give up do not call `onBroken`,
+ * and once it settled with none, three in a row that gave up call it. New `pictures`, given only as many and of the same
+ * sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that
+ * gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
  */
 const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
   start?: number
   onPlace?: (place: Place) => void
   onBroken?: () => void
-  onFailed?: () => void
+  onFailed?: () => Promise<void>
   onTap?: () => void
 }) => {
   const intl = useIntl()
@@ -103,6 +104,8 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   // the boxes that failed and have not loaded since, which alone tell that new addresses helped
   const failing = useRef(new Set<number>())
   const armed = useRef(true)
+  const asking = useRef(0)
+  const settled = useRef(false)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const [, setDrawn] = useState(0)
   const redraw = () => setDrawn(count => count + 1)
@@ -163,17 +166,31 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   useEffect(() => () => { for (const timer of timers.current) clearTimeout(timer) }, [])
 
   const gaveUp = (index: number) => (tries.current.get(index)?.failed ?? 0) > RETRIES.picture.length
+  const broke = (index: number) => [index - 2, index - 1, index].some(first => [0, 1, 2].every(step => gaveUp(first + step)))
   const listed = useRef(pictures)
   if (listed.current !== pictures) {
     listed.current = pictures
     for (const index of tries.current.keys()) if (gaveUp(index)) tries.current.delete(index)
   }
+  // in the draw after an ask settled, which has the new pictures it gave and so the boxes that gave up cleared
+  useEffect(() => {
+    if (!settled.current) return
+    settled.current = false
+    if (!asking.current && [...tries.current.keys()].some(broke)) told.current.onBroken?.()
+  })
   const fail = (index: number) => {
     loaded.current.delete(index)
     failing.current.add(index)
-    if (armed.current) {
+    const { onFailed } = told.current
+    if (armed.current && onFailed) {
       armed.current = false
-      told.current.onFailed?.()
+      asking.current++
+      const done = () => {
+        asking.current--
+        settled.current = true
+        redraw()
+      }
+      void onFailed().then(done, done)
     }
     const failed = (tries.current.get(index)?.failed ?? 0) + 1
     const wait = RETRIES.picture[failed - 1]
@@ -183,7 +200,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
         tries.current.set(index, { failed, waiting: false })
         redraw()
       }, wait))
-    } else if ([index - 2, index - 1, index].some(first => [0, 1, 2].every(step => gaveUp(first + step)))) told.current.onBroken?.()
+    } else if (!asking.current && broke(index)) told.current.onBroken?.()
     redraw()
   }
   const retry = (index: number) => {
