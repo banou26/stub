@@ -1004,9 +1004,22 @@ describe('a chapter stub\'s reader opens', () => {
       expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, '_blank']])
     })
 
+    test(`${name}: Read opens a Korean Naver Webtoon book in stub before its chapters arrive`, async () => {
+      const naver = { ...book, streamingLinks: [{ ...reader[0]!, site: 'Naver Webtoon', language: 'ko', url: 'https://comic.naver.com/webtoon/list?titleId=747269' }] }
+      try {
+        await startLanguage({ language: 'ko', languages: ['ko-KR'] })
+        const { host, answer } = open(naver.uri)
+        answer(naver)
+        const link = root(host).querySelector('.actions a.play.read')!
+        expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([BOOK_READER, null])
+      } finally {
+        await startLanguage({ language: 'en', languages: ['en-US'] })
+      }
+    })
+
     // Mutations: wait for the chapters before pointing inside; read only the link, or only the chapter's row; name the
     // chapter before the count is known, or one the address opens at its end.
-    test(`${name}: the big button opens the book's own reader address before its chapters answer where its reader is WEBTOON, and where the chapter it names is on WEBTOON whatever its reader, until the count is known`, () => {
+    test(`${name}: Read opens the book in stub before WEBTOON lists chapters, and for a WEBTOON chapter even when the book links elsewhere`, () => {
       const read = (media: typeof book) => {
         const { host, answer } = open(media.uri)
         answer(media)
@@ -1016,10 +1029,10 @@ describe('a chapter stub\'s reader opens', () => {
         return seen
       }
       expect(read(book), 'no chapter listed yet').toEqual([BOOK_READER, null, 'Read'])
-      const naver = { ...book, streamingLinks: [{ ...reader[0]!, site: 'Naver Webtoon', url: 'https://comic.naver.com/webtoon/list?titleId=747269' }] }
-      expect(read(naver), 'the control: a reader stub does not open, no chapter listed').toEqual(['https://comic.naver.com/webtoon/list?titleId=747269', '_blank', 'Read'])
+      const external = { ...book, streamingLinks: [{ ...reader[0]!, site: 'Seven Seas', url: 'https://reader.example/book' }] }
+      expect(read(external), 'the external reader before any chapter is listed').toEqual(['https://reader.example/book', '_blank', 'Read'])
       answers.unitsByUri[book.uri] = units
-      expect(read(naver), 'its first chapter on WEBTOON in English').toEqual([BOOK_READER, null, 'Read'])
+      expect(read(external), 'its first chapter on WEBTOON in English').toEqual([BOOK_READER, null, 'Read'])
       expect(read(book), 'the chapter listed, the count not known yet').toEqual([BOOK_READER, null, 'Read'])
       answers.bookSummaryByUri[book.uri] = null
       expect(read(book), 'listed and counted').toEqual([READER, null, 'Read'])
