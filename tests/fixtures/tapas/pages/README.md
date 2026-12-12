@@ -53,6 +53,12 @@ No page here is made: each case below is a recorded page changed in the test its
   (`us-b.tapas.io`, `tapas.io`, `us-a.tapas.io.example`), with a name before the host or with another port; with its
   width or height 0 or removed.
 - Episode 0's address answering a 302 to itself, a 302 with no `location`, a 404, a 500, a 503, and a fetch that fails.
+- Episode 4's page naming another episode than itself.
+- In the reader's browser tests (`tests/read-page.spec.ts`), through the rig's `specTapas` (`tests/fake-fetch.ts`):
+  Episodes 1, 2, 3 and 19 answered free, each Episode 0's page with its id, title and neighbours changed, Episode 1's
+  naming Episode 3 after it and Episode 19's two episodes no row holds; Episode 0's read again answered by its read with
+  `_=r1`, by that read with each `exp` an hour later, by that read with its first picture a pixel taller, and by a 500;
+  and a read held back until the test lets it answer.
 
 ## Made logged in, and never recorded
 

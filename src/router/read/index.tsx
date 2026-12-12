@@ -15,7 +15,7 @@ import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
-import { atOf, columnWidth, edgesOf, PHONE, placeOf, RETRIES, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
+import { atOf, columnWidth, edgesOf, PHONE, placeOf, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -55,9 +55,16 @@ const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | 
 // would jump
 const OWN_ORDER: ReadonlySet<ReadingSite['family']> = new Set(['tapas'])
 
+// The platforms whose picture addresses stop answering: Tapas signs each for the hour after its page is read, and
+// refuses it past it (2026-12-12), so a picture that fails reads the page afresh for new ones
+const EXPIRING: ReadonlySet<ReadingSite['family']> = new Set(['tapas'])
+
 // Each chapter's answer this tab has read, by uri, so Back to one and a Next read ahead draw it at once and nothing is
 // asked twice; a failed read is not kept
 const kept = new Map<string, ChapterAnswer>()
+
+// The chapters whose page is being read afresh for a picture that failed, so a chapter is read one at a time
+const freshening = new Set<string>()
 
 /** The name the strip's place is kept under on each history entry (`rowLeft`). */
 export const PLACE = 'reader'
@@ -1003,6 +1010,21 @@ const Chapter = () => {
     if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused') kept.set(ahead, read) }, () => {})
   }, [ahead])
 
+  const [, setFreshened] = useState(0)
+  // a picture of the chapter failed: its page read afresh, one read at a time, gives the strip new addresses where it
+  // lists the same pictures, and else the pictures retry as any other platform's
+  const freshen = () => {
+    const uri = chapterUri
+    if (freshening.has(uri)) return
+    freshening.add(uri)
+    void readChapter(uri, true).then(read => {
+      const listed = kept.get(uri)
+      if (read.kind !== 'pictures' || listed?.kind !== 'pictures' || !sameSizes(read.pictures, listed.pictures)) return
+      kept.set(uri, read)
+      setFreshened(count => count + 1)
+    }, () => {}).finally(() => freshening.delete(uri))
+  }
+
   // a chapter whose pictures broke keeps its list, which Retry draws again with no read
   const retry = () => {
     setAnswer(undefined)
@@ -1221,6 +1243,7 @@ const Chapter = () => {
                   start={place.current.top}
                   onPlace={moved}
                   onBroken={broken}
+                  onFailed={site && EXPIRING.has(site.family) ? freshen : undefined}
                   onTap={() => setBars(shown => !shown)}
                 />
                 {end}

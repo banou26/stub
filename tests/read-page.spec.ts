@@ -2223,3 +2223,141 @@ test('reading a Tapas episode past 85 percent raises stub\'s list by its own num
   await readOn(page, 86)
   await expect(count(page), 'Episode 2 read').toHaveValue('2')
 })
+
+// A Tapas picture's address answers until the `exp` in it, an hour after its page was read, and 403 past it (the
+// design's requests 23 to 25): here past `clock.now`, which each test moves. Episode 0's first read gives addresses
+// signed until EXP_1, its read again (recorded) EXP_2, and a third, made from it, EXP_3
+const [EXP_1, EXP_2, EXP_3] = [1797007553, 1797008049, 1797011649]
+const EPISODE_0_AGAIN = readFileSync(join(ROOT, 'tests', 'fixtures', 'tapas', 'pages', 'solo-leveling-2095753-again.html'), 'utf-8')
+const READ_AGAIN = { status: 200, page: 'solo-leveling-2095753-again.html' }
+const READ_THIRD = { status: 200, body: EPISODE_0_AGAIN.replaceAll(`exp=${EXP_2}`, `exp=${EXP_3}`) }
+/** Answers Tapas's pictures as Tapas does at the time `clock.now`, in seconds, and keeps every address asked. */
+const expiringPictures = async (page: Page, clock: { now: number }) => {
+  const asked: string[] = []
+  await page.route(TAPAS_PICTURES, route => {
+    const url = route.request().url()
+    asked.push(url)
+    return Number(/exp=(\d+)/.exec(url)?.[1]) > clock.now ? route.fulfill(tapasPicture(url)) : route.fulfill({ status: 403, body: '' })
+  })
+  return asked
+}
+type Spec = { specAnswers: unknown[], specRelease?: () => void }
+/**
+ * Has Episode 0's reads take the page's `specAnswers` in turn, the last answering every read after: its page as
+ * recorded, then `answers`. A spec adds to them as it goes, a held read too (`holdRead`).
+ */
+const episode0Reads = (page: Page, answers: TapasAnswer[]) => page.addInitScript(([address, answers]) => {
+  let reads = 0
+  const spec = window as unknown as Spec
+  spec.specAnswers = [{ status: 200, page: 'solo-leveling-2095753.html' }, ...answers]
+  Object.assign(window, { specTapas: { get [address]() { return spec.specAnswers[Math.min(reads++, spec.specAnswers.length - 1)] } } })
+}, [tapasAt(EPISODES[0]), answers] as const)
+/** Has Episode 0's next read wait until the page's `specRelease`, then answer `answer`. */
+const holdRead = (page: Page, answer: TapasAnswer) => page.evaluate(answer => {
+  const spec = window as unknown as Spec
+  spec.specAnswers.push(new Promise(resolve => { spec.specRelease = () => resolve(answer) }))
+}, answer)
+/** Opens Episode 0 within its hour, its first three pictures drawn, then moves the time past it. */
+const expired = async (page: Page, clock: { now: number }) => {
+  clock.now = EXP_1 - 1_800
+  await openEpisode(page, EPISODES[0], 31)
+  for (const index of [0, 1, 2]) await expect.poll(() => drawn(page, index), `picture ${index + 1}, in its hour`).toBeGreaterThan(0)
+  clock.now = EXP_1 + 40
+}
+/** The path of each picture's address, which a read again keeps. */
+const pathOf = (url: string) => new URL(url).pathname
+/** Episode 0's pictures' paths, in order. */
+const EPISODE_0_PATHS = [...EPISODE_0_PAGE.matchAll(/data-src="https:\/\/us-a\.tapas\.io(\/pc\/[^?"]+)\?/g)].map(([, path]) => path!)
+/** The hour of each address picture `index` was asked at, by its `exp`, in order. */
+const hours = (asked: readonly string[], index: number) => asked.filter(url => pathOf(url) === EPISODE_0_PATHS[index]).map(url => Number(/exp=(\d+)/.exec(url)?.[1]))
+const topOf = (page: Page, index: number) => page.evaluate(index => [scrollY, document.querySelectorAll('ol.strip > li')[index]!.getBoundingClientRect().top], index)
+
+test('past its hour a Tapas picture fails, and one fresh read of its page gives the strip new addresses: it draws, the place unmoved, the pictures drawn not asked again, and an hour later again', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const clock = { now: 0 }
+  const asked = await expiringPictures(page, clock)
+  await episode0Reads(page, [READ_AGAIN, READ_THIRD])
+  await expired(page, clock)
+  const drawnPaths = await strip(page).locator('img').evaluateAll(images => images.map(image => new URL((image as HTMLImageElement).src).pathname))
+  expect(drawnPaths.length, 'the control: pictures drawn in the hour').toBeGreaterThanOrEqual(3)
+  // pictures 4 and 5 come on the page at once, past the hour, and fail together
+  await page.evaluate(() => scrollTo({ top: 3_600, behavior: 'instant' }))
+  const before = await topOf(page, 2)
+  for (const index of [3, 4]) {
+    await expect.poll(() => drawn(page, index), `picture ${index + 1}, drawn`).toBeGreaterThan(0)
+    expect(hours(asked, index), `picture ${index + 1}: refused past the hour, then asked at its new address`).toEqual([EXP_1, EXP_2])
+  }
+  expect(await episodeReads(page, EPISODES[0]), 'its page read again once, for both').toHaveLength(2)
+  const after = await topOf(page, 2)
+  expect(Math.abs(after[0]! - before[0]!), 'the window unmoved').toBeLessThanOrEqual(1)
+  expect(Math.abs(after[1]! - before[1]!), 'picture 3 unmoved').toBeLessThanOrEqual(1)
+  for (const path of drawnPaths) expect(asked.filter(url => pathOf(url) === path), `${path}: asked once`).toHaveLength(1)
+
+  // an hour on, pictures further down fail past the second read's hour, and the page is read once more
+  clock.now = EXP_2 + 40
+  await page.evaluate(() => scrollTo({ top: 9_000, behavior: 'instant' }))
+  await expect.poll(() => drawn(page, 5), 'picture 6, drawn').toBeGreaterThan(0)
+  expect(hours(asked, 5), 'picture 6: refused past the second hour, then asked at its third address').toEqual([EXP_2, EXP_3])
+  expect(await episodeReads(page, EPISODES[0]), 'its page read a third time').toHaveLength(3)
+})
+
+test('a Tapas picture that gave up before the fresh read answers loads at its new address once it does, with no press', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const clock = { now: 0 }
+  const asked = await expiringPictures(page, clock)
+  await episode0Reads(page, [])
+  await expired(page, clock)
+  await holdRead(page, READ_AGAIN)
+  await page.evaluate(() => scrollTo({ top: 1_800, behavior: 'instant' }))
+  const fourth = boxes(page).nth(3)
+  await expect(fourth.getByRole('button', { name: 'Retry' }), 'picture 4, while its page is read').toBeVisible({ timeout: 20_000 })
+  expect(hours(asked, 3), 'once, then three more').toEqual([EXP_1, EXP_1, EXP_1, EXP_1])
+  await page.evaluate(() => (window as unknown as Spec).specRelease!())
+  await expect.poll(() => drawn(page, 3), 'drawn').toBeGreaterThan(0)
+  expect(hours(asked, 3).at(-1), 'at its new address').toBe(EXP_2)
+  expect(await episodeReads(page, EPISODES[0]), 'read afresh once').toHaveLength(2)
+})
+
+// the fresh read gives the strip nothing new: the same addresses, as with no fresh read, a failure, or another list
+for (const [how, again] of [
+  ['a fresh read giving the same addresses', { status: 200, page: 'solo-leveling-2095753.html' }],
+  ['a fresh read that fails', { status: 500 }],
+  ['a fresh read listing a picture of another height', { status: 200, body: EPISODE_0_AGAIN.replace(' height="1372"', ' height="1373"') }],
+] as const) {
+  test(`past its hour, with ${how}, a Tapas picture retries as any other and ends on Retry, the page read afresh once; Retry pressed reads it afresh again`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const clock = { now: 0 }
+    const asked = await expiringPictures(page, clock)
+    await episode0Reads(page, [again])
+    await expired(page, clock)
+    await page.evaluate(() => scrollTo({ top: 1_800, behavior: 'instant' }))
+    const fourth = boxes(page).nth(3)
+    await expect(fourth.getByRole('button', { name: 'Retry' }), 'picture 4').toBeVisible({ timeout: 20_000 })
+    expect(hours(asked, 3), 'once, then three more, each refused').toEqual([EXP_1, EXP_1, EXP_1, EXP_1])
+    await page.waitForTimeout(1_000)
+    expect(await episodeReads(page, EPISODES[0]), 'read afresh once, not once a try').toHaveLength(2)
+
+    await page.evaluate(answer => (window as unknown as Spec).specAnswers.push(answer), READ_AGAIN)
+    await fourth.getByRole('button', { name: 'Retry' }).click()
+    // where the press scrolled the button to
+    const before = await topOf(page, 3)
+    await expect.poll(() => drawn(page, 3), 'Retry pressed: its page read afresh, and it draws').toBeGreaterThan(0)
+    expect(hours(asked, 3).at(-1), 'at its new address').toBe(EXP_2)
+    expect(await episodeReads(page, EPISODES[0])).toHaveLength(3)
+    const after = await topOf(page, 3)
+    expect([Math.abs(after[0]! - before[0]!), Math.abs(after[1]! - before[1]!)], 'the window and picture 4 unmoved').toEqual([0, 0])
+  })
+}
+
+test('a WEBTOON picture that fails reads no page: it retries, then offers Retry', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route(PICTURES, route => route.request().url().endsWith('/2.jpg?type=q90') ? route.abort() : route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(route.request().url()) }))
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(boxes(page).nth(1).getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 20_000 })
+  expect((await relayed(page)).filter(url => url.startsWith(built('en', 2154, 314))), 'its page, read once').toHaveLength(1)
+})
