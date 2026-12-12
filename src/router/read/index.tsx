@@ -3,9 +3,10 @@ import type { RouteParams } from '../path'
 import type { ChapterAnswer } from '../../sources/reading/pages'
 import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
+import type { Offer } from './log-in'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -24,6 +25,7 @@ import { readDisabledSources, watchDisabledSources } from '../../sources/disable
 import { READING_SITES } from '../../sources/reading/sites'
 import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
+import { readingLogIns } from '../../tracking/site-sessions'
 import { READER_WIDTHS, readReaderDisplay, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
@@ -38,6 +40,7 @@ import { cancelReset, rowLeft, showRow } from '../scroll-reset'
 import { useResume } from '../watch/resume'
 import { Choices } from './choices'
 import { useReadingLiveActivity } from './live-activity'
+import { didNotHold, offerOf } from './log-in'
 import { ChapterPanel } from './panel'
 import { createReadingLink, type ReadingLink } from './progress'
 import { showReaderSidebar } from './sidebar'
@@ -66,6 +69,11 @@ const kept = new Map<string, ChapterAnswer>()
 // The fresh reads of chapters' pages for a picture that failed, by uri, while they are read, so a chapter is read one at
 // a time
 const freshening = new Map<string, Promise<void>>()
+
+// The platforms whose log in this tab ended logged in while the read on the session right after it did not find the
+// viewer logged in, for the rest of the visit, and the chapters whose read after such a window is still awaited
+const unheld = new Set<string>()
+const checking = new Set<string>()
 
 /** The name the strip's place is kept under on each history entry (`rowLeft`). */
 export const PLACE = 'reader'
@@ -537,6 +545,19 @@ export const style = css`
       justify-content: center;
       gap: 1.2rem;
     }
+
+    & .button[aria-disabled='true'] {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .spin {
+      animation: line-spin 1s linear infinite;
+    }
+    @keyframes line-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .spin { animation: none; }
+    }
   }
 
   .end {
@@ -860,10 +881,12 @@ const Chapter = () => {
     void (async () => {
       for (const [index, pause] of [0, ...RETRIES.chapter].entries()) {
         if (pause) await wait(pause)
-        const read = left ? undefined : await readChapter(chapterUri, retried?.uri === chapterUri || index > 0).catch(() => undefined)
+        // a chapter the viewer opened, which its platform's own session reads where the signed out read did not open it
+        const read = left ? undefined : await readChapter(chapterUri, retried?.uri === chapterUri || index > 0, true).catch(() => undefined)
         if (left) return
         if (read) {
           if (read.kind !== 'refused') kept.set(chapterUri, read)
+          if (checking.delete(chapterUri) && didNotHold(read)) unheld.add(origin)
           return setAnswer({ uri: chapterUri, shown: read })
         }
       }
@@ -1005,10 +1028,11 @@ const Chapter = () => {
   const held = (uri: string | undefined) => uri && rows ? editionOf(rows, uri, inReader) : undefined
   const previous = ordered ? held(answered?.previous) : edition?.previous
   const next = ordered ? held(answered?.next) : edition?.next
-  // never a chapter its row says needs an account or a payment, which the read would not open
+  // never a chapter its row says needs an account or a payment, which the read would not open, and never on the viewer's
+  // session; a chapter it finds not opened is not kept, so once opened it is read again, on that session where it reads
   const ahead = !off && (percent ?? 0) >= AHEAD && next?.platform.access === 'NONE' ? next.platform.uri : undefined
   useEffect(() => {
-    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused') kept.set(ahead, read) }, () => {})
+    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused' && read.kind !== 'not-opened') kept.set(ahead, read) }, () => {})
   }, [ahead])
 
   const [, setFreshened] = useState(0)
@@ -1019,7 +1043,8 @@ const Chapter = () => {
     const uri = chapterUri
     let asked = freshening.get(uri)
     if (!asked) {
-      asked = readChapter(uri, true).then(read => {
+      // the chapter the viewer is reading, so on its platform's session where its pictures came from there
+      asked = readChapter(uri, true, true).then(read => {
         const listed = kept.get(uri)
         if (read.kind !== 'pictures' || listed?.kind !== 'pictures' || !sameSizes(read.pictures, listed.pictures)) return
         if (read.pictures.every(({ url }, index) => url === listed.pictures[index]!.url)) return
@@ -1036,6 +1061,40 @@ const Chapter = () => {
     setRetried({ uri: chapterUri })
   }
   const broken = () => setAnswer({ uri: chapterUri, shown: { kind: 'failed' } })
+
+  // the platform's own log in, or the chapter's own page once logged in, in a window, for the chapter on screen
+  const logIns = site && readingLogIns[site.family]
+  const [windowed, setWindowed] = useState<{ uri: string, kind: Exclude<Offer, 'link'> }>()
+  const [blocked, setBlocked] = useState<{ uri: string, kind: Exclude<Offer, 'link'> }>()
+  const current = useRef(chapterUri)
+  current.current = chapterUri
+  // the chapter whose read after a window gets the focus once it is drawn
+  const landing = useRef<string | undefined>(undefined)
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false }, [])
+  // the window opens first thing, with the press's own activation. Once it ended, however but blocked, every chapter of
+  // the platform this tab found not opened is read again, the one on screen at once, on the session the window
+  // connected; a log in that ended logged in is checked by that read
+  const openWindow = (kind: Exclude<Offer, 'link'>) => {
+    const uri = chapterUri
+    const ending = kind === 'log-in' ? logIns!.logIn(uri.slice(origin.length + 1)) : logIns!.unlock(uri.slice(origin.length + 1))
+    setBlocked(undefined)
+    setWindowed({ uri, kind })
+    ending.then(outcome => {
+      if (outcome === 'blocked') {
+        if (mounted.current) setBlocked({ uri, kind })
+        return
+      }
+      if (kind === 'log-in' && outcome === 'authed') checking.add(uri)
+      for (const [each, answer] of kept) if (answer.kind === 'not-opened' && each.startsWith(`${origin}:`)) kept.delete(each)
+      if (!mounted.current) return
+      landing.current = uri === current.current ? uri : undefined
+      setAnswer(undefined)
+      setRetried({ uri: current.current })
+    }, (error: unknown) => {
+      console.error('The window on the platform failed', error)
+    }).finally(() => { if (mounted.current) setWindowed(undefined) })
+  }
 
   const to = (platform: ChapterPlatform) => getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri: platform.uri! })
   // the chapters the arrows open and the link Next reports on, read when a key is pressed, as one pressed right after a
@@ -1121,6 +1180,41 @@ const Chapter = () => {
   )
 
   const line = (text: string, actions: ComponentChildren) => <div className="line" role="alert"><p>{text}</p><div>{actions}</div></div>
+  // a chapter its platform did not open, or answered is not there: Log in to {name}, the chapter's own page in a window
+  // once logged in, or its page in a new tab (./log-in.ts); while the window is open its button waits, busy
+  const unopened = (answer: Shown) => {
+    const offer = offerOf(answer, { logsIn: Boolean(logIns), unheld: unheld.has(origin) })
+    const stopped = blocked?.uri === chapterUri ? blocked.kind : undefined
+    const text = stopped === 'log-in'
+      ? intl.formatMessage({ id: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.', defaultMessage: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.' })
+      : stopped === 'unlock'
+        ? intl.formatMessage({ id: 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.', defaultMessage: 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.' })
+        : intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name })
+    if (offer === 'link') return line(text, outLink(true))
+    const opening = windowed?.uri === chapterUri ? windowed.kind : undefined
+    const busy = opening === offer
+    const label = offer === 'unlock' ? readOn
+      : busy ? intl.formatMessage({ id: 'Logging in', defaultMessage: 'Logging in' })
+      : intl.formatMessage({ id: 'Log in to {name}', defaultMessage: 'Log in to {name}' }, { name })
+    return line(text, (
+      <button
+        type="button"
+        className="button primary"
+        aria-disabled={opening ? 'true' : undefined}
+        aria-busy={busy ? 'true' : undefined}
+        onClick={() => { if (!opening) openWindow(offer) }}
+      >
+        {busy ? <LoaderCircle size={18} className="spin" aria-hidden="true"/> : offer === 'unlock' ? <ExternalLink size={18} aria-hidden="true"/> : undefined}{label}
+      </button>
+    ))
+  }
+  // after a window, the read's answer gets the focus: the chapter's heading over its strip, else its line's button
+  useLayoutEffect(() => {
+    if (landing.current !== chapterUri || !shown) return
+    landing.current = undefined
+    if (shown.kind === 'pictures') heading.current?.focus({ preventScroll: true })
+    else root.current?.querySelector<HTMLElement>('.line :is(a, button)')?.focus()
+  })
   const headline = (
     <h1 ref={heading} tabIndex={-1}>
       <span className="chapter">
@@ -1260,7 +1354,7 @@ const Chapter = () => {
               intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' }),
               <><button type="button" className="button primary" onClick={retry}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>{outLink(false)}</>,
             )
-            : line(intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name }), outLink(true))
+            : unopened(shown)
       }
       {
         // the book's row, drawn on while the next chapter loads so it writes the read Next reported; keyed, as an unkeyed

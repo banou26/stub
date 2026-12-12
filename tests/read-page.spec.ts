@@ -10,14 +10,16 @@ import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
 import { expectNoSocialErrors } from './social-errors'
+import { EMAIL, loggedIn, NAME, USER_ID } from './unit/sources/tapas/made-pages'
 import { workerFakes } from './worker-fakes'
 
 // Stub's reader, built and served as tests/title-page.spec.ts serves the title page, every request leaving this origin
 // refused. The book is Omniscient Reader (anilist:119257), its chapter lists and ten chapters' pages on WEBTOON as
 // recorded (tests/fake-fetch.ts); a chapter's page WEBTOON never answered is made here and answered through the page's
 // `specWebtoon`. Every picture loads from WEBTOON's second picture host, which answers here with a box of one colour.
-// Tapas's chapters are Solo Leveling's (anilist:105398), at the end of this file. Social answers from this browser's
-// storage (tests/fake-social.ts).
+// Tapas's chapters are Solo Leveling's (anilist:105398), at the end of this file, FKN's window and tapas.io's page on
+// the viewer's session made here (tests/read-page-window.ts, tests/read-page-sessions.ts). Social answers from this
+// browser's storage (tests/fake-social.ts).
 
 const ROOT = join(import.meta.dirname, '..')
 const TYPES: Record<string, string> = {
@@ -33,6 +35,9 @@ const test = base.extend<object, { app: void }>({
     const dir = mkdtempSync(join(tmpdir(), 'stub-read-'))
     const plugins = join(ROOT, 'src', 'plugins')
     const fetch = join(ROOT, 'src', 'utils', 'fetch')
+    const sessions = join(ROOT, 'src', 'tracking', 'session-frames')
+    const siteSessions = join(ROOT, 'src', 'tracking', 'site-sessions.ts')
+    const loginWindow = join(ROOT, 'src', 'sources', 'login-window')
     await build({
       configFile: join(ROOT, 'vite.config.ts'),
       root: ROOT,
@@ -46,6 +51,9 @@ const test = base.extend<object, { app: void }>({
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            // site-sessions.ts's frames alone: the page function the fake runs reads the real module's names
+            : path === sessions && importer === siteSessions ? join(ROOT, 'tests', 'read-page-sessions.ts')
+            : path === loginWindow ? join(ROOT, 'tests', 'read-page-window.ts')
             : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts')
             : undefined
         },
@@ -2178,14 +2186,15 @@ for (const [size, options] of [
   test.describe(size, () => {
     test.use(options)
 
-    test('a wait or pay Tapas row, its icon and the reader\'s panel open the reader in this tab, on Tapas did not open this chapter and Read on Tapas at the episode\'s own page', async ({ page }) => {
+    // Read on Tapas, a link to the episode's page in a new tab, became Log in to Tapas, the owner's words of 2026-12-12:
+    // on a device stub has not found logged in to Tapas, a locked episode offers its log in and no link
+    test('a wait or pay Tapas row, its icon and the reader\'s panel open the reader in this tab, on Tapas did not open this chapter and Log in to Tapas', async ({ page }) => {
       const lineShown = async (how: string) => {
         // the icon names the book as the page names it
         await expect(page, how).toHaveURL(new RegExp(`/read/ag:\\([^/]*anilist:105398[^/]*\\)/${episode(EPISODES[4]).replaceAll('.', '\\.')}$`))
         await expect(line(page).locator('p'), how).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
-        const out = line(page).getByRole('link', { name: 'Read on Tapas' })
-        await expect(out, how).toHaveAttribute('href', tapasAt(EPISODES[4]))
-        await expect(out, `${how}: in a new tab`).toHaveAttribute('target', '_blank')
+        await expect(line(page).getByRole('button', { name: 'Log in to Tapas' }), how).toHaveClass(/primary/)
+        await expect(line(page).getByRole('link'), `${how}: no Read on Tapas`).toHaveCount(0)
         expect(page.context().pages(), `${how}: no other tab`).toHaveLength(1)
         expect(await overflowX(page), `${how}: nothing sideways`).toBe(0)
       }
@@ -2210,6 +2219,7 @@ for (const [size, options] of [
   })
 }
 
+// its line's Read on Tapas became Log in to Tapas (the owner's words of 2026-12-12), so the line is read by that button
 test('Next from the last free episode opens the wait or pay one\'s page inside stub, as its card does; read ahead at 85 percent asks nothing for it, and nothing is read twice', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeFreeEpisodes(page)
@@ -2226,7 +2236,7 @@ test('Next from the last free episode opens the wait or pay one\'s page inside s
   await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
   await expect(page).toHaveURL(tapasReader(EPISODES[4]))
   await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
-  await expect(line(page).getByRole('link', { name: 'Read on Tapas' })).toHaveAttribute('href', tapasAt(EPISODES[4]))
+  await expect(line(page).getByRole('button', { name: 'Log in to Tapas' })).toBeVisible()
   await page.goBack()
   await expect(page).toHaveURL(tapasReader(EPISODES[3]))
   await expect(boxes(page)).toHaveCount(31)
@@ -2558,4 +2568,318 @@ test('a WEBTOON picture that fails reads no page: it retries, then offers Retry'
   await openChapter(page, EN_312, 30)
   await expect(boxes(page).nth(1).getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 20_000 })
   expect((await relayed(page)).filter(url => url.startsWith(built('en', 2154, 314))), 'its page, read once').toHaveLength(1)
+})
+
+// Log in to Tapas. FKN's window is made here (tests/read-page-window.ts), and so is tapas.io's page on the viewer's own
+// session (tests/read-page-sessions.ts), which answers the page recorded signed out unless a spec gives it a page made
+// logged in from a recorded one (tests/unit/sources/tapas/made-pages.ts), carrying a made email, user id and name.
+
+const EPISODE_4_RECORDED = readFileSync(join(ROOT, 'tests', 'fixtures', 'tapas', 'pages', 'solo-leveling-2099909.html'), 'utf-8')
+/** Episode 4 as an account gets it logged in before unlocking it: filtered, naming itself. */
+const LOCKED_4 = loggedIn(EPISODE_4_RECORDED)
+/** Episode 4 once the account unlocked it: Episode 0's 31 pictures under Episode 4's id and neighbours. */
+const UNLOCKED_4 = loggedIn(madeEpisode(EPISODES[4], 'Episode 4', EPISODES[3], 2099910), { rental: true })
+/** Episode 3 as Tapas filters it signed out, made from Episode 4's recorded page, and as the account unlocked it. */
+const FILTERED_3 = [
+  ['id="episode-2099909"', `id="episode-${EPISODES[3]}"`], ['data-ep-id="2099909"', `data-ep-id="${EPISODES[3]}"`],
+  ['data-ep-title="Episode 4"', 'data-ep-title="Episode 3"'], ['data-prev-id="2099907"', `data-prev-id="${EPISODES[2]}"`],
+  ['data-next-id="2099910"', `data-next-id="${EPISODES[4]}"`],
+].reduce((made, [from, to]) => {
+  if (!made.includes(from!)) throw new Error(`Episode 4's page has no ${from}`)
+  return made.replace(from!, to!)
+}, EPISODE_4_RECORDED)
+const UNLOCKED_3 = loggedIn(madeEpisode(EPISODES[3], 'Episode 3', EPISODES[2], EPISODES[4]), { rental: true })
+const LOG_IN_URL = 'https://tapas.io/account/signin?from=https://tapas.io/episode/2099909'
+const WINDOW_DOMAINS = ['tapas.io', 'www.facebook.com', 'accounts.google.com']
+
+type SessionAnswer = { status: number, body: string } | 'redirect'
+type WindowSpec = { outcome?: string, held?: boolean, session?: Record<number, SessionAnswer> }
+type WindowsSpec = { specWindow?: WindowSpec, specWindows?: unknown[], specTapasSessionAsked?: { url: string }[], specTapasFrames?: number }
+
+/** Has the session answer `answers` by episode, from the next load on. */
+const answerSession = (page: Page, answers: Record<number, SessionAnswer>) =>
+  page.addInitScript(answers => Object.assign(window, { specTapasSession: answers }), answers)
+/** Tapas connected on this device, as by a log in on an earlier visit. */
+const connected = (page: Page) => page.addInitScript(() => localStorage.setItem('stub.sessions', JSON.stringify(['tapas'])))
+/** FKN's window from the next load on: the outcome it ends on, held until `release`, and what the session answers after it. */
+const windowEnds = (page: Page, spec: WindowSpec) => page.addInitScript(spec => Object.assign(window, { specWindow: spec }), spec)
+const release = (page: Page, spec: WindowSpec = {}) => page.evaluate(spec => {
+  const windows = window as unknown as WindowsSpec
+  windows.specWindow = { ...windows.specWindow, held: false, ...spec }
+}, spec)
+/** Each window opened since the page loaded. */
+const windowsOpened = (page: Page) => page.evaluate(() => (window as unknown as WindowsSpec).specWindows ?? [])
+/** Each read on the session since the page loaded, of episode `id` or of any. */
+const sessionReads = (page: Page, id?: number) => page.evaluate(id => ((window as unknown as WindowsSpec).specTapasSessionAsked ?? [])
+  .filter(({ url }) => id === undefined || url.startsWith(`https://tapas.io/episode/${id}?`)), id)
+/** How many times tapas.io's page loaded for the session. */
+const framesLoaded = (page: Page) => page.evaluate(() => (window as unknown as WindowsSpec).specTapasFrames ?? 0)
+/** The chapter's heading, in the top bar or the sidebar. */
+const heading = (page: Page) => page.locator('.bar.top h1, .side h1')
+/** Every key and value this page keeps in either storage, as one string each. */
+const storedText = (page: Page) => page.evaluate(() => [localStorage, sessionStorage].flatMap(storage =>
+  Object.keys(storage).map(key => `${key}=${storage.getItem(key)}`)))
+/** Opens episode `id` in this tab with no load, as a link in the page does. */
+const goInPage = (page: Page, id: number) => page.evaluate(path => {
+  history.pushState(null, '', path)
+  dispatchEvent(new PopStateEvent('popstate'))
+}, `/read/${SOLO_LEVELING}/${episode(id)}`)
+
+for (const [size, options] of [
+  ['1440 px', { viewport: { width: 1440, height: 900 } }],
+  ['a phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+] as const) {
+  test.describe(`Log in to Tapas, ${size}`, () => {
+    test.use(options)
+
+    test('a locked episode offers Log in to Tapas alone; its window opens on Tapas\'s own log in, the button Logging in while it is open, then the episode is read on the session and drawn, nothing of the account kept', async ({ page }) => {
+      await windowEnds(page, { outcome: 'authed', held: true, session: { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } } })
+      await page.goto(tapasReader(EPISODES[4]))
+      await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
+      const logIn = line(page).getByRole('button', { name: 'Log in to Tapas' })
+      await expect(logIn).toHaveClass(/primary/)
+      await expect(line(page).getByRole('button'), 'one button').toHaveCount(1)
+      await expect(line(page).getByRole('link'), 'no Read on Tapas').toHaveCount(0)
+      expect(await sessionReads(page), 'nothing asked of a session not connected').toEqual([])
+
+      await logIn.click()
+      const busy = line(page).getByRole('button', { name: 'Logging in' })
+      await expect(busy).toHaveAttribute('aria-busy', 'true')
+      await expect(busy).toBeDisabled()
+      await expect(line(page).locator('p'), 'the same line').toHaveText('Tapas did not open this chapter')
+      expect(await windowsOpened(page)).toEqual([{ id: 'tapas-login', url: LOG_IN_URL, domains: WINDOW_DOMAINS }])
+      await busy.click({ force: true })
+      expect(await windowsOpened(page), 'a press while it is open opens nothing').toHaveLength(1)
+      expect(await sessionReads(page), 'nothing read while it is open').toEqual([])
+
+      await release(page)
+      await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+      await expect(strip(page).locator('img').first()).toHaveAttribute('src', /^https:\/\/us-a\.tapas\.io\/pc\//)
+      expect(await sessionReads(page, EPISODES[4]), 'read once on the session, with its cookies and no redirect followed').toEqual([
+        { url: expect.stringMatching(/^https:\/\/tapas\.io\/episode\/2099909\?_=[\w-]+$/), credentials: 'include', redirect: 'manual' },
+      ])
+      expect(await framesLoaded(page), 'tapas.io\'s page loaded for it').toBe(1)
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('stub.sessions') ?? '[]')), 'connected on this device').toContain('tapas')
+      const kept = await storedText(page)
+      expect(kept.some(entry => entry.startsWith('stub.site-status=')), 'the control: the log in is remembered').toBe(true)
+      expect(kept.filter(entry => entry.includes(EMAIL) || entry.includes(NAME) || new RegExp(`(?<!\\d)${USER_ID}(?!\\d)`).test(entry)), 'nothing of the account').toEqual([])
+      expect(await overflowX(page)).toBe(0)
+    })
+
+    test('a window the browser blocked says so and offers Log in to Tapas again; one closed with the session logged out offers it again too', async ({ page }) => {
+      await windowEnds(page, { outcome: 'blocked' })
+      await page.goto(tapasReader(EPISODES[4]))
+      await line(page).getByRole('button', { name: 'Log in to Tapas' }).click({ timeout: 30_000 })
+      await expect(line(page).locator('p')).toHaveText('The browser blocked the sign-in window: allow pop-ups, then press Log in again.')
+      await expect(line(page).getByRole('button', { name: 'Log in to Tapas' })).toBeEnabled()
+      expect(await page.evaluate(() => localStorage.getItem('stub.sessions')), 'nothing connected').toBeNull()
+      expect(await sessionReads(page)).toEqual([])
+
+      await release(page, { outcome: 'closed' })
+      await line(page).getByRole('button', { name: 'Log in to Tapas' }).click()
+      await expect.poll(() => sessionReads(page, EPISODES[4]), { message: 'read on the session it connected', timeout: 30_000 }).toHaveLength(1)
+      await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+      await expect(line(page).getByRole('button', { name: 'Log in to Tapas' }), 'logged out there: Log in again').toBeVisible()
+      expect(await windowsOpened(page)).toHaveLength(2)
+      expect(await overflowX(page)).toBe(0)
+    })
+
+    test('logged in and still not opened, Read on Tapas opens the episode\'s own Tapas page in the same window: closed with nothing unlocked the line stays, unlocked there it draws', async ({ page }) => {
+      await connected(page)
+      await answerSession(page, { [EPISODES[4]]: { status: 200, body: LOCKED_4 } })
+      await windowEnds(page, { outcome: 'closed', held: true })
+      await page.goto(tapasReader(EPISODES[4]))
+      const readOn = line(page).getByRole('button', { name: 'Read on Tapas' })
+      await expect(readOn, 'read on the session before any window').toBeVisible({ timeout: 30_000 })
+      await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+      await expect(line(page).getByRole('button', { name: 'Log in to Tapas' })).toHaveCount(0)
+      await expect(line(page).getByRole('link'), 'no new tab').toHaveCount(0)
+      expect(await windowsOpened(page), 'no window opened by itself').toEqual([])
+      expect(await sessionReads(page, EPISODES[4])).toHaveLength(1)
+
+      await readOn.click()
+      await expect(readOn).toHaveAttribute('aria-busy', 'true')
+      await expect(readOn).toBeDisabled()
+      expect(await windowsOpened(page)).toEqual([{ id: 'tapas-unlock', url: tapasAt(EPISODES[4]), domains: WINDOW_DOMAINS }])
+      await release(page)
+      await expect.poll(() => sessionReads(page, EPISODES[4]), { message: 'read again once it closed', timeout: 30_000 }).toHaveLength(2)
+      await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+      await expect(line(page).getByRole('button', { name: 'Read on Tapas' }), 'nothing unlocked: as it was').toBeEnabled()
+
+      await release(page, { outcome: 'authed', session: { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } } })
+      await line(page).getByRole('button', { name: 'Read on Tapas' }).click()
+      await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+      expect(await sessionReads(page, EPISODES[4])).toHaveLength(3)
+      expect(await windowsOpened(page)).toHaveLength(2)
+    })
+
+    test('a log in that ended logged in but did not hold offers Read on Tapas in a new tab for the rest of the visit, and never Log in again; the next visit does', async ({ page }) => {
+      // the session still answers as recorded signed out
+      await windowEnds(page, { outcome: 'authed' })
+      await page.goto(tapasReader(EPISODES[4]))
+      await line(page).getByRole('button', { name: 'Log in to Tapas' }).click({ timeout: 30_000 })
+      const out = line(page).getByRole('link', { name: 'Read on Tapas' })
+      await expect(out).toHaveAttribute('href', tapasAt(EPISODES[4]), { timeout: 30_000 })
+      await expect(out).toHaveAttribute('target', '_blank')
+      await expect(line(page).getByRole('button'), 'no Log in again').toHaveCount(0)
+      expect(await sessionReads(page, EPISODES[4])).toHaveLength(1)
+
+      await goInPage(page, 2860622)
+      await expect(line(page).getByRole('link', { name: 'Read on Tapas' }), 'another locked episode this visit').toHaveAttribute('href', tapasAt(2860622), { timeout: 30_000 })
+      await expect(line(page).getByRole('button')).toHaveCount(0)
+      expect(await sessionReads(page, 2860622), 'read on the session all the same').toHaveLength(1)
+      expect(await windowsOpened(page), 'no second window').toHaveLength(1)
+
+      await page.reload()
+      await expect(line(page).getByRole('button', { name: 'Log in to Tapas' }), 'the control: a new visit').toBeVisible({ timeout: 30_000 })
+    })
+  })
+}
+
+test('the keyboard reaches Log in to Tapas, Enter opens its window, the focus stays on it while busy and lands on each state\'s own control after', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await windowEnds(page, { outcome: 'closed', held: true })
+  await answerSession(page, { [EPISODES[4]]: { status: 200, body: LOCKED_4 } })
+  await page.goto(tapasReader(EPISODES[4]))
+  const logIn = line(page).getByRole('button', { name: 'Log in to Tapas' })
+  await expect(logIn).toBeVisible({ timeout: 30_000 })
+  for (let press = 0; press < 40 && !(await logIn.evaluate(button => button === document.activeElement)); press++) await page.keyboard.press('Tab')
+  await expect(logIn, 'reached by Tab').toBeFocused()
+  await page.keyboard.press('Enter')
+  const busy = line(page).getByRole('button', { name: 'Logging in' })
+  await expect(busy, 'focused, busy').toBeFocused()
+  await expect(busy).toHaveAttribute('aria-busy', 'true')
+  expect(await busy.evaluate(button => button.closest('[role="alert"]') !== null), 'inside the line\'s alert, so its change is announced').toBe(true)
+  await page.keyboard.press('Enter')
+  expect(await windowsOpened(page), 'Enter while busy opens nothing').toHaveLength(1)
+
+  // closed, the session logged in: Read on Tapas, focused
+  await release(page)
+  const readOn = line(page).getByRole('button', { name: 'Read on Tapas' })
+  await expect(readOn).toBeFocused({ timeout: 30_000 })
+  await page.evaluate(unlocked => {
+    const windows = window as unknown as WindowsSpec
+    windows.specWindow = { outcome: 'authed', session: { 2099909: unlocked } }
+  }, { status: 200, body: UNLOCKED_4 })
+  await page.keyboard.press('Enter')
+  await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+  await expect(heading(page), 'drawn: the chapter\'s heading').toBeFocused()
+})
+
+for (const [language, words] of [
+  ['ja', { line: 'Tapas でこの話を開けませんでした', logIn: 'Tapas にサインイン', busy: 'サインイン中' }],
+  ['ar', { line: 'Tapas: لم يُفتح هذا الفصل', logIn: 'تسجيل الدخول إلى Tapas', busy: 'جارٍ تسجيل الدخول' }],
+] as const) {
+  test(`in ${language} at 360 px, the box and its button stay whole on the screen, idle and busy`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.addInitScript(language => localStorage.setItem('stub.language', language), language)
+    await windowEnds(page, { held: true })
+    await page.goto(tapasReader(EPISODES[4]))
+    await expect(line(page).locator('p')).toHaveText(words.line, { timeout: 30_000 })
+    const inside = async (name: string) => {
+      const [box, button] = await Promise.all([line(page).boundingBox(), line(page).getByRole('button', { name }).boundingBox()])
+      expect([box!.x >= 0, box!.x + box!.width <= 360, button!.x >= box!.x, button!.x + button!.width <= box!.x + box!.width], `${name}: inside the box and the screen`).toEqual([true, true, true, true])
+      expect(await overflowX(page)).toBe(0)
+    }
+    await inside(words.logIn)
+    await line(page).getByRole('button', { name: words.logIn }).click()
+    await expect(line(page).getByRole('button', { name: words.busy })).toHaveAttribute('aria-busy', 'true')
+    await inside(words.busy)
+  })
+}
+
+test('Tapas turned off: the page says so with Settings, no Log in, and nothing is read on the session', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connected(page)
+  await answerSession(page, { [EPISODES[4]]: { status: 200, body: LOCKED_4 } })
+  await page.goto(tapasReader(EPISODES[4]))
+  await expect(line(page).getByRole('button', { name: 'Read on Tapas' })).toBeVisible({ timeout: 30_000 })
+  const other = await page.context().newPage()
+  await other.goto(`${origin}/settings`)
+  await other.evaluate(() => localStorage.setItem('stub.sources.disabled', '["tapas"]'))
+  await expect(line(page).locator('p')).toHaveText('Tapas is off')
+  await expect(line(page).getByRole('link', { name: 'Settings' })).toBeVisible()
+  await expect(line(page).getByRole('button')).toHaveCount(0)
+  await page.reload()
+  await expect(line(page).locator('p')).toHaveText('Tapas is off', { timeout: 30_000 })
+  await page.waitForTimeout(1_500)
+  expect(await sessionReads(page), 'nothing read on the session once off').toEqual([])
+  expect(await framesLoaded(page), 'no page of tapas.io loaded').toBe(0)
+  await other.evaluate(() => localStorage.removeItem('stub.sources.disabled'))
+  await other.close()
+})
+
+test('read ahead asks nothing of the session; Next opens the episode it found not opened on the session, and Next from there a locked one\'s Read on Tapas', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connected(page)
+  await answerTapas(page, {
+    [tapasAt(EPISODES[2])]: { status: 200, body: madeEpisode(EPISODES[2], 'Episode 2', EPISODES[1], EPISODES[3]) },
+    [tapasAt(EPISODES[3])]: { status: 200, body: FILTERED_3 },
+  })
+  await answerSession(page, { [EPISODES[3]]: { status: 200, body: UNLOCKED_3 }, [EPISODES[4]]: { status: 200, body: LOCKED_4 } })
+  await openEpisode(page, EPISODES[2], 31)
+  await stepTo(page, 'Next', EPISODES[3])
+  await readTo(page, 90)
+  await expect.poll(() => episodeReads(page, EPISODES[3]), { message: 'read ahead, signed out', timeout: 30_000 }).toHaveLength(1)
+  await page.waitForTimeout(1_500)
+  expect(await sessionReads(page), 'nothing asked of the session, for the episode opened free nor the one read ahead').toEqual([])
+
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(tapasReader(EPISODES[3]))
+  await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+  expect(await episodeReads(page, EPISODES[3]), 'opened, read again signed out').toHaveLength(2)
+  expect(await sessionReads(page, EPISODES[3]), 'then on the session, once').toHaveLength(1)
+
+  await stepTo(page, 'Next', EPISODES[4])
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(tapasReader(EPISODES[4]))
+  await expect(line(page).getByRole('button', { name: 'Read on Tapas' })).toBeVisible({ timeout: 30_000 })
+  expect(await sessionReads(page)).toHaveLength(2)
+})
+
+test('an episode unlocked on the account and read on the session counts and keeps its place as any chapter', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 3, SOLO_LEVELING)
+  await connected(page)
+  await answerSession(page, { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } })
+  await openEpisode(page, EPISODES[4], 31)
+  await expect(count(page)).toHaveValue('3', { timeout: 30_000 })
+  await readOn(page, 40)
+  await expect.poll(() => keptPlaces(page), 'kept by its address').toEqual([[episode(EPISODES[4]), 400, 1000, expect.any(Number)]])
+  const first = await pictureAtTop(page)
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+  await expect(place(page), 'a reload, read on the session again by itself').toHaveText('40%')
+  const again = await pictureAtTop(page)
+  expect([again[0], Math.abs(again[1] - first[1]) <= 1], 'the same picture, as far into it').toEqual([first[0], true])
+  await readOn(page, 86)
+  await expect(count(page), 'Episode 4 read').toHaveValue('4')
+})
+
+test('an episode read on the session past its hour reads its page afresh on the session, once, and draws at the new addresses', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const clock = { now: EXP_1 - 1_800 }
+  const asked = await expiringPictures(page, clock)
+  await connected(page)
+  await page.addInitScript(([id, answers]) => {
+    let reads = 0
+    Object.assign(window, { specTapasSession: { get [id]() { return answers[Math.min(reads++, answers.length - 1)] } } })
+  }, [String(EPISODES[4]), [{ status: 200, body: UNLOCKED_4 }, { status: 200, body: UNLOCKED_4.replaceAll(`exp=${EXP_1}`, `exp=${EXP_2}`) }]] as const)
+  await openEpisode(page, EPISODES[4], 31)
+  for (const index of [0, 1, 2]) await expect.poll(() => drawn(page, index), `picture ${index + 1}, in its hour`).toBeGreaterThan(0)
+  clock.now = EXP_1 + 40
+  await page.evaluate(() => scrollTo({ top: 3_600, behavior: 'instant' }))
+  for (const index of [3, 4]) {
+    await expect.poll(() => drawn(page, index), { message: `picture ${index + 1}, drawn`, timeout: 30_000 }).toBeGreaterThan(0)
+    expect(hours(asked, index), `picture ${index + 1}: refused past the hour, then asked at its new address`).toEqual([EXP_1, EXP_2])
+  }
+  expect(await sessionReads(page, EPISODES[4]), 'read on the session when opened, then afresh once').toHaveLength(2)
+  expect(await episodeReads(page, EPISODES[4]), 'each after a signed out read that does not open it').toHaveLength(2)
 })
