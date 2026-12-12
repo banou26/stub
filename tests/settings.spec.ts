@@ -1368,11 +1368,10 @@ test('with motion reduced, the picker turns its arrow and its border at once', a
 
 for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
   test(`${language}: the switches and the tags never posted read in it, indented from its start, inside the page at 1440 and 390 px`, async ({ page }) => {
-    await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
     const words = catalogues()[language]!
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await tracking(page, ALLOWED, { [NEVER_KEY]: '["18+","Gore"]' })
+      await tracking(page, ALLOWED, { [LANGUAGE_KEY]: language, [NEVER_KEY]: '["18+","Gore"]' })
       expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
       expect((await postSwitches(page)).map(([name]) => name)).toEqual(['Anime#category', 'Series#category', 'Movies#category', 'Manga#category', 'Webtoons#category'].map(id => words[id]))
       await expect(neverRow(page).locator('.label')).toHaveText(words['Never post titles tagged']!)
@@ -1447,11 +1446,10 @@ test('with Tracking open, Social set up and allowing stub turns both switches on
 
 for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
   test(`${language}: Share live activity on Social reads in it without overflowing at 1440 and 390 px`, async ({ page }) => {
-    await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
     const words = catalogues()[language]!
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await tracking(page, { ...ALLOWED, activity: true })
+      await tracking(page, { ...ALLOWED, activity: true }, { [LANGUAGE_KEY]: language })
       expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
       const label = page.locator('[data-setting="social-live"] label.switch')
       await expect(label).toHaveText(words['Share live activity on Social']!)
