@@ -1075,7 +1075,8 @@ const Chapter = () => {
   // the platform's own log in, or the chapter's own page once logged in, in a window, for the chapter on screen
   const logIns = site && readingLogIns[site.family]
   const [windowed, setWindowed] = useState<{ uri: string, kind: Exclude<Offer, 'link'> }>()
-  const [blocked, setBlocked] = useState<{ uri: string, kind: Exclude<Offer, 'link'> }>()
+  // the window that did not open, the browser's block or FKN's refusal, said on its chapter's line
+  const [ended, setEnded] = useState<{ uri: string, kind: Exclude<Offer, 'link'>, outcome: 'blocked' | 'unsupported' }>()
   const current = useRef(chapterUri)
   current.current = chapterUri
   // the chapter whose read after a window gets the focus once it is drawn
@@ -1095,13 +1096,11 @@ const Chapter = () => {
   const openWindow = (kind: Exclude<Offer, 'link'>) => {
     const uri = chapterUri
     const ending = kind === 'log-in' ? logIns!.logIn(uri.slice(origin.length + 1)) : logIns!.unlock(uri.slice(origin.length + 1))
-    setBlocked(undefined)
+    setEnded(undefined)
     setWindowed({ uri, kind })
     ending.then(outcome => {
-      if (outcome === 'blocked') {
-        if (mounted.current) setBlocked({ uri, kind })
-        return
-      }
+      if ((outcome === 'blocked' || outcome === 'unsupported') && mounted.current) setEnded({ uri, kind, outcome })
+      if (outcome === 'blocked') return
       if (kind === 'log-in' && outcome === 'authed') checking.add(uri)
       landing.current = uri === current.current ? uri : undefined
     }, (error: unknown) => {
@@ -1197,12 +1196,16 @@ const Chapter = () => {
   // once logged in, or its page in a new tab (./log-in.ts); while the window is open its button waits, busy
   const unopened = (answer: Shown) => {
     const offer = offerOf(answer, { logsIn: Boolean(logIns), connected: logIns?.isConnected() ?? false, unheld: unheld.has(origin) })
-    const stopped = blocked?.uri === chapterUri ? blocked.kind : undefined
-    const text = stopped === 'log-in'
+    const said = ended?.uri === chapterUri ? ended : undefined
+    const text = said?.outcome === 'blocked' && said.kind === 'log-in'
       ? intl.formatMessage({ id: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.', defaultMessage: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.' })
-      : stopped === 'unlock'
+      : said?.outcome === 'blocked'
         ? intl.formatMessage({ id: 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.', defaultMessage: 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.' })
-        : intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name })
+        // FKN opened no window (its window mode refused, or its lib not ready): the tracker chip's line for that, shown
+        // beside the Log in it names
+        : said?.outcome === 'unsupported' && offer === 'log-in'
+          ? intl.formatMessage({ id: 'Sign in to {name} in this browser, then press Log in again.', defaultMessage: 'Sign in to {name} in this browser, then press Log in again.' }, { name })
+          : intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name })
     if (offer === 'link') return line(text, outLink(true))
     const opening = windowed?.uri === chapterUri ? windowed.kind : undefined
     const busy = opening === offer

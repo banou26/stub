@@ -2872,6 +2872,27 @@ test('a log in made in another tab reads the locked episode open here on the ses
   await other.close()
 })
 
+test('a log in window FKN did not open says to sign in to Tapas in this browser, beside Log in to Tapas, once the episode is read again', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await windowEnds(page, { outcome: 'unsupported' })
+  await page.goto(tapasReader(EPISODES[4]))
+  await line(page).getByRole('button', { name: 'Log in to Tapas' }).click({ timeout: 30_000 })
+  await expect.poll(() => sessionReads(page, EPISODES[4]), { message: 'read on the session it connected, as a tracker\'s', timeout: 30_000 }).toHaveLength(1)
+  await expect(line(page).locator('p')).toHaveText('Sign in to Tapas in this browser, then press Log in again.', { timeout: 30_000 })
+  const logIn = line(page).getByRole('button', { name: 'Log in to Tapas' })
+  await expect(logIn).toBeEnabled()
+  await expect(logIn, 'the focus on it again').toBeFocused()
+
+  // the control: a window that opens and closes says the plain line again
+  await release(page, { outcome: 'closed', held: true })
+  await logIn.click()
+  await expect(line(page).getByRole('button', { name: 'Logging in' })).toHaveAttribute('aria-busy', 'true')
+  await expect(line(page).locator('p'), 'pressed again').toHaveText('Tapas did not open this chapter')
+  await release(page)
+  await expect.poll(() => sessionReads(page, EPISODES[4]), { timeout: 30_000 }).toHaveLength(2)
+  await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+})
+
 test('read ahead asks nothing of the session; Next opens the episode it found not opened on the session, and Next from there a locked one\'s Read on Tapas', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
