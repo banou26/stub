@@ -2844,6 +2844,34 @@ test('signed out of Tapas in Settings, Back to an episode read on the session of
   expect(await sessionReads(page, EPISODES[4]), 'nothing asked of the session signed out of').toHaveLength(1)
 })
 
+test('a log in made in another tab reads the locked episode open here on the session, with no window here; a sign out there offers Log in here again', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const other = await page.context().newPage()
+  await other.route(url => !url.href.startsWith(origin), route => route.abort())
+  await other.route(TAPAS_PICTURES, route => route.fulfill(tapasPicture(route.request().url())))
+  for (const tab of [page, other]) await answerSession(tab, { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } })
+  await windowEnds(other, { outcome: 'authed' })
+  await page.goto(tapasReader(EPISODES[4]))
+  await expect(line(page).getByRole('button', { name: 'Log in to Tapas' })).toBeVisible({ timeout: 30_000 })
+
+  await other.goto(tapasReader(EPISODES[4]))
+  await line(other).getByRole('button', { name: 'Log in to Tapas' }).click({ timeout: 30_000 })
+  await expect(boxes(other)).toHaveCount(31, { timeout: 30_000 })
+  await expect(boxes(page), 'read here too, on the session the other tab connected').toHaveCount(31, { timeout: 30_000 })
+  expect(await windowsOpened(page), 'no window here').toEqual([])
+  expect(await sessionReads(page, EPISODES[4])).toHaveLength(1)
+
+  await inPage(other, '/settings#sources')
+  const card = other.locator('[data-account="tapas"]')
+  await card.getByRole('button', { name: 'Sign out of Tapas', exact: true }).click({ timeout: 30_000 })
+  await card.getByRole('button', { name: 'Yes, sign out' }).click()
+  await expect(line(page).getByRole('button', { name: 'Log in to Tapas' }), 'read again here, on no session').toBeVisible({ timeout: 30_000 })
+  await expect(boxes(page)).toHaveCount(0)
+  expect(await sessionReads(page, EPISODES[4]), 'nothing asked of the session signed out of').toHaveLength(1)
+  await other.close()
+})
+
 test('read ahead asks nothing of the session; Next opens the episode it found not opened on the session, and Next from there a locked one\'s Read on Tapas', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })

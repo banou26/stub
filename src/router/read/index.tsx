@@ -1082,9 +1082,16 @@ const Chapter = () => {
   const landing = useRef<string | undefined>(undefined)
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
-  // the window opens first thing, with the press's own activation. Once it ended, however but blocked, the platform's
-  // session changed, so this tab forgot what it kept of the platform (`forget`), and the chapter on screen is read again
-  // at once, on the session the window connected; a log in that ended logged in is checked by that read
+  // the platform's session changed while the chapter is on screen, by a log in or a sign out in this tab or another, a
+  // window of this page's among them: this tab forgot what it kept of the platform (`forget`), and the chapter is read
+  // again on the session as it is now
+  useEffect(() => logIns?.watch(() => {
+    setAnswer(undefined)
+    setRetried({ uri: current.current })
+  }), [logIns])
+  // the window opens first thing, with the press's own activation. Whatever its end but a blocked one changed the
+  // platform's session, so the watch above reads the chapter on screen again; a log in that ended logged in is checked by
+  // that read
   const openWindow = (kind: Exclude<Offer, 'link'>) => {
     const uri = chapterUri
     const ending = kind === 'log-in' ? logIns!.logIn(uri.slice(origin.length + 1)) : logIns!.unlock(uri.slice(origin.length + 1))
@@ -1096,10 +1103,7 @@ const Chapter = () => {
         return
       }
       if (kind === 'log-in' && outcome === 'authed') checking.add(uri)
-      if (!mounted.current) return
       landing.current = uri === current.current ? uri : undefined
-      setAnswer(undefined)
-      setRetried({ uri: current.current })
     }, (error: unknown) => {
       console.error('The window on the platform failed', error)
     }).finally(() => { if (mounted.current) setWindowed(undefined) })
