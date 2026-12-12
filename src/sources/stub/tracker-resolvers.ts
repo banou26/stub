@@ -11,6 +11,7 @@ import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { catalogFor, entryMediaUri, identify, newEntryIdentity, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
 import { entryMedium, foundOf, liveValues, patchFrom } from '../../tracking/journal'
 import { joinOnIds, ownList } from '../../tracking/lists'
+import { STUB_ICON } from './icon'
 
 export const STUB_TRACKER_ID = 'stub'
 
@@ -25,7 +26,7 @@ export type StubTrackerContext = {
 export const stubTracker: Tracker = {
   id: STUB_TRACKER_ID,
   name: 'Stub',
-  icon: null,
+  icon: STUB_ICON,
   color: null,
   // nothing to sign in to: the list is this device's, or the FKN account's while one is signed in
   signedIn: true,

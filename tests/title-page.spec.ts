@@ -1218,6 +1218,43 @@ test('the title page\'s tracking ends at the right of its column, its trackers f
   expect(await overflowX(page)).toBe(0)
 })
 
+// APP-1390: stub's own list drew its initial where every other tracker draws its icon
+test('stub\'s own list draws stub\'s mark in its tile, its chip and its card, from no address, named as before', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/title/${RATED}`)
+  const row = page.locator('.actions .tracking-compact')
+  const tile = row.locator('[data-tile="stub"]')
+  await expect(tile).toBeVisible({ timeout: 30_000 })
+  const drawn = (logo: Locator) => logo.evaluate(logo => {
+    const image = logo.querySelector('img')
+    const { width, height } = image?.getBoundingClientRect() ?? {}
+    return { letter: logo.querySelector('.letter') !== null, scheme: image?.src.split(',')[0], loaded: image?.complete === true && image.naturalWidth > 0, size: [width, height] }
+  })
+  const mark = (size: number) => ({ letter: false, scheme: 'data:image/svg+xml', loaded: true, size: [size, size] })
+  await expect.poll(() => drawn(tile.locator('.logo')), { message: 'the tile', timeout: 30_000 }).toEqual(mark(14))
+  await expect(tile).toHaveAccessibleName(/^Stub: /)
+
+  await row.locator('.expand').click()
+  const chip = row.locator('[data-chip="stub"] .logo-button')
+  await expect.poll(() => drawn(chip.locator('.logo')), { message: 'the chip', timeout: 30_000 }).toEqual(mark(22))
+  await expect(chip).toHaveAccessibleName('Stub entry')
+
+  await chip.click()
+  const logo = row.locator('[data-card="stub"] .head .logo')
+  await expect.poll(() => drawn(logo), { message: 'its card', timeout: 30_000 }).toEqual(mark(22))
+  // drawn, not only loaded: the mark's orange beside its ticket, and the ticket's white in the middle
+  const png = (await logo.screenshot({ animations: 'disabled' })).toString('base64')
+  const [edge, middle] = await page.evaluate(async png => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), char => char.charCodeAt(0))], { type: 'image/png' }))
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
+    context.drawImage(bitmap, 0, 0)
+    const at = (x: number, y: number) => Array.from(context.getImageData(Math.floor(bitmap.width * x), Math.floor(bitmap.height * y), 1, 1).data.slice(0, 3))
+    return [at(0.08, 0.5), at(0.5, 0.5)]
+  }, png)
+  expect(edge!.map((channel, at) => Math.abs(channel - [0xff, 0x5c, 0x39][at]!)).every(off => off <= 8), `the orange beside the ticket, ${edge!.join(' ')}`).toBe(true)
+  expect(Math.min(...middle!), `the ticket's white, ${middle!.join(' ')}`).toBeGreaterThanOrEqual(240)
+})
+
 test('a theme still plays when the player\'s chunk is gone, as after a deploy', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.route('https://v.animethemes.moe/**', route => route.fulfill({ path: join(ROOT, 'tests', 'fixtures', 'themes', 'theme.webm'), contentType: 'video/webm' }))

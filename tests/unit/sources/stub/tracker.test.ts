@@ -1,5 +1,7 @@
 // The stub tracker served the way every provider is, over a journal kept in memory, and asked the
 // questions the app asks it.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vite-plus/test'
 
 import type { CatalogLookup } from '../../../../src/tracking/identity'
@@ -135,6 +137,14 @@ describe('the stub tracker', () => {
     where = 'account'
     await save(target, 'ag:(anilist:1)', { progress: 1 })
     expect(answerOf(await tracking.until(result => answerOf(result).state === 'LISTED')).tracker.account).toEqual(inEnglish('FKN account'))
+  })
+
+  test("draws as stub's own mark, the header's, carried in a data URL so nothing is fetched for it", async () => {
+    const { target } = stubServer()
+    const { icon } = answerOf(await watch(target, 'ag:(anilist:1)').next()).tracker
+    const [scheme, markup] = icon.split(/,(.*)/s)
+    expect(scheme).toBe('data:image/svg+xml')
+    expect(decodeURIComponent(markup)).toBe(readFileSync(join(import.meta.dirname, '../../../../public/icons/icon.svg'), 'utf8'))
   })
 
   test('answers the volumes a book save carries, keeps its type as bookType, and answers no volumes for a video', async () => {
