@@ -347,3 +347,33 @@ test("a link of the four members the rules read, handed the reader's key, resume
   expect(JSON.parse(stored.get(READER_POSITIONS_KEY)!)).toEqual([[chapter, 500, 1000, expect.any(Number)]])
   expect(kept(), "the episodes' points as they were").toEqual([[chapter, 600, 1000, 2]])
 })
+
+const twoCopies = async (scrolled?: number) => {
+  const tapas = 'tapas:en.book-100'
+  const other = 'webtoon:en.101-2'
+  stored.set(READER_POSITIONS_KEY, JSON.stringify([[other, 430, 1000, 3]]))
+  const link = { ...fakeLink(1000), scrolled: () => scrolled }
+  const Reading = ({ uris }: { uris: string[] }) => {
+    useResume(link, tapas, uris, false, undefined, READER_POSITIONS_KEY, true)
+    return null
+  }
+  const host = mount(<Reading uris={[tapas]}/>)
+  hosts.push(host)
+  await link.report({ paused: true, time: 0 })
+  expect(seeks(link)).toEqual([])
+  await act(() => { render(<Reading uris={[tapas, other]}/>, host) })
+  return link
+}
+
+test('a chapter already on screen resumes when its second address arrives, once, with no need to scroll', async () => {
+  const link = await twoCopies()
+  expect(seeks(link)).toEqual([430])
+  await link.report({ paused: true, time: 0 })
+  expect(seeks(link)).toEqual([430])
+})
+
+test('a chapter list answering during a scroll cannot pull the reader back, even before the first settled report', async () => {
+  const link = await twoCopies(0)
+  await link.report({ time: 8 })
+  expect(seeks(link)).toEqual([])
+})

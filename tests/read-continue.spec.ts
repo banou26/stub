@@ -447,3 +447,34 @@ for (const progress of [undefined, 312]) {
     }
   })
 }
+
+// A direct chapter URL can open before the edition list says which other copy holds the saved place.
+test.describe('two English sources', () => {
+  for (const moved of [false, true]) {
+    test(`the second English address arrives after the strip, ${moved ? 'leaving a reader who scrolled alone' : 'resuming an untouched strip'}`, async ({ page }) => {
+      await webtoonLists(page, { held: true })
+      const address = 'https://www.webtoons.com/en/x/x/x/viewer?title_no=900161&episode_no=4'
+      const pictures = Array.from({ length: 30 }, (_, index) =>
+        `<img class="_images" data-url="https://webtoon-phinf.pstatic.net/spec/${index}.jpg" width="800" height="1280.0">`)
+      const body = `<div id="_imageList">${pictures.join('')}</div><script>window.__viewerState__ = { viewerParam: { titleNo: 900161, episodeNo: 4, } }</script>`
+      await page.addInitScript(({ address, body }) => {
+        if (window !== window.top) return
+        Object.assign(window, { specWebtoon: { [address]: { status: 200, body } } })
+        localStorage.setItem('stub.reader.positions', JSON.stringify([
+          ['tapas:en.solo_leveling_comic-2099907', 430, 1000, Date.now() - 1],
+          ['webtoon:fr.900162-4', 770, 1000, Date.now()],
+        ]))
+      }, { address, body })
+      await page.goto(`${origin}/read/ag:(anilist:900161)/webtoon:en.900161-4`)
+      await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+      await expect(place(page)).toHaveText('0%')
+      if (moved) {
+        await boxes(page).nth(6).evaluate((element) => scrollTo({ top: scrollY + element.getBoundingClientRect().top, behavior: 'instant' }))
+        await expect(place(page)).toHaveText('20%')
+      }
+      await releaseWebtoon(page)
+      await expect(page.locator('.step.next').first()).toHaveAttribute('href', /webtoon:en\.900161-5$/, { timeout: 30_000 })
+      await expect(place(page)).toHaveText(moved ? '20%' : '43%')
+    })
+  }
+})

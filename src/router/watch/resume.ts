@@ -28,10 +28,12 @@ export const startOf = (search: string): number | undefined => {
  * the player goes. They are kept in, and found in, the store's `key`, the episodes' unless given. `link`
  * may be the reader's (src/router/read/progress.ts) too, every time then in thousandths of the chapter.
  * With `fromPlay`, nothing is kept before the link's first report that is not paused, so a chapter opened
- * on one screen, or at its end, is not kept finished before the viewer reads in it.
+ * on one screen, or at its end, is not kept finished before the viewer reads in it. A chapter can
+ * be on screen before the list names its other copies. Look again when they arrive, only while
+ * the reader has not scrolled, even if their first scroll has yet to report.
  */
 export const useResume = (
-  link: ProgressLink | undefined,
+  link: (ProgressLink & { scrolled?: () => number | undefined }) | undefined,
   sourceUri: string | undefined,
   uris: readonly string[],
   guest: boolean,
@@ -39,6 +41,7 @@ export const useResume = (
   key: PositionsKey = WATCH_POSITIONS_KEY,
   fromPlay = false,
 ) => {
+  const onCopies = useRef<(() => void) | undefined>(undefined)
   const latest = useRef({ uris, guest, start })
   latest.current = { uris, guest, start }
 
@@ -50,18 +53,28 @@ export const useResume = (
     let played = !fromPlay
     const hidden = () => { if (document.visibilityState === 'hidden') positions.flush() }
     document.addEventListener('visibilitychange', hidden)
+    const resume = (at: number, duration?: number) => {
+      if (asked || duration === 0) return
+      const { uris, guest, start } = latest.current
+      const movedBack = last !== undefined && at < last - 1
+      if (guest || (start === undefined && (at >= RESUME_FROM || movedBack || link.scrolled?.() !== undefined))) {
+        asked = true
+        return
+      }
+      const time = start ?? newestPosition(uris, readPositions(key))?.[1]
+      if (time === undefined) return
+      asked = true
+      if (!duration || time < duration) link.seek(time)
+    }
+    // Unlike a player, a still chapter sends no more reports. Do not manufacture a playback
+    // event to look for a bookmark: it could save a place or count the chapter.
+    if (link.scrolled) onCopies.current = () => {
+      if (last !== undefined && !played) resume(last, link.duration?.())
+    }
     const stop = link.onReport(state => {
       const duration = link.duration?.()
-      const { uris, guest, start } = latest.current
-      if (!asked && duration !== 0) {
-        const time = start ?? newestPosition(uris, readPositions(key))?.[1]
-        const movedBack = last !== undefined && state.time < last - 1
-        if (guest || (start === undefined && (state.time >= RESUME_FROM || movedBack))) asked = true
-        else if (time !== undefined) {
-          asked = true
-          if (!duration || time < duration) link.seek(time)
-        }
-      }
+      const { uris } = latest.current
+      resume(state.time, duration)
       const ended = link.ended?.()
       played ||= !state.paused
       // a player that did not move reports again on a party starting or ending and on a rate change,
@@ -72,9 +85,13 @@ export const useResume = (
       paused = state.paused
     })
     return () => {
+      onCopies.current = undefined
       stop()
       document.removeEventListener('visibilitychange', hidden)
       positions.flush()
     }
   }, [link, sourceUri, key, fromPlay])
+
+  const copies = link?.scrolled && uris.join('\n')
+  useEffect(() => { onCopies.current?.() }, [copies])
 }
