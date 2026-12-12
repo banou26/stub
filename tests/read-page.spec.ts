@@ -2770,7 +2770,8 @@ test('the keyboard reaches Log in to Tapas, Enter opens its window, the focus st
 
 for (const [language, words] of [
   ['ja', { line: 'Tapas でこの話を開けませんでした', logIn: 'Tapas にサインイン', busy: 'サインイン中' }],
-  ['ar', { line: 'Tapas: لم يُفتح هذا الفصل', logIn: 'تسجيل الدخول إلى Tapas', busy: 'جارٍ تسجيل الدخول' }],
+  // right to left, the name goes in bidi isolates, as react-intl puts a value in
+  ['ar', { line: '\u2068Tapas\u2069: لم يُفتح هذا الفصل', logIn: 'تسجيل الدخول إلى \u2068Tapas\u2069', busy: 'جارٍ تسجيل الدخول' }],
 ] as const) {
   test(`in ${language} at 360 px, the box and its button stay whole on the screen, idle and busy`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
