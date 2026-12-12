@@ -266,26 +266,32 @@ export const logInToTapas = (id: string): Promise<WindowSignIn> =>
 
 /**
  * Opens the episode `id`'s own Tapas page in an FKN window, where Tapas offers its own unlock, or with the FKN
- * extension a plain popup on it; the window ends once the page lists the episode's pictures, and Tapas's session frame
- * then loads afresh. Stub presses nothing there. Call it directly in the click handler. Throws for an id naming no
+ * extension a plain popup on it; the window ends once the page lists the episode's pictures, and whatever its end but a
+ * blocked one, Tapas's session frame then loads afresh. Stub presses nothing there, and connects nothing: the reader
+ * offers it only while Tapas is connected here. Call it directly in the click handler. Throws for an id naming no
  * episode.
  */
 export const unlockOnTapas = (id: string): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasUnlockAdapter(id).entryUrl) : signInWithAdapter(createTapasUnlockAdapter(id)), { frames, connections })
+  (isExtensionExposed() ? popupOn(createTapasUnlockAdapter(id).entryUrl) : signInWithAdapter(createTapasUnlockAdapter(id))).then(outcome => {
+    if (outcome !== 'blocked') frames.reload('tapas')
+    return outcome
+  })
 
 /**
  * What stub's reader offers on a reading platform it logs in to, by the platform's family, for a chapter by its id:
  * `logIn` the platform's own log in, `unlock` the chapter's own page once logged in. Each opens its window, so it is
  * called first thing in the click, and whatever its end but a blocked one changes the platform's session. `watch` calls
  * its listener after every change of the platform's session on this device: a log in, an unlock, a sign out, here or in
- * another document of this browser.
+ * another document of this browser. `isConnected` is whether the viewer logged in to the platform through stub on this
+ * device, which `unlock` alone does not do.
  */
 export const readingLogIns: Partial<Record<ReadingSite['family'], {
   logIn: (id: string) => Promise<WindowSignIn>
   unlock: (id: string) => Promise<WindowSignIn>
   watch: (listener: () => void) => () => void
+  isConnected: () => boolean
 }>> = {
-  tapas: { logIn: logInToTapas, unlock: unlockOnTapas, watch: listener => frames.watch('tapas', listener) },
+  tapas: { logIn: logInToTapas, unlock: unlockOnTapas, watch: listener => frames.watch('tapas', listener), isConnected: () => connections.isConnected('tapas') },
 }
 
 // Settings has no chapter of its own, so its log in returns to a free episode, Solo Leveling's Episode 0, which Tapas

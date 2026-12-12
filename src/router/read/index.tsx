@@ -1196,7 +1196,7 @@ const Chapter = () => {
   // a chapter its platform did not open, or answered is not there: Log in to {name}, the chapter's own page in a window
   // once logged in, or its page in a new tab (./log-in.ts); while the window is open its button waits, busy
   const unopened = (answer: Shown) => {
-    const offer = offerOf(answer, { logsIn: Boolean(logIns), unheld: unheld.has(origin) })
+    const offer = offerOf(answer, { logsIn: Boolean(logIns), connected: logIns?.isConnected() ?? false, unheld: unheld.has(origin) })
     const stopped = blocked?.uri === chapterUri ? blocked.kind : undefined
     const text = stopped === 'log-in'
       ? intl.formatMessage({ id: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.', defaultMessage: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.' })

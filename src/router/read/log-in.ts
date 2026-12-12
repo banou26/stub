@@ -9,7 +9,8 @@ import type { ChapterAnswer } from '../../sources/reading/pages'
  * - `log-in`: Log in to {name}, the platform's own log in in a window, where stub logs in to the platform and no read on
  *   the viewer's own session found them logged in there;
  * - `unlock`: Read on {name}, the chapter's own page in that window, once a read on the session found them logged in
- *   and the platform still did not open it;
+ *   and the platform still did not open it, while the platform is connected here (`connected`): an answer from before a
+ *   sign out offers the log in;
  * - `link`: Read on {name}, a link to the chapter's page in a new tab: on a platform stub logs in to none, for a chapter
  *   the platform answered is not there, and, for the rest of the visit, after a log in whose window ended logged in
  *   while the read right after it still did not find the viewer logged in (`unheld`), so the page never loops through
@@ -20,9 +21,9 @@ export type Offer = 'log-in' | 'unlock' | 'link'
 /** A read's answer, or the page's own word for one it has none of (`refused`, `failed`). */
 type Answered = ChapterAnswer | { kind: 'refused' | 'failed' }
 
-export const offerOf = (answer: Answered, { logsIn, unheld }: { logsIn: boolean, unheld: boolean }): Offer =>
+export const offerOf = (answer: Answered, { logsIn, connected, unheld }: { logsIn: boolean, connected: boolean, unheld: boolean }): Offer =>
   !logsIn || answer.kind !== 'not-opened' ? 'link'
-    : answer.signedIn ? 'unlock'
+    : answer.signedIn && connected ? 'unlock'
     : unheld ? 'link'
     : 'log-in'
 

@@ -541,7 +541,37 @@ describe("Tapas's session on this device", () => {
     expect(attach).toHaveBeenCalledWith({ window: {}, domains: ['tapas.io', 'www.facebook.com', 'accounts.google.com'], cookies: 'persistent' })
     expect(window.goto).toHaveBeenCalledWith('https://tapas.io/episode/2099909', expect.objectContaining({ waitUntil: 'commit' }))
     expect(window.login.evaluate, 'nothing pressed or run in it').not.toHaveBeenCalled()
-    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+    // it connected Tapas as a log in does until the reader offered it only while Tapas is connected (APP-1407): a button
+    // kept from before a sign out connected Tapas again with no log in
+    expect(stored.get('stub.sessions'), 'nothing connected').toBeUndefined()
+  })
+
+  test('its unlock connects nothing; once it ended, but blocked, Tapas\'s frame loads afresh and its watchers hear it', async () => {
+    const { readingLogIns, sessionResolvers, unlockOnTapas } = await load()
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    attach.mockResolvedValueOnce(hiddenFrame({ episode: async () => LOGGED_OUT }).frame)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    const heard = vi.fn()
+    readingLogIns.tapas!.watch(heard)
+    expect(readingLogIns.tapas!.isConnected()).toBe(true)
+
+    const { FrameWindowBlockedError } = await import('@fkn/lib')
+    attach.mockRejectedValueOnce(new FrameWindowBlockedError())
+    expect(await unlockOnTapas(EPISODE_4)).toBe('blocked')
+    expect(heard, 'a blocked window changed nothing').not.toHaveBeenCalled()
+
+    const window = tapasWindow()
+    window.login.closed = Promise.resolve()
+    attach.mockResolvedValueOnce(window.login)
+    expect(await unlockOnTapas(EPISODE_4)).toBe('closed')
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(stored.get('stub.sessions')!), 'as it was').toEqual(['tapas'])
+    attach.mockResolvedValueOnce(hiddenFrame({ episode: async () => LOGGED_OUT }).frame)
+    await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })
+    expect(attach, 'its frame loaded afresh').toHaveBeenCalledTimes(4)
+
+    stored.delete('stub.sessions')
+    expect(readingLogIns.tapas!.isConnected()).toBe(false)
   })
 
   test('with the extension, its log in and its unlock are plain popups on the same pages, opened in the click, which connect Tapas once closed', async () => {
