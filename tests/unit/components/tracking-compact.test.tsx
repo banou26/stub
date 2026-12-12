@@ -639,7 +639,7 @@ describe('a tracker that has not answered yet', () => {
     })
     const room = (id: string) => {
       const words = chip(host, id).querySelector('[role="img"].room > .words')
-      return words && [words.textContent, words.getAttribute('aria-hidden')]
+      return words && [words.getAttribute('data-reserve'), words.getAttribute('aria-hidden')]
     }
     expect(['anilist', 'mal', 'stub', 'trakt'].map(room)).toEqual([null, ['Log in', 'true'], null, ['Log in', 'true']])
     expect(named(host, 'MyAnimeList loading').querySelector('[data-icon="LoaderCircle"]'), 'its spinner over them').toBeTruthy()

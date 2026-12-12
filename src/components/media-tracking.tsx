@@ -12,6 +12,10 @@ import { forPage } from '../i18n/said'
 import { MediaType, Medium, TrackerState } from '../generated/graphql'
 import { namesSameWork, pageMedium } from '../router/home/modal-media'
 import { postActivity } from '../social'
+import { seasonOf } from '../sources/crunchyroll/identity'
+import { CRUNCHYROLL_TRACKER_ID } from '../sources/crunchyroll/session'
+import { traktKeyOf } from '../sources/trakt/identity'
+import { catalogueTargetOf, identify } from '../tracking/identity'
 import { MEDIA_TRACKING, useMediaKey, useSaveEntry } from './media-tracking-query'
 import { viewerPrefs, watchCompactPrefs, type CompactPrefs, type CompactPrefsStore } from '../tracking/compact-prefs'
 import { trackingId } from '../tracking/aggregate'
@@ -157,6 +161,26 @@ const usePlayed = (link: ProgressLink | undefined, episode: number | null | unde
   return played
 }
 
+/**
+ * Space for the chips before the first answer, using only ids already on the page. A video id in the
+ * anime catalogue can name both lists through the worker's table. Books never use that table. Only the
+ * worker decides which trackers to show, including any it finds as the address grows.
+ */
+const placesFor = (uri: string, medium: Medium | undefined) => {
+  const places: string[] = []
+  if (medium === Medium.Book) {
+    if (catalogueTargetOf(uri, 'anilist', undefined, medium).kind !== 'none') places.push('anilist')
+    if (catalogueTargetOf(uri, 'malmanga', undefined, medium).kind !== 'none') places.push('mal')
+  } else {
+    const identity = identify(uri)
+    if (identity.kind === 'catalogue' || identity.kind === 'ambiguous') places.push('anilist', 'mal')
+    if (seasonOf(uri)) places.push(CRUNCHYROLL_TRACKER_ID)
+    if (traktKeyOf(uri).kind !== 'none') places.push('trakt')
+  }
+  // The worker takes the exports in name order (sources/trackers.ts). Stub sits before Trakt.
+  return [...places, 'stub'].sort()
+}
+
 const WorkTracking = (
   { work, address, uri, title, cover, episodeCount, movie, chapterCount, volumeCount, type, countryOfOrigin, categories, labels, prefsStore = viewerPrefs, notice = true, link, episode, sameWork, counted }:
   Props & { sameWork: boolean, counted: Map<string, number | null | undefined> }
@@ -211,6 +235,7 @@ const WorkTracking = (
     <>
       <TrackingCompact
         tracking={ready ? shown.current : loadingOf(shown.current)}
+        places={!shown.current && asked && prefs.expanded !== false ? placesFor(asked, book?.medium) : undefined}
         episodeCount={ready ? count : undefined}
         movie={movie}
         book={book && { type, volumeCount: ready ? volumeCount : undefined }}

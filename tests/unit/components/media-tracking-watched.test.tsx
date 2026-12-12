@@ -92,6 +92,25 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+// The worker has not yet named the trackers. Reserve only space, never a tracker to act on or write.
+test.each([
+  ['ag:(anilist:1,mal:2)', 'ANIME', 4],
+  ['ag:(anilist:1,mal:2,cr:G1-S1)', 'ANIME', 5],
+  ['ag:(anilist:1,mal:2,cr:G1)', 'ANIME', 4],
+  ['ag:(anilist:1,malmanga:2)', 'MANGA', 3],
+  ['ag:(anilist:1)', 'MANGA', 2],
+  ['ag:(tmdb:movie-2)', 'MOVIE', 2],
+  ['ag:(other:123)', 'MOVIE', 1],
+] as const)('%s (%s) reserves %i places before the trackers answer', (uri, category, count) => {
+  tracking = undefined
+  const host = mount(withIntl(<MediaTracking work={uri} address={uri} uri={uri} categories={[category]} prefsStore={memory()}/>))
+  hosts.push(host)
+  expect(host.querySelectorAll('.platforms > .chip.loading')).toHaveLength(count)
+  expect(host.querySelectorAll('[aria-label="Trackers loading"]')).toHaveLength(1)
+  expect(host.querySelector('.chip button, .chip input, [data-chip]')).toBeNull()
+  expect(sent).toEqual([])
+})
+
 // the watch page's row, whose player comes up once the row is drawn
 const page = ({ link = fakeLink(1000) as Linked, episode = 5, prefs = memory(), movie = false } = {}) => {
   const tree = (props: { link?: Linked, episode: number }) => withIntl(

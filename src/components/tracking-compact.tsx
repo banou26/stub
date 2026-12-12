@@ -68,7 +68,7 @@ const style = css`
     .platforms { flex-basis: 100%; }
   }
 
-  button, select, .progress-field, .chip {
+  button, select, .progress-field, .chip, .room > .words {
     display: flex;
     align-items: center;
     gap: 0.6rem;
@@ -188,7 +188,8 @@ const style = css`
        room of its Log in: the same words, hidden, with the spinner over them, which is right in every language */
     .slot.room { display: grid; place-items: center; width: auto; height: auto; }
     .room > * { grid-area: 1 / 1; }
-    .room > .words { display: flex; align-items: center; border: 0.1rem solid transparent; visibility: hidden; }
+    .room > .words { visibility: hidden; }
+    .room > .words::before { content: attr(data-reserve); }
   }
 
   /* fixed and not portalled, so inside the modal it paints over the episode rows' z-index 1 links */
@@ -568,8 +569,8 @@ const Chip = (
  * write, as only the fields the viewer touched (tracking/compact.ts `patchFor`), paced per tracker by
  * the save queue, so rapid + clicks become one save. Nothing is written to a tracker that is signed out,
  * paused, failing, or cannot tell which media this is. A change on a card goes to its tracker alone,
- * checked or not, through the same queue. With no `tracking` yet the row holds its place, one loading
- * tile or chip and nothing to act on; a tracking with no tracker in it draws nothing.
+ * checked or not, through the same queue. With no `tracking` yet the row holds its place with loading
+ * chips or one folded tile and nothing to act on; a tracking with no tracker in it draws nothing.
  *
  * Once `watched` passes 85% of an episode (tracking/watched.ts), each checked tracker that can write
  * decides on that episode once, and again only after deciding on another: it is raised to the episode
@@ -582,9 +583,11 @@ const Chip = (
  * hears the strongest change since the last one it heard (`activityOf`): a burst of + presses is one.
  */
 const TrackingCompact = (
-  { tracking, episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, connected = () => true, prefs, onPrefs }:
+  { tracking, places = ['stub'], episodeCount, movie = false, book, watched, counted: kept, onSaveFields, onRemove, onActivity, signIns = {}, connected = () => true, prefs, onPrefs }:
   {
     tracking: CompactTracking | null | undefined
+    /** Space for the trackers this address names, until the worker answers. */
+    places?: readonly string[]
     /** The episodes a video counts, the chapters a book does. */
     episodeCount?: number | null
     /** A movie: a Watched toggle in place of the episode count, in the row and in every card. */
@@ -913,6 +916,15 @@ const TrackingCompact = (
   const cannotTrack = (name: string, reason: Said) =>
     intl.formatMessage({ id: '{name} cannot track this media: {reason}', defaultMessage: '{name} cannot track this media: {reason}' }, { name, reason: wordsOf(reason) })
   const trackersLoading = intl.formatMessage({ id: 'Trackers loading', defaultMessage: 'Trackers loading' })
+  const loadingSlot = (id: string, label?: string) => {
+    const login = Boolean(signIns[id]) && !connected(id)
+    return (
+      <span className={`slot${login ? ' room' : ''}`} role={label ? 'img' : undefined} aria-label={label}>
+        {label ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
+        {login ? <span className="words" aria-hidden="true" data-reserve={intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}/> : undefined}
+      </span>
+    )
+  }
   // what a screen reader hears once a save settles
   const heard = ({ name, outcome, fields, error }: Settled & { name: string }) =>
     saved({ outcome })
@@ -1038,7 +1050,12 @@ const TrackingCompact = (
           </button>
           {
             expanded && tracking === undefined
-              ? <span className="chip loading"><span className="slot" role="img" aria-label={trackersLoading}><LoaderCircle size={14} className="spin" aria-hidden="true"/></span></span>
+              ? places.map((id, index) => (
+                <span key={id} className="chip loading" aria-hidden={index !== 0 || undefined}>
+                  <span className="logo" aria-hidden="true"/>
+                  {loadingSlot(id, index === 0 ? trackersLoading : undefined)}
+                </span>
+              ))
               : undefined
           }
           {expanded && targets.map(({ answer, target }) => {
@@ -1051,13 +1068,9 @@ const TrackingCompact = (
               card: () => card(answer, target),
             }
             if (target.kind === 'loading') {
-              const login = Boolean(signIns[id]) && !connected(id)
               return (
                 <Chip key={id} {...chip} className="chip loading" busy>
-                  <span className={`slot${login ? ' room' : ''}`} role="img" aria-label={intl.formatMessage({ id: '{name} loading', defaultMessage: '{name} loading' }, { name })}>
-                    <LoaderCircle size={14} className="spin" aria-hidden="true"/>
-                    {login ? <span className="words" aria-hidden="true">{intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}</span> : undefined}
-                  </span>
+                  {loadingSlot(id, intl.formatMessage({ id: '{name} loading', defaultMessage: '{name} loading' }, { name }))}
                 </Chip>
               )
             }

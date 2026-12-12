@@ -9,7 +9,7 @@ import { forPage, saidOf, type Said } from '../../i18n/said'
 import { trackingId } from '../../tracking/aggregate'
 import { answerId, changes, failedReadAnswer, rereads } from '../../tracking/collect'
 import { isScored, nativeScore } from '../../tracking/score-scale'
-import { extractAggregatedUriOrigin } from '../../utils/uri'
+import { seasonOf, type Season } from './identity'
 import { CRUNCHYROLL_ICON, CRUNCHYROLL_TRACKER_ID } from './session'
 import { crunchyrollSignInState } from './sign-in-check'
 
@@ -46,18 +46,6 @@ const trackingOf = (uri: string, answer: TrackerAnswer): { tracking: Tracking } 
 
 const outcome = (state: WriteOutcome['outcome'], error: Said | null = null): WriteOutcome[] =>
   [{ tracker: CRUNCHYROLL_TRACKER_ID, outcome: state, entry: null, error }]
-
-type Season = { id: string, seriesId: string, seasonId: string }
-
-/**
- * The `cr` id of the season the media plays on Crunchyroll, the one the Crunchyroll source answers
- * about. A show-level id names no season, and each season counts its own episodes.
- */
-const seasonOf = (uri: string): Season | undefined => {
-  const id = extractAggregatedUriOrigin(uri, CRUNCHYROLL_TRACKER_ID)?.id
-  const [seriesId, seasonId] = id?.split('-') ?? []
-  return id && seriesId && seasonId ? { id, seriesId, seasonId } : undefined
-}
 
 /**
  * What a save writes on Crunchyroll: progress, the score as stars (none for a cleared one, which the page

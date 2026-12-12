@@ -3436,46 +3436,50 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
  * trackers' chips, each `id:width` and `loading` while it has not answered, once the worker has named them.
  */
 const watchRowBelow = (page: Page) => page.addInitScript(() => {
-  const seen: { height: number, below: number | null, chips: string[] }[] = []
+  const seen: { height: number, below: number | null, chips: string[], widths: number[] }[] = []
   Object.assign(window, { rowBelow: seen })
   new MutationObserver(() => {
     const row = document.querySelector('.actions .tracking-compact')
     if (!row) return
     const { top, height } = row.getBoundingClientRect()
     const next = row.closest('.actions')?.nextElementSibling
-    const chips = [...row.querySelectorAll('[data-chip]')].map(chip => `${chip.getAttribute('data-chip')}:${chip.getBoundingClientRect().width}${chip.classList.contains('loading') ? ' loading' : ''}`)
-    seen.push({ height, below: next ? next.getBoundingClientRect().top - top : null, chips })
+    const chips = [...row.querySelectorAll('[data-chip]')].map(chip => chip.getAttribute('data-chip')!)
+    const widths = [...row.querySelectorAll('.platforms > .chip')].map(chip => chip.getBoundingClientRect().width)
+    seen.push({ height, below: next ? next.getBoundingClientRect().top - top : null, chips, widths })
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true })
 })
-const rowBelow = (page: Page) => page.evaluate(() => (window as unknown as { rowBelow: { height: number, below: number | null, chips: string[] }[] }).rowBelow)
+const rowBelow = (page: Page) => page.evaluate(() => (window as unknown as { rowBelow: { height: number, below: number | null, chips: string[], widths: number[] }[] }).rowBelow)
 
-// APP-1322 opened the trackers into chips, and a tracker signed out answers a Log in chip wider than its loading one:
-// for a viewer signed in to none of AniList, MyAnimeList and Trakt, a show's row grew a line on a phone as they
-// answered, and at 769 px, moving everything under it (2026-12-12). None is connected here, so each answers signed out
-for (const language of ['en', 'ja', 'ar'] as const) {
-  test(`a show's four trackers keep the row as tall, and what is under it in its place, from the first draw of their chips to their answers, signed out, at 390, 360 and 769 px${language === 'en' ? '' : ` in ${language}`}`, async ({ page }) => {
-    test.setTimeout(180_000)
-    if (language !== 'en') await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
-    const login = language === 'en' ? 'Log in' : catalogues()[language]!['Log in']!
-    await watchRowBelow(page)
-    for (const [width, height] of [[390, 844], [360, 740], [769, 1024]] as const) {
-      await page.setViewportSize({ width, height })
-      await page.goto(`${origin}/title/${RATED}`)
-      const row = titleRow(page)
-      await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(4, { timeout: 30_000 })
-      const where = `${width} px${language === 'en' ? '' : ` in ${language}`}`
-      expect(await row.locator('[data-chip] .login-button').allTextContents(), `${where}: AniList, MyAnimeList and Trakt signed out`).toEqual([login, login, login])
-      const settled = (await row.boundingBox())!.height
-      const all = await rowBelow(page)
-      // before the worker names the trackers, a row drawn as one loading chip cannot know how many it will hold
-      const seen = all.slice(all.findIndex(({ chips }) => chips.length))
-      expect(seen[0]!.chips.every(chip => chip.endsWith(' loading')), `${where}, the control: drawn loading first`).toBe(true)
-      expect([...new Set(seen.map(({ chips }) => chips.map(chip => chip.replace(/ loading$/, '')).join(' ')))], `${where}: each chip as wide loading as answered`).toHaveLength(1)
-      expect([...new Set(seen.map(({ height }) => height))], `${where}: the row's heights from the first draw of its chips`).toEqual([settled])
-      expect(new Set(seen.flatMap(({ below }) => below === null ? [] : [below])).size, `${where}: what is under it, in its place`).toBe(1)
-      expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
-    }
-  })
+// Before the worker names the trackers the first draw can already move everything below the row. Count it too.
+for (const language of ['en', 'ja', 'ar', 'de'] as const) {
+  for (const [kind, uri, count] of [['show', RATED, 4], ['book', CHAINSAW_MAN, 3]] as const) {
+    test(`a ${kind}'s trackers keep the row and the content below it in place from its first draw, signed out, in ${language} at 390, 360 and 769 px`, async ({ page }) => {
+      test.setTimeout(180_000)
+      if (language !== 'en') await page.addInitScript(([key, value]) => {
+        if (window === window.top) localStorage.setItem(key!, value!)
+      }, [LANGUAGE_KEY, language])
+      const login = language === 'en' ? 'Log in' : catalogues()[language]!['Log in']!
+      await watchRowBelow(page)
+      for (const [width, height] of [[390, 844], [360, 740], [769, 1024]] as const) {
+        await page.setViewportSize({ width, height })
+        await page.goto(`${origin}/title/${uri}`)
+        const row = titleRow(page)
+        await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(count, { timeout: 30_000 })
+        const where = `${kind}, ${width} px in ${language}`
+        expect(await row.locator('[data-chip] .login-button').allTextContents(), `${where}: signed out of each site`).toEqual(Array<string>(count - 1).fill(login))
+        const settled = (await row.boundingBox())!.height
+        const all = await rowBelow(page)
+        expect(all[0]!.chips, `${where}: measured before the worker named any tracker`).toHaveLength(0)
+        // Signed-out book trackers can answer at once. The unnamed places are the only loading frame then.
+        expect(all[0]!.widths, `${where}: a place for each tracker`).toHaveLength(count)
+        expect(new Set(all.map(({ widths }) => widths.join(' '))).size, `${where}: each chip as wide loading as answered`).toBe(1)
+        expect(new Set(all.filter(({ chips }) => chips.length).map(({ chips }) => chips.join(' '))).size, `${where}: same trackers in order`).toBe(1)
+        expect([...new Set(all.map(({ height }) => height))], `${where}: heights from the first draw`).toEqual([settled])
+        expect(new Set(all.flatMap(({ below }) => below === null ? [] : [below])).size, `${where}: what is under it, in its place`).toBe(1)
+        expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+      }
+    })
+  }
 }
 
 test('a chapter raised by + and a number typed are kept on stub\'s list, and a volume changed on its card, over a reload', async ({ page }) => {
