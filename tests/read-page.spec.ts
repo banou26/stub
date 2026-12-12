@@ -649,7 +649,7 @@ const rowsAnswered = (page: Page, previous: string) =>
   expect(bottomBar(page).getByRole('link', { name: /Previous chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${previous}`, { timeout: 30_000 })
 const BOOK_ROWS = ['Ch 319', 'Ch 318', 'Ch 317', 'Ch 316', 'Ch 315', 'Ch 314', 'Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307']
 
-test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the strip, between the bars, the chapter read marked, in sight and focused; a row opens its chapter in this tab, episodes opening in a new tab or not, and closes it', async ({ page }) => {
+test('at 1440 px Chapters opens over the edge of the centred strip, between the bars, the chapter read marked, in sight and focused; a row opens its chapter in this tab and closes it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('stub.episodes.open-in-new-tab', 'on'))
   await madeChapter312(page)
@@ -659,11 +659,12 @@ test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the s
   await page.mouse.click(400, 450)
   await expect.poll(() => shown(bottomBar(page)), 'a click on the strip brings the bars back').toBe(true)
   await expect(chaptersControl(page)).toHaveAttribute('aria-expanded', 'false')
+  const original = await strip(page).boundingBox()
   await chaptersControl(page).click()
   await expect(chaptersControl(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(panel(page).locator('.chapter .label'), 'the list the book\'s page draws, on the page holding 313').toHaveText(BOOK_ROWS)
   await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Chapters')
-  await expect(panel(page), 'beside the strip, not modal').not.toHaveAttribute('aria-modal', /./)
+  await expect(panel(page), 'the desktop panel leaves the other controls available').not.toHaveAttribute('aria-modal', /./)
   await expect(reading(page)).toHaveCount(1)
   await expect(reading(page)).toHaveAttribute('aria-label', 'Ch 313, (S2) Ep. 313 - Chapter 51, Colossal Story (2)')
   await expect(reading(page), 'the focus on it').toBeFocused()
@@ -673,7 +674,9 @@ test('at 1440 px Chapters opens the book\'s chapter list in a panel beside the s
   expect([row!.y >= heading!.y + heading!.height, row!.y + row!.height <= box!.y + box!.height], 'in sight, under the panel\'s heading').toEqual([true, true])
   expect([Math.abs(box!.y - top!.y - top!.height) <= 1, Math.abs(box!.y + box!.height - bottom!.y) <= 1], 'between the two bars').toEqual([true, true])
   expect(box!.x + box!.width, 'at the end side').toBe(await page.evaluate(() => document.documentElement.clientWidth))
-  expect([column!.x >= 0, column!.x + column!.width <= box!.x, column!.width], 'the strip whole beside it, toward the start, as wide').toEqual([true, true, 800])
+  expect(column, 'opening the panel keeps the picture in place').toEqual(original)
+  expect([box!.width, column!.width]).toEqual([500, 800])
+  expect(column!.x + column!.width, 'the list covers the edge').toBeGreaterThan(box!.x)
   await expect(place(page), 'where the reader was').toHaveText('40%')
   expect(await overflowX(page)).toBe(0)
   await page.mouse.move(400, 450)
@@ -1180,8 +1183,10 @@ test('from the sidebar Next, Chapters, the language and Width work as from the b
   await expect(page.getByRole('heading', { level: 1 }), 'the focus on the new chapter\'s heading').toBeFocused()
 
   const chapters = sidebar(page).getByRole('button', { name: 'Chapters' })
+  const beforePanel = await strip(page).boundingBox()
   await chapters.click()
   await expect(reading(page)).toBeFocused()
+  expect(await strip(page).boundingBox(), 'opening Chapters from the sidebar').toEqual(beforePanel)
   const [box, side, header] = await Promise.all([panel(page).boundingBox(), sidebar(page).boundingBox(), page.locator('header').boundingBox()])
   expect([Math.abs(box!.y - header!.y - header!.height) <= 1, Math.round(box!.y + box!.height), box!.x + box!.width], 'under the header, to the window\'s bottom, at the end side').toEqual([true, 900, 1440])
   expect(side!.x + side!.width, 'the sidebar uncovered').toBeLessThanOrEqual(box!.x)
@@ -1189,6 +1194,7 @@ test('from the sidebar Next, Chapters, the language and Width work as from the b
   await page.keyboard.press('Escape')
   await expect(panel(page)).toHaveCount(0)
   await expect(chapters).toBeFocused()
+  expect(await strip(page).boundingBox(), 'closing Chapters again').toEqual(beforePanel)
 
   await readTo(page, 40)
   const language = sidebar(page).getByRole('button', { name: 'Language: English (EN)' })
@@ -1398,9 +1404,11 @@ test('right to left, the bars mirror: Previous at the start, the right, Next at 
   expect(await overflowX(page)).toBe(0)
   const tools = (await bottomBar(page).locator('.tools').boundingBox())!
   expect([tools.x < start!.x, tools.x > end!.x + end!.width], 'Chapters and the language between them').toEqual([true, true])
+  const before = await strip(page).boundingBox()
   await chaptersControl(page).click()
   const [box, column] = await Promise.all([panel(page).boundingBox(), strip(page).boundingBox()])
-  expect([box!.x, column!.x >= box!.x + box!.width], 'the chapter panel at the end side, the left, the strip to its right').toEqual([0, true])
+  expect(column, 'the strip stays centred in Arabic too').toEqual(before)
+  expect([box!.x, box!.width, column!.x < box!.x + box!.width], 'the panel covers the left edge').toEqual([0, 500, true])
   expect(await overflowX(page)).toBe(0)
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })

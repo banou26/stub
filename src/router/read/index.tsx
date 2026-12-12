@@ -281,11 +281,6 @@ export const style = css`
     }
   }
 
-  /* the strip toward the start, beside the chapter panel, where the window has room for both and the sidebar */
-  &.with-panel {
-    padding-inline-end: min(50rem, max(0px, 100% - var(--column, 80rem) - var(--side, 0px)));
-  }
-
   /* the controls in a column at the strip's start side, under stub's header, in sight as the strip scrolls */
   &.with-side {
     --top: var(--stub-header-height);
@@ -700,10 +695,6 @@ export const style = css`
 
   @media (max-width: ${PHONE}px) {
     --bottom: 6.8rem;
-
-    &.with-panel {
-      padding-inline-end: 0;
-    }
 
     & > .bar > div {
       gap: 0.8rem;
@@ -1401,7 +1392,7 @@ const Chapter = () => {
       ref={root}
       css={style}
       className={[
-        tools && !side && 'with-bottom', side && 'with-side', panel && 'with-panel',
+        tools && !side && 'with-bottom', side && 'with-side',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
       ].filter(Boolean).join(' ') || undefined}
       style={chapterWidth ? { '--column': `${column}px` } : undefined}
