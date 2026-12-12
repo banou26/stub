@@ -2,7 +2,7 @@
 import { mount, unmount, withIntl } from '../components/dom'
 
 // The card friends see while a chapter is read in stub's reader: its rules on the reader's link, on a clock moved by
-// hand, then the reading page's hook against Social's three calls, on the test's timers.
+// hand, then the reading page's hook against Social's live activity session, on the test's timers.
 import type { LiveActivity } from '@banou/social'
 
 import { render } from 'preact'
@@ -15,32 +15,15 @@ import type { ReadingLink } from '../../../src/router/read/progress'
 import { readingCard, useReadingLiveActivity } from '../../../src/router/read/live-activity'
 import { createReadingLink, IDLE_MS, SETTLED_MS } from '../../../src/router/read/progress'
 import { setPosted, SOCIAL_CATEGORIES_KEY } from '../../../src/social/choices'
-import { PAUSED_ACTIVITY_TTL_MS, STUB_DISCORD_APPLICATION_ID } from '../../../src/social/live-activity'
+import { PAUSED_FOR_MS, STUB_DISCORD_APPLICATION_ID } from '../../../src/social/live-activity'
+import { live as fake } from '../social/fake-live'
 import { reading, SCREEN } from './reading-link'
 
-// Social as the reading page reaches it: every call is kept, and it allows the activity
-const fake = vi.hoisted(() => ({ asks: 0, sent: [] as LiveActivity[], clears: 0 }))
-
+// Social as the reading page reaches it (../social/fake-live), which allows the activity
 vi.mock('../../../src/social', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../src/social')>()
-  return {
-    ...actual,
-    social: {
-      ...actual.social,
-      liveActivity: async () => {
-        fake.asks++
-        return { state: 'allowed' as const }
-      },
-      setActivity: async (activity: LiveActivity) => {
-        fake.sent.push(activity)
-        return { ok: true as const }
-      },
-      clearActivity: async () => {
-        fake.clears++
-        return { ok: true as const }
-      },
-    },
-  }
+  const { live } = await import('../social/fake-live')
+  return { ...actual, social: { ...actual.social, ...live.calls } }
 })
 // the chapter list's module, where a chapter is named, draws icons and reaches the worker, neither of which this test uses
 vi.mock('lucide-react', () => ({ LayoutList: () => null, List: () => null }))
@@ -74,15 +57,16 @@ describe("the card of a chapter's reading", () => {
     expect(shown(), "the control: the viewer's first scroll").toEqual([{ paused: false, time: 0 }])
   })
 
-  test('its time is the seconds it has shown as reading, never the place: twenty settled scrolls inside a minute', async () => {
-    const { clock, open, scrolled, heard } = carded()
+  // Mutation: report the link's own time, and the card says where the reader is in the chapter.
+  test('its time is 0 whatever the place or how long it is read: twenty settled scrolls inside a minute', async () => {
+    const { clock, open, scrolled, heard, told } = carded()
     await open()
     for (let scroll = 1; scroll <= 20; scroll++) {
       scrolled(scroll / 40, 100)
       clock.advance(3_000)
     }
-    expect(heard.map(({ paused, time }) => [paused, time])).toEqual(Array.from({ length: 20 }, (_, index) => [false, index * 3]))
-    expect(heard.map(({ rate }) => rate)).toEqual(Array.from({ length: 20 }, () => 1))
+    expect(heard.map(({ paused, time, rate }) => [paused, time, rate])).toEqual(Array.from({ length: 20 }, () => [false, 0, 1]))
+    expect(told().at(-1), 'the control: the link itself at its place').toEqual({ paused: false, time: 500 })
   })
 
   // Mutation: follow the link's own pause alone, and a key pressed every few seconds keeps the card reading for good.
@@ -99,13 +83,13 @@ describe("the card of a chapter's reading", () => {
     expect(shown(), 'the control: a minute and 59 s after the scroll').toEqual([{ paused: false, time: 0 }])
     expect(told().at(-1), 'the link itself reading still').toEqual({ paused: false, time: 100 })
     clock.advance(1)
-    expect(shown().at(-1)).toEqual({ paused: true, time: 119 })
+    expect(shown().at(-1)).toEqual({ paused: true, time: 0 })
     link.acted(key('ArrowDown'))
     clock.advance(10_000)
     expect(shown(), 'a key shares nothing').toHaveLength(2)
     scrolled(0.2, 100)
     clock.advance(SETTLED_MS)
-    expect(shown().at(-1)).toEqual({ paused: false, time: 119 })
+    expect(shown().at(-1)).toEqual({ paused: false, time: 0 })
   })
 
   test('is paused while the link is, the page hidden or a jump, its time stopped there', async () => {
@@ -115,19 +99,19 @@ describe("the card of a chapter's reading", () => {
     clock.advance(SETTLED_MS)
     clock.advance(4_000)
     link.hidden(true)
-    expect(shown().at(-1)).toEqual({ paused: true, time: 4 })
+    expect(shown().at(-1)).toEqual({ paused: true, time: 0 })
     clock.advance(60_000)
     link.hidden(false)
     link.next()
-    expect(shown().at(-1), 'a report with no scroll since the pause').toEqual({ paused: true, time: 4 })
+    expect(shown().at(-1), 'a report with no scroll since the pause').toEqual({ paused: true, time: 0 })
     scrolled(0.11, 100)
     clock.advance(SETTLED_MS)
-    expect(shown().at(-1)).toEqual({ paused: false, time: 4 })
+    expect(shown().at(-1)).toEqual({ paused: false, time: 0 })
     clock.advance(5_000)
     link.acted(key('End'))
     for (let frame = 1; frame <= 8; frame++) scrolled(0.11 + 0.89 * frame / 8, SCREEN / 2)
     clock.advance(SETTLED_MS)
-    expect(shown().at(-1)).toEqual({ paused: true, time: 10 })
+    expect(shown().at(-1)).toEqual({ paused: true, time: 0 })
   })
 
   test('a scroll going on past two minutes without stopping keeps it reading', async () => {
@@ -168,30 +152,30 @@ describe("the reading page's card on Social", () => {
   }
   const CHAPTER = 'webtoon:en.2154-315'
   const PAGE = 'https://stub.fkn.app/title/ag:(anilist:119257)/omniscient-reader'
-  // the two cards ever sent, whatever the place, the time or how long the chapter is open
+  // the two cards ever set, whatever the place, the time or how long the chapter is open: Social shows the second with
+  // Paused after the chapter, and ends it two minutes later
   const READING: LiveActivity = {
     kind: 'reading',
-    name: 'Stub',
-    statusDisplay: 'details',
     title: 'Omniscient Reader',
     detail: 'Chapter 315',
-    detailsUrl: PAGE,
+    titleLink: PAGE,
     image: BOOK.cover,
     imageText: 'Omniscient Reader',
-    imageUrl: PAGE,
+    imageLink: PAGE,
     link: PAGE,
     buttons: [{ label: 'Read on Stub', url: PAGE }],
-    discord: { applicationId: STUB_DISCORD_APPLICATION_ID },
-    ttlMs: 90_000,
+    discord: { applicationId: STUB_DISCORD_APPLICATION_ID, name: 'Stub', show: 'title' },
   }
-  const PAUSED: LiveActivity = { ...READING, detail: 'Chapter 315 (Paused)', ttlMs: PAUSED_ACTIVITY_TTL_MS }
+  const PAUSED: LiveActivity = { ...READING, playback: { position: 0, paused: 'Paused' } }
+  // what friends see change: Social shows nothing new for a set equal to what shows
+  const seen = () => fake.sets.filter((activity, at) => at === 0 || JSON.stringify(activity) !== JSON.stringify(fake.sets[at - 1]))
 
   // the settings that follow the account, where the Post to Social choices are kept: Webtoons turned on unless told
   const stored = new Map<string, string>()
   const hosts: HTMLElement[] = []
   beforeEach(() => {
     vi.useFakeTimers()
-    Object.assign(fake, { asks: 0, sent: [], clears: 0 })
+    fake.reset()
     stored.clear()
     stored.set(SOCIAL_CATEGORIES_KEY, JSON.stringify({ webtoons: true }))
     vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })
@@ -239,35 +223,32 @@ describe("the reading page's card on Social", () => {
     }
   }
 
-  // Mutation: send what the link reports, and a key in a chapter opened by mistake asks Social and shares it.
-  test('opening a chapter, the keys and presses in it and coming back to the tab ask Social nothing and send nothing', async () => {
+  // Mutation: set what the link reports, and a key in a chapter opened by mistake asks Social and shares it.
+  test('opening a chapter, the keys and presses in it and coming back to the tab ask Social nothing and set nothing', async () => {
     const { link, press } = await opened()
     await press('ArrowDown')
     await act(() => { link.acted({ target: document.createElement('img') }) })
     await act(() => { document.dispatchEvent(new Event('visibilitychange')) })
     await pass(IDLE_MS * 2)
-    expect([fake.asks, fake.sent, fake.clears]).toEqual([0, [], 0])
+    expect([fake.listens, fake.sets]).toEqual([0, []])
   })
 
-  // Mutation: feed the session the place in thousandths, and a settled scroll sends the card again nearly every time.
-  test('the first scroll sends the reading card once, with no clock; twenty settled scrolls send nothing more until the beat', async () => {
+  // Mutation: feed the session the place in thousandths, and each settled scroll shows friends where the reader is.
+  test('the first scroll shows the reading card, with no clock, and twenty settled scrolls show the very same card', async () => {
     const { reads } = await opened()
     await reads()
-    expect(fake.asks).toBe(1)
-    expect(fake.sent).toStrictEqual([READING])
+    expect(fake.listens).toBe(1)
+    expect(fake.sets).toStrictEqual([READING])
     for (let scroll = 2; scroll <= 20; scroll++) {
       await pass(1_000)
       await reads()
     }
-    expect(fake.sent, 'twenty settled scrolls, 39 s in').toHaveLength(1)
-    await pass(45_000 - 38_000 - 1)
-    expect(fake.sent, 'the control: a moment before the beat').toHaveLength(1)
-    await pass(1)
-    expect(fake.sent, 'the beat, 45 s after the first').toStrictEqual([READING, READING])
+    expect(fake.sets, 'twenty settled scrolls, 39 s in').toHaveLength(20)
+    expect(seen()).toStrictEqual([READING])
   })
 
   // Mutation: follow the link's pause alone, and keys pressed every few seconds share the chapter for good.
-  test('two minutes with keys but no scroll send it paused once, and the next scroll reading again', async () => {
+  test('two minutes with keys but no scroll show it paused, for two minutes more, and the next scroll reading again', async () => {
     const { reads, press } = await opened()
     await reads()
     for (let press_ = 0; press_ < 11; press_++) {
@@ -275,67 +256,70 @@ describe("the reading page's card on Social", () => {
       await press('ArrowDown')
     }
     await pass(IDLE_MS - SETTLED_MS - 110_000 - 1)
-    expect(fake.sent, 'the control: the first card and its two beats').toStrictEqual([READING, READING, READING])
+    expect(seen(), 'the control: a moment before the two minutes').toStrictEqual([READING])
     await pass(1)
-    expect(fake.sent.at(-1)).toStrictEqual(PAUSED)
+    expect(seen()).toStrictEqual([READING, PAUSED])
     await press('ArrowDown')
+    await pass(PAUSED_FOR_MS - 1)
+    expect(seen(), 'the control: a moment before the two more').toStrictEqual([READING, PAUSED])
+    await pass(1)
+    expect(seen(), 'it ends, so nothing shows it again').toStrictEqual([READING, PAUSED, null])
     await pass(10 * 60_000)
-    expect(fake.sent, 'once, with no beat').toHaveLength(4)
+    expect(seen()).toHaveLength(3)
     await reads()
-    expect(fake.sent).toStrictEqual([READING, READING, READING, PAUSED, READING])
+    expect(seen()).toStrictEqual([READING, PAUSED, null, READING])
   })
 
-  test('the page hidden sends it paused, and so does End', async () => {
+  test('the page hidden shows it paused, and so does End', async () => {
     const { link, reads, press } = await opened()
     await reads()
     await act(() => { link.hidden(true) })
     await pass(0)
-    expect(fake.sent).toStrictEqual([READING, PAUSED])
+    expect(seen()).toStrictEqual([READING, PAUSED])
     await pass(30_000)
     await act(() => { link.hidden(false) })
     await act(() => { link.next() })
-    expect(fake.sent, 'Next with no scroll since').toStrictEqual([READING, PAUSED])
+    expect(seen(), 'Next with no scroll since').toStrictEqual([READING, PAUSED])
     await reads()
-    expect(fake.sent).toStrictEqual([READING, PAUSED, READING])
+    expect(seen()).toStrictEqual([READING, PAUSED, READING])
     await press('End')
     await act(() => { for (let frame = 1; frame <= 8; frame++) link.place({ progress: frame / 8, moved: SCREEN / 2 }) })
     await pass(SETTLED_MS)
-    expect(fake.sent).toStrictEqual([READING, PAUSED, READING, PAUSED])
+    expect(seen()).toStrictEqual([READING, PAUSED, READING, PAUSED])
   })
 
-  test('the chapter left, or its link gone, clears it', async () => {
+  test('the chapter left, or its link gone, ends its session', async () => {
     const left = await opened()
     await left.reads()
     unmount(hosts.pop()!)
-    expect(fake.clears).toBe(1)
+    expect([fake.ended, seen()]).toStrictEqual([1, [READING, null]])
 
     const { host, reads } = await opened()
     await reads()
     await act(() => { render(withIntl(<Page link={undefined}/>), host) })
-    expect(fake.clears).toBe(2)
-    expect(fake.sent).toStrictEqual([READING, READING])
+    expect([fake.ended, seen()]).toStrictEqual([2, [READING, null, READING, null]])
   })
 
-  test('Webtoons turned off under Post to Social mid chapter clears it at once, and Social is asked nothing more', async () => {
+  test('Webtoons turned off under Post to Social mid chapter clears it at once, and nothing more is set', async () => {
     const { reads } = await opened()
     await reads()
     await act(() => { setPosted('webtoons', false) })
     await pass(0)
-    expect(fake.clears).toBe(1)
+    expect(fake.sets).toStrictEqual([READING, null])
     for (let scroll = 0; scroll < 5; scroll++) await reads()
     await pass(IDLE_MS)
-    expect([fake.asks, fake.sent, fake.clears]).toEqual([1, [READING], 1])
+    expect([fake.listens, fake.sets]).toEqual([1, [READING, null]])
   })
 
-  // Mutation: let a read be first sent paused, and Webtoons turned on ten minutes after the last scroll shares it paused.
-  test('Webtoons turned on once two minutes passed with no scroll send nothing; turned on within them, the card reads', async () => {
+  // Mutation: let a read be first shown paused, and Webtoons turned on ten minutes after the last scroll shares it paused.
+  test('Webtoons turned on once two minutes passed with no scroll set nothing; turned on within them, the card reads', async () => {
     stored.clear()
     const late = await opened()
     await late.reads()
     await pass(600_000)
     await act(() => { setPosted('webtoons', true) })
     await pass(IDLE_MS)
-    expect([fake.sent, fake.clears]).toEqual([[], 0])
+    expect(fake.sets).toEqual([])
     unmount(hosts.pop()!)
 
     stored.clear()
@@ -344,7 +328,7 @@ describe("the reading page's card on Social", () => {
     await pass(60_000)
     await act(() => { setPosted('webtoons', true) })
     await pass(IDLE_MS)
-    expect(fake.sent, 'the control: on 61 s after the scroll, its beat, then paused at two minutes').toStrictEqual([READING, READING, PAUSED])
+    expect(seen(), 'the control: on 61 s after the scroll, then paused at two minutes').toStrictEqual([READING, PAUSED])
   })
 
   test('a book of a kind not turned on under Post to Social, as Manga and Webtoons are until then, asks Social nothing', async () => {
@@ -352,6 +336,6 @@ describe("the reading page's card on Social", () => {
     const { reads } = await opened()
     for (let scroll = 0; scroll < 5; scroll++) await reads()
     await pass(IDLE_MS)
-    expect([fake.asks, fake.sent, fake.clears]).toEqual([0, [], 0])
+    expect([fake.listens, fake.sets]).toEqual([0, []])
   })
 })

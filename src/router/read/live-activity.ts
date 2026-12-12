@@ -15,17 +15,15 @@ import { IDLE_MS, later } from './progress'
  * (src/social/live-activity.ts): nothing before the viewer's own first scroll in the chapter, then reading while the
  * link's report is not paused and less than IDLE_MS have passed since the viewer last scrolled, whatever keys and
  * presses go on, and paused otherwise, until a scroll of the viewer's after it went paused that the link reports as not
- * paused. Its `time` is the seconds it has shown as reading, stopped while paused, at a rate of 1 with no length and no
- * end, so the session sends at its start, a pause, a resume and on its beat, never on a scroll, and nothing it reports
- * follows the place. `now` and `wait` are the link's clock and timers.
+ * paused. Its `time` is always 0, at a rate of 1 with no length and no end, so nothing it reports follows the place.
+ * `now` and `wait` are the link's clock and timers.
  */
 export const readingCard = (
   link: ReadingLink,
   { now = Date.now, wait = later }: { now?: () => number, wait?: Wait } = {},
 ): Pick<PlaybackLink, 'onReport'> => ({
   onReport: listener => {
-    let time = 0
-    let since: number | undefined
+    let reading = false
     // when it last went paused: only a scroll after that reads again
     let stopped = -Infinity
     let unidle = () => {}
@@ -34,14 +32,13 @@ export const readingCard = (
       if (scrolled === undefined) return
       const at = now()
       const left = scrolled + IDLE_MS - at
-      const reading = !paused && left > 0 && (since !== undefined || scrolled > stopped)
-      if (since !== undefined) time += (at - since) / 1000
-      if (since !== undefined && !reading) stopped = at
-      since = reading ? at : undefined
+      const was = reading
+      reading = !paused && left > 0 && (was || scrolled > stopped)
+      if (was && !reading) stopped = at
       unidle()
       // the link is as it last reported until it reports again, and a scroll since then moves the two minutes on
       if (reading) unidle = wait(() => tell(false), left)
-      listener({ paused: !reading, time, rate: 1, at })
+      listener({ paused: !reading, time: 0, rate: 1, at })
     }
     const stop = link.onReport(({ paused }) => tell(paused))
     return () => {
@@ -54,8 +51,9 @@ export const readingCard = (
 /**
  * Shares the chapter `chapterUri` read on `link` to Social's live activity as the watch page shares a video
  * (`useWatchLiveActivity`), by `readingCard`'s rules: the book's title, cover and page on stub, the chapter as "Chapter"
- * and its `chapter` number alone, never the platform's own name for it, and a button Read on Stub. Only for a book the
- * viewer's Post to Social choices post reads of, a change of them applying at once; cleared when the link goes.
+ * and its `chapter` number alone, never the platform's own name for it, and a button Read on Stub. Paused, it shows
+ * Paused after the chapter and ends PAUSED_FOR_MS later (src/social/live-activity.ts). Only for a book the viewer's
+ * Post to Social choices post reads of, a change of them applying at once; ended when the link goes.
  */
 export const useReadingLiveActivity = (
   link: ReadingLink | undefined,

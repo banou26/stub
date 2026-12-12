@@ -1894,13 +1894,13 @@ for (const how of ['a key', 'a click on Next']) {
   })
 }
 
-/** What Social was sent since the page loaded: each live activity, and each clear as null (tests/fake-social.ts). */
+/** What Social showed since the page loaded: each live activity, and nothing as null (tests/fake-social.ts). */
 const activities = (page: Page) => page.evaluate(() => (window as unknown as { specActivities?: unknown[] }).specActivities ?? [])
 
 test('the card friends see on Social: nothing on opening or at a key, one reading card at the viewer\'s first scroll with no clock, paused as the page hides, cleared as the chapter is left', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => {
-    localStorage.setItem('spec.social.live', JSON.stringify({ state: 'allowed' }))
+    localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] }))
     localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
   })
   await madeChapter312(page)
@@ -1915,10 +1915,10 @@ test('the card friends see on Social: nothing on opening or at a key, one readin
   const [card] = await activities(page) as Record<string, unknown>[]
   // its links and Read on Stub are https alone (src/social/activity.ts), which this rig's http origin is not
   expect(card).toMatchObject({ kind: 'reading', title: 'Omniscient Reader', detail: 'Chapter 312' })
-  expect(card, 'no clock').not.toHaveProperty('timestamps')
+  expect(card, 'no clock').not.toHaveProperty('playback')
   await readOn(page, 6, 'hide')
   await expect.poll(() => activities(page)).toHaveLength(2)
-  expect((await activities(page))[1], 'paused').toMatchObject({ kind: 'reading', detail: 'Chapter 312 (Paused)' })
+  expect((await activities(page))[1], 'paused, with no place').toMatchObject({ kind: 'reading', detail: 'Chapter 312', playback: { position: 0, paused: 'Paused' } })
   await page.keyboard.press('ArrowLeft')
   await expect.poll(() => activities(page), 'cleared').toHaveLength(3)
   expect((await activities(page))[2]).toBeNull()
@@ -1928,7 +1928,7 @@ test('WEBTOON turned off and on again in another tab sends no card and keeps not
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => {
-    localStorage.setItem('spec.social.live', JSON.stringify({ state: 'allowed' }))
+    localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] }))
     localStorage.setItem('stub.social.categories', JSON.stringify({ manga: true, webtoons: true }))
   })
   await openChapter(page, EN_313, 146)
