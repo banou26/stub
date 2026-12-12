@@ -1,5 +1,5 @@
 import { execSync } from 'child_process'
-import { readFileSync } from 'fs'
+import { lstatSync, readFileSync } from 'fs'
 import { resolve } from 'path'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
@@ -31,6 +31,9 @@ export const commitOf = (length: number) => {
 }
 
 export const commit = commitOf(7)
+
+// A locally linked FKN build must stay live, with only its CommonJS dependency pre-bundled.
+const linkedFkn = lstatSync(resolve(__dirname, 'node_modules/@fkn/lib'), { throwIfNoEntry: false })?.isSymbolicLink()
 
 export default defineConfig(() => ({
   define: {
@@ -75,19 +78,19 @@ export default defineConfig(() => ({
   worker: {
     format: 'es',
   },
-  // the file:-linked @fkn/lib goes stale when the lib is rebuilt, but its nested CJS dep still needs pre-bundling, else named imports (Address4) break in dev
-  //
-  // react and react-dom are named although neither package is installed: the alias below rewrites
-  // them to preact/compat, and naming them gives every pre-bundled dependency ONE shared compat
-  // chunk rather than a copy inlined into each. @banou/media-player's own React deps are pulled in
-  // through it, because a dependency of an un-optimised dependency is not discovered by the scanner.
   optimizeDeps: {
-    exclude: ['@fkn/lib'],
+    // Vite's HTML scan stops at the worker boundary. Discover its imports and the Node shims before
+    // loading home, or a fresh install reloads the page each time another group is discovered.
+    entries: ['index.html', 'src/worker/index.ts'],
+    exclude: linkedFkn ? ['@fkn/lib'] : [],
     include: [
-      '@fkn/lib > ip-address',
+      ...(linkedFkn ? ['@fkn/lib > ip-address'] : []),
+      'buffer',
+      'events',
+      'stream',
+      // Pre-bundle one shared preact/compat via the aliases below, including the player's React icons.
       'react',
       'react-dom',
-      '@banou/media-player > react-tooltip',
       '@banou/media-player > lucide-react',
     ],
   },
