@@ -71,6 +71,9 @@ const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], own: readonly string[
 /** The viewer's `languages`, BCP 47 tags in their order, as a chapter's platform is matched on them: each first subtag once. */
 export const spokenLanguages = (languages: readonly string[]): string[] => [...new Set(languages.map(tag => tag.split('-')[0]!.toLowerCase()))]
 
+/** Only a known language can put two sites in the same group when choosing a chapter. */
+export const languageKey = ({ language, origin }: Pick<UnitNode, 'language' | 'origin'>) => language || `origin:${origin}`
+
 /** The editions' order: the `own` languages in their order, then English, then the others as given. */
 const editionOrder = (own: readonly string[]) => {
   const ranked = [...new Set([...own, 'en'])]
@@ -87,7 +90,10 @@ const editionOrder = (own: readonly string[]) => {
  */
 const openFirst = (nodes: readonly UnitNode[]) => {
   const open = [...nodes].sort((a, b) => ACCESSES.indexOf(accessOf(a)) - ACCESSES.indexOf(accessOf(b)))
-  return nodes.map(({ language }) => open.splice(open.findIndex(node => node.language === language), 1)[0]!)
+  return nodes.map(node => {
+    const key = languageKey(node)
+    return open.splice(open.findIndex(other => languageKey(other) === key), 1)[0]!
+  })
 }
 
 const timeOf = (row: ChapterRow) => row.date ? Date.parse(row.date) : Number.NaN
@@ -158,9 +164,6 @@ export const platformFor = (copies: readonly ChapterPlatform[], current?: Chapte
   return here && free(here) ? here : copies.find(free) ?? here ?? copies[0]
 }
 
-// A missing language cannot establish that two translations are the same.
-const languageOf = (platform: ChapterPlatform) => platform.language || `origin:${platform.origin}`
-
 /**
  * Chapter `uri` on its own platform and the preferred copy on arrival. Previous and Next stay in
  * the same language. Each other language has one choice on the menu and one next chapter at the end.
@@ -174,16 +177,16 @@ export const editionOf = (
   if (at < 0) return undefined
   const row = rows[at]!
   const platform = row.platforms.find(item => item.uri === uri)!
-  const language = languageOf(platform)
+  const language = languageKey(platform)
   const available = (item: ChapterPlatform) => item.uri && opens(item)
-  const copies = (row: ChapterRow, key: string) => row.platforms.filter(item => languageOf(item) === key && available(item))
+  const copies = (row: ChapterRow, key: string) => row.platforms.filter(item => languageKey(item) === key && available(item))
   const found = (range: readonly ChapterRow[], key: string) => {
     for (const row of range) {
       const source = platformFor(copies(row, key), key === language ? platform : undefined, refused)
       if (source) return { row, platform: source }
     }
   }
-  const choices = (row: ChapterRow) => row.platforms.filter(available).map(languageOf)
+  const choices = (row: ChapterRow) => row.platforms.filter(available).map(languageKey)
   const menu = new Set(choices(row))
   const others = new Set([...menu, ...rows.flatMap(choices)])
   others.delete(language)

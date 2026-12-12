@@ -5,7 +5,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Tracked } from '../title/facts'
 import type { KeptPosition } from '../../utils/watch-positions'
 
-import { platformFor, spokenLanguages } from '../home/units'
+import { languageKey, platformFor, spokenLanguages } from '../home/units'
 import { readRow } from '../title/facts'
 import { readEdition } from '../../sources/reading/links'
 import { newestKept, newestPosition } from '../../utils/watch-positions'
@@ -38,12 +38,15 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
   const count = summary?.progress ?? 0
   const counted = rows.find(row => row.number === count)
   const last = counted && newestKept(uris(counted), kept)
-  const holds = (language: string | undefined) => (row: ChapterRow) => readable(row).some(platform => platform.language === language)
+  const holds = (key: string) => (row: ChapterRow) => readable(row).some(platform => languageKey(platform) === key)
   const first = readable(named ?? opening[0]!)[0]!
   const previous = last && readable(counted).find(platform => platform.uri === last[0])
-  const language = previous ? previous.language : spokenLanguages(languages).find(spoken => rows.some(holds(spoken))) ?? first.language
-  const own = rows.filter(holds(language))
-  const at = (row: ChapterRow, end = false): Opened => ({ uri: platformFor(readable(row).filter(platform => platform.language === language), previous)!.uri!, end })
+  const spoken = spokenLanguages(languages)
+  const key = previous ? languageKey(previous) : spoken.find(language => rows.some(holds(language))) ?? languageKey(first)
+  const own = rows.filter(holds(key))
+  const at = (row: ChapterRow, end = false): Opened => ({
+    uri: platformFor(readable(row).filter(platform => languageKey(platform) === key), previous)!.uri!, end,
+  })
   const next = readRow(own, summary).row
   if (next) return at(next)
   // caught up in that language: the chapter read last in it, at its end, which offers each other language's next one
@@ -52,9 +55,9 @@ const opened = (rows: readonly ChapterRow[], summary: Tracked, kept: KeptPositio
     const fallback = at(read, true)
     // A gap between Naver's first and newest 20 rows is not the end of the book. Only ask for the
     // index on opening Continue, never while drawing the button, and only in the reader's language.
-    if (language && (last || spokenLanguages(languages).includes(language))) {
+    if (last || spoken.includes(key)) {
       const uri = own.filter(row => row.number !== undefined && row.number > count + 1).flatMap(readable)
-        .find(item => item.language === language && item.origin === 'naver' && item.access === 'NONE')?.uri
+        .find(item => item.language === key && item.origin === 'naver' && item.access === 'NONE')?.uri
       if (uri) return { ...fallback, lookup: { uri, after: count } }
     }
     return fallback

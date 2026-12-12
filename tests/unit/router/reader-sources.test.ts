@@ -1,5 +1,5 @@
 import { expect, test } from 'vite-plus/test'
-import { chapterRows, editionOf, type ChapterPlatform, type UnitSlot } from '../../../src/router/home/units'
+import { chapterRows, editionOf, type ChapterPlatform, type UnitNode, type UnitSlot } from '../../../src/router/home/units'
 import { resolveBook } from '../../../src/router/read/resolve'
 
 // Two English editions of one book. Their platforms use different ids for the same printed number.
@@ -10,7 +10,7 @@ const chapter = (origin: string, language: string, number: number, access = 'NON
 const tapas = (number: number, access?: string) => chapter('tapas', 'en', number, access)
 const webtoon = (number: number, access?: string) => chapter('webtoon', 'en', number, access)
 const french = (number: number) => chapter('webtoon', 'fr', number)
-const slot = (number: number, ...sources: ReturnType<typeof chapter>[]): UnitSlot => ({
+const slot = (number: number, ...sources: UnitNode[]): UnitSlot => ({
   unitNumber: number, handles: sources.map(node => ({ relation: 'SAME_AS', node })),
 })
 const rows = chapterRows([
@@ -70,6 +70,28 @@ test('one menu item per language with the current one selected, and only that la
   expect(at(french(3)).addresses).toEqual([french(3).uri])
   expect(at(french(4)).editions.map(item => item.uri)).toEqual([webtoon(4).uri, french(4).uri])
   expect(at(french(4)).others.map(item => item.platform.uri)).toEqual([webtoon(5).uri])
+})
+
+// Without either language we cannot tell whether a free copy is the translation being read.
+const unlabelled = (node: UnitNode) => ({ ...node, language: null })
+const unknown = chapterRows([
+  slot(2, unlabelled(tapas(2, 'ACCOUNT')), unlabelled(webtoon(2))),
+  slot(1, unlabelled(tapas(1))),
+], ['en'])
+
+test('a missing language keeps the row and the open chapter on their original site', () => {
+  const current = editionOf(unknown, tapas(2).uri, reads)!
+  expect(current.addresses).toEqual([tapas(2).uri])
+  expect(current.preferred.uri).toBe(tapas(2).uri)
+  expect(unknown[0]!.platforms.map(item => item.origin)).toEqual(['tapas', 'webtoon'])
+})
+
+test('Continue agrees with Next when neither platform specifies a language', () => {
+  expect(editionOf(unknown, tapas(1).uri, reads)!.next?.platform.uri).toBe(tapas(2).uri)
+  expect(resolveBook({
+    rows: unknown, links: [], tracking: { summary: { progress: 1 }, answers: [] }, settled: true,
+    kept: [[tapas(1).uri, 1000]], languages: ['en'], opens: reads, late: false,
+  })).toEqual({ uri: tapas(2).uri, end: false })
 })
 
 test('Continue prefers the last platform read when both are free and takes the other when only it opens', () => {
