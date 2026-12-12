@@ -20,9 +20,11 @@ const attach = vi.hoisted(() => vi.fn())
 const extension = vi.hoisted(() => ({ exposed: false }))
 const cloudPermissions = vi.hoisted(() => vi.fn())
 const extensionPermissions = vi.hoisted(() => vi.fn())
+const libFetch = vi.hoisted(() => vi.fn())
 vi.mock('@fkn/lib', async importOriginal => ({
   ...await importOriginal<typeof import('@fkn/lib')>(),
   attachFrame: attach,
+  fetch: libFetch,
   isExtensionExposed: () => extension.exposed,
   cloud: { permissions: { request: cloudPermissions } },
   permissions: { request: extensionPermissions },
@@ -55,6 +57,7 @@ const ports: MessagePort[] = []
 afterEach(() => {
   while (ports.length) ports.pop()!.close()
   attach.mockReset()
+  libFetch.mockReset()
   cloudPermissions.mockReset()
   extensionPermissions.mockReset()
   extension.exposed = false
@@ -539,6 +542,57 @@ describe("Tapas's session on this device", () => {
     expect(window.goto).toHaveBeenCalledWith('https://tapas.io/episode/2099909', expect.objectContaining({ waitUntil: 'commit' }))
     expect(window.login.evaluate, 'nothing pressed or run in it').not.toHaveBeenCalled()
     expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+  })
+
+  test('with the extension, its log in and its unlock are plain popups on the same pages, opened in the click, which connect Tapas once closed', async () => {
+    const { logInToTapas, unlockOnTapas } = await load()
+    extension.exposed = true
+    const popups: { closed: boolean }[] = []
+    const open = vi.fn((_url: string, _target: string, _features: string) => popups[popups.push({ closed: false }) - 1])
+    vi.stubGlobal('open', open)
+
+    const ending = logInToTapas(EPISODE_4)
+    expect(open, 'opened in the click').toHaveBeenCalledWith('https://tapas.io/account/signin?from=https://tapas.io/episode/2099909', '_blank', 'width=500,height=700')
+    expect(attach, 'no FKN window').not.toHaveBeenCalled()
+    await new Promise(resolve => setTimeout(resolve, 600))
+    expect(stored.get('stub.sessions'), 'nothing connected while it is open').toBeUndefined()
+    popups[0]!.closed = true
+    expect(await ending).toBe('closed')
+    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+
+    const unlocking = unlockOnTapas(EPISODE_4)
+    expect(open).toHaveBeenLastCalledWith('https://tapas.io/episode/2099909', '_blank', 'width=500,height=700')
+    popups[1]!.closed = true
+    expect(await unlocking).toBe('closed')
+    expect(attach).not.toHaveBeenCalled()
+  })
+
+  test('with the extension, a popup the browser blocked is blocked, and connects nothing', async () => {
+    const { logInToTapas } = await load()
+    extension.exposed = true
+    vi.stubGlobal('open', vi.fn(() => null))
+    expect(await logInToTapas(EPISODE_4)).toBe('blocked')
+    expect(stored.get('stub.sessions')).toBeUndefined()
+  })
+
+  test("with the extension, an episode is read in stub's page through @fkn/lib's fetch, on the browser's cookies with stub's reason, and no frame", async () => {
+    const { sessionResolvers } = await load()
+    extension.exposed = true
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' }), 'nothing sent before it is connected').toEqual({ kind: 'not-connected' })
+    expect(libFetch).not.toHaveBeenCalled()
+    stored.set('stub.sessions', JSON.stringify(['tapas']))
+    libFetch.mockResolvedValueOnce(new Response('  var pandaConfig = {\n    isSignedIn: true,\n  };\n<div id="episode-2099909" data-ep-id="2099909" data-ep-title="Episode 4">\n<div class="viewer viewer--filtered">'))
+
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({
+      kind: 'response',
+      response: { kind: 'answered', status: 200, page: '<div data-ep-id="2099909" data-ep-title="Episode 4">\n<div class="viewer--filtered">', signedIn: true },
+    })
+    expect(libFetch).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/tapas\.io\/episode\/2099909\?_=[\w-]+$/), { credentials: 'include', redirect: 'manual', reason: TAPAS_REASON })
+    expect(attach, 'no frame of tapas.io').not.toHaveBeenCalled()
+    expect(JSON.parse(stored.get('stub.site-status')!).tapas.state).toBe('signed-in')
+
+    libFetch.mockRejectedValueOnce(Object.assign(new Error('Permission denied: network on tapas.io (network.fetchCredentialed https://tapas.io)'), { name: 'PermissionDeniedError' }))
+    expect(await sessionResolvers.call('tapas', 'episode', { episode: '2099909' }), 'FKN\'s ask refused: as not connected').toEqual({ kind: 'not-connected' })
   })
 
   test('a window the browser blocked connects nothing', async () => {

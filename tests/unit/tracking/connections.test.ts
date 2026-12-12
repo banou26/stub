@@ -99,6 +99,26 @@ describe('the sessions the worker reaches', () => {
     expect(episode).toHaveBeenCalledTimes(1)
   })
 
+  test("a site whose page script runs in stub's own page on this backend is called there, never on a frame, and only once connected", async () => {
+    const framed = vi.fn(async () => ({ kind: 'redirect' }))
+    const own = vi.fn(async (arg: unknown) => ({ kind: 'answered', status: 200, page: '', arg }))
+    const { frames, use } = fakeFrames({ tapas: { episode: framed } })
+    const connections = pageConnections()
+    const inPage = vi.fn(async (site: string) => site === 'tapas' ? { episode: own } : undefined)
+    const resolvers = siteSessionResolvers(frames, connections, { inPage })
+
+    expect(await resolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({ kind: 'not-connected' })
+    expect(own, 'nothing sent before it is connected').not.toHaveBeenCalled()
+    connections.connect('tapas')
+    expect(await resolvers.call('tapas', 'episode', { episode: '2099909' })).toEqual({ kind: 'response', response: { kind: 'answered', status: 200, page: '', arg: { episode: '2099909' } } })
+    expect([use, framed].map(call => call.mock.calls.length), 'no frame').toEqual([0, 0])
+    own.mockRejectedValueOnce(Object.assign(new Error('Permission denied: network on tapas.io'), { name: 'PermissionDeniedError' }))
+    expect(await resolvers.call('tapas', 'episode', { episode: '2099909' }), 'the viewer refused FKN\'s ask: as not connected').toEqual({ kind: 'not-connected' })
+    inPage.mockResolvedValue(undefined)
+    expect(await resolvers.call('tapas', 'episode', { episode: '2099909' }), 'the control: on the other backend, its frame').toEqual({ kind: 'response', response: { kind: 'redirect' } })
+    expect(use).toHaveBeenCalledTimes(1)
+  })
+
   // Mutation: reload instead, and every reattach tells the watchers, so every tracker forgets and reads again.
   test("a reattach drops that site's frame and tells no watcher", async () => {
     const { frames, reload, reattach } = fakeFrames()

@@ -18,8 +18,8 @@ import { workerFakes } from './worker-fakes'
 // recorded (tests/fake-fetch.ts); a chapter's page WEBTOON never answered is made here and answered through the page's
 // `specWebtoon`. Every picture loads from WEBTOON's second picture host, which answers here with a box of one colour.
 // Tapas's chapters are Solo Leveling's (anilist:105398), at the end of this file, FKN's window and tapas.io's page on
-// the viewer's session made here (tests/read-page-window.ts, tests/read-page-sessions.ts). Social answers from this
-// browser's storage (tests/fake-social.ts).
+// the viewer's session made here (tests/read-page-window.ts, tests/read-page-sessions.ts), and the FKN extension where a
+// spec says it is there (tests/read-page-lib.ts). Social answers from this browser's storage (tests/fake-social.ts).
 
 const ROOT = join(import.meta.dirname, '..')
 const TYPES: Record<string, string> = {
@@ -38,6 +38,7 @@ const test = base.extend<object, { app: void }>({
     const sessions = join(ROOT, 'src', 'tracking', 'session-frames')
     const siteSessions = join(ROOT, 'src', 'tracking', 'site-sessions.ts')
     const loginWindow = join(ROOT, 'src', 'sources', 'login-window')
+    const backend = join(ROOT, 'src', 'utils', 'fkn-backend.ts')
     await build({
       configFile: join(ROOT, 'vite.config.ts'),
       root: ROOT,
@@ -54,6 +55,7 @@ const test = base.extend<object, { app: void }>({
             // site-sessions.ts's frames alone: the page function the fake runs reads the real module's names
             : path === sessions && importer === siteSessions ? join(ROOT, 'tests', 'read-page-sessions.ts')
             : path === loginWindow ? join(ROOT, 'tests', 'read-page-window.ts')
+            : source === '@fkn/lib' && (importer === siteSessions || importer === backend) ? join(ROOT, 'tests', 'read-page-lib.ts')
             : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts')
             : undefined
         },
@@ -2882,4 +2884,31 @@ test('an episode read on the session past its hour reads its page afresh on the 
   }
   expect(await sessionReads(page, EPISODES[4]), 'read on the session when opened, then afresh once').toHaveLength(2)
   expect(await episodeReads(page, EPISODES[4]), 'each after a signed out read that does not open it').toHaveLength(2)
+})
+
+test('with the FKN extension, Log in to Tapas opens a plain popup on Tapas\'s own log in, Logging in until the viewer closes it, then the episode is read in stub\'s page on the browser\'s session', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => Object.assign(window, { specExtension: true }))
+  await answerSession(page, { [EPISODES[4]]: { status: 200, body: UNLOCKED_4 } })
+  await page.goto(tapasReader(EPISODES[4]))
+  const logIn = line(page).getByRole('button', { name: 'Log in to Tapas' })
+  await expect(logIn).toBeVisible({ timeout: 30_000 })
+  const [popup] = await Promise.all([page.waitForEvent('popup'), logIn.click()])
+  await expect.poll(() => popup.url(), 'Tapas\'s own log in, back to the episode').toBe(LOG_IN_URL)
+  await expect(line(page).getByRole('button', { name: 'Logging in' })).toHaveAttribute('aria-busy', 'true')
+  await page.waitForTimeout(1_000)
+  await expect(line(page).getByRole('button', { name: 'Logging in' }), 'busy until it is closed').toBeVisible()
+  expect(await sessionReads(page), 'nothing read while it is open').toEqual([])
+  expect(await windowsOpened(page), 'no FKN window').toEqual([])
+
+  await popup.close()
+  await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+  expect(await sessionReads(page, EPISODES[4]), 'read once, through the lib\'s fetch on the browser\'s cookies, with stub\'s reason').toEqual([{
+    url: expect.stringMatching(/^https:\/\/tapas\.io\/episode\/2099909\?_=[\w-]+$/),
+    credentials: 'include',
+    redirect: 'manual',
+    reason: 'Read the Tapas chapters your account can open, with your own tapas.io session',
+  }])
+  expect(await framesLoaded(page), 'no frame of tapas.io').toBe(0)
+  expect(page.context().pages(), 'the popup gone, no other tab').toHaveLength(1)
 })

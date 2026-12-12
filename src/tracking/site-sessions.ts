@@ -6,10 +6,11 @@
 
 import type { WindowSignIn } from '../sources/login-window'
 import type { ReadingSite } from '../sources/reading/sites'
+import type { TapasPageApi } from '../sources/tapas/session-page'
 import type { PageApi, SiteSessionResolvers } from './site-session'
 
 import { createSessionSync } from '@banou/fkn-3p-auth'
-import { attachFrame } from '@fkn/lib'
+import { attachFrame, fetch as fknFetch, isExtensionExposed } from '@fkn/lib'
 import { expose } from 'osra'
 
 import anilistPageScript from '../sources/anilist/session-page.ts?page-script'
@@ -33,6 +34,7 @@ import {
   createTraktAuthAdapter,
 } from '../sources/trakt/session'
 import tapasPageScript from '../sources/tapas/session-page.ts?page-script'
+import { readEpisode } from '../sources/tapas/session-page'
 import {
   TAPAS_DOMAINS, TAPAS_ORIGIN, TAPAS_REASON, TAPAS_SESSION_URL, createTapasLoginAdapter, createTapasUnlockAdapter,
 } from '../sources/tapas/session'
@@ -136,7 +138,17 @@ watchDisabledSources(() => {
   for (const site of READING_SESSION_SITES) if (turnedOff(site)) frames.reattach(site)
 })
 
-const resolvers = siteSessionResolvers(frames, connections, { off: turnedOff })
+// with the FKN extension a Tapas episode is read in stub's own page, through @fkn/lib's fetch on the browser's own
+// cookies, which asks FKN's "Fetch from other sites, signed in as you" for tapas.io with stub's reason: no frame of
+// tapas.io is loaded there, and the page cut to what the reader reads is all that leaves this function
+const tapasInPage: TapasPageApi = {
+  episode: request => readEpisode(request, (input, init) => fknFetch(input, { ...init, reason: TAPAS_REASON })),
+}
+
+const resolvers = siteSessionResolvers(frames, connections, {
+  off: turnedOff,
+  inPage: async site => site === 'tapas' && await detectBackend() === 'extension' ? tapasInPage : undefined,
+})
 
 export const sessionResolvers: SiteSessionResolvers = {
   ...resolvers,
@@ -226,22 +238,40 @@ export const trackerSignIns: Record<string, () => Promise<WindowSignIn>> = {
 }
 
 /**
+ * With the FKN extension, a plain popup on `url`, as Prime Video's player opens: FKN serves no window on the browser's
+ * own cookies, and the session stub then reads is the browser's own. `closed` once the viewer closed it, `blocked`
+ * when the browser opened none.
+ */
+const popupOn = (url: string): Promise<WindowSignIn> => {
+  const popup = globalThis.open(url, '_blank', 'width=500,height=700')
+  if (!popup) return Promise.resolve('blocked')
+  return new Promise(resolve => {
+    const watch = setInterval(() => {
+      if (!popup.closed) return
+      clearInterval(watch)
+      resolve('closed')
+    }, 500)
+  })
+}
+
+/**
  * Opens Tapas's own log in page in an FKN window, for the episode `id` (`en.solo_leveling_comic-2099909`), which Tapas
- * returns to once logged in; whatever the window's end but a blocked one, Tapas is connected here and its session
- * frame loads afresh, as a tracker's site after its sign in. Call it directly in the click handler. Throws for an id
- * naming no episode.
+ * returns to once logged in, or with the FKN extension a plain popup on it, which the viewer closes; whatever its end
+ * but a blocked one, Tapas is connected here and its session frame loads afresh, as a tracker's site after its sign
+ * in. Call it directly in the click handler. Throws for an id naming no episode.
  */
 export const logInToTapas = (id: string): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(id)), { frames, connections })
+  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasLoginAdapter(id).entryUrl) : signInWithAdapter(createTapasLoginAdapter(id)), { frames, connections })
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /**
- * Opens the episode `id`'s own Tapas page in an FKN window, where Tapas offers its own unlock; the window ends once the
- * page lists the episode's pictures, and Tapas's session frame then loads afresh. Stub presses nothing there. Call it
- * directly in the click handler. Throws for an id naming no episode.
+ * Opens the episode `id`'s own Tapas page in an FKN window, where Tapas offers its own unlock, or with the FKN
+ * extension a plain popup on it; the window ends once the page lists the episode's pictures, and Tapas's session frame
+ * then loads afresh. Stub presses nothing there. Call it directly in the click handler. Throws for an id naming no
+ * episode.
  */
 export const unlockOnTapas = (id: string): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => signInWithAdapter(createTapasUnlockAdapter(id)), { frames, connections })
+  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasUnlockAdapter(id).entryUrl) : signInWithAdapter(createTapasUnlockAdapter(id)), { frames, connections })
 
 /**
  * What stub's reader offers on a reading platform it logs in to, by the platform's family, for a chapter by its id:

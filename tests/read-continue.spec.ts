@@ -48,7 +48,8 @@ const test = base.extend<object, { app: void }>({
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'read-continue-fetch.ts')
-            : path === sessions ? join(ROOT, 'tests', 'read-continue-sessions.ts')
+            // site-sessions.ts's frames alone: stub's page functions it loads read the real module's names
+            : path === sessions && importer === join(ROOT, 'src', 'tracking', 'site-sessions.ts') ? join(ROOT, 'tests', 'read-continue-sessions.ts')
             : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'fake-social.ts')
             : undefined
         },

@@ -96,24 +96,27 @@ const isRefused = (error: unknown) => {
  * The main thread's half of the worker's `sessions` channel: a call runs the named method of the page
  * script on the named site's page, and on no other site's. A site FKN refused to run stub's page on
  * answers not-connected, as one never connected does, and so does a site `off` says the viewer turned
- * off, with nothing attached or sent.
+ * off, with nothing attached or sent. A site `inPage` gives an api for, on the backend it runs on, is
+ * called on that api in stub's own page, and no frame is attached for it.
  */
 export const siteSessionResolvers = (
   frames: SessionFrames<PageApi>,
   connections: Connections,
-  { off = () => false }: { off?: (site: string) => boolean } = {},
+  { off = () => false, inPage = async () => undefined }: {
+    off?: (site: string) => boolean
+    inPage?: (site: string) => Promise<PageApi | undefined>
+  } = {},
 ): SiteSessionResolvers => ({
   call: async (site, method, arg, options) => {
     if (off(site) || !connections.isConnected(site)) return { kind: 'not-connected' }
+    const called = (api: PageApi) => {
+      const run = api[method]
+      if (typeof run !== 'function') throw new Error(`The ${site} page serves no ${method}`)
+      return run(arg as never)
+    }
     try {
-      return {
-        kind: 'response',
-        response: await frames.use(site, api => {
-          const run = api[method]
-          if (typeof run !== 'function') throw new Error(`The ${site} page serves no ${method}`)
-          return run(arg as never)
-        }, options),
-      }
+      const own = await inPage(site)
+      return { kind: 'response', response: await (own ? called(own) : frames.use(site, called, options)) }
     } catch (error) {
       if (isRefused(error)) return { kind: 'not-connected' }
       throw error
