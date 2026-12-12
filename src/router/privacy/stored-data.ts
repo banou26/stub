@@ -63,8 +63,8 @@ export const STORED: readonly StoredItem[] = [
   },
   {
     id: 'connected-sites',
-    title: 'Connected tracking sites',
-    what: 'Which of AniList, MyAnimeList, Trakt and Crunchyroll you signed in to through stub on this device, so stub reaches only those, and a random session marker for Trakt so a signed-out fallback token is never reused.',
+    title: 'Connected sites',
+    what: 'Which of AniList, MyAnimeList, Trakt, Crunchyroll and Tapas you signed in to through stub on this device, so stub reaches only those, and a random session marker for Trakt so a signed-out fallback token is never reused.',
     where: LOCAL,
     lasts: "Until you sign out of them, or clear this site's data in your browser",
     keys: { store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] },
@@ -72,7 +72,7 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'site-status',
     title: 'Site sign-in states',
-    what: 'Whether you were signed in to Crunchyroll, Prime Video, AniList, MyAnimeList and Trakt when stub last learned it, when, and whether you were signed in to it on this browser before. Never your name there.',
+    what: 'Whether you were signed in to Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList and Trakt when stub last learned it, when, and whether you were signed in to it on this browser before. Never your name there.',
     where: LOCAL,
     lasts: "Until stub learns it again, or you clear this site's data in your browser. That you were signed in before stays through the sign outs stub finds after it, and goes when you sign out in stub's Settings",
     keys: { store: 'local', names: [SITE_STATUS_KEY] },
@@ -119,7 +119,7 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'site-sign-ins',
     title: 'Site sign-ins',
-    what: "Your Crunchyroll, Prime Video, AniList, MyAnimeList and Trakt sessions, which stub plays and tracks with: the cookies each site sets, and for Trakt also the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token stub keeps there while signed in.",
+    what: "Your Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList and Trakt sessions, which stub plays, reads and tracks with: the cookies each site sets, and for Trakt also the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token stub keeps there while signed in.",
     where: 'Without the FKN extension, FKN keeps them for every fkn.app app. With it, your browser does.',
     lasts: "Until you sign out, or the site ends the session; fallback copies in app.trakt.tv's storage are cleared on sign out when Trakt's session frame is open, invalidated at once by stub's session marker otherwise, and removed on startup expiry cleanup or the next Trakt connect",
   },

@@ -185,10 +185,20 @@ describe('what stub keeps per viewer', () => {
     expect(byId('added-sources').what).toContain('Sources added while signed out join the list of the next FKN account signed in on this browser.')
   })
 
-  // with the extension stub offers no Crunchyroll sign out, so a sign out is not the only way it goes
-  test('names every site a sign in through stub connects, Crunchyroll included, and how its entry goes without a sign out', () => {
-    expect(byId('connected-sites').what).toContain('AniList, MyAnimeList, Trakt and Crunchyroll')
+  // with the extension stub offers no Crunchyroll sign out, so a sign out is not the only way it goes; Tapas joined the
+  // list once stub's reader logs in to it (APP-1407), the row named for every site, no longer the trackers alone
+  test('names every site a sign in through stub connects, Crunchyroll and Tapas included, and how its entry goes without a sign out', () => {
+    expect(byId('connected-sites').what).toContain('AniList, MyAnimeList, Trakt, Crunchyroll and Tapas')
     expect(byId('connected-sites').lasts).toContain("or clear this site's data in your browser")
+  })
+
+  // the words proposed to the owner for Tapas's log in (APP-1407), each row's in full
+  test('names Tapas among the connected sites, the sign-in states and the sessions stub reads with', () => {
+    expect(byId('connected-sites').title).toBe('Connected sites')
+    expect(byId('connected-sites').what).toBe('Which of AniList, MyAnimeList, Trakt, Crunchyroll and Tapas you signed in to through stub on this device, so stub reaches only those, and a random session marker for Trakt so a signed-out fallback token is never reused.')
+    expect(byId('site-status').what).toBe('Whether you were signed in to Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList and Trakt when stub last learned it, when, and whether you were signed in to it on this browser before. Never your name there.')
+    expect(byId('site-sign-ins').what).toBe("Your Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList and Trakt sessions, which stub plays, reads and tracks with: the cookies each site sets, and for Trakt also the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token stub keeps there while signed in.")
+    expect(byId('site-sign-ins').where, 'the rest of the row as it was').toBe('Without the FKN extension, FKN keeps them for every fkn.app app. With it, your browser does.')
   })
 
   test('the sign-in states keep no account name', () => {

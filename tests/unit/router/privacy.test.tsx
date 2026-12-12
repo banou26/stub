@@ -155,6 +155,14 @@ test('says a chapter opened in stub\'s reader is read from its site\'s chapter p
   expect(READING_SITES.filter(site => site.reads).map(site => site.name), 'the sites it reads, each named with its hosts above').toEqual(['WEBTOON', 'Tapas'])
 })
 
+// the words proposed to the owner for Tapas's log in (APP-1407)
+test('says stub opens the Tapas chapters the account can read, and asks Tapas again with its session for one Tapas did not open', () => {
+  const { host, text: page } = text()
+  expect(page).toContain('stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks your AniList, MyAnimeList and Trakt lists with your own accounts on those sites. Without the FKN browser extension')
+  const read = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('A chapter opened in stub\'s reader'))
+  expect(read?.textContent?.replace(/\s+/g, ' ').trim(), 'right after the sentence on the reader').toBe('A chapter opened in stub\'s reader is read from that site\'s chapter page the same way (www.webtoons.com for WEBTOON), and its pictures load from the same image server. Once you log in to Tapas in stub, a chapter Tapas did not open is asked for again with your Tapas session, so Tapas sees that read as yours.')
+})
+
 test('says what a source added in Settings or by a link is told of the viewer: the languages, and what they entered for it', () => {
   const { text: page } = text()
   expect(page).toContain("Sources you add in Settings, or that a link adds, are told the language you picked there, or else your browser's, and the audio and subtitle languages you picked there or last picked in a player")
