@@ -115,6 +115,8 @@ test('a Tapas episode read again lists the same pictures for the strip at new ad
   expect(sameSizes(first, again), 'the read again').toBe(true)
   expect(sameSizes(again, first), 'and back').toBe(true)
   expect(sameSizes(first, first.slice(1)), 'one fewer').toBe(false)
+  expect(sameSizes(first.slice(0, -1), first), 'the last one dropped').toBe(false)
+  expect(sameSizes(first, [...first, first[0]!]), 'one more at the end').toBe(false)
   expect(sameSizes(first, first.map((picture, index) => index === 30 ? { ...picture, height: 921 } : picture)), 'the last a pixel taller').toBe(false)
   expect(sameSizes(first, first.map((picture, index) => index === 3 ? { ...picture, width: 700 } : picture)), 'the fourth narrower').toBe(false)
 })
