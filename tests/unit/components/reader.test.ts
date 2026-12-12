@@ -1,9 +1,11 @@
-// The rules of stub's reader (src/components/reader/strip.ts) on WEBTOON's chapters as recorded
-// (tests/fixtures/webtoon/pages), read into their pictures as the worker reads them.
+// The rules of stub's reader (src/components/reader/strip.ts) on WEBTOON's and Tapas's chapters as recorded
+// (tests/fixtures/webtoon/pages, tests/fixtures/tapas/pages), read into their pictures as the worker reads them.
+import { readFileSync } from 'node:fs'
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { atOf, columnWidth, edgesOf, near, placeOf, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
+import { atOf, columnWidth, edgesOf, near, placeOf, sameSizes, SIDEBAR, sidebarFits, stepOf, stripWidth } from '../../../src/components/reader/strip'
+import { pages as tapasPages } from '../../../src/sources/tapas/pages'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
 
@@ -13,7 +15,15 @@ const picturesOf = async (id: string) => {
   return chapter.pictures
 }
 
+/** Tapas's Solo Leveling Episode 0, read from `page`, one of its two recorded reads. */
+const episode0 = async (page: string) => {
+  const chapter = await tapasPages('en.solo_leveling_comic-2095753', async () => new Response(readFileSync(new URL(`../../fixtures/tapas/pages/${page}`, import.meta.url), 'utf-8')))
+  if (chapter.kind !== 'pictures') throw new Error(`${page}: ${chapter.kind}`)
+  return chapter.pictures
+}
+
 test('a chapter is drawn at the picture width covering the most of its length: 700 past an 800 px notice, 800 past a 690 px one', async () => {
+  expect(columnWidth(await episode0('solo-leveling-2095753.html')), 'Tapas\'s Solo Leveling, 940 throughout').toBe(940)
   expect(columnWidth(await picturesOf('id.2109-315')), 'the Indonesian edition, an 800 px notice, then 700').toBe(700)
   expect(columnWidth(await picturesOf('zh.2089-315')), 'the Chinese edition, a 690 px notice, then 800').toBe(800)
   expect(columnWidth(await picturesOf('en.95-653')), 'Tower of God, 700 throughout').toBe(700)
@@ -97,6 +107,16 @@ test('the share of the strip above the screen names the same picture, and as far
     expect(wide[0], `${top}: the same picture`).toBe(narrow[0])
     expect(wide[1], `${top}: as far into it`).toBeCloseTo(narrow[1]!, 6)
   }
+})
+
+test('a Tapas episode read again lists the same pictures for the strip at new addresses; one fewer, or one of another size, does not', async () => {
+  const [first, again] = [await episode0('solo-leveling-2095753.html'), await episode0('solo-leveling-2095753-again.html')]
+  expect(again.every(({ url }, index) => url !== first[index]!.url), 'every address another').toBe(true)
+  expect(sameSizes(first, again), 'the read again').toBe(true)
+  expect(sameSizes(again, first), 'and back').toBe(true)
+  expect(sameSizes(first, first.slice(1)), 'one fewer').toBe(false)
+  expect(sameSizes(first, first.map((picture, index) => index === 30 ? { ...picture, height: 921 } : picture)), 'the last a pixel taller').toBe(false)
+  expect(sameSizes(first, first.map((picture, index) => index === 3 ? { ...picture, width: 700 } : picture)), 'the fourth narrower').toBe(false)
 })
 
 /** A made chapter of pictures `width` wide, one of each height in `heights`. */

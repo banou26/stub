@@ -62,6 +62,13 @@ const SIDEBAR_HEIGHT = 70
 export const sidebarFits = (width: number, height: number, strip: number, rem: number): boolean =>
   width > PHONE && (width - strip) / 2 >= SIDEBAR * rem && height >= SIDEBAR_HEIGHT * rem
 
+/**
+ * Whether `pictures` and `others` are the same pictures for the strip: as many, each of the same width and height, so
+ * one list's addresses take the other's place with nothing moved, whatever the addresses.
+ */
+export const sameSizes = (pictures: readonly ChapterPicture[], others: readonly ChapterPicture[]): boolean =>
+  pictures.length === others.length && pictures.every(({ width, height }, index) => others[index]!.width === width && others[index]!.height === height)
+
 /** Where each picture starts down a strip `width` wide, every picture at that width, then where the last one ends. */
 export const edgesOf = (pictures: readonly ChapterPicture[], width: number): number[] => {
   let top = 0

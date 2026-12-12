@@ -77,21 +77,29 @@ const style = css`
  * (`Place.top`), or at the window's top when not given, puts the same place back after any change of its width, and tells
  * `onPlace` each move. A picture that fails is loaded again as RETRIES says, then its box offers Retry; three in a row
  * failing so calls `onBroken`. A click on the strip that is on none of its controls calls `onTap`.
+ *
+ * A picture that fails calls `onFailed`, once, and again only after a picture loads or a box's Retry is pressed, so a
+ * strip whose every address fails asks for new ones once. New `pictures`, given only as many and of the same sizes
+ * (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that gave up
+ * loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
  */
-const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
+const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
   start?: number
   onPlace?: (place: Place) => void
   onBroken?: () => void
+  onFailed?: () => void
   onTap?: () => void
 }) => {
   const intl = useIntl()
   const strip = useRef<HTMLOListElement>(null)
   const place = useRef(start ?? 0)
-  const told = useRef({ onPlace, onBroken })
-  told.current = { onPlace, onBroken }
+  const told = useRef({ onPlace, onBroken, onFailed })
+  told.current = { onPlace, onBroken, onFailed }
   const [shown, setShown] = useState<readonly [number, number]>([0, -1])
   const tries = useRef(new Map<number, Tried>())
+  const loaded = useRef(new Map<number, string>())
+  const armed = useRef(true)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const [, setDrawn] = useState(0)
   const redraw = () => setDrawn(count => count + 1)
@@ -152,7 +160,17 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
   useEffect(() => () => { for (const timer of timers.current) clearTimeout(timer) }, [])
 
   const gaveUp = (index: number) => (tries.current.get(index)?.failed ?? 0) > RETRIES.picture.length
+  const listed = useRef(pictures)
+  if (listed.current !== pictures) {
+    listed.current = pictures
+    for (const index of tries.current.keys()) if (gaveUp(index)) tries.current.delete(index)
+  }
   const fail = (index: number) => {
+    loaded.current.delete(index)
+    if (armed.current) {
+      armed.current = false
+      told.current.onFailed?.()
+    }
     const failed = (tries.current.get(index)?.failed ?? 0) + 1
     const wait = RETRIES.picture[failed - 1]
     tries.current.set(index, { failed, waiting: wait !== undefined })
@@ -166,6 +184,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
   }
   const retry = (index: number) => {
     tries.current.delete(index)
+    armed.current = true
     redraw()
   }
 
@@ -180,6 +199,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
       {pictures.map((picture, index) => {
         const name = intl.formatMessage({ id: 'Page {page} of {pages}', defaultMessage: 'Page {page} of {pages}' }, { page: index + 1, pages: pictures.length })
         const tried = tries.current.get(index)
+        const url = loaded.current.get(index) ?? picture.url
         return (
           <li key={index} className={gaveUp(index) ? 'failed' : undefined} style={{ aspectRatio: `${picture.width} / ${picture.height}` }}>
             {
@@ -189,11 +209,15 @@ const Reader = ({ pictures, start, onPlace, onBroken, onTap }: {
                   ? (
                     <img
                       key={tried?.failed ?? 0}
-                      src={picture.url}
+                      src={url}
                       alt={name}
                       decoding="async"
                       referrerPolicy="no-referrer"
                       fetchPriority={index === 0 || index === lead ? 'high' : undefined}
+                      onLoad={() => {
+                        loaded.current.set(index, url)
+                        armed.current = true
+                      }}
                       onError={() => fail(index)}
                     />
                   )
