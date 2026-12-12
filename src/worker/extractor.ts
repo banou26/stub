@@ -18,6 +18,7 @@ import { attach } from '@fkn/lib/packages'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { sourceList } from '../sources/list'
+import { mediumOfCategories } from '../site'
 import { merge } from '../utils/merge'
 import { defaultResolvers } from './extractor-defaults'
 import { askEntry, collectUris, leaveFanout, openFanout, rejoinFanout, type Fanout, type Settling } from './fanout'
@@ -57,6 +58,8 @@ import { closeRoot, descend, openRoot, readContext, stamp, type RootOperation } 
 
 export type ExtractorServerContext = YogaInitialContext & {
   fetch: typeof fetch
+  /** Whether the source declares only video categories. */
+  videoOnly?: boolean
   findAggregatedMedia: (uri: string) => Promise<Media | undefined>
   listenForMediaChanges: (params: { uri: string }, options?: { abortSignal?: AbortSignal }) => AsyncGenerator<Media | undefined>
   /**
@@ -178,6 +181,8 @@ export type ExtractorDefinition = {
   color?: string | null
   isApiOnly: boolean
   metadataOnly?: boolean
+  /** A source that declares no categories may answer for either medium. */
+  categories?: readonly string[]
   supportedUris?: readonly string[]
   /**
    * The country this source's answers are read in, for a source whose answers depend on one: the private source
@@ -512,6 +517,7 @@ export const makeExtractor = (
   extractor: ExtractorDefinition,
   { responseCache = true, ingest = true, context }: ExtractorOptions = {}
 ) => {
+  const videoOnly = mediumOfCategories(extractor.categories) === 'VIDEO'
   const originData = normalizeOrigin({ ...extractor, id: extractor.origin, url: extractor.originUrl, icon: extractor.icon ?? null, color: extractor.color ?? null })
 
   // the rows every answer names go into the metadata store, which is what a media source is for
@@ -589,6 +595,7 @@ export const makeExtractor = (
         {
           ...context?.(),
           fetch: fetchWithBackoff,
+          videoOnly,
           findAggregatedMedia: (uri: string) => findAggregatedMediaForContext(uri),
           listenForMediaChanges: listenForMediaChangesForContext,
           similarMedia: similarMediaFrom(extractor.origin),
@@ -599,6 +606,7 @@ export const makeExtractor = (
 
   return {
     name: extractor.name,
+    videoOnly,
     server,
     client,
     extractor,
@@ -1013,8 +1021,14 @@ export const proxyRequestToExtractors = (
   operation: RootOperation,
   extractUris?: (result: any) => string[],
   /** counts every source asked, re-asks included, until its answer ends */
-  settling?: Settling
+  settling?: Settling,
+  /** A title can turn out to be a book between the first request and an origin joining it. */
+  bookOnly?: () => boolean,
 ) => {
+  const availableSources = () => {
+    const sources = askable(extractors)
+    return bookOnly?.() ? sources.filter(entry => !entry.videoOnly) : sources
+  }
   const root = openRoot(operation)
   const insertedUris = new Set<string>()
   const answeredPlugins = new Set<ExtractorEntry>()
@@ -1024,7 +1038,7 @@ export const proxyRequestToExtractors = (
     onResult?.(entry, result)
   }
   const fanout = openFanout({
-    entries: askable(extractors),
+    entries: availableSources(),
     query: ctx.params.query!,
     variables: ctx.params.variables,
     root,
@@ -1065,7 +1079,7 @@ export const proxyRequestToExtractors = (
    */
   const askOrigins = (originIds: string[], variables: SubscriptionArgs[1], { primary = false } = {}) => {
     if (primary && variables) fanout.variables = variables
-    const available = askable(extractors)
+    const available = availableSources()
     const pluginOrigins = new Set(available.filter(entry => entry.pluginUri !== undefined).map(entry => entry.extractor.origin))
     for (const extractor of available) {
       const definition = extractor.extractor as Answerable

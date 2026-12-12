@@ -244,6 +244,18 @@ export const fromAggregatedUri = (uri: AggregatedUri) => {
   })
 }
 
+/** The individual handles an address names, whether aggregated or bare. */
+export const handleUrisOf = (uri: string): string[] => {
+  if (isAggregatedUri(uri)) return fromAggregatedUri(uri)?.handleUris ?? []
+  return isUri(uri) ? [uri] : []
+}
+
+/** A book can share an old film address with the film. Only a match on every id rules the film out. */
+export const holdsAddress = (mediaUri: string, address: string) => {
+  const own = new Set(handleUrisOf(mediaUri))
+  return handleUrisOf(address).every(uri => own.has(uri))
+}
+
 /**
  * The origins a uri lets a source recognise itself by, deduplicated.
  *

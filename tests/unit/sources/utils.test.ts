@@ -382,6 +382,29 @@ describe('a wait for the media', () => {
     expect(await within(waitForMedia('ag:(none:0)', asked(ask.signal), media => media, 60_000), 1_000)).toBeUndefined()
   })
 
+  const book = { uri: 'ag:(anilist:2)', categories: ['MANGA'], titles: [] }
+  const film = { uri: 'ag:(anilist:1)', categories: ['MOVIE'], titles: [] }
+  const fromBook = (videoOnly?: boolean) => {
+    let media = book
+    return {
+      videoOnly,
+      findAggregatedMedia: async () => media,
+      listenForMediaChanges: async function* () { yield (media = film) },
+    } as unknown as ExtractorServerContext
+  }
+
+  test('a video source ends its wait as soon as the address resolves to a book', async () => {
+    expect(await waitForMedia('anilist:2', fromBook(true), media => media.uri)).toBeUndefined()
+  })
+
+  test('a book missing an id in the address never supplies a film title or stops the wait for the film', async () => {
+    expect(await waitForMedia('ag:(anilist:1,anilist:2)', fromBook(true), media => media.uri)).toBe(film.uri)
+  })
+
+  test('a source with no declared categories can still use the book', async () => {
+    expect(await waitForMedia(book.uri, fromBook(), media => media.uri)).toBe(book.uri)
+  })
+
   // STUB-374. Mutation: hand `extract` the media as read, and a source reads the French title a French viewer's page
   // holds, so what it searches and links would differ by viewer.
   test('hands a source the main titles alone, never a translation', async () => {

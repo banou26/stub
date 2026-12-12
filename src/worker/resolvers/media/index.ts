@@ -10,13 +10,13 @@ import { isListing, siteMedia, sortPage } from '../../store/filter'
 import { mediumOfCategories } from '../../../site'
 import { fuzzyMergeMediaClusters } from '../../store/fuzzy-merge'
 import { aggregateMedia, aggregateEpisode, sameAsHandleUris } from '../../store/aggregate'
-import { askAddressOf, createMediaReader, createPageReader, episodesOf, followedShowAddress, passSettled, readStore } from '../../graph'
+import { type AggregatedMedia, askAddressOf, createMediaReader, createPageReader, episodesOf, followedShowAddress, passSettled, readStore } from '../../graph'
 import { listen, listenIterator, listenMultipleIterator, debouncedListenIterator } from '../../store/events'
 import { createSettling } from '../../fanout'
 import { descriptionAs } from '../utils'
 import { heldViewerLanguages } from '../../../viewer-languages'
 import { synopsesIn, translationFirst } from '../../../sources/translations'
-import { decodeRouteUri, fromAggregatedUri, isAggregatedUri, isUri, originsOfUri } from '../../../utils/uri'
+import { decodeRouteUri, handleUrisOf, holdsAddress, isAggregatedUri, isUri, originsOfUri } from '../../../utils/uri'
 
 export const schema = _schema as string
 
@@ -50,7 +50,20 @@ export const resolvers = {
         // would wake the next read as that work settled, and the page would never stop reading.
         let settles = 0
         const settling = createSettling(() => { settles++; iterator.wake() })
-        const { subscriptions, close, askOrigins, root } = proxyRequestToExtractors(ctx, 'MEDIA', undefined, settling)
+        // A chapter list is always for a book. A page opened from a listing can already have the book in the graph.
+        const isBook = (media: AggregatedMedia) => mediumOfCategories(media.categories as string[] | undefined) === 'BOOK'
+        const canSkipVideo = (media?: AggregatedMedia) =>
+          !!args.input.units || !!(media && isBook(media) && holdsAddress(media.uri, requestedUri))
+        const initial = reader && await reader.read().catch(error => {
+          void iterator.return?.()
+          throw error
+        })
+        if (ctx.request.signal.aborted) {
+          await iterator.return?.()
+          return
+        }
+        let bookOnly = canSkipVideo(initial)
+        const { subscriptions, close, askOrigins, root } = proxyRequestToExtractors(ctx, 'MEDIA', undefined, settling, () => bookOnly)
 
         /**
          * The uri the sources were asked about is the one the caller had at subscribe time, and a card
@@ -68,10 +81,6 @@ export const resolvers = {
          * Terminates: an origin enters the set once and never leaves, and the cluster only ever gains
          * members (union-find unions, it never splits), so each source is asked at most twice.
          */
-        const handleUrisOf = (uri: string): string[] => {
-          if (isAggregatedUri(uri)) return fromAggregatedUri(uri)?.handleUris ?? []
-          return isUri(uri) ? [uri] : []
-        }
         const askedOrigins = new Set(originsOfUri(requestedUri))
         const askedUris = new Set(handleUrisOf(requestedUri))
         const askUnasked = (mediaUri: string, primary = false) => {
@@ -151,21 +160,22 @@ export const resolvers = {
           })
 
         /** The media, and `asking`, which resolves once the asks the read leads to have been made. */
-        const read = async () => {
+        const read = async (first: boolean) => {
           if (reader) {
             // 6.2 resolves and then looks up: membership before publication, the container's
             // `preferredRun` followed, and nothing hidden, because the hide rule is a listing rule.
-            const media = await reader.read()
+            const media = first ? initial : await reader.read()
             if (!media) return undefined
+            bookOnly = canSkipVideo(media)
             askUnasked(String(media.uri), true)
             const asking = Promise.all([
               // the placeholders of the cluster this read landed on, which is the one the page draws:
               // `resolveMedia` follows a container's `preferredRun`, so `_id` is not always the uri's
               askAddress(askAddressOf(String(media._id ?? ''), String(media.uri)), true),
               askAddress(followedShowAddress(requestedUri)),
-              askSimilarRuns(),
+              bookOnly ? undefined : askSimilarRuns(),
             ])
-            return { media: siteMedia(media as unknown as Media), book: mediumOfCategories(media.categories as string[] | undefined) === 'BOOK', asking }
+            return { media: siteMedia(media as unknown as Media), book: isBook(media), asking }
           }
           // A show whose run is in the store is shown as that run: see `preferAttachedRun` in
           // store/db.ts, where the choice lives so it can be pinned (this module reaches urql and
@@ -177,19 +187,14 @@ export const resolvers = {
           return { media: siteMedia(media), book: false, asking: askSimilarRuns() }
         }
 
-        const holdsAddress = (mediaUri: string) => {
-          const own = new Set(handleUrisOf(mediaUri))
-          return handleUrisOf(requestedUri).every(uri => own.has(uri))
-        }
-
         let drawn = false
-        const answer = async () => {
+        const answer = async (first = false) => {
           // A read under way as the last ask ends holds neither that answer's rows nor the asks they lead
           // to (a Netflix id JustWatch names), so only a read begun after it says settled; its wake follows.
           const since = settles
           // on the graph path the last answers' rows are a pass away from the read
           if (reader && settling.settled()) await passSettled()
-          const found = await read()
+          const found = await read(first && !settling.settled())
           // after the read, which may have asked a source the cluster has only just named, and with nothing
           // out, after the asks it makes past awaits of its own, or the page hears settled as one starts
           if (found && settling.settled()) await found.asking
@@ -201,13 +206,13 @@ export const resolvers = {
           // A book leaving out an id the address names waits for that id's row while anything is left to ask: an
           // address handed out for a film can name a manga's AniList id by mistake, and the film's row, once in, ranks
           // first (`resolveByUris`). With nothing left to ask, the book draws.
-          if (found.book && !settled && !holdsAddress(found.media.uri)) return undefined
+          if (found.book && !settled && !holdsAddress(found.media.uri, requestedUri)) return undefined
           drawn = true
           return { ...found.media, settled }
         }
 
         try {
-          const first = await answer()
+          const first = await answer(true)
           if (first !== undefined) yield first
 
           for await (const detail of iterator) {

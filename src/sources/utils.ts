@@ -3,7 +3,8 @@ import type { Media as GQLMedia, Episode as GQLEpisode, MediaHandle as GQLMediaH
 
 import initFrizbee, { Matcher } from 'frizbee'
 import initSacha, { parse as parseMediaName } from 'sacha'
-import { fromAggregatedUri, toUri } from '../utils/uri'
+import { mediumOfCategories } from '../site'
+import { fromAggregatedUri, holdsAddress, toUri } from '../utils/uri'
 import { SEASON_MARKER } from './season'
 import { mainTitles } from './translations'
 
@@ -585,10 +586,14 @@ export const waitForMedia = async <T>(
 ): Promise<T | undefined> => {
   const read = async () => {
     const media = await ctx.findAggregatedMedia(uri)
-    return extract(media && { ...media, titles: mainTitles(media.titles) })
+    if (ctx.videoOnly && media && mediumOfCategories(media.categories) === 'BOOK') {
+      return holdsAddress(media.uri, uri) ? { value: undefined } : undefined
+    }
+    const value = extract(media && { ...media, titles: mainTitles(media.titles) })
+    return value ? { value } : undefined
   }
   const result = await read()
-  if (result) return result
+  if (result) return result.value
   const ac = new AbortController()
   const timeout = setTimeout(() => ac.abort(), timeoutMs)
   // a dropped ask ends the wait: its answer has nobody to reach, and a link preview's copy of the worker stays in
@@ -602,7 +607,7 @@ export const waitForMedia = async <T>(
       // the changes are listened for only after their first read, and an abort before then reaches no listener
       if (ac.signal.aborted) break
       const r = await read()
-      if (r) return r
+      if (r) return r.value
     }
   } finally {
     clearTimeout(timeout)

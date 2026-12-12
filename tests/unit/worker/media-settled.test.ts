@@ -9,13 +9,15 @@ import { emit } from '../../../src/worker/store/events'
 // see tests/unit/worker/graph/read.test.ts: urql's CommonJS build cannot load here, and nothing below calls it
 vi.mock('urql', () => ({ Client: class {}, fetchExchange: {}, mapExchange: () => ({}), getOperationName: () => undefined }))
 
-type Source = FanoutEntry & { end: () => void }
+type Source = FanoutEntry & { asked: Promise<void>, end: () => void }
 const source = (name: string): Source => {
   const sinks: ((result: unknown) => void)[] = []
+  const asked = Promise.withResolvers<void>()
   return {
     name,
+    asked: asked.promise,
     end: () => { for (const sink of sinks) sink({ data: { media: null }, hasNext: false }) },
-    client: { subscription: () => ({ subscribe: sink => { sinks.push(sink); return { unsubscribe: () => {} } } }) },
+    client: { subscription: () => ({ subscribe: sink => { sinks.push(sink); asked.resolve(); return { unsubscribe: () => {} } } }) },
   }
 }
 // the sources asked at subscribe time, and those asked once the media is found under their origin
@@ -141,6 +143,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     const media = open()
     opened.push(media)
     const next = media.answer()
+    await anilist!.asked
     anilist!.end()
     expect(await Promise.race([next, quiet().then(() => 'nothing')]), 'one source is still out').toBe('nothing')
 
@@ -206,6 +209,7 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     const media = open()
     opened.push(media)
     const first = media.answer()
+    await anilist!.asked
     anilist!.end()
     expect(await first).toBeNull()
 

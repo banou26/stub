@@ -13,11 +13,11 @@ import { FRANCHISE_EDGES, foldFranchises, franchiseDate, recommendedPicks } from
 import { ANILIST_KINDS, type AnilistType } from './kinds'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
 import { readingHandles } from '../reading/links'
-import { BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
+import { BOOK_CATEGORIES, BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
 
 export const icon = 'https://anilist.co/img/icons/favicon-32x32.png'
 export const originUrl = 'https://anilist.co'
-export const categories = ['ANIME', 'SERIES', 'MOVIE'] as const
+export const categories = ['ANIME', 'SERIES', 'MOVIE', ...BOOK_CATEGORIES] as const
 export const name = 'AniList'
 export const origin = 'anilist'
 export const official = true
