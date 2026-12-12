@@ -110,12 +110,22 @@ const openModal = async (page: Page) => {
 }
 
 /** Draws the white Play button alone over pure white, and expects each edge darker than white and its inside white. */
-const expectEdge = async (page: Page, play: Locator, where: string) => {
+const expectEdge = async (page: Page, play: Locator, where: string, hover = false) => {
   await play.scrollIntoViewIfNeeded()
-  await page.addStyleTag({ content: 'html, body { background: #fff !important } body * { visibility: hidden } .play, .play * { visibility: visible }' })
-  const { x, y, width, height } = (await play.boundingBox())!
-  expect(y + height, `${where}: the button is on screen`).toBeLessThanOrEqual(page.viewportSize()!.height)
-  const png = (await page.screenshot({ animations: 'disabled' })).toString('base64')
+  // The hero can add a second Play right against the test button and paint over its edge.
+  await page.addStyleTag({ content: 'html, body { background: #fff !important } body * { visibility: hidden } [data-edge], [data-edge] * { visibility: visible }' })
+  // A title arriving between the measurement and the screenshot can move the button.
+  // Take a new measurement in that case. Never retry a failed colour check.
+  let shot!: { x: number, y: number, width: number, height: number, png: string }
+  await expect(async () => {
+    await play.evaluate(element => element.setAttribute('data-edge', ''))
+    if (hover) await play.hover()
+    const box = (await play.boundingBox())!
+    const png = (await page.screenshot({ animations: 'disabled' })).toString('base64')
+    expect(await play.boundingBox(), `${where}: the button stayed in place`).toEqual(box)
+    shot = { ...box, png }
+  }).toPass({ timeout: 5000 })
+  expect(shot.y + shot.height, `${where}: the button is on screen`).toBeLessThanOrEqual(page.viewportSize()!.height)
   const { edge, inside } = await page.evaluate(async ({ png, x, y, width, height }) => {
     const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), char => char.charCodeAt(0))], { type: 'image/png' }))
     const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')!
@@ -133,7 +143,7 @@ const expectEdge = async (page: Page, play: Locator, where: string) => {
     ]
     const inside = [darkest(Math.ceil(x) + 3, midY), darkest(Math.floor(right) - 4, midY), darkest(midX, Math.ceil(y) + 3), darkest(midX, Math.floor(bottom) - 4)]
     return { edge: Math.max(...edges.map(pair => Math.min(...pair))), inside: Math.min(...inside) }
-  }, { png, x, y, width, height })
+  }, shot)
   expect(edge, `${where}: the edge is darker than white`).toBeLessThanOrEqual(250)
   expect(inside, `${where}: the inside stays white`).toBeGreaterThanOrEqual(254)
 }
@@ -2859,22 +2869,19 @@ test('the white Play button shows its edge over a white backdrop, hovered too, i
   await page.goto(`${origin}/`)
   const hero = await placePlay(page.locator('.theater .actions'), '<a class="play" data-placed href="#">Play</a>')
   await expectEdge(page, hero, 'the hero')
-  await hero.hover()
-  await expectEdge(page, hero, 'the hero hovered')
+  await expectEdge(page, hero, 'the hero hovered', true)
 
   await openModal(page)
   const movie = await placePlay(page.locator('.modal > .content'), '<div class="movie"><div class="actions"><a class="play" data-placed href="#">Play</a></div></div>')
   await expectEdge(page, movie, 'the modal')
-  await movie.hover()
-  await expectEdge(page, movie, 'the modal hovered')
+  await expectEdge(page, movie, 'the modal hovered', true)
 
   await openModal(page)
   await modal(page).getByRole('link', { name: 'More details' }).click()
   const title = page.locator('.actions .play')
   await expect(title).toBeVisible({ timeout: 30_000 })
   await expectEdge(page, title, 'the title page')
-  await title.hover()
-  await expectEdge(page, title, 'the title page hovered')
+  await expectEdge(page, title, 'the title page hovered', true)
 })
 
 test('a season\'s last episode links the first of the next season, which links back, and Back returns', async ({ page }) => {
