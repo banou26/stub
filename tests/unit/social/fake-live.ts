@@ -8,7 +8,8 @@ export const ALLOWED: Access = { ready: true, posts: [], activity: true, asked: 
  * order, an activity or nothing as null, where a session showing nothing sends no null, as the library's does; the
  * sessions made and ended; and the access, told to each listener in a microtask as the library reads it, then at each
  * `tell`, and read with `access` (counted in `reads`) as it stands, which `answer` changes without telling anyone, as
- * Social coming back does. `reset` starts it over with `first` as the access.
+ * Social coming back does in a hidden page or over a package with no watch (@banou/social 0.1.2). `reset` starts it
+ * over with `first` as the access.
  */
 export const fakeLive = (first: Access = ALLOWED) => {
   const listeners = new Set<(access: Access) => void>()
