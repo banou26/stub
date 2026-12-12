@@ -1107,10 +1107,8 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
   await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
-  // 39 percent of 30 pictures is 70 percent into the twelfth, about where 40 percent of the strip's length was: 40
-  // percent is the thirteenth's top edge, and the sidebar draws the strip 6 px lower (the page's top goes from 6.4rem
-  // to stub's header), which puts the twelfth's last 6 px at the screen's top there
-  await readTo(page, 39)
+  // Right on a picture boundary, even a small shift can bring the preceding picture back.
+  await readTo(page, 40)
   await page.mouse.click(720, 450)
   await expect.poll(() => shown(bottomBar(page))).toBe(true)
   await expect(showSidebar(page)).toHaveAttribute('title', 'Show sidebar')
@@ -1118,6 +1116,9 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   await expect(page.locator('header'), 'no header with the bars').toHaveCount(0)
   await strip(page).evaluate(strip => { strip.dataset.spec = 'kept' })
   const first = await topPicture(page)
+  const edge = () => boxes(page).nth(first).evaluate(picture => picture.getBoundingClientRect().top)
+  expect(first).toBe(12)
+  expect(Math.abs(await edge())).toBeLessThanOrEqual(1)
 
   await showSidebar(page).click()
   await expect(sidebar(page)).toBeVisible()
@@ -1127,7 +1128,8 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   await expect(page.locator('header'), 'stub\'s header above, as on the watch page').toHaveClass(/docked/)
   expect(await strip(page).getAttribute('data-spec'), 'the strip not drawn again').toBe('kept')
   expect(await topPicture(page), 'the same picture at the screen\'s top').toBe(first)
-  await expect(place(page), 'the same place').toHaveText('39%')
+  expect(Math.abs(await edge()), 'same edge after showing the sidebar').toBeLessThanOrEqual(1)
+  await expect(place(page), 'the same place').toHaveText('40%')
   for (const control of sidebarControls(page)) await expect(control).toBeVisible()
   const [side, column, header] = await Promise.all([sidebar(page).boundingBox(), strip(page).boundingBox(), page.locator('header').boundingBox()])
   expect([side!.x >= 0, side!.x + side!.width <= column!.x, side!.y >= header!.y + header!.height], 'beside the strip, at its start side, under the header').toEqual([true, true, true])
@@ -1135,7 +1137,7 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   expect(await overflowX(page)).toBe(0)
   await page.mouse.move(720, 450)
   await page.mouse.wheel(0, 4_000)
-  await expect.poll(() => place(page).textContent()).not.toBe('39%')
+  await expect.poll(() => place(page).textContent()).not.toBe('40%')
   for (const control of sidebarControls(page)) await expect(control, 'in sight as the strip scrolls').toBeInViewport({ ratio: 1 })
   expect((await sidebar(page).boundingBox())!.y, 'where it was').toBe(side!.y)
   expect(await page.evaluate(() => localStorage.getItem('stub.reader.display')), 'kept').toBe('sidebar')
@@ -1144,10 +1146,13 @@ test('at 1440 px the display button, an icon, puts every control in a sidebar be
   await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
   await sidebarAnswered(page, EN_313)
   await expect(topBar(page), 'the sidebar again after a reload').toHaveCount(0)
+  await readTo(page, 40)
   await hideSidebar(page).click()
   await expect(sidebar(page)).toHaveCount(0)
   await expect(showSidebar(page), 'the bars back, the focus on the button').toBeFocused()
   await expect(page.locator('header')).toHaveCount(0)
+  expect(await topPicture(page)).toBe(first)
+  expect(Math.abs(await edge()), 'same edge after hiding the sidebar').toBeLessThanOrEqual(1)
   expect(await page.evaluate(() => localStorage.getItem('stub.reader.display')), 'the bars keep nothing').toBe(null)
 })
 

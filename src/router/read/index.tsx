@@ -1245,6 +1245,7 @@ const Chapter = () => {
                 <Reader
                   key={chapterUri}
                   pictures={shown.pictures}
+                  sidebar={side}
                   start={place.current.top}
                   onPlace={moved}
                   onBroken={broken}

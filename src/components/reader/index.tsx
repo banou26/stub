@@ -85,8 +85,9 @@ const style = css`
  * sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that
  * gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
  */
-const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
+const Reader = ({ pictures, sidebar, start, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
+  sidebar: boolean
   start?: number
   onPlace?: (place: Place) => void
   onBroken?: () => void
@@ -114,6 +115,8 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
     return Math.max(0, edges.findIndex(edge => edge > place.current * edges.at(-1)!) - 1)
   }, [])
 
+  // The sidebar swaps the top bar for the site header. The strip can move without resizing,
+  // so restore its place before paint on that change too.
   useLayoutEffect(() => {
     const element = strip.current!
     let width = 0
@@ -162,7 +165,7 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
       removeEventListener('scroll', scrolled)
       for (const input of INPUTS) removeEventListener(input, feel, { capture: true })
     }
-  }, [])
+  }, [sidebar])
   useEffect(() => () => { for (const timer of timers.current) clearTimeout(timer) }, [])
 
   const gaveUp = (index: number) => (tries.current.get(index)?.failed ?? 0) > RETRIES.picture.length
