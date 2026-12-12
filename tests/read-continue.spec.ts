@@ -106,7 +106,7 @@ const aniList = (page: Page, answer: { held?: boolean, progress?: number }) => p
 const aniListAsked = (page: Page) => page.evaluate(() => (window as unknown as { specAniListAsked?: string[] }).specAniListAsked ?? [])
 
 /** WEBTOON's lists held while `held`, those of the title numbers in `none` listing nothing, from the next load on. */
-const webtoonLists = (page: Page, lists: { held?: boolean, none?: string[] }) =>
+const webtoonLists = (page: Page, lists: { held?: boolean, none?: string[], holdNaver?: boolean }) =>
   page.addInitScript(lists => Object.assign(window, { specWebtoonLists: lists }), lists)
 /** Lets WEBTOON's held lists answer. */
 const releaseWebtoon = (page: Page) => page.evaluate(() => Object.assign((window as unknown as { specWebtoonLists: object }).specWebtoonLists, { held: false }))
@@ -319,30 +319,41 @@ test('typed in the address bar, the book\'s own address opens the chapter after 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 313')
 })
 
+const naverPending = (page: Page) => page.evaluate(() =>
+  (window as unknown as { specWebtoonLists: { naverPending?: boolean } }).specWebtoonLists.naverPending)
+const releaseNaver = (page: Page) => page.evaluate(() => {
+  (window as unknown as { specWebtoonLists: { holdNaver: boolean } }).specWebtoonLists.holdNaver = false
+})
+
 // Mutation: open on the rows of some of the editions the book's links name.
-test('the control: with WEBTOON\'s German edition listing nothing, the book\'s own address waits for the rows to settle or the deadline', async ({ page }) => {
+test('the control: with WEBTOON\'s German edition listing nothing, the book\'s own address waits for the deadline while Naver is pending', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await aniList(page, { progress: 312 })
-  await webtoonLists(page, { none: [GERMAN] })
+  await webtoonLists(page, { none: [GERMAN], holdNaver: true })
   await watchMoves(page)
   await page.goto(`${origin}${BOOK_READER}`)
+  await expect.poll(() => naverPending(page), { timeout: 30_000 }).toBe(true)
+  await expect(page.locator('.waiting')).toBeVisible()
   await expect(page).toHaveURL(reader(EN_313), { timeout: 30_000 })
   const took = await resolvedIn(page, EN_313)
   console.log(`German listing nothing: from the waiting box to the chapter's address, ${took.drawn} ms; from the load, ${took.loaded} ms`)
-  expect(took.drawn, 'not before the rows settle or the deadline').toBeGreaterThan(2_000)
+  expect(took.drawn, 'the deadline with no answer from Naver').toBeGreaterThan(4_000)
+  await releaseNaver(page)
 })
 
 // Mutation: hand the button's rule the chapters as settled whatever their list says.
 test('the control: with WEBTOON\'s German edition listing nothing, the book\'s button keeps its own reader address once English\'s rows and the count are in', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await aniList(page, { progress: 312 })
-  await webtoonLists(page, { none: [GERMAN] })
+  await webtoonLists(page, { none: [GERMAN], holdNaver: true })
   await watchReadButton(page)
   await page.goto(`${origin}/title/${BOOK}`)
   await expect(page.locator('.actions .tracking-compact input[name="compact-progress"]'), 'the count').toHaveValue('312', { timeout: 30_000 })
   await expect(page.locator(`[data-chapters] .chapter a.open[href="${BOOK_READER}/${EN_313}"]`), 'English 313 listed').toHaveCount(1, { timeout: 30_000 })
-  await page.waitForTimeout(1_000)
-  expect(await page.evaluate(() => (window as unknown as { readButtonSeen: string[] }).readButtonSeen), 'German still to come').toEqual([BOOK_READER])
+  await expect.poll(() => naverPending(page), { timeout: 30_000 }).toBe(true)
+  expect(await page.evaluate(() => (window as unknown as { readButtonSeen: string[] }).readButtonSeen), 'German missing and Naver pending').toEqual([BOOK_READER])
+  await releaseNaver(page)
+  await expect(readButton(page), 'every source has now answered').toHaveAttribute('href', `${BOOK_READER}/${EN_313}`, { timeout: 30_000 })
 })
 
 // Mutation: open on any row once the count is known.
