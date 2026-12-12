@@ -12,12 +12,12 @@ import { drawMontserrat } from './montserrat'
 
 // Where a tracker's card and its score menu land, and what a pointer or a finger does on a chip, need
 // layout and real event bubbling, which linkedom has neither of. So this builds tests/tracking-card.tsx
-// with the app's JSX setup and drives the real row, on a page that carries the app's global
-// `.hidden { display: none !important }` (src/index.tsx).
+// with the app's JSX setup and drives the real row, including the app's global sizing and hidden
+// rules (src/index.tsx). Without border-box, the card's padding can extend beyond the screen.
 
 const ROOT = join(import.meta.dirname, '..')
 const ORIGIN = 'http://tracking.test'
-const PAGE = '<!doctype html><html style="font-size: 62.5%"><meta name="viewport" content="width=device-width, initial-scale=1"><style>.hidden { display: none !important; }</style><body style="margin: 0; background: #000; color: #fff; font-family: sans-serif"><script type="module" src="/page.js"></script>'
+const PAGE = '<!doctype html><html style="font-size: 62.5%"><meta name="viewport" content="width=device-width, initial-scale=1"><style>*, *::before, *::after { box-sizing: border-box; } .hidden { display: none !important; }</style><body style="margin: 0; background: #000; color: #fff; font-family: sans-serif"><script type="module" src="/page.js"></script>'
 
 let dir: string
 
@@ -108,7 +108,7 @@ test('typing in a card while the pointer rests on another chip keeps the card an
   await logo(page, 'stub').hover()
   const input = card(page, 'stub').locator('input[type="number"]')
   await input.click()
-  await page.keyboard.press('Control+A')
+  await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.type('1')
   // up out of the card, which sits under the other chips, and onto MyAnimeList's
   const over = await centre(page, '[data-chip="mal"] .logo-button')

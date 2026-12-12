@@ -531,6 +531,9 @@ test('a preview\'s description keeps its width when the modal\'s scrollbar goes'
     const page = await browser.newPage({ viewport: { width: 800, height: 600 } })
     await page.route(url => !url.href.startsWith(origin), route => route.abort())
     await preview(page, BRIEF, 'Spec Brief')
+    // Give the scrollbar a width even on a system that draws it over the content. Only the app's
+    // gutter can keep that width when the content no longer scrolls.
+    await page.addStyleTag({ content: '[data-party-scroll]::-webkit-scrollbar { width: 16px; }' })
     const overlay = page.locator('[data-party-scroll]')
     const scrolls = () => overlay.evaluate(element => element.scrollHeight > element.clientHeight)
     const width = () => description(page).evaluate(box => box.getBoundingClientRect().width)

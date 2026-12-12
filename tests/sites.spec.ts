@@ -1011,7 +1011,12 @@ test('a long press on the wordmark opens the four sites as a menu, with the view
     ['All', `${at('stub.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
   ])
   await expect(page, 'the press that opened it does not also go home').toHaveURL(/\/settings/)
-  await siteMenu(page).getByRole('link', { name: 'Series' }).click({ modifiers: ['Control'] })
+  // Control-click opens the context menu on macOS. Follow the link in another tab on every platform.
+  const tab = page.context().waitForEvent('page')
+  await siteMenu(page).getByRole('link', { name: 'Series' }).click({ modifiers: ['ControlOrMeta'] })
+  const series = await tab
+  await expect(series).toHaveURL(`${at('series.localhost')}${sources}`)
+  await series.close()
   await expect(siteMenu(page), 'a pick closes it').toHaveCount(0)
   await expect(page).toHaveURL(/\/settings/)
   await longPress(page)
