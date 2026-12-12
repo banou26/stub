@@ -1168,11 +1168,12 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
 
 // Post to Social, which Social answers as tests/fake-social.ts keeps it: under it, indented, a switch per category and
 // the search page's genre and tag picker over the titles never posted, which follow the account (src/social/choices.ts)
-const ALLOWED = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+const NOTHING = { ready: true, posts: [], activity: false, asked: [] }
+const ALLOWED = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 const NEVER_KEY = 'stub.social.never'
 const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
 
-/** Opens Tracking with Social answering `social`, nothing installed when null, and `seed` in this browser's storage. */
+/** Opens Tracking with Social answering the access `social`, nothing installed when null, and `seed` in this browser's storage. */
 const tracking = async (page: Page, social: object | null = ALLOWED, seed: Record<string, string> = {}) => {
   await page.goto(`${origin}/legal`)
   await page.evaluate(([social, seed]) => {
@@ -1189,6 +1190,8 @@ const neverRow = (page: Page) => page.locator('[data-setting="social-never"]')
 const picker = (page: Page) => neverRow(page).locator('.control')
 const chips = (page: Page) => neverRow(page).locator('.chip')
 /** Each switch under Post to Social, by its label, and whether it is on. */
+/** Where Social's popup was opened since the page loaded, by path (tests/fake-social.ts). */
+const popups = (page: Page) => page.evaluate(() => (window as unknown as { specPopups?: string[] }).specPopups ?? [])
 const postSwitches = (page: Page) => posts(page).getByRole('switch').evaluateAll(inputs => inputs.map(input => [input.closest('label')!.textContent, (input as HTMLInputElement).checked]))
 
 /** Post to Social's row, and the left and right edge, top and bottom of each row under it, in the page's order. */
@@ -1244,7 +1247,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 }
 
 test('the switches and the tags never posted hide while Post to Social is off, and show once it is pressed on', async ({ page }) => {
-  for (const social of [null, { state: 'off' }]) {
+  for (const social of [null, NOTHING]) {
     await tracking(page, social)
     await expect(postToSocial(page), JSON.stringify(social)).not.toBeChecked()
     await expect(posts(page)).toHaveCount(0)
@@ -1283,26 +1286,26 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
   test(`at ${width} px a book's switch on with reads not allowed on Social shows where to allow them, inside the page, and none once Social allows them`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await tracking(page, ALLOWED, { 'stub.social.categories': '{"manga":true}' })
-    const line = posts(page).locator('a.link')
+    const line = posts(page).locator('button.link')
     await expect(line).toHaveText('Allow reading posts on Social.')
-    expect([await line.getAttribute('href'), await line.getAttribute('target')]).toEqual(['https://social.fkn.app/', '_blank'])
     const { master, rows } = await socialRows(page)
     // the five switches, the line, then the tags never posted
     expect(rows).toHaveLength(7)
     expect(rows[5]!.right, 'inside Post to Social').toBeLessThanOrEqual(master.right + 0.5)
     expect(rows[5]!.top, 'under the last switch').toBeGreaterThanOrEqual(rows[4]!.bottom)
     expect(rows[6]!.top, 'over the tags never posted').toBeGreaterThanOrEqual(rows[5]!.bottom)
-    for (const ratio of await contrasts(page, '[data-setting="social"] .posts a.link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
+    for (const ratio of await contrasts(page, '[data-setting="social"] .posts .link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page)).toBe(0)
     // another book's switch adds no kind, so it asks nothing: each ask would bring Social's card back
     await posts(page).getByRole('switch', { name: 'Webtoons', exact: true }).click()
     await expect(line).toBeVisible()
+    expect(await popups(page), 'nothing asked').toEqual([])
     // the line's own press asks, and opens Social where the card waits: the fake allows an ask at once, as the viewer
     // allowing it there would
-    const [social] = await Promise.all([page.waitForEvent('popup'), line.click()])
-    await social.close()
+    await line.click()
     await expect(line).toHaveCount(0)
-    expect(JSON.parse((await readLocal(page))['spec.social']!).kinds.sort()).toEqual(['completed', 'read', 'started', 'watched'])
+    expect(await popups(page)).toEqual(['/embed/apps'])
+    expect(JSON.parse((await readLocal(page))['spec.social']!).posts.sort()).toEqual(['completed', 'read', 'started', 'watched'])
   })
 }
 
@@ -1392,9 +1395,10 @@ test('Share live activity on Social, pressed, is asked with a line to Social unt
     await shareLiveActivity(page).click()
     await expect(shareLiveActivity(page)).toBeChecked()
     await expect(liveLine).toHaveText('Allow it on Social.')
-    await expect(liveLine).toHaveAttribute('href', 'https://social.fkn.app/')
+    await expect(liveLine).toHaveJSProperty('tagName', 'BUTTON')
     await expect(postToSocial(page)).not.toBeChecked()
-    expect(JSON.parse((await readLocal(page))['spec.social.live']!)).toEqual({ state: 'asked' })
+    expect(JSON.parse((await readLocal(page))['spec.social']!)).toEqual({ ...NOTHING, asked: ['activity'] })
+    expect(await popups(page), 'opened on the press').toEqual(['/embed/apps'])
     for (const ratio of await contrasts(page, '[data-setting="social-live"] label.switch, [data-setting="social-live"] .line')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page)).toBeLessThanOrEqual(0)
     expect(await pastEdges(page, '[data-setting="social-live"]', '[data-section]')).toEqual([])
@@ -1403,8 +1407,10 @@ test('Share live activity on Social, pressed, is asked with a line to Social unt
     await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
     await expect(shareLiveActivity(page)).toBeChecked()
     await expect(liveLine).toHaveText('Allow it on Social.')
+    await liveLine.click()
+    await expect.poll(() => popups(page), "the line opens Social on stub's asks").toEqual(['/embed/apps'])
 
-    await page.evaluate(() => localStorage.setItem('spec.social.live', JSON.stringify({ state: 'allowed' })))
+    await page.evaluate(() => localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] })))
     await page.reload()
     await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
     await expect(shareLiveActivity(page)).toBeChecked()
@@ -1412,7 +1418,7 @@ test('Share live activity on Social, pressed, is asked with a line to Social unt
 
     await shareLiveActivity(page).click()
     await expect(shareLiveActivity(page)).not.toBeChecked()
-    expect(JSON.parse((await readLocal(page))['spec.social.live']!)).toEqual({ state: 'off' })
+    expect(JSON.parse((await readLocal(page))['spec.social']!)).toEqual(NOTHING)
   }
 })
 
@@ -1422,7 +1428,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
     const words = catalogues()[language]!
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await tracking(page, ALLOWED, { 'spec.social.live': JSON.stringify({ state: 'allowed' }) })
+      await tracking(page, { ...ALLOWED, activity: true })
       expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
       const label = page.locator('[data-setting="social-live"] label.switch')
       await expect(label).toHaveText(words['Share live activity on Social']!)

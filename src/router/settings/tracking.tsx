@@ -1,4 +1,4 @@
-import type { LiveActivityState, PublishingState } from '../../social'
+import type { Access } from '../../social'
 
 import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/hooks'
@@ -6,7 +6,7 @@ import { useIntl } from 'react-intl'
 
 import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-select'
 import { site } from '../../site'
-import { social, SOCIAL_SITE } from '../../social'
+import { social } from '../../social'
 import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
@@ -18,68 +18,52 @@ const style = css`
   .posts { display: flex; flex-direction: column; gap: 1rem; margin-inline-start: 2.4rem; }
   /* the picker's own label is the row's title, as a row's h3 reads */
   .row .label { font-size: 1.6rem; font-weight: 600; color: #fff; }
+  /* a press that opens Social reads as the link it was */
+  button.link { border: none; border-radius: 0; background: none; color: #f47521; font-weight: inherit; line-height: inherit; text-align: start; }
+  button.link:hover { color: #ff8a3d; }
 `
 
 /**
- * What stub posts to the viewer's Social page. Post to Social is read from Social when shown and when the page comes
- * back into view; only a press turns it on, which installs Social and asks the viewer there. While it is on, a switch
- * per category of title and the genres and tags whose titles are never posted show under it, with the search page's
- * picker offering 18+ first, then the genres the search page offers, and any tag typed. Turning a book's category on
- * is the press that asks Social for reads, and while Social has not allowed them a line links there and asks again.
- * Share live activity on Social, below, is read and pressed the same way; a refusal Social gives both, which is the
- * account's whatever was asked, reads once, under Post to Social.
+ * What stub posts to the viewer's Social page. Post to Social reads Social's access as it answers now and after each
+ * change (`social.onAccess`); only a press turns it on, which installs Social and opens it on stub's ask. While it is
+ * on, a switch per category of title and the genres and tags whose titles are never posted show under it, with the
+ * search page's picker offering 18+ first, then the genres the search page offers, and any tag typed. Turning a book's
+ * category on is the press that asks Social for reads, and while Social has not allowed them a line asks again. Share
+ * live activity on Social, below, is read and pressed the same way. Social not ready reads once, under Post to Social,
+ * as the one thing that fixes it. Each press calls Social first thing, as a popup opens only inside the click.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
-  const [current, setCurrent] = useState<PublishingState>()
+  const [access, setAccess] = useState<Access>()
   const [pressed, setPressed] = useState<boolean>()
-  const [liveCurrent, setLiveCurrent] = useState<LiveActivityState>()
   const [livePressed, setLivePressed] = useState<boolean>()
   const { posted, never } = useSetting(readSocialChoices, watchSocialChoices)
 
-  useEffect(() => {
-    let live = true
-    const read = () => {
-      if (document.visibilityState === 'hidden') return
-      void social.publishing().then(state => { if (live) setCurrent(state) })
-      void social.liveActivity().then(state => { if (live) setLiveCurrent(state) })
-    }
-    read()
-    document.addEventListener('visibilitychange', read)
-    return () => {
-      live = false
-      document.removeEventListener('visibilitychange', read)
-    }
-  }, [])
+  useEffect(() => social.onAccess(setAccess), [])
 
   const press = (on: boolean) => {
+    const answered = on ? social.ask({ posts: kindsAsked(readSocialChoices()) }) : social.stop('posts')
     setPressed(on)
-    void (on ? social.allowPublishing({ kinds: kindsAsked(readSocialChoices()) }) : social.stopPublishing()).then(state => {
-      setCurrent(state)
-      setPressed(undefined)
-    })
+    void answered.then(() => setPressed(undefined))
   }
 
   const pressLive = (on: boolean) => {
+    const answered = on ? social.ask({ activity: true }) : social.stop('activity')
     setLivePressed(on)
-    void (on ? social.allowLiveActivity() : social.stopLiveActivity()).then(state => {
-      setLiveCurrent(state)
-      setLivePressed(undefined)
-    })
+    void answered.then(() => setLivePressed(undefined))
   }
 
+  const ready = access?.ready ? access : undefined
   // Social shows the viewer its card again on every ask, so stub asks for the kinds it lacks on two presses only: the
-  // one that turns on a category posting a new kind, and the line's below. A refusal there leaves what Social last said.
-  const askMore = () => {
-    const kinds = kindsAsked(readSocialChoices())
-    if (current?.state === 'allowed' && kinds.some(kind => !current.kinds.includes(kind))) {
-      void social.allowPublishing({ kinds }).then(state => { if (state.state === 'allowed') setCurrent(state) })
-    }
+  // one that turns on a category posting a new kind, and the line's below
+  const askMore = (kinds = kindsAsked(readSocialChoices())) => {
+    if (ready?.posts.length && kinds.some(kind => !ready.posts.includes(kind))) void social.ask({ posts: kinds })
   }
   const post = (category: PostCategory, value: boolean) => {
     const before = kindsAsked(readSocialChoices())
+    const after = kindsAsked({ posted: { ...readSocialChoices().posted, [category]: value } })
+    if (after.some(kind => !before.includes(kind))) askMore(after)
     setPosted(category, value)
-    if (kindsAsked(readSocialChoices()).some(kind => !before.includes(kind))) askMore()
   }
 
   const labelOf = (value: string) => value === ADULT ? intl.formatMessage({ id: '18+#a title for adults only', defaultMessage: '18+', description: 'a title for adults only' }) : genreLabel(value)
@@ -92,24 +76,19 @@ export const TrackingSection = () => {
   const picked = [...new Set(never.map(value => offered.find(option => pickKey(option.value) === pickKey(value))?.value ?? value))]
   const options = [...offered, ...picked.filter(value => !offered.some(option => option.value === value)).map(value => ({ value, label: labelOf(value) }))]
 
-  const statusLines = (state: string | undefined) => {
-    const ask = state === 'asked' ? intl.formatMessage({ id: 'Allow it on Social.', defaultMessage: 'Allow it on Social.' })
-      : state === 'no-name' ? intl.formatMessage({ id: 'Pick a name on Social first.', defaultMessage: 'Pick a name on Social first.' })
-      : undefined
-    const refusal = state === 'locked' ? intl.formatMessage({ id: "The FKN account's storage is locked on this device", defaultMessage: "The FKN account's storage is locked on this device" })
-      : state && !ask && state !== 'allowed' && state !== 'off' ? intl.formatMessage({ id: 'Social is not available right now. Try again later.', defaultMessage: 'Social is not available right now. Try again later.' })
-      : undefined
-    return { ask, refusal }
-  }
+  const askLine = intl.formatMessage({ id: 'Allow it on Social.', defaultMessage: 'Allow it on Social.' })
+  // why Social cannot answer, as the one thing that fixes it
+  const reason = access && !access.ready ? access.reason : undefined
+  const refusal = reason === 'locked' ? intl.formatMessage({ id: "The FKN account's storage is locked on this device", defaultMessage: "The FKN account's storage is locked on this device" })
+    : reason === 'signed-out' ? intl.formatMessage({ id: 'Sign in to an FKN account first', defaultMessage: 'Sign in to an FKN account first' })
+    : reason === 'unavailable' ? intl.formatMessage({ id: 'Social is not available right now. Try again later.', defaultMessage: 'Social is not available right now. Try again later.' })
+    : undefined
 
-  const state = current?.state
-  const on = pressed ?? (state === 'allowed' || state === 'asked')
-  const { ask, refusal } = statusLines(state)
-  const unread = current?.state === 'allowed' && kindsAsked({ posted }).includes('read') && !current.kinds.includes('read')
-
-  const liveState = liveCurrent?.state
-  const liveOn = livePressed ?? (liveState === 'allowed' || liveState === 'asked')
-  const { ask: liveAsk, refusal: liveRefusal } = statusLines(liveState === state && liveState !== 'asked' ? undefined : liveState)
+  const on = pressed ?? Boolean(ready && (ready.posts.length || ready.asked.includes('posts')))
+  const asked = Boolean(ready && !ready.posts.length && ready.asked.includes('posts'))
+  const unread = Boolean(ready?.posts.length && kindsAsked({ posted }).includes('read') && !ready.posts.includes('read'))
+  const liveOn = livePressed ?? Boolean(ready && (ready.activity || ready.asked.includes('activity')))
+  const liveAsked = Boolean(ready && !ready.activity && ready.asked.includes('activity'))
 
   return (
     <div css={[switchesStyle, style]}>
@@ -117,7 +96,12 @@ export const TrackingSection = () => {
         <Switch on={on} set={press} disabled={pressed !== undefined}>
           {intl.formatMessage({ id: 'Post to Social', defaultMessage: 'Post to Social' })}
         </Switch>
-        {ask ? <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer">{ask}</a> : undefined}
+        {asked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
+        {reason === 'setup' ? (
+          <button type="button" className="line link" onClick={() => { void social.setup() }}>
+            {intl.formatMessage({ id: 'Pick a name on Social first.', defaultMessage: 'Pick a name on Social first.' })}
+          </button>
+        ) : undefined}
         {refusal ? <p className="line note error">{refusal}</p> : undefined}
         {on ? (
           <div className="posts">
@@ -125,9 +109,9 @@ export const TrackingSection = () => {
               <Switch key={id} on={posted[id]} set={value => post(id, value)}>{intl.formatMessage(label)}</Switch>
             ))}
             {unread ? (
-              <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer" onClick={askMore}>
+              <button type="button" className="line link" onClick={() => askMore()}>
                 {intl.formatMessage({ id: 'Allow reading posts on Social.', defaultMessage: 'Allow reading posts on Social.' })}
-              </a>
+              </button>
             ) : undefined}
             <div className="row" data-setting="social-never">
               <FilterSelect
@@ -153,8 +137,7 @@ export const TrackingSection = () => {
         <Switch on={liveOn} set={pressLive} disabled={livePressed !== undefined}>
           {intl.formatMessage({ id: 'Share live activity on Social', defaultMessage: 'Share live activity on Social' })}
         </Switch>
-        {liveAsk ? <a className="line link" href={SOCIAL_SITE} target="_blank" rel="noreferrer">{liveAsk}</a> : undefined}
-        {liveRefusal ? <p className="line note error">{liveRefusal}</p> : undefined}
+        {liveAsked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
       </div>
     </div>
   )

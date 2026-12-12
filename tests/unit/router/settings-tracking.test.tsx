@@ -9,22 +9,24 @@ vi.mock('lucide-react', () => Object.fromEntries(['Check', 'ChevronDown', 'Searc
 
 // STUB-58 (publish what you watch to your Social profile): Settings, Tracking holds the switch that asks
 // Social to take stub's posts, and says where the viewer stands there. Social's package is faked behind fkn.app's
-// broker: `installed` says whether stub installed it, `state` what it answers, `down` makes each call throw, and a read
-// of where the viewer stands answers once `answered` settles.
+// broker: `installed` says whether stub installed it, `access` what it answers, `down` makes each call throw, and a read
+// of where the viewer stands answers once `answered` settles. An ask is recorded as Social records it: posts asked
+// until the viewer allows them, and for an app allowed to post, the kinds it lacks asked beside the ones it keeps.
+// Social's popup is `window.open`, which `opened` records and which opens nothing, as a browser blocking it.
+
+type Access = import('@banou/social').Access
+type Ready = Extract<Access, { ready: true }>
 
 const social = vi.hoisted(() => ({
   installed: false,
   down: false,
-  state: { state: 'off' } as { state: string, kinds?: string[] },
-  liveState: { state: 'off' } as { state: string },
+  access: { ready: true, posts: [], activity: false, asked: [] } as Access,
   installs: 0,
-  read: 0,
-  liveRead: 0,
+  reads: 0,
   asks: [] as object[],
-  liveAsks: 0,
-  stops: 0,
-  liveStops: 0,
+  stops: [] as string[][],
   answered: Promise.resolve(),
+  close: () => {},
 }))
 vi.mock('@fkn/lib/packages', () => ({
   install: async (_uri: string, options: { noConfirm?: boolean }) => {
@@ -36,56 +38,46 @@ vi.mock('@fkn/lib/packages', () => ({
     if (!social.installed) throw Object.assign(new Error('not installed'), { code: 'not-installed' })
     return {
       remote: {
-        hello: async () => ({ protocol: 3, min: 1 }),
-        publishing: async () => {
+        access: async () => {
           if (social.down) throw new Error('down')
           await social.answered
-          social.read++
-          return social.state
+          social.reads++
+          return social.access
         },
-        // an app already allowed stays allowed with the kinds it has, while Social asks the viewer about the others
-        allowPublishing: async (ask: object) => {
+        ask: async (want: { posts?: Ready['posts'], activity?: true }) => {
           if (social.down) throw new Error('down')
-          social.asks.push(ask)
-          if (social.state.state !== 'allowed') social.state = { state: 'asked' }
-          return social.state
+          social.asks.push(want)
+          const now = social.access as Ready
+          const asked = new Set(now.asked)
+          if (want.posts?.some(kind => !now.posts.includes(kind))) asked.add('posts')
+          if (want.activity && !now.activity) asked.add('activity')
+          social.access = { ...now, asked: [...asked] }
+          return social.access
         },
-        stopPublishing: async () => {
-          social.stops++
-          social.state = { state: 'off' }
-          return social.state
-        },
-        liveActivity: async () => {
-          if (social.down) throw new Error('down')
-          social.liveRead++
-          return social.liveState
-        },
-        allowLiveActivity: async () => {
-          if (social.down) throw new Error('down')
-          social.liveAsks++
-          if (social.liveState.state !== 'allowed') social.liveState = { state: 'asked' }
-          return social.liveState
-        },
-        stopLiveActivity: async () => {
-          social.liveStops++
-          social.liveState = { state: 'off' }
-          return social.liveState
+        stop: async (what: ('posts' | 'activity')[]) => {
+          social.stops.push(what)
+          const now = social.access as Ready
+          social.access = { ...now, ...what.includes('posts') ? { posts: [] } : {}, ...what.includes('activity') ? { activity: false } : {}, asked: now.asked.filter(one => !what.includes(one)) }
+          return social.access
         },
       },
-      // a connection open for the whole test, as @fkn/lib's closed is until the package goes
-      closed: new Promise<void>(() => {}),
+      // open until the test ends it, as @fkn/lib's closed is until the package goes
+      closed: new Promise<void>(resolve => { social.close = resolve }),
     }
   },
 }))
 
 const { TrackingSection } = await import('../../../src/router/settings/tracking')
-const { social: publishing } = await import('../../../src/social')
 const { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } = await import('../../../src/social/choices')
 const { startLanguage } = await import('../../../src/i18n')
 const { setSite } = await import('../../../src/site')
 
+const NOTHING: Access = { ready: true, posts: [], activity: false, asked: [] }
+const VIDEOS: Access = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
+
 // the settings that follow the account, where the switches under Post to Social and the picks are kept
 const stored = new Map<string, string>()
+const opened = vi.fn((_url: string) => null)
 beforeEach(() => {
   stored.clear()
   vi.stubGlobal('localStorage', {
@@ -93,21 +85,28 @@ beforeEach(() => {
     setItem: (key: string, value: string) => { stored.set(key, value) },
     removeItem: (key: string) => { stored.delete(key) },
   })
+  opened.mockClear()
+  Object.assign(window, { open: opened })
+  Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
 })
 afterEach(() => { vi.unstubAllGlobals() })
 
-beforeEach(async () => {
-  // a call that throws drops the one connection the page keeps, so each test connects afresh
-  social.down = true
-  await publishing.publishing()
-  await publishing.liveActivity()
-  Object.assign(social, { installed: false, down: false, state: { state: 'off' }, liveState: { state: 'off' }, installs: 0, read: 0, liveRead: 0, asks: [], liveAsks: 0, stops: 0, liveStops: 0, answered: Promise.resolve() })
+beforeEach(() => {
+  // the one connection the page keeps ends, so each test connects afresh
+  social.close()
+  Object.assign(social, { installed: false, down: false, access: NOTHING, installs: 0, reads: 0, asks: [], stops: [], answered: Promise.resolve() })
 })
 
 const hosts: HTMLElement[] = []
 afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
 
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+const shown = () => act(async () => {
+  document.dispatchEvent(new Event('visibilitychange'))
+  await new Promise(resolve => setTimeout(resolve, 0))
+})
+/** Where each press opened Social's popup, by path. */
+const popups = () => opened.mock.calls.map(([url]) => new URL(url).pathname)
 const render = async () => {
   const host = mount(withIntl(<TrackingSection/>))
   hosts.push(host)
@@ -125,57 +124,76 @@ const render = async () => {
       })
       await settle()
     },
-    line: () => [...host.querySelectorAll('.line')].map(line => [line.tagName, line.textContent, line.getAttribute('href')]),
+    line: () => [...host.querySelectorAll('.line')].map(line => [line.tagName, line.textContent]),
   }
 }
 
-test('shown, it reads off and installs nothing; only a press installs Social and asks for the three kinds', async () => {
-  const { toggle, on, press, line } = await render()
+// Mutation: wait for anything before asking, and the browser opens no popup outside the click.
+test('shown, it reads off and installs nothing; only a press installs Social and opens it on the ask for the three kinds, in the click', async () => {
+  const { toggle, on, line } = await render()
   expect(toggle.closest('label')!.textContent).toBe('Post to Social')
   expect([on(), line()]).toEqual([false, []])
-  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
-  await settle()
-  expect([social.installs, social.asks]).toEqual([0, []])
+  await shown()
+  expect([social.installs, social.asks, popups()]).toEqual([0, [], []])
 
-  await press(true)
-  expect([social.installs, social.asks]).toEqual([1, [{ kinds: ['started', 'watched', 'completed'] }]])
-  expect([on(), line()]).toEqual([true, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
+  act(() => {
+    Object.assign(toggle, { checked: true })
+    toggle.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  expect(popups(), 'opened in the click').toEqual(['/embed/apps'])
+  await settle()
+  expect([social.installs, social.asks]).toEqual([1, [{ posts: ['started', 'watched', 'completed'] }]])
+  expect([on(), line()]).toEqual([true, [['BUTTON', 'Allow it on Social.']]])
 })
 
 test('reads where the viewer stands each time it is shown or comes back into view, asking nothing', async () => {
   social.installed = true
-  social.state = { state: 'asked' }
+  social.access = { ...NOTHING, asked: ['posts'] }
   const { on, line } = await render()
-  expect([on(), line()]).toEqual([true, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
-  social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
-  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
-  await settle()
-  expect([on(), line(), social.read, social.asks]).toEqual([true, [], 2, []])
+  expect([on(), line()]).toEqual([true, [['BUTTON', 'Allow it on Social.']]])
+  social.access = VIDEOS
+  await shown()
+  expect([on(), line(), social.reads, social.asks]).toEqual([true, [], 2, []])
 })
 
-test('each answer that stops it reads its own line, with the switch off', async () => {
-  const lines: [string, (string | null)[]][] = [
-    ['no-name', ['A', 'Pick a name on Social first.', 'https://social.fkn.app/']],
-    ['locked', ['P', "The FKN account's storage is locked on this device", null]],
-    ...['unavailable', 'not-here', 'outdated', 'unsupported'].map((state): [string, (string | null)[]] =>
-      [state, ['P', 'Social is not available right now. Try again later.', null]]),
+test("the line under an ask opens Social on stub's asks, in the click", async () => {
+  social.installed = true
+  social.access = { ...NOTHING, asked: ['posts'] }
+  const { host } = await render()
+  act(() => { host.querySelector<HTMLButtonElement>('.line')!.click() })
+  expect(popups()).toEqual(['/embed/apps'])
+  await settle()
+  expect(social.asks).toEqual([])
+})
+
+test('Social not ready reads the one thing that fixes it, with the switch off, and Social set up first opens it', async () => {
+  const lines: [Exclude<Access, Ready>['reason'], string[]][] = [
+    ['setup', ['BUTTON', 'Pick a name on Social first.']],
+    ['locked', ['P', "The FKN account's storage is locked on this device"]],
+    ['signed-out', ['P', 'Sign in to an FKN account first']],
+    ['unavailable', ['P', 'Social is not available right now. Try again later.']],
   ]
   social.installed = true
-  for (const [state, shown] of lines) {
-    social.state = { state }
-    const { on, line } = await render()
-    expect([on(), line()], state).toEqual([false, [shown]])
+  for (const [reason, line] of lines) {
+    social.access = { ready: false, reason }
+    const rendered = await render()
+    expect([rendered.on(), rendered.line()], reason).toEqual([false, [line]])
   }
   expect(social.asks).toEqual([])
+
+  social.access = { ready: false, reason: 'setup' }
+  const { host } = await render()
+  act(() => { host.querySelector<HTMLButtonElement>('button.line')!.click() })
+  expect(popups(), "Social's own pick of what to set up").toEqual(['/embed'])
 })
 
 test('turning it off stops the posts', async () => {
   social.installed = true
-  social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+  social.access = VIDEOS
   const { on, press } = await render()
   expect(on()).toBe(true)
   await press(false)
-  expect([social.stops, social.asks, on()]).toEqual([1, [], false])
+  expect([social.stops, social.asks, popups(), on()]).toEqual([[['posts']], [], [], false])
 })
 
 // under Post to Social, indented, a switch per category and the genres and tags never posted
@@ -195,15 +213,15 @@ describe('what is posted, under Post to Social', () => {
 
   test('are hidden while it is off, refused or unknown, and shown while it is on or asked, the switches in order with their defaults', async () => {
     social.installed = true
-    for (const state of ['off', 'unavailable', 'locked']) {
-      social.state = { state }
+    for (const access of [NOTHING, { ...NOTHING, asked: ['activity'] }, { ready: false, reason: 'unavailable' }, { ready: false, reason: 'locked' }] as Access[]) {
+      social.access = access
       const { host } = await render()
-      expect([host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')], state).toEqual([null, null])
+      expect([host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')], JSON.stringify(access)).toEqual([null, null])
     }
-    for (const state of [{ state: 'allowed', kinds: ['started', 'watched', 'completed'] }, { state: 'asked' }]) {
-      social.state = state
+    for (const access of [VIDEOS, { ...NOTHING, asked: ['posts'] }] as Access[]) {
+      social.access = access
       const { host } = await render()
-      expect(switches(host), state.state).toEqual(CATEGORIES.map((name, at) => [name, at < 3]))
+      expect(switches(host), JSON.stringify(access)).toEqual(CATEGORIES.map((name, at) => [name, at < 3]))
       expect(picker(host).textContent, 'nothing picked').toBe('None')
       expect(chips(host)).toEqual([])
     }
@@ -211,7 +229,7 @@ describe('what is posted, under Post to Social', () => {
 
   test('are hidden, with Post to Social off, while Social has not answered yet, and shown once it says allowed', async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.access = VIDEOS
     let answer = () => {}
     social.answered = new Promise<void>(resolve => { answer = resolve })
     const { host, on } = await render()
@@ -232,7 +250,7 @@ describe('what is posted, under Post to Social', () => {
 
   test('each switch is kept in the settings that follow the account, and one set back to its default is kept as nothing', async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'read', 'completed'] }
+    social.access = { ...NOTHING, posts: ['started', 'watched', 'read', 'completed'] }
     const { host } = await render()
     await flip(host, 'Series', false)
     await flip(host, 'Webtoons', true)
@@ -242,24 +260,26 @@ describe('what is posted, under Post to Social', () => {
     await flip(host, 'Webtoons', false)
     expect(stored.has(SOCIAL_CATEGORIES_KEY)).toBe(false)
     expect(social.asks, 'Social allows every kind these post: a switch under it asks nothing').toEqual([])
-    expect(host.querySelector('.posts a.link'), 'and no line asks for anything').toBeNull()
+    expect([host.querySelector('.posts .link'), popups()], 'and no line asks for anything').toEqual([null, []])
   })
 
   // Social shows the viewer a card each time an app asks for a kind it lacks, so stub asks on the press that needs it
   // and on no other
   test("a book's switch turned on asks Social for reads once, and a line says to allow them there until Social has", async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.access = VIDEOS
     const { host, on } = await render()
-    const line = () => host.querySelector<HTMLAnchorElement>('.posts a.link')
+    const line = () => host.querySelector<HTMLButtonElement>('.posts button.link')
     expect(line(), 'no book posted: nothing to allow').toBeNull()
     await flip(host, 'Series', false)
     await flip(host, 'Series', true)
     expect(social.asks, "a video's switch asks nothing").toEqual([])
 
     await flip(host, 'Manga', true)
-    expect(social.asks).toEqual([{ kinds: ['started', 'watched', 'completed', 'read'] }])
-    expect([line()?.textContent, line()?.getAttribute('href'), line()?.getAttribute('target')]).toEqual(['Allow reading posts on Social.', 'https://social.fkn.app/', '_blank'])
+    expect(popups(), "Social opened on stub's asks, in the click").toEqual(['/embed/apps'])
+    await settle()
+    expect(social.asks).toEqual([{ posts: ['started', 'watched', 'completed', 'read'] }])
+    expect(line()?.textContent).toBe('Allow reading posts on Social.')
     expect(on(), 'stub keeps posting what it may meanwhile').toBe(true)
 
     // each ask brings Social's card back: no other switch asks while reads wait there, on or off, a book's or not
@@ -275,10 +295,10 @@ describe('what is posted, under Post to Social', () => {
 
     // the viewer allowed reads on Social: the page reads it when it comes back into view
     await flip(host, 'Webtoons', true)
-    expect(social.asks).toHaveLength(2)
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed', 'read'] }
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
     await settle()
+    expect(social.asks).toHaveLength(2)
+    social.access = { ...NOTHING, posts: ['started', 'watched', 'completed', 'read'] }
+    await shown()
     expect(line()).toBeNull()
     await flip(host, 'Manga', true)
     expect(social.asks, 'reads are allowed: another book switch asks nothing').toHaveLength(2)
@@ -286,35 +306,36 @@ describe('what is posted, under Post to Social', () => {
 
   // a book's switch turned on before stub posted reads, or while Social had only been asked: stub never asked for
   // them, so the line is where it does
-  test("the line's own press asks Social for reads, so its card waits there, and a refusal leaves what Social last said", async () => {
+  test("the line's own press asks Social for reads and opens it where its card waits, and Social out of reach then reads as such", async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.access = VIDEOS
     stored.set(SOCIAL_CATEGORIES_KEY, JSON.stringify({ manga: true }))
-    const { host, on } = await render()
-    const line = () => host.querySelector<HTMLAnchorElement>('.posts a.link')!
+    const { host, on, line: lines } = await render()
+    const line = () => host.querySelector<HTMLButtonElement>('.posts button.link')!
     expect([line().textContent, social.asks], 'shown, and nothing asked by showing it').toEqual(['Allow reading posts on Social.', []])
-    await act(() => { line().dispatchEvent(new Event('click', { bubbles: true, cancelable: true })) })
+    act(() => { line().click() })
+    expect(popups(), 'in the click').toEqual(['/embed/apps'])
     await settle()
-    expect(social.asks).toEqual([{ kinds: ['started', 'watched', 'completed', 'read'] }])
+    expect(social.asks).toEqual([{ posts: ['started', 'watched', 'completed', 'read'] }])
 
+    // what Social answers once its popup closed is what every listener is told
     social.down = true
-    await act(() => { line().dispatchEvent(new Event('click', { bubbles: true, cancelable: true })) })
+    await act(() => { line().click() })
     await settle()
-    expect([on(), switches(host).length, line().textContent], 'still on, its switches and the line still shown').toEqual([true, 5, 'Allow reading posts on Social.'])
-    social.down = false
+    expect([on(), lines()]).toEqual([false, [['P', 'Social is not available right now. Try again later.']]])
   })
 
   test("Post to Social turned on with a book's switch already on asks for reads with the rest, in one card", async () => {
     stored.set(SOCIAL_CATEGORIES_KEY, JSON.stringify({ manga: true }))
     const { host, press } = await render()
     await press(true)
-    expect(social.asks).toEqual([{ kinds: ['started', 'watched', 'completed', 'read'] }])
-    expect(host.querySelector('.posts a.link'), 'asked, not allowed yet: the line above says to allow it').toBeNull()
+    expect([social.asks, popups()]).toEqual([[{ posts: ['started', 'watched', 'completed', 'read'] }], ['/embed/apps']])
+    expect(host.querySelector('.posts .link'), 'asked, not allowed yet: the line above says to allow it').toBeNull()
   })
 
   test("the picker offers 18+ first, then the search page's genres; a pick and a tag typed are chips, and a chip removes its own", async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.access = VIDEOS
     const { host } = await render()
     expect(host.querySelector('[data-setting="social-never"] .label')?.textContent).toBe('Never post titles tagged')
     await act(() => { picker(host).click() })
@@ -340,7 +361,7 @@ describe('what is posted, under Post to Social', () => {
   // a pick kept on another site, or typed in another letter case, reads and acts as the entry offered here
   test('a pick reads as the genre it names, translated, and one in another letter case is the entry offered', async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+    social.access = VIDEOS
     stored.set(SOCIAL_NEVER_KEY, '["sports","An Old Tag","adult","crime"]')
     const english = await render()
     expect(chips(english.host).map(([label]) => label)).toEqual(['Sports', 'An Old Tag', '18+', 'Crime'])
@@ -378,7 +399,7 @@ describe('what is posted, under Post to Social', () => {
 
     test("in English, in any letter case, and in the language's own word, with no typed pick offered beside it", async () => {
       social.installed = true
-      social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
+      social.access = VIDEOS
       const english = await render()
       await act(() => { picker(english.host).click() })
       for (const term of ['adult', 'ADULT', 'Adu']) expect(await search(english.host, term), term).toEqual(term === 'Adu' ? ['Adu', '18+'] : ['18+'])
@@ -406,57 +427,56 @@ describe('Share live activity on Social', () => {
         })
         await settle()
       },
-      line: () => [...group.querySelectorAll('.line')].map(node => [node.tagName, node.textContent, node.getAttribute('href')]),
+      line: () => [...group.querySelectorAll('.line')].map(node => [node.tagName, node.textContent]),
     }
   }
 
-  test('shown off when not installed, installs Social only when pressed on, and stops cleanly when turned off', async () => {
+  test('shown off when not installed, installs Social and opens it on the ask only when pressed on, and stops when turned off', async () => {
     const { host } = await render()
     const live = liveElements(host)
     expect(live.toggle.closest('label')!.textContent).toBe('Share live activity on Social')
-    expect([live.on(), live.line(), social.installs, social.liveAsks]).toEqual([false, [], 0, 0])
+    expect([live.on(), live.line(), social.installs, social.asks]).toEqual([false, [], 0, []])
 
-    await live.press(true)
-    expect([social.installs, social.liveAsks]).toEqual([1, 1])
-    expect([live.on(), live.line()]).toEqual([true, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
-
-    social.liveState = { state: 'allowed' }
-    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    act(() => {
+      Object.assign(live.toggle, { checked: true })
+      live.toggle.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(popups(), 'opened in the click').toEqual(['/embed/apps'])
     await settle()
+    expect([social.installs, social.asks]).toEqual([1, [{ activity: true }]])
+    expect([live.on(), live.line()]).toEqual([true, [['BUTTON', 'Allow it on Social.']]])
+
+    act(() => { host.querySelector<HTMLButtonElement>('[data-setting="social-live"] .line')!.click() })
+    expect(popups(), "its line opens Social on stub's asks").toEqual(['/embed/apps', '/embed/apps'])
+    await settle()
+
+    social.access = { ...NOTHING, activity: true }
+    await shown()
     expect([live.on(), live.line()]).toEqual([true, []])
 
     await live.press(false)
-    expect([social.liveStops, live.on()]).toEqual([1, false])
+    expect([social.stops, live.on()]).toEqual([[['activity']], false])
   })
 
-  test('shows refusal lines independently from Post to Social', async () => {
+  test("its own ask reads its own line, apart from Post to Social's", async () => {
     social.installed = true
-    social.state = { state: 'allowed', kinds: ['started', 'watched', 'completed'] }
-    for (const [state, shown] of [
-      ['no-name', ['A', 'Pick a name on Social first.', 'https://social.fkn.app/']],
-      ['locked', ['P', "The FKN account's storage is locked on this device", null]],
-      ['unavailable', ['P', 'Social is not available right now. Try again later.', null]],
-    ] as const) {
-      social.liveState = { state }
-      const { host, on } = await render()
-      const live = liveElements(host)
-      expect([on(), live.on(), live.line()], state).toEqual([true, false, [shown]])
-    }
+    social.access = { ...VIDEOS, asked: ['activity'] } as Access
+    const { host, on, line } = await render()
+    const live = liveElements(host)
+    expect([on(), live.on(), live.line(), line().length]).toEqual([true, true, [['BUTTON', 'Allow it on Social.']], 1])
   })
 
-  // Social refuses for the account whatever was asked: no name, a locked key, or Social out of reach
-  test('a refusal of both reads once, under Post to Social, and each switch asked keeps its own line', async () => {
+  // Social not ready is the account's, whatever was asked: it reads once, under Post to Social
+  test('Social not ready reads once, under Post to Social, and each switch asked keeps its own line', async () => {
     social.installed = true
-    for (const state of ['no-name', 'locked', 'unavailable']) {
-      social.state = { state }
-      social.liveState = { state }
+    for (const reason of ['setup', 'locked', 'signed-out', 'unavailable'] as const) {
+      social.access = { ready: false, reason }
       const { host, line } = await render()
-      expect([line().length, liveElements(host).line()], state).toEqual([1, []])
-      expect(host.querySelector('[data-setting="social"] .line'), state).not.toBeNull()
+      expect([line().length, liveElements(host).line()], reason).toEqual([1, []])
+      expect(host.querySelector('[data-setting="social"] .line'), reason).not.toBeNull()
     }
-    social.state = { state: 'asked' }
-    social.liveState = { state: 'asked' }
+    social.access = { ...NOTHING, asked: ['posts', 'activity'] }
     const { host, line } = await render()
-    expect([line().length, liveElements(host).line()]).toEqual([2, [['A', 'Allow it on Social.', 'https://social.fkn.app/']]])
+    expect([line().length, liveElements(host).line()]).toEqual([2, [['BUTTON', 'Allow it on Social.']]])
   })
 })
