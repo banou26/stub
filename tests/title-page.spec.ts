@@ -1128,24 +1128,39 @@ test('the watch page lists another season of a show in place, the episode stayin
 
 // HOR-1011: between a phone and a wide window the two buttons squeezed the episode into a column 81 px
 // wide and the row 384 px tall (769 px, the review of 2026-10-26)
-test('the watch page\'s episode buttons leave the episode at least half its row, however long the episodes they name', async ({ page }) => {
+test('the watch page\'s episode buttons leave the episode at least half its row, however long the episodes they name, the trackers opened or folded', async ({ page }) => {
   await secondEpisode(page)
-  // the trackers folded, as this row was measured with them: the chips they start as (APP-1322) take a line of their
-  // own at 820 px, which is the trackers' height and not the buttons'
   const trackers = page.locator('.watch-info .tracking-compact')
   await expect(trackers.locator('[data-chip]').first()).toBeVisible({ timeout: 30_000 })
-  await trackers.locator('.expand').click()
-  await expect(trackers.locator('[data-tile]').first()).toBeVisible()
+  await expect(trackers.locator('[data-chip].loading')).toHaveCount(0, { timeout: 30_000 })
   await page.locator('.step-target').evaluateAll(([previous, next]) => {
     previous!.textContent = "E1 - The Journey's End and the Long Road Home"
     next!.textContent = 'E3 - Killing Magic Is Not the Same as Being Strong'
   })
   const row = page.locator('.episode-row')
-  for (const [width, height] of [[1440, 900], [1101, 800], [1024, 768], [820, 1180], [769, 1024]] as const) {
+  const widths = [[1440, 900], [1101, 800], [1024, 768], [820, 1180], [769, 1024]] as const
+  const measured = async () => {
+    const [edges, episode, tracking] = await Promise.all([box(row), box(page.locator('.episode-main')), box(trackers)])
+    return { share: episode.width / edges.width, height: edges.height, besides: edges.height - tracking.height }
+  }
+  // the chips the trackers start as (APP-1322) take a second line where the episode's column is narrow, which is the
+  // trackers' own height: the row is as tall as the folded one but for it
+  const opened: number[] = []
+  for (const [width, height] of widths) {
     await page.setViewportSize({ width, height })
-    const [edges, episode] = await Promise.all([box(row), box(page.locator('.episode-main'))])
-    expect(episode.width / edges.width, `${width} px: the episode's share of the row`).toBeGreaterThanOrEqual(0.5)
-    expect(edges.height, `${width} px: the row's height`).toBeLessThan(200)
+    const { share, besides } = await measured()
+    expect(share, `${width} px, the chips: the episode's share of the row`).toBeGreaterThanOrEqual(0.5)
+    opened.push(besides)
+  }
+  // folded, as this row was first measured
+  await trackers.locator('.expand').click()
+  await expect(trackers.locator('[data-tile]').first()).toBeVisible()
+  for (const [at, [width, height]] of widths.entries()) {
+    await page.setViewportSize({ width, height })
+    const { share, height: tall, besides } = await measured()
+    expect(share, `${width} px: the episode's share of the row`).toBeGreaterThanOrEqual(0.5)
+    expect(tall, `${width} px: the row's height`).toBeLessThan(200)
+    expect(opened[at], `${width} px, the chips: the row's height but the trackers' own, as folded`).toBeCloseTo(besides, 0)
   }
 })
 
