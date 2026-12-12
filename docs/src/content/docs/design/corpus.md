@@ -136,7 +136,17 @@ so nothing has to remember to check.
 | --- | --- | --- |
 | `corpus:walk` (`scripts/walk-season-answers.mjs`) | opens every run of a season at its own page with the answer log on, waits for the fan-out to settle, and appends what it has not seen to `answers.jsonl` plus a `manifest.json` entry | `--season <name>-<year>`, `--limit N`, `--resume`, `--fresh`, `--build`, `--pages N` (default 3), `--out <dir>`, and `--quiet-ms` / `--floor-ms` / `--cap-ms` / `--poll-ms` for the settle window |
 | `corpus:label` (`scripts/label-corpus.mjs`) | serves the dump read only: the run listing, a run compacted to what a judge reads, a case skeleton, `POST /api/cases/:slug` to validate and write a case, and the review queue | `--port N` (default 4570), `--season NAME`, `--dir PATH`, `--out PATH`, `--cases PATH`, `--review PATH` |
-| `corpus:replay` (`scripts/replay-answers.mjs`) | replays recorded answers through `ingestAnswers`, the same function the live hook calls, and prints what the ingest made of them, then a second pass that must report nothing | `--file PATH`, `--limit N` |
+| `corpus:replay` (`scripts/replay-answers.mjs`) | replays recorded answers through `ingestAnswers`, the same function the live hook calls, and prints what the ingest made of them, then a second ingest that must report nothing; then runs the merge (the scheduler's `DEFAULT_PLUGINS`) in passes until one applies nothing, and prints the row count of every table | `--file PATH`, `--limit N`, `--dump DIR` |
+
+The replay loads the engine through one vite module runner, the way the unit suite loads it, because
+node only strips types and the tree uses enums and extensionless imports. `--dump DIR` writes every
+table as sorted `<Table> <row as JSON>` lines in three files: `all.jsonl` (every column),
+`noversion.jsonl` (without the writer's `version` stamp and `Answer.at`) and `episodes.jsonl` (each
+cluster's episode list, every `Slot` row and every `FILLS` edge). To show that a change leaves every
+answer of the engine as it was, dump the season at the base commit and at the change and compare the
+hashes of `noversion.jsonl` and `episodes.jsonl`. `all.jsonl` differs whenever `AGGREGATE_VERSION` or
+the clock does. `tests/unit/tools/replay-answers.test.ts` runs the tool on the fixture dump in
+`tests/unit/tools/fixtures/`, so the tool cannot stop starting without a red test.
 
 The walk carries its own control (`scripts/walk-season-answers.mjs:42-51`): the first page must yield
 rows about the WORK from at least three distinct origins, or the walk stops and says the recording path
