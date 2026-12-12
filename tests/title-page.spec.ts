@@ -3679,13 +3679,14 @@ test('a webtoon\'s editions are one row a chapter, the viewer\'s languages first
   expect(await platformsOf(chapter313), 'each platform once, WEBTOON\'s six editions by their English').toEqual([
     ['Read on WEBTOON', null], ['Read on Naver Webtoon in Korean', 'KO'],
   ])
-  // WEBTOON's chapters open in stub's reader, in this tab
+  // Both sites open chapter 313 in the same tab, each at its own address.
   const englishReader = `/read/${OMNISCIENT_READER}/webtoon:en.2154-315`
   await expect(icons.first()).toHaveAttribute('href', englishReader)
   await expect(icons.first(), 'in this tab').not.toHaveAttribute('target', /./)
   await expect(chapter313.locator('a.open'), 'the row opens the English edition').toHaveAttribute('href', englishReader)
   await expect(chapter313.locator('a.open'), 'in this tab').not.toHaveAttribute('target', /./)
-  await expect(icons.nth(1), 'Naver Webtoon\'s, its page in a new tab').toHaveAttribute('target', '_blank')
+  await expect(icons.nth(1), 'the Korean edition').toHaveAttribute('href', `${NAVER}315`)
+  await expect(icons.nth(1), 'in this tab').not.toHaveAttribute('target', /./)
   /** Each row's title and its first icon's mark, on the list's first page and then on its second, named `second`. */
   const bothPages = async (second: string) => {
     const read = () => list.locator('.chapter').evaluateAll(rows => rows.map(row => [row.querySelector('.title')!.textContent, row.querySelector('.platform')!.querySelector('.language')?.textContent ?? null]))
