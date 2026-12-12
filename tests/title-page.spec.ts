@@ -4110,8 +4110,9 @@ test('where Read opens a chapter, it opens the page that chapter\'s row opens: a
     await chapterList(root).getByRole('button', { name: 'Page 2', exact: true }).click({ timeout: 30_000 })
     const first = chapterList(root).locator('.chapter').last()
     await expect(first.locator('.label'), `${where}: its first chapter, the prologue`).toHaveText('Chap. 0', { timeout: 30_000 })
+    // Naver Webtoon's list answers before WEBTOON's, so the row opens Naver's chapter until the French edition is in
+    await expect(first.locator('a.open'), `${where}: the row opens the French edition, in stub's reader`).toHaveAttribute('href', /^\/read\/ag:\([^/]+\)\/webtoon:fr\.2175-\d+$/, { timeout: 30_000 })
     const href = await first.locator('a.open').getAttribute('href')
-    expect(href, `${where}: the row opens the French edition, in stub's reader`).toMatch(/^\/read\/ag:\([^/]+\)\/webtoon:fr\.2175-\d+$/)
     await expect(readButton(root), where).toHaveAttribute('href', href!)
     await expect(readButton(root), where).toHaveText('Lire')
     await expect(readButton(root), `${where}: where it opens, in its tooltip`).toHaveAttribute('title', 'Lire sur WEBTOON')
