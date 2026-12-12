@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync } from 'fs'
 import { resolve } from 'path'
 import { defineConfig } from 'vite-plus'
 
-import { commitOf, version } from './vite.config'
+import { commitOf, icon, version } from './vite.config'
 
 const OUT = resolve(__dirname, 'functions-lib')
 const WORKER_FETCH = resolve(__dirname, 'src/worker/fetch.ts')
@@ -27,6 +27,8 @@ export default defineConfig({
     // Offline history job's writer has it (scripts/offline-history.mjs), where the page names 7
     __STUB_VERSION__: JSON.stringify(version),
     __STUB_COMMIT__: JSON.stringify(commitOf(8)),
+    // the stub tracker's icon, which the worker's resolvers this build boots read as they load
+    __STUB_ICON__: JSON.stringify(icon),
   },
   publicDir: false,
   // urql's entry names react, as in the app's build
