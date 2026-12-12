@@ -362,6 +362,19 @@ test('a reader of English is never sent to Korean while WEBTOON\'s rows are stil
   expect((await moves(page)).moves.map(([path]) => path), 'no other address before it').toEqual([`${BOOK_READER}/${EN_313}`])
 })
 
+// Mutation: draw the waiting box whatever the details answer.
+test('an address that names no book gets the page found nowhere, as the book\'s page does, where one naming a book no source lists gets the reader\'s line', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/read/not-a-book`)
+  await expect(page.getByText('404 No page found')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.waiting'), 'no waiting box').toHaveCount(0)
+  await expect(page, 'where it was typed').toHaveURL(`${origin}/read/not-a-book`)
+  await page.goto(`${origin}/read/ag:(anilist:999999999)`)
+  await expect(page.locator('.line p'), 'the control').toHaveText('Could not load this chapter', { timeout: 60_000 })
+  await expect(page.getByText('404 No page found')).toHaveCount(0)
+})
+
 // Mutation: let Retry draw the line again with nothing asked anew.
 test('a book with no chapter on a platform stub\'s reader opens gets the reader\'s line, its Retry asking the chapters again', async ({ page }) => {
   test.setTimeout(150_000)

@@ -13,7 +13,8 @@ import { useDocumentTitle } from '../../utils/use-document-title'
 import { routeMediaUri } from '../../utils/uri'
 import { useBookChapter, useChapterList } from '../home/chapters'
 import { GET_MEDIA_DETAILS, useAskedAddress, useTracking } from '../home/media-details'
-import { currentMedia } from '../home/modal-media'
+import { currentMedia, notKept } from '../home/modal-media'
+import NotFound from '../not-found'
 import { getRoutePath, Route } from '../path'
 import { cancelReset, keepRow } from '../scroll-reset'
 import { readOn } from '../title/facts'
@@ -24,7 +25,8 @@ import { COUNT_WAIT_MS } from './resolve'
  * A book in stub's reader with no chapter named, at `/read/<book>`: the reading page's waiting box until `resolveBook`
  * names the chapter, whose address then takes this one's place, so Back leaves to where the viewer came from. One opened
  * at its end has the strip's end kept on the history entry first, so the reading page opens it there. With no chapter to
- * name, the reading page's failed line: `retry` and Read on the book's official reader.
+ * name, the reading page's failed line: `retry` and Read on the book's official reader. An address the worker keeps no
+ * book at, or that names none, is found nowhere, as the book's page says (`notKept`).
  */
 const Book = ({ retry }: { retry: () => void }) => {
   const intl = useIntl()
@@ -55,6 +57,8 @@ const Book = ({ retry }: { retry: () => void }) => {
     // the strip puts itself at the end kept, which the window's reset a new address asks would undo
     if (opened.end) cancelReset()
   }, [opened?.uri, opened?.end])
+
+  if (notKept({ data, operation }, asked.uri)) return <NotFound/>
 
   const reader = book && readOn(book.streamingLinks ?? [], intl.locale).reader
   const out = safeHttpUrl(reader?.url)
