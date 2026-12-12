@@ -28,11 +28,14 @@ describe('the compact row prefs', () => {
     expect(createCompactPrefs(storage).read()).toEqual({ targets: { stub: false } })
   })
 
-  test('keep the trackers expanded once chosen, and only a true expands them', () => {
+  // APP-1322: the trackers start expanded, so it is a fold that has to be kept, where only an expand was before
+  test('keep the trackers folded once the viewer folds them, or expanded, and only a true or a false says which', () => {
     const storage = memory()
+    createCompactPrefs(storage).write({ targets: {}, expanded: false })
+    expect(createCompactPrefs(storage).read()).toEqual({ targets: {}, expanded: false })
     createCompactPrefs(storage).write({ targets: {}, expanded: true })
     expect(createCompactPrefs(storage).read()).toEqual({ targets: {}, expanded: true })
-    storage.setItem(COMPACT_PREFS_KEY, JSON.stringify({ targets: {}, expanded: 'yes' }))
+    storage.setItem(COMPACT_PREFS_KEY, JSON.stringify({ targets: {}, expanded: 'no' }))
     expect(createCompactPrefs(storage).read()).toEqual({ targets: {} })
   })
 

@@ -211,8 +211,8 @@ test('a tracker the viewer unchecked in the tracking row is not written', async 
 test('a tracker unchecked on the row\'s chip is not written, where storage is blocked too', async () => {
   tracking = { summary: null, disagreements: [], answers: [listedAt(4), answer('stub', 'Stub', 'NOT_LISTED')] }
   const blocked = createCompactPrefs({ getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } })
+  // the chips are drawn as the row starts (APP-1322), so no press of the toggle comes first
   const { host, link } = page({ prefs: blocked })
-  await act(async () => { host.querySelector<HTMLButtonElement>('button.expand')!.click() })
   const check = host.querySelector<HTMLInputElement>('input[name="compact-target-anilist"]')!
   await act(async () => {
     check.checked = false

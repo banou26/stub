@@ -3328,8 +3328,8 @@ test('a + taken off a tracker by unchecking it, then checked again, still gets t
       { state: 'LISTED', candidates: [], tracker: { id: 'anilist', name: 'AniList', canWrite: true }, entry: { status: 'WATCHING', progress: 1 } },
     ],
   }
+  // the chips are drawn as the row starts (APP-1322), so no press of the toggle comes first
   const { host } = await atTheEnd()
-  await act(async () => { host.querySelector<HTMLButtonElement>('.watch-info button.expand')!.click() })
   const check = () => host.querySelector<HTMLInputElement>('.watch-info input[name="compact-target-anilist"]')!
   const flip = async (on: boolean) => {
     await act(async () => {

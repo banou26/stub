@@ -554,8 +554,8 @@ const Chip = (
  * whose chip is checked, and on each chip a card with the same controls over that tracker's own entry.
  * A `book` reads its statuses as a reader's and counts in chapters, a light novel's row in volumes, and each
  * card edits both counts (tracking/terms.ts `countingOf`).
- * The trackers come first, as a grid of small tiles naming each one's state, until the viewer expands
- * them into their chips (`prefs.expanded`), and the controls end the row. While they are folded, a note
+ * The trackers come first, as their chips unless the viewer folded them into a grid of small tiles naming
+ * each one's state (`prefs.expanded` false), and the controls end the row. While they are folded, a note
  * that sends the viewer to a chip's Log in or card carries that action itself.
  *
  * What the row shows is the worker's summary of EVERY listed tracker, checked or not: unchecking a
@@ -794,7 +794,7 @@ const TrackingCompact = (
   if (tracking !== undefined && !answers.length) return null
 
   const targets = answers.map(answer => ({ answer, target: targetOf(answer, prefs.targets[answer.tracker.id]) }))
-  const expanded = prefs.expanded === true
+  const expanded = prefs.expanded !== false
   const sendable = targets.filter(({ target }) => target.kind === 'check' && target.sendable).map(({ answer }) => answer)
   const disabled = !sendable.length
   const picker = pickerScale(sendable.map(answer => answer.tracker.scoreScale))

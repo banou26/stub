@@ -923,10 +923,23 @@ describe("a tracker's card", () => {
   })
 })
 
-describe('the trackers, folded as the row starts', () => {
+describe('the trackers, as the row starts', () => {
+  test('are chips for a viewer who never chose, as for one who expanded them, under the toggle that folds them', () => {
+    for (const [who, store] of [['never chose', createCompactPrefs(memory())], ['expanded them', expandedStore()]] as const) {
+      const { host } = render({}, store)
+      const toggle = q<HTMLButtonElement>(host, 'button.expand')
+      expect([toggle.getAttribute('aria-expanded'), toggle.getAttribute('aria-label')], who).toEqual(['true', 'Trackers'])
+      expect([...host.querySelectorAll('[data-chip]')].map(chip => chip.getAttribute('data-chip')), who).toEqual(['anilist', 'mal', 'stub'])
+      expect(host.querySelector('[data-tile]'), who).toBeNull()
+    }
+  })
+})
+
+// APP-1322: they start as chips, so a fold is the viewer's own and is kept as expanded: false
+describe('the trackers, folded by the viewer', () => {
   const folded = (targets: Record<string, boolean> = {}) => {
     const store = createCompactPrefs(memory())
-    store.write({ targets })
+    store.write({ targets, expanded: false })
     return store
   }
   const tiles = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[data-tile]')]
@@ -997,7 +1010,7 @@ describe('the trackers, folded as the row starts', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(host.querySelector('[data-chip]')).toBeNull()
     expect(tiles(host).map(([id]) => id)).toEqual(['anilist', 'mal', 'stub'])
-    expect(store.read()).toEqual({ targets: { stub: false } })
+    expect(store.read(), 'folding them is kept, as the row would start expanded').toEqual({ targets: { stub: false }, expanded: false })
   })
 
   test("a note that sends to a tracker's card opens it from the note, expanded, with focus on its logo", async () => {
@@ -1138,13 +1151,13 @@ describe('before the trackers have answered at all', () => {
     return host
   }
 
-  test('the row holds its place with one loading tile, or chip once expanded, and nothing to act on', () => {
+  test('the row holds its place with one loading chip, or tile once folded, and nothing to act on', () => {
     const host = draw(undefined)
-    expect([...host.querySelectorAll('.expand .tile')].map(tile => tile.getAttribute('aria-label'))).toEqual(['Trackers loading'])
+    expect(host.querySelectorAll('.platforms > .chip.loading')).toHaveLength(1)
+    expect(host.querySelector('.tile')).toBeNull()
     expect(host.querySelector('select[name="compact-status"]')!.hasAttribute('disabled')).toBe(true)
-    const expanded = draw(undefined, { targets: {}, expanded: true })
-    expect(expanded.querySelectorAll('.platforms > .chip.loading')).toHaveLength(1)
-    expect(expanded.querySelector('.tile')).toBeNull()
+    const folded = draw(undefined, { targets: {}, expanded: false })
+    expect([...folded.querySelectorAll('.expand .tile')].map(tile => tile.getAttribute('aria-label'))).toEqual(['Trackers loading'])
   })
 
   test('the control: trackers that answered with nothing to track draw no row', () => {

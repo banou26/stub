@@ -18,9 +18,9 @@ import { startLanguage } from '../src/i18n'
 // backdrop instead, with `?cr` Crunchyroll is one episode ahead of AniList and holds 4 stars, with
 // `?long` AniList counts twice the row's episodes, and with `?waiting` none of the trackers has answered yet. With `?book` the
 // row is a finished manga's, 232 chapters in 24 volumes that AniList holds 97 and 11 of, with `?book=NOVEL` a light novel's
-// and with `?book=webtoon` a manga's that counts neither yet. The trackers start expanded into their chips,
-// and with `?tiles` folded into tiles as the app starts them. Every write is kept on `window.writes`, and
-// a close of the modal sets `window.dismissed`. `?words` draws every state the area has words for, one row under the
+// and with `?book=webtoon` a manga's that counts neither yet. The trackers start expanded into their chips, as
+// the app starts them, and with `?tiles` folded into tiles, as a viewer who folded them has them. Every write is kept on
+// `window.writes`, and a close of the modal sets `window.dismissed`. `?words` draws every state the area has words for, one row under the
 // other, in the language setting's language, which tests/tracking-card.spec.ts's build offers.
 const query = new URLSearchParams(location.search)
 const writes: [string[], Fields | 'remove'][] = []

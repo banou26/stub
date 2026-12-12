@@ -18,6 +18,7 @@ import { DISPLAY_MODE_KEY } from '../src/router/search/display'
 import { recordId, seasonKey } from '../src/sources/offline/normalize'
 import { READING_SITES } from '../src/sources/reading/sites'
 import { mediaSeasonNow } from '../src/sources/season'
+import { COMPACT_PREFS_KEY } from '../src/tracking/compact-prefs'
 import { SITE_STATUS_KEY } from '../src/tracking/site-status'
 import { ACCOUNT_RELEASES, FREE_RELEASES, SPEC_ACCOUNT_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
@@ -1129,6 +1130,12 @@ test('the watch page lists another season of a show in place, the episode stayin
 // wide and the row 384 px tall (769 px, the review of 2026-10-26)
 test('the watch page\'s episode buttons leave the episode at least half its row, however long the episodes they name', async ({ page }) => {
   await secondEpisode(page)
+  // the trackers folded, as this row was measured with them: the chips they start as (APP-1322) take a line of their
+  // own at 820 px, which is the trackers' height and not the buttons'
+  const trackers = page.locator('.watch-info .tracking-compact')
+  await expect(trackers.locator('[data-chip]').first()).toBeVisible({ timeout: 30_000 })
+  await trackers.locator('.expand').click()
+  await expect(trackers.locator('[data-tile]').first()).toBeVisible()
   await page.locator('.step-target').evaluateAll(([previous, next]) => {
     previous!.textContent = "E1 - The Journey's End and the Long Road Home"
     next!.textContent = 'E3 - Killing Magic Is Not the Same as Being Strong'
@@ -1204,7 +1211,10 @@ test('the title page\'s tracking ends at the right of its column, its trackers f
   await expect(heading(page)).toHaveText(title)
   const tracking = page.locator('.actions .tracking-compact')
   const trackers = tracking.locator('.group.platforms')
-  await expect(trackers.locator('.tile').first()).toBeVisible({ timeout: 30_000 })
+  // they start as chips (APP-1322), so this is the row of a viewer who folded them
+  await expect(trackers.locator('[data-chip]').first()).toBeVisible({ timeout: 30_000 })
+  await tracking.locator('.expand').click()
+  await expect(trackers.locator('.tile').first()).toBeVisible()
   await expect(trackers.locator('[data-chip]')).toHaveCount(0)
 
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -1218,27 +1228,47 @@ test('the title page\'s tracking ends at the right of its column, its trackers f
   expect(await overflowX(page)).toBe(0)
 })
 
+// APP-1322: a viewer who never chose gets the chips, and one who folds them finds them folded again, kept with their settings
+test('the title page\'s trackers start as chips, and once folded stay folded over a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/title/${RATED}`)
+  const tracking = page.locator('.actions .tracking-compact')
+  const toggle = tracking.locator('button.expand')
+  await expect(tracking.locator('[data-chip="stub"]')).toBeVisible({ timeout: 30_000 })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(tracking.locator('[data-tile]')).toHaveCount(0)
+
+  await toggle.click()
+  await expect(tracking.locator('[data-tile="stub"]')).toBeVisible()
+  await page.reload()
+  await expect(tracking.locator('[data-tile="stub"]')).toBeVisible({ timeout: 30_000 })
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(tracking.locator('[data-chip]')).toHaveCount(0)
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), COMPACT_PREFS_KEY), 'kept as a fold').toEqual({ targets: {}, expanded: false })
+})
+
 // APP-1390: stub's own list drew its initial where every other tracker draws its icon
 test('stub\'s own list draws stub\'s mark in its tile, its chip and its card, from no address, named as before', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/title/${RATED}`)
   const row = page.locator('.actions .tracking-compact')
-  const tile = row.locator('[data-tile="stub"]')
-  await expect(tile).toBeVisible({ timeout: 30_000 })
   const drawn = (logo: Locator) => logo.evaluate(logo => {
     const image = logo.querySelector('img')
     const { width, height } = image?.getBoundingClientRect() ?? {}
     return { letter: logo.querySelector('.letter') !== null, scheme: image?.src.split(',')[0], loaded: image?.complete === true && image.naturalWidth > 0, size: [width, height] }
   })
   const mark = (size: number) => ({ letter: false, scheme: 'data:image/svg+xml', loaded: true, size: [size, size] })
-  await expect.poll(() => drawn(tile.locator('.logo')), { message: 'the tile', timeout: 30_000 }).toEqual(mark(14))
-  await expect(tile).toHaveAccessibleName(/^Stub: /)
-
-  await row.locator('.expand').click()
   const chip = row.locator('[data-chip="stub"] .logo-button')
   await expect.poll(() => drawn(chip.locator('.logo')), { message: 'the chip', timeout: 30_000 }).toEqual(mark(22))
   await expect(chip).toHaveAccessibleName('Stub entry')
 
+  // folded, as the row starts for a viewer who folded them
+  await row.locator('.expand').click()
+  const tile = row.locator('[data-tile="stub"]')
+  await expect.poll(() => drawn(tile.locator('.logo')), { message: 'the tile', timeout: 30_000 }).toEqual(mark(14))
+  await expect(tile).toHaveAccessibleName(/^Stub: /)
+
+  await row.locator('.expand').click()
   await chip.click()
   const logo = row.locator('[data-card="stub"] .head .logo')
   await expect.poll(() => drawn(logo), { message: 'its card', timeout: 30_000 }).toEqual(mark(22))
@@ -1858,7 +1888,7 @@ test('the preview\'s tracking starts its description\'s column level with the fa
   const facts = modal(page).locator('.columns > .side > .facts')
   const controls = tracking.locator('.group.edit')
   await expect(facts).toContainText(/2023/, { timeout: 30_000 })
-  await expect(tracking.locator('.tile').first()).toBeVisible({ timeout: 30_000 })
+  await expect(tracking.locator('[data-chip]').first()).toBeVisible({ timeout: 30_000 })
   // the score heads that column
   const [row, side] = await Promise.all([box(tracking), box(modal(page).locator('.columns > .side'))])
   expect(Math.abs(row.top - side.top), 'level with the facts').toBeLessThan(1)
@@ -3150,9 +3180,9 @@ const expectNoVideoParts = async (page: Page, where: string) => {
  * word and total, or its toggle's word.
  */
 const bookRow = async (row: Locator) => {
-  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   return row.evaluate(row => ({
-    tiles: [...row.querySelectorAll('[data-tile]')].map(tile => tile.getAttribute('data-tile')),
+    trackers: [...row.querySelectorAll('[data-chip]')].map(chip => chip.getAttribute('data-chip')),
     reading: row.querySelector('select[name="compact-status"] option[value="WATCHING"]')?.textContent,
     words: [...row.querySelectorAll('.row > .edit .word')].map(word => word.textContent),
     of: row.querySelector('.row > .edit .of')?.textContent ?? null,
@@ -3184,7 +3214,7 @@ test('a finished manga draws its counts as chips, its facts, Read to its English
     await expect(page.locator('.actions .origins > a.origin[title="VIZ"]'), 'another reader is an icon beside it').toHaveCount(1)
     await expect(page.locator('.actions .origins > a.origin[title="MANGA Plus"]'), 'the reader Read opens is not repeated').toHaveCount(0)
     await expectNoVideoParts(page, `${width} px`)
-    expect(await bookRow(titleRow(page)), `${width} px`).toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232', toggle: null })
+    expect(await bookRow(titleRow(page)), `${width} px`).toEqual({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232', toggle: null })
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
   }
 })
@@ -3200,7 +3230,7 @@ test('a Korean webtoon still releasing reads Webtoon and Publishing, with no cou
   await expect(page.locator('.actions a.play')).toHaveText('Read')
   await expect(page.locator('.actions a.play')).toHaveAttribute('title', 'Read on WEBTOON')
   await expectNoVideoParts(page, 'the webtoon')
-  expect(await bookRow(titleRow(page)), 'chapters, with no total').toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: null, toggle: null })
+  expect(await bookRow(titleRow(page)), 'chapters, with no total').toEqual({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: null, toggle: null })
   expect(await overflowX(page)).toBe(0)
 })
 
@@ -3213,7 +3243,7 @@ test('a light novel with no official reader draws no big button, its publisher\'
   await expect(page.locator('.actions a.play')).toHaveCount(0)
   await expect(page.locator('.actions .origins > a.origin[title="Seven Seas Entertainment"]')).toHaveAttribute('href', /sevenseasentertainment\.com/)
   await expectNoVideoParts(page, 'the light novel')
-  expect(await bookRow(titleRow(page)), 'its volumes, as its page leads with them').toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Volumes'], of: '/ 26', toggle: null })
+  expect(await bookRow(titleRow(page)), 'its volumes, as its page leads with them').toEqual({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Volumes'], of: '/ 26', toggle: null })
   expect(await overflowX(page)).toBe(0)
 })
 
@@ -3224,14 +3254,14 @@ test('anime.fkn.app opens a book\'s page too, with its tracking row, and its pre
   await openBook(page, CHAINSAW_MAN, anime)
   await expect(heading(page)).toHaveText('Chainsaw Man')
   await expectNoVideoParts(page, 'anime.fkn.app')
-  expect(await bookRow(titleRow(page))).toMatchObject({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', of: '/ 232' })
+  expect(await bookRow(titleRow(page))).toMatchObject({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', of: '/ 232' })
 
   await page.goto(`${anime}/media/${CHAINSAW_MAN}`)
   await expect(modal(page).locator('h2.title')).toHaveText('Chainsaw Man', { timeout: 30_000 })
   await expect(modal(page).locator('.line')).toHaveText('Manga · Dec 3, 2018 · 232 Chapters', { timeout: 30_000 })
   await expect(modal(page).locator('a.play')).toHaveText('Read')
   await expect(modal(page).locator('.episode-list, .player')).toHaveCount(0)
-  expect(await bookRow(modal(page).locator('.tracking-compact')), 'the preview\'s row').toMatchObject({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232' })
+  expect(await bookRow(modal(page).locator('.tracking-compact')), 'the preview\'s row').toMatchObject({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232' })
 })
 
 // neither site asks AniList, so the page settles at the bound of the sources it does ask
@@ -3351,7 +3381,7 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
     ] as const) {
       await openBook(page, uri)
       const where = `${uri} at ${width} px`
-      expect(await bookRow(titleRow(page)), where).toEqual({ tiles: ['anilist', 'mal', 'stub'], reading: 'Reading', ...row })
+      expect(await bookRow(titleRow(page)), where).toEqual({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', ...row })
       expect(await oneLine(titleRow(page)), `${where}: one line`).toBe(true)
       expect(await rowHeights(page), `${where}: the row's heights from its first draw`).toHaveLength(1)
       expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
@@ -3364,8 +3394,8 @@ test('a book\'s row keeps its score, status and count on one line at 390 and 360
     expect(await bookRow(preview), `the preview at ${width} px`).toMatchObject({ of: '/ 232' })
     expect(await oneLine(preview), `the preview at ${width} px: one line`).toBe(true)
     await page.goto(`${origin}/title/${SPEC_RATED}`)
-    await expect(titleRow(page).locator('[data-tile]').first()).toBeVisible({ timeout: 30_000 })
-    await expect(titleRow(page).locator('[data-tile].loading')).toHaveCount(0, { timeout: 30_000 })
+    await expect(titleRow(page).locator('[data-chip]').first()).toBeVisible({ timeout: 30_000 })
+    await expect(titleRow(page).locator('[data-chip].loading')).toHaveCount(0, { timeout: 30_000 })
     await expect(titleRow(page).locator('.row > .edit .of')).toHaveText('/ 26')
     expect(await oneLine(titleRow(page)), `a show at ${width} px: one line`).toBe(true)
   }
@@ -3382,7 +3412,6 @@ test('a chapter raised by + and a number typed are kept on stub\'s list, and a v
   await input.fill('120')
   await input.press('Enter')
   await expect(row.getByRole('status')).toHaveText('Saved to Stub')
-  await row.locator('.expand').click()
   await row.locator('[data-chip="stub"] .logo-button').click()
   const card = row.locator('[data-card="stub"]')
   await expect(card.locator('.word')).toHaveText(['Chapters', 'Volumes'])
@@ -4442,8 +4471,8 @@ const OMNISCIENT = 'ag:(anilist:119257)'
 const trackOnPage = async (page: Page, at: string, uri: string) => {
   await page.goto(`${at}/title/${uri}`)
   const row = titleRow(page)
-  await expect(row.locator('[data-tile]').first()).toBeVisible({ timeout: 30_000 })
-  await expect(row.locator('[data-tile].loading')).toHaveCount(0, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]').first()).toBeVisible({ timeout: 30_000 })
+  await expect(row.locator('[data-chip].loading')).toHaveCount(0, { timeout: 30_000 })
   await row.locator('.row > .edit .more, .row > .edit button.watched').first().click()
   await expect(row.getByRole('status')).toHaveText('Saved to Stub', { timeout: 30_000 })
   return (await heading(page).textContent())!

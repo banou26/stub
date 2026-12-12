@@ -335,7 +335,7 @@ const expectFolded = async (page: Page, where: string) => {
   expect(Math.abs(controls.x + controls.width - (row.x + row.width)), `${where}: the controls end the row`).toBeLessThan(1)
 }
 
-test('the trackers start as tiles two high before the controls, and their button expands them into chips and back', async ({ page }) => {
+test('folded, the trackers are tiles two high before the controls, and their button expands them into chips and back', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
   await page.goto(`${ORIGIN}/?tiles`)
   const toggle = page.getByRole('button', { name: /^AniList: connected\s*MyAnimeList: signed out\s*Stub: connected$/ })

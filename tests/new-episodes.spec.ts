@@ -266,7 +266,7 @@ const cardTexts = (row: Locator) => row.locator('a.card').evaluateAll(cards => c
 /** The chapters read its page's row on `at` shows once its lists answer. */
 const progressOn = async (page: Page, uri: string, at: string) => {
   await page.goto(`${at}/title/${uri}`)
-  await expect(titleRow(page).locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(titleRow(page).locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   return titleRow(page).locator('input[name="compact-progress"]').inputValue()
 }
 
@@ -278,7 +278,7 @@ const progressOn = async (page: Page, uri: string, at: string) => {
 const readTo = async (page: Page, uri: string, progress: number, at = origin) => {
   await page.goto(`${at}/title/${uri}`)
   const row = titleRow(page)
-  await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   await row.locator('.row > .edit .more').click()
   await expect(row.getByRole('status')).toHaveText('Saved to Stub', { timeout: 30_000 })
   const input = row.locator('input[name="compact-progress"]')
@@ -297,7 +297,7 @@ const readTo = async (page: Page, uri: string, progress: number, at = origin) =>
 const readOneShot = async (page: Page, uri: string) => {
   await page.goto(`${origin}/title/${uri}`)
   const toggle = titleRow(page).locator('.row > .edit button.watched')
-  await expect(titleRow(page).locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(titleRow(page).locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   await toggle.click()
   await expect(titleRow(page).getByRole('status')).toHaveText('Saved to Stub', { timeout: 30_000 })
   await page.goto(`${origin}/title/${uri}`)

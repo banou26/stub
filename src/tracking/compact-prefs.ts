@@ -7,7 +7,10 @@ import { settings } from '../settings-store'
 export type CompactPrefs = {
   /** Only the choices the viewer made. A tracker missing here is written to when it can be. */
   targets: Record<string, boolean>
-  /** The trackers as full chips rather than a grid of small tiles. */
+  /**
+   * Whether the trackers show as full chips, as they do unless the viewer folded them into a grid of small tiles:
+   * only a false folds them, so a viewer who never chose gets the chips.
+   */
   expanded?: boolean
 }
 
@@ -23,7 +26,7 @@ export const parseCompactPrefs = (raw: string | null | undefined): CompactPrefs 
     const value = JSON.parse(raw ?? 'null') as Partial<CompactPrefs> | null
     return {
       targets: Object.fromEntries(Object.entries(value?.targets ?? {}).filter(([, on]) => typeof on === 'boolean')),
-      ...value?.expanded === true ? { expanded: true } : {},
+      ...typeof value?.expanded === 'boolean' ? { expanded: value.expanded } : {},
     }
   } catch {
     return DEFAULT_COMPACT_PREFS
