@@ -2,7 +2,7 @@
 // and the bars until the sidebar is.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
-import { READER_DISPLAY_KEY, READER_WIDTH_KEY, readReaderDisplay, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderWidth } from '../../../src/utils/reader-view'
+import { READER_DISPLAY_KEY, READER_MODE_KEY, READER_WIDTH_KEY, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../../src/utils/reader-view'
 import { SETTINGS_KEYS } from '../../../src/settings-sync'
 
 const stored = new Map<string, string>()
@@ -15,6 +15,28 @@ beforeEach(() => {
   })
 })
 afterEach(() => { vi.unstubAllGlobals() })
+
+test('scroll by default, remember each page method and remove the choice on returning to scroll', () => {
+  const changed = vi.fn()
+  const stop = watchReaderMode(changed)
+  expect(readReaderMode()).toBe('scroll')
+  for (const mode of ['gaps', 'overlap', 'image'] as const) {
+    setReaderMode(mode)
+    expect(readReaderMode()).toBe(mode)
+    expect(stored.get(READER_MODE_KEY)).toBe(mode)
+  }
+  setReaderMode('scroll')
+  expect(changed).toHaveBeenCalledTimes(4)
+  expect(stored.has(READER_MODE_KEY)).toBe(false)
+  expect(SETTINGS_KEYS).toContain(READER_MODE_KEY)
+  stop()
+  stored.set(READER_MODE_KEY, 'other')
+  expect(readReaderMode()).toBe('scroll')
+  const blocked = () => { throw new Error('blocked') }
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
+  expect(readReaderMode()).toBe('scroll')
+  expect(() => setReaderMode('gaps')).not.toThrow()
+})
 
 test('the chapter\'s own width until another is picked, kept across reads, and the chapter\'s width again removes the key', () => {
   expect(readReaderWidth()).toBe('chapter')

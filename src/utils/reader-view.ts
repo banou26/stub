@@ -41,3 +41,26 @@ export const setReaderDisplay = (display: ReaderDisplay) => {
 
 /** Calls `listener` whenever where the reader's controls are drawn changes, in this tab, in another one, or on the account. */
 export const watchReaderDisplay = (listener: () => void): () => void => settings.watch(READER_DISPLAY_KEY, listener)
+
+/** Vertical scroll is the default. Each horizontal choice specifies how to break a long strip. */
+export const READER_MODES = ['scroll', 'gaps', 'overlap', 'image'] as const
+export type ReaderMode = typeof READER_MODES[number]
+export type PageMode = Exclude<ReaderMode, 'scroll'>
+export const READER_MODE_KEY = 'stub.reader.mode'
+
+/** Unknown settings from another version keep the usual scrolling reader. */
+export const readReaderMode = (): ReaderMode => {
+  const value = settings.getItem(READER_MODE_KEY)
+  return READER_MODES.find(mode => value === mode) ?? 'scroll'
+}
+
+/** Keep the page-turn method with the other display choices. */
+export const setReaderMode = (mode: ReaderMode) => {
+  try {
+    if (mode === 'scroll') settings.removeItem(READER_MODE_KEY)
+    else settings.setItem(READER_MODE_KEY, mode)
+  } catch {}
+}
+
+/** Report a change in this tab, another tab or the viewer's account. */
+export const watchReaderMode = (listener: () => void): () => void => settings.watch(READER_MODE_KEY, listener)
