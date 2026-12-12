@@ -1189,9 +1189,9 @@ const posts = (page: Page) => page.locator('[data-setting="social"] .posts')
 const neverRow = (page: Page) => page.locator('[data-setting="social-never"]')
 const picker = (page: Page) => neverRow(page).locator('.control')
 const chips = (page: Page) => neverRow(page).locator('.chip')
-/** Each switch under Post to Social, by its label, and whether it is on. */
 /** Where Social's popup was opened since the page loaded, by path (tests/fake-social.ts). */
 const popups = (page: Page) => page.evaluate(() => (window as unknown as { specPopups?: string[] }).specPopups ?? [])
+/** Each switch under Post to Social, by its label, and whether it is on. */
 const postSwitches = (page: Page) => posts(page).getByRole('switch').evaluateAll(inputs => inputs.map(input => [input.closest('label')!.textContent, (input as HTMLInputElement).checked]))
 
 /** Post to Social's row, and the left and right edge, top and bottom of each row under it, in the page's order. */
