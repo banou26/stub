@@ -1,5 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Frame, Locator, Page } from '@playwright/test'
+import type { ExpiredTrackers } from './title-page-sessions'
 
 import { chromium, expect, firefox, test as base } from '@playwright/test'
 import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -51,6 +52,7 @@ const test = base.extend<object, { app: void }>({
     const dir = mkdtempSync(join(tmpdir(), 'stub-title-'))
     const plugins = join(ROOT, 'src', 'plugins')
     const fetch = join(ROOT, 'src', 'utils', 'fetch')
+    const sessions = join(ROOT, 'src', 'tracking', 'session-frames')
     await build({
       configFile: join(ROOT, 'vite.config.ts'),
       root: ROOT,
@@ -65,6 +67,7 @@ const test = base.extend<object, { app: void }>({
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
+            : path === sessions && importer === join(ROOT, 'src', 'tracking', 'site-sessions.ts') ? join(ROOT, 'tests', 'title-page-sessions.ts')
             : undefined
         },
       }],
@@ -3487,15 +3490,20 @@ for (const language of ['en', 'de'] as const) {
       if (window !== window.top) return
       localStorage.setItem(key!, value!)
       localStorage.setItem('stub.sessions', JSON.stringify(['anilist', 'mal', 'trakt']))
+      Object.assign(window, { expiredTrackers: { asked: new Set<string>(), answer: Promise.withResolvers<void>() } } satisfies ExpiredTrackers)
     }, [LANGUAGE_KEY, language])
     await watchRowBelow(page)
     for (const [width, height] of [[360, 740], [390, 844], [769, 1024]] as const) {
       await page.setViewportSize({ width, height })
       await page.goto(`${origin}/title/${RATED}`)
       const row = titleRow(page)
+      await expect(row.locator('[data-chip].loading:not([data-chip="stub"])'), 'checking the remembered connections').toHaveCount(3, { timeout: 30_000 })
+      await page.evaluate(() => (window as typeof window & ExpiredTrackers).expiredTrackers.answer.resolve())
       await expect(row.locator('[data-chip] .login-button'), 'all three sites answered signed out').toHaveCount(3, { timeout: 30_000 })
+      expect(await page.evaluate(() => [...(window as typeof window & ExpiredTrackers).expiredTrackers.asked].sort())).toEqual(['anilist', 'mal', 'trakt'])
       const frames = await rowBelow(page)
       expect(frames[0]!.chips, 'observed the unnamed places').toEqual([])
+      expect(new Set(frames.map(frame => frame.widths.join(' '))).size, `${width}: the checks and login buttons take the same space`).toBe(1)
       expect([...new Set(frames.map(frame => frame.height))], `${width}: the row stays the same height`).toEqual([(await row.boundingBox())!.height])
       expect(new Set(frames.flatMap(({ below }) => below === null ? [] : [below])).size, `${width}: the next line stays in place`).toBe(1)
       expect(await overflowX(page)).toBe(0)
