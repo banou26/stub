@@ -37,6 +37,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -120,6 +121,8 @@ test('sets on play once Social allows it, the pause once, and ends the session o
 })
 
 test('one session for each player: a source switched ends the one before', async () => {
+  // Social answers in a microtask. Keep elapsed time out of this check of the order of the two players.
+  vi.useFakeTimers({ toFake: ['Date'] })
   const link = fakeLink()
   const host = mount(<Probe link={link} sourceUri="cr:1" meta={META}/>)
   hosts.push(host)
