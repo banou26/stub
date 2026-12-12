@@ -162,7 +162,7 @@ describe('createLiveActivitySession', () => {
     session.report({ paused: false, time: 5, rate: 1, duration: 1440 })
     now += 2_000
     session.report({ paused: false, time: 600, rate: 1, duration: 1440 })
-    expect(fake.sets.slice(1).map(activity => activity?.playback?.position), 'Social shows nothing new for one equal to what shows').toEqual([5, 600])
+    expect(fake.sets.slice(1).map(activity => activity?.playback?.position), 'at each report, a seek included').toEqual([5, 600])
     expect(vi.getTimerCount(), 'no timer while it plays').toBe(0)
 
     now += 5_000
