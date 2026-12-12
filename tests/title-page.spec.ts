@@ -3560,11 +3560,14 @@ test('a chapter\'s row draws each platform once, WEBTOON by the edition the row 
   }
 })
 
-// Solo Leveling on Tapas, as recorded: its newest window all specials, its first the episodes from Episode 0
-test('a webtoon on Tapas lists its specials above its first episodes, each row and its Tapas icon opening Tapas\'s chapter in a new tab, at 1440 and 390 px', async ({ page }) => {
+// Solo Leveling on Tapas, as recorded: its newest window all specials, its first the episodes from Episode 0. Its
+// chapters open in stub's reader, in this tab, a bought one too: the owner's 1B (2026-12-12), where a chapter Tapas does
+// not open shows stub's own page for it
+test('a webtoon on Tapas lists its specials above its first episodes, each row and its Tapas icon opening the chapter in stub\'s reader in this tab, a bought one too, at 1440 and 390 px', async ({ page }) => {
   await servePlatforms(page)
   const tapas = READING_SITES.find(site => site.origin === 'tapas')!
   await page.route(tapas.icon!, route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#ffde00"/></svg>' }))
+  const special21 = `/read/${SOLO_LEVELING}/tapas:en.solo_leveling_comic-2860622`
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await openBook(page, SOLO_LEVELING)
@@ -3580,27 +3583,32 @@ test('a webtoon on Tapas lists its specials above its first episodes, each row a
       'https://tapas.io/series/202473/episodes?page=1&sort=OLDEST&max_limit=20',
     ])
     const newest = list.locator('.chapter').first()
-    await expect(newest.locator('a.open')).toHaveAttribute('href', 'https://tapas.io/episode/2860622')
-    await expect(newest.locator('a.open')).toHaveAttribute('target', '_blank')
+    await expect(newest.locator('a.open'), 'a bought chapter, in stub\'s reader').toHaveAttribute('href', special21)
+    await expect(newest.locator('a.open'), 'in this tab').not.toHaveAttribute('target', /./)
     await expect(newest.locator('a.open')).toHaveAttribute('aria-label', 'Special, Special Episode 21 (Series Finale)')
     const icon = newest.locator('.platforms > a.platform')
     await expect(icon).toHaveCount(1)
     await expect(icon, 'English, the viewer\'s, so unmarked, and bought').toHaveAttribute('title', 'Read on Tapas, Premium')
+    await expect(icon, 'its icon opens what the row does').toHaveAttribute('href', special21)
+    await expect(icon, 'in this tab').not.toHaveAttribute('target', /./)
     await expect(icon.locator('.language')).toHaveCount(0)
     await expect(icon.locator('img'), 'AniList\'s icon for Tapas').toHaveAttribute('src', tapas.icon!)
     await newest.scrollIntoViewIfNeeded()
     await expect.poll(() => icon.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its icon`).toBe(64)
     await expect.poll(() => newest.locator('.picture img').evaluate(image => (image as HTMLImageElement).naturalWidth), `${width} px: its picture`).toBe(300)
-    await expect(list.locator('.chapter').last().locator('a.open'), 'Episode 0').toHaveAttribute('href', 'https://tapas.io/episode/2095753')
-    await expect(readButton(page), 'Read opens its first episode').toHaveAttribute('href', 'https://tapas.io/episode/2095753')
+    await expect(list.locator('.chapter').last().locator('a.open'), 'Episode 0').toHaveAttribute('href', `/read/${SOLO_LEVELING}/tapas:en.solo_leveling_comic-2095753`)
+    await expect(readButton(page), 'Read opens its first episode in stub\'s reader').toHaveAttribute('href', new RegExp(`^/read/ag:\\([^/]*anilist:105398[^/]*\\)/tapas:en\\.solo_leveling_comic-2095753$`))
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
 
-    const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.open').click()])
-    await expect.poll(() => tab.url(), `${width} px: the row opens its chapter in a new tab`).toBe('https://tapas.io/episode/2860622')
-    await tab.close()
-    const [iconTab] = await Promise.all([page.context().waitForEvent('page'), icon.click()])
-    await expect.poll(() => iconTab.url(), `${width} px: so does its icon`).toBe('https://tapas.io/episode/2860622')
-    await iconTab.close()
+    await newest.locator('a.open').click({ position: { x: 4, y: 4 } })
+    await expect(page, `${width} px: the row opens the reader`).toHaveURL(`${origin}${special21}`)
+    expect(page.context().pages(), `${width} px: in this tab`).toHaveLength(1)
+    await expect(page.locator('.line p'), `${width} px: stub's page for a chapter Tapas does not open`).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
+    await page.goBack()
+    await icon.click()
+    await expect(page, `${width} px: so does its icon`).toHaveURL(new RegExp(`/read/ag:\\([^/]*anilist:105398[^/]*\\)/tapas:en\\.solo_leveling_comic-2860622$`))
+    expect(page.context().pages(), `${width} px: in this tab`).toHaveLength(1)
+    await page.goBack()
   }
 })
 

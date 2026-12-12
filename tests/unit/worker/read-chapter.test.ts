@@ -1,7 +1,7 @@
 // The worker call a page makes for a chapter's pictures (src/worker/yoga.ts `readChapter`): refused before any request
 // for a platform the viewer turned off, a platform stub's own reader does not read, and on a site that asks no reading
 // platform; otherwise read once a try through the plain fetch, with no backoff of its own, as the page asks a failed read
-// again itself, here answered as the browser rig answers WEBTOON (tests/fake-fetch.ts).
+// again itself, here answered as the browser rig answers WEBTOON and Tapas (tests/fake-fetch.ts).
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 const { asked } = vi.hoisted(() => ({ asked: [] as string[] }))
@@ -44,6 +44,15 @@ test('a WEBTOON chapter is read through the plain fetch, with no backoff, and a 
   expect(retried.map(line => /[?&]_=\w+$/.test(line))).toEqual([true, true])
 })
 
+test('a Tapas episode is read through the plain fetch, with no backoff, every read afresh', async () => {
+  const first = await read('tapas:en.solo_leveling_comic-2095753')
+  expect(first).toEqual({ kind: 'pictures', pictures: 31, asked: [expect.stringMatching(/^without backoff https:\/\/tapas\.io\/episode\/2095753\?_=\w+$/)] })
+  const { asked: again } = await read('tapas:en.solo_leveling_comic-2099909', false)
+  expect(again, 'a wait or pay episode, asked without a retry').toEqual([expect.stringMatching(/^without backoff https:\/\/tapas\.io\/episode\/2099909\?_=\w+$/)])
+  osraResolvers.setDisabledSources(['tapas'])
+  expect(await read('tapas:en.solo_leveling_comic-2095753'), 'turned off').toEqual({ kind: 'refused', pictures: undefined, asked: [] })
+})
+
 test('WEBTOON turned off is refused with no request, and read again once it is back on', async () => {
   osraResolvers.setDisabledSources(['tapas', 'webtoon'])
   expect(await read(CHAPTER)).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
@@ -52,7 +61,7 @@ test('WEBTOON turned off is refused with no request, and read again once it is b
 })
 
 test('a platform stub\'s own reader does not read, or no reading platform at all, is refused with no request', async () => {
-  for (const uri of ['tapas:en.solo_leveling_comic-1', 'naver:ko.747269-1', 'jumpplus:ja.e10834108156650024834-1', 'anilist:en.2154-315', 'en.2154-315', '']) {
+  for (const uri of ['naver:ko.747269-1', 'jumpplus:ja.e10834108156650024834-1', 'anilist:en.2154-315', 'en.2154-315', '']) {
     expect(await read(uri), uri).toEqual({ kind: 'refused', pictures: undefined, asked: [] })
   }
 })

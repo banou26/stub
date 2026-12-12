@@ -2,6 +2,7 @@ import type { FetchLike } from '../../worker/backoff'
 
 import { site, siteAsks, type Site } from '../../site'
 import { disabledOrigins } from '../../worker/disabled-origins'
+import { pages as tapas } from '../tapas/pages'
 import { pages as webtoon } from '../webtoon/pages'
 import { READING_SITES, type ReadingSite } from './sites'
 
@@ -31,7 +32,7 @@ export type ChapterAnswer =
   | { kind: 'gone' }
   | { kind: 'not-opened', previous?: string, next?: string, signedIn?: boolean }
 
-const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon }
+const PAGES: Partial<Record<ReadingSite['family'], (id: string, fetch: FetchLike, retry?: boolean) => Promise<ChapterAnswer>>> = { webtoon, tapas }
 
 /**
  * A chapter's pictures for stub's own reader, by its unit's uri (`webtoon:en.2154-315`), read through `fetch`; `retry`

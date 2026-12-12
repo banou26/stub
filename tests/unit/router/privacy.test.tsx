@@ -152,7 +152,7 @@ test('says a chapter opened in stub\'s reader is read from its site\'s chapter p
   expect(page).toContain('A chapter opened in stub\'s reader is read from that site\'s chapter page the same way (www.webtoons.com for WEBTOON), and its pictures load from the same image server.')
   const lists = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('ask the reading sites its AniList entry links'))
   expect(lists?.nextElementSibling?.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim(), 'right after the chapter lists\' sentence and its sites').toMatch(/^A chapter opened in stub's reader/)
-  expect(READING_SITES.filter(site => site.reads).map(site => site.name), 'the one site it reads').toEqual(['WEBTOON'])
+  expect(READING_SITES.filter(site => site.reads).map(site => site.name), 'the sites it reads, each named with its hosts above').toEqual(['WEBTOON', 'Tapas'])
 })
 
 test('says what a source added in Settings or by a link is told of the viewer: the languages, and what they entered for it', () => {

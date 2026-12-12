@@ -43,7 +43,7 @@ const GIGAVIEWER_EPISODE = /^\/episode\/(\d+)/
 
 export const READING_SITES: readonly ReadingSite[] = [
   { origin: 'webtoon', name: 'WEBTOON', host: 'm.webtoons.com', linkHosts: ['www.webtoons.com', 'm.webtoons.com'], icon: `${ICONS}/43-f1oFn5e8vxCy.png`, family: 'webtoon', reads: 'strip', types: COMICS, idPattern: /[?&]title_no=(\d+)/ },
-  { origin: 'tapas', name: 'Tapas', host: 'tapas.io', icon: `${ICONS}/75-RqhaL2l9Eya2.png`, family: 'tapas', types: COMICS, idPattern: TAPAS_SERIES },
+  { origin: 'tapas', name: 'Tapas', host: 'tapas.io', icon: `${ICONS}/75-RqhaL2l9Eya2.png`, family: 'tapas', reads: 'strip', types: COMICS, idPattern: TAPAS_SERIES },
   { origin: 'naver', name: 'Naver Webtoon', host: 'comic.naver.com', linkHosts: ['comic.naver.com', 'm.comic.naver.com'], icon: `${ICONS}/54-FPynaUEnWNJx.png`, family: 'naver', types: COMICS, idPattern: NAVER_TITLE },
   { origin: 'jumpplus', name: 'Shonen Jump+', host: 'shonenjumpplus.com', icon: `${ICONS}/71-gLQoSWwO6bsG.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },
   { origin: 'comicdays', name: 'Comic Days', host: 'comic-days.com', icon: `${ICONS}/89-rNfLQ69KiESo.png`, family: 'gigaviewer', types: COMICS, idPattern: GIGAVIEWER_EPISODE },

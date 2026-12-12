@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 
 import { expect, test as base } from '@playwright/test'
-import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
@@ -15,7 +15,8 @@ import { workerFakes } from './worker-fakes'
 // refused. The book is Omniscient Reader (anilist:119257), its chapter lists and ten chapters' pages on WEBTOON as
 // recorded (tests/fake-fetch.ts); a chapter's page WEBTOON never answered is made here and answered through the page's
 // `specWebtoon`. Every picture loads from WEBTOON's second picture host, which answers here with a box of one colour.
-// Social answers from this browser's storage (tests/fake-social.ts).
+// Tapas's chapters are Solo Leveling's (anilist:105398), at the end of this file. Social answers from this browser's
+// storage (tests/fake-social.ts).
 
 const ROOT = join(import.meta.dirname, '..')
 const TYPES: Record<string, string> = {
@@ -105,10 +106,25 @@ const boxSvg = (url: string) => {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" preserveAspectRatio="none"><rect width="300" height="200" fill="hsl(${hue} 35% 45%)"/></svg>`
 }
 
+/**
+ * An animated GIF of one pixel, red for 100 ms then blue for 100 ms, looping: a 2 colour table, Netscape's loop, and two
+ * frames whose LZW data are a clear code, the colour's index and the end code, 3 bits each.
+ */
+const MOVING_GIF = Buffer.from([
+  ...Buffer.from('GIF89a'), 0x01, 0x00, 0x01, 0x00, 0x80, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff,
+  0x21, 0xff, 0x0b, ...Buffer.from('NETSCAPE2.0'), 0x03, 0x01, 0x00, 0x00, 0x00,
+  ...[0x44, 0x4c].flatMap(data => [0x21, 0xf9, 0x04, 0x00, 0x0a, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x02, 0x02, data, 0x01, 0x00]),
+  0x3b,
+])
+const TAPAS_PICTURES = /^https:\/\/us-a\.tapas\.io\//
+/** Tapas's picture host, as each test answers it: a GIF that moves for a .gif address, else a box of one colour. */
+const tapasPicture = (url: string) => /\.gif\?/.test(url) ? { contentType: 'image/gif', body: MOVING_GIF } : { contentType: 'image/svg+xml', body: boxSvg(url) }
+
 test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
   await page.route(PICTURES, route => route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(route.request().url()) }))
-  await page.context().route(/^https:\/\/(www\.webtoons\.com|shonenjumpplus\.com|comic\.naver\.com)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
+  await page.route(TAPAS_PICTURES, route => route.fulfill(tapasPicture(route.request().url())))
+  await page.context().route(/^https:\/\/(www\.webtoons\.com|shonenjumpplus\.com|comic\.naver\.com|tapas\.io)\//, route => route.fulfill({ contentType: 'text/html', body: '<title>chapter</title>' }))
   await drawMontserrat(page)
 })
 
@@ -1419,9 +1435,9 @@ const status = (page: Page) => page.locator('.tracking select[name="compact-stat
 /** What this browser keeps of each chapter read, oldest first: its place in thousandths, or that it was finished. */
 const keptPlaces = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('stub.reader.positions') ?? '[]') as unknown[])
 
-/** Sets the chapters read of the book on stub's own list to `progress`, through the row of the book's page. */
-const track = async (page: Page, progress: number) => {
-  await page.goto(`${origin}/title/${BOOK}`)
+/** Sets the chapters read of `book` on stub's own list to `progress`, through the row of the book's page. */
+const track = async (page: Page, progress: number, book = BOOK) => {
+  await page.goto(`${origin}/title/${book}`)
   const row = titleRow(page)
   await expect(row.locator('[data-tile]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
   await row.locator('.row > .edit .more').click()
@@ -1974,4 +1990,236 @@ test('a chapter opened at its kept place keeps its bars, by its address and by N
   await page.mouse.move(700, 450)
   await page.mouse.wheel(0, 3_000)
   await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'the control: scrolling down').toEqual([false, false])
+})
+
+
+// Tapas: Solo Leveling (anilist:105398), its two windows of rows as recorded and the pages of its Episode 0, its wait or
+// pay Episode 4 and its bought Special Episode 21 (tests/fixtures/tapas); an episode Tapas never answered is made here
+// from Episode 0's page and answered through the page's `specTapas`. Its rows: five specials, then Episodes 19, 4, 3, 2,
+// 1 and 0, of which 0 to 3 are free.
+
+const SOLO_LEVELING = 'ag:(anilist:105398)'
+const EPISODES = { 0: 2095753, 1: 2099900, 2: 2099901, 3: 2099907, 4: 2099909, 19: 2100125 } as const
+const episode = (id: number) => `tapas:en.solo_leveling_comic-${id}`
+const tapasReader = (id: number, book = SOLO_LEVELING) => `${origin}/read/${book}/${episode(id)}`
+const tapasAt = (id: number) => `https://tapas.io/episode/${id}`
+const EPISODE_0_PAGE = readFileSync(join(ROOT, 'tests', 'fixtures', 'tapas', 'pages', 'solo-leveling-2095753.html'), 'utf-8')
+
+/** An answer of Tapas's for an episode's address (tests/fake-fetch.ts): its status, and a recorded page by its file's name or a page of its own. */
+type TapasAnswer = { status: number, page?: string, body?: string }
+
+/** Has Tapas answer `answers` by episode address, from the next load on, over its recorded answers. */
+const answerTapas = (page: Page, answers: Record<string, TapasAnswer>) =>
+  page.addInitScript(answers => Object.assign(window, { specTapas: answers }), answers)
+
+/** An episode's page Tapas never answered, made from Episode 0's, its 31 pictures: `id`, `title`, and its neighbours, -1 for none. */
+const madeEpisode = (id: number, title: string, previous: number, next: number) => [
+  ['id="episode-2095753"', `id="episode-${id}"`], ['data-ep-id="2095753"', `data-ep-id="${id}"`], ['data-ep-title="Episode 0"', `data-ep-title="${title}"`],
+  ['data-prev-id="-1"', `data-prev-id="${previous}"`], ['data-next-id="2099900"', `data-next-id="${next}"`],
+].reduce((made, [from, to]) => {
+  if (!made.includes(from!)) throw new Error(`Episode 0's page has no ${from}`)
+  return made.replace(from!, to!)
+}, EPISODE_0_PAGE)
+/** Episodes 1, 2 and 3 as Tapas orders them, between Episode 0 and the wait or pay Episode 4. */
+const madeFreeEpisodes = (page: Page) => answerTapas(page, {
+  [tapasAt(EPISODES[1])]: { status: 200, body: madeEpisode(EPISODES[1], 'Episode 1', EPISODES[0], EPISODES[2]) },
+  [tapasAt(EPISODES[2])]: { status: 200, body: madeEpisode(EPISODES[2], 'Episode 2', EPISODES[1], EPISODES[3]) },
+  [tapasAt(EPISODES[3])]: { status: 200, body: madeEpisode(EPISODES[3], 'Episode 3', EPISODES[2], EPISODES[4]) },
+})
+
+/** Every read of episode `id`'s page the page asked through the relay since it loaded. */
+const episodeReads = async (page: Page, id: number) => (await relayed(page)).filter(url => url.startsWith(`${tapasAt(id)}?`))
+
+/** Opens Tapas's episode `id` in the reader and waits for its boxes, `count` of them. */
+const openEpisode = async (page: Page, id: number, count: number) => {
+  await page.goto(tapasReader(id))
+  await expect(boxes(page)).toHaveCount(count, { timeout: 30_000 })
+}
+/** Waits for the rows of the book, which answer after a chapter's page, by the step they draw. */
+const stepTo = (page: Page, which: 'Previous' | 'Next', id: number) =>
+  expect(bottomBar(page).getByRole('link', { name: new RegExp(`${which} chapter`) })).toHaveAttribute('href', `/read/${SOLO_LEVELING}/${episode(id)}`, { timeout: 30_000 })
+
+const boxSizes = (page: Page, count = 3) => boxes(page).evaluateAll((boxes, count) => boxes.slice(0, count).map(box => {
+  const { width, height } = box.getBoundingClientRect()
+  return [Math.round(width), Math.round(height)]
+}), count)
+const drawn = (page: Page, index: number) => boxes(page).nth(index).locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)
+
+test('Solo Leveling\'s Episode 0 opens with its 31 boxes at their sizes, 940 wide, every picture asked of us-a.tapas.io alone, with no Referer', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const asked: Promise<[string, string | undefined]>[] = []
+  page.on('request', request => {
+    if (request.resourceType() === 'image' && !request.url().startsWith(origin)) asked.push(request.allHeaders().then(headers => [request.url(), headers.referer]))
+  })
+  await openEpisode(page, EPISODES[0], 31)
+  expect(await boxSizes(page), 'its own sizes, at its own width').toEqual([[940, 1372], [940, 1874], [940, 1874]])
+  expect(await strip(page).evaluate(strip => strip.getBoundingClientRect().width)).toBe(940)
+  await expect.poll(() => drawn(page, 0)).toBeGreaterThan(0)
+  await expect(strip(page).locator('img').first(), 'the address the page gives').toHaveAttribute('src', 'https://us-a.tapas.io/pc/5a/9e434306-ddfd-4d59-b772-2dde73767494.jpg?__token__=exp=1797007553~acl=/pc/5a/9e434306-ddfd-4d59-b772-2dde73767494.jpg*~hmac=644434cc9903527a6adce9fc57faf6cda3f122eb83cbcb94a8a57d68d29ad252&version=v4')
+  expect(await strip(page).locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).src.startsWith('https://us-a.tapas.io/pc/'))), 'every picture drawn on us-a.tapas.io').toBe(true)
+  expect(await episodeReads(page, EPISODES[0]), 'its page, read once and afresh').toEqual([expect.stringMatching(/^https:\/\/tapas\.io\/episode\/2095753\?_=\w+$/)])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => boxSizes(page), 'the screen\'s width on a phone').toEqual([[390, 569], [390, 778], [390, 778]])
+  const pictures = (await Promise.all(asked)).filter(([url]) => url.includes('/pc/'))
+  expect(pictures.length, 'the control: pictures asked').toBeGreaterThan(2)
+  expect(pictures.filter(([url]) => !TAPAS_PICTURES.test(url)), 'none of another host').toEqual([])
+  expect(pictures.filter(([, referer]) => referer !== undefined), 'none with a Referer').toEqual([])
+})
+
+test('the Villains\' Prologue\'s GIFs are drawn at the addresses its page gives, moving with reduced motion on too', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // a link to an episode of another series than the book's: no row names it, and its page is read all the same
+  await page.goto(`${origin}/read/${SOLO_LEVELING}/tapas:en.villains_are_destined_to_die-1901076`)
+  await expect(boxes(page)).toHaveCount(62, { timeout: 30_000 })
+  const first = strip(page).locator('img').first()
+  await expect(first, 'its first picture, a GIF').toHaveAttribute('src', 'https://us-a.tapas.io/pc/bb/50650042-0a19-4d23-8152-b377ba9ecfb0.gif?__token__=exp=1797011805~acl=/pc/bb/50650042-0a19-4d23-8152-b377ba9ecfb0.gif*~hmac=fbf082fc1d0a133f281c10149648e18282827adf1e46c83d3d06027d770f87a2&version=v4')
+  expect(await boxSizes(page, 2), 'each at its size, 940 wide').toEqual([[940, 792], [940, 484]])
+  await expect.poll(() => drawn(page, 0)).toBeGreaterThan(0)
+  const box = (await boxes(page).first().boundingBox())!
+  const frames = new Set<string>()
+  for (let shot = 0; shot < 8 && frames.size < 2; shot++) {
+    frames.add((await page.screenshot({ clip: { x: box.x + box.width / 2, y: box.y + box.height / 2, width: 4, height: 4 } })).toString('base64'))
+    await page.waitForTimeout(70)
+  }
+  expect(frames.size, 'it moves, as Tapas draws it').toBe(2)
+  expect(await strip(page).locator('img').evaluateAll(images => images.filter(image => /\.gif\?/.test((image as HTMLImageElement).src)).length), 'the control: GIFs among the pictures on the page').toBeGreaterThan(1)
+})
+
+for (const [size, options] of [
+  ['1440 px', { viewport: { width: 1440, height: 900 } }],
+  ['a phone', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }],
+] as const) {
+  test.describe(size, () => {
+    test.use(options)
+
+    test('a wait or pay Tapas row, its icon and the reader\'s panel open the reader in this tab, on Tapas did not open this chapter and Read on Tapas at the episode\'s own page', async ({ page }) => {
+      const lineShown = async (how: string) => {
+        // the icon names the book as the page names it
+        await expect(page, how).toHaveURL(new RegExp(`/read/ag:\\([^/]*anilist:105398[^/]*\\)/${episode(EPISODES[4]).replaceAll('.', '\\.')}$`))
+        await expect(line(page).locator('p'), how).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
+        const out = line(page).getByRole('link', { name: 'Read on Tapas' })
+        await expect(out, how).toHaveAttribute('href', tapasAt(EPISODES[4]))
+        await expect(out, `${how}: in a new tab`).toHaveAttribute('target', '_blank')
+        expect(page.context().pages(), `${how}: no other tab`).toHaveLength(1)
+        expect(await overflowX(page), `${how}: nothing sideways`).toBe(0)
+      }
+      await page.goto(`${origin}/title/${SOLO_LEVELING}`)
+      const row = page.locator('[data-chapters] .chapter').nth(6)
+      await expect(row.locator('.label')).toHaveText('Ch 4', { timeout: 30_000 })
+      await expect(row.locator('.platform .lock'), 'the control: a row that needs an account').toHaveCount(1)
+      await row.locator('a.open').click({ position: { x: 4, y: 4 } })
+      await lineShown('its row')
+      await page.goBack()
+      await expect(row.locator('.label')).toHaveText('Ch 4', { timeout: 30_000 })
+      await row.locator('a.platform').click()
+      await lineShown('its icon')
+
+      await openEpisode(page, EPISODES[0], 31)
+      await stepTo(page, 'Next', EPISODES[1])
+      await bottomBar(page).getByRole('button', { name: 'Chapters' }).click()
+      await panel(page).locator('.chapter').filter({ has: page.locator('.label', { hasText: /^Ch 4$/ }) }).locator('a.open').click({ position: { x: 4, y: 4 } })
+      await lineShown('the panel\'s row')
+      expect(await episodeReads(page, EPISODES[4]), 'its page, read once').toHaveLength(1)
+    })
+  })
+}
+
+test('Next from the last free episode opens the wait or pay one\'s page inside stub, as its card does; read ahead at 85 percent asks nothing for it, and nothing is read twice', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeFreeEpisodes(page)
+  await openEpisode(page, EPISODES[3], 31)
+  await stepTo(page, 'Next', EPISODES[4])
+  const card = page.locator('.end .card')
+  await expect(card, 'the next chapter\'s card').toHaveAttribute('href', `/read/${SOLO_LEVELING}/${episode(EPISODES[4])}`)
+  await expect(card.locator('.number')).toHaveText('Ch 4')
+  await readTo(page, 90)
+  await page.waitForTimeout(1_500)
+  expect(await episodeReads(page, EPISODES[4]), 'nothing read ahead').toEqual([])
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  await bottomBar(page).getByRole('link', { name: /Next chapter/ }).click()
+  await expect(page).toHaveURL(tapasReader(EPISODES[4]))
+  await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
+  await expect(line(page).getByRole('link', { name: 'Read on Tapas' })).toHaveAttribute('href', tapasAt(EPISODES[4]))
+  await page.goBack()
+  await expect(page).toHaveURL(tapasReader(EPISODES[3]))
+  await expect(boxes(page)).toHaveCount(31)
+  await card.click()
+  await expect(page).toHaveURL(tapasReader(EPISODES[4]))
+  await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+  await page.waitForTimeout(1_500)
+  expect(await episodeReads(page, EPISODES[4]), 'its page read once, by Next, and never again').toHaveLength(1)
+})
+
+test('Previous and Next follow the episodes Tapas\'s page names where a row holds them, never across the gap between the list\'s windows; WEBTOON keeps its rows\' order', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // Episode 1 naming Episode 3 after it, where the rows have Episode 2
+  await answerTapas(page, {
+    [tapasAt(EPISODES[1])]: { status: 200, body: madeEpisode(EPISODES[1], 'Episode 1', EPISODES[0], EPISODES[3]) },
+    [tapasAt(EPISODES[3])]: { status: 200, body: madeEpisode(EPISODES[3], 'Episode 3', EPISODES[2], EPISODES[4]) },
+    // the last row of the first window, named here free, between two episodes no row holds
+    [tapasAt(EPISODES[19])]: { status: 200, body: madeEpisode(EPISODES[19], 'Episode 19', 2100124, 2100126) },
+  })
+  await openEpisode(page, EPISODES[1], 31)
+  await stepTo(page, 'Next', EPISODES[3])
+  await stepTo(page, 'Previous', EPISODES[0])
+  await page.keyboard.press('ArrowRight')
+  await expect(page, 'the arrow too').toHaveURL(tapasReader(EPISODES[3]))
+
+  await openEpisode(page, EPISODES[19], 31)
+  // the rows answer after the pictures: the panel's rows drawn, the steps had their chance
+  await expect(bottomBar(page).getByRole('button', { name: 'Chapters' })).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('.end > .out'), 'the end as at the newest chapter').toHaveText('Read on Tapas', { timeout: 30_000 })
+  await expect(bottomBar(page).getByRole('link', { name: /(Previous|Next) chapter/ }), 'no step across the gap, where the rows have Episode 4 and Special Episode 2').toHaveCount(0)
+  await expect(page.locator('.end .card'), 'no card').toHaveCount(0)
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(500)
+  expect(page.url(), 'the arrows open nothing').toBe(tapasReader(EPISODES[19]))
+
+  // Episode 4 as recorded: Tapas filters it, and names Episode 3 before it and Episode 5, which no row holds, after it
+  await page.goto(tapasReader(EPISODES[4]))
+  await stepTo(page, 'Previous', EPISODES[3])
+  await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter')
+  await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ }), 'not Episode 19, the next row').toHaveCount(0)
+})
+
+test('a Tapas episode no row names, one Tapas has not, shows Tapas did not open this chapter and Read on Tapas at its own page, asked once', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(tapasReader(999999999))
+  await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
+  await expect(line(page).getByRole('link', { name: 'Read on Tapas' }), 'the address its id builds').toHaveAttribute('href', tapasAt(999999999))
+  await expect(line(page).getByRole('button'), 'no Retry').toHaveCount(0)
+  await page.waitForTimeout(1_500)
+  expect(await episodeReads(page, 999999999), 'asked once').toHaveLength(1)
+})
+
+test('a Tapas episode read to 40 percent opens there again after a reload', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openEpisode(page, EPISODES[0], 31)
+  await readOn(page, 40)
+  await expect.poll(() => keptPlaces(page), 'kept by its address').toEqual([[episode(EPISODES[0]), 400, 1000, expect.any(Number)]])
+  const first = await pictureAtTop(page)
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(31, { timeout: 30_000 })
+  await expect(place(page), 'a reload').toHaveText('40%')
+  const again = await pictureAtTop(page)
+  expect(again[0], 'the same picture').toBe(first[0])
+  expect(Math.abs(again[1] - first[1]), 'as far into it').toBeLessThanOrEqual(1)
+})
+
+test('reading a Tapas episode past 85 percent raises stub\'s list by its own number, not at 84', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await track(page, 1, SOLO_LEVELING)
+  await madeFreeEpisodes(page)
+  await openEpisode(page, EPISODES[2], 31)
+  await expect(count(page)).toHaveValue('1', { timeout: 30_000 })
+  await readOn(page, 84)
+  await page.waitForTimeout(1_500)
+  await expect(count(page), 'the control: 84 percent').toHaveValue('1')
+  await readOn(page, 86)
+  await expect(count(page), 'Episode 2 read').toHaveValue('2')
 })

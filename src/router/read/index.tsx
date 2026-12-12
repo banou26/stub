@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import type { RouteParams } from '../path'
-import type { ChapterAnswer, ChapterPicture } from '../../sources/reading/pages'
+import type { ChapterAnswer } from '../../sources/reading/pages'
 import type { ReadingSite } from '../../sources/reading/sites'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 
@@ -22,6 +22,7 @@ import { labelsOf } from '../../social/choices'
 import { languageName } from '../../sources/catalog'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { READING_SITES } from '../../sources/reading/sites'
+import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
 import { READER_WIDTHS, readReaderDisplay, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
@@ -44,10 +45,19 @@ import { showReaderSidebar } from './sidebar'
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
 
 // A chapter's page on its platform from its uri alone, for Read on {name} where no row of the book names it
-const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | undefined>> = { webtoon: id => chapterOf(id)?.address }
+const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | undefined>> = {
+  webtoon: id => chapterOf(id)?.address,
+  tapas: id => tapasChapterOf(id)?.address,
+}
 
-// The pictures of each chapter this tab has read, by uri, so Back to one and a Next read ahead draw their boxes at once
-const kept = new Map<string, ChapterPicture[]>()
+// The platforms whose chapter pages name the chapters before and after in the platform's own order, which Previous and
+// Next follow alone: their lists are two windows of 20 rows, the first and the newest, whose gap the rows' own order
+// would jump
+const OWN_ORDER: ReadonlySet<ReadingSite['family']> = new Set(['tapas'])
+
+// Each chapter's answer this tab has read, by uri, so Back to one and a Next read ahead draw it at once and nothing is
+// asked twice; a failed read is not kept
+const kept = new Map<string, ChapterAnswer>()
 
 /** The name the strip's place is kept under on each history entry (`rowLeft`). */
 export const PLACE = 'reader'
@@ -798,9 +808,10 @@ const Step = ({ href, label, target, word, next = false, onClick }: { href: stri
 /**
  * A chapter of a book in stub's reader, at `/read/<book>/<chapter uri>`: its pictures read from the chapter's uri alone,
  * the book's details and chapter rows asked at once beside them. A failed read is asked again afresh as RETRIES says
- * before its line shows. The edition being read gives the previous and next chapters; at its end the next one waits as
- * a card, or, at the edition's newest, the next chapter in each other edition the reader opens. The platform turned off,
- * here or anywhere the setting follows, stops the chapter at once.
+ * before its line shows. The edition being read gives the previous and next chapters, on Tapas those its page names
+ * where a row holds them; at its end the next one waits as a card, or, at the edition's newest, the next chapter in each
+ * other edition the reader opens. The platform turned off, here or anywhere the setting follows, stops the chapter at
+ * once.
  */
 const Chapter = () => {
   const intl = useIntl()
@@ -833,8 +844,8 @@ const Chapter = () => {
   const [retried, setRetried] = useState<{ uri: string }>()
   const [answer, setAnswer] = useState<{ uri: string, shown: Shown }>()
   const own = answer?.uri === chapterUri ? answer.shown : undefined
-  const pictures = kept.get(chapterUri)
-  const shown: Shown | undefined = off ? undefined : own?.kind !== 'failed' && pictures ? { kind: 'pictures', pictures } : own
+  const known = kept.get(chapterUri)
+  const shown: Shown | undefined = off ? undefined : own?.kind !== 'failed' && known ? known : own
   useEffect(() => {
     if (off || kept.has(chapterUri)) return
     let left = false
@@ -844,7 +855,7 @@ const Chapter = () => {
         const read = left ? undefined : await readChapter(chapterUri, retried?.uri === chapterUri || index > 0).catch(() => undefined)
         if (left) return
         if (read) {
-          if (read.kind === 'pictures') kept.set(chapterUri, read.pictures)
+          if (read.kind !== 'refused') kept.set(chapterUri, read)
           return setAnswer({ uri: chapterUri, shown: read })
         }
       }
@@ -979,10 +990,17 @@ const Chapter = () => {
     cancelReset()
   }
 
-  const next = edition?.next
-  const ahead = !off && (percent ?? 0) >= AHEAD ? next?.platform.uri : undefined
+  // on a platform that names them on its pages, the chapters it names, each where a row of the book holds it, so none
+  // is drawn while its page is not read or names none a row holds; elsewhere the edition's own in the rows
+  const ordered = site !== undefined && OWN_ORDER.has(site.family)
+  const answered = shown?.kind === 'pictures' || shown?.kind === 'not-opened' ? shown : undefined
+  const held = (uri: string | undefined) => uri && rows ? editionOf(rows, uri, inReader) : undefined
+  const previous = ordered ? held(answered?.previous) : edition?.previous
+  const next = ordered ? held(answered?.next) : edition?.next
+  // never a chapter its row says needs an account or a payment, which the read would not open
+  const ahead = !off && (percent ?? 0) >= AHEAD && next?.platform.access === 'NONE' ? next.platform.uri : undefined
   useEffect(() => {
-    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind === 'pictures') kept.set(ahead, read.pictures) }, () => {})
+    if (ahead && !kept.has(ahead)) void readChapter(ahead).then(read => { if (read.kind !== 'refused') kept.set(ahead, read) }, () => {})
   }, [ahead])
 
   // a chapter whose pictures broke keeps its list, which Retry draws again with no read
@@ -996,7 +1014,7 @@ const Chapter = () => {
   // the chapters the arrows open and the link Next reports on, read when a key is pressed, as one pressed right after a
   // change of chapter came before a listener added again would
   const steps = useRef<{ previous?: string, next?: string, link?: ReadingLink }>({})
-  steps.current = { previous: edition?.previous && to(edition.previous.platform), next: next && to(next.platform), link }
+  steps.current = { previous: previous && to(previous.platform), next: next && to(next.platform), link }
   useEffect(() => {
     const keyed = (event: KeyboardEvent) => {
       const step = stepOf(event, document.documentElement.dir === 'rtl')
@@ -1019,7 +1037,7 @@ const Chapter = () => {
     : undefined
   const previousChapter = intl.formatMessage({ id: 'Previous chapter', defaultMessage: 'Previous chapter' })
   const nextChapter = intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })
-  const previousStep = (word?: string) => edition?.previous && <Step href={to(edition.previous.platform)} label={previousChapter} target={named(edition.previous).label} word={word}/>
+  const previousStep = (word?: string) => previous && <Step href={to(previous.platform)} label={previousChapter} target={named(previous).label} word={word}/>
   const nextName = next && named(next)
   const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
   const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
@@ -1195,7 +1213,19 @@ const Chapter = () => {
           )
           : !shown ? <div className="waiting" aria-busy="true"/>
           : shown.kind === 'pictures'
-            ? <><Reader key={chapterUri} pictures={shown.pictures} start={place.current.top} onPlace={moved} onBroken={broken} onTap={() => setBars(shown => !shown)}/>{end}</>
+            ? (
+              <>
+                <Reader
+                  key={chapterUri}
+                  pictures={shown.pictures}
+                  start={place.current.top}
+                  onPlace={moved}
+                  onBroken={broken}
+                  onTap={() => setBars(shown => !shown)}
+                />
+                {end}
+              </>
+            )
           : shown.kind === 'failed'
             ? line(
               intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' }),

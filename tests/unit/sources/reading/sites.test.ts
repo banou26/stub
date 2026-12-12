@@ -37,8 +37,8 @@ test('one row per site: WEBTOON, Tapas, Naver Webtoon and the eleven sites of th
   expect(READING_SITES.every(site => site.types.join() === 'MANGA,ONE_SHOT')).toBe(true)
 })
 
-test('stub\'s own reader shows WEBTOON\'s chapters, as one long strip, and every other site is read on its own pages', () => {
-  expect(READING_SITES.flatMap(site => site.reads ? [`${site.origin} ${site.reads}`] : [])).toEqual(['webtoon strip'])
+test('stub\'s own reader shows WEBTOON\'s and Tapas\'s chapters, as one long strip, and every other site is read on its own pages', () => {
+  expect(READING_SITES.flatMap(site => site.reads ? [`${site.origin} ${site.reads}`] : [])).toEqual(['webtoon strip', 'tapas strip'])
 })
 
 test('WEBTOON reads the title number of each of Omniscient Reader\'s seven editions', () => {
