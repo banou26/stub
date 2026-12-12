@@ -230,10 +230,10 @@ const Reader = ({ pictures, start, onPlace, onBroken, onFailed, onTap }: {
                   ? (
                     <img
                       key={tried?.failed ?? 0}
+                      referrerPolicy="no-referrer"
                       src={url}
                       alt={name}
                       decoding="async"
-                      referrerPolicy="no-referrer"
                       fetchPriority={index === 0 || index === lead ? 'high' : undefined}
                       onLoad={() => {
                         loaded.current.set(index, url)

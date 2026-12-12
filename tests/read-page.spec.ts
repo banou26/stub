@@ -2021,6 +2021,58 @@ test('a chapter opened at its kept place keeps its bars, by its address and by N
   await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'the control: scrolling down').toEqual([false, false])
 })
 
+const PLATFORM_PICTURES = /^https:\/\/(swebtoon-phinf|shared-comic)\.pstatic\.net\//
+/** How many of the pictures `selector` finds are drawn. */
+const drawnOf = (page: Page, selector: string) => page.locator(selector).evaluateAll(images => images.filter(image => (image as HTMLImageElement).naturalWidth > 0).length)
+
+// While a page has a route, Playwright turns the browser's cache off and Chromium keeps no picture over a reload, so the
+// routes go before each reload: the pictures are then drawn again from the browser's memory, as on the live site, each
+// host having answered with the max-age WEBTOON's and Naver's did (2026-12-11). With no route, no Referer reads ''.
+test('no picture of a reading platform is asked with a Referer, on a book\'s page and in the reader, before or after a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const servePictures = () => page.route(PLATFORM_PICTURES, route => route.fulfill({ contentType: 'image/svg+xml', headers: { 'cache-control': 'max-age=2592000' }, body: boxSvg(route.request().url()) }))
+  const reloadUnrouted = async () => {
+    await page.unrouteAll({ behavior: 'wait' })
+    await page.context().unrouteAll({ behavior: 'wait' })
+    await page.reload()
+  }
+  let step = ''
+  const asked: Promise<[string, string, string | undefined]>[] = []
+  page.on('request', request => {
+    const at = step
+    if (PLATFORM_PICTURES.test(request.url())) asked.push(request.allHeaders().then(headers => [at, request.url(), headers.referer || undefined]))
+  })
+  await servePictures()
+  const rows = '[data-chapters] .chapter .picture img'
+  for (step of ['the book', 'the book reloaded']) {
+    if (step === 'the book') await page.goto(`${origin}/title/${BOOK}`)
+    else await reloadUnrouted()
+    const row = page.locator('[data-chapters] .chapter').nth(6)
+    await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
+    await expect(row.locator('.platform'), 'WEBTOON\'s rows too').toHaveCount(2)
+    await row.scrollIntoViewIfNeeded()
+    await expect.poll(() => drawnOf(page, rows), `${step}: its rows' pictures`).toBeGreaterThan(6)
+  }
+  await page.route(url => !url.href.startsWith(origin), route => route.abort())
+  await servePictures()
+  await madeChapter312(page)
+  for (step of ['the reader', 'the reader reloaded']) {
+    if (step === 'the reader') await openChapter(page, EN_312, 30)
+    else {
+      await reloadUnrouted()
+      await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+    }
+    await expect.poll(() => drawnOf(page, 'ol.strip img'), `${step}: the strip's pictures`).toBeGreaterThan(0)
+    await expect(page.locator('.end .card img'), 'the next chapter\'s card').toHaveAttribute('src', /^https:\/\/swebtoon-phinf\.pstatic\.net\//, { timeout: 30_000 })
+    await expect.poll(() => drawnOf(page, '.end .card img'), `${step}: its picture`).toBe(1)
+  }
+  const pictures = await Promise.all(asked)
+  for (const at of ['the book', 'the book reloaded', 'the reader', 'the reader reloaded']) {
+    expect(pictures.filter(([step]) => step === at).length, `the control: pictures asked on ${at}`).toBeGreaterThan(0)
+  }
+  expect(pictures.filter(([, , referer]) => referer !== undefined), 'none with a Referer').toEqual([])
+})
+
 // Tapas: Solo Leveling (anilist:105398), its two windows of rows as recorded and the pages of its Episode 0, its wait or
 // pay Episode 4 and its bought Special Episode 21 (tests/fixtures/tapas); an episode Tapas never answered is made here
 // from Episode 0's page and answered through the page's `specTapas`. Its rows: five specials, then Episodes 19, 4, 3, 2,

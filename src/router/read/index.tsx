@@ -1082,7 +1082,7 @@ const Chapter = () => {
             <div className="next-row">
               {previousStep()}
               <Link className="card" href={to(next.platform)} onClick={read}>
-                {next.row.pictures[0] ? <img src={next.row.pictures[0]} alt="" referrerPolicy="no-referrer"/> : <span className="picture"/>}
+                {next.row.pictures[0] ? <img referrerPolicy="no-referrer" src={next.row.pictures[0]} alt=""/> : <span className="picture"/>}
                 <span>
                   <span className="label">{nextChapter}</span>
                   <span className="number">{nextName!.label}</span>

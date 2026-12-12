@@ -408,7 +408,7 @@ const Chapter = ({ book, row, view, hidden, newTab, current }: { book?: string, 
         aria-label={[label, title, row.read ? read : undefined].filter(part => part !== undefined).join(', ')}
       />
       <span className="picture">
-        {picture ? <img src={picture} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(seen => new Set(seen).add(picture))}/> : undefined}
+        {picture ? <img referrerPolicy="no-referrer" src={picture} alt="" loading="lazy" onError={() => setFailed(seen => new Set(seen).add(picture))}/> : undefined}
       </span>
       <span className="label"><span>{label}{row.read ? <span className="bar"/> : undefined}</span></span>
       <span className="details">

@@ -61,7 +61,7 @@ const PartyAvatar = ({ person, size = 24 }: { person?: Person, size?: number }) 
       aria-hidden="true"
     >
       {src && src !== failed
-        ? <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(src)}/>
+        ? <img referrerPolicy="no-referrer" src={src} alt="" onError={() => setFailed(src)}/>
         : <span>{initialOf(person)}</span>}
     </span>
   )
