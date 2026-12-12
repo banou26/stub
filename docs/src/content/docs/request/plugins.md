@@ -185,7 +185,7 @@ The constants, exactly as written:
 | --- | --- | --- |
 | `PLUGIN_ORIGIN_TOKEN` | `/^[a-z0-9][a-z0-9-]{0,31}$/` | `src/worker/plugin-sources.ts:6` |
 | name cap | `source.name.slice(0, 64)`, falling back to the origin | `src/worker/plugin-sources.ts:73` |
-| protocol | `'stub-source@1'` | `src/plugin-api.ts:59` |
+| protocol | `'stub-source@1'` | `src/plugin-sdk.ts:272` |
 | media handle depth | `4` | `src/worker/plugin-sources.ts:123` |
 | episode handle depth | `1` | `src/worker/plugin-sources.ts:126` |
 

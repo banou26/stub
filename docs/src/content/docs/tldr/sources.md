@@ -11,7 +11,8 @@ A source is an ES module namespace re-exported from `src/sources/index.ts`, and 
 | `resolvers` | merged over the defaults (src/worker/extractor.ts:418-466) | which of `media`, `mediaPage`, `similarMedia`, `Media.episodes` this source answers. A declared resolver REPLACES the default outright |
 | `supportedUris` | `answersForOrigins` (src/sources/supported.ts:27-29) | which FOREIGN ids may re-ask it, a different set from `origin`: anizip mints `anizip:` uris but answers from `anidb` or `mal`, so its own name cannot appear in a cluster until it has already answered. Not a field on `ExtractorDefinition` (src/worker/extractor.ts:164-173), so it is read through a structural cast |
 | a module-level `const SCORE` | nothing automatic; threaded by hand into every row and field | see below. There is no `export const score` anywhere |
-| `metadataOnly`, `official`, module-level `categories` | nothing | nothing. `isApiOnly` is what keeps a source off the source rows, and `src/sources/players.ts:11-13` mapping only `cr` and `nf` is what keeps imdb out of playback |
+| module-level `categories` | `makeExtractor` | A known book skips video-only sources. Unspecified categories leave the source eligible. |
+| `metadataOnly`, `official` | nothing | nothing. `isApiOnly` is what keeps a source off the source rows, and `src/sources/players.ts:11-13` mapping only `cr` and `nf` is what keeps imdb out of playback |
 
 ## What it may mint
 

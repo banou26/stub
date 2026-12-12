@@ -49,7 +49,7 @@ flowchart TD
 | 4 | `resolvers/media/index.ts:156-159` | `POPULARITY` and `POPULARITY_DESC` | `POPULARITY` sorted descending and `POPULARITY_DESC` ascending: the names were swapped | FIXED 2026-09-12 on `redesign-representation`: `applyMediaSorts` in `store/filter.ts` reads `POPULARITY` as ascending and `POPULARITY_DESC` as descending, an unranked media sorts last both ways, and the home row and the search page now ask for `POPULARITY_DESC`. The figure below shows the code as it was |
 | 5 | `extractor.ts:470` | a 15 minute response cache on every source yoga | `useResponseCache` exposes `onExecute` only, and every operation sent to a source yoga is a subscription | installed and inert |
 | 6 | `extractor.ts:499-503` | `maskedErrors.maskError` | logs the error and re-wraps the same message; nothing is masked | the name, not the behaviour |
-| 7 | `plugin-api.ts:17`, `imdb/extractor.ts:17` | `metadataOnly` "keeps it out of the playback paths" | no reader anywhere in `src`; `offline/extractor.ts:27` says so and is right | two comments disagree, offline's is current |
+| 7 | `plugin-sdk.ts:186`, `imdb/extractor.ts:17` | `metadataOnly` "keeps it out of the playback paths" | playback ignores the flag, as `offline/extractor.ts:27` explains | two comments disagree, offline's is current |
 | 8 | `db.ts:46`, `sources/utils.ts` | episode containment: `EPISODE_PART_OF` and `episodePartOf` | the label is written at `db.ts:411` and read nowhere; the constructor is called nowhere | declared, written, dead |
 | 9 | `schema.gql:757-780` | `MediaPage` has five cursors and four counts | the resolver returns `{ nodes: parent }` and nothing else; all nine resolve null | schema surface with no producer |
 | 10 | `similar-consumer.ts:276` | the re-ask "is how the answer's episodes reach the store" | since 2026-09-10 the ask's own document selects `episodes`, which is the route that works when a source has no usable `media` path | both routes exist, the doc names the weaker one |
@@ -298,16 +298,15 @@ code trying to log it. The app-facing yoga states the same intent without the ce
 
 ---
 
-## 7. Three exports nothing reads, and two comments that disagree about one of them
+## 7. Which source flags affect playback
 
-`metadataOnly`, `official` and the module-level `categories` are declared by source modules and read
-by nothing in `src`.
+The worker uses the module's `categories` to select sources. The other two flags do not affect its decision.
 
 | export | declared | in `ExtractorDefinition`? | reader |
 | --- | --- | --- | --- |
-| `metadataOnly` | most sources; `plugin-api.ts:17` asks plugin authors for it | yes, `extractor.ts:171` | `plugin-sources.ts:77` copies it onto `meta`, which reaches `makeExtractor`. Nothing reads it after that. `normalizeOrigin` (`extractor.ts`) does not take it, `StoreOrigin` (`Origin` in `store/types.ts`) has no such field, and it is not in `schema.gql`. |
+| `metadataOnly` | optional in `StubSource` | yes | `src/worker/plugin-sources.ts:114` copies the flag to the source definition. `normalizeOrigin` omits it and playback ignores it. |
 | `official` | every source | no | none anywhere in `src` |
-| `categories` (module level) | most sources | no | none. Each source re-states categories **per media**, inside `makeMedia({ categories: [...] })`, and that per-row field is very much alive: `store/filter.ts:65`, `aggregate.ts:388`, `fuzzy-merge.ts:312`. |
+| `categories` (module level) | optional | yes | `makeExtractor` identifies video-only sources, so a book can skip them. Each row also declares its own categories for filtering and merging. |
 
 The interesting part is that the tree contains both accounts of `metadataOnly`.
 
@@ -326,9 +325,7 @@ real reason that file exists: `isApiOnly = false` is what lets an `imdb:` row re
 names a gate that does not exist, and `grep -rn "metadataOnly" src/router src/components` returns
 nothing, so there is no playback path reading it.
 
-`metadataOnly` is the one of the three that carries a cost, because it is in the **public plugin
-API** (`src/plugin-api.ts:17`). A third-party source author is asked to declare a field that decides
-nothing. Anyone adding a real gate later should read it as unclaimed rather than as already wired.
+`metadataOnly` appears in the **public plugin API** (`src/plugin-sdk.ts:186`). The field is optional and has no effect. Anyone adding a real gate later should read it as unclaimed rather than as already wired.
 The per-export detail is on [what a source is](/sources/contract/).
 
 ---

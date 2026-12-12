@@ -1,12 +1,10 @@
 ---
 title: What a source is
-description: A source module is an ES module namespace object with eleven exports, three of which nothing reads. What each one decides, which four resolvers a source may implement, and what it gets for free when it implements none.
+description: How Stub registers a source, which requests it receives, and what its exports and resolvers decide.
 ---
 
-A source is not a class, an interface, or a registration call. It is an **ES module namespace
-object**, and the whole registry is one file of `export * as` lines.
-
-`src/sources/index.ts` is 34 lines, 25 of them a source:
+The registry in `src/sources/index.ts` exports a module for each source or family of sources.
+A module can declare a single source directly or provide a `sources` list, as GigaViewer does.
 
 ```ts
 export * as jikan from './jikan/extractor'
@@ -16,7 +14,7 @@ export * as anizip from './anizip/extractor'
 export * as watchmode from './watchmode/extractor'
 ```
 
-`src/worker/extractor.ts:610` turns that file, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
+`src/worker/extractor.ts:618` turns that file, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
 
 ```ts
 export const extractors = sourceList.map(definition => makeExtractor(definition))
@@ -38,23 +36,20 @@ That test pins the count at `expect(names).toHaveLength(40)` (`tests/unit/source
 and every name individually at `:35-40`, so a wildcard edit that took the others down with it cannot
 pass by taking everything down.
 
-**`makeExtractor` receives the entire namespace, not a filtered object.** `ExtractorDefinition`
-(`src/worker/extractor.ts:164-173`) names eight fields. The modules export eleven. The extra three
-ride along, invisible to the type, and one of them is read at runtime through a structural cast.
+`makeExtractor` receives each definition, including its optional `categories` and `supportedUris`.
+`ExtractorDefinition` in `src/worker/extractor.ts` lists the fields a source can supply.
 
-:::note[The live order is alphabetical, not the order `index.ts` lists]
-A module namespace object enumerates its keys in sorted code-unit order, so `Object.values` hands
-`makeExtractor` `amazon, anilist, anizip, appletv, crunchyroll, ...` and finishes on `watchmode`,
-whatever order the export lines are written in. `joinFanout` then iterates `extractors` in that
-order (`src/worker/extractor.ts:792`). Nothing in the code depends on it, and nothing should: every
-source is asked, and the store's answer is order-independent by construction.
+:::note[Source order]
+`Object.values` enumerates the exported modules in sorted code-unit order. `sourceList` then
+expands each family's `sources` in its own order. Eligibility depends on what each source can
+answer, regardless of that order.
 :::
 
-## The eleven exports, and what reads each one
+## What reads each export
 
 ```mermaid
 flowchart LR
-  subgraph typed["named by ExtractorDefinition, extractor.ts:164-173"]
+  subgraph typed["named by ExtractorDefinition"]
     direction TB
     ORIGIN["origin"]
     OURL["originUrl"]
@@ -64,12 +59,12 @@ flowchart LR
     API["isApiOnly"]
     META["metadataOnly"]
     RES["resolvers"]
+    CAT["categories"]
+    SUP["supportedUris"]
   end
   subgraph untyped["on the namespace only, absent from the type"]
     direction TB
-    CAT["categories"]
     OFF["official"]
-    SUP["supportedUris"]
   end
 
   ORIGIN --> URI["the prefix on every uri this source mints<br/><small>toUri: origin:id, so cr:G24H1N3MP</small>"]
@@ -96,7 +91,9 @@ flowchart LR
 
   META --> DEAD["read by nothing that changes an outcome"]
   OFF --> DEAD
-  CAT --> DEAD
+  CAT --> VIDEO{"does this source declare only video categories?"}
+  VIDEO -->|"yes"| SKIP["skip it for known books and chapter lists"]
+  VIDEO -->|"no or unspecified"| KEEP["eligible for either medium"]
 
   classDef irrev fill:#b03f33,stroke:#e0796f,color:#ffffff
   classDef ratchet fill:#8f5a0e,stroke:#f2b45c,color:#ffffff
@@ -106,10 +103,13 @@ flowchart LR
   class URI irrev
 ```
 
-*Three exports lead to a dim terminal, and that is not a drawing convenience: nothing in `src/` reads them.*
+A chapter list always concerns a book. For a title page the worker first checks the graph. It can skip
+video sources once a book holds every id in the address. An older address can name both a manga and
+a film, so a partial match keeps video sources eligible. If a video source is already waiting for a
+title when the book is identified, `waitForMedia` ends that wait without a search. The tests in
+`tests/unit/worker/book-sources.test.ts` cover a manga and an anime with the same name.
 
-The three decisions above are the only places a declared field changes what happens. The origin
-filter is in `originsOf` (`src/worker/graph/read.ts`), reached from `src/worker/resolvers/origin/index.ts:28`
+The origin filter is in `originsOf` (`src/worker/graph/read.ts`), reached from `src/worker/resolvers/origin/index.ts:28`
 and passed `OriginFilter.IsNotApiOnly` by all three consumers
 (`useOrigins` and `SourceLinks` in `src/router/home/media-details.tsx`, `src/router/watch/index.tsx:334`).
 `answersForOrigins` is `src/sources/supported.ts:27-29`, called from `askOrigins` at
@@ -127,7 +127,7 @@ and passed `OriginFilter.IsNotApiOnly` by all three consumers
 | `supportedUris` | 25 of 25 | `answersForOrigins`, through a structural cast: `const definition = extractor.extractor as Answerable` (`src/worker/extractor.ts:829`) | Whether the source is re-asked when a new origin turns up in the cluster. |
 | `metadataOnly` | 25 of 25 | nothing that changes an outcome | dead |
 | `official` | 25 of 25 | nothing at all | dead |
-| `categories` (module level) | 25 of 25 | nothing | dead as an export, live per row |
+| `categories` (module level) | optional | `makeExtractor` | Whether to skip a video source for a book. AniList declares both books and videos. |
 
 There is no `export const score`. Every source keeps a module-private `const SCORE` and threads it
 per field into `makeMedia` and `makeEpisode`, which is why the scale is a property of the rows a
@@ -147,19 +147,11 @@ about what may be permanently merged with what. The collision check at
 source to describe a field wins it outright unless the ratchet or the aggregate says otherwise.
 :::
 
-## The three dead exports, and one comment that is wrong about it
+## What `metadataOnly` and `official` do
 
-`metadataOnly`, `official` and the module-level `categories` are declared by all 25 sources and
-consumed by nothing. The evidence is short in each case.
-
-`normalizeOrigin` is the only funnel from a definition into the store, and it is an explicit
-six-field object literal (`src/worker/extractor.ts:72-79`): `id`, `url`, `name`, `icon`, `color`,
-`isApiOnly`. Anything else on the namespace stops there. `metadataOnly` is not in the GraphQL
-schema either, so it cannot reach the page by another route. `official` returns zero hits across
-`src/` outside its own declarations. `categories` has readers everywhere, but every one of them
-reads `media.categories` off a row (`src/worker/store/normalize.ts:22`,
-`src/worker/store/filter.ts:65`, `src/worker/store/aggregate.ts:388`), never the module export; each
-extractor restates its categories per media inside `makeMedia({ categories: [...] })`.
+`normalizeOrigin` stores `id`, `url`, `name`, `icon`, `color` and `isApiOnly`. Neither `metadataOnly`
+nor `official` affects playback. The worker reads the source's categories before making requests.
+The categories on individual media rows still determine how Stub merges and filters those rows.
 
 The comment that says this plainly is the right one:
 

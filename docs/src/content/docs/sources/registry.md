@@ -386,7 +386,7 @@ the merged default in `src/worker/extractor.ts:448-464`.
 | module | `supportedUris` | categories | `Sub.media` | `Sub.mediaPage` | `Sub.similarMedia` | `Media.episodes` |
 | --- | --- | --- | --- | --- | --- | --- |
 | jikan | `mal` | ANIME, SERIES, MOVIE | M | M | - | - |
-| anilist | `anilist` | ANIME, SERIES, MOVIE | M | M | - | - |
+| anilist | `anilist` | ANIME, SERIES, MOVIE, MANGA, NOVEL | M | M | - | - |
 | anizip | `anidb`, `mal` | ANIME, SERIES, MOVIE | M | - | - | - |
 | crunchyroll | `cr` | ANIME, SERIES | M | M | **M** | M |
 | unogs | `nf` | SERIES, MOVIE | M | M | **M** | M |
@@ -416,15 +416,13 @@ Totals, counted off the tree: **5** sources implement `Subscription.similarMedia
 `Media.episodes`, **17** can yield a non-null media, and **1** (anizip) declines to declare
 `mediaPage` at all and takes the default.
 
-## Three exports on every module that decide nothing
-
-They are all declared 25 times and they look like configuration. Two of them are read by nothing.
+## Source flags and categories
 
 | export | who reads it | what it decides |
 | --- | --- | --- |
 | `official` | nothing in `src/` | nothing. `true` on jikan, anilist and crunchyroll; `false` on the other 22 |
 | `metadataOnly` | nothing effective | nothing. `false` on crunchyroll only; `true` on the other 24 |
-| `categories` (module level) | nothing | nothing. Every source restates its categories per row inside `makeMedia({ categories: [...] })`, and that per-row list is what `store/filter.ts:65` and `store/aggregate.ts` read |
+| `categories` (module level) | `makeExtractor` | A source that declares only video categories is skipped for known books. See [the source contract](/sources/contract/). |
 
 `src/sources/offline/extractor.ts:27-28` is the measured account of the middle row:
 
