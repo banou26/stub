@@ -408,8 +408,6 @@ test('a name two characters share on the later side joins nobody, though one of 
   expect(merged.characters.map(({ name, url }) => `${name} ${url}`)).toEqual(['Mother null', 'Kaa mal:2', 'Mother mal:1'])
 })
 
-// Breaking Bad as IMDb, TVmaze and JustWatch answered the title page on 2026-10-12. Mutation: drop the
-// name rule and every character and person comes once per source.
 test('a character keeps the age and gender of the first source that names them, and null where none does', () => {
   const merged = mergeCredits([
     member('anilist:1', { characters: [
@@ -430,6 +428,8 @@ test('a character keeps the age and gender of the first source that names them, 
   ])
 })
 
+// Breaking Bad as IMDb, TVmaze and JustWatch answered the title page on 2026-10-12. Mutation: drop the
+// name rule and every character and person comes once per source.
 test('live action: one part and one person listed by several sources is one entry, with no language', () => {
   const merged = mergeCredits([
     member('omdb:tt0903747', imdbCredits(IMDB_BREAKING_BAD.data.title)),
