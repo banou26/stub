@@ -37,17 +37,32 @@ const INVERSES: Record<string, string> = {
 }
 
 /**
+ * What a `PARENT` answers from the other end, besides a side story: a spin off and a recap name the work they come
+ * from as their parent story too. Of 568 works AniList answered on 2026-12-13, 155 pairs were a SPIN_OFF with a PARENT
+ * back and 37 a SUMMARY with one.
+ */
+const NAMED_BACK_AS_PARENT = new Set(['SPIN_OFF', 'SUMMARY'])
+
+/**
  * One arrow per relationship, pointing the way the story runs.
  *
  * A `PREQUEL` from B to A is the same fact as a `SEQUEL` from A to B, so it is rewritten into that
  * and then deduplicated. Whichever of the pair arrives is enough: the other is dropped rather than
  * trusted to also be present, since a source that names only one direction still has to draw.
+ *
+ * A `PARENT` that only mirrors a spin off or a recap is dropped instead of rewritten: the arrow out of the parent says
+ * what the work is, where the one back said "parent story" of all three. A side story keeps its arrow back to its
+ * parent, and a `PARENT` nothing mirrors stays as it came.
  */
 export const canonicalEdges = (edges: readonly FranchiseEdge[]): FranchiseEdge[] => {
+  const stated = edges.filter(edge => edge?.from && edge?.to && edge.from !== edge.to)
+  const namedBack = new Set(
+    stated.filter(edge => NAMED_BACK_AS_PARENT.has(edge.relation)).map(edge => `${edge.to}\u0000${edge.from}`),
+  )
   const seen = new Set<string>()
   const out: FranchiseEdge[] = []
-  for (const edge of edges) {
-    if (!edge?.from || !edge?.to || edge.from === edge.to) continue
+  for (const edge of stated) {
+    if (edge.relation === 'PARENT' && namedBack.has(`${edge.from}\u0000${edge.to}`)) continue
     const flipped = INVERSES[edge.relation]
     const canonical: FranchiseEdge =
       flipped ? { from: edge.to, to: edge.from, relation: flipped } : edge

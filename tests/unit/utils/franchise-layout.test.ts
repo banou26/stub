@@ -35,6 +35,34 @@ describe('canonicalEdges', () => {
     expect(edges).toHaveLength(2)
   })
 
+  test('a spin off and the parent story it names back are one arrow, out of the parent', () => {
+    // what AniList publishes: 5114 says SPIN_OFF to 7902, and 7902 says PARENT back
+    const one = [{ from: 'a', to: 'b', relation: 'SPIN_OFF' }]
+    expect(canonicalEdges([edge('a', 'b', 'SPIN_OFF'), edge('b', 'a', 'PARENT')])).toEqual(one)
+    expect(canonicalEdges([edge('b', 'a', 'PARENT'), edge('a', 'b', 'SPIN_OFF')])).toEqual(one)
+  })
+
+  test('and so are a recap and the parent story it names back', () => {
+    // 97986 says SUMMARY to 101343, and 101343 says PARENT back
+    expect(canonicalEdges([edge('a', 'b', 'SUMMARY'), edge('b', 'a', 'PARENT')])).toEqual([{ from: 'a', to: 'b', relation: 'SUMMARY' }])
+  })
+
+  test('a side story keeps its one arrow, back to its parent', () => {
+    expect(canonicalEdges([edge('a', 'b', 'SIDE_STORY'), edge('b', 'a', 'PARENT')])).toEqual([{ from: 'b', to: 'a', relation: 'PARENT' }])
+  })
+
+  test('a parent story that mirrors no spin off and no recap stays', () => {
+    expect(canonicalEdges([edge('b', 'a', 'PARENT')])).toEqual([{ from: 'b', to: 'a', relation: 'PARENT' }])
+    expect(canonicalEdges([edge('b', 'a', 'PARENT'), edge('a', 'b', 'SEQUEL')])).toHaveLength(2)
+    // the same way round is no mirror: both are the first work's own account of the second
+    expect(canonicalEdges([edge('a', 'b', 'PARENT'), edge('a', 'b', 'SPIN_OFF')])).toHaveLength(2)
+    // and a side story also named a spin off keeps its own arrow beside the spin off's
+    expect(canonicalEdges([edge('a', 'b', 'SIDE_STORY'), edge('a', 'b', 'SPIN_OFF'), edge('b', 'a', 'PARENT')])).toEqual([
+      { from: 'b', to: 'a', relation: 'PARENT' },
+      { from: 'a', to: 'b', relation: 'SPIN_OFF' },
+    ])
+  })
+
   test('a work related to itself is dropped rather than drawn as a loop', () => {
     expect(canonicalEdges([edge('a', 'a', 'SEQUEL')])).toEqual([])
   })
@@ -344,6 +372,20 @@ describe("layoutFranchise in 'graph' mode", () => {
     expect(layoutFranchise(franchise, 'graph').nodes.find(item => item.uri === 'b')?.column).toBe(1)
     expect(layoutFranchise(franchise, 'story').chain).toHaveLength(1)
     expect(layoutFranchise(franchise, 'graph').chain).toEqual([])
+  })
+
+  test('a spin off and a recap sit one column after the work they come from', () => {
+    // each pair was a cycle of two, which the depth pass raised to its bound: the first season came out after its sequel
+    const layout = layoutFranchise({
+      nodes: [node('s1'), node('s2'), node('spin'), node('recap')],
+      edges: [
+        edge('s1', 's2', 'SEQUEL'),
+        edge('s1', 'spin', 'SPIN_OFF'), edge('spin', 's1', 'PARENT'),
+        edge('s1', 'recap', 'SUMMARY'), edge('recap', 's1', 'PARENT'),
+      ],
+    }, 'graph')
+    expect(columnOf(layout, 's1')).toBe(0)
+    expect(['s2', 'spin', 'recap'].map(uri => columnOf(layout, uri))).toEqual([1, 1, 1])
   })
 
   test('a cycle lays out instead of hanging, which a depth-first walk would not', () => {
