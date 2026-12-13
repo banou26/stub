@@ -85,6 +85,8 @@ const style = css`
     padding: 0.8rem 1.2rem;
     border-radius: 1rem;
     color: #fff;
+    /* said here too: the view may be drawn where the app's own sheet is not, as in a widget's frame */
+    text-decoration: none;
     --cover: 4.8rem;
 
     &:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }

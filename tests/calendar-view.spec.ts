@@ -77,6 +77,7 @@ test('in a 360 px box of a 1920 px window the view is one list, and in a 1300 px
   expect(list.map(({ y }) => y)).toEqual(list.map(({ y }) => y).sort((a, b) => a - b))
   await expect(page.locator('section.day h2').first()).toHaveText('Wednesday, December 16', { useInnerText: true })
   expect(await pastBox(page), 'inside its box').toEqual([])
+  expect(await page.locator('a.card').first().evaluate(card => getComputedStyle(card).textDecorationLine), 'a release is no underlined link, with no sheet of the app to say so').toBe('none')
 
   await draw(page, 1300)
   const columns = await placed(page)
