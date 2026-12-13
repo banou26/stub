@@ -235,7 +235,7 @@ const Card = ({ release }: { release: Release }) => {
         {release.listed ? <span className="mine" role="img" aria-label={intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })}><ListVideo size={14} aria-hidden="true"/></span> : undefined}
       </span>
       <time className="when" dateTime={new Date(release.at).toISOString()}>{timeOf(intl, release.at)}</time>
-      <span className="title" dir="auto">{release.title}</span>
+      <span className="title">{release.title}</span>
       <span className="episode">{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: release.episode })}</span>
     </Link>
   )
