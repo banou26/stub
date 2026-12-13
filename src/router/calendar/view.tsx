@@ -101,14 +101,8 @@ const style = css`
     aspect-ratio: 5 / 7;
     border-radius: 0.6rem;
     overflow: hidden;
-    background: rgb(45, 45, 48);
-
-    & > img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+    /* drawn as a background, as a card of home's rows draws its cover, so one that fails to load leaves the box */
+    background: rgb(45, 45, 48) center / cover no-repeat;
   }
 
   /* on the viewer's list: My list's own icon on a dark chip in the cover's corner */
@@ -237,8 +231,7 @@ const Card = ({ release }: { release: Release }) => {
   const intl = useIntl()
   return (
     <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">
-      <span className="cover">
-        {release.cover ? <img src={release.cover} alt="" loading="lazy"/> : undefined}
+      <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
         {release.listed ? <span className="mine" role="img" aria-label={intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })}><ListVideo size={14} aria-hidden="true"/></span> : undefined}
       </span>
       <time className="when" dateTime={new Date(release.at).toISOString()}>{timeOf(intl, release.at)}</time>
