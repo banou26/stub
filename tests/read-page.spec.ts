@@ -4748,3 +4748,44 @@ test.describe('pages on a phone held sideways', () => {
     }
   })
 })
+
+/**
+ * English chapter 312 made with 30 pictures of 400 by 320, drawn at that width, each with a white gutter of 20 rows at the
+ * same place, 150 rows down: a gap in the last third of many a page.
+ */
+const guttered312 = async (page: Page) => {
+  await sizedChapter312(page, Array.from({ length: 30 }, () => [400, 320] as const))
+  const picture = png(400, 320, (x, y) => y >= 150 && y < 170 ? WHITE : art(x, y))
+  const bytes = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [madePicture(index + 1), picture.toString('base64')]))
+  await page.addInitScript(bytes => Object.assign(window, { specPictures: { ...(window as unknown as { specPictures?: object }).specPictures, bytes } }), bytes)
+  await page.route(/^https:\/\/swebtoon-phinf\.pstatic\.net\/made\/314\//, route => route.fulfill({ contentType: 'image/png', body: picture }))
+}
+
+test('cut at gaps: turning back from the end, with no turn forward to land on, every row of the strip is in sight on a page, the bars shown or gone', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await keepMode(page, 'gaps')
+  await guttered312(page)
+  await openChapter(page, EN_312, 30)
+  const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+  for (const shownBars of [true, false]) {
+    await page.keyboard.press('End')
+    if (!shownBars) {
+      await page.mouse.move(720, 450)
+      await expect.poll(() => bars(page)).toEqual([false, false])
+    }
+    expect(await bars(page), 'the control').toEqual([shownBars, shownBars])
+    const seen: (readonly [number, number])[] = []
+    for (let pages = 0; pages < 300; pages++) {
+      await settled(page)
+      seen.push(await inSight(page))
+      const at = await pageStart(page)
+      await page.keyboard.press('PageUp')
+      await page.waitForTimeout(50)
+      if (Math.abs(await pageStart(page) - at) < 0.5) break
+    }
+    expect(seen.length, 'the control: pages turned').toBeGreaterThan(8)
+    expect(unseen(seen, length), shownBars ? 'the bars shown' : 'the bars gone').toEqual([])
+  }
+})

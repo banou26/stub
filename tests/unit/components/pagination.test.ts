@@ -142,6 +142,15 @@ test('with the bars shown, no row is only ever under them: a turn goes no furthe
   expect(gapBand(0, screen, bars), 'a gap looked for over the bottom bar alone').toEqual([600, 823])
 })
 
+test('a page a turn back comes to, with no turn forward to land on, looks for its gap no higher than the first row in sight on the page it came from', () => {
+  const [at, screen] = [1000, 900]
+  const back = previousStart(edgesOf(madeOf(Array.from({ length: 20 }, () => 1280), 800), 800), at + 792, screen, 'gaps', -64)!
+  expect(back, 'the control: 88 percent back').toBe(at)
+  expect(gapBand(back, screen, [0, 0], at + 792), 'from the page turned from, the cut there or under').toEqual([at + 792, at + screen])
+  expect(gapBand(back, screen, [64, 77], at + 792 + 64), 'the bars shown: under the top bar there, over the bottom one here').toEqual([at + 792 + 64, at + screen - 77])
+  expect(gapBand(back, screen, [0, 0], at + 100), 'its last third where that is lower').toEqual([at + 600, at + screen])
+})
+
 test('one picture each: each picture is a page a screen tall, the first at the strip\'s top and the last the last picture', async () => {
   for (const [name, pictures, screen] of [
     ['WEBTOON\'s 146 pictures', await picturesOf('en.2154-315'), 900],

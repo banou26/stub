@@ -176,6 +176,8 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   const turns = useRef(createTurns())
   // each page's cut once found (`markOf`), by where it starts, at the strip's width and page's height they were found at
   const cuts = useRef(new Map<number, number | null>())
+  // the highest a page a turn back came to may end, by where it starts, where its cut was not found yet (`gapBand`)
+  const floors = useRef(new Map<number, number>())
   const shape = useRef('')
   const props = useRef({ mode, pictures, heights, page, inset, paused, room, onTurned, onTap })
   props.current = { mode, pictures, heights, page, inset, paused, room, onTurned, onTap }
@@ -193,6 +195,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     if (shape.current !== shaped) {
       shape.current = shaped
       cuts.current.clear()
+      floors.current.clear()
       turns.current.clear()
     }
     // where the page stops showing the strip, the rest of the screen covered: its cut, or the line its band still read
@@ -202,7 +205,8 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       const key = keyOf(markOf(edges, at))
       let cut = cuts.current.get(key)
       if (cut === undefined) {
-        const [from, to] = gapBand(at, screen, now)
+        const floor = floors.current.get(key)
+        const [from, to] = gapBand(at, screen, now, floor === undefined ? undefined : atMark(edges, floor))
         const found = cutOf(element, edges, from, to, width)
         if (found === 'pending') end = from
         // by picture, so a height learned above the page moves the cut with it
@@ -253,6 +257,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       const previous = previousStart(edges, at, screen, mode, first, here)
       const to = turns.current.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous))
       if (to === undefined) return false
+      if (!cuts.current.has(keyOf(to))) floors.current.set(keyOf(to), markOf(edges, at + here[0]))
       go(at, atMark(edges, to))
       onTurned('previous', key)
       return true
