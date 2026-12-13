@@ -1387,13 +1387,17 @@ test('a playing theme takes its keys only from inside the player, so Space and t
   await video.evaluate(video => { (video as HTMLVideoElement).loop = true })
   await expect.poll(() => video.evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
   const paused = () => video.evaluate(video => (video as HTMLVideoElement).paused)
-  // a click on the heading before each key, since a second key scroll after the first was measured
-  // dropped by Chromium in 3 runs of 60
+  // a click on the heading before each key, since a second key scroll after the first was measured dropped by Chromium
+  // in 3 runs of 60, and each key's scroll waited out to its end, as the page glides on after it first moves
+  const stopped = () => page.evaluate(() => new Promise<number>(resolve => {
+    const at = scrollY
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(scrollY === at ? at : -1)))
+  }))
   const scrolls = async (key: string) => {
     await heading(page).click()
     const before = await page.evaluate(() => scrollY)
     await page.keyboard.press(key)
-    await expect.poll(() => page.evaluate(() => scrollY), `${key} on the page heading scrolls the page`).toBeGreaterThan(before)
+    await expect.poll(stopped, `${key} on the page heading scrolls the page`).toBeGreaterThan(before)
   }
 
   await scrolls('Space')
