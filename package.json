@@ -121,6 +121,9 @@
       "www.tvmaze.com",
       "www.webtoons.com"
     ],
+    "plugins": [
+      "npm:@banou/ftube"
+    ],
     "background": "store/background.webp",
     "cover": "store/cover.webp",
     "screenshots": [
