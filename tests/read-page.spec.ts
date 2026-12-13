@@ -591,6 +591,22 @@ test('a mouse crossing the picture hides and reveals the bars, while a click or 
   await bars(true, 'Escape returns to Chapters')
 })
 
+test('a drag with the mouse button held, from the margin onto the picture, leaves the bars as they were until the next move', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await page.mouse.move(100, 450)
+  await expect.poll(() => barsShown(page)).toEqual([true, true])
+  await page.mouse.down()
+  await page.mouse.move(400, 450, { steps: 4 })
+  await page.mouse.move(720, 450)
+  await page.waitForTimeout(500)
+  expect(await barsShown(page), 'the button held').toEqual([true, true])
+  await page.mouse.up()
+  await page.mouse.move(721, 450)
+  await expect.poll(() => barsShown(page), 'the next move over the picture').toEqual([false, false])
+})
+
 test('a picture\'s Retry at the window\'s bottom keeps the bars away as the mouse reaches it, so a click on it loads the picture again', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -742,6 +758,27 @@ test.describe('on a phone', () => {
         return tab.querySelector('svg')!.getBoundingClientRect().bottom <= word.getBoundingClientRect().top
       }), 'its icon over its word').toBe(true)
     }
+  })
+})
+
+test.describe('with a mouse and a touch screen', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, hasTouch: true })
+
+  test('a touch scrolling down hides the bars as it did, wherever the mouse was left', async ({ page }) => {
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await page.mouse.move(100, 450)
+    await page.mouse.wheel(0, 400)
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200)
+    await page.waitForTimeout(300)
+    expect(await barsShown(page), 'the control: a wheel down in the margin keeps them').toEqual([true, true])
+    // page.touchscreen has only a whole tap, so the swipe goes through Chrome's own input
+    const touch = await page.context().newCDPSession(page)
+    const at = (type: 'touchStart' | 'touchMove' | 'touchEnd', y = 0) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 100, y }] })
+    await at('touchStart', 600)
+    for (let step = 1; step <= 10; step++) await at('touchMove', 600 - step * 30)
+    await at('touchEnd')
+    await expect.poll(() => barsShown(page), 'a touch scrolling down in the margin').toEqual([false, false])
   })
 })
 
@@ -1392,6 +1429,20 @@ test('where the window has no room for the sidebar beside the strip the bars are
   await expect(sidebar(page)).toHaveCount(0)
   await expect(bottomBar(page).getByRole('button'), 'a phone\'s tabs: Chapters and the language').toHaveCount(2)
   expect(await overflowX(page)).toBe(0)
+})
+
+test('the controls back in the bars from the sidebar, a wheel down with the mouse resting over the picture hides them', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await showSidebar(page).click()
+  await expect(sidebar(page)).toBeVisible()
+  await page.mouse.move(720, 450)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(bottomBar(page), 'no room for the sidebar: the bars').toBeVisible()
+  expect(await page.evaluate(() => Boolean(document.elementFromPoint(720, 450)?.closest('ol.strip'))), 'the mouse over the picture').toBe(true)
+  await page.mouse.wheel(0, 600)
+  await expect.poll(() => barsShown(page), 'a wheel down').toEqual([false, false])
 })
 
 test('in a window too short for the sidebar\'s whole column the bars are drawn whatever the setting, and no display button: 1440 by 500, and back at 1440 by 900', async ({ page }) => {
