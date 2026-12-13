@@ -1,7 +1,7 @@
 import { css } from '@emotion/react'
-import { useIntl } from 'react-intl'
 
 import { MediaCategory, MediaType } from '../generated/graphql'
+import { intl } from '../i18n'
 import { bookFormatLabel } from '../router/title/facts'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
 
@@ -49,16 +49,20 @@ const style = css`
 `
 
 /**
- * A small tag reading Movie or Series, or nothing while no source names the media's format (`kindOf`). A book's reads
- * its format as its page does: Manga, Webtoon for a Korean or Chinese one, Light Novel or One Shot.
+ * The word a card names a media's kind by: Movie or Series, or nothing while no source names its format (`kindOf`). A
+ * book's is its format as its page writes it: Manga, Webtoon for a Korean or Chinese one, Light Novel or One Shot.
  */
-export const KindTag = ({ media }: { media: Kinded }) => {
-  const intl = useIntl()
+export const kindLabel = (media: Kinded): string | undefined => {
   const kind = kindOf(media)
-  const label = bookCategoryOf(media.type) ? bookFormatLabel({ type: media.type as MediaType, countryOfOrigin: media.countryOfOrigin })
+  return bookCategoryOf(media.type) ? bookFormatLabel({ type: media.type as MediaType, countryOfOrigin: media.countryOfOrigin })
     : kind === 'MOVIE' ? intl.formatMessage({ id: 'Movie', defaultMessage: 'Movie' })
     : kind === 'SERIES' ? intl.formatMessage({ id: 'Series#a title that is not a movie', defaultMessage: 'Series', description: 'a title that is not a movie' })
     : undefined
+}
+
+/** A small tag over a card's picture reading `kindLabel`, or nothing. */
+export const KindTag = ({ media }: { media: Kinded }) => {
+  const label = kindLabel(media)
   if (!label) return null
   return <span css={style} className="kind-tag">{label}</span>
 }
