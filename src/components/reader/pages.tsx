@@ -190,13 +190,14 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * turn forward made with the bars gone. After the last page comes the chapter's end, the strip's end at the page's top,
  * for which `area`, the reader's own element, is kept at least a screen taller than the strip's end while the pages show.
  * The end's page scrolls on its own where it is taller than the window, down to its last row, and a swipe down from
- * inside it scrolls back up and turns nothing. A click or a tap on the window's end third turns to the next page, on its
- * start third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag, a click with a key
- * held, and one that closes an open menu or leaves a field turn nothing. The keys `turnOf` names turn them, and so do the
- * wheel, over the bars and the sidebar too, and a swipe up or down, one page a gesture, and two buttons a keyboard
- * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside (`stepOf`).
- * `onTurned` is told each turn, by a key or not, not a jump to the first or last page. Nothing is turned while `paused`,
- * and the keys that would turn a page open no chapter then.
+ * inside it scrolls back up and turns nothing; at its top a wheel up or a swipe down turns back and scrolls nothing. A
+ * click or a tap on the window's end third turns to the next page, on its start third to the one before, mirrored right
+ * to left; on the middle third it calls `onTap`; a drag, a click with a key held, and one that closes an open menu or
+ * leaves a field turn nothing. The keys `turnOf` names turn them, and so do the wheel, over the bars and the sidebar
+ * too, and a swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until focused. A turn
+ * past either end turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told each turn, by a
+ * key or not, not a jump to the first or last page. Nothing is turned while `paused`, and the keys that would turn a
+ * page open no chapter then.
  */
 export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, room, onTurned, onTap }: {
   mode: PageMode
@@ -406,17 +407,24 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     let rested = -Infinity
     let moved = 0
     let turned = false
+    let held = false
     const wheeled = (event: WheelEvent) => {
       const target = event.target
       if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || !(target instanceof Element)) return
       if (event.timeStamp - rested > WHEEL_REST_MS) {
         moved = 0
         turned = false
+        held = false
       }
       rested = event.timeStamp
       // a gesture over a panel, a menu or a box that scrolls on its own turns nothing to its end, as the browser keeps a
       // gesture's scroll on the box it started on
-      turned ||= props.current.paused || Boolean(target.closest(HELD)) || scrolls(target, event.deltaY > 0)
+      held ||= props.current.paused || Boolean(target.closest(HELD)) || scrolls(target, event.deltaY > 0)
+      if (held) return
+      // at the end's page's top a wheel up turns back and scrolls nothing: a passive listener's event comes after the
+      // browser has scrolled the window up into the strip, and a turn from there lands rows short of the last page
+      // (measured in Chrome, 2026-12-14)
+      if (event.deltaY < 0 && atEnd.current && !intoEnd()) event.preventDefault()
       if (turned) return
       moved += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1)
       if (Math.abs(moved) < WHEEL_TURNS) return
@@ -448,7 +456,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     addEventListener('keydown', keyed, { capture: true })
     addEventListener('pointerdown', down, { capture: true, passive: true })
     addEventListener('click', clicked)
-    addEventListener('wheel', wheeled, { passive: true })
+    addEventListener('wheel', wheeled, { passive: false })
     addEventListener('touchstart', started, { passive: true })
     addEventListener('touchmove', swiping, { passive: false })
     addEventListener('touchend', swiped, { passive: true })

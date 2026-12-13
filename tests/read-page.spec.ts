@@ -5100,3 +5100,46 @@ test('in a page mode a click on the picture that closes Width\'s or Reading\'s o
   await page.mouse.click(1000, 450)
   await startsAt(page, -64 + STEP, 'the control: the next click turns')
 })
+
+test('a wheel up on the end\'s page, a notch or a trackpad\'s flick, turns back to the last page, the strip\'s end in sight, the bars shown or gone, overlapping and cut at gaps', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await madeChapter312(page)
+  for (const mode of ['overlap', 'gaps'] as const) {
+    await keepMode(page, mode)
+    await openChapter(page, EN_312, 30)
+    await rowsAnswered(page, 'webtoon:en.2154-313')
+    const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+    const room = await bottomBar(page).evaluate(bar => (bar as HTMLElement).offsetHeight)
+    for (const shownBars of [true, false]) {
+      for (const how of ['notch', 'flick'] as const) {
+        const why = `${mode}, the bars ${shownBars ? 'shown' : 'gone'}, a ${how}`
+        // the mouse in the margin keeps the bars, over the picture takes them away
+        const [x, y] = shownBars ? [1340, 450] : [720, 450]
+        await page.mouse.move(x, y)
+        await page.mouse.move(x + 2, y + 2)
+        await expect.poll(() => bars(page), why).toEqual([shownBars, shownBars])
+        await page.keyboard.press('End')
+        const last = LAST + (shownBars ? room : 0)
+        await startsAt(page, last, `${why}: the last page`)
+        await page.keyboard.press('PageDown')
+        await startsAt(page, length, `${why}: the end's page`)
+        // a key's turn takes the bars away, and the mouse moved in the margin brings them back
+        if (shownBars) await page.mouse.move(x - 2, y - 2)
+        await expect.poll(() => bars(page), why).toEqual([shownBars, shownBars])
+        await page.waitForTimeout(300)
+        if (how === 'notch') await page.mouse.wheel(0, -150)
+        else {
+          for (const step of [4, 20, 60, 90, 70, 40, 25, 12, 6, 3, 2, 1, 1]) {
+            await page.mouse.wheel(0, -step)
+            await page.waitForTimeout(16)
+          }
+        }
+        await page.waitForTimeout(400)
+        await startsAt(page, last, `${why}: back on the last page`)
+        expect((await inSight(page))[1], `${why}: the strip's end in sight`).toBeGreaterThanOrEqual(length - 1)
+      }
+    }
+  }
+})
