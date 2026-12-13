@@ -1241,6 +1241,26 @@ const resolveMedia = async (uri: string, ctx: ExtractorServerContext, details?: 
   return searchAndLinkMedia(uri, ctx, details)
 }
 
+const sameTitle = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase()
+
+// JustWatch keeps some series a second time as a film it never merged: VisionQuest's tm2994954 names no IMDb id and no
+// offer, and its series ts369641's title, year and description word for word, and a search drew it as a second
+// VisionQuest card (2026-12-13). Nothing JustWatch states ties the two, so such a film is only left out of an answer
+// holding its series, never joined to it, and its own address still opens it. Two works of one name do not share a
+// description word for word, and a film naming an IMDb id or carrying an offer is kept whatever it shares.
+const repeatsASeries = (film: JWSearchNode, nodes: readonly JWSearchNode[]) => {
+  const { title, originalReleaseYear, shortDescription, externalIds } = film.content
+  const description = shortDescription?.trim()
+  return film.objectType === 'MOVIE' && !externalIds?.imdbId && ![...film.offers ?? [], ...film.extraOffers ?? []].length
+    && Boolean(description) && originalReleaseYear != null
+    && nodes.some(({ objectType, content }) => objectType === 'SHOW' && Boolean(content.externalIds?.imdbId)
+      && sameTitle(content.title, title) && content.originalReleaseYear === originalReleaseYear
+      && content.shortDescription?.trim() === description)
+}
+
+/** A JustWatch answer's titles as a listing draws them: every one but a film that only repeats a series of the answer. */
+const listed = (nodes: readonly JWSearchNode[]) => nodes.filter(node => !repeatsASeries(node, nodes))
+
 export const resolvers: Resolvers = {
   Subscription: {
     similarMedia: {
@@ -1265,7 +1285,7 @@ export const resolvers: Resolvers = {
         if (popular) {
           const edges = (await popularTitles(popular, ctx)).data?.popularTitles?.edges ?? []
           // films as runs, and shows as the CONTAINER a show is until a season of it is picked
-          const nodes = await Promise.all(edges.map(({ node }) =>
+          const nodes = await Promise.all(listed(edges.map(({ node }) => node)).map(node =>
             node.objectType === 'MOVIE' ? normalizeMedia(node, {}, ctx, policy) : showAsContainer(node, ctx, policy, true)))
           return yield { mediaPage: { nodes: nodes.filter((media): media is GQLMedia => media !== null) } }
         }
@@ -1273,7 +1293,7 @@ export const resolvers: Resolvers = {
         // the search query does not fetch seasons, so normalizeMedia declines every series result and only movies come through;
         // anime.fkn.app's year is a season's, which JustWatch's titles never carry
         const year = site === 'anime' ? undefined : input.seasonYear
-        const nodes = await Promise.all((await searchTitles(search, ctx, translationOf(ctx), year)).map(node => normalizeMedia(node, {}, ctx, policy)))
+        const nodes = await Promise.all(listed(await searchTitles(search, ctx, translationOf(ctx), year)).map(node => normalizeMedia(node, {}, ctx, policy)))
         yield { mediaPage: { nodes: nodes.filter((media): media is GQLMedia => media !== null) } }
       }
     }

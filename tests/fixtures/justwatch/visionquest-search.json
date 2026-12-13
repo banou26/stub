@@ -1,0 +1,138 @@
+{
+  "data": {
+    "popularTitles": {
+      "edges": [
+        {
+          "node": {
+            "id": "ts369641",
+            "objectId": 369641,
+            "objectType": "SHOW",
+            "content": {
+              "title": "VisionQuest",
+              "fullPath": "/us/tv-show/visionquest-1",
+              "originalReleaseYear": 2026,
+              "originalReleaseDate": "2026-10-13",
+              "shortDescription": "With a bounty on his head, Vision must confront his nature and resist Ultron's influence to survive.",
+              "externalIds": {
+                "imdbId": "tt23112594"
+              }
+            },
+            "offers": [
+              {
+                "monetizationType": "FLATRATE",
+                "package": {
+                  "shortName": "dnp"
+                }
+              }
+            ],
+            "extraOffers": [
+              {
+                "monetizationType": "FLATRATE",
+                "package": {
+                  "shortName": "dnp"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "node": {
+            "id": "tm2994954",
+            "objectId": 2994954,
+            "objectType": "MOVIE",
+            "content": {
+              "title": "VisionQuest",
+              "fullPath": "/us/movie/visionquest",
+              "originalReleaseYear": 2026,
+              "originalReleaseDate": "2026-10-14",
+              "shortDescription": "With a bounty on his head, Vision must confront his nature and resist Ultron's influence to survive.",
+              "externalIds": {
+                "imdbId": null
+              }
+            },
+            "offers": [],
+            "extraOffers": []
+          }
+        },
+        {
+          "node": {
+            "id": "tm127962",
+            "objectId": 127962,
+            "objectType": "MOVIE",
+            "content": {
+              "title": "Vision Quest",
+              "fullPath": "/us/movie/vision-quest",
+              "originalReleaseYear": 1985,
+              "originalReleaseDate": "1985-02-15",
+              "shortDescription": "A high school wrestler in Spokane, Washington has trouble focusing on his training regimen when a beautiful young drifter takes up temporary residence at his home.",
+              "externalIds": {
+                "imdbId": "tt0090270"
+              }
+            },
+            "offers": [
+              {
+                "monetizationType": "FLATRATE",
+                "package": {
+                  "shortName": "mxu"
+                }
+              }
+            ],
+            "extraOffers": [
+              {
+                "monetizationType": "FLATRATE",
+                "package": {
+                  "shortName": "amp"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "node": {
+            "id": "tm1640345",
+            "objectId": 1640345,
+            "objectType": "MOVIE",
+            "content": {
+              "title": "Vision Quest",
+              "fullPath": "/us/movie/vision-quest-2025",
+              "originalReleaseYear": 2026,
+              "originalReleaseDate": "2026-06-23",
+              "shortDescription": "Vision Quest is a documentary that explores the transformative power of ancient spiritual practices in today's world.",
+              "externalIds": {
+                "imdbId": "tt37025793"
+              }
+            },
+            "offers": [],
+            "extraOffers": [
+              {
+                "monetizationType": "FREE",
+                "package": {
+                  "shortName": "knp"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "node": {
+            "id": "tm1300422",
+            "objectId": 1300422,
+            "objectType": "MOVIE",
+            "content": {
+              "title": "Vision Quest",
+              "fullPath": "/us/movie/vision-quest-2020",
+              "originalReleaseYear": 2020,
+              "originalReleaseDate": "2020-01-01",
+              "shortDescription": "This documentary examines the long and winding path that Indigenous people in Canada took to achieve independence. “Vision Quest” features in-depth interviews with traditional Indigenous leaders, renowned Indigenous academics, writers and media personalities.",
+              "externalIds": {
+                "imdbId": null
+              }
+            },
+            "offers": [],
+            "extraOffers": []
+          }
+        }
+      ]
+    }
+  }
+}
