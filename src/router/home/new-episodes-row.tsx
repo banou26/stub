@@ -109,8 +109,9 @@ const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, medi
 
 /**
  * The viewer's watched lists, and what stub's merged data said of each of their works the trackers leave unknown
- * (`askedOfStore`), by uri, with the asks of that data that fill it in, to render beside whatever reads them. Home's
- * Continue watching and the release calendar read the same, so neither asks what the other does not.
+ * (`askedOfStore`), by uri, with the asks of that data that fill it in, to render beside whatever reads them, and
+ * whether the lists or those asks are still being read. Home's Continue watching and the release calendar read the
+ * same, so neither asks what the other does not.
  */
 export const useListedStore = () => {
   const now = new Date(useNow())
@@ -120,7 +121,13 @@ export const useListedStore = () => {
   const asked = useMemo(() => askedOfStore(rows, now), [rows])
   // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
   const onAnswer = (uri: string, media: Answer) => setStored(held => ({ ...held, [uri]: { ...media, settled: media.settled || held[uri]?.settled } }))
-  return { data, rows, stored, asked, asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer}/>) }
+  return {
+    rows,
+    stored,
+    asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer}/>),
+    // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
+    reading: !data || Boolean(data.viewerLists?.lists.some(list => list.state === 'LOADING')) || asked.some(row => !stored[row.uri]?.settled),
+  }
 }
 
 /**
@@ -130,12 +137,11 @@ export const useListedStore = () => {
  */
 export const useNewEpisodes = () => {
   const now = new Date(useNow())
-  const { data, rows, stored, asked, asks } = useListedStore()
+  const { rows, stored, asks, reading } = useListedStore()
   return {
     episodes: newEpisodes(rows, row => releasedOf(row, stored[row.uri], now), now).map(episode => ({ ...episode, stored: stored[episode.work.uri] })),
     asks,
-    // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
-    reading: !data || Boolean(data.viewerLists?.lists.some(list => list.state === 'LOADING')) || asked.some(row => !stored[row.uri]?.settled),
+    reading,
   }
 }
 

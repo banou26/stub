@@ -99,11 +99,12 @@ export const daysFrom = (start: number, releases: readonly Release[]): Day[] =>
 
 /**
  * Which steps lead anywhere from the span `offset` steps on: back only after a step on, since stub knows nothing that
- * already aired; Today only away from today's span; on only while a release lies past the span.
+ * already aired; Today only away from today's span; on while a release lies past the span, or while `settled` says the
+ * releases are not all known yet, so a listing still out never reads as nothing to come.
  */
-export const stepsOf = (now: number, offset: number, releases: readonly Release[]) => {
+export const stepsOf = (now: number, offset: number, releases: readonly Release[], settled = true) => {
   const end = spanStart(now, offset + 1)
-  return { previous: offset > 0, today: offset !== 0, next: releases.some(release => release.at >= end) }
+  return { previous: offset > 0, today: offset !== 0, next: !settled || releases.some(release => release.at >= end) }
 }
 
 /** A day's date in this zone as `YYYY-MM-DD`, what its `time` element and its `data-day` carry. */

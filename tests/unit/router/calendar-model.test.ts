@@ -153,4 +153,13 @@ describe('the steps', () => {
       expect(stepsOf(now, 0, []), 'nothing known').toEqual({ previous: false, today: false, next: false })
     })
   })
+
+  test('on stays on while the releases are not all known, so a listing still out never reads as nothing to come', () => {
+    inZone('Europe/Paris', () => {
+      const now = Date.UTC(2026, 11, 16, 17)
+      expect(stepsOf(now, 0, [], false)).toEqual({ previous: false, today: false, next: true })
+      expect(stepsOf(now, 1, [], false), 'nor does back lead to what aired').toEqual({ previous: true, today: true, next: true })
+      expect(stepsOf(now, 0, [], true), 'known to be nothing').toEqual({ previous: false, today: false, next: false })
+    })
+  })
 })

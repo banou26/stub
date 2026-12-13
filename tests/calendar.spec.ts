@@ -75,6 +75,10 @@ test.beforeEach(async ({ page }) => {
 
 const at = (host: string, path = '/') => `http://${host}:${port}${path}`
 
+// what waits on every release being known: sources this rig refuses never answer, so the season's listing settles on
+// their bound (ASK_BOUND_MS in src/worker/fanout.ts), 30 s after it is asked
+const SETTLED = { timeout: 45_000 }
+
 /** Wednesday 16 December 2026, 18:00 in Paris. */
 const NOW = Date.UTC(2026, 11, 16, 17)
 /** `hours`:`minutes` on `day` December 2026 in Paris, a winter time (UTC+1). */
@@ -110,17 +114,20 @@ const anilistWork = ({ title, at, episode = 11 }: Made, id: number) => ({
   nextAiringEpisode: { episode, airingAt: Math.floor(at / 1000) },
 })
 
+/** Writes `works` as AniList's season and LONG_RUN as a work it answers by id, the season's browse `held` or not. */
+const writeAnilist = (page: Page, works: Made[], held = false) => page.evaluate(async anilist => {
+  const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
+  const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
+  await writable.write(JSON.stringify(anilist))
+  await writable.close()
+}, { season: works.map((made, index) => anilistWork(made, 990_001 + index)), more: [anilistWork(LONG_RUN, 990_900)], held })
+
 /** Writes `works` as AniList's season and LONG_RUN as a work it answers by id, holds the clock, and opens `path`. */
-const open = async (page: Page, { host = 'stub.localhost', path = '/calendar', works = WEEK, language }: { host?: string, path?: string, works?: Made[], language?: string } = {}) => {
+const open = async (page: Page, { host = 'stub.localhost', path = '/calendar', works = WEEK, language, held }: { host?: string, path?: string, works?: Made[], language?: string, held?: boolean } = {}) => {
   await page.clock.setFixedTime(NOW)
   await page.goto(at(host, '/blank'))
-  await page.evaluate(async ({ anilist, language, key }) => {
-    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
-    const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
-    await writable.write(JSON.stringify(anilist))
-    await writable.close()
-    if (language) localStorage.setItem(key, language)
-  }, { anilist: { season: works.map((made, index) => anilistWork(made, 990_001 + index)), more: [anilistWork(LONG_RUN, 990_900)] }, language, key: LANGUAGE_KEY })
+  await writeAnilist(page, works, held)
+  if (language) await page.evaluate(({ language, key }) => localStorage.setItem(key, language), { language, key: LANGUAGE_KEY })
   await page.goto(at(host, path))
 }
 
@@ -139,6 +146,7 @@ const shown = (page: Page) => days(page).evaluateAll(sections => sections.flatMa
   [...section.querySelectorAll('a.card .title')].map(title => `${section.getAttribute('data-day')}: ${title.textContent}`)))
 
 test('the busy week reads as seven columns at 1920 px and as one list at 1024 and 390, today first, every day\'s name in sight while the long day scrolls', async ({ page }) => {
+  test.setTimeout(300_000)
   for (const [width, height] of [[1920, 1080], [1024, 800], [390, 844]] as const) {
     const where = `${width} px`
     await page.setViewportSize({ width, height })
@@ -148,7 +156,7 @@ test('the busy week reads as seven columns at 1920 px and as one list at 1024 an
     expect(await days(page).evaluateAll(sections => sections.map(section => section.getAttribute('data-day'))), where)
       .toEqual(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'])
     for (const [index, count] of PER_DAY.entries()) await expect(cards(days(page).nth(index)), `${where}, day ${index}`).toHaveCount(count)
-    await expect(days(page).nth(5).locator('.none'), `${where}: an empty day says so`).toHaveText('No releases')
+    await expect(days(page).nth(5).locator('.none'), `${where}: an empty day says so`).toHaveText('No releases', SETTLED)
     expect(await titlesIn(days(page).first()), `${where}: today's, by time, 23:59 still today`).toEqual(['Spec Evening', LONG, 'Spec Late Night'])
     expect(await titlesIn(days(page).nth(2)), `${where}: midnight is the next day's`).toEqual(['Spec Friday Midnight', 'Spec Friday'])
     await expect(days(page).first().getByRole('heading', { level: 2 }), `${where}: today marked`).toHaveAttribute('aria-current', 'date')
@@ -221,7 +229,7 @@ test('the steps: Previous week and Today wait on the first week, Next week leads
   await page.keyboard.press('Enter')
   await expect(days(page).first()).toHaveAttribute('data-day', '2026-12-23')
   expect(await shown(page)).toEqual(['2026-12-23: Spec Next Wednesday', '2026-12-24: Spec Next Thursday'])
-  await expect(step(page, 'Next week'), 'nothing known past it').toHaveAttribute('aria-disabled', 'true')
+  await expect(step(page, 'Next week'), 'nothing known past it').toHaveAttribute('aria-disabled', 'true', SETTLED)
   await expect(step(page, 'Previous week')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(step(page, 'Today')).not.toHaveAttribute('aria-disabled', 'true')
   await expect(page.locator('.days .now'), 'no rule away from today').toHaveCount(0)
@@ -233,6 +241,27 @@ test('the steps: Previous week and Today wait on the first week, Next week leads
   await expect(days(page).first()).toHaveAttribute('data-day', '2026-12-16')
   await expect(step(page, 'Today'), 'focus stays where it was').toBeFocused()
   await expect(step(page, 'Today')).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('while the season\'s listing is still out no day says it has nothing and Next week waits on no answer, then the week lands', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  // nothing past the week, so Next week has something to turn off once the listing lands
+  const week = WEEK.slice(0, -2)
+  await open(page, { works: week, held: true })
+  await expect(days(page)).toHaveCount(7)
+  // the worker's first answer, the listing still out, comes well within this
+  await page.waitForTimeout(3_000)
+  await expect(page.locator('a.card'), 'the control: AniList\'s answer is held').toHaveCount(0)
+  await expect(page.locator('section.day .none'), 'no day said to be empty before it is known').toHaveCount(0)
+  await expect(step(page, 'Next week'), 'what lies past the week is not known yet').not.toHaveAttribute('aria-disabled')
+  await expect(step(page, 'Previous week'), 'nothing that aired is known, held or not').toHaveAttribute('aria-disabled', 'true')
+  await expect(page.locator('.days'), 'the days still being filled').toHaveAttribute('aria-busy', 'true')
+  await writeAnilist(page, week)
+  await expect(cards(days(page).nth(3))).toHaveCount(16)
+  await expect(page.locator('section.day .none'), 'Monday alone').toHaveCount(1, SETTLED)
+  await expect(page.locator('.days')).not.toHaveAttribute('aria-busy')
+  await expect(days(page).nth(5).locator('.none')).toHaveText('No releases')
+  await expect(step(page, 'Next week'), 'nothing known past the week').toHaveAttribute('aria-disabled', 'true')
 })
 
 /** Sets the work of the title page `page` is on to `status` through its row, once every list has answered. */
@@ -282,7 +311,7 @@ test('the filter: everything to begin with, then My list, Watching with Rewatchi
   expect(await shown(page), 'Rewatching with Watching').toEqual(['2026-12-16: Spec Evening', '2026-12-17: Spec Thursday 1', `2026-12-19: ${LONG_RUN.title}`])
   await filter(page, 'Plan to watch').click()
   expect(await shown(page)).toEqual(['2026-12-19: Spec Saturday 1'])
-  await expect(days(page).first().locator('.none')).toHaveText('No releases')
+  await expect(days(page).first().locator('.none')).toHaveText('No releases', { timeout: 60_000 })
   await expect(step(page, 'Next week'), 'nothing planned past the week').toHaveAttribute('aria-disabled', 'true')
   // by keys alone
   await filter(page, 'Plan to watch').focus()
@@ -399,6 +428,7 @@ test('every word reads at 4.5 to 1 or more on what is under it, measured on the 
     await page.setViewportSize({ width, height })
     await open(page)
     await expect(cards(days(page).nth(3))).toHaveCount(16)
+    await expect(days(page).nth(5).locator('.none'), 'the empty day\'s line, measured too').toBeVisible(SETTLED)
     const lowest = await page.evaluate(() => {
       const parse = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number) as [number, number, number, number?]
       const luminance = ([red, green, blue]: number[]) => {

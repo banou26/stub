@@ -243,16 +243,17 @@ const Card = ({ release }: { release: Release }) => {
 
 /**
  * Days of releases, each under its own heading and by time: seven columns in a wide box, one list in a narrow one. The
- * day holding `now` is marked, with a rule at the time now. It shows what it is handed and lays itself out by its own
- * width, so it draws the same wherever it is put; a page sets --calendar-sticky-top to hold the headings under its
- * own bar.
+ * day holding `now` is marked, with a rule at the time now. Until `settled` says the days hold every release they will,
+ * they read as busy and an empty one says nothing, so a listing still out never reads as a week with nothing to come.
+ * It shows what it is handed and lays itself out by its own width, so it draws the same wherever it is put; a page sets
+ * --calendar-sticky-top to hold the headings under its own bar.
  */
-const View = ({ days, now }: { days: readonly Day[], now: number }) => {
+const View = ({ days, now, settled = true }: { days: readonly Day[], now: number, settled?: boolean }) => {
   const intl = useIntl()
   const today = dayOf(now)
   return (
     <div css={style}>
-      <div className="days">
+      <div className="days" aria-busy={settled ? undefined : 'true'}>
         {days.map(({ day, releases }) => {
           const isToday = day === today
           // the rule goes before the first release still to come, or after the last one when none is
@@ -279,7 +280,7 @@ const View = ({ days, now }: { days: readonly Day[], now: number }) => {
                       ))}
                     </ol>
                   )
-                  : <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>
+                  : settled ? <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p> : undefined
               }
             </section>
           )

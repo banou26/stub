@@ -134,7 +134,7 @@ const Page = () => {
   const intl = useIntl()
   const [offset, setOffset] = useState(0)
   const [filter, setFilter] = useState<Filter>('ALL')
-  const { now, days, steps, listed, asks } = useCalendar({ offset, filter })
+  const { now, days, steps, listed, settled, asks } = useCalendar({ offset, filter })
   return (
     <div css={style}>
       {asks}
@@ -161,7 +161,7 @@ const Page = () => {
         </div>
       )}
       <p className="zone">{intl.formatMessage({ id: 'Times in {zone}', defaultMessage: 'Times in {zone}' }, { zone: zoneOf(intl.locale, now) })}</p>
-      <View days={days} now={now}/>
+      <View days={days} now={now} settled={settled}/>
     </div>
   )
 }

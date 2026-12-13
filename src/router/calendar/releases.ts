@@ -1,6 +1,6 @@
 import type { Filter } from './model'
 
-import { useMemo } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useSubscription } from 'urql'
 
 import { gql } from '../../generated'
@@ -18,6 +18,7 @@ import { daysFrom, releasesOf, shows, spanStart, stepsOf } from './model'
 const SEASON_RELEASES = gql(`
   subscription CalendarSeason($input: MediaPageInput!) {
     mediaPage(input: $input) {
+      settled
       nodes {
         _id
         uri
@@ -29,18 +30,31 @@ const SEASON_RELEASES = gql(`
   }
 `)
 
+/** How long a listing that never says whether it settled is waited for before its silence reads as all there is, as the search page waits. */
+const GRACE_MS = 5_000
+
 /**
  * The release calendar's data, apart from any frame that draws it: the SPAN days `offset` steps on from today, each with
  * the releases `filter` shows (every one while the viewer has no list), which steps lead anywhere, whether the viewer
- * has a list to filter, and the asks of stub's merged data for the listed works no list schedules, as Continue watching
+ * has a list to filter, whether every release is known yet (`settled`: the season's listing and the viewer's lists
+ * have answered), and the asks of stub's merged data for the listed works no list schedules, as Continue watching
  * makes them, to render beside the view.
  */
 export const useCalendar = ({ offset, filter }: { offset: number, filter: Filter }) => {
   const now = useNow()
   const [{ data: season }] = useSubscription({ query: SEASON_RELEASES, variables: { input: CURRENT_SEASON_INPUT } })
-  const { rows, stored, asks } = useListedStore()
+  const { rows, stored, asks, reading } = useListedStore()
+  const [graceElapsed, setGraceElapsed] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setGraceElapsed(true), GRACE_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
+  const seasonSettled = useRef(false)
+  seasonSettled.current ||= season?.mediaPage?.settled === true
+  const settled = (seasonSettled.current || (season?.mediaPage?.settled == null && graceElapsed)) && !reading
   const releases = useMemo(() => releasesOf(season?.mediaPage?.nodes ?? [], rows, stored), [season, rows, stored])
   const listed = rows.length > 0
   const shown = listed ? releases.filter(release => shows(filter, release)) : releases
-  return { now, days: daysFrom(spanStart(now, offset), shown), steps: stepsOf(now, offset, shown), listed, asks }
+  return { now, days: daysFrom(spanStart(now, offset), shown), steps: stepsOf(now, offset, shown, settled), listed, settled, asks }
 }
