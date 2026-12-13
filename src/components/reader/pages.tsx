@@ -157,7 +157,8 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * - `overlap`: each page a screen of the strip, the next starting STEP screens further, the last at the strip's end.
  * - `gaps`: as `overlap`, but a page whose last third shows a gap between panels (`findGap`) ends there, and the next
  *   starts there. That third stays covered until its pictures have arrived; then it is uncovered down to the cut, or
- *   wholly where there is none or a picture cannot be read. A page's cut, once found, is kept for the visit.
+ *   wholly where there is none or a picture cannot be read. A page's cut, once found, is kept for the visit, but where
+ *   a turn back comes to the page from one whose first row in sight is under it: the page then looks again under that.
  * - `image`: each picture a page, whole (the strip drawn in boxes, `page` tall).
  *
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so
@@ -189,7 +190,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   const turns = useRef(createTurns())
   // each page's cut once found (`markOf`), by where it starts, at the strip's width and page's height they were found at
   const cuts = useRef(new Map<number, number | null>())
-  // the highest a page a turn back came to may end, by where it starts, where its cut was not found yet (`gapBand`)
+  // the highest a page a turn back came to may end, by where it starts: the first row in sight on the page it came from
   const floors = useRef(new Map<number, number>())
   const shape = useRef('')
   // whether the page last drawn was the end's
@@ -218,10 +219,14 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     let end: number | undefined
     if (mode === 'gaps' && nextStart(edges, at, screen, mode, undefined, now) !== undefined) {
       const key = keyOf(markOf(edges, at))
+      const floor = floors.current.get(key)
+      const lowest = floor === undefined ? undefined : atMark(edges, floor)
       let cut = cuts.current.get(key)
+      // a cut found before, over the first row in sight on the page a turn back came from, would leave the rows between
+      // unseen: the page looks again, under that row
+      if (typeof cut === 'number' && lowest !== undefined && atMark(edges, cut) < lowest - 1) cut = undefined
       if (cut === undefined) {
-        const floor = floors.current.get(key)
-        const [from, to] = gapBand(at, screen, now, floor === undefined ? undefined : atMark(edges, floor))
+        const [from, to] = gapBand(at, screen, now, lowest)
         const found = cutOf(element, edges, from, to, width)
         if (found === 'pending') end = from
         // by picture, so a height learned above the page moves the cut with it
@@ -281,8 +286,12 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       const previous = previousStart(edges, at, screen, mode, first, here)
       const to = turns.current.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous))
       if (to === undefined) return false
-      if (!cuts.current.has(keyOf(to))) floors.current.set(keyOf(to), markOf(edges, at + here[0]))
-      go(at, atMark(edges, to))
+      scrollTo({ top: scrollY + atMark(edges, to) - at, behavior: 'instant' })
+      // the page reached ends no higher than the first row in sight here, kept by where the window landed, which a scroll
+      // rounds to a whole pixel, as `read` finds the page
+      const landed = strip()?.getBoundingClientRect().top
+      if (landed !== undefined) floors.current.set(keyOf(markOf(edges, props.current.inset - landed)), markOf(edges, at + here[0]))
+      paint(true)
       onTurned('previous', key)
       return true
     }

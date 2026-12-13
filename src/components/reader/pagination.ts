@@ -68,7 +68,7 @@ export const previousStart = (edges: readonly number[], at: number, screen: numb
 /**
  * Where the page starting `at`, `screen` tall, looks for a gap, from and to: its last third, over the room the bottom bar
  * takes as the bars show `now`, so a page never ends under it; and no higher than `floor`, the first row in sight on the
- * page a turn back came from where no turn forward came to this one, so this page never ends above that one.
+ * page a turn back came from, so this page never ends above that one.
  */
 export const gapBand = (at: number, screen: number, now: Room = NONE, floor = -Infinity): readonly [number, number] =>
   [Math.max(at + screen * GAP_FROM, floor), at + screen - now[1]]

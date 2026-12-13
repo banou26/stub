@@ -4762,34 +4762,39 @@ const guttered312 = async (page: Page) => {
   await page.route(/^https:\/\/swebtoon-phinf\.pstatic\.net\/made\/314\//, route => route.fulfill({ contentType: 'image/png', body: picture }))
 }
 
-test('cut at gaps: turning back from the end, with no turn forward to land on, every row of the strip is in sight on a page, the bars shown or gone', async ({ page }) => {
-  test.setTimeout(120_000)
-  await page.setViewportSize({ width: 1440, height: SCREEN })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await keepMode(page, 'gaps')
-  await guttered312(page)
-  await openChapter(page, EN_312, 30)
-  const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
-  for (const shownBars of [true, false]) {
-    await page.keyboard.press('End')
-    if (!shownBars) {
-      await page.mouse.move(720, 450)
-      await expect.poll(() => bars(page)).toEqual([false, false])
+// 901 and 1080 make a turn's step no whole pixel, which the window's scroll rounds; at 744 the walk back with the bars
+// shown comes to the first page from one starting under its cut, found as the chapter opened
+for (const [width, height] of [[1440, SCREEN], [1440, 901], [1440, 744], [1920, 1080]] as const) {
+  test(`cut at gaps at ${width} by ${height}: turning back from the end, with no turn forward to land on, every row of the strip is in sight on a page, the bars shown or gone`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await keepMode(page, 'gaps')
+    await guttered312(page)
+    await openChapter(page, EN_312, 30)
+    const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+    await settled(page)
+    for (const shownBars of [true, false]) {
+      await page.keyboard.press('End')
+      if (!shownBars) {
+        await page.mouse.move(width / 2, height / 2)
+        await expect.poll(() => bars(page)).toEqual([false, false])
+      }
+      expect(await bars(page), 'the control').toEqual([shownBars, shownBars])
+      const seen: (readonly [number, number])[] = []
+      for (let pages = 0; pages < 300; pages++) {
+        await settled(page)
+        seen.push(await inSight(page))
+        const at = await pageStart(page)
+        await page.keyboard.press('PageUp')
+        await page.waitForTimeout(50)
+        if (Math.abs(await pageStart(page) - at) < 0.5) break
+      }
+      expect(seen.length, 'the control: pages turned').toBeGreaterThan(8)
+      expect(unseen(seen, length), shownBars ? 'the bars shown' : 'the bars gone').toEqual([])
     }
-    expect(await bars(page), 'the control').toEqual([shownBars, shownBars])
-    const seen: (readonly [number, number])[] = []
-    for (let pages = 0; pages < 300; pages++) {
-      await settled(page)
-      seen.push(await inSight(page))
-      const at = await pageStart(page)
-      await page.keyboard.press('PageUp')
-      await page.waitForTimeout(50)
-      if (Math.abs(await pageStart(page) - at) < 0.5) break
-    }
-    expect(seen.length, 'the control: pages turned').toBeGreaterThan(8)
-    expect(unseen(seen, length), shownBars ? 'the bars shown' : 'the bars gone').toEqual([])
-  }
-})
+  })
+}
 
 test('cut at gaps: a turn while a page\'s last third is still covered starts the next page at the covered line, two thirds down', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: SCREEN })
