@@ -596,6 +596,27 @@ test('the arrows on the reader\'s search buttons leave the chapter and the words
   expect(page.url(), 'beside the wide field').toBe(reader(EN_313))
 })
 
+test('from 1100 px, where the field stays in the bar, Escape empties it and leaves the focus in it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openChapter(page, EN_313, 146)
+  const input = topBar(page).getByRole('textbox', { name: 'Search' })
+  for (const width of [1440, 1100]) {
+    await page.setViewportSize({ width, height: 900 })
+    await input.fill('one piece')
+    await input.press('Escape')
+    await expect(input, `${width}: emptied`).toHaveValue('')
+    await expect(input, `${width}: focused still`).toBeFocused()
+    await page.waitForTimeout(100)
+    await expect(input, `${width}: and after the next frame`).toBeFocused()
+  }
+  await page.setViewportSize({ width: 1099, height: 900 })
+  const toggle = topBar(page).getByRole('button', { name: 'Search', exact: true })
+  await toggle.click()
+  await input.fill('one piece')
+  await input.press('Escape')
+  await expect(toggle, 'the control: below 1100 px, the button that opened it').toBeFocused()
+})
+
 test('the bars go scrolling down and come back scrolling up, and stub\'s own header and footer are not drawn', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeChapter312(page)

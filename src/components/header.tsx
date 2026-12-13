@@ -762,12 +762,14 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   }
 
   const toggle = useRef<HTMLButtonElement>(null)
+  // the reader's bar draws the button that opens its field below 1100 px alone: from there the field stays in the row
+  const toggled = () => Boolean(toggle.current?.getClientRects().length)
+  // the reader's field closes empty, and gives the focus back to the button that opened it, or keeps it where none does
   const closeSearch = () => {
     setSearchOpen(false)
-    if (inReader) {
-      setQuery('')
-      requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }))
-    }
+    if (!inReader) return
+    setQuery('')
+    if (toggled()) requestAnimationFrame(() => toggle.current?.focus({ preventScroll: true }))
   }
   const searchLabel = intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })
   const settingsLabel = intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })
@@ -827,7 +829,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           onKeyDown={event => {
             if (event.key !== 'Escape') return
             closeSearch()
-            inputRef.current?.blur()
+            if (!inReader || toggled()) inputRef.current?.blur()
           }}
         />
         <PictureButton onPicture={searchPicture} size={20}/>
