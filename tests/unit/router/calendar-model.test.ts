@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from 'vite-plus/test'
 
 import type { Filter, ListedWork, Release, SeasonWork } from '../../../src/router/calendar/model'
 
-import { addDays, dateOf, dayOf, daysFrom, FILTERS, releasesOf, shows, SPAN, spanStart, stepsOf } from '../../../src/router/calendar/model'
+import { addDays, dateOf, dayOf, daysFrom, FILTERS, releasesOf, shows, SPAN, spanStart, stepsOf, weekOf, weekSearch } from '../../../src/router/calendar/model'
 
 const TZ = process.env.TZ
 const inZone = <T>(zone: string, read: () => T): T => {
@@ -170,5 +170,23 @@ describe('the steps', () => {
       expect(stepsOf(now, 1, [], false), 'nor does back lead to what aired').toEqual({ previous: true, today: true, next: true })
       expect(stepsOf(now, 0, [], true), 'known to be nothing').toEqual({ previous: false, today: false, next: false })
     })
+  })
+})
+
+// the week a step shows is the calendar's address, so a preview opened from it closes back to that week, after a reload too
+describe('the week in the address', () => {
+  test('?week= names how many steps on from today the calendar shows: today\'s for none, or for one no step reaches', () => {
+    expect(weekOf('')).toBe(0)
+    expect(weekOf('week=2')).toBe(2)
+    expect(weekOf('?trace=1&week=12')).toBe(12)
+    for (const search of ['week=0', 'week=-1', 'week=1.5', 'week=', 'week=two', 'week=1e9', 'week=0x10', 'week=1000']) expect(weekOf(search), search).toBe(0)
+  })
+
+  test('a step writes its week beside what else the address holds, and today\'s writes none', () => {
+    expect(weekSearch('', 1)).toBe('?week=1')
+    expect(weekSearch('week=1', 2)).toBe('?week=2')
+    expect(weekSearch('trace=1&week=2', 3)).toBe('?trace=1&week=3')
+    expect(weekSearch('trace=1&week=2', 0)).toBe('?trace=1')
+    expect(weekSearch('week=2', 0)).toBe('')
   })
 })

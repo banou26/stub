@@ -4,9 +4,8 @@ import type { Filter } from './model'
 
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
-import { Redirect } from 'wouter'
+import { Redirect, useLocation, useSearch } from 'wouter'
 
 import { statusTabs } from '../../components/status-tabs'
 import { offersCalendar } from '../../site'
@@ -14,7 +13,7 @@ import { TERMS } from '../../tracking/terms'
 import { useSetting } from '../../utils/use-setting'
 import { getRoutePath, Route } from '../path'
 import { readCalendarFilter, setCalendarFilter, watchCalendarFilter } from './filter'
-import { FILTERS, spanStart } from './model'
+import { FILTERS, spanStart, weekOf, weekSearch } from './model'
 import { useCalendar } from './releases'
 import View from './view'
 
@@ -134,7 +133,10 @@ const Step = ({ label, on, onStep, children }: { label?: string, on: boolean, on
 
 const Page = () => {
   const intl = useIntl()
-  const [offset, setOffset] = useState(0)
+  const search = useSearch()
+  const [path, navigate] = useLocation()
+  const offset = weekOf(search)
+  const setOffset = (to: number) => navigate(`${path}${weekSearch(search, to)}`, { replace: true })
   const filter = useSetting(readCalendarFilter, watchCalendarFilter)
   const { now, days, steps, listed, settled, asks } = useCalendar({ offset, filter })
   return (

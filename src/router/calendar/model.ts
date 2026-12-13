@@ -107,6 +107,24 @@ export const stepsOf = (now: number, offset: number, releases: readonly Release[
   return { previous: offset > 0, today: offset !== 0, next: !settled || releases.some(release => release.at >= end) }
 }
 
+/**
+ * How many steps on from today's span the calendar's address shows (`?week=2`), so a preview opened from it closes back
+ * to that span, after a reload too: today's for none, or for one no step reaches.
+ */
+export const weekOf = (search: string) => {
+  const week = new URLSearchParams(search).get('week') ?? ''
+  return /^[1-9]\d{0,2}$/.test(week) ? Number(week) : 0
+}
+
+/** `search` naming the span `offset` steps on from today's, beside whatever else it holds: today's names none. */
+export const weekSearch = (search: string, offset: number) => {
+  const params = new URLSearchParams(search)
+  if (offset > 0) params.set('week', String(offset))
+  else params.delete('week')
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
+
 /** A day's date in this zone as `YYYY-MM-DD`, what its `time` element and its `data-day` carry. */
 export const dateOf = (day: number) => {
   const date = new Date(day)
