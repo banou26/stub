@@ -79,11 +79,20 @@ describe('the releases', () => {
   const at = '2026-12-17T14:30:00.000Z'
 
   test('a work in the season and on the lists is one release, matched on an id the two share, with its list status', () => {
+    // an AniList list row names the same next episode the season does
     const releases = releasesOf(
       [work('ag:(anilist:1,mal:11)', 'Frieren', airing(12, at))],
-      [row('mal:11', 'Frieren on the list', 'REWATCHING')],
+      [row('mal:11', 'Frieren on the list', 'REWATCHING', airing(12, at))],
     )
     expect(releases).toEqual([{ uri: 'ag:(anilist:1,mal:11)', title: 'Frieren', cover: 'https://cover.test/Frieren.webp', episode: 12, at: Date.parse(at), listed: true, status: 'REWATCHING' }])
+  })
+
+  test('a work of the season whose listing names no next episode takes the one its list row names', () => {
+    const releases = releasesOf(
+      [work('ag:(anilist:1,mal:11)', 'Frieren')],
+      [row('anilist:1', 'Frieren on the list', 'WATCHING', airing(13, at))],
+    )
+    expect(releases).toEqual([{ uri: 'ag:(anilist:1,mal:11)', title: 'Frieren', cover: 'https://cover.test/Frieren.webp', episode: 13, at: Date.parse(at), listed: true, status: 'WATCHING' }])
   })
 
   test('a long run of an earlier season the viewer watches shows from the list\'s own schedule, or from stub\'s data where the list names none', () => {
