@@ -10,6 +10,7 @@ import { accentVars } from '../utils/color'
 import { formatCountdown } from '../utils/countdown'
 import { useCoverUrl } from '../utils/use-cover-url'
 import { useNow } from '../utils/use-now'
+import { kindLabel } from './kind-tag'
 import MediaCategories, { categoriesStyle } from './media-categories'
 import { StarScore, starScoreStyle } from './media-score'
 import { CARD_BOX } from './media-title'
@@ -50,6 +51,14 @@ const style = css`
     white-space: nowrap;
   }
 
+  /* the kind, under the title where the Format column has no room */
+  .kind {
+    display: none;
+    margin-top: 0.4rem;
+    font-size: 1.3rem;
+    color: rgba(255, 255, 255, 0.7);
+  }
+
   .chips {
     ${categoriesStyle}
     margin-top: 0.6rem;
@@ -77,6 +86,7 @@ const style = css`
   @media (max-width: 900px) {
     grid-template-columns: 5rem minmax(0, 1fr) 11rem;
     .format { display: none; }
+    .kind { display: block; }
   }
 
   @media (max-width: 640px) {
@@ -102,12 +112,14 @@ const MediaRow = ({ media, to }: { media: ListedMedia, to: Path }) => {
   const countdown = formatCountdown(airsIn(media, now) ?? 0, 1)
   const episode = media.nextAiringEpisode?.episodeNumber
   const episodes = episodesLabel(media)
+  const kind = kindLabel(media)
 
   return (
     <Link to={to} css={style} style={accentVars(accent)}>
       <div className="cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}/>
       <div className="heading">
         <div className="title">{media.titles?.at(0)?.title}</div>
+        {kind ? <div className="kind">{kind}</div> : undefined}
         <MediaCategories genres={media.genres?.slice(0, 5)}/>
       </div>
       <div className="column score">
