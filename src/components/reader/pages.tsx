@@ -182,10 +182,11 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so
  * a turn either way leaves no row of the strip only ever under them (`nextStart`, `createTurns`), also back to a page a
  * turn forward made with the bars gone. After the last page comes the chapter's end, the strip's end at the page's top,
- * which scrolls on its own where it is taller than the window, down to its last row, and a swipe down from inside it
- * scrolls back up and turns nothing. A click or a tap on the window's end third turns to the next page, on its start
- * third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag, a click with a key held,
- * and one that closes an open menu or leaves a field turn nothing. The keys `turnOf` names turn them, and so do the
+ * for which `area`, the reader's own element, is kept at least a screen taller than the strip's end while the pages show.
+ * The end's page scrolls on its own where it is taller than the window, down to its last row, and a swipe down from
+ * inside it scrolls back up and turns nothing. A click or a tap on the window's end third turns to the next page, on its
+ * start third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag, a click with a key
+ * held, and one that closes an open menu or leaves a field turn nothing. The keys `turnOf` names turn them, and so do the
  * wheel, over the bars and the sidebar too, and a swipe up or down, one page a gesture, and two buttons a keyboard
  * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside (`stepOf`).
  * `onTurned` is told each turn, by a key or not, not a jump to the first or last page. Nothing is turned while `paused`,
@@ -218,12 +219,23 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   const props = useRef({ mode, pictures, heights, page, inset, paused, room, onTurned, onTap })
   props.current = { mode, pictures, heights, page, inset, paused, room, onTurned, onTap }
 
+  // The room under the strip for the chapter's end to be a page of its own at the window's top: the reader made at least
+  // a screen taller than where the strip ends, so the end's page scrolls no further than what it shows, and all of that
+  // page is the reader's, where a click or a tap turns a page and a mouse resting still is on the page
+  const roomUnder = (bottom: number, screen: number) => {
+    const root = area()
+    if (!root) return
+    const tall = `${Math.ceil(bottom - root.getBoundingClientRect().top + screen)}px`
+    if (root.style.minBlockSize !== tall) root.style.minBlockSize = tall
+  }
+
   const read = () => {
     const element = strip()
     if (!element) return
     const { mode, pictures, heights, page, inset, room } = props.current
-    const { top, left, right, width } = element.getBoundingClientRect()
+    const { top, bottom, left, right, width } = element.getBoundingClientRect()
     const screen = innerHeight - inset
+    roomUnder(bottom, screen)
     const { edges } = stripLayout(pictures, width, heights, page)
     const at = inset - top
     const now = room()
@@ -345,6 +357,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     addEventListener('resize', later)
     return () => {
       cancelAnimationFrame(frame)
+      area()?.style.removeProperty('min-block-size')
       changed.disconnect()
       element?.removeEventListener('load', later, true)
       element?.removeEventListener('error', later, true)
