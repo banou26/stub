@@ -60,6 +60,12 @@ const style = css`
     overflow: hidden;
   }
 
+  /* with no bounce past the end's last row: a scroll up over its top, which is taken back while that bounce still springs
+     back, would leave the window rows into the end, not at its top (measured in Chrome on macOS, 2026-12-13) */
+  html:has(&.at-end) {
+    overscroll-behavior-y: none;
+  }
+
   & > .page-cover {
     position: fixed;
     bottom: 0;
