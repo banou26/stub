@@ -210,6 +210,67 @@ const pluginAcrossEpisodes = async (page: Page) => {
 
 const VIEWPORT = { width: 1280, height: 720 }
 
+type Prepared = { uri?: string, url?: string, loaded: boolean, answer: boolean }
+const pluginFrame = (page: Page) => page.frames().find(frame => frame.url() === `${PLUGIN_ORIGIN}/plugin.html` && !frame.isDetached())
+const prepared = async (page: Page) => await pluginFrame(page)?.evaluate(() => (window as unknown as { prepared: Prepared[] }).prepared) ?? []
+// what the player tells the package, as its own document would
+const playerSays = (page: Page, type: string) => pluginPlayer(page)!.evaluate(([type, origin]) => { parent.postMessage({ type }, origin!) }, [type, PLUGIN_ORIGIN])
+const NEXT_RELEASE = { uri: `${PLUGIN_SOURCE_ORIGIN}:2`, url: 'plugin-stream://stage2' }
+
+// APP-1353: the next episode's release, prepared ahead over the real connection to the package. Each episode runs 40 s,
+// so stub asks at 32 s, by its own clock once the player said 31.5 s, and once for that release.
+test('a source package is asked once, as its player passes 80 percent, to prepare the release Next opens, in Chromium', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const page = await browser.newPage({ viewport: VIEWPORT })
+  try {
+    await serve(page)
+    await page.goto(`${ORIGIN}${pluginWatchPath(1)}`)
+    await expect.poll(async () => await pluginPlayer(page)?.evaluate(() => document.readyState).catch(() => null) ?? null, { timeout: 30_000 }).toBe('complete')
+    await playerSays(page, 'play')
+    await page.waitForTimeout(1_000)
+    expect(await prepared(page), 'nothing asked at 18.5 s').toEqual([])
+    await playerSays(page, 'late')
+    await expect.poll(() => prepared(page), { message: 'asked at 32 s' }).toEqual([{ ...NEXT_RELEASE, loaded: true, answer: true }])
+    await playerSays(page, 'beat')
+    await page.waitForTimeout(1_000)
+    expect(await prepared(page), 'and not again').toHaveLength(1)
+
+    // the next episode's player, in the same package, for the one after it
+    const first = pluginPlayer(page)!
+    await page.locator('.stage .up-next').click()
+    await nextPlayer(page, first)
+    await playerSays(page, 'late')
+    await expect.poll(() => prepared(page), { message: 'the next episode asks for the third' }).toEqual([
+      { ...NEXT_RELEASE, loaded: true, answer: true },
+      { uri: `${PLUGIN_SOURCE_ORIGIN}:3`, url: 'plugin-stream://stage3', loaded: true, answer: true },
+    ])
+  } finally {
+    await page.close()
+  }
+})
+
+test('a source package that could not prepare the next release is asked again at its player\'s next report, in Chromium', async ({ browser }) => {
+  test.setTimeout(60_000)
+  const page = await browser.newPage({ viewport: VIEWPORT })
+  try {
+    await serve(page)
+    await page.addInitScript(() => { Object.assign(window, { stagePrepareRefusals: 1 }) })
+    await page.goto(`${ORIGIN}${pluginWatchPath(1)}`)
+    await expect.poll(async () => await pluginPlayer(page)?.evaluate(() => document.readyState).catch(() => null) ?? null, { timeout: 30_000 }).toBe('complete')
+    await playerSays(page, 'late')
+    await expect.poll(() => prepared(page)).toEqual([{ ...NEXT_RELEASE, loaded: true, answer: false }])
+    await page.waitForTimeout(2_000)
+    expect(await prepared(page), 'not before a report').toHaveLength(1)
+    await playerSays(page, 'beat')
+    await expect.poll(() => prepared(page), { message: 'asked again' }).toEqual([{ ...NEXT_RELEASE, loaded: true, answer: false }, { ...NEXT_RELEASE, loaded: true, answer: true }])
+    await playerSays(page, 'beat')
+    await page.waitForTimeout(1_000)
+    expect(await prepared(page), 'and not once it could').toHaveLength(2)
+  } finally {
+    await page.close()
+  }
+})
+
 // Both offers are due once it plays and both sit in one corner: Next must come after Skip Ending has gone, over the
 // real connection to the package. Compared by the time each document stamps, since a frame two down cannot be
 // sampled from the page in one instant.

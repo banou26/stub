@@ -9,6 +9,9 @@ import { CHAPTERLESS_PLUGIN, PLAYER_ORIGIN } from './watch-stage-media'
 // it, and plays from 18.5 s; the second's file marks no ending. With `stageEndingCloses` on the window the ending closes
 // the file instead, from 19 s, so Next and the player's Skip Ending are both due as it plays, and `offerEnding` goes to
 // the player, whose answer comes back as `endingOffered`.
+// Its `prepare` answers as stub-plugin's does: false unless the release is one it plays and its player's document has
+// loaded, and false for the first `stagePrepareRefusals` asks on the window. Each ask is kept in `prepared`, with its
+// answer. The player asks `late` to play on from 31.5 s, and `beat` for a report as a heartbeat would make one.
 
 const DURATION = 40
 const CHAPTERS = [{ start: 0, end: 2, title: 'Part A' }, { start: 2, end: 20, title: 'ED' }, { start: 20, end: 40, title: 'Part B' }]
@@ -24,6 +27,9 @@ let fullscreen = false
 let state = { paused: true, time: 0, ended: false }
 let chapters = CHAPTERS
 let endingOffered = true
+const prepared: { uri?: string, url?: string, loaded: boolean, answer: boolean }[] = []
+let refusals = (window as { stagePrepareRefusals?: number }).stagePrepareRefusals ?? 0
+Object.assign(window, { prepared })
 
 // block bodies throughout: a listener's tail call to postMessage loses its source in WebKit (HOR-1043)
 const report = () => { ear?.({ ...state, rate: 1, at: Date.now(), duration: DURATION, chapters, endingOffered }) }
@@ -49,6 +55,11 @@ addEventListener('message', event => {
     report()
   } else if (type === 'skip-gone') {
     endingOffered = false
+    report()
+  } else if (type === 'late') {
+    state = { paused: false, time: 31.5, ended: false }
+    report()
+  } else if (type === 'beat') {
     report()
   }
 })
@@ -85,5 +96,10 @@ const api = {
     const current = frame
     if (loaded) current?.focus()
     else current?.addEventListener('load', () => { if (current === frame && document.hasFocus()) current.focus() }, { once: true })
+  },
+  prepare: async ({ uri, url }: { uri?: string, url?: string }) => {
+    const answer = loaded && Boolean(url?.startsWith('plugin-stream://')) && refusals-- <= 0
+    prepared.push({ uri, url, loaded, answer })
+    return answer
   },
 }
