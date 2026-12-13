@@ -135,6 +135,18 @@ test('a media is a movie or a series by its format, and neither while no source 
 })
 
 const BOOKS = [{ type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'JP' }, { type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'KR' }]
+const drawnKind = (media: object) => {
+  const drawn = { ...FINISHED, ...media }
+  return {
+    card: draw(<MediaCard media={drawn as never} to="/media/anilist:21"/>).text('.cover > .kind-tag'),
+    row: draw(<MediaRow media={drawn as never} to="/media/anilist:21"/>).text('.heading > .kind'),
+  }
+}
+
+test('a search card tags its picture and a row names its kind under its title, as home\'s cards tag theirs', () => {
+  expect([...KINDS, ...BOOKS].map(drawnKind))
+    .toEqual([['Movie'], ['Series'], ['Series'], [], ['Series'], ['Manga'], ['Webtoon']].map(kind => ({ card: kind, row: kind })))
+})
 
 test('a card\'s line leaves out a format its tag already says, and keeps one that says more', () => {
   expect([card(FILM), card(AIRING), card(SPECIAL)]).toEqual([[], ['TV Show • 1180 episodes'], ['Special • 1 episode']])

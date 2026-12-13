@@ -13,6 +13,7 @@ import { builtInSources } from '../src/sources/built-in'
 import { READING_SITES } from '../src/sources/reading/sites'
 import { seasonKey } from '../src/sources/offline/normalize'
 import { mediaSeasonNow } from '../src/sources/season'
+import { DISPLAY_MODE_KEY } from '../src/router/search/display'
 import { DESKTOP, firstRowTitles } from '../scripts/capture-store'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { drawMontserrat } from './montserrat'
@@ -586,6 +587,105 @@ test('a search lists a hit with no year, no picture and no other source\'s id af
   const hits = () => page.locator('.grid a.title-text').evaluateAll(links => links.map(link => link.getAttribute('href')))
   await expect.poll(async () => (await hits()).map(href => href?.includes('watchmode:011104498')))
     .toEqual([false, false, false, false, false, false, true])
+})
+
+// The owner's answer of 2026-12-13 (APP-1397): each search result names its kind in home's words, in every layout.
+// Watchmode's seven hits for "breaking bad": four shows, a limited series among them, and three films
+const BREAKING_KINDS = [
+  ['Breaking Bad', 'Series'], ['Breaking Bad Wolf', 'Movie'], ['Breaking Bad Fortune Teller', 'Series'], ['Breaking Bad: Original Minisodes', 'Series'],
+  ['Breaking in Badly', 'Movie'], ['Breaking the Deal with My Hockey Bad Boy', 'Series'], ['Breaking Bad', 'Movie'],
+]
+const searchAs = async (page: Page, mode: string, host = '127.0.0.1') => {
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [DISPLAY_MODE_KEY, mode])
+  await page.goto(at(host, '/search?q=breaking%20bad'))
+}
+// each result's title and the kind it names, or null for none
+const kindsIn = (page: Page, item: string, title: string, kind: string) => page.locator(item).evaluateAll((items, [title, kind]) =>
+  items.map(item => [item.querySelector(title!)?.textContent, item.querySelector(kind!)?.textContent ?? null]), [title, kind])
+// WCAG's contrast of white text on a white picture under a black band of `alpha`, the worst a cover can be
+const onWhiteUnder = (alpha: number) => {
+  const channel = (1 - alpha) * 255 / 255
+  const luminance = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  return 1.05 / (luminance + 0.05)
+}
+
+test('a search\'s grid names each result\'s kind under its title, on a band dark enough to read it over a white cover, at 1440 and 390 px', async ({ page }) => {
+  await searchAs(page, 'grid')
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('127.0.0.1', '/search?q=breaking%20bad'))
+    await expect.poll(() => kindsIn(page, '.grid > .category-item', '.title-text', '.kind-line'), { message: `${width} px` }).toEqual(BREAKING_KINDS)
+    const drawn = await page.locator('.grid > .category-item').evaluateAll(cards => cards.map(card => {
+      const alphas = [...getComputedStyle(card.querySelector('.information')!).backgroundImage.matchAll(/rgba\(0, 0, 0, ([\d.]+)\)/g)].map(match => Number(match[1]))
+      const band = card.querySelector('.information')!.getBoundingClientRect()
+      const title = card.querySelector('.title')!.getBoundingClientRect()
+      const line = card.querySelector('.kind-line')!
+      const box = line.getBoundingClientRect()
+      return {
+        alpha: alphas[0],
+        color: getComputedStyle(line).color,
+        under: box.top >= title.bottom - 0.5 && box.bottom <= card.getBoundingClientRect().bottom + 0.5,
+        // the band fades in over its top 1rem, so the line sits below that, on its full darkness
+        onTheBand: box.top >= band.top + 10,
+      }
+    }))
+    for (const { alpha, color, under, onTheBand } of drawn) {
+      expect({ color, under, onTheBand }, `${width} px`).toEqual({ color: 'rgb(255, 255, 255)', under: true, onTheBand: true })
+      expect(onWhiteUnder(alpha!), `${width} px: the line over a white cover`).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+  // the control: home's cards have no line under their titles, and keep today's band
+  await page.goto(at('127.0.0.1'))
+  const home = row(page, 'Current season').locator('xpath=..').locator('.category-item').first()
+  await expect(home).toBeVisible()
+  await expect(home.locator('.kind-line')).toHaveCount(0)
+  const alpha = await home.locator('.information').evaluate(band => Number(getComputedStyle(band).backgroundImage.match(/rgba\(0, 0, 0, ([\d.]+)\)/)?.[1]))
+  expect(alpha).toBe(0.5)
+  expect(onWhiteUnder(alpha), 'the control: today\'s band is too light for a small line').toBeLessThan(4.5)
+})
+
+test('a search\'s cards tag each picture with its kind, and a film\'s line no longer says Movie, at 1440 and 390 px', async ({ page }) => {
+  await searchAs(page, 'card')
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('127.0.0.1', '/search?q=breaking%20bad'))
+    await expect.poll(() => kindsIn(page, '.cards > a', '.cover .title', '.cover > .kind-tag'), { message: `${width} px` }).toEqual(BREAKING_KINDS)
+    const inside = await page.locator('.cards > a').evaluateAll(cards => cards.map(card => {
+      const cover = card.querySelector('.cover')!.getBoundingClientRect()
+      const { left, right, top, bottom } = card.querySelector('.kind-tag')!.getBoundingClientRect()
+      return left > cover.left && right < cover.right && top > cover.top && bottom < cover.bottom
+    }))
+    expect(inside, `${width} px: each tag on its picture`).toEqual(BREAKING_KINDS.map(() => true))
+    const lines = await page.locator('.cards > a .meta').allTextContents()
+    expect(lines.filter(line => line.split(' • ').includes('Movie')), `${width} px`).toEqual([])
+  }
+})
+
+test('a search\'s list names each result\'s kind under its title on a phone, where the Format column is hidden, and only there', async ({ page }) => {
+  await searchAs(page, 'list')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(at('127.0.0.1', '/search?q=breaking%20bad'))
+  await expect.poll(() => kindsIn(page, '.rows > a', '.heading > .title', '.heading > .kind')).toEqual(BREAKING_KINDS)
+  const rows = page.locator('.rows > a')
+  for (const index of BREAKING_KINDS.keys()) {
+    await expect(rows.nth(index).locator('.heading > .kind')).toBeVisible()
+    await expect(rows.nth(index).locator('.format')).toHaveCSS('display', 'none')
+  }
+  const under = await rows.evaluateAll(rows => rows.map(row => row.querySelector('.kind')!.getBoundingClientRect().top >= row.querySelector('.title')!.getBoundingClientRect().bottom - 0.5))
+  expect(under).toEqual(BREAKING_KINDS.map(() => true))
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  for (const index of BREAKING_KINDS.keys()) {
+    await expect(rows.nth(index).locator('.format')).toHaveCSS('display', 'flex')
+    await expect(rows.nth(index).locator('.heading > .kind'), 'a computer keeps its Format column alone').toBeHidden()
+  }
+})
+
+test('movies.fkn.app\'s search names every result Movie, as its home\'s cards do', async ({ page }) => {
+  await searchAs(page, 'grid', 'movies.localhost')
+  const kinds = () => page.locator('.grid > .category-item .kind-line').allTextContents()
+  await expect.poll(kinds).toEqual(['Movie', 'Movie', 'Movie'])
+  await expect(page.locator('.grid > .category-item')).toHaveCount(3)
 })
 
 test('a Popular row draws nothing while JustWatch is off, rather than the store\'s films and shows', async ({ page }) => {

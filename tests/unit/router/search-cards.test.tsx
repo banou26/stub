@@ -143,3 +143,19 @@ describe.each(['grid', 'card', 'list'])('search results drawn as %s', mode => {
     expect(page.posters()[0]).toEqual(['Re:ZERO Season 4', undefined])
   })
 })
+
+// a film, a show, a manga, a webtoon and a work no source typed, each with no other source's shelf
+const KINDS = [
+  { type: 'MOVIE', categories: ['ANIME', 'MOVIE'] },
+  { type: 'TV', categories: ['ANIME', 'SERIES'] },
+  { type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'JP' },
+  { type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'KR' },
+  { type: null, categories: ['ANIME', 'SERIES'] },
+].map((kind, index) => ({ ...media(`cl:mal:${70000 + index}`, `Kind ${index}`), ...kind }))
+
+describe.each([['grid', '.kind-line'], ['card', '.cover > .kind-tag'], ['list', '.heading > .kind']])('search results drawn as %s', (mode, kind) => {
+  test('each result names its kind in home\'s words, and a work no source typed names none', async () => {
+    const page = await open(mode, KINDS)
+    expect(page.cards().map(card => card.querySelector(kind)?.textContent ?? null)).toEqual(['Movie', 'Series', 'Manga', 'Webtoon', null])
+  })
+})
