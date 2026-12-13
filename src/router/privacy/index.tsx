@@ -184,8 +184,9 @@ const Privacy = () => (
     </ul>
     <p>
       A chapter opened in stub's reader is read from that site's chapter page the same way (www.webtoons.com for WEBTOON),
-      and its pictures load from the same image server. stub first tries to open each chapter without using
-      your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your
+      and its pictures load from the same image server. If you choose pages cut at gaps, stub loads that chapter's
+      pictures through the proxy, so it can look for the gaps on your device. It keeps nothing of them and sends them
+      nowhere else. stub first tries to open each chapter without using your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your
       account. Tapas can link that request to you.
     </p>
     <p>
