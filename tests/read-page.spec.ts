@@ -556,7 +556,7 @@ test('reader search takes over the one bar on small screens, closes with Escape 
   await search.click()
   await expect(input).toBeFocused()
   // Closing before the button was fully hidden masked a lost focus return after a longer search.
-  await expect.poll(() => search.evaluate(button => getComputedStyle(button).visibility)).toBe('hidden')
+  await expect(bar.locator('button.search-toggle')).toHaveCSS('visibility', 'hidden')
   await input.fill('hello')
   await input.press('Escape')
   await expect(input).toBeHidden()
