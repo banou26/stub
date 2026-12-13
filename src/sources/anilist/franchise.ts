@@ -1,6 +1,6 @@
 // AniList's franchise rules, which the extractor and home's Recommended for you both read: the relations that make one
-// franchise, a sortable day, and recommendations folded one franchise to a card. Import free, so the page loads it
-// without the extractor.
+// franchise, a start date as a card and as a graph node read it, and recommendations folded one franchise to a card.
+// Import free, so the page loads it without the extractor.
 
 /**
  * The relations a franchise WALK may follow, which is not all of them.
@@ -22,17 +22,27 @@ export const FRANCHISE_EDGES = new Set([
 type Day = { year?: number | null, month?: number | null, day?: number | null }
 
 /**
- * A sortable day, zero padded, out of the parts AniList publishes.
- *
- * The YEAR ALONE is not enough for the one thing this graph is for. A franchise routinely puts two
- * cours and a film in the same year, and a year-only key files all three into one column, which is
- * exactly where the reading order stops being visible. A missing month or day sorts to the start of
- * the year, which is the right guess for a work whose exact date nobody recorded.
+ * A sortable day, zero padded, out of the parts AniList publishes: what a card and a recommended franchise's earliest
+ * pick read. A missing month or day reads as the first.
  */
 export const franchiseDate = (date: Day | null | undefined): string | undefined => {
   if (!date?.year) return undefined
   const pad = (value: number | null | undefined) => String(value ?? 1).padStart(2, '0')
   return `${date.year}-${pad(date.month)}-${pad(date.day)}`
+}
+
+/**
+ * A start date as far as AniList publishes it: `2027`, `2027-05` or `2027-05-12`, which a graph node carries.
+ *
+ * The graph's columns are its works in date order. A franchise routinely puts two cours and a film in one year, so
+ * the day is kept wherever there is one, and a work dated by its year alone is nearly always one not yet released
+ * (11 of 568 works, 2026-12-13): read as January 1 it would sit before that year's dated works, where the layout
+ * puts a short date after them (`inStoryOrder`).
+ */
+export const publishedDate = (date: Day | null | undefined): string | undefined => {
+  if (!date?.year) return undefined
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return [String(date.year), ...date.month ? [pad(date.month), ...date.day ? [pad(date.day)] : []] : []].join('-')
 }
 
 /** A work as far as these rules read it: AniList's `Media` with its relations' ids. */

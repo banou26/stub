@@ -9,7 +9,7 @@ import { ExternalLinkType, Maybe, Media, MediaExternalLink, MediaStatus, MediaTa
 import { desc, img, makeEpisode, makeMedia, makeMovieEpisode, normalizePage } from '../utils'
 import { MEDIA_SEASONS, MediaSeasonName } from '../season'
 import { createAnilistFrontendSession } from './frontend'
-import { FRANCHISE_EDGES, foldFranchises, franchiseDate, recommendedPicks } from './franchise'
+import { FRANCHISE_EDGES, foldFranchises, franchiseDate, publishedDate, recommendedPicks } from './franchise'
 import { ANILIST_KINDS, type AnilistType } from './kinds'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
 import { readingHandles } from '../reading/links'
@@ -717,7 +717,7 @@ const franchiseNode = (node: { id?: number | null, format?: string | null, statu
   uri: `${origin}:${node.id}`,
   format: node.format ?? undefined,
   episodeCount: node.episodes ?? undefined,
-  startDate: franchiseDate(node.startDate),
+  startDate: publishedDate(node.startDate),
   status:
     node.status === MediaStatus.NotYetReleased ? GQLMediaStatus.NotYetReleased
     : node.status === MediaStatus.Releasing ? GQLMediaStatus.Releasing

@@ -21,8 +21,11 @@ export type FranchiseEdge = {
 
 export type Franchise = { nodes: readonly FranchiseNode[], edges: readonly FranchiseEdge[] }
 
-/** A start date as it sorts, an undated work after every dated one. */
-const sortableDate = (date: string | null | undefined): string => date ?? '9999'
+/**
+ * A start date as it sorts. One known to its year or its month alone (`2027`, `2027-05`, as AniList and IMDb give a
+ * work with no day yet) comes after every dated work of that year or month, and an undated work after everything.
+ */
+const sortableDate = (date: string | null | undefined): string => (date ?? '9999').padEnd('2027-05-12'.length, '-99')
 
 /**
  * The pairs that say the same thing from opposite ends.
@@ -183,7 +186,8 @@ export const nodeTitle = (node: FranchiseNode): string => node.titles?.[0]?.titl
  * The order a series happened in: by start date, then by title where two works share a day.
  *
  * Works with NO date sort last rather than first. A missing date is usually an unannounced entry, and
- * putting those at the front would open the timeline with the thing furthest from being watchable.
+ * putting those at the front would open the timeline with the thing furthest from being watchable. A work dated by
+ * its year alone is the same kind of entry one step nearer, and sorts last within that year (`sortableDate`).
  */
 export const inStoryOrder = (nodes: readonly FranchiseNode[]): FranchiseNode[] =>
   [...nodes].sort((a, b) =>

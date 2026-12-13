@@ -72,6 +72,11 @@ describe('canonicalEdges', () => {
     expect(canonicalEdges([edge('remake', 'original', 'ALTERNATIVE')], nodes), 'only the later one named it').toEqual(one)
   })
 
+  test('a version dated by its year alone is the later of that year', () => {
+    const both = [edge('a', 'b', 'ALTERNATIVE'), edge('b', 'a', 'ALTERNATIVE')]
+    expect(canonicalEdges(both, [node('a', { startDate: '2027' }), node('b', { startDate: '2027-12-20' })])).toEqual([{ from: 'b', to: 'a', relation: 'ALTERNATIVE' }])
+  })
+
   test('a dated version comes before an undated one, and two of one date, or of none, go by their uris', () => {
     const both = [edge('b', 'a', 'ALTERNATIVE'), edge('a', 'b', 'ALTERNATIVE')]
     expect(canonicalEdges(both, [node('a'), node('b', { startDate: '2020-01-01' })])).toEqual([{ from: 'b', to: 'a', relation: 'ALTERNATIVE' }])
@@ -147,6 +152,20 @@ describe('layoutFranchise', () => {
     })
     expect(columnOf(layout, 's1')).toBe(0)
     expect(columnOf(layout, 'unknown')).toBe(1)
+  })
+
+  test('a work dated by its year alone has the column after that year\'s dated works, and two such share it', () => {
+    const layout = layoutFranchise({
+      nodes: [
+        node('film', { startDate: '2027' }),
+        node('special', { startDate: '2027' }),
+        node('december', { startDate: '2027-12-20' }),
+        node('january', { startDate: '2027-01-10' }),
+      ],
+      edges: [],
+    })
+    expect(['january', 'december', 'film', 'special'].map(uri => columnOf(layout, uri))).toEqual([0, 1, 2, 2])
+    expect(layout.chain).toEqual([{ from: 'january', to: 'december' }, { from: 'december', to: 'film' }])
   })
 
   test('a cycle lays out instead of hanging, which a depth-first walk would not', () => {
@@ -337,6 +356,29 @@ describe('inStoryOrder', () => {
   test('and ties break on the title, so the same series draws the same way twice', () => {
     const same = { startDate: '2020-01-01' }
     expect(inStoryOrder([node('b', same), node('a', same)]).map(item => item.uri)).toEqual(['a', 'b'])
+  })
+
+  // AniList dates a work not yet released by its year alone, and IMDb some by year, or by year and month
+  test('a work dated by its year alone comes after every dated work of that year, and before the next year', () => {
+    const ordered = inStoryOrder([
+      node('next year', { startDate: '2028-01-05' }),
+      node('year alone', { startDate: '2027' }),
+      node('december', { startDate: '2027-12-20' }),
+      node('january', { startDate: '2027-01-10' }),
+      node('undated'),
+    ])
+    expect(ordered.map(item => item.uri)).toEqual(['january', 'december', 'year alone', 'next year', 'undated'])
+  })
+
+  test('and one dated by its year and month after the dated works of that month, before the next month and the year alone', () => {
+    const ordered = inStoryOrder([
+      node('year alone', { startDate: '2027' }),
+      node('june', { startDate: '2027-06-01' }),
+      node('may alone', { startDate: '2027-05' }),
+      node('end of may', { startDate: '2027-05-31' }),
+      node('april', { startDate: '2027-04-30' }),
+    ])
+    expect(ordered.map(item => item.uri)).toEqual(['april', 'end of may', 'may alone', 'june', 'year alone'])
   })
 })
 
