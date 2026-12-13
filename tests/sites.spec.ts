@@ -745,7 +745,7 @@ test('a click in this tab carries a source FKN holds for this tab alone to the n
   expect(await page.evaluate(() => localStorage.getItem('stub-enabled-plugins'))).toBeNull()
 })
 
-test('from 1266 px the site links sit beside the wordmark, and a desktop keeps the search centred', async ({ page }) => {
+test('from 1220 px the site links sit beside the wordmark, and a desktop keeps the search centred', async ({ page }) => {
   const searchBox = async (host: string) => {
     await page.goto(at(host))
     await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible()
