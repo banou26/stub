@@ -420,6 +420,31 @@ test('the header\'s icon, from 1024 px, and Calendar in the wordmark\'s menu, be
   }
 })
 
+// a host with no site links (a sandbox tenant, a pages.dev preview) is stub's, and has no wordmark menu to hold Calendar
+test('on a host with no site links the header\'s icon stands beside My list\'s from 630 px, and lands on the calendar', async ({ page }) => {
+  test.setTimeout(240_000)
+  for (const [width, icon] of [[1920, true], [1024, true], [1023, true], [769, true], [768, true], [630, true], [629, false], [390, false]] as const) {
+    const where = `${width} px`
+    await page.setViewportSize({ width, height: 800 })
+    await open(page, { host: '127.0.0.1', path: '/settings' })
+    await expect(page.getByRole('heading', { name: 'Settings' }), where).toBeVisible()
+    await expect(page.locator('header .sites-toggle'), `${where}: the control, no menu`).toHaveCount(0)
+    const link = page.locator('header .actions').getByRole('link', { name: 'Calendar', exact: true })
+    const list = page.locator('header .actions').getByRole('link', { name: 'My list', exact: true })
+    await (icon ? expect(link, where).toBeVisible() : expect(link, where).toBeHidden())
+    await (icon ? expect(list, `${where}: beside My list's`).toBeVisible() : expect(list, `${where}: as My list's`).toBeHidden())
+    expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
+    if (!icon) continue
+    const [start, search, actions] = await Promise.all([page.locator('header .start'), page.getByRole('textbox', { name: 'Search', exact: true }), page.locator('header .actions')].map(async box => (await box.boundingBox())!))
+    expect(search!.width, `${where}: the search keeps My list's 200 px floor`).toBeGreaterThanOrEqual(200)
+    expect(start!.x + start!.width, `${where}: nothing overlaps`).toBeLessThanOrEqual(search!.x)
+    expect(search!.x + search!.width, `${where}: nothing overlaps`).toBeLessThanOrEqual(actions!.x)
+    await link.click()
+    await expect(page, where).toHaveURL(at('127.0.0.1', '/calendar'))
+    await expect(page.getByRole('heading', { level: 1 }), where).toHaveText('Calendar')
+  }
+})
+
 test('in Arabic the page reads right to left: today on the right, the steps mirrored, nothing sideways', async ({ page }) => {
   for (const [width, height] of [[1920, 1080], [390, 844]] as const) {
     await page.setViewportSize({ width, height })

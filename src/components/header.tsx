@@ -50,7 +50,8 @@ const LONG_PRESS = 500
 const LINKS_FROM = 1266
 
 // below this the calendar's icon waits in the wordmark's menu, where Calendar always is: from it, with the links folded
-// below LINKS_FROM, the search keeps its whole 38rem beside the icon in every language on stub and anime (2026-12-13)
+// below LINKS_FROM, the search keeps its whole 38rem beside the icon in every language on stub and anime (2026-12-13).
+// A host with no site links has no such menu, so there the icon stands beside My list's down to its 630 px instead
 const CALENDAR_FROM = 1024
 
 // the word stays the link's name, and the link a 24 px target, as wide as the site arrow beside it
@@ -395,15 +396,18 @@ const style = css`
 
   /* the row's one optional button: below this it leaves the search field under 200 px from 480 px, and below 480 it
      pushes the search button into the wordmark (24 px over at 360, measured 2026-10-30); since the icon joined the
-     wordmark, at 620 it left the anime site's placeholder 4 px in tests/sites.spec.ts's WIDER_FONT (2026-11-05) */
+     wordmark, at 620 it left the anime site's placeholder 4 px in tests/sites.spec.ts's WIDER_FONT (2026-11-05). The
+     calendar's icon, the one way in on a host with no wordmark menu, goes with it: beside My list's from here the search
+     kept 214 px or more on 127.0.0.1 in en, ru, de and the pseudo-language in WIDER_FONT (2026-12-13) */
   @media (max-width: 629px) {
-    .list-link {
+    .list-link,
+    .calendar-link {
       display: none;
     }
   }
 
   @media (max-width: ${CALENDAR_FROM - 1}px) {
-    .calendar-link {
+    .calendar-link.in-menu {
       display: none;
     }
   }
@@ -790,7 +794,7 @@ export const Header = () => {
           : undefined}
         {offersCalendar()
           ? (
-            <Link to={getRoutePath(Route.CALENDAR)} className="icon-button calendar-link" aria-label={calendarLabel} title={calendarLabel}>
+            <Link to={getRoutePath(Route.CALENDAR)} className={siteLinks.length ? 'icon-button calendar-link in-menu' : 'icon-button calendar-link'} aria-label={calendarLabel} title={calendarLabel}>
               <CalendarDays size={20}/>
             </Link>
           )
