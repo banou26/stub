@@ -25,8 +25,9 @@ const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', 
 // unpkg for the release's fkn.json, and without it a signed package runs unchecked on every device
 // that holds no list for Stub
 // it also names stub's own address, the sites it reaches and its store images, which the api's claim reader ignores
-// (it reads `app` and `signed` only)
-test('package.json claims the managed Stub app, says its releases are signed and names its address, sites and store images, and nothing else', () => {
+// (it reads `app` and `signed` only), and the one plugin stub mounts without the viewer adding it, the trailer player,
+// so that fkn.app can ask for the app and its plugin on one arrival card (FKN-1923) and not on two
+test('package.json claims the managed Stub app, says its releases are signed and names its address, sites, plugin and store images, and nothing else', () => {
   expect(pkg.name).toBe('@banou/stub')
   // the whole object, so a reserved key riding along is caught too; fkn-network.test.ts checks the sites and
   // store-listing.test.ts the images
@@ -35,6 +36,7 @@ test('package.json claims the managed Stub app, says its releases are signed and
     signed: true,
     url: 'https://stub.fkn.app/',
     network: expect.any(Array),
+    plugins: ['npm:@banou/ftube'],
     background: expect.any(String),
     cover: expect.any(String),
     screenshots: expect.any(Array),
