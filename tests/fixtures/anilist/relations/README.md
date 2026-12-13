@@ -22,3 +22,4 @@ and arrows as the one built of the batches.
 | `fullmetal-alchemist-121.json` | Fullmetal Alchemist, the 2003 series (121) | batches | 6 | 19 |
 | `made-in-abyss-97986.json` | Made in Abyss, the first season (97986) | batches | 4 | 20 |
 | `20th-century-boys-30003.json` | 20th Century Boys, a manga (30003) | `GetMedia` | 4 | 4 |
+| `haikyu-20464.json` | Haikyu, the first season (20464) | batches | 7 | 39 |

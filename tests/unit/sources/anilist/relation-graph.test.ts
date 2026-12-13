@@ -7,6 +7,7 @@ import { initiallyShown, isVideoFormat, layoutFranchise, onlyFormats } from '../
 import type { Franchise, Layout } from '../../../../src/utils/franchise-layout'
 import BOYS from '../../../fixtures/anilist/relations/20th-century-boys-30003.json'
 import FULLMETAL from '../../../fixtures/anilist/relations/fullmetal-alchemist-121.json'
+import HAIKYU from '../../../fixtures/anilist/relations/haikyu-20464.json'
 import ABYSS from '../../../fixtures/anilist/relations/made-in-abyss-97986.json'
 import CHAINSAW_MAN from './__fixtures__/anilist-manga-105778.json'
 
@@ -125,5 +126,31 @@ describe('Made in Abyss, from its first season', () => {
     expect(notForward(layout)).toEqual([])
     expect(columnOf(layout, SERIES)).toBe(0)
     expect(columnOf(layout, JOURNEYS_DAWN)).toBe(1)
+  })
+})
+
+describe('Haikyu, from its first season', () => {
+  // a film and a special not yet released, which AniList dates 2027 and no more
+  const [FILM, SPECIAL, DUMPSTER_BATTLE] = [174871, 187261, 153658]
+
+  test('its two works dated by the year alone keep that date, and share the column after every dated work', async () => {
+    const franchise = await franchiseOf(HAIKYU)
+    const dateOf = (id: number) => franchise.nodes.find(node => node.uri === uri(id))!.startDate
+    expect([FILM, SPECIAL, DUMPSTER_BATTLE].map(dateOf)).toEqual(['2027', '2027', '2024-02-16'])
+    const layout = firstView(franchise, 20464)
+    expect(columnOf(layout, FILM)).toBe(layout.columns - 1)
+    expect(columnOf(layout, SPECIAL)).toBe(layout.columns - 1)
+    expect(columnOf(layout, DUMPSTER_BATTLE)).toBe(layout.columns - 2)
+  })
+
+  test('a work dated in January 2027 would come before them, not after', async () => {
+    const franchise = await franchiseOf(HAIKYU)
+    // made, where every other work is AniList's: no dated work of 2027 is in the franchise yet
+    const january = { uri: 'made:january-2027', titles: [{ title: 'A January premiere' }], format: 'TV', startDate: '2027-01-10' }
+    const layout = firstView({ ...franchise, nodes: [...franchise.nodes, january] }, 20464)
+    const column = layout.nodes.find(node => node.uri === january.uri)!.column
+    expect(columnOf(layout, DUMPSTER_BATTLE)).toBeLessThan(column)
+    expect(columnOf(layout, FILM)).toBeGreaterThan(column)
+    expect(columnOf(layout, SPECIAL)).toBeGreaterThan(column)
   })
 })

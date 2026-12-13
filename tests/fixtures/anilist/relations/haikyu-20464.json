@@ -1,0 +1,454 @@
+{
+  "data": {
+    "Media": {
+      "id": 20464,
+      "format": "TV",
+      "startDate": { "year": 2014, "month": 4, "day": 6 },
+      "title": { "english": "HAIKYU!!" },
+      "relations": {
+        "edges": [
+          {
+            "relationType": "SUMMARY",
+            "node": {
+              "id": 21120,
+              "format": "MOVIE",
+              "startDate": { "year": 2015, "month": 7, "day": 3 },
+              "title": { "english": "Haikyu!! the Movie: The End and the Beginning" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "SEQUEL",
+                    "node": {
+                      "id": 21244,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2015, "month": 9, "day": 18 },
+                      "title": { "english": "Haikyuu!! the Movie: The Winner and the Loser" }
+                    }
+                  },
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 20464,
+                      "format": "TV",
+                      "startDate": { "year": 2014, "month": 4, "day": 6 },
+                      "title": { "english": "HAIKYU!!" }
+                    }
+                  },
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 65243,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 2, "day": 20 },
+                      "title": { "english": "Haikyu!!" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SUMMARY",
+            "node": {
+              "id": 21244,
+              "format": "MOVIE",
+              "startDate": { "year": 2015, "month": 9, "day": 18 },
+              "title": { "english": "Haikyuu!! the Movie: The Winner and the Loser" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 21120,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2015, "month": 7, "day": 3 },
+                      "title": { "english": "Haikyu!! the Movie: The End and the Beginning" }
+                    }
+                  },
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 20464,
+                      "format": "TV",
+                      "startDate": { "year": 2014, "month": 4, "day": 6 },
+                      "title": { "english": "HAIKYU!!" }
+                    }
+                  },
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 65243,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 2, "day": 20 },
+                      "title": { "english": "Haikyu!!" }
+                    }
+                  },
+                  {
+                    "relationType": "SEQUEL",
+                    "node": {
+                      "id": 98884,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2017, "month": 9, "day": 15 },
+                      "title": { "english": "Haikyu!! The Movie: Talent and Sense" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SOURCE",
+            "node": {
+              "id": 65243,
+              "format": "MANGA",
+              "startDate": { "year": 2012, "month": 2, "day": 20 },
+              "title": { "english": "Haikyu!!" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "SPIN_OFF",
+                    "node": {
+                      "id": 86054,
+                      "format": "MANGA",
+                      "startDate": { "year": 2014, "month": 9, "day": 22 },
+                      "title": { "english": "Let’s! Haikyu?!" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 20464,
+                      "format": "TV",
+                      "startDate": { "year": 2014, "month": 4, "day": 6 },
+                      "title": { "english": "HAIKYU!!" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 20992,
+                      "format": "TV",
+                      "startDate": { "year": 2015, "month": 10, "day": 4 },
+                      "title": { "english": "HAIKYU!! 2nd Season" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 21120,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2015, "month": 7, "day": 3 },
+                      "title": { "english": "Haikyu!! the Movie: The End and the Beginning" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 21244,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2015, "month": 9, "day": 18 },
+                      "title": { "english": "Haikyuu!! the Movie: The Winner and the Loser" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 21698,
+                      "format": "TV",
+                      "startDate": { "year": 2016, "month": 10, "day": 8 },
+                      "title": { "english": "HAIKYU!! 3rd Season" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 98884,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2017, "month": 9, "day": 15 },
+                      "title": { "english": "Haikyu!! The Movie: Talent and Sense" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 106625,
+                      "format": "TV",
+                      "startDate": { "year": 2020, "month": 1, "day": 11 },
+                      "title": { "english": "HAIKYU!! TO THE TOP" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 107351,
+                      "format": "OVA",
+                      "startDate": { "year": 2017, "month": 8, "day": 4 },
+                      "title": { "english": "HAIKYU!! - Special Feature! The Spring Tournament of Their Youth" }
+                    }
+                  },
+                  {
+                    "relationType": "SPIN_OFF",
+                    "node": {
+                      "id": 109512,
+                      "format": "MANGA",
+                      "startDate": { "year": 2019, "month": 5, "day": 13 },
+                      "title": { "english": "Haikyu-bu!!" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 111790,
+                      "format": "OVA",
+                      "startDate": { "year": 2020, "month": 1, "day": 10 },
+                      "title": { "english": "HAIKYU!! LAND VS. AIR" }
+                    }
+                  },
+                  {
+                    "relationType": "ALTERNATIVE",
+                    "node": {
+                      "id": 60987,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2011, "month": 4, "day": 25 },
+                      "title": { "romaji": "Haikyuu!!" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 113538,
+                      "format": "TV",
+                      "startDate": { "year": 2020, "month": 10, "day": 3 },
+                      "title": { "english": "HAIKYU!! TO THE TOP Part 2" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 91850,
+                      "format": "NOVEL",
+                      "startDate": { "year": 2013, "month": 6, "day": 4 },
+                      "title": { "romaji": "Haikyuu!! Shousetsu-ban!!" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 125493,
+                      "format": "NOVEL",
+                      "startDate": { "year": 2020, "month": 11, "day": 18 },
+                      "title": { "romaji": "Haikyuu!! Shousetsuban!! Karasuno Koukou" }
+                    }
+                  },
+                  {
+                    "relationType": "CONTAINS",
+                    "node": {
+                      "id": 77000,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2013, "month": 1, "day": 4 },
+                      "title": { "english": "Nisekyu!!" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 147972,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2022, "month": 4, "day": 25 },
+                      "title": { "english": "Haikyu!!: Special One-Shot - A Party Reignited" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 153658,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2024, "month": 2, "day": 16 },
+                      "title": { "english": "HAIKYU!! The Dumpster Battle" }
+                    }
+                  },
+                  {
+                    "relationType": "CHARACTER",
+                    "node": {
+                      "id": 75757,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 11, "day": 26 },
+                      "title": { "english": "Food Wars!: Shokugeki no Soma" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 174198,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2024, "month": 2, "day": 5 },
+                      "title": { "english": "Haikyu!!: Special One-Shot - Nobuyuki Kai's Nightmare" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 174871,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2027, "month": null, "day": null },
+                      "title": { "romaji": "Haikyuu!!: VS Chiisana Kyojin" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 98885,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2017, "month": 9, "day": 29 },
+                      "title": { "english": "Haikyu!! The Movie: Battle of Concepts" }
+                    }
+                  },
+                  {
+                    "relationType": "ALTERNATIVE",
+                    "node": {
+                      "id": 181735,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2011, "month": 1, "day": 8 },
+                      "title": { "romaji": "Haikyuu!!" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 187261,
+                      "format": "SPECIAL",
+                      "startDate": { "year": 2027, "month": null, "day": null },
+                      "title": { "romaji": "Haikyuu!!: Bakemono-tachi no Iku Tokoro" }
+                    }
+                  },
+                  {
+                    "relationType": "SPIN_OFF",
+                    "node": {
+                      "id": 212204,
+                      "format": "MANGA",
+                      "startDate": { "year": 2026, "month": 1, "day": 5 },
+                      "title": { "romaji": "Sudate Hinagarasu" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 20992,
+              "format": "TV",
+              "startDate": { "year": 2015, "month": 10, "day": 4 },
+              "title": { "english": "HAIKYU!! 2nd Season" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "SEQUEL",
+                    "node": {
+                      "id": 21698,
+                      "format": "TV",
+                      "startDate": { "year": 2016, "month": 10, "day": 8 },
+                      "title": { "english": "HAIKYU!! 3rd Season" }
+                    }
+                  },
+                  {
+                    "relationType": "SUMMARY",
+                    "node": {
+                      "id": 98884,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2017, "month": 9, "day": 15 },
+                      "title": { "english": "Haikyu!! The Movie: Talent and Sense" }
+                    }
+                  },
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 65243,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 2, "day": 20 },
+                      "title": { "english": "Haikyu!!" }
+                    }
+                  },
+                  {
+                    "relationType": "SUMMARY",
+                    "node": {
+                      "id": 107351,
+                      "format": "OVA",
+                      "startDate": { "year": 2017, "month": 8, "day": 4 },
+                      "title": { "english": "HAIKYU!! - Special Feature! The Spring Tournament of Their Youth" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 21348,
+                      "format": "SPECIAL",
+                      "startDate": { "year": 2015, "month": 11, "day": 3 },
+                      "title": { "english": "HAIKYU!!: VS Failing Marks" }
+                    }
+                  },
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 20464,
+                      "format": "TV",
+                      "startDate": { "year": 2014, "month": 4, "day": 6 },
+                      "title": { "english": "HAIKYU!!" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "OTHER",
+            "node": {
+              "id": 115217,
+              "format": "OVA",
+              "startDate": { "year": 2020, "month": 3, "day": 4 },
+              "title": { "romaji": "Haikyuu!! Ningyou Anime" },
+              "relations": {
+                "edges": []
+              }
+            }
+          },
+          {
+            "relationType": "SIDE_STORY",
+            "node": {
+              "id": 20884,
+              "format": "OVA",
+              "startDate": { "year": 2014, "month": 11, "day": 9 },
+              "title": { "english": "HAIKYU!!: Lev Appears!" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 20464,
+                      "format": "TV",
+                      "startDate": { "year": 2014, "month": 4, "day": 6 },
+                      "title": { "english": "HAIKYU!!" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "OTHER",
+            "node": {
+              "id": 107263,
+              "format": "OVA",
+              "startDate": { "year": 2014, "month": 9, "day": 25 },
+              "title": { "english": "Haikyuu!! Quest Picture Drama" },
+              "relations": {
+                "edges": []
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
