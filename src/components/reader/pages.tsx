@@ -29,8 +29,22 @@ const DRAG = 12
 /** How far a finger goes up or down the screen in a swipe, which turns a page, in pixels. */
 const SWIPE = 40
 
-/** What the page's clicks, wheel and swipes leave alone: a control, the bars, the sidebar, a panel and a menu. */
+/** What the page's clicks and swipes leave alone: a control, the bars, the sidebar, a panel and a menu. */
 const CONTROLS = 'a, button, input, select, textarea, label, summary, .bar, .side, .scrim, [role="dialog"], [role="menu"]'
+
+/**
+ * What a wheel over it turns no page from: a panel and a menu. Over the bars and the sidebar it turns one, as it scrolls
+ * the strip there in Scroll.
+ */
+const HELD = '.scrim, [role="dialog"], [role="menu"]'
+
+/** Whether a box from `target` up scrolls on its own, `down` or up, as the wheel there scrolls it and not the window. */
+const scrolls = (target: Element, down: boolean) => {
+  for (let box: Element | null = target; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY) && (down ? box.scrollTop + box.clientHeight < box.scrollHeight - 1 : box.scrollTop > 0)) return true
+  }
+  return false
+}
 
 const style = css`
   /* the reader turns the pages, and the window moves only as they turn, but on the end's page, which scrolls on its own
@@ -163,14 +177,14 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  *
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so
  * a turn either way leaves no row of the strip only ever under them (`nextStart`, `createTurns`), also back to a page a
- * turn forward made with the bars gone. After the last page comes the chapter's end,
- * the strip's end at the page's top, which scrolls on its own where it is taller than the window. A click or a tap on
- * the window's end third turns to the next page, on its start third to the one before, mirrored right to left; on the
- * middle third it calls `onTap`; a drag and a click with a key held turn nothing. The keys `turnOf` names turn them,
- * and so do the wheel and a swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until
- * focused. A turn past either end turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told
- * each turn, by a key or not, not a jump to the first or last page. Nothing is turned while `paused`, and the keys that
- * would turn a page open no chapter then.
+ * turn forward made with the bars gone. After the last page comes the chapter's end, the strip's end at the page's top,
+ * which scrolls on its own where it is taller than the window. A click or a tap on the window's end third turns to the
+ * next page, on its start third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag
+ * and a click with a key held turn nothing. The keys `turnOf` names turn them, and so do the wheel, over the bars and the
+ * sidebar too, and a swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until focused. A
+ * turn past either end turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told each turn, by
+ * a key or not, not a jump to the first or last page. Nothing is turned while `paused`, and the keys that would turn a
+ * page open no chapter then.
  */
 export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, room, onTurned, onTap }: {
   mode: PageMode
@@ -365,12 +379,16 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     let moved = 0
     let turned = false
     const wheeled = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || !inPage(event)) return
+      const target = event.target
+      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || !(target instanceof Element)) return
       if (event.timeStamp - rested > WHEEL_REST_MS) {
         moved = 0
         turned = false
       }
       rested = event.timeStamp
+      // a gesture over a panel, a menu or a box that scrolls on its own turns nothing to its end, as the browser keeps a
+      // gesture's scroll on the box it started on
+      turned ||= props.current.paused || Boolean(target.closest(HELD)) || scrolls(target, event.deltaY > 0)
       if (turned) return
       moved += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1)
       if (Math.abs(moved) < WHEEL_TURNS) return

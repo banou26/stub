@@ -4951,3 +4951,47 @@ test.describe('pages on a phone, back with the bars shown again', () => {
     }
   })
 })
+
+test('in a page mode a wheel turns a page over the bars and the sidebar as over the picture, with the mouse still on Next after Next too, and none over an open menu', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const next = bottomBar(page).getByRole('link', { name: /Next chapter/ })
+  await expect(next).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  const wheelDown = async (why: string, turns = true) => {
+    const from = await pageStart(page)
+    await page.mouse.wheel(0, 100)
+    if (turns) await expect.poll(() => pageStart(page), why).toBeGreaterThan(from + 300)
+    await page.waitForTimeout(400)
+    if (!turns) expect(await pageStart(page), why).toBe(from)
+  }
+  const over = async (target: { boundingBox: () => Promise<{ x: number, y: number, width: number, height: number } | null> }) => {
+    const box = (await target.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  }
+  await over(next)
+  await wheelDown('over Next chapter')
+  expect(await bars(page), 'the mouse off the picture keeps the bars').toEqual([true, true])
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await startsAt(page, -64)
+  await wheelDown('after it, the mouse still on Next')
+  await over(topBar(page).locator('h1 .chapter'))
+  await wheelDown('over the top bar, off its controls')
+  await over(bottomBar(page).getByRole('button', { name: /^Width: / }))
+  await wheelDown('over Width')
+  await widthControl(page).click()
+  await over(page.getByRole('menu'))
+  await wheelDown('over Width\'s open menu', false)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await showSidebar(page).click()
+  await expect(sidebar(page)).toBeVisible()
+  await over(sidebar(page).locator('h1'))
+  await wheelDown('over the sidebar')
+})
