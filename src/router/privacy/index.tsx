@@ -96,12 +96,13 @@ const Privacy = () => (
       status, with no chapter or volume in the post, and when it is completed; any other raise of a chapter or a volume is
       posted with its number once you have allowed reading posts on Social, the latest one alone when you raise several
       within half an hour. A novel or a light novel is never posted.
-      Under the switch you choose the categories posted, Anime, Series and Movies until you change them, and Manga and
-      Webtoons once you turn them on. In Tracking, Never post titles tagged lets you exclude genres and tags.
-      The 18+ filter covers every title AniList marks adult. While a category of its kind, videos or reads, is off, or you keep any genre or tag out,
+      You choose the categories posted, Anime, Series and Movies until you change them, and Manga and
+      Webtoons once you turn them on, and the genres and tags whose titles are never posted, where 18+ stands for every
+      title AniList marks adult. While a category of its kind, videos or reads, is off, or you keep any genre or tag out,
       a save made before a title's details are known is not posted, and while you keep any out, an anime, a manga or a
       webtoon is posted only once AniList has answered for it. Social keeps these posts and shows them to the people you
-      chose there, where you can delete them. Turning the switch off stops new posts. Changes to your filters apply from the next post.
+      chose there, where you can delete them. Turning the switch off stops new posts, and a change applies
+      from the next post.
     </p>
     <p>
       If you turn on Share live activity on Social in <Link to="/settings#tracking">Settings, under Tracking</Link>,
@@ -109,8 +110,8 @@ const Privacy = () => (
       the title, the episode, its picture, your playback progress and a link to its page on stub. A chapter you read in
       stub's reader is shared the same way, from your first scroll in it until two minutes pass without one, then as
       paused for two more minutes: the book, the chapter's number, the book's cover and a link to its page on stub, and
-      never where you are in the chapter. The same category and tag filters apply to posts and live activity.
-      Changes take effect immediately for live activity. Social can show that activity on Discord if you connected
+      never where you are in the chapter. A title your choices keep out is not shared, as it would
+      not be posted, and a change to them applies at once. Social can show that activity on Discord if you connected
       Discord there. It clears when playback ends or you leave the page, and turning the switch off stops sharing.
     </p>
     <p>
