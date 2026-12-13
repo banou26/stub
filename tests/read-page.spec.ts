@@ -132,6 +132,9 @@ const TAPAS_PICTURES = /^https:\/\/us-a\.tapas\.io\//
 /** Tapas's picture host, as each test answers it: a GIF that moves for a .gif address, else a box of one colour. */
 const tapasPicture = (url: string) => /\.gif\?/.test(url) ? { contentType: 'image/gif', body: MOVING_GIF } : { contentType: 'image/svg+xml', body: boxSvg(url) }
 
+// The reader alone exceeds one CI shard's budget. Each worker has its own build, port and browser contexts.
+test.describe.configure({ mode: 'parallel' })
+
 test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
   await page.route(PICTURES, route => route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(route.request().url()) }))
@@ -146,7 +149,19 @@ const topBar = (page: Page) => page.locator('.bar.top')
 const bottomBar = (page: Page) => page.locator('.bar.bottom')
 const place = (page: Page) => page.locator('.bar.top .place, .side .place')
 const line = (page: Page) => page.locator('.line')
-const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+const overflowX = (page: Page) => page.evaluate(() => {
+  // With a stable gutter and hidden overflow, Linux Chromium includes the gutter in clientWidth
+  // but excludes it from scrollWidth. Measure against the actual space left for the page.
+  const root = document.documentElement
+  return root.scrollWidth - Math.min(root.clientWidth, Math.round(root.getBoundingClientRect().width))
+})
+
+test('the overflow check detects two extra pixels even inside a reserved scrollbar gutter', async ({ page }) => {
+  await page.setContent('<!doctype html><style>html{overflow:hidden;scrollbar-gutter:stable}body{margin:0}</style><main>Chapter</main>')
+  expect(await overflowX(page)).toBe(0)
+  await page.locator('main').evaluate(box => { box.style.width = 'calc(100% + 2px)' })
+  expect(await overflowX(page)).toBe(2)
+})
 
 /** Opens `chapter` in the reader and waits for its boxes, `count` of them. */
 const openChapter = async (page: Page, chapter: string, count: number) => {
@@ -4294,18 +4309,21 @@ test('one picture each: each picture is a page, whole, as large as the strip\'s 
   await sizedPictures312(page, [[800, 1280], [800, 8000], [1600, 800], [800, 1280], [800, 1280]])
   await openChapter(page, EN_312, 5)
   await expect.poll(() => drawn(page, 0)).toBe(800)
+  // A classic scrollbar reserves part of the 1440 px viewport. The strip centres in the space left.
+  const available = await page.evaluate(() => document.documentElement.getBoundingClientRect().width)
+  const left = (width: number) => Math.round((available - width) / 2)
   // the bars shown as the chapter opens, 64 px over the picture and 76 under it: the picture as tall as the room between
-  expect(await drawnPicture(page, 0), 'a page, as tall as the screen between the bars').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [483, 64, 475, SCREEN - 64 - 76] })
+  expect(await drawnPicture(page, 0), 'a page, as tall as the screen between the bars').toEqual({ box: [left(800), 0, 800, SCREEN], fit: 'contain', picture: [left(475), 64, 475, SCREEN - 64 - 76] })
   await expect(place(page)).toHaveText('0%')
   await page.mouse.click(1300, 450)
   await startsAt(page, SCREEN, 'the next picture')
   await expect.poll(() => drawn(page, 1)).toBe(800)
-  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen, between the bars the mouse in the margin keeps').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [682, 64, 76, SCREEN - 64 - 76] })
+  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen, between the bars the mouse in the margin keeps').toEqual({ box: [left(800), 0, 800, SCREEN], fit: 'contain', picture: [left(76), 64, 76, SCREEN - 64 - 76] })
   await expect(place(page), 'the place by picture').toHaveText('20%')
   await page.keyboard.press('PageDown')
   await startsAt(page, 2 * SCREEN)
   await expect.poll(() => drawn(page, 2)).toBe(1600)
-  expect(await drawnPicture(page, 2), 'the wide one to the strip\'s width, centred down the screen').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [320, 250, 800, 400] })
+  expect(await drawnPicture(page, 2), 'the wide one to the strip\'s width, centred down the screen').toEqual({ box: [left(800), 0, 800, SCREEN], fit: 'contain', picture: [left(800), 250, 800, 400] })
   await expect(boxes(page).nth(1), 'and nothing of the one before').not.toBeInViewport()
   await expect(boxes(page).nth(3), 'nor of the one after').not.toBeInViewport()
   expect(await coverTop(page), 'no cover: a box is a page').toBe(null)
@@ -4320,7 +4338,7 @@ test('one picture each: each picture is a page, whole, as large as the strip\'s 
   await startsAt(page, 0, 'Home: the first')
   await expect.poll(() => drawn(page, 0)).toBe(800)
   await page.setViewportSize({ width: 1440, height: 700 })
-  await expect.poll(() => drawnPicture(page, 0), 'a window less tall, a page less tall').toEqual({ box: [320, 0, 800, 700], fit: 'contain', picture: [501, 0, 438, 700] })
+  await expect.poll(() => drawnPicture(page, 0), 'a window less tall, a page less tall').toEqual({ box: [left(800), 0, 800, 700], fit: 'contain', picture: [left(700 * 800 / 1280), 0, 438, 700] })
   await page.keyboard.press('PageDown')
   await startsAt(page, 700)
   expect(await overflowX(page)).toBe(0)
@@ -4936,6 +4954,7 @@ test.describe('swipes on a phone', () => {
     await startsAt(page, at, 'down: back')
     await swipe(page, [60, 400], [330, 420])
     await page.waitForTimeout(300)
+    expect(page.url(), 'a sideways swipe stays in the chapter').toBe(reader(EN_312))
     await startsAt(page, at, 'sideways: none')
     expect(await overflowX(page)).toBe(0)
   })

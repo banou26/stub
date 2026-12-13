@@ -56,6 +56,8 @@ const style = css`
      it scrolls */
   html:has(&) {
     scrollbar-gutter: stable;
+    /* A sideways swipe on a page must not trigger Chromium's history navigation. */
+    overscroll-behavior-x: contain;
   }
   html:has(&:not(.at-end)) {
     overflow: hidden;
