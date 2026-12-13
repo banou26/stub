@@ -1,13 +1,13 @@
 import type { ChapterPicture } from '../../sources/reading/pages'
 import type { PageMode } from '../../utils/reader-view'
-import type { Turn } from './pagination'
+import type { Room, Turn } from './pagination'
 
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
-import { atMark, createTurns, findGap, GAP_FROM, lastStart, markOf, nextStart, previousStart, sideOf, turnOf } from './pagination'
+import { atMark, createTurns, findGap, gapBand, lastStart, markOf, nextStart, previousStart, sideOf, turnOf } from './pagination'
 import { stripLayout } from './strip'
 
 /** The shortest band that ends a page at a gap, as a share of the strip's width: taller than the room between two lines of a bubble's text. */
@@ -94,14 +94,13 @@ const style = css`
 const keyOf = (mark: number) => Math.round(mark * 1e7)
 
 /**
- * Where the page starting `at` ends at a gap, down the strip laid out at `edges` (`element`, its boxes `wide`), a page
- * `screen` tall: its last third read from the pictures drawn there, each from the bytes the page holds (./picture-bytes.ts)
- * and so readable, for `findGap`. `pending` while a picture of that third has not arrived or its bytes are still read;
- * null where it has no gap or a picture of it cannot be read, drawn from its own address or given up on.
+ * Where a page ends at a gap between `from` and `to` down the strip laid out at `edges` (`element`, its boxes `wide`),
+ * the band `gapBand` gives: read from the pictures drawn there, each from the bytes the page holds (./picture-bytes.ts)
+ * and so readable, for `findGap`. `pending` while a picture of it has not arrived or its bytes are still read; null where
+ * it has no gap or a picture of it cannot be read, drawn from its own address or given up on.
  */
-const cutOf = (element: HTMLOListElement, edges: readonly number[], at: number, screen: number, wide: number): number | null | 'pending' => {
-  const from = at + screen * GAP_FROM
-  const to = at + screen
+const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number, to: number, wide: number): number | null | 'pending' => {
+  if (to - from < 1) return null
   const drawn: [number, HTMLImageElement][] = []
   for (let index = Math.max(0, edges.findIndex(edge => edge > from) - 1); index < edges.length - 1 && edges[index]! < to; index++) {
     const box = element.children[index] as HTMLElement | undefined
@@ -149,14 +148,16 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], at: number, 
  *   wholly where there is none or a picture cannot be read. A page's cut, once found, is kept for the visit.
  * - `image`: each picture a page, whole (the strip drawn in boxes, `page` tall).
  *
- * After the last page comes the chapter's end, the strip's end at the page's top. A click or a tap on the window's end
- * third turns to the next page, on its start third to the one before, mirrored right to left; on the middle third it
- * calls `onTap`; a drag and a click with a key held turn nothing. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
+ * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so a
+ * turn leaves no row of the strip only ever under them (`nextStart`). After the last page comes the chapter's end, the
+ * strip's end at the page's top. A click or a tap on the window's end third turns to the next page, on its start third
+ * to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag and a click with a key held
+ * turn nothing. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
  * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside
- * (`stepOf`). `onTurned` is told each turn, not a jump to the first or last page. Nothing is turned while `paused`, and
- * the keys that would turn a page open no chapter then.
+ * (`stepOf`). `onTurned` is told each turn, by a key or not, not a jump to the first or last page. Nothing is turned
+ * while `paused`, and the keys that would turn a page open no chapter then.
  */
-export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, onTurned, onTap }: {
+export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, room, onTurned, onTap }: {
   mode: PageMode
   pictures: readonly ChapterPicture[]
   heights: ReadonlyMap<number, number>
@@ -165,7 +166,8 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   paused: boolean
   strip: () => HTMLOListElement | null | undefined
   area: () => HTMLElement | null
-  onTurned: (turn: 'next' | 'previous') => void
+  room: (turn?: 'next' | 'previous', key?: boolean) => Room
+  onTurned: (turn: 'next' | 'previous', key: boolean) => void
   onTap: () => void
 }) => {
   const intl = useIntl()
@@ -175,39 +177,40 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   // each page's cut once found (`markOf`), by where it starts, at the strip's width and page's height they were found at
   const cuts = useRef(new Map<number, number | null>())
   const shape = useRef('')
-  const props = useRef({ mode, pictures, heights, page, inset, paused, onTurned, onTap })
-  props.current = { mode, pictures, heights, page, inset, paused, onTurned, onTap }
+  const props = useRef({ mode, pictures, heights, page, inset, paused, room, onTurned, onTap })
+  props.current = { mode, pictures, heights, page, inset, paused, room, onTurned, onTap }
 
   const read = () => {
     const element = strip()
     if (!element) return
-    const { mode, pictures, heights, page, inset } = props.current
+    const { mode, pictures, heights, page, inset, room } = props.current
     const { top, left, right, width } = element.getBoundingClientRect()
     const screen = innerHeight - inset
     const { edges } = stripLayout(pictures, width, heights, page)
     const at = inset - top
-    const now = `${mode} ${width} ${screen} ${inset}`
-    if (shape.current !== now) {
-      shape.current = now
+    const now = room()
+    const shaped = `${mode} ${width} ${screen} ${inset}`
+    if (shape.current !== shaped) {
+      shape.current = shaped
       cuts.current.clear()
       turns.current.clear()
     }
-    // where the page stops showing the strip, the rest of the screen covered: its cut, or the line its covered third
+    // where the page stops showing the strip, the rest of the screen covered: its cut, or the line its band still read
     // starts at. Never the strip's end, under which the chapter's end is drawn
     let end: number | undefined
-    let next: number | undefined
-    if (mode === 'gaps' && nextStart(edges, at, screen, mode) !== undefined) {
+    if (mode === 'gaps' && nextStart(edges, at, screen, mode, undefined, now) !== undefined) {
       const key = keyOf(markOf(edges, at))
       let cut = cuts.current.get(key)
       if (cut === undefined) {
-        const found = cutOf(element, edges, at, screen, width)
-        if (found === 'pending') end = next = at + screen * GAP_FROM
+        const [from, to] = gapBand(at, screen, now)
+        const found = cutOf(element, edges, from, to, width)
+        if (found === 'pending') end = from
         // by picture, so a height learned above the page moves the cut with it
         else cuts.current.set(key, cut = found === null ? null : markOf(edges, found))
       }
-      if (cut !== undefined && cut !== null) end = next = atMark(edges, cut)
+      if (cut !== undefined && cut !== null) end = atMark(edges, cut)
     }
-    return { element, edges, screen, at, first: at - scrollY, end, next, left, right, width }
+    return { edges, screen, at, first: at - scrollY, end, now, left, right, width }
   }
 
   // the cover and the buttons, for the page now shown: drawn at once after a turn, before the browser paints
@@ -232,29 +235,30 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     paint()
   }
 
-  /** Turns the page as `turn` says, and whether it did: none past either end. */
-  const turn = (turn: Turn): boolean => {
+  /** Turns the page as `turn` says, by a key or not, and whether it did: none past either end. */
+  const turn = (turn: Turn, key = false): boolean => {
     const now = read()
     if (!now) return false
-    const { edges, screen, at, first, next } = now
-    const { mode, onTurned } = props.current
+    const { edges, screen, at, first, end, now: here } = now
+    const { mode, room, onTurned } = props.current
     const length = edges.at(-1)!
     if (turn === 'next') {
       if (at >= length - 0.5) return false
-      go(at, atMark(edges, turns.current.forward(edges, markOf(edges, at), markOf(edges, nextStart(edges, at, screen, mode, next) ?? length))))
-      onTurned('next')
+      const next = nextStart(edges, at, screen, mode, end, here, room('next', key)) ?? length
+      go(at, atMark(edges, turns.current.forward(edges, markOf(edges, at), markOf(edges, next))))
+      onTurned('next', key)
       return true
     }
     if (turn === 'previous') {
-      const previous = previousStart(edges, at, screen, mode, first)
+      const previous = previousStart(edges, at, screen, mode, first, here)
       const to = turns.current.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous))
       if (to === undefined) return false
       go(at, atMark(edges, to))
-      onTurned('previous')
+      onTurned('previous', key)
       return true
     }
     turns.current.clear()
-    const to = turn === 'first' ? first : lastStart(edges, screen, mode, first)
+    const to = turn === 'first' ? first : lastStart(edges, screen, mode, first, here)
     if (Math.abs(to - at) >= 0.5) go(at, to)
     return true
   }
@@ -296,7 +300,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       // a panel open over the page takes the keys wherever the focus is: no page turns behind it, nor does the chapter
       // beside open
       if (props.current.paused) return event.preventDefault()
-      if (turning.current(turn)) event.preventDefault()
+      if (turning.current(turn, true)) event.preventDefault()
     }
     const inPage = (event: Event) => {
       const target = event.target as Element

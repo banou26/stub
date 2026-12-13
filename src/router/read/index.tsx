@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import type { RouteParams } from '../path'
 import type { ChapterAnswer, ChapterPicture, ListedChapter } from '../../sources/reading/pages'
 import type { ReadingSite } from '../../sources/reading/sites'
+import type { Room } from '../../components/reader/pagination'
 import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Offer } from './log-in'
 
@@ -215,6 +216,16 @@ export const style = css`
   /* each picture a page from the window's top, the bars over it as over the strip */
   &.one-each:not(.with-side) {
     padding-top: 0;
+  }
+
+  /* and while they show, the picture whole between them */
+  &.one-each:not(.with-side):not(.bars-gone) > .strip > li > img {
+    box-sizing: border-box;
+    padding-block-start: calc(var(--fkn-inset-top, 0px) + var(--top));
+  }
+  &.one-each.with-bottom:not(.bars-gone) > .strip > li > img {
+    box-sizing: border-box;
+    padding-block-end: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
   }
 
   & > .bar {
@@ -1124,8 +1135,19 @@ const Chapter = () => {
   const inset = paged && side ? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stub-header-height')) * rem : 0
   const page = paged && mode === 'image' ? windowHeight - inset : undefined
   view.current = { page, inset }
-  // a turn forward hides the bars as a scroll down does, and a turn back leaves them as they are
-  const turned = (turn: 'next' | 'previous') => { if (turn === 'next') setBars(overPicture.current === false) }
+  // the bars after a turn: a turn forward hides them as a scroll down does, but for a mouse resting off the picture (a
+  // key's turn, as a key's scroll, hides them still), and a turn back leaves them as they are
+  const barsNow = useRef(bars)
+  barsNow.current = bars
+  const barsAfter = (turn?: 'next' | 'previous', key = false) => turn === 'next' ? !key && overPicture.current === false : barsNow.current
+  const turned = (turn: 'next' | 'previous', key: boolean) => { if (turn === 'next') setBars(barsAfter(turn, key)) }
+  // what of a page the bars hide where they show, at its top and its bottom, now or after a turn: under the top bar, and
+  // over the bottom one, which a translate takes off the screen without changing either
+  const room = (turn?: 'next' | 'previous', key?: boolean): Room => {
+    if (side || !barsAfter(turn, key)) return [0, 0]
+    const [top, bottom] = ['top', 'bottom'].map(which => root.current?.querySelector<HTMLElement>(`:scope > .bar.${which}`))
+    return [top ? Number.parseFloat(getComputedStyle(top).top) + top.offsetHeight : 0, bottom?.offsetHeight ?? 0]
+  }
   useEffect(() => {
     showReaderSidebar(side)
     // the mouse is not followed beside the sidebar, so where it is once the bars are back is unknown
@@ -1549,6 +1571,7 @@ const Chapter = () => {
                         paused={panel}
                         strip={() => root.current?.querySelector('ol.strip')}
                         area={() => root.current}
+                        room={room}
                         onTurned={turned}
                         onTap={() => setBars(shown => !shown)}
                       />

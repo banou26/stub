@@ -3768,8 +3768,10 @@ test('overlapping pages: the window no longer scrolls; a click on the end third 
   await page.mouse.click(1000, 450)
   await startsAt(page, -64 + STEP, 'the end third: the next page')
   await expect.poll(() => bars(page), 'a turn forward hides the bars').toEqual([false, false])
+  // the mouse in the margin shows the bars and keeps them through the turn: the page starts so the overlap is in sight
+  // under the top bar
   await page.mouse.click(1300, 450)
-  await startsAt(page, -64 + 2 * STEP, 'in the margin too')
+  await startsAt(page, -64 + 2 * STEP - 64, 'in the margin too')
   await page.mouse.click(720, 450)
   await expect.poll(() => bars(page)).toEqual([true, true])
   await page.mouse.click(400, 450)
@@ -3854,9 +3856,10 @@ test('right to left, the thirds and the arrows mirror: the left third and the le
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
-  await page.mouse.click(100, 450)
+  // on the picture, which the mouse over it keeps the bars off
+  await page.mouse.click(400, 450)
   await startsAt(page, -64 + STEP, 'the left third, the end side')
-  await page.mouse.click(1300, 450)
+  await page.mouse.click(1040, 450)
   await startsAt(page, -64, 'the right third, the start side')
   await page.keyboard.press('ArrowLeft')
   await startsAt(page, -64 + STEP, 'the left arrow, the next page')
@@ -3973,7 +3976,8 @@ test('reading a chapter page by page counts it once its last page is shown and r
   await expect(count(page)).toHaveValue('311', { timeout: 30_000 })
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflowY), 'pages, not a scroll').toBe('hidden')
   await page.keyboard.press('End')
-  await startsAt(page, LAST, 'End: the last page')
+  const bottom = await bottomBar(page).evaluate(bar => (bar as HTMLElement).offsetHeight)
+  await startsAt(page, LAST + bottom, 'End: the last page, the strip\'s end over the bottom bar shown as the chapter opens')
   await expect(place(page)).toHaveText('100%')
   await page.waitForTimeout(1_500)
   await expect(count(page), 'the control: End to the last page').toHaveValue('311')
@@ -4187,17 +4191,24 @@ const sizedPictures312 = async (page: Page, sizes: readonly (readonly [number, n
   })
 }
 
-/** How the picture of box `index` is drawn: its box, and the picture's own rectangle inside it, as `object-fit: contain` draws it. */
+/**
+ * How the picture of box `index` is drawn: its box, and the picture's own rectangle inside it, as `object-fit: contain`
+ * draws it in the picture's content box.
+ */
 const drawnPicture = (page: Page, index: number) => boxes(page).nth(index).evaluate(box => {
   const img = box.querySelector('img')
   if (!img?.naturalWidth) return 'not drawn'
   const { left, top, width, height } = box.getBoundingClientRect()
-  const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight)
+  const own = img.getBoundingClientRect()
+  const style = getComputedStyle(img)
+  const [x, y] = [own.left + Number.parseFloat(style.paddingLeft), own.top + Number.parseFloat(style.paddingTop)]
+  const [wide, tall] = [own.width - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight), own.height - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)]
+  const scale = Math.min(wide / img.naturalWidth, tall / img.naturalHeight)
   const [drawnWidth, drawnHeight] = [img.naturalWidth * scale, img.naturalHeight * scale]
   return {
     box: [left, top, width, height].map(Math.round),
-    fit: getComputedStyle(img).objectFit,
-    picture: [left + (width - drawnWidth) / 2, top + (height - drawnHeight) / 2, drawnWidth, drawnHeight].map(Math.round),
+    fit: style.objectFit,
+    picture: [x + (wide - drawnWidth) / 2, y + (tall - drawnHeight) / 2, drawnWidth, drawnHeight].map(Math.round),
   }
 })
 
@@ -4208,12 +4219,13 @@ test('one picture each: each picture is a page, whole, as large as the strip\'s 
   await sizedPictures312(page, [[800, 1280], [800, 8000], [1600, 800], [800, 1280], [800, 1280]])
   await openChapter(page, EN_312, 5)
   await expect.poll(() => drawn(page, 0)).toBe(800)
-  expect(await drawnPicture(page, 0), 'a page, as tall as the screen').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [439, 0, 563, SCREEN] })
+  // the bars shown as the chapter opens, 64 px over the picture and 77 under it: the picture as tall as the room between
+  expect(await drawnPicture(page, 0), 'a page, as tall as the screen between the bars').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [483, 64, 474, SCREEN - 64 - 77] })
   await expect(place(page)).toHaveText('0%')
   await page.mouse.click(1300, 450)
   await startsAt(page, SCREEN, 'the next picture')
   await expect.poll(() => drawn(page, 1)).toBe(800)
-  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [675, 0, 90, SCREEN] })
+  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen, between the bars the mouse in the margin keeps').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [682, 64, 76, SCREEN - 64 - 77] })
   await expect(place(page), 'the place by picture').toHaveText('20%')
   await page.keyboard.press('PageDown')
   await startsAt(page, 2 * SCREEN)
@@ -4625,4 +4637,114 @@ test('in a page mode a drag that starts in the margin turns no page, nor does a 
   await startsAt(page, -64, `a click with a key held`)
   await page.mouse.click(1350, 450)
   await startsAt(page, -64 + STEP, 'the control: a click')
+})
+
+/**
+ * The rows of the strip in sight on the page shown, from and to down the strip: under the top bar and over the bottom one
+ * where they show, over the cover, inside the window and the strip.
+ */
+const inSight = (page: Page) => page.evaluate(() => {
+  const strip = document.querySelector('ol.strip')!.getBoundingClientRect()
+  const shown = (bar: Element | null) => {
+    const box = bar?.getBoundingClientRect()
+    return box && box.top >= -0.5 && box.bottom <= innerHeight + 0.5 ? box : undefined
+  }
+  const cover = document.querySelector<HTMLElement>('.page-cover')
+  const from = Math.max(shown(document.querySelector('.bar.top'))?.bottom ?? 0, strip.top, 0)
+  const to = Math.min(shown(document.querySelector('.bar.bottom'))?.top ?? innerHeight, cover && !cover.hidden ? cover.getBoundingClientRect().top : innerHeight, strip.bottom, innerHeight)
+  return [from - strip.top, to - strip.top] as const
+})
+/** The rows of a strip `length` long that no band of `seen` shows, to a pixel. */
+const unseen = (seen: readonly (readonly [number, number])[], length: number) => {
+  const holes: [number, number][] = []
+  let reach = 0
+  for (const [from, to] of [...seen].sort(([one], [other]) => one - other)) {
+    if (from > reach + 1) holes.push([Math.round(reach), Math.round(from)])
+    reach = Math.max(reach, to)
+  }
+  if (reach < length - 1) holes.push([Math.round(reach), Math.round(length)])
+  return holes
+}
+/** Waits for the page shown to be drawn and its cover to stay where it is. */
+const settled = async (page: Page) => {
+  await expect.poll(() => pageDrawn(page)).toBe(true)
+  let last: number | null | undefined
+  await expect.poll(async () => {
+    const now = await coverTop(page)
+    const same = now === last
+    last = now
+    return same
+  }, { intervals: [150] }).toBe(true)
+}
+/** Turns pages forward with `turn` from the page shown to the end's, and answers the rows in sight on each. */
+const walk = async (page: Page, turn: () => Promise<unknown>) => {
+  const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+  const seen: (readonly [number, number])[] = []
+  for (let pages = 0; pages < 300; pages++) {
+    await settled(page)
+    seen.push(await inSight(page))
+    const at = await pageStart(page)
+    await turn()
+    await expect.poll(() => pageStart(page)).not.toBe(at)
+    if (await pageStart(page) >= length - 1) return { seen, length }
+  }
+  throw new Error('no end')
+}
+
+test('with the bars shown, as the mouse resting in the margin keeps them, every row of the strip is in sight on a page, overlapping and cut at gaps', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await gutters312(page)
+  for (const mode of ['overlap', 'gaps'] as const) {
+    await keepMode(page, mode)
+    await openChapter(page, EN_312, 30)
+    await page.mouse.move(1340, 450)
+    await expect.poll(() => bars(page), `${mode}: the mouse in the margin, the bars shown`).toEqual([true, true])
+    const { seen, length } = await walk(page, () => page.mouse.click(1340, 450))
+    expect(await bars(page), `${mode}: shown still`).toEqual([true, true])
+    expect(unseen(seen, length), `${mode}: no row only ever under the bars`).toEqual([])
+  }
+})
+
+test('one picture each: while the bars show, the picture shown is whole between them, and with them gone it takes the window\'s height', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await keepMode(page, 'image')
+  await sizedPictures312(page, [[800, 1280], [800, 8000], [800, 1280]])
+  await openChapter(page, EN_312, 3)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  await expect.poll(() => drawn(page, 0)).toBe(800)
+  expect(await bars(page), 'the bars shown as the chapter opens').toEqual([true, true])
+  const [top, bottom] = await Promise.all([topBar(page).boundingBox(), bottomBar(page).boundingBox()])
+  const between = async (index: number, why: string) => {
+    const { picture } = await drawnPicture(page, index) as { picture: number[] }
+    expect([picture[1]! >= top!.y + top!.height - 1, picture[1]! + picture[3]! <= bottom!.y + 1], why).toEqual([true, true])
+  }
+  await between(0, 'the first picture between the bars')
+  await page.keyboard.press('PageDown')
+  await startsAt(page, SCREEN)
+  await expect.poll(() => bars(page)).toEqual([false, false])
+  await expect.poll(async () => (await drawnPicture(page, 1) as { picture: number[] }).picture[3], 'the bars gone, the window\'s height').toBe(SCREEN)
+  await page.mouse.click(720, 450)
+  await expect.poll(() => bars(page)).toEqual([true, true])
+  await between(1, 'shown again, between them again')
+})
+
+test.describe('pages on a phone held sideways', () => {
+  test.use({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true })
+
+  test('every row of the strip is in sight on a page, the first page\'s under the bars too, overlapping and cut at gaps', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await gutters312(page)
+    for (const mode of ['overlap', 'gaps'] as const) {
+      await keepMode(page, mode)
+      await openChapter(page, EN_312, 30)
+      await rowsAnswered(page, 'webtoon:en.2154-313')
+      expect(await bars(page), `${mode}: the bars shown as the chapter opens`).toEqual([true, true])
+      const { seen, length } = await walk(page, () => page.touchscreen.tap(800, 200))
+      expect(unseen(seen, length), mode).toEqual([])
+    }
+  })
 })

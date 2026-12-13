@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { atMark, createTurns, findGap, lastStart, markOf, nextStart, previousStart, sideOf, STEP, turnOf } from '../../../src/components/reader/pagination'
+import { atMark, createTurns, findGap, gapBand, lastStart, markOf, nextStart, previousStart, sideOf, STEP, turnOf } from '../../../src/components/reader/pagination'
 import { boxesOf, edgesOf, placeOf } from '../../../src/components/reader/strip'
 import { pages as tapasPages } from '../../../src/sources/tapas/pages'
 import { pages } from '../../../src/sources/webtoon/pages'
@@ -123,6 +123,23 @@ test('cut at gaps: a page with a gap ends at it and the next starts there; one w
     expect(after, `${name}: a cut near the end starts the last page`).toBeCloseTo(late + screen * 0.9, 6)
     expect(nextStart(edges, after, screen, 'gaps'), `${name}: which is the last`).toBeUndefined()
   }
+})
+
+test('with the bars shown, no row is only ever under them: a turn goes no further than the last row in sight, less the top bar\'s room after it, and the last page ends over the bottom bar', () => {
+  const edges = edgesOf(madeOf(Array.from({ length: 20 }, () => 1280), 800), 800)
+  const length = edges.at(-1)!
+  const [screen, bars, gone] = [900, [64, 77] as const, [0, 0] as const]
+  expect(nextStart(edges, 0, screen, 'overlap', undefined, bars, gone), 'shown, then gone: 88 percent, the bottom bar inside the overlap').toBe(792)
+  expect(nextStart(edges, 0, screen, 'overlap', undefined, bars, bars), 'shown before and after: the first row in sight then under the top bar').toBe(792 - 64)
+  expect(nextStart(edges, 0, 390, 'overlap', undefined, [64, 76], gone), 'a phone held sideways, its bottom bar taller than the overlap: the last row in sight').toBe(390 - 76)
+  expect(nextStart(edges, 0, screen, 'gaps', 850, bars, gone), 'a cut under the bottom bar: the last row in sight').toBe(823)
+  expect(nextStart(edges, 0, screen, 'gaps', 700, bars, bars), 'a cut, the top bar over the next page: the cut in sight under it').toBe(700 - 64)
+  expect(lastStart(edges, screen, 'overlap', -64, bars), 'End with the bars shown: the strip\'s end over the bottom bar').toBe(length - screen + 77)
+  expect(nextStart(edges, length - screen, screen, 'overlap', undefined, bars, bars), 'the last page, the bars shown since and after: its end over the bar').toBe(length - screen + 77)
+  expect(nextStart(edges, length - screen, screen, 'overlap', undefined, bars, gone), 'and with them gone after: the end').toBeUndefined()
+  expect(previousStart(edges, 5000, screen, 'overlap', -64, bars), 'back with the bars shown: its last row in sight at the first here').toBe(5000 - (900 - 64 - 77))
+  expect(previousStart(edges, 5000, screen, 'overlap', -64, gone), 'the control: 88 percent with them gone').toBe(5000 - 792)
+  expect(gapBand(0, screen, bars), 'a gap looked for over the bottom bar alone').toEqual([600, 823])
 })
 
 test('one picture each: each picture is a page a screen tall, the first at the strip\'s top and the last the last picture', async () => {

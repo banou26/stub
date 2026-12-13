@@ -19,35 +19,58 @@ export const GAP_FROM = 2 / 3
 const EDGE = 0.5
 
 /**
+ * What of a page the bars hide while they show, at its top and at its bottom, in pixels. None where they are gone, and
+ * beside the sidebar, where a page starts under stub's header.
+ */
+export type Room = readonly [top: number, bottom: number]
+
+const NONE: Room = [0, 0]
+
+/**
  * Where the page after the one starting `at` starts, down the strip laid out at `edges` (`edgesOf`, or `boxesOf` for
  * "Pages, one picture each") with a page `screen` tall: the next picture's box in `image`; at `cut` where the page ends
- * at a gap; else STEP screens further, but never past the strip's last screen, so the last page ends at the strip's end.
- * Undefined on the last page, the one whose page reaches the strip's end: the chapter's end comes after it.
+ * at a gap; else STEP screens further, but never past the strip's last screen, so the last page ends at the strip's end,
+ * over the bottom bar where it shows. And never under the last row in sight with the bars as they show `now`, less the
+ * room the top bar takes `after` the turn, so no row is only ever under them. Undefined on the last page, the one showing
+ * the strip's end: the chapter's end comes after it.
  */
-export const nextStart = (edges: readonly number[], at: number, screen: number, mode: PageMode, cut?: number): number | undefined => {
+export const nextStart = (edges: readonly number[], at: number, screen: number, mode: PageMode, cut?: number, now: Room = NONE, after: Room = NONE): number | undefined => {
   const length = edges.at(-1)!
-  if (at + screen >= length - EDGE) return undefined
-  if (mode === 'image') return edges.find(edge => edge > at + EDGE)
-  return mode === 'gaps' && cut !== undefined && cut > at + EDGE ? cut : Math.min(at + screen * STEP, length - screen)
+  if (mode === 'image') return at + screen >= length - EDGE ? undefined : edges.find(edge => edge > at + EDGE)
+  const seen = at + screen - now[1]
+  if (seen >= length - EDGE) return undefined
+  const start = mode === 'gaps' && cut !== undefined && cut > at + EDGE
+    ? Math.min(cut, seen) - after[0]
+    : Math.min(Math.min(at + screen * STEP, seen) - after[0], length - screen + after[1])
+  return start > at + EDGE ? start : undefined
 }
 
 /**
- * Where the last page starts: the last picture's box in `image`, else the strip's last screen, or `first` for a strip a
- * page holds. `first` is where the first page starts, the window's top: above the strip's top by the room over it.
+ * Where the last page starts: the last picture's box in `image`, else where the strip's end shows over the bottom bar as
+ * it shows `now`, or `first` for a strip a page holds. `first` is where the first page starts, the window's top: above
+ * the strip's top by the room over it.
  */
-export const lastStart = (edges: readonly number[], screen: number, mode: PageMode, first: number): number =>
-  mode === 'image' ? edges.at(-2)! : Math.max(first, edges.at(-1)! - screen)
+export const lastStart = (edges: readonly number[], screen: number, mode: PageMode, first: number, now: Room = NONE): number =>
+  mode === 'image' ? edges.at(-2)! : Math.max(first, edges.at(-1)! - screen + now[1])
 
 /**
  * Where a turn back from the page starting `at` goes where no turn forward came to it: the last page from the chapter's
- * end, the picture's box before in `image`, else STEP screens back, never above `first`. Undefined on the first page.
+ * end, the picture's box before in `image`, else STEP screens back, but never so far that its last row in sight, with
+ * the bars as they show `now`, is over the first in sight here; never above `first`. Undefined on the first page.
  */
-export const previousStart = (edges: readonly number[], at: number, screen: number, mode: PageMode, first: number): number | undefined => {
+export const previousStart = (edges: readonly number[], at: number, screen: number, mode: PageMode, first: number, now: Room = NONE): number | undefined => {
   if (at <= first + EDGE) return undefined
-  if (at >= edges.at(-1)! - EDGE) return lastStart(edges, screen, mode, first)
+  if (at >= edges.at(-1)! - EDGE) return lastStart(edges, screen, mode, first, now)
   if (mode === 'image') return edges.findLast(edge => edge < at - EDGE) ?? first
-  return Math.max(first, at - screen * STEP)
+  return Math.max(first, at - Math.min(screen * STEP, screen - now[0] - now[1]))
 }
+
+/**
+ * Where the page starting `at`, `screen` tall, looks for a gap, from and to: its last third, over the room the bottom bar
+ * takes as the bars show `now`, so a page never ends under it.
+ */
+export const gapBand = (at: number, screen: number, now: Room = NONE): readonly [number, number] =>
+  [at + screen * GAP_FROM, at + screen - now[1]]
 
 /**
  * A place down the strip as the turns keep it, which a picture's height learned above it does not move: a place by
