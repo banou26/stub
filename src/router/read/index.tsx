@@ -415,7 +415,8 @@ export const style = css`
     }
   }
 
-  /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next */
+  /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next, and both
+     stay while a menu of theirs is open */
   &.bars-gone:not(:has(.bar [aria-expanded='true'])) .top:not(:has(:is(a, button):focus-visible, input:focus)) {
     translate: 0 calc(-100% - var(--fkn-inset-top, 0px));
   }
@@ -1022,9 +1023,10 @@ const Chapter = () => {
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
   const [panel, setPanel] = useState(false)
-  // Only a crossing changes the bars. Moving over the next picture, a click and an upward
-  // scroll must not immediately cancel one another. A stationary pointer can also get
-  // pointerenter events when the chapter changes underneath it, so use actual mouse moves.
+  // whether the mouse is over the strip, unknown until it moves: crossing the strip's edge hides the bars going in and
+  // brings them back coming out, and a move on either side changes nothing, so a click or a scroll up keeps them until
+  // the next crossing. Moves alone count, as a mouse resting still gets over and out events when the chapter changes
+  // under it, which are no crossing
   const overPicture = useRef<boolean | undefined>(undefined)
   const crossing = (over: boolean) => {
     if (overPicture.current === over) return
@@ -1043,7 +1045,8 @@ const Chapter = () => {
     place.current = { top, time: Math.round(progress * 1000) }
     const percent = progress === 1 ? 100 : Math.min(99, Math.round(progress * 100))
     setAt(at => at?.uri === chapterUri && at.percent === percent ? at : { uri: chapterUri, percent })
-    // by the window's own move, the viewer's or not: a scroll bar dragged up brings the bars back as a wheel does
+    // by the window's own move, the viewer's or not: a scroll bar dragged up brings the bars back as a wheel does, and a
+    // move down takes them away but with the mouse off the picture, on its way to a bar
     if (by && !sought.current) setBars(by < 0 || overPicture.current === false)
     sought.current = false
   }
@@ -1054,6 +1057,7 @@ const Chapter = () => {
   const side = roomy && display === 'sidebar'
   useEffect(() => {
     showReaderSidebar(side)
+    // the mouse is not followed beside the sidebar, so where it is once the bars are back is unknown
     overPicture.current = undefined
     setBars(true)
   }, [side])
@@ -1415,6 +1419,7 @@ const Chapter = () => {
       onPointerLeave={event => {
         if (!side && !panel && event.pointerType === 'mouse') crossing(false)
       }}
+      // a touch or a pen leaves where the mouse is unknown, so its scroll down hides the bars as it did
       onPointerDown={event => { if (event.pointerType !== 'mouse') overPicture.current = undefined }}
       className={[
         tools && !side && 'with-bottom', side && 'with-side',
