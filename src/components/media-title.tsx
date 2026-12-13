@@ -75,6 +75,7 @@ const style = css`
     }
 
     .kind-line {
+      flex: none;
       margin: -0.2rem 0 0.9rem;
       font-size: 1.3rem;
       font-weight: 600;
@@ -92,6 +93,14 @@ const style = css`
         rgba(0,0,0,0.6) calc(100% - 1rem),
         rgba(0,0,0,0) 100%
       );
+  }
+
+  /* a title taller than the card is cut at its end, so the kind line keeps its place under it; the clip reaches 2 px past
+     the box, so a glyph's outline still draws whole */
+  &.kinded .information .title {
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: 0.2rem;
   }
 
   &.full-title .information,

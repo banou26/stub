@@ -644,6 +644,29 @@ test('a search\'s grid names each result\'s kind under its title, on a band dark
   expect(onWhiteUnder(alpha), 'the control: today\'s band is too light for a small line').toBeLessThan(4.5)
 })
 
+test('a search\'s grid keeps each kind line inside its card, a title as long as the season\'s longest cut in its place, at 1440 and 390 px', async ({ page }) => {
+  const { season, year } = mediaSeasonNow()
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [DISPLAY_MODE_KEY, 'grid'])
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(at('anime.localhost', `/search?season=${season}&year=${year}`))
+    const drawn = () => page.locator('.grid > .category-item').evaluateAll(cards => cards.flatMap(card => {
+      const line = card.querySelector('.kind-line')
+      if (!line) return []
+      const box = card.getBoundingClientRect()
+      const own = line.getBoundingClientRect()
+      const title = card.querySelector('.title')!
+      const text = card.querySelector('.title-text')!.getBoundingClientRect()
+      return [{ title: title.textContent!, inside: own.top >= box.top - 0.5 && own.bottom <= box.bottom + 0.5, cut: text.bottom > title.getBoundingClientRect().bottom + 1 }]
+    }))
+    const longest = (cards: Awaited<ReturnType<typeof drawn>>) => cards.reduce((longest, card) => card.title.length > longest.title.length ? card : longest, { title: '', inside: true, cut: false })
+    await expect.poll(async () => longest(await drawn()).title.length, `${width} px: the control, the season's long titles are drawn`).toBeGreaterThanOrEqual(80)
+    const cards = await drawn()
+    expect(cards.filter(card => !card.inside).map(card => card.title), `${width} px: a line past its card`).toEqual([])
+    if (width === 390) expect(longest(cards).cut, '390 px: the longest title is the part cut').toBe(true)
+  }
+})
+
 test('a search\'s cards tag each picture with its kind, and a film\'s line no longer says Movie, at 1440 and 390 px', async ({ page }) => {
   await searchAs(page, 'card')
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
