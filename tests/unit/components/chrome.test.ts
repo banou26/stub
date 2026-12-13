@@ -44,7 +44,9 @@ describe("the plugin player's frame", () => {
 
 describe('the header search field', () => {
   const source = read('src/components/header.tsx')
-  const block = source.slice(source.indexOf('.search {'), source.indexOf('.actions {', source.indexOf('.search {')))
+  // the header's own style, past the collapsed field's rules above it, which the style takes in
+  const from = source.indexOf('.search {', source.indexOf('const style = css'))
+  const block = source.slice(from, source.indexOf('.actions {', from))
   const rulesOf = (selector: string) => {
     const from = block.indexOf(`${selector} {`)
     return from < 0 ? '' : block.slice(from, block.indexOf('}', from))
