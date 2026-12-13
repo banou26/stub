@@ -55,8 +55,8 @@ describe('navigateOver', () => {
     ])
   })
 
-  test('a preview opened from any other page keeps no page under it, as before: home, the lists, a watch page', () => {
-    for (const page of ['/', '/list', '/watch/ag:(anilist:207141)/ag:(anizip:19873-4)', MEDIA]) {
+  test('a preview opened from any other page keeps no page under it, as before: home, the lists, the calendar, a watch page', () => {
+    for (const page of ['/', '/list', '/calendar', '/watch/ag:(anilist:207141)/ag:(anizip:19873-4)', MEDIA]) {
       const written = at(page, null, 900)
       navigateOver('/media/ag:(anilist:182255)')
       expect(written, page).toEqual([['push', null, '/media/ag:(anilist:182255)']])
