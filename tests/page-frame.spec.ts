@@ -119,7 +119,7 @@ const areaDrawn = async (page: Page, width: number) => {
   await page.goto(`${origin}/title/${SEQUEL}`)
   for (const list of lists) await expect(page.locator(`${list} nav`)).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('footer')).toBeVisible()
-  await read('the title page', { text: ['footer a'], labels: ['footer .version', ...lists.flatMap(list => [`${list} nav`, `${list} nav button`])] })
+  await read('the title page', { text: ['footer a'], labels: ['footer .version', 'footer .source', ...lists.flatMap(list => [`${list} nav`, `${list} nav button`])] })
   for (const list of lists) await page.locator(`${list} nav button`).last().click()
   await read('a page picked', { hidden: lists.map(list => `${list} nav [role="status"]`) })
 
@@ -154,6 +154,65 @@ const areaDrawn = async (page: Page, width: number) => {
   }
   return { words, problems }
 }
+
+// The owner's answer of 2026-12-13 (APP-1376): GitHub's mark after the version at the footer's end, a link to the
+// repository the privacy page links, named Source code
+const WHITE_ON_BLACK = (alpha: number, under: number) => {
+  const luminance = (value: number) => {
+    const channel = value / 255
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+  }
+  const over = alpha * 255 + (1 - alpha) * under
+  return (luminance(over) + 0.05) / (luminance(under) + 0.05)
+}
+
+test('the footer ends with GitHub\'s mark after the version, a link to stub\'s code in a new tab with a focus ring, 44 px on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${origin}/privacy`)
+  const repository = await page.getByRole('link', { name: 'github.com/banou26/stub', exact: true }).getAttribute('href', { timeout: 30_000 })
+  const source = page.locator('footer').getByRole('link', { name: 'Source code', exact: true })
+  await expect(source).toHaveAttribute('href', repository!)
+  await expect(source).toHaveAttribute('target', '_blank')
+  await expect(source).toHaveAttribute('rel', 'noreferrer noopener')
+  await expect(source).toHaveAttribute('title', 'Source code')
+  await expect(source.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+  expect(await page.locator('footer > :last-child').evaluate(last => last.matches('a.source')), 'last on the row').toBe(true)
+
+  for (const [width, height, target] of [[1440, 900, 26], [390, 844, 44]] as const) {
+    await page.setViewportSize({ width, height })
+    const drawn = await page.locator('footer').evaluate(footer => {
+      const version = footer.querySelector('.version')!.getBoundingClientRect()
+      const link = footer.querySelector('.source')!
+      const box = link.getBoundingClientRect()
+      const mark = link.querySelector('svg')!.getBoundingClientRect()
+      return {
+        after: box.left >= version.right,
+        level: Math.abs((mark.top + mark.bottom) / 2 - (version.top + version.bottom) / 2) < 2,
+        mark: [mark.width, mark.height],
+        box: [box.width, box.height],
+        inside: box.right <= document.documentElement.clientWidth,
+        color: getComputedStyle(link).color,
+        page: getComputedStyle(document.body).backgroundColor,
+      }
+    })
+    expect(drawn, `${width} px`).toMatchObject({ after: true, level: true, mark: [18, 18], inside: true })
+    expect(Math.min(...drawn.box), `${width} px: the target`).toBeGreaterThanOrEqual(target)
+    const [, , , alpha = '1'] = drawn.color.match(/[\d.]+/g)!
+    const [under] = drawn.page.match(/\d+/)!.map(Number)
+    expect(WHITE_ON_BLACK(Number(alpha), under!), `${width} px: the mark against the page`).toBeGreaterThanOrEqual(3)
+  }
+
+  await page.locator('footer').getByRole('link', { name: 'Privacy', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(source).toBeFocused()
+  const ring = await source.evaluate(link => ({ visible: link.matches(':focus-visible'), outline: getComputedStyle(link).outline }))
+  expect(ring).toEqual({ visible: true, outline: 'rgba(255, 255, 255, 0.8) solid 2px' })
+
+  for (const path of ['/', '/settings', `/title/${SEQUEL}`]) {
+    await page.goto(`${origin}${path}`)
+    await expect(page.locator('footer').getByRole('link', { name: 'Source code', exact: true }), path).toHaveAttribute('href', repository!, { timeout: 30_000 })
+  }
+})
 
 test.describe('in German, Japanese and the pseudo-language', () => {
   for (const language of [PSEUDO, 'de', 'ja']) {
