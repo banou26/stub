@@ -101,6 +101,7 @@ const MEDIA_FRAGMENT = documentNamed('../../../../src/worker/resolvers/media/fra
 const EPISODE_FRAGMENT = documentNamed('../../../../src/worker/resolvers/episode/fragment.ts', 'EpisodeFragment')
 const HOME_PAGE = documentNamed('../../../../src/router/home/index.tsx', 'GetReleasingMediaPage')
 const SEARCH_PAGE = documentNamed('../../../../src/router/search/index.tsx', 'SearchMediaPage')
+const CALENDAR_PAGE = documentNamed('../../../../src/router/calendar/releases.ts', 'CalendarSeason')
 const SEARCH_CARD = documentNamed('../../../../src/router/search/index.tsx', 'SearchCard')
 const SCENE_MEDIA = documentNamed('../../../../src/router/search/scene.tsx', 'SceneMedia')
 const MEDIA_MODAL = documentNamed('../../../../src/router/home/media-details.tsx', 'GetMediaDetails')
@@ -826,11 +827,11 @@ const nonNull = (row: Record<string, unknown>, fields: readonly string[], where:
 
 const HANDLE_NODE_FIELDS = ['_id', 'uri', 'origin', 'id', 'url'] as const
 
-// The card is a CLOSED SET, which means a new selection has to extend it: the two cases below
-// execute the two listing documents by name, so a THIRD `mediaPage` document added anywhere in the
+// The card is a CLOSED SET, which means a new selection has to extend it: the three cases below
+// execute the three listing documents by name, so a FOURTH `mediaPage` document added anywhere in the
 // client would be checked by nothing at all. This is the case that notices.
-test('the client has exactly the two mediaPage documents the closed set executes', () => {
-  expect(mediaPageDocuments(clientSources())).toEqual(['GetReleasingMediaPage', 'SearchMediaPage'])
+test('the client has exactly the three mediaPage documents the closed set executes', () => {
+  expect(mediaPageDocuments(clientSources())).toEqual(['CalendarSeason', 'GetReleasingMediaPage', 'SearchMediaPage'])
   // the control, so a scan that reports absence is known to be able to report a presence
   expect(mediaPageDocuments([
     'const a = gql(`subscription ThirdPage($input: MediaPageInput!) { mediaPage(input: $input) { nodes { _id } } }`)',
@@ -882,6 +883,15 @@ test('and so does the search page document, which selects the wider half of the 
 
   const handles = node.handles as { node: Record<string, unknown> }[]
   for (const handle of handles) nonNull(handle.node, HANDLE_NODE_FIELDS, String(handle.node.uri))
+})
+
+// APP-1444 (a release calendar page): the season's listing with home's input, for each work's next episode
+test('and so does the release calendar\'s document, which reads each work\'s next episode', async () => {
+  const data = await execute(CALENDAR_PAGE, { input: { nodes: [{ uri: 'mal:39535' }] } })
+  const node = (data.mediaPage.nodes as Record<string, unknown>[])[0]!
+  nonNull(node, ['_id', 'uri'], 'card')
+  for (const field of ['titles', 'covers']) expect((node[field] as unknown[]).length, field).toBeGreaterThan(0)
+  expect(node.nextAiringEpisode).toEqual({ episodeNumber: 12, airingAt: '2021-04-04' })
 })
 
 // A scene search draws the search page's card of the show trace.moe named, and opens an episode of it by number,
