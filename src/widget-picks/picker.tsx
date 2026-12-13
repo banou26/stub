@@ -34,6 +34,7 @@ const pickerStyle = css`
   block-size: ${FULL_HEIGHT};
   padding: 10px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px;
   h2 { margin: 0; font-size: 0.875rem; font-weight: 650; display: flex; align-items: baseline; gap: 8px; }
@@ -50,7 +51,7 @@ const pickerStyle = css`
   }
   input::placeholder { color: var(--muted); opacity: 1; }
   input::-webkit-search-cancel-button { display: none; }
-  .body { display: grid; gap: 12px; min-block-size: 0; }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-block-size: 0; }
   @container picker (min-width: 560px) { .body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
   section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; min-block-size: 0; }
   .mine { grid-template-rows: minmax(0, 1fr); }

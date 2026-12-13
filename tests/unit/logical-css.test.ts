@@ -20,6 +20,8 @@ const TRULY_PHYSICAL: Record<string, string> = {
   'src/components/party-cursor.tsx': 'left: 0',
   'src/router/home/media-details.tsx': 'left: 0',
   'src/components/placeholder.tsx': 'linear-gradient(90deg',
+  // a title in its own direction lined up with a right to left page's start, which start and end cannot say
+  'src/widget-picks/ui.ts': 'text-align: right',
 }
 
 const PHYSICAL = /(?<![\w-])(?:(?:left|right|(?:margin|padding|border)-(?:left|right)(?:-\w+)?)\s*:\s*[^;}]+|text-align:\s*(?:left|right)\b|(?:linear-gradient\(\s*(?:90deg|270deg|to (?:left|right)\b))|box-shadow:\s*inset\s+-?(?:0?\.\d*[1-9]|[1-9])[\d.]*\w*)/g

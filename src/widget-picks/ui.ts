@@ -15,8 +15,9 @@ export const globalStyle = css`
   body { font: 0.8125rem/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* a title in its own direction (dir=auto) lines up with the page's start, so a Latin title stays beside its cover in a
-     right to left page: text-align: start would follow the title's own direction instead */
-  [dir='auto'] { text-align: match-parent; }
+     right to left page. Physical on purpose: start and end follow the title's own direction, and match-parent does not
+     reach the text of a line clamp in Chromium (measured 2026-12-13, 9.6 px off its edge) */
+  html[dir='rtl'] [dir='auto'] { text-align: right; }
   button, input { font: inherit; color: inherit; }
 `
 
