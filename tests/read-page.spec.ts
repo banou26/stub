@@ -4033,11 +4033,26 @@ test('the percent and the place kept are the same in Scroll and in each page mod
   const edge = () => boxes(page).nth(12).evaluate(box => box.getBoundingClientRect().top)
   expect(await topPicture(page)).toBe(12)
   const before = await edge()
+  // how far the window scrolls in Scroll once the chapter's end is drawn and stays as it is, which a page mode leaves
+  // as it was
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  const range = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+  let scrolls: number | undefined
+  await expect.poll(async () => {
+    const now = await range()
+    const same = now === scrolls
+    scrolls = now
+    return same
+  }, { intervals: [500] }).toBe(true)
   for (const mode of ['overlap', 'gaps', 'scroll', 'gaps', 'overlap'] as const) {
     await modeFromAnotherTab(page, mode)
     await expect.poll(() => page.evaluate(() => document.querySelector('.paged') !== null), mode).toBe(mode !== 'scroll')
     expect(Math.abs(await edge() - before), `${mode}: the picture at the top, within a pixel`).toBeLessThanOrEqual(1)
     await expect(place(page), `${mode}: the same percent`).toHaveText('40%')
+    if (mode === 'scroll') {
+      expect(await strip(page).evaluate(strip => (strip.parentElement as HTMLElement).style.minBlockSize), 'Scroll: the reader no taller than what it draws').toBe('')
+      expect(await range(), 'Scroll: the window scrolls as far as before the pages').toBe(scrolls)
+    }
   }
   for (const mode of ['overlap', 'gaps', 'image'] as const) {
     await keepMode(page, mode)
