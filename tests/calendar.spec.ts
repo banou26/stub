@@ -243,6 +243,61 @@ test('the steps: Previous week and Today wait on the first week, Next week leads
   await expect(step(page, 'Today')).toHaveAttribute('aria-disabled', 'true')
 })
 
+// a preview opened from the calendar was drawn over home, and closing it lost the calendar (measured live, 2026-12-13)
+test('a release opens its preview over the calendar, and Escape, its cross, a click outside it and Back each close it to the week and the place it was opened from, after a reload too', async ({ page }) => {
+  test.setTimeout(300_000)
+  const height = 800
+  await page.setViewportSize({ width: 1024, height })
+  // next week's Saturday as busy as this one's, so the page scrolls on it
+  const saturday = Array.from({ length: 16 }, (_, index) => ({ title: `Spec Next Saturday ${index + 1}`, at: paris(26, 14 + Math.floor(index / 2), index % 2 ? 30 : 0) }))
+  await open(page, { works: [...WEEK, ...saturday] })
+  await expect(cards(days(page).nth(3))).toHaveCount(16)
+  await step(page, 'Next week').click()
+  await expect(days(page).nth(3)).toHaveAttribute('data-day', '2026-12-26')
+  await expect(cards(days(page).nth(3))).toHaveCount(16)
+  const release = cards(days(page).nth(3)).nth(10)
+  await release.scrollIntoViewIfNeeded()
+  const y = await page.evaluate(() => scrollY)
+  expect(y, 'the control: the release is down the page').toBeGreaterThan(300)
+
+  const preview = page.locator('.modal')
+  const week = days(page).first().getByRole('heading', { level: 2 })
+  const calendar = at('stub.localhost', '/calendar?week=1')
+  const opens = async (way: string) => {
+    await release.click()
+    await expect(page, way).toHaveURL(/\/media\//)
+    await expect(preview.locator('h2.title'), way).toHaveText('Spec Next Saturday 11', { timeout: 30_000 })
+    await expect(days(page).first(), `${way}: the week under it`).toHaveAttribute('data-day', '2026-12-23')
+  }
+  const closed = async (way: string, place = true) => {
+    await expect(page, way).toHaveURL(calendar)
+    await expect(preview, way).toHaveCount(0)
+    await expect(week, way).toHaveText('Wednesday, December 23', { useInnerText: true })
+    if (place) await expect.poll(() => page.evaluate(() => scrollY), `${way}: where it was`).toBe(y)
+  }
+  for (const [way, close] of [
+    ['Escape', () => page.keyboard.press('Escape')],
+    ['its cross', () => preview.locator('> button.close').click()],
+    ['a click outside it', () => page.locator('[data-party-scroll]').click({ position: { x: 4, y: height / 2 } })],
+    ['Back', () => page.goBack()],
+  ] as const) {
+    await opens(way)
+    await close()
+    await closed(way)
+  }
+
+  // a reload draws the preview over the same week again, as over a search; Back then loads the calendar's own entry
+  for (const [way, close, place] of [['Escape after a reload', () => page.keyboard.press('Escape'), true], ['Back after a reload', () => page.goBack(), false]] as const) {
+    await opens(way)
+    await page.reload()
+    await expect(preview.locator('h2.title'), way).toHaveText('Spec Next Saturday 11', { timeout: 30_000 })
+    await expect(days(page).first(), `${way}: the week under it`).toHaveAttribute('data-day', '2026-12-23')
+    await expect(cards(days(page).nth(3)), `${way}: drawn again under it`).toHaveCount(16)
+    await close()
+    await closed(way, place)
+  }
+})
+
 test('while the season\'s listing is still out no day says it has nothing and Next week waits on no answer, then the week lands', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   // nothing past the week, so Next week has something to turn off once the listing lands
