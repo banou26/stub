@@ -41,8 +41,11 @@ rooms for watch parties, so stub has no server of its own.
   lives in memory, so a reload starts fresh.
 - **Player**: [`@banou/media-player`](https://www.npmjs.com/package/@banou/media-player) on its own
   page (`embed.html`, `src/embed.tsx`).
-- **Social widget**: `src/widget-picks`, the anime a person hand picked shown on their Social page, built alone into
-  `build/widget-picks.js` by `vite.widget.config.ts`. The app never loads it.
+- **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
+  - FKN Home loads `build/widget-calendar.js` from `src/widget-calendar`. It shares the calendar's
+    seven-day view, local times and saved filter. Use Home's Open app link to browse Stub.
+  - Social connects to `build/widget-picks.js` using `social-widget@1`. The shelf and picker in
+    `src/widget-picks` use Social's panel data. `vite.widget.config.ts` builds them independently.
 - **Docs**: `docs/` is a Starlight site that maps how data moves through stub, with diagrams.
 
 ## Development

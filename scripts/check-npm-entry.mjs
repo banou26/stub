@@ -50,18 +50,24 @@ const namedIn = (tree, path, pattern) => [...(tree.read(path) ?? '').matchAll(pa
 const namedBy = (tree, page) => namedIn(tree, page, FETCHED_URL)
 
 /**
- * Every file of the build a page of the package loads by ES import, from the entry and the player page's scripts on,
+ * Every file of the build a page of the package loads by ES import, from the app, widgets and player page's scripts on,
  * those included. A worker's files are named by `new URL` and never imported, so none of them is here.
  */
-const pageFiles = (pkg, tree) => {
+const pageFiles = (pkg, tree, missing = new Set()) => {
   const seen = new Set()
   const visit = path => {
+    if (seen.has(path)) return
     const code = tree.read(path)
-    if (code === undefined || seen.has(path)) return
+    if (code === undefined) {
+      missing.add(path)
+      return
+    }
     seen.add(path)
     for (const [, specifier] of code.matchAll(IMPORTED)) visit(posix.join(posix.dirname(path), specifier))
   }
-  ;[pkg.main, ...namedBy(tree, posix.join(dirname(pkg.main), 'embed.html')).filter(file => file.endsWith('.js'))].forEach(visit)
+  visit(pkg.main)
+  for (const { entry } of pkg.fkn?.widgets ?? []) visit(entry)
+  namedBy(tree, posix.join(dirname(pkg.main), 'embed.html')).filter(file => file.endsWith('.js')).forEach(visit)
   return [...seen]
 }
 
@@ -150,33 +156,34 @@ export const npmEntryProblems = (pkg, tree) => {
   return problems
 }
 
-/** The widgets the package ships beside its app, each one module a Social page's frame loads alone: see vite.widget.config.ts. */
-export const WIDGET_ENTRIES = ['build/widget-picks.js']
-
 /** a name of the browser's storage, which a widget on a Social page never keeps anything in */
 const STORAGE = /\b(?:localStorage|sessionStorage|indexedDB|caches|cookieStore|getDirectory)\b|\.cookie\b/
 
+/** the protocol Social's hub client connects with, which a widget never carries: it speaks `social-widget@1` alone */
+const SOCIAL_HUB = /\bsocial@\d/
+
 /**
- * Every reason a widget entry would not load in its frame, or would keep something, worst first. Each is one file the
- * platform loads as `main` is loaded, with nothing beside it: it imports no file, names no origin-root path, carries no
- * file inlined as base64, and names no storage of the browser. Takes the same arguments as `npmEntryProblems`, and an
- * empty array is a pass.
+ * Every widget needs a nonempty entry at its declared path. Home shares the app's chunks, checked by pageFiles.
+ * The picks shelf is deliberately self-contained and independent of the visitor's Stub storage.
  *
  * @returns {string[]} one line per problem, each naming the file it is about
  */
-export const widgetEntryProblems = (pkg, tree, entries = WIDGET_ENTRIES) => entries.flatMap((path) => {
+export const widgetEntryProblems = (pkg, tree) => (pkg.fkn?.widgets ?? []).flatMap(({ entry: path, protocol }) => {
   const code = tree.read(path)
   if (code === undefined) return [`${path} does not exist, so the widget's build did not run`]
   if (!code.trim()) return [`${path} is empty`]
   const problems = []
   if (!publishes(pkg.files, path)) problems.push(`package.json "files" does not publish ${path}, so the tarball would not carry the widget`)
+  if (ORIGIN_ROOT_ASSET.test(code)) problems.push(`${path} names an origin-root '/assets/...' path, which its frame cannot resolve`)
+  if (protocol !== 'social-widget@1') return problems
   const imported = [...code.matchAll(IMPORTED)].map(([, specifier]) => specifier)
   if (imported.length) problems.push(`${path} imports ${imported.join(', ')}, where a widget is one file the platform loads alone`)
-  if (ORIGIN_ROOT_ASSET.test(code)) problems.push(`${path} names an origin-root '/assets/...' path, which its frame cannot resolve`)
   const inlined = code.match(INLINED)
   if (inlined) problems.push(`${path} carries a ${inlined[1] ?? inlined[2] ?? inlined[3]} file inlined as base64`)
   const stored = code.match(STORAGE)
   if (stored) problems.push(`${path} names ${stored[0]}, and a widget on a Social page keeps nothing in the browser`)
+  const hub = code.match(SOCIAL_HUB)
+  if (hub) problems.push(`${path} carries Social's hub client (${hub[0]}), where a widget holds serveWidget alone: see vite.widget.config.ts on socialAt`)
   return problems
 })
 
@@ -359,10 +366,12 @@ const exportTargets = value => typeof value === 'string'
 export const unpackedFilesProblems = (pkg, tree, paths, languages) => {
   const page = posix.join(dirname(pkg.main), 'embed.html')
   const named = namedBy(tree, page)
-  const loaded = pageFiles(pkg, tree)
+  const missing = new Set()
+  const loaded = pageFiles(pkg, tree, missing)
   const fetched = [...new Set(loaded.flatMap(path => namedIn(tree, path, URL_NAMED)))]
   const exported = [...new Set(exportTargets(pkg.exports))]
   return [
+    ...[...missing].map(file => `${file} is referenced but missing from the build`),
     ...exported.filter(file => tree.read(file) === undefined).map(file => `package.json "exports" names ${file}, which does not exist`),
     ...exported.filter(file => !paths.includes(file)).map(file => `package.json "exports" names ${file}, and package.json "files" leaves it out`),
     ...named.filter(file => !paths.includes(file)).map(file => `${page} names ${file}, and package.json "files" leaves it out`),
@@ -383,11 +392,9 @@ if (isMain) {
   const packed = packedPaths(JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' })))
   const languages = JSON.parse(readFileSync(join(root, 'src/i18n/offered.json'), 'utf8'))
   const problems = [...npmEntryProblems(pkg, tree), ...embedPageProblems(pkg, tree), ...appIconProblems(pkg, tree), ...widgetEntryProblems(pkg, tree), ...packedFilesProblems(packed), ...unpackedFilesProblems(pkg, tree, packed, languages)]
-  const unpacked = WIDGET_ENTRIES.filter(path => !packed.includes(path))
-  if (unpacked.length) problems.push(`npm pack leaves out ${unpacked.join(', ')}`)
   if (problems.length) {
     console.error(`the built package cannot be loaded as an app:\n${problems.map(line => `  - ${line}`).join('\n')}`)
     process.exit(1)
   }
-  console.log(`${pkg.main} is an ES module the platform can load, ${posix.join(dirname(pkg.main), 'embed.html')} loads from wherever ${dirname(pkg.main)}/ is served, ${posix.join(dirname(pkg.main), APP_MANIFEST)} names icons the package ships, and ${WIDGET_ENTRIES.join(', ')} ships as one file each`)
+  console.log(`Checked ${pkg.main}, the embedded player, icons and widget entries ${pkg.fkn.widgets.map(widget => widget.entry).join(', ')}`)
 }

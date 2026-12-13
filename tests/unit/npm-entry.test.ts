@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vite-plus/test'
 
 // a plain .mjs beside the other build scripts, so its exports arrive untyped
-import { embedPageProblems, MAX_PACKED_FILES, npmEntryProblems, packedFilesProblems, packedPaths, unpackedFilesProblems, WIDGET_ENTRIES, widgetEntryProblems } from '../../scripts/check-npm-entry.mjs'
+import { embedPageProblems, MAX_PACKED_FILES, npmEntryProblems, packedFilesProblems, packedPaths, unpackedFilesProblems, widgetEntryProblems } from '../../scripts/check-npm-entry.mjs'
 import { EMBED_PAGE } from '../../scripts/embed-page'
 
 // package.json's `main` is the only thing the platform reads to load this app: the sandbox appends
@@ -125,40 +125,55 @@ describe('the npm entry check', () => {
   })
 })
 
-// A widget a Social page frames is loaded as `main` is, alone in its frame, so it has to be one file that keeps nothing
-// in the browser: Social's contract for a widget gives it no storage of any kind.
+// Stub keeps the Social shelf independent of the app's state and storage.
 describe('the widget entry check', () => {
+  const PICKS = { ...MANIFEST, fkn: { widgets: [{ entry: 'build/widget-picks.js', protocol: 'social-widget@1' }] } }
   const WIDGET = { 'build/widget-picks.js': 'var e=()=>1;serveWidget(e);\n' }
 
   test('passes one file the files list publishes', () => {
-    expect(WIDGET_ENTRIES).toEqual(['build/widget-picks.js'])
-    expect(widgetEntryProblems(MANIFEST, treeOf(WIDGET))).toEqual([])
+    expect(widgetEntryProblems(PICKS, treeOf(WIDGET))).toEqual([])
+  })
+
+  test('Home can share app chunks but still needs its own entry', () => {
+    const path = 'build/widget-calendar.js'
+    const manifest = { ...MANIFEST, fkn: { widgets: [{ entry: path, sizes: ['1x1'] }] } }
+    expect(widgetEntryProblems(manifest, treeOf({ [path]: 'import "./assets/lib-calendar.js"' }))).toEqual([])
+    expect(widgetEntryProblems(manifest, treeOf({ [path]: '' })).join()).toContain('is empty')
+    expect(widgetEntryProblems(manifest, treeOf({ [path]: 'import "/assets/lib-calendar.js"' })).join()).toContain('origin-root')
   })
 
   test('refuses a build with no widget, or an empty one', () => {
-    expect(widgetEntryProblems(MANIFEST, treeOf({})).join('\n')).toContain('build/widget-picks.js does not exist')
-    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': '\n' })).join('\n')).toContain('is empty')
+    expect(widgetEntryProblems(PICKS, treeOf({})).join('\n')).toContain('build/widget-picks.js does not exist')
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': '\n' })).join('\n')).toContain('is empty')
   })
 
   test('refuses a files list that would leave the widget out of the tarball', () => {
-    expect(widgetEntryProblems({ ...MANIFEST, files: ['README.md'] }, treeOf(WIDGET)).join('\n')).toContain('does not publish build/widget-picks.js')
+    expect(widgetEntryProblems({ ...PICKS, files: ['README.md'] }, treeOf(WIDGET)).join('\n')).toContain('does not publish build/widget-picks.js')
   })
 
   test('refuses a widget that loads a file beside it, as a split build would', () => {
-    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'import{a}from"./assets/lib-picks-Dx0.js";a()\n' })).join('\n'))
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'import{a}from"./assets/lib-picks-Dx0.js";a()\n' })).join('\n'))
       .toContain('imports ./assets/lib-picks-Dx0.js')
-    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'const a=()=>import("./assets/lib-fr-Dx0.js")\n' })).join('\n'))
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'const a=()=>import("./assets/lib-fr-Dx0.js")\n' })).join('\n'))
       .toContain('imports ./assets/lib-fr-Dx0.js')
   })
 
   test('refuses an origin-root path, and a file inlined as base64', () => {
-    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'new Worker("/assets/w.js")\n' })).join('\n')).toContain('origin-root')
-    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'fetch("data:application/wasm;base64,AGFzbQ")\n' })).join('\n')).toContain('wasm file inlined')
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'new Worker("/assets/w.js")\n' })).join('\n')).toContain('origin-root')
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'fetch("data:application/wasm;base64,AGFzbQ")\n' })).join('\n')).toContain('wasm file inlined')
+  })
+
+  // @banou/social's module builds its hub client at load, `socialAt("https:social.fkn.app")`, which
+  // vite.widget.config.ts marks pure so the widget carries serveWidget alone
+  test('refuses Social\'s hub client, by the protocol it connects with, and keeps the widget\'s own', () => {
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'const t=`social@2`,w=`social-widget@1`;serveWidget(e)\n' })).join('\n'))
+      .toContain('carries Social\'s hub client')
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'const w=`social-widget@1`;serveWidget(e)\n' }))).toEqual([])
   })
 
   test('refuses every storage of the browser by name', () => {
     for (const use of ['localStorage.setItem("a","b")', 'sessionStorage.a=1', 'indexedDB.open("a")', 'caches.open("a")', 'document.cookie="a=b"', 'navigator.storage.getDirectory()', 'cookieStore.set("a","b")']) {
-      expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': `${use}\n` })).join('\n'), use).toContain('keeps nothing in the browser')
+      expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': `${use}\n` })).join('\n'), use).toContain('keeps nothing in the browser')
     }
   })
 })
@@ -284,6 +299,18 @@ describe('the published file list', () => {
       expect(unpackedFilesProblems(MANIFEST, treeOf(PLAYER_PAGE), paths, ['en']).join('\n')).toContain('build/embed.html names build/assets/lib-embed-Dk2Ab_c-.js')
     })
 
+    test('checks every widget declared in the package and chunks only a widget imports', () => {
+      const entry = 'build/widget-calendar.js'
+      const chunk = 'build/assets/lib-week-abcd1234.js'
+      const manifest = { ...MANIFEST, fkn: { widgets: [{ entry }] } }
+      const files = { ...PLAYER_PAGE, [entry]: 'import "./assets/lib-week-abcd1234.js"', [chunk]: 'export {}' }
+      const check = (paths: string[]) => unpackedFilesProblems(manifest, treeOf(files), [...PACKED, ...paths], ['en'])
+      expect(check([entry, chunk])).toEqual([])
+      expect(check([chunk]).join()).toContain(entry)
+      expect(check([entry]).join()).toContain(chunk)
+      expect(unpackedFilesProblems(manifest, treeOf(PLAYER_PAGE), PACKED, ['en']).join()).toContain(entry)
+    })
+
     test('refuses a package missing a file a page fetches by new URL', () => {
       const paths = PACKED.filter(path => !path.includes('lib-worker-index'))
       expect(unpackedFilesProblems(MANIFEST, treeOf(PLAYER_PAGE), paths, ['en'])).toEqual(['a page fetches build/assets/lib-worker-index-B6VYNi0d.js, and package.json "files" leaves it out'])
@@ -315,6 +342,7 @@ describe('the published file list', () => {
     const published = [
       'build/index.js',
       'build/widget-picks.js',
+      'build/widget-calendar.js',
       'build/embed.html',
       'build/assets/lib-embed-Dk2Ab_c-.js',
       'build/assets/lib-de-DQmxQTyn.js',

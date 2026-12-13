@@ -27,7 +27,7 @@ const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', 
 // it also names stub's own address, the sites it reaches and its store images, which the api's claim reader ignores
 // (it reads `app` and `signed` only), and the one plugin stub mounts without the viewer adding it, the trailer player,
 // so that fkn.app can ask for the app and its plugin on one arrival card (FKN-1923) and not on two
-test('package.json claims the managed Stub app, says its releases are signed and names its address, sites, plugin and store images, and nothing else', () => {
+test('package.json claims the signed Stub app and names its address, sites, plugin, widgets and store images', () => {
   expect(pkg.name).toBe('@banou/stub')
   // the whole object, so a reserved key riding along is caught too; fkn-network.test.ts checks the sites and
   // store-listing.test.ts the images
@@ -37,6 +37,11 @@ test('package.json claims the managed Stub app, says its releases are signed and
     url: 'https://stub.fkn.app/',
     network: expect.any(Array),
     plugins: ['npm:@banou/ftube'],
+    // Social supplies the host for picks. Only the calendar can run directly on Home.
+    widgets: [
+      { id: 'picks', title: 'Anime picks', entry: 'build/widget-picks.js', protocol: 'social-widget@1' },
+      { id: 'calendar', title: 'Calendar', entry: 'build/widget-calendar.js', sizes: ['1x1', '2x1', '1x2', '2x2'] },
+    ],
     background: expect.any(String),
     cover: expect.any(String),
     screenshots: expect.any(Array),

@@ -13,8 +13,7 @@ const SRC = resolve(__dirname, 'src')
 // which imports nothing. Anything else of src would bring the app's state along
 const OWN = [/\/src\/widget-picks\//, /\/src\/locales\/[\w-]+\.json$/, /\/src\/i18n\/best-language\.ts$/]
 
-// what of @fkn/lib a widget on a Social page must never carry: Social's contract gives it no account, no cloud, no file
-// system, no rooms and no storage
+// The picks shelf uses only the data Social supplies. Keep Stub's account and storage out of this entry.
 const REFUSED = /\/node_modules\/@fkn\/lib\/(?:account|cloud|fs|opfs|rooms|storage)\b/
 
 /**
@@ -39,7 +38,13 @@ export default defineConfig({
     // the app's builds ran first and own build/
     emptyOutDir: false,
     lib: { entry: 'src/widget-picks/index.ts', formats: ['es'], fileName: () => WIDGET_FILE },
-    rollupOptions: { output: { codeSplitting: false, minify: true } },
+    rollupOptions: {
+      // @banou/social's module ends by building its hub client, `socialAt("https:social.fkn.app")`, unmarked as pure,
+      // so the widget would carry the whole hub (social@2, install, presence, the popup) for the serveWidget it imports.
+      // scripts/check-npm-entry.mjs refuses a widget file that names social@2
+      treeshake: { manualPureFunctions: ['socialAt'] },
+      output: { codeSplitting: false, minify: true },
+    },
   },
   plugins: [
     {
