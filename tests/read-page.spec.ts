@@ -588,7 +588,8 @@ test('a mouse crossing the picture hides and reveals the bars, while a click or 
   await page.mouse.move(480, 430)
   await bars(true, 'keep controls available while the chapter list is open')
   await page.keyboard.press('Escape')
-  await bars(true, 'Escape returns to Chapters')
+  await expect(chaptersControl(page), 'Escape returns to Chapters').toBeFocused()
+  await bars(true, 'the bars still there once the list is closed')
 })
 
 test('a drag with the mouse button held, from the margin onto the picture, leaves the bars as they were until the next move', async ({ page }) => {
@@ -833,7 +834,7 @@ const rowsAnswered = (page: Page, previous: string) =>
   expect(bottomBar(page).getByRole('link', { name: /Previous chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${previous}`, { timeout: 30_000 })
 const BOOK_ROWS = ['Ch 319', 'Ch 318', 'Ch 317', 'Ch 316', 'Ch 315', 'Ch 314', 'Ch 313', 'Ch 312', 'Special', 'Ch 311', 'Ch 308', 'Ch 307']
 
-test('at 1440 px Chapters opens over the edge of the centred strip, between the bars, the chapter read marked, in sight and focused; a row opens its chapter in this tab and closes it', async ({ page }) => {
+test('at 1440 px Chapters opens over the edge of the centred strip, between the bars, the chapter read marked, in sight and focused; a row opens its chapter in this tab, episodes opening in a new tab or not, and closes it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => localStorage.setItem('stub.episodes.open-in-new-tab', 'on'))
   await madeChapter312(page)
