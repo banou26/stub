@@ -812,7 +812,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           ref={inputRef}
           type="text"
           value={query}
-          enterKeyHint="search"
+          enterKeyHint={inReader ? 'search' : undefined}
           placeholder={inReader ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
           aria-label={searchLabel}
           onInput={event => {

@@ -11,7 +11,7 @@ vi.mock('../../../src/components/account-widget', () => ({ default: () => null }
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
 vi.mock('@fkn/lib/react', () => ({ PoweredByFkn: () => null }))
 
-const { Header } = await import('../../../src/components/header')
+const { Header, ReaderHeader } = await import('../../../src/components/header')
 
 const hosts: HTMLElement[] = []
 afterEach(() => {
@@ -82,4 +82,21 @@ test('its English: the wordmark, the field and the buttons', () => {
   expect([settings.getAttribute('aria-label'), settings.getAttribute('title')]).toEqual(['Settings', 'Settings'])
   const list = host.querySelector('.actions a[href="/list"]')!
   expect([list.getAttribute('aria-label'), list.getAttribute('title')]).toEqual(['My list', 'My list'])
+})
+
+/** The reader's bar (`ReaderHeader`) at `path`, its chapter's line a heading. */
+const openReader = (path: string) => {
+  const location = memoryLocation({ path, record: true })
+  const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}><ReaderHeader><h1>Chapter</h1></ReaderHeader></Router>))
+  hosts.push(host)
+  return host
+}
+
+// linkedom keeps the attribute's name as preact sets it, enterKeyHint, where a browser reflects the property
+const hintOf = (input: Element) => [...input.attributes].find(({ name }) => name.toLowerCase() === 'enterkeyhint')?.value
+
+test('a phone\'s keyboard keeps its own Enter key in the site\'s field, and offers Search in the reader\'s, where Enter is what searches', () => {
+  open('/')
+  expect(hintOf(hosts.at(-1)!.querySelector('form input')!), 'the site\'s header, as on every page').toBeUndefined()
+  expect(hintOf(openReader('/read/x/y').querySelector('form input')!), 'the reader\'s bar').toBe('search')
 })
