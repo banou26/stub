@@ -26,6 +26,8 @@ export type CreditCharacter = {
   image: string | null
   url: string | null
   role: string | null
+  age: string | null
+  gender: string | null
   voiceActors: CreditPerson[]
 }
 
@@ -260,13 +262,15 @@ export const mergeCredits = <M extends Member>(
     cast.map(({ characters }) => characters),
     { id: character => character.id, names: character => character.names, otherKeys: name => [...nicknameKeys(name), reordered(nameKey(name)), ...partKeys(name)] },
     (character): { entry: CreditCharacter, languages: Map<string | null, number> } => ({
-      entry: { name: character.names[0] ?? '', image: null, url: null, role: null, voiceActors: [] },
+      entry: { name: character.names[0] ?? '', image: null, url: null, role: null, age: null, gender: null, voiceActors: [] },
       languages: new Map(),
     }),
     ({ entry, languages }, character, source) => {
       entry.image ??= character.image ?? null
       entry.url ??= character.url ?? null
       entry.role ??= character.role ?? null
+      entry.age ??= character.age ?? null
+      entry.gender ??= character.gender ?? null
       for (const { language, person } of character.voiceActors) {
         if ((languages.get(language) ?? source) !== source) {
           const matched = entry.voiceActors.find(actor => actor.language === language && nameKey(actor.name) === nameKey(person.name))

@@ -205,6 +205,8 @@ export const GET_MEDIA_DETAILS = gql(`
         image
         url
         role
+        age
+        gender
         voiceActors {
           uri
           name

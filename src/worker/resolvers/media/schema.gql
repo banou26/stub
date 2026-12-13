@@ -587,6 +587,10 @@ type MediaCharacter {
   url: String
   """MAIN, SUPPORTING or BACKGROUND. A string rather than an enum, for the reason `genres` gives."""
   role: String
+  """As AniList writes it, which may be a range or carry words ("17-18", "16 (Part 1), 19 (Part 2)"). Never "Unknown"."""
+  age: String
+  """As AniList writes it, usually Male, Female or Non-binary, but any word."""
+  gender: String
   voiceActors: [MediaPerson!]!
 }
 

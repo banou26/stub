@@ -410,6 +410,26 @@ test('a name two characters share on the later side joins nobody, though one of 
 
 // Breaking Bad as IMDb, TVmaze and JustWatch answered the title page on 2026-10-12. Mutation: drop the
 // name rule and every character and person comes once per source.
+test('a character keeps the age and gender of the first source that names them, and null where none does', () => {
+  const merged = mergeCredits([
+    member('anilist:1', { characters: [
+      { ...character(1, 'Spike Spiegel', 'MAIN', [actor('ja', 'Kouichi Yamadera')]), age: '27', gender: 'Male' },
+      { ...character(2, 'Faye Valentine', 'MAIN', [actor('ja', 'Megumi Hayashibara')]), gender: 'Female' },
+      character(4, 'Ein', 'BACKGROUND', [actor('ja', 'Kouichi Yamadera')]),
+    ] }),
+    member('mal:1', { characters: [
+      { id: 'mal:1', names: ['Spike Spiegel'], role: 'MAIN', age: '26', gender: 'Female', voiceActors: [actor('ja', 'Kouichi Yamadera')] },
+      { id: 'mal:2', names: ['Faye Valentine'], role: 'MAIN', age: '23', voiceActors: [actor('ja', 'Megumi Hayashibara')] },
+      { id: 'mal:4', names: ['Ein'], role: 'BACKGROUND', voiceActors: [actor('ja', 'Kouichi Yamadera')] },
+    ] }),
+  ])!
+  expect(merged.characters.map(({ name, age, gender }) => [name, age, gender])).toEqual([
+    ['Spike Spiegel', '27', 'Male'],
+    ['Faye Valentine', '23', 'Female'],
+    ['Ein', null, null],
+  ])
+})
+
 test('live action: one part and one person listed by several sources is one entry, with no language', () => {
   const merged = mergeCredits([
     member('omdb:tt0903747', imdbCredits(IMDB_BREAKING_BAD.data.title)),
@@ -423,6 +443,9 @@ test('live action: one part and one person listed by several sources is one entr
     image: 'https://static.tvmaze.com/uploads/images/medium_portrait/0/2404.jpg',
     url: 'https://www.tvmaze.com/characters/45529/breaking-bad-walter-white',
     role: null,
+    // no live-action source names an age or a gender
+    age: null,
+    gender: null,
     voiceActors: [{
       uri: 'imdb:nm0186505',
       name: 'Bryan Cranston',

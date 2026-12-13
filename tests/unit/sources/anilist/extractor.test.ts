@@ -531,6 +531,20 @@ test('the details answer carries the characters, their voice actors by language,
   expect(media.sourceMaterial).toBe('ORIGINAL')
 })
 
+// AniList's age is free text, "Unknown" where it has none, and its gender usually Male, Female or Non-binary
+test('the page body asks each character\'s age and gender, which a character carries as AniList writes them, an unknown age left out', async () => {
+  const [spike, faye, ed] = BEBOP.characters.edges
+  const { ctx, bodies } = creditsContext({ characters: { edges: [
+    { ...spike, node: { ...spike!.node, age: '27', gender: 'Male' } },
+    { ...faye, node: { ...faye!.node, age: 'Unknown', gender: 'Female' } },
+    { ...ed, node: { ...ed!.node, age: ' 13 ', gender: null } },
+  ] } })
+  const media = await openBebop(ctx, true)
+  expect(JSON.parse(bodies[0]!).query).toMatch(/siteUrl\s+age\s+gender\s+\}\s+voiceActors/)
+  expect(media.credits.characters.map(({ age, gender }: { age?: string, gender?: string }) => [age, gender]))
+    .toEqual([['27', 'Male'], [undefined, 'Female'], ['13', undefined]])
+})
+
 test('length and source ride on every answer, and the credits only on a details one', async () => {
   const media = await openBebop(creditsContext().ctx)
 

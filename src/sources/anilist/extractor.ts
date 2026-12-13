@@ -258,6 +258,8 @@ const CREDITS = `
               large
             }
             siteUrl
+            age
+            gender
           }
           voiceActors(sort: [RELEVANCE, ID]) {
             id
@@ -742,6 +744,12 @@ const personOf = (staff: Maybe<AnilistPerson> | undefined): SourcePerson | undef
     ? { id: `${origin}:${staff.id}`, name: staff.name.full, image: staff.image?.large ?? undefined, url: staff.siteUrl ?? undefined }
     : undefined
 
+// AniList writes an age it does not know as "Unknown", in English whatever the language shown
+const knownAge = (age: string | null | undefined): string | undefined => {
+  const trimmed = age?.trim()
+  return trimmed && trimmed.toLowerCase() !== 'unknown' ? trimmed : undefined
+}
+
 /** The credits the details query asked for, or nothing when it was not asked. */
 const normalizeCredits = (media: Media): SourceCredits | undefined => {
   if (!media.characters && !media.staff) return undefined
@@ -755,6 +763,8 @@ const normalizeCredits = (media: Media): SourceCredits | undefined => {
         image: node.image?.large ?? undefined,
         url: node.siteUrl ?? undefined,
         role: CHARACTER_ROLES.find(role => role === edge?.role),
+        age: knownAge(node.age),
+        gender: node.gender?.trim() || undefined,
         voiceActors: (edge?.voiceActors ?? []).flatMap(actor => {
           const person = personOf(actor)
           return person && actor?.languageV2 ? [{ language: languageCode(actor.languageV2), person }] : []

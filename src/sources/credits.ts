@@ -12,6 +12,10 @@ export type SourceCharacter = {
   image?: string
   url?: string
   role?: 'MAIN' | 'SUPPORTING' | 'BACKGROUND'
+  /** As the source writes it, which may be a range or carry words: "17", "17-18", "16 (Part 1), 19 (Part 2)". */
+  age?: string
+  /** As the source writes it, usually Male, Female or Non-binary. */
+  gender?: string
   /** `language` is a `languageCode`, or null for live action, where an actor plays the part on screen. */
   voiceActors: { language: string | null, person: SourcePerson }[]
 }
