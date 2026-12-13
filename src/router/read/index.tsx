@@ -492,8 +492,9 @@ export const style = css`
   }
 
   /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next, and both
-     stay while a menu of theirs is open */
-  &.bars-gone:not(:has(.bar [aria-expanded='true'])) .top:not(:has(:is(a, button):focus-visible)) {
+     stay while a menu of theirs is open. The top bar also stays while its search field has the focus, however it got
+     it, as a field typed in must stay in sight */
+  &.bars-gone:not(:has(.bar [aria-expanded='true'])) .top:not(:has(:is(a, button):focus-visible, input:focus)) {
     translate: 0 calc(-100% - var(--fkn-inset-top, 0px));
   }
   &.bars-gone:not(:has(.bar [aria-expanded='true'])) .bottom:not(:has(:is(a, button):focus-visible)) {
