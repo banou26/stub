@@ -24,13 +24,8 @@ const style = css`
 `
 
 /**
- * What stub posts to the viewer's Social page. Post to Social reads Social's access as it answers now and after each
- * change (`social.onAccess`); only a press turns it on, which installs Social and opens it on stub's ask. While it is
- * on, a switch per category of title and the genres and tags whose titles are never posted show under it, with the
- * search page's picker offering 18+ first, then the genres the search page offers, and any tag typed. Turning a book's
- * category on is the press that asks Social for reads, and while Social has not allowed them a line asks again. Share
- * live activity on Social, below, is read and pressed the same way. Social not ready reads once, under Post to Social,
- * as the one thing that fixes it. Each press calls Social first thing, as a popup opens only inside the click.
+ * Social answers both switches together. Post categories sit under Post to Social, and the tag picker applies to
+ * posts and live activity. Only a press asks for access, in the click so Social can open its popup.
  */
 export const TrackingSection = () => {
   const intl = useIntl()
@@ -40,6 +35,12 @@ export const TrackingSection = () => {
   const { posted, never } = useSetting(readSocialChoices, watchSocialChoices)
 
   useEffect(() => social.onAccess(setAccess), [])
+
+  if (!access) return (
+    <div className="row" css={switchesStyle}>
+      <p role="status">{intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })}</p>
+    </div>
+  )
 
   const press = (on: boolean) => {
     const answered = on ? social.ask({ posts: kindsAsked(readSocialChoices()) }) : social.stop('posts')
@@ -53,7 +54,7 @@ export const TrackingSection = () => {
     void answered.then(() => setLivePressed(undefined))
   }
 
-  const ready = access?.ready ? access : undefined
+  const ready = access.ready ? access : undefined
   // Social shows the viewer its card again on every ask, so stub asks for the kinds it lacks on two presses only: the
   // one that turns on a category posting a new kind, and the line's below
   const askMore = (kinds = kindsAsked(readSocialChoices())) => {
@@ -78,7 +79,7 @@ export const TrackingSection = () => {
 
   const askLine = intl.formatMessage({ id: 'Allow it on Social.', defaultMessage: 'Allow it on Social.' })
   // why Social cannot answer, as the one thing that fixes it
-  const reason = access && !access.ready ? access.reason : undefined
+  const reason = access.ready ? undefined : access.reason
   const refusal = reason === 'locked' ? intl.formatMessage({ id: "The FKN account's storage is locked on this device", defaultMessage: "The FKN account's storage is locked on this device" })
     : reason === 'signed-out' ? intl.formatMessage({ id: 'Sign in to an FKN account first', defaultMessage: 'Sign in to an FKN account first' })
     : reason === 'unavailable' ? intl.formatMessage({ id: 'Social is not available right now. Try again later.', defaultMessage: 'Social is not available right now. Try again later.' })
@@ -113,23 +114,6 @@ export const TrackingSection = () => {
                 {intl.formatMessage({ id: 'Allow reading posts on Social.', defaultMessage: 'Allow reading posts on Social.' })}
               </button>
             ) : undefined}
-            <div className="row" data-setting="social-never">
-              <FilterSelect
-                label={intl.formatMessage({ id: 'Never post titles tagged', defaultMessage: 'Never post titles tagged' })}
-                options={options}
-                selected={picked}
-                onChange={setNeverPosted}
-                multiple
-                searchable={intl.formatMessage({ id: 'Filter genres & tags', defaultMessage: 'Filter genres & tags' })}
-                allowCustom
-                empty={intl.formatMessage({ id: 'None#no genre or tag picked', defaultMessage: 'None', description: 'no genre or tag picked' })}
-              />
-              {picked.length ? (
-                <div css={chipsStyle}>
-                  {picked.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(picked.filter(other => other !== value))}/>)}
-                </div>
-              ) : undefined}
-            </div>
           </div>
         ) : undefined}
       </div>
@@ -139,6 +123,25 @@ export const TrackingSection = () => {
         </Switch>
         {liveAsked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
       </div>
+      {on || liveOn ? (
+        <div className="row" data-setting="social-never">
+          <FilterSelect
+            label={intl.formatMessage({ id: 'Never post titles tagged', defaultMessage: 'Never post titles tagged' })}
+            options={options}
+            selected={picked}
+            onChange={setNeverPosted}
+            multiple
+            searchable={intl.formatMessage({ id: 'Filter genres & tags', defaultMessage: 'Filter genres & tags' })}
+            allowCustom
+            empty={intl.formatMessage({ id: 'None#no genre or tag picked', defaultMessage: 'None', description: 'no genre or tag picked' })}
+          />
+          {picked.length ? (
+            <div css={chipsStyle}>
+              {picked.map(value => <FilterChip key={value} label={labelOf(value)} onRemove={() => setNeverPosted(picked.filter(other => other !== value))}/>)}
+            </div>
+          ) : undefined}
+        </div>
+      ) : undefined}
     </div>
   )
 }

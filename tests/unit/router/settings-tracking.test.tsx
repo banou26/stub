@@ -221,8 +221,7 @@ test('turning it off stops the posts', async () => {
   expect([social.stops, social.asks, popups(), on()]).toEqual([[['posts']], [], [], false])
 })
 
-// under Post to Social, indented, a switch per category and the genres and tags never posted
-describe('what is posted, under Post to Social', () => {
+describe('post categories and shared exclusions', () => {
   const CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
   const switches = (host: HTMLElement) => [...host.querySelectorAll<HTMLInputElement>('.posts input[role="switch"]')]
     .map(toggle => [toggle.closest('label')!.textContent, (toggle.checked as boolean | undefined) ?? toggle.hasAttribute('checked')])
@@ -236,9 +235,9 @@ describe('what is posted, under Post to Social', () => {
   const picker = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-setting="social-never"] .control')!
   const chips = (host: HTMLElement) => [...host.querySelectorAll('[data-setting="social-never"] .chip')].map(chip => [chip.textContent, chip.getAttribute('aria-label')])
 
-  test('are hidden while it is off, refused or unknown, and shown while it is on or asked, the switches in order with their defaults', async () => {
+  test('categories show under Post to Social only when on or asked, in order with their defaults', async () => {
     social.installed = true
-    for (const access of [NOTHING, { ...NOTHING, asked: ['activity'] }, { ready: false, reason: 'unavailable' }, { ready: false, reason: 'locked' }] as Access[]) {
+    for (const access of [NOTHING, { ready: false, reason: 'unavailable' }, { ready: false, reason: 'locked' }] as Access[]) {
       social.access = access
       const { host } = await render()
       expect([host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')], JSON.stringify(access)).toEqual([null, null])
@@ -252,16 +251,47 @@ describe('what is posted, under Post to Social', () => {
     }
   })
 
-  test('are hidden, with Post to Social off, while Social has not answered yet, and shown once it says allowed', async () => {
+  test('neither switch reads as off while Social is loading, then both reflect the first answer', async () => {
     social.installed = true
-    social.access = VIDEOS
+    social.access = { ...VIDEOS, activity: true }
     let answer = () => {}
     social.answered = new Promise<void>(resolve => { answer = resolve })
-    const { host, on } = await render()
-    expect([on(), host.querySelector('.posts'), host.querySelector('[data-setting="social-never"]')]).toEqual([false, null, null])
+    const { host } = await render()
+    expect(host.querySelector('[role="switch"], .posts, [data-setting="social-never"]')).toBeNull()
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Loading...')
     answer()
     await settle()
-    expect([on(), switches(host).length], 'the control').toEqual([true, 5])
+    expect(host.querySelector('[role="status"]')).toBeNull()
+    const toggles = [...host.querySelectorAll<HTMLInputElement>('.group > label input[role="switch"]')]
+    expect(toggles.map(input => (input.checked as boolean | undefined) ?? input.hasAttribute('checked'))).toEqual([true, true])
+    expect(switches(host)).toHaveLength(5)
+    expect([social.installs, social.asks, social.stops]).toEqual([0, [], []])
+  })
+
+  test('one tag picker serves both switches, including when only live activity is asked or allowed', async () => {
+    social.installed = true
+    social.access = { ...NOTHING, asked: ['activity'] }
+    stored.set(SOCIAL_NEVER_KEY, '["Gore"]')
+    const { host } = await render()
+    expect(host.querySelector('.posts')).toBeNull()
+    expect(chips(host)).toEqual([['Gore', 'Remove Gore']])
+    social.access = { ...NOTHING, activity: true }
+    social.tell()
+    await settle()
+    await act(() => { host.querySelector<HTMLButtonElement>('[aria-label="Remove Gore"]')!.click() })
+    expect(stored.has(SOCIAL_NEVER_KEY)).toBe(false)
+    expect(picker(host).textContent).toBe('None')
+    for (const access of [{ ...VIDEOS, activity: true }, VIDEOS]) {
+      social.access = access
+      social.tell()
+      await settle()
+      expect(host.querySelectorAll('[data-setting="social-never"]')).toHaveLength(1)
+      expect(picker(host).closest('.group')).toBeNull()
+    }
+    social.access = NOTHING
+    social.tell()
+    await settle()
+    expect(picker(host)).toBeNull()
   })
 
   test('shown at once when pressed on, and gone when pressed off', async () => {

@@ -1169,8 +1169,8 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
   expect(await scrollY(page)).toBe(0)
 })
 
-// Post to Social, which Social answers as tests/fake-social.ts keeps it: under it, indented, a switch per category and
-// the search page's genre and tag picker over the titles never posted, which follow the account (src/social/choices.ts)
+// Social answers as tests/fake-social.ts keeps it. The category switches sit under Post to Social.
+// The tag picker is shared with live activity, and the choices follow the account (src/social/choices.ts).
 const NOTHING = { ready: true, posts: [], activity: false, asked: [] }
 const ALLOWED = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 const NEVER_KEY = 'stub.social.never'
@@ -1191,6 +1191,7 @@ const tracking = async (page: Page, social: object | null = ALLOWED, seed: Recor
   }, [social, seed] as const)
   await page.goto(`${origin}/settings#tracking`)
   await expect(panel(page)).toHaveAttribute('data-section', 'tracking')
+  await expect(page.locator('[data-setting="social"]')).toBeVisible()
 }
 const postToSocial = (page: Page) => page.getByRole('switch', { name: 'Post to Social', exact: true })
 const shareLiveActivity = (page: Page) => page.getByRole('switch', { name: 'Share live activity on Social', exact: true })
@@ -1203,13 +1204,18 @@ const popups = (page: Page) => page.evaluate(() => (window as unknown as { specP
 /** Each switch under Post to Social, by its label, and whether it is on. */
 const postSwitches = (page: Page) => posts(page).getByRole('switch').evaluateAll(inputs => inputs.map(input => [input.closest('label')!.textContent, (input as HTMLInputElement).checked]))
 
-/** Post to Social's row, and the left and right edge, top and bottom of each row under it, in the page's order. */
-const socialRows = (page: Page) => page.locator('[data-setting="social"]').evaluate(block => {
+/** The two sharing groups, the indented post categories, and their shared tag picker. */
+const socialRows = (page: Page) => panel(page).evaluate(block => {
   const edges = (element: Element) => {
     const { left, right, top, bottom } = element.getBoundingClientRect()
     return { left, right, top, bottom }
   }
-  return { master: edges(block.querySelector(':scope > label.switch')!), rows: [...block.querySelectorAll('.posts > *')].map(edges) }
+  return {
+    master: edges(block.querySelector('[data-setting="social"] > label.switch')!),
+    rows: [...block.querySelectorAll('.posts > *')].map(edges),
+    live: edges(block.querySelector('[data-setting="social-live"]')!),
+    tags: edges(block.querySelector('[data-setting="social-never"]')!),
+  }
 })
 
 /** The contrast of each element's text on the backgrounds drawn under it, as WCAG counts it. */
@@ -1232,42 +1238,57 @@ const contrasts = (page: Page, selector: string) => page.locator(selector).evalu
 }))
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-  test(`at ${width} px Post to Social on holds five switches and the tags never posted, indented under it, inside the page`, async ({ page }) => {
+  test(`at ${width} px Post to Social holds five indented switches and the shared tags follow live activity`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await tracking(page)
     for (const text of ['label.switch', '.label', '.control .value']) {
-      for (const ratio of await contrasts(page, `[data-setting="social"] ${text}`)) expect(ratio, `${text}: WCAG AA`).toBeGreaterThanOrEqual(4.5)
+      for (const ratio of await contrasts(page, `[data-setting^="social"] ${text}`)) expect(ratio, `${text}: WCAG AA`).toBeGreaterThanOrEqual(4.5)
     }
     await expect(postToSocial(page)).toBeChecked()
     expect(await postSwitches(page), 'in order, the videos on and the books off').toEqual(POST_CATEGORIES.map((name, at) => [name, at < 3]))
     await expect(neverRow(page).locator('.label')).toHaveText('Never post titles tagged')
     await expect(picker(page)).toHaveText('None')
     await expect(chips(page)).toHaveCount(0)
-    const { master, rows } = await socialRows(page)
-    expect(rows, 'five switches and the row of tags').toHaveLength(6)
+    const { master, rows, live, tags } = await socialRows(page)
+    expect(rows, 'five category switches').toHaveLength(5)
     for (const [at, row] of rows.entries()) {
       expect(row.left - master.left, `row ${at}: indented`).toBeCloseTo(24, 0)
       expect(row.right, `row ${at}: to Post to Social's right edge`).toBeCloseTo(master.right, 0)
       expect(row.top - (rows[at - 1] ?? master).bottom, `row ${at}: under the one before`).toBeCloseTo(10, 0)
     }
+    expect(tags.left).toBeCloseTo(master.left, 0)
+    expect(tags.right).toBeCloseTo(master.right, 0)
+    expect(tags.top - live.bottom, 'below live activity').toBeCloseTo(10, 0)
     expect(await overflowX(page)).toBeLessThanOrEqual(0)
-    expect(await pastEdges(page, '[data-setting="social"]', '[data-section]')).toEqual([])
+    expect(await pastEdges(page, '[data-setting^="social"]', '[data-section]')).toEqual([])
   })
 }
 
-test('the switches and the tags never posted hide while Post to Social is off, and show once it is pressed on', async ({ page }) => {
+test('the shared tag picker stays available until both sharing switches are off', async ({ page }) => {
   for (const social of [null, NOTHING]) {
     await tracking(page, social)
     await expect(postToSocial(page), JSON.stringify(social)).not.toBeChecked()
     await expect(posts(page)).toHaveCount(0)
+    await expect(neverRow(page)).toHaveCount(0)
   }
   await postToSocial(page).click()
   await expect(postToSocial(page)).toBeChecked()
   expect((await postSwitches(page)).map(([name]) => name)).toEqual(POST_CATEGORIES)
   await expect(neverRow(page)).toBeVisible()
+  await shareLiveActivity(page).click()
+  await expect(shareLiveActivity(page)).toBeChecked()
+  await expect(neverRow(page)).toHaveCount(1)
   await postToSocial(page).click()
   await expect(postToSocial(page)).not.toBeChecked()
   await expect(posts(page)).toHaveCount(0)
+  await picker(page).click()
+  await page.getByRole('option', { name: '18+', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(chips(page)).toHaveText(['18+'])
+  await shareLiveActivity(page).click()
+  await expect(neverRow(page)).toHaveCount(0)
+  await postToSocial(page).click()
+  await expect(chips(page)).toHaveText(['18+'])
 })
 
 test('each switch under Post to Social is kept across a reload', async ({ page }) => {
@@ -1297,12 +1318,11 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await tracking(page, ALLOWED, { 'stub.social.categories': '{"manga":true}' })
     const line = posts(page).locator('button.link')
     await expect(line).toHaveText('Allow reading posts on Social.')
-    const { master, rows } = await socialRows(page)
-    // the five switches, the line, then the tags never posted
-    expect(rows).toHaveLength(7)
+    const { master, rows, live } = await socialRows(page)
+    expect(rows, 'five category switches and the line').toHaveLength(6)
     expect(rows[5]!.right, 'inside Post to Social').toBeLessThanOrEqual(master.right + 0.5)
     expect(rows[5]!.top, 'under the last switch').toBeGreaterThanOrEqual(rows[4]!.bottom)
-    expect(rows[6]!.top, 'over the tags never posted').toBeGreaterThanOrEqual(rows[5]!.bottom)
+    expect(live.top, 'the line stays above live activity').toBeGreaterThanOrEqual(rows[5]!.bottom)
     for (const ratio of await contrasts(page, '[data-setting="social"] .posts .link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
     expect(await overflowX(page)).toBe(0)
     // another book's switch adds no kind, so it asks nothing: each ask would bring Social's card back
@@ -1342,11 +1362,11 @@ test('the picker reads None, 18+ and a typed tag picked are chips, the picks are
   expect((await readLocal(page))[NEVER_KEY]).toBeUndefined()
 })
 
-test('Tab goes from Post to Social through the five switches, the picker and each chip, every one drawing a ring', async ({ page }) => {
+test('Tab goes through post categories, live activity, the shared picker and each chip, every one drawing a ring', async ({ page }) => {
   await tracking(page, ALLOWED, { [NEVER_KEY]: '["Gore","Nudity"]' })
   await postToSocial(page).focus()
   const reached: string[] = []
-  for (let step = 0; step < POST_CATEGORIES.length + 3; step++) {
+  for (let step = 0; step < POST_CATEGORIES.length + 4; step++) {
     await page.keyboard.press('Tab')
     reached.push(await page.evaluate(() => {
       const focused = document.activeElement!
@@ -1356,7 +1376,7 @@ test('Tab goes from Post to Social through the five switches, the picker and eac
       return outlineStyle !== 'none' && parseFloat(outlineWidth) > 0 ? name! : `${name} with no ring`
     }))
   }
-  expect(reached).toEqual([...POST_CATEGORIES, 'Never post titles tagged', 'Remove Gore', 'Remove Nudity'])
+  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity on Social', 'Never post titles tagged', 'Remove Gore', 'Remove Nudity'])
 })
 
 test('with motion reduced, the picker turns its arrow and its border at once', async ({ page }) => {
@@ -1369,7 +1389,7 @@ test('with motion reduced, the picker turns its arrow and its border at once', a
 })
 
 for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
-  test(`${language}: the switches and the tags never posted read in it, indented from its start, inside the page at 1440 and 390 px`, async ({ page }) => {
+  test(`${language}: localized post categories are indented and shared tags span the panel at 1440 and 390 px`, async ({ page }) => {
     const words = catalogues()[language]!
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
@@ -1378,7 +1398,9 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       expect((await postSwitches(page)).map(([name]) => name)).toEqual(['Anime#category', 'Series#category', 'Movies#category', 'Manga#category', 'Webtoons#category'].map(id => words[id]))
       await expect(neverRow(page).locator('.label')).toHaveText(words['Never post titles tagged']!)
       await expect(chips(page)).toHaveText([words['18+#a title for adults only']!, 'Gore'])
-      const { master, rows } = await socialRows(page)
+      const { master, rows, tags } = await socialRows(page)
+      expect(tags.left).toBeCloseTo(master.left, 0)
+      expect(tags.right).toBeCloseTo(master.right, 0)
       for (const [at, row] of rows.entries()) {
         expect(dir === 'rtl' ? master.right - row.right : row.left - master.left, `${width} px, row ${at}: indented from the start`).toBeCloseTo(24, 0)
         expect(dir === 'rtl' ? row.left : row.right, `${width} px, row ${at}: to the end of Post to Social`).toBeCloseTo(dir === 'rtl' ? master.left : master.right, 0)
@@ -1389,7 +1411,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       await neverRow(page).getByRole('button', { name: new RegExp(words['18+#a title for adults only']!.replace('+', '\\+')) }).click()
       await expect(picker(page)).toHaveText(words['None#no genre or tag picked']!)
       expect(await overflowX(page), `${width} px`).toBeLessThanOrEqual(0)
-      expect(await pastEdges(page, '[data-setting="social"]', '[data-section]'), `${width} px`).toEqual([])
+      expect(await pastEdges(page, '[data-setting^="social"]', '[data-section]'), `${width} px`).toEqual([])
     }
   })
 }
