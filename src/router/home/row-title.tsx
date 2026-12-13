@@ -56,6 +56,12 @@ const titleStyle = css`
     height: 2rem;
   }
 
+  /* centred halfway between the capitals' middle and the small letters', where the script has small letters: the
+     capitals' middle sits 0.09em above the small letters' in Montserrat */
+  a .more:not(:lang(ar)):not(:lang(he)):not(:lang(hi)):not(:lang(ja)):not(:lang(ko)):not(:lang(th)):not(:lang(zh)) {
+    translate: 0 0.045em;
+  }
+
   a:hover .more,
   a:focus-visible .more {
     background: rgba(255, 255, 255, 0.24);
