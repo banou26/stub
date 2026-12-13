@@ -119,6 +119,8 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
       kept.current.clear()
       return
     }
+    // a picture drawn again from the bytes kept, which the strip drew waiting for them
+    let again = false
     for (let index = first; index <= last; index++) {
       const { url } = pictures[index]!
       const entry = live.get(index)
@@ -128,6 +130,7 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
       if (blob) {
         const read = URL.createObjectURL(blob)
         live.set(index, { url, bytes: { kind: 'read', url: read }, stop: () => URL.revokeObjectURL(read) })
+        again = true
         continue
       }
       const stopping = new AbortController()
@@ -147,6 +150,7 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
         redraw()
       })
     }
+    if (again) redraw()
   }, [first, last, pictures, on])
   useEffect(() => () => {
     for (const entry of held.current.values()) entry.stop()

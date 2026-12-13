@@ -36,8 +36,11 @@ afterEach(() => {
 const PICTURES = Array.from({ length: 20 }, (_, index) => ({ url: `https://swebtoon-phinf.pstatic.net/made/${index}.jpg` }))
 
 let held: ReturnType<typeof usePictureBytes> | undefined
+// how many times the strip was drawn, as it draws a box's picture once its bytes are there
+let drawnTimes = 0
 const Strip = ({ pictures = PICTURES, first, last, on = true }: { pictures?: readonly { url: string }[], first: number, last: number, on?: boolean }) => {
   held = usePictureBytes(pictures, first, last, on)
+  drawnTimes++
   return null
 }
 const settle = async () => { for (let turn = 0; turn < 5; turn++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) }) }
@@ -114,7 +117,9 @@ test('a picture back in the strip\'s window is drawn at once from the bytes read
   const host = await draw({ first: 0, last: 3 })
   await draw({ first: 10, last: 13 }, host)
   expect(live.size, 'the pictures that left let go').toBe(4)
+  const before = drawnTimes
   await draw({ first: 0, last: 3 }, host)
+  expect(drawnTimes - before, 'the strip drawn again once their bytes are back, not left waiting').toBeGreaterThanOrEqual(2)
   expect([0, 1, 2, 3].map(index => held!.of(index)?.kind), 'drawn from their bytes').toEqual(['read', 'read', 'read', 'read'])
   expect(asked.map(({ url }) => url), 'none read again').toEqual([...PICTURES.slice(0, 4), ...PICTURES.slice(10, 14)].map(({ url }) => url))
   await draw({ first: 0, last: 3, on: false }, host)
