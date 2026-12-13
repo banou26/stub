@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vite-plus/test'
 
 // a plain .mjs beside the other build scripts, so its exports arrive untyped
-import { embedPageProblems, MAX_PACKED_FILES, npmEntryProblems, packedFilesProblems, packedPaths, unpackedFilesProblems } from '../../scripts/check-npm-entry.mjs'
+import { embedPageProblems, MAX_PACKED_FILES, npmEntryProblems, packedFilesProblems, packedPaths, unpackedFilesProblems, WIDGET_ENTRIES, widgetEntryProblems } from '../../scripts/check-npm-entry.mjs'
 import { EMBED_PAGE } from '../../scripts/embed-page'
 
 // package.json's `main` is the only thing the platform reads to load this app: the sandbox appends
@@ -125,6 +125,44 @@ describe('the npm entry check', () => {
   })
 })
 
+// A widget a Social page frames is loaded as `main` is, alone in its frame, so it has to be one file that keeps nothing
+// in the browser: Social's contract for a widget gives it no storage of any kind.
+describe('the widget entry check', () => {
+  const WIDGET = { 'build/widget-picks.js': 'var e=()=>1;serveWidget(e);\n' }
+
+  test('passes one file the files list publishes', () => {
+    expect(WIDGET_ENTRIES).toEqual(['build/widget-picks.js'])
+    expect(widgetEntryProblems(MANIFEST, treeOf(WIDGET))).toEqual([])
+  })
+
+  test('refuses a build with no widget, or an empty one', () => {
+    expect(widgetEntryProblems(MANIFEST, treeOf({})).join('\n')).toContain('build/widget-picks.js does not exist')
+    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': '\n' })).join('\n')).toContain('is empty')
+  })
+
+  test('refuses a files list that would leave the widget out of the tarball', () => {
+    expect(widgetEntryProblems({ ...MANIFEST, files: ['README.md'] }, treeOf(WIDGET)).join('\n')).toContain('does not publish build/widget-picks.js')
+  })
+
+  test('refuses a widget that loads a file beside it, as a split build would', () => {
+    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'import{a}from"./assets/lib-picks-Dx0.js";a()\n' })).join('\n'))
+      .toContain('imports ./assets/lib-picks-Dx0.js')
+    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'const a=()=>import("./assets/lib-fr-Dx0.js")\n' })).join('\n'))
+      .toContain('imports ./assets/lib-fr-Dx0.js')
+  })
+
+  test('refuses an origin-root path, and a file inlined as base64', () => {
+    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'new Worker("/assets/w.js")\n' })).join('\n')).toContain('origin-root')
+    expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': 'fetch("data:application/wasm;base64,AGFzbQ")\n' })).join('\n')).toContain('wasm file inlined')
+  })
+
+  test('refuses every storage of the browser by name', () => {
+    for (const use of ['localStorage.setItem("a","b")', 'sessionStorage.a=1', 'indexedDB.open("a")', 'caches.open("a")', 'document.cookie="a=b"', 'navigator.storage.getDirectory()', 'cookieStore.set("a","b")']) {
+      expect(widgetEntryProblems(MANIFEST, treeOf({ 'build/widget-picks.js': `${use}\n` })).join('\n'), use).toContain('keeps nothing in the browser')
+    }
+  })
+})
+
 // Under fkn.app/app the tenant serves the package root, so the player page is /build/embed.html and
 // nothing at the origin root is the package's. 0.0.27 framed '/embed.html' and that page named
 // '/assets/...', and both answered 502 not-listed there while anime.fkn.app played fine.
@@ -188,6 +226,13 @@ describe('the build script', () => {
     expect(build).toContain('vp build --config vite.lib.config.ts')
     expect(build).toContain('node scripts/check-npm-entry.mjs')
     expect(build.indexOf('vite.lib.config.ts')).toBeLessThan(build.indexOf('check-npm-entry.mjs'))
+  })
+
+  test('builds the widget on its own, after the npm entry and before the check', () => {
+    const build = pkg.scripts.build
+    expect(build).toContain('vp build --config vite.widget.config.ts')
+    expect(build.indexOf('vite.lib.config.ts')).toBeLessThan(build.indexOf('vite.widget.config.ts'))
+    expect(build.indexOf('vite.widget.config.ts')).toBeLessThan(build.indexOf('check-npm-entry.mjs'))
   })
 
   test('publishes the entry the platform loads', () => {
@@ -269,6 +314,7 @@ describe('the published file list', () => {
     const root = mkdtempSync(join(tmpdir(), 'stub-npm-files-'))
     const published = [
       'build/index.js',
+      'build/widget-picks.js',
       'build/embed.html',
       'build/assets/lib-embed-Dk2Ab_c-.js',
       'build/assets/lib-de-DQmxQTyn.js',

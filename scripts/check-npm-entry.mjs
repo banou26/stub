@@ -150,6 +150,36 @@ export const npmEntryProblems = (pkg, tree) => {
   return problems
 }
 
+/** The widgets the package ships beside its app, each one module a Social page's frame loads alone: see vite.widget.config.ts. */
+export const WIDGET_ENTRIES = ['build/widget-picks.js']
+
+/** a name of the browser's storage, which a widget on a Social page never keeps anything in */
+const STORAGE = /\b(?:localStorage|sessionStorage|indexedDB|caches|cookieStore|getDirectory)\b|\.cookie\b/
+
+/**
+ * Every reason a widget entry would not load in its frame, or would keep something, worst first. Each is one file the
+ * platform loads as `main` is loaded, with nothing beside it: it imports no file, names no origin-root path, carries no
+ * file inlined as base64, and names no storage of the browser. Takes the same arguments as `npmEntryProblems`, and an
+ * empty array is a pass.
+ *
+ * @returns {string[]} one line per problem, each naming the file it is about
+ */
+export const widgetEntryProblems = (pkg, tree, entries = WIDGET_ENTRIES) => entries.flatMap((path) => {
+  const code = tree.read(path)
+  if (code === undefined) return [`${path} does not exist, so the widget's build did not run`]
+  if (!code.trim()) return [`${path} is empty`]
+  const problems = []
+  if (!publishes(pkg.files, path)) problems.push(`package.json "files" does not publish ${path}, so the tarball would not carry the widget`)
+  const imported = [...code.matchAll(IMPORTED)].map(([, specifier]) => specifier)
+  if (imported.length) problems.push(`${path} imports ${imported.join(', ')}, where a widget is one file the platform loads alone`)
+  if (ORIGIN_ROOT_ASSET.test(code)) problems.push(`${path} names an origin-root '/assets/...' path, which its frame cannot resolve`)
+  const inlined = code.match(INLINED)
+  if (inlined) problems.push(`${path} carries a ${inlined[1] ?? inlined[2] ?? inlined[3]} file inlined as base64`)
+  const stored = code.match(STORAGE)
+  if (stored) problems.push(`${path} names ${stored[0]}, and a widget on a Social page keeps nothing in the browser`)
+  return problems
+})
+
 /** the watch route's url for the page up to 0.0.27, which only anime.fkn.app answers */
 const ORIGIN_ROOT_EMBED = /["'`]\/embed\.html/
 
@@ -352,10 +382,12 @@ if (isMain) {
   const tree = readTree(root)
   const packed = packedPaths(JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' })))
   const languages = JSON.parse(readFileSync(join(root, 'src/i18n/offered.json'), 'utf8'))
-  const problems = [...npmEntryProblems(pkg, tree), ...embedPageProblems(pkg, tree), ...appIconProblems(pkg, tree), ...packedFilesProblems(packed), ...unpackedFilesProblems(pkg, tree, packed, languages)]
+  const problems = [...npmEntryProblems(pkg, tree), ...embedPageProblems(pkg, tree), ...appIconProblems(pkg, tree), ...widgetEntryProblems(pkg, tree), ...packedFilesProblems(packed), ...unpackedFilesProblems(pkg, tree, packed, languages)]
+  const unpacked = WIDGET_ENTRIES.filter(path => !packed.includes(path))
+  if (unpacked.length) problems.push(`npm pack leaves out ${unpacked.join(', ')}`)
   if (problems.length) {
     console.error(`the built package cannot be loaded as an app:\n${problems.map(line => `  - ${line}`).join('\n')}`)
     process.exit(1)
   }
-  console.log(`${pkg.main} is an ES module the platform can load, ${posix.join(dirname(pkg.main), 'embed.html')} loads from wherever ${dirname(pkg.main)}/ is served, and ${posix.join(dirname(pkg.main), APP_MANIFEST)} names icons the package ships`)
+  console.log(`${pkg.main} is an ES module the platform can load, ${posix.join(dirname(pkg.main), 'embed.html')} loads from wherever ${dirname(pkg.main)}/ is served, ${posix.join(dirname(pkg.main), APP_MANIFEST)} names icons the package ships, and ${WIDGET_ENTRIES.join(', ')} ships as one file each`)
 }
