@@ -653,6 +653,26 @@ test('after Next by a click a wheel down with the mouse still on Next keeps the 
   await wheelDown('after it, the mouse still on Next')
 })
 
+test('the next chapter\'s card clicked, a wheel down with the mouse now over that chapter\'s picture hides the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  const card = page.locator('.end .card')
+  await card.scrollIntoViewIfNeeded()
+  const box = (await card.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await page.mouse.move(x, y)
+  await expect.poll(() => barsShown(page), 'on the card, off the picture').toEqual([true, true])
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  expect(await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x!, y!)?.closest('ol.strip')), [x, y]), 'the mouse now over its picture').toBe(true)
+  await page.mouse.wheel(0, 600)
+  await expect.poll(() => barsShown(page), 'a wheel down').toEqual([false, false])
+})
+
 test('the focus goes to the heading on every change of chapter, back to the one first opened too', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeChapter312(page)
