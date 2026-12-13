@@ -122,16 +122,29 @@ checks them on the recorded WEBTOON and Tapas chapters and on Naver's learned he
   each page. `findGap` takes a band of rows that are each near white, or each near black, across the whole
   picture, at least 3 percent of the strip's width tall, and cuts at the middle of the lowest one. The page
   shows the strip down to the cut and covers the rest of the screen in the page's background. The next page
-  starts at the cut. A page with no gap overlaps. The white inside a speech bubble does not cross the
-  picture and a sky has colour, so neither is a gap, and a third with nothing drawn in it gives none.
+  starts at the cut. A page with no gap overlaps. A sky has colour, so it is no gap, and a third with nothing
+  drawn in it gives none. The finder reads rows, not panels: the white inside a speech bubble that touches
+  both edges of the picture is a band of white across its whole width, so it is taken as a gap, and the page
+  ends inside the bubble.
 - **Pages, one picture each.** Each picture is a page, whole and centred in a box as wide as the strip and
   as tall as the window.
 
 After the last page, the chapter's end is a page of its own: the next chapter's card and the book's tracker
-row. A click on the third of the window at the end side turns to the next page, on the start side to the
-page before, and in the middle shows or hides the bars. The arrows, Page Down, Page Up and Space turn pages,
-and Home and End go to the first and the last page. An arrow past either end opens the chapter beside it, as
-it does in Scroll.
+row. Where it is taller than the window, that page scrolls on its own, but never up into the strip. A click
+on the third of the window at the end side turns to the next page, on the start side to the page before,
+and in the middle shows or hides the bars. A drag, and a click with a modifier key held, turn nothing. On a
+touch screen a swipe up turns to the next page and a swipe down to the one before. The arrows, Page Down,
+Page Up and Space turn pages, and Home and End go to the first and the last page. An arrow past either end
+opens the chapter beside it, as it does in Scroll. While the Chapters panel is open, no key turns a page.
+
+The bars cover the top and the bottom of a page while they show. A turn forward hides them, as a scroll down
+does, unless the mouse rests off the picture, and a turn back leaves them as they are. So no turn goes past
+the last row in sight, and where the bars stay after a turn, the next page starts so that its first row in
+sight is under the top bar. With the bars shown, End puts the strip's end just over the bottom bar, and a
+page of **Pages, cut at gaps** looks for its gap only above it. In **Pages, one picture each** the picture
+fits between the bars while they show. A turn back with no turn forward to return to, after End or a saved
+place, goes back only as far as keeps every row in sight, and the page it reaches does not end at a gap above
+the page it came from.
 
 A turn moves the window, so the place by picture, the percent, the saved place, read ahead and the 85 percent
 count read it as they read a scroll. A turn forward counts as reading, as a scroll of that distance does.
@@ -145,14 +158,19 @@ A browser does not let a page read the pixels of a picture from another site unl
 WEBTOON's, Tapas's and Naver Webtoon's image servers send no `access-control-allow-origin` header (measured
 2026-12-13). So in **Pages, cut at gaps** only, `src/components/reader/picture-bytes.ts` reads each picture
 once through FKN's proxy (`src/utils/fetch.ts`), with no credentials and no Referer. The strip draws the
-picture from those bytes through an object URL, and the gap finder reads the same bytes, so no picture is
-downloaded twice.
+picture from those bytes through an object URL, and the gap finder reads the same bytes, so the picture is
+not downloaded from its own address as well.
 
 An object URL is revoked when its picture leaves the strip's window, when the mode changes and when the
-chapter closes. A read that fails, answers no image, passes 16 MiB or takes more than 15 seconds leaves the
-picture to load from its own address, as in Scroll, and every page whose last third holds it overlaps. Until
-the pictures of a page's last third arrive, that third stays covered. It is then uncovered down to the cut,
-and the cut stays the same for the rest of the visit.
+chapter closes. The bytes are kept for the visit, up to 64 MiB, so a picture that comes back into the window
+on a turn back is drawn from them at once and is not read again. Past 64 MiB the oldest bytes are let go,
+and such a picture is read again when it comes back. A change of mode lets them all go.
+
+A read that fails, answers no image or passes 16 MiB leaves the picture to load from its own address, as in
+Scroll, and every page whose last third holds it overlaps. So does a read that hears nothing for 5 seconds,
+or takes more than 15 seconds in all. While a picture is read, its box stays empty. Until the pictures of a
+page's last third arrive, that third stays covered. It is then uncovered down to the cut, and the cut stays
+the same for the rest of the visit.
 
 `READ_THROUGH_FKN` in that file is the one switch. Turned off, the pictures load from their own addresses
 and every page overlaps. Scroll, overlapping and one picture each always load the pictures from their own
