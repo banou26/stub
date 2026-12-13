@@ -245,6 +245,8 @@ test.describe('a visitor', () => {
     expect([size.inner, (await harnessOf(page)).panel.height]).toEqual([size.content, size.content])
   })
 
+  // the widget's own requests: the real file also loads FKN's API frame (https://fkn.app/api) for its connection to
+  // Social, which tests/widget-picks-packages.ts stands in for here
   test('requests reach the page, the widget\'s file and one cover a pick, each in CORS mode with no cookie and no referrer', async ({ page }) => {
     await openWidget(page, { picks: 12 })
     expect(hosts()).toEqual({ 'GET social.test': 2, 'GET widget.test': 2, 'GET s4.anilist.co': 12 })
