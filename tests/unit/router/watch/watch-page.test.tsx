@@ -2442,6 +2442,23 @@ test('a plugin player is asked once, at PREPARE_AT of the episode, to prepare th
   expect(pluginPlayers.prepared).toHaveLength(1)
 })
 
+test('with autoplay turned off a plugin player is still asked at PREPARE_AT to prepare the release Next opens, as Next still opens it', async () => {
+  stored.set(AUTOPLAY_KEY, 'off')
+  bridge.duration = 1000
+  await atTheEnd({}, 'extsrc:a')
+  await report({ paused: false, time: 1000 * PREPARE_AT })
+  expect(pluginPlayers.prepared).toEqual([{ uri: 'extsrc:b', url: 'plugin-stream://b' }])
+})
+
+test('a party guest\'s plugin player is never asked to prepare: the host picks the release the party moves to', async () => {
+  party = { status: 'active', role: 'guest' } as typeof party
+  bridge.duration = 1000
+  await atTheEnd({}, 'extsrc:a')
+  await report({ paused: false, time: 1000 * PREPARE_AT }, { paused: false, time: 900 })
+  await settle()
+  expect(pluginPlayers.prepared).toEqual([])
+})
+
 test('Next and the episode list open the next episode of the release playing, which is what is prepared, over the episode\'s first release', async () => {
   bridge.duration = 1000
   const pack = handle('extsrc:a-3', 'extsrc', 'plugin-stream://a')
