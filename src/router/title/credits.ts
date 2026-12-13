@@ -3,12 +3,12 @@ import type { SourceCredits, SourcePerson } from '../../sources/credits'
 
 import { defineMessages } from 'react-intl'
 
-import { intl } from '../../i18n'
+import { intl, joinFacts } from '../../i18n'
 import { nameKey, preferPersonUri } from '../../worker/graph/plugins/credits'
 
 type Person = { uri?: string | null, name: string, image?: string | null, url?: string | null, language?: string | null }
 type StaffCredit = { uri?: string | null, name: string, image?: string | null, url?: string | null, roles?: readonly string[] | null }
-type Character = { name: string, image?: string | null, url?: string | null, role?: string | null, voiceActors: readonly Person[] }
+type Character = { name: string, image?: string | null, url?: string | null, role?: string | null, age?: string | null, gender?: string | null, voiceActors: readonly Person[] }
 
 /**
  * The languages the picker offers, Japanese first and selected, then the others by how many characters
@@ -42,6 +42,22 @@ const ROLES: Readonly<Record<string, MessageDescriptor>> = defineMessages({
 
 export const roleLabel = (role: string | null | undefined): string | undefined =>
   !role ? undefined : ROLES[role] ? intl.formatMessage(ROLES[role]) : role
+
+const GENDERS: Readonly<Record<string, MessageDescriptor>> = defineMessages({
+  male: { id: 'Male#character gender', defaultMessage: 'Male', description: 'character gender' },
+  female: { id: 'Female#character gender', defaultMessage: 'Female', description: 'character gender' },
+  'non-binary': { id: 'Non-binary#character gender', defaultMessage: 'Non-binary', description: 'character gender' },
+})
+
+/** A character's gender in the language shown, for AniList's usual three, or as AniList writes any other. */
+export const genderLabel = (gender: string | null | undefined): string | undefined => {
+  const known = gender ? GENDERS[gender.toLowerCase()] : undefined
+  return known ? intl.formatMessage(known) : gender || undefined
+}
+
+/** A character's age as AniList writes it and its gender, as one line ("17, Female"), or nothing when it has neither. */
+export const characterFacts = ({ age, gender }: { age?: string | null, gender?: string | null }): string | undefined =>
+  joinFacts([age, genderLabel(gender)], ', ') || undefined
 
 /** A language code's name in the language shown, as a menu entry, or the source's own word when it is not a code. */
 export const languageLabel = (language: string): string => {

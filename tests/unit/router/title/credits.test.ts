@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vite-plus/test'
 
 import { startLanguage } from '../../../../src/i18n'
-import { castIn, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from '../../../../src/router/title/credits'
+import { castIn, characterFacts, creditLanguages, enrichTitleCredits, filterCast, genderLabel, languageLabel, roleLabel } from '../../../../src/router/title/credits'
 
 const actor = (name: string, language: string) => ({ name, language })
 
@@ -47,6 +47,24 @@ test('each role AniList names, and one it does not as the source wrote it', () =
   expect(['MAIN', 'SUPPORTING', 'BACKGROUND', 'GUEST'].map(roleLabel)).toEqual(['Main', 'Supporting', 'Background', 'GUEST'])
 })
 
+// AniList's age is free text and its gender usually Male, Female or Non-binary, as the rig's Spec Sequel has them
+test('a character\'s age and gender read as one line, an age alone as its bare number, and neither as no line', () => {
+  expect([
+    characterFacts({ age: '17', gender: 'Female' }),
+    characterFacts({ age: '17-18', gender: 'Male' }),
+    characterFacts({ age: null, gender: 'Non-binary' }),
+    characterFacts({ age: '24', gender: null }),
+    characterFacts({ age: '16 (Part 1), 19 (Part 2)', gender: 'Male' }),
+    characterFacts({ age: null, gender: null }),
+    characterFacts({}),
+  ]).toEqual(['17, Female', '17-18, Male', 'Non-binary', '24', '16 (Part 1), 19 (Part 2), Male', undefined, undefined])
+})
+
+test('AniList\'s three genders read as words of their own, in any case, and any other as AniList gives it', () => {
+  expect(['Male', 'female', 'NON-BINARY', 'Genderfluid', 'Agender', null, ''].map(genderLabel))
+    .toEqual(['Male', 'Female', 'Non-binary', 'Genderfluid', 'Agender', undefined, undefined])
+})
+
 test('the languages AniList voices read in English', () => {
   expect(['ja', 'en', 'es', 'pt', 'fr', 'de', 'it', 'ko', 'zh', 'he', 'hu', 'fil'].map(languageLabel))
     .toEqual(['Japanese', 'English', 'Spanish', 'Portuguese', 'French', 'German', 'Italian', 'Korean', 'Chinese', 'Hebrew', 'Hungarian', 'Filipino'])
@@ -60,6 +78,15 @@ describe('in another language', () => {
     expect(['ja', 'en', 'xx'].map(languageLabel)).toEqual(['Japonais', 'Anglais', 'xx'])
     await startLanguage({ language: 'ru', languages: ['ru-RU'] })
     expect(['ja', 'en'].map(languageLabel)).toEqual(['Японский', 'Английский'])
+  })
+
+  test('a gender reads in its catalogue, an age and one it does not name as AniList wrote them', async () => {
+    await startLanguage({ language: 'fr', languages: ['fr-FR'] })
+    expect([characterFacts({ age: '17', gender: 'Female' }), characterFacts({ age: '40s', gender: 'Male' }), characterFacts({ gender: 'Non-binary' })])
+      .toEqual(['17, Féminin', '40s, Masculin', 'Non binaire'])
+    expect(genderLabel('Genderfluid')).toBe('Genderfluid')
+    await startLanguage({ language: 'ja', languages: ['ja-JP'] })
+    expect([characterFacts({ age: '17', gender: 'Female' }), characterFacts({ gender: 'Male' })]).toEqual(['17, 女性', '男性'])
   })
 
   test('a role reads in its catalogue, and one it does not name as the source wrote it', async () => {

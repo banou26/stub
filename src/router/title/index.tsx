@@ -38,7 +38,7 @@ import { titleLanguage } from '../../utils/title-language'
 import { useCoverUrl } from '../../utils/use-cover-url'
 import { useCanonical } from '../../utils/use-canonical'
 import { useDocumentTitle } from '../../utils/use-document-title'
-import { castIn, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from './credits'
+import { castIn, characterFacts, creditLanguages, enrichTitleCredits, filterCast, languageLabel, roleLabel } from './credits'
 import { bookChips, bookFacts, ratingChips, readOn, secondTitle, titleChips, titleFacts } from './facts'
 
 // even, so a full page fills the credits' two columns
@@ -621,7 +621,7 @@ const style = css`
 type Credit = { uri?: string | null, name: string, image?: string | null, url?: string | null }
 
 /** A face and a name, linking to the person page for cast/staff or external source URL for characters. */
-const Person = ({ person, detail, actor, linked, fromTitle, search = '' }: { person: Credit, detail?: string, actor?: boolean, linked?: boolean, fromTitle?: string, search?: string }) => {
+const Person = ({ person, detail, facts, actor, linked, fromTitle, search = '' }: { person: Credit, detail?: string, facts?: string, actor?: boolean, linked?: boolean, fromTitle?: string, search?: string }) => {
   const target = linked ? personPath(person, { from: fromTitle, search }) : undefined
   const face = person.image ? <img className="face" src={person.image} alt="" loading="lazy"/> : undefined
 
@@ -637,12 +637,13 @@ const Person = ({ person, detail, actor, linked, fromTitle, search = '' }: { per
               : <div className="name">{person.name}</div>
         }
         {detail ? <div className="detail">{detail}</div> : undefined}
+        {facts ? <div className="detail facts">{facts}</div> : undefined}
       </div>
     </div>
   )
 }
 
-type Character = Credit & { role?: string | null, voiceActors: (Credit & { language?: string | null })[] }
+type Character = Credit & { role?: string | null, age?: string | null, gender?: string | null, voiceActors: (Credit & { language?: string | null })[] }
 
 const Characters = ({ characters, fromTitle, search }: { characters: Character[], fromTitle?: string, search: string }) => {
   const intl = useIntl()
@@ -689,7 +690,7 @@ const Characters = ({ characters, fromTitle, search }: { characters: Character[]
                 <ul className="credits">
                   {page.map((character, index) => (
                     <li key={`${character.name}:${offset + index}`}>
-                      <Person person={character} detail={roleLabel(character.role)}/>
+                      <Person person={character} detail={roleLabel(character.role)} facts={characterFacts(character)}/>
                       {
                         character.actors.length
                           ? <div className="actors">{character.actors.map(actor => <Person key={actor.uri ?? actor.name} person={actor} actor linked fromTitle={fromTitle} search={search}/>)}</div>
