@@ -74,7 +74,8 @@ const ICON_ALONE = `
   }
 `
 
-// Search can take over the single row in both headers.
+// the field over the whole row, behind its button, where the row has no room for it: the site's header on a phone and
+// the reader's bar below 1100 px
 const collapsedSearch = css`
   /* the row's own buttons are taller than the field, so they would show around it */
   &.searching > :not(.search) {
@@ -495,7 +496,7 @@ const style = css`
     padding: 0 0.4rem;
   }
 
-  /* The reader owns the fixed bar. Use its one row for navigation and chapter details. */
+  /* in the reader's bar, which is fixed itself: the site's controls and the chapter's in its one row */
   &.reader-nav {
     position: relative;
     inset: auto;
@@ -715,12 +716,18 @@ export const Header = () => {
   const [onBook] = useRoute(getRouterRoutePath(Route.READ_BOOK))
   const onRead = onChapter || onBook
   const readerSide = useSetting(readerSidebar, watchReaderSidebar)
-  // The login callback closes immediately. A reader with bars supplies its own navigation.
+  // /login/callback is an OAuth redirect target that calls close() on mount, not a page anyone reads. A header there
+  // would mount the account broker's cross-origin iframe and a subscription that are torn down milliseconds later, so it
+  // stays bare. The reader draws its own bar where the header would be (`ReaderHeader`), and keeps the header only when
+  // its controls are in its sidebar.
   if (onLoginCallback || (onRead && !readerSide)) return null
   return <Navigation docked={onWatch || onRead}/>
 }
 
-/** Site navigation in the reader's top bar, with chapter details in the same row. */
+/**
+ * The reader's top bar: stub's home link, search, My list and Settings around `children`, the chapter's line. Its search
+ * waits for Enter, and Escape or its cross closes it empty.
+ */
 export const ReaderHeader = ({ children }: { children: ComponentChildren }) =>
   <div className="bar top"><Navigation reader={children}/></div>
 
@@ -823,7 +830,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           onInput={event => {
             const value = event.currentTarget.value
             setQuery(value)
-            // Leaving a chapter replaces this field with the site's. Wait for Enter here.
+            // in the reader a search leaves the chapter, so it waits for Enter rather than going at the first letter
             if (!inReader) runSearch(value)
           }}
           onKeyDown={event => {
