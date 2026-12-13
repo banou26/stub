@@ -26,20 +26,17 @@ import '@xyflow/react/dist/style.css'
 /**
  * Every work in a series, drawn left to right IN THE ORDER IT HAPPENED.
  *
- * INLINE SVG and hand placed, because nothing in this tree lays out a graph: there is no d3, dagre,
- * elkjs, cytoscape or react-flow in the dependencies and none reachable transitively. The arithmetic
- * lives in utils/franchise-layout.ts where it can be tested; this turns columns and rows into pixels.
+ * Drawn by `@xyflow/react`, which pans, zooms and paints, and lays nothing out. Where each work sits is arithmetic
+ * in utils/franchise-layout.ts, and utils/franchise-flow.ts turns its columns and rows into the boxes and arrows the
+ * library is handed. Both are tested there, where this component cannot be: under the unit suite's DOM the library
+ * draws no arrow (tests/unit/components/xyflow-env.test.tsx).
  *
  * TWO KINDS OF ARROW, and the difference is the point. A dashed labelled one is a relationship a
  * source stated: sequel, side story, spin off. A solid unlabelled one is the READING ORDER, derived
- * here from the dates, and it runs straight along the timeline so "season one, season two, the film,
+ * from the dates, and it runs straight along the timeline so "season one, season two, the film,
  * season three" can be read off the picture without following any relation at all. An earlier version
  * laid works out by graph depth instead, which hung the whole series off its source novel and left
  * the order nowhere in the shape.
- *
- * FOREIGN OBJECT is deliberately not used for the boxes. It is the obvious way to put wrapped HTML
- * text in an SVG and it is the one thing here that renders differently across engines, so a node's
- * label is `<text>` with explicit lines instead.
  */
 
 type Franchise = NonNullable<NonNullable<GetMediaDetailsSubscription['media']>['franchise']>
