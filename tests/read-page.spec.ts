@@ -555,6 +555,8 @@ test('reader search takes over the one bar on small screens, closes with Escape 
   const start = await strip(page).boundingBox()
   await search.click()
   await expect(input).toBeFocused()
+  // Closing before the button was fully hidden masked a lost focus return after a longer search.
+  await expect.poll(() => search.evaluate(button => getComputedStyle(button).visibility)).toBe('hidden')
   await input.fill('hello')
   await input.press('Escape')
   await expect(input).toBeHidden()
@@ -920,7 +922,7 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await page.keyboard.press('PageDown')
   await expect.poll(() => page.evaluate(() => scrollY), 'the page keys scroll').toBeGreaterThan(1_000)
   await expect.poll(() => shown(bottomBar(page)), 'the bars go').toBe(false)
-  for (const control of ['input[type="text"]', '.picture', '.list-link', 'a[href="/settings"]']) {
+  for (const control of ['input[type="text"]', '.picture', '.list-link', '.calendar-link', 'a[href="/settings"]']) {
     await page.keyboard.press('Tab')
     await expect(topBar(page).locator(control)).toBeFocused()
   }

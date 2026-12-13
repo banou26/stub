@@ -286,7 +286,8 @@ const style = css`
     border-radius: 50%;
     background: transparent;
     color: rgba(255, 255, 255, 0.6);
-    transition: all 0.15s;
+    /* Escape returns focus to the search button as the field closes. Visibility must change immediately. */
+    transition: color 0.15s, border-color 0.15s;
 
     &:hover {
       color: rgba(255, 255, 255, 0.9);

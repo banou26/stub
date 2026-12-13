@@ -44,6 +44,14 @@ describe("the plugin player's frame", () => {
 
 describe('the header search field', () => {
   const source = read('src/components/header.tsx')
+  // On a narrow screen the open field hides its button. Once that transition finished, Escape
+  // could call focus() on a still-hidden button and leave keyboard focus on the document body.
+  test('the search button shows immediately when the field closes', () => {
+    const button = /\.icon-button\s*\{([^{}]*)/.exec(source)?.[1] ?? ''
+    expect(button).toContain('border-radius')
+    expect(button).not.toMatch(/transition(?:-property)?:[^;]*\b(?:all|visibility)\b/)
+  })
+
   // the header's own style, past the collapsed field's rules above it, which the style takes in
   const from = source.indexOf('.search {', source.indexOf('const style = css'))
   const block = source.slice(from, source.indexOf('.actions {', from))
