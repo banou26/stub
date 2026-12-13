@@ -6,7 +6,7 @@ import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
 import { atMark, createTurns, findGap, gapBand, lastStart, markOf, nextStart, previousStart, sideOf, STEP, turnOf } from '../../../src/components/reader/pagination'
-import { boxesOf, edgesOf, placeOf } from '../../../src/components/reader/strip'
+import { boxesOf, boxOf, edgesOf, placeOf } from '../../../src/components/reader/strip'
 import { pages as tapasPages } from '../../../src/sources/tapas/pages'
 import { pages } from '../../../src/sources/webtoon/pages'
 import { answer } from '../../fake-fetch'
@@ -190,6 +190,16 @@ test('one picture each: each picture is a page a screen tall, the first at the s
     expect(previousStart(edges, 3 * screen, screen, 'image', 0)).toBe(2 * screen)
     expect(previousStart(edges, 3 * screen + 200, screen, 'image', 0), `${name}: from inside a page, its own top`).toBe(3 * screen)
     expect(previousStart(edges, edges.at(-1)!, screen, 'image', 0), `${name}: the end goes back to the last picture`).toBe((pictures.length - 1) * screen)
+  }
+})
+
+test('one picture each: a place kept in thousandths names the box it was kept on, 233 the eighth of 30, every box of every count to 500', () => {
+  expect(boxOf(233, 30), '7 of 30, kept as 233').toBe(7)
+  expect(boxOf(100, 30), '3 of 30, kept as 100').toBe(3)
+  expect([boxOf(0, 30), boxOf(1000, 30)], 'the first, and the strip\'s end on the last').toEqual([0, 29])
+  for (const count of [1, 2, 7, 16, 30, 146, 500]) {
+    const kept = Array.from({ length: count }, (_, box) => boxOf(Math.round(placeOf(boxesOf(count, 900), box * 900, 900) * 1000), count))
+    expect(kept, `${count} boxes`).toEqual(Array.from({ length: count }, (_, box) => box))
   }
 })
 

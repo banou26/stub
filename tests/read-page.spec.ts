@@ -5053,3 +5053,19 @@ test.describe('the end\'s page taller than the window, on a touch screen', () =>
     await startsAt(page, length, 'back at its top, and no page turned')
   })
 })
+
+test('one picture each: a place kept on the eighth of 30 pictures, 233 thousandths, reopens on it, not on the one before', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'image')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  for (let turn = 1; turn <= 7; turn++) {
+    await page.keyboard.press('PageDown')
+    await startsAt(page, turn * SCREEN)
+  }
+  await expect(place(page)).toHaveText('23%')
+  await expect.poll(() => keptPlaces(page), 'kept').toEqual([[EN_312, 233, 1000, expect.any(Number)]])
+  await openChapter(page, EN_312, 30)
+  await expect(place(page), 'reopened').toHaveText('23%', { timeout: 30_000 })
+  await startsAt(page, 7 * SCREEN, 'on the eighth picture')
+})

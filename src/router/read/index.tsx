@@ -19,7 +19,7 @@ import { ReaderHeader } from '../../components/header'
 import MediaTracking from '../../components/media-tracking'
 import Reader, { type Place } from '../../components/reader'
 import { Pages } from '../../components/reader/pages'
-import { atOf, columnWidth, PHONE, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripLayout, stripWidth } from '../../components/reader/strip'
+import { atOf, boxOf, columnWidth, PHONE, RETRIES, sameSizes, SIDEBAR, sidebarFits, stepOf, stripLayout, stripWidth } from '../../components/reader/strip'
 import { layer } from '../../layers'
 import { asksReading } from '../../site'
 import { labelsOf } from '../../social/choices'
@@ -1080,8 +1080,7 @@ const Chapter = () => {
           if (Math.round(progress(inset - top, innerHeight - inset) * 1000) === time) return
           sought.current = true
           // a box is a page: the one holding the place
-          const count = shown.pictures.length
-          const at = page === undefined ? atOf(edges, time / 1000, innerHeight - inset) : edges[Math.min(count - 1, Math.floor(time / 1000 * count + 1e-9))]!
+          const at = page === undefined ? atOf(edges, time / 1000, innerHeight - inset) : edges[boxOf(time, shown.pictures.length)]!
           scrollTo({ top: scrollY + top - inset + at, behavior: 'instant' })
         },
       }),

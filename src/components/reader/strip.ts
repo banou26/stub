@@ -134,6 +134,13 @@ export const holdAt = (before: readonly number[], after: readonly number[], at: 
 export const boxesOf = (count: number, page: number): number[] => Array.from({ length: count + 1 }, (_, index) => index * page)
 
 /**
+ * The box of `count` (`boxesOf`) a place kept in thousandths names, rounded as the reading link keeps it (`time`): the
+ * last whose own start, so kept, is not past it. A start can round down, 7 of 30 to 233, so a box reopens on itself and
+ * not on the one before.
+ */
+export const boxOf = (time: number, count: number): number => Math.max(0, Math.min(count - 1, Math.floor((time + 0.5) / 1000 * count - 1e-9)))
+
+/**
  * The strip as laid out now. Each height is kept at its picture's listed width. While any box on or
  * below the screen is still a stand-in, its end can move down. Report the picture and fraction then,
  * even on a screen that looks like the last, so a taller picture never takes a finished chapter back.
