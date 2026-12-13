@@ -42,19 +42,26 @@ export const setReaderDisplay = (display: ReaderDisplay) => {
 /** Calls `listener` whenever where the reader's controls are drawn changes, in this tab, in another one, or on the account. */
 export const watchReaderDisplay = (listener: () => void): () => void => settings.watch(READER_DISPLAY_KEY, listener)
 
-/** Vertical scroll is the default. Each horizontal choice specifies how to break a long strip. */
+/**
+ * How stub's reader moves through a chapter: `scroll`, the default, the window scrolling the strip; or a page at a time,
+ * the reader turning the pages: `gaps`, each page ending at a gap between panels in its last third where it finds one,
+ * else as `overlap`; `overlap`, each page a screen of the strip, the next showing again the last 12 percent of the one
+ * before; `image`, each of the chapter's pictures a page, whole.
+ */
 export const READER_MODES = ['scroll', 'gaps', 'overlap', 'image'] as const
+
 export type ReaderMode = typeof READER_MODES[number]
+
+/** The reading modes that turn pages. */
 export type PageMode = Exclude<ReaderMode, 'scroll'>
+
+/** The setting holding how the reader moves: `gaps`, `overlap` or `image`, or nothing for `scroll`. */
 export const READER_MODE_KEY = 'stub.reader.mode'
 
-/** Unknown settings from another version keep the usual scrolling reader. */
-export const readReaderMode = (): ReaderMode => {
-  const value = settings.getItem(READER_MODE_KEY)
-  return READER_MODES.find(mode => value === mode) ?? 'scroll'
-}
+/** Scrolling unless the viewer picked another mode, and where storage cannot be read or holds a mode this version does not know. */
+export const readReaderMode = (): ReaderMode => READER_MODES.find(mode => mode === settings.getItem(READER_MODE_KEY)) ?? 'scroll'
 
-/** Keep the page-turn method with the other display choices. */
+/** Keeps how the reader moves and tells every watcher. */
 export const setReaderMode = (mode: ReaderMode) => {
   try {
     if (mode === 'scroll') settings.removeItem(READER_MODE_KEY)
@@ -62,5 +69,5 @@ export const setReaderMode = (mode: ReaderMode) => {
   } catch {}
 }
 
-/** Report a change in this tab, another tab or the viewer's account. */
+/** Calls `listener` whenever how the reader moves changes, in this tab, in another one, or on the account. */
 export const watchReaderMode = (listener: () => void): () => void => settings.watch(READER_MODE_KEY, listener)
