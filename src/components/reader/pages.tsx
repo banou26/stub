@@ -23,6 +23,9 @@ const WHEEL_REST_MS = 200
 /** How far a gesture moves the wheel before it turns a page, in pixels, so a trackpad's touch alone turns none. */
 const WHEEL_TURNS = 20
 
+/** How far a press may move before the click that ends it is a drag's, which turns nothing, in pixels: a finger's tap moves a few. */
+const DRAG = 12
+
 /** What the page's clicks and wheel leave alone: a control, the bars, the sidebar, a panel and a menu. */
 const CONTROLS = 'a, button, input, select, textarea, label, summary, .bar, .side, .scrim, [role="dialog"], [role="menu"]'
 
@@ -148,7 +151,7 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], at: number, 
  *
  * After the last page comes the chapter's end, the strip's end at the page's top. A click or a tap on the window's end
  * third turns to the next page, on its start third to the one before, mirrored right to left; on the middle third it
- * calls `onTap`. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
+ * calls `onTap`; a drag and a click with a key held turn nothing. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
  * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside
  * (`stepOf`). `onTurned` is told each turn, not a jump to the first or last page. Nothing is turned while `paused`, and
  * the keys that would turn a page open no chapter then.
@@ -299,8 +302,14 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       const target = event.target as Element
       return !props.current.paused && target instanceof Element && Boolean(area()?.contains(target)) && !target.closest(CONTROLS)
     }
+    let pressed: readonly [number, number] | undefined
+    const down = (event: PointerEvent) => { if (event.isPrimary) pressed = [event.clientX, event.clientY] }
     const clicked = (event: MouseEvent) => {
-      if (event.button || event.defaultPrevented || !inPage(event)) return
+      const from = pressed
+      pressed = undefined
+      // a click with a key held is the system's (Ctrl on macOS opens a menu), and one that ends a drag is no tap
+      if (event.button || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !inPage(event)) return
+      if (!from || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > DRAG) return
       const side = sideOf(event.clientX, innerWidth, rtl())
       if (side === 'middle') props.current.onTap()
       else turning.current(side)
@@ -322,10 +331,12 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       turning.current(moved > 0 ? 'next' : 'previous')
     }
     addEventListener('keydown', keyed, { capture: true })
+    addEventListener('pointerdown', down, { capture: true, passive: true })
     addEventListener('click', clicked)
     addEventListener('wheel', wheeled, { passive: true })
     return () => {
       removeEventListener('keydown', keyed, { capture: true })
+      removeEventListener('pointerdown', down, { capture: true })
       removeEventListener('click', clicked)
       removeEventListener('wheel', wheeled)
     }

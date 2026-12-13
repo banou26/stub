@@ -4601,3 +4601,28 @@ test('in a page mode no key turns a page behind the open Chapters, wherever the 
   expect(page.url(), 'no chapter opened').toBe(reader(EN_312))
   await expect(panel(page), 'the panel open still').toHaveCount(1)
 })
+
+test('in a page mode a drag that starts in the margin turns no page, nor does a click with Ctrl, Shift, Alt or Meta held', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  for (const [from, to] of [[100, 1350], [1350, 100]] as const) {
+    await page.mouse.move(from, 450)
+    await page.mouse.down()
+    await page.mouse.move((from + to) / 2, 450, { steps: 5 })
+    await page.mouse.move(to, 450, { steps: 5 })
+    await page.mouse.up()
+  }
+  await page.waitForTimeout(200)
+  await startsAt(page, -64, 'a drag from the margin to the margin')
+  for (const key of ['Control', 'Shift', 'Alt', 'Meta']) {
+    await page.keyboard.down(key)
+    await page.mouse.click(1350, 450)
+    await page.keyboard.up(key)
+  }
+  await page.waitForTimeout(200)
+  await startsAt(page, -64, `a click with a key held`)
+  await page.mouse.click(1350, 450)
+  await startsAt(page, -64 + STEP, 'the control: a click')
+})
