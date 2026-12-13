@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { parseHTML } from 'linkedom'
 import { expect, test } from 'vite-plus/test'
 
-import { atMark, createTurns, findGap, lastStart, markOf, nextStart, pageEnd, previousStart, sideOf, STEP, turnOf } from '../../../src/components/reader/pagination'
+import { atMark, createTurns, findGap, lastStart, markOf, nextStart, previousStart, sideOf, STEP, turnOf } from '../../../src/components/reader/pagination'
 import { boxesOf, edgesOf, placeOf } from '../../../src/components/reader/strip'
 import { pages as tapasPages } from '../../../src/sources/tapas/pages'
 import { pages } from '../../../src/sources/webtoon/pages'
@@ -64,7 +64,6 @@ test('overlapping: each page starts 88 percent of a screen under the one before,
     expect(steps.every(step => step > 0), `${name}: each page further down`).toBe(true)
     expect(starts.at(-1), `${name}: the last page ends at the strip's end`).toBeCloseTo(length - screen, 6)
     expect(lastStart(edges, screen, 'overlap', first), `${name}: and End goes there`).toBeCloseTo(length - screen, 6)
-    expect(starts.every(start => pageEnd(edges, start, screen, 'overlap') === undefined), `${name}: every page shows the strip to the screen's bottom`).toBe(true)
     expect(nextStart(edges, starts.at(-1)!, screen, 'overlap'), `${name}: after the last page, the end`).toBeUndefined()
     expect(Math.round(placeOf(edges, starts.at(-1)!, screen) * 100), `${name}: the last page reads 100 percent`).toBe(100)
   }
@@ -111,21 +110,18 @@ test('a turn back with no turn forward before it goes 88 percent of a screen up,
   }
 })
 
-test('cut at gaps: a page with a gap ends at it and the next starts there; one with none overlaps; the last ends at the strip\'s end, covered under it', async () => {
+test('cut at gaps: a page with a gap ends at it and the next starts there; one with none overlaps; the last ends at the strip\'s end', async () => {
   for (const [name, edges, screen, first] of await strips()) {
     const length = edges.at(-1)!
     const at = first + screen * 3
     const cut = at + screen * 0.75
-    expect(pageEnd(edges, at, screen, 'gaps', cut), `${name}: the page shows the strip down to its gap`).toBe(cut)
     expect(nextStart(edges, at, screen, 'gaps', cut), `${name}: and the next starts on it`).toBe(cut)
     expect(nextStart(edges, at, screen, 'gaps'), `${name}: with none, 88 percent further`).toBeCloseTo(at + screen * STEP, 6)
-    expect(pageEnd(edges, at, screen, 'gaps'), `${name}: shown to the screen's bottom`).toBeUndefined()
     expect(nextStart(edges, at, screen, 'overlap', cut), `${name}: overlapping takes no cut`).toBe(at + screen * STEP)
     const late = length - screen * 1.2
     const after = nextStart(edges, late, screen, 'gaps', late + screen * 0.9)!
     expect(after, `${name}: a cut near the end starts the last page`).toBeCloseTo(late + screen * 0.9, 6)
     expect(nextStart(edges, after, screen, 'gaps'), `${name}: which is the last`).toBeUndefined()
-    expect(pageEnd(edges, after, screen, 'gaps'), `${name}: its strip ends at the strip's end, the rest covered`).toBeCloseTo(length, 6)
   }
 })
 
@@ -139,7 +135,6 @@ test('one picture each: each picture is a page a screen tall, the first at the s
     const starts = forward(edges, screen, 'image', 0)
     expect(starts, `${name}: one page a picture`).toEqual(pictures.map((_, index) => index * screen))
     expect(lastStart(edges, screen, 'image', 0)).toBe((pictures.length - 1) * screen)
-    expect(starts.map(at => pageEnd(edges, at, screen, 'image')).every(end => end === undefined), `${name}: no page covered`).toBe(true)
     expect(starts.map(at => placeOf(edges, at, screen)).slice(0, 3), `${name}: each read by its picture`).toEqual([0, 1 / pictures.length, 2 / pictures.length])
     expect(placeOf(edges, starts.at(-1)!, screen), `${name}: the last picture is the end`).toBe(1)
     expect(previousStart(edges, 3 * screen, screen, 'image', 0)).toBe(2 * screen)
@@ -148,13 +143,12 @@ test('one picture each: each picture is a page a screen tall, the first at the s
   }
 })
 
-test('a strip shorter than a screen is one page, covered under its end, then the chapter\'s end', () => {
+test('a strip shorter than a screen is one page, then the chapter\'s end', () => {
   const edges = edgesOf(madeOf([400, 300]), 690)
   expect(nextStart(edges, -64, 900, 'overlap'), 'no page after the first').toBeUndefined()
   expect(nextStart(edges, -64, 900, 'gaps', 500)).toBeUndefined()
   expect(lastStart(edges, 900, 'overlap', -64), 'the first is the last').toBe(-64)
   expect(previousStart(edges, -64, 900, 'overlap', -64)).toBeUndefined()
-  expect(pageEnd(edges, -64, 900, 'overlap'), 'the rest of the screen covered').toBe(700)
   expect(previousStart(edges, 700, 900, 'overlap', -64), 'and back from the end to it').toBe(-64)
   expect(forward(boxesOf(2, 900), 900, 'image', 0), 'one picture each: two pages').toEqual([0, 900])
 })

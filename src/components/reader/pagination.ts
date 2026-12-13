@@ -50,17 +50,6 @@ export const previousStart = (edges: readonly number[], at: number, screen: numb
 }
 
 /**
- * Where the page starting `at` stops showing the strip, the rest of the screen covered: at its `cut`, or at the strip's
- * end where the page reaches past it. Undefined where the page shows the strip to the screen's bottom, and always in
- * `image`, whose every page is a box of its own.
- */
-export const pageEnd = (edges: readonly number[], at: number, screen: number, mode: PageMode, cut?: number): number | undefined => {
-  if (mode === 'image') return undefined
-  const end = Math.min(edges.at(-1)!, mode === 'gaps' && cut !== undefined ? cut : Infinity)
-  return end < at + screen - EDGE ? end : undefined
-}
-
-/**
  * A place down the strip as the turns keep it, which a picture's height learned above it does not move: a place by
  * picture (`placeOf`) on the strip, the pixels themselves above its top, where nothing is drawn.
  */

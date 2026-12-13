@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
-import { atMark, createTurns, findGap, GAP_FROM, lastStart, markOf, nextStart, pageEnd, previousStart, sideOf, turnOf } from './pagination'
+import { atMark, createTurns, findGap, GAP_FROM, lastStart, markOf, nextStart, previousStart, sideOf, turnOf } from './pagination'
 import { stripLayout } from './strip'
 
 /** The shortest band that ends a page at a gap, as a share of the strip's width: taller than the room between two lines of a bubble's text. */
@@ -189,8 +189,9 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       cuts.current.clear()
       turns.current.clear()
     }
-    // where the page shows the strip to: its cut, the line its covered third starts at, or the strip's end
-    let end = pageEnd(edges, at, screen, mode)
+    // where the page stops showing the strip, the rest of the screen covered: its cut, or the line its covered third
+    // starts at. Never the strip's end, under which the chapter's end is drawn
+    let end: number | undefined
     let next: number | undefined
     if (mode === 'gaps' && nextStart(edges, at, screen, mode) !== undefined) {
       const key = keyOf(markOf(edges, at))

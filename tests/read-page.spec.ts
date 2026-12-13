@@ -4554,3 +4554,29 @@ test('cut at gaps picked on a page drawn from the pictures\' own addresses finds
   await page.evaluate(() => { (window as unknown as { specPictures: { held: string[] } }).specPictures.held = [] })
   await expect.poll(() => coverTop(page), 'then down to the cut').toBeCloseTo(64 + 640.5, 0)
 })
+
+test('the end\'s page draws over no cover: the next chapter\'s card is what is under the mouse there, and a click on it opens that chapter, overlapping, cut at gaps and below a strip shorter than a screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  const card = page.locator('.end .card')
+  const onTop = async (why: string) => {
+    await expect(card, why).toBeVisible()
+    const box = (await card.boundingBox())!
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.card') !== null, [x, y]), `${why}: the card on top`).toBe(true)
+    expect(await coverTop(page), `${why}: no cover`).toBe(null)
+    await page.mouse.click(x, y)
+    await expect(page, `${why}: the next chapter`).toHaveURL(reader(EN_313))
+  }
+  for (const mode of ['overlap', 'gaps'] as const) {
+    await keepMode(page, mode)
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await page.keyboard.press('End')
+    await page.keyboard.press('PageDown')
+    await startsAt(page, 30 * 1280, `${mode}: the end's page`)
+    await onTop(mode)
+  }
+  await sizedPictures312(page, [[800, 500]])
+  await openChapter(page, EN_312, 1)
+  await onTop('a strip shorter than a screen')
+})
