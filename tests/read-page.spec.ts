@@ -4871,8 +4871,9 @@ test('cut at gaps: turning back reads no picture through FKN again, each drawn f
     await page.keyboard.press('PageDown')
     await expect.poll(() => pageDrawn(page), `forward ${turn + 1}`).toBe(true)
   }
-  // the strip's window reaches under the screen, whose pictures are read a moment after it is drawn
-  let forward = await relayedPictures(page)
+  // the strip's window reaches under the screen, whose pictures are read a moment after it is drawn: the same reads
+  // twice, half a second apart
+  let forward: string[] = []
   await expect.poll(async () => {
     const now = await relayedPictures(page)
     const same = now.length === forward.length
@@ -4885,7 +4886,7 @@ test('cut at gaps: turning back reads no picture through FKN again, each drawn f
   }
   await startsAt(page, -64, 'the control: back on the first page')
   const asked = await relayedPictures(page)
-  expect(asked.length, 'none read again').toBe(forward.length)
+  expect(asked.slice(forward.length), 'none read again').toEqual([])
   expect(new Set(asked).size, 'each once').toBe(asked.length)
 })
 
