@@ -1815,12 +1815,17 @@ test('a work opened from a search opens over its results, and closing it, or Bac
 })
 
 test('over a search, a picture pasted on the preview is left alone, and one pasted in the header\'s bar is one step', async ({ page }) => {
+  // the preview settles on the 30 s bound of the sources this rig refuses
+  test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/`)
   const season = await page.locator('h2.title a[href^="/search"]').first().getAttribute('href', { timeout: 30_000 })
   await page.goto(`${origin}${season}`)
   await page.locator('.grid a.card.link[href^="/media/"]').first().click({ timeout: 30_000 })
   await expect(modal(page).locator('h2.title')).toHaveText(/\S/, { timeout: 30_000 })
+  // the address grows to the work's every id as its sources answer, a beat after the title draws, so the preview's own
+  // is the one it holds once every source has answered
+  await expect(modal(page).locator('.hero .stack > .line').getByRole('img', { name: 'Loading', exact: true })).toHaveCount(0, { timeout: 60_000 })
   const preview = page.url()
   const paste = () => page.evaluate(async () => {
     const canvas = new OffscreenCanvas(64, 36)
