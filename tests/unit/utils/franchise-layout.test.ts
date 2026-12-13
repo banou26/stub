@@ -282,40 +282,6 @@ describe('formatsIn', () => {
   })
 })
 
-describe('isVideoFormat', () => {
-  test('the things you watch', () => {
-    for (const format of ['TV', 'TV_SHORT', 'MOVIE', 'SPECIAL', 'OVA', 'ONA', 'MUSIC']) {
-      expect(isVideoFormat(format), format).toBe(true)
-    }
-  })
-
-  test('and the things you read', () => {
-    for (const format of ['MANGA', 'NOVEL', 'ONE_SHOT']) {
-      expect(isVideoFormat(format), format).toBe(false)
-    }
-  })
-
-  test('a work whose format nobody named is kept, since a gap is worse than a stray box', () => {
-    expect(isVideoFormat(undefined)).toBe(true)
-    expect(isVideoFormat(null)).toBe(true)
-    expect(isVideoFormat('')).toBe(true)
-  })
-})
-
-describe('formatsIn', () => {
-  test('names every kind present, once each, in a stable order', () => {
-    const franchise = {
-      nodes: [node('a', { format: 'TV' }), node('b', { format: 'NOVEL' }), node('c', { format: 'TV' })],
-      edges: [],
-    }
-    expect(formatsIn(franchise)).toEqual(['NOVEL', 'TV'])
-  })
-
-  test('and offers nothing for a work whose format is unknown', () => {
-    expect(formatsIn({ nodes: [node('a')], edges: [] })).toEqual([])
-  })
-})
-
 describe('initiallyShown', () => {
   const franchise = {
     nodes: [
