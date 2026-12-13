@@ -1591,11 +1591,11 @@ test('in a window too short for the sidebar\'s whole column the bars are drawn w
     await expect(control, 'each visible control fits in the short viewport').toBeInViewport({ ratio: 1 })
   }
   // chapter 312's column, the tallest the rig has: its title on three lines, both steps
-  await page.setViewportSize({ width: 1440, height: 745 })
-  await expect(sidebar(page), 'the control: 745 px tall').toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await expect(sidebar(page), 'the control: 700 px tall').toBeVisible()
   expect(await sidebar(page).evaluate(side => side.scrollHeight - side.clientHeight), 'its column whole').toBe(0)
   for (const control of sidebarControls(page)) await expect(control).toBeInViewport({ ratio: 1 })
-  await page.setViewportSize({ width: 1440, height: 744 })
+  await page.setViewportSize({ width: 1440, height: 699 })
   await expect(sidebar(page)).toHaveCount(0)
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(sidebar(page), 'the sidebar again, as kept').toBeVisible()

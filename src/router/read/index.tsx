@@ -409,9 +409,11 @@ export const style = css`
       }
     }
 
+    /* a control a row, but Reading, its icon alone beside Width, so the column is no taller for it */
     .tools {
-      flex-direction: column;
-      gap: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0 0.4rem;
       margin-block: 0.6rem;
       padding-block: 0.6rem;
       border-block: 1px solid rgba(255, 255, 255, 0.08);
@@ -461,6 +463,25 @@ export const style = css`
         order: -1;
         width: 2rem;
         height: 2rem;
+      }
+    }
+
+    .tools > * {
+      grid-column: 1 / -1;
+    }
+
+    .tools > .width {
+      grid-column: 1;
+    }
+
+    .list .tools > .reading {
+      grid-column: 2;
+      justify-content: center;
+      min-width: 4.4rem;
+      padding: 0;
+
+      & > span {
+        ${unseen}
       }
     }
 

@@ -50,11 +50,10 @@ export const SIDEBAR = 25.8
 
 /**
  * The window height the reader's sidebar needs, in rem: stub's header (7), 2.4 over and under its column, and the whole
- * column at its tallest, 62.7: 56.1 measured with a title of three lines, both chapters' steps, every control and Read on
- * {name}, a fourth line of title, Reading's row of 4.4, which a column measured 60.5 with, and a tenth, so a rem's
- * pixels never leave it a fraction short.
+ * column at its tallest, 58.2: 56.1 measured with a title of three lines, both chapters' steps, every control and Read on
+ * {name}, and a fourth line of title. Reading takes no row of its own: its icon sits beside Width.
  */
-const SIDEBAR_HEIGHT = 74.5
+const SIDEBAR_HEIGHT = 70
 
 /**
  * Whether the reader's sidebar fits a window `width` by `height`, at `rem` px a rem, beside a strip `strip` wide centred
