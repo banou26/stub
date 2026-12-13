@@ -5067,6 +5067,9 @@ test('one picture each: a place kept on the eighth of 30 pictures, 233 thousandt
   for (let turn = 1; turn <= 7; turn++) {
     await page.keyboard.press('PageDown')
     await startsAt(page, turn * SCREEN)
+    // each turn told before the next, as a reader's are: turns quicker than the window is drawn move it by more than two
+    // screens at once, which the place keeps as a jump (src/router/read/progress.ts)
+    await expect(place(page)).toHaveText(`${Math.round(turn / 30 * 100)}%`)
   }
   await expect(place(page)).toHaveText('23%')
   await expect.poll(() => keptPlaces(page), 'kept').toEqual([[EN_312, 233, 1000, expect.any(Number)]])
