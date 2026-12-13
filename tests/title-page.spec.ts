@@ -1337,6 +1337,8 @@ test('stub\'s own list draws stub\'s mark in its tile, its chip and its card, fr
   await expect(tile).toHaveAccessibleName(/^Stub: /)
 
   await row.locator('.expand').click()
+  // a card draws its head again once its list answers, so stub's is opened once every list has
+  await expect(row.locator('[data-chip].loading')).toHaveCount(0, { timeout: 30_000 })
   await chip.click()
   const logo = row.locator('[data-card="stub"] .head .logo')
   await expect.poll(() => drawn(logo), { message: 'its card', timeout: 30_000 }).toEqual(mark(22))
