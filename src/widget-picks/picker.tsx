@@ -1,0 +1,245 @@
+import type { WidgetHost } from '@banou/social'
+import type { AnimePick, Found } from './data'
+import type { Message } from './messages'
+
+import { css } from '@emotion/react'
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+
+import { Refused, searchAnime } from './anilist'
+import { dataOf, idOf, pickFrom } from './data'
+import { useFit } from './fit'
+import { added, focusAfterRemove, moved, offerOf, removed } from './list'
+import { MESSAGES } from './messages'
+import { Art } from './shelf'
+import { buttonStyle, FULL_HEIGHT } from './ui'
+import { isRightToLeft, LANGUAGE, t } from './words'
+
+/** How long the search waits after the last key, and how many characters it needs, before it asks AniList. */
+export const SEARCH_DELAY_MS = 350
+export const SEARCH_MIN_LENGTH = 2
+
+const FORMATS: Readonly<Record<string, Message>> = {
+  TV: MESSAGES.TV, TV_SHORT: MESSAGES.TV_SHORT, MOVIE: MESSAGES.MOVIE, SPECIAL: MESSAGES.SPECIAL, OVA: MESSAGES.OVA, ONA: MESSAGES.ONA, MUSIC: MESSAGES.MUSIC,
+}
+
+// a found work's year and format, isolated right to left as stub's own facts are (src/i18n, `joinFacts`)
+const factsOf = ({ seasonYear, format }: Found) => {
+  const facts = [seasonYear ? String(seasonYear) : '', format && FORMATS[format] ? t(FORMATS[format]) : ''].filter(Boolean)
+  return (isRightToLeft(LANGUAGE) ? facts.map(fact => `\u2068${fact}\u2069`) : facts).join(' · ')
+}
+
+const pickerStyle = css`
+  container: picker / inline-size;
+  block-size: ${FULL_HEIGHT};
+  padding: 10px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  h2 { margin: 0; font-size: 0.875rem; font-weight: 650; display: flex; align-items: baseline; gap: 8px; }
+  .count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input {
+    flex: 1 1 auto;
+    min-block-size: 44px;
+    min-inline-size: 0;
+    border-radius: 8px;
+    border: 1px solid var(--control);
+    background: var(--bg);
+    padding-block: 0;
+    padding-inline: 10px;
+  }
+  input::placeholder { color: var(--muted); opacity: 1; }
+  input::-webkit-search-cancel-button { display: none; }
+  .body { display: grid; gap: 12px; min-block-size: 0; }
+  @container picker (min-width: 560px) { .body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  section { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; min-block-size: 0; }
+  .mine { grid-template-rows: minmax(0, 1fr); }
+  .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; min-block-size: 0; }
+  ol, ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .row {
+    display: grid;
+    grid-template-columns: 1.25rem 40px minmax(0, 1fr) auto;
+    grid-template-areas: 'num art text acts';
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px;
+    border-radius: 6px;
+  }
+  .found .row { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: 'art text acts'; }
+  .num { grid-area: num; color: var(--muted); font-variant-numeric: tabular-nums; text-align: end; }
+  .row > span[data-art] { grid-area: art; }
+  .text { grid-area: text; display: grid; gap: 2px; min-inline-size: 0; }
+  .title { font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .facts, .line { color: var(--muted); margin: 0; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .acts { grid-area: acts; display: flex; gap: 2px; }
+  .acts button { padding-inline: 0; }
+  .found .acts button { padding-inline: 12px; }
+  .field { display: flex; gap: 6px; }
+  .foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .foot .end { margin-inline-start: auto; }
+  @container picker (max-width: 559px) {
+    .body { grid-template-rows: auto minmax(0, 1fr); }
+    .find { display: contents; }
+    .find .field { order: -1; }
+    .body[data-searching] .mine, .body:not([data-searching]) .found { display: none; }
+    .mine .row { grid-template-columns: 1.25rem 40px minmax(0, 1fr); grid-template-areas: 'num art text' 'num art acts'; }
+  }
+`
+
+type Search = { state: 'idle' | 'searching' | 'done' | 'failed' | 'refused', items: Found[], term: string }
+type Status = 'idle' | 'saving' | 'saved' | 'failed'
+
+const STATUS: Record<Status, Message | null> = { idle: null, saving: MESSAGES.saving, saved: MESSAGES.saved, failed: MESSAGES.notSaved }
+
+/**
+ * The holder's picker, inside the widget's frame at its whole height: find an anime by name, add it, move it, remove
+ * it. Each change is a press, the only thing Social takes a save from, so each saves at once and no draft can be lost;
+ * Done closes once the last save holds, trying it again first when it did not. An emptied list saves no data.
+ */
+export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resize' | 'save'>, saved: readonly AnimePick[], onClose: () => void }) => {
+  const [picks, setPicks] = useState(saved)
+  // the picks as of the last change, for a press handled before the change is drawn
+  const latest = useRef(picks)
+  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState<Search>({ state: 'idle', items: [], term: '' })
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState<Status>('idle')
+  const saves = useRef(0)
+  const lastSave = useRef(Promise.resolve(true))
+  const [focus, setFocus] = useState<{ id: number, what: 'up' | 'down' | 'remove' } | { index: number } | null>(null)
+  const root = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  useFit(host, root)
+
+  useEffect(() => { field.current?.focus() }, [])
+
+  useEffect(() => {
+    const term = query.trim()
+    if (Array.from(term).length < SEARCH_MIN_LENGTH) return setSearch({ state: 'idle', items: [], term: '' })
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      setSearch({ state: 'searching', items: [], term })
+      searchAnime(term, controller.signal).then(
+        items => setSearch({ state: 'done', items, term }),
+        (error: unknown) => { if (!controller.signal.aborted) setSearch({ state: error instanceof Refused ? 'refused' : 'failed', items: [], term }) },
+      )
+    }, SEARCH_DELAY_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query, attempt])
+
+  // a moved pick keeps the focus on the button that moved it; a removed one hands it to the next Remove, else the
+  // one before, else the search field
+  useLayoutEffect(() => {
+    if (!focus || !root.current) return
+    const target = 'index' in focus
+      ? root.current.querySelectorAll<HTMLElement>('[data-remove]')[focus.index] ?? field.current
+      : root.current.querySelector<HTMLElement>(`[data-row="${focus.id}"] [data-${focus.what}]`)
+    target?.focus()
+    setFocus(null)
+  }, [focus])
+
+  const save = (next: readonly AnimePick[]) => {
+    const ticket = ++saves.current
+    setStatus('saving')
+    lastSave.current = host.save(dataOf(next)).catch(() => false).then((ok) => {
+      if (ticket === saves.current) setStatus(ok ? 'saved' : 'failed')
+      return ok
+    })
+    return lastSave.current
+  }
+  const change = (next: readonly AnimePick[]) => {
+    if (next === latest.current) return
+    latest.current = next
+    setPicks(next)
+    void save(next)
+  }
+  const done = async () => {
+    if (await lastSave.current || await save(latest.current)) onClose()
+  }
+
+  return (
+    <div ref={root} css={pickerStyle} data-state="picking">
+      <h2>{t(MESSAGES.yourPicks)}<span className="count">{picks.length}</span></h2>
+      <div className="body" data-searching={query.trim() !== '' || undefined}>
+        <section className="mine" aria-label={t(MESSAGES.yourPicks)}>
+          <div className="scroll">
+            {picks.length === 0
+              ? <p className="line">{t(MESSAGES.none)}</p>
+              : (
+                  <ol>
+                    {picks.map((pick, index) => {
+                      const name = { name: pick[1] }
+                      return (
+                        <li key={pick[0]} className="row" data-row={idOf(pick[0])}>
+                          <span className="num">{index + 1}</span>
+                          <Art pick={pick} sizes="40px"/>
+                          <span className="text"><span className="title" dir="auto">{pick[1]}</span></span>
+                          <span className="acts">
+                            <button type="button" css={buttonStyle} data-up aria-label={t(MESSAGES.up, name)} aria-disabled={index === 0}
+                              onClick={() => { if (index > 0) { change(moved(latest.current, index, -1)); setFocus({ id: idOf(pick[0]), what: 'up' }) } }}><ChevronUp/></button>
+                            <button type="button" css={buttonStyle} data-down aria-label={t(MESSAGES.down, name)} aria-disabled={index === picks.length - 1}
+                              onClick={() => { if (index < picks.length - 1) { change(moved(latest.current, index, 1)); setFocus({ id: idOf(pick[0]), what: 'down' }) } }}><ChevronDown/></button>
+                            <button type="button" css={buttonStyle} data-remove aria-label={t(MESSAGES.remove, name)}
+                              onClick={() => { change(removed(latest.current, index)); setFocus({ index: focusAfterRemove(index, latest.current.length) }) }}><X/></button>
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
+          </div>
+        </section>
+        <section className="find">
+          <div className="field">
+            <input ref={field} type="search" dir="auto" aria-label={t(MESSAGES.search)} placeholder={t(MESSAGES.searchAnime)} value={query}
+              onInput={event => setQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query !== '') { event.preventDefault(); setQuery('') } }}/>
+            {query !== '' && (
+              <button type="button" css={buttonStyle} data-clear aria-label={t(MESSAGES.clearSearch)} onClick={() => { setQuery(''); field.current?.focus() }}><X/></button>
+            )}
+          </div>
+          <div className="scroll found" aria-live="polite">
+            {search.state === 'searching' && <p className="line">{t(MESSAGES.searching)}</p>}
+            {search.state === 'failed' && (
+              <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry onClick={() => setAttempt(n => n + 1)}>{t(MESSAGES.retry)}</button></p>
+            )}
+            {search.state === 'refused' && <p className="line">{t(MESSAGES.searchRefused)}</p>}
+            {search.state === 'done' && search.items.length === 0 && <p className="line">{t(MESSAGES.nothing, { term: search.term })}</p>}
+            {search.state === 'done' && search.items.length > 0 && (
+              <ul>
+                {search.items.map((found) => {
+                  const pick = pickFrom(found)
+                  const offer = offerOf(picks, pick)
+                  return (
+                    <li key={found.id} className="row" data-found={found.id}>
+                      <Art pick={pick} sizes="40px"/>
+                      <span className="text">
+                        <span className="title" dir="auto">{pick[1]}</span>
+                        <span className="facts">{factsOf(found)}</span>
+                      </span>
+                      <span className="acts">
+                        <button type="button" css={buttonStyle} className={offer === 'add' ? 'primary' : undefined} data-offer={offer}
+                          aria-disabled={offer !== 'add'} aria-label={offer === 'add' ? t(MESSAGES.addName, { name: pick[1] }) : undefined}
+                          onClick={() => { if (offerOf(latest.current, pick) === 'add') change(added(latest.current, pick)) }}>
+                          {t(offer === 'add' ? MESSAGES.add : offer === 'added' ? MESSAGES.added : MESSAGES.full)}
+                        </button>
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
+      <div className="foot">
+        <span role="status" data-status={status}>{STATUS[status] && t(STATUS[status])}</span>
+        {status === 'failed' && <button type="button" css={buttonStyle} data-again onClick={() => void save(latest.current)}>{t(MESSAGES.tryAgain)}</button>}
+        <button type="button" css={buttonStyle} className="primary end" data-done onClick={() => void done()}>{t(MESSAGES.done)}</button>
+      </div>
+    </div>
+  )
+}
