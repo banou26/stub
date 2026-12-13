@@ -24,12 +24,14 @@ const show = (vnode: preact.ComponentChild) => {
   return host
 }
 
-test('the footer links Legal and Privacy, and names its version and commit', () => {
+test('the footer links Legal and Privacy, names its version and commit, and links its source code', () => {
   // vite.config.ts defines both for a build, and vitest.config.ts neither
   vi.stubGlobal('__STUB_VERSION__', '0.0.62')
   vi.stubGlobal('__STUB_COMMIT__', 'abc1234')
   const host = show(<Router hook={memoryLocation({ path: '/' }).hook}><Footer/></Router>)
-  expect([...host.querySelectorAll('footer a')].map(link => link.textContent)).toEqual(['stub', 'Legal', 'Privacy'])
+  expect([...host.querySelectorAll('footer a')].map(link => link.textContent || link.getAttribute('aria-label')))
+    .toEqual(['stub', 'Legal', 'Privacy', 'Source code'])
+  expect(host.querySelector('footer a.source')?.getAttribute('title')).toBe('Source code')
   const version = host.querySelector('.version')!
   expect([version.textContent, version.getAttribute('title')]).toEqual(['v0.0.62 abc1234', 'stub v0.0.62, commit abc1234'])
 })
