@@ -645,3 +645,41 @@ Russian and Polish write it after a colon (`Seiten: {list}`). Japanese, Korean a
 | `el` | Νομικά | Απόρρητο | σελίδα | Επαναφόρτωση |
 | `ro` | Informații juridice | Confidențialitate | pagină | Reîncărcați |
 | `hu` | Jogi információk | Adatvédelem | oldal | Újratöltés |
+
+## Stub's widget on a Social page
+
+The widget (`src/widget-picks`) shows the anime a person hand picked on their Social page, and lets them pick in
+Social's editor. Its picks are one chosen set, named the same way in `Your picks` and `Edit picks`: a noun phrase for
+a selection (`sélection`, `Auswahl`, `подборка`, `精选`, `選んだアニメ`), never a verb. `Full` takes
+Add's place once 12 picks are held, so it says the list has no room, briefly (`Liste pleine`, `Brak miejsca`, `上限`);
+`Added` takes it for a work picked already, agreeing with anime where the language gives it a gender. The widget shows
+a language only when it has every one of its words, so each of them is translated in every catalogue.
+
+| | Your picks | Edit picks | Pick anime | Full | Added |
+| --- | --- | --- | --- | --- | --- |
+| `es-419` | Tu selección | Editar selección | Elegir anime | Lista llena | Agregado |
+| `pt-BR` | Sua seleção | Editar seleção | Escolher animes | Lista cheia | Adicionado |
+| `fr` | Votre sélection | Modifier la sélection | Choisir des animes | Liste pleine | Ajouté |
+| `de` | Deine Auswahl | Auswahl bearbeiten | Anime auswählen | Voll | Hinzugefügt |
+| `it` | La tua selezione | Modifica selezione | Scegli anime | Lista piena | Aggiunto |
+| `ru` | Ваша подборка | Изменить подборку | Выбрать аниме | Нет места | Добавлено |
+| `ja` | 選んだアニメ | 選んだアニメを編集 | アニメを選ぶ | 上限 | 追加済み |
+| `ko` | 내 선택 | 선택 편집 | 애니메이션 선택 | 가득 참 | 추가됨 |
+| `zh-Hans` | 你的精选 | 编辑精选 | 挑选动画 | 已满 | 已添加 |
+| `zh-Hant` | 你的精選 | 編輯精選 | 挑選動畫 | 已滿 | 已新增 |
+| `tr` | Seçimleriniz | Seçimi düzenle | Anime seç | Dolu | Eklendi |
+| `pl` | Twój wybór | Edytuj wybór | Wybierz anime | Brak miejsca | Dodano |
+| `ar` | اختياراتك | تعديل الاختيارات | اختيار أنمي | ممتلئ | مضاف |
+| `he` | הבחירות שלך | עריכת הבחירות | בחירת אנימה | מלא | נוסף |
+| `id` | Pilihan Anda | Ubah pilihan | Pilih anime | Penuh | Ditambahkan |
+| `ms` | Pilihan anda | Sunting pilihan | Pilih anime | Penuh | Ditambah |
+| `vi` | Lựa chọn của bạn | Sửa lựa chọn | Chọn anime | Đã đầy | Đã thêm |
+| `th` | รายการที่คุณเลือก | แก้ไขรายการที่เลือก | เลือกอนิเมะ | เต็มแล้ว | เพิ่มแล้ว |
+| `hi` | आपका चुनाव | चुनाव बदलें | ऐनिमे चुनें | भर गया | जोड़ा गया |
+| `uk` | Ваша добірка | Змінити добірку | Вибрати аніме | Немає місця | Додано |
+| `nl` | Jouw selectie | Selectie bewerken | Anime kiezen | Vol | Toegevoegd |
+| `sv` | Ditt urval | Redigera urval | Välj anime | Fullt | Tillagd |
+| `cs` | Váš výběr | Upravit výběr | Vybrat anime | Plno | Přidáno |
+| `el` | Οι επιλογές σας | Επεξεργασία επιλογών | Επιλογή anime | Πλήρες | Προστέθηκε |
+| `ro` | Selecția dumneavoastră | Editați selecția | Alegeți anime | Listă plină | Adăugat |
+| `hu` | A válogatásod | Válogatás szerkesztése | Animék kiválasztása | Megtelt | Hozzáadva |

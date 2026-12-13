@@ -22,6 +22,10 @@ declare module '*.html?raw' {
 interface ImportMeta {
   /** True in a production build. */
   readonly env: { readonly PROD: boolean }
-  /** vite's glob import, the one form used: a lazy importer of each matching file's default export, by its path. */
-  glob: <T>(pattern: string, options: { import: 'default' }) => Record<string, () => Promise<T>>
+  /**
+   * vite's glob import, in the two forms used: each matching file's default export by its path, `eager` at once or
+   * else through a lazy importer.
+   */
+  glob<T>(pattern: string, options: { import: 'default', eager: true }): Record<string, T>
+  glob<T>(pattern: string, options: { import: 'default' }): Record<string, () => Promise<T>>
 }
