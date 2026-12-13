@@ -296,6 +296,11 @@ const SPEC_TWO_READERS = { data: { Media: {
       .map(link => ({ ...link, url: link.language === 'English' ? 'https://www.webtoons.com/en/action/spec/list?title_no=900161' : 'https://www.webtoons.com/fr/action/spec/list?title_no=900162' })),
   ],
 } } }
+// Chainsaw Man with books alone beside it, Mushoku Tensei's light novel as its side story and Omniscient Reader after it
+const SPEC_SHELF = { data: { Media: {
+  ...CHAINSAW_MAN.data.Media, id: 900170, idMal: null, title: { ...CHAINSAW_MAN.data.Media.title, english: 'Spec Shelf' },
+  relations: { edges: [{ relationType: 'SIDE_STORY', node: bookNode(MUSHOKU_NOVEL) }, { relationType: 'SEQUEL', node: bookNode(OMNISCIENT_READER) }] },
+} } }
 // Look Back, read without its credits, with Chainsaw Man's, so its page settles as the others' do
 const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSAW_MAN.data.Media.characters, staff: CHAINSAW_MAN.data.Media.staff } } }
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
@@ -377,6 +382,7 @@ const TMDB: Record<string, string> = {
 // light novel (anilist:85470), which has its publisher's page and no reader; a browse of books lists those of them its
 // formats and search name, and Spec Adapted (anilist:900150), a show, names the manga as its source and the novel beside it.
 // Spec Long Reader (anilist:900160) is Chainsaw Man with no MyAnimeList id and a reader of a long name, listed by no browse.
+// Spec Shelf (anilist:900170) is Chainsaw Man related to two books and to nothing that plays, listed by no browse.
 // Look Back (anilist:136807), a one-shot read signed out on 2026-12-06, answers by id alone with Chainsaw Man's credits,
 // listed by no browse, and so does Solo Leveling (anilist:105398), a Korean webtoon read signed out on 2026-12-11 with
 // its credits. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
@@ -458,7 +464,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
-  const book = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, LOOK_BACK, SOLO_LEVELING].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
+  const book = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, LOOK_BACK, SOLO_LEVELING].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
   if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })

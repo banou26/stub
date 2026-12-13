@@ -758,6 +758,31 @@ test('an address with no name, or an old one, opens the work and ends on its nam
   }
 })
 
+// The kinds ticked as the graph opens: the ones that play beside an anime (the owner's answer of 2026-12-07), a book's
+// own kind too on its page, and every kind where nothing plays. Spec Adapted is an anime beside two books, and Spec
+// Shelf Chainsaw Man beside books alone (tests/fake-fetch.ts)
+test('the relation graph opens with the open work drawn: on an anime\'s page, a manga\'s and one of books alone', async ({ page }) => {
+  const open = async (uri: string, title: string) => {
+    await page.goto(`${origin}/title/${uri}`)
+    await expect(page.locator('[data-franchise-open]'), `the graph's button on ${uri}`).toBeVisible({ timeout: 30_000 })
+    await page.locator('[data-franchise-open]').click()
+    await expect(page.locator('[data-franchise] .work-node.current'), `the open work on ${uri}`).toHaveAttribute('title', title, { timeout: 30_000 })
+    return {
+      kinds: await page.locator('[data-franchise] .kinds label').evaluateAll(labels =>
+        labels.map(label => `${label.textContent!.trim()}: ${label.querySelector('input')!.checked ? 'ticked' : 'not'}`)),
+      open: await page.locator('[data-franchise] .work-node.current .meta').textContent(),
+      works: await page.locator('[data-franchise] .work-node').count(),
+    }
+  }
+
+  expect(await open('ag:(anilist:900150)', 'Spec Adapted'), 'the control: no book beside an anime')
+    .toEqual({ kinds: ['Manga: not', 'Light Novel: not', 'TV: ticked'], open: 'TV', works: 2 })
+  expect(await open('ag:(anilist:105778)', 'Chainsaw Man'), 'the manga, the works that play, and no other kind of book')
+    .toEqual({ kinds: ['Manga: ticked', 'Movie: ticked', 'Light Novel: not', 'ONA: ticked', 'TV: ticked'], open: 'Manga', works: 5 })
+  expect(await open('ag:(anilist:900170)', 'Spec Shelf'), 'every book of a franchise of books alone')
+    .toEqual({ kinds: ['Manga: ticked', 'Light Novel: ticked'], open: 'Manga', works: 3 })
+})
+
 test('in the modal, a relation card and a series graph node still open the modal', async ({ page }) => {
   await openModal(page)
   await expect(modal(page).locator('a.relation-card')).toHaveAttribute('href', `/media/${SEQUEL}/spec-sequel`)
