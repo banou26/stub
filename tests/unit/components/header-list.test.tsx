@@ -12,7 +12,6 @@ import { memoryLocation } from 'wouter/memory-location'
 vi.mock('lucide-react', () => ({ CalendarDays: () => null, ChevronDown: () => null, ListVideo: () => null, ScanSearch: () => null, Search: () => null, Settings: () => null, X: () => null }))
 vi.mock('../../../src/components/account-widget', () => ({ default: () => null, menuStyle: [] }))
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
-vi.mock('@fkn/lib/react', () => ({ PoweredByFkn: () => null }))
 const where = vi.hoisted(() => ({ site: 'anime' }))
 vi.mock('../../../src/site', async importOriginal => {
   const real = await importOriginal<typeof import('../../../src/site')>()
@@ -37,4 +36,12 @@ test('the anime site and the all-in-one site link to My list and the calendar be
   expect(links('stub')).toEqual(['/list', '/calendar', '/settings'])
   expect(links('movie')).toEqual(['/settings'])
   expect(links('series')).toEqual(['/settings'])
+})
+
+test('My list and Settings carry their names and the calendar keeps its icon alone', () => {
+  links('stub')
+  const items = hosts.at(-1)!.querySelectorAll('.actions a')
+  expect([...items].map(link => [link.getAttribute('title'), link.textContent])).toEqual([
+    ['My list', 'My list'], ['Calendar', ''], ['Settings', 'Settings'],
+  ])
 })

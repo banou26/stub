@@ -9,7 +9,6 @@ import { memoryLocation } from 'wouter/memory-location'
 vi.mock('lucide-react', () => ({ CalendarDays: () => null, ChevronDown: () => null, ListVideo: () => null, ScanSearch: () => null, Search: () => null, Settings: () => null, X: () => null }))
 vi.mock('../../../src/components/account-widget', () => ({ default: () => null }))
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
-vi.mock('@fkn/lib/react', () => ({ PoweredByFkn: () => null }))
 
 const { Header, ReaderHeader } = await import('../../../src/components/header')
 
@@ -106,4 +105,10 @@ test('the reader\'s field is a search landmark named Search, as a screen reader 
   expect(hosts.at(-1)!.querySelector('form')!.hasAttribute('role'), 'the site\'s header').toBe(false)
   const form = openReader('/read/x/y').querySelector('form')!
   expect([form.getAttribute('role'), form.getAttribute('aria-label')]).toEqual(['search', 'Search'])
+})
+
+test('the chapter bar keeps the icons alone and their accessible names', () => {
+  const bar = openReader('/read/x/y')
+  expect(bar.querySelector('.actions .label')).toBeNull()
+  expect([...bar.querySelectorAll('.actions a')].map(link => link.getAttribute('aria-label'))).toEqual(['My list', 'Calendar', 'Settings'])
 })

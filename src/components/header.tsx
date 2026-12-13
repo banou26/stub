@@ -5,7 +5,6 @@ import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
   useDismiss, useFloating, useInteractions, useRole
 } from '@floating-ui/react'
-import { PoweredByFkn } from '@fkn/lib/react'
 import { CalendarDays, ChevronDown, ListVideo, Search, Settings, X } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { Link, useLocation, useRoute, useSearch } from 'wouter'
@@ -17,6 +16,7 @@ import { PictureButton, usePictureInput, usePictureSearch } from '../router/sear
 import { askForTop } from '../router/scroll-reset'
 import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
+import { useHeaderFit } from './header-fit'
 import PartyWidget from './party-widget'
 import { layer } from '../layers'
 import { offersCalendar, site, siteLinks } from '../site'
@@ -44,12 +44,10 @@ const WORDMARK = 'stub'
 
 const LONG_PRESS = 500
 
-// below this the site links wait in the wordmark's menu: in Russian and the pseudo-language they left the search
-// under 300 px at 1024, with its placeholder cut (measured 2026-10-31 in Montserrat, DejaVu Sans and Noto Sans), and
-// since the icon joined the wordmark the pseudo-language's ran 17 px past its box at 1200 and fit with 3 px to spare at
-// 1220, in tests/sites.spec.ts's WIDER_FONT (2026-11-06). The calendar's icon beside My list's took 48 px more: with
-// the links, the pseudo-language's placeholder ran 45 px past its box at 1220 (2026-12-13)
-const LINKS_FROM = 1266
+// Below this the site links wait in the wordmark's menu. With the calendar and without the FKN mark, this leaves
+// the search its whole placeholder in the widest language and font in tests/sites.spec.ts. A longer account or
+// party can still send the links to the menu (useHeaderFit).
+const LINKS_FROM = 1240
 
 // below this the calendar's icon waits in the wordmark's menu, where Calendar always is: from it, with the links folded
 // below LINKS_FROM, the search keeps its whole 38rem beside the icon in every language on stub and anime (2026-12-13).
@@ -127,12 +125,22 @@ const style = css`
   /* the bar itself; what its controls OPEN is layer.headerPopup, since a portalled menu inherits
      nothing from this one */
   z-index: ${layer.header};
-  /* three tracks rather than a flex row: the search field stays centred on the VIEWPORT whatever the
-     wordmark and the action cluster happen to measure, which auto margins on a flex item cannot promise */
+  /* Equal outer tracks centre the search until one side needs more room for its links or buttons. */
   display: grid;
   grid-template-columns: 1fr minmax(0, 38rem) 1fr;
+  /* FKN's folded pill can lie over the search. Take its height out of the space ABOVE the controls, stopping at
+     the top edge. Neither the page's reservation nor a docked toolbar moves. On phones the search is a button
+     off to one side: leave the other buttons clear of the pill as before. */
+  @media (min-width: 480px) {
+    &:not(.reader-nav) {
+      grid-template-rows: minmax(max-content, calc(100% - 2 * var(--fkn-cover-height, 0px)));
+    }
+  }
   align-items: center;
-  gap: 2rem;
+  /* The larger gaps together cost 44 px. Taking them all at 1380 px hid names that fit at 1366, then showed
+     them a second time at 1387 in Czech. Spend less than a pixel per pixel gained, reaching 4 px in 72. */
+  --extra-gap: clamp(0px, (100vw - 1366px) / 18, 0.4rem);
+  gap: calc(1.2rem + 2 * var(--extra-gap));
   /* an explicit height rather than padding, so --stub-header-height IS the bar rather than a number
      kept in sync with one */
   height: var(--stub-header-height);
@@ -157,25 +165,33 @@ const style = css`
     pointer-events: auto;
   }
 
-  /* the wordmark and site links sit over the home theater's trailer, so they take its title's outline */
+  /* The wordmark, site links and button names sit over the home theater's trailer, so they take its title's outline. */
+  .start, .actions .label {
+    text-shadow: rgb(0 0 0 / 80%) -1px -1px 0, rgb(0 0 0 / 80%) -1px 1px 0, rgb(0 0 0 / 80%) 1px -1px 0, rgb(0 0 0 / 80%) 1px 1px 0;
+  }
+
   .start {
     justify-self: start;
     display: flex;
     align-items: baseline;
     gap: 0.6rem;
-    text-shadow: rgb(0 0 0 / 80%) -1px -1px 0, rgb(0 0 0 / 80%) -1px 1px 0, rgb(0 0 0 / 80%) 1px -1px 0, rgb(0 0 0 / 80%) 1px 1px 0;
+  }
 
-    /* the site links hide here and the arrow before the wordmark shows, which would give the row ITS baseline;
-       centred, FKN's mark, as tall a box as the wordmark's, still sits on the wordmark's */
-    @media (max-width: ${LINKS_FROM - 1}px) {
-      align-items: center;
-    }
+  &[data-folded] {
+    .start { align-items: center; }
+    .sites { display: none; }
+    .sites-toggle { display: flex; }
+  }
+
+  @media (max-width: ${LINKS_FROM - 1}px) {
+    .start { align-items: center; }
   }
 
   .sites {
     display: flex;
-    gap: 1.6rem;
+    gap: calc(1.2rem + var(--extra-gap));
     margin-inline-start: 1.4rem;
+    white-space: nowrap;
     font-size: 1.5rem;
     font-weight: 600;
 
@@ -229,13 +245,8 @@ const style = css`
     }
   }
 
-  /* FKN's mark is 1cap of its own font size, so it takes the wordmark's to stand as tall as its letters */
-  .logo,
-  .powered {
-    font-size: 2.4rem;
-  }
-
   .logo {
+    font-size: 2.4rem;
     font-weight: 800;
     letter-spacing: 0.05em;
     /* one lockup: from 769 to 900 px the row's 1fr track otherwise squeezes it and the icon wraps over the word */
@@ -272,7 +283,7 @@ const style = css`
     justify-self: end;
     display: flex;
     align-items: center;
-    gap: 1.2rem;
+    gap: calc(0.8rem + var(--extra-gap));
   }
 
   .icon-button {
@@ -292,6 +303,45 @@ const style = css`
     &:hover {
       color: rgba(255, 255, 255, 0.9);
       border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    &:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.8);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Watch party keeps its status colour and, even with its icon alone, its accessible name. */
+  .actions > :not(.live, .over) .label { color: #fff; }
+  .actions > button .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .icon-button .label { display: none; }
+  /* On a resize the narrower layout can paint before ResizeObserver updates data-named. */
+  @media (min-width: ${LINKS_FROM}px) {
+    &:is([data-named='all'], [data-named='party']) .actions > button .label {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+    }
+    &[data-named='all'] .icon-button:has(.label) {
+      width: auto;
+      gap: 0.6rem;
+      padding: 0 1.2rem;
+      border-radius: 2rem;
+      font-size: 1.3rem;
+      font-weight: 600;
+      white-space: nowrap;
+
+      .label { display: inline; }
+      svg { width: 1.6rem; height: 1.6rem; }
     }
   }
 
@@ -374,22 +424,6 @@ const style = css`
     }
   }
 
-  /* the row's words differ by font and language: with the party button's label gone below 1440 (party-widget.tsx),
-     this is what leaves the search its room where the site links show, in Montserrat and in a fallback alike. It holds
-     past the label since the icon joined the wordmark: the wider gaps cut the pseudo-language's placeholder by 12 px at
-     1360 in tests/sites.spec.ts's WIDER_FONT, and it fit with 8 px to spare at 1380 (2026-11-06). */
-  @media (max-width: 1379px) {
-    gap: 1.2rem;
-
-    .sites {
-      gap: 1.2rem;
-    }
-
-    .actions {
-      gap: 0.8rem;
-    }
-  }
-
   @media (max-width: 768px) {
     /* the outer tracks collapse to their content and the search takes what is left: centring it on
        the viewport costs more width than the viewport has */
@@ -397,16 +431,8 @@ const style = css`
     gap: 1rem;
     padding: 0 1.5rem;
 
-    .logo,
-    .powered {
-      font-size: 2rem;
-    }
-
-    .powered {
-      display: none;
-    }
-
     .logo {
+      font-size: 2rem;
       ${ICON_ALONE}
     }
 
@@ -467,8 +493,7 @@ const style = css`
     gap: 0.2rem;
     padding: 0 0.8rem;
 
-    .logo,
-    .powered {
+    .logo {
       font-size: 1.7rem;
     }
 
@@ -499,6 +524,9 @@ const style = css`
 
   /* in the reader's bar, which is fixed itself: the site's controls and the chapter's in its one row */
   &.reader-nav {
+    /* The chapter bar has its own spacing and never draws the names. */
+    --extra-gap: 0.4rem;
+    @media (max-width: 1379px) { --extra-gap: 0px; }
     position: relative;
     inset: auto;
     z-index: auto;
@@ -758,6 +786,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const [query, setQuery] = useState(routeQuery)
   const inputRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  useHeaderFit(inputRef, intl.locale, LINKS_FROM)
   // on the search page the page itself takes a pasted or dropped picture
   const { searchPicture } = usePictureSearch()
   usePictureInput(searchPicture, !onSearch, formRef)
@@ -799,20 +828,10 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const start = (
     <div className="start">
       <Wordmark/>
-      {!inReader && (
-        <>
-          <PoweredByFkn
-            className="powered"
-            label={intl.formatMessage({ id: 'Powered by FKN', defaultMessage: 'Powered by FKN' })}
-            linkLabel={intl.formatMessage({ id: 'How it works', defaultMessage: 'How it works' })}
-            href="https://docs.fkn.dev/user/"
-          />
-          {siteLinks.length > 0 && (
-            <nav className="sites">
-              <SiteLinks/>
-            </nav>
-          )}
-        </>
+      {!inReader && siteLinks.length > 0 && (
+        <nav className="sites">
+          <SiteLinks/>
+        </nav>
       )}
     </div>
   )
@@ -883,7 +902,8 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
         {site === 'anime' || site === 'stub'
           ? (
             <Link to={getRoutePath(Route.LIST)} className="icon-button list-link" aria-label={listLabel} title={listLabel}>
-              <ListVideo size={20}/>
+              <ListVideo size={20} aria-hidden="true"/>
+              {!inReader && <span className="label" aria-hidden="true">{listLabel}</span>}
             </Link>
           )
           : undefined}
@@ -895,7 +915,8 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           )
           : undefined}
         <Link to={getRoutePath(Route.SETTINGS)} className="icon-button" aria-label={settingsLabel} title={settingsLabel}>
-          <Settings size={20}/>
+          <Settings size={20} aria-hidden="true"/>
+          {!inReader && <span className="label" aria-hidden="true">{settingsLabel}</span>}
         </Link>
         {!inReader && <AccountWidget/>}
       </div>

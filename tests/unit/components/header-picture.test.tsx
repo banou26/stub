@@ -12,7 +12,6 @@ vi.mock('lucide-react', async () => {
 })
 vi.mock('../../../src/components/account-widget', () => ({ default: () => null, menuStyle: [] }))
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
-vi.mock('@fkn/lib/react', () => ({ PoweredByFkn: () => null }))
 const where = vi.hoisted(() => ({ site: 'anime' }))
 vi.mock('../../../src/site', async importOriginal => {
   const real = await importOriginal<typeof import('../../../src/site')>()

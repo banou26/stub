@@ -883,26 +883,102 @@ test('a click in this tab carries a source FKN holds for this tab alone to the n
   expect(await page.evaluate(() => localStorage.getItem('stub-enabled-plugins'))).toBeNull()
 })
 
-test('from 1220 px the site links sit beside the wordmark, and a desktop keeps the search centred', async ({ page }) => {
+test('from 1240 px the site links sit beside the wordmark, and the search stays centred where both ends fit', async ({ page }) => {
   const searchBox = async (host: string) => {
     await page.goto(at(host))
     await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible()
     return (await page.getByRole('textbox', { name: 'Search' }).boundingBox())!
   }
-  for (const width of [1220, 1265, 1266, 1280]) {
+  for (const width of [1220, 1239, 1240, 1265, 1266, 1280, 1920]) {
     await page.setViewportSize({ width, height: 800 })
     const plain = await searchBox('127.0.0.1')
     const search = await searchBox('series.localhost')
     expect((await page.locator('header').boundingBox())!.height, `${width}`).toBe(70)
-    // APP-1444: the calendar's icon took the room the links had from 1220 px, so up to 1265 they wait in the menu
-    if (width < 1266) await expect(siteLinks(page).first(), `${width}: in the wordmark's menu`).toBeHidden()
-    const all = width < 1266 ? (await page.locator('header .start').boundingBox())! : (await siteLinks(page).last().boundingBox())!
+    if (width < 1240) await expect(siteLinks(page).first(), `${width}: in the wordmark's menu`).toBeHidden()
+    else await expect(siteLinks(page).first(), `${width}: beside the wordmark`).toBeVisible()
+    const all = width < 1240 ? (await page.locator('header .start').boundingBox())! : (await siteLinks(page).last().boundingBox())!
     expect(all.x + all.width, `${width}`).toBeLessThanOrEqual(search.x)
     expect(search.width, `${width}`).toBeGreaterThanOrEqual(300)
-    if (width === 1280) {
-      expect(search).toEqual(plain)
-      expect(Math.abs(search.x + search.width / 2 - 640)).toBeLessThanOrEqual(1)
+    // The plain host has both My list and Calendar. At 1280 the names can move its field off centre, unlike
+    // the series site's. At 1920 both have enough room to leave the search in the middle.
+    if (width >= 1280) {
+      expect(search.width).toBe(plain.width)
+      expect(Math.abs(search.x + search.width / 2 - width / 2)).toBeLessThanOrEqual(1)
     }
+    if (width === 1920) expect(search).toEqual(plain)
+  }
+})
+
+test('the header names all, then Watch party, then no buttons as the row fills, and names them again as it clears', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(at('stub.localhost', '/settings'))
+  const header = page.locator('header')
+  const party = header.getByRole('button', { name: 'Watch party', exact: true })
+  const list = header.getByRole('link', { name: 'My list', exact: true })
+  const settings = header.getByRole('link', { name: 'Settings', exact: true })
+  const calendar = header.getByRole('link', { name: 'Calendar', exact: true })
+  await expect(header).toHaveAttribute('data-named', 'all')
+  await page.evaluate(() => document.fonts.ready)
+  for (const button of [party, list, settings]) {
+    const label = button.locator('.label')
+    await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)')
+    const shadow = await label.evaluate(node => getComputedStyle(node).textShadow)
+    expect(shadow.match(/rgba\(0, 0, 0, 0\.8\)/g)).toHaveLength(4)
+    expect((await label.boundingBox())!.width).toBeGreaterThan(20)
+    expect((await button.boundingBox())!.height).toBe(40)
+  }
+  await expect(calendar).toHaveText('')
+  expect((await calendar.boundingBox())!.width).toBe(40)
+  await party.focus()
+  for (const button of [list, calendar, settings]) {
+    await page.keyboard.press('Tab')
+    await expect(button).toBeFocused()
+    await expect(button).toHaveCSS('outline-style', 'solid')
+  }
+
+  // Grow the account in place, without a resize. A test width chosen from the space actually left makes this
+  // independent of the font the runner uses. The second change is a party state with a much longer name.
+  await header.evaluate(element => {
+    const end = element.querySelector<HTMLElement>('.actions > :last-child')!
+    const width = (selector: string) => element.querySelector(selector)!.getBoundingClientRect().width
+    const room = element.clientWidth - width('.start') - width('.actions') - 300
+    end.style.width = `${end.getBoundingClientRect().width + room}px`
+  })
+  await expect(header).toHaveAttribute('data-named', 'party')
+  await expect(list.locator('.label')).toBeHidden()
+  await expect(settings.locator('.label')).toBeHidden()
+  expect((await party.locator('.label').boundingBox())!.width).toBeGreaterThan(20)
+  const name = header.locator('.actions > button .label')
+  await name.evaluate(label => { label.textContent = 'Party failed '.repeat(5) })
+  await expect(header).toHaveAttribute('data-named', 'icons')
+  await expect(name).toHaveCSS('clip-path', 'inset(50%)')
+  expect((await searchField(page).boundingBox())!.width).toBeGreaterThanOrEqual(300)
+  await name.evaluate(label => { label.textContent = 'Watch party' })
+  await expect(header).toHaveAttribute('data-named', 'party')
+  await header.evaluate(element => { element.querySelector<HTMLElement>('.actions > :last-child')!.style.width = '150px' })
+  await expect(header).toHaveAttribute('data-named', 'all')
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await expect(name).toHaveCSS('clip-path', 'inset(50%)')
+  await expect(list.locator('.label')).toBeHidden()
+  await expect(calendar).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(header).toHaveAttribute('data-named', 'all')
+  await expect(settings).toBeFocused()
+})
+
+test('making the Czech header wider never takes away a button name that already fit', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem(key, 'cs'), LANGUAGE_KEY)
+  await page.setViewportSize({ width: 1366, height: 800 })
+  await page.goto(at('stub.localhost', '/settings'))
+  await expect(page.locator('html')).toHaveAttribute('lang', 'cs')
+  const names = page.locator('header .actions .label')
+  await expect(names).toHaveCount(3)
+  await page.evaluate(() => document.fonts.ready)
+  for (const width of [1366, 1379, 1380, 1384, 1387, 1400, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const widths = await names.evaluateAll(labels => labels.map(label => label.getBoundingClientRect().width))
+    expect(Math.min(...widths), `${width}: every name still shows`).toBeGreaterThan(1)
   }
 })
 
@@ -916,8 +992,7 @@ test('the header keeps its floors in a wider font, on every site', async ({ page
     await page.goto(at(host, '/settings'))
     await expect(searchField(page)).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
-    // APP-1444: 1265 and 1266 are where the site links fold since the calendar's icon joined the row
-    for (const width of [1024, 1219, 1220, 1265, 1266, 1280, 1440]) {
+    for (const width of [1024, 1219, 1220, 1239, 1240, 1265, 1266, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       const [start, search, actions] = await Promise.all([page.locator('header .start'), searchField(page), page.locator('header .actions')].map(async box => (await box.boundingBox())!))
       expect(search!.width, `${host} at ${width}: the search's floor`).toBeGreaterThanOrEqual(300)
@@ -951,8 +1026,7 @@ test('the header keeps its floors in every language, in a wider font, from 1024 
     await expect(page.locator('html')).toHaveAttribute('lang', language)
     await expect(page.locator('header form input:not([type="file"])')).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
-    // APP-1444: since the calendar's icon joined the row the links fold below 1266 and the party's label waits to 1440
-    for (const width of [1024, 1219, 1220, 1265, 1266, 1359, 1360, 1379, 1380, 1439, 1440]) {
+    for (const width of [1024, 1219, 1220, 1239, 1240, 1265, 1266, 1359, 1360, 1379, 1380, 1439, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       // the placeholder measured as the language test below measures one
       const row = await page.evaluate(() => {
@@ -975,7 +1049,7 @@ test('the header keeps its floors in every language, in a wider font, from 1024 
         }
       })
       const where = `${language} at ${width}`
-      if (row.links !== width >= 1266) problems.push(`${where}: the site links ${row.links ? 'show' : 'are hidden'}`)
+      if (row.links !== width >= 1240) problems.push(`${where}: the site links ${row.links ? 'show' : 'are hidden'}`)
       if (row.width < 300) problems.push(`${where}: the search is ${Math.round(row.width)} px`)
       if (row.spare < -0.5) problems.push(`${where}: the placeholder runs ${Math.round(-row.spare)} px past its box`)
       if (row.overlaps) problems.push(`${where}: the search overlaps its neighbours`)
@@ -996,9 +1070,8 @@ test('the home page\'s category tabs wrap in a wider font, where they would scro
   await expect(tab(page, 'Movies'), 'the control: the wider row reached past the page').toBeInViewport({ ratio: 1 })
 })
 
-test('below 1220 px the bar is one row with no visible site links', async ({ page }) => {
-  // APP-1444: and up to 1265 px since the calendar's icon joined the row
-  for (const [width, height] of [[1265, 800], [1219, 800], [1024, 800], [844, 390], [390, 844]] as const) {
+test('below 1240 px the bar is one row with no visible site links', async ({ page }) => {
+  for (const [width, height] of [[1239, 800], [1219, 800], [1024, 800], [844, 390], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(at('127.0.0.1'))
     const plain = (await page.locator('header').boundingBox())!.height
@@ -1074,11 +1147,11 @@ test('the wordmark keeps its word above 768 px, then is its icon alone on mobile
   }
 })
 
-// HOR-1066 and STUB-429: FKN's mark stands on the wordmark's baseline on desktop and hides on mobile (768 px and below)
-test('FKN\'s mark stands on the wordmark\'s baseline as tall as its capitals on desktop, its card opens on hover, and it hides on mobile', async ({ page }) => {
-  const mark = page.getByRole('button', { name: 'Powered by FKN' })
-  const card = page.getByRole('group', { name: 'Powered by FKN' })
+test('the wordmark stands without an FKN mark or popup on every site', async ({ page }) => {
   for (const [host, width, height] of [
+    ['stub.localhost', 1920, 1080],
+    ['anime.localhost', 1440, 900],
+    ['series.localhost', 1280, 900],
     ['movies.localhost', 1440, 900],
     ['movies.localhost', 1024, 800],
     ['movies.localhost', 769, 800],
@@ -1100,28 +1173,60 @@ test('FKN\'s mark stands on the wordmark\'s baseline as tall as its capitals on 
     }))
     expect(start, `${width}: clear of the search`).toBeLessThanOrEqual(search)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${width}`).toBeLessThanOrEqual(width)
-    if (width <= 768) {
-      await expect(mark, `${host} at ${width}`).toBeHidden()
-      continue
-    }
-    const { svg, line } = await mark.evaluate(button => {
-      // an empty inline block sits on the baseline, so its bottom is the wordmark's baseline and its height the cap height
-      const probe = document.createElement('span')
-      probe.style.cssText = 'display: inline-block; width: 0; height: 1cap'
-      document.querySelector('header .logo')!.append(probe)
-      const line = probe.getBoundingClientRect().toJSON()
-      probe.remove()
-      return { svg: button.querySelector('svg')!.getBoundingClientRect().toJSON(), line }
+    await expect(page.locator('header .powered')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Powered by FKN' })).toHaveCount(0)
+    await expect(page.getByRole('group', { name: 'Powered by FKN' })).toHaveCount(0)
+  }
+})
+
+// The two values FKN sets on the root are distinct. Its folded handle overlays the search. Only a docked bar
+// reserves a strip above the app. The rig has no broker so put a hit target the size of the handle in its place.
+test('the folded FKN pill overlaps the field without moving the page, a docked toolbar still reserves its strip', async ({ page }) => {
+  for (const width of [1920, 1280, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(at('stub.localhost', '/settings'))
+    await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
+    const header = page.locator('header')
+    const actions = header.locator('.actions')
+    const row = (await header.boundingBox())!
+    const atRest = (await actions.boundingBox())!
+    expect(atRest.y).toBeGreaterThan(0)
+    const handle = await page.evaluate(() => {
+      const phone = innerWidth <= 620
+      const height = phone ? 24 : 16
+      document.documentElement.style.setProperty('--fkn-cover-height', height + 'px')
+      const pill = document.createElement('button')
+      pill.id = 'folded-handle'
+      pill.style.cssText = `position:fixed;inset-block-start:0;inset-inline-start:50%;transform:translateX(-50%);width:${phone ? 56 : 44}px;height:${height}px;z-index:2147483647`
+      document.body.appendChild(pill)
+      return pill.getBoundingClientRect().toJSON()
     })
-    expect(Math.abs(svg.bottom - line.bottom), `${width}: on the baseline`).toBeLessThanOrEqual(1)
-    expect(Math.abs(svg.height - line.height), `${width}: as tall as a capital`).toBeLessThanOrEqual(0.5)
-    await mark.hover()
-    await expect(card, `${width}`).toBeVisible()
-    await expect(card.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', 'https://docs.fkn.dev/user/')
-    const box = (await card.boundingBox())!
-    expect([box.x >= 0, box.x + box.width <= width], `${width}: the card in view`).toEqual([true, true])
-    await page.mouse.move(width / 2, height / 2)
-    await expect(card, `${width}`).toBeHidden()
+    expect(await header.boundingBox()).toEqual(row)
+    if (width < 480) {
+      // With no field behind it the handle must not cover the phone's actions any further.
+      expect(await actions.boundingBox()).toEqual(atRest)
+      await searchButton(page).click()
+    } else {
+      expect((await actions.boundingBox())!.y).toBe(0)
+    }
+    const field = searchField(page)
+    const box = (await field.boundingBox())!
+    expect(box.y, `${width}: no strip above the search to clear the pill`).toBeLessThan(handle.bottom)
+    expect(box.x).toBeLessThan(handle.left)
+    expect(box.x + box.width).toBeGreaterThan(handle.right)
+    await field.click({ position: { x: 12, y: box.height / 2 } })
+    await expect(field).toBeFocused()
+    await page.keyboard.type('art')
+    await expect(field).toHaveValue('art')
+    await page.evaluate(() => {
+      document.querySelector('#folded-handle')!.remove()
+      const { style } = document.documentElement
+      style.removeProperty('--fkn-cover-height')
+      style.setProperty('--fkn-inset-top', '48px')
+      style.setProperty('margin-top', '48px', 'important')
+    })
+    expect((await header.boundingBox())!.y).toBe(48)
+    expect((await field.boundingBox())!.y).toBeGreaterThan(48)
   }
 })
 
@@ -1273,7 +1378,7 @@ test.describe('on a touch screen', () => {
 
 const sitesArrow = (page: Page) => page.getByRole('button', { name: 'Sites' })
 
-test('below 1220 px an arrow before the wordmark opens and closes the site menu with a tap', async ({ page }) => {
+test('below 1240 px an arrow before the wordmark opens and closes the site menu with a tap', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(at('movies.localhost', '/settings'))
   const arrow = (await sitesArrow(page).boundingBox())!
@@ -1496,7 +1601,7 @@ const areaDrawn = async (page: Page, width: number) => {
     await page.goto(at(host))
     await expect(page.locator('header .sites-toggle')).toBeAttached()
     await read(host)
-    if (width >= 1220) continue
+    if (width >= 1240) continue
     await page.locator('header .sites-toggle').click()
     await expect(siteMenu(page)).toBeVisible()
     await read(`${host}'s site menu`)

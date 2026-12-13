@@ -9,14 +9,6 @@ import { memoryLocation } from 'wouter/memory-location'
 vi.mock('lucide-react', () => ({ ChevronDown: () => null, ScanSearch: () => null, Search: () => null, Settings: () => null, X: () => null }))
 vi.mock('../../../src/components/account-widget', () => ({ default: () => null, menuStyle: [] }))
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
-// the real mark needs a browser's CSS and popover API, which lib's own browser tests cover
-vi.mock('@fkn/lib/react', async () => {
-  const { h } = await import('preact')
-  return {
-    PoweredByFkn: ({ className, label, linkLabel }: Record<string, string>) =>
-      h('span', { className, 'data-label': label, 'data-link-label': linkLabel }),
-  }
-})
 vi.mock('../../../src/site', async importOriginal => {
   const real = await importOriginal<typeof import('../../../src/site')>()
   return { ...real, site: 'movie', siteLinks: real.siteLinksOf(new URL('https://movies.fkn.app/')), offersCalendar: () => real.offersCalendar('movie') }
@@ -168,22 +160,21 @@ test('its English: the field, the arrow and the four sites in the bar and the me
   expect([...menu()!.querySelectorAll('a')].map(link => link.textContent)).toEqual(['Movies', 'Series', 'Anime', 'All'])
 })
 
-// HOR-1066 (FKN's logo beside the wordmark)
-const mark = () => {
+// APP-1488: removing the mark means its button and its popup are both gone, even on a wide screen.
+test('only the wordmark and site links stand at the start of the bar', () => {
   open()
-  const powered = hosts.at(-1)!.querySelector('.start > .wordmark + .powered')
-  return [powered?.getAttribute('data-label'), powered?.getAttribute('data-link-label')]
-}
-
-test('FKN\'s mark comes right after the wordmark, named "Powered by FKN" with its "How it works" link', () => {
-  expect(mark()).toEqual(['Powered by FKN', 'How it works'])
+  const start = hosts.at(-1)!.querySelector('.start')!
+  expect([...start.children].map(child => child.className)).toEqual(['wordmark', 'sites'])
 })
 
 describe('in German, from its catalogue', () => {
   beforeAll(() => startLanguage({ language: 'de', languages: ['de-DE'] }))
   afterAll(() => startLanguage({ language: 'en', languages: ['en-US'] }))
 
-  test('FKN\'s mark and its link', () => {
-    expect(mark()).toEqual(['Bereitgestellt von FKN', 'So funktioniert es'])
+  test('Settings carries its name beside the icon, with no mark beside the wordmark', () => {
+    open()
+    const header = hosts.at(-1)!
+    expect(header.querySelector('.powered')).toBeNull()
+    expect(header.querySelector('a[href="/settings"] .label')?.textContent).toBe('Einstellungen')
   })
 })

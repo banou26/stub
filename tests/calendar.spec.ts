@@ -449,10 +449,10 @@ test('stub and anime answer, series and movies go home and show no way in', asyn
   }
 })
 
-test('the header\'s icon, from 1024 px, and Calendar in the wordmark\'s menu, below 1266 px, each land on the calendar', async ({ page }) => {
+test('the header\'s icon, from 1024 px, and Calendar in the wordmark\'s menu, below 1240 px, each land on the calendar', async ({ page }) => {
   test.setTimeout(300_000)
   for (const host of ['stub.localhost', 'anime.localhost']) {
-    for (const [width, icon, menu] of [[1920, true, false], [1266, true, false], [1265, true, true], [1024, true, true], [1023, false, true], [390, false, true], [320, false, true]] as const) {
+    for (const [width, icon, menu] of [[1920, true, false], [1266, true, false], [1240, true, false], [1239, true, true], [1024, true, true], [1023, false, true], [390, false, true], [320, false, true]] as const) {
       const where = `${host} at ${width}`
       await page.setViewportSize({ width, height: 800 })
       await open(page, { host, path: '/settings' })
