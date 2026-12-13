@@ -63,6 +63,31 @@ describe('canonicalEdges', () => {
     ])
   })
 
+  test('two versions of one work are joined by one arrow, from the earlier to the later', () => {
+    // what AniList publishes: 121 says ALTERNATIVE to 5114, and 5114 says ALTERNATIVE back
+    const nodes = [node('remake', { startDate: '2009-04-05' }), node('original', { startDate: '2003-10-04' })]
+    const one = [{ from: 'original', to: 'remake', relation: 'ALTERNATIVE' }]
+    expect(canonicalEdges([edge('original', 'remake', 'ALTERNATIVE'), edge('remake', 'original', 'ALTERNATIVE')], nodes)).toEqual(one)
+    expect(canonicalEdges([edge('remake', 'original', 'ALTERNATIVE'), edge('original', 'remake', 'ALTERNATIVE')], nodes)).toEqual(one)
+    expect(canonicalEdges([edge('remake', 'original', 'ALTERNATIVE')], nodes), 'only the later one named it').toEqual(one)
+  })
+
+  test('a dated version comes before an undated one, and two of one date, or of none, go by their uris', () => {
+    const both = [edge('b', 'a', 'ALTERNATIVE'), edge('a', 'b', 'ALTERNATIVE')]
+    expect(canonicalEdges(both, [node('a'), node('b', { startDate: '2020-01-01' })])).toEqual([{ from: 'b', to: 'a', relation: 'ALTERNATIVE' }])
+    const sameDay = { startDate: '2020-01-01' }
+    expect(canonicalEdges(both, [node('b', sameDay), node('a', sameDay)])).toEqual([{ from: 'a', to: 'b', relation: 'ALTERNATIVE' }])
+    expect(canonicalEdges(both, [node('b'), node('a')])).toEqual([{ from: 'a', to: 'b', relation: 'ALTERNATIVE' }])
+    expect(canonicalEdges(both), 'no work known').toEqual([{ from: 'a', to: 'b', relation: 'ALTERNATIVE' }])
+  })
+
+  test('another version beside another relation of the same two works stays beside it', () => {
+    expect(canonicalEdges([edge('a', 'b', 'SPIN_OFF'), edge('b', 'a', 'ALTERNATIVE'), edge('a', 'b', 'ALTERNATIVE')])).toEqual([
+      { from: 'a', to: 'b', relation: 'SPIN_OFF' },
+      { from: 'a', to: 'b', relation: 'ALTERNATIVE' },
+    ])
+  })
+
   test('a work related to itself is dropped rather than drawn as a loop', () => {
     expect(canonicalEdges([edge('a', 'a', 'SEQUEL')])).toEqual([])
   })
@@ -386,6 +411,14 @@ describe("layoutFranchise in 'graph' mode", () => {
     }, 'graph')
     expect(columnOf(layout, 's1')).toBe(0)
     expect(['s2', 'spin', 'recap'].map(uri => columnOf(layout, uri))).toEqual([1, 1, 1])
+  })
+
+  test('and of two versions the earlier sits first, its own sequel beside the later version', () => {
+    const layout = layoutFranchise({
+      nodes: [node('remake', { startDate: '2009-04-05' }), node('original', { startDate: '2003-10-04' }), node('film', { startDate: '2005-07-23' })],
+      edges: [edge('original', 'film', 'SEQUEL'), edge('original', 'remake', 'ALTERNATIVE'), edge('remake', 'original', 'ALTERNATIVE')],
+    }, 'graph')
+    expect(['original', 'film', 'remake'].map(uri => columnOf(layout, uri))).toEqual([0, 1, 1])
   })
 
   test('a cycle lays out instead of hanging, which a depth-first walk would not', () => {

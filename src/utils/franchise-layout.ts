@@ -21,6 +21,9 @@ export type FranchiseEdge = {
 
 export type Franchise = { nodes: readonly FranchiseNode[], edges: readonly FranchiseEdge[] }
 
+/** A start date as it sorts, an undated work after every dated one. */
+const sortableDate = (date: string | null | undefined): string => date ?? '9999'
+
 /**
  * The pairs that say the same thing from opposite ends.
  *
@@ -53,19 +56,29 @@ const NAMED_BACK_AS_PARENT = new Set(['SPIN_OFF', 'SUMMARY'])
  * A `PARENT` that only mirrors a spin off or a recap is dropped instead of rewritten: the arrow out of the parent says
  * what the work is, where the one back said "parent story" of all three. A side story keeps its arrow back to its
  * parent, and a `PARENT` nothing mirrors stays as it came.
+ *
+ * An `ALTERNATIVE` is named the same from both ends (113 pairs of those 568 works), so neither is the story's way. It
+ * runs from the earlier work to the later, which is why the works are asked for: an undated one counts as the later,
+ * and two of one date, or of none, go by their uris, so a pair draws the same way from every page.
  */
-export const canonicalEdges = (edges: readonly FranchiseEdge[]): FranchiseEdge[] => {
+export const canonicalEdges = (edges: readonly FranchiseEdge[], nodes: readonly FranchiseNode[] = []): FranchiseEdge[] => {
   const stated = edges.filter(edge => edge?.from && edge?.to && edge.from !== edge.to)
   const namedBack = new Set(
     stated.filter(edge => NAMED_BACK_AS_PARENT.has(edge.relation)).map(edge => `${edge.to}\u0000${edge.from}`),
   )
+  const dates = new Map(nodes.map(node => [node.uri, node.startDate]))
+  const isLater = (uri: string, other: string) => {
+    const [date, otherDate] = [sortableDate(dates.get(uri)), sortableDate(dates.get(other))]
+    return date === otherDate ? uri > other : date > otherDate
+  }
   const seen = new Set<string>()
   const out: FranchiseEdge[] = []
   for (const edge of stated) {
     if (edge.relation === 'PARENT' && namedBack.has(`${edge.from}\u0000${edge.to}`)) continue
     const flipped = INVERSES[edge.relation]
+    const backwards = flipped !== undefined || (edge.relation === 'ALTERNATIVE' && isLater(edge.from, edge.to))
     const canonical: FranchiseEdge =
-      flipped ? { from: edge.to, to: edge.from, relation: flipped } : edge
+      backwards ? { from: edge.to, to: edge.from, relation: flipped ?? edge.relation } : edge
     const key = `${canonical.from}\u0000${canonical.to}\u0000${canonical.relation}`
     if (seen.has(key)) continue
     seen.add(key)
@@ -166,7 +179,7 @@ export const nodeTitle = (node: FranchiseNode): string => node.titles?.[0]?.titl
  */
 export const inStoryOrder = (nodes: readonly FranchiseNode[]): FranchiseNode[] =>
   [...nodes].sort((a, b) =>
-    (a.startDate ?? '9999').localeCompare(b.startDate ?? '9999') || nodeTitle(a).localeCompare(nodeTitle(b)))
+    sortableDate(a.startDate).localeCompare(sortableDate(b.startDate)) || nodeTitle(a).localeCompare(nodeTitle(b)))
 
 /**
  * Which axis the columns mean. Two layouts, because one picture cannot do both jobs.
@@ -227,7 +240,7 @@ const depthColumns = (nodes: readonly FranchiseNode[], edges: readonly Franchise
  * together rather than inventing an order between them that nobody stated.
  */
 export const layoutFranchise = (franchise: Franchise, mode: LayoutMode = 'story'): Layout => {
-  const edges = canonicalEdges(franchise.edges ?? [])
+  const edges = canonicalEdges(franchise.edges ?? [], franchise.nodes ?? [])
   const known = new Set((franchise.nodes ?? []).map(node => node.uri))
   // an edge naming a work the graph has no node for cannot be drawn
   const drawable = edges.filter(edge => known.has(edge.from) && known.has(edge.to))
