@@ -162,7 +162,8 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * - `image`: each picture a page, whole (the strip drawn in boxes, `page` tall).
  *
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so
- * a turn leaves no row of the strip only ever under them (`nextStart`). After the last page comes the chapter's end,
+ * a turn either way leaves no row of the strip only ever under them (`nextStart`, `createTurns`), also back to a page a
+ * turn forward made with the bars gone. After the last page comes the chapter's end,
  * the strip's end at the page's top, which scrolls on its own where it is taller than the window. A click or a tap on
  * the window's end third turns to the next page, on its start third to the one before, mirrored right to left; on the
  * middle third it calls `onTap`; a drag and a click with a key held turn nothing. The keys `turnOf` names turn them,
@@ -284,13 +285,16 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     }
     if (turn === 'previous') {
       const previous = previousStart(edges, at, screen, mode, first, here)
-      const to = turns.current.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous))
+      // the first row of the strip in sight here, which the page reached shows over the bottom bar as the bars show now
+      const seen = Math.min(at + here[0], length)
+      const lowest = mode === 'image' ? undefined : markOf(edges, seen - screen + here[1])
+      const to = turns.current.back(edges, markOf(edges, at), previous === undefined ? undefined : markOf(edges, previous), lowest)
       if (to === undefined) return false
       scrollTo({ top: scrollY + atMark(edges, to) - at, behavior: 'instant' })
-      // the page reached ends no higher than the first row in sight here, kept by where the window landed, which a scroll
-      // rounds to a whole pixel, as `read` finds the page
+      // the page reached ends no higher than that row either, kept by where the window landed, which a scroll rounds to a
+      // whole pixel, as `read` finds the page
       const landed = strip()?.getBoundingClientRect().top
-      if (landed !== undefined) floors.current.set(keyOf(markOf(edges, props.current.inset - landed)), markOf(edges, at + here[0]))
+      if (landed !== undefined) floors.current.set(keyOf(markOf(edges, props.current.inset - landed)), markOf(edges, seen))
       paint(true)
       onTurned('previous', key)
       return true

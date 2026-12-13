@@ -149,6 +149,23 @@ test('with the bars shown, no row is only ever under them: a turn goes no furthe
   expect(gapBand(0, screen, bars), 'a gap looked for over the bottom bar alone').toEqual([600, 823])
 })
 
+test('a turn back to a page a turn forward made with the bars gone, now shown, lands as high as still shows the first row in sight on the page it came from, and forward again on that page', () => {
+  const edges = edgesOf(madeOf(Array.from({ length: 20 }, () => 1280), 800), 800)
+  const starts = [-64, -64 + 792, -64 + 2 * 792]
+  const walked = () => {
+    const turns = createTurns()
+    turns.forward(edges, markOf(edges, starts[0]!), markOf(edges, starts[1]!))
+    turns.forward(edges, markOf(edges, starts[1]!), markOf(edges, starts[2]!))
+    return turns
+  }
+  // shown: 64 over the page here and 77 under the one reached, which a step up leaves 33 rows short
+  const lowest = starts[2]! + 64 - (900 - 77)
+  const turns = walked()
+  expect(atMark(edges, turns.back(edges, markOf(edges, starts[2]!), undefined, markOf(edges, lowest))!), 'the bars shown').toBeCloseTo(lowest, 6)
+  expect(atMark(edges, turns.forward(edges, markOf(edges, lowest), markOf(edges, lowest + 792))), 'and forward, the page turned from').toBeCloseTo(starts[2]!, 6)
+  expect(atMark(edges, walked().back(edges, markOf(edges, starts[2]!), undefined, markOf(edges, starts[2]! - 900))!), 'the control: gone, the page kept').toBeCloseTo(starts[1]!, 6)
+})
+
 test('a page a turn back comes to, with no turn forward to land on, looks for its gap no higher than the first row in sight on the page it came from', () => {
   const [at, screen] = [1000, 900]
   const back = previousStart(edgesOf(madeOf(Array.from({ length: 20 }, () => 1280), 800), 800), at + 792, screen, 'gaps', -64)!

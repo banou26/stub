@@ -4921,3 +4921,33 @@ for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) {
     expect(cut, 'every word whole').toEqual([])
   })
 }
+
+test.describe('pages on a phone, back with the bars shown again', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('taps forward hide the bars; shown again on the end\'s page, taps back to the first page show every row of the strip, overlapping and cut at gaps', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await gutters312(page)
+    for (const mode of ['overlap', 'gaps'] as const) {
+      await keepMode(page, mode)
+      await openChapter(page, EN_312, 30)
+      await rowsAnswered(page, 'webtoon:en.2154-313')
+      const { length } = await walk(page, () => page.touchscreen.tap(360, 400))
+      expect(await bars(page), `${mode}, the control: gone after the turns forward`).toEqual([false, false])
+      // under the end's last row, where nothing is to press
+      await page.touchscreen.tap(195, 800)
+      await expect.poll(() => bars(page), `${mode}: shown on the end's page`).toEqual([true, true])
+      const seen: (readonly [number, number])[] = []
+      for (let pages = 0; pages < 300 && await pageStart(page) > -63; pages++) {
+        const at = await pageStart(page)
+        await page.touchscreen.tap(30, 600)
+        await expect.poll(() => pageStart(page), `${mode}: back from ${at}`).not.toBe(at)
+        await settled(page)
+        seen.push(await inSight(page))
+      }
+      expect(await bars(page), `${mode}: shown still`).toEqual([true, true])
+      expect(unseen(seen, length), `${mode}: no row unseen going back`).toEqual([])
+    }
+  })
+})

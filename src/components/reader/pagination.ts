@@ -110,13 +110,15 @@ export const createTurns = () => {
     },
     /**
      * Where a turn back from the page at `start` lands: the page a turn forward left, else `previous`, or undefined
-     * where it is none, before the first page.
+     * where it is none, before the first page. Never above `lowest`, the highest start whose last row in sight reaches
+     * the first in sight at `start`: a page a turn forward made with the bars gone starts too high for that once they
+     * show.
      */
-    back: (edges: readonly number[], start: number, previous?: number): number | undefined => {
+    back: (edges: readonly number[], start: number, previous?: number, lowest = -Infinity): number | undefined => {
       const known = kept(edges, start) ? behind.pop() : undefined
       if (known === undefined && previous === undefined) return undefined
       ahead.push(start)
-      return to = known ?? previous
+      return to = Math.max(known ?? previous!, lowest)
     },
     clear: () => {
       behind = []
