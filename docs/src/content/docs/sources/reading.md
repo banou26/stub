@@ -107,6 +107,16 @@ in the current language. If the list names a second copy after the pictures appe
 strip can still resume. Once the reader starts scrolling, the late answer leaves them where they are.
 The next place is saved under the address actually read.
 
+## Reader navigation
+
+The top bar has separate links to Stub and to the book. At 1100 CSS pixels and above, the search
+field stays centred in the window as the chapter name and reading progress change. Below that width,
+the search button opens the field across the bar. Enter submits the search. Escape clears the field
+and returns focus to the button when the field closes.
+
+The reading bar and sidebar omit the platform link. A chapter Stub cannot open can still offer a
+link to the publisher, as can the end of the newest chapter.
+
 ## Turning pages
 
 The Reading menu beside Width offers four ways to read a chapter. **Scroll** is the default, and the window
@@ -165,7 +175,8 @@ pictures have told their heights, unless the bars now shown would leave a row of
 A browser does not let a page read the pixels of a picture from another site unless that site allows it.
 WEBTOON's, Tapas's and Naver Webtoon's image servers send no `access-control-allow-origin` header (measured
 2026-12-13). So in **Pages, cut at gaps** only, `src/components/reader/picture-bytes.ts` reads each picture
-once through FKN's proxy (`src/utils/fetch.ts`), with no credentials and no Referer. The strip draws the
+once through FKN's proxy (`src/utils/fetch.ts`), with no credentials and no Referer. That helper
+calls `cloud.fetch` explicitly, including when the FKN extension is installed. The strip draws the
 picture from those bytes through an object URL, and the gap finder reads the same bytes, so the picture is
 not downloaded from its own address as well.
 

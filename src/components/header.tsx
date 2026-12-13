@@ -505,6 +505,17 @@ const style = css`
     background: none;
     pointer-events: auto;
 
+    .reader-start {
+      display: flex;
+      align-items: center;
+      gap: inherit;
+      flex: 1;
+      min-width: 0;
+    }
+    /* Equal space on either side keeps search centred as the chapter title and progress change. */
+    @media (min-width: 1100px) {
+      .actions { flex: 1; justify-content: flex-end; }
+    }
     .sites-toggle { display: flex; }
     .search { width: min(29vw, 38rem); }
     .list-link { display: flex; }
@@ -523,8 +534,9 @@ const style = css`
     @media (max-width: 768px) {
       .sites-toggle { display: none; }
       .actions { gap: 0; }
+      /* Keep the normal calendar breakpoint. Forcing every icon on leaves 20px for the chapter at 320px. */
+      .logo { display: flex; }
       .logo, .icon-button {
-        display: flex;
         align-items: center;
         justify-content: center;
         width: 4.4rem;
@@ -784,27 +796,30 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const listLabel = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })
   const calendarLabel = intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })
 
+  const start = (
+    <div className="start">
+      <Wordmark/>
+      {!inReader && (
+        <>
+          <PoweredByFkn
+            className="powered"
+            label={intl.formatMessage({ id: 'Powered by FKN', defaultMessage: 'Powered by FKN' })}
+            linkLabel={intl.formatMessage({ id: 'How it works', defaultMessage: 'How it works' })}
+            href="https://docs.fkn.dev/user/"
+          />
+          {siteLinks.length > 0 && (
+            <nav className="sites">
+              <SiteLinks/>
+            </nav>
+          )}
+        </>
+      )}
+    </div>
+  )
+
   return (
     <Row css={style} className={[docked && 'docked', inReader && 'reader-nav', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
-      <div className="start">
-        <Wordmark/>
-        {!inReader && (
-          <>
-            <PoweredByFkn
-              className="powered"
-              label={intl.formatMessage({ id: 'Powered by FKN', defaultMessage: 'Powered by FKN' })}
-              linkLabel={intl.formatMessage({ id: 'How it works', defaultMessage: 'How it works' })}
-              href="https://docs.fkn.dev/user/"
-            />
-            {siteLinks.length > 0 && (
-              <nav className="sites">
-                <SiteLinks/>
-              </nav>
-            )}
-          </>
-        )}
-      </div>
-      {reader}
+      {inReader ? <div className="reader-start">{start}{reader}</div> : start}
       <form
         ref={formRef}
         className={searchOpen ? 'search open' : 'search'}

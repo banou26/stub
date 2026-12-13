@@ -247,7 +247,6 @@ export const style = css`
     .book { gap: 0.4rem; }
     .book svg { display: block; flex: none; width: 1.5rem; height: 1.5rem; }
     .book svg:dir(rtl) { scale: -1 1; }
-    .out { min-width: 0; }
 
     @media (max-width: 1099px) {
       gap: 0.8rem;
@@ -803,10 +802,6 @@ export const style = css`
       & > span {
         ${unseen}
       }
-    }
-
-    .top .out {
-      display: none;
     }
 
     /* tabs of an icon over one word, Previous and Next at the ends, the step's own words for a screen reader alone; each
@@ -1430,7 +1425,6 @@ const Chapter = () => {
     </h1>
   )
   const where = shown?.kind === 'pictures' && percent !== undefined ? <span className="place">{intl.formatNumber(percent / 100, { style: 'percent' })}</span> : undefined
-  const readOut = off || (shown && shown.kind !== 'pictures') ? undefined : outLink(false)
   // the controls, drawn in the bottom bar or in the sidebar, Chapters and the language once the book's rows are known
   const tools = rows?.length || windowWidth > PHONE
     ? (
@@ -1551,8 +1545,8 @@ const Chapter = () => {
     >
       {
         side
-          ? <div className="side"><div className="head">{headline}{where}</div><div className="list">{previousStep()}{nextStep()}{tools}{readOut}</div></div>
-          : <ReaderHeader>{headline}{where}{readOut}</ReaderHeader>
+          ? <div className="side"><div className="head">{headline}{where}</div><div className="list">{previousStep()}{nextStep()}{tools}</div></div>
+          : <ReaderHeader>{headline}{where}</ReaderHeader>
       }
       {
         off

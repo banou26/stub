@@ -401,7 +401,7 @@ test('a book no source names draws no link to it in the reading bar, while it re
   await expect(page.locator('ol.strip > li'), 'the chapter read from its own address').toHaveCount(146, { timeout: 30_000 })
   await page.waitForTimeout(1_000)
   expect(await unnamed(), 'on a chapter\'s').toEqual([])
-  await expect(bar.getByRole('link', { name: 'Read on WEBTOON' }), 'the control: the bar\'s other links').toBeVisible()
+  await expect(bar.getByRole('link', { name: 'Settings' }), 'the control: the bar\'s other links').toBeVisible()
 })
 
 // Mutation: let Retry draw the line again with nothing asked anew.

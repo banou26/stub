@@ -530,7 +530,7 @@ test('the single reading bar has separate home and book links, search, My list a
   await expect(bar.getByRole('link', { name: 'Omniscient Reader' })).toHaveAttribute('href', /^\/title\//)
   await expect(bar.getByRole('link', { name: 'My list' })).toHaveAttribute('href', '/list')
   await expect(bar.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
-  await expect(bar.getByRole('link', { name: 'Read on WEBTOON' })).toBeVisible()
+  await expect(bar.getByRole('link', { name: 'Read on WEBTOON' }), 'no Read on WEBTOON').toHaveCount(0)
   await expect(field).toBeVisible()
   await expect(bar.locator('button.picture')).toBeVisible()
   await expect(page.locator('header')).toHaveCount(0)
@@ -545,6 +545,60 @@ test('the single reading bar has separate home and book links, search, My list a
   await home.click()
   await expect(page).toHaveURL(`${origin}/`)
 })
+
+test('no Read on WEBTOON in the bars at any width, in the sidebar or on a phone, while the end of the newest chapter keeps it', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(bottomBar(page).locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  const readOn = page.getByRole('link', { name: 'Read on WEBTOON' })
+  for (const width of [1920, 1440, 1280, 1100, 1024, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(topBar(page).locator('a.out'), `${width} px`).toHaveCount(0)
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await bottomBar(page).getByRole('button', { name: 'Show sidebar' }).click()
+  await expect(page.locator('.side')).toBeVisible()
+  await expect(readOn, 'the sidebar').toHaveCount(0)
+  await openChapter(page, 'webtoon:de.2582-309', 105)
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+  await expect(readOn, 'the end of the newest chapter, its one way on').toHaveCount(1)
+  await expect(page.locator('.end > .out')).toHaveText('Read on WEBTOON')
+})
+
+// Check the longer French labels and the mirrored order in Arabic.
+for (const language of ['en', 'fr', 'ar']) {
+  test(`in ${language}, from 1100 px the one bar's search field is in the window's middle, the chapter's name cut shorter to leave it there`, async ({ page }) => {
+    await page.addInitScript(language => localStorage.setItem('stub.language', language), language)
+    await page.setViewportSize({ width: 1920, height: 1080 })
+    await openChapter(page, EN_313, 146)
+    const bar = topBar(page)
+    await expect(bar.locator('a.book')).toBeVisible({ timeout: 30_000 })
+    await expect(bar.locator('.place')).toBeVisible()
+    for (const width of [1920, 1440, 1280, 1100]) {
+      await page.setViewportSize({ width, height: 900 })
+      const row = await bar.evaluate(bar => {
+        const box = (selector: string) => bar.querySelector(selector)!.getBoundingClientRect()
+        const chapter = bar.querySelector('h1 > .chapter')!
+        return {
+          middle: document.documentElement.clientWidth / 2,
+          parts: ['.start', 'h1', '.place', 'form', '.actions'].map(box).map(({ left, right }) => [left, right]),
+          cut: chapter.scrollWidth > chapter.clientWidth,
+          sideways: bar.scrollWidth - bar.clientWidth,
+        }
+      })
+      const [field] = row.parts.slice(3)
+      expect(Math.abs((field![0]! + field![1]!) / 2 - row.middle), `${width} px: the field's middle`).toBeLessThan(1)
+      if (language === 'ar') row.parts.reverse()
+      for (let index = 1; index < row.parts.length; index++) {
+        expect(row.parts[index - 1]![1], `${width} px: each part before the next, none over another`).toBeLessThanOrEqual(row.parts[index]![0]!)
+      }
+      if (width === 1100) expect(row.cut, '1100 px: the chapter\'s name cut').toBe(true)
+      expect(row.sideways, `${width} px: nothing sideways in the bar`).toBe(0)
+      expect(await overflowX(page), `${width} px`).toBe(0)
+    }
+  })
+}
 
 test('reader search takes over the one bar on small screens, closes with Escape and never moves the chapter', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
@@ -571,6 +625,9 @@ test('reader search takes over the one bar on small screens, closes with Escape 
     await expect(bar.locator('a.book')).toBeVisible()
     await expect(bar.locator('a.list-link')).toBeVisible()
     await expect(bar.locator('a[href="/settings"]')).toBeVisible()
+    const numberFits = await bar.locator('h1 .chapter').evaluate(chapter =>
+      chapter.querySelector('.number')!.getBoundingClientRect().right <= chapter.getBoundingClientRect().right)
+    expect(numberFits, `${width} px: the chapter number fits`).toBe(true)
     expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth), String(width)).toBe(0)
     expect(await overflowX(page)).toBe(0)
   }
@@ -857,7 +914,7 @@ test.describe('on a phone', () => {
     await page.evaluate(() => scrollBy(0, 2_000))
     await expect.poll(async () => [await shown(topBar(page)), await shown(bottomBar(page))], 'scrolling down').toEqual([false, false])
     await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' }), 'the book\'s link, an arrow').toBeAttached()
-    await expect(topBar(page).locator('.out'), 'no Read on WEBTOON in the bar').toBeHidden()
+    await expect(topBar(page).locator('.out'), 'no Read on WEBTOON in the bar').toHaveCount(0)
   })
 
   test('the bottom bar is tabs of an icon over one word, Previous at the start and Next at the end, each at least 44 px and named in full', async ({ page }) => {
@@ -915,8 +972,6 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await expect(topBar(page).getByRole('link', { name: 'stub', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' })).toBeFocused()
   expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), 'its ring').toEqual(['solid', '2px'])
   await page.keyboard.press('PageDown')
   await page.keyboard.press('PageDown')
@@ -1427,7 +1482,6 @@ const sidebarControls = (page: Page) => [
   sidebar(page).getByRole('button', { name: 'Reading: Scroll' }),
   sidebar(page).getByRole('button', { name: 'Full screen' }),
   hideSidebar(page),
-  sidebar(page).getByRole('link', { name: 'Read on WEBTOON' }),
 ]
 /** Waits for the sidebar's rows of every WEBTOON edition, past Naver Webtoon's, which answers first. */
 const sidebarAnswered = (page: Page, next: string) =>
@@ -1663,14 +1717,14 @@ test('by keyboard through the sidebar: after stub\'s header, each control in ord
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('header'))), 'stub\'s header before it').toBe(true)
   await page.keyboard.press('Tab')
   const order: string[] = []
-  for (let step = 0; step < 11; step++) {
+  for (let step = 0; step < 10; step++) {
     order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? (document.activeElement as HTMLElement | null)?.innerText.replace(/\s+/g, ' ') ?? ''))
     expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), `${order.at(-1)}: its ring`).toEqual(['solid', '2px'])
     await page.keyboard.press('Tab')
   }
   expect(order).toEqual([
     'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English (EN)', 'Width: Chapter width',
-    'Reading: Scroll', 'Full screen', 'Hide sidebar', 'Read on WEBTOON', order[10],
+    'Reading: Scroll', 'Full screen', 'Hide sidebar', order[9],
   ])
   expect(await page.evaluate(() => document.activeElement?.closest('.end, ol')?.className.split(' ').find(name => !name.startsWith('css-'))), 'then the end').toBe('end')
   await sidebar(page).getByRole('button', { name: 'Chapters' }).focus()
@@ -1697,7 +1751,7 @@ test('right to left, the sidebar is at the strip\'s right, its icon turned, its 
 })
 
 for (const language of ['ru', 'pl', 'el']) {
-  test(`in ${language}, the controls' longest words, Exit full screen and Read on WEBTOON among them, stay inside the bar and wrap inside the sidebar, at 1440 px`, async ({ page }) => {
+  test(`in ${language}, the controls' longest words, Exit full screen among them, stay inside the bar and wrap inside the sidebar, at 1440 px`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.addInitScript(language => localStorage.setItem('stub.language', language), language)
     await madeChapter312(page)
@@ -2613,6 +2667,7 @@ test('Previous and Next follow the episodes Tapas\'s page names where a row hold
   // the rows answer after the pictures: the panel's rows drawn, the steps had their chance
   await expect(bottomBar(page).getByRole('button', { name: 'Chapters' })).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('.end > .out'), 'the end as at the newest chapter').toHaveText('Read on Tapas', { timeout: 30_000 })
+  await expect(page.getByRole('link', { name: 'Read on Tapas' }), 'the end\'s alone, none in the bar').toHaveCount(1)
   await expect(bottomBar(page).getByRole('link', { name: /(Previous|Next) chapter/ }), 'no step across the gap, where the rows have Episode 4 and Special Episode 2').toHaveCount(0)
   await expect(page.locator('.end .card'), 'no card').toHaveCount(0)
   await page.keyboard.press('ArrowRight')
@@ -3458,7 +3513,7 @@ test.describe('two English sources', () => {
     await inPage(page, both(episode(EPISODES[4])))
     await expect(page).toHaveURL(origin + both(copy(4)), { timeout: 30_000 })
     await expect(place(page)).toHaveText('43%', { timeout: 30_000 })
-    await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' })).toBeVisible()
+    await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' }), 'none in the bar').toHaveCount(0)
     await readOn(page, 54)
     await expect.poll(async () => (await keptPlaces(page)).at(-1)).toEqual([copy(4), 540, 1000, expect.any(Number)])
     await page.goBack()
@@ -3573,10 +3628,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(panel(page)).toHaveCount(0)
     await expect(boxes(page)).toHaveCount(100, { timeout: 30_000 })
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 314')
-    const source = topBar(page).locator('a.out')
-    await expect(source).toHaveAttribute('href', naverAt(316))
-    if (width > 768) await expect(source).toHaveAccessibleName('Read on Naver Webtoon')
-    else await expect(source).toBeHidden()
+    await expect(page.getByRole('link', { name: 'Read on Naver Webtoon' }), 'none in the bar').toHaveCount(0)
     await expect(bottomBar(page).getByRole('link', { name: /Previous chapter/ })).toHaveAttribute('href', `/read/${BOOK}/${korean(315)}`)
     await expect(page.locator('.end .card')).toHaveAttribute('href', `/read/${BOOK}/${korean(317)}`)
     await expect.poll(() => drawn(page, 0)).toBe(690)
