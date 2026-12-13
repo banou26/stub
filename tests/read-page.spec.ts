@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 
 import { expect, test as base } from '@playwright/test'
-import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
@@ -4511,7 +4511,7 @@ test('the Reading control beside Width opens above it a menu of the four ways un
 })
 
 for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) {
-  test(`at ${width} px a phone's bar holds Reading as a tab of an icon over its word, named in full, every tab inside the screen and nothing sideways, and its menu picks`, async ({ page }) => {
+  test(`at ${width} px a phone's bar holds Reading as a tab of its icon alone, named in full, every tab inside the screen and nothing sideways, and its menu picks`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await madeChapter312(page)
     await openChapter(page, EN_312, 30)
@@ -4524,7 +4524,7 @@ for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) {
       expect([box.x >= 0, box.x + box.width <= width, box.y >= bar.y, box.y + box.height <= bar.y + bar.height], 'inside the bar').toEqual([true, true, true, true])
       expect(Math.min(box.width, box.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
     }
-    expect(await control.evaluate(tab => tab.querySelector('svg')!.getBoundingClientRect().bottom <= tab.querySelector('span')!.getBoundingClientRect().top), 'its icon over its word').toBe(true)
+    expect(await control.evaluate(tab => [tab.querySelector('svg')!.getBoundingClientRect().width, tab.querySelector('span')!.getBoundingClientRect().width]), 'its icon alone, its word for a screen reader').toEqual([24, 1])
     expect(await overflowX(page)).toBe(0)
     await control.click()
     const menu = page.getByRole('menu')
@@ -4878,3 +4878,30 @@ test('cut at gaps: turning back reads no picture through FKN again, each drawn f
   expect(asked.length, 'none read again').toBe(forward.length)
   expect(new Set(asked).size, 'each once').toBe(asked.length)
 })
+
+for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) {
+  test(`at ${width} px every word of a phone's bar is whole in every language, every tab inside the screen, and Reading is its icon alone, named in full`, async ({ page }) => {
+    test.setTimeout(240_000)
+    await page.setViewportSize({ width, height })
+    await madeChapter312(page)
+    const languages = readdirSync(join(ROOT, 'src', 'locales')).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5))
+    expect(languages.length, 'the control: every language').toBeGreaterThan(20)
+    const cut: string[] = []
+    for (const language of languages) {
+      await page.goto(`${origin}/settings`)
+      await page.evaluate(language => localStorage.setItem('stub.language', language), language)
+      await openChapter(page, EN_312, 30)
+      await expect(bottomBar(page).locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+      await expect(bottomBar(page).locator('.tools > .language')).toBeVisible()
+      for (const tab of await bottomBar(page).locator('a, button').all()) {
+        const box = (await tab.boundingBox())!
+        if (box.x < 0 || box.x + box.width > width + 0.5 || Math.min(box.width, box.height) < 44) cut.push(`${language}: a tab at ${Math.round(box.x)}, ${Math.round(box.width)} wide`)
+      }
+      cut.push(...await bottomBar(page).evaluate(bar => [...bar.querySelectorAll<HTMLElement>(':is(.step .word, .tools > .button > span)')]
+        .filter(word => word.offsetWidth > 1 && word.scrollWidth > word.clientWidth + 0.5).map(word => word.textContent ?? '')))
+      expect(await bottomBar(page).locator('.tools > .reading > span').evaluate(word => word.getBoundingClientRect().width), `${language}: Reading's word for a screen reader alone`).toBeLessThanOrEqual(1)
+      expect(await overflowX(page), language).toBe(0)
+    }
+    expect(cut, 'every word whole').toEqual([])
+  })
+}

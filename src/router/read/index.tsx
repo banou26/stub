@@ -324,15 +324,11 @@ export const style = css`
     }
   }
 
-  /* the display button is its icon alone in the bar, its words in a tooltip, and so is Reading beside a wide screen's
-     longest words; Width and Full screen are, short of room for both chapters' names */
-  .bottom .tools > .display > span {
+  /* the display button is its icon alone in the bar, its words in a tooltip, and so is Reading, beside a wide screen's
+     longest words and among a phone's tabs, whose words it leaves the room; Width and Full screen are, short of room for
+     both chapters' names */
+  .bottom .tools > :is(.display, .reading) > span {
     ${unseen}
-  }
-  @media (min-width: ${PHONE + 1}px) {
-    .bottom .tools > .reading > span {
-      ${unseen}
-    }
   }
   @media (max-width: 1100px) {
     .bottom .tools > :is(.width, .full) > span {
@@ -817,9 +813,10 @@ export const style = css`
       display: none;
     }
 
-    /* tabs of an icon over one word, Previous and Next at the ends, the step's own words for a screen reader alone */
+    /* tabs of an icon over one word, Previous and Next at the ends, the step's own words for a screen reader alone; each
+       as wide as its word, the room left shared, so a long word takes the room a language code and Reading's icon leave */
     .bottom > div {
-      grid-template-columns: repeat(5, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(4.4rem, auto));
       gap: 0.4rem;
       padding: 0 0.8rem;
     }
