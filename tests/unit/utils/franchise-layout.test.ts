@@ -449,6 +449,19 @@ describe("layoutFranchise in 'graph' mode", () => {
     expect(['original', 'film', 'remake'].map(uri => columnOf(layout, uri))).toEqual([0, 1, 1])
   })
 
+  test('the earlier of two versions is the earlier by its date, where its uri sorts after the later one\'s', () => {
+    // an id is no date: Attack on Titan: No Regrets is a manga of 2013 (anilist:85199) and an OVA of 2014 (anilist:20811)
+    const franchise = {
+      nodes: [node('a', { startDate: '2009-04-05' }), node('b', { startDate: '2003-10-04' })],
+      edges: [edge('a', 'b', 'ALTERNATIVE'), edge('b', 'a', 'ALTERNATIVE')],
+    }
+    const one = [{ from: 'b', to: 'a', relation: 'ALTERNATIVE' }]
+    expect(layoutFranchise(franchise, 'story').edges).toEqual(one)
+    const layout = layoutFranchise(franchise, 'graph')
+    expect(layout.edges).toEqual(one)
+    expect(['b', 'a'].map(uri => columnOf(layout, uri))).toEqual([0, 1])
+  })
+
   test('a cycle lays out instead of hanging, which a depth-first walk would not', () => {
     const layout = layoutFranchise({
       nodes: [node('a'), node('b'), node('c')],
