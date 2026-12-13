@@ -19,7 +19,7 @@ import View from './view'
 // My list's own words: Watching holds Rewatching, as its tab does
 const FILTER_LABELS: Record<Filter, MessageDescriptor> = {
   ...defineMessages({
-    ALL: { id: 'All#category', defaultMessage: 'All', description: 'category' },
+    ALL: { id: 'All#list status', defaultMessage: 'All', description: 'list status' },
     LISTED: { id: 'My list', defaultMessage: 'My list' },
   }),
   WATCHING: TERMS.VIDEO.statuses.WATCHING!,

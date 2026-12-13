@@ -328,6 +328,22 @@ test('the filter: everything to begin with, then My list, Watching with Rewatchi
   for (const tab of await page.locator('.tabs .tab').all()) expect((await tab.boundingBox())!.height, 'a finger\'s target').toBeGreaterThanOrEqual(44)
 })
 
+test('the filter reads as My list\'s own pills, in a language whose All of a list\'s statuses is not its All of a category', async ({ page }) => {
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page)
+  await track(page, 'Spec Evening', 'Watching')
+  await page.evaluate(key => localStorage.setItem(key, 'fr'), LANGUAGE_KEY)
+  await page.goto(at('stub.localhost', '/list'))
+  await expect(page.locator('.tabs .tab')).toHaveCount(6)
+  await expect(page.locator('.medium'), 'the control: no book listed, so the watched lists\' words').toHaveCount(0)
+  const [watching, planning, , , , all] = await page.locator('.tabs .tab > span:first-child').allTextContents()
+  const heading = await page.getByRole('heading', { level: 1 }).textContent()
+  expect(all, 'the control: in French').toBe('Tous')
+  await page.goto(at('stub.localhost', '/calendar'))
+  await expect(page.locator('.tabs .tab')).toHaveText([all!, heading!, watching!, planning!])
+})
+
 for (const [zone, today, expected] of [
   ['Europe/Paris', '2026-12-16', ['2026-12-17: Spec Morning', '2026-12-17: Spec Afternoon', '2026-12-18: Spec Midnight']],
   ['America/Los_Angeles', '2026-12-16', ['2026-12-16: Spec Morning', '2026-12-17: Spec Afternoon', '2026-12-17: Spec Midnight']],
