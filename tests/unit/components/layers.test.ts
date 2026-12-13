@@ -101,6 +101,10 @@ const LOCAL: Record<string, { values: number[], why: string }> = {
     values: [0, 1],
     why: 'inside one chapter row: the full-row link under the platform icons that sit on top of it',
   },
+  'src/router/calendar/view.tsx': {
+    values: [1],
+    why: "a day's heading, held at the top while its releases scroll under it, over their covers, which are positioned to hold the On my list mark",
+  },
   'src/router/read/panel.tsx': {
     values: [2],
     why: "inside the reader's chapter panel: its heading, kept at its top, over the rows' icons at 1 scrolling under it",
