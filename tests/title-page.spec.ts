@@ -2254,6 +2254,8 @@ test('the places AniList says a title streams are icons after its sources\', on 
     await page.goto(`${origin}${path}`)
     const sites = page.locator(`${row} > .origin`)
     await expect(sites.last(), path).toHaveAttribute('title', 'iQ', { timeout: 30_000 })
+    // a fresh worker can draw the links before a source it names has its icon: AniList's came 20 to 30 ms after them
+    await expect(page.locator(`${row} > .origin[title="AniList"]`), path).toHaveCount(1)
     const titles = await sites.evaluateAll(links => links.map(link => link.getAttribute('title')))
     expect(titles.slice(-2), path).toEqual(['Bilibili TV', 'iQ'])
     expect(titles, `${path}: the control: the sources' icons are drawn`).toContain('AniList')
