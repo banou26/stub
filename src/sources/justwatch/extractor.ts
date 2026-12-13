@@ -1241,7 +1241,11 @@ const resolveMedia = async (uri: string, ctx: ExtractorServerContext, details?: 
   return searchAndLinkMedia(uri, ctx, details)
 }
 
-const sameTitle = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase()
+// JustWatch's schema calls a title a string, yet a null one must only cost its hit the match, never the whole answer
+const sameTitle = (one: string | null, other: string | null) => {
+  const folded = one?.trim().toLowerCase()
+  return Boolean(folded) && folded === other?.trim().toLowerCase()
+}
 
 // JustWatch keeps some series a second time as a film it never merged: VisionQuest's tm2994954 names no IMDb id and no
 // offer, and its series ts369641's title, year and description word for word, and a search drew it as a second

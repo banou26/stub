@@ -21,7 +21,7 @@ const context = (answer: unknown) => ({
 // the cards stub.fkn.app draws from JustWatch's answer, as uri and title
 const cards = async (input: Record<string, unknown>, answer: unknown) => {
   const { value } = await (resolvers.Subscription as any).mediaPage.subscribe(undefined, { input }, context(answer)).next()
-  return applyMediaFilters(value.mediaPage.nodes, input, 'stub').map((media: any) => [media.uri, media.titles[0].title])
+  return applyMediaFilters(value.mediaPage.nodes, input, 'stub').map((media: any) => [media.uri, media.titles[0]?.title])
 }
 
 const search = (answer: unknown = VISIONQUEST) => cards({ search: 'VisionQuest' }, answer)
@@ -95,6 +95,17 @@ test('the film\'s own address still opens the film', async () => {
   }
   const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri: 'ag:(jw:2994954)', slug: 'visionquest' } }, nodes).next()
   expect([value.media.uri, value.media.type, value.media.titles[0].title]).toEqual(['jw:2994954', 'MOVIE', 'VisionQuest'])
+})
+
+// JustWatch's schema calls a title a string, and a hit with none must not cost the answer its other cards
+test('a hit with no title leaves the answer drawn as before', async () => {
+  const uris = (cards: unknown[][]) => cards.map(([uri]) => uri)
+  const noSeriesTitle = made(series => { series.content.title = null })
+  expect(uris(await search(noSeriesTitle))).toEqual(['jw:2994954', 'jw:127962', 'jw:1640345', 'jw:1300422'])
+  expect(uris(await ofTheYear(noSeriesTitle))).toEqual(['jw:369641', 'jw:2994954', 'jw:1640345'])
+  const noFilmTitle = made((_, film) => { film.content.title = null })
+  expect(uris(await search(noFilmTitle))).toEqual(['jw:2994954', 'jw:127962', 'jw:1640345', 'jw:1300422'])
+  expect(uris(await ofTheYear(noFilmTitle))).toEqual(['jw:369641', 'jw:2994954', 'jw:1640345'])
 })
 
 test('the titles are compared whole, after trimming and case folding', async () => {
