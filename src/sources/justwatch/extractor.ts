@@ -1250,8 +1250,9 @@ const sameTitle = (one: string | null, other: string | null) => {
 // JustWatch keeps some series a second time as a film it never merged: VisionQuest's tm2994954 names no IMDb id and no
 // offer, and its series ts369641's title, year and description word for word, and a search drew it as a second
 // VisionQuest card (2026-12-13). Nothing JustWatch states ties the two, so such a film is only left out of an answer
-// holding its series, never joined to it, and its own address still opens it. Two works of one name do not share a
-// description word for word, and a film naming an IMDb id or carrying an offer is kept whatever it shares.
+// holding its series, never joined to it, and its own address still opens it. Two works of one name rarely share a
+// description word for word, though a placeholder both carry or a recap film copying the series' would be left out too,
+// so a film naming an IMDb id or carrying an offer is kept whatever it shares.
 const repeatsASeries = (film: JWSearchNode, nodes: readonly JWSearchNode[]) => {
   const { title, originalReleaseYear, shortDescription, externalIds } = film.content
   const description = shortDescription?.trim()
