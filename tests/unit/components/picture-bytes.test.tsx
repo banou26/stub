@@ -129,3 +129,34 @@ test('a picture back in the strip\'s window is drawn at once from the bytes read
   await draw({ first: 0, last: 3 }, big)
   expect(asked.map(({ url }) => url).slice(20), '160 MB read: the first ones, let go, read again').toEqual(PICTURES.slice(0, 4).map(({ url }) => url))
 })
+
+test('a read with no answer and no byte for 5 seconds gives up, the picture drawn from its own address, where one whose bytes keep coming goes on', async () => {
+  vi.useFakeTimers()
+  try {
+    const signal = new AbortController().signal
+    answer = () => new Promise((_, refuse) => asked.at(-1)!.init!.signal!.addEventListener('abort', () => refuse(new DOMException('stopped', 'AbortError'))))
+    let done = false
+    const silent = readPicture('https://a.test/1.jpg', signal).then(read => {
+      done = true
+      return read
+    })
+    await vi.advanceTimersByTimeAsync(4_900)
+    expect(done, 'waiting still at 4.9 s').toBe(false)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(done, 'given up at 5 s').toBe(true)
+    expect(await silent).toBeUndefined()
+    let sent = 0
+    answer = async () => new Response(new ReadableStream({
+      pull: async controller => {
+        await new Promise(resolve => setTimeout(resolve, 3_000))
+        if (sent++ < 3) controller.enqueue(new Uint8Array([1]))
+        else controller.close()
+      },
+    }), { headers: { 'content-type': 'image/png' } })
+    const slow = readPicture('https://a.test/2.jpg', signal)
+    await vi.advanceTimersByTimeAsync(13_000)
+    expect(await slow, 'a byte every 3 s for 12 s').toBeInstanceOf(Blob)
+  } finally {
+    vi.useRealTimers()
+  }
+})

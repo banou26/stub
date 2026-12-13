@@ -15,7 +15,11 @@ export const READ_THROUGH_FKN = true
 /** The most bytes a picture is read to, past a tall picture's few MB: one Naver picture measured 242 KB. */
 const LIMIT = 16 * 1024 * 1024
 
-/** How long a picture's read may take, in milliseconds, before the picture is drawn from its own address instead. */
+/**
+ * How long a picture's read may go with no answer and no byte, in milliseconds, and how long it may take in all, before
+ * the picture is drawn from its own address instead: its box stays empty while it is read.
+ */
+const STALL_MS = 5_000
 const WAIT_MS = 15_000
 
 /**
@@ -28,15 +32,21 @@ const KEPT = 64 * 1024 * 1024
 /**
  * The bytes of the picture at `url`, read once through FKN's proxy (../../utils/fetch.ts), which sends no credentials and
  * no Referer, for the page to draw the picture from and read it from: undefined where the read fails, answers no image,
- * runs past LIMIT bytes or WAIT_MS, or is stopped by `signal`.
+ * runs past LIMIT bytes, goes STALL_MS with nothing heard or runs past WAIT_MS, or is stopped by `signal`.
  */
 export const readPicture = async (url: string, signal: AbortSignal): Promise<Blob | undefined> => {
   const stop = new AbortController()
   const stopped = () => stop.abort()
   signal.addEventListener('abort', stopped)
   const timer = setTimeout(stopped, WAIT_MS)
+  let stall = setTimeout(stopped, STALL_MS)
+  const heard = () => {
+    clearTimeout(stall)
+    stall = setTimeout(stopped, STALL_MS)
+  }
   try {
     const response = await fetch(url, { signal: stop.signal })
+    heard()
     const type = response.headers.get('content-type') ?? ''
     const body = response.body
     if (!response.ok || !type.startsWith('image/') || Number(response.headers.get('content-length') ?? 0) > LIMIT || !body) {
@@ -48,6 +58,7 @@ export const readPicture = async (url: string, signal: AbortSignal): Promise<Blo
     let size = 0
     const reader = body.getReader()
     for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      heard()
       size += part.value.byteLength
       if (size > LIMIT) {
         await reader.cancel().catch(() => {})
@@ -60,6 +71,7 @@ export const readPicture = async (url: string, signal: AbortSignal): Promise<Blo
     return undefined
   } finally {
     clearTimeout(timer)
+    clearTimeout(stall)
     signal.removeEventListener('abort', stopped)
   }
 }
