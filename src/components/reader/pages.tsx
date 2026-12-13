@@ -150,8 +150,8 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], at: number, 
  * third turns to the next page, on its start third to the one before, mirrored right to left; on the middle third it
  * calls `onTap`. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
  * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside
- * (`stepOf`). `onTurned` is told each turn, not a jump to the first or last page. Nothing is turned by a click or the
- * wheel while `paused`.
+ * (`stepOf`). `onTurned` is told each turn, not a jump to the first or last page. Nothing is turned while `paused`, and
+ * the keys that would turn a page open no chapter then.
  */
 export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, onTurned, onTap }: {
   mode: PageMode
@@ -289,7 +289,11 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     // before the reader's arrows, which open the chapter beside where no page is turned (`stepOf` reads it handled)
     const keyed = (event: KeyboardEvent) => {
       const turn = turnOf(event, rtl())
-      if (turn && turning.current(turn)) event.preventDefault()
+      if (!turn) return
+      // a panel open over the page takes the keys wherever the focus is: no page turns behind it, nor does the chapter
+      // beside open
+      if (props.current.paused) return event.preventDefault()
+      if (turning.current(turn)) event.preventDefault()
     }
     const inPage = (event: Event) => {
       const target = event.target as Element
