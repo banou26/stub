@@ -69,6 +69,13 @@ test('overlapping: each page starts 88 percent of a screen under the one before,
   }
 })
 
+test('on a screen 900 tall a turn goes 792 px down, and a turn while a page\'s last third is still covered starts the next page at the covered line, 600 px down', () => {
+  const edges = edgesOf(madeOf(Array.from({ length: 20 }, () => 1280), 800), 800)
+  expect(nextStart(edges, -64, 900, 'overlap')).toBe(-64 + 792)
+  expect(nextStart(edges, -64, 900, 'gaps'), 'cut at gaps with no cut').toBe(-64 + 792)
+  expect(nextStart(edges, -64, 900, 'gaps', gapBand(-64, 900)[0]), 'the covered line').toBe(-64 + 600)
+})
+
 test('forward then back lands on each page turned from, the last one\'s and a cut one\'s too, and back from the first page is none', async () => {
   for (const [name, edges, screen, first] of await strips()) {
     // a cut a fifth of the way into each page's last third, where the page starts on a whole hundred pixels

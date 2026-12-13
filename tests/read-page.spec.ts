@@ -4789,3 +4789,15 @@ test('cut at gaps: turning back from the end, with no turn forward to land on, e
     expect(unseen(seen, length), shownBars ? 'the bars shown' : 'the bars gone').toEqual([])
   }
 })
+
+test('cut at gaps: a turn while a page\'s last third is still covered starts the next page at the covered line, two thirds down', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'gaps')
+  await gutters312(page)
+  await relayPictures(page, { held: [madePicture(2)] })
+  await openChapter(page, EN_312, 30)
+  await expect.poll(() => coverTop(page), 'the last third covered').toBe(600)
+  await page.keyboard.press('PageDown')
+  await startsAt(page, -64 + SCREEN * 2 / 3, 'the next page at the covered line')
+  await page.evaluate(() => { (window as unknown as { specPictures: { held: string[] } }).specPictures.held = [] })
+})
