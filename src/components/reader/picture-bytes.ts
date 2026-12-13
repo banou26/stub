@@ -79,16 +79,17 @@ export const readPicture = async (url: string, signal: AbortSignal): Promise<Blo
 /** A picture's bytes as the strip holds them: being read, read (`url`, their object URL), or none, drawn from its own address. */
 export type Bytes = { kind: 'reading' } | { kind: 'read', url: string } | { kind: 'own' }
 
-type Held = { url: string, bytes: Bytes, stop: () => void }
+// `away` while its picture is out of the strip's window and its bytes still read
+type Held = { url: string, bytes: Bytes, away: boolean, stop: () => void }
 
 /**
- * The bytes of the strip's pictures from `first` to `last`, those it draws, while `on`: each read once (`readPicture`) as
- * its box comes within the strip's window, as an object URL revoked as it leaves it, the read stopped, as all are when
- * the strip goes or `on` ends. The bytes read are kept for the visit, up to KEPT of them, so a picture back in the window
- * is drawn from them at once and read no second time. A picture given at another address (`pictures` anew, as fresh
- * addresses are) keeps the bytes it holds or is reading, and one whose read failed is read again at its new one. `of`
- * answers a picture's bytes, none while `on` is false; `fail` gives up a picture's bytes, as the browser could not draw
- * them, so it is drawn from its own address.
+ * The bytes of the strip's pictures from `first` to `last`, those it draws, while `on`: each read once (`readPicture`)
+ * as its box comes within the strip's window, as an object URL revoked as it leaves it, as all are when the strip goes
+ * or `on` ends, which stops every read. A read under way goes on as its picture leaves. The bytes read are kept for the
+ * visit, up to KEPT of them, so a picture back in the window is drawn from them at once and read no second time. A
+ * picture given at another address (`pictures` anew, as fresh addresses are) keeps the bytes it holds or is reading,
+ * and one whose read failed is read again at its new one. `of` answers a picture's bytes, none while `on` is false;
+ * `fail` gives up a picture's bytes, as the browser could not draw them, so it is drawn from its own address.
  */
 export const usePictureBytes = (pictures: readonly { url: string }[], first: number, last: number, on: boolean) => {
   const held = useRef(new Map<number, Held>())
@@ -111,7 +112,8 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
   useEffect(() => {
     const live = held.current
     for (const [index, entry] of live) {
-      if (on && index >= first && index <= last) continue
+      entry.away = !(index >= first && index <= last)
+      if (on && (!entry.away || entry.bytes.kind === 'reading')) continue
       entry.stop()
       live.delete(index)
     }
@@ -129,7 +131,7 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
       const blob = kept.current.get(index)
       if (blob) {
         const read = URL.createObjectURL(blob)
-        live.set(index, { url, bytes: { kind: 'read', url: read }, stop: () => URL.revokeObjectURL(read) })
+        live.set(index, { url, bytes: { kind: 'read', url: read }, away: false, stop: () => URL.revokeObjectURL(read) })
         again = true
         continue
       }
@@ -137,6 +139,7 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
       const next: Held = {
         url,
         bytes: { kind: 'reading' },
+        away: false,
         stop: () => {
           stopping.abort()
           if (next.bytes.kind === 'read') URL.revokeObjectURL(next.bytes.url)
@@ -146,6 +149,10 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
       void readPicture(url, stopping.signal).then(read => {
         if (stopping.signal.aborted) return
         if (read) keep(index, read)
+        if (next.away) {
+          if (live.get(index) === next) live.delete(index)
+          return
+        }
         next.bytes = read ? { kind: 'read', url: URL.createObjectURL(read) } : { kind: 'own' }
         redraw()
       })

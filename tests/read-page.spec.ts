@@ -4871,7 +4871,14 @@ test('cut at gaps: turning back reads no picture through FKN again, each drawn f
     await page.keyboard.press('PageDown')
     await expect.poll(() => pageDrawn(page), `forward ${turn + 1}`).toBe(true)
   }
-  const forward = await relayedPictures(page)
+  // the strip's window reaches under the screen, whose pictures are read a moment after it is drawn
+  let forward = await relayedPictures(page)
+  await expect.poll(async () => {
+    const now = await relayedPictures(page)
+    const same = now.length === forward.length
+    forward = now
+    return same
+  }, { intervals: [500] }).toBe(true)
   for (let turn = 0; turn < 12; turn++) {
     await page.keyboard.press('PageUp')
     await expect.poll(() => pageDrawn(page), `back ${turn + 1}: drawn`).toBe(true)

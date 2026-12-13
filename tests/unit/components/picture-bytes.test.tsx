@@ -165,3 +165,20 @@ test('a read with no answer and no byte for 5 seconds gives up, the picture draw
     vi.useRealTimers()
   }
 })
+
+test('a read under way when its picture leaves the strip\'s window goes on, its bytes kept, so the picture back in the window is read no second time', async () => {
+  const late = Promise.withResolvers<void>()
+  answer = async url => {
+    if (url === PICTURES[3]!.url) await late.promise
+    return new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } })
+  }
+  const host = await draw({ first: 0, last: 3 })
+  expect(held!.of(3)?.kind, 'the control: read still').toBe('reading')
+  await draw({ first: 8, last: 11 }, host)
+  late.resolve()
+  await settle()
+  await draw({ first: 0, last: 3 }, host)
+  expect(held!.of(3)?.kind, 'drawn from the bytes read while it was away').toBe('read')
+  expect(asked.filter(({ url }) => url === PICTURES[3]!.url).length, 'read once').toBe(1)
+  expect(live.size, 'the window\'s alone hold an object URL').toBe(4)
+})
