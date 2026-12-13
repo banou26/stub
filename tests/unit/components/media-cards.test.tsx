@@ -112,7 +112,7 @@ const row = (media: object) => draw(<MediaRow media={media as never} to="/media/
 const previewed = (media: object) => draw(<MediaPreview ref={{ current: null }} media={{ ...media, trailers: [] } as never}/>).text('.episodes')
 
 test('a film\'s card, row and preview name no episode count', () => {
-  expect([card(FILM), row(FILM), previewed(FILM)]).toEqual([['Movie'], ['Movie'], []])
+  expect([card(FILM), row(FILM), previewed(FILM)]).toEqual([[], ['Movie'], []])
   expect(previewed({ ...FILM, episodeCount: null }), 'nor a question mark').toEqual([])
   const shelved = { ...FILM, type: null, categories: ['MOVIE'] }
   expect([card(shelved), row(shelved), previewed(shelved)], 'a film only its shelf names').toEqual([[], [''], []])
@@ -132,6 +132,14 @@ test('a media is a movie or a series by its format, and neither while no source 
   expect(kindOf({ ...UNKNOWN, handles: [{ node: { origin: 'cr' } }] }), 'Crunchyroll\'s shelf is the same on a film').toBeUndefined()
   // a device's own list row names a format and no shelf, or neither
   expect([kindOf({ type: 'ONA' }), kindOf({ type: null })]).toEqual(['SERIES', undefined])
+})
+
+const BOOKS = [{ type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'JP' }, { type: 'MANGA', categories: ['MANGA'], countryOfOrigin: 'KR' }]
+
+test('a card\'s line leaves out a format its tag already says, and keeps one that says more', () => {
+  expect([card(FILM), card(AIRING), card(SPECIAL)]).toEqual([[], ['TV Show • 1180 episodes'], ['Special • 1 episode']])
+  expect(BOOKS.map(card), 'a book\'s format is its tag').toEqual([[], []])
+  expect(draw(<MediaCard media={FILM as never} to="/media/anilist:21"/>).text('.cover > .kind-tag'), 'the control: the tag says it').toEqual(['Movie'])
 })
 
 const tagOf = (media: object) =>
@@ -183,7 +191,9 @@ test('a book\'s preview plays no trailer and counts its chapters, a novel its vo
 
 test('a book\'s search card and row name its format and its status in publishing words', () => {
   const state = (media: object) => draw(<MediaCard media={media as never} to="/media/anilist:1"/>).text('.airing-value')
-  expect([card(CHAINSAW_MAN), card(OMNISCIENT_READER), card(NOVEL)]).toEqual([['Manga'], ['Webtoon'], ['Light Novel']])
+  const tag = (media: object) => draw(<MediaCard media={media as never} to="/media/anilist:1"/>).text('.cover > .kind-tag')
+  expect([tag(CHAINSAW_MAN), tag(OMNISCIENT_READER), tag(NOVEL)]).toEqual([['Manga'], ['Webtoon'], ['Light Novel']])
+  expect([card(CHAINSAW_MAN), card(OMNISCIENT_READER), card(NOVEL)], 'not again in the line').toEqual([[], [], []])
   expect([state(CHAINSAW_MAN), state(OMNISCIENT_READER)]).toEqual([['Finished'], ['Publishing']])
   expect(draw(<MediaRow media={OMNISCIENT_READER as never} to="/media/anilist:1"/>).text('.format > span, .column:not(.score):not(.format) > span'))
     .toEqual(['Webtoon', 'Publishing'])

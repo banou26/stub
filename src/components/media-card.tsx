@@ -13,6 +13,7 @@ import { formatCountdown } from '../utils/countdown'
 import { releaseDateLabel } from '../utils/release-date'
 import { useCoverUrl } from '../utils/use-cover-url'
 import { useNow } from '../utils/use-now'
+import KindTag, { kindLabel } from './kind-tag'
 import MediaCategories, { categoriesStyle } from './media-categories'
 import { StarScore, starScoreStyle } from './media-score'
 import { CARD_BOX } from './media-title'
@@ -150,12 +151,14 @@ const MediaCard = ({ media, to }: { media: ListedMedia, to: Path }) => {
   const episode = media.nextAiringEpisode?.episodeNumber
   const format = listedFormat(media)
   const season = seasonLabel(media.season, media.seasonYear)
-  const meta = joinFacts([format, episodesLabel(media)], ' • ')
+  // the tag on the picture names the kind, so the line leaves out a format that only says it again (a film's Movie)
+  const meta = joinFacts([format === kindLabel(media) ? undefined : format, episodesLabel(media)], ' • ')
   const state = listedStatus(media) ?? (season ? undefined : releaseDateLabel(media.startDate?.slice(0, 4), { locale: intl.locale }))
 
   return (
     <Link to={to} css={style} style={accentVars(accent)}>
       <div className="cover" style={coverUrl ? { backgroundImage: `url(${coverUrl})` } : undefined}>
+        <KindTag media={media}/>
         <div className="cover-text">
           <div className="title" dir="auto">{media.titles?.at(0)?.title}</div>
           {season && <div className="season">{season}</div>}
