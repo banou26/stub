@@ -115,7 +115,10 @@ export const usePictureBytes = (pictures: readonly { url: string }[], first: num
       entry.stop()
       live.delete(index)
     }
-    if (!on) return void kept.current.clear()
+    if (!on) {
+      kept.current.clear()
+      return
+    }
     for (let index = first; index <= last; index++) {
       const { url } = pictures[index]!
       const entry = live.get(index)
