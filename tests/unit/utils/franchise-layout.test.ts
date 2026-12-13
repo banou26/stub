@@ -297,10 +297,30 @@ describe('formatsIn', () => {
   })
 })
 
-// the owner's answer of 2026-12-07: books beside an anime show in its Relations row, and stay off in the series graph
 describe('initiallyShown', () => {
-  test('is every video format there, and no book format', () => {
-    expect([...initiallyShown(['MANGA', 'MOVIE', 'NOVEL', 'ONE_SHOT', 'OVA', 'TV'])]).toEqual(['MOVIE', 'OVA', 'TV'])
+  const franchise = {
+    nodes: [
+      node('show', { format: 'TV' }), node('film', { format: 'MOVIE' }), node('ova', { format: 'OVA' }),
+      node('manga', { format: 'MANGA' }), node('novel', { format: 'NOVEL' }), node('one-shot', { format: 'ONE_SHOT' }),
+    ],
+    edges: [],
+  }
+
+  // the owner's answer of 2026-12-07: books beside an anime show in its Relations row, and stay off in the series graph
+  test('on an anime\'s page is every video format there, and no book format', () => {
+    expect([...initiallyShown(franchise, ['show', 'mal:1'])]).toEqual(['MOVIE', 'OVA', 'TV'])
+    expect([...initiallyShown(franchise)], 'and so it is where no work of the graph is the open one').toEqual(['MOVIE', 'OVA', 'TV'])
+  })
+
+  test('on a book\'s page is that book\'s own format too, and no other book format', () => {
+    expect([...initiallyShown(franchise, ['mal:2', 'manga'])]).toEqual(['MANGA', 'MOVIE', 'OVA', 'TV'])
+    expect([...initiallyShown(franchise, ['novel'])]).toEqual(['MOVIE', 'NOVEL', 'OVA', 'TV'])
+  })
+
+  test('is every format of a franchise of books alone, whichever is open', () => {
+    const books = { nodes: [node('manga', { format: 'MANGA' }), node('sequel', { format: 'MANGA' }), node('novel', { format: 'NOVEL' })], edges: [] }
+    expect([...initiallyShown(books, ['manga'])]).toEqual(['MANGA', 'NOVEL'])
+    expect([...initiallyShown(books)]).toEqual(['MANGA', 'NOVEL'])
   })
 })
 

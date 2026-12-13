@@ -410,7 +410,7 @@ const Graph = (
     [route, search],
   )
   const formats = useMemo(() => formatsIn(franchise), [franchise])
-  const [shown, setShown] = useState(() => initiallyShown(formats))
+  const [shown, setShown] = useState(() => initiallyShown(franchise, currentUris))
 
   /**
    * Which layout, decided by what is on screen rather than by a second control.
