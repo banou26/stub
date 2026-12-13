@@ -574,6 +574,28 @@ test('reader search takes over the one bar on small screens, closes with Escape 
   }
 })
 
+test('the arrows on the reader\'s search buttons leave the chapter and the words typed, below 1100 px and beside a wide field', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openChapter(page, EN_313, 146)
+  const bar = topBar(page)
+  const input = bar.getByRole('textbox', { name: 'Search' })
+  await bar.getByRole('button', { name: 'Search', exact: true }).click()
+  await input.fill('one piece')
+  for (const name of ['Search by picture', 'Close search']) {
+    await bar.getByRole('button', { name }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowRight')
+    await page.waitForTimeout(300)
+    expect(page.url(), name).toBe(reader(EN_313))
+    await expect(input, `${name}: the words kept`).toHaveValue('one piece')
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await bar.getByRole('button', { name: 'Search by picture' }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForTimeout(300)
+  expect(page.url(), 'beside the wide field').toBe(reader(EN_313))
+})
+
 test('the bars go scrolling down and come back scrolling up, and stub\'s own header and footer are not drawn', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeChapter312(page)

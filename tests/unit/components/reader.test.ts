@@ -273,3 +273,15 @@ test('the left and right arrows open the previous and the next chapter, swapped 
     expect(stepOf(press('ArrowLeft', document.querySelector(selector)), false), selector).toBeUndefined()
   }
 })
+
+test('the arrows leave the reader\'s search alone, on its field and on its buttons, so a query typed there is not lost to the chapter beside', () => {
+  const { document } = parseHTML(`<!doctype html><html><body>
+    <form role="search" aria-label="Search"><input><button type="button">Search by picture</button><button type="button">Close search</button></form>
+  </body></html>`)
+  const press = (key: string, target: Element | null) => ({
+    key, target, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, repeat: false, defaultPrevented: false,
+  })
+  for (const target of document.querySelectorAll('form :is(input, button)')) {
+    expect([stepOf(press('ArrowLeft', target), false), stepOf(press('ArrowRight', target), true)], target.textContent || target.localName).toEqual([undefined, undefined])
+  }
+})

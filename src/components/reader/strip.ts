@@ -159,8 +159,11 @@ const ARROWS: Partial<Record<string, readonly ['previous' | 'next', 'previous' |
   ArrowRight: ['next', 'previous'],
 }
 
-/** What the reader keeps its keys away from: a field, a select, a menu and a panel. */
-export const TAKEN = 'input, select, textarea, [contenteditable], [role="menu"], [role="dialog"]'
+/**
+ * What the reader keeps its keys away from: a field, a select, a menu, a panel, and the bar's search with its buttons,
+ * whose query a chapter opened by an arrow would drop.
+ */
+export const TAKEN = 'input, select, textarea, [contenteditable], [role="menu"], [role="dialog"], [role="search"]'
 
 /**
  * The chapter a key opens: the left and right arrows the previous and the next, swapped on a page read right to left
