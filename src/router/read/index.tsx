@@ -1189,6 +1189,9 @@ const Chapter = () => {
   steps.current = { previous: previous && to(previous.platform), next: next && to(next.platform), link }
   useEffect(() => {
     const keyed = (event: KeyboardEvent) => {
+      // a key leaves where the mouse is unknown, so a page key scrolling down hides the bars as it did, the focus on the
+      // body too, where no key reaches the page's own elements
+      overPicture.current = undefined
       const step = stepOf(event, document.documentElement.dir === 'rtl')
       const href = step && steps.current[step]
       if (!href) return
@@ -1413,7 +1416,6 @@ const Chapter = () => {
         if (!side && !panel && event.pointerType === 'mouse') crossing(false)
       }}
       onPointerDown={event => { if (event.pointerType !== 'mouse') overPicture.current = undefined }}
-      onKeyDown={() => { overPicture.current = undefined }}
       className={[
         tools && !side && 'with-bottom', side && 'with-side',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',

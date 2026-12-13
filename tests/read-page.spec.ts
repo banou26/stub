@@ -739,6 +739,20 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Ch 312')
 })
 
+test('a page key scrolling down hides the bars wherever the mouse rests, the focus on the page\'s body too', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await page.mouse.move(100, 450)
+  await page.mouse.wheel(0, 600)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(300)
+  await page.waitForTimeout(300)
+  expect(await barsShown(page), 'the control: a wheel down with the mouse in the margin keeps them').toEqual([true, true])
+  expect(await page.evaluate(() => document.activeElement === document.body), 'the focus on the body').toBe(true)
+  await page.keyboard.press('PageDown')
+  await expect.poll(() => barsShown(page), 'PageDown').toEqual([false, false])
+})
+
 const chaptersControl = (page: Page) => bottomBar(page).getByRole('button', { name: /^(Chapters|الفصول)$/ })
 const panel = (page: Page) => page.getByRole('dialog', { name: /^(Chapters|الفصول)$/ })
 /** The panel's row of the chapter read, as a screen reader hears it. */
