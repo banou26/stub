@@ -48,10 +48,10 @@ export default defineConfig(env => {
       // the app build ran first and owns build/; this one lands index.js next to its index.html
       emptyOutDir: false,
       lib: {
-        entry: { index: 'src/index.tsx', embed: 'embed.html' },
+        entry: { index: 'src/index.tsx', embed: 'embed.html', 'widget-calendar': 'src/widget-calendar/index.tsx' },
         formats: ['es'],
-        // package.json's `main` is build/index.js, and this is the half that names it
-        fileName: (_format, name) => name === 'index' ? 'index.js' : `assets/lib-${name}-[hash].js`,
+        // Both main and the Home widget have fixed addresses in package.json. The player page links its own script.
+        fileName: (_format, name) => name === 'embed' ? `assets/lib-${name}-[hash].js` : `${name}.js`,
       },
       // NOT a spread of the app's rollupOptions: its `input` names index.html, and vite lets
       // rollupOptions.input win over lib.entry, so carrying it would build the app again under this

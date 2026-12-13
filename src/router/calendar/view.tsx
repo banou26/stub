@@ -90,7 +90,7 @@ const style = css`
     text-decoration: none;
     --cover: 4.8rem;
 
-    &:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+    &:any-link:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
     &:focus-visible {
       outline: 2px solid rgba(255, 255, 255, 0.8);
       outline-offset: -2px;
@@ -266,11 +266,11 @@ const Now = ({ now }: { now: number }) => {
   return <div className="now" aria-hidden="true">{timeOf(intl, now)}</div>
 }
 
-/** One release, which opens its work's preview as a card of home's rows does: its cover, time, title and episode. */
-const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
+/** A release links to its preview on the page. The Home widget has no router and draws the same card as text. */
+const Card = ({ release, aired, readOnly }: { release: Release, aired: boolean, readOnly: boolean }) => {
   const intl = useIntl()
-  return (
-    <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">
+  const content = (
+    <>
       <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
         {release.listed ? <span className="mine" role="img" aria-label={intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })}><ListVideo size={14} aria-hidden="true"/></span> : undefined}
       </span>
@@ -280,8 +280,11 @@ const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
       </span>
       <span className="title">{release.title}</span>
       <span className="episode">{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: release.episode })}</span>
-    </Link>
+    </>
   )
+  return readOnly
+    ? <div className="card">{content}</div>
+    : <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">{content}</Link>
 }
 
 /**
@@ -291,8 +294,8 @@ const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
  * It shows what it is handed and lays itself out by its own width, so it draws the same wherever it is put; a page sets
  * --calendar-sticky-top to hold the headings under its own bar.
  */
-const View = ({ days, now, settled = true, incomplete, layout }: {
-  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day'
+const View = ({ days, now, settled = true, incomplete, layout, readOnly = false }: {
+  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day', readOnly?: boolean
 }) => {
   const intl = useIntl()
   const today = dayOf(now)
@@ -329,7 +332,7 @@ const View = ({ days, now, settled = true, incomplete, layout }: {
                       {releases.map((release, index) => (
                         <li key={`${release.uri} ${release.episode}`}>
                           {index === ahead ? <Now now={now}/> : undefined}
-                          <Card release={release} aired={layout !== undefined && release.at <= now}/>
+                          <Card release={release} readOnly={readOnly} aired={layout !== undefined && release.at <= now}/>
                           {index === last ? <Now now={now}/> : undefined}
                         </li>
                       ))}
