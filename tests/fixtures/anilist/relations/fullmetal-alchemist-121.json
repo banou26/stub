@@ -1,0 +1,263 @@
+{
+  "data": {
+    "Media": {
+      "id": 121,
+      "format": "TV",
+      "startDate": { "year": 2003, "month": 10, "day": 4 },
+      "title": { "english": "Fullmetal Alchemist" },
+      "relations": {
+        "edges": [
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 430,
+              "format": "MOVIE",
+              "startDate": { "year": 2005, "month": 7, "day": 23 },
+              "title": { "english": "Fullmetal Alchemist: The Movie - Conqueror of Shamballa" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 121,
+                      "format": "TV",
+                      "startDate": { "year": 2003, "month": 10, "day": 4 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  },
+                  {
+                    "relationType": "SPIN_OFF",
+                    "node": {
+                      "id": 908,
+                      "format": "OVA",
+                      "startDate": { "year": 2006, "month": 3, "day": 29 },
+                      "title": { "english": "Fullmetal Alchemist: Premium OVA Collection" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SOURCE",
+            "node": {
+              "id": 30025,
+              "format": "MANGA",
+              "startDate": { "year": 2001, "month": 7, "day": 12 },
+              "title": { "english": "Fullmetal Alchemist" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 5114,
+                      "format": "TV",
+                      "startDate": { "year": 2009, "month": 4, "day": 5 },
+                      "title": { "english": "Fullmetal Alchemist: Brotherhood" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 121,
+                      "format": "TV",
+                      "startDate": { "year": 2003, "month": 10, "day": 4 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  },
+                  {
+                    "relationType": "ALTERNATIVE",
+                    "node": {
+                      "id": 62409,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2011, "month": 6, "day": 10 },
+                      "title": { "romaji": "Hagane no Renkinjutsushi: Prototype" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 104680,
+                      "format": "ONE_SHOT",
+                      "startDate": { "year": 2017, "month": 12, "day": 1 },
+                      "title": { "english": "Fullmetal Alchemist 0" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 34658,
+                      "format": "NOVEL",
+                      "startDate": { "year": 2003, "month": 2, "day": 1 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 166142,
+                      "format": "MANGA",
+                      "startDate": { "year": 2011, "month": 7, "day": 2 },
+                      "title": { "romaji": "Hagane no Renkinjutsushi 11.5: Tabidachi no Mae ni" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SIDE_STORY",
+            "node": {
+              "id": 908,
+              "format": "OVA",
+              "startDate": { "year": 2006, "month": 3, "day": 29 },
+              "title": { "english": "Fullmetal Alchemist: Premium OVA Collection" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 430,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2005, "month": 7, "day": 23 },
+                      "title": { "english": "Fullmetal Alchemist: The Movie - Conqueror of Shamballa" }
+                    }
+                  },
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 121,
+                      "format": "TV",
+                      "startDate": { "year": 2003, "month": 10, "day": 4 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SUMMARY",
+            "node": {
+              "id": 664,
+              "format": "SPECIAL",
+              "startDate": { "year": 2005, "month": 3, "day": 19 },
+              "title": { "english": "Fullmetal Alchemist: Reflections" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 121,
+                      "format": "TV",
+                      "startDate": { "year": 2003, "month": 10, "day": 4 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "ALTERNATIVE",
+            "node": {
+              "id": 5114,
+              "format": "TV",
+              "startDate": { "year": 2009, "month": 4, "day": 5 },
+              "title": { "english": "Fullmetal Alchemist: Brotherhood" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 30025,
+                      "format": "MANGA",
+                      "startDate": { "year": 2001, "month": 7, "day": 12 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 6421,
+                      "format": "OVA",
+                      "startDate": { "year": 2009, "month": 8, "day": 26 },
+                      "title": { "english": "Fullmetal Alchemist: Brotherhood OVA Collection" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 9135,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2011, "month": 7, "day": 2 },
+                      "title": { "english": "Fullmetal Alchemist: The Sacred Star of Milos" }
+                    }
+                  },
+                  {
+                    "relationType": "ALTERNATIVE",
+                    "node": {
+                      "id": 121,
+                      "format": "TV",
+                      "startDate": { "year": 2003, "month": 10, "day": 4 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  },
+                  {
+                    "relationType": "SPIN_OFF",
+                    "node": {
+                      "id": 7902,
+                      "format": "SPECIAL",
+                      "startDate": { "year": 2009, "month": 8, "day": 26 },
+                      "title": { "english": "Fullmetal Alchemist: Brotherhood: 4-Koma Theater" }
+                    }
+                  },
+                  {
+                    "relationType": "CHARACTER",
+                    "node": {
+                      "id": 195600,
+                      "format": "TV",
+                      "startDate": { "year": 2026, "month": 4, "day": 4 },
+                      "title": { "english": "Daemons of the Shadow Realm" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SOURCE",
+            "node": {
+              "id": 34658,
+              "format": "NOVEL",
+              "startDate": { "year": 2003, "month": 2, "day": 1 },
+              "title": { "english": "Fullmetal Alchemist" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 30025,
+                      "format": "MANGA",
+                      "startDate": { "year": 2001, "month": 7, "day": 12 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 121,
+                      "format": "TV",
+                      "startDate": { "year": 2003, "month": 10, "day": 4 },
+                      "title": { "english": "Fullmetal Alchemist" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

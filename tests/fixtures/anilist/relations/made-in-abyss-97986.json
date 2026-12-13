@@ -1,0 +1,246 @@
+{
+  "data": {
+    "Media": {
+      "id": 97986,
+      "format": "TV",
+      "startDate": { "year": 2017, "month": 7, "day": 7 },
+      "title": { "english": "Made in Abyss" },
+      "relations": {
+        "edges": [
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 100643,
+              "format": "MOVIE",
+              "startDate": { "year": 2020, "month": 1, "day": 17 },
+              "title": { "english": "Made in Abyss: Dawn of the Deep Soul" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 97986,
+                      "format": "TV",
+                      "startDate": { "year": 2017, "month": 7, "day": 7 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  },
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 86551,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 10, "day": 20 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  },
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 101344,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2019, "month": 1, "day": 18 },
+                      "title": { "english": "Made in Abyss: Wandering Twilight" }
+                    }
+                  },
+                  {
+                    "relationType": "SIDE_STORY",
+                    "node": {
+                      "id": 114744,
+                      "format": "SPECIAL",
+                      "startDate": { "year": 2020, "month": 1, "day": 17 },
+                      "title": { "english": "Marulk's Daily Life" }
+                    }
+                  },
+                  {
+                    "relationType": "SEQUEL",
+                    "node": {
+                      "id": 114745,
+                      "format": "TV",
+                      "startDate": { "year": 2022, "month": 7, "day": 6 },
+                      "title": { "english": "Made in Abyss: The Golden City of the Scorching Sun" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SUMMARY",
+            "node": {
+              "id": 101343,
+              "format": "MOVIE",
+              "startDate": { "year": 2019, "month": 1, "day": 4 },
+              "title": { "english": "Made in Abyss: Journey's Dawn" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 97986,
+                      "format": "TV",
+                      "startDate": { "year": 2017, "month": 7, "day": 7 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  },
+                  {
+                    "relationType": "SEQUEL",
+                    "node": {
+                      "id": 101344,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2019, "month": 1, "day": 18 },
+                      "title": { "english": "Made in Abyss: Wandering Twilight" }
+                    }
+                  },
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 86551,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 10, "day": 20 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SUMMARY",
+            "node": {
+              "id": 101344,
+              "format": "MOVIE",
+              "startDate": { "year": 2019, "month": 1, "day": 18 },
+              "title": { "english": "Made in Abyss: Wandering Twilight" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 97986,
+                      "format": "TV",
+                      "startDate": { "year": 2017, "month": 7, "day": 7 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  },
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 101343,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2019, "month": 1, "day": 4 },
+                      "title": { "english": "Made in Abyss: Journey's Dawn" }
+                    }
+                  },
+                  {
+                    "relationType": "SOURCE",
+                    "node": {
+                      "id": 86551,
+                      "format": "MANGA",
+                      "startDate": { "year": 2012, "month": 10, "day": 20 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  },
+                  {
+                    "relationType": "SEQUEL",
+                    "node": {
+                      "id": 100643,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2020, "month": 1, "day": 17 },
+                      "title": { "english": "Made in Abyss: Dawn of the Deep Soul" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SOURCE",
+            "node": {
+              "id": 86551,
+              "format": "MANGA",
+              "startDate": { "year": 2012, "month": 10, "day": 20 },
+              "title": { "english": "Made in Abyss" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 101343,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2019, "month": 1, "day": 4 },
+                      "title": { "english": "Made in Abyss: Journey's Dawn" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 101344,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2019, "month": 1, "day": 18 },
+                      "title": { "english": "Made in Abyss: Wandering Twilight" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 100643,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2020, "month": 1, "day": 17 },
+                      "title": { "english": "Made in Abyss: Dawn of the Deep Soul" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 97986,
+                      "format": "TV",
+                      "startDate": { "year": 2017, "month": 7, "day": 7 },
+                      "title": { "english": "Made in Abyss" }
+                    }
+                  },
+                  {
+                    "relationType": "SPIN_OFF",
+                    "node": {
+                      "id": 113956,
+                      "format": "MANGA",
+                      "startDate": { "year": 2018, "month": 5, "day": 30 },
+                      "title": { "english": "Made in Abyss Official Anthology" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 114745,
+                      "format": "TV",
+                      "startDate": { "year": 2022, "month": 7, "day": 6 },
+                      "title": { "english": "Made in Abyss: The Golden City of the Scorching Sun" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 160275,
+                      "format": "MOVIE",
+                      "startDate": { "year": 2026, "month": 10, "day": 23 },
+                      "title": { "romaji": "Made in Abyss: Mezameru Shinpi" }
+                    }
+                  },
+                  {
+                    "relationType": "ADAPTATION",
+                    "node": {
+                      "id": 218721,
+                      "format": "MOVIE",
+                      "startDate": { "year": null, "month": null, "day": null },
+                      "title": { "romaji": "Made in Abyss: Mezameru Shinpi Part 2" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
