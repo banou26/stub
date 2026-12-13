@@ -798,6 +798,9 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
       <form
         ref={formRef}
         className={searchOpen ? 'search open' : 'search'}
+        // the reader's bar is no header landmark, so its field is a landmark of its own
+        role={inReader ? 'search' : undefined}
+        aria-label={inReader ? searchLabel : undefined}
         onSubmit={event => {
           event.preventDefault()
           runSearch(query)

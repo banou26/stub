@@ -100,3 +100,10 @@ test('a phone\'s keyboard keeps its own Enter key in the site\'s field, and offe
   expect(hintOf(hosts.at(-1)!.querySelector('form input')!), 'the site\'s header, as on every page').toBeUndefined()
   expect(hintOf(openReader('/read/x/y').querySelector('form input')!), 'the reader\'s bar').toBe('search')
 })
+
+test('the reader\'s field is a search landmark named Search, as a screen reader lists it; the site\'s form is as it was', () => {
+  open('/')
+  expect(hosts.at(-1)!.querySelector('form')!.hasAttribute('role'), 'the site\'s header').toBe(false)
+  const form = openReader('/read/x/y').querySelector('form')!
+  expect([form.getAttribute('role'), form.getAttribute('aria-label')]).toEqual(['search', 'Search'])
+})
