@@ -9,6 +9,7 @@ import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
 
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
+import { drawMontserrat } from './montserrat'
 import { workerFakes } from './worker-fakes'
 
 // HOR-1026 (stub in the viewer's language): the text around a page's own, in German, Japanese and the
@@ -166,7 +167,25 @@ const WHITE_ON_BLACK = (alpha: number, under: number) => {
   return (luminance(over) + 0.05) / (luminance(under) + 0.05)
 }
 
+// The footer's height with the link and with it taken out, the second being main's footer
+const footerWithAndWithout = (page: Page) => page.locator('footer').evaluate(footer => {
+  const link = footer.querySelector<HTMLElement>('.source')!
+  const version = footer.querySelector('.version')!.getBoundingClientRect()
+  const mark = link.querySelector('svg')!.getBoundingClientRect()
+  const height = footer.getBoundingClientRect().height
+  link.style.display = 'none'
+  const without = footer.getBoundingClientRect().height
+  link.style.display = ''
+  return {
+    after: mark.left >= version.right,
+    level: Math.abs((mark.top + mark.bottom) / 2 - (version.top + version.bottom) / 2) < 2,
+    height,
+    without,
+  }
+})
+
 test('the footer ends with GitHub\'s mark after the version, a link to stub\'s code in a new tab with a focus ring, 44 px on a phone', async ({ page }) => {
+  await drawMontserrat(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/privacy`)
   const repository = await page.getByRole('link', { name: 'github.com/banou26/stub', exact: true }).getAttribute('href', { timeout: 30_000 })
@@ -176,7 +195,7 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
   await expect(source).toHaveAttribute('rel', 'noreferrer noopener')
   await expect(source).toHaveAttribute('title', 'Source code')
   await expect(source.locator('svg')).toHaveAttribute('aria-hidden', 'true')
-  expect(await page.locator('footer > :last-child').evaluate(last => last.matches('a.source')), 'last on the row').toBe(true)
+  expect(await page.locator('footer a').last().evaluate(last => last.matches('.source')), 'the footer\'s last link').toBe(true)
 
   for (const [width, height, target] of [[1440, 900, 26], [390, 844, 44]] as const) {
     await page.setViewportSize({ width, height })
@@ -186,8 +205,9 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
       const box = link.getBoundingClientRect()
       const mark = link.querySelector('svg')!.getBoundingClientRect()
       return {
-        after: box.left >= version.right,
+        after: mark.left >= version.right,
         level: Math.abs((mark.top + mark.bottom) / 2 - (version.top + version.bottom) / 2) < 2,
+        centred: Math.abs((mark.left + mark.right) / 2 - (box.left + box.right) / 2) < 0.5 && Math.abs((mark.top + mark.bottom) / 2 - (box.top + box.bottom) / 2) < 0.5,
         mark: [mark.width, mark.height],
         box: [box.width, box.height],
         inside: box.right <= document.documentElement.clientWidth,
@@ -195,7 +215,7 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
         page: getComputedStyle(document.body).backgroundColor,
       }
     })
-    expect(drawn, `${width} px`).toMatchObject({ after: true, level: true, mark: [18, 18], inside: true })
+    expect(drawn, `${width} px`).toMatchObject({ after: true, level: true, centred: true, mark: [18, 18], inside: true })
     expect(Math.min(...drawn.box), `${width} px: the target`).toBeGreaterThanOrEqual(target)
     const [, , , alpha = '1'] = drawn.color.match(/[\d.]+/g)!
     const [under] = drawn.page.match(/\d+/)!.map(Number)
@@ -211,6 +231,24 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
   for (const path of ['/', '/settings', `/title/${SEQUEL}`]) {
     await page.goto(`${origin}${path}`)
     await expect(page.locator('footer').getByRole('link', { name: 'Source code', exact: true }), path).toHaveAttribute('href', repository!, { timeout: 30_000 })
+  }
+})
+
+test('the footer\'s mark stays on the version\'s line, the footer as tall as without it at 360 px in English and 390 in Japanese, Russian and the pseudo-language, the two wrapping together at 320', async ({ page }) => {
+  test.setTimeout(120_000)
+  // the widths of the words viewers read
+  await drawMontserrat(page)
+  // at 320 px in English the row has room for the version and not the mark, so the version goes down with it
+  for (const [language, width, asTall] of [['en', 360, true], ['ja', 390, true], ['ru', 390, true], [PSEUDO, 390, true], ['en', 320, false]] as const) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(`${origin}/privacy`)
+    await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('lang', language)
+    await expect(page.locator('footer .source')).toBeVisible({ timeout: 30_000 })
+    const { after, level, height, without } = await footerWithAndWithout(page)
+    expect({ after, level }, `${language} at ${width} px: on the version's line`).toEqual({ after: true, level: true })
+    if (asTall) expect(height, `${language} at ${width} px: the footer's height`).toBe(without)
   }
 })
 

@@ -25,8 +25,15 @@ const style = css`
     }
   }
 
-  .version {
+  /* the version and the mark, which never wraps away from it */
+  .end {
+    display: flex;
+    align-items: center;
+    gap: inherit;
     margin-inline-start: auto;
+  }
+
+  .version {
     font-size: 1.2rem;
     font-variant-numeric: tabular-nums;
     color: rgba(255, 255, 255, 0.35);
@@ -48,11 +55,12 @@ const style = css`
     }
   }
 
+  /* the link's box drawn over the gap and the footer's padding: on the row it takes the mark's width and no height, so
+     the row is as tall as without it and wraps where it did */
   .source {
     display: flex;
-    align-items: center;
-    justify-content: center;
     padding: 0.4rem;
+    margin: -1.3rem -0.4rem;
     border-radius: 0.6rem;
     color: rgba(255, 255, 255, 0.55);
 
@@ -70,11 +78,10 @@ const style = css`
     gap: 1.2rem;
     padding: 2rem 1.5rem;
 
-    /* a finger's 44 px, its height taken back from the row so the footer stays as tall */
+    /* a finger's 44 px */
     .source {
-      min-inline-size: 4.4rem;
-      min-block-size: 4.4rem;
-      margin-block: -1.1rem;
+      padding: 1.3rem;
+      margin: -2.2rem -1.3rem;
     }
   }
 `
@@ -108,23 +115,25 @@ export const Footer = () => {
       <Link to={getRoutePath(Route.HOME)} className="wordmark" onClick={askForTop}>{WORDMARK}</Link>
       <Link to={getRoutePath(Route.LEGAL)} className="nav-link">{intl.formatMessage({ id: 'Legal', defaultMessage: 'Legal' })}</Link>
       <Link to={getRoutePath(Route.PRIVACY)} className="nav-link">{intl.formatMessage({ id: 'Privacy', defaultMessage: 'Privacy' })}</Link>
-      {/* a page with no commit meta reads `commit undefined` as before, where a missing value would fail the message */}
-      <span
-        className="version"
-        title={intl.formatMessage({ id: 'stub v{version}, commit {commit}', defaultMessage: 'stub v{version}, commit {commit}' }, { version: __STUB_VERSION__, commit: String(__STUB_COMMIT__) })}
-      >
-        {version} <span className="commit">{__STUB_COMMIT__}</span>
+      <span className="end">
+        {/* a page with no commit meta reads `commit undefined` as before, where a missing value would fail the message */}
+        <span
+          className="version"
+          title={intl.formatMessage({ id: 'stub v{version}, commit {commit}', defaultMessage: 'stub v{version}, commit {commit}' }, { version: __STUB_VERSION__, commit: String(__STUB_COMMIT__) })}
+        >
+          {version} <span className="commit">{__STUB_COMMIT__}</span>
+        </span>
+        <a
+          className="source"
+          href={REPOSITORY}
+          target="_blank"
+          rel="noreferrer noopener"
+          aria-label={intl.formatMessage({ id: 'Source code', defaultMessage: 'Source code' })}
+          title={intl.formatMessage({ id: 'Source code', defaultMessage: 'Source code' })}
+        >
+          <GitHubMark/>
+        </a>
       </span>
-      <a
-        className="source"
-        href={REPOSITORY}
-        target="_blank"
-        rel="noreferrer noopener"
-        aria-label={intl.formatMessage({ id: 'Source code', defaultMessage: 'Source code' })}
-        title={intl.formatMessage({ id: 'Source code', defaultMessage: 'Source code' })}
-      >
-        <GitHubMark/>
-      </a>
     </footer>
   )
 }
