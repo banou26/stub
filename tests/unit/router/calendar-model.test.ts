@@ -190,3 +190,50 @@ describe('the week in the address', () => {
     expect(weekSearch('week=2', 0)).toBe('')
   })
 })
+
+describe('a week or month with the public schedule', () => {
+  test('a listed work in the season keeps each episode once at the latest time, including two on the same day', () => {
+    const start = Date.parse('2026-12-14T15:00:00Z')
+    const first = { mediaId: 1, idMal: 11, episode: 11, at: start }
+    const later = { ...first, episode: 12, at: start + 3_600_000 }
+    const known = releasesOf(
+      [work('anilist:1', 'A', airing(12, '2026-12-15T15:00:00Z'))],
+      [row('mal:11', 'A, listed', 'REWATCHING')],
+      {},
+      [later, first, later, { ...first, mediaId: 3, idMal: 33 }],
+    )
+    expect(known.map(item => [item.title, item.episode, item.at, shows('WATCHING', item)])).toEqual([
+      ['A', 11, first.at, true], ['A', 12, later.at, true],
+    ])
+  })
+
+  test('an earlier season appears for a planned title with no next date, and a separate list time still fills a gap', () => {
+    const at = Date.parse('2026-12-14T15:00:00Z')
+    const known = releasesOf([], [
+      row('mal:22', 'Another season', 'PLANNING'),
+      row('anilist:7', 'Undated by the schedule', 'WATCHING', airing(17, '2026-12-15T15:00:00Z')),
+    ], {}, [{ mediaId: 2, idMal: 22, episode: 13, at }])
+    expect(known.map(item => [item.title, item.episode, shows('PLANNING', item)])).toEqual([
+      ['Another season', 13, true], ['Undated by the schedule', 17, false],
+    ])
+  })
+
+  test('one airing of a long run known by two list ids is one entry', () => {
+    const at = Date.parse('2026-12-14T15:00:00Z')
+    const known = releasesOf([], [row('mal:22', 'Title', 'WATCHING'), row('anilist:2', 'Title', 'WATCHING')], {},
+      [{ mediaId: 2, idMal: 22, episode: 13, at }])
+    expect(known).toHaveLength(1)
+  })
+
+  test('a 42-day grid preserves empty days and crosses a clock change at local midnight', () => {
+    inZone('Europe/Paris', () => {
+      const start = new Date(2026, 1, 23).getTime()
+      const end = new Date(2026, 3, 6).getTime()
+      const days = daysFrom(start, [release('First', start), release('Last', end - 1), release('Out', end)], end)
+      expect(days).toHaveLength(42)
+      expect(days.flatMap(day => day.releases.map(item => item.title))).toEqual(['First', 'Last'])
+      expect(days.every(day => new Date(day.day).getHours() === 0)).toBe(true)
+      expect(dateOf(days.at(-1)!.day)).toBe('2026-04-05')
+    })
+  })
+})

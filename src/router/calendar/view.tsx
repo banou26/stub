@@ -3,6 +3,7 @@ import type { Day, Release } from './model'
 
 import { css } from '@emotion/react'
 import { ListVideo } from 'lucide-react'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
@@ -121,9 +122,20 @@ const style = css`
 
   .when {
     grid-area: when;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.8rem;
     font-size: 1.4rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
+  }
+
+  .aired {
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 1.2rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
   }
 
   .title {
@@ -169,6 +181,32 @@ const style = css`
       gap: 0.2rem 1rem;
       padding: 0.6rem 0.4rem;
     }
+  }
+
+  /* The fixed week stays in columns on a phone, with part of the next day in view. */
+  @container calendar (max-width: ${COLUMNS_FROM - 1}px) {
+    .days.week {
+      display: grid;
+      grid-template-columns: repeat(7, min(82%, 38rem));
+      gap: 1.2rem;
+      max-width: none;
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scrollbar-width: thin;
+    }
+
+    .week .day {
+      padding: 0.6rem;
+      border-radius: 1.2rem;
+      background: rgb(22, 22, 24);
+      scroll-snap-align: start;
+    }
+
+    .week .day.today {
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+    }
+
+    .week h2 { top: 0; }
   }
 
   @container calendar (min-width: ${COLUMNS_FROM}px) {
@@ -229,14 +267,17 @@ const Now = ({ now }: { now: number }) => {
 }
 
 /** One release, which opens its work's preview as a card of home's rows does: its cover, time, title and episode. */
-const Card = ({ release }: { release: Release }) => {
+const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
   const intl = useIntl()
   return (
     <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">
       <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
         {release.listed ? <span className="mine" role="img" aria-label={intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })}><ListVideo size={14} aria-hidden="true"/></span> : undefined}
       </span>
-      <time className="when" dateTime={new Date(release.at).toISOString()}>{timeOf(intl, release.at)}</time>
+      <span className="when">
+        <time dateTime={new Date(release.at).toISOString()}>{timeOf(intl, release.at)}</time>
+        {aired && <span className="aired">{intl.formatMessage({ id: 'Aired#an episode already out', defaultMessage: 'Aired', description: 'an episode already out' })}</span>}
+      </span>
       <span className="title">{release.title}</span>
       <span className="episode">{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: release.episode })}</span>
     </Link>
@@ -250,12 +291,24 @@ const Card = ({ release }: { release: Release }) => {
  * It shows what it is handed and lays itself out by its own width, so it draws the same wherever it is put; a page sets
  * --calendar-sticky-top to hold the headings under its own bar.
  */
-const View = ({ days, now, settled = true }: { days: readonly Day[], now: number, settled?: boolean }) => {
+const View = ({ days, now, settled = true, incomplete, layout }: {
+  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day'
+}) => {
   const intl = useIntl()
   const today = dayOf(now)
+  const box = useRef<HTMLDivElement>(null)
+  const first = days[0]?.day
+  useLayoutEffect(() => {
+    const row = box.current
+    if (layout !== 'week' || !row || row.scrollWidth <= row.clientWidth) return
+    const current = row.querySelector<HTMLElement>('.today') ?? row.firstElementChild
+    if (!current) return
+    const side = getComputedStyle(row).direction === 'rtl' ? 'right' : 'left'
+    row.scrollLeft += current.getBoundingClientRect()[side] - row.getBoundingClientRect()[side]
+  }, [layout, first, today])
   return (
     <div css={style}>
-      <div className="days" aria-busy={settled ? undefined : 'true'}>
+      <div ref={box} className={layout === 'week' ? 'days week' : 'days'} aria-busy={settled ? undefined : 'true'}>
         {days.map(({ day, releases }) => {
           const isToday = day === today
           // the rule goes before the first release still to come, or after the last one when none is
@@ -276,13 +329,13 @@ const View = ({ days, now, settled = true }: { days: readonly Day[], now: number
                       {releases.map((release, index) => (
                         <li key={`${release.uri} ${release.episode}`}>
                           {index === ahead ? <Now now={now}/> : undefined}
-                          <Card release={release}/>
+                          <Card release={release} aired={layout !== undefined && release.at <= now}/>
                           {index === last ? <Now now={now}/> : undefined}
                         </li>
                       ))}
                     </ol>
                   )
-                  : settled ? <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p> : undefined
+                  : settled && !incomplete ? <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p> : undefined
               }
             </section>
           )

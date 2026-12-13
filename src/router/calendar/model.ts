@@ -2,6 +2,8 @@
 // they fall on in the viewer's own zone, the filter and the steps. No component imports, so every rule is pinned under
 // vitest.
 
+import type { Scheduled } from './schedule'
+
 import { tabOf } from '../list/model'
 import { handleUrisOf } from '../../utils/uri'
 
@@ -23,25 +25,49 @@ export type StoredWork = { nextAiringEpisode?: Airing | null }
 /**
  * Every release stub knows of, soonest first: the next episode of each work of the season and of each work on the
  * viewer's lists, from the list's own schedule or, where the list names none, from `stored`. A work both listed and in
- * the season is one release, matched on any id the two share, and keeps its list status. A work with no next episode
- * has none.
+ * the season is one release, matched on any id the two share, and keeps its list status. A week or month also has
+ * the public schedule: join it here, on the device, using its MyAnimeList ids to place a row named by that id alone.
+ * The schedule's time wins over an older next episode, which still fills a gap when the schedule is incomplete.
  */
 export const releasesOf = (
   season: readonly SeasonWork[],
   rows: readonly ListedWork[],
   stored: Readonly<Record<string, StoredWork | undefined>> = {},
+  schedule: readonly Scheduled[] = [],
 ): Release[] => {
+  const times = new Map<string, Map<number, number>>()
+  const aliases = new Map<string, string>()
+  for (const { mediaId, idMal, episode, at } of schedule) {
+    const id = `anilist:${mediaId}`
+    if (idMal) aliases.set(`mal:${idMal}`, id)
+    const episodes = times.get(id) ?? new Map<number, number>()
+    episodes.set(episode, at)
+    times.set(id, episodes)
+  }
+  const handles = (uri: string) => handleUrisOf(uri).map(id => aliases.get(id) ?? id)
   const byHandle = new Map<string, ListedWork>()
-  for (const row of rows) for (const handle of handleUrisOf(row.uri)) byHandle.set(handle, row)
+  for (const row of rows) for (const handle of handles(row.uri)) byHandle.set(handle, row)
   const matched = new Set<ListedWork>()
   const releases: Release[] = []
+  // The schedule sometimes links two list rows that the bundled catalogue has not joined yet.
+  const seen = new Set<string>()
   const add = (release: Omit<Release, 'episode' | 'at'>, airing: Airing | null | undefined) => {
+    const id = times.size ? handles(release.uri).find(handle => times.has(handle)) : undefined
+    const episodeAt = (at: number, episode: number) => {
+      if (id) {
+        const key = `${id}:${episode}`
+        if (seen.has(key)) return
+        seen.add(key)
+      }
+      releases.push({ ...release, episode, at })
+    }
+    if (id) times.get(id)?.forEach(episodeAt)
     const at = airing ? Date.parse(airing.airingAt) : Number.NaN
-    if (airing && Number.isFinite(at)) releases.push({ ...release, episode: airing.episodeNumber, at })
+    if (airing && Number.isFinite(at)) episodeAt(at, airing.episodeNumber)
   }
   const listing = (row: ListedWork | undefined) => row ? { listed: true, ...row.summary.status ? { status: row.summary.status } : {} } : { listed: false }
   for (const work of season) {
-    const row = handleUrisOf(work.uri).map(handle => byHandle.get(handle)).find(Boolean)
+    const row = handles(work.uri).map(handle => byHandle.get(handle)).find(Boolean)
     if (row) matched.add(row)
     const cover = work.covers[0]?.url ?? row?.summary.cover ?? undefined
     add({ uri: work.uri, title: work.titles[0]?.title ?? row?.summary.title ?? work.uri, ...cover ? { cover } : {}, ...listing(row) }, work.nextAiringEpisode ?? row?.nextAiringEpisode)
@@ -90,12 +116,19 @@ export const spanStart = (now: number, offset: number) => addDays(dayOf(now), of
 /** One day of a span: its first instant, and its releases by their time. */
 export type Day = { day: number, releases: Release[] }
 
-/** The SPAN days from `start`, each holding the releases from its first instant to the next day's. */
-export const daysFrom = (start: number, releases: readonly Release[]): Day[] =>
-  Array.from({ length: SPAN }, (_, index) => {
-    const [day, end] = [addDays(start, index), addDays(start, index + 1)]
-    return { day, releases: releases.filter(release => release.at >= day && release.at < end) }
-  })
+/**
+ * The days from `start` up to `end` (by default a week), including empty days. Count local midnights, since a week
+ * crossing a clock change need not be 168 hours long.
+ */
+export const daysFrom = (start: number, releases: readonly Release[], end = addDays(start, SPAN)): Day[] => {
+  const days: Day[] = []
+  for (let day = start; day < end;) {
+    const next = addDays(day, 1)
+    days.push({ day, releases: releases.filter(release => release.at >= day && release.at < next) })
+    day = next
+  }
+  return days
+}
 
 /**
  * Which steps lead anywhere from the span `offset` steps on: back only after a step on, since stub knows nothing that

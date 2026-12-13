@@ -145,6 +145,99 @@ const boxes = (locator: Locator) => locator.evaluateAll(elements => elements.map
 const shown = (page: Page) => days(page).evaluateAll(sections => sections.flatMap(section =>
   [...section.querySelectorAll('a.card .title')].map(title => `${section.getAttribute('data-day')}: ${title.textContent}`)))
 
+// The week and month read public date ranges. The season and the viewer's list still come from the worker.
+const schedule = async (page: Page, fail = false) => {
+  const requests: { page: number, start: number, end: number }[] = []
+  await page.route('https://graphql.anilist.co/**', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'accept, content-type', 'access-control-allow-methods': 'POST, OPTIONS' }
+    const request = route.request()
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers, body: '' })
+    const { query, variables } = request.postDataJSON()
+    if (!query.includes('CalendarAirings')) return route.fallback()
+    expect(request.headers().referer).toBeUndefined()
+    expect(Object.keys(variables).sort()).toEqual(['end', 'page', 'start'])
+    requests.push(variables)
+    if (fail) return route.fulfill({ status: 503, headers, body: '' })
+    const airingSchedules = [
+      [990001, 10, paris(14, 0)], [990001, 11, paris(16, 20)], [990001, 12, paris(23, 18)],
+      [990900, 1160, LONG_RUN.at], [990900, 1161, paris(26, 10)],
+    ].map(([mediaId, episode, time]) => ({ mediaId, episode, airingAt: time! / 1000, media: { idMal: null } }))
+    return route.fulfill({ headers, json: { data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules } } } })
+  })
+  return requests
+}
+
+test('Week starts on Monday, updates an airing time and keeps the month selection after closing a preview', async ({ page }) => {
+  const requests = await schedule(page)
+  await page.setViewportSize({ width: 1440, height: 901 })
+  await open(page)
+  const views = page.getByRole('group', { name: 'View' })
+  await expect(views.getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(cards(days(page).first())).toHaveCount(3)
+  expect(requests).toEqual([])
+  await step(page, 'Week').click()
+  await expect(days(page).first()).toHaveAttribute('data-day', '2026-12-14')
+  await expect(days(page).first().locator('.aired')).toHaveText('Aired')
+  await expect(days(page).first().locator('.when time')).toHaveText('12:00 AM')
+  await expect(days(page).nth(2).locator('.when time')).toHaveText(['8:00 PM', '9:00 PM', '11:59 PM'])
+  expect(requests).toEqual([{ page: 1, start: paris(14, 0) / 1000 - 1, end: paris(21, 0) / 1000 }])
+  await step(page, 'Month').click()
+  const cell = (day: number) => page.locator(`.month button[data-day="2026-12-${day}"]`)
+  await expect(cell(16)).toHaveAttribute('aria-current', 'date')
+  await expect(cell(19).locator('.thumb')).toHaveCount(3)
+  await expect(cell(19).locator('.count')).toHaveText('+13')
+  await cell(19).click()
+  await expect(cards(days(page))).toHaveCount(16)
+  await page.keyboard.press('ArrowRight')
+  await expect(cell(20)).toBeFocused()
+  await expect(cell(20)).toHaveAttribute('aria-pressed', 'true')
+  await expect(page).toHaveURL(/\/calendar\?view=month&date=2026-12-20$/)
+  await cards(days(page)).first().click()
+  await expect(page.locator('.modal h2.title')).toHaveText('Spec Sunday 1')
+  await page.keyboard.press('Escape')
+  await expect(cell(20)).toHaveAttribute('aria-pressed', 'true')
+  await expect(cards(days(page))).toHaveCount(3)
+  expect(requests).toHaveLength(2)
+  await page.reload()
+  await expect(cell(20)).toHaveAttribute('aria-pressed', 'true')
+  await step(page, 'Next month').click()
+  await expect(page.locator('.span')).toHaveText('January 2027')
+  await step(page, 'Today').click()
+  await expect(cell(16)).toHaveAttribute('aria-pressed', 'true')
+  await step(page, '7 days').click()
+  await expect(page).toHaveURL(at('stub.localhost', '/calendar'))
+})
+
+test('the monthly calendar includes a planned title outside this season and filters without refetching', async ({ page }) => {
+  const requests = await schedule(page)
+  await open(page)
+  await page.goto(at('stub.localhost', '/title/anilist:990900'))
+  await setStatus(page, 'Plan to watch')
+  await page.goto(at('stub.localhost', '/calendar?view=month&date=2026-12-26'))
+  await expect(page.getByText(LONG_RUN.title, { exact: true })).toBeVisible()
+  await filter(page, 'Plan to watch').click()
+  await expect(cards(days(page)).locator('.episode')).toContainText('1161')
+  await filter(page, 'Watching').click()
+  await expect(cards(days(page))).toHaveCount(0)
+  await filter(page, 'My list').click()
+  await expect(cards(days(page))).toHaveCount(1)
+  for (const width of [1920, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await overflowX(page), String(width)).toBe(0)
+    await expect(page.locator('.month .cell[aria-pressed="true"]')).toBeVisible()
+  }
+  expect(requests).toHaveLength(1)
+})
+
+test('a failed weekly schedule keeps known times and does not report empty days as certain', async ({ page }) => {
+  await schedule(page, true)
+  await open(page, { path: '/calendar?view=week' })
+  await expect(page.getByText('Some releases may be missing.')).toBeVisible()
+  await expect(days(page).nth(2).locator('.when time')).toHaveText(['7:30 PM', '9:00 PM', '11:59 PM'])
+  await expect(page.locator('.days')).not.toHaveAttribute('aria-busy', SETTLED)
+  await expect(page.locator('.day .none')).toHaveCount(0)
+})
+
 test('the busy week reads as seven columns at 1920 px and as one list at 1024 and 390, today first, every day\'s name in sight while the long day scrolls', async ({ page }) => {
   test.setTimeout(300_000)
   for (const [width, height] of [[1920, 1080], [1024, 800], [390, 844]] as const) {

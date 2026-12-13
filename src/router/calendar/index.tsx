@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import type { MessageDescriptor } from 'react-intl'
 import type { Filter } from './model'
+import type { CalendarView } from './navigation'
 
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -10,11 +11,14 @@ import { Redirect, useLocation, useSearch } from 'wouter'
 import { statusTabs } from '../../components/status-tabs'
 import { offersCalendar } from '../../site'
 import { TERMS } from '../../tracking/terms'
+import { useNow } from '../../utils/use-now'
 import { useSetting } from '../../utils/use-setting'
 import { getRoutePath, Route } from '../path'
 import { readCalendarFilter, setCalendarFilter, watchCalendarFilter } from './filter'
-import { FILTERS, spanStart, weekOf, weekSearch } from './model'
-import { useCalendar } from './releases'
+import { dayOf, FILTERS, spanStart, weekOf, weekSearch } from './model'
+import Month from './month'
+import { canSelect, periodOf, selectedDay, viewOf, viewSearch, VIEWS } from './navigation'
+import { useCalendar, useCalendarWindow } from './releases'
 import View from './view'
 
 // My list's own words: Watching holds Rewatching, as its tab does
@@ -27,6 +31,12 @@ const FILTER_LABELS: Record<Filter, MessageDescriptor> = {
   PLANNING: TERMS.VIDEO.statuses.PLANNING!,
 }
 
+const VIEW_LABELS = defineMessages({
+  days: { id: '7 days', defaultMessage: '7 days' },
+  week: { id: 'Week', defaultMessage: 'Week' },
+  month: { id: 'Month', defaultMessage: 'Month' },
+})
+
 const style = css`
   /* the days' headings hold under the header, and under FKN's docked bar above it */
   --calendar-sticky-top: calc(var(--fkn-inset-top, 0px) + var(--stub-header-height));
@@ -34,7 +44,18 @@ const style = css`
   min-height: 100vh;
   color: #fff;
 
-  .head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 2.4rem;
+  align-content: start;
+
+  & > * {
+    min-width: 0;
+    grid-column: 1 / -1;
+  }
+
+  .head, .range {
+    grid-column: auto;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -102,10 +123,19 @@ const style = css`
     min-height: 4.4rem;
   }
 
-  .zone {
+  .zone, .incomplete {
     margin: 1.2rem 0 2.4rem;
     font-size: 1.3rem;
     color: rgba(255, 255, 255, 0.65);
+  }
+
+  .incomplete {
+    margin-block-start: 0;
+    color: #f8c471;
+  }
+
+  @media (max-width: 1024px) {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   @media (max-width: 768px) {
@@ -131,28 +161,32 @@ const Step = ({ label, on, onStep, children }: { label?: string, on: boolean, on
   </button>
 )
 
-const Page = () => {
+type ControlsProps = {
+  now: number
+  heading: number
+  month?: boolean
+  filter: Filter
+  listed: boolean
+  steps: { previous: boolean, today: boolean, next: boolean }
+  step: (direction: -1 | 0 | 1) => void
+}
+
+const Controls = ({ now, heading, month, filter, listed, steps, step }: ControlsProps) => {
   const intl = useIntl()
-  const search = useSearch()
-  const [path, navigate] = useLocation()
-  const offset = weekOf(search)
-  const setOffset = (to: number) => navigate(`${path}${weekSearch(search, to)}`, { replace: true })
-  const filter = useSetting(readCalendarFilter, watchCalendarFilter)
-  const { now, days, steps, listed, settled, asks } = useCalendar({ offset, filter })
+  const previous = month
+    ? intl.formatMessage({ id: 'Previous month', defaultMessage: 'Previous month' })
+    : intl.formatMessage({ id: 'Previous week', defaultMessage: 'Previous week' })
+  const next = month
+    ? intl.formatMessage({ id: 'Next month', defaultMessage: 'Next month' })
+    : intl.formatMessage({ id: 'Next week', defaultMessage: 'Next week' })
   return (
-    <div css={style}>
-      {asks}
-      <div className="head">
-        <h1 className="heading">{intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })}</h1>
-        <span className="span">{intl.formatDate(spanStart(now, offset), { month: 'long', year: 'numeric' })}</span>
+    <>
+      <div className="range">
+        <span className="span" aria-live="polite">{intl.formatDate(heading, { month: 'long', year: 'numeric' })}</span>
         <div className="steps">
-          <Step label={intl.formatMessage({ id: 'Previous week', defaultMessage: 'Previous week' })} on={steps.previous} onStep={() => setOffset(offset - 1)}>
-            <ChevronLeft size={20} aria-hidden="true"/>
-          </Step>
-          <Step on={steps.today} onStep={() => setOffset(0)}>{intl.formatMessage({ id: 'Today', defaultMessage: 'Today' })}</Step>
-          <Step label={intl.formatMessage({ id: 'Next week', defaultMessage: 'Next week' })} on={steps.next} onStep={() => setOffset(offset + 1)}>
-            <ChevronRight size={20} aria-hidden="true"/>
-          </Step>
+          <Step label={previous} on={steps.previous} onStep={() => step(-1)}><ChevronLeft size={20} aria-hidden="true"/></Step>
+          <Step on={steps.today} onStep={() => step(0)}>{intl.formatMessage({ id: 'Today', defaultMessage: 'Today' })}</Step>
+          <Step label={next} on={steps.next} onStep={() => step(1)}><ChevronRight size={20} aria-hidden="true"/></Step>
         </div>
       </div>
       {listed && (
@@ -165,15 +199,82 @@ const Page = () => {
         </div>
       )}
       <p className="zone">{intl.formatMessage({ id: 'Times in {zone}', defaultMessage: 'Times in {zone}' }, { zone: zoneOf(intl.locale, now) })}</p>
+    </>
+  )
+}
+
+const Rolling = ({ offset, filter, move }: { offset: number, filter: Filter, move: (offset: number) => void }) => {
+  const { now, days, steps, listed, settled, asks } = useCalendar({ offset, filter })
+  return (
+    <>
+      {asks}
+      <Controls now={now} heading={spanStart(now, offset)} filter={filter} listed={listed} steps={steps} step={direction => move(direction ? offset + direction : 0)}/>
       <View days={days} now={now} settled={settled}/>
+    </>
+  )
+}
+
+type ScheduledProps = {
+  view: 'week' | 'month'
+  selected: number
+  filter: Filter
+  select: (day: number) => void
+}
+
+const Scheduled = ({ view, selected, filter, select }: ScheduledProps) => {
+  const intl = useIntl()
+  const { start, end, heading, previous, next } = periodOf(view, selected)
+  const { now, days, listed, settled, incomplete } = useCalendarWindow({ start, end, filter })
+  const today = dayOf(now)
+  const month = view === 'month'
+  const steps = { previous: canSelect(previous), today: month ? selected !== today : today < start || today >= end, next: canSelect(next) }
+  const step = (direction: -1 | 0 | 1) => {
+    const target = direction < 0 ? previous : direction > 0 ? next : today
+    select(month && target === periodOf('month', today).heading ? today : target)
+  }
+  const data = { now, days, settled, incomplete }
+  return (
+    <>
+      <Controls now={now} heading={heading} month={month} filter={filter} listed={listed} steps={steps} step={step}/>
+      {incomplete && <p className="incomplete" role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</p>}
+      {month ? <Month {...data} selected={selected} select={select}/> : <View {...data} layout="week"/>}
+    </>
+  )
+}
+
+const Page = () => {
+  const intl = useIntl()
+  const search = useSearch()
+  const [path, navigate] = useLocation()
+  const change = (query: string) => navigate(`${path}${query}`, { replace: true })
+  const filter = useSetting(readCalendarFilter, watchCalendarFilter)
+  const now = useNow()
+  const view = viewOf(search)
+  const offset = weekOf(search)
+  const selected = view === 'days' ? spanStart(now, offset) : selectedDay(search, now)
+  const show = (mode: CalendarView, day: number) => change(viewSearch(search, mode, day === dayOf(now) ? undefined : day))
+  return (
+    <div css={style}>
+      <div className="head">
+        <h1 className="heading">{intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })}</h1>
+        <div css={statusTabs} className="views" role="group" aria-label={intl.formatMessage({ id: 'View', defaultMessage: 'View' })}>
+          {VIEWS.map(mode => (
+            <button key={mode} type="button" className="tab" aria-pressed={mode === view} onClick={() => mode !== view && show(mode, selected)}>
+              {intl.formatMessage(VIEW_LABELS[mode])}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === 'days'
+        ? <Rolling filter={filter} offset={offset} move={to => change(weekSearch(search, to))}/>
+        : <Scheduled filter={filter} view={view} selected={selected} select={day => show(view, day)}/>}
     </div>
   )
 }
 
 /**
- * What comes out when: the next episode of each work of the current season and of the viewer's lists, by day in the
- * viewer's own zone, seven days from today and a week on with the arrows. On the sites that list anime (`offersCalendar`),
- * the one kind whose next episodes stub knows; anywhere else the address goes home.
+ * The anime release calendar in the viewer's zone. Only the week and month views ask for the airing schedule.
+ * The date and view travel with the address, so closing a preview returns to the same selection after a reload.
  */
 const Calendar = () => offersCalendar() ? <Page/> : <Redirect to={getRoutePath(Route.HOME)} replace/>
 
