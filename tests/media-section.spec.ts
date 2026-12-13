@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite-plus'
 
+import { drawMontserrat } from './montserrat'
+
 // Where a home row's cards sit needs layout, which linkedom does not have. So this builds
 // tests/media-section.tsx with the app's JSX setup and measures the real row, empty and filled.
 
@@ -150,4 +152,63 @@ test('a hover card wider than the window keeps its tag on screen', async ({ page
     const line = card.querySelector('.top')!.getBoundingClientRect()
     return tag.top >= line.top && tag.bottom <= line.bottom
   }), 'the tag sits on its count\'s line').toBe(true)
+})
+
+// The owner's answer of 2026-12-13 (APP-1188): the round arrow beside a row's heading sits halfway between the capitals'
+// middle and the small letters', in a script that has small letters, and on the capitals' middle as before in one that
+// has none. Measured on the heading's own Montserrat glyphs, with the page's language as stub sets it on <html>
+const arrowIn = (page: Page, lang: string) => page.evaluate(lang => {
+  document.documentElement.lang = lang
+  const link = document.querySelector('h2.title a')!
+  const range = document.createRange()
+  range.selectNodeContents(link.firstChild!)
+  const line = range.getBoundingClientRect()
+  const style = getComputedStyle(link)
+  const context = document.createElement('canvas').getContext('2d')!
+  context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const baseline = line.top + context.measureText('H').fontBoundingBoxAscent
+  const more = link.querySelector('.more')!
+  const circle = more.getBoundingClientRect()
+  return {
+    circle: (circle.top + circle.bottom) / 2,
+    capitals: baseline - context.measureText('H').actualBoundingBoxAscent / 2,
+    small: baseline - context.measureText('x').actualBoundingBoxAscent / 2,
+    size: parseFloat(style.fontSize),
+    translate: getComputedStyle(more).translate,
+    family: document.fonts.check(`${style.fontWeight} ${style.fontSize} Montserrat`) && style.fontFamily,
+  }
+}, lang)
+
+for (const [width, height, nudge] of [[1440, 900, 1.8], [390, 844, 1.08]] as const) {
+  test(`at ${width} wide, a row heading's arrow sits halfway between its capitals and its small letters, ${nudge} px under its place in Japanese`, async ({ page }) => {
+    await drawMontserrat(page)
+    await page.setViewportSize({ width, height })
+    await page.goto(`${ORIGIN}/`)
+    await page.waitForFunction(() => 'draw' in window)
+    await page.addStyleTag({ content: 'body { font-family: Montserrat, system-ui, sans-serif; }' })
+    await draw(page, 3, true)
+    await expect(page.locator('h2.title a .more')).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const english = await arrowIn(page, 'en')
+    const japanese = await arrowIn(page, 'ja')
+    expect(english.family, 'the control: drawn in Montserrat').toMatch(/^Montserrat/)
+    expect(english.small - english.capitals, 'the control: the small letters\' middle is under the capitals\'').toBeGreaterThan(1)
+    expect(english.circle - japanese.circle).toBeCloseTo(nudge, 1)
+    expect(english.circle - japanese.circle).toBeCloseTo(english.size * 0.045, 2)
+    expect(Math.abs(english.circle - (english.capitals + english.small) / 2), 'English: halfway').toBeLessThan(1)
+    expect(Math.abs(japanese.circle - japanese.capitals), 'Japanese: on the capitals, as before').toBeLessThan(1)
+  })
+}
+
+test('the arrow keeps its place in Japanese, Chinese, Korean, Arabic, Hebrew, Hindi and Thai, and moves in the languages with small letters', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(`${ORIGIN}/`)
+  await page.waitForFunction(() => 'draw' in window)
+  await draw(page, 3, true)
+  await expect(page.locator('h2.title a .more')).toBeVisible()
+  const moved = async (lang: string) => (await arrowIn(page, lang)).translate
+  const kept = ['ja', 'zh-Hans', 'zh-Hant', 'ko', 'ar', 'he', 'hi', 'th']
+  const nudged = ['en', 'en-GB', 'de', 'fr', 'es-419', 'pt-BR', 'ru', 'uk', 'el', 'vi', 'tr', 'pl', 'id', 'en-XA']
+  for (const lang of kept) expect(await moved(lang), lang).toBe('none')
+  for (const lang of nudged) expect(await moved(lang), lang).toBe('0px 1.8px')
 })

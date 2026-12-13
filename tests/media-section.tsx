@@ -6,8 +6,8 @@ import { memoryLocation } from 'wouter/memory-location'
 import { startLanguage } from '../src/i18n'
 import { MediaSection } from '../src/router/home/media-section'
 
-// The page tests/media-section.spec.ts drives: `window.draw(count, typed)` draws a home row of that many cards, none
-// being the row before the worker has answered. Typed, the cards take turns being a film, a live-action show, an
+// The page tests/media-section.spec.ts drives: `window.draw(count, typed)` draws a home row of that many cards under
+// its heading's link, none being the row before the worker has answered. Typed, the cards take turns being a film, a live-action show, an
 // anime show and a work no source typed; untyped, no source has named any format yet. `window.visited` is where the
 // row's links have gone.
 const { hook, history } = memoryLocation({ path: '/', record: true })
@@ -24,7 +24,7 @@ const show = (index: number, typed: boolean) => ({
 const intl = await startLanguage()
 const draw = (count: number, typed = false) => render(
   <RawIntlProvider value={intl}>
-    <Router hook={hook}><MediaSection name="season" title="Current season" mediaNodes={Array.from({ length: count }, (_, index) => show(index, typed)) as never}/></Router>
+    <Router hook={hook}><MediaSection name="season" title="Current season" titleTo="/search?season=SPRING&year=2026" mediaNodes={Array.from({ length: count }, (_, index) => show(index, typed)) as never}/></Router>
   </RawIntlProvider>,
   document.getElementById('row')!,
 )
