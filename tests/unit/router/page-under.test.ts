@@ -1,6 +1,6 @@
-// A preview opened from a search is drawn over that search, so closing it or Back returns to the same results where
-// they were. Its history entry is what remembers the search and its place, so every navigation through wouter has to
-// write them.
+// A preview opened from a search or the calendar is drawn over that page, so closing it or Back returns to the same
+// results, or the same week, where they were. Its history entry is what remembers the page and its place, so every
+// navigation through wouter has to write them.
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { navigateOver, pageOver } from '../../../src/router/page-under'
@@ -55,8 +55,16 @@ describe('navigateOver', () => {
     ])
   })
 
-  test('a preview opened from any other page keeps no page under it, as before: home, the lists, the calendar, a watch page', () => {
-    for (const page of ['/', '/list', '/calendar', '/watch/ag:(anilist:207141)/ag:(anizip:19873-4)', MEDIA]) {
+  test('a release on the calendar opens its preview over the calendar, at the week it shows and where it is scrolled to', () => {
+    for (const calendar of ['/calendar', '/calendar?week=2']) {
+      const written = at(calendar, null, 1310)
+      navigateOver(MEDIA)
+      expect(written, calendar).toEqual([['push', { under: calendar, top: 1310 }, MEDIA]])
+    }
+  })
+
+  test('a preview opened from any other page keeps no page under it, as before: home, the lists, a watch page', () => {
+    for (const page of ['/', '/list', '/watch/ag:(anilist:207141)/ag:(anizip:19873-4)', MEDIA]) {
       const written = at(page, null, 900)
       navigateOver('/media/ag:(anilist:182255)')
       expect(written, page).toEqual([['push', null, '/media/ag:(anilist:182255)']])

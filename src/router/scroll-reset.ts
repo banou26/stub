@@ -14,7 +14,7 @@ export type NavigationKind = 'push' | 'replace' | 'pop'
 export type Place = {
   pathname: string
   search: string
-  /** The search a preview was opened over, if any: see `pageOver` in ./page-under.ts. */
+  /** The page a preview was opened over, a search or the calendar, if any: see `pageOver` in ./page-under.ts. */
   over?: Over
 }
 
@@ -31,7 +31,7 @@ export type Navigation = {
  * fixed overlay that locks the body and scrolls inside itself), so opening a card, closing it, or
  * a canonical uri replacing the one in the address bar has to leave the home page exactly where it
  * was: it is still there under the modal, and it is what the person comes back to. A modal opened
- * from a search is drawn over that search instead, see `Place.over`.
+ * from a search or the calendar is drawn over that page instead, see `Place.over`.
  */
 export const isHomeFamily = (pathname: string): boolean =>
   pathname === '/' || pathname === '/media' || pathname.startsWith('/media/')
@@ -46,11 +46,11 @@ const address = ({ pathname, search }: Place) => `${pathname}${search}`
  * - Back and forward are the browser's. It restores the position the entry had, and a reset on top
  *   of that would send every back button to the top of a page the person had already read.
  * - Anything within the home family stays: the modal rides over the page, see `isHomeFamily`. So
- *   does a modal opened over a search, and closing it returns to where that search was, see
- *   `returnTop`.
- * - A replace is the url as state (the search filters, the header's typing, a canonical media uri)
- *   rather than the person going somewhere, so it resets only when it changes the page. The title
- *   page growing its address as sources merge is the same page.
+ *   does a modal opened over a search or the calendar, and closing it returns to where that page
+ *   was, see `returnTop`.
+ * - A replace is the url as state (the search filters, the calendar's week, the header's typing, a
+ *   canonical media uri) rather than the person going somewhere, so it resets only when it changes
+ *   the page. The title page growing its address as sources merge is the same page.
  * - Everything else is somebody going somewhere, and a page somebody asked for starts at the top.
  *   That includes the same page again: the next episode or another source from the watch page.
  */
@@ -135,8 +135,8 @@ export const carryRows = (event: { navigationType?: string | null }) => {
 }
 
 /**
- * Where closing a modal puts the search it was drawn over: where that search was when the modal
- * opened. The search may have been drawn again under the modal since (Back from a title or watch
+ * Where closing a modal puts the page it was drawn over: where that page was when the modal
+ * opened. The page may have been drawn again under the modal since (Back from a title or watch
  * page, a reload), and the browser's own restore stops short while its results load. Undefined for
  * every other navigation, and for Back, which is the browser's.
  */
