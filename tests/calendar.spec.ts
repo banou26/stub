@@ -255,6 +255,8 @@ test('a release opens its preview over the calendar, and Escape, its cross, a cl
   await step(page, 'Next week').click()
   await expect(days(page).nth(3)).toHaveAttribute('data-day', '2026-12-26')
   await expect(cards(days(page).nth(3))).toHaveCount(16)
+  // every release known, so the empty days above Saturday say so before its place is read
+  await expect(page.locator('.days')).not.toHaveAttribute('aria-busy', SETTLED)
   const release = cards(days(page).nth(3)).nth(10)
   await release.scrollIntoViewIfNeeded()
   const y = await page.evaluate(() => scrollY)
