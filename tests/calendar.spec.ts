@@ -465,16 +465,16 @@ test('in Arabic the page reads right to left: today on the right, the steps mirr
     const title = cards(days(page).first()).first()
     const [cover, words] = [(await title.locator('.cover').boundingBox())!, (await title.locator('.title').boundingBox())!]
     if (width < 1140) expect(cover.x, `${width}: the cover at the start, on the right`).toBeGreaterThan(words.x)
-    // the words themselves, not their boxes: a Latin title starts at the right too, where its time and episode start
+    // the words themselves, not their boxes: a Latin title starts at the right too, where the episode under it starts
     const ends = await title.evaluate(card => {
       const right = (selector: string) => {
         const range = document.createRange()
         range.selectNodeContents(card.querySelector(selector)!)
         return range.getBoundingClientRect().right
       }
-      return { when: right('.when'), title: right('.title') }
+      return { episode: right('.episode'), title: right('.title') }
     })
-    expect(Math.abs(ends.title - ends.when), `${width}: a title starts where its time does`).toBeLessThan(2)
+    expect(Math.abs(ends.title - ends.episode), `${width}: a title starts where its episode does`).toBeLessThan(2)
     expect(await overflowX(page), `${width}: nothing scrolls sideways`).toBe(0)
   }
 })
