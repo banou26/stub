@@ -1050,7 +1050,8 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await openChapter(page, EN_313, 146)
     await rowsAnswered(page, EN_312)
     const tab = (await chaptersControl(page).boundingBox())!
-    expect([tab.x > width / 5 - 8, tab.x + tab.width < width * 2 / 5 + 8], 'the second of five tabs').toEqual([true, true])
+    const [previousTab, languageTab] = await Promise.all([bottomBar(page).locator('a.step:not(.next)').boundingBox(), bottomBar(page).locator('.tools > .language').boundingBox()])
+    expect([tab.x >= previousTab!.x + previousTab!.width, tab.x + tab.width <= languageTab!.x], 'the second of five tabs, after Previous, before the language').toEqual([true, true])
     expect(Math.min(tab.width, tab.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
     await chaptersControl(page).click()
     await expect(reading(page)).toBeFocused()
@@ -4219,13 +4220,13 @@ test('one picture each: each picture is a page, whole, as large as the strip\'s 
   await sizedPictures312(page, [[800, 1280], [800, 8000], [1600, 800], [800, 1280], [800, 1280]])
   await openChapter(page, EN_312, 5)
   await expect.poll(() => drawn(page, 0)).toBe(800)
-  // the bars shown as the chapter opens, 64 px over the picture and 77 under it: the picture as tall as the room between
-  expect(await drawnPicture(page, 0), 'a page, as tall as the screen between the bars').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [483, 64, 474, SCREEN - 64 - 77] })
+  // the bars shown as the chapter opens, 64 px over the picture and 76 under it: the picture as tall as the room between
+  expect(await drawnPicture(page, 0), 'a page, as tall as the screen between the bars').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [483, 64, 475, SCREEN - 64 - 76] })
   await expect(place(page)).toHaveText('0%')
   await page.mouse.click(1300, 450)
   await startsAt(page, SCREEN, 'the next picture')
   await expect.poll(() => drawn(page, 1)).toBe(800)
-  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen, between the bars the mouse in the margin keeps').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [682, 64, 76, SCREEN - 64 - 77] })
+  expect(await drawnPicture(page, 1), 'the long one shrunk to the screen, between the bars the mouse in the margin keeps').toEqual({ box: [320, 0, 800, SCREEN], fit: 'contain', picture: [682, 64, 76, SCREEN - 64 - 76] })
   await expect(place(page), 'the place by picture').toHaveText('20%')
   await page.keyboard.press('PageDown')
   await startsAt(page, 2 * SCREEN)
@@ -4635,8 +4636,8 @@ test('in a page mode a drag that starts in the margin turns no page, nor does a 
   }
   await page.waitForTimeout(200)
   await startsAt(page, -64, `a click with a key held`)
-  await page.mouse.click(1350, 450)
-  await startsAt(page, -64 + STEP, 'the control: a click')
+  await page.mouse.click(1000, 450)
+  await startsAt(page, -64 + STEP, 'the control: a click, on the picture')
 })
 
 /**
@@ -4815,7 +4816,9 @@ test('in a short window the end\'s page scrolls on its own down to its last cont
   const end = page.locator('.end')
   await expect(end.locator('.card')).toBeVisible()
   expect(await end.evaluate(end => end.getBoundingClientRect().bottom), 'the control: taller than the window').toBeGreaterThan(450)
-  await page.mouse.move(360, 8)
+  // over the end's own room, in its padding, no control under the mouse
+  await page.mouse.move(8, 200)
+  await expect.poll(() => page.evaluate(() => document.elementFromPoint(8, 200)?.className), 'the control: the end there').toBe('end')
   await page.mouse.wheel(0, 400)
   await expect.poll(() => end.evaluate(end => end.getBoundingClientRect().bottom <= innerHeight), 'scrolled to its last control').toBe(true)
   await page.mouse.wheel(0, -1_000)
