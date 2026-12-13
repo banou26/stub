@@ -164,8 +164,21 @@ const DESCRIBED = [
   { id: 900142, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Over' }, description: lines(120), ...TALL_FACTS },
 ]
 
+// each character's face, and its age and gender as AniList writes them: both, one, neither, a range, words, "Unknown", and
+// a gender in words of AniList's own
+const SEQUEL_FACTS: [string | null, string | null][] = [
+  ['17', 'Female'], ['17-18', 'Male'], [null, 'Non-binary'], ['24', null], [null, null], ['16 (Part 1), 19 (Part 2)', 'Male'], ['Unknown', 'Female'],
+  [null, null], ['40s', 'Male'], [null, 'Genderfluid'], [null, null], ['1000+', 'Female'], ['12', 'Male'], [null, null],
+]
 const SEQUEL_CREDITS = {
-  characters: { edges: many(14, number => ({ role: 'SUPPORTING', node: { id: 900100 + number, name: { full: `Sequel Character ${number}` } }, voiceActors: [] })) },
+  characters: { edges: many(14, number => ({
+    role: 'SUPPORTING',
+    node: {
+      id: 900100 + number, name: { full: `Sequel Character ${number}` }, image: { large: `https://s4.anilist.co/file/anilistcdn/character/large/spec-${number}.png` },
+      age: SEQUEL_FACTS[number - 1]![0], gender: SEQUEL_FACTS[number - 1]![1],
+    },
+    voiceActors: [],
+  })) },
   staff: { edges: many(14, number => ({ role: 'Key Animation', node: { id: 900200 + number, name: { full: `Sequel Animator ${number}` } } })) },
   studios: { nodes: [] },
 }

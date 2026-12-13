@@ -2725,6 +2725,43 @@ test('a theme playing on one page stops when the list is paged away, and no row 
   await expect(rows.first().getByRole('button', { name: 'Play' })).toBeVisible()
 })
 
+// The owner's answer of 2026-12-13 (APP-1391): a character's card names its age and gender when AniList has either, in a
+// third line in the role's grey. Spec Sequel's first twelve have both, one, neither, a range, AniList's "Unknown" and a
+// gender in AniList's own words (tests/fake-fetch.ts)
+const SEQUEL_LINES = [
+  '17, Female', '17-18, Male', 'Non-binary', '24', null, '16 (Part 1), 19 (Part 2), Male', 'Female', null, '40s, Male', 'Genderfluid', null, '1000+, Female',
+]
+
+test('a character\'s card names its age and gender under its role in the role\'s grey, and nothing where AniList has neither, at 1440 and 390 px', async ({ page }) => {
+  const cards = page.locator('[data-characters] li')
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await page.goto(`${origin}/title/${SEQUEL}`)
+    await expect(cards).toHaveCount(12, { timeout: 30_000 })
+    const drawn = await cards.evaluateAll(cards => cards.map(card => {
+      const role = card.querySelector('.person .detail:not(.facts)')!
+      const facts = card.querySelector('.person .facts')
+      const box = facts?.getBoundingClientRect()
+      return {
+        lines: [card.querySelector('.person .name')!.textContent, role.textContent, facts?.textContent ?? null],
+        look: facts ? [getComputedStyle(facts).color, getComputedStyle(facts).fontSize].join(' ') === [getComputedStyle(role).color, getComputedStyle(role).fontSize].join(' ') : null,
+        under: box ? box.top >= role.getBoundingClientRect().bottom - 0.5 && box.right <= card.getBoundingClientRect().right + 0.5 : null,
+      }
+    }))
+    expect(drawn.map(({ lines }) => lines), `${width} px`).toEqual(SEQUEL_LINES.map((facts, index) => [`Sequel Character ${index + 1}`, 'Supporting', facts]))
+    expect(drawn.map(({ look, under }) => [look, under]), `${width} px`).toEqual(SEQUEL_LINES.map(facts => facts ? [true, true] : [null, null]))
+    expect(await overflowX(page), `${width} px`).toBe(0)
+  }
+})
+
+test('in Japanese a character\'s gender reads in Japanese, and an age and a gender AniList words its own way as AniList gives them', async ({ page }) => {
+  await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ja'])
+  await page.goto(`${origin}/title/${SEQUEL}`)
+  const facts = page.locator('[data-characters] li .facts')
+  await expect(facts.first()).toHaveText('17, 女性', { timeout: 30_000 })
+  await expect(facts).toHaveText(['17, 女性', '17-18, 男性', 'ノンバイナリー', '24', '16 (Part 1), 19 (Part 2), 男性', '女性', '40s, 男性', 'Genderfluid', '1000+, 女性'])
+})
+
 test('another title opened in the page starts its lists on their first page', async ({ page }) => {
   const characters = page.locator('[data-characters]')
   const staff = page.locator('[data-staff]')
