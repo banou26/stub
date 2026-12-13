@@ -202,7 +202,7 @@ const specAnilist = async (): Promise<SpecAnilist | undefined> => {
 }
 
 // a weekly show AniList schedules from its 4th episode, a day after it is asked, and AniZip lists undated from there
-const AIRING ={ id: 900080, idMal: 900080, type: 'ANIME', format: 'TV', status: 'RELEASING', title: { english: 'Spec Airing' } }
+const AIRING = { id: 900080, idMal: 900080, type: 'ANIME', format: 'TV', status: 'RELEASING', title: { english: 'Spec Airing' } }
 const airsAt = (episode: number) => Math.floor(Date.now() / 1000) + ((episode - 4) * 7 + 1) * 86_400
 // a film AniList and MyAnimeList date by its year alone, as they do ONE PIECE FILM: GOD VALLEY (2026-10-17)
 const YEAR_FILM = { id: 900100, idMal: 900100, type: 'ANIME', format: 'MOVIE', status: 'NOT_YET_RELEASED', title: { english: 'Spec Year Film' }, startDate: { year: 2099, month: null, day: null } }
