@@ -3,10 +3,12 @@
 import { describe, expect, test } from 'vite-plus/test'
 
 import { resolvers } from '../../../../src/sources/anilist/extractor'
-import { isVideoFormat, layoutFranchise, onlyFormats } from '../../../../src/utils/franchise-layout'
+import { initiallyShown, isVideoFormat, layoutFranchise, onlyFormats } from '../../../../src/utils/franchise-layout'
 import type { Franchise, Layout } from '../../../../src/utils/franchise-layout'
+import BOYS from '../../../fixtures/anilist/relations/20th-century-boys-30003.json'
 import FULLMETAL from '../../../fixtures/anilist/relations/fullmetal-alchemist-121.json'
 import ABYSS from '../../../fixtures/anilist/relations/made-in-abyss-97986.json'
+import CHAINSAW_MAN from './__fixtures__/anilist-manga-105778.json'
 
 type Answer = { data: { Media: { id: number } } }
 
@@ -18,11 +20,15 @@ const franchiseOf = async (answer: Answer): Promise<Franchise> => {
   return value.media.franchise
 }
 
-/** An anime page's first view, and the view with every kind ticked. */
-const firstView = (franchise: Franchise) => layoutFranchise(onlyFormats(franchise, node => isVideoFormat(node.format)), 'story')
-const everyKind = (franchise: Franchise) => layoutFranchise(franchise, 'graph')
-
 const uri = (id: number) => `anilist:${id}`
+
+/** What the dialog draws as it opens on the page of `open`, as src/components/media-franchise.tsx puts it together. */
+const firstView = (franchise: Franchise, open: number) => {
+  const shown = initiallyShown(franchise, [uri(open)])
+  return layoutFranchise(onlyFormats(franchise, node => !node.format || shown.has(node.format)), [...shown].every(isVideoFormat) ? 'story' : 'graph')
+}
+/** The view with every kind ticked. */
+const everyKind = (franchise: Franchise) => layoutFranchise(franchise, 'graph')
 /** The arrows joining two works, whichever way they point, as `from relation to`. */
 const between = (layout: Layout, a: number, b: number) =>
   layout.edges
@@ -48,12 +54,12 @@ describe('Fullmetal Alchemist, from the 2003 series', () => {
   const [ORIGINAL, BROTHERHOOD, SHAMBALLA, REFLECTIONS, PREMIUM, FOUR_KOMA] = [121, 5114, 430, 664, 908, 7902]
 
   test('the series and Brotherhood are joined by one Alternative arrow, from the 2003 one', async () => {
-    const layout = firstView(await franchiseOf(FULLMETAL))
+    const layout = firstView(await franchiseOf(FULLMETAL), ORIGINAL)
     expect(between(layout, ORIGINAL, BROTHERHOOD)).toEqual(['121 ALTERNATIVE 5114'])
   })
 
   test('its recap special and a film\'s spin off each draw one arrow, and its side story the one it had', async () => {
-    const layout = firstView(await franchiseOf(FULLMETAL))
+    const layout = firstView(await franchiseOf(FULLMETAL), ORIGINAL)
     expect(between(layout, ORIGINAL, REFLECTIONS)).toEqual(['121 SUMMARY 664'])
     expect(between(layout, SHAMBALLA, PREMIUM)).toEqual(['430 SPIN_OFF 908'])
     expect(between(layout, BROTHERHOOD, FOUR_KOMA)).toEqual(['5114 SPIN_OFF 7902'])
@@ -63,8 +69,41 @@ describe('Fullmetal Alchemist, from the 2003 series', () => {
 
   test('no two works are joined twice, with the books ticked too', async () => {
     const franchise = await franchiseOf(FULLMETAL)
-    expect(doubled(firstView(franchise))).toEqual([])
+    expect(doubled(firstView(franchise, ORIGINAL))).toEqual([])
     expect(doubled(everyKind(franchise))).toEqual([])
+  })
+})
+
+describe('the kinds ticked as the graph opens', () => {
+  const formatsOf = (layout: Layout) => [...new Set(layout.nodes.map(node => node.format ?? 'no format'))].sort()
+
+  // the owner's rule of 2026-12-07, kept: books start unticked beside an anime
+  test('an anime\'s page draws no book: Fullmetal Alchemist\'s manga and light novel stay behind their boxes', async () => {
+    const franchise = await franchiseOf(FULLMETAL)
+    expect([...initiallyShown(franchise, [uri(121)])]).toEqual(['MOVIE', 'OVA', 'SPECIAL', 'TV'])
+    expect(formatsOf(firstView(franchise, 121))).toEqual(['MOVIE', 'OVA', 'SPECIAL', 'TV'])
+  })
+
+  test('a manga\'s page draws the manga it is opened from beside the anime, and not the light novel', async () => {
+    const [MANGA, SERIES, BUDDY_STORIES] = [105778, 127230, 138829]
+    const franchise = await franchiseOf(CHAINSAW_MAN)
+    expect([...initiallyShown(franchise, [uri(MANGA), 'mal:116778'])]).toEqual(['MANGA', 'MOVIE', 'ONA', 'TV'])
+    const drawn = firstView(franchise, MANGA).nodes.map(node => node.uri)
+    expect(drawn).toContain(uri(MANGA))
+    expect(drawn).toContain(uri(SERIES))
+    expect(drawn).not.toContain(uri(BUDDY_STORIES))
+  })
+
+  test('a franchise of books alone draws them all: 20th Century Boys, its sequel and its spin off', async () => {
+    const [BOYS_20TH, BOYS_21ST, SPIN_OFF] = [30003, 30743, 45691]
+    const franchise = await franchiseOf(BOYS)
+    expect([...initiallyShown(franchise, [uri(BOYS_20TH)])]).toEqual(['MANGA'])
+    const layout = firstView(franchise, BOYS_20TH)
+    expect(layout.nodes.map(node => node.uri).sort()).toEqual([BOYS_20TH, BOYS_21ST, SPIN_OFF].map(uri).sort())
+    expect(layout.edges.map(edge => `${edge.from} ${edge.relation} ${edge.to}`)).toEqual([
+      'anilist:30003 SEQUEL anilist:30743',
+      'anilist:30003 SPIN_OFF anilist:45691',
+    ])
   })
 })
 
@@ -72,7 +111,7 @@ describe('Made in Abyss, from its first season', () => {
   const [SERIES, JOURNEYS_DAWN, WANDERING_TWILIGHT, DAWN_OF_THE_DEEP_SOUL] = [97986, 101343, 101344, 100643]
 
   test('each recap film draws one Summary arrow out of the series, and no parent story back', async () => {
-    const layout = firstView(await franchiseOf(ABYSS))
+    const layout = firstView(await franchiseOf(ABYSS), SERIES)
     expect(between(layout, SERIES, JOURNEYS_DAWN)).toEqual(['97986 SUMMARY 101343'])
     expect(between(layout, SERIES, WANDERING_TWILIGHT)).toEqual(['97986 SUMMARY 101344'])
     expect(doubled(layout)).toEqual([])

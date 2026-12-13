@@ -1,0 +1,102 @@
+{
+  "data": {
+    "Media": {
+      "id": 30003,
+      "format": "MANGA",
+      "startDate": { "year": 1999, "month": 9, "day": 27 },
+      "title": { "english": "20th Century Boys" },
+      "relations": {
+        "edges": [
+          {
+            "relationType": "SEQUEL",
+            "node": {
+              "id": 30743,
+              "format": "MANGA",
+              "startDate": { "year": 2006, "month": 12, "day": 25 },
+              "title": { "english": "21st Century Boys" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PREQUEL",
+                    "node": {
+                      "id": 30003,
+                      "format": "MANGA",
+                      "startDate": { "year": 1999, "month": 9, "day": 27 },
+                      "title": { "english": "20th Century Boys" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "SPIN_OFF",
+            "node": {
+              "id": 45691,
+              "format": "MANGA",
+              "startDate": { "year": 2009, "month": 2, "day": 16 },
+              "title": { "romaji": "20 Seiki Shounen: Ujiko Ujio Sakuhinshuu" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 30003,
+                      "format": "MANGA",
+                      "startDate": { "year": 1999, "month": 9, "day": 27 },
+                      "title": { "english": "20th Century Boys" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "CHARACTER",
+            "node": {
+              "id": 130714,
+              "format": "MUSIC",
+              "startDate": { "year": 2021, "month": 3, "day": 10 },
+              "title": { "english": "Boy" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "CHARACTER",
+                    "node": {
+                      "id": 30003,
+                      "format": "MANGA",
+                      "startDate": { "year": 1999, "month": 9, "day": 27 },
+                      "title": { "english": "20th Century Boys" }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "relationType": "OTHER",
+            "node": {
+              "id": 95353,
+              "format": "MANGA",
+              "startDate": { "year": 2008, "month": 8, "day": 29 },
+              "title": { "romaji": "20 Seiki Shounen Tanteidan" },
+              "relations": {
+                "edges": [
+                  {
+                    "relationType": "PARENT",
+                    "node": {
+                      "id": 30003,
+                      "format": "MANGA",
+                      "startDate": { "year": 1999, "month": 9, "day": 27 },
+                      "title": { "english": "20th Century Boys" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
