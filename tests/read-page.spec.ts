@@ -629,6 +629,30 @@ test('after Next by a click the bars still go scrolling down, the heading focuse
   await expect.poll(() => shown(topBar(page)), 'the bar the keyboard reached').toBe(true)
 })
 
+test('after Next by a click a wheel down with the mouse still on Next keeps the bars, as before the change of chapter', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const next = bottomBar(page).getByRole('link', { name: /Next chapter/ })
+  await expect(next).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  const box = (await next.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  const wheelDown = async (why: string) => {
+    const from = await page.evaluate(() => scrollY)
+    await page.mouse.wheel(0, 600)
+    await expect.poll(() => page.evaluate(() => scrollY), why).toBeGreaterThan(from + 300)
+    await page.waitForTimeout(300)
+    expect(await barsShown(page), why).toEqual([true, true])
+  }
+  await wheelDown('the control: before the change of chapter')
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect(page).toHaveURL(reader(EN_313))
+  await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
+  await wheelDown('after it, the mouse still on Next')
+})
+
 test('the focus goes to the heading on every change of chapter, back to the one first opened too', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await madeChapter312(page)

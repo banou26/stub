@@ -1076,7 +1076,9 @@ const Chapter = () => {
   const heading = useRef<HTMLHeadingElement>(null)
   const drawn = useRef(false)
   useEffect(() => {
-    overPicture.current = undefined
+    // a mouse resting on a bar, on Next as a click there left it, is still off the picture; anywhere else the chapter
+    // changed under it, so its next move tells where it is
+    if (!root.current?.querySelector('.bar:hover')) overPicture.current = undefined
     setBars(true)
     if (drawn.current && switched.current === undefined) heading.current?.focus({ preventScroll: true })
     drawn.current = true
