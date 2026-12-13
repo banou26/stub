@@ -166,12 +166,12 @@ test('the busy week reads as seven columns at 1920 px and as one list at 1024 an
     const placed = await boxes(days(page))
     if (width === 1920) {
       expect(new Set(placed.map(({ y }) => y)).size, `${where}: side by side`).toBe(1)
-      expect(placed.map(({ x }) => x), `${where}: today first`).toEqual([...placed.map(({ x }) => x)].sort((a, b) => a - b))
+      expect(placed.map(({ x }) => x), `${where}: today first`).toEqual(placed.map(({ x }) => x).sort((a, b) => a - b))
       expect(new Set(placed.map(({ height }) => height)).size, `${where}: stretched to the long day's`).toBe(1)
       await expect(days(page).first().getByRole('heading', { level: 2 })).toHaveText('16 Wed', { useInnerText: true })
     } else {
       expect(new Set(placed.map(({ x }) => x)).size, `${where}: one under another`).toBe(1)
-      expect(placed.map(({ y }) => y), where).toEqual([...placed.map(({ y }) => y)].sort((a, b) => a - b))
+      expect(placed.map(({ y }) => y), where).toEqual(placed.map(({ y }) => y).sort((a, b) => a - b))
       await expect(days(page).first().getByRole('heading', { level: 2 })).toHaveText('Wednesday, December 16', { useInnerText: true })
     }
     expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
@@ -383,7 +383,7 @@ test('in Arabic the page reads right to left: today on the right, the steps mirr
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('التقويم')
     await expect(cards(days(page).nth(3))).toHaveCount(16)
     const placed = await boxes(days(page))
-    if (width === 1920) expect(placed.map(({ x }) => x), 'today on the right, the days leftwards').toEqual([...placed.map(({ x }) => x)].sort((a, b) => b - a))
+    if (width === 1920) expect(placed.map(({ x }) => x), 'today on the right, the days leftwards').toEqual(placed.map(({ x }) => x).sort((a, b) => b - a))
     const [previous, next] = [await boxes(step(page, 'الأسبوع السابق')), await boxes(step(page, 'الأسبوع التالي'))]
     expect(previous[0]!.x, `${width}: Previous week at the right`).toBeGreaterThan(next[0]!.x)
     expect(await step(page, 'الأسبوع السابق').locator('svg').evaluate(svg => getComputedStyle(svg).scale), 'its arrow points right').toBe('-1 1')
