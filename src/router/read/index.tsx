@@ -1529,6 +1529,7 @@ const Chapter = () => {
                   start={place.current.top}
                   page={page}
                   inset={inset}
+                  readable={paged && mode === 'gaps'}
                   onPlace={moved}
                   onBroken={broken}
                   onFailed={site && EXPIRING.has(site.family) ? freshen : undefined}

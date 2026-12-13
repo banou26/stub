@@ -5,6 +5,7 @@ import { RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { READ_THROUGH_FKN, usePictureBytes } from './picture-bytes'
 import { atOf, boxesOf, edgesOf, holdAt, near, placeOf, RETRIES, stripLayout } from './strip'
 
 /**
@@ -88,7 +89,11 @@ const style = css`
  *
  * With `page`, as "Pages, one picture each" draws it, every picture is a box that tall (`boxesOf`), the picture whole
  * and centred in it, and the place goes from one layout to the other by picture, the picture at the top of the screen
- * the box shown. `inset` is the room over a page that stub's header takes, under which the place is read.
+ * the box shown. `inset` is the room over a page that stub's header takes, under which the place is read. With
+ * `readable`, as "Pages, cut at gaps" draws them, each picture is drawn from its bytes read through FKN
+ * (./picture-bytes.ts), so the page can read it, a box waiting for them empty; where they cannot be read or drawn, the
+ * picture is drawn from its own address. Each box then says where its picture's bytes are in `data-bytes`: `reading`,
+ * `read` or `own`.
  *
  * A picture that fails calls `onFailed`, once, and again only once a picture that failed loads or a box's Retry is
  * pressed, so a strip whose addresses keep failing asks for new ones once, however it is scrolled. What it returns
@@ -97,7 +102,7 @@ const style = css`
  * sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that
  * gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
  */
-const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, onPlace, onBroken, onFailed, onTap }: {
+const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable = false, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
   sidebar: boolean
   /** Heights learned at each picture's listed width, kept for Back and shared with seeks. */
@@ -105,6 +110,7 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, onPlace, o
   start?: number
   page?: number
   inset?: number
+  readable?: boolean
   onPlace?: (place: Place) => void
   onBroken?: () => void
   onFailed?: () => Promise<void>
@@ -132,6 +138,8 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, onPlace, o
     return Math.max(0, edges.findIndex(edge => edge > place.current * edges.at(-1)!) - 1)
   }, [])
   const boxed = page !== undefined
+  const reading = readable && READ_THROUGH_FKN
+  const bytes = usePictureBytes(pictures, shown[0], shown[1], reading)
   // the layout the place was last read in, so a change to or from boxes carries it over by picture
   const laid = useRef(boxed)
 
@@ -279,13 +287,21 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, onPlace, o
       {pictures.map((picture, index) => {
         const name = intl.formatMessage({ id: 'Page {page} of {pages}', defaultMessage: 'Page {page} of {pages}' }, { page: index + 1, pages: pictures.length })
         const tried = tries.current.get(index)
-        const url = loaded.current.get(index) ?? picture.url
+        const own = loaded.current.get(index) ?? picture.url
+        const read = bytes.of(index)
+        // a box drawn from its own address keeps it while its bytes are read, and one not drawn yet waits for them
+        const url = !reading || read?.kind === 'own' ? own : read?.kind === 'read' ? read.url : loaded.current.has(index) ? own : undefined
         return (
-          <li key={index} className={gaveUp(index) ? 'failed' : undefined} style={boxed ? { height: `${page}px` } : { aspectRatio: `${picture.width} / ${heights.get(index) ?? picture.height}` }}>
+          <li
+            key={index}
+            className={gaveUp(index) ? 'failed' : undefined}
+            style={boxed ? { height: `${page}px` } : { aspectRatio: `${picture.width} / ${heights.get(index) ?? picture.height}` }}
+            data-bytes={reading ? read?.kind ?? 'reading' : undefined}
+          >
             {
               gaveUp(index)
                 ? <button type="button" onClick={() => retry(index)}><RotateCw size={18} aria-hidden="true"/>{retryLabel}</button>
-                : index >= shown[0] && index <= shown[1] && !tried?.waiting
+                : index >= shown[0] && index <= shown[1] && !tried?.waiting && url
                   ? (
                     <img
                       key={tried?.failed ?? 0}
@@ -295,11 +311,12 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, onPlace, o
                       decoding="async"
                       fetchPriority={index === 0 || index === lead ? 'high' : undefined}
                       onLoad={event => {
-                        loaded.current.set(index, url)
+                        // an object URL goes with its bytes (./picture-bytes.ts), so it is never the address a box keeps
+                        if (!url.startsWith('blob:')) loaded.current.set(index, url)
                         learn.current?.(index, event.currentTarget)
                         if (failing.current.delete(index)) armed.current = true
                       }}
-                      onError={() => fail(index)}
+                      onError={() => url.startsWith('blob:') ? bytes.fail(index) : fail(index)}
                     />
                   )
                   : <span role="img" aria-label={name}/>

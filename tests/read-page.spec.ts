@@ -6,6 +6,7 @@ import { createReadStream, existsSync, mkdtempSync, readFileSync, rmSync, statSy
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
 import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
@@ -4192,3 +4193,192 @@ test('one picture each: a change of mode shows the picture at the top of the scr
   await expect(place(page)).toHaveText('47%')
 })
 
+/** A PNG `width` by `height`, each pixel the colour `paint(x, y)` gives. */
+const png = (width: number, height: number, paint: (x: number, y: number) => readonly [number, number, number]) => {
+  const row = width * 3 + 1
+  const raw = Buffer.alloc(row * height)
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) raw.set(paint(x, y), y * row + 1 + x * 3)
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const sum = Buffer.alloc(4)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2], 8)
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+}
+// art: a figure's colours, changing across a row and down the picture, never a whole row of one tone
+const art = (x: number, y: number) => [(x * 7 + y * 3) % 200 + 30, (x * 3 + y * 5) % 180 + 40, (x + y) % 150 + 60] as const
+const WHITE = [255, 255, 255] as const
+const BLACK = [0, 0, 0] as const
+/** Chapter 312's picture `number`, from 1, on WEBTOON's second picture host. */
+const madePicture = (number: number) => `https://swebtoon-phinf.pstatic.net/made/314/${number}.jpg?type=q90`
+/**
+ * English chapter 312 made with 30 pictures of 800 by 640, the first three drawn here: a white gutter of 30 rows across
+ * the first two, 15 rows at the end of the first and 15 at the start of the second, each too short alone (24 rows at
+ * 800 px), then a black gutter of 60 rows in the third, 100 rows down it. The strip's first page, at 64 px over its top,
+ * searches 536 to 836 px down it and ends at 640.5 px; the second searches 1240.5 to 1540.5 px and ends at about 1410 px,
+ * the black gutter's middle; the third ends nowhere and overlaps. Answered through the relay, and at their own addresses
+ * as the strip asks them there.
+ */
+const gutters312 = async (page: Page) => {
+  await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 30, 640) } })
+  const made = new Map([
+    [madePicture(1), png(800, 640, (x, y) => y >= 625 ? WHITE : art(x, y))],
+    [madePicture(2), png(800, 640, (x, y) => y < 15 ? WHITE : art(x, y + 640))],
+    [madePicture(3), png(800, 640, (x, y) => y >= 100 && y < 160 ? BLACK : art(x, y + 1280))],
+  ])
+  const bytes = Object.fromEntries([...made].map(([url, picture]) => [url, picture.toString('base64')]))
+  await page.addInitScript(bytes => Object.assign(window, { specPictures: { ...(window as unknown as { specPictures?: object }).specPictures, bytes } }), bytes)
+  await page.route(/^https:\/\/swebtoon-phinf\.pstatic\.net\/made\/314\//, route => {
+    const picture = made.get(route.request().url())
+    return picture ? route.fulfill({ contentType: 'image/png', body: picture }) : route.fallback()
+  })
+}
+/** Whether every picture on the screen is drawn, none of its boxes waiting. */
+const pageDrawn = (page: Page) => strip(page).evaluate(strip => [...strip.children].filter(box => {
+  const { top, bottom } = box.getBoundingClientRect()
+  return bottom > 0 && top < innerHeight
+}).every(box => (box.querySelector('img') as HTMLImageElement | null)?.complete && box.querySelector('img')!.naturalWidth > 0))
+/** Has the relay hold the pictures at `urls` from the next load on, or fail every picture. */
+const relayPictures = (page: Page, how: { held?: string[], fail?: boolean }) =>
+  page.addInitScript(how => Object.assign(window, { specPictures: { ...(window as unknown as { specPictures?: object }).specPictures, ...how } }), how)
+/** Every picture of chapter 312 the relay was asked for, in order. */
+const relayedPictures = async (page: Page) => (await relayed(page)).filter(url => url.includes('/made/314/'))
+/** The object URLs made and not revoked, counted from the page's load (`countObjectUrls`). */
+const liveObjectUrls = (page: Page) => page.evaluate(() => (window as unknown as { specObjectUrls: Set<string> }).specObjectUrls.size)
+const countObjectUrls = (page: Page) => page.addInitScript(() => {
+  const live = new Set<string>()
+  Object.assign(window, { specObjectUrls: live })
+  const [create, revoke] = [URL.createObjectURL.bind(URL), URL.revokeObjectURL.bind(URL)]
+  URL.createObjectURL = object => {
+    const url = create(object)
+    live.add(url)
+    return url
+  }
+  URL.revokeObjectURL = url => {
+    live.delete(url)
+    revoke(url)
+  }
+})
+
+test('cut at gaps: a page whose last third shows a gutter ends on it, the cover hiding the next panel, and the next page starts on it; a gutter across two files too; with none, the page overlaps; back, the same cut', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'gaps')
+  await gutters312(page)
+  await openChapter(page, EN_312, 30)
+  await expect.poll(() => coverTop(page), 'the first page ends at the gutter across its first two pictures').toBeCloseTo(64 + 640.5, 0)
+  expect(await page.evaluate(() => {
+    const cover = document.elementFromPoint(720, 820)!
+    return [cover.className, getComputedStyle(cover).backgroundColor]
+  }), 'the next panel under the cover, the page\'s background').toEqual(['page-cover', 'rgb(15, 15, 15)'])
+  expect(await page.evaluate(() => document.elementFromPoint(720, 690)?.localName), 'the strip over it').toBe('img')
+  const [cover, column] = await Promise.all([pageCover(page).boundingBox(), strip(page).boundingBox()])
+  expect([cover!.x, cover!.width, cover!.y + cover!.height], 'as wide as the strip, to the screen\'s bottom').toEqual([column!.x, column!.width, SCREEN])
+  await page.keyboard.press('PageDown')
+  await startsAt(page, 640.5, 'the next page starts at the gutter')
+  await expect.poll(async () => Math.abs((await coverTop(page))! - (1410 - 640.5)) <= 2, 'and ends at the black one').toBe(true)
+  await page.keyboard.press('PageDown')
+  await expect.poll(async () => Math.abs(await pageStart(page) - 1410) <= 2, 'the third page starts there').toBe(true)
+  const third = await pageStart(page)
+  await expect.poll(() => coverTop(page), 'and ends nowhere').toBe(null)
+  await page.keyboard.press('PageDown')
+  await startsAt(page, third + STEP, 'so the fourth overlaps it')
+  for (const [at, cut] of [[third, null], [640.5, 1410 - 640.5], [-64, 64 + 640.5]] as const) {
+    await page.keyboard.press('PageUp')
+    await startsAt(page, at, `back to ${at}`)
+    if (cut === null) await expect.poll(() => coverTop(page)).toBe(null)
+    else await expect.poll(async () => Math.abs((await coverTop(page))! - cut) <= 2, `${at}: the same cut`).toBe(true)
+  }
+  await page.keyboard.press('PageDown')
+  await startsAt(page, 640.5, 'and the same pages forward')
+})
+
+test('cut at gaps: each picture is read once through FKN with no credentials and no Referer, never from its own address, and drawn from those bytes; a page\'s last third stays covered until its pictures arrive; no object URL is left when the chapter closes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'gaps')
+  await countObjectUrls(page)
+  await gutters312(page)
+  await relayPictures(page, { held: [madePicture(2)] })
+  const own: string[] = []
+  page.on('request', request => { if (request.url().includes('/made/314/')) own.push(request.url()) })
+  await openChapter(page, EN_312, 30)
+  await expect.poll(() => drawn(page, 0)).toBe(800)
+  await expect.poll(() => coverTop(page), 'the last third covered while its second picture is held').toBe(600)
+  await expect(boxes(page).nth(1).locator('img'), 'not drawn').toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(await coverTop(page), 'still covered').toBe(600)
+  await page.evaluate(() => { (window as unknown as { specPictures: { held: string[] } }).specPictures.held = [] })
+  await expect.poll(() => coverTop(page), 'then uncovered down to the cut, never covered back').toBeCloseTo(64 + 640.5, 0)
+  for (let turn = 0; turn < 12; turn++) {
+    await page.keyboard.press('PageDown')
+    await expect.poll(() => pageDrawn(page), `turn ${turn + 1}: the page drawn`).toBe(true)
+  }
+  const asked = await relayedPictures(page)
+  expect(asked.length, 'the control: pictures read').toBeGreaterThan(10)
+  expect(new Set(asked).size, 'each once').toBe(asked.length)
+  expect(own, 'none from its own address').toEqual([])
+  expect(await page.evaluate(() => [...document.querySelectorAll('ol.strip img')].map(img => (img as HTMLImageElement).src.slice(0, 5))), 'each drawn from its bytes').toEqual(expect.arrayContaining(['blob:']))
+  expect(new Set(await page.evaluate(() => [...document.querySelectorAll('ol.strip img')].map(img => (img as HTMLImageElement).src.slice(0, 5))))).toEqual(new Set(['blob:']))
+  expect(await page.evaluate(() => (window as unknown as { specPictures: { asked: unknown[] } }).specPictures.asked), 'asked with nothing of the viewer\'s')
+    .toEqual(asked.map(() => ({ headers: [] })))
+  expect(await liveObjectUrls(page), 'the drawn pictures\' alone').toBeLessThanOrEqual(await page.locator('ol.strip img').count() + 4)
+  await modeFromAnotherTab(page, 'overlap')
+  await expect.poll(() => liveObjectUrls(page), 'another mode lets them go').toBe(0)
+  await modeFromAnotherTab(page, 'gaps')
+  await expect.poll(() => liveObjectUrls(page)).toBeGreaterThan(0)
+  await topBar(page).getByRole('link', { name: 'Omniscient Reader' }).evaluate((link: HTMLAnchorElement) => link.click())
+  await expect(page).toHaveURL(new RegExp(`/title/ag:\\([^/]*anilist:119257`))
+  await expect.poll(() => liveObjectUrls(page), 'none once the chapter closes').toBe(0)
+})
+
+test('cut at gaps, the control: with the relay failing, each picture is drawn from its own address, with no Referer, and every page overlaps', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'gaps')
+  await gutters312(page)
+  await relayPictures(page, { fail: true })
+  const own: Promise<[string, string | undefined]>[] = []
+  page.on('request', request => { if (request.url().includes('/made/314/')) own.push(request.allHeaders().then(headers => [request.url(), headers.referer])) })
+  await openChapter(page, EN_312, 30)
+  await expect.poll(() => drawn(page, 1)).toBe(800)
+  await expect.poll(() => coverTop(page), 'no cut: the picture cannot be read').toBe(null)
+  await page.keyboard.press('PageDown')
+  await startsAt(page, -64 + STEP, 'the page overlapped')
+  const asked = await Promise.all(own)
+  expect(asked.map(([url]) => url), 'from their own addresses').toEqual(expect.arrayContaining([madePicture(1), madePicture(2)]))
+  expect(asked.filter(([, referer]) => referer), 'with no Referer').toEqual([])
+  expect((await relayedPictures(page)).length, 'after the relay was asked').toBeGreaterThan(0)
+})
+
+test('in Scroll the strip asks no picture through FKN, each from its own address once, as it always did', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await gutters312(page)
+  const own: string[] = []
+  page.on('request', request => { if (request.url().includes('/made/314/')) own.push(request.url()) })
+  await openChapter(page, EN_312, 30)
+  await readOn(page, 30)
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('ol.strip img')].every(img => (img as HTMLImageElement).complete))).toBe(true)
+  expect(await relayedPictures(page), 'none through FKN').toEqual([])
+  expect(new Set(own).size, 'each once').toBe(own.length)
+  expect(own.length, 'the control: pictures asked').toBeGreaterThan(8)
+  expect(await page.evaluate(() => [...document.querySelectorAll('ol.strip img')].some(img => (img as HTMLImageElement).src.startsWith('blob:'))), 'none drawn from bytes').toBe(false)
+})
+
+test('cut at gaps picked on a page drawn from the pictures\' own addresses finds its cut once their bytes are read, not before', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await gutters312(page)
+  await relayPictures(page, { held: [madePicture(2)] })
+  await openChapter(page, EN_312, 30)
+  await expect.poll(() => pageDrawn(page), 'drawn from their own addresses').toBe(true)
+  await modeFromAnotherTab(page, 'gaps')
+  await expect.poll(() => coverTop(page), 'its last third covered while a picture\'s bytes are read').toBe(600)
+  expect(await boxes(page).nth(1).getAttribute('data-bytes')).toBe('reading')
+  await page.evaluate(() => { (window as unknown as { specPictures: { held: string[] } }).specPictures.held = [] })
+  await expect.poll(() => coverTop(page), 'then down to the cut').toBeCloseTo(64 + 640.5, 0)
+})

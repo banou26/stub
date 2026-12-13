@@ -93,18 +93,19 @@ const keyOf = (mark: number) => Math.round(mark * 1e7)
 /**
  * Where the page starting `at` ends at a gap, down the strip laid out at `edges` (`element`, its boxes `wide`), a page
  * `screen` tall: its last third read from the pictures drawn there, each from the bytes the page holds (./picture-bytes.ts)
- * and so readable, for `findGap`. `pending` while a picture of that third has not arrived; null where it has no gap or
- * a picture of it cannot be read, drawn from its own address or given up on.
+ * and so readable, for `findGap`. `pending` while a picture of that third has not arrived or its bytes are still read;
+ * null where it has no gap or a picture of it cannot be read, drawn from its own address or given up on.
  */
 const cutOf = (element: HTMLOListElement, edges: readonly number[], at: number, screen: number, wide: number): number | null | 'pending' => {
   const from = at + screen * GAP_FROM
   const to = at + screen
   const drawn: [number, HTMLImageElement][] = []
   for (let index = Math.max(0, edges.findIndex(edge => edge > from) - 1); index < edges.length - 1 && edges[index]! < to; index++) {
-    const box = element.children[index]
+    const box = element.children[index] as HTMLElement | undefined
     if (!box || box.classList.contains('failed')) return null
+    // a picture drawn from its own address while its bytes are read is read once they are drawn
     const img = box.querySelector('img')
-    if (!img || !img.complete) return 'pending'
+    if (!img || !img.complete || box.dataset.bytes === 'reading') return 'pending'
     if (!img.currentSrc.startsWith('blob:') || !img.naturalWidth) return null
     drawn.push([index, img])
   }
@@ -168,7 +169,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   const cover = useRef<HTMLDivElement>(null)
   const [ends, setEnds] = useState<readonly [boolean, boolean]>([true, false])
   const turns = useRef(createTurns())
-  // each page's cut once found, by where it starts, at the strip's width and page's height they were found at
+  // each page's cut once found (`markOf`), by where it starts, at the strip's width and page's height they were found at
   const cuts = useRef(new Map<number, number | null>())
   const shape = useRef('')
   const props = useRef({ mode, pictures, heights, page, inset, paused, onTurned, onTap })
@@ -197,9 +198,10 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       if (cut === undefined) {
         const found = cutOf(element, edges, at, screen, width)
         if (found === 'pending') end = next = at + screen * GAP_FROM
-        else cuts.current.set(key, cut = found)
+        // by picture, so a height learned above the page moves the cut with it
+        else cuts.current.set(key, cut = found === null ? null : markOf(edges, found))
       }
-      if (cut !== undefined && cut !== null) end = next = cut
+      if (cut !== undefined && cut !== null) end = next = atMark(edges, cut)
     }
     return { element, edges, screen, at, first: at - scrollY, end, next, left, right, width }
   }
@@ -266,7 +268,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     }
     const element = strip()
     const changed = new MutationObserver(later)
-    if (element) changed.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class'] })
+    if (element) changed.observe(element, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class', 'data-bytes'] })
     element?.addEventListener('load', later, true)
     element?.addEventListener('error', later, true)
     addEventListener('scroll', later, { passive: true })
