@@ -417,7 +417,7 @@ export const style = css`
 
   /* a bar comes back for a control the keyboard reaches, never for the heading the focus goes to after Next, and both
      stay while a menu of theirs is open */
-  &.bars-gone:not(:has(.bar [aria-expanded='true'])) .top:not(:has(:is(a, button):focus-visible, input:focus)) {
+  &.bars-gone:not(:has(.bar [aria-expanded='true'])) .top:not(:has(:is(a, button):focus-visible)) {
     translate: 0 calc(-100% - var(--fkn-inset-top, 0px));
   }
   &.bars-gone:not(:has(.bar [aria-expanded='true'])) .bottom:not(:has(:is(a, button):focus-visible)) {
