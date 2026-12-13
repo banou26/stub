@@ -217,6 +217,8 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
     })
     expect(drawn, `${width} px`).toMatchObject({ after: true, level: true, centred: true, mark: [18, 18], inside: true })
     expect(Math.min(...drawn.box), `${width} px: the target`).toBeGreaterThanOrEqual(target)
+    const tall = await footerWithAndWithout(page)
+    expect(tall.height, `${width} px: the link adds nothing to the footer's height`).toBe(tall.without)
     const [, , , alpha = '1'] = drawn.color.match(/[\d.]+/g)!
     const [under] = drawn.page.match(/\d+/)!.map(Number)
     expect(WHITE_ON_BLACK(Number(alpha), under!), `${width} px: the mark against the page`).toBeGreaterThanOrEqual(3)
