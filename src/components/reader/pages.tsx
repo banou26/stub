@@ -30,6 +30,15 @@ const DRAG = 12
 const CONTROLS = 'a, button, input, select, textarea, label, summary, .bar, .side, .scrim, [role="dialog"], [role="menu"]'
 
 const style = css`
+  /* the reader turns the pages, and the window moves only as they turn, but on the end's page, which scrolls on its own
+     where it is taller than the window; the scroll bar's room is kept, so the strip is as wide as when it scrolls */
+  html:has(&) {
+    scrollbar-gutter: stable;
+  }
+  html:has(&:not(.at-end)) {
+    overflow: hidden;
+  }
+
   & > .page-cover {
     position: fixed;
     bottom: 0;
@@ -150,7 +159,7 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  *
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so a
  * turn leaves no row of the strip only ever under them (`nextStart`). After the last page comes the chapter's end, the
- * strip's end at the page's top. A click or a tap on the window's end third turns to the next page, on its start third
+ * strip's end at the page's top, which scrolls on its own where it is taller than the window. A click or a tap on the window's end third turns to the next page, on its start third
  * to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag and a click with a key held
  * turn nothing. The keys `turnOf` names turn them, and so do the wheel, one page a gesture, and two buttons a keyboard
  * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside
@@ -179,6 +188,8 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   // the highest a page a turn back came to may end, by where it starts, where its cut was not found yet (`gapBand`)
   const floors = useRef(new Map<number, number>())
   const shape = useRef('')
+  // whether the page last drawn was the end's
+  const atEnd = useRef(false)
   const props = useRef({ mode, pictures, heights, page, inset, paused, room, onTurned, onTap })
   props.current = { mode, pictures, heights, page, inset, paused, room, onTurned, onTap }
 
@@ -217,11 +228,15 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     return { edges, screen, at, first: at - scrollY, end, now, left, right, width }
   }
 
-  // the cover and the buttons, for the page now shown: drawn at once after a turn, before the browser paints
-  const paint = () => {
+  // the cover and the buttons, for the page now shown: drawn at once after a turn (`own`), before the browser paints
+  const paint = (own = false) => {
     const now = read()
     if (!now || !cover.current) return
     const { edges, screen, at, first, end, left, right, width } = now
+    const length = edges.at(-1)!
+    // the end's page scrolls on its own, never up into the strip: a scroll over its top is taken back
+    if (atEnd.current && !own && at < length - 0.5) return go(at, length)
+    atEnd.current = at >= length - 0.5
     const { inset } = props.current
     const shown = end !== undefined && end < at + screen
     cover.current.hidden = !shown
@@ -230,13 +245,18 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       cover.current.style.insetInlineStart = `${document.documentElement.dir === 'rtl' ? document.documentElement.clientWidth - right : left}px`
       cover.current.style.inlineSize = `${width}px`
     }
-    const length = edges.at(-1)!
-    setEnds(ends => ends[0] === at <= first + 0.5 && ends[1] === at >= length - 0.5 ? ends : [at <= first + 0.5, at >= length - 0.5])
+    setEnds(ends => ends[0] === at <= first + 0.5 && ends[1] === atEnd.current ? ends : [at <= first + 0.5, atEnd.current])
   }
 
   const go = (from: number, to: number) => {
     scrollTo({ top: scrollY + to - from, behavior: 'instant' })
-    paint()
+    paint(true)
+  }
+
+  // the end's page scrolled down, which a wheel scrolls back up rather than turning
+  const intoEnd = () => {
+    const now = read()
+    return Boolean(now && now.at > now.edges.at(-1)! + 0.5)
   }
 
   /** Turns the page as `turn` says, by a key or not, and whether it did: none past either end. */
@@ -271,6 +291,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   turning.current = turn
 
   useLayoutEffect(() => {
+    atEnd.current = false
     paint()
     let frame = 0
     const later = () => {
@@ -337,7 +358,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       moved += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1)
       if (Math.abs(moved) < WHEEL_TURNS) return
       turned = true
-      turning.current(moved > 0 ? 'next' : 'previous')
+      if (moved > 0 || !intoEnd()) turning.current(moved > 0 ? 'next' : 'previous')
     }
     addEventListener('keydown', keyed, { capture: true })
     addEventListener('pointerdown', down, { capture: true, passive: true })
@@ -352,7 +373,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
   }, [])
 
   return (
-    <div css={style} className="pages">
+    <div css={style} className={ends[1] ? 'pages at-end' : 'pages'}>
       <div ref={cover} className="page-cover" hidden/>
       <button type="button" className="turn previous" aria-disabled={ends[0] || undefined} onClick={() => turn('previous')}>
         <ChevronLeft size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'Previous page', defaultMessage: 'Previous page' })}

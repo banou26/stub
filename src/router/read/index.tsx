@@ -197,13 +197,6 @@ export const style = css`
     overflow-anchor: none;
   }
 
-  /* in a page mode the reader turns the pages, and the window moves only as they turn; its scroll bar's room is kept,
-     so the strip is as wide as when it scrolls */
-  html:has(&.paged) {
-    overflow: hidden;
-    scrollbar-gutter: stable;
-  }
-
   &.with-bottom {
     padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
   }
