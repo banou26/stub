@@ -189,6 +189,18 @@ test('the busy week reads as seven columns at 1920 px and as one list at 1024 an
   }
 })
 
+test('under FKN\'s docked bar the long day\'s name holds under the header the bar moves down', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  await open(page)
+  await expect(cards(days(page).nth(3))).toHaveCount(16)
+  await page.evaluate(() => document.documentElement.style.setProperty('--fkn-inset-top', '48px'))
+  await cards(days(page).nth(3)).nth(10).scrollIntoViewIfNeeded()
+  await page.evaluate(() => scrollBy(0, 200))
+  const header = (await page.locator('header').boundingBox())!
+  expect(header.y, 'the control: the bar moved the header').toBe(48)
+  expect(Math.round((await days(page).nth(3).getByRole('heading', { level: 2 }).boundingBox())!.y)).toBe(Math.round(header.y + header.height))
+})
+
 test('the steps: Previous week and Today wait on the first week, Next week leads on while a release lies past the week shown, by keys alone', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
