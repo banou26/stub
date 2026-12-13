@@ -186,8 +186,23 @@ const APOTHECARY_RELATIONS = ([
   ['OTHER', 'MUSIC', 'Beyond the Clouds, Only Me Downwind'],
 ] as const).map(([relationType, format, english], index) => ({ relationType, node: { id: 900021 + index, type: 'ANIME', format, status: 'FINISHED', title: { english } } }))
 const ONE_PIECE = { id: 900030, type: 'ANIME', format: 'TV', status: 'RELEASING', title: { english: 'One Piece' } }
+/**
+ * The works a spec gave AniList, written to the origin's storage at spec/anilist.json as tests/calendar.spec.ts writes
+ * them: `season`, which a browse of a season lists, each in the season asked, and `more`, answered by id alone. Each
+ * names its next episode, which the rig records for no work of its own.
+ */
+type SpecAnilist = { season: { id: number }[], more?: { id: number }[] }
+const specAnilist = async (): Promise<SpecAnilist | undefined> => {
+  try {
+    const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec')
+    return JSON.parse(await (await (await directory.getFileHandle('anilist.json')).getFile()).text()) as SpecAnilist
+  } catch {
+    return undefined
+  }
+}
+
 // a weekly show AniList schedules from its 4th episode, a day after it is asked, and AniZip lists undated from there
-const AIRING = { id: 900080, idMal: 900080, type: 'ANIME', format: 'TV', status: 'RELEASING', title: { english: 'Spec Airing' } }
+const AIRING ={ id: 900080, idMal: 900080, type: 'ANIME', format: 'TV', status: 'RELEASING', title: { english: 'Spec Airing' } }
 const airsAt = (episode: number) => Math.floor(Date.now() / 1000) + ((episode - 4) * 7 + 1) * 86_400
 // a film AniList and MyAnimeList date by its year alone, as they do ONE PIECE FILM: GOD VALLEY (2026-10-17)
 const YEAR_FILM = { id: 900100, idMal: 900100, type: 'ANIME', format: 'MOVIE', status: 'NOT_YET_RELEASED', title: { english: 'Spec Year Film' }, startDate: { year: 2099, month: null, day: null } }
@@ -386,6 +401,8 @@ const TMDB: Record<string, string> = {
 // Look Back (anilist:136807), a one-shot read signed out on 2026-12-06, answers by id alone with Chainsaw Man's credits,
 // listed by no browse, and so does Solo Leveling (anilist:105398), a Korean webtoon read signed out on 2026-12-11 with
 // its credits. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
+// AniList's browse of a season lists the works a spec wrote to the origin's storage, and answers each by id
+// (`specAnilist`); with none written it lists nothing.
 // TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
 // Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic; and
@@ -444,16 +461,22 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     return Response.json(BREAKING_BAD_ANSWER)
   }
   if (input !== 'https://graphql.anilist.co/' || typeof init?.body !== 'string') return undefined
-  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string } }
+  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string, season?: string, seasonYear?: number } }
   const manga = variables.idMal !== undefined && query.includes('idMal: $idMal, type: MANGA')
   if (query.includes('Page(') && query.includes('type: MANGA')) {
     const media = BROWSED_BOOKS.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
       && (!variables.search || Object.values(book.title).some(title => title?.toLowerCase().includes(variables.search!.toLowerCase()))))
     return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
   }
-  if (query.includes('Page(')) return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media: [] } } })
+  if (query.includes('Page(')) {
+    const season = variables.season && !variables.search ? (await specAnilist())?.season ?? [] : []
+    return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media: season.map(media => ({ ...media, season: variables.season, seasonYear: variables.seasonYear })) } } })
+  }
   const { characters, staff, studios } = BEBOP
   const credits = query.includes('characters(') ? { characters, staff, studios } : {}
+  const spec = variables.id === undefined ? undefined : await specAnilist()
+  const specMedia = [...spec?.season ?? [], ...spec?.more ?? []].find(({ id }) => id === variables.id)
+  if (specMedia) return Response.json({ data: { Media: { ...specMedia, ...credits } } })
   if (variables.id === SEQUEL.id) return Response.json({ data: { Media: { ...SEQUEL, ...query.includes('characters(') ? SEQUEL_CREDITS : {}, relations: { edges: SEQUEL_RELATIONS } } } })
   if (variables.id === THIRD.id) return Response.json({ data: { Media: { ...THIRD, ...credits } } })
   if (variables.id === UNSAFE.id) return Response.json({ data: { Media: { ...UNSAFE, ...credits } } })
