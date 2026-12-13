@@ -20,6 +20,7 @@ import { SAUCENAO_ORIGIN } from '../../scene/saucenao'
 import { sceneMatchUri } from '../../scene/search'
 import { SceneItem, sceneErrorDescriptor, useScene } from './scene'
 import { PictureButton, usePictureInput, usePictureSearch } from './picture'
+import { kindLabel } from '../../components/kind-tag'
 import MediaTitle from '../../components/media-title'
 import MediaCard from '../../components/media-card'
 import MediaRow from '../../components/media-row'
@@ -469,7 +470,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
     grid: {
       className: 'grid',
       item: (node: SearchCardFragment) =>
-        <MediaTitle media={node} to={getRoutePath(Route.MEDIA, { uri: node.uri, name: node.titles?.at(0)?.title })} ellipsis={false}/>,
+        <MediaTitle media={node} to={getRoutePath(Route.MEDIA, { uri: node.uri, name: node.titles?.at(0)?.title })} ellipsis={false} kind={kindLabel(node)}/>,
     },
     card: {
       className: 'cards',

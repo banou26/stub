@@ -73,6 +73,25 @@ const style = css`
       color: white;
       position: relative;
     }
+
+    .kind-line {
+      margin: -0.2rem 0 0.9rem;
+      font-size: 1.3rem;
+      font-weight: 600;
+      line-height: 1.6rem;
+    }
+  }
+
+  /* a band a tenth darker under a kind line: a word this small over a white cover reads at 3.98 to 1 on 50% black, and
+     at 5.74 to 1 on 60% */
+  &.kinded .information {
+    background:
+      linear-gradient(
+        0deg,
+        rgba(0,0,0,0.6) 0%,
+        rgba(0,0,0,0.6) calc(100% - 1rem),
+        rgba(0,0,0,0) 100%
+      );
   }
 
   &.full-title .information,
@@ -93,7 +112,8 @@ const style = css`
 }
 `
 
-const MediaTitle = ({ media, to, ellipsis = true, standIn = false, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner, to: Path, ellipsis?: boolean, standIn?: boolean }) => {
+/** A cover card with its title over the picture, and `kind`, when given, as a line of its own under the title. */
+const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner, to: Path, ellipsis?: boolean, standIn?: boolean, kind?: string }) => {
   const title = media.titles?.at(0)?.title
   const coverUrl = useCoverUrl(media.covers, media, { standIn, box: CARD_BOX })
 
@@ -101,7 +121,7 @@ const MediaTitle = ({ media, to, ellipsis = true, standIn = false, children, ...
     <div
       {...rest}
       css={style}
-      className={`card category-item${ellipsis ? '' : ' full-title'}`}
+      className={`card category-item${ellipsis ? '' : ' full-title'}${kind ? ' kinded' : ''}`}
       style={{ ...(typeof rest.style === 'object' ? rest.style : undefined), backgroundImage: coverUrl && `url(${coverUrl})` }}
     >
       <Link
@@ -115,6 +135,7 @@ const MediaTitle = ({ media, to, ellipsis = true, standIn = false, children, ...
               {ellipsis ? <TextEllipsis key={title}>{title}</TextEllipsis> : title}
             </Link>
           </div>
+          {kind ? <div className="kind-line">{kind}</div> : undefined}
       </div>
       {children}
     </div>
