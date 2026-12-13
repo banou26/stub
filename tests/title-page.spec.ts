@@ -975,6 +975,7 @@ test('Themes lists each song, plays one at a time in the media player under its 
   await expect(rows.nth(0).locator('video')).toHaveAttribute('src', 'https://v.animethemes.moe/SousouNoFrieren-OP1.webm')
   await advances()
   await expect.poll(playerLoaded).toBe(true)
+  await expect(rows.nth(0).locator('[data-ambient-glow]'), 'the local video starts with ambient mode on').toHaveAttribute('data-active', 'true')
   await expect(rows.nth(0).getByRole('button', { name: 'Full screen' }), 'the media player\'s controls').toHaveCount(1)
   await rows.nth(1).getByRole('button', { name: 'Play' }).click()
   await expect(videos).toHaveCount(1)

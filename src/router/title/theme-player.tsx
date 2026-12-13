@@ -14,7 +14,7 @@ const ThemePlayer = ({ url }: { url: string }) => {
   // the video is ours and the player only drives it: a WebM the browser plays needs no remux
   return (
     <LeftToRight>
-      <MediaPlayer media={video} shortcuts="player" language={locale}>
+      <MediaPlayer media={video} shortcuts="player" language={locale} ambientMode>
         <video ref={setVideo} src={url} playsInline/>
       </MediaPlayer>
     </LeftToRight>
