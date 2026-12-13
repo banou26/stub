@@ -48,7 +48,8 @@ const scrolls = (target: Element, down: boolean) => {
 
 const style = css`
   /* the reader turns the pages, and the window moves only as they turn, but on the end's page, which scrolls on its own
-     where it is taller than the window; the scroll bar's room is kept, so the strip is as wide as when it scrolls */
+     where it is taller than the window, as far as it goes; the scroll bar's room is kept, so the strip is as wide as when
+     it scrolls */
   html:has(&) {
     scrollbar-gutter: stable;
   }
@@ -178,13 +179,14 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so
  * a turn either way leaves no row of the strip only ever under them (`nextStart`, `createTurns`), also back to a page a
  * turn forward made with the bars gone. After the last page comes the chapter's end, the strip's end at the page's top,
- * which scrolls on its own where it is taller than the window. A click or a tap on the window's end third turns to the
- * next page, on its start third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag
- * and a click with a key held turn nothing. The keys `turnOf` names turn them, and so do the wheel, over the bars and the
- * sidebar too, and a swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until focused. A
- * turn past either end turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told each turn, by
- * a key or not, not a jump to the first or last page. Nothing is turned while `paused`, and the keys that would turn a
- * page open no chapter then.
+ * which scrolls on its own where it is taller than the window, down to its last row, and a swipe down from inside it
+ * scrolls back up and turns nothing. A click or a tap on the window's end third turns to the next page, on its start
+ * third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag and a click with a key
+ * held turn nothing. The keys `turnOf` names turn them, and so do the wheel, over the bars and the sidebar too, and a
+ * swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until focused. A turn past either end
+ * turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told each turn, by a key or not, not a
+ * jump to the first or last page. Nothing is turned while `paused`, and the keys that would turn a page open no chapter
+ * then.
  */
 export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, room, onTurned, onTap }: {
   mode: PageMode
@@ -395,11 +397,13 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       turned = true
       if (moved > 0 || !intoEnd()) turning.current(moved > 0 ? 'next' : 'previous')
     }
-    // one finger at the page's own scale: a pinch, and a finger on a zoomed page, which pans it, turn nothing
-    let touched: readonly [number, number] | undefined
+    // one finger at the page's own scale: a pinch, and a finger on a zoomed page, which pans it, turn nothing. And
+    // whether it starts inside the end's page scrolled down, where a finger down the screen scrolls it back up and turns
+    // nothing, even once it is back at the top
+    let touched: readonly [number, number, boolean] | undefined
     const started = (event: TouchEvent) => {
       const touch = event.touches[0]
-      touched = event.touches.length === 1 && touch && inPage(event) && (visualViewport?.scale ?? 1) < 1.01 ? [touch.clientX, touch.clientY] : undefined
+      touched = event.touches.length === 1 && touch && inPage(event) && (visualViewport?.scale ?? 1) < 1.01 ? [touch.clientX, touch.clientY, intoEnd()] : undefined
     }
     const swiping = (event: TouchEvent) => {
       if (!touched) return
@@ -412,7 +416,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       touched = undefined
       if (!from || !touch || event.touches.length) return
       const [x, y] = [touch.clientX - from[0], touch.clientY - from[1]]
-      if (Math.abs(y) < SWIPE || Math.abs(y) < Math.abs(x) * 1.5 || (y > 0 && intoEnd())) return
+      if (Math.abs(y) < SWIPE || Math.abs(y) < Math.abs(x) * 1.5 || (y > 0 && (from[2] || intoEnd()))) return
       turning.current(y < 0 ? 'next' : 'previous')
     }
     addEventListener('keydown', keyed, { capture: true })

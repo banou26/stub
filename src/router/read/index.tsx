@@ -201,9 +201,19 @@ export const style = css`
     padding-bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
   }
 
-  /* room under the strip for its end to be a page of its own, at the window's top */
-  &.paged {
-    padding-bottom: 100vh;
+  /* room under the strip for its end to be a page of its own at the window's top, under stub's header beside the
+     sidebar: a box at the strip's end out of the flow, so the end's page scrolls only as far as what it shows goes */
+  &.paged > .strip::after {
+    content: '';
+    position: absolute;
+    inline-size: 1px;
+    block-size: 100vh;
+    block-size: 100dvh;
+    pointer-events: none;
+  }
+  &.paged.with-side > .strip::after {
+    block-size: calc(100vh - var(--top));
+    block-size: calc(100dvh - var(--top));
   }
 
   /* each picture a page from the window's top, the bars over it as over the strip */

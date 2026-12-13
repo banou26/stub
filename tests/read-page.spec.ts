@@ -4995,3 +4995,61 @@ test('in a page mode a wheel turns a page over the bars and the sidebar as over 
   await over(sidebar(page).locator('h1'))
   await wheelDown('over the sidebar')
 })
+
+test.describe('the end\'s page on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('where the end fits the window, a swipe up and Space leave it where it is, the next chapter\'s card in sight', async ({ page }) => {
+    await keepMode(page, 'overlap')
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await rowsAnswered(page, 'webtoon:en.2154-313')
+    const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+    await page.keyboard.press('End')
+    await page.keyboard.press('PageDown')
+    await startsAt(page, length, 'the end\'s page')
+    expect(await page.locator('.tracking').evaluate(row => row.getBoundingClientRect().bottom), 'the control: the end fits the window').toBeLessThan(844 - 68)
+    await swipe(page, [195, 700], [195, 200])
+    await page.waitForTimeout(400)
+    await startsAt(page, length, 'a swipe up moves nothing')
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(400)
+    await startsAt(page, length, 'nor does Space')
+    await expect(page.locator('.end .card')).toBeInViewport({ ratio: 1 })
+  })
+})
+
+test.describe('the end\'s page taller than the window, on a touch screen', () => {
+  test.use({ viewport: { width: 720, height: 450 }, isMobile: true, hasTouch: true })
+
+  test('swipes up scroll it down to its last row and no further, and a long swipe down from inside it goes back to its top and turns no page', async ({ page }) => {
+    await keepMode(page, 'overlap')
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await rowsAnswered(page, 'webtoon:en.2154-313')
+    const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+    await page.keyboard.press('End')
+    await page.keyboard.press('PageDown')
+    await startsAt(page, length, 'the end\'s page')
+    const room = await bottomBar(page).evaluate(bar => (bar as HTMLElement).offsetHeight)
+    for (let swipes = 0; swipes < 3; swipes++) await swipe(page, [360, 400], [360, 100])
+    await page.waitForTimeout(400)
+    expect(await pageStart(page), 'scrolled into it').toBeGreaterThan(length + 10)
+    expect(await page.locator('.tracking').evaluate(row => row.getBoundingClientRect().bottom), 'its last row over the bottom bar\'s room, nothing blank under it').toBeGreaterThanOrEqual(450 - room - 1)
+    // 100 px into it, a finger put where nothing is to press near the top
+    await page.evaluate(over => scrollBy({ top: over, behavior: 'instant' }), length + 100 - await pageStart(page))
+    await startsAt(page, length + 100)
+    const free = await page.evaluate(() => {
+      for (let y = 10; y < 200; y += 5) {
+        for (const x of [8, 360, 712]) {
+          if (!document.elementFromPoint(x, y)?.closest('a, button, input, select, textarea, label, summary')) return [x, y] as const
+        }
+      }
+      return undefined
+    })
+    expect(free, 'the control: a place to put a finger').toBeDefined()
+    await swipe(page, free!, [free![0], 440])
+    await page.waitForTimeout(400)
+    await startsAt(page, length, 'back at its top, and no page turned')
+  })
+})
