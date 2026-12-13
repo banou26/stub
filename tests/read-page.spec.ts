@@ -5069,3 +5069,26 @@ test('one picture each: a place kept on the eighth of 30 pictures, 233 thousandt
   await expect(place(page), 'reopened').toHaveText('23%', { timeout: 30_000 })
   await startsAt(page, 7 * SCREEN, 'on the eighth picture')
 })
+
+test('in a page mode a click on the picture that closes Width\'s or Reading\'s open menu, or leaves the reader\'s search field, turns no page; the next one does', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  for (const [control, name] of [[widthControl(page), 'Width'], [readingControl(page), 'Reading']] as const) {
+    await page.mouse.move(1340, 450)
+    await expect.poll(() => bars(page)).toEqual([true, true])
+    await control.click()
+    await expect(page.getByRole('menu'), `${name}: open`).toBeVisible()
+    await page.mouse.click(1000, 450)
+    await expect(page.getByRole('menu'), `${name}: closed by the click`).toHaveCount(0)
+    await page.waitForTimeout(300)
+    await startsAt(page, -64, `${name}: no page turned`)
+  }
+  await topBar(page).getByRole('textbox', { name: 'Search' }).focus()
+  await page.mouse.click(1000, 450)
+  await page.waitForTimeout(300)
+  await startsAt(page, -64, 'the field left, no page turned')
+  await page.mouse.click(1000, 450)
+  await startsAt(page, -64 + STEP, 'the control: the next click turns')
+})

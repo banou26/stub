@@ -32,6 +32,9 @@ const SWIPE = 40
 /** What the page's clicks and swipes leave alone: a control, the bars, the sidebar, a panel and a menu. */
 const CONTROLS = 'a, button, input, select, textarea, label, summary, .bar, .side, .scrim, [role="dialog"], [role="menu"]'
 
+/** A field, which a click away from it leaves rather than turning a page. */
+const FIELDS = 'input, select, textarea, [contenteditable]'
+
 /**
  * What a wheel over it turns no page from: a panel and a menu. Over the bars and the sidebar it turns one, as it scrolls
  * the strip there in Scroll.
@@ -181,12 +184,12 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * turn forward made with the bars gone. After the last page comes the chapter's end, the strip's end at the page's top,
  * which scrolls on its own where it is taller than the window, down to its last row, and a swipe down from inside it
  * scrolls back up and turns nothing. A click or a tap on the window's end third turns to the next page, on its start
- * third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag and a click with a key
- * held turn nothing. The keys `turnOf` names turn them, and so do the wheel, over the bars and the sidebar too, and a
- * swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until focused. A turn past either end
- * turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told each turn, by a key or not, not a
- * jump to the first or last page. Nothing is turned while `paused`, and the keys that would turn a page open no chapter
- * then.
+ * third to the one before, mirrored right to left; on the middle third it calls `onTap`; a drag, a click with a key held,
+ * and one that closes an open menu or leaves a field turn nothing. The keys `turnOf` names turn them, and so do the
+ * wheel, over the bars and the sidebar too, and a swipe up or down, one page a gesture, and two buttons a keyboard
+ * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside (`stepOf`).
+ * `onTurned` is told each turn, by a key or not, not a jump to the first or last page. Nothing is turned while `paused`,
+ * and the keys that would turn a page open no chapter then.
  */
 export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, room, onTurned, onTap }: {
   mode: PageMode
@@ -365,8 +368,11 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       const target = event.target as Element
       return !props.current.paused && target instanceof Element && Boolean(area()?.contains(target)) && !target.closest(CONTROLS)
     }
-    let pressed: readonly [number, number] | undefined
-    const down = (event: PointerEvent) => { if (event.isPrimary) pressed = [event.clientX, event.clientY] }
+    // where a press starts, and whether a menu was open or a field had the focus then, before the press takes either away
+    let pressed: readonly [number, number, boolean] | undefined
+    const down = (event: PointerEvent) => {
+      if (event.isPrimary) pressed = [event.clientX, event.clientY, Boolean(document.querySelector('[role="menu"]') || document.activeElement?.closest(FIELDS))]
+    }
     const clicked = (event: MouseEvent) => {
       const from = pressed
       pressed = undefined
@@ -375,7 +381,8 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       if (!from || Math.hypot(event.clientX - from[0], event.clientY - from[1]) > DRAG) return
       const side = sideOf(event.clientX, innerWidth, rtl())
       if (side === 'middle') props.current.onTap()
-      else turning.current(side)
+      // one that closes a menu or leaves a field does only that, as in Scroll it moves nothing
+      else if (!from[2]) turning.current(side)
     }
     let rested = -Infinity
     let moved = 0
