@@ -31,6 +31,17 @@ const dedupe = (uris: string[]): string[] => {
 export const comparablePluginUri = (uri: string): string =>
   uri.trim().replace(/\/+$/, '').replace(/@\d[^@/]*$/, '')
 
+/**
+ * A source's address as a viewer typed it, in the form FKN's installer takes: a pasted link, `https://host[/path]`,
+ * becomes `https:host[/path]` with no trailing slash, as stub's own links write one. Anything else is handed over as
+ * typed, so what is no address of a source is refused as before.
+ */
+export const typedPluginUri = (typed: string): string => {
+  const trimmed = typed.trim()
+  const link = /^https:\/\/([^/].*?)\/*$/.exec(trimmed)
+  return link ? `https:${link[1]}` : trimmed
+}
+
 export const readPluginUris = (url: string, base?: string): string[] => {
   const parsed = parse(url, base)
   if (!parsed) return []

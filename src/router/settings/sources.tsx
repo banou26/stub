@@ -19,6 +19,7 @@ import { readDisabledSources, setSourceEnabled, turnSourcesOn, watchDisabledSour
 import { mergeOrder, readMergeOrder, watchMergeOrder, writeMergeOrder } from '../../sources/merge-order'
 import { DEFAULT_PLAY_ORDER, moved, playOrder, readPlayOrder, watchPlayOrder, writePlayOrder } from '../../sources/play-order'
 import { siteAsks } from '../../site'
+import { typedPluginUri } from '../../utils/plugin-links'
 import { pluginName } from '../../utils/use-plugin-statuses'
 import { READING_ORIGINS } from '../../worker/graph/plugins/origins'
 import { SourceAccount } from './accounts'
@@ -624,15 +625,15 @@ export const SourcesSection = (accounts: AccountsProps) => {
 
   const onAdd = (event: Event) => {
     event.preventDefault()
-    const trimmed = uri.trim()
-    if (!trimmed || adding) return
+    const address = typedPluginUri(uri)
+    if (!address || adding) return
     setAdding(true)
     setAddError('')
-    installPlugin(trimmed)
+    installPlugin(address)
       // null is the viewer declining FKN's confirm, which keeps the address to try again
       .then(installed => { if (installed) setUri('') })
       .catch(error => {
-        console.warn(`Source '${trimmed}' could not be added:`, error)
+        console.warn(`Source '${address}' could not be added:`, error)
         setAddError(intl.formatMessage({ id: 'Could not add this source. Check the address.', defaultMessage: 'Could not add this source. Check the address.' }))
       })
       .finally(() => {

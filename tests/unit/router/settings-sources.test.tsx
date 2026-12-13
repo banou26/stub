@@ -316,6 +316,29 @@ test('an address FKN refuses says so in one line under the group, marks the grou
   expect(host.querySelector('.group')!.classList.contains('invalid')).toBe(false)
 })
 
+// what the field hands FKN's installer for each address typed, the installer added it or not
+const handed = async (typed: string) => {
+  const { host } = render()
+  await typeAddress(host, typed)
+  await submit(host)
+  await flush()
+  return calls.installPlugin.mock.lastCall?.[0]
+}
+
+// APP-1461 (Settings refuses a source's address typed as https://host): FKN's installer takes `https:host` alone, and
+// read a pasted link as no address
+test('a source\'s address typed as an https link is handed over in the installer\'s form, its path kept', async () => {
+  expect(await handed('https://sources.spec.test')).toBe('https:sources.spec.test')
+  expect(await handed('  https://sources.spec.test/  ')).toBe('https:sources.spec.test')
+  expect(await handed('https://sources.spec.test/one/two//')).toBe('https:sources.spec.test/one/two')
+})
+
+test('the installer\'s own forms, an http link and anything else are handed over as typed', async () => {
+  for (const typed of ['https:sources.spec.test', 'https:sources.spec.test/one/', 'npm:@spec/one', 'http://sources.spec.test', 'https://', 'nope']) {
+    expect(await handed(`  ${typed} `), typed).toBe(typed)
+  }
+})
+
 test('declining FKN\'s confirm keeps the address, and an empty one asks nothing', async () => {
   calls.installPlugin.mockResolvedValueOnce(null)
   const { host } = render()
