@@ -141,9 +141,9 @@ export const openWidget = async (page: Page, query: Record<string, string | numb
 }
 
 /** What the made page recorded. */
-export type Harness = { calls: string[], heights: number[], opened: string[], saves: number, writes: unknown[], failSaves: boolean, saveDelay: number, panel: { data: unknown, height: number } }
+export type Harness = { calls: string[], heights: number[], opened: string[], saves: number, writes: unknown[], failSaves: boolean, panel: { data: unknown, height: number } }
 
 export const harnessOf = (page: Page) => page.evaluate(() => {
-  const { calls, heights, opened, saves, writes, failSaves, saveDelay, panel } = (window as unknown as { harness: Harness }).harness
-  return { calls, heights, opened, saves, writes, failSaves, saveDelay, panel } as Harness
+  const { calls, heights, opened, saves, writes, failSaves, panel } = (window as unknown as { harness: Harness }).harness
+  return { calls, heights, opened, saves, writes, failSaves, panel } as Harness
 })

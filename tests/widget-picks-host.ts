@@ -44,7 +44,8 @@ const harness = {
   saves: 0,
   writes: [] as (WidgetData | null)[],
   failSaves: false,
-  saveDelay: 0,
+  holdNextSave: false,
+  releaseSave: undefined as (() => void) | undefined,
   setTheme: (theme: Theme, accent: Accent | null) => {
     harness.theme = theme
     harness.accent = accent
@@ -92,8 +93,12 @@ const clicked = () => navigator.userActivation?.isActive === true && document.ac
 const write = oneAtATime(async (data) => {
   if (JSON.stringify(data) === JSON.stringify(harness.panel.data ?? null)) return true
   harness.writes.push(data)
-  if (harness.saveDelay) await new Promise(resolve => setTimeout(resolve, harness.saveDelay))
   if (harness.failSaves) return false
+  if (harness.holdNextSave) {
+    harness.holdNextSave = false
+    await new Promise<void>(resolve => { harness.releaseSave = resolve })
+    harness.releaseSave = undefined
+  }
   harness.panel.data = data ?? undefined
   tell()
   return true

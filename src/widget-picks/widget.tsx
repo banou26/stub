@@ -47,7 +47,7 @@ const View = ({ host, picks, holder, onEdit, edit }: {
     )
   }
   return (
-    <div ref={root} css={viewStyle} data-state="shown">
+    <div ref={root} css={viewStyle} data-state="shown" style={{ '--footer': holder ? '54px' : '0px' }}>
       <Shelf picks={picks} open={open}/>
       {holder && (
         <div className="foot">

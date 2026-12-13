@@ -4,7 +4,8 @@ import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/hooks'
 
 import { coverSources, MAX_PICKS, stubLink } from './data'
-import { shelfLayout } from './layout'
+import { PADDING, shelfLayout } from './layout'
+import { FULL_HEIGHT } from './ui'
 
 const artStyle = css`
   position: relative;
@@ -66,7 +67,20 @@ const shelfStyle = css`
   .title { ${clamp(2)} font-size: 0.78125rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; hyphens: auto; }
   &[data-columns='4'] .title { font-size: 0.71875rem; }
   &[data-kind='cards'] a { grid-template-columns: var(--cover) minmax(0, 1fr); align-items: start; gap: 12px; }
-  &[data-kind='cards'] .title { display: block; font-size: 0.9375rem; line-height: 1.35; }
+  /* Thirteen lines at double text size still leave room for the editor controls. */
+  &[data-kind='cards'] .title { -webkit-line-clamp: 13; font-size: 0.9375rem; line-height: 1.35; }
+
+  /* Reserve two lines of text per tile before sizing the cover. Social caps the frame height even at
+     larger text sizes. The editor has a 44px button and a 10px gap below the shelf. */
+  &[data-kind='tiles'] a {
+    font-size: 0.78125rem;
+    line-height: 1.3;
+    --row: calc((${FULL_HEIGHT} - ${2 * PADDING}px - var(--footer, 0px) + 12px) / var(--rows) - 12px);
+  }
+  &[data-kind='tiles'] [data-art] {
+    justify-self: center;
+    inline-size: min(100%, max(24px, (var(--row) - 6px - 2lh) * 2 / 3));
+  }
 `
 
 /**
@@ -80,10 +94,10 @@ export const Shelf = ({ picks: all, open }: { picks: readonly AnimePick[], open:
   const columns = layout.kind === 'cards' ? `repeat(${layout.columns}, minmax(0, 360px))` : `repeat(${layout.columns}, ${Math.floor(layout.cover * 100) / 100}px)`
   return (
     <ul css={shelfStyle} data-kind={layout.kind} data-columns={layout.columns}
-      style={{ gridTemplateColumns: columns, gap: `12px ${layout.gap}px`, '--cover': `${layout.cover}px` }}>
+      style={{ gridTemplateColumns: columns, gap: `12px ${layout.gap}px`, '--cover': `${layout.cover}px`, '--rows': Math.ceil(picks.length / layout.columns) }}>
       {picks.map(pick => (
         <li key={pick[0]} data-pick>
-          <a href={stubLink(pick[0])} title={layout.kind === 'tiles' ? pick[1] : undefined}
+          <a href={stubLink(pick[0])} title={pick[1]}
             onClick={(event) => { event.preventDefault(); open(pick) }}
             onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); open(pick) } }}>
             <Art pick={pick} sizes={`${Math.ceil(layout.cover)}px`}/>

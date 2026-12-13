@@ -106,11 +106,11 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
   const [search, setSearch] = useState<Search>({ state: 'idle', items: [], term: '' })
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<Status>('idle')
-  const saves = useRef(0)
   const lastSave = useRef(Promise.resolve(true))
   const [focus, setFocus] = useState<{ id: number, what: 'up' | 'down' | 'remove' } | { index: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
+  const finish = useRef<HTMLButtonElement>(null)
   useFit(host, root)
 
   useEffect(() => { field.current?.focus() }, [])
@@ -144,13 +144,13 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
   }, [focus])
 
   const save = (next: readonly AnimePick[]) => {
-    const ticket = ++saves.current
     setStatus('saving')
-    lastSave.current = host.save(dataOf(next)).catch(() => false).then((ok) => {
-      if (ticket === saves.current) setStatus(ok ? 'saved' : 'failed')
+    const pending = host.save(dataOf(next)).catch(() => false).then((ok) => {
+      if (pending === lastSave.current) setStatus(ok ? 'saved' : 'failed')
       return ok
     })
-    return lastSave.current
+    lastSave.current = pending
+    return pending
   }
   const change = (next: readonly AnimePick[]) => {
     if (next === latest.current) return
@@ -159,7 +159,15 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
     void save(next)
   }
   const done = async () => {
-    if (await lastSave.current || await save(latest.current)) onClose()
+    // A new edit while Done waits supersedes this press, even if its retry succeeds.
+    const pending = lastSave.current
+    const ok = await pending
+    if (pending !== lastSave.current) return
+    if (!ok) {
+      const retry = save(latest.current)
+      if (!await retry || retry !== lastSave.current) return
+    }
+    onClose()
   }
 
   return (
@@ -205,7 +213,8 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
           <div className="scroll found" aria-live="polite">
             {search.state === 'searching' && <p className="line">{t(MESSAGES.searching)}</p>}
             {search.state === 'failed' && (
-              <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry onClick={() => setAttempt(n => n + 1)}>{t(MESSAGES.retry)}</button></p>
+              <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry
+                onClick={() => { field.current?.focus(); setAttempt(n => n + 1) }}>{t(MESSAGES.retry)}</button></p>
             )}
             {search.state === 'refused' && <p className="line">{t(MESSAGES.searchRefused)}</p>}
             {search.state === 'done' && search.items.length === 0 && <p className="line">{t(MESSAGES.nothing, { term: search.term })}</p>}
@@ -238,8 +247,9 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
       </div>
       <div className="foot">
         <span role="status" data-status={status}>{STATUS[status] && t(STATUS[status])}</span>
-        {status === 'failed' && <button type="button" css={buttonStyle} data-again onClick={() => void save(latest.current)}>{t(MESSAGES.tryAgain)}</button>}
-        <button type="button" css={buttonStyle} className="primary end" data-done onClick={() => void done()}>{t(MESSAGES.done)}</button>
+        {status === 'failed' && <button type="button" css={buttonStyle} data-again
+          onClick={() => { finish.current?.focus(); void save(latest.current) }}>{t(MESSAGES.tryAgain)}</button>}
+        <button ref={finish} type="button" css={buttonStyle} className="primary end" data-done onClick={() => void done()}>{t(MESSAGES.done)}</button>
       </div>
     </div>
   )

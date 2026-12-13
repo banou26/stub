@@ -161,6 +161,26 @@ test.describe('a visitor', () => {
     expect((await harnessOf(page)).panel.height).toBeLessThanOrEqual(640)
   })
 
+  test('larger text, with titles near their 120 bytes, still shows every pick whole under Social\'s 640 px', async ({ page }) => {
+    test.setTimeout(120_000)
+    // 119 bytes each, as cutTitle keeps them
+    const titles = ['The Misfit of Demon King Academy: History’s Strongest Demon King Reincarnates and Goes to School with His Descendants', '魔王学院の不適合者 ～史上最強の魔王の始祖、転生して子孫たちの学校へ通う～ 第二期']
+    const cases: [number, number, Record<string, string | number>][] = [[648, 1, {}], [648, 3, {}], [242, 1, {}], [242, 12, {}], [242, 12, { place: 'editor', editing: 1 }], [312, 12, { place: 'editor', editing: 1 }]]
+    for (const [width, count, more] of cases) {
+      const picks = FIXTURE.picks.slice(0, count).map(([cover], index) => [cover, titles[index % 2]])
+      for (const text of ['150%', '200%']) {
+        const name = `${count} at ${width} ${JSON.stringify(more)}, text ${text}`
+        await openWidget(page, { ...more, width, data: JSON.stringify({ picks, v: 1 }) })
+        await frameOf(page).evaluate((size) => { document.documentElement.style.fontSize = size }, text)
+        await settle(page)
+        const size = await sizes(page)
+        expect(size.picks, name).toBe(count)
+        expect(size.content, name).toBeLessThanOrEqual(size.inner)
+        expect(size.sideways, name).toBe(0)
+      }
+    }
+  })
+
   test('a press on a pick asks Social to open the work\'s page in Stub, and saves nothing', async ({ page }) => {
     await openWidget(page, { picks: 3 })
     await widget(page).getByText('Attack on Titan').click()
@@ -427,6 +447,39 @@ test.describe('the holder in Social\'s editor', () => {
     expect(((await harnessOf(page)).panel.data as { picks: string[][] }).picks.map(pick => pick[1])).toEqual(['Attack on Titan', 'Frieren: Beyond Journey’s End'])
   })
 
+  for (const retry of [false, true]) {
+    test(`Done waits for its ${retry ? 'retry' : 'save'} and leaves a later failed edit open`, async ({ page }) => {
+      await openWidget(page, { place: 'editor', editing: 1, picks: 2 })
+      const picker = widget(page)
+      await picker.locator('[data-edit]').click()
+      await page.evaluate(fail => {
+        const { harness } = window as unknown as { harness: { failSaves: boolean, holdNextSave: boolean } }
+        harness.failSaves = fail
+        harness.holdNextSave = true
+      }, retry)
+      await picker.getByRole('button', { name: 'Move Attack on Titan up' }).click()
+      if (retry) {
+        await expect(picker.getByRole('status')).toHaveText('Not saved.')
+        await page.evaluate(() => { (window as unknown as { harness: { failSaves: boolean } }).harness.failSaves = false })
+      }
+      await picker.locator('[data-done]').click()
+      await expect.poll(async () => (await harnessOf(page)).saves).toBe(retry ? 2 : 1)
+      await picker.locator('[data-remove]').first().click()
+      await expect.poll(async () => (await harnessOf(page)).saves).toBe(retry ? 3 : 2)
+      await page.evaluate(() => {
+        const { harness } = window as unknown as { harness: { failSaves: boolean, releaseSave: () => void } }
+        harness.failSaves = true
+        harness.releaseSave()
+      })
+      await expect(picker.getByRole('status')).toHaveText('Not saved.')
+      await expect(picker.locator('[data-row]')).toHaveCount(1)
+      await page.evaluate(() => { (window as unknown as { harness: { failSaves: boolean } }).harness.failSaves = false })
+      await picker.locator('[data-done]').click()
+      await expect(picker.locator('[data-pick]')).toHaveCount(1)
+      expect(((await harnessOf(page)).panel.data as { picks: string[][] }).picks.map(pick => pick[1])).toEqual(['Frieren: Beyond Journey’s End'])
+    })
+  }
+
   test('a search that does not answer offers Retry, one the page refuses offers none', async ({ page }) => {
     knobs.searchFails = true
     await openWidget(page, { place: 'editor', editing: 1, picks: 1 })
@@ -478,6 +531,34 @@ test.describe('the holder in Social\'s editor', () => {
     await page.keyboard.press('Enter')
     await expect(widget(page).getByRole('button', { name: 'Edit picks' })).toBeFocused()
     await expect(widget(page).locator('[data-pick]')).toHaveCount(2)
+  })
+
+  test('keys alone: Retry and Try again, gone once they worked, hand the focus on', async ({ page }) => {
+    knobs.searchFails = true
+    await openWidget(page, { place: 'editor', editing: 1, picks: 2 })
+    await widget(page).getByRole('button', { name: 'Edit picks' }).focus()
+    await page.keyboard.press('Enter')
+    const field = widget(page).getByRole('searchbox', { name: 'Search' })
+    await expect(field).toBeFocused()
+    await page.keyboard.type('misfit')
+    await expect(widget(page).getByText('Search did not answer.')).toBeVisible()
+    knobs.searchFails = false
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(widget(page).getByRole('button', { name: 'Retry' })).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(widget(page).locator('[data-found]')).toHaveCount(3)
+    await expect(field).toBeFocused()
+
+    await page.evaluate(() => { (window as unknown as { harness: { failSaves: boolean } }).harness.failSaves = true })
+    await widget(page).getByRole('button', { name: 'Move Attack on Titan up' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(widget(page).getByRole('status')).toHaveText('Not saved.')
+    await page.evaluate(() => { (window as unknown as { harness: { failSaves: boolean } }).harness.failSaves = false })
+    await widget(page).getByRole('button', { name: 'Try again' }).focus()
+    await page.keyboard.press('Enter')
+    await expect(widget(page).getByRole('status')).toHaveText('Saved')
+    await expect(widget(page).getByRole('button', { name: 'Done' })).toBeFocused()
   })
 })
 
