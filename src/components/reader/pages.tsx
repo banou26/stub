@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { layer } from '../../layers'
 import { atMark, createTurns, findGap, gapBand, lastStart, markOf, nextStart, previousStart, sideOf, turnOf } from './pagination'
 import { stripLayout } from './strip'
 
@@ -69,12 +70,14 @@ const style = css`
   & > .page-cover {
     position: fixed;
     bottom: 0;
+    z-index: ${layer.readerPage};
     background: #0f0f0f;
   }
 
   & > .turn {
     position: fixed;
     top: 50%;
+    z-index: ${layer.readerPage};
     display: inline-flex;
     align-items: center;
     gap: 0.6rem;
@@ -188,7 +191,9 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * `room` tells what of a page the bars hide where they show, now and after a turn forward or back, by a key or not, so
  * a turn either way leaves no row of the strip only ever under them (`nextStart`, `createTurns`), also back to a page a
  * turn forward made with the bars gone. After the last page comes the chapter's end, the strip's end at the page's top,
- * for which `area`, the reader's own element, is kept at least a screen taller than the strip's end while the pages show.
+ * for which `area`, the reader's own element, is kept at least a screen taller than the strip's end while the pages
+ * show; the last page covers it under the strip's end, but where it is the first, the whole of a strip shorter than a
+ * screen.
  * The end's page scrolls on its own where it is taller than the window, down to its last row, and a swipe down from
  * inside it scrolls back up and turns nothing; at its top a wheel up or a swipe down turns back and scrolls nothing. A
  * click or a tap on the window's end third turns to the next page, on its start third to the one before, mirrored right
@@ -254,9 +259,13 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       turns.current.clear()
     }
     // where the page stops showing the strip, the rest of the screen covered: its cut, or the line its band still read
-    // starts at. Never the strip's end, under which the chapter's end is drawn
+    // starts at. On the last page the strip's end, as the chapter's end under it is a page of its own, but on the
+    // first, which shows the whole of a strip shorter than a screen with the chapter's end under it
     let end: number | undefined
-    if (mode === 'gaps' && nextStart(edges, at, screen, mode, undefined, now) !== undefined) {
+    const [first, length] = [at - scrollY, edges.at(-1)!]
+    if (nextStart(edges, at, screen, mode, undefined, now) === undefined) {
+      if (at > first + 0.5 && at < length - 0.5) end = length
+    } else if (mode === 'gaps') {
       const key = keyOf(markOf(edges, at))
       const floor = floors.current.get(key)
       const lowest = floor === undefined ? undefined : atMark(edges, floor)
@@ -273,7 +282,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       }
       if (cut !== undefined && cut !== null) end = atMark(edges, cut)
     }
-    return { edges, screen, at, first: at - scrollY, end, now, left, right, width }
+    return { edges, screen, at, first, end, now, left, right, width }
   }
 
   // the cover and the buttons, for the page now shown: drawn at once after a turn (`own`), before the browser paints

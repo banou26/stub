@@ -5143,3 +5143,47 @@ test('a wheel up on the end\'s page, a notch or a trackpad\'s flick, turns back 
     }
   }
 })
+
+test.describe('cut at gaps on a phone, the chapter\'s end', () => {
+  test.use({ viewport: { width: 390, height: 707 }, isMobile: true, hasTouch: true })
+
+  test('no page but the end\'s shows the chapter\'s end: one that starts at a cut near the strip\'s end covers what is under it, and a tap on its end third turns to the end\'s page', async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await keepMode(page, 'gaps')
+    await guttered312(page)
+    await openChapter(page, EN_312, 30)
+    await rowsAnswered(page, 'webtoon:en.2154-313')
+    const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+    const card = page.locator('.end .card')
+    // whether the middle of the next chapter's card is in the window and the card's to press, under no cover
+    const onCard = () => card.evaluate(card => {
+      const { left, top, width, height } = card.getBoundingClientRect()
+      return document.elementFromPoint(left + width / 2, top + height / 2)?.closest('.card') === card
+    })
+    // the points of the window under the strip's end where the chapter's end is what a finger would press
+    const chapterEnd = () => page.evaluate(() => {
+      const hits: [number, number][] = []
+      for (let y = Math.ceil(document.querySelector('ol.strip')!.getBoundingClientRect().bottom) + 2; y < innerHeight; y += 20) {
+        for (const x of [20, 195, 370]) if (document.elementFromPoint(x, y)?.closest('.end, .tracking')) hits.push([x, y])
+      }
+      return hits
+    })
+    let shown = 0
+    for (let pages = 0; pages < 100 && await pageStart(page) < length - 1; pages++) {
+      await settled(page)
+      const at = Math.round(await pageStart(page))
+      expect(await onCard(), `${at}: the chapter's end not on this page`).toBe(false)
+      expect(await chapterEnd(), `${at}: nothing of it under the strip's end`).toEqual([])
+      const box = (await card.boundingBox())!
+      // where the strip's end shows, a tap on the end third at the card's height
+      if (box.y < 707) shown++
+      await page.touchscreen.tap(360, box.y < 707 ? Math.min(box.y + box.height / 2, 690) : 350)
+      await expect.poll(async () => Math.round(await pageStart(page)), `${at}: a page turned`).not.toBe(at)
+      expect(page.url(), `${at}: no chapter opened`).toBe(reader(EN_312))
+    }
+    expect(shown, 'the control: a page before the end\'s shows the strip\'s end').toBeGreaterThan(0)
+    await startsAt(page, length, 'the end\'s page')
+    expect(await onCard(), 'on it, the card is the one to press').toBe(true)
+  })
+})

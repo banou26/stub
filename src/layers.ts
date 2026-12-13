@@ -21,6 +21,11 @@
 export const layer = {
   /** The "All / Anime / Series / Movies" bar, over the rows it filters and under everything else. */
   categoryBar: 1,
+  /**
+   * The reader's page cover, over what a page hides under its last row, the chapter's end and its positioned controls
+   * too, and the buttons that turn the pages, over the cover. Under the reader's bars and all they open.
+   */
+  readerPage: 1,
   /** The preview card a row hovers open. Under the modal, since a card is only hovered while nothing covers it. */
   hoverCard: 150,
   /** A facet dropdown on /search, which never shares a page with the modal. */
