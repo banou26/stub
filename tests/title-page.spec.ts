@@ -3415,8 +3415,11 @@ test('an anime\'s Relations row shows its manga and its novel as cards of their 
     }
     expect(await overflowX(page), `${width} px: nothing scrolls sideways`).toBe(0)
 
+    await expect(cards.first()).toHaveAttribute('href', '/title/ag:(anilist:105778)/chainsaw-man')
     await cards.first().click()
-    await expect(page).toHaveURL(`${origin}/title/ag:(anilist:105778)/chainsaw-man`)
+    // the book's page grows its address to the book's every id as its sources answer, which a loaded machine did before
+    // the first look at it
+    await expect(page).toHaveURL(new RegExp(`/title/ag:\\(anilist:105778[,)][^/]*/chainsaw-man$`))
     await expect(heading(page)).toHaveText('Chainsaw Man', { timeout: 30_000 })
     await expect(page.locator('.actions a.play')).toHaveText('Read', { timeout: 30_000 })
     await expectNoVideoParts(page, `${width} px, the book opened from the row`)
