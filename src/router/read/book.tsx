@@ -93,9 +93,16 @@ const Book = ({ retry }: { retry: () => void }) => {
       <ReaderHeader>
         <h1>
           <span className="chapter"/>
-          <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
-            <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
-          </Link>
+          {
+            // named by the book's title alone, so drawn once that is known
+            bookTitle
+              ? (
+                <Link className="book" href={getRoutePath(Route.TITLE, { uri: params.bookUri, name: bookTitle })}>
+                  <ArrowLeft size={24} aria-hidden="true"/><span>{bookTitle}</span>
+                </Link>
+              )
+              : undefined
+          }
         </h1>
       </ReaderHeader>
       {

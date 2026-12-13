@@ -387,6 +387,23 @@ test('an address that names no book gets the page found nowhere, as the book\'s 
   await expect(page.getByText('404 No page found')).toHaveCount(0)
 })
 
+test('a book no source names draws no link to it in the reading bar, while it resolves and once it failed, on its own address and on a chapter\'s, so no link there goes unnamed', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const bar = page.locator('.bar.top')
+  const unnamed = () => bar.getByRole('link').evaluateAll(links => links.filter(link => !(link.getAttribute('aria-label') ?? link.textContent ?? '').trim()).map(link => link.className))
+  await page.goto(`${origin}/read/ag:(anilist:999999999)`)
+  await expect(bar.getByRole('link', { name: 'stub', exact: true }), 'the bar drawn').toBeVisible({ timeout: 30_000 })
+  expect(await unnamed(), 'while it resolves').toEqual([])
+  await expect(page.locator('.line p')).toHaveText('Could not load this chapter', { timeout: 60_000 })
+  expect(await unnamed(), 'once it failed').toEqual([])
+  await page.goto(`${origin}/read/ag:(anilist:999999999)/${EN_313}`)
+  await expect(page.locator('ol.strip > li'), 'the chapter read from its own address').toHaveCount(146, { timeout: 30_000 })
+  await page.waitForTimeout(1_000)
+  expect(await unnamed(), 'on a chapter\'s').toEqual([])
+  await expect(bar.getByRole('link', { name: 'Read on WEBTOON' }), 'the control: the bar\'s other links').toBeVisible()
+})
+
 // Mutation: let Retry draw the line again with nothing asked anew.
 test('a book with no chapter on a platform stub\'s reader opens gets the reader\'s line, its Retry asking the chapters again', async ({ page }) => {
   test.setTimeout(150_000)
