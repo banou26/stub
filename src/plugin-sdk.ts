@@ -206,8 +206,10 @@ export type StubSource<TResolvers = Record<string, unknown>> = {
    *
    * Declaring this makes a source self-playing: stub mounts the package into its player area and calls this on
    * that connection, without learning how the source plays anything.
+   * `anime` is a hint about the current title, omitted when its category is unknown. A new call replaces
+   * the previous hint even when the package keeps its player. A viewer's explicit choice takes precedence.
    */
-  play?: (item: { uri: string, url?: string, languages?: ViewerLanguages }) => Promise<boolean>
+  play?: (item: { uri: string, url?: string, languages?: ViewerLanguages, anime?: boolean }) => Promise<boolean>
   /** Report playback transitions and heartbeats from a framed source player. */
   onPlayback?: (listener: (state: PlaybackState & {
     ended?: boolean

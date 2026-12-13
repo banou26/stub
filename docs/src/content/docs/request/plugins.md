@@ -369,6 +369,11 @@ gets the same object beside the release, for its player to start where stub's ow
 `stub-source@1`: an older plugin reads none of it. A pick made in the source's player comes back on its next
 `onPlayback` report as `picked` (`TrackPick`), which stub keeps as a pick in its own players (`src/party/plugin-link.ts`).
 
+The `play` payload can also include `anime`. It is true for anime, including anime films, and false for
+other films and series. When the category is unknown Stub omits the field. Read it afresh for each
+release, including an in-place switch. An absent hint clears the previous one. The viewer's explicit
+profile choice takes priority over this hint.
+
 `src/worker/extractor.ts:673-681` is the argument for that one function being there at all:
 
 > The ctx a plugin sees is EXACTLY one function and never the real one. Stub's privileged

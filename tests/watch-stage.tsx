@@ -20,7 +20,7 @@ const show = (uri: string, count: number, episodeUri: (number: number) => string
   uri,
   titles: [{ title: 'Spec Stage' }],
   type: 'ANIME',
-  categories: [],
+  categories: uri === PLUGIN_SOURCE_MEDIA ? ['ANIME', 'SERIES'] : [],
   episodeCount: count,
   status: 'FINISHED',
   settled: true,

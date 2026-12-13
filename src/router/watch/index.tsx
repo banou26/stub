@@ -1412,6 +1412,7 @@ const Watch = () => {
                       key={pluginPlayer.pluginUri}
                       pluginUri={pluginPlayer.pluginUri}
                       release={pluginPlayer.release}
+                      categories={playing?.categories}
                       onUnplayable={() => setDeclined(selectedSourceUri)}
                       onPlayback={link => setPlayback(link && { link, sourceUri: pluginPlayer.release.uri })}
                       stage={stage}

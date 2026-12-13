@@ -85,6 +85,40 @@ test("the source's player is handed the release and the viewer's languages", asy
   expect(source.play).toHaveBeenCalledWith({ uri: 'extsrc:1', url: 'plugin-stream://1', languages: { language: 'fr-FR', audio: 'ja', subtitles: null, alwaysSubtitles: false } })
 })
 
+test('each play carries only the current title’s anime hint, including a switch within one package', async () => {
+  const { source, played } = playing()
+  const { host } = await shown(1, { categories: ['MOVIE', 'ANIME'] })
+  expect(source.play.mock.lastCall![0]).toMatchObject({ anime: true })
+  const update = async (id: number, categories?: string[]) => {
+    act(() => { render(player(id, { categories }), host) })
+    await settle()
+  }
+  // Metadata can change while a release plays. It must not start the player again.
+  await update(1, ['MOVIE'])
+  await update(2, ['SERIES'])
+  expect(source.play.mock.lastCall![0]).toMatchObject({ anime: false })
+  await update(3, [])
+  expect(source.play.mock.lastCall![0]).not.toHaveProperty('anime')
+  await update(4, ['ANIME', 'SERIES'])
+  expect(source.play.mock.lastCall![0]).toMatchObject({ anime: true })
+  await update(5)
+  expect(source.play.mock.lastCall![0]).not.toHaveProperty('anime')
+  expect(played).toEqual(['extsrc:1', 'extsrc:2', 'extsrc:3', 'extsrc:4', 'extsrc:5'])
+  expect(fkn.mounts).toBe(1)
+})
+
+test('a title classified while the package connects is known to its first play', async () => {
+  const { source } = playing()
+  const setup = Promise.withResolvers<void>()
+  fkn.source = { ...source, configure: () => setup.promise }
+  const { host } = await shown(1)
+  expect(source.play).not.toHaveBeenCalled()
+  act(() => { render(player(1, { categories: ['MOVIE'] }), host) })
+  setup.resolve()
+  await settle()
+  expect(source.play).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ anime: false }))
+})
+
 test('a track the viewer picks in the source\'s player is what the next release starts in', async () => {
   const { source } = playing()
   let ear: ((report: object) => void) | undefined

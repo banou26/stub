@@ -10,7 +10,7 @@ import { useIntl } from 'react-intl'
 
 import type { PlaybackLink } from '../party/bridge'
 
-import { STUB_SOURCE_PROTOCOL, type PluginSettings, type ViewerLanguages } from '../plugin-api'
+import { STUB_SOURCE_PROTOCOL, type PluginSettings, type StubSource } from '../plugin-api'
 import {
   pluginPlaybackLink,
   servePluginAutoplay,
@@ -54,10 +54,7 @@ const style = css`
   }
 `
 
-type PlayableSource = PlaybackSource & {
-  origin?: string
-  play?: (release: { uri: string, url?: string, languages?: ViewerLanguages }) => Promise<boolean>
-}
+type PlayableSource = PlaybackSource & Pick<StubSource, 'play'> & { origin?: string }
 
 type PluginPayload = PlayableSource & Pick<PluginSettings, 'configure'> & { sources?: PlayableSource[] }
 
@@ -87,6 +84,8 @@ export type PluginPlayerProps = {
   pluginUri: string
   /** the handle stub already holds for this release; the source reads whatever it put there */
   release: { uri: string, url?: string }
+  /** The current title's categories, which may still be arriving when the source mounts. */
+  categories?: readonly string[]
   onUnplayable: () => void
   /** the player's link once it is up, and undefined again when it goes; only for a source that serves one */
   onPlayback?: (link: PlaybackLink | undefined) => void
@@ -122,7 +121,7 @@ const NO_SUBTITLES: RemoteExternalSubtitleTrack[] = []
  * in a frame inside it (WebKit 26.4 and 27.2, 2026-10-26), so a package mounted afresh for each episode
  * could never hand them on to the next one's player. A mount that failed is tried again for the next.
  */
-export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, stage, episodeNavigation, sourceSwitch, browseSubtitles, externalSubtitles, externalSubtitleSelection }: PluginPlayerProps) => {
+export const PluginPlayer = ({ pluginUri, release, categories, onUnplayable, onPlayback, stage, episodeNavigation, sourceSwitch, browseSubtitles, externalSubtitles, externalSubtitleSelection }: PluginPlayerProps) => {
   const intl = useIntl()
   const slot = useRef<HTMLIFrameElement>(null)
   const [failed, setFailed] = useState(false)
@@ -145,6 +144,11 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, sta
     loadSubtitle: externalSubtitles?.load,
   }
   const mounted = useRef<Promise<MountedPackage<PluginPayload>>>(undefined)
+  // Sample at play time, including after a delayed mount. A metadata update alone must not restart a video.
+  const anime = useRef<boolean | undefined>(undefined)
+  anime.current = categories?.includes('ANIME') ? true
+    : categories?.includes('MOVIE') || categories?.includes('SERIES') ? false
+    : undefined
 
   useEffect(() => {
     const iframe = slot.current
@@ -199,7 +203,10 @@ export const PluginPlayer = ({ pluginUri, release, onUnplayable, onPlayback, sta
         if (payload.configure) await handValues(payload.configure, loadPluginValues(pluginUri))
         if (stale()) return
         const source = payload.sources?.find(entry => entry.origin === origin) ?? payload
-        const played = await source.play?.({ uri: release.uri, url: release.url, languages: viewerLanguages() })
+        const played = await source.play?.({
+          uri: release.uri, url: release.url, languages: viewerLanguages(),
+          ...anime.current === undefined ? {} : { anime: anime.current },
+        })
         if (stale()) return
         // false is the source saying it cannot play THIS release, which is a fallback, not a failure
         if (!played) { callbacks.current.onUnplayable(); return }

@@ -225,7 +225,9 @@ test('a source package is asked once, as its player passes 80 percent, to prepar
   try {
     await serve(page)
     await page.goto(`${ORIGIN}${pluginWatchPath(1)}`)
+    const playerFrame = page.frameLocator('.stage iframe').locator('iframe')
     await expect.poll(async () => await pluginPlayer(page)?.evaluate(() => document.readyState).catch(() => null) ?? null, { timeout: 30_000 }).toBe('complete')
+    await expect(playerFrame).toHaveAttribute('data-anime', 'true')
     await playerSays(page, 'play')
     await page.waitForTimeout(1_000)
     expect(await prepared(page), 'nothing asked at 18.5 s').toEqual([])
@@ -239,6 +241,7 @@ test('a source package is asked once, as its player passes 80 percent, to prepar
     const first = pluginPlayer(page)!
     await page.locator('.stage .up-next').click()
     await nextPlayer(page, first)
+    await expect(playerFrame).toHaveAttribute('data-anime', 'true')
     await playerSays(page, 'late')
     await expect.poll(() => prepared(page), { message: 'the next episode asks for the third' }).toEqual([
       { ...NEXT_RELEASE, loaded: true, answer: true },

@@ -65,10 +65,11 @@ addEventListener('message', event => {
 })
 
 const api = {
-  play: async ({ url }: { url?: string }) => {
+  play: async ({ url, anime }: { url?: string, anime?: boolean }) => {
     chapters = url === `plugin-stream://stage${CHAPTERLESS_PLUGIN}` ? CHAPTERLESS : 'stageEndingCloses' in window ? CLOSING : CHAPTERS
     endingOffered = true
     frame = document.createElement('iframe')
+    if (anime !== undefined) frame.dataset.anime = String(anime)
     loaded = false
     ready = false
     state = { paused: true, time: 0, ended: false }
