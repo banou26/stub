@@ -18,6 +18,7 @@ import FilterSelect, { FilterField } from '../../components/filter-select'
 import { listedFormat } from '../../components/listed-media'
 import Paged from '../../components/paged'
 import Placeholder from '../../components/placeholder'
+import { statusTabs } from '../../components/status-tabs'
 import { useSaveEntry } from '../../components/media-tracking-query'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
 import { NAME_LIST, wordsOf } from '../../i18n'
@@ -66,32 +67,7 @@ const style = css`
   }
 
   .tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.6rem;
     margin-bottom: 1.6rem;
-  }
-
-  .tab {
-    display: flex;
-    gap: 0.6rem;
-    padding: 0.5rem 1.3rem;
-    border-radius: 2rem;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: transparent;
-    color: rgba(255, 255, 255, 0.6);
-    font-size: 1.4rem;
-    font-family: inherit;
-    cursor: pointer;
-  }
-
-  .tab:hover { color: rgba(255, 255, 255, 0.9); }
-  .tab .count { font-variant-numeric: tabular-nums; opacity: 0.6; }
-
-  .tab[aria-pressed='true'] {
-    background: #fff;
-    color: #000;
-    border-color: #fff;
   }
 
   .filters {
@@ -486,7 +462,7 @@ const List = () => {
         }
         <DisplayModeToggle mode={mode} modes={MODES} onChange={setMode}/>
       </div>
-      <div className="tabs">
+      <div css={statusTabs} className="tabs">
         {TABS.map(value => (
           <button key={value} type="button" className="tab" aria-pressed={tab === value} onClick={() => setTab(value)}>
             <span>{intl.formatMessage(value === 'ALL' ? MEDIUM_LABELS.ALL : words[value]!)}</span>

@@ -14,6 +14,7 @@ export enum Route {
   SETTINGS = 'SETTINGS',
   LIST = 'LIST',
   CONTINUE = 'CONTINUE',
+  CALENDAR = 'CALENDAR',
   WATCH = 'WATCH',
   READ = 'READ',
   READ_BOOK = 'READ_BOOK',
@@ -59,6 +60,8 @@ const ROUTES = {
   [Route.SETTINGS]: () => '/settings',
   [Route.LIST]: () => '/list',
   [Route.CONTINUE]: () => '/continue',
+  // what comes out when: the current season's next episodes and the viewer's lists', by day
+  [Route.CALENDAR]: () => '/calendar',
   [Route.WATCH]: ({ mediaUri, episodeUri, sourceUri }: { mediaUri: string, episodeUri: string, sourceUri?: string }) =>
     `/watch/${mediaUri}/${watchEpisodeUri(episodeUri)}${sourceUri ? `/${sourceUri}`: ''}`,
   // a book's chapter in stub's reader, named by its edition's own chapter uri, which names its platform and language too
@@ -89,6 +92,7 @@ const RouterRoutes = {
   [Route.SETTINGS]: '/settings',
   [Route.LIST]: '/list',
   [Route.CONTINUE]: '/continue',
+  [Route.CALENDAR]: '/calendar',
   [Route.WATCH]: '/watch/:mediaUri/:episodeUri/:sourceUri?',
   [Route.READ]: '/read/:bookUri/:chapterUri',
   [Route.READ_BOOK]: '/read/:bookUri',

@@ -15,8 +15,8 @@ import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
 import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
 import { orderKeys, settledOrder } from '../../utils/settled-order'
-import { BOOK_FORMAT_OPTIONS, searchPath, seasonValue } from '../search/params'
-import { mediaSeasonNow } from '../../sources/season'
+import { BOOK_FORMAT_OPTIONS, searchPath } from '../search/params'
+import { CURRENT_SEASON, CURRENT_SEASON_INPUT } from './current-season'
 import { layer } from '../../layers'
 import { listsBooks, site, type Site } from '../../site'
 
@@ -83,10 +83,7 @@ const style = css`
 `
 
 // The heading links into the search page with this season prefilled, so the row and the page it opens
-// describe the same window. Read at module load rather than per render: a tab open across a quarter
-// boundary would relabel the link under the user, and the listing itself does not move either.
-const now = mediaSeasonNow()
-const CURRENT_SEASON = { season: seasonValue(now.season)!, year: now.year }
+// describe the same window.
 const CURRENT_SEASON_SEARCH = searchPath(CURRENT_SEASON)
 
 const POPULAR_MOVIES = { categories: [MediaCategory.Movie] }
@@ -169,9 +166,7 @@ const Index = () => {
       // to be a real filter the store can enforce, and it costs nothing here: with the pair set,
       // AniList, jikan, kitsu and the bundled catalogue each answer the same season they answered
       // for RELEASING, and a season listing keeps the runs that have not aired yet.
-      season: CURRENT_SEASON.season,
-      seasonYear: CURRENT_SEASON.year,
-      sorts: [MediaSort.PopularityDesc],
+      ...CURRENT_SEASON_INPUT,
       ...(category && !books ? { categories: [category] } : {})
     }, 'season'),
     // no sort: JustWatch answers most popular first and carries no popularity of its own to sort by

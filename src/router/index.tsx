@@ -22,6 +22,7 @@ import Privacy from './privacy'
 import Settings from './settings'
 import List from './list'
 import Continue from './continue'
+import Calendar from './calendar'
 import Watch from './watch'
 import Read from './read'
 import ReadBook from './read/book'
@@ -68,6 +69,7 @@ const Pages = () => {
           <WRoute path={getRouterRoutePath(Route.SETTINGS)} component={Settings}/>
           <WRoute path={getRouterRoutePath(Route.LIST)} component={List}/>
           <WRoute path={getRouterRoutePath(Route.CONTINUE)} component={Continue}/>
+          <WRoute path={getRouterRoutePath(Route.CALENDAR)} component={Calendar}/>
           <WRoute path={getRouterRoutePath(Route.WATCH)} component={Watch}/>
           <WRoute path={getRouterRoutePath(Route.READ)} component={Read}/>
           <WRoute path={getRouterRoutePath(Route.READ_BOOK)} component={ReadBook}/>

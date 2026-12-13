@@ -64,6 +64,9 @@ export const UNLISTED_CATEGORY = 'NOVEL'
 /** The sites whose My list holds the viewer's reading lists beside the watched ones: stub.fkn.app alone. */
 const BOOK_LISTS: readonly Site[] = ['stub']
 
+/** The sites with a release calendar: those that list anime, the one kind whose next episodes stub knows with no request of its own. */
+export const offersCalendar = (current: Site = site): boolean => current === 'anime' || current === 'stub'
+
 /** Whether a site's My list asks the viewer's reading lists, and so lists books. */
 export const listsBooks = (current: Site = site): boolean => BOOK_LISTS.includes(current)
 
