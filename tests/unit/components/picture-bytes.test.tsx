@@ -89,9 +89,7 @@ test('a read that fails, answers no image or too many bytes, or is stopped gives
   stopping.abort()
   expect(await read, 'stopped').toBeUndefined()
   answer = async () => new Response(new Uint8Array([1]), { headers: { 'content-type': 'image/png' } })
-  const control = await readPicture('https://a.test/1.jpg', signal)
-  expect(control, 'the control: an image').toMatch(/^blob:/)
-  URL.revokeObjectURL(control!)
+  expect(await readPicture('https://a.test/1.jpg', signal), 'the control: an image').toBeInstanceOf(Blob)
 
   const host = await draw({ first: 0, last: 1 })
   answer = async () => { throw new TypeError('the relay did not answer') }
@@ -110,4 +108,24 @@ test('a picture given at another address keeps the bytes it holds, and one whose
   await draw({ pictures: fresh, first: 0, last: 2 }, host)
   expect(asked.map(({ url }) => url).slice(3), 'the failed one alone, at its new address').toEqual([fresh[2]!.url])
   expect([0, 1, 2].map(index => held!.of(index)?.kind)).toEqual(['read', 'read', 'read'])
+})
+
+test('a picture back in the strip\'s window is drawn at once from the bytes read before, read no second time, and past 64 MB kept the oldest are read again', async () => {
+  const host = await draw({ first: 0, last: 3 })
+  await draw({ first: 10, last: 13 }, host)
+  expect(live.size, 'the pictures that left let go').toBe(4)
+  await draw({ first: 0, last: 3 }, host)
+  expect([0, 1, 2, 3].map(index => held!.of(index)?.kind), 'drawn from their bytes').toEqual(['read', 'read', 'read', 'read'])
+  expect(asked.map(({ url }) => url), 'none read again').toEqual([...PICTURES.slice(0, 4), ...PICTURES.slice(10, 14)].map(({ url }) => url))
+  await draw({ first: 0, last: 3, on: false }, host)
+  await draw({ first: 0, last: 3 }, host)
+  expect(asked.length, 'the bytes let go with the mode').toBe(12)
+  unmount(hosts.pop()!)
+
+  asked.length = 0
+  answer = async () => new Response(new Uint8Array(8 * 1024 * 1024), { headers: { 'content-type': 'image/png' } })
+  const big = await draw({ first: 0, last: 3 })
+  for (let first = 4; first <= 16; first += 4) await draw({ first, last: first + 3 }, big)
+  await draw({ first: 0, last: 3 }, big)
+  expect(asked.map(({ url }) => url).slice(20), '160 MB read: the first ones, let go, read again').toEqual(PICTURES.slice(0, 4).map(({ url }) => url))
 })

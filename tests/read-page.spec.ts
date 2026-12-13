@@ -4858,3 +4858,23 @@ test.describe('swipes on a phone', () => {
     expect(await overflowX(page)).toBe(0)
   })
 })
+
+test('cut at gaps: turning back reads no picture through FKN again, each drawn from the bytes it read going forward', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'gaps')
+  await gutters312(page)
+  await openChapter(page, EN_312, 30)
+  for (let turn = 0; turn < 12; turn++) {
+    await page.keyboard.press('PageDown')
+    await expect.poll(() => pageDrawn(page), `forward ${turn + 1}`).toBe(true)
+  }
+  const forward = await relayedPictures(page)
+  for (let turn = 0; turn < 12; turn++) {
+    await page.keyboard.press('PageUp')
+    await expect.poll(() => pageDrawn(page), `back ${turn + 1}: drawn`).toBe(true)
+  }
+  await startsAt(page, -64, 'the control: back on the first page')
+  const asked = await relayedPictures(page)
+  expect(asked.length, 'none read again').toBe(forward.length)
+  expect(new Set(asked).size, 'each once').toBe(asked.length)
+})
