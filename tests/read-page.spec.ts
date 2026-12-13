@@ -179,6 +179,8 @@ const shown = (bar: ReturnType<typeof topBar>) => bar.evaluate(element => {
   const { top, bottom } = element.getBoundingClientRect()
   return top >= 0 && bottom <= innerHeight
 })
+/** Whether each bar is on the screen, the top one then the bottom one. */
+const barsShown = (page: Page) => Promise.all([shown(topBar(page)), shown(bottomBar(page))])
 
 for (const [size, options] of [
   ['1440 px', { viewport: { width: 1440, height: 900 } }],
@@ -573,6 +575,42 @@ test('a mouse crossing the picture hides and reveals the bars, while a click or 
   await bars(true, 'keep controls available while the chapter list is open')
   await page.keyboard.press('Escape')
   await bars(true, 'Escape returns to Chapters')
+})
+
+test('a picture\'s Retry at the window\'s bottom keeps the bars away as the mouse reaches it, so a click on it loads the picture again', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const failing = new Set<string>()
+  const tries = new Map<string, number>()
+  await page.route(PICTURES, route => {
+    const url = route.request().url()
+    tries.set(url, (tries.get(url) ?? 0) + 1)
+    return failing.has(url) ? route.abort() : route.fulfill({ contentType: 'image/svg+xml', body: boxSvg(url) })
+  })
+  await madeChapter312(page)
+  const second = 'https://swebtoon-phinf.pstatic.net/made/314/2.jpg?type=q90'
+  failing.add(second)
+  await openChapter(page, EN_312, 30)
+  const retry = boxes(page).nth(1).getByRole('button', { name: 'Retry' })
+  await expect(retry).toBeVisible({ timeout: 20_000 })
+  failing.delete(second)
+  await retry.evaluate(button => {
+    const { top, height } = button.getBoundingClientRect()
+    scrollBy({ top: top + height / 2 - innerHeight + 40, behavior: 'instant' })
+  })
+  await page.mouse.move(100, 300)
+  await page.mouse.move(720, 300)
+  await expect.poll(() => barsShown(page), 'over the picture').toEqual([false, false])
+  const box = (await retry.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  expect(y, 'under where the bottom bar comes back').toBeGreaterThan(900 - (await bottomBar(page).boundingBox())!.height)
+  await page.mouse.move(x, y)
+  await page.waitForTimeout(500)
+  expect(await barsShown(page), 'still away with the mouse on Retry').toEqual([false, false])
+  const asked = tries.get(second)!
+  await page.mouse.click(x, y)
+  await expect.poll(() => boxes(page).nth(1).locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth), 'Retry loads it').toBeGreaterThan(0)
+  expect(tries.get(second), 'asked once more').toBe(asked + 1)
 })
 
 test('after Next by a click the bars still go scrolling down, the heading focused, and a bar comes back for a control the keyboard reaches', async ({ page }) => {

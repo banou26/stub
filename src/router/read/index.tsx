@@ -1404,8 +1404,8 @@ const Chapter = () => {
       css={style}
       onPointerMove={event => {
         if (side || panel || event.buttons || event.pointerType !== 'mouse') return
-        const target = event.target as Element
-        crossing(!!target.closest('ol.strip') && !target.closest('button'))
+        // a picture's Retry is the picture's: a bar brought back over it would take the click meant for it
+        crossing(!!(event.target as Element).closest('ol.strip'))
       }}
       onPointerLeave={event => {
         if (!side && !panel && event.pointerType === 'mouse') crossing(false)
