@@ -130,15 +130,19 @@ checks them on the recorded WEBTOON and Tapas chapters and on Naver's learned he
   as tall as the window.
 
 After the last page, the chapter's end is a page of its own: the next chapter's card and the book's tracker
-row. Where it fits the window, that page does not scroll. Where it is taller, it scrolls on its own down to
-its last row, but never up into the strip, and a swipe down from inside it scrolls back to its top and
-turns no page. A click on the third of the window at the end side turns to the next page, on the start side
-to the page before, and in the middle shows or hides the bars. A drag, a click with a modifier key held, and
-a click that closes an open menu or leaves a field turn nothing. On a touch screen a swipe up turns to the
-next page and a swipe down to the one before. A wheel turns one page a gesture, over the bars and the
-sidebar too, as it scrolls the strip there in Scroll, but not over an open menu. The arrows, Page Down,
-Page Up and Space turn pages, and Home and End go to the first and the last page. An arrow past either end
-opens the chapter beside it, as it does in Scroll. While the Chapters panel is open, no key turns a page.
+row. A last page that ends above the window's bottom, as one starting at a cut can, covers the rest of the
+screen under the strip's end, so a tap there turns to the end's page and opens no chapter. Only a strip
+shorter than a screen shows the chapter's end under it on its first page. Where the end's page fits the
+window, it does not scroll. Where it is taller, it scrolls on its own down to its last row, but never up
+into the strip, and a swipe down from inside it scrolls back to its top and turns no page. At its top, a
+wheel up or a swipe down turns back to the last page and scrolls nothing. A click on the third of the
+window at the end side turns to the next page, on the start side to the page before, and in the middle
+shows or hides the bars. A drag, a click with a modifier key held, and a click that closes an open menu or
+leaves a field turn nothing. On a touch screen a swipe up turns to the next page and a swipe down to the
+one before. A wheel turns one page a gesture, over the bars and the sidebar too, as it scrolls the strip
+there in Scroll, but not over an open menu. The arrows, Page Down, Page Up and Space turn pages, and Home
+and End go to the first and the last page. An arrow past either end opens the chapter beside it, as it
+does in Scroll. While the Chapters panel is open, no key turns a page.
 
 The bars cover the top and the bottom of a page while they show. A turn forward hides them, as a scroll down
 does, unless the mouse rests off the picture, and a turn back leaves them as they are. So no turn goes past
