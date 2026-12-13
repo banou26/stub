@@ -984,7 +984,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await openChapter(page, EN_313, 146)
     await rowsAnswered(page, EN_312)
     const tab = (await chaptersControl(page).boundingBox())!
-    expect([tab.x > width / 4 - 8, tab.x + tab.width < width / 2 + 8], 'the second of four tabs').toEqual([true, true])
+    expect([tab.x > width / 5 - 8, tab.x + tab.width < width * 2 / 5 + 8], 'the second of five tabs').toEqual([true, true])
     expect(Math.min(tab.width, tab.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
     await chaptersControl(page).click()
     await expect(reading(page)).toBeFocused()
@@ -1317,7 +1317,7 @@ test('Full screen is not drawn where the browser offers none, nor on a phone, wh
   await expect(boxes(phone)).toHaveCount(146, { timeout: 30_000 })
   await rowsAnswered(phone, EN_312)
   expect(await phone.evaluate(() => document.fullscreenEnabled), 'a browser that offers it').toBe(true)
-  await expect(bottomBar(phone).getByRole('button'), 'Chapters and the language alone').toHaveCount(2)
+  await expect(bottomBar(phone).getByRole('button'), 'Chapters, the language and Reading alone').toHaveCount(3)
   await phone.setViewportSize({ width: 1440, height: 900 })
   await expect(bottomBar(phone).getByRole('button', { name: 'Full screen' }), 'the control: wide').toBeVisible()
 })
@@ -1355,6 +1355,7 @@ const sidebarControls = (page: Page) => [
   sidebar(page).getByRole('button', { name: 'Chapters' }),
   sidebar(page).getByRole('button', { name: 'Language: English (EN)' }),
   sidebar(page).getByRole('button', { name: 'Width: Chapter width' }),
+  sidebar(page).getByRole('button', { name: 'Reading: Scroll' }),
   sidebar(page).getByRole('button', { name: 'Full screen' }),
   hideSidebar(page),
   sidebar(page).getByRole('link', { name: 'Read on WEBTOON' }),
@@ -1490,7 +1491,7 @@ test('where the window has no room for the sidebar beside the strip the bars are
   await expect(page.getByRole('button', { name: /sidebar/ })).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(sidebar(page)).toHaveCount(0)
-  await expect(bottomBar(page).getByRole('button'), 'a phone\'s tabs: Chapters and the language').toHaveCount(2)
+  await expect(bottomBar(page).getByRole('button'), 'a phone\'s tabs: Chapters, the language and Reading').toHaveCount(3)
   expect(await overflowX(page)).toBe(0)
 })
 
@@ -1524,11 +1525,11 @@ test('in a window too short for the sidebar\'s whole column the bars are drawn w
     await expect(control, 'each visible control fits in the short viewport').toBeInViewport({ ratio: 1 })
   }
   // chapter 312's column, the tallest the rig has: its title on three lines, both steps
-  await page.setViewportSize({ width: 1440, height: 700 })
-  await expect(sidebar(page), 'the control: 700 px tall').toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 745 })
+  await expect(sidebar(page), 'the control: 745 px tall').toBeVisible()
   expect(await sidebar(page).evaluate(side => side.scrollHeight - side.clientHeight), 'its column whole').toBe(0)
   for (const control of sidebarControls(page)) await expect(control).toBeInViewport({ ratio: 1 })
-  await page.setViewportSize({ width: 1440, height: 699 })
+  await page.setViewportSize({ width: 1440, height: 744 })
   await expect(sidebar(page)).toHaveCount(0)
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(sidebar(page), 'the sidebar again, as kept').toBeVisible()
@@ -1567,10 +1568,10 @@ test('on a book that lists no row, Width, Full screen and the display button are
   await page.goto(novel)
   await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
   await expect(topBar(page).getByRole('link', { name: 'Mushoku Tensei: Jobless Reincarnation' }), 'the book answered').toBeVisible({ timeout: 30_000 })
-  await expect.poll(() => buttonNames(bottomBar(page))).toEqual(['Width: Chapter width', 'Full screen', 'Show sidebar'])
+  await expect.poll(() => buttonNames(bottomBar(page))).toEqual(['Width: Chapter width', 'Reading: Scroll', 'Full screen', 'Show sidebar'])
   await showSidebar(page).click()
   await expect(hideSidebar(page)).toBeFocused()
-  expect(await buttonNames(sidebar(page))).toEqual(['Width: Chapter width', 'Full screen', 'Hide sidebar'])
+  expect(await buttonNames(sidebar(page))).toEqual(['Width: Chapter width', 'Reading: Scroll', 'Full screen', 'Hide sidebar'])
   await page.reload()
   await expect(boxes(page)).toHaveCount(146, { timeout: 30_000 })
   await hideSidebar(page).click()
@@ -1593,14 +1594,14 @@ test('by keyboard through the sidebar: after stub\'s header, each control in ord
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('header'))), 'stub\'s header before it').toBe(true)
   await page.keyboard.press('Tab')
   const order: string[] = []
-  for (let step = 0; step < 10; step++) {
+  for (let step = 0; step < 11; step++) {
     order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? (document.activeElement as HTMLElement | null)?.innerText.replace(/\s+/g, ' ') ?? ''))
     expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), `${order.at(-1)}: its ring`).toEqual(['solid', '2px'])
     await page.keyboard.press('Tab')
   }
   expect(order).toEqual([
     'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English (EN)', 'Width: Chapter width',
-    'Full screen', 'Hide sidebar', 'Read on WEBTOON', order[9],
+    'Reading: Scroll', 'Full screen', 'Hide sidebar', 'Read on WEBTOON', order[10],
   ])
   expect(await page.evaluate(() => document.activeElement?.closest('.end, ol')?.className.split(' ').find(name => !name.startsWith('css-'))), 'then the end').toBe('end')
   await sidebar(page).getByRole('button', { name: 'Chapters' }).focus()
@@ -4367,6 +4368,102 @@ test('in Scroll the strip asks no picture through FKN, each from its own address
   expect(new Set(own).size, 'each once').toBe(own.length)
   expect(own.length, 'the control: pictures asked').toBeGreaterThan(8)
   expect(await page.evaluate(() => [...document.querySelectorAll('ol.strip img')].some(img => (img as HTMLImageElement).src.startsWith('blob:'))), 'none drawn from bytes').toBe(false)
+})
+
+const readingControl = (page: Page) => bottomBar(page).getByRole('button', { name: /^Reading: / })
+const MODES = ['Scroll', 'Pages, cut at gaps', 'Pages, overlapping', 'Pages, one picture each'] as const
+
+test('the Reading control beside Width opens above it a menu of the four ways under its heading, the one in use checked; each opens from it, the picture at the top kept, and is kept across a reload and in another tab', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  await readOn(page, 40)
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  const control = readingControl(page)
+  await expect(control).toHaveText('Reading')
+  await expect(control).toHaveAttribute('aria-haspopup', 'menu')
+  expect(await bottomBar(page).locator('.tools > .button').evaluateAll(buttons => buttons.map(button => button.classList[1])), 'beside Width').toEqual(['chapters', 'language', 'width', 'reading', 'full', 'display'])
+  let checked: string = 'Scroll'
+  for (const [mode, kept] of [['Pages, overlapping', 'overlap'], ['Pages, cut at gaps', 'gaps'], ['Scroll', null], ['Pages, one picture each', 'image']] as const) {
+    await expect(control, 'named by the way in use').toHaveAccessibleName(`Reading: ${checked}`)
+    await control.click()
+    const menu = page.getByRole('menu')
+    await expect(menu.locator('.head'), 'under its heading').toHaveText('Reading')
+    await expect(menu.getByRole('menuitemradio')).toHaveText([...MODES])
+    await expect(menu.getByRole('menuitemradio', { checked: true }), 'the one in use checked and focused').toHaveAccessibleName(checked)
+    await expect(menu.getByRole('menuitemradio', { checked: true })).toBeFocused()
+    const [box, button] = await Promise.all([menu.boundingBox(), control.boundingBox()])
+    expect(box!.y + box!.height, 'above the control').toBeLessThanOrEqual(button!.y)
+    await page.keyboard.press('ArrowDown')
+    await menu.getByRole('menuitemradio', { name: mode }).click()
+    await expect(menu).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('stub.reader.mode')), mode).toBe(kept)
+    await expect.poll(() => topPicture(page), `${mode}: the picture at the top`).toBe(12)
+    await expect(place(page), `${mode}: the same place`).toHaveText('40%')
+    await expect(control, 'the focus back on the control').toBeFocused()
+    expect(await page.evaluate(() => document.querySelector('.paged') !== null), `${mode}: paged`).toBe(kept !== null)
+    checked = mode
+  }
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(30, { timeout: 30_000 })
+  await expect(readingControl(page), 'kept across a reload').toHaveAccessibleName('Reading: Pages, one picture each')
+  await expect(page.locator('.one-each')).toHaveCount(1)
+  const other = await page.context().newPage()
+  await other.setViewportSize({ width: 1440, height: SCREEN })
+  await other.goto(reader(EN_313))
+  await expect(boxes(other)).toHaveCount(146, { timeout: 30_000 })
+  await expect(readingControl(other), 'and in another tab').toHaveAccessibleName('Reading: Pages, one picture each')
+  await readingControl(other).click()
+  await other.getByRole('menuitemradio', { name: 'Pages, cut at gaps' }).click()
+  await expect(readingControl(page), 'picked there, followed here').toHaveAccessibleName('Reading: Pages, cut at gaps')
+  await expect(page.locator('.one-each')).toHaveCount(0)
+  await expect(page.locator('.paged')).toHaveCount(1)
+})
+
+for (const [width, height] of [[320, 640], [360, 740], [390, 844]] as const) {
+  test(`at ${width} px a phone's bar holds Reading as a tab of an icon over its word, named in full, every tab inside the screen and nothing sideways, and its menu picks`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await rowsAnswered(page, 'webtoon:en.2154-313')
+    const control = readingControl(page)
+    await expect(control).toHaveAccessibleName('Reading: Scroll')
+    const bar = (await bottomBar(page).boundingBox())!
+    for (const tab of await bottomBar(page).locator('a, button').all()) {
+      const box = (await tab.boundingBox())!
+      expect([box.x >= 0, box.x + box.width <= width, box.y >= bar.y, box.y + box.height <= bar.y + bar.height], 'inside the bar').toEqual([true, true, true, true])
+      expect(Math.min(box.width, box.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
+    }
+    expect(await control.evaluate(tab => tab.querySelector('svg')!.getBoundingClientRect().bottom <= tab.querySelector('span')!.getBoundingClientRect().top), 'its icon over its word').toBe(true)
+    expect(await overflowX(page)).toBe(0)
+    await control.click()
+    const menu = page.getByRole('menu')
+    const box = (await menu.boundingBox())!
+    expect([box.x >= 0, box.x + box.width <= width], 'its menu inside the screen').toEqual([true, true])
+    await menu.getByRole('menuitemradio', { name: 'Pages, overlapping' }).click()
+    await expect(control).toHaveAccessibleName('Reading: Pages, overlapping')
+    await expect(page.locator('.paged')).toHaveCount(1)
+    expect(await overflowX(page)).toBe(0)
+  })
+}
+
+test('from the sidebar Reading opens its menu beside it and picks as from the bars', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepSidebar(page)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await sidebarAnswered(page, EN_313)
+  const control = sidebar(page).getByRole('button', { name: 'Reading: Scroll' })
+  await control.click()
+  const [menu, button] = await Promise.all([page.getByRole('menu').boundingBox(), control.boundingBox()])
+  expect(menu!.x, 'beside the sidebar').toBeGreaterThanOrEqual(button!.x + button!.width)
+  await page.getByRole('menuitemradio', { name: 'Pages, overlapping' }).click()
+  await expect(sidebar(page).getByRole('button', { name: 'Reading: Pages, overlapping' })).toBeFocused()
+  await expect(page.locator('.paged')).toHaveCount(1)
+  expect(await overflowX(page)).toBe(0)
 })
 
 test('cut at gaps picked on a page drawn from the pictures\' own addresses finds its cut once their bytes are read, not before', async ({ page }) => {

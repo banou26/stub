@@ -6,7 +6,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Offer } from './log-in'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -30,7 +30,7 @@ import { chapterOf as naverChapterOf } from '../../sources/naver/address'
 import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
 import { readingLogIns } from '../../tracking/site-sessions'
-import { READER_WIDTHS, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../utils/reader-view'
+import { READER_MODES, READER_WIDTHS, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
@@ -129,6 +129,13 @@ const WIDTH_NAMES = defineMessages({
   narrow: { id: 'Narrow', defaultMessage: 'Narrow' },
   chapter: { id: 'Chapter width', defaultMessage: 'Chapter width' },
   full: { id: 'Full width', defaultMessage: 'Full width' },
+})
+
+const MODE_NAMES = defineMessages({
+  scroll: { id: 'Scroll', defaultMessage: 'Scroll' },
+  gaps: { id: 'Pages, cut at gaps', defaultMessage: 'Pages, cut at gaps' },
+  overlap: { id: 'Pages, overlapping', defaultMessage: 'Pages, overlapping' },
+  image: { id: 'Pages, one picture each', defaultMessage: 'Pages, one picture each' },
 })
 
 const button = `
@@ -313,10 +320,15 @@ export const style = css`
     }
   }
 
-  /* the display button is its icon alone in the bar, its words in a tooltip, and so are Width and Full screen short of
-     room for both chapters' names */
+  /* the display button is its icon alone in the bar, its words in a tooltip, and so is Reading beside a wide screen's
+     longest words; Width and Full screen are, short of room for both chapters' names */
   .bottom .tools > .display > span {
     ${unseen}
+  }
+  @media (min-width: ${PHONE + 1}px) {
+    .bottom .tools > .reading > span {
+      ${unseen}
+    }
   }
   @media (max-width: 1100px) {
     .bottom .tools > :is(.width, .full) > span {
@@ -782,7 +794,7 @@ export const style = css`
 
     /* tabs of an icon over one word, Previous and Next at the ends, the step's own words for a screen reader alone */
     .bottom > div {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 0.4rem;
       padding: 0 0.8rem;
     }
@@ -1122,9 +1134,10 @@ const Chapter = () => {
   }, [side])
   useEffect(() => () => showReaderSidebar(false), [])
   // The control of the bars or the sidebar, by its tag and classes, that gets the focus after a draw left it on the body:
-  // the one that had it as the controls moved between them, or one a press names. Width and the display button are named
-  // because a pick in Width's menu has the focus in the menu, and a click focuses no button in Safari; Chapters because a
-  // phone's sheet keeps it inert until it is gone. Set in the commit that draws, so a later draw cannot drop the name.
+  // the one that had it as the controls moved between them, or one a press names. Width, Reading and the display button
+  // are named because a pick in a menu has the focus in the menu, and a click focuses no button in Safari; Chapters
+  // because a phone's sheet keeps it inert until it is gone. Set in the commit that draws, so a later draw cannot drop the
+  // name.
   const refocus = useRef<string | undefined>(undefined)
   const placed = useRef(side)
   if (placed.current !== side) {
@@ -1278,6 +1291,7 @@ const Chapter = () => {
   const previousStep = (word?: string) => previous && <Step href={to(previous.platform)} label={previousChapter} target={named(previous).label} word={word}/>
   const nextName = next && named(next)
   const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
+  const readingLabel = intl.formatMessage({ id: 'Reading#how the reader turns pages', defaultMessage: 'Reading', description: 'how the reader turns pages' })
   const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
   const displayLabel = side ? intl.formatMessage({ id: 'Hide sidebar', defaultMessage: 'Hide sidebar' }) : intl.formatMessage({ id: 'Show sidebar', defaultMessage: 'Show sidebar' })
   const languageLabel = intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })
@@ -1435,6 +1449,19 @@ const Chapter = () => {
             )
             : undefined
         }
+        <Choices
+          className="reading"
+          label={intl.formatMessage({ id: '{label}: {names}', defaultMessage: '{label}: {names}' }, { label: readingLabel, names: intl.formatMessage(MODE_NAMES[mode]) })}
+          heading={readingLabel}
+          choices={READER_MODES.map(each => ({ key: each, label: intl.formatMessage(MODE_NAMES[each]), checked: each === mode }))}
+          onPick={each => {
+            refocus.current = '.reading'
+            setReaderMode(each)
+          }}
+          placement={menuAt}
+        >
+          <BookOpen size={20} aria-hidden="true"/><span>{readingLabel}</span>
+        </Choices>
         {
           // of the whole page, so the window still scrolls the strip
           document.fullscreenEnabled && windowWidth > PHONE

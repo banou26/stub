@@ -63,9 +63,9 @@ test('the sidebar is drawn only where the window has room for it beside the stri
   expect(sidebarFits(768, 900, 200, 10), 'a phone\'s width, room or not').toBe(false)
   expect(sidebarFits(769, 900, 200, 10), 'the control: one pixel wider').toBe(true)
   expect(sidebarFits(1440, 900, 800, 12.5), 'a larger font asks more room').toBe(false)
-  expect([sidebarFits(1440, 700, 800, 10), sidebarFits(1440, 699, 800, 10)], 'a window 700 px tall, at 10 px a rem').toEqual([true, false])
+  expect([sidebarFits(1440, 745, 800, 10), sidebarFits(1440, 744, 800, 10)], 'a window 745 px tall, at 10 px a rem').toEqual([true, false])
   expect(sidebarFits(1440, 500, 600, 10), '1440 by 500, beside the narrow strip too').toBe(false)
-  expect([sidebarFits(1600, 875, 800, 12.5), sidebarFits(1600, 874, 800, 12.5)], 'a larger font asks a taller window too').toEqual([true, false])
+  expect([sidebarFits(1600, 932, 800, 12.5), sidebarFits(1600, 931, 800, 12.5)], 'a larger font asks a taller window too').toEqual([true, false])
 })
 
 // the Chinese edition's 238 pictures are 800 by 730 to 850 or so, and the English edition's 800 by 1280: the window keeps
