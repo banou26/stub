@@ -3784,6 +3784,11 @@ test('overlapping pages: the window no longer scrolls; a click on the end third 
   await startsAt(page, -64 + STEP)
   await page.waitForTimeout(300)
   expect(await bars(page), 'gone, and still gone').toEqual([false, false])
+  // the mouse in the margin shows them again: the page before starts as low as shows the rows the bottom bar would hide
+  // on the first page, which comes next
+  const room = await bottomBar(page).evaluate(bar => (bar as HTMLElement).offsetHeight)
+  await page.mouse.click(100, 450)
+  await startsAt(page, -64 + STEP + 64 - SCREEN + room, 'the bars shown again')
   await page.mouse.click(100, 450)
   await startsAt(page, -64)
   await page.mouse.click(100, 450)
