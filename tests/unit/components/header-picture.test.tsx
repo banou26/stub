@@ -8,7 +8,7 @@ import { memoryLocation } from 'wouter/memory-location'
 
 vi.mock('lucide-react', async () => {
   const { h } = await import('preact')
-  return Object.fromEntries(['ChevronDown', 'ListVideo', 'ScanSearch', 'Search', 'Settings', 'X'].map(name => [name, (props: object) => h('svg', { ...props, 'data-icon': name })]))
+  return Object.fromEntries(['CalendarDays', 'ChevronDown', 'ListVideo', 'ScanSearch', 'Search', 'Settings', 'X'].map(name => [name, (props: object) => h('svg', { ...props, 'data-icon': name })]))
 })
 vi.mock('../../../src/components/account-widget', () => ({ default: () => null, menuStyle: [] }))
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
@@ -16,7 +16,7 @@ vi.mock('@fkn/lib/react', () => ({ PoweredByFkn: () => null }))
 const where = vi.hoisted(() => ({ site: 'anime' }))
 vi.mock('../../../src/site', async importOriginal => {
   const real = await importOriginal<typeof import('../../../src/site')>()
-  return { ...real, get site () { return where.site }, siteLinks: [] }
+  return { ...real, get site () { return where.site }, siteLinks: [], offersCalendar: () => real.offersCalendar(where.site as typeof real.site) }
 })
 const CODE = 'gwebWzth7oPe2UIubOJmozi1NDFp'
 vi.mock('../../../src/scene/code', () => ({

@@ -66,8 +66,10 @@ const buttonStyle = css`
     opacity: 0.8;
   }
 
-  /* the header's longest word, in whatever font draws it: gone from the row, it stays the button's name */
-  @media (max-width: 1359px) {
+  /* the header's longest word, in whatever font draws it: gone from the row, it stays the button's name. Since the
+     calendar's icon joined the row it waits to 1440: shown from 1360 it ran the pseudo-language's placeholder 44 px
+     past its box at 1380, in tests/sites.spec.ts's WIDER_FONT (2026-12-13) */
+  @media (max-width: 1439px) {
     .label {
       position: absolute;
       width: 1px;

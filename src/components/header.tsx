@@ -4,7 +4,7 @@ import {
   useDismiss, useFloating, useInteractions, useRole
 } from '@floating-ui/react'
 import { PoweredByFkn } from '@fkn/lib/react'
-import { ChevronDown, ListVideo, Search, Settings, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ListVideo, Search, Settings, X } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { Link, useLocation, useRoute, useSearch } from 'wouter'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -17,7 +17,7 @@ import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
 import PartyWidget from './party-widget'
 import { layer } from '../layers'
-import { site, siteLinks } from '../site'
+import { offersCalendar, site, siteLinks } from '../site'
 import { loadAccount, loadDevice } from '../plugin-list'
 import { readPluginUris, writePluginUris } from '../utils/plugin-links'
 import { useSetting } from '../utils/use-setting'
@@ -45,8 +45,13 @@ const LONG_PRESS = 500
 // below this the site links wait in the wordmark's menu: in Russian and the pseudo-language they left the search
 // under 300 px at 1024, with its placeholder cut (measured 2026-10-31 in Montserrat, DejaVu Sans and Noto Sans), and
 // since the icon joined the wordmark the pseudo-language's ran 17 px past its box at 1200 and fit with 3 px to spare at
-// 1220, in tests/sites.spec.ts's WIDER_FONT (2026-11-06)
-const LINKS_FROM = 1220
+// 1220, in tests/sites.spec.ts's WIDER_FONT (2026-11-06). The calendar's icon beside My list's took 48 px more: with
+// the links, the pseudo-language's placeholder ran 45 px past its box at 1220 (2026-12-13)
+const LINKS_FROM = 1266
+
+// below this the calendar's icon waits in the wordmark's menu, where Calendar always is: from it, with the links folded
+// below LINKS_FROM, the search keeps its whole 38rem beside the icon in every language on stub and anime (2026-12-13)
+const CALENDAR_FROM = 1024
 
 // the word stays the link's name, and the link a 24 px target, as wide as the site arrow beside it
 const ICON_ALONE = `
@@ -321,7 +326,7 @@ const style = css`
     }
   }
 
-  /* the row's words differ by font and language: with the party button's label gone below 1360 (party-widget.tsx),
+  /* the row's words differ by font and language: with the party button's label gone below 1440 (party-widget.tsx),
      this is what leaves the search its room where the site links show, in Montserrat and in a fallback alike. It holds
      past the label since the icon joined the wordmark: the wider gaps cut the pseudo-language's placeholder by 12 px at
      1360 in tests/sites.spec.ts's WIDER_FONT, and it fit with 8 px to spare at 1380 (2026-11-06). */
@@ -393,6 +398,12 @@ const style = css`
      wordmark, at 620 it left the anime site's placeholder 4 px in tests/sites.spec.ts's WIDER_FONT (2026-11-05) */
   @media (max-width: 629px) {
     .list-link {
+      display: none;
+    }
+  }
+
+  @media (max-width: ${CALENDAR_FROM - 1}px) {
+    .calendar-link {
       display: none;
     }
   }
@@ -480,6 +491,13 @@ const currentSiteStyle = css`
   [aria-current='page'] {
     color: #fff;
   }
+
+  hr {
+    width: 100%;
+    margin: 0.4rem 0;
+    border: none;
+    border-block-start: 1px solid rgba(255, 255, 255, 0.12);
+  }
 `
 
 // A site link carries this device's own sources: the FKN account's reach the next site through the account. A
@@ -542,6 +560,7 @@ const Wordmark = () => {
     press.current = undefined
   }
   const hasMenu = siteLinks.length > 0
+  const [onCalendar] = useRoute(getRouterRoutePath(Route.CALENDAR))
 
   const wordmark = (
     // "home, from the top": the rule in router/scroll-reset.ts keeps the home page still under its
@@ -622,6 +641,17 @@ const Wordmark = () => {
               {...getFloatingProps({ onClick: () => setOpen(false) })}
             >
               <SiteLinks className="item"/>
+              {offersCalendar()
+                ? (
+                  <>
+                    <hr/>
+                    <Link to={getRoutePath(Route.CALENDAR)} className="item" aria-current={onCalendar ? 'page' : undefined}>
+                      <CalendarDays size={18} aria-hidden="true"/>
+                      {intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })}
+                    </Link>
+                  </>
+                )
+                : undefined}
             </div>
           </FloatingFocusManager>
         </FloatingPortal>
@@ -679,6 +709,7 @@ export const Header = () => {
   const searchLabel = intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })
   const settingsLabel = intl.formatMessage({ id: 'Settings', defaultMessage: 'Settings' })
   const listLabel = intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })
+  const calendarLabel = intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })
 
   return (
     <header css={style} className={[(onWatch || onRead) && 'docked', searchOpen && 'searching'].filter(Boolean).join(' ') || undefined}>
@@ -754,6 +785,13 @@ export const Header = () => {
           ? (
             <Link to={getRoutePath(Route.LIST)} className="icon-button list-link" aria-label={listLabel} title={listLabel}>
               <ListVideo size={20}/>
+            </Link>
+          )
+          : undefined}
+        {offersCalendar()
+          ? (
+            <Link to={getRoutePath(Route.CALENDAR)} className="icon-button calendar-link" aria-label={calendarLabel} title={calendarLabel}>
+              <CalendarDays size={20}/>
             </Link>
           )
           : undefined}

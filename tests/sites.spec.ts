@@ -745,18 +745,20 @@ test('a click in this tab carries a source FKN holds for this tab alone to the n
   expect(await page.evaluate(() => localStorage.getItem('stub-enabled-plugins'))).toBeNull()
 })
 
-test('from 1220 px the site links sit beside the wordmark, and a desktop keeps the search centred', async ({ page }) => {
+test('from 1266 px the site links sit beside the wordmark, and a desktop keeps the search centred', async ({ page }) => {
   const searchBox = async (host: string) => {
     await page.goto(at(host))
     await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible()
     return (await page.getByRole('textbox', { name: 'Search' }).boundingBox())!
   }
-  for (const width of [1220, 1280]) {
+  for (const width of [1220, 1265, 1266, 1280]) {
     await page.setViewportSize({ width, height: 800 })
     const plain = await searchBox('127.0.0.1')
     const search = await searchBox('series.localhost')
-    const all = (await siteLinks(page).last().boundingBox())!
     expect((await page.locator('header').boundingBox())!.height, `${width}`).toBe(70)
+    // APP-1444: the calendar's icon took the room the links had from 1220 px, so up to 1265 they wait in the menu
+    if (width < 1266) await expect(siteLinks(page).first(), `${width}: in the wordmark's menu`).toBeHidden()
+    const all = width < 1266 ? (await page.locator('header .start').boundingBox())! : (await siteLinks(page).last().boundingBox())!
     expect(all.x + all.width, `${width}`).toBeLessThanOrEqual(search.x)
     expect(search.width, `${width}`).toBeGreaterThanOrEqual(300)
     if (width === 1280) {
@@ -776,7 +778,8 @@ test('the header keeps its floors in a wider font, on every site', async ({ page
     await page.goto(at(host, '/settings'))
     await expect(searchField(page)).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
-    for (const width of [1024, 1219, 1220, 1280, 1440]) {
+    // APP-1444: 1265 and 1266 are where the site links fold since the calendar's icon joined the row
+    for (const width of [1024, 1219, 1220, 1265, 1266, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       const [start, search, actions] = await Promise.all([page.locator('header .start'), searchField(page), page.locator('header .actions')].map(async box => (await box.boundingBox())!))
       expect(search!.width, `${host} at ${width}: the search's floor`).toBeGreaterThanOrEqual(300)
@@ -810,7 +813,8 @@ test('the header keeps its floors in every language, in a wider font, from 1024 
     await expect(page.locator('html')).toHaveAttribute('lang', language)
     await expect(page.locator('header form input:not([type="file"])')).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
-    for (const width of [1024, 1219, 1220, 1359, 1360, 1379, 1380, 1440]) {
+    // APP-1444: since the calendar's icon joined the row the links fold below 1266 and the party's label waits to 1440
+    for (const width of [1024, 1219, 1220, 1265, 1266, 1359, 1360, 1379, 1380, 1439, 1440]) {
       await page.setViewportSize({ width, height: 800 })
       // the placeholder measured as the language test below measures one
       const row = await page.evaluate(() => {
@@ -833,7 +837,7 @@ test('the header keeps its floors in every language, in a wider font, from 1024 
         }
       })
       const where = `${language} at ${width}`
-      if (row.links !== width >= 1220) problems.push(`${where}: the site links ${row.links ? 'show' : 'are hidden'}`)
+      if (row.links !== width >= 1266) problems.push(`${where}: the site links ${row.links ? 'show' : 'are hidden'}`)
       if (row.width < 300) problems.push(`${where}: the search is ${Math.round(row.width)} px`)
       if (row.spare < -0.5) problems.push(`${where}: the placeholder runs ${Math.round(-row.spare)} px past its box`)
       if (row.overlaps) problems.push(`${where}: the search overlaps its neighbours`)
@@ -855,7 +859,8 @@ test('the home page\'s category tabs wrap in a wider font, where they would scro
 })
 
 test('below 1220 px the bar is one row with no visible site links', async ({ page }) => {
-  for (const [width, height] of [[1219, 800], [1024, 800], [844, 390], [390, 844]] as const) {
+  // APP-1444: and up to 1265 px since the calendar's icon joined the row
+  for (const [width, height] of [[1265, 800], [1219, 800], [1024, 800], [844, 390], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(at('127.0.0.1'))
     const plain = (await page.locator('header').boundingBox())!.height

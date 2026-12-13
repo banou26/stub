@@ -19,7 +19,7 @@ vi.mock('@fkn/lib/react', async () => {
 })
 vi.mock('../../../src/site', async importOriginal => {
   const real = await importOriginal<typeof import('../../../src/site')>()
-  return { ...real, site: 'movie', siteLinks: real.siteLinksOf(new URL('https://movies.fkn.app/')) }
+  return { ...real, site: 'movie', siteLinks: real.siteLinksOf(new URL('https://movies.fkn.app/')), offersCalendar: () => real.offersCalendar('movie') }
 })
 
 const { startLanguage } = await import('../../../src/i18n')
