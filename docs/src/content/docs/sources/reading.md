@@ -130,10 +130,13 @@ checks them on the recorded WEBTOON and Tapas chapters and on Naver's learned he
   as tall as the window.
 
 After the last page, the chapter's end is a page of its own: the next chapter's card and the book's tracker
-row. Where it is taller than the window, that page scrolls on its own, but never up into the strip. A click
-on the third of the window at the end side turns to the next page, on the start side to the page before,
-and in the middle shows or hides the bars. A drag, and a click with a modifier key held, turn nothing. On a
-touch screen a swipe up turns to the next page and a swipe down to the one before. The arrows, Page Down,
+row. Where it fits the window, that page does not scroll. Where it is taller, it scrolls on its own down to
+its last row, but never up into the strip, and a swipe down from inside it scrolls back to its top and
+turns no page. A click on the third of the window at the end side turns to the next page, on the start side
+to the page before, and in the middle shows or hides the bars. A drag, a click with a modifier key held, and
+a click that closes an open menu or leaves a field turn nothing. On a touch screen a swipe up turns to the
+next page and a swipe down to the one before. A wheel turns one page a gesture, over the bars and the
+sidebar too, as it scrolls the strip there in Scroll, but not over an open menu. The arrows, Page Down,
 Page Up and Space turn pages, and Home and End go to the first and the last page. An arrow past either end
 opens the chapter beside it, as it does in Scroll. While the Chapters panel is open, no key turns a page.
 
@@ -142,15 +145,16 @@ does, unless the mouse rests off the picture, and a turn back leaves them as the
 the last row in sight, and where the bars stay after a turn, the next page starts so that its first row in
 sight is under the top bar. With the bars shown, End puts the strip's end just over the bottom bar, and a
 page of **Pages, cut at gaps** looks for its gap only above it. In **Pages, one picture each** the picture
-fits between the bars while they show. A turn back with no turn forward to return to, after End or a saved
-place, goes back only as far as keeps every row in sight, and the page it reaches does not end at a gap above
-the page it came from.
+fits between the bars while they show. A turn back goes back only as far as keeps every row in sight with
+the bars as they show now. That holds after End or a saved place, where no turn forward is there to return
+to, and on a page a turn forward made with the bars gone, now shown. The page it reaches does not end at a
+gap above the page it came from, at any window height, also where that page's cut was found before.
 
 A turn moves the window, so the place by picture, the percent, the saved place, read ahead and the 85 percent
 count read it as they read a scroll. A turn forward counts as reading, as a scroll of that distance does.
 Home, End, a change of mode and a saved place are jumps, which count nothing. The turns of one visit are kept
 by picture (`createTurns`), so a turn back lands on the same page with the same cut, also after Naver's
-pictures have told their heights.
+pictures have told their heights, unless the bars now shown would leave a row of it unseen.
 
 ### How the gap finder sees the pictures
 
