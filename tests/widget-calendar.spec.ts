@@ -1,10 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { build } from 'vite-plus'
-
-import { workerFakes } from './worker-fakes'
 
 const ROOT = join(import.meta.dirname, '..')
 const HOME = 'https://home.example.test'
@@ -17,22 +15,29 @@ test('the Home entry alone shows the next seven local days in every tile size, w
   test.setTimeout(180_000)
   const dir = mkdtempSync(join(tmpdir(), 'stub-widget-calendar-'))
   try {
-    const fetch = join(ROOT, 'src', 'utils', 'fetch')
+    // Keep the package's actual entry graph. The test relay's dynamic import of @fkn/lib pulls in
+    // the app entry in a multi-entry build. Intercept AniList on the wire instead.
     await build({
       configFile: join(ROOT, 'vite.lib.config.ts'),
       root: ROOT,
       logLevel: 'error',
-      worker: { plugins: workerFakes },
       build: { outDir: dir },
-      plugins: [{
-        name: 'spec-calendar-fetch',
-        enforce: 'pre',
-        resolveId: (source, importer) => importer && resolve(dirname(importer), source) === fetch ? join(ROOT, 'tests', 'fake-fetch.ts') : undefined,
-      }],
     })
 
+    const season = Array.from({ length: 8 }, (_, index) => ({
+      id: 990_001 + index, type: 'ANIME', format: 'TV', status: 'RELEASING', episodes: 24, isAdult: false,
+      popularity: 100_000 - index, title: { english: `Calendar show ${index}` },
+      nextAiringEpisode: { episode: 11, airingAt: Date.UTC(2026, 11, 16 + index, 22, 30) / 1000 },
+    }))
     await context.route('**/*', route => {
       const { origin, pathname } = new URL(route.request().url())
+      if (origin === 'https://graphql.anilist.co') {
+        const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, accept', 'access-control-allow-methods': 'POST, OPTIONS' }
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers, body: '' })
+        const { variables } = route.request().postDataJSON() as { variables: { season?: string, seasonYear?: number } }
+        const media = season.map(item => ({ ...item, season: variables.season, seasonYear: variables.seasonYear }))
+        return route.fulfill({ headers, json: { data: { Page: { pageInfo: { lastPage: 1 }, media } } } })
+      }
       if (origin === HOME) return route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><iframe name="calendar" sandbox="allow-scripts allow-same-origin" src="${APP}/" width="312" height="240"></iframe>`,
@@ -46,19 +51,7 @@ test('the Home entry alone shows the next seven local days in every tile size, w
     await page.clock.setFixedTime(Date.UTC(2026, 11, 16, 17))
     await page.goto(HOME)
     const frame = page.frame({ name: 'calendar' })!
-    // As on the site's calendar, give the worker's AniList a season in this origin's test storage.
-    await frame.evaluate(async () => {
-      localStorage.setItem('stub.language', 'fr')
-      const directory = await (await navigator.storage.getDirectory()).getDirectoryHandle('spec', { create: true })
-      const writable = await (await directory.getFileHandle('anilist.json', { create: true })).createWritable()
-      const season = Array.from({ length: 8 }, (_, index) => ({
-        id: 990_001 + index, type: 'ANIME', format: 'TV', status: 'RELEASING', episodes: 24, isAdult: false,
-        popularity: 100_000 - index, title: { english: `Calendar show ${index}` },
-        nextAiringEpisode: { episode: 11, airingAt: Date.UTC(2026, 11, 16 + index, 22, 30) / 1000 },
-      }))
-      await writable.write(JSON.stringify({ season }))
-      await writable.close()
-    })
+    await frame.evaluate(() => localStorage.setItem('stub.language', 'fr'))
     await frame.addScriptTag({ type: 'module', url: `${APP}/build/widget-calendar.js` })
 
     const main = frame.getByRole('main', { name: 'Calendrier' })
