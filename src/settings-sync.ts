@@ -26,6 +26,7 @@ import { WATCH_SOURCE_VIEW_KEY } from './utils/watch-source-view'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY } from './utils/track-languages'
 import { READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from './utils/watch-positions'
 import { DISPLAY_MODE_KEY } from './router/search/display'
+import { CALENDAR_FILTER_KEY } from './router/calendar/filter'
 
 /** The account's settings: one file, a JSON object of each setting's key to its value, null for its default. */
 export const SETTINGS_PATH = 'settings/v1/settings.json'
@@ -44,7 +45,7 @@ export const POSITIONS_PACE_MS = 30_000
 const LISTS = [DISABLED_SOURCES_KEY, HIDDEN_ICONS_KEY]
 
 /** Every setting that follows the account. The volume, the tracking sites' sessions and the party stay on the device. */
-export const SETTINGS_KEYS: readonly string[] = [...LISTS, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, DISPLAY_MODE_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY]
+export const SETTINGS_KEYS: readonly string[] = [...LISTS, COUNTRY_KEY, LANGUAGE_KEY, AUTOPLAY_KEY, OPEN_IN_NEW_TAB_KEY, BLUR_EPISODE_SCORES_KEY, WATCH_SOURCE_VIEW_KEY, CHAPTER_VIEW_KEY, READER_WIDTH_KEY, READER_DISPLAY_KEY, DISPLAY_MODE_KEY, CALENDAR_FILTER_KEY, COMPACT_PREFS_KEY, PLAY_ORDER_KEY, MERGE_ORDER_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY, ALWAYS_SUBTITLES_KEY, SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY]
 
 const same = (a: SettingValues, b: SettingValues) => JSON.stringify(a) === JSON.stringify(b)
 

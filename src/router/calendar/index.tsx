@@ -11,7 +11,9 @@ import { Redirect } from 'wouter'
 import { statusTabs } from '../../components/status-tabs'
 import { offersCalendar } from '../../site'
 import { TERMS } from '../../tracking/terms'
+import { useSetting } from '../../utils/use-setting'
 import { getRoutePath, Route } from '../path'
+import { readCalendarFilter, setCalendarFilter, watchCalendarFilter } from './filter'
 import { FILTERS, spanStart } from './model'
 import { useCalendar } from './releases'
 import View from './view'
@@ -133,7 +135,7 @@ const Step = ({ label, on, onStep, children }: { label?: string, on: boolean, on
 const Page = () => {
   const intl = useIntl()
   const [offset, setOffset] = useState(0)
-  const [filter, setFilter] = useState<Filter>('ALL')
+  const filter = useSetting(readCalendarFilter, watchCalendarFilter)
   const { now, days, steps, listed, settled, asks } = useCalendar({ offset, filter })
   return (
     <div css={style}>
@@ -154,7 +156,7 @@ const Page = () => {
       {listed && (
         <div css={statusTabs} className="tabs">
           {FILTERS.map(value => (
-            <button key={value} type="button" className="tab" aria-pressed={filter === value} onClick={() => setFilter(value)}>
+            <button key={value} type="button" className="tab" aria-pressed={filter === value} onClick={() => setCalendarFilter(value)}>
               {intl.formatMessage(FILTER_LABELS[value])}
             </button>
           ))}

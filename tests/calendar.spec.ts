@@ -281,7 +281,7 @@ const track = async (page: Page, title: string, status: string) => {
   await setStatus(page, status)
 }
 
-test('the filter: everything to begin with, then My list, Watching with Rewatching, and Planning, each work of the lists marked as on it, a long run of an earlier season among them', async ({ page }) => {
+test('the filter: everything to begin with, then My list, Watching with Rewatching, and Planning, kept across a reload, each work of the lists marked as on it, a long run of an earlier season among them', async ({ page }) => {
   test.setTimeout(400_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await open(page)
@@ -308,9 +308,14 @@ test('the filter: everything to begin with, then My list, Watching with Rewatchi
   await expect(filter(page, 'All')).toHaveAttribute('aria-pressed', 'false')
   expect(await shown(page)).toEqual(['2026-12-16: Spec Evening', '2026-12-17: Spec Thursday 1', `2026-12-19: ${LONG_RUN.title}`, '2026-12-19: Spec Saturday 1', '2026-12-20: Spec Sunday 1'])
   await filter(page, 'Watching').click()
-  expect(await shown(page), 'Rewatching with Watching').toEqual(['2026-12-16: Spec Evening', '2026-12-17: Spec Thursday 1', `2026-12-19: ${LONG_RUN.title}`])
+  const watching = ['2026-12-16: Spec Evening', '2026-12-17: Spec Thursday 1', `2026-12-19: ${LONG_RUN.title}`]
+  expect(await shown(page), 'Rewatching with Watching').toEqual(watching)
+  await page.reload()
+  await expect(filter(page, 'Watching'), 'kept across a reload, as the other view choices are').toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => shown(page), { timeout: 60_000 }).toEqual(watching)
   await filter(page, 'Plan to watch').click()
-  expect(await shown(page)).toEqual(['2026-12-19: Spec Saturday 1'])
+  // the season's listing lands after the asks of the listed works
+  await expect.poll(() => shown(page), { timeout: 60_000 }).toEqual(['2026-12-19: Spec Saturday 1'])
   await expect(days(page).first().locator('.none')).toHaveText('No releases', { timeout: 60_000 })
   await expect(step(page, 'Next week'), 'nothing planned past the week').toHaveAttribute('aria-disabled', 'true')
   // by keys alone
