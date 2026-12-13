@@ -84,6 +84,21 @@ test('a film of another year keeps its card', async () => {
   expect(await search(answer)).toContainEqual(['jw:2994954', 'VisionQuest'])
 })
 
+test('a film and a series of no year keep their two cards', async () => {
+  const answer = made((series, film) => { series.content.originalReleaseYear = null; film.content.originalReleaseYear = null })
+  expect(await search(answer)).toContainEqual(['jw:2994954', 'VisionQuest'])
+})
+
+const uris = async (cards: Promise<unknown[][]>) => (await cards).map(([uri]) => uri)
+
+test('a show repeating the series keeps its card, only a film being left out', async () => {
+  expect(await uris(ofTheYear(made((_, film) => { film.objectType = 'SHOW' })))).toContain('jw:2994954')
+})
+
+test('a film repeating a film naming an IMDb id keeps its card, only a series leaving it out', async () => {
+  expect(await uris(search(made(series => { series.objectType = 'MOVIE' })))).toEqual(expect.arrayContaining(['jw:369641', 'jw:2994954']))
+})
+
 // a viewer may hold the film's own address, which still opens its page: JustWatch answers the film's node with the
 // fields of its hit, and the show of its number, which there is none of, with null (2026-12-13)
 test('the film\'s own address still opens the film', async () => {
