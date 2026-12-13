@@ -9,6 +9,7 @@ import { brokerFrame } from './scripts/broker-frame'
 import { embedPage } from './scripts/embed-page'
 import { MESSAGE_RULES } from './scripts/i18n-check.mjs'
 import { pageScript } from './scripts/page-script'
+import { appWords } from './src/widget-picks/messages'
 
 // read rather than imported so the manifest does not end up in the bundle
 export const { version } = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }
@@ -122,6 +123,16 @@ export default defineConfig(() => ({
     {
       name: 'stub-commit',
       transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'stub-commit', content: commit }, injectTo: 'head' }],
+    },
+    {
+      // the words only the picks widget shows stay out of each language's chunk, which ships as it did before the
+      // widget: its own build carries them (vite.widget.config.ts)
+      name: 'stub-app-words',
+      enforce: 'pre',
+      transform: {
+        filter: { id: /\/src\/locales\/[\w-]+\.json$/ },
+        handler: (code: string) => ({ code: JSON.stringify(appWords(JSON.parse(code) as Record<string, unknown>)), map: null }),
+      },
     },
     brokerFrame(),
     pageScript(),

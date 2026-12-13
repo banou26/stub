@@ -5,6 +5,7 @@ import { parse, TYPE } from '@formatjs/icu-messageformat-parser'
 import { createIntl } from 'react-intl'
 import { describe, expect, test } from 'vite-plus/test'
 
+import appConfig from '../../../vite.config'
 import OFFERED from '../../../src/i18n/offered.json'
 import { isRightToLeft as appRightToLeft } from '../../../src/i18n/languages'
 import { MESSAGE_IDS, MESSAGES, widgetWords } from '../../../src/widget-picks/messages'
@@ -39,6 +40,23 @@ describe('the widget\'s words', () => {
     const whole = Object.fromEntries(MESSAGE_IDS.map(id => [id, `fr ${id}`]))
     const { [MESSAGES.full.id]: _, ...short } = whole
     expect(Object.keys(completeOf({ '../locales/fr.json': whole, '../locales/de.json': short }))).toEqual(['fr'])
+  })
+
+  // stub's own pages show none of the 15, so the app's builds leave them out and build/index.js ships as it did before
+  // the widget: each catalogue's chunk the same bytes
+  test('stay out of the app\'s language chunks, which keep every other word of a catalogue', () => {
+    type Words = { name: string, transform: { filter: { id: RegExp }, handler: (code: string, id: string) => { code: string } } }
+    const plugins = [appConfig({ command: 'build', mode: 'production' }).plugins].flat(3) as Words[]
+    const words = plugins.find(plugin => plugin?.name === 'stub-app-words')
+    expect(words?.transform.filter.id.test(join(ROOT, 'src/locales/fr.json'))).toBe(true)
+    const app = sources(join(ROOT, 'src')).map(file => readFileSync(file, 'utf8')).join('\n')
+    expect(NEW.filter(id => app.includes(`id: '${id}'`))).toEqual([])
+    for (const language of OFFERED.filter(one => one !== 'en')) {
+      const file = join(ROOT, `src/locales/${language}.json`)
+      const catalogue = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>
+      const kept = JSON.parse(words!.transform.handler(readFileSync(file, 'utf8'), file).code) as Record<string, string>
+      expect(kept, language).toEqual(Object.fromEntries(Object.entries(catalogue).filter(([id]) => !NEW.includes(id))))
+    }
   })
 
   test('the bundle keeps the widget\'s words of a catalogue and none of stub\'s others', () => {

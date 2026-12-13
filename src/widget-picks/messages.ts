@@ -1,6 +1,6 @@
 // The widget's words, written as stub writes its own (src/i18n): each message's English is its id, so `formatjs
 // extract` finds these and `npm run i18n:check` holds every catalogue in src/locales to them. Import free, so
-// vite.widget.config.ts reads the ids at build time.
+// vite.config.ts and vite.widget.config.ts read the ids at build time.
 
 /** One of the widget's messages, as react-intl's MessageDescriptor holds it. */
 export type Message = { readonly id: string, readonly defaultMessage: string }
@@ -9,8 +9,8 @@ export type Message = { readonly id: string, readonly defaultMessage: string }
 // extract` and the linter know a table of messages by this name, whatever it is imported from
 const defineMessages = <T extends Record<string, Message>>(messages: T) => messages
 
-/** Every word the widget shows or says: its own, and those it shares with stub's pages. */
-export const MESSAGES = defineMessages({
+// the words only the widget shows, which stub's pages never do
+const OWN = defineMessages({
   pickAnime: { id: 'Pick anime', defaultMessage: 'Pick anime' },
   editPicks: { id: 'Edit picks', defaultMessage: 'Edit picks' },
   none: { id: 'No anime picked yet.', defaultMessage: 'No anime picked yet.' },
@@ -26,27 +26,40 @@ export const MESSAGES = defineMessages({
   full: { id: 'Full', defaultMessage: 'Full' },
   clearSearch: { id: 'Clear search', defaultMessage: 'Clear search' },
   addName: { id: 'Add {name}', defaultMessage: 'Add {name}' },
-  search: { id: 'Search', defaultMessage: 'Search' },
-  searchAnime: { id: 'Search anime…', defaultMessage: 'Search anime…' },
-  searching: { id: 'Searching...', defaultMessage: 'Searching...' },
-  nothing: { id: 'Nothing matches “{term}”.', defaultMessage: 'Nothing matches “{term}”.' },
-  retry: { id: 'Retry', defaultMessage: 'Retry' },
-  add: { id: 'Add', defaultMessage: 'Add' },
-  up: { id: 'Move {name} up', defaultMessage: 'Move {name} up' },
-  down: { id: 'Move {name} down', defaultMessage: 'Move {name} down' },
-  remove: { id: 'Remove {name}', defaultMessage: 'Remove {name}' },
-  TV: { id: 'TV', defaultMessage: 'TV' },
-  TV_SHORT: { id: 'TV Short', defaultMessage: 'TV Short' },
-  MOVIE: { id: 'Movie', defaultMessage: 'Movie' },
-  SPECIAL: { id: 'Special', defaultMessage: 'Special' },
-  OVA: { id: 'OVA', defaultMessage: 'OVA' },
-  ONA: { id: 'ONA', defaultMessage: 'ONA' },
-  MUSIC: { id: 'Music', defaultMessage: 'Music' },
 })
+
+/** Every word the widget shows or says: its own, and those it shares with stub's pages. */
+export const MESSAGES = {
+  ...OWN,
+  ...defineMessages({
+    search: { id: 'Search', defaultMessage: 'Search' },
+    searchAnime: { id: 'Search anime…', defaultMessage: 'Search anime…' },
+    searching: { id: 'Searching...', defaultMessage: 'Searching...' },
+    nothing: { id: 'Nothing matches “{term}”.', defaultMessage: 'Nothing matches “{term}”.' },
+    retry: { id: 'Retry', defaultMessage: 'Retry' },
+    add: { id: 'Add', defaultMessage: 'Add' },
+    up: { id: 'Move {name} up', defaultMessage: 'Move {name} up' },
+    down: { id: 'Move {name} down', defaultMessage: 'Move {name} down' },
+    remove: { id: 'Remove {name}', defaultMessage: 'Remove {name}' },
+    TV: { id: 'TV', defaultMessage: 'TV' },
+    TV_SHORT: { id: 'TV Short', defaultMessage: 'TV Short' },
+    MOVIE: { id: 'Movie', defaultMessage: 'Movie' },
+    SPECIAL: { id: 'Special', defaultMessage: 'Special' },
+    OVA: { id: 'OVA', defaultMessage: 'OVA' },
+    ONA: { id: 'ONA', defaultMessage: 'ONA' },
+    MUSIC: { id: 'Music', defaultMessage: 'Music' },
+  }),
+}
 
 /** The ids of every message the widget shows, which is all a catalogue needs to hold for the widget to use it. */
 export const MESSAGE_IDS: readonly string[] = Object.values(MESSAGES).map(message => message.id)
 
+const OWN_IDS = new Set(Object.values(OWN).map(message => message.id))
+
 /** `catalogue` with the widget's messages alone, what its bundle carries of a language. */
 export const widgetWords = (catalogue: Readonly<Record<string, unknown>>): Record<string, string> =>
   Object.fromEntries(MESSAGE_IDS.flatMap(id => typeof catalogue[id] === 'string' ? [[id, catalogue[id]]] : []))
+
+/** `catalogue` without the words only the widget shows, what the app's builds carry of a language. */
+export const appWords = (catalogue: Readonly<Record<string, unknown>>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(catalogue).filter(([id]) => !OWN_IDS.has(id)))
