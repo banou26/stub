@@ -313,6 +313,63 @@ test('with nothing aired there is no Play, and its row is there from the first r
   expect(actions()).toBe(true)
 })
 
+test('a mixed banner with no episodes offers the settled series page, and keeps it while another source joins', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const series = { ...show('from', { title: 'FROM' }), categories: ['SERIES'] }
+  const empty = { ...details('from', { title: 'FROM', episodes: 0 }), categories: series.categories }
+  const { play, update } = hero([series])
+  expect(play()).toBeNull()
+  answer.details[series.uri] = { ...empty, settled: false }
+  update([series])
+  expect(play()).toBeNull()
+  answer.details[series.uri] = { ...empty, settled: true }
+  update([series])
+  const fallback = { label: 'More details', href: `/title/${series.uri}/from` }
+  expect(play()).toEqual(fallback)
+  answer.details[series.uri] = { ...empty, settled: false }
+  update([series])
+  expect(play()).toEqual(fallback)
+  answer.details[series.uri] = { ...details('from'), categories: series.categories, settled: true }
+  update([series])
+  expect(play()).toEqual({ label: 'Play', href: `/watch/${series.uri}/ag:(anilist:from-1)` })
+})
+
+test('an upcoming film offers its details in the viewer’s language only once settled', async () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const film = { ...show('film'), categories: ['MOVIE'] }
+  const media = { ...details('film', { title: 'Future Film', episodes: 1, aired: 0 }), type: 'MOVIE', startDate: '2999-01-01' }
+  try {
+    await startLanguage({ language: 'de', languages: ['de-DE'] })
+    answer.details[film.uri] = { ...media, settled: false }
+    const { play, update } = hero([film])
+    expect(play()).toBeNull()
+    answer.details[film.uri] = { ...media, settled: true }
+    update([film])
+    expect(play()).toEqual({ label: 'Mehr Details', href: `/title/${film.uri}/future-film` })
+  } finally {
+    await startLanguage({ language: 'en', languages: ['en-US'] })
+  }
+})
+
+test('a settled series with a first season waits for that season before offering its details', () => {
+  setSite('stub')
+  vi.spyOn(Math, 'random').mockReturnValue(0)
+  const series = { ...show('blade'), categories: ['SERIES'] }
+  const uri = 'ag:(jw:42-1)'
+  const season = { ...details('blade', { title: 'Blade Runner 2099', episodes: 0 }), uri, categories: series.categories }
+  answer.details[series.uri] = { ...series, episodes: [], seasons: [{ number: 1, uri: 'jw:42-1' }], settled: true }
+  const { play, update } = hero([series])
+  expect(play()).toBeNull()
+  answer.details[uri] = { ...season, settled: false }
+  update([series])
+  expect(play()).toBeNull()
+  answer.details[uri] = { ...season, settled: true }
+  update([series])
+  expect(play()).toEqual({ label: 'More details', href: `/title/${uri}/blade-runner-2099` })
+})
+
 test('a category change that moves the pick shows no Play until the new show\'s details answer', () => {
   vi.spyOn(Math, 'random').mockReturnValue(0)
   answer.details[uriOf('a')] = details('a')

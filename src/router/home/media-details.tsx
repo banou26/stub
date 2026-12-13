@@ -1,6 +1,7 @@
 // What the media modal and the title page both draw: one query, the episode rows, where an episode
 // plays, and the links to each source. One copy, so the two views cannot drift.
 
+import type { VNode } from 'preact'
 import type { GetMediaDetailsSubscription, GetMediaOriginsSubscription } from '../../generated/graphql'
 import type { WatchSource } from '../../components/source-selector'
 import type { SourceAccess } from '../../plugin-api'
@@ -310,8 +311,8 @@ const PLAY_LABELS = defineMessages({
   Rewatch: { id: 'Rewatch', defaultMessage: 'Rewatch' },
 })
 
-/** The Play button of a media: Play, Continue or Rewatch from the viewer's tracking, opening that episode. Nothing while it is not out at `useNow`'s time, a film by the modal's rule. */
-export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined }) => {
+/** Play, Continue or Rewatch from the viewer's tracking. The banner supplies a fallback when that episode is missing or not yet out. */
+export const MediaPlay = ({ media, fallback = null }: { media: DetailsMedia | null | undefined, fallback?: VNode | null }) => {
   const intl = useIntl()
   const tracked = useTrackingSummary(media?.uri, media?.categories)
   const now = useNow()
@@ -324,7 +325,7 @@ export const MediaPlay = ({ media }: { media: DetailsMedia | null | undefined })
         <LucidePlay size={20} fill="currentColor" aria-hidden="true"/>{intl.formatMessage(PLAY_LABELS[target.label])}
       </Link>
     )
-    : null
+    : fallback
 }
 
 type Origin = GetMediaOriginsSubscription['originPage']['nodes'][number]

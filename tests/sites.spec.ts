@@ -508,6 +508,21 @@ test('stub.fkn.app\'s banner under All lands on a book or a film by the load, pa
   expect(await scrolled(page)).toBe(0)
 })
 
+test('stub.fkn.app’s mixed banner opens More details for a series with no episodes', async ({ page }) => {
+  // The third listing is Popular shows. The rig has their covers and trailers but no episodes.
+  await holdRandom(page, 0.6)
+  await page.goto(at('stub.localhost'))
+  const title = banner(page).locator('.information > .title')
+  await expect(title).toHaveText(/^(Lanterns|Ted Lasso|Slow Horses|Lioness)$/)
+  const details = banner(page).getByRole('link', { name: 'More details', exact: true })
+  await expect(details).toBeVisible({ timeout: 90_000 })
+  const name = (await title.innerText()).trim()
+  await expect(details).toHaveAttribute('href', /^\/title\//)
+  await details.click()
+  await expect(page).toHaveURL(/\/title\//)
+  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+})
+
 test('stub.fkn.app\'s Reads tab with no book listed reads one line in the row\'s place, and its banner draws nothing, at 1440 and 390 px', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', '["anilist"]'))
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {

@@ -198,19 +198,11 @@ const onConnectionChange = (listener: () => void) => {
   return () => link?.removeEventListener('change', listener)
 }
 
-const TheaterSeasonPlay = ({ uri }: { uri: string }) => {
-  const [result] = useSubscription({
-    query: GET_MEDIA_DETAILS,
-    variables: { input: { uri }, descriptionInput: { type: MediaDescriptionContentType.Html } },
-  })
-  return <MediaPlay media={currentMedia(result, uri)}/>
-}
-
 /**
  * The show's Play, Continue or Rewatch, or a book's Read as its page draws it, else More details to that page, once
- * its details have settled. Keyed by the show, since urql keeps the last show's answer when the uri changes.
+ * its details have settled. A bare show follows its first season once, waiting for that season's own answer.
  */
-const TheaterPlay = ({ uri }: { uri: string }) => {
+const TheaterPlay = ({ uri, season = false }: { uri: string, season?: boolean }) => {
   const intl = useIntl()
   const [result] = useSubscription({
     query: GET_MEDIA_DETAILS,
@@ -218,21 +210,24 @@ const TheaterPlay = ({ uri }: { uri: string }) => {
   })
   const media = currentMedia(result, uri)
   const settled = useSettledOnce(uri, media?.settled)
-  if (media && pageMedium(media.categories, uri) === 'BOOK') {
+  if (!media) return null
+  // An early answer can still gain a reader or episodes. Only the fallback waits for all sources.
+  const details = settled ? (
+    <Link className="play" href={getRoutePath(Route.TITLE, { uri: media.uri, name: media.titles.at(0)?.title })}>
+      <Info size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
+    </Link>
+  ) : null
+  if (pageMedium(media.categories, uri) === 'BOOK') {
     const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
     if (reader) return <ReadOn link={reader} book={bookCategoryOf(media.type) === UNLISTED_CATEGORY ? undefined : media.uri}/>
-    // a book's first answer can come before its readers: More details drawn then would turn to Read under the pointer
-    if (!settled) return null
-    return (
-      <Link className="play" href={getRoutePath(Route.TITLE, { uri: media.uri, name: media.titles.at(0)?.title })}>
-        <Info size={20} aria-hidden="true"/>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}
-      </Link>
-    )
+    return details
   }
-  const currentUris = media ? [media.uri, ...(media.handles ?? []).map(handle => handle.node.uri)] : []
-  const firstSeason = firstSeasonRedirect(media?.seasons, currentUris)
-  if (firstSeason) return <TheaterSeasonPlay key={firstSeason} uri={asAggregatedUri(firstSeason)}/>
-  return <MediaPlay media={media}/>
+  if (!season) {
+    const currentUris = [media.uri, ...(media.handles ?? []).map(handle => handle.node.uri)]
+    const firstSeason = firstSeasonRedirect(media.seasons, currentUris)
+    if (firstSeason) return <TheaterPlay key={firstSeason} uri={asAggregatedUri(firstSeason)} season/>
+  }
+  return <MediaPlay media={media} fallback={details}/>
 }
 
 /** Whether a home tab lists a title of these categories: All every title, Reads every book, another tab its category's. */
