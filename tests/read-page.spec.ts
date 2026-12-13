@@ -4824,3 +4824,37 @@ test('in a short window the end\'s page scrolls on its own down to its last cont
   await page.mouse.wheel(0, -100)
   await expect.poll(() => pageStart(page), 'then a turn back, to the last page').toBeLessThan(length - 1)
 })
+
+/** A swipe on the touch screen from `from` to `to`, as a finger moves. */
+const swipe = async (page: Page, from: readonly [number, number], to: readonly [number, number]) => {
+  const client = await page.context().newCDPSession(page)
+  const at = (step: number) => [{ x: from[0] + (to[0] - from[0]) * step / 6, y: from[1] + (to[1] - from[1]) * step / 6 }]
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+  for (let step = 1; step <= 6; step++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(step) })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await client.detach()
+}
+
+test.describe('swipes on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('a swipe up turns to the next page and a swipe down back, one page each; a sideways swipe turns none', async ({ page }) => {
+    await keepMode(page, 'overlap')
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    await rowsAnswered(page, 'webtoon:en.2154-313')
+    const step = 844 * 0.88
+    await startsAt(page, -64)
+    await swipe(page, [195, 600], [195, 300])
+    await startsAt(page, -64 + step, 'up: the next page')
+    const at = await pageStart(page)
+    await swipe(page, [195, 600], [195, 300])
+    await expect.poll(() => pageStart(page), 'up again').toBeGreaterThan(at + 100)
+    await swipe(page, [195, 300], [195, 600])
+    await startsAt(page, at, 'down: back')
+    await swipe(page, [60, 400], [330, 420])
+    await page.waitForTimeout(300)
+    await startsAt(page, at, 'sideways: none')
+    expect(await overflowX(page)).toBe(0)
+  })
+})
