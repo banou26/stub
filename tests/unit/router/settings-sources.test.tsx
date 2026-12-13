@@ -325,16 +325,31 @@ const handed = async (typed: string) => {
   return calls.installPlugin.mock.lastCall?.[0]
 }
 
-// APP-1461 (Settings refuses a source's address typed as https://host): FKN's installer takes `https:host` alone, and
-// read a pasted link as no address
+// APP-1461 (Settings refuses a source's address typed as https://host): FKN's installer takes `https:host`, a path
+// written after an `@` in base64url, and read a pasted link as no address
 test('a source\'s address typed as an https link is handed over in the installer\'s form, its path kept', async () => {
   expect(await handed('https://sources.spec.test')).toBe('https:sources.spec.test')
   expect(await handed('  https://sources.spec.test/  ')).toBe('https:sources.spec.test')
-  expect(await handed('https://sources.spec.test/one/two//')).toBe('https:sources.spec.test/one/two')
+  expect(await handed('https://sources.spec.test/one/two//')).toBe('https:sources.spec.test@L29uZS90d28')
+  expect(await handed('https://sources.spec.test//one//two')).toBe('https:sources.spec.test@L29uZS90d28')
+})
+
+// a browser opens each at https://sources.spec.test, and FKN refuses a host in capitals or the default port
+test('a link\'s scheme and host in capitals and its default port are handed over as a browser reads them', async () => {
+  expect(await handed('HTTPS://Sources.Spec.test')).toBe('https:sources.spec.test')
+  expect(await handed('https://sources.spec.test:443/One')).toBe('https:sources.spec.test@L09uZQ')
+  expect(await handed('https://sources.spec.test:8443')).toBe('https:sources.spec.test:8443')
+})
+
+// what comes before an `@` in a link is a name, never the source's host
+test('a link carrying a name, a password, a query or a fragment is handed over as typed', async () => {
+  for (const typed of ['https://name:secret@sources.spec.test', 'https://sources.spec.test@L3g', 'https://sources.spec.test/?one=two', 'https://sources.spec.test#one']) {
+    expect(await handed(typed), typed).toBe(typed)
+  }
 })
 
 test('the installer\'s own forms, an http link and anything else are handed over as typed', async () => {
-  for (const typed of ['https:sources.spec.test', 'https:sources.spec.test/one/', 'npm:@spec/one', 'http://sources.spec.test', 'https://', 'nope']) {
+  for (const typed of ['https:sources.spec.test', 'https:sources.spec.test@L29uZQ', 'https:sources.spec.test/one/', 'npm:@spec/one', 'http://sources.spec.test', 'https://', 'https:///one', 'nope']) {
     expect(await handed(`  ${typed} `), typed).toBe(typed)
   }
 })

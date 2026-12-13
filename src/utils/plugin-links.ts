@@ -32,14 +32,17 @@ export const comparablePluginUri = (uri: string): string =>
   uri.trim().replace(/\/+$/, '').replace(/@\d[^@/]*$/, '')
 
 /**
- * A source's address as a viewer typed it, in the form FKN's installer takes: a pasted link, `https://host[/path]`,
- * becomes `https:host[/path]` with no trailing slash, as stub's own links write one. Anything else is handed over as
- * typed, so what is no address of a source is refused as before.
+ * A source's address as a viewer typed it, in the form FKN's installer takes. A pasted link, `https://host[/path]`, is
+ * read as a browser reads it and becomes `https:host`, its path written after an `@` in base64url as FKN writes one
+ * (`https://host/one/` is `https:host@L29uZQ`). Anything else is handed over as typed, a link carrying a name, a
+ * password, a query or a fragment among them, so what is no address of a source is refused as before.
  */
 export const typedPluginUri = (typed: string): string => {
   const trimmed = typed.trim()
-  const link = /^https:\/\/([^/].*?)\/*$/.exec(trimmed)
-  return link ? `https:${link[1]}` : trimmed
+  const link = /^https:\/\/[^/]/i.test(trimmed) ? parse(trimmed) : undefined
+  if (!link || link.username || link.password || /[?#]/.test(trimmed)) return trimmed
+  const path = link.pathname.replace(/\/{2,}/g, '/').replace(/\/+$/, '')
+  return path ? `https:${link.host}@${btoa(path).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}` : `https:${link.host}`
 }
 
 export const readPluginUris = (url: string, base?: string): string[] => {
