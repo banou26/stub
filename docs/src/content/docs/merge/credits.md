@@ -120,6 +120,7 @@ Over 10 shows, AniList's first page of characters against ANN (HOR-348, 2026-10-
 | Field | Shown |
 | --- | --- |
 | name, image, url, role | the first source that has one; a character only ANN lists has no face and no role |
+| age, gender | the first source that has one, which is AniList alone: its free text as written ("17-18", "16 (Part 1), 19 (Part 2)"), an age of "Unknown" left out. The card draws them as one line under the role, Male, Female and Non-binary in the language shown and any other gender as AniList writes it |
 | voice actors | per character and language, the whole set from the first source listing any actor in that language: ANN adds only the dubs neither AniList nor MyAnimeList lists |
 | order | MAIN, SUPPORTING, BACKGROUND, then unstated, each in the first source's order, so characters only ANN lists come last, on the last pages |
 | staff jobs | every source's words, notes in parentheses dropped, deduped case-insensitively |
