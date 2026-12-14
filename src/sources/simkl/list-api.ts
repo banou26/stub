@@ -7,6 +7,8 @@ export type SimklRow = SimklTitle & {
   score: number | null
   progress: number | null
   episodeCount: number | null
+  /** Simkl's last watched episode can differ from the count when a viewer skips an episode. */
+  lastEpisode?: number | null
 }
 
 const statuses = new Map<string, ListStatus>([
@@ -31,15 +33,15 @@ const count = (link: HTMLElement, name: string): number | null => {
  * Read a specific discover result in a detached template. Only an explicit list-notinlist
  * means the title is absent. Missing, contradictory or unreadable rows cannot confirm a save.
  */
-export const readSimklRow = (document: Document, html: string, { type, id }: SimklTitle): SimklRow | null | undefined => {
+export const readSimklRow = (document: Document, html: string, { type, id, film }: SimklTitle): SimklRow | null | undefined => {
   if (!/^[1-9]\d*$/.test(id)) return undefined
   const template = document.createElement('template')
   template.innerHTML = html
   const matches = template.content.querySelectorAll<HTMLAnchorElement>(`a.SimklItem[data-id="${id}"]`)
-  return matches.length === 1 ? rowOf(matches[0]!, type) : undefined
+  return matches.length === 1 ? rowOf(matches[0]!, type, film) : undefined
 }
 
-const rowOf = (link: HTMLAnchorElement, type: SimklTitle['type']): SimklRow | null | undefined => {
+const rowOf = (link: HTMLAnchorElement, type: SimklTitle['type'], movie = false): SimklRow | null | undefined => {
   const id = link.getAttribute('data-id')
   if (!id || !/^[1-9]\d*$/.test(id)) return undefined
   const href = link.getAttribute('href')
@@ -56,12 +58,17 @@ const rowOf = (link: HTMLAnchorElement, type: SimklTitle['type']): SimklRow | nu
   const stars = rated ? count(link, '--rating') : null
   if (rated && (!stars || stars > 10)) return undefined
 
-  const film = type === 'movies' || (type === 'anime' && /^(['"]?)movie\1$/i.test(link.style.getPropertyValue('--type-anime')?.trim() ?? ''))
-  if (type === 'movies' && (status === 'WATCHING' || status === 'PAUSED')) return undefined
+  const film = type === 'movies' || (type === 'anime' && (movie || /^(['"]?)movie\1$/i.test(link.style.getPropertyValue('--type-anime')?.trim() ?? '')))
+  if (film && (status === 'WATCHING' || status === 'PAUSED')) return undefined
   // Last episode can be S02E03, or episode 8 of a run with gaps. It is not a count.
   const total = film ? 1 : count(link, '--episodes-total-count')
   const progress = film ? Number(status === 'COMPLETED') : count(link, '--episodes-watched-count')
-  return { type, id, status, score: stars ? stars * 10 : null, progress, episodeCount: total || null }
+  const last = link.style.getPropertyValue('--last-episode-watched')?.trim()
+  const lastEpisode = /^(['"]?)-\1$/.test(last ?? '') ? 0 : count(link, '--last-episode-watched')
+  return {
+    type, id, status, score: stars ? stars * 10 : null, progress, episodeCount: total || null,
+    ...film ? { film: true } : type === 'anime' ? { lastEpisode } : {},
+  }
 }
 
 /** Use only for the work the row belongs to, including the show itself for TV. */
@@ -86,6 +93,7 @@ const itemOf = (viewer: string, row: SimklRow, link: HTMLAnchorElement): ListIte
   return {
     entry: { ...listEntryOf(viewer, row), title: title || null, cover },
     episodeCount: row.episodeCount,
+    type: row.film ? 'MOVIE' : row.type === 'tv' ? 'TV' : 'ANIME',
     mediaStatus: ended === airing ? null : ended ? 'FINISHED' : 'RELEASING',
   }
 }

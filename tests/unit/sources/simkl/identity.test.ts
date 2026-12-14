@@ -74,6 +74,7 @@ describe('a Simkl tracker target', () => {
     expect(simklTarget('ag:(omdb:tt0137523,imdb:tt0000001)', details).kind).toBe('ambiguous')
     expect(simklTarget('tmdb:550', details)).toEqual(picked('10002', 'tv'))
     expect(simklTarget('ag:(tmdb:550-s2,imdb:tt0000001,simkl:10002)', details)).toEqual({ kind: 'none' })
-    expect(simklTarget('tmdb:movie-550', [{ type: 'anime', ids: { tmdbm: '550', simkl: 1 } }])).toEqual(picked('1'))
+    expect(simklTarget('tmdb:movie-550', [{ type: 'anime', ids: { tmdbm: '550', simkl: 1 } }]))
+      .toEqual({ kind: 'title', title: { id: '1', type: 'anime', film: true } })
   })
 })
