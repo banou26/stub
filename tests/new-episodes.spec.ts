@@ -122,6 +122,27 @@ const watch = async (page: Page, uri: string) => {
   return true
 }
 
+test('a home category tab takes its full height the instant its styles arrive', async ({ page }) => {
+  await page.goto(origin)
+  const heights = await page.locator('.category-bar .tab').first().evaluate(tab => {
+    // Reproduce a frame in which the tab already exists when its stylesheet arrives.
+    const probe = tab.cloneNode(true) as HTMLButtonElement
+    probe.className = ''
+    probe.style.alignSelf = 'flex-start'
+    tab.after(probe)
+    const height = () => probe.getBoundingClientRect().height
+    const plain = height()
+    probe.className = tab.className
+    const first = height()
+    probe.style.transition = 'none'
+    const final = height()
+    probe.remove()
+    return { plain, first, final }
+  })
+  expect(heights.plain, 'the control: styling a tab changes its height').not.toBe(heights.final)
+  expect(heights.first, 'Current season must not move as the tabs fade in').toBe(heights.final)
+})
+
 test('the New episodes row lands under Current season, headed as it is, and its heading opens a page of them all', async ({ page }) => {
   test.setTimeout(600_000)
   const recommendedAsked: unknown[] = []

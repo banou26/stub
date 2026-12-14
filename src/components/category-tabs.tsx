@@ -37,7 +37,7 @@ const style = css`
     color: rgba(255, 255, 255, 0.6);
     font-size: 1.4rem;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: color 0.15s, background-color 0.15s, border-color 0.15s;
   }
 
   .tab:hover { color: rgba(255, 255, 255, 0.9); }
