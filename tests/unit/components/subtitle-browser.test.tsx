@@ -22,13 +22,15 @@ afterEach(() => {
 
 const CANDIDATES: SubtitleCandidate[] = [
   {
-    id: 'os-en',
+    id: 'plugin:subs:en',
     language: 'en',
-    label: 'English (OpenSubtitles)',
+    label: 'English (EnglishSubs)',
     format: 'srt',
-    url: 'https://subs5.strem.io/1.srt',
-    source: 'opensubtitles',
-    sourceName: 'OpenSubtitles',
+    url: 'https://subs.example/1.srt',
+    source: 'plugin',
+    pluginOrigin: 'subs',
+    remoteTrackId: 'en',
+    sourceName: 'EnglishSubs',
     release: 'Movie.2024.1080p.WEB-DL',
     group: 'Group',
     hearingImpaired: true,
@@ -81,7 +83,7 @@ describe('SubtitleBrowser', () => {
     const host = mount(withIntl(
       <SubtitleBrowser
         locale="en"
-        activeId="os-en"
+        activeId="plugin:subs:en"
         pluginPickers={[{ origin: 'customsubs', name: 'CustomSubs' }]}
         search={search}
         onPick={onPick}
@@ -117,10 +119,10 @@ describe('SubtitleBrowser', () => {
     // Reset language filter and filter by source instead
     act(() => {
       pickSelect(langSelect, '')
-      pickSelect(sourceSelect, 'opensubtitles')
+      pickSelect(sourceSelect, 'plugin:subs')
     })
     expect(host.querySelectorAll('.item')).toHaveLength(1)
-    expect(host.querySelector('.item')?.textContent).toContain('OpenSubtitles')
+    expect(host.querySelector('.item')?.textContent).toContain('EnglishSubs')
 
     click(host.querySelector('.item')!)
     expect(onPick).toHaveBeenCalledExactlyOnceWith(CANDIDATES[0])

@@ -6,7 +6,6 @@ import {
   extractImdbId,
   extractReleaseName,
   extractSeasonNumber,
-  fetchBuiltInExternalSubtitles,
   loadSubtitleCandidate,
   searchExternalSubtitles,
 } from '../../../src/subtitles'
@@ -52,85 +51,44 @@ describe('subtitle metadata extractors', () => {
   })
 })
 
-describe('fetchBuiltInExternalSubtitles and loadSubtitleCandidate', () => {
-  test('resolves anime imdbId via AniZip, fetches OpenSubtitles + Xunlei in parallel, and decodes downloaded bytes', async () => {
-    const mockFetch = async (url: string) => {
+describe('external plugin subtitles', () => {
+  test('without a plugin, search sends neither title nor release information anywhere', async () => {
+    const fetch = vi.fn()
+    const result = await searchExternalSubtitles({
+      fetch, aniId: { providerId: 'anilist', id: '154587' }, isAnime: true,
+      title: 'Show', releaseName: 'Show.S01E03', query: 'Japanese',
+    })
+    expect(result.candidates).toEqual([])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('search maps anime IDs for the plugin, ranks its results and only fetches subtitles on demand', async () => {
+    const fetch = vi.fn(async (url: string) => {
       if (url.startsWith('https://api.ani.zip/mappings?anilist_id=154587')) {
         return Response.json({ mappings: { imdb_id: 'tt21209876' }, episodes: {} })
       }
-      if (url === 'https://opensubtitles-v3.strem.io/subtitles/series/tt21209876:1:3.json') {
-        return Response.json({
-          subtitles: [
-            { id: 101, url: 'https://subs5.strem.io/sub101.srt', lang: 'eng', subtitleFileName: 'Frieren.S01E03.srt', releaseGroup: 'Group' },
-          ],
-        })
-      }
-      if (url.startsWith('https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=')) {
-        return Response.json({
-          data: [
-            { cid: 'xl1', url: 'https://subtitle.v.geilijiasu.com/frieren.ass', ext: 'ass', langs: '简日双语', score: 88 },
-          ],
-        })
-      }
-      if (url === 'https://subs5.strem.io/sub101.srt') {
-        const body = new TextEncoder().encode('1\n00:00:01,000 --> 00:00:02,000\nFrieren\n')
-        return new Response(new Uint8Array([0xef, 0xbb, 0xbf, ...body]))
-      }
-      if (url === 'https://subtitle.v.geilijiasu.com/frieren.ass') {
+      if (url === 'https://subs.example/zh.ass') {
         // GB18030 "中文"
         return new Response(new Uint8Array([0xd6, 0xd0, 0xce, 0xc4]))
       }
       return new Response('', { status: 404 })
-    }
-
-    const builtIn = await fetchBuiltInExternalSubtitles({
-      fetch: mockFetch,
-      aniId: { providerId: 'anilist', id: '154587' },
-      isAnime: true,
-      film: false,
-      season: 1,
-      episode: 3,
-      title: 'Frieren',
-      releaseName: 'Frieren.S01E03.Group.1080p',
-      preferredLanguages: ['en'],
-      locale: 'en',
     })
-
-    expect(builtIn.imdbId).toBe('tt21209876')
-    expect(builtIn.candidates.map(t => ({ id: t.id, language: t.language, format: t.format }))).toEqual([
-      { id: 'opensubtitles:en:101', language: 'en', format: 'srt' },
-      { id: 'xunlei:xl1', language: 'zh-Hans', format: 'ass' },
-    ])
-
-    expect(await loadSubtitleCandidate(builtIn.candidates[0]!, { fetch: mockFetch })).toBe('1\n00:00:01,000 --> 00:00:02,000\nFrieren\n')
-    expect(await loadSubtitleCandidate(builtIn.candidates[1]!, { fetch: mockFetch })).toBe('中文')
-  })
-
-  test('ranks combined OpenSubtitles and Xunlei candidates by viewer preferred languages', async () => {
-    const mockFetch = async (url: string) => {
-      if (url.startsWith('https://opensubtitles-v3.strem.io/')) {
-        return Response.json({
-          subtitles: [{ id: 1, url: 'https://subs5.strem.io/en.srt', lang: 'eng', subtitleFileName: 'Show.srt' }],
-        })
-      }
-      if (url.startsWith('https://api-shoulei-ssl.xunlei.com/')) {
-        return Response.json({
-          data: [{ cid: 'z1', url: 'https://subtitle.v.geilijiasu.com/zh.srt', ext: 'srt', langs: '简体', languages: ['英文', '简体'], score: 90 }],
-        })
-      }
-      return new Response('', { status: 404 })
-    }
-
-    const builtIn = await fetchBuiltInExternalSubtitles({
-      fetch: mockFetch,
-      imdbId: 'tt15239678',
-      film: true,
-      title: 'Dune',
-      preferredLanguages: ['zh-Hans'],
-      locale: 'en',
+    const base = { source: 'plugin' as const, sourceName: 'Subs', pluginOrigin: 'subs', format: 'ass' as const }
+    const english = { ...base, id: 'plugin:subs:en', label: 'English', language: 'en', remoteTrackId: 'en', content: 'Text' }
+    const chinese = { ...base, id: 'plugin:subs:zh', label: 'Chinese', language: 'zh-Hans', remoteTrackId: 'zh', url: 'https://subs.example/zh.ass' }
+    const findPluginSubtitles = vi.fn(async () => [english, chinese, english])
+    const result = await searchExternalSubtitles({
+      fetch, findPluginSubtitles, aniId: { providerId: 'anilist', id: '154587' }, isAnime: true,
+      season: 1, episode: 3, title: 'Show', preferredLanguages: ['zh-Hans'], query: '  release  ',
     })
-
-    expect(builtIn.candidates.map(t => t.id)).toEqual(['xunlei:z1', 'opensubtitles:en:1'])
+    expect(findPluginSubtitles).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      imdbId: 'tt21209876', title: 'Show', season: 1, episode: 3, query: 'release',
+    }))
+    expect(result.candidates).toEqual([chinese, english])
+    expect(await result.load(english)).toBe('Text')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(await result.load(chinese)).toBe('中文')
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   test('auto-populates up to 2 tracks per language per plugin while searchExternalSubtitles returns uncapped results with custom query', async () => {
@@ -168,43 +126,6 @@ describe('fetchBuiltInExternalSubtitles and loadSubtitleCandidate', () => {
     expect(searched.candidates.map(c => c.id)).toEqual(['plugin:p1:t0', 'plugin:p1:t1', 'plugin:p1:t2'])
     expect(await searched.load(searched.candidates[2]!)).toBe('plugin-text:t2')
     expect(loadPluginSubtitle).toHaveBeenCalledWith('p1', 't2')
-  })
-
-  test('filters OpenSubtitles candidates by search query tokens while keeping Xunlei and plugin matches', async () => {
-    const result = await searchExternalSubtitles({
-      fetch: async (url: string) => {
-        if (url === 'https://opensubtitles-v3.strem.io/subtitles/movie/tt9999999.json') {
-          return Response.json({
-            subtitles: [
-              { id: 'os-1', url: 'https://subs5.strem.io/subtitles/1.srt', lang: 'eng', subtitleFileName: 'Movie.2024.Remux.EN.srt' },
-              { id: 'os-2', url: 'https://subs5.strem.io/subtitles/2.srt', lang: 'fra', subtitleFileName: 'Movie.2024.WEB.FR.srt' },
-            ],
-          })
-        }
-        return new Response('', { status: 404 })
-      },
-      mediaUri: 'ag:(imdb:tt9999999)',
-      episodeUri: 'ag:(imdb:tt9999999)',
-      imdbId: 'tt9999999',
-      film: true,
-      title: 'Movie',
-      query: 'remux english',
-      preferredLanguages: ['en'],
-      locale: 'en',
-      findPluginSubtitles: async () => [{
-        id: 'plugin:p1:exact',
-        language: 'ja',
-        label: 'Japanese (Plugin)',
-        format: 'srt',
-        content: 'ja-text',
-        source: 'plugin',
-        sourceName: 'PluginOne',
-        pluginOrigin: 'p1',
-        remoteTrackId: 'exact',
-      }],
-    })
-
-    expect(result.candidates.map(c => c.id)).toEqual(['opensubtitles:en:os-1', 'plugin:p1:exact'])
   })
 
   test('loads URL-only plugin candidates via fetch without invoking loadPluginSubtitle, and uses loader when hasLoader is set', async () => {
@@ -253,7 +174,9 @@ describe('fetchBuiltInExternalSubtitles and loadSubtitleCandidate', () => {
     } as unknown as Response
 
     await expect(loadSubtitleCandidate({
-      id: 'oversized:header',
+      id: 'plugin:subs:header',
+      pluginOrigin: 'subs',
+      remoteTrackId: 'header',
       language: 'en',
       label: 'Huge Header',
       format: 'srt',
@@ -272,7 +195,9 @@ describe('fetchBuiltInExternalSubtitles and loadSubtitleCandidate', () => {
       },
     })
     await expect(loadSubtitleCandidate({
-      id: 'oversized:stream',
+      id: 'plugin:subs:stream',
+      pluginOrigin: 'subs',
+      remoteTrackId: 'stream',
       language: 'en',
       label: 'Huge Stream',
       format: 'srt',

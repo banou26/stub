@@ -82,6 +82,7 @@ vi.mock('wouter', async importOriginal => ({ ...await importOriginal(), useParam
 // `account`, by origin, asked as the worker asks it, with every origin the page asked about, or with the worker
 // unreachable while `down`; and each added source's `check`, with every origin the page asked it of
 const lookups = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, account: {} as Record<string, () => Promise<unknown>>, asked: [] as string[], down: false, check: {} as Record<string, () => Promise<unknown>>, checked: [] as string[] }))
+const findSubtitles = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
 vi.mock('../../../../src/worker', async () => {
   const { askAccount } = await import('../../../../src/worker/plugin-sources')
   return {
@@ -103,7 +104,7 @@ vi.mock('../../../../src/worker', async () => {
     searchAgain: async () => {},
     fetchRemoteCatalogItems: async () => [],
     runRemoteCatalogAction: async () => null,
-    findRemoteSubtitles: async () => [],
+    findRemoteSubtitles: findSubtitles,
     loadRemoteSubtitle: async () => '',
     selectRemoteSubtitle: async () => [],
   }
@@ -4593,48 +4594,46 @@ test('STUB-436: previous/next episode controls move into the player bar for embe
   expect(pluginPlayers.episodeNav).toBeUndefined()
 })
 
-test('STUB-439: fetches OpenSubtitles directly and Xunlei via relay for both built-in embeds and plugin playback, and decodes selected tracks lazily', async () => {
+test('external subtitles require an enabled plugin and load on demand on both the embed and plugin player', async () => {
   vi.useFakeTimers()
   origins = ['cr', 'extsrc']
   series({}, 'cr:GX2')
-  direct.answers['https://api.ani.zip/mappings?anilist_id=1&specials=1'] = {
-    mappings: { imdb_id: 'tt1234567' },
-    episodes: {},
-  }
-  direct.answers['https://opensubtitles-v3.strem.io/subtitles/series/tt1234567:1:2.json'] = {
-    subtitles: [{ id: 9, url: 'https://subs5.strem.io/ep2.srt', lang: 'eng', subtitleFileName: 'E2.srt' }],
-  }
-  direct.answers['https://subs5.strem.io/ep2.srt'] = '1\n00:00:01,000 --> 00:00:02,000\nOpenSubtitles line\n'
-  relay.files['https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=Title%202'] = {
-    data: [{ cid: 'xl2', url: 'https://subtitle.v.geilijiasu.com/ep2.ass', ext: 'ass', langs: '简体', score: 95 }],
-  }
-  relay.files['https://subtitle.v.geilijiasu.com/ep2.ass'] = '[Script Info]\nTitle: Xunlei\n'
-
   const location = memoryLocation()
   const tree = () => withIntl(<Router hook={location.hook}><Watch/></Router>)
   const host = mount(tree())
   hosts.push(host)
   await settle()
 
-  expect(direct.asked).toEqual([
-    'https://api.ani.zip/mappings?anilist_id=1&specials=1',
-    'https://opensubtitles-v3.strem.io/subtitles/series/tt1234567:1:2.json',
-  ])
-  expect(relay.asked).toEqual([
-    skipEventsUrl('GX2'),
-    'https://api-shoulei-ssl.xunlei.com/oracle/subtitle?name=Title%202',
-  ])
-  const servedBundle = embedSubtitles.served.at(-1)?.[1] as {
-    tracks: { id: string, language: string, format: string }[]
-    load: (id: string) => Promise<string>
-  } | undefined
-  expect(servedBundle?.tracks.map(t => ({ id: t.id, language: t.language, format: t.format }))).toEqual([
-    { id: 'opensubtitles:en:9', language: 'en', format: 'srt' },
-    { id: 'xunlei:xl2', language: 'zh-Hans', format: 'ass' },
-  ])
+  expect(direct.asked).toEqual([])
+  expect(relay.asked).toEqual([skipEventsUrl('GX2')])
+  expect(findSubtitles).not.toHaveBeenCalled()
+  expect(embedSubtitles.served.at(-1)?.[1]).toBeUndefined()
+  expect(embedSubtitles.served.at(-1)?.[2].browse).toBe(false)
+
+  direct.answers['https://api.ani.zip/mappings?anilist_id=1&specials=1'] = {
+    mappings: { imdb_id: 'tt1234567' },
+    episodes: {},
+  }
+  const url = 'https://subs.example/ep2.srt'
+  relay.files[url] = '1\n00:00:01,000 --> 00:00:02,000\nLine\n'
+  findSubtitles.mockResolvedValue([{
+    id: 'plugin:subs:ep2', label: 'English', language: 'en', format: 'srt', url,
+    source: 'plugin', sourceName: 'Subs', pluginOrigin: 'subs', remoteTrackId: 'ep2',
+  }])
+  await pluginsChange(connectedExtSrc, {
+    uri: 'npm:@spec/subs', state: 'connected',
+    sources: [{ origin: 'subs', name: 'Subs', subtitlesOnly: true, hasSubtitles: true }],
+  })
+  await settle()
+  expect(direct.asked).toEqual(['https://api.ani.zip/mappings?anilist_id=1&specials=1'])
+  expect(relay.asked).toEqual([skipEventsUrl('GX2')])
+  expect(findSubtitles).toHaveBeenCalledWith(expect.objectContaining({ imdbId: 'tt1234567' }))
+  expect(embedSubtitles.served.at(-1)?.[2].browse).toBe(true)
+  const servedBundle = embedSubtitles.served.at(-1)?.[1] as typeof pluginPlayers.externalSubtitles
+  expect(servedBundle?.tracks).toEqual([{ id: 'plugin:subs:ep2', label: 'English', language: 'en', format: 'srt' }])
   expect(pluginPlayers.externalSubtitles).toBeUndefined()
-  expect(await servedBundle!.load('opensubtitles:en:9')).toBe('1\n00:00:01,000 --> 00:00:02,000\nOpenSubtitles line\n')
-  expect(direct.asked).toContain('https://subs5.strem.io/ep2.srt')
+  expect(await servedBundle!.load('plugin:subs:ep2')).toBe(relay.files[url])
+  expect(relay.asked).toEqual([skipEventsUrl('GX2'), url])
 
   relay.asked = []
   direct.asked = []
@@ -4642,16 +4641,10 @@ test('STUB-439: fetches OpenSubtitles directly and Xunlei via relay for both bui
   act(() => { render(tree(), host) })
   await settle()
 
-  // Switching to another source on the same episode reuses the already-fetched subtitle bundle
+  expect(pluginPlayers.externalSubtitles?.tracks).toEqual(servedBundle?.tracks)
+  expect(await pluginPlayers.externalSubtitles!.load('plugin:subs:ep2')).toBe(relay.files[url])
   expect(direct.asked).toEqual([])
   expect(relay.asked).toEqual([])
-  expect(pluginPlayers.externalSubtitles?.tracks.map(t => ({ id: t.id, language: t.language, format: t.format }))).toEqual([
-    { id: 'opensubtitles:en:9', language: 'en', format: 'srt' },
-    { id: 'xunlei:xl2', language: 'zh-Hans', format: 'ass' },
-  ])
-
-  expect(await pluginPlayers.externalSubtitles!.load('xunlei:xl2')).toBe('[Script Info]\nTitle: Xunlei\n')
-  expect(relay.asked).toContain('https://subtitle.v.geilijiasu.com/ep2.ass')
 })
 
 test('never lists non-streaming built-in metadata sites such as AniList in watch sources', async () => {

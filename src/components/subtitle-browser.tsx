@@ -275,15 +275,7 @@ export type SubtitleBrowserProps = {
   onClose: () => void
 }
 
-const sourceKeyOf = (candidate: SubtitleCandidate): string =>
-  candidate.pluginOrigin ? `plugin:${candidate.pluginOrigin}` : candidate.source
-
-const sourceLabelOf = (candidate: SubtitleCandidate): string => {
-  if (candidate.sourceName) return candidate.sourceName
-  if (candidate.source === 'opensubtitles') return 'OpenSubtitles'
-  if (candidate.source === 'xunlei') return 'Xunlei'
-  return candidate.pluginOrigin ?? 'Plugin'
-}
+const sourceKeyOf = (candidate: SubtitleCandidate): string => `plugin:${candidate.pluginOrigin}`
 
 const HI_BADGE = 'HI'
 const FOCUSABLE_SELECTOR = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
@@ -397,7 +389,7 @@ export const SubtitleBrowser = ({
     const seen = new Map<string, string>()
     for (const candidate of results) {
       const key = sourceKeyOf(candidate)
-      if (!seen.has(key)) seen.set(key, sourceLabelOf(candidate))
+      if (!seen.has(key)) seen.set(key, candidate.sourceName)
     }
     return [...seen.entries()].map(([key, label]) => ({ key, label }))
   }, [results])
@@ -516,7 +508,7 @@ export const SubtitleBrowser = ({
                       <span className="item-meta">
                         <span>{subtitleLanguageLabel(candidate.language, locale)}</span>
                         <span className="badge">{candidate.format}</span>
-                        <span>{sourceLabelOf(candidate)}</span>
+                        <span>{candidate.sourceName}</span>
                         {candidate.group ? <span>{candidate.group}</span> : null}
                         {candidate.hearingImpaired ? <span className="badge">{HI_BADGE}</span> : null}
                       </span>

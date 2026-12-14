@@ -147,13 +147,13 @@ describe('built-in player external subtitles & Native/External tags', () => {
 
     const host = mount(withIntl(<NetflixVideoJSPlayer remote={remote} frame={frame} capabilities={capabilities} />))
     hosts.push(host)
-    tellSubtitles([{ id: 'os:fr:1', language: 'fr', label: 'French (OpenSubtitles)', format: 'srt' }])
+    tellSubtitles([{ id: 'plugin:customsubs:fr:1', language: 'fr', label: 'French (CustomSubs)', format: 'srt' }])
     await flush()
 
     const subMenu = await openMenu(host, 'Subtitles')
     const offRow = menuItem(subMenu, 'Off')!
     const nativeRow = menuItem(subMenu, 'English')!
-    const externalRow = menuItem(subMenu, 'French (OpenSubtitles)')!
+    const externalRow = menuItem(subMenu, 'French (CustomSubs)')!
     expect(offRow.querySelector('.stub-menu__tag')).toBeNull()
     expect(nativeRow.querySelector('.stub-menu__tag')?.textContent).toBe('Native')
     expect(nativeRow.querySelector('.stub-menu__tag')?.classList.contains('stub-menu__tag--external')).toBe(false)
@@ -189,11 +189,11 @@ describe('built-in player external subtitles & Native/External tags', () => {
     const renderTree = () => withIntl(<NetflixVideoJSPlayer remote={remote} frame={frame} capabilities={capabilities()} />)
     act(() => { render(renderTree(), host) })
 
-    loadResponder = id => (id === 'os:fr:1'
+    loadResponder = id => (id === 'plugin:customsubs:fr:1'
       ? { text: '1\n00:00:01,000 --> 00:00:03,000\nBonjour\n' }
       : { error: 'load failed' })
     tellSubtitles([
-      { id: 'os:fr:1', language: 'fr', label: 'French (OpenSubtitles)', format: 'srt' },
+      { id: 'plugin:customsubs:fr:1', language: 'fr', label: 'French (CustomSubs)', format: 'srt' },
       { id: 'broken', language: 'de', label: 'Broken External', format: 'vtt' },
     ])
     await flush()
@@ -208,8 +208,8 @@ describe('built-in player external subtitles & Native/External tags', () => {
 
     // Successful external load turns native off and draws cues at currentTime
     subMenu = await openMenu(host, 'Subtitles')
-    await act(async () => { menuItem(subMenu, 'French (OpenSubtitles)')!.click() })
-    await vi.waitFor(() => expect(requestedLoads).toEqual(['broken', 'os:fr:1']))
+    await act(async () => { menuItem(subMenu, 'French (CustomSubs)')!.click() })
+    await vi.waitFor(() => expect(requestedLoads).toEqual(['broken', 'plugin:customsubs:fr:1']))
     expect(nativeCalls).toEqual([null])
     act(() => { render(renderTree(), host) })
 
@@ -228,15 +228,15 @@ describe('built-in player external subtitles & Native/External tags', () => {
 
     // Re-selecting the same external track reuses the cache without re-fetching
     subMenu = await openMenu(host, 'Subtitles')
-    await act(async () => { menuItem(subMenu, 'French (OpenSubtitles)')!.click() })
+    await act(async () => { menuItem(subMenu, 'French (CustomSubs)')!.click() })
     await vi.waitFor(() => expect(host.querySelector('.subtitle-cues')?.textContent).toContain('Bonjour'))
-    expect(requestedLoads).toEqual(['broken', 'os:fr:1'])
+    expect(requestedLoads).toEqual(['broken', 'plugin:customsubs:fr:1'])
 
     // Host removing external tracks clears active cues and hides external options
     tellSubtitles([])
     await vi.waitFor(() => expect(host.querySelector('.subtitle-cues')).toBeNull())
     subMenu = await openMenu(host, 'Subtitles')
-    expect(menuItem(subMenu, 'French (OpenSubtitles)')).toBeUndefined()
+    expect(menuItem(subMenu, 'French (CustomSubs)')).toBeUndefined()
   })
 })
 
@@ -373,12 +373,12 @@ describe('built-in player subtitle settings, drag positioning, and file drop', (
     hosts.push(host)
 
     loadResponder = () => ({ text: '1\n00:00:01,000 --> 00:00:03,000\nTimed cue\n' })
-    tellSubtitles([{ id: 'os:en:1', language: 'en', label: 'English (OpenSubtitles)', format: 'srt' }])
+    tellSubtitles([{ id: 'plugin:customsubs:en:1', language: 'en', label: 'English (CustomSubs)', format: 'srt' }])
     await flush()
 
     let subMenu = await openMenu(host, 'Subtitles')
-    await act(async () => { menuItem(subMenu, 'English (OpenSubtitles)')!.click() })
-    await vi.waitFor(() => expect(requestedLoads).toEqual(['os:en:1']))
+    await act(async () => { menuItem(subMenu, 'English (CustomSubs)')!.click() })
+    await vi.waitFor(() => expect(requestedLoads).toEqual(['plugin:customsubs:en:1']))
 
     // At 3.2s the 1s..3s cue is past end
     await act(async () => {
@@ -522,12 +522,12 @@ describe('built-in player subtitle settings, drag positioning, and file drop', (
     loadResponder = () => ({
       text: '1\n00:00:01,000 --> 00:00:03,000\nFirst cue\n\n2\n00:00:05,000 --> 00:00:07,000\nSecond cue\n',
     })
-    tellSubtitles([{ id: 'os:en:drag', language: 'en', label: 'English', format: 'srt' }])
+    tellSubtitles([{ id: 'plugin:customsubs:en:drag', language: 'en', label: 'English', format: 'srt' }])
     await flush()
 
     const subMenu = await openMenu(host, 'Subtitles')
     await act(async () => { menuItem(subMenu, 'English')!.click() })
-    await vi.waitFor(() => expect(requestedLoads).toEqual(['os:en:drag']))
+    await vi.waitFor(() => expect(requestedLoads).toEqual(['plugin:customsubs:en:drag']))
 
     await act(async () => {
       ;(remote as { currentTime: number }).currentTime = 1.5
@@ -574,12 +574,12 @@ describe('built-in player subtitle settings, drag positioning, and file drop', (
     hosts.push(host)
 
     loadResponder = () => ({ text: '1\n00:00:01,000 --> 00:00:03,000\nWindow end cue\n' })
-    tellSubtitles([{ id: 'os:en:win', language: 'en', label: 'English', format: 'srt' }])
+    tellSubtitles([{ id: 'plugin:customsubs:en:win', language: 'en', label: 'English', format: 'srt' }])
     await flush()
 
     const subMenu = await openMenu(host, 'Subtitles')
     await act(async () => { menuItem(subMenu, 'English')!.click() })
-    await vi.waitFor(() => expect(requestedLoads).toEqual(['os:en:win']))
+    await vi.waitFor(() => expect(requestedLoads).toEqual(['plugin:customsubs:en:win']))
 
     await act(async () => {
       ;(remote as { currentTime: number }).currentTime = 1.5
@@ -643,12 +643,12 @@ describe('built-in player subtitle settings, drag positioning, and file drop', (
     loadResponder = () => ({
       text: '1\n00:00:00,000 --> 00:00:02,000\nCue A\n\n2\n00:00:02,000 --> 00:00:04,000\nCue B\n\n3\n00:00:05,000 --> 00:00:07,000\nCue C\n',
     })
-    tellSubtitles([{ id: 'os:en:clock', language: 'en', label: 'English', format: 'srt' }])
+    tellSubtitles([{ id: 'plugin:customsubs:en:clock', language: 'en', label: 'English', format: 'srt' }])
     await flush()
 
     const subMenu = await openMenu(host, 'Subtitles')
     await act(async () => { menuItem(subMenu, 'English')!.click() })
-    await vi.waitFor(() => expect(requestedLoads).toEqual(['os:en:clock']))
+    await vi.waitFor(() => expect(requestedLoads).toEqual(['plugin:customsubs:en:clock']))
 
     await act(async () => {
       Object.assign(remote, { paused: false, playbackRate: 1, currentTime: 1.2 })

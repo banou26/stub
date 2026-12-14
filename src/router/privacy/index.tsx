@@ -129,8 +129,7 @@ const Privacy = () => (
     <p>
       To fetch titles and streams, stub sends requests through the FKN platform
       proxy, which then reaches third-party services such as AniList (anilist.co), MyAnimeList,
-      Crunchyroll, Prime Video, JustWatch and Xunlei subtitles (api-shoulei-ssl.xunlei.com and
-      subtitle.v.geilijiasu.com). The proxy requires no account. It uses your IP
+      Crunchyroll, Prime Video and JustWatch. The proxy requires no account. It uses your IP
       address to rate-limit requests, and it keeps a copy of each answer for a while, under a
       key made from the whole request (its address, headers and body), so only an identical
       request is answered from that copy. How the FKN platform handles that data is described
@@ -160,8 +159,6 @@ const Privacy = () => (
       <li>Apple TV <span className="host">uts-api.itunes.apple.com</span></li>
       <li>Kitsu <span className="host">kitsu.io</span></li>
       <li>Netflix <span className="host">www.netflix.com</span>, whose catalogue depends on your country</li>
-      <li>OpenSubtitles <span className="host">opensubtitles-v3.strem.io</span>, for external subtitle listings</li>
-      <li>OpenSubtitles downloads <span className="host">subs5.strem.io</span>, for external subtitle files</li>
       <li>TheTVDB <span className="host">api4.thetvdb.com</span></li>
       <li>
         trace.moe <span className="host">api.trace.moe</span>, for a search by picture: it gets a short color code
@@ -224,7 +221,9 @@ const Privacy = () => (
       Sources you add in <Link to="/settings#sources">Settings</Link>, or that a link adds, are told the language you
       picked there, or else your browser's, and the audio and subtitle languages you picked there or last picked in a player, so they can offer releases in
       them. A source also receives what you enter for it there, such as an access key, and its own code decides where
-      that goes.
+      that goes. A subtitle source you enable can receive the title, catalogue IDs, episode and release name,
+      and any search words you enter in the subtitle browser. If you select a track, the source can supply the
+      subtitle text or a link for Stub to fetch through FKN.
     </p>
     <p>
       Sources you add in <Link to="/settings#sources">Settings</Link> run their own code in an isolated frame. When a

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import { normalizeSubtitleLanguage, subtitleLanguageLabel } from '../../../src/subtitles/languages'
 
 describe('normalizeSubtitleLanguage', () => {
-  test('normalizes Stremio OpenSubtitles ISO 639-2 codes and regional aliases', () => {
+  test('normalizes ISO 639-2 codes and regional aliases', () => {
     expect(normalizeSubtitleLanguage('eng')).toBe('en')
     expect(normalizeSubtitleLanguage('fre')).toBe('fr')
     expect(normalizeSubtitleLanguage('ger')).toBe('de')
