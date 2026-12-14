@@ -1,7 +1,8 @@
 import { parseHTML } from 'linkedom'
 import { describe, expect, test } from 'vite-plus/test'
 
-import { listEntryOf, readSimklList, readSimklRow, type SimklTitle } from '../../../../src/sources/simkl/list-api'
+import type { SimklTitle } from '../../../../src/sources/simkl/identity'
+import { listEntryOf, readSimklList, readSimklRow } from '../../../../src/sources/simkl/list-api'
 
 // Reduced discover markup from the Simkl capture. IDs and counts below are test data.
 const { document } = parseHTML('<html></html>')

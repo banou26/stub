@@ -22,9 +22,8 @@ export const isApiOnly = true
 export const supportedUris = ['simkl']
 export const color = '#0b0f10'
 
-type SimklType = 'tv' | 'anime' | 'movies'
-
-interface SimklIds {
+export type SimklType = 'tv' | 'anime' | 'movies'
+export interface SimklIds {
   simkl?: number
   slug?: string
   imdb?: string
@@ -33,6 +32,7 @@ interface SimklIds {
   mal?: string
   anilist?: string
   kitsu?: string
+  anidb?: string
 }
 interface SimklRatings {
   simkl?: { rating?: number }

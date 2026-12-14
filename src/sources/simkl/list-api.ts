@@ -1,6 +1,5 @@
 import type { ListEntry, ListItem, ListStatus } from '../../generated/schema/types.generated'
-
-export type SimklTitle = { type: 'anime' | 'movies' | 'tv', id: string }
+import type { SimklTitle } from './identity'
 
 /** A TV row describes the whole show. Never treat its watched count as a season's progress. */
 export type SimklRow = SimklTitle & {
