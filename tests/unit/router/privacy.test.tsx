@@ -173,7 +173,7 @@ test('says a chapter read in pages cut at gaps loads its pictures through the pr
 // the words proposed to the owner for Tapas's log in (APP-1407)
 test('says stub opens the Tapas chapters the account can read, and asks Tapas again with its session for one Tapas did not open', () => {
   const { host, text: page } = text()
-  expect(page).toContain('stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks your AniList, MyAnimeList and Trakt lists with your own accounts on those sites. Without the FKN browser extension')
+  expect(page).toContain('stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks your AniList, MyAnimeList, Simkl and Trakt lists with your own accounts on those sites. Without the FKN browser extension')
   const read = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('A chapter opened in stub\'s reader'))
   expect(read?.textContent?.replace(/\s+/g, ' ').trim(), 'right after the sentence on the reader').toBe('A chapter opened in stub\'s reader is read from that site\'s chapter page the same way (www.webtoons.com for WEBTOON), and its pictures load from the same image server. If you choose pages cut at gaps, stub loads that chapter\'s pictures through the proxy, so it can look for the gaps on your device. It keeps nothing of them and sends them nowhere else. stub first tries to open each chapter without using your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your account. Tapas can link that request to you.')
 })
