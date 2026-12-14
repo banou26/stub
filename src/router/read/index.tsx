@@ -330,8 +330,34 @@ export const style = css`
   .bottom .tools > :is(.display, .reading, .light, .discuss) > span {
     ${unseen}
   }
+  /* Leave the step names room beside Comments and Ambient mode. The buttons keep a
+     44 px target even when just the icon shows. */
+  @media (min-width: ${PHONE + 1}px) {
+    .bottom > div {
+      max-width: 140rem;
+      padding-inline: 1.2rem;
+      gap: 1rem;
+    }
+    .bottom .step { padding-inline: 1rem; gap: 0.6rem; }
+    .bottom .tools > .button { padding-inline: 1.1rem; }
+
+    @media (max-width: 960px) {
+      .bottom > div { padding-inline: 0.8rem; gap: 0.6rem; }
+      .bottom .tools { gap: 0.4rem; }
+      .bottom .step {
+        padding: 0.4rem 0.6rem;
+        gap: 0.4rem;
+        & > svg { width: 2rem; height: 2rem; }
+      }
+    }
+  }
+  @media (max-width: 1300px) {
+    .bottom .tools > .full > span {
+      ${unseen}
+    }
+  }
   @media (max-width: 1100px) {
-    .bottom .tools > :is(.width, .full) > span {
+    .bottom .tools > .width > span {
       ${unseen}
     }
   }
@@ -358,16 +384,18 @@ export const style = css`
   &.lit { overflow-x: clip; }
 
   .side {
+    /* On short screens reclaim the outer margins for the two added controls. */
+    --clearance: clamp(0.8rem, 50vh - 35rem, 2.4rem);
     position: sticky;
     z-index: ${layer.readerPage};
-    top: calc(var(--fkn-inset-top, 0px) + var(--top) + 2.4rem);
+    top: calc(var(--fkn-inset-top, 0px) + var(--top) + var(--clearance));
     align-self: start;
     justify-self: end;
     display: flex;
     flex-direction: column;
     gap: 1.6rem;
     width: 21rem;
-    max-height: calc(100vh - var(--fkn-inset-top, 0px) - var(--top) - 4.8rem);
+    max-height: calc(100vh - var(--fkn-inset-top, 0px) - var(--top) - 2 * var(--clearance));
     margin-inline-end: 2.4rem;
     overflow-y: auto;
 

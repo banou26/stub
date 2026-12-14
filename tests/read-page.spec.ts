@@ -1458,6 +1458,14 @@ test('Full screen is asked of the whole page, which the window still scrolls, th
   expect(await overflowX(page)).toBe(0)
 })
 
+const expectPhoneTools = async (page: Page) => {
+  const bar = bottomBar(page)
+  const labels = ['Chapters', 'Comments', 'Language: English (EN)', 'Reading: Scroll']
+  await expect(bar.getByRole('button'), 'only the four phone controls').toHaveCount(labels.length)
+  for (const name of labels) await expect(bar.getByRole('button', { name, exact: true })).toBeVisible()
+  await expect(bar.getByRole('switch', { name: 'Ambient mode' })).toHaveCount(0)
+}
+
 test('Full screen is not drawn where the browser offers none, nor on a phone, where hiding the bars is the full screen', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.addInitScript(() => Object.defineProperty(Document.prototype, 'fullscreenEnabled', { get: () => false }))
@@ -1471,7 +1479,7 @@ test('Full screen is not drawn where the browser offers none, nor on a phone, wh
   await expect(boxes(phone)).toHaveCount(146, { timeout: 30_000 })
   await rowsAnswered(phone, EN_312)
   expect(await phone.evaluate(() => document.fullscreenEnabled), 'a browser that offers it').toBe(true)
-  await expect(bottomBar(phone).getByRole('button'), 'Chapters, the language and Reading alone').toHaveCount(3)
+  await expectPhoneTools(phone)
   await phone.setViewportSize({ width: 1440, height: 900 })
   await expect(bottomBar(phone).getByRole('button', { name: 'Full screen' }), 'the control: wide').toBeVisible()
 })
@@ -1650,7 +1658,7 @@ test('where the window has no room for the sidebar beside the strip the bars are
   await expect(page.getByRole('button', { name: /sidebar/ })).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(sidebar(page)).toHaveCount(0)
-  await expect(bottomBar(page).getByRole('button'), 'a phone\'s tabs: Chapters, the language and Reading').toHaveCount(3)
+  await expectPhoneTools(page)
   expect(await overflowX(page)).toBe(0)
 })
 
@@ -1783,6 +1791,30 @@ test('right to left, the sidebar is at the strip\'s right, its icon turned, its 
   await language.click()
   const [menu, control] = await Promise.all([page.getByRole('menu').boundingBox(), language.boundingBox()])
   expect(menu!.x + menu!.width, 'its menu to its left').toBeLessThanOrEqual(control!.x)
+  expect(await overflowX(page)).toBe(0)
+})
+
+// At the first desktop width a narrow strip leaves room for both Comments and Ambient mode.
+// In Greek, Previous used to wrap to four lines and extend beyond both edges of the bar.
+test('at 769 px a narrow strip leaves both steps and every tool inside the bar in Greek', async ({ page }) => {
+  await page.setViewportSize({ width: 769, height: 700 })
+  await page.addInitScript(() => {
+    localStorage.setItem('stub.language', 'el')
+    localStorage.setItem('stub.reader.width', 'narrow')
+  })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const bar = bottomBar(page)
+  await expect(bar.locator('a.step')).toHaveCount(2, { timeout: 30_000 })
+  await expect(bar.locator('.discuss')).toBeVisible()
+  await expect(bar.getByRole('switch')).toBeVisible()
+  const bounds = (await bar.boundingBox())!
+  for (const control of await bar.locator('a, button').all()) {
+    const box = (await control.boundingBox())!
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
+    expect(box.y).toBeGreaterThanOrEqual(bounds.y)
+    expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+  }
   expect(await overflowX(page)).toBe(0)
 })
 
