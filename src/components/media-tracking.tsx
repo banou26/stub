@@ -14,6 +14,8 @@ import { namesSameWork, pageMedium } from '../router/home/modal-media'
 import { postActivity } from '../social'
 import { seasonOf } from '../sources/crunchyroll/identity'
 import { CRUNCHYROLL_TRACKER_ID } from '../sources/crunchyroll/session'
+import { readDisabledSources } from '../sources/disabled-sources'
+import { simklKeys } from '../sources/simkl/identity'
 import { traktKeyOf } from '../sources/trakt/identity'
 import { catalogueTargetOf, identify } from '../tracking/identity'
 import { MEDIA_TRACKING, useMediaKey, useSaveEntry } from './media-tracking-query'
@@ -180,9 +182,13 @@ const placesFor = (uri: string, medium: Medium | undefined, details: boolean) =>
       if (!aniListOnly) places.push('mal')
     }
     if (seasonOf(uri)) places.push(CRUNCHYROLL_TRACKER_ID)
+    if (!readDisabledSources().includes('simkl')) {
+      const keys = simklKeys(uri)
+      if (keys.kind === 'ambiguous' || (keys.kind === 'keys' && (keys.run || keys.direct || keys.show || keys.movie || keys.imdb))) places.push('simkl')
+    }
     if (traktKeyOf(uri).kind !== 'none') places.push('trakt')
   }
-  // The worker takes the exports in name order (sources/trackers.ts). Stub sits before Trakt.
+  // The worker takes the exports in name order (sources/trackers.ts).
   return [...places, 'stub'].sort()
 }
 

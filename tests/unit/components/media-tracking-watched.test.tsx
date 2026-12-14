@@ -94,15 +94,18 @@ afterEach(() => {
 
 // The worker has not yet named the trackers. Reserve only space, never a tracker to act on or write.
 test.each([
-  ['ag:(anilist:900142)', 'ANIME', 3],
-  ['ag:(mal:1)', 'ANIME', 4],
-  ['ag:(offline:mal-1)', 'ANIME', 4],
-  ['ag:(anilist:1,mal:2)', 'ANIME', 4],
-  ['ag:(anilist:1,mal:2,cr:G1-S1)', 'ANIME', 5],
-  ['ag:(anilist:1,mal:2,cr:G1)', 'ANIME', 4],
+  ['ag:(anilist:900142)', 'ANIME', 4],
+  ['ag:(mal:1)', 'ANIME', 5],
+  ['ag:(offline:mal-1)', 'ANIME', 5],
+  ['ag:(anilist:1,mal:2)', 'ANIME', 5],
+  ['ag:(anilist:1,mal:2,cr:G1-S1)', 'ANIME', 6],
+  ['ag:(anilist:1,mal:2,cr:G1)', 'ANIME', 5],
   ['ag:(anilist:1,malmanga:2)', 'MANGA', 3],
   ['ag:(anilist:1)', 'MANGA', 2],
-  ['ag:(tmdb:movie-2)', 'MOVIE', 2],
+  ['ag:(tmdb:movie-2)', 'MOVIE', 3],
+  ['ag:(simkl:60002)', 'MOVIE', 2],
+  ['ag:(imdb:tt0137523)', 'MOVIE', 3],
+  ['ag:(tmdb:550-s2,imdb:tt0000001)', 'SERIES', 2],
   ['ag:(other:123)', 'MOVIE', 1],
 ] as const)('%s (%s) reserves %i places before the trackers answer', (uri, category, count) => {
   tracking = undefined
@@ -112,6 +115,15 @@ test.each([
   expect(host.querySelectorAll('[aria-label="Trackers loading"]')).toHaveLength(1)
   expect(host.querySelector('.chip button, .chip input, [data-chip]')).toBeNull()
   expect(sent).toEqual([])
+})
+
+test('a disabled Simkl source reserves no place when a Simkl link opens', () => {
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === 'stub.sources.disabled' ? '["simkl"]' : null })
+  tracking = undefined
+  const uri = 'ag:(simkl:60002)'
+  const host = mount(withIntl(<MediaTracking work={uri} address={uri} uri={uri} categories={['MOVIE']} prefsStore={memory()}/>))
+  hosts.push(host)
+  expect(host.querySelectorAll('.platforms > .chip.loading')).toHaveLength(1)
 })
 
 // the watch page's row, whose player comes up once the row is drawn

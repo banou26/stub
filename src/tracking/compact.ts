@@ -30,6 +30,8 @@ export type CompactAnswer = {
     scoreScale?: string | null
     /** False when a score given there can never be taken off (Crunchyroll's stars). */
     canClearScore?: boolean | null
+    /** A show-wide count can be read even when the tracker cannot accept a season's progress. */
+    canWriteProgress?: boolean | null
     icon?: string | null
     color?: string | null
     account?: Said | null
@@ -212,6 +214,15 @@ export const countDiffers = (answer: CompactAnswer, total: number | null) => {
  */
 export const canRemove = (answer: CompactAnswer) => answer.state === 'LISTED' && (!answer.tracker.statuses || !!answer.entry?.status)
 
+// A Simkl entry needs a status even if the first edit is a count or score. A positive episode
+// count starts a show. A score alone can follow an existing choice, never invent one for a film.
+const editFor = (answer: CompactAnswer, fields: Fields, row: Row): Fields | undefined => {
+  if (!Object.keys(fields).length) return undefined
+  if (answer.tracker.id !== 'simkl' || answer.state !== 'NOT_LISTED' || fields.status) return fields
+  const status = fields.progress ? 'WATCHING' : isScored(fields.score) ? row.status : undefined
+  return status && answer.tracker.statuses?.includes(status) ? { ...fields, status } : undefined
+}
+
 /**
  * What a change writes to one tracker.
  *
@@ -239,11 +250,11 @@ export const patchFor = (answer: CompactAnswer, change: Fields, row: Row): Field
     }
   if (fields.status !== undefined && statuses && !statuses.includes(fields.status)) delete fields.status
   if (fields.progress !== undefined) {
-    if (countDiffers(answer, row.total)) delete fields.progress
+    if (answer.tracker.canWriteProgress === false || countDiffers(answer, row.total)) delete fields.progress
     else fields.progress = clamped(fields.progress, row.total)
   }
   if (fields.progressVolumes !== undefined) fields.progressVolumes = clamped(fields.progressVolumes, row.volumeTotal)
-  return Object.keys(fields).length ? fields : undefined
+  return editFor(answer, fields, row)
 }
 
 /**
@@ -257,7 +268,7 @@ export const syncPatchFor = (answer: CompactAnswer, row: Row, shownScale?: strin
   const { statuses, scoreScale, canClearScore } = answer.tracker
   const targetStatus = answer.state === 'NOT_LISTED' && !statuses ? (row.status ?? 'WATCHING') : row.status
   const wantStatus = targetStatus && (!statuses || statuses.includes(targetStatus)) ? targetStatus : undefined
-  const canProgress = !countDiffers(answer, row.total)
+  const canProgress = answer.tracker.canWriteProgress !== false && !countDiffers(answer, row.total)
   const targetProgress = clamped(row.progress, row.total)
   const targetVolumes = row.progressVolumes === undefined ? undefined : clamped(row.progressVolumes, row.volumeTotal)
   const entry = answer.entry
@@ -287,7 +298,7 @@ export const syncPatchFor = (answer: CompactAnswer, row: Row, shownScale?: strin
   } else if (answer.state === 'LISTED' && currentScore !== null && canClearScore !== false) {
     fields.score = null
   }
-  return Object.keys(fields).length ? fields : undefined
+  return editFor(answer, fields, row)
 }
 
 /** The per-tracker patches needed to sync every checked sendable tracker with `row`. */
@@ -306,11 +317,11 @@ export const syncPatches = (
 }
 
 /**
- * Whether a tracker takes each raise of progress as a save of its own (`createSaveQueue`'s `steps`): one
- * that keeps each field on its own, Crunchyroll, where a save marks the one episode it names.
+ * Crunchyroll marks only the episode named by each save. Simkl's supported status list is
+ * also restricted, but it takes the final count, so consecutive raises can travel together.
  */
 export const stepsProgress = (tracking: Pick<CompactTracking, 'answers'> | null | undefined, tracker: string) =>
-  !!tracking?.answers.find(answer => answer.tracker.id === tracker)?.tracker.statuses
+  tracker !== 'simkl' && !!tracking?.answers.find(answer => answer.tracker.id === tracker)?.tracker.statuses
 
 /** The scores a scale's menu offers, on 0 to 100, as each lands on its face (tracking/score-scale.ts). */
 export const PICKS: Record<string, number[]> = {

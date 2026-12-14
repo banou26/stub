@@ -209,13 +209,25 @@ test('a read on Tapas\'s session is remembered by its page\'s yes or no alone, a
   expect(record.mock.calls).toEqual([['tapas', 'signed-in'], ['tapas', 'signed-out']])
 })
 
+test('only a definite Simkl whoami result updates the remembered state', () => {
+  const record = vi.fn()
+  for (const result of [
+    { kind: 'data', data: '1234' },
+    { kind: 'signed-out' },
+    { kind: 'data' }, { kind: 'data', data: null }, { kind: 'data', data: '' }, { kind: 'data', data: true },
+    { kind: 'blocked', signedIn: false },
+    { kind: 'error', signedIn: true }, { signedIn: true }, null, undefined,
+  ]) recordSessionAnswer({ record }, 'simkl', result)
+  expect(record.mock.calls).toEqual([['simkl', 'signed-in'], ['simkl', 'signed-out']])
+})
+
 const answer = (tracker: string, state: string) => ({ state, tracker: { id: tracker } })
 
 test('a tracker\'s list read says its site is signed in, and SIGNED_OUT that it is not', () => {
   const record = vi.fn()
-  recordTrackerAnswers([answer('anilist', 'LISTED'), answer('mal', 'SIGNED_OUT'), answer('trakt', 'NOT_LISTED')], { record }, () => true)
+  recordTrackerAnswers([answer('anilist', 'LISTED'), answer('mal', 'SIGNED_OUT'), answer('trakt', 'NOT_LISTED'), answer('simkl', 'LISTED')], { record }, () => true)
 
-  expect(record.mock.calls).toEqual([['anilist', 'signed-in'], ['mal', 'signed-out'], ['trakt', 'signed-in']])
+  expect(record.mock.calls).toEqual([['anilist', 'signed-in'], ['mal', 'signed-out'], ['trakt', 'signed-in'], ['simkl', 'signed-in']])
 })
 
 test('a site not connected here, an answer that asked nothing, and stub\'s own tracker say nothing', () => {

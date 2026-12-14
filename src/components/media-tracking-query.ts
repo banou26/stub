@@ -34,6 +34,7 @@ export const MEDIA_TRACKING = gql(`
           icon
           color
           canWrite
+          canWriteProgress
           statuses
           account
           scoreScale

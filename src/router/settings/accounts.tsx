@@ -226,12 +226,13 @@ const Streaming = ({ site, name, hostFor, signsInOnCloud, checked, account, head
 const TRACKER_SITES = ([
   { site: 'anilist', name: 'AniList', host: 'anilist.co' },
   { site: 'mal', name: 'MyAnimeList', host: 'myanimelist.net' },
+  { site: 'simkl', name: 'Simkl', host: 'simkl.com' },
   { site: 'trakt', name: 'Trakt', host: 'app.trakt.tv' },
   // the log in stub's reader opens for a chapter Tapas did not open
   { site: 'tapas', name: 'Tapas', host: 'tapas.io' },
 ] satisfies { site: TrackerSite, name: string, host: string }[]).filter(entry => siteAsks(entry.site))
 
-const Tracker = ({ site, name, host, heading, backend, sites, status }: (typeof TRACKER_SITES)[number] & { heading: Heading } & Pick<AccountsProps, 'backend' | 'sites' | 'status'>) => {
+const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect }: (typeof TRACKER_SITES)[number] & { heading: Heading, canConnect: boolean } & Pick<AccountsProps, 'backend' | 'sites' | 'status'>) => {
   const intl = useIntl()
   const [connected, setConnected] = useState(() => sites.isConnected(site))
   const [busy, setBusy] = useState(false)
@@ -286,13 +287,13 @@ const Tracker = ({ site, name, host, heading, backend, sites, status }: (typeof 
       {backend
         ? (
           <div className="actions">
-            {signedIn
+            {signedIn || (connected && !canConnect)
               ? <ConfirmAction {...backend === 'cloud' ? signOutLabels(intl, name) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
               : backend === 'extension' && connected
                 // Connect again would do nothing: the extension opens no sign-in window, the viewer signs in on the site
                 ? <a className="link" href={`https://${host}`} target="_blank" rel="noreferrer">{openLabel(intl, host)}</a>
                 : (
-                  <button type="button" disabled={busy} aria-busy={busy ? 'true' : undefined} onClick={signIn}>
+                  <button type="button" disabled={busy || !canConnect} aria-busy={busy ? 'true' : undefined} onClick={signIn}>
                     {busy ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
                     {busy || backend === 'cloud' ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
                   </button>
@@ -320,10 +321,10 @@ const Netflix = ({ backend }: Pick<AccountsProps, 'backend'>) => {
  * The sign-in a source's card holds, with its state and the way out of it where there is one, for the
  * sources stub signs in to on this site; nothing for the others. `heading` is the card's.
  */
-export const SourceAccount = ({ origin, heading, backend, sites, status, ...streaming }: AccountsProps & { origin: string, heading: Heading }) => {
+export const SourceAccount = ({ origin, heading, backend, sites, status, enabled = true, ...streaming }: AccountsProps & { origin: string, heading: Heading, enabled?: boolean }) => {
   const playing = STREAMING_SITES.find(entry => entry.origin === origin)
   if (playing) return <Streaming {...playing} account={streaming[playing.site]} heading={heading} backend={backend} status={status}/>
   const tracking = TRACKER_SITES.find(entry => entry.site === origin)
-  if (tracking) return <Tracker {...tracking} heading={heading} backend={backend} sites={sites} status={status}/>
+  if (tracking) return <Tracker {...tracking} heading={heading} backend={backend} sites={sites} status={status} canConnect={origin !== 'simkl' || enabled}/>
   return origin === 'nf' ? <Netflix backend={backend}/> : null
 }

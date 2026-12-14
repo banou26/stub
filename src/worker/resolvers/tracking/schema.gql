@@ -80,11 +80,7 @@ type Tracker {
   account: JSON
   canWrite: Boolean!
   """
-  The statuses it keeps, when it keeps only some: Crunchyroll keeps Plan to watch alone, as its
-  Watchlist. Such a tracker keeps each field on its own, so a change reaches it as only the fields it
-  carries, never filled in from the row, each raise of progress as a save of its own, since a save
-  there marks the one episode it names, and its status and score, a whole series' there, never make
-  the summary's. Absent means every status.
+  The statuses this tracker can save for the requested title. Absent means every status.
   """
   statuses: [ListStatus!]
   """The scale the viewer scores in on this tracker. Scores on the wire are always 0 to 100."""
@@ -94,6 +90,8 @@ type Tracker {
   site has no request to remove. Absent means it can.
   """
   canClearScore: Boolean
+  """False for a tracker whose count can be read but not edited for this title."""
+  canWriteProgress: Boolean
 }
 
 """

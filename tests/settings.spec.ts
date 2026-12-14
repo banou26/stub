@@ -120,8 +120,8 @@ test('the page lists its four categories and shows Sources alone, its cards hold
   await expect(panel(page)).toHaveCount(1)
   await expect(panel(page)).toHaveAttribute('data-section', 'sources')
   await expect(panel(page).getByRole('heading', { level: 2 })).toHaveText('Sources')
-  // seven since Tapas's card holds the log in stub's reader opens (APP-1407)
-  await expect(page.locator('[data-source] [data-account]'), 'the header shows the FKN account, so this page does not').toHaveCount(7)
+  // Simkl also has its own account control.
+  await expect(page.locator('[data-source] [data-account]'), 'the header shows the FKN account, so this page does not').toHaveCount(8)
   await expect(page.locator('[data-account="fkn"]')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: /^(Accounts|Data|Tracking|Playback)$/ })).toHaveCount(0)
 })
@@ -165,8 +165,12 @@ test('every source stub ships with is on by default, and one turned off stays of
   await expect(page.getByText(`All ${ALL} on`, { exact: true })).toBeVisible()
   const top = await firstTop()
 
+  const account = page.locator('[data-account="simkl"]')
+  const login = account.getByRole('button', { name: /Sign in|Connect/ }).first()
+  await expect(login).toBeEnabled()
   await simkl.click()
   await expect(simkl).not.toBeChecked()
+  await expect(login).toBeDisabled()
   await expect(page.getByText(`${ALL - 1} of ${ALL} on`, { exact: true })).toBeVisible()
   expect(await firstTop(), 'turning one off moves nothing under the pointer').toBe(top)
   expect(await page.evaluate(() => localStorage.getItem('stub.sources.disabled'))).toBe('["simkl"]')

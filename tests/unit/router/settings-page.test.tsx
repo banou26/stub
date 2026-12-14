@@ -77,9 +77,8 @@ const open = async (hash = '') => {
 // linkedom implements no `checked` property, so Preact renders the attribute until a flip sets one
 const isOn = (input: HTMLInputElement) => (input.checked as boolean | undefined) ?? input.hasAttribute('checked')
 
-// the cards holding a sign-in: Crunchyroll's, Prime Video's, Netflix's, AniList's, MyAnimeList's, Trakt's and, since
-// stub's reader logs in to it (APP-1407), Tapas's
-const SIGN_INS = 7
+// The sign-in cards cover Crunchyroll, Prime Video, Netflix, AniList, MyAnimeList, Simkl, Trakt and Tapas.
+const SIGN_INS = 8
 
 const shown = (host: HTMLElement) => ({
   panels: [...host.querySelectorAll('[data-section]')].map(panel => panel.getAttribute('data-section')),

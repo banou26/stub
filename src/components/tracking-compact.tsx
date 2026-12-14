@@ -408,7 +408,7 @@ const CountField = (
  * feeds it that tracker's own entry and writes to that tracker alone.
  */
 const Controls = (
-  { name, shown, scale, mixed, disabled, listed, removable, onChange, dots = {}, terms, counts, single = false, named = false, statuses, clearable }:
+  { name, shown, scale, mixed, disabled, listed, removable, onChange, dots = {}, terms, counts, single = false, named = false, statuses, clearable, canWriteProgress, requiresStatus }:
   {
     /** Prefixes the field names and the count inputs' ids, one per instance on the page. */
     name: string
@@ -424,6 +424,10 @@ const Controls = (
     statuses?: readonly string[] | null
     /** Whether the score can be cleared once given. */
     clearable?: boolean
+    /** A show can allow scores and status but report progress across all seasons. */
+    canWriteProgress?: boolean | null
+    /** A score cannot add an entry without a supported list status. */
+    requiresStatus?: boolean
     shown: Row
     scale: string
     mixed: boolean
@@ -441,6 +445,8 @@ const Controls = (
   const total = totalOf(first)
   const progress = valueOf(first)
   const { done, change: toggled } = singleToggle(shown)
+  const progressDisabled = disabled || canWriteProgress === false
+  const statusAllowed = !!shown.status && (!statuses || statuses.includes(shown.status))
 
   return (
     <div className={`group edit${named ? ' named' : ''}`}>
@@ -448,7 +454,7 @@ const Controls = (
         score={shown.score}
         scale={scale}
         mixed={mixed}
-        disabled={disabled || (!listed && !shown.status && !shown.progress)}
+        disabled={disabled || (!listed && (requiresStatus ? !statusAllowed : !shown.status && !shown.progress))}
         clearable={clearable}
         onPick={score => onChange({ score }, true)}
       />
@@ -464,6 +470,7 @@ const Controls = (
         }}
       >
         {shown.status ? undefined : <option value="" disabled>{intl.formatMessage({ id: 'Add to list', defaultMessage: 'Add to list' })}</option>}
+        {shown.status && !statusAllowed ? <option value={shown.status} disabled>{statusLabel(intl, terms, shown.status)}</option> : undefined}
         {LIST_STATUSES
           .filter(value => !statuses || statuses.includes(value))
           .map(value => <option key={value} value={value}>{statusLabel(intl, terms, value)}</option>)}
@@ -473,7 +480,7 @@ const Controls = (
       {single
         ? (
           <>
-            <button type="button" className={`watched${done ? ' on' : ''}`} aria-pressed={done} disabled={disabled} onClick={() => onChange(toggled, true)}>
+            <button type="button" className={`watched${done ? ' on' : ''}`} aria-pressed={done} disabled={progressDisabled} onClick={() => onChange(toggled, true)}>
               <Check size={14} aria-hidden="true"/>{intl.formatMessage(terms.single)}
             </button>
             {dots.PROGRESS}
@@ -486,7 +493,7 @@ const Controls = (
             count={count}
             value={valueOf(count)}
             total={totalOf(count)}
-            disabled={disabled}
+            disabled={progressDisabled}
             dot={count === first ? dots.PROGRESS : undefined}
             onChange={onChange}
           />
@@ -494,7 +501,7 @@ const Controls = (
       {!single && !disabled && total && progress === total && shown.status !== 'COMPLETED' && (!statuses || statuses.includes('COMPLETED'))
         ? <button type="button" onClick={() => onChange({ status: 'COMPLETED' }, true)}>{intl.formatMessage({ id: 'Mark completed', defaultMessage: 'Mark completed' })}</button>
         : undefined}
-      {!single && !disabled && total && shown.status === 'COMPLETED' && progress < total
+      {!single && !progressDisabled && total && shown.status === 'COMPLETED' && progress < total
         ? <button type="button" onClick={() => onChange(changeOf(first, total), true)}>{intl.formatMessage({ id: 'Set {total} / {total}', defaultMessage: 'Set {total} / {total}' }, { total })}</button>
         : undefined}
     </div>
@@ -816,6 +823,8 @@ const TrackingCompact = (
   const expanded = prefs.expanded !== false
   const sendable = targets.filter(({ target }) => target.kind === 'check' && target.sendable).map(({ answer }) => answer)
   const disabled = !sendable.length
+  // The summary can include unchecked trackers. Offer only choices the sole destination can save.
+  const onlySimkl = sendable.length === 1 && sendable[0]!.tracker.id === 'simkl' ? sendable[0] : undefined
   const picker = pickerScale(sendable.map(answer => answer.tracker.scoreScale))
   const pendingSync = answers.length > 1 && queue.idle() ? syncPatches(targets, row, picker?.scale) : {}
   const hasPendingSync = Object.keys(pendingSync).length > 0
@@ -997,6 +1006,8 @@ const TrackingCompact = (
           named={Boolean(book) && !counting.single}
           statuses={answer.tracker.statuses}
           clearable={answer.tracker.canClearScore !== false}
+          canWriteProgress={answer.tracker.canWriteProgress}
+          requiresStatus={id === 'simkl'}
           shown={shownOf(entry, overrides[id])}
           scale={scale.scale}
           mixed={false}
@@ -1125,7 +1136,10 @@ const TrackingCompact = (
           scale={picker?.scale ?? 'POINT_100'}
           mixed={picker?.mixed ?? false}
           disabled={disabled}
-          listed={answers.some(answer => answer.state === 'LISTED')}
+          canWriteProgress={sendable.some(answer => answer.tracker.canWriteProgress !== false)}
+          statuses={onlySimkl?.tracker.statuses}
+          requiresStatus={!!onlySimkl}
+          listed={onlySimkl ? onlySimkl.state === 'LISTED' : answers.some(answer => answer.state === 'LISTED')}
           removable={sendable.some(canRemove)}
           onChange={change}
           dots={{
@@ -1145,7 +1159,7 @@ const TrackingCompact = (
               ? <div key={`${id}-sign-in`} className="note" data-note={id}>{wordsOf(notes[id])}{expanded ? undefined : (isReconnectableError(answer) ? reconnectButton(answer) : loginButton(answer))}</div>
               : undefined,
             <SaveProblems key={`${id}-problems`} answer={answer} state={stateOf(answer)} queue={queue} book={Boolean(book)}/>,
-            byProgress && target.kind === 'check' && target.sendable && countDiffers(answer, row.total)
+            byProgress && target.kind === 'check' && target.sendable && answer.tracker.canWriteProgress !== false && countDiffers(answer, row.total)
               ? (
                 <div key={`${id}-count`} className="note" data-note={id}>
                   {intl.formatMessage({ id: '{name}: set progress on its card', defaultMessage: '{name}: set progress on its card' }, { name })}

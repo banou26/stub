@@ -9,6 +9,7 @@ import { entryMediaUri, identify, type CatalogLookup } from './identity'
 import { UNLISTED_CATEGORY } from '../site'
 import { toAggregatedUri, type Uri } from '../utils/uri'
 import { bookCategoryOf } from '../worker/graph/plugins/origins'
+import { simklCapabilities } from '../sources/simkl/capabilities'
 
 export const viewerListsId = (medium?: Medium | null) => `${mediumSegment(medium)}viewerLists`
 
@@ -85,7 +86,8 @@ const newestOfEachTracker = (held: Held[]) =>
 const rowOf = (uri: string, held: Held[], medium?: Medium | null): ListRow => {
   const answers: TrackerAnswer[] = held.map(({ tracker, item }) => ({
     _id: answerId(tracker.id, uri, medium),
-    tracker,
+    // The list has one tracker header, but its titles can support different edits.
+    tracker: tracker.id === 'simkl' ? { ...tracker, ...simklCapabilities(item.type === 'MOVIE', item.type === 'TV') } : tracker,
     state: 'LISTED',
     entry: item.entry,
     candidates: [],

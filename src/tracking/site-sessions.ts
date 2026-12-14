@@ -1,5 +1,5 @@
 // The main thread's session frames, one per site a tracker reaches with the viewer's own session
-// (anilist.co, myanimelist.net, app.trakt.tv and www.crunchyroll.com) and per reading platform whose
+// (anilist.co, myanimelist.net, simkl.com, app.trakt.tv and www.crunchyroll.com) and per reading platform whose
 // chapters stub's reader reads on it (tapas.io), the sign in that connects a site on this device and
 // the sign out that disconnects it. src/worker.ts exposes `sessionResolvers` to the worker on the
 // `sessions` osra key.
@@ -24,6 +24,8 @@ import {
 import { signInThroughWindow, signInWithAdapter } from '../sources/login-window'
 import malPageScript from '../sources/mal/session-page.ts?page-script'
 import { MAL_DOMAINS, MAL_LOGIN_URL, MAL_ORIGIN, MAL_SESSION_URL, MAL_WINDOW_WIDTH, malSignedIn } from '../sources/mal/session'
+import simklPageScript from '../sources/simkl/session-page.ts?page-script'
+import { SIMKL_DOMAINS, SIMKL_LOGIN_URL, SIMKL_ORIGIN, SIMKL_SESSION_URL, SIMKL_SIGN_OUT_DOMAINS, simklSignedIn } from '../sources/simkl/session'
 import traktPageScript from '../sources/trakt/session-page.ts?page-script'
 import {
   TRAKT_DOMAINS,
@@ -47,10 +49,11 @@ import { recordSessionAnswer, rememberSignIn, siteStatuses } from './site-status
 
 const ANILIST_REASON = 'Read and update your AniList list with your own anilist.co session'
 const MAL_REASON = 'Read and update your MyAnimeList list with your own myanimelist.net session'
+const SIMKL_REASON = 'Read and update your Simkl lists, progress and ratings on simkl.com'
 const TRAKT_REASON = 'Read and update your Trakt history, watchlist and ratings with your own app.trakt.tv session'
 const CRUNCHYROLL_REASON = 'Read and update your Crunchyroll history, ratings and Watchlist with your crunchyroll.com session'
 
-const SESSION_SITE_IDS = ['anilist', 'mal', 'trakt', CRUNCHYROLL_TRACKER_ID, 'tapas'] as const
+const SESSION_SITE_IDS = ['anilist', 'mal', 'simkl', 'trakt', CRUNCHYROLL_TRACKER_ID, 'tapas'] as const
 
 // the reading platforms read on the viewer's session, each by its origin, which is also its session site's id
 const READING_SESSION_SITES: readonly string[] = ['tapas']
@@ -85,6 +88,13 @@ const frames = createSessionFrames<PageApi>(
     domains: MAL_DOMAINS,
     reason: MAL_REASON,
     pageScript: malPageScript,
+  }, {
+    id: 'simkl',
+    url: SIMKL_SESSION_URL,
+    origin: SIMKL_ORIGIN,
+    domains: SIMKL_DOMAINS,
+    reason: SIMKL_REASON,
+    pageScript: simklPageScript,
   }, {
     id: 'trakt',
     url: TRAKT_SESSION_URL,
@@ -133,9 +143,15 @@ const frames = createSessionFrames<PageApi>(
 
 // a reading platform turned off in Settings is read on no session: its frame goes at once, and none is attached while
 // it stays off
-const turnedOff = (site: string) => READING_SESSION_SITES.includes(site) && readDisabledSources().includes(site)
+const turnedOff = (site: string) => (site === 'simkl' || READING_SESSION_SITES.includes(site)) && readDisabledSources().includes(site)
+let simklDisabled = turnedOff('simkl')
 watchDisabledSources(() => {
   for (const site of READING_SESSION_SITES) if (turnedOff(site)) frames.reattach(site)
+  const disabled = turnedOff('simkl')
+  if (simklDisabled !== disabled) {
+    simklDisabled = disabled
+    frames.reload('simkl')
+  }
 })
 
 // with the FKN extension a Tapas episode is read in stub's own page, through @fkn/lib's fetch on the browser's own
@@ -154,8 +170,10 @@ export const sessionResolvers: SiteSessionResolvers = {
   ...resolvers,
   // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
   call: async (site, method, arg, options) => {
+    if (site === 'simkl' && turnedOff(site)) return { kind: 'response', response: { kind: 'disabled' } }
     const result = await resolvers.call(site, method, arg, options)
     if (site === 'tapas' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'tapas', result.response)
+    if (site === 'simkl' && method === 'whoami' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'simkl', result.response)
     return result
   },
 }
@@ -206,6 +224,19 @@ export const signInToMyAnimeList = (): Promise<WindowSignIn> =>
     { frames, connections },
   ).then(rememberSignIn(siteStatuses, 'mal'))
 
+/** Open Simkl's own profile link from the click that connects the tracker. */
+export const signInToSimkl = (): Promise<WindowSignIn> =>
+  signInAndConnect(
+    'simkl',
+    () => signInThroughWindow({
+      url: SIMKL_LOGIN_URL,
+      domains: SIMKL_DOMAINS,
+      permissions: [{ category: 'evaluation', reason: SIMKL_REASON }],
+      isSignedIn: simklSignedIn,
+    }),
+    { frames, connections },
+  ).then(rememberSignIn(siteStatuses, 'simkl'))
+
 /** Opens Crunchyroll's sign-in page in an FKN window. Call it directly in the click handler. */
 export const signInToCrunchyroll = (): Promise<WindowSignIn> =>
   signInAndConnect(
@@ -233,6 +264,7 @@ export const signInToTrakt = (): Promise<WindowSignIn> => {
 export const trackerSignIns: Record<string, () => Promise<WindowSignIn>> = {
   anilist: signInToAniList,
   mal: signInToMyAnimeList,
+  simkl: signInToSimkl,
   trakt: signInToTrakt,
   [CRUNCHYROLL_TRACKER_ID]: signInToCrunchyroll,
 }
@@ -308,9 +340,11 @@ export const signInToTapas = (): Promise<WindowSignIn> =>
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /** The sites stub reaches with the viewer's own session and whose card in Settings signs in and out, by stub's name for them. */
-export type TrackerSite = 'anilist' | 'mal' | 'trakt' | 'tapas'
+export type TrackerSite = 'anilist' | 'mal' | 'simkl' | 'trakt' | 'tapas'
 
-const SITE_DOMAINS: Record<TrackerSite, string[]> = { anilist: ANILIST_DOMAINS, mal: MAL_DOMAINS, trakt: TRAKT_SIGN_OUT_DOMAINS, tapas: TAPAS_SIGN_OUT_DOMAINS }
+const SITE_DOMAINS: Record<TrackerSite, string[]> = {
+  anilist: ANILIST_DOMAINS, mal: MAL_DOMAINS, simkl: SIMKL_SIGN_OUT_DOMAINS, trakt: TRAKT_SIGN_OUT_DOMAINS, tapas: TAPAS_SIGN_OUT_DOMAINS,
+}
 
 /**
  * Whether the viewer signed in to the site through stub on this device, named by stub's name for it, which is its

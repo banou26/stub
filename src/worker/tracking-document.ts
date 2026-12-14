@@ -37,6 +37,7 @@ const TRACKER = `
   statuses
   scoreScale
   canClearScore
+  canWriteProgress
 `
 
 export const TRACKING_DOCUMENT = `

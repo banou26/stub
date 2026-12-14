@@ -17,6 +17,7 @@ import { CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL } from '../../src/source
 import { serviceLogo } from '../../src/sources/justwatch/logos'
 import { MAL_LOGIN_URL, MAL_SESSION_URL } from '../../src/sources/mal/session'
 import { createTapasLoginAdapter, createTapasUnlockAdapter, TAPAS_SESSION_URL } from '../../src/sources/tapas/session'
+import { SIMKL_LOGIN_URL, SIMKL_SESSION_URL, SIMKL_SIGN_OUT_DOMAINS } from '../../src/sources/simkl/session'
 import { TRAKT_LOGIN_URL, TRAKT_SESSION_URL } from '../../src/sources/trakt/session'
 import { historyEntry, historyMedia, SHARDS } from '../../src/sources/offline/history'
 import { loadShard } from '../../src/sources/offline/history-shards'
@@ -55,7 +56,8 @@ test('names every host stub asks from the browser, every source icon it draws an
     ...[...DIRECT_FETCH_ORIGINS].map(hostOf),
     ...builtInSources.flatMap(({ icon }) => icon && !icon.startsWith('data:') ? [hostOf(icon)] : []),
     hostOf(serviceLogo('nf')!),
-    ...[ANILIST_LOGIN_URL, ANILIST_SESSION_URL, CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL, MAL_LOGIN_URL, MAL_SESSION_URL, TRAKT_LOGIN_URL, TRAKT_SESSION_URL].map(hostOf),
+    ...SIMKL_SIGN_OUT_DOMAINS,
+    ...[SIMKL_LOGIN_URL, SIMKL_SESSION_URL, ANILIST_LOGIN_URL, ANILIST_SESSION_URL, CRUNCHYROLL_LOGIN_URL, CRUNCHYROLL_SESSION_URL, MAL_LOGIN_URL, MAL_SESSION_URL, TRAKT_LOGIN_URL, TRAKT_SESSION_URL].map(hostOf),
     // Tapas's log in and unlock windows start on tapas.io, its session frame too; Facebook's and Google's hosts are the
     // windows' domains alone, crossed only inside them, as Trakt's Google host is
     ...[createTapasLoginAdapter(TAPAS_EPISODE).entryUrl, createTapasUnlockAdapter(TAPAS_EPISODE).entryUrl, TAPAS_SESSION_URL].map(hostOf),

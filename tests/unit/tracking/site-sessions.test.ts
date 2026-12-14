@@ -31,6 +31,7 @@ vi.mock('@fkn/lib', async importOriginal => ({
 }))
 vi.mock('../../../src/sources/anilist/session-page.ts?page-script', () => ({ default: 'function () { return "the AniList page script" }' }))
 vi.mock('../../../src/sources/mal/session-page.ts?page-script', () => ({ default: 'function () { return "the MyAnimeList page script" }' }))
+vi.mock('../../../src/sources/simkl/session-page.ts?page-script', () => ({ default: 'function () { return "the Simkl page script" }' }))
 vi.mock('../../../src/sources/trakt/session-page.ts?page-script', () => ({ default: 'function () { return "the Trakt page script" }' }))
 vi.mock('../../../src/sources/crunchyroll/session-page.ts?page-script', () => ({ default: 'function () { return "the Crunchyroll page script" }' }))
 vi.mock('../../../src/sources/tapas/session-page.ts?page-script', () => ({ default: 'function () { return "the Tapas page script" }' }))
@@ -154,7 +155,39 @@ describe("MyAnimeList's session on this device", () => {
     expect(attach).toHaveBeenCalledWith(expect.objectContaining({ domains: ['anilist.co'], blank: { url: 'https://anilist.co/terms' } }))
     expect(page.goto).not.toHaveBeenCalled()
     expect(page.evaluate).toHaveBeenCalledWith('function () { return "the AniList page script" }', expect.anything())
-    expect(Object.keys(trackerSignIns).sort()).toEqual(['anilist', 'cr', 'mal', 'trakt'])
+    expect(Object.keys(trackerSignIns).sort()).toEqual(['anilist', 'cr', 'mal', 'simkl', 'trakt'])
+  })
+})
+
+describe("Simkl's session on this device", () => {
+  test('only connects from the sign-in action and asks for access to Simkl alone', async () => {
+    const { trackerSignIns, sessionResolvers } = await load()
+    expect(await sessionResolvers.call('simkl', 'whoami', null)).toEqual({ kind: 'not-connected' })
+    expect(attach).not.toHaveBeenCalled()
+    const window = closedWindow()
+    attach.mockResolvedValueOnce(window.login)
+    expect(await trackerSignIns.simkl!()).toBe('closed')
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({
+      domains: ['simkl.com'], cookies: 'persistent', permissions: [expect.objectContaining({ category: 'evaluation' })],
+    }))
+    expect(window.goto).toHaveBeenCalledWith('https://simkl.com/my/', expect.objectContaining({ waitUntil: 'commit' }))
+    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['simkl'])
+  })
+
+  test('keeps the profile ID out of stored status and disconnects the account on sign-out', async () => {
+    const { sessionResolvers, signOutOfSite } = await load()
+    stored.set('stub.sessions', JSON.stringify(['simkl']))
+    const page = hiddenFrame({ whoami: async () => ({ kind: 'data', data: '81234567' }) })
+    attach.mockResolvedValueOnce(page.frame)
+    expect(await sessionResolvers.call('simkl', 'whoami', null)).toEqual({ kind: 'response', response: { kind: 'data', data: '81234567' } })
+    expect(page.postMessage).toHaveBeenCalledWith(expect.objectContaining({ type: SESSION_PORT_MESSAGE }), 'https://simkl.com', expect.any(Array))
+    expect(JSON.parse(stored.get('stub.site-status')!).simkl.state).toBe('signed-in')
+    expect([...stored.values()].join(' ')).not.toContain('81234567')
+    const clearCookies = vi.fn(async () => {})
+    attach.mockResolvedValueOnce({ clearCookies, close: vi.fn() })
+    await signOutOfSite('simkl', 'cloud')
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ domains: ['simkl.com', 'passport.simkl.com'] }))
+    expect(await sessionResolvers.call('simkl', 'whoami', null)).toEqual({ kind: 'not-connected' })
   })
 })
 

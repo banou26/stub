@@ -4,5 +4,6 @@
 export * as anilist from './anilist/tracker'
 export * as crunchyroll from './crunchyroll/tracker'
 export * as mal from './mal/tracker'
+export * as simkl from './simkl/tracker'
 export * as stub from './stub/tracker'
 export * as trakt from './trakt/tracker'

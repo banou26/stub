@@ -421,6 +421,12 @@ const TMDB: Record<string, string> = {
 // answers itself through the page's `specWebtoon`; and Tapas four episodes' pages, a missing episode's 404, and no other
 // episode but those a spec answers itself through the page's `specTapas`.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
+  if (input === 'https://api.simkl.com/redirect?to=simkl&anilist=900040') {
+    return new Response(null, { status: 301, headers: { location: 'https://simkl.com/anime/40002/spec-rated' } })
+  }
+  if (input === 'https://api.simkl.com/anime/40002?extended=full') {
+    return Response.json({ ids: { simkl: 40002, anilist: '900040', mal: '900040' }, title: 'Spec Rated' })
+  }
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined
   if (webtoon) return Response.json(WEBTOON_LISTS[webtoon] ?? UNKNOWN_TITLE)

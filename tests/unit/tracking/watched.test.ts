@@ -72,6 +72,14 @@ const answer = (id: string, state: string, entry?: CompactAnswer['entry'], extra
 const tracking = (...answers: CompactAnswer[]): CompactTracking => ({ summary: null, disagreements: [], answers })
 
 describe('watchedPatches', () => {
+  test('playing a season never advances a whole-show count or starts the whole show', () => {
+    const planned = { status: 'PLANNING', progress: 0, episodeCount: 12 }
+    const simkl = answer('simkl', 'LISTED', planned, { tracker: { id: 'simkl', name: 'Simkl', canWrite: true, canWriteProgress: false } })
+    const both = tracking(simkl, answer('stub', 'LISTED', planned))
+    expect(startedPatches(both, {}, 12)).toEqual({ stub: { status: 'WATCHING' } })
+    expect(watchedPatches(at(5), both, {}, 12)).toEqual({ stub: { status: 'WATCHING', progress: 5 } })
+  })
+
   test('each checked tracker gets what its own entry needs', () => {
     expect(watchedPatches(at(5), tracking(
       answer('anilist', 'LISTED', { status: 'WATCHING', progress: 4, episodeCount: 12 }),

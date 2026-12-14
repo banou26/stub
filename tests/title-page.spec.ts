@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Frame, Locator, Page } from '@playwright/test'
-import type { ExpiredTrackers } from './title-page-sessions'
+import type { ExpiredTrackers, SimklFixture } from './title-page-sessions'
 
 import { chromium, expect, firefox, test as base } from '@playwright/test'
 import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
@@ -3432,17 +3432,39 @@ const watchRowBelow = (page: Page, selector = '.actions .tracking-compact') => p
 }, selector)
 const rowBelow = (page: Page) => page.evaluate(() => (window as unknown as { rowBelow: { height: number, below: number | null, chips: string[], widths: number[] }[] }).rowBelow)
 
-// Spec Over names AniList alone and the offline catalogue has no second id for it. A fourth
+test('the Simkl card saves one episode to the chosen title and confirms it on a new read', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (window !== window.top) return
+    localStorage.setItem('stub.sessions', JSON.stringify(['simkl']))
+    Object.assign(window, { simklFixture: { progress: 3, edits: [], reads: 0 } } satisfies SimklFixture)
+  })
+  await page.goto(`${origin}/title/${RATED}`)
+  const row = titleRow(page)
+  const state = () => page.evaluate(() => (window as typeof window & SimklFixture).simklFixture)
+  const chip = row.locator('[data-chip="simkl"]:not(.loading)')
+  await chip.locator('.logo-button').click({ timeout: 30_000 })
+  const card = row.locator('[data-card="simkl"]')
+  await expect(card.locator('.progress-field input')).toHaveValue('3')
+  const reads = (await state()).reads
+  await card.locator('button.more').click()
+  await expect.poll(async () => (await state()).edits).toEqual(['action=lastSeenSave&id=40002&format=s1e4&uncheck=false&tvType=anime'])
+  await expect.poll(async () => (await state()).reads).toBeGreaterThan(reads)
+  await expect(card.locator('.progress-field input')).toHaveValue('4')
+  await expect(chip).not.toHaveAttribute('aria-busy', 'true')
+  expect((await state()).edits).toHaveLength(1)
+})
+
+// Spec Over names AniList alone and the offline catalogue has no second id for it. An extra
 // loading chip used to disappear with a whole line, changing the height under the description.
 test('a preview with one catalogue list keeps the same tracker rows as it loads', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await watchRowBelow(page, '.modal .columns > .main > .tracking-compact')
   await preview(page, OVER, 'Spec Over')
   const row = modal(page).locator('.tracking-compact')
-  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(3, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(4, { timeout: 30_000 })
   const frames = await rowBelow(page)
   expect(frames[0]!.chips).toEqual([])
-  expect(frames.at(-1)!.chips).toEqual(['anilist', 'stub', 'trakt'])
+  expect(frames.at(-1)!.chips).toEqual(['anilist', 'simkl', 'stub', 'trakt'])
   expect([...new Set(frames.map(frame => frame.height))], 'one height even before the worker names the trackers').toEqual([(await row.boundingBox())!.height])
   expect(new Set(frames.map(frame => frame.widths.join(' '))).size).toBe(1)
 })
@@ -3454,10 +3476,10 @@ test('a MyAnimeList address with an AniList counterpart keeps room for both list
   await watchRowBelow(page)
   await page.goto(`${origin}/title/ag:(mal:1)`)
   const row = titleRow(page)
-  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(4, { timeout: 30_000 })
+  await expect(row.locator('[data-chip]:not(.loading)')).toHaveCount(5, { timeout: 30_000 })
   const frames = await rowBelow(page)
   expect(frames[0]!.chips).toEqual([])
-  expect(frames.at(-1)!.chips).toEqual(['anilist', 'mal', 'stub', 'trakt'])
+  expect(frames.at(-1)!.chips).toEqual(['anilist', 'mal', 'simkl', 'stub', 'trakt'])
   expect([...new Set(frames.map(frame => frame.height))]).toEqual([(await row.boundingBox())!.height])
   expect(new Set(frames.map(frame => frame.widths.join(' '))).size).toBe(1)
 })
@@ -3468,7 +3490,7 @@ for (const language of ['en', 'de'] as const) {
     await page.addInitScript(([key, value]) => {
       if (window !== window.top) return
       localStorage.setItem(key!, value!)
-      localStorage.setItem('stub.sessions', JSON.stringify(['anilist', 'mal', 'trakt']))
+      localStorage.setItem('stub.sessions', JSON.stringify(['anilist', 'mal', 'simkl', 'trakt']))
       Object.assign(window, { expiredTrackers: { asked: new Set<string>(), answer: Promise.withResolvers<void>() } } satisfies ExpiredTrackers)
     }, [LANGUAGE_KEY, language])
     await watchRowBelow(page)
@@ -3476,10 +3498,10 @@ for (const language of ['en', 'de'] as const) {
       await page.setViewportSize({ width, height })
       await page.goto(`${origin}/title/${RATED}`)
       const row = titleRow(page)
-      await expect(row.locator('[data-chip].loading:not([data-chip="stub"])'), 'checking the remembered connections').toHaveCount(3, { timeout: 30_000 })
+      await expect(row.locator('[data-chip].loading:not([data-chip="stub"])'), 'checking the remembered connections').toHaveCount(4, { timeout: 30_000 })
       await page.evaluate(() => (window as typeof window & ExpiredTrackers).expiredTrackers.answer.resolve())
-      await expect(row.locator('[data-chip] .login-button'), 'all three sites answered signed out').toHaveCount(3, { timeout: 30_000 })
-      expect(await page.evaluate(() => [...(window as typeof window & ExpiredTrackers).expiredTrackers.asked].sort())).toEqual(['anilist', 'mal', 'trakt'])
+      await expect(row.locator('[data-chip] .login-button'), 'all four sites answered signed out').toHaveCount(4, { timeout: 30_000 })
+      expect(await page.evaluate(() => [...(window as typeof window & ExpiredTrackers).expiredTrackers.asked].sort())).toEqual(['anilist', 'mal', 'simkl', 'trakt'])
       const frames = await rowBelow(page)
       expect(frames[0]!.chips, 'observed the unnamed places').toEqual([])
       expect(new Set(frames.map(frame => frame.widths.join(' '))).size, `${width}: the checks and login buttons take the same space`).toBe(1)

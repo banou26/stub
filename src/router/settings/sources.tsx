@@ -553,7 +553,7 @@ const SourceCard = ({ card, on, shown, accounts, place, grab, brief, children }:
                 )
                 : undefined}
             </div>
-            <SourceAccount origin={card.origin} heading={heading} {...accounts}/>
+            <SourceAccount origin={card.origin} heading={heading} enabled={on} {...accounts}/>
           </>
         )}
     </li>

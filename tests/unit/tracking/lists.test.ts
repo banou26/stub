@@ -143,3 +143,16 @@ describe('the books', () => {
     expect(joinLists([...anime, ...LISTS], catalogue, 'BOOK').map(row => row.uri), 'ids of the two media never meet').toEqual(['ag:(anilist:1)', 'ag:(mal:1)', MONSTER])
   })
 })
+
+test('the one Simkl header gives films, anime and whole TV shows their own edit controls', () => {
+  const answers = joinLists([list('simkl', [
+    item(entry('simkl', 'simkl:40002'), { type: 'ANIME' }),
+    item(entry('simkl', 'simkl:60002'), { type: 'MOVIE' }),
+    item(entry('simkl', 'simkl:10002'), { type: 'TV' }),
+  ])]).map(row => row.answers[0]!)
+  const trackerFor = (id: string) => answers.find(answer => answer.entry?.mediaUri === id)?.tracker
+  expect(trackerFor('simkl:40002')?.canWriteProgress).toBe(true)
+  expect(trackerFor('simkl:40002')?.statuses).toContain('WATCHING')
+  expect(trackerFor('simkl:60002')?.statuses).toEqual(['PLANNING', 'COMPLETED', 'DROPPED'])
+  expect(trackerFor('simkl:10002')?.canWriteProgress).toBe(false)
+})

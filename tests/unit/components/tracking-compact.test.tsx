@@ -8,6 +8,7 @@ import { useState } from 'preact/hooks'
 import type { WindowSignIn } from '../../../src/sources/login-window'
 import type { CompactPrefs } from '../../../src/tracking/compact-prefs'
 import type { CompactAnswer, CompactTracking, Fields, TrackerOutcome } from '../../../src/tracking/compact'
+import { simklCapabilities } from '../../../src/sources/simkl/capabilities'
 
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(
@@ -474,6 +475,55 @@ describe('a tracker with no id for the media', () => {
   test('a media no tracker has an id for has no row', () => {
     const { host } = render({ tracking: { summary: null, disagreements: [], answers: [{ ...anilist, state: 'NO_ID', entry: null }, { ...stub, state: 'NO_ID' }] } })
     expect(host.querySelector('.tracking-compact')).toBeNull()
+  })
+})
+
+describe('Simkl', () => {
+  const simkl = (film: boolean, show = false, entry?: CompactAnswer['entry']): CompactAnswer => ({
+    state: entry ? 'LISTED' : 'NOT_LISTED',
+    candidates: [],
+    tracker: { id: 'simkl', name: 'Simkl', canWrite: true, scoreScale: 'POINT_10', ...simklCapabilities(film, show) },
+    entry,
+  })
+
+  test('an unlisted movie offers its three statuses and Watched, with scoring held for a status', async () => {
+    const { host, onSaveFields } = render({
+      movie: true, episodeCount: 1, tracking: { summary: null, disagreements: [], answers: [simkl(true)] },
+    })
+    const card = await hover(host, 'simkl')
+    for (const controls of [q(host, '.row > .edit'), card]) {
+      expect([...controls.querySelectorAll('select option')].map(option => option.textContent))
+        .toEqual(['Add to list', 'Plan to watch', 'Completed', 'Dropped'])
+      expect(q<HTMLButtonElement>(controls, '.star').disabled).toBe(true)
+    }
+    await click(q(card, 'button.watched'))
+    expect(onSaveFields.mock.calls).toEqual([[['simkl'], { status: 'COMPLETED', progress: 1 }]])
+  })
+
+  test('two quick episode raises create one anime entry with the final count', async () => {
+    vi.useFakeTimers()
+    const { host, onSaveFields } = render({ tracking: { summary: null, disagreements: [], answers: [simkl(false)] } })
+    const card = await hover(host, 'simkl')
+    await click(named(card, 'One episode more'))
+    await settle(300)
+    await click(named(card, 'One episode more'))
+    await settle(1000)
+    expect(onSaveFields.mock.calls).toEqual([[['simkl'], { progress: 2, status: 'WATCHING' }]])
+  })
+
+  test('a whole-show count stays visible but read only, with the status still editable', async () => {
+    const entry = { status: 'WATCHING', progress: 3, episodeCount: 14 }
+    const { host, onSaveFields } = render({ tracking: { summary: entry, disagreements: [], answers: [simkl(false, true, entry)] } })
+    const card = await hover(host, 'simkl')
+    for (const controls of [q(host, '.row > .edit'), card]) {
+      const count = q<HTMLInputElement>(controls, 'input[type="number"]')
+      expect(count.value).toBe('3')
+      expect(count.disabled).toBe(true)
+      expect(q<HTMLButtonElement>(controls, '.more').disabled).toBe(true)
+      expect(q<HTMLButtonElement>(controls, '.star').disabled).toBe(false)
+    }
+    await pickStatus(card, 'PAUSED')
+    expect(onSaveFields.mock.calls).toEqual([[['simkl'], { status: 'PAUSED' }]])
   })
 })
 

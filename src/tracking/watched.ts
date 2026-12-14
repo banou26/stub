@@ -46,7 +46,7 @@ export const watchedPatches = (
   if (row.status === 'COMPLETED') return {}
   const patches: Record<string, Fields> = {}
   for (const answer of tracking.answers) {
-    if (answer.state === 'NO_ID') continue
+    if (answer.state === 'NO_ID' || answer.tracker.canWriteProgress === false) continue
     const target = targetOf(answer, stored[answer.tracker.id])
     if (target.kind !== 'check' || !target.checked || countDiffers(answer, row.total)) continue
     const fields = watchedFields(watched, rowOfEntry(answer, row.total))
@@ -74,7 +74,7 @@ export const startedPatches = (
   const patches: Record<string, Fields> = {}
   for (const answer of tracking.answers) {
     const { id, statuses } = answer.tracker
-    if (answer.state !== 'LISTED' || answer.entry?.status !== 'PLANNING' || WATCHING_IS_A_PLAY.has(id)) continue
+    if (answer.state !== 'LISTED' || answer.entry?.status !== 'PLANNING' || WATCHING_IS_A_PLAY.has(id) || answer.tracker.canWriteProgress === false) continue
     if (statuses && !statuses.includes('WATCHING')) continue
     const target = targetOf(answer, stored[id])
     if (target.kind === 'check' && target.sendable) patches[id] = { status: 'WATCHING' }

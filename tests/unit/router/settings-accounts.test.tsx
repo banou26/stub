@@ -95,7 +95,7 @@ const signedInTo = (site: StatusSite) => {
 // Tapas joined the list once stub's reader logs in to it (APP-1407), its card gaining a tracker's site's sign in
 test('lists the sites stub signs in to, and not the FKN account the header already shows', () => {
   const { host } = render()
-  expect([...host.querySelectorAll('[data-account]')].map(row => row.getAttribute('data-account')!).sort((a, b) => a.localeCompare(b))).toEqual(['anilist', 'crunchyroll', 'mal', 'netflix', 'prime', 'tapas', 'trakt'])
+  expect([...host.querySelectorAll('[data-account]')].map(row => row.getAttribute('data-account')!).sort((a, b) => a.localeCompare(b))).toEqual(['anilist', 'crunchyroll', 'mal', 'netflix', 'prime', 'simkl', 'tapas', 'trakt'])
 })
 
 describe('Crunchyroll on the cloud', () => {
@@ -386,7 +386,7 @@ describe('Netflix', () => {
 
 test('while it is not known yet whether the extension runs, no site offers an action', () => {
   const { row } = render({ backend: undefined, sites: fakeSites(['anilist']) })
-  for (const id of ['crunchyroll', 'prime', 'anilist', 'mal', 'trakt', 'tapas', 'netflix']) expect(row(id).querySelectorAll('button'), id).toHaveLength(0)
+  for (const id of ['crunchyroll', 'prime', 'anilist', 'mal', 'simkl', 'trakt', 'tapas', 'netflix']) expect(row(id).querySelectorAll('button'), id).toHaveLength(0)
 })
 
 describe('for a screen reader', () => {
@@ -567,7 +567,7 @@ describe('the sign-in states', () => {
 
 describe('a connected tracking site whose session stub learned is signed out', () => {
   const labels = (row: HTMLElement) => [...row.querySelectorAll('.actions button')].map(item => item.textContent)
-  const TRACKERS = [['anilist', 'AniList', 'anilist.co'], ['mal', 'MyAnimeList', 'myanimelist.net']] as const
+  const TRACKERS = [['anilist', 'AniList', 'anilist.co'], ['mal', 'MyAnimeList', 'myanimelist.net'], ['simkl', 'Simkl', 'simkl.com']] as const
 
   const signedOut = (site: TrackerSite, backend: FknBackend = 'cloud') => {
     const { status, statuses } = fakeStatus()

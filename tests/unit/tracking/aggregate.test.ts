@@ -124,3 +124,9 @@ describe('answers that are not listed', () => {
     expect(tracking.disagreements).toEqual([])
   })
 })
+
+test("Simkl's film status and score describe this title and contribute to its summary", () => {
+  const simkl = listed('simkl', { status: 'COMPLETED', progress: 1, score: 80, episodeCount: 1 }, 'POINT_10')
+  simkl.tracker.statuses = ['PLANNING', 'COMPLETED', 'DROPPED']
+  expect(aggregateTracking(URI, [simkl]).summary).toMatchObject({ status: 'COMPLETED', progress: 1, score: 80 })
+})

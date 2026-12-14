@@ -4,7 +4,7 @@ import type { TrackerAnswer } from '../../../src/generated/schema/types.generate
 import type { CompactAnswer, Fields, Outcome, Row } from '../../../src/tracking/compact'
 
 import { aggregateTracking } from '../../../src/tracking/aggregate'
-import { createSaveQueue, patchFor, pickerScale, rowOf, rowOfEntry, singleToggle, syncPatchFor, syncPatches, targetOf, written } from '../../../src/tracking/compact'
+import { createSaveQueue, patchFor, pickerScale, rowOf, rowOfEntry, singleToggle, stepsProgress, syncPatchFor, syncPatches, targetOf, written } from '../../../src/tracking/compact'
 import { inEnglish } from '../in-english'
 
 const answer = (id: string, state: string, entry?: CompactAnswer['entry'], extra: Partial<CompactAnswer> = {}): CompactAnswer =>
@@ -166,6 +166,45 @@ describe('patchFor', () => {
       expect(shown).toMatchObject({ status: null, progress: 0, score: null })
       expect(patchFor(answer('anilist', 'NOT_LISTED'), { progress: 1 }, { ...shown, progress: 1 })).toEqual({ status: 'WATCHING', progress: 1 })
     })
+  })
+})
+
+describe('Simkl tracking fields', () => {
+  const tracker = { id: 'simkl', name: 'Simkl', canWrite: true, scoreScale: 'POINT_10', statuses: ['WATCHING', 'PAUSED', 'DROPPED', 'COMPLETED', 'PLANNING'] }
+  const anime = answer('simkl', 'NOT_LISTED', null, { tracker })
+  const film = answer('simkl', 'NOT_LISTED', null, { tracker: { ...tracker, statuses: ['DROPPED', 'COMPLETED', 'PLANNING'] } })
+
+  test('a count starts a show, with no unrelated score or progress copied on add', () => {
+    expect(patchFor(anime, { progress: 2 }, row)).toEqual({ status: 'WATCHING', progress: 2 })
+    expect(patchFor(anime, { status: 'PLANNING' }, row)).toEqual({ status: 'PLANNING' })
+    expect(patchFor(anime, { progress: 0 }, row)).toBeUndefined()
+    expect(syncPatchFor(anime, { ...row, status: null, progress: 2 })).toEqual({ status: 'WATCHING', progress: 2, score: 80 })
+    expect(patchFor({ ...anime, episodeCount: 24 }, { progress: 2 }, row)).toBeUndefined()
+  })
+
+  test('a score never puts a film in Watching or supplies an unsupported status', () => {
+    const movie = { ...row, total: 1, progress: 0 }
+    expect(patchFor(film, { score: 90 }, movie)).toBeUndefined()
+    expect(syncPatchFor(film, movie)).toBeUndefined()
+    expect(patchFor(film, { score: 90 }, { ...movie, status: 'PLANNING' })).toEqual({ status: 'PLANNING', score: 90 })
+    expect(patchFor(film, { progress: 1, status: 'COMPLETED' }, movie)).toEqual({ progress: 1, status: 'COMPLETED' })
+    expect(patchFor(film, { status: 'PAUSED' }, movie)).toBeUndefined()
+    expect(patchFor({ ...film, state: 'LISTED' }, { score: 90 }, movie)).toEqual({ score: 90 })
+  })
+
+  test('manual progress and Sync all leave whole-show counts alone', () => {
+    const tv = answer('simkl', 'LISTED', { status: 'WATCHING', progress: 1 }, { tracker: { ...tracker, canWriteProgress: false } })
+    expect(patchFor(tv, { progress: 2 }, row)).toBeUndefined()
+    expect(patchFor(tv, { progress: 2, status: 'PAUSED' }, row)).toEqual({ status: 'PAUSED' })
+    expect(syncPatchFor(tv, row)).toEqual({ score: 80 })
+    expect(patchFor(tv, { remove: true }, row)).toEqual({ remove: true })
+  })
+
+  test('only the final Simkl count is needed while Crunchyroll still gets each step', () => {
+    const cr = answer('cr', 'NOT_LISTED', null, { tracker: { ...tracker, id: 'cr', statuses: ['PLANNING'] } })
+    const tracking = { answers: [cr, anime] }
+    expect(stepsProgress(tracking, 'simkl')).toBe(false)
+    expect(stepsProgress(tracking, 'cr')).toBe(true)
   })
 })
 

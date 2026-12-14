@@ -12,6 +12,7 @@ const calls = vi.hoisted(() => ({
   signOutOfCrunchyroll: vi.fn(async () => {}),
   signInToCrunchyroll: vi.fn(async () => 'authed' as const),
   signInToMal: vi.fn(async () => 'closed' as const),
+  signInToSimkl: vi.fn(async () => 'authed' as const),
   signInToTapas: vi.fn(async () => 'authed' as const),
   checkCrunchyroll: vi.fn(async (_backend: string, _deps: Record<string, unknown>) => 'signed-in' as const),
   record: vi.fn((_site: string, _state: string, _now?: number) => {}),
@@ -27,7 +28,7 @@ vi.mock('../../../src/sources/login-window', () => ({ signInThroughWindow: calls
 vi.mock('../../../src/tracking/site-sessions', () => ({
   isSiteConnected: () => false,
   watchSite: () => () => {},
-  trackerSignIns: { mal: calls.signInToMal },
+  trackerSignIns: { mal: calls.signInToMal, simkl: calls.signInToSimkl },
   signOutOfSite: calls.signOutOfSite,
   signOutOfCrunchyroll: calls.signOutOfCrunchyroll,
   signInToCrunchyroll: calls.signInToCrunchyroll,
@@ -85,6 +86,14 @@ test("a tracking site's Sign in and Sign out are that site's", async () => {
   expect(calls.signInToMal).toHaveBeenCalledTimes(1)
   await sites.signOut('anilist', 'cloud')
   expect(calls.signOutOfSite).toHaveBeenCalledWith('anilist', 'cloud')
+})
+
+test('Simkl uses the same sign in as its tracker and disconnects the selected site only', async () => {
+  expect(await sites.signIn('simkl')).toBe('authed')
+  expect(calls.signInToSimkl).toHaveBeenCalledTimes(1)
+  expect(calls.signInToMal).not.toHaveBeenCalled()
+  await sites.signOut('simkl', 'extension')
+  expect(calls.signOutOfSite.mock.calls).toEqual([['simkl', 'extension']])
 })
 
 // its window, what it connects and the hosts its sign out clears are tests/unit/tracking/site-sessions.test.ts's

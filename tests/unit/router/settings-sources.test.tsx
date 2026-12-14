@@ -149,6 +149,7 @@ test('a source turned off stays off in this browser, its card says so, the count
   expect(JSON.parse(stored.get(DISABLED_SOURCES_KEY)!)).toEqual(['simkl', 'tvdb'])
   expect(isOn(switchOf(host, 'simkl'))).toBe(false)
   expect(card(host, 'simkl').classList.contains('off')).toBe(true)
+  expect(button(card(host, 'simkl'), 'Sign in')!.disabled).toBe(true)
   expect(card(host, 'anilist').classList.contains('off')).toBe(false)
   expect(host.querySelector('.count')!.textContent).toBe(`${builtInSources.length - 2} of ${builtInSources.length} on`)
   expect(button(host, 'Turn all on')!.hasAttribute('aria-disabled')).toBe(false)
@@ -157,6 +158,7 @@ test('a source turned off stays off in this browser, its card says so, the count
   await flip(switchOf(host, 'tvdb'), true)
   expect(JSON.parse(stored.get(DISABLED_SOURCES_KEY)!)).toEqual(['simkl'])
   await act(() => { button(host, 'Turn all on')!.click() })
+  expect(button(card(host, 'simkl'), 'Sign in')!.disabled).toBe(false)
   expect(stored.has(DISABLED_SOURCES_KEY)).toBe(false)
   expect([...host.querySelectorAll<HTMLInputElement>('[data-source] input[aria-label$=" source"]')].every(isOn)).toBe(true)
   expect(button(host, 'Turn all on')!.getAttribute('aria-disabled'), 'with all on there is nothing to turn on').toBe('true')
@@ -203,7 +205,19 @@ test('the country comes first, and the sources stub signs in to hold their sign-
   const { host } = render()
   expect(host.querySelector('.rows > .row')?.getAttribute('data-setting')).toBe('country')
   const accounts = [...host.querySelectorAll('[data-account]')].map(account => [account.closest('[data-source]')!.getAttribute('data-source'), account.getAttribute('data-account')])
-  expect(accounts).toEqual([['cr', 'crunchyroll'], ['amazon', 'prime'], ['nf', 'netflix'], ['mal', 'mal'], ['anilist', 'anilist'], ['trakt', 'trakt'], ['tapas', 'tapas']])
+  expect(accounts).toEqual([['cr', 'crunchyroll'], ['amazon', 'prime'], ['nf', 'netflix'], ['mal', 'mal'], ['anilist', 'anilist'], ['simkl', 'simkl'], ['trakt', 'trakt'], ['tapas', 'tapas']])
+})
+
+test('a connected Simkl account can still disconnect after its source is switched off', async () => {
+  const signOut = vi.fn(async () => {})
+  const sites = { ...ACCOUNTS.sites, isConnected: (site: string) => site === 'simkl', signOut }
+  const host = mount(withIntl(<SourcesSection {...ACCOUNTS} sites={sites} backend="extension"/>))
+  hosts.push(host)
+  await flip(switchOf(host, 'simkl'), false)
+  await act(() => { button(card(host, 'simkl'), 'Disconnect')!.click() })
+  expect(signOut).not.toHaveBeenCalled()
+  await act(async () => { button(card(host, 'simkl'), 'Yes, disconnect')!.click() })
+  expect(signOut.mock.calls).toEqual([['simkl', 'extension']])
 })
 
 test('with nothing added, says so in place of the list', () => {

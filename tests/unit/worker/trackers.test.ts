@@ -7,9 +7,10 @@ vi.mock('../../../src/worker/site-sessions', () => ({ siteSession: () => ({}) })
 
 const { trackerOf, trackers } = await import('../../../src/worker/trackers')
 
-test('names Crunchyroll as keeping Plan to watch alone, on 5 stars, and every other tracker as keeping every status', () => {
+test('names Crunchyroll as keeping Plan to watch alone, on 5 stars, and Simkl as scoring on 10 before resolving title restrictions', () => {
   const named = Object.fromEntries(trackers.map(entry => [entry.extractor.origin, trackerOf(entry)]))
-  expect(Object.keys(named).sort()).toEqual(['anilist', 'cr', 'mal', 'stub', 'trakt'])
+  expect(Object.keys(named).sort()).toEqual(['anilist', 'cr', 'mal', 'simkl', 'stub', 'trakt'])
   expect(named.cr).toMatchObject({ id: 'cr', name: 'Crunchyroll', canWrite: false, statuses: ['PLANNING'], scoreScale: 'POINT_5' })
+  expect(named.simkl).toMatchObject({ name: 'Simkl', canWrite: false, scoreScale: 'POINT_10' })
   for (const id of ['anilist', 'mal', 'stub', 'trakt']) expect(named[id]!.statuses, id).toBeNull()
 })
