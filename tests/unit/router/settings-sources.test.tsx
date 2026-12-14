@@ -18,10 +18,16 @@ const fake = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
 }))
 const calls = vi.hoisted(() => ({
+  showPluginSettings: vi.fn(),
   addPlugins: vi.fn(async () => {}),
   installPlugin: vi.fn(async (uri: string): Promise<string | null> => uri),
   disablePlugin: vi.fn(async (_uri: string) => {}),
   configurePlugin: vi.fn(async (_uri: string, _values: object) => {}),
+}))
+// The host dialog's focus management is covered in browser tests.
+vi.mock('../../../src/components/modal-backdrop', () => ({
+  default: ({ children, onClose }: { children: any, onClose: () => void }) =>
+    <div role="dialog"><button type="button" onClick={onClose}>Dismiss</button>{children}</div>,
 }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => ({ ChevronDown: () => null, ChevronUp: () => null, GripVertical: () => null }))
@@ -582,4 +588,36 @@ describe('a source that lists settings', () => {
     act(() => { turnAllOn.click() })
     expect(subRender.host.querySelector('.count')!.textContent).toBe(`All ${baseTotal + 1} on`)
   })
+})
+
+test('Settings opens the connected package once, keeps the ordinary form, and closes on disconnect', async () => {
+  const release = vi.fn()
+  calls.showPluginSettings.mockReturnValue(release)
+  const own: PluginStatus = {
+    ...FAMILY, hasSettingsPanel: true, settings: [{ kind: 'text', key: 'ordinary', label: 'Ordinary', required: false }],
+  }
+  const { row } = render([own, CONNECTED, { ...FAILED, hasSettingsPanel: true }])
+  const open = row(own.uri).querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')!
+  expect(open.textContent).toBe('Settings')
+  expect(row(own.uri).querySelector('form input')).not.toBeNull()
+  expect(row(CONNECTED.uri).querySelector('button[aria-haspopup="dialog"]')).toBeNull()
+  expect(row(FAILED.uri).querySelector('button[aria-haspopup="dialog"]')).toBeNull()
+  expect(calls.showPluginSettings).not.toHaveBeenCalled()
+  act(() => { open.click() })
+  await flush()
+  expect(calls.showPluginSettings).toHaveBeenCalledExactlyOnceWith(own.uri, row(own.uri).querySelector('.slot'), expect.any(Function))
+  act(() => { button(row(own.uri), 'Close')!.click() })
+  await flush()
+  expect(row(own.uri).querySelector('[role="dialog"]')).toBeNull()
+  expect(release).toHaveBeenCalledOnce()
+  act(() => { open.click() })
+  await flush()
+  act(() => {
+    fake.statuses = [{ ...own, state: 'connecting' }]
+    for (const listener of fake.listeners) listener()
+  })
+  await flush()
+  expect(release).toHaveBeenCalledTimes(2)
+  expect(row(own.uri).querySelector('[role="dialog"]')).toBeNull()
+  expect(calls.configurePlugin).not.toHaveBeenCalled()
 })

@@ -2,7 +2,8 @@ import type { InstalledPackage, InstallOptions } from '@fkn/lib/packages'
 
 import { packages } from '@fkn/lib'
 
-import { configureRemoteSource, registerRemoteSource, unregisterRemoteSource } from './worker'
+import { closeRemoteSettings, configureRemoteSource, openRemoteSettings, registerRemoteSource, remoteAccount, unregisterRemoteSource } from './worker'
+import { pluginAccounts } from './plugin-accounts'
 import { STUB_SOURCE_PROTOCOL, type PluginSettingField, type SourceAccess } from './plugin-api'
 import { ACCOUNT_PLUGINS_KEY, editedValues, ENABLED_PLUGINS_KEY, loadEnabled, loadPluginValues, savePluginValues, saveTabValues, type PluginEdits } from './plugin-list'
 import { sourceListSync } from './plugin-sync'
@@ -22,6 +23,8 @@ export type PluginStatus = {
   rejected?: { origin: string, reason: string }[]
   /** what the package asks the viewer for, known once it connected */
   settings?: PluginSettingField[]
+  /** The package can present its own panel on the existing source connection. */
+  hasSettingsPanel?: true
   /** FKN holds it for this tab alone, and no list stub keeps names it: see `makeTemporary` */
   temporary?: true
 }
@@ -130,7 +133,10 @@ const connectPlugin = async (uri: string, attempt = 1): Promise<void> => {
       closed.then(() => ({ error: 'the plugin closed while connecting' as string })),
     ]), `'${uri}' did not finish connecting`)
     if ('error' in result) throw new Error(result.error)
-    setStatus(uri, { state: 'connected', sources: result.ok.sources, rejected: result.ok.rejected, settings: result.ok.settings })
+    setStatus(uri, {
+      state: 'connected', sources: result.ok.sources, rejected: result.ok.rejected, settings: result.ok.settings,
+      ...result.ok.hasSettingsPanel === true ? { hasSettingsPanel: true as const } : {},
+    })
     // the worker can only hand values over from here, so what the account sent while it registered goes now
     handed.set(uri, JSON.stringify(values))
     followValues()
@@ -347,6 +353,46 @@ export const configurePlugin = async (uri: string, edits: PluginEdits): Promise<
   handed.set(uri, JSON.stringify(values))
   notify()
   await configureRemoteSource(uri, values)
+}
+
+/**
+ * Show the document already serving the worker. The viewer can close while show() is still
+ * pending. Release just this element, even when its view arrives after dismissal.
+ */
+export const showPluginSettings = (uri: string, element: HTMLElement, finish: (failed: boolean) => void) => {
+  const status = statuses.get(uri)
+  if (!status?.hasSettingsPanel || status.state !== 'connected') { finish(true); return }
+  const id = crypto.randomUUID()
+  let done = false
+  let pending = false
+  let view: { hide: () => void } | undefined
+  const run = async () => {
+    try {
+      view = await packages.show(uri, { element })
+      if (done || statuses.get(uri) !== status) { view.hide(); return }
+      pending = true
+      const result = await openRemoteSettings(uri, id)
+      pending = false
+      if (done || statuses.get(uri) !== status) return
+      if (result === 'changed') {
+        for (const { origin, access } of status.sources ?? []) {
+          if (!access || access === 'none') continue
+          void remoteAccount(origin).catch(() => undefined).then(account => {
+            if (statuses.get(uri) === status) pluginAccounts.record(origin, account)
+          })
+        }
+        notify()
+      }
+      finish(result === 'failed')
+    } catch { if (!done) finish(true) }
+  }
+  void run()
+  return () => {
+    if (done) return
+    done = true
+    if (pending) void closeRemoteSettings(uri, id).catch(() => {})
+    view?.hide()
+  }
 }
 
 // picks over npm packages tagged fkn-plugin:stub

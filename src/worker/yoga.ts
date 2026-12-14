@@ -9,7 +9,7 @@ import { expose } from 'osra'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { resolvers } from './resolvers'
-import { configureRemoteExtractor, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
+import { openRemoteSettings, closeRemoteSettings, configureRemoteExtractor, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
 import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
@@ -61,7 +61,7 @@ export const osraResolvers = {
   // the merge order set in Settings, handed over before the engine boots and again on every change
   setMergeOrder: (order: string[]) => setMergeOrder(order),
   setViewerLanguages: (languages: ViewerLanguages) => holdViewerLanguages(languages),
-  registerRemoteSource: async (port: MessagePort, pluginUri: string, values?: PluginValues): Promise<{ ok: { sources: RegisteredSource[], rejected: { origin: string, reason: string }[], settings: PluginSettingField[] } } | { error: string }> => {
+  registerRemoteSource: async (port: MessagePort, pluginUri: string, values?: PluginValues): Promise<{ ok: { sources: RegisteredSource[], rejected: { origin: string, reason: string }[], settings: PluginSettingField[], hasSettingsPanel?: true } } | { error: string }> => {
     try {
       return { ok: await registerRemoteExtractor(port, pluginUri, values) }
     } catch (error) {
@@ -69,6 +69,8 @@ export const osraResolvers = {
     }
   },
   unregisterRemoteSource: (pluginUri: string) => unregisterRemoteExtractor(pluginUri),
+  openRemoteSettings,
+  closeRemoteSettings,
   configureRemoteSource: (pluginUri: string, values: PluginValues) => configureRemoteExtractor(pluginUri, values),
   // The answer log has no options: it is the whole log, ordered by seq, and a caller that wants a
   // subset filters it. A plugin source's answers stay in it, since they are rows about that user's

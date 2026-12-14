@@ -172,6 +172,14 @@ export type PluginValues = Record<string, string>
 export type PluginSettings = {
   settings?: PluginSettingField[]
   configure?: (values: PluginValues) => Promise<void>
+  /**
+   * Show the package's own settings in its connected document. Stub calls this only after the
+   * viewer opens Settings for this package. Resolve when finished, with no form data. Return
+   * 'changed' to refresh source answers and accounts. Handle Escape inside the package too.
+   */
+  openSettings?: () => Promise<'changed' | 'cancelled'>
+  /** Dismiss a pending panel from Stub. Settle its openSettings as cancelled and keep the connection. */
+  closeSettings?: () => Promise<void>
 }
 
 /** Source contract implementing `stub-source@1` plus additive generic catalogue and playback hooks. */

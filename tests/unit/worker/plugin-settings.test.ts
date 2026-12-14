@@ -168,3 +168,41 @@ test('a package that never answers holds its sources back for CONFIGURE_WAIT_MS 
   await vi.advanceTimersByTimeAsync(1)
   expect(registered('spec-one')).toBe(true)
 })
+
+test('a panel belongs to the package, including a family, and only opens on request', async () => {
+  const openSettings = vi.fn(async () => 'changed')
+  expect((await register({ ...source('spec-a'), openSettings: true })).hasSettingsPanel).toBeUndefined()
+  expect((await register({ ...source('spec-a'), openSettings })).hasSettingsPanel).toBe(true)
+  const family = await register({ sources: [source('spec-a'), source('spec-b')], openSettings })
+  expect(family.hasSettingsPanel).toBe(true)
+  expect(family.sources).toHaveLength(2)
+  expect(openSettings).not.toHaveBeenCalled()
+  expect(await osraResolvers.openRemoteSettings(PACKAGE, '1')).toBe('changed')
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith()
+})
+
+test('settings close is idempotent, stale dismissals cannot close a newer opening, and reconnect cancels the old panel', async () => {
+  const closeSettings = vi.fn(async () => {})
+  const openSettings = vi.fn(() => new Promise<string>(() => {}))
+  await register({ ...source('spec-one'), openSettings, closeSettings })
+  const first = osraResolvers.openRemoteSettings(PACKAGE, 'a')
+  expect(await osraResolvers.openRemoteSettings(PACKAGE, 'other')).toBe('failed')
+  osraResolvers.closeRemoteSettings(PACKAGE, 'a')
+  osraResolvers.closeRemoteSettings(PACKAGE, 'a')
+  expect(await first).toBe('cancelled')
+  const second = osraResolvers.openRemoteSettings(PACKAGE, 'b')
+  osraResolvers.closeRemoteSettings(PACKAGE, 'a')
+  expect(closeSettings).toHaveBeenCalledOnce()
+  await register(source('spec-new'))
+  expect(await second).toBe('cancelled')
+  expect(closeSettings).toHaveBeenCalledTimes(2)
+  expect(await osraResolvers.openRemoteSettings(PACKAGE, 'c')).toBe('failed')
+})
+
+test('bad panel replies and rejected calls reveal no package data', async () => {
+  for (const openSettings of [async () => ({ value: 'private' }), async () => { throw new Error('private') }]) {
+    await register({ ...source('spec-one'), openSettings })
+    expect(await osraResolvers.openRemoteSettings(PACKAGE, 'a')).toBe('failed')
+    expect(registered('spec-one')).toBe(true)
+  }
+})

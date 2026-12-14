@@ -19,6 +19,7 @@ export const SPEC_ACCOUNT_KEY = 'spec.account'
 /** An added source that asks for an address and an API key, and writes each `configure` it gets to SPEC_CONFIGURED_KEY in this tab. */
 export const CONFIGURED_SOURCE = 'npm:@spec/configured-source'
 export const SPEC_CONFIGURED_KEY = 'spec.configured'
+export const PANEL_SOURCE = 'npm:@spec/panel'
 
 export const SPEC_PLUGINS: Record<string, Omit<PluginStatus, 'uri'>> = {
   'npm:@spec/anime-source': { state: 'connected', sources: [{ origin: 'spec-anime', name: 'Spec Anime' }] },
@@ -38,6 +39,7 @@ export const SPEC_PLUGINS: Record<string, Omit<PluginStatus, 'uri'>> = {
   [FREE_RELEASES]: { state: 'connecting' },
   [ACCOUNT_RELEASES]: { state: 'connecting' },
   [CONFIGURED_SOURCE]: { state: 'connecting' },
+  [PANEL_SOURCE]: { state: 'connecting' },
 }
 
 const row = (origin: string, id: string, fields: object = {}) => ({
@@ -90,7 +92,37 @@ const releasing = (origin: string, name: string, fields: object = {}) => ({
   },
 })
 
+// FKN places a real package over the slot. The rig's package lives here, still reached through
+// the worker's real port, and draws a Done button into the same space.
+let slot: HTMLElement | undefined
+let finishPanel: ((result: 'changed' | 'cancelled') => void) | undefined
+let openings = 0
+export const showPluginSettings = (uri: string, element: HTMLElement, finish: (failed: boolean) => void) => {
+  slot = element
+  const id = crypto.randomUUID()
+  void import('../src/worker').then(async worker => {
+    if (slot !== element) return
+    const result = await worker.openRemoteSettings(uri, id)
+    if (slot === element) finish(result === 'failed')
+  })
+  return () => {
+    if (slot === element) slot = undefined
+    void import('../src/worker').then(worker => worker.closeRemoteSettings(uri, id))
+  }
+}
+
 const REGISTERED: Record<string, object> = {
+  [PANEL_SOURCE]: releasing('spec-panel', 'Spec Panel', {
+    openSettings: () => new Promise<'changed' | 'cancelled'>(resolve => {
+      if (!slot) return resolve('cancelled')
+      const done = document.createElement('button')
+      done.textContent = `Done ${++openings}`
+      done.onclick = () => resolve('changed')
+      slot.appendChild(done)
+      finishPanel = resolve
+    }),
+    closeSettings: async () => { finishPanel?.('cancelled') },
+  }),
   [FREE_RELEASES]: releasing('spec-free', 'Spec Free'),
   [ACCOUNT_RELEASES]: releasing('spec-paid', 'Spec Paid', { access: 'account', account: async () => localStorage.getItem(SPEC_ACCOUNT_KEY) }),
   [CONFIGURED_SOURCE]: releasing('spec-configured', 'Spec Configured', {
@@ -198,7 +230,7 @@ for (const [uri, source] of Object.entries(REGISTERED)) {
     const { port1, port2 } = new MessageChannel()
     void attach(port1, source)
     const result = await registerRemoteSource(port2, uri, loadPluginValues(uri))
-    if ('ok' in result) SPEC_PLUGINS[uri] = { state: 'connected', sources: result.ok.sources, settings: result.ok.settings }
+    if ('ok' in result) SPEC_PLUGINS[uri] = { state: 'connected', ...result.ok }
     notify()
   })
 }

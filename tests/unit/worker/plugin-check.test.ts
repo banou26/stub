@@ -24,7 +24,7 @@ vi.mock('urql', () => ({
 const port = vi.hoisted(() => ({ payload: {} as object }))
 vi.mock('@fkn/lib/packages', () => ({ attach: async () => port.payload }))
 
-const { proxyRequestToExtractors, registerRemoteExtractor, remoteCheck, searchAgain, unregisterRemoteExtractor } = await import('../../../src/worker/extractor')
+const { openRemoteSettings, proxyRequestToExtractors, registerRemoteExtractor, remoteCheck, searchAgain, unregisterRemoteExtractor } = await import('../../../src/worker/extractor')
 const { CHECK_WAIT_MS } = await import('../../../src/worker/plugin-sources')
 
 const PACKAGE = 'https:check.spec.test'
@@ -124,4 +124,21 @@ test('a source that rejects checkDone, or serves none, is asked again', async ()
   events.length = 0
   await searchAgain('spec-check')
   expect(events).toEqual(['asked'])
+})
+
+
+test('only changed settings re-ask this package’s open sources, without completing a verification', async () => {
+  const openSettings = vi.fn().mockResolvedValueOnce('cancelled').mockResolvedValueOnce('changed')
+  const checkDone = vi.fn(async () => {})
+  port.payload = { sources: [
+    source('one', { check: async () => CHECK, checkDone }),
+    source('two', {}),
+  ], openSettings }
+  await registerRemoteExtractor(new MessageChannel().port1, PACKAGE)
+  openPage()
+  expect(await openRemoteSettings(PACKAGE, 'first')).toBe('cancelled')
+  expect(events).toEqual([])
+  expect(await openRemoteSettings(PACKAGE, 'second')).toBe('changed')
+  expect(events).toEqual(['asked', 'asked'])
+  expect(checkDone).not.toHaveBeenCalled()
 })

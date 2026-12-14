@@ -11,7 +11,7 @@ import { build } from 'vite-plus'
 import { builtInSources } from '../src/sources/built-in'
 import { PLUGIN_VALUES_KEY } from '../src/plugin-list'
 import { shortenPath, SHORT_PATH } from '../src/utils/share-link'
-import { CONFIGURED_SOURCE, SPEC_CONFIGURED_KEY, SPEC_NO_TEMPORARY_KEY } from './fake-plugins'
+import { CONFIGURED_SOURCE, PANEL_SOURCE, SPEC_CONFIGURED_KEY, SPEC_NO_TEMPORARY_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { expectNoSocialErrors } from './social-errors'
 
@@ -351,6 +351,37 @@ const withSources = async (page: Page, uris: readonly string[]) => {
   await page.goto(`${origin}/settings#sources`)
   await expect(panel(page)).toHaveAttribute('data-section', 'sources')
 }
+
+test('a package opens its own settings only on a press and keeps the connection after Close, Escape or Done', async ({ page }) => {
+  await withSources(page, [PANEL_SOURCE, SPEC_SOURCES[0]])
+  const row = page.locator(`[data-plugin="${PANEL_SOURCE}"]`)
+  const open = row.getByRole('button', { name: 'Settings · Spec Panel' })
+  await expect(open).toBeVisible()
+  await expect(row.locator('form')).toHaveCount(0)
+  await expect(page.locator('button[aria-haspopup="dialog"]').filter({ hasText: 'Settings' })).toHaveCount(1)
+  const dialog = page.getByRole('dialog', { name: 'Settings · Spec Panel' })
+  await expect(dialog).toHaveCount(0)
+  for (const [index, width] of [1280, 320, 390].entries()) {
+    await page.setViewportSize({ width, height: 700 })
+    await open.click()
+    const done = dialog.getByRole('button', { name: `Done ${index + 1}` })
+    await expect(done).toBeVisible()
+    const close = dialog.getByRole('button', { name: 'Close', exact: true })
+    const slot = (await dialog.locator('.slot').boundingBox())!
+    const button = (await close.boundingBox())!
+    expect(button.y + button.height).toBeLessThanOrEqual(slot.y)
+    expect(slot.height).toBeGreaterThan(100)
+    expect(slot.x).toBeGreaterThanOrEqual(0)
+    expect(slot.x + slot.width).toBeLessThanOrEqual(width)
+    if (index === 0) await close.click()
+    else if (index === 1) await page.keyboard.press('Escape')
+    else await done.click()
+    await expect(dialog).toHaveCount(0)
+    await expect(open).toBeFocused()
+    await expect(row.locator('.pill')).toHaveText('Connected')
+  }
+  expect(await readLocal(page)).not.toHaveProperty(PLUGIN_VALUES_KEY)
+})
 
 test('Sources lists each added source with its state, and says so once none is left', async ({ page }) => {
   await withSources(page, SPEC_SOURCES)

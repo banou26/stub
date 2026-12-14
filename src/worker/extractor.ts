@@ -525,7 +525,7 @@ export const extractors = sourceList.map(definition => makeExtractor(definition)
 type RemotePluginContext = { similarMedia: ExtractorServerContext['similarMedia'], languages: ViewerLanguages }
 type RemotePluginSubscribe = (parent: undefined, args: unknown, ctx: RemotePluginContext) => Promise<AsyncIterable<any>>
 /** One connection may carry several sources, so a package can ship a whole family of them. */
-type RemotePluginPayload = RemotePluginSource & { sources?: unknown, settings?: unknown, configure?: unknown }
+type RemotePluginPayload = RemotePluginSource & { sources?: unknown, settings?: unknown, configure?: unknown, openSettings?: unknown, closeSettings?: unknown }
 type RemotePluginSource = {
   origin?: unknown
   originUrl?: unknown
@@ -696,6 +696,47 @@ export const searchAgain = async (origin: string): Promise<void> => {
   if (entry) await Promise.all([...fanouts].map(fanout => rejoinFanout(fanout, entry)))
 }
 
+type Panel = {
+  open: () => Promise<unknown>
+  close?: () => Promise<unknown>
+  pending?: { id: string, cancel: () => void }
+}
+const panels = new Map<string, Panel>()
+
+/** The id belongs to one opening. A late cleanup must never dismiss the next one. */
+export const closeRemoteSettings = (uri: string, id: string) => {
+  const panel = panels.get(uri)
+  if (!panel?.pending || panel.pending.id !== id) return
+  panel.pending.cancel()
+  panel.pending = undefined
+  if (panel.close) void Promise.resolve().then(panel.close).catch(() => {})
+}
+
+/** The package owns the UI and its data. Only the outcome crosses back to the main thread. */
+export const openRemoteSettings = async (uri: string, id: string): Promise<'changed' | 'cancelled' | 'failed'> => {
+  const panel = panels.get(uri)
+  if (!panel || panel.pending) return 'failed'
+  let cancel!: () => void
+  const cancelled = new Promise<void>(resolve => { cancel = resolve })
+  const opening = { id, cancel }
+  panel.pending = opening
+  try {
+    const result = await Promise.race([panel.open(), cancelled])
+    if (panel.pending !== opening || panels.get(uri) !== panel) return 'cancelled'
+    if (result !== 'changed') return result === 'cancelled' ? result : 'failed'
+    // As in searchAgain, only re-ask fan-outs that actually queried this source. A settings
+    // change is not the completion of a site's verification, so never call checkDone here.
+    for (const entry of askable(extractors)) {
+      if (entry.pluginUri !== uri) continue
+      for (const fanout of fanouts) void rejoinFanout(fanout, entry).catch(() => {})
+    }
+    return 'changed'
+  } catch { return 'failed' }
+  finally {
+    if (panel.pending === opening) panel.pending = undefined
+  }
+}
+
 type Configure = (values: PluginValues) => Promise<unknown>
 const configurers = new Map<string, Configure>()
 
@@ -763,7 +804,7 @@ export const registerRemoteExtractor = async (
   port: MessagePort,
   pluginUri: string,
   values: PluginValues = {}
-): Promise<{ sources: RegisteredSource[], rejected: { origin: string, reason: string }[], settings: PluginSettingField[] }> => {
+): Promise<{ sources: RegisteredSource[], rejected: { origin: string, reason: string }[], settings: PluginSettingField[], hasSettingsPanel?: true }> => {
   const remote = await attach(port) as RemotePluginPayload
   const { sources, rejected } = readPluginSources(remote, pluginUri)
 
@@ -880,7 +921,16 @@ export const registerRemoteExtractor = async (
     throw new Error(`plugin '${pluginUri}': no source could be registered${detail ? ` (${detail})` : ''}`)
   }
 
-  return { sources: registered, rejected: failed, settings: readPluginSettings(remote.settings) }
+  if (typeof remote.openSettings === 'function') {
+    panels.set(pluginUri, {
+      open: remote.openSettings as Panel['open'],
+      ...typeof remote.closeSettings === 'function' ? { close: remote.closeSettings as Panel['close'] } : {},
+    })
+  }
+  return {
+    sources: registered, rejected: failed, settings: readPluginSettings(remote.settings),
+    ...panels.has(pluginUri) ? { hasSettingsPanel: true as const } : {},
+  }
 }
 
 export const unregisterRemoteExtractor = (pluginUri: string) => {
@@ -902,6 +952,9 @@ export const unregisterRemoteExtractor = (pluginUri: string) => {
   for (const [origin, check] of checks) {
     if (check.pluginUri === pluginUri) checks.delete(origin)
   }
+  const pending = panels.get(pluginUri)?.pending
+  if (pending) closeRemoteSettings(pluginUri, pending.id)
+  panels.delete(pluginUri)
   configurers.delete(pluginUri)
   for (let index = extractors.length - 1; index >= 0; index -= 1) {
     const entry = extractors[index]!

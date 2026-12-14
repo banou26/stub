@@ -24,6 +24,7 @@ import { pluginName } from '../../utils/use-plugin-statuses'
 import { READING_ORIGINS } from '../../worker/graph/plugins/origins'
 import { SourceAccount } from './accounts'
 import { CountryRow } from './country'
+import { PluginPanel } from './plugin-panel'
 import { reorder } from './reorder'
 
 const style = css`
@@ -193,6 +194,13 @@ const style = css`
     grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0.8rem 1.2rem;
+  }
+
+  .plugin-actions { display: flex; flex-wrap: wrap; gap: 0.8rem; justify-content: flex-end; }
+  .plugin-actions button { overflow-wrap: anywhere; }
+  @media (max-width: 700px) {
+    .row.plugin:has(.plugin-actions) { grid-template-columns: minmax(0, 1fr) auto; }
+    .row.plugin .plugin-actions { grid-column: 1 / -1; }
   }
 
   .plugin .info {
@@ -440,6 +448,11 @@ const PluginRow = ({ plugin, onRemove }: { plugin: PluginStatus, onRemove: () =>
     plugin.rejected?.length ? intl.formatMessage({ id: '{count, plural, one {{count} unavailable} other {{count} unavailable}}', defaultMessage: '{count, plural, one {{count} unavailable} other {{count} unavailable}}' }, { count: plugin.rejected.length }) : undefined,
   ])
   const counts = facts && ` · ${facts}`
+  const remove = (
+    <button type="button" className="secondary small" aria-label={intl.formatMessage({ id: 'Remove {name}', defaultMessage: 'Remove {name}' }, { name })} onClick={onRemove}>
+      {intl.formatMessage({ id: 'Remove', defaultMessage: 'Remove' })}
+    </button>
+  )
   return (
     <li className="row plugin" data-plugin={plugin.uri}>
       <div className="info">
@@ -455,9 +468,12 @@ const PluginRow = ({ plugin, onRemove }: { plugin: PluginStatus, onRemove: () =>
           : temporary && <span className="meta">{temporary}</span>}
       </div>
       <span className="pill" data-state={plugin.state}><span className="dot" aria-hidden="true"/>{intl.formatMessage(STATE_LABEL[plugin.state])}</span>
-      <button type="button" className="secondary small" aria-label={intl.formatMessage({ id: 'Remove {name}', defaultMessage: 'Remove {name}' }, { name })} onClick={onRemove}>
-        {intl.formatMessage({ id: 'Remove', defaultMessage: 'Remove' })}
-      </button>
+      {plugin.state === 'connected' && plugin.hasSettingsPanel ? (
+        <div className="plugin-actions">
+          <PluginPanel uri={plugin.uri} name={name}/>
+          {remove}
+        </div>
+      ) : remove}
       {plugin.state === 'error' ? <p className="failure">{intl.formatMessage({ id: 'Could not connect to this source.', defaultMessage: 'Could not connect to this source.' })}</p> : undefined}
       {plugin.settings?.length ? <PluginForm uri={plugin.uri} name={name} fields={plugin.settings}/> : undefined}
     </li>

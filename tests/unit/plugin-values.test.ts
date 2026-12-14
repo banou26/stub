@@ -10,14 +10,18 @@ import { SOURCES_PATH, VALUES_PATH } from '../../src/plugin-sync'
 const fkn = vi.hoisted(() => ({
   uninstall: vi.fn(async (_uri: string) => {}),
   connect: vi.fn(),
+  show: vi.fn(),
   install: vi.fn(async (uri: string): Promise<{ uri: string } | null> => ({ uri })),
   list: vi.fn(async (): Promise<{ uri: string }[]> => []),
 }))
-vi.mock('@fkn/lib', () => ({ packages: { uninstall: fkn.uninstall, connect: fkn.connect, install: fkn.install, list: fkn.list, pick: vi.fn() } }))
+vi.mock('@fkn/lib', () => ({ packages: { uninstall: fkn.uninstall, connect: fkn.connect, show: fkn.show, install: fkn.install, list: fkn.list, pick: vi.fn() } }))
 
 const worker = vi.hoisted(() => ({
   registerRemoteSource: vi.fn(async (_port: unknown, _uri: string, _values?: object): Promise<object> => ({ ok: { sources: [], rejected: [], settings: [] } })),
   unregisterRemoteSource: vi.fn(),
+  openRemoteSettings: vi.fn(),
+  closeRemoteSettings: vi.fn(async (_uri: string, _id: string) => {}),
+  remoteAccount: vi.fn(async (_origin: string) => 'signed-in'),
   configureRemoteSource: vi.fn(async (_uri: string, _values: object) => {}),
 }))
 vi.mock('../../src/worker', () => worker)
@@ -38,7 +42,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (key: string) => { stored.delete(key) },
 })
 
-const { checkSources, configurePlugin, disablePlugin, installPlugin, onPluginsChange, pluginStatuses } = await import('../../src/plugins')
+const { checkSources, configurePlugin, disablePlugin, installPlugin, onPluginsChange, pluginStatuses, showPluginSettings } = await import('../../src/plugins')
 
 const SOURCE = 'npm:@spec/asking'
 const OTHER = 'npm:@spec/other'
@@ -64,6 +68,10 @@ const signOutOfAlice = async () => {
 beforeEach(() => {
   stored.clear()
   account.world.storageOf('alice').clear()
+  fkn.show.mockReset()
+  worker.openRemoteSettings.mockReset()
+  worker.closeRemoteSettings.mockClear()
+  worker.remoteAccount.mockClear()
   worker.registerRemoteSource.mockClear()
   worker.configureRemoteSource.mockClear()
   fkn.list.mockReset()
@@ -304,4 +312,73 @@ test('what the viewer entered reaches the values file alone, and never a line of
     await disablePlugin(SOURCE)
     await signOutOfAlice()
   }
+})
+
+const connectPanel = async () => {
+  connecting()
+  worker.registerRemoteSource.mockResolvedValueOnce({ ok: {
+    sources: [{ origin: 'spec', name: 'Spec', access: 'account' }], rejected: [], settings: FIELDS, hasSettingsPanel: true,
+  } })
+  await installPlugin(SOURCE)
+  await vi.waitFor(() => expect(pluginStatuses().find(plugin => plugin.uri === SOURCE)?.hasSettingsPanel).toBe(true))
+}
+
+test('a settings change refreshes the account without new source values or reconnection', async () => {
+  await connectPanel()
+  const slot = {} as HTMLElement
+  const hide = vi.fn()
+  fkn.show.mockResolvedValue({ hide })
+  worker.openRemoteSettings.mockResolvedValue('changed')
+  const finish = vi.fn()
+  const close = showPluginSettings(SOURCE, slot, finish)
+  await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(false))
+  expect(fkn.show).toHaveBeenCalledExactlyOnceWith(SOURCE, { element: slot })
+  expect(worker.remoteAccount).toHaveBeenCalledExactlyOnceWith('spec')
+  expect(handed(SOURCE)).toHaveLength(1)
+  expect(worker.configureRemoteSource).not.toHaveBeenCalled()
+  expect(kept()).toEqual({})
+  close?.()
+  expect(hide).toHaveBeenCalledOnce()
+  expect(worker.closeRemoteSettings).not.toHaveBeenCalled()
+  await disablePlugin(SOURCE)
+})
+
+test('closing while showing releases the late view without opening the panel', async () => {
+  await connectPanel()
+  const show = Promise.withResolvers<{ hide: () => void }>()
+  const hide = vi.fn()
+  fkn.show.mockReturnValueOnce(show.promise)
+  const finish = vi.fn()
+  const close = showPluginSettings(SOURCE, {} as HTMLElement, finish)
+  close?.()
+  show.resolve({ hide })
+  await vi.waitFor(() => expect(hide).toHaveBeenCalledOnce())
+  expect(finish).not.toHaveBeenCalled()
+  expect(worker.openRemoteSettings).not.toHaveBeenCalled()
+  await disablePlugin(SOURCE)
+})
+
+test('a denied show never activates settings and a host dismissal cancels the one outstanding edit', async () => {
+  await connectPanel()
+  const hide = vi.fn()
+  const finish = vi.fn()
+  fkn.show.mockRejectedValueOnce(new Error('not installed'))
+  const refused = showPluginSettings(SOURCE, {} as HTMLElement, finish)
+  await vi.waitFor(() => expect(finish).toHaveBeenCalledWith(true))
+  expect(worker.openRemoteSettings).not.toHaveBeenCalled()
+  refused?.()
+  fkn.show.mockResolvedValueOnce({ hide })
+  const edit = Promise.withResolvers<string>()
+  worker.openRemoteSettings.mockReturnValueOnce(edit.promise)
+  const close = showPluginSettings(SOURCE, {} as HTMLElement, finish)
+  await vi.waitFor(() => expect(worker.openRemoteSettings).toHaveBeenCalledOnce())
+  close?.()
+  close?.()
+  expect(hide).toHaveBeenCalledOnce()
+  expect(worker.closeRemoteSettings).toHaveBeenCalledExactlyOnceWith(SOURCE, worker.openRemoteSettings.mock.calls[0]![1])
+  edit.resolve('changed')
+  await edit.promise
+  expect(finish).toHaveBeenCalledOnce()
+  expect(worker.remoteAccount).not.toHaveBeenCalled()
+  await disablePlugin(SOURCE)
 })
