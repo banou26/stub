@@ -893,7 +893,7 @@ test('from 1240 px the site links sit beside the wordmark, and the search stays 
     await page.setViewportSize({ width, height: 800 })
     const plain = await searchBox('127.0.0.1')
     const search = await searchBox('series.localhost')
-    expect((await page.locator('header').boundingBox())!.height, `${width}`).toBe(70)
+    expect((await page.locator('header').boundingBox())!.height, `${width}`).toBe(60)
     if (width < 1240) await expect(siteLinks(page).first(), `${width}: in the wordmark's menu`).toBeHidden()
     else await expect(siteLinks(page).first(), `${width}: beside the wordmark`).toBeVisible()
     const all = width < 1240 ? (await page.locator('header .start').boundingBox())! : (await siteLinks(page).last().boundingBox())!
@@ -1190,7 +1190,8 @@ test('the folded FKN pill leaves the header centred, a docked toolbar still rese
     const actions = header.locator('.actions')
     const row = (await header.boundingBox())!
     const atRest = (await actions.boundingBox())!
-    expect(atRest.y).toBeGreaterThan(0)
+    if (width > 768) expect(atRest.y).toBe(10)
+    else expect(atRest.y).toBeGreaterThan(0)
     const field = searchField(page)
     const before = width >= 480 ? await field.boundingBox() : null
     const handle = await page.evaluate(() => {
@@ -1213,6 +1214,7 @@ test('the folded FKN pill leaves the header centred, a docked toolbar still rese
     // The narrow inline layout fits search between unequal side columns. On wide screens
     // and with phone search expanded, the field spans the centre under the handle.
     if (width >= 1280 || width < 480) {
+      expect(box.y, `${width}: folded handle overlaps the top of search`).toBeLessThan(handle.bottom)
       expect(box.x).toBeLessThan(handle.left)
       expect(box.x + box.width).toBeGreaterThan(handle.right)
     }
