@@ -272,7 +272,7 @@ describe('the bar on an episode\'s thumbnail', () => {
   })
 })
 
-test('a later page keeps its own rows\' release: unreleased ones dimmed and not linked, released ones named by their number', () => {
+test('a later page keeps its own release dates, episode links and source pickers', async () => {
   // an airing show, 1 to 19 out and 20 to 26 not, and no titles, so each row falls back to its number
   const airing = {
     uri: 'ag:(anilist:1)',
@@ -283,15 +283,17 @@ test('a later page keeps its own rows\' release: unreleased ones dimmed and not 
   const { hook } = memoryLocation({ path: '/' })
   const host = mount(withIntl(<Provider value={client()}><Router hook={hook}><Episodes media={airing}/></Router></Provider>))
   hosts.push(host)
+  await act(() => new Promise(resolve => setTimeout(resolve, 10)))
   const rows = () => [...host.querySelectorAll('.episode')].map(row => ({
     number: Number(row.querySelector('.number')!.textContent),
     title: row.querySelector('.title')!.textContent,
     unreleased: row.classList.contains('unreleased'),
     linked: Boolean(row.querySelector('a.episode-link')),
+    source: Boolean(row.querySelector('.src')),
   }))
   const expected = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => {
     const number = from + index
-    return { number, title: number < 20 ? `Episode ${number}` : 'Unreleased episode', unreleased: number >= 20, linked: number < 20 }
+    return { number, title: number < 20 ? `Episode ${number}` : 'Unreleased episode', unreleased: number >= 20, linked: number < 20, source: number < 20 }
   })
   expect(rows(), 'the control: the first page').toEqual(expected(1, 12))
   act(() => { host.querySelector<HTMLButtonElement>('button[aria-label="Page 2"]')!.click() })
