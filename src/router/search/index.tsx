@@ -12,9 +12,9 @@ import { gql } from '../../generated'
 import { MediaSort } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
 import {
-  CATEGORY_OPTIONS, SEASON_OPTIONS, SITE_GENRES,
-  YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, namesAQuery, parseSearchFilters, pickFormats, readsBooks, sceneOf,
-  searchFiltersQuery, searchHeading, searchPath, statusOptions, yearMax,
+  BOOK_FORMAT_OPTIONS, CATEGORY_OPTIONS, SEASON_OPTIONS, SITE_GENRES,
+  YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, namesAQuery, parseSearchFilters, pickFormats, readingCategory, readsBooks, sceneOf,
+  searchHeading, searchPath, statusOptions, yearMax,
 } from './params'
 import { SAUCENAO_ORIGIN } from '../../scene/saucenao'
 import { sceneMatchUri } from '../../scene/search'
@@ -29,6 +29,7 @@ import DisplayModeToggle from '../../components/display-mode-toggle'
 import FilterSelect, { chipsStyle, FilterChip, FilterField } from '../../components/filter-select'
 import { readDisplayMode, writeDisplayMode, type DisplayMode } from './display'
 import { site } from '../../site'
+import { isWebtoon } from '../../worker/graph/plugins/origins'
 import { genreKey } from '../../sources/justwatch/genres'
 
 const LIVE_ACTION_SITE = site === 'movie' || site === 'series'
@@ -317,16 +318,20 @@ const YEAR_OPTIONS = (() => {
  * pass, so asking for a popularity sort alongside a search would throw the relevance ranking away and
  * answer the most popular media that matched at all.
  */
-const variablesFor = (filters: SearchFilters) => ({
-  ...filters.query ? { search: filters.query } : { sorts: [MediaSort.PopularityDesc] },
-  ...filters.category ? { categories: [filters.category] } : {},
-  ...filters.status ? { status: filters.status } : {},
-  ...filters.season ? { season: filters.season } : {},
-  ...filters.year ? { seasonYear: filters.year } : {},
-  ...filters.formats.length ? { formats: filters.formats } : {},
-  ...filters.genres.length ? { genres: filters.genres } : {},
-  ...filters.tags.length ? { tags: filters.tags } : {},
-})
+const variablesFor = (filters: SearchFilters) => {
+  const reading = readingCategory(filters.category)
+  const formats = filters.formats.length ? filters.formats : reading?.formats
+  return {
+    ...filters.query ? { search: filters.query } : { sorts: [MediaSort.PopularityDesc] },
+    ...filters.category && filters.category !== 'WEBTOONS' ? { categories: [filters.category] } : {},
+    ...filters.status ? { status: filters.status } : {},
+    ...filters.season ? { season: filters.season } : {},
+    ...filters.year ? { seasonYear: filters.year } : {},
+    ...formats ? { formats: [...formats] } : {},
+    ...filters.genres.length ? { genres: filters.genres } : {},
+    ...filters.tags.length ? { tags: filters.tags } : {},
+  }
+}
 
 /** The search page. `covered` while a preview is drawn over it: it then takes no pasted or dropped picture, the header's bar does. */
 const Search = ({ covered = false }: { covered?: boolean }) => {
@@ -334,8 +339,9 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const search = useSearch()
   const [, navigate] = useLocation()
   const filters = useMemo(() => parseSearchFilters(search), [search])
-  const books = readsBooks(filters.formats)
-  const statuses = statusOptions(filters.formats)
+  const reading = readingCategory(filters.category)
+  const books = Boolean(reading) || readsBooks(filters.formats)
+  const statuses = statusOptions(reading?.formats ?? filters.formats)
   const liveAction = site === 'movie' || site === 'series'
   const scene = sceneOf(search)
   const sceneAnswer = useScene(scene)
@@ -371,7 +377,10 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   // Keyed and paused on what is fetched rather than on the url, so typing a letter and deleting it
   // again neither restarts the subscription nor loses the results it already holds.
   const fetched = { ...filters, query: fetchedQuery }
-  const input = useMemo(() => variablesFor(fetched), [searchFiltersQuery(fetched)])
+  // A Webtoons browse and a Manga format search can share a subscription. Changing only the
+  // local split must not hide its answer while waiting for data that will never change.
+  const variables = variablesFor(fetched)
+  const input = useMemo(() => variables, [JSON.stringify(variables)])
   const [{ data }] = useSubscription({
     query: SEARCH_MEDIA_PAGE,
     variables: { input, shortDescriptionInput: { count: 1 } },
@@ -418,7 +427,10 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
     shownInput.current = input
   }
   const currentPage = asked && !pending && shownInput.current === input ? data?.mediaPage : undefined
-  const nodes = currentPage?.nodes ?? []
+  const nodes = useMemo(() => {
+    const rows = currentPage?.nodes ?? []
+    return reading ? rows.filter(row => isWebtoon(row) === (reading.value === 'WEBTOONS')) : rows
+  }, [currentPage, reading])
   const pageSettled = currentPage?.settled
   const searching = !unreadable && (scene
     ? !sceneAnswer
@@ -594,16 +606,18 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
                 onChange={picked => setFilters({ season: (picked[0] as SearchFilters['season']) ?? null })}
               />
             )}
-            <FilterSelect
-              label={intl.formatMessage({ id: 'Format', defaultMessage: 'Format' })}
-              options={choices(FORMATS)}
-              selected={filters.formats}
-              onChange={picked => {
-                const formats = pickFormats(filters.formats, picked as SearchFilters['formats'])
-                setFilters({ formats, ...readsBooks(formats) ? { season: null } : {} })
-              }}
-              multiple
-            />
+            {reading?.value !== 'WEBTOONS' && (
+              <FilterSelect
+                label={intl.formatMessage({ id: 'Format', defaultMessage: 'Format' })}
+                options={choices(reading ? BOOK_FORMAT_OPTIONS : FORMATS)}
+                selected={filters.formats}
+                onChange={picked => {
+                  const formats = pickFormats(filters.formats, picked as SearchFilters['formats'])
+                  setFilters({ formats, ...readsBooks(formats) ? { season: null } : {} })
+                }}
+                multiple
+              />
+            )}
             <FilterSelect
               label={books ? intl.formatMessage({ id: 'Status', defaultMessage: 'Status' }) : intl.formatMessage({ id: 'Airing Status', defaultMessage: 'Airing Status' })}
               options={choices(statuses)}
@@ -617,7 +631,12 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
             label={intl.formatMessage({ id: 'Category', defaultMessage: 'Category' })}
             options={choices(CATEGORY_OPTIONS)}
             selected={filters.category ? [filters.category] : []}
-            onChange={picked => setFilters({ category: (picked[0] as SearchFilters['category']) ?? null })}
+            onChange={picked => {
+              const category = (picked[0] as SearchFilters['category']) ?? null
+              const toBooks = readingCategory(category)
+              const clearFormats = category && (category === 'WEBTOONS' || Boolean(toBooks) !== books)
+              setFilters({ category, ...toBooks ? { season: null } : {}, ...clearFormats ? { formats: [] } : {} })
+            }}
           />
         ) : undefined}
       </div>

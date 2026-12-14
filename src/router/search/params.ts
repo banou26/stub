@@ -25,7 +25,7 @@ import { isSceneCode } from '../../scene/search'
  */
 export type SearchFilters = {
   query: string
-  category: MediaCategory | null
+  category: MediaCategory | 'WEBTOONS' | null
   status: MediaStatus | null
   season: MediaSeason | null
   year: number | null
@@ -163,11 +163,21 @@ export const SEASON_OPTIONS: readonly (FilterChoice<MediaSeason> & { inYear: Mes
   },
 ]
 
+/** Reading links browse the book formats. Webtoons are a subset of Manga in the catalogue, distinguished on the cards. */
+export const READING_CATEGORIES = [
+  { value: MediaCategory.Manga, label: defineMessage({ id: 'Manga#category', defaultMessage: 'Manga', description: 'category' }), formats: BOOK_FORMAT_OPTIONS.map(option => option.value) },
+  { value: 'WEBTOONS', label: defineMessage({ id: 'Webtoons#category', defaultMessage: 'Webtoons', description: 'category' }), formats: [MediaType.Manga] },
+] as const
+
+/** The reading section selected by the category picker or the header, if any. */
+export const readingCategory = (category: SearchFilters['category']) => READING_CATEGORIES.find(option => option.value === category)
+
 /** The categories stub.fkn.app filters by, in the words of home's category tabs and the header's sites. */
-export const CATEGORY_OPTIONS: readonly FilterChoice<MediaCategory>[] = [
+export const CATEGORY_OPTIONS: readonly FilterChoice<NonNullable<SearchFilters['category']>>[] = [
   { value: MediaCategory.Anime, label: defineMessage({ id: 'Anime#category', defaultMessage: 'Anime', description: 'category' }) },
   { value: MediaCategory.Series, label: defineMessage({ id: 'Series#category', defaultMessage: 'Series', description: 'category' }) },
   { value: MediaCategory.Movie, label: defineMessage({ id: 'Movies#category', defaultMessage: 'Movies', description: 'category' }) },
+  ...READING_CATEGORIES,
 ]
 
 /**
@@ -304,13 +314,17 @@ const parseYear = (raw: string | null, now = new Date()): number | null => {
 export const parseSearchFilters = (search: string, now = new Date(), current: Site = site): SearchFilters => {
   const params = new URLSearchParams(search)
   const named = params.getAll(SEARCH_PARAMS.format)
-  const formats = oneMedium(membersOf(formatOptions(current).map(option => option.value), named))
+  const selected = memberOf(CATEGORY_VALUES, params.get(SEARCH_PARAMS.category))
+  const category = current !== 'stub' && readingCategory(selected) ? null : selected
+  const reading = readingCategory(category)
+  const offered = reading?.formats ?? formatOptions(current).map(option => option.value)
+  const formats = oneMedium(membersOf(offered, named))
   return {
     query: (params.get(SEARCH_PARAMS.query) ?? '').trim(),
-    category: memberOf(CATEGORY_VALUES, params.get(SEARCH_PARAMS.category)),
+    category,
     status: readsBooks(named) && !formats.length ? null : memberOf(STATUS_VALUES, params.get(SEARCH_PARAMS.status)),
     // a book is published, never broadcast in a season
-    season: readsBooks(formats) ? null : memberOf(SEASON_VALUES, params.get(SEARCH_PARAMS.season)),
+    season: reading || readsBooks(formats) ? null : memberOf(SEASON_VALUES, params.get(SEARCH_PARAMS.season)),
     year: parseYear(params.get(SEARCH_PARAMS.year), now),
     formats,
     // an old stub.fkn.app link's `genre=Sport` reads as its Sports
@@ -396,6 +410,8 @@ export const sceneOf = (search: string): string | undefined => {
  */
 export const searchHeading = (filters: SearchFilters): string => {
   if (filters.query) return intl.formatMessage({ id: 'Results for “{query}”', defaultMessage: 'Results for “{query}”' }, { query: filters.query })
+  const reading = readingCategory(filters.category)
+  if (reading) return intl.formatMessage(reading.label)
   const season = SEASON_OPTIONS.find(option => option.value === filters.season)
   if (season && filters.year) return intl.formatMessage(season.inYear, { year: filters.year })
   if (season) return intl.formatMessage(season.everyYear)
@@ -446,16 +462,10 @@ export const hasSearchFilters = (filters: SearchFilters): boolean =>
 /**
  * Whether anything here is a QUESTION a source can answer, as opposed to a refinement of one.
  *
- * `category` is the only axis that is purely a refinement: no source reads it, and the worker applies
- * it locally over whatever the other axes fetched. A page holding nothing else has therefore asked
- * nobody anything, and settling on "No results found" would blame the filter for a request that was
- * never made. The page says "pick something to browse" instead.
- *
- * It still counts as a filter for `hasSearchFilters`, so its chip renders and clearing the last other
- * filter does not make the whole page vanish underneath it.
+ * A video category only refines results, but a reading category also names formats to browse.
  */
 export const namesAQuery = (filters: SearchFilters): boolean =>
   Boolean(
-    filters.query || filters.status || filters.season || filters.year
+    filters.query || readingCategory(filters.category) || filters.status || filters.season || filters.year
     || filters.formats.length || filters.genres.length || filters.tags.length
   )

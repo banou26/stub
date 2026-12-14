@@ -11,7 +11,7 @@ import { Link, useLocation, useRoute, useSearch } from 'wouter'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { getRouterRoutePath, getRoutePath, Route } from '../router/path'
-import { parseSearchFilters, searchPath } from '../router/search/params'
+import { READING_CATEGORIES, parseSearchFilters, readingCategory, searchPath } from '../router/search/params'
 import { PictureButton, usePictureInput, usePictureSearch } from '../router/search/picture'
 import { askForTop } from '../router/scroll-reset'
 import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
@@ -129,9 +129,8 @@ const style = css`
   display: grid;
   grid-template-columns: 1fr minmax(0, 38rem) 1fr;
   align-items: center;
-  /* The larger gaps together cost 44 px. Taking them all at 1380 px hid names that fit at 1366, then showed
-     them a second time at 1387 in Czech. Spend less than a pixel per pixel gained, reaching 4 px in 72. */
-  --extra-gap: clamp(0px, (100vw - 1366px) / 18, 0.4rem);
+  /* Grow the gaps together more slowly than the viewport, so gaining width never costs a label. */
+  --extra-gap: clamp(0px, (100vw - 1366px) / 60, 0.4rem);
   gap: calc(1.2rem + 2 * var(--extra-gap));
   /* an explicit height rather than padding, so --stub-header-height IS the bar rather than a number
      kept in sync with one */
@@ -165,29 +164,29 @@ const style = css`
   .start {
     justify-self: start;
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 0.6rem;
   }
 
   &[data-folded] {
-    .start { align-items: center; }
     .sites { display: none; }
     .sites-toggle { display: flex; }
   }
 
-  @media (max-width: ${LINKS_FROM - 1}px) {
-    .start { align-items: center; }
-  }
-
   .sites {
-    display: flex;
-    gap: calc(1.2rem + var(--extra-gap));
-    margin-inline-start: 1.4rem;
-    white-space: nowrap;
-    font-size: 1.5rem;
+    /* Keep room for search and the icons. Only long translations need a second line. */
+    width: max-content;
+    max-width: calc(100vw - 88rem);
+    text-wrap: balance;
+    margin-inline-start: calc(0.6rem + 2 * var(--extra-gap));
+    font-size: calc(1.35rem + 0.375 * var(--extra-gap));
     font-weight: 600;
 
+    a:not(:last-child) { margin-inline-end: calc(0.8rem + 2 * var(--extra-gap)); }
     a {
+      display: inline-block;
+      line-height: 2.4rem;
+      white-space: nowrap;
       color: rgba(255, 255, 255, 0.75);
 
       &:hover,
@@ -316,6 +315,17 @@ const style = css`
   .icon-button .label { display: none; }
   /* On a resize the narrower layout can paint before ResizeObserver updates data-named. */
   @media (min-width: ${LINKS_FROM}px) {
+    &:has(.sites) {
+      padding-inline: calc(1.2rem + 4.5 * var(--extra-gap));
+      gap: calc(1rem + 2.5 * var(--extra-gap));
+
+      .logo { font-size: calc(2rem + var(--extra-gap)); }
+      .actions { gap: calc(0.6rem + 1.5 * var(--extra-gap)); }
+      &[data-named='all'] .actions > :has(.label) {
+        padding-inline: calc(0.8rem + var(--extra-gap));
+        gap: 0.4rem;
+      }
+    }
     &:is([data-named='all'], [data-named='party']) .actions > button .label {
       position: static;
       width: auto;
@@ -570,6 +580,9 @@ const style = css`
 `
 
 const currentSiteStyle = css`
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+
   [aria-current='page'] {
     color: #fff;
   }
@@ -592,20 +605,31 @@ const inThisTab = (event: MouseEvent) => {
   anchor.href = writePluginUris(anchor.href, readPluginUris(location.href).filter(uri => !account.includes(uri)), anchor.href)
 }
 
+// Only the all-in-one site lists books. Build its category links from the same host and port as All.
+const destinations = siteLinks.flatMap(({ site: to, href }) => [
+  ...to === 'stub' ? READING_CATEGORIES.map(({ value, label }) => ({
+    id: value, label, href: new URL(searchPath({ category: value }), href).href,
+  })) : [],
+  { id: to, label: SITE_NAMES[to], href },
+])
+
 const SiteLinks = ({ className }: { className?: string }) => {
   const intl = useIntl()
   const sources = loadDevice()
+  const [searching] = useRoute(getRouterRoutePath(Route.SEARCH))
+  const search = useSearch()
+  const current = searching ? readingCategory(parseSearchFilters(search).category)?.value ?? site : site
   return (
     <>
-      {siteLinks.map(link => (
+      {destinations.map(({ id, label, href }) => (
         <a
-          key={link.site}
+          key={id}
           className={className}
-          href={writePluginUris(link.href, sources, link.href)}
+          href={writePluginUris(href, sources, href)}
           onClick={inThisTab}
-          aria-current={link.site === site ? 'page' : undefined}
+          aria-current={id === current ? 'page' : undefined}
         >
-          {intl.formatMessage(SITE_NAMES[link.site])}
+          {intl.formatMessage(label)}
         </a>
       ))}
     </>
@@ -782,13 +806,14 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   // on the search page the page itself takes a pasted or dropped picture
   const { searchPicture } = usePictureSearch()
   usePictureInput(searchPicture, !onSearch, formRef)
-  // only a phone's layout reads it: the field is open on the search page and after a tap on its button
-  const [searchOpen, setSearchOpen] = useState(onSearch)
+  // A phone should still have its Sites button on arrival from a reading link.
+  const expandSearch = onSearch && !readingCategory(filters.category)
+  const [searchOpen, setSearchOpen] = useState(expandSearch)
 
-  useEffect(() => setSearchOpen(onSearch), [onSearch])
+  useEffect(() => setSearchOpen(expandSearch), [expandSearch])
 
   useEffect(() => {
-    if (searchOpen && !onSearch) inputRef.current?.focus()
+    if (searchOpen && !expandSearch) inputRef.current?.focus()
   }, [searchOpen])
 
   useEffect(() => {
@@ -852,7 +877,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           type="text"
           value={query}
           enterKeyHint={inReader ? 'search' : undefined}
-          placeholder={inReader ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
+          placeholder={inReader || readingCategory(filters.category) ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
           aria-label={searchLabel}
           onInput={event => {
             const value = event.currentTarget.value

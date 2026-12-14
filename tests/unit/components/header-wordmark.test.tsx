@@ -155,9 +155,9 @@ test('its English: the field, the arrow and the four sites in the bar and the me
   const host = hosts.at(-1)!
   expect(host.querySelector('form input')?.getAttribute('placeholder')).toBe('Search movies…')
   expect(host.querySelector('.sites-toggle')?.getAttribute('aria-label')).toBe('Sites')
-  expect([...host.querySelectorAll('nav.sites a')].map(link => link.textContent)).toEqual(['Movies', 'Series', 'Anime', 'All'])
+  expect([...host.querySelectorAll('nav.sites a')].map(link => link.textContent)).toEqual(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All'])
   act(() => { host.querySelector<HTMLElement>('.sites-toggle')!.click() })
-  expect([...menu()!.querySelectorAll('a')].map(link => link.textContent)).toEqual(['Movies', 'Series', 'Anime', 'All'])
+  expect([...menu()!.querySelectorAll('a')].map(link => link.textContent)).toEqual(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All'])
 })
 
 // APP-1488: removing the mark means its button and its popup are both gone, even on a wide screen.

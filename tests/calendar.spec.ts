@@ -570,7 +570,7 @@ test('stub and anime answer, series and movies go home and show no way in', asyn
     await expect(page.locator('header .actions a[href="/calendar"]'), `${host}: no icon`).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
     await page.getByRole('button', { name: 'Sites' }).click()
-    await expect(page.getByRole('menu').getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'All'])
+    await expect(page.getByRole('menu').getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All'])
     await expect(page.getByRole('menu').locator('a[href="/calendar"]'), `${host}: nor in the menu`).toHaveCount(0)
     await page.keyboard.press('Escape')
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -599,7 +599,7 @@ test('the header\'s icon, from 1024 px, and Calendar in the wordmark\'s menu, be
       if (menu) {
         await page.getByRole('button', { name: 'Sites' }).click()
         const item = page.getByRole('menu').getByRole('link', { name: 'Calendar', exact: true })
-        await expect(page.getByRole('menu').getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'All', 'Calendar'])
+        await expect(page.getByRole('menu').getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All', 'Calendar'])
         await item.click()
         await expect(page, where).toHaveURL(at(host, '/calendar'))
         await expect(page.getByRole('menu'), `${where}: a pick closes it`).toHaveCount(0)

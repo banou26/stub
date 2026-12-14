@@ -807,17 +807,47 @@ test('the header links the four sites in order, marks the current one, and a lin
   const dim = 'rgba(255, 255, 255, 0.75)'
   const white = 'rgb(255, 255, 255)'
   await page.goto(at('movies.localhost'))
-  await expect(siteLinks(page)).toHaveCount(4)
+  await expect(siteLinks(page)).toHaveCount(6)
   expect(await linkList(page)).toEqual([
     ['Movies', at('movies.localhost'), 'page', white],
     ['Series', at('series.localhost'), null, dim],
     ['Anime', at('anime.localhost'), null, dim],
+    ['Manga', at('stub.localhost', '/search?category=MANGA'), null, dim],
+    ['Webtoons', at('stub.localhost', '/search?category=WEBTOONS'), null, dim],
     ['All', at('stub.localhost'), null, dim],
   ])
   await siteLinks(page).getByText('Series', { exact: true }).click()
   await expect(page).toHaveURL(at('series.localhost'))
   await expect(row(page, 'Popular shows')).toBeVisible()
   await expect(siteLinks(page).getByText('Series', { exact: true })).toHaveAttribute('aria-current', 'page')
+})
+
+test('the reading links open separate lists from Anime and stay selected through search and the phone menu', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto(at('anime.localhost', '/settings'))
+  await siteLinks(page).getByText('Webtoons', { exact: true }).click()
+  await expect(page).toHaveURL(at('stub.localhost', '/search?category=WEBTOONS'))
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Webtoons')
+  await expect.poll(() => results(page)).toEqual(['Omniscient Reader'])
+  const active = page.locator('header nav [aria-current="page"]')
+  await expect(active).toHaveText('Webtoons')
+  await searchField(page).fill('Omniscient')
+  await expect(page).toHaveURL(/search\?q=Omniscient&category=WEBTOONS$/)
+  await expect.poll(() => results(page)).toEqual(['Omniscient Reader'])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: 'Sites' }).click()
+  await expect(siteMenu(page).locator('[aria-current="page"]')).toHaveText('Webtoons')
+  await siteMenu(page).getByRole('link', { name: 'Manga', exact: true }).click()
+  await expect(page).toHaveURL(at('stub.localhost', '/search?category=MANGA'))
+  await expect.poll(() => results(page)).toEqual(['Chainsaw Man'])
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Manga')
+  await expect(page.getByRole('combobox', { name: 'Season', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Status', exact: true })).toBeVisible()
+  expect(await scrolled(page)).toBe(0)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(active).toHaveText('Manga')
+  await page.goBack()
+  await expect(active).toHaveText('Webtoons')
 })
 
 test('stub.localhost marks All as the current site', async ({ page }) => {
@@ -828,7 +858,7 @@ test('stub.localhost marks All as the current site', async ({ page }) => {
 
 test('any other host has no site links', async ({ page }) => {
   await page.goto(at('anime.localhost'))
-  await expect(siteLinks(page), 'the control: a site\'s own host has them').toHaveCount(4)
+  await expect(siteLinks(page), 'the control: a site\'s own host has them').toHaveCount(6)
   await page.goto(at('127.0.0.1'))
   await expect(page.getByRole('textbox', { name: 'Search' })).toBeVisible()
   await expect(siteLinks(page)).toHaveCount(0)
@@ -1253,13 +1283,15 @@ test('a long press on the wordmark opens the four sites as a menu, with the view
   await expect(page.locator('header .logo')).toHaveCSS('user-select', 'none')
   await longPress(page)
   const sources = '?plugins=https:stub.plugins.banou.dev'
-  await expect(siteMenu(page).getByRole('link')).toHaveCount(4)
+  await expect(siteMenu(page).getByRole('link')).toHaveCount(6)
   expect(await siteMenu(page).getByRole('link').evaluateAll(links => links.map(link => [
     link.textContent, link.getAttribute('href'), link.getAttribute('aria-current'), getComputedStyle(link).color,
   ]))).toEqual([
     ['Movies', `${at('movies.localhost')}${sources}`, 'page', 'rgb(255, 255, 255)'],
     ['Series', `${at('series.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
     ['Anime', `${at('anime.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
+    ['Manga', at('stub.localhost', '/search?category=MANGA&plugins=https:stub.plugins.banou.dev'), null, 'rgba(255, 255, 255, 0.7)'],
+    ['Webtoons', at('stub.localhost', '/search?category=WEBTOONS&plugins=https:stub.plugins.banou.dev'), null, 'rgba(255, 255, 255, 0.7)'],
     ['All', `${at('stub.localhost')}${sources}`, null, 'rgba(255, 255, 255, 0.7)'],
   ])
   await expect(page, 'the press that opened it does not also go home').toHaveURL(/\/settings/)
@@ -1389,7 +1421,7 @@ test('below 1240 px an arrow before the wordmark opens and closes the site menu 
   const logo = (await page.locator('header .logo').boundingBox())!
   expect(arrow.x + arrow.width, 'it sits before the wordmark').toBeLessThanOrEqual(logo.x)
   await sitesArrow(page).click()
-  await expect(siteMenu(page).getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'All'])
+  await expect(siteMenu(page).getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All'])
   await expect(siteMenu(page).getByRole('link', { name: 'Movies' })).toHaveAttribute('aria-current', 'page')
   await expect(sitesArrow(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(page).toHaveURL(/\/settings/)

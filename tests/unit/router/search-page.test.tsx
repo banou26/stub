@@ -342,6 +342,20 @@ describe('books on stub.fkn.app', () => {
   beforeEach(() => { stream.pickers = {} })
   afterEach(() => { stream.pickers = {} })
 
+  test('changing category keeps the year, drops incompatible filters and asks for the listed book formats', () => {
+    const page = open('/search?season=FALL&year=2026&format=TV')
+    act(() => stream.pickers['Category']!.onChange(['MANGA']))
+    expect(page.history.at(-1)).toBe('/search?category=MANGA&year=2026')
+    expect(options('Format')).toEqual(['Manga', 'One Shot'])
+    expect(stream.started.at(-1)).toEqual({ sorts: ['POPULARITY_DESC'], categories: ['MANGA'], seasonYear: 2026, formats: ['MANGA', 'ONE_SHOT'] })
+    act(() => stream.pickers['Format']!.onChange(['ONE_SHOT']))
+    act(() => stream.pickers['Category']!.onChange(['WEBTOONS']))
+    expect(page.history.at(-1)).toBe('/search?category=WEBTOONS&year=2026')
+    expect(stream.started.at(-1)).toEqual({ sorts: ['POPULARITY_DESC'], seasonYear: 2026, formats: ['MANGA'] })
+    act(() => stream.pickers['Category']!.onChange(['ANIME']))
+    expect(stream.started.at(-1)).toEqual({ sorts: ['POPULARITY_DESC'], categories: ['ANIME'], seasonYear: 2026 })
+  })
+
   test('a book format asks for books, with a Status in publishing words and no Season', () => {
     open('/search?format=MANGA&status=RELEASING')
     expect(stream.started.at(-1)).toEqual({ sorts: ['POPULARITY_DESC'], status: 'RELEASING', formats: ['MANGA'] })
@@ -384,7 +398,7 @@ describe('its English', () => {
     expect(options('Airing Status')).toEqual([
       ['RELEASING', 'Airing'], ['FINISHED', 'Finished'], ['NOT_YET_RELEASED', 'Not yet aired'], ['CANCELLED', 'Cancelled'], ['HIATUS', 'Hiatus'],
     ])
-    expect(options('Category')).toEqual([['ANIME', 'Anime'], ['SERIES', 'Series'], ['MOVIE', 'Movies']])
+    expect(options('Category')).toEqual([['ANIME', 'Anime'], ['SERIES', 'Series'], ['MOVIE', 'Movies'], ['MANGA', 'Manga'], ['WEBTOONS', 'Webtoons']])
     const genres = [
       'Action', 'Action & Adventure', 'Adventure', 'Animation', 'Comedy', 'Crime', 'Documentary', 'Drama', 'Ecchi', 'Fantasy',
       'History', 'Horror', 'Kids & Family', 'Mahou Shoujo', 'Mecha', 'Music', 'Music & Musical', 'Mystery', 'Mystery & Thriller',

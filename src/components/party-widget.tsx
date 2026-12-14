@@ -40,7 +40,7 @@ const buttonStyle = css`
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: color 0.15s, border-color 0.15s;
 
   &:hover, &[aria-expanded='true'] {
     color: rgba(255, 255, 255, 0.9);

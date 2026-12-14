@@ -91,6 +91,20 @@ const throughAddressBar = (query: string) => decodeURI(query)
 describe('books in the search', () => {
   const values = (site: 'anime' | 'movie' | 'series' | 'stub') => formatOptions(site).map(option => option.value)
 
+  test('the two reading categories browse on Stub alone, even without a search term', () => {
+    for (const category of [MediaCategory.Manga, 'WEBTOONS'] as const) {
+      const query = `category=${category}`
+      const filters = parseSearchFilters(query, AT, 'stub')
+      expect(searchPath(filters)).toBe(`/search?${query}`)
+      expect(namesAQuery(filters)).toBe(true)
+      for (const host of ['anime', 'movie', 'series'] as const) {
+        expect(parseSearchFilters(query, AT, host)).toEqual(EMPTY_SEARCH_FILTERS)
+      }
+    }
+    expect(parseSearchFilters('category=WEBTOONS&format=ONE_SHOT&season=FALL', AT, 'stub')).toMatchObject({ formats: [], season: null })
+    expect(parseSearchFilters('category=MANGA&format=ONE_SHOT', AT, 'stub').formats).toEqual(['ONE_SHOT'])
+  })
+
   test('stub.fkn.app offers Manga and One Shot after the video formats, no site offers Light Novel, and no other site a book', () => {
     expect(values('stub')).toEqual(['TV', 'MOVIE', 'TV_SHORT', 'SPECIAL', 'OVA', 'ONA', 'MANGA', 'ONE_SHOT'])
     for (const site of ['anime', 'movie', 'series'] as const) expect(values(site), site).toEqual(['TV', 'MOVIE', 'TV_SHORT', 'SPECIAL', 'OVA', 'ONA'])
