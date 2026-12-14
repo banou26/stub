@@ -340,6 +340,25 @@ describe('with the FKN extension', () => {
     expect(row('crunchyroll').querySelector('a')?.getAttribute('href')).toBe('https://www.crunchyroll.com')
   })
 
+  test.each(['anilist', 'mal', 'trakt'] as const)('%s never claims a sign-in after a refused window', async site => {
+    const sites = fakeSites()
+    const connect = sites.signIn
+    sites.signIn = async name => {
+      await connect(name)
+      return 'unsupported'
+    }
+    const { status, statuses } = fakeStatus()
+    const { row } = render({ backend: 'extension', sites, status })
+    await act(async () => { button(row(site), 'Connect')!.click() })
+    await flush()
+    expect(row(site).querySelector('[role="status"]')!.textContent).not.toContain('Connected to')
+    await act(async () => { statuses.record(site, 'signed-out', NOW) })
+    await flush()
+    expect(chip(row(site))).toBe('Signed out')
+    expect(row(site).querySelector('.actions a')?.textContent).toMatch(/^Open /)
+    expect(row(site).querySelector('[role="status"]')!.textContent).not.toContain('Connected to')
+  })
+
   test("a connected tracking site offers Disconnect, which leaves the browser's session alone", async () => {
     const sites = fakeSites(['anilist'])
     const { row } = render({ backend: 'extension', sites })

@@ -254,7 +254,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status }: (typeof 
     setBusy(true)
     setNote(undefined)
     signingIn
-      .then(outcome => { if (mounted.current) setNote(signInNote(intl, name, outcome)) })
+      .then(outcome => { if (mounted.current) setNote(outcome === 'unsupported' ? undefined : signInNote(intl, name, outcome)) })
       .catch(error => { if (mounted.current) setNote({ text: messageOf(error), error: true }) })
       .finally(() => {
         if (mounted.current) setBusy(false)
