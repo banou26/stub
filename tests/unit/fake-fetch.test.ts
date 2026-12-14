@@ -42,3 +42,17 @@ test('any other address on www.webtoons.com is refused, and WEBTOON\'s lists sti
   }
   expect((await answer('https://m.webtoons.com/api/v1/webtoon/2154/episodes?pageSize=500'))!.status, 'the control').toBe(200)
 })
+
+// Real service, 2026-12-14: AniList's Chainsaw Man manga returned [], Frieren returned id 4136.
+// A fabricated video match can reach the title page before AniList has classified a relation as a book.
+test('the AnimeThemes fixture has no anime for a book, without excluding the same number on another site', async () => {
+  const themes = async (site: string, id: number) => {
+    const response = await answer('https://graphql.animethemes.moe/', { method: 'POST', body: JSON.stringify({ variables: { site, id } }) })
+    const { data } = await response!.json()
+    return data.findAnimeByExternalSite.map((anime: { id: number }) => anime.id)
+  }
+  expect(await themes('ANILIST', 154587)).toEqual([4136])
+  expect(await themes('ANILIST', 105778)).toEqual([])
+  expect(await themes('ANILIST', 900160)).toEqual([])
+  expect(await themes('MAL', 105778)).toEqual([4136])
+})

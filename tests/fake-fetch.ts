@@ -332,6 +332,7 @@ const SPEC_SHELF = { data: { Media: {
 } } }
 // Look Back, read without its credits, with Chainsaw Man's, so its page settles as the others' do
 const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSAW_MAN.data.Media.characters, staff: CHAINSAW_MAN.data.Media.staff } } }
+const BOOK_PAGES = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, LOOK_BACK, SOLO_LEVELING]
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
 const ADAPTED = { id: 900150, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Adapted' } }
 const ADAPTED_RELATIONS = [
@@ -439,7 +440,12 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     const late = malId === String(LATE.idMal)
     return Response.json({ titles: late ? { en: LATE.title.english } : {}, episodes, episodeCount: count, mappings: { anidb_id: Number(malId), mal_id: Number(malId), ...late ? { anilist_id: LATE.id } : {}, type: 'TV', ...FRIEREN_IDS } })
   }
-  if (input === 'https://graphql.animethemes.moe/') return Response.json(typeof init?.body === 'string' && JSON.parse(init.body).variables?.id === SEQUEL.id ? SEQUEL_THEMES : THEMES)
+  if (input === 'https://graphql.animethemes.moe/') {
+    const variables = typeof init?.body === 'string' ? JSON.parse(init.body).variables : undefined
+    // The theme service can answer before AniList. Giving a manga Frieren's themes makes it appear to be a video.
+    if (variables?.site === 'ANILIST' && BOOK_PAGES.some(({ data }) => data.Media.id === variables.id)) return Response.json({ data: { findAnimeByExternalSite: [] } })
+    return Response.json(variables?.id === SEQUEL.id ? SEQUEL_THEMES : THEMES)
+  }
   if (input === 'https://myanimelist.net/anime/1') return new Response(BEBOP_MAL)
   if (input === 'https://myanimelist.net/anime/1/_/characters') return new Response(BEBOP_MAL_CREDITS)
   if (input === `https://myanimelist.net/anime/${YEAR_FILM.idMal}`) return new Response(YEAR_FILM_MAL)
@@ -502,7 +508,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   for (const [media, edges] of [[APOTHECARY, APOTHECARY_RELATIONS], [ONE_PIECE, ONE_PIECE_RELATIONS], [ADAPTED, ADAPTED_RELATIONS]] as const) {
     if (variables.id === media.id) return Response.json({ data: { Media: { ...media, ...credits, relations: { edges } } } })
   }
-  const book = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, LOOK_BACK, SOLO_LEVELING].find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
+  const book = BOOK_PAGES.find(({ data }) => data.Media.id === variables.id || (manga && data.Media.idMal === variables.idMal))
   if (book) return Response.json(book)
   const relations = { edges: [{ relationType: 'SEQUEL', node: SEQUEL }] }
   if (variables.id === RATED.id) return Response.json({ data: { Media: { ...RATED, ...credits, relations } } })
