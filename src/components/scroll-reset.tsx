@@ -48,6 +48,9 @@ const ScrollReset = () => {
     globalThis.navigation?.addEventListener('navigate', keepRows)
     globalThis.navigation?.addEventListener('currententrychange', carryRows)
     const unshow = showBox(WINDOW)
+    // Back after a preview reload can start a fresh document. The browser tries to
+    // restore My list before the trackers supply enough rows to reach its saved place.
+    if (location.pathname === '/list' && globalThis.navigation?.activation?.navigationType === 'traverse') holdAt(WINDOW)
     return () => {
       cancelReset()
       unshow()

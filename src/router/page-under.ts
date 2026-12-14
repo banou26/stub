@@ -5,7 +5,7 @@ import { navigate, useLocationProperty, usePathname, useSearch } from 'wouter/us
 const isPreview = (pathname: string) => pathname === '/media' || pathname.startsWith('/media/')
 
 /**
- * The page a preview was opened from, a search (`/search?genre=Action`) or the calendar at its week (`/calendar?week=1`),
+ * The page a preview was opened from, a search, the calendar or My list,
  * and where that page was scrolled to, as the preview's history entry keeps them. The page is drawn under the preview,
  * so Back, Forward and a reload draw it again, and closing the preview returns to that place in it.
  */
@@ -18,18 +18,36 @@ export const pageOver = (pathname: string, state: unknown): Over | undefined => 
 }
 
 // each keeps what it shows in its address, so the address is all it needs to be drawn again
-const UNDER = ['/search', '/calendar']
+const UNDER = ['/search', '/calendar', '/list']
 
 const drawnOver = (): Over | undefined =>
   pageOver(location.pathname, history.state)
   ?? (UNDER.includes(location.pathname) ? { under: `${location.pathname}${location.search}`, top: scrollY } : undefined)
 
+/** A reload can start on a short preview URL just as the worker replaces it with more IDs.
+ * Chromium then opens the short URL with an empty history.state. The entry the viewer left
+ * still has its scroll positions, so keep the exact destination alongside them. */
+export const previewFromHere = (url: string) => {
+  const path = new URL(url, location.href).pathname
+  const over = isPreview(path) && drawnOver()
+  return over ? { path, over } : undefined
+}
+
+/** Only recover the same in-app preview on reload. Direct links keep their usual background. */
+export const restoreReloadedPreview = () => {
+  const nav = globalThis.navigation
+  if (history.state != null || !isPreview(location.pathname) || nav?.activation?.navigationType !== 'reload') return
+  const previous = nav.entries()[(nav.currentEntry?.index ?? 0) - 1]
+  const saved = (previous?.getState() as { preview?: ReturnType<typeof previewFromHere> } | undefined)?.preview
+  if (saved?.path === location.pathname) history.replaceState(saved.over, '')
+}
+
 /**
  * Every navigation made through wouter. One to a preview keeps the page drawn now under it, so a preview opened from
- * a search or the calendar stays over that page through another preview it links to and through its address growing.
+ * any of those pages stays over it through another preview it links to and through its address growing.
  */
 export const navigateOver = (to: string, { replace, state }: { replace?: boolean, state?: unknown } = {}) => {
-  const over = state === undefined && isPreview(new URL(to, location.href).pathname) ? drawnOver() : undefined
+  const over = state === undefined ? previewFromHere(to)?.over : undefined
   navigate(to, { replace, state: over ?? state ?? null })
 }
 

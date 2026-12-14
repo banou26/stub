@@ -110,6 +110,13 @@ describe('resetsScroll', () => {
 describe('returnTop', () => {
   const preview = { ...at(MEDIA), over: OVER }
 
+  test('Back from a reloaded preview returns to the exact list entry, including its scroll', () => {
+    const list = '/list?medium=BOOK&tab=ALL&mode=list&page=2'
+    const from = { ...at(MEDIA), over: { under: list, top: 2052 } }
+    expect(returnTop({ from, to: at(list), kind: 'pop' })).toBe(2052)
+    expect(returnTop({ from, to: at('/list'), kind: 'pop' })).toBeUndefined()
+  })
+
   test('closing a modal over a search returns to where the search was when it opened, from that modal or one it led to', () => {
     expect(returnTop({ from: preview, to: at(LISTING), kind: 'push' })).toBe(2243)
     expect(returnTop({ from: { ...at('/media/other'), over: OVER }, to: at(LISTING), kind: 'push' })).toBe(2243)

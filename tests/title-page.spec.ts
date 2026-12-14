@@ -4818,6 +4818,75 @@ test('stub.fkn.app\'s My list lists shows and books under All, Watch list and Re
   await expect(card(page, books.webtoon).locator('.progress'), 'the webtoon\'s, kept').toHaveText('2')
 })
 
+test('My list stays behind a preview and keeps its filters, second page and scroll on every close', async ({ page }) => {
+  test.setTimeout(180_000)
+  const stub = siteOrigin('stub')
+  const height = 700
+  await page.setViewportSize({ width: 1024, height })
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  // Seed the real, device-only tracker in this fresh browser. The last book is one the title fixture answers.
+  await page.goto(`${stub}/list?export=query`)
+  await page.waitForFunction(() => typeof window.__stubGraphQL === 'function')
+  await page.evaluate(async book => {
+    for (let index = 0; index < 74; index++) {
+      const input = {
+        uri: index === 73 ? book : `anilist:${7_500_000 + index}`,
+        trackers: ['stub'], type: 'MANGA', medium: 'BOOK', title: `Volume ${String(index).padStart(2, '0')}`,
+        entry: { status: index === 73 ? 'COMPLETED' : 'WATCHING', progress: 1 },
+      }
+      const answer = await window.__stubGraphQL!(
+        'mutation Seed($input: SaveListEntryInput!) { saveListEntry(input: $input) { outcome } }', { input },
+      ) as { last?: { data?: { saveListEntry: { outcome: string }[] } } }
+      if (answer.last?.data?.saveListEntry[0]?.outcome !== 'SAVED') throw new Error(`could not seed book ${index}: ${JSON.stringify(answer)}`)
+    }
+  }, CHAINSAW_MAN)
+
+  await page.goto(`${stub}/list`)
+  const books = mediumControl(page).last()
+  const all = listTabs(page).last()
+  const layout = page.getByRole('button', { name: 'List', exact: true })
+  const term = page.getByRole('textbox', { name: 'Search by title' })
+  const sort = page.locator('.filters .control')
+  await expect(books).toContainText('Read list74', { timeout: 30_000 })
+  await books.click()
+  await all.click()
+  await layout.click()
+  await term.fill('Volume')
+  await sort.click()
+  await page.getByRole('option', { name: 'Title', exact: true }).click()
+  await page.getByRole('button', { name: 'Page 2', exact: true }).click()
+  const item = page.locator('.item a.title', { hasText: 'Volume 73' })
+  await item.scrollIntoViewIfNeeded()
+  const y = await page.evaluate(() => scrollY)
+  expect(y).toBeGreaterThan(300)
+  const address = page.url()
+  const preview = page.locator('.modal')
+  for (const [way, close] of [
+    ['Escape', () => page.keyboard.press('Escape')],
+    ['cross', () => preview.locator('> button.close').click()],
+    ['outside', () => page.locator('[data-party-scroll]').click({ position: { x: 4, y: height / 2 } })],
+    ['Back', () => page.goBack()],
+    ['Escape after reload', () => page.keyboard.press('Escape')],
+    ['Back after reload', () => page.goBack()],
+  ] as const) {
+    await item.click()
+    await expect(page, way).toHaveURL(/\/media\//)
+    if (way.endsWith('after reload')) await page.reload()
+    await expect(preview.locator('h2.title'), way).toHaveText('Chainsaw Man', { timeout: 30_000 })
+    await expect(item, `${way}: My list remains underneath`).toBeAttached({ timeout: 15_000 })
+    await close()
+    await expect(page, way).toHaveURL(address)
+    await expect(preview, way).toHaveCount(0)
+    await expect(books, way).toHaveAttribute('aria-pressed', 'true')
+    await expect(all, way).toHaveAttribute('aria-pressed', 'true')
+    await expect(layout, way).toHaveAttribute('aria-pressed', 'true')
+    await expect(term, way).toHaveValue('Volume')
+    await expect(sort, way).toHaveText('Title')
+    await expect(page.getByRole('button', { name: 'Page 2', exact: true }), way).toHaveAttribute('aria-current', 'page')
+    await expect.poll(() => page.evaluate(() => scrollY), way).toBe(y)
+  }
+})
+
 // at 360 px, with lists of hundreds, Watch list and Read list wrapped inside their buttons beside the layout toggle; below
 // 560 px the control has a line of its own. Indonesian and Polish need the most of it (Malay reads as Indonesian), and
 // Arabic reads right to left. The counts are written in place of the rig's, since hundreds of titles take as long to track

@@ -10,6 +10,7 @@ import { checkSources } from './plugins.ts'
 import { watchAccountFiles } from './settings-account'
 import client from './urql'
 import Router from './router'
+import { restoreReloadedPreview } from './router/page-under'
 import ErrorBoundary from './components/error-boundary'
 import { startLanguage } from './i18n'
 import { party } from './party'
@@ -119,6 +120,7 @@ root.id = 'stub-root'
 
 const intl = await startLanguage()
 
+restoreReloadedPreview()
 render(
   <RawIntlProvider value={intl}>
     <Provider value={client}>

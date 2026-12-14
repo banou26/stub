@@ -6,7 +6,7 @@
 // kept pure so every navigation in the app can be tabled against it in tests/unit/router; the
 // component that applies it is components/scroll-reset.tsx.
 
-import type { Over } from './page-under'
+import { previewFromHere, type Over } from './page-under'
 
 /** How the document reached its current url. Back and forward are `pop`. */
 export type NavigationKind = 'push' | 'replace' | 'pop'
@@ -14,7 +14,7 @@ export type NavigationKind = 'push' | 'replace' | 'pop'
 export type Place = {
   pathname: string
   search: string
-  /** The page a preview was opened over, a search or the calendar, if any: see `pageOver` in ./page-under.ts. */
+  /** The page a preview was opened over, if any. See `pageOver` in ./page-under.ts. */
   over?: Over
 }
 
@@ -31,7 +31,7 @@ export type Navigation = {
  * fixed overlay that locks the body and scrolls inside itself), so opening a card, closing it, or
  * a canonical uri replacing the one in the address bar has to leave the home page exactly where it
  * was: it is still there under the modal, and it is what the person comes back to. A modal opened
- * from a search or the calendar is drawn over that page instead, see `Place.over`.
+ * from a search, the calendar or My list is drawn over that page instead, see `Place.over`.
  */
 export const isHomeFamily = (pathname: string): boolean =>
   pathname === '/' || pathname === '/media' || pathname.startsWith('/media/')
@@ -46,7 +46,7 @@ const address = ({ pathname, search }: Place) => `${pathname}${search}`
  * - Back and forward are the browser's. It restores the position the entry had, and a reset on top
  *   of that would send every back button to the top of a page the person had already read.
  * - Anything within the home family stays: the modal rides over the page, see `isHomeFamily`. So
- *   does a modal opened over a search or the calendar, and closing it returns to where that page
+ *   does a modal opened over a search, the calendar or My list, and closing it returns to where that page
  *   was, see `returnTop`.
  * - A replace is the url as state (the search filters, the calendar's week, the header's typing, a
  *   canonical media uri) rather than the person going somewhere, so it resets only when it changes
@@ -115,12 +115,15 @@ let replacing: unknown
  * the drawn rows' places in it. History holds them per entry, through a reload too, so Back draws every row where that
  * page had it. A replace leaves no entry: it keeps the places already kept, for `carryRows` to hand to the new entry.
  */
-export const keepRows = (event?: { navigationType?: string }) => {
+export const keepRows = (event?: { navigationType?: string, destination?: { url: string | null, sameDocument: boolean } }) => {
   if (event?.navigationType === 'replace') {
     replacing = navigation.currentEntry?.getState()
     return
   }
-  navigation.updateCurrentEntry({ state: { rows: Object.fromEntries([...shown].map(([row, left]) => [row, left()])) } })
+  const rows = Object.fromEntries([...shown].map(([row, left]) => [row, left()]))
+  const preview = event?.navigationType === 'push' && event.destination?.sameDocument && event.destination.url
+    ? previewFromHere(event.destination.url) : undefined
+  navigation.updateCurrentEntry({ state: preview ? { rows, preview } : { rows } })
 }
 
 /**
@@ -138,10 +141,11 @@ export const carryRows = (event: { navigationType?: string | null }) => {
  * Where closing a modal puts the page it was drawn over: where that page was when the modal
  * opened. The page may have been drawn again under the modal since (Back from a title or watch
  * page, a reload), and the browser's own restore stops short while its results load. Undefined for
- * every other navigation, and for Back, which is the browser's.
+ * every other navigation. Back from a reloaded list preview can have a browser position of zero,
+ * even while the preview's entry still knows the place it was opened from.
  */
 export const returnTop = ({ from, to, kind }: Navigation): number | undefined =>
-  kind !== 'pop' && from.over?.under === address(to) ? from.over.top : undefined
+  (kind !== 'pop' || to.pathname === '/list') && from.over?.under === address(to) ? from.over.top : undefined
 
 /**
  * Whether the navigation is Back from the reader, which holds the page it returns to where it was left (`WINDOW`), and

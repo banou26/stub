@@ -96,12 +96,14 @@ export const pageSlots = (page: number, pages: number): { page: number, gap: boo
  * brings the list's top back into view when it was scrolled past, and otherwise keeps the list as tall as
  * it has been, so the controls stay under the pointer.
  */
-const Paged = <T,>({ items, size, label, start = 0, children }: {
+const Paged = <T,>({ items, size, label, start = 0, pagination, children }: {
   items: readonly T[]
   size: number
   /** What the list is, in the language shown, naming its controls: "Characters" gives "Characters pages". */
   label: string
   start?: number
+  /** A parent that keeps the zero-based page in the URL can restore it on history navigation. */
+  pagination?: { page: number, onChange: (page: number) => void }
   children: (page: T[], offset: number) => ComponentChildren
 }) => {
   const intl = useIntl()
@@ -109,13 +111,14 @@ const Paged = <T,>({ items, size, label, start = 0, children }: {
   const [held, setHeld] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const pages = Math.max(1, Math.ceil(items.length / size))
-  const page = Math.min(Math.max(picked ?? Math.floor(start / size), 0), pages - 1)
+  const page = Math.min(Math.max(pagination?.page ?? picked ?? Math.floor(start / size), 0), pages - 1)
 
   const go = (next: number) => {
     if (next < 0 || next >= pages || next === page) return
     const element = list.current!
     const { top, height } = element.getBoundingClientRect()
     setPicked(next)
+    pagination?.onChange(next)
     if (top < 0) {
       setHeld(0)
       element.scrollIntoView({ block: 'start', behavior: 'instant' })

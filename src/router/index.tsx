@@ -51,7 +51,7 @@ const LoginCallback = () => {
   return <div>{intl.formatMessage({ id: 'Logging in...', defaultMessage: 'Logging in...' })}</div>
 }
 
-// a preview opened from a search or the calendar is drawn over that page; home draws every other one
+// Search, Calendar and My list stay mounted under their previews. Home draws every other preview.
 const Pages = () => {
   const under = usePageUnder()
   return (

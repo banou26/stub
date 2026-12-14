@@ -1,15 +1,14 @@
 import type { IntlShape, MessageDescriptor } from 'react-intl'
 import type { ViewerListsSubscription } from '../../generated/graphql'
-import type { DisplayMode } from '../search/display'
 import type { Fields, TrackerOutcome } from '../../tracking/compact'
-import type { ListedRow, Shown, Sort, Tab } from './model'
+import type { ListedRow, Shown, Sort } from './model'
 
 import { css } from '@emotion/react'
 import { Check, Plus, Search as SearchIcon, Star } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
-import { Link } from 'wouter'
+import { Link, useLocation, useRouter } from 'wouter'
 
 import { Medium } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
@@ -27,6 +26,7 @@ import { singleToggle } from '../../tracking/compact'
 import { viewerPrefs } from '../../tracking/compact-prefs'
 import { EITHER, TERMS } from '../../tracking/terms'
 import { MEDIA, SORTS, TABS, countOfRow, mediumCounts, offersOneMore, oneMore, patchesOf, rowsOf, shownRows, tabCounts } from './model'
+import { listSearch, listView, MODES } from './params'
 
 type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number] & Pick<ListedRow, 'book'>
 
@@ -42,8 +42,6 @@ const SORT_LABELS = defineMessages({
   score: { id: 'Score', defaultMessage: 'Score' },
   progress: { id: 'Progress', defaultMessage: 'Progress' },
 })
-
-const MODES: readonly DisplayMode[] = ['grid', 'list']
 
 const PAGE_SIZE = 48
 
@@ -419,11 +417,14 @@ const useLists = () => {
 const List = () => {
   const intl = useIntl()
   const { rows: listed, books, video, read } = useLists()
-  const [medium, setMedium] = useState<Shown>('ALL')
-  const [tab, setTab] = useState<Tab>('WATCHING')
-  const [term, setTerm] = useState('')
-  const [sort, setSort] = useState<Sort>('updated')
-  const [mode, setMode] = useState<DisplayMode>('grid')
+  const [path, navigate] = useLocation()
+  // Use the router's search hook so a preview reads the page underneath. useSearch would
+  // decode a literal percent escape in a title a second time before URLSearchParams reads it.
+  const router = useRouter()
+  const search = router.searchHook(router)
+  const { medium, tab, term, sort, mode, page } = listView(search)
+  const change = (values: Partial<ReturnType<typeof listView>>) =>
+    navigate(path + listSearch(search, values), { replace: true })
 
   // with no book on the lists, the page is the watched lists' alone, as it was before books
   const showing = books ? medium : 'VIDEO'
@@ -451,7 +452,7 @@ const List = () => {
               <h1 className="heading">{label}</h1>
               <div css={segmented} className="medium" role="group" aria-label={intl.formatMessage({ id: 'Category', defaultMessage: 'Category' })}>
                 {MEDIA.map(value => (
-                  <button key={value} type="button" aria-pressed={medium === value} onClick={() => setMedium(value)}>
+                  <button key={value} type="button" aria-pressed={medium === value} onClick={() => change({ medium: value })}>
                     <span>{intl.formatMessage(MEDIUM_LABELS[value])}</span>
                     <span className="count">{media[value]}</span>
                   </button>
@@ -460,11 +461,11 @@ const List = () => {
             </div>
           ) : <h1 className="heading">{label}</h1>
         }
-        <DisplayModeToggle mode={mode} modes={MODES} onChange={setMode}/>
+        <DisplayModeToggle mode={mode} modes={MODES} onChange={mode => { if (mode !== 'card') change({ mode }) }}/>
       </div>
       <div css={statusTabs} className="tabs">
         {TABS.map(value => (
-          <button key={value} type="button" className="tab" aria-pressed={tab === value} onClick={() => setTab(value)}>
+          <button key={value} type="button" className="tab" aria-pressed={tab === value} onClick={() => change({ tab: value })}>
             <span>{intl.formatMessage(value === 'ALL' ? MEDIUM_LABELS.ALL : words[value]!)}</span>
             <span className="count">{counts[value]}</span>
           </button>
@@ -479,7 +480,7 @@ const List = () => {
               value={term}
               placeholder={intl.formatMessage({ id: 'Any title', defaultMessage: 'Any title' })}
               aria-label={intl.formatMessage({ id: 'Search by title', defaultMessage: 'Search by title' })}
-              onInput={event => setTerm(event.currentTarget.value)}
+              onInput={event => change({ term: event.currentTarget.value })}
             />
           </div>
         </FilterField>
@@ -487,7 +488,7 @@ const List = () => {
           label={intl.formatMessage({ id: 'Sort by', defaultMessage: 'Sort by' })}
           options={SORTS.map(value => ({ value, label: intl.formatMessage(SORT_LABELS[value]) }))}
           selected={[sort]}
-          onChange={([picked]) => setSort((picked as Sort | undefined) ?? 'updated')}
+          onChange={([picked]) => change({ sort: (picked as Sort | undefined) ?? 'updated' })}
         />
       </div>
       {unread.map(list => (
@@ -498,7 +499,10 @@ const List = () => {
       {
         shown.length
           ? (
-            <Paged key={`${showing} ${tab} ${sort} ${term}`} items={shown} size={PAGE_SIZE} label={label}>
+            <Paged
+              key={`${showing} ${tab} ${sort} ${term}`} items={shown} size={PAGE_SIZE} label={label}
+              pagination={{ page: page - 1, onChange: index => change({ page: index + 1 }) }}
+            >
               {page => <div className={layout}>{page.map(row => <Item key={row._id} row={row}/>)}</div>}
             </Paged>
           )
