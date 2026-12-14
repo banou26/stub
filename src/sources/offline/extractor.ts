@@ -193,6 +193,8 @@ const keysOf = (refs: readonly { origin: string, id: number }[]) =>
  * the history pairs no ids, so only the index row's handles may join it to anything else.
  */
 const fromHistory = async (keys: readonly string[]): Promise<GQLMedia | undefined> => {
+  // The packaged worker has the index and seasons only. Leave this import out of its graph.
+  if (typeof __STUB_PACKAGE__ !== 'undefined' && __STUB_PACKAGE__) return undefined
   // Imported here, so its map of 256 shard chunks stays out of the worker every page starts. A failure answers
   // nothing, as a shard's does.
   const load: ShardLoader = await import('./history-shards').then(module => module.loadShard, error => {

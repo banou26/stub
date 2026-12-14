@@ -40,6 +40,10 @@ const INLINED = /data:(?:application\/(wasm)|(font)\/|(?:text|application)\/(jav
 /** a file a module fetches by `new URL('<file>', import.meta.url)`: a worker, a wasm build and its script, a font */
 const URL_NAMED = /new URL\(\s*[`'"]([^`'"$]+)[`'"]\s*,\s*import\.meta\.url\s*\)/g
 
+// Vite bundles new Worker(new URL(...)) as a module. Other URL-named scripts are opaque
+// assets, including the subtitle decoder glue whose fallback URLs are supplied by the player.
+const WORKER_URL = new RegExp(`new (?:Shared)?Worker\\(\\s*${URL_NAMED.source}`, 'g')
+
 /** The files of the package `pattern` finds in `path`, as paths from the package root. */
 const namedIn = (tree, path, pattern) => [...(tree.read(path) ?? '').matchAll(pattern)]
   .map(([, url]) => url)
@@ -51,9 +55,9 @@ const namedBy = (tree, page) => namedIn(tree, page, FETCHED_URL)
 
 /**
  * Every file of the build a page of the package loads by ES import, from the app, widgets and player page's scripts on,
- * those included. A worker's files are named by `new URL` and never imported, so none of them is here.
+ * those included. The pack check also follows worker modules named by new URL, which can import more chunks.
  */
-const pageFiles = (pkg, tree, missing = new Set()) => {
+const pageFiles = (pkg, tree, missing = new Set(), fetched) => {
   const seen = new Set()
   const visit = path => {
     if (seen.has(path)) return
@@ -64,6 +68,10 @@ const pageFiles = (pkg, tree, missing = new Set()) => {
     }
     seen.add(path)
     for (const [, specifier] of code.matchAll(IMPORTED)) visit(posix.join(posix.dirname(path), specifier))
+    if (fetched) {
+      for (const file of namedIn(tree, path, URL_NAMED)) fetched.add(file)
+      for (const worker of namedIn(tree, path, WORKER_URL)) visit(worker)
+    }
   }
   visit(pkg.main)
   for (const { entry } of pkg.fkn?.widgets ?? []) visit(entry)
@@ -372,16 +380,16 @@ export const unpackedFilesProblems = (pkg, tree, paths, languages) => {
   const page = posix.join(dirname(pkg.main), 'embed.html')
   const named = namedBy(tree, page)
   const missing = new Set()
-  const loaded = pageFiles(pkg, tree, missing)
-  const fetched = [...new Set(loaded.flatMap(path => namedIn(tree, path, URL_NAMED)))]
+  const fetched = new Set()
+  const loaded = pageFiles(pkg, tree, missing, fetched)
   const exported = [...new Set(exportTargets(pkg.exports))]
   return [
     ...[...missing].map(file => `${file} is referenced but missing from the build`),
     ...exported.filter(file => tree.read(file) === undefined).map(file => `package.json "exports" names ${file}, which does not exist`),
     ...exported.filter(file => !paths.includes(file)).map(file => `package.json "exports" names ${file}, and package.json "files" leaves it out`),
     ...named.filter(file => !paths.includes(file)).map(file => `${page} names ${file}, and package.json "files" leaves it out`),
-    ...loaded.filter(file => !paths.includes(file) && !named.includes(file)).map(file => `a page imports ${file}, and package.json "files" leaves it out`),
-    ...fetched.filter(file => !paths.includes(file)).map(file => `a page fetches ${file}, and package.json "files" leaves it out`),
+    ...loaded.filter(file => !paths.includes(file) && !named.includes(file) && !fetched.has(file)).map(file => `a page imports ${file}, and package.json "files" leaves it out`),
+    ...[...fetched].filter(file => !paths.includes(file)).map(file => `a page fetches ${file}, and package.json "files" leaves it out`),
     ...languages.filter(language => language !== 'en').flatMap(language => {
       const chunks = loaded.filter(file => languageChunk(language).test(posix.basename(file)))
       return chunks.length < 2 ? [`a page imports ${chunks.length} of ${language}'s two chunks, stub's text and the player's labels, so a viewer of that language would read the package partly in English`] : []

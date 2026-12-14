@@ -33,6 +33,8 @@ export default defineConfig(env => {
     base: './',
     define: {
       ...app.define,
+      // The npm files list excludes the web catalogue's history shards and their loader.
+      __STUB_PACKAGE__: 'true',
       // no html around the entry to carry it
       __STUB_COMMIT__: JSON.stringify(commit),
       // An app build has vite replace this and a LIB BUILD DELIBERATELY DOES NOT, because a library

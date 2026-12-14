@@ -33,7 +33,7 @@ test('the Social entry saves the aggregate from details and a visitor can use an
       if (url.origin === SOCIAL && url.pathname === '/packages.js') return route.fulfill({ path: join(dir, 'packages.js') })
       if (url.origin === SOCIAL) return route.fulfill({
         contentType: 'text/html',
-        body: `<!doctype html><body><iframe name="picks" width="760" height="640" sandbox="allow-scripts allow-same-origin allow-forms" src="${STUB}/"></iframe>
+        body: `<!doctype html><body><iframe name="picks" width="760" height="640" sandbox="allow-scripts allow-same-origin" src="${STUB}/"></iframe>
           <script type="module">
             import {attach} from '/packages.js'
             const frame = document.querySelector('iframe')
@@ -89,6 +89,8 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     }
     const editor = await mount('kitsu', null)
     await editor.locator('[data-edit]').click({ timeout: 20_000 })
+    // The Social editor and FKN's tab do not allow forms in the widget frame.
+    await expect(editor.locator('form')).toHaveCount(0)
     await editor.getByRole('searchbox').fill('Jade Orbit')
     const hit = editor.locator('[data-found]').first()
     await expect(hit).toHaveAttribute('data-found', 'ag:(kitsu:990051)', { timeout: 15_000 })

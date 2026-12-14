@@ -305,6 +305,22 @@ describe('the published file list', () => {
       expect(unpackedFilesProblems(manifest, treeOf(PLAYER_PAGE), PACKED, ['en']).join()).toContain(entry)
     })
 
+    test('follows a widget worker through a lazy import, including a worker URL with no leading dot', () => {
+      const entry = 'build/widget-picks.js'
+      const worker = 'build/assets/lib-reader.js'
+      const part = 'build/assets/lib-worker-history-shards-A.js'
+      const files = {
+        ...PLAYER_PAGE,
+        [entry]: 'new Worker(new URL(`assets/lib-reader.js`,import.meta.url))',
+        [worker]: 'const read = () => import("./lib-worker-history-shards-A.js")',
+        [part]: 'export {}',
+      }
+      const manifest = { ...MANIFEST, fkn: { widgets: [{ entry }] } }
+      const shipped = [...PACKED, entry, worker]
+      expect(unpackedFilesProblems(manifest, treeOf(files), shipped, ['en']).join()).toContain(part)
+      expect(unpackedFilesProblems(manifest, treeOf(files), [...shipped, part], ['en'])).toEqual([])
+    })
+
     test('refuses a package missing a file a page fetches by new URL', () => {
       const paths = PACKED.filter(path => !path.includes('lib-worker-index'))
       expect(unpackedFilesProblems(MANIFEST, treeOf(PLAYER_PAGE), paths, ['en'])).toEqual(['a page fetches build/assets/lib-worker-index-B6VYNi0d.js, and package.json "files" leaves it out'])

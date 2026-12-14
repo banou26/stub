@@ -2,6 +2,8 @@
 /** Injected by vite from package.json's version; rendered in the footer. */
 declare const __STUB_VERSION__: string
 declare const __STUB_COMMIT__: string
+/** Defined only for the app and widget entries built for npm. */
+declare const __STUB_PACKAGE__: boolean
 /** public/icons/icon.svg's markup, read by vite.config.ts. */
 declare const __STUB_ICON__: string
 /** stub's embed.html, resolved by vite against the chunk that names it. See scripts/embed-page.ts. */
