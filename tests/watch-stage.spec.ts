@@ -100,6 +100,34 @@ const serve = async (page: Page) => {
   }, [ORIGIN, STAGE_PLUGIN])
 }
 
+test('touch-scrolling the subtitles keeps the menu open until playback is idle again', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 710 }, hasTouch: true, isMobile: true })
+  try {
+    await serve(page)
+    await page.goto(`${ORIGIN}/embed.html?subtitle-scroll`)
+    await page.getByRole('button', { name: 'Subtitles', exact: true }).tap()
+    const list = page.getByRole('menu', { name: 'Subtitles' }).locator('.stub-menu__items')
+    await expect(list).toBeVisible()
+    const box = (await list.boundingBox())!
+    const touch = await page.context().newCDPSession(page)
+    const point = (dy: number) => [{ x: box.x + box.width / 2, y: box.y + box.height * 0.8 - dy }]
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(0) })
+    // Hold the same native pan longer than Video.js's two-second idle delay. Chromium
+    // cancels the pointer as soon as it takes over the scroll and keeps the touch alive.
+    for (let step = 1; step <= 28; step++) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(step * 5) })
+      await page.waitForTimeout(100)
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(list).toBeVisible({ timeout: 500 })
+    expect(await list.evaluate(el => el.scrollTop), 'the list actually scrolled').toBeGreaterThan(50)
+    await expect(page.locator('.media-controls')).toHaveAttribute('data-visible', '')
+    await expect(list).toBeHidden({ timeout: 5_000 })
+  } finally {
+    await page.close()
+  }
+})
+
 // read after each press, never before one, since an evaluate carries a user activation in Chromium
 const fullscreenElement = (page: Page) => page.evaluate(() => {
   const element = document.fullscreenElement

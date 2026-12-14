@@ -6,6 +6,7 @@ import { RawIntlProvider } from 'react-intl'
 import { intl } from '../src/i18n'
 import CrunchyrollVideoJSPlayer from '../src/sources/crunchyroll/cr-videojs-player'
 import { useCrunchyrollChapters } from '../src/sources/crunchyroll/skip-events'
+import NetflixVideoJSPlayer from '../src/sources/unogs/nf-videojs-player'
 
 // The embed tests/watch-stage.spec.ts frames in place of Crunchyroll's: stub's own Crunchyroll player over a video
 // that plays for a moment and ends, as a Crunchyroll page's would. `keys` lists the keys this document heard. With
@@ -45,6 +46,12 @@ Object.assign(window, {
 })
 
 const remote = video as unknown as RemoteVideoElement
+const scrolling = location.search === '?subtitle-scroll'
+if (scrolling) video.paused = false
+const subtitles = {
+  label: 'Subtitles', selectedId: null, onSelect: () => {},
+  options: Array.from({ length: 45 }, (_, index) => ({ id: String(index), label: `Subtitle ${index + 1}`, kind: 'external' as const })),
+}
 const Player = () => (
   <CrunchyrollVideoJSPlayer
     remote={remote}
@@ -56,7 +63,7 @@ const Player = () => (
 
 render(
   <RawIntlProvider value={intl}>
-    <Player/>
+    {scrolling ? <NetflixVideoJSPlayer remote={remote} frame={{} as Frame} capabilities={{ subtitles }}/> : <Player/>}
   </RawIntlProvider>,
   document.getElementById('app')!,
 )

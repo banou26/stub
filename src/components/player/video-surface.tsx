@@ -178,6 +178,13 @@ const STEP_MINUS = '-'
 const STEP_PLUS = '+'
 const stepButtonLabel = (label: string, symbol: string) => `${label} ${symbol}`
 
+// A native pan cancels pointer delivery. Video.js resets its idle timer on pointer movement
+// but has no activity method. Send just its container a touch move as the menu scrolls,
+// including momentum after release, so the normal idle delay resumes when the list stops.
+const menuScrolled = ({ currentTarget }: { currentTarget: HTMLElement }) => {
+  currentTarget.closest('.media-default-skin')?.dispatchEvent(new PointerEvent('pointermove', { pointerType: 'touch' }))
+}
+
 const SelectionMenu = ({ selection, icon, subtitleSettings, footerAction }: {
   selection: PlayerSelection
   icon: ComponentChildren
@@ -231,7 +238,7 @@ const SelectionMenu = ({ selection, icon, subtitleSettings, footerAction }: {
       </PopoverTrigger>
       <PopoverPopup className="media-surface media-popover media-popover--menu">
         {view === 'settings' && subtitleSettings ? (
-          <div className="stub-menu stub-settings" role="dialog" aria-label={intl.formatMessage({ id: 'Subtitle settings', defaultMessage: 'Subtitle settings' })}>
+          <div className="stub-menu stub-settings" role="dialog" onScroll={menuScrolled} aria-label={intl.formatMessage({ id: 'Subtitle settings', defaultMessage: 'Subtitle settings' })}>
             <div className="stub-menu__header">
               <button type="button" className="stub-menu__back" onClick={() => setView('tracks')}>
                 <BackArrowIcon className="media-icon" />
@@ -335,7 +342,7 @@ const SelectionMenu = ({ selection, icon, subtitleSettings, footerAction }: {
             ) : (
               <div className="stub-menu__heading">{selection.label}</div>
             )}
-            <div className="stub-menu__items">
+            <div className="stub-menu__items" onScroll={menuScrolled}>
               {choices.map(choice => {
                 const selected = choice.id === selection.selectedId
                 return (
