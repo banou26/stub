@@ -36,8 +36,7 @@ const graph = vi.hoisted(() => ({
   exports: 0,
 }))
 vi.mock('../../../src/worker/graph', () => ({
-  enableGraph: () => graph.boots(),
-  setReadStore: () => {},
+  startGraph: () => graph.boots(),
   keepEpisodes: (kept: boolean) => { graph.episodesKept = kept },
   exportAnswers: async () => {
     graph.exports++

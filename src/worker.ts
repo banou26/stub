@@ -39,7 +39,7 @@ void expose<typeof sessionResolvers>(
   }
 )
 
-const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, remoteAccount, remoteCheck, remotePicker, remotePlayer, searchAgain, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, setReadStore, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits, readChapter } = await expose<WorkerResolvers>(
+const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, remoteAccount, remoteCheck, remotePicker, remotePlayer, searchAgain, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, startGraph, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits, readChapter } = await expose<WorkerResolvers>(
   {},
   {
     transport: worker,
@@ -51,12 +51,8 @@ const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRe
 await setMergeOrder(readMergeOrder())
 watchMergeOrder(() => { void setMergeOrder(readMergeOrder()) })
 
-// AWAITED, and that is load bearing. `setReadStore` does not return until the engine has opened and
-// the boot pass has run, measured at 1,031 ms (527 ms engine, 497 ms pass, 2026-09-12). Left as a bare
-// `void`, every subscription opened inside that window resolves its store ONCE at subscribe time and
-// keeps the legacy one for its whole life, and the home row's `mediaPage` subscribes on first render
-// and never tears down.
-await setReadStore('graph')
+// Every subscription needs a seeded catalogue and a running scheduler on its first read.
+await startGraph()
 
 // Awaited for the same reason: the page's first question must not reach a source turned off in Settings.
 await setDisabledSources(readDisabledSources())

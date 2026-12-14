@@ -768,16 +768,8 @@ const normalizeMovieAsEpisode = (media: GQLMedia): GQLEpisode =>
  * undefined skips the suffix below, so the uri stays the BARE `nf:<showId>`, the episode filter stops
  * filtering and every season's episodes are attached, and the caller then links the cluster's handles
  * to it. Two runs of one show that both fail to resolve therefore receive the identical show-level uri
- * and union-find welds them, permanently, which is the exact failure this source's season scoping
- * exists to prevent.
- *
- * Measured over 33 multi-season Netflix series and 105 runs: refusing into the show-level id accounted
- * for 30 of 41 welds, and declining to mint anything drops that to 11. The cost is the 56 runs that
- * resolve to no season showing no Netflix row at all, which is the tradeoff already taken for imdb in
- * worker/store/db.ts: a link that has to assert a false identity to exist is not worth having.
- *
- * Callers that do NOT attach cluster handles pass false, because a direct `nf:<id>` browse is the user
- * naming that Netflix title and welds nothing.
+ * and a shared id can collapse two runs into one. In a sample of 33 Netflix series, removing
+ * this fallback reduced false joins from 41 to 11. A direct visit can still use the show id.
  */
 /**
  * What a search may offer: FILMS ONLY, for the same reason justwatch's `showRequiresSeason` refuses a
@@ -834,21 +826,8 @@ const assembleMedia = (
     media.id = `${media.id}-${seasonNumber}`
     media.uri = toUri({ origin, id: media.id })
     media.scope = 'RUN'
-    // A SEASON-scoped media may never carry the SHOW's year, and only the id used to be rewritten here.
-    //
-    // `normalizeTitle` stamps `title.year`, which is Netflix's year for the whole TITLE, so
-    // every season of a show carried its FIRST season's year. That is not merely inaccurate: it welds
-    // seasons together by a route that looks nothing like a date problem. `profileCluster` derives its
-    // `years` set from every member's startDate and `fuzzyMergeMediaClusters` buckets by year, so a
-    // season 3 media carrying 2021 is compared against the 2021 clusters, where a shared title is
-    // enough. Measured on production 2026-09-05: `nf:80987039-3` carried 2021 and put Mushoku Tensei
-    // season 3 in season 1's bucket.
-    //
-    // Nothing is asserted instead of guessing, because unOGS gives no season premiere to use:
-    // `UnogsEpisode` carries epid, seasnum, synopsis, title and img, and no air date at all. An absent
-    // date costs this source a year bucket; a wrong one costs a permanent weld, and `graph.link` has no
-    // inverse. `tvmaze/extractor.ts`, `appletv/extractor.ts` and `tmdb/extractor.ts` each fixed exactly
-    // this in their own file; this one was missed.
+    // Netflix gives the show's year and no season premiere. Inheriting the show year put
+    // nf:80987039-3 in the first season's title bucket, so leave the date unknown here.
     media.startDate = undefined
   }
 

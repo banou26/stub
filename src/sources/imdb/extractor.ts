@@ -8,11 +8,8 @@ import type { Resolvers, Media as GQLMedia } from '../../generated/schema/types.
 // `origin = 'imdb'` there was no name, no icon and no row, so the link was carried the whole way and
 // dropped one line short of the screen.
 //
-// It will never resolve a media, and that is not a gap to be filled later. An IMDb `tt` id names the
-// SHOW and IMDb models no seasons, so there is no season-level id to ask it about: `worker/store/db.ts`
-// keeps imdb in `SHOW_LEVEL_ORIGINS` for exactly that reason and demotes every imdb handle to PART_OF.
-// A resolver here would have to answer a show-level id with something, and everything it could answer
-// is the defect that Set exists to prevent.
+// An IMDb show id names the whole series. The graph profiles this origin as a container
+// (worker/graph/plugins/origins.ts), so it cannot identify a particular season.
 //
 // `metadataOnly` keeps it out of the playback paths; `isApiOnly` false is what lets `originPage`'s
 // IsNotApiOnly filter return it, which is the whole point of the file.

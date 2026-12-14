@@ -17,11 +17,11 @@
 import { beforeAll, expect, test } from 'vite-plus/test'
 
 import { resolvers } from '../../../../src/sources/kitsu/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { pageAfter } from './page-visits'
 import { media, sameAs, title } from './plugins/fixtures'
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 type Page = 'SUMMER 2026' | 'FALL 2026' | 'WINTER 2027' | 'SPRING 2013'
 type Row = Record<string, unknown>

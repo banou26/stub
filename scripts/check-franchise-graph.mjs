@@ -8,8 +8,7 @@
  * `utils/franchise-flow.ts` are unit tested; everything below the mapping is only checkable here.
  *
  * WHAT IT ASSERTS, and each of these caught something while it was being written:
- *  - the works draw, and each carries the session flags in its href (a work opened from here has to
- *    land on an address that reproduces the page it came from),
+ *  - the works draw, each linking to a canonical media address,
  *  - the highlight FOLLOWS THE POINTER, checked by moving between two works rather than against an
  *    "unhovered" baseline: the modal fills the window and a fitted graph can put a box under any
  *    corner, so there is no reliable place to park the pointer,
@@ -23,19 +22,17 @@
  * Run it from inside the repo, against a `vp build` output:
  *   node_modules/.bin/vp build && node scripts/check-franchise-graph.mjs
  *
- * Env: URI, CHROME_PATH (defaults to `which google-chrome-stable`, since playwright's bundled
- * chromium is a version behind the one in the nix store).
+ * Env: URI, CHROME_PATH (optional browser executable).
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ROOT = new URL('../build/', import.meta.url).pathname
 const TYPES = { '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.map': 'application/json' }
 const fileFor = (p) => { const c = join(ROOT, normalize(p).replace(/^(\.\.[/\\])+/, '')); try { if (statSync(c).isFile()) return c } catch {} return extname(p) ? undefined : join(ROOT, 'index.html') }
-const server = createServer((rq, rs) => {
+await using server = createServer((rq, rs) => {
   const f = fileFor(decodeURIComponent(rq.url.split('?')[0]))
   if (!f) { rs.writeHead(404); rs.end(); return }
   rs.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream' })
@@ -43,14 +40,13 @@ const server = createServer((rq, rs) => {
 })
 await new Promise(r => server.listen(0, r))
 const origin = `http://localhost:${server.address().port}`
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+await using browser = await probeBrowser()
 const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } })
 const errors = []
 page.on('pageerror', e => errors.push(String(e?.message ?? e)))
 
 const uri = process.env.URI ?? 'ag:(anilist:178789,anizip:18727,cr:G24H1N3MP-GS00374452,jw:222366-490814,kitsu:49002,mal:59193,offline:mal-59193)'
-await page.goto(`${origin}/media/${encodeURIComponent(uri)}?graph=1&store=graph`, { waitUntil: 'domcontentloaded' })
+await page.goto(`${origin}/media/${encodeURIComponent(uri)}`, { waitUntil: 'domcontentloaded' })
 await page.waitForSelector('[data-franchise-open]', { timeout: 60_000 })
 await page.click('[data-franchise-open]')
 await page.waitForTimeout(4_000)
@@ -100,6 +96,10 @@ for (let i = 0; i < boxes.length; i += 1) {
     relations: document.querySelectorAll('.edge.lit').length,
   }))
   console.log(`  node ${i}: ${JSON.stringify(row)}`)
+  if (!row.href?.startsWith('/media/') || new URL(row.href, origin).search) {
+    console.log(`FAIL: node ${i} does not link to a canonical media address`)
+    process.exitCode = 1
+  }
 }
 
 if (first.lit !== first.hovered || first.lit < 0) { console.log('FAIL: the lit work is not the hovered one'); process.exitCode = 1 }
@@ -110,4 +110,3 @@ if (!first.edges && !second.edges) { console.log('FAIL: hovering a work lights n
 console.log('PAGE ERRORS:', errors.length ? errors.slice(0, 4) : 'none')
 
 if (!shot.works || !shot.firstHref) { console.log('FAIL: the franchise graph did not draw'); process.exitCode = 1 }
-await browser.close(); server.close()

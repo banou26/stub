@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 
 import * as justwatch from '../../../../src/sources/justwatch/extractor'
 import * as simkl from '../../../../src/sources/simkl/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -52,7 +52,7 @@ const ingest = async (rows: { uri: string }[]) => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingest([
     ...await search(justwatch, justwatchAnswers(JUSTWATCH_STAR_WARS), 'star wars'),
     ...await search(justwatch, justwatchAnswers(JUSTWATCH_LION_KING), 'the lion king'),

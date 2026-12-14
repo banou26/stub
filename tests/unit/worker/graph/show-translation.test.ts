@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { resolvers as tvdb } from '../../../../src/sources/tvdb/extractor'
 import { synopsesIn, translationFirst } from '../../../../src/sources/translations'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -56,7 +56,7 @@ const shown = async (uri: string, language: string) => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await pass([season(1, '2020-11-08'), season(2, '2022-11-06'), await tvdbRow('en-US')])
 }, 300_000)
 

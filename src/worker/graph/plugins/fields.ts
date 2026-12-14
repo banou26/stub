@@ -9,14 +9,8 @@
  *
  * WHAT THEY PROMISE. Same rows, merge order and turned off sources, same output, whatever order the
  * rows arrived in. The members are sorted once, by score descending and then by uri, weighed by the
- * viewer's merge order (`mergeWeights`), and every rule below reads that one order:
- * `aggregate.ts:379-381` records today's reduce as "non-deterministic between loads" because a tie
- * inside one score tier fell to arrival order, and that is the one behaviour change 6.3 asks for.
- *
- * TWO DIFFERENCES FROM `src/worker/store/aggregate.ts`, both named in 6.3:
- * - ties inside a score tier are broken by uri, never by arrival order,
- * - the SINGLETON PATH IS GONE (`aggregate.ts:308-317` returned the member's own uri, origin and url
- *   with no normalization). One rule for every cluster size, so a cluster of one is a cluster.
+ * viewer's merge order (`mergeWeights`). Break ties by uri so the arrival order cannot affect
+ * the result. A cluster of one follows the same normalization rules as a larger cluster.
  *
  * WHY NOT THE GENERATED `Media`. 6.3 adds four fields the schema does not carry yet (`kind`,
  * `scope`, `provenance`, `anomalies`) and an `INCLUDES` value of `MediaHandleRelation`, so the
@@ -278,8 +272,7 @@ const reconcileCategories = (categories: string[]): string[] =>
   CATEGORY_PICKS.flatMap(pick => categories.find(category => pick.includes(category)) ?? [])
 
 /**
- * A merged title's genres, tags or studios, one spelling each, for both read paths (this one and
- * `src/worker/store/aggregate.ts`).
+ * A merged title's genres, tags or studios, one spelling each.
  *
  * The labels arrive best-scored member first, so the spelling kept is that member's: AniList's
  * "Sci-Fi" survives and a lower-scored "sci-fi" folds into it. Case-insensitive, and genres go by

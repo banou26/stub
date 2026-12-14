@@ -13,7 +13,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { PluginId, PluginOutput, Scope } from '../../../../../src/worker/graph/plugins/contract'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -42,7 +42,7 @@ const empty = (scope: Scope = { full: true }): PluginOutput =>
   ({ scope, nodes: [], edges: [], links: [], episodeLinks: [] })
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // contested: two anilist runs claiming one mal row, the AoT Final Chapters shape (8.6)
     await answer('media', media('anilist:10', { titles: [title('en', 'Final Chapters Part 1')], handles: [sameAs(media('mal:51535'))] })),

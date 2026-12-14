@@ -12,12 +12,11 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 import { existsSync, readFileSync } from 'node:fs'
 
 import { closeGraph } from '../../../../src/worker/graph/engine'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { graphReady } from '../../../../src/worker/graph/schema'
 import { contentHash } from '../../../../src/worker/graph/hash'
 import { ingestAnswers, replayAnswers } from '../../../../src/worker/graph/ingest'
 import { flushAnswers, recordAnswers, type AnswerKind, type AnswerRow } from '../../../../src/worker/graph/answers'
-import { lastWriteLongestArray } from '../../../../src/worker/store/graph'
 import { listen } from '../../../../src/worker/store/events'
 
 const CORPUS = new URL('../../../../corpus/season/summer-2026/answers.jsonl', import.meta.url).pathname
@@ -85,16 +84,29 @@ const emissions = async <T>(run: () => Promise<T>): Promise<{ result: T, events:
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
 })
 
 afterAll(async () => {
   await closeGraph()
 })
 
-// (a) THE ROUND TRIP. The log is the source of truth and `Media.raw` is its fold, so folding the same
-// answers through the old store's rule has to produce the same row, field for field. The four answers
-// carry all five cases `store/graph.test.ts` pins, which 9.2 moves here.
+// Independent specification of the fold: newer scalar values win, longer lists win except for a
+// shrinking airing schedule, ties take the newer list. Keep this separate from the ingest merge.
+function lastWriteLongestArray<T extends Record<string, unknown>>(incoming: T, existing: T): T {
+  const result = { ...existing } as Record<string, unknown>
+  for (const key in incoming) {
+    const val = incoming[key]
+    if (Array.isArray(val)) {
+      const ex = existing[key as keyof T]
+      result[key] = (key !== 'airingSchedule' && Array.isArray(ex) && ex.length > val.length) ? ex : val
+    } else {
+      result[key] = val ?? existing[key as keyof T]
+    }
+  }
+  return result as T
+}
+
 // Mutation: drop the `current.length > value.length` guard in `mergeFields` (an incoming empty array
 // then beats a filled one) and the row ends with no titles.
 const title = (language: string, text: string) => ({ language, title: text, score: 1 })
@@ -134,7 +146,7 @@ test('a sequence of answers for one uri rebuilds exactly the row lastWriteLonges
 // AniList's not-yet-aired list loses an entry every time one airs and is empty once the run ends, so
 // longest-wins would keep the first list a tab ever saw, dates AniList has since moved included.
 // Mutation: drop the `airingSchedule` exemption from either merge and the row keeps the first list.
-test('a fresh schedule replaces the stored one in both merges, though it is shorter or empty', async () => {
+test('a fresh schedule replaces the stored one even when shorter or empty', async () => {
   const answers = [
     media('anilist:1195516', { airingSchedule: [
       { episodeNumber: 4, airingAt: 'Fri, 16 Oct 2026 14:00:00 GMT' },

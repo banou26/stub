@@ -28,27 +28,18 @@
  * whole claim is that looking at the graph does not change it. The trace reads the tables where they
  * stand.
  *
- * THE FOUR EMPTY ANSWERS ARE FOUR DIFFERENT FACTS (`reason`), and telling them apart is the single
- * most useful thing the panel does: `not-enabled` (the flag is down, so there is no engine at all),
- * `graph-empty` (an engine with nothing in it), `no-row` (the uri names no `Media` row) and
- * `no-cluster` (a row that no pass has clustered yet). A panel that answered "nothing" to all four
- * would send every reader to read the ingest.
+ * A missing row, a row awaiting a cluster and an empty graph have distinct reasons so the
+ * debug page can explain each state.
  */
 import type { AnswerKind } from './answers'
 import type { Graph } from './engine'
 
-import { graphEnabled } from './engine'
 import { readOnlyQuery } from './plugins/runner'
 import { addressUris } from './read'
 import { graphReady, GRAPH_NODE_TABLES, GRAPH_REL_TABLES } from './schema'
 
-/**
- * Why a bundle carries no cluster. Absent when one resolved.
- *
- * `not-enabled` is answered without touching the engine, so a page carrying neither flag never
- * fetches the 22 MB wasm to be told the flag is down.
- */
-export type TraceReason = 'no-row' | 'no-cluster' | 'graph-empty' | 'not-enabled'
+/** Why a bundle carries no cluster. Absent when one resolved. */
+export type TraceReason = 'no-row' | 'no-cluster' | 'graph-empty'
 
 /**
  * The cluster the address landed on, and the page it would draw (6.5).
@@ -462,12 +453,6 @@ const emptyBundle = (
 export const traceGraph = async (uri: string): Promise<TraceBundle> => {
   const asked = uri ?? ''
   const started = performance.now()
-  // BEFORE `graphReady`, deliberately: with the flag down there is no engine to ask, and opening one
-  // to report that the flag is down would fetch 22 MB to answer a question about a query parameter
-  if (!graphEnabled()) {
-    return emptyBundle(asked, 'not-enabled', {}, { statements: 0, ms: 0 })
-  }
-
   const { query } = await graphReady()
   const { read, spent } = readerOf(query)
   const cost = () => ({ statements: spent(), ms: Math.round(performance.now() - started) })
@@ -870,7 +855,6 @@ export const traceGraph = async (uri: string): Promise<TraceBundle> => {
  * follows. Returns null when no row carries that `seq`, which is what a stale provenance looks like.
  */
 export const traceAnswer = async (seq: number): Promise<TraceAnswerDetail | null> => {
-  if (!graphEnabled()) return null
   if (!Number.isSafeInteger(seq)) return null
   const { query } = await graphReady()
   const { read } = readerOf(query)

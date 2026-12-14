@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from 'node:fs'
 
 import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../../src/worker/graph/plugins/runner'
@@ -68,7 +68,7 @@ const SHORT_ONLY =
   'Rudeus brings Roxy into his happy home. She begins teaching at the Ranoa University of Magic.'
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // the ratchet: one answer said CONTAINER, a later one said RUN
     await answer('media', media('jw:tm1', { scope: 'CONTAINER', titles: [title('en', 'Frieren')] })),

@@ -15,7 +15,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { LinkProposal, PluginId, Scope } from '../../../../../src/worker/graph/plugins/contract'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -77,7 +77,7 @@ const runProfile = async () => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // 1. unknown-scope: a uri named by a claim whose node carries no scope, and never described
     await answer('media', media('mal:100', { titles: [title('en', 'One')], handles: [{ relation: 'SAME_AS', node: bare('kitsu:100') }] })),

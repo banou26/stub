@@ -8,14 +8,14 @@
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { originSeedsFrom, seedOrigins } from '../../../../src/worker/graph/seed-origins'
 import { answer, rowsOf } from './plugins/fixtures'
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
 })
 
 afterAll(async () => {

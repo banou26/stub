@@ -14,7 +14,7 @@
  *
  * CONTROLS, each printed, and any failure exits 2 rather than reporting a result:
  *   (a) a LINK whose hostname ends with imdb.com exists on the same page. An imdb id can ONLY render
- *       through the PART_OF path (`SHOW_LEVEL_ORIGINS` in worker/store/db.ts), so its presence proves
+ *       through the PART_OF path (`SHOW_LEVEL_ORIGINS` in worker/graph/plugins/origins.ts), so its presence proves
  *       the render path this check depends on is alive.
  *   (b) a LINK whose hostname is anilist.co or kitsu.io exists, proving the header rendered its
  *       SAME_AS members at all.
@@ -31,13 +31,11 @@
  * Headless and muted: it reads the DOM and nothing else. The version line is printed first; a run
  * whose version does not match the pushed sha is discarded, not read.
  */
-import { chromium } from 'playwright'
-import { execFileSync } from 'node:child_process'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ORIGIN = process.argv[2] ?? 'https://anime.fkn.app'
 const QUERY = process.argv[3] ?? 'Spy x Family'
 const PROVIDER_HOST = process.argv[4] ?? 'hulu.com'
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
 
 // the hosts of PACKAGE_ORIGIN_MAP (src/sources/justwatch/id.ts), keyed the way a rendered url reads
 const HOST_ORIGIN = {
@@ -71,7 +69,7 @@ const membersOf = ag => ag.replace(/^ag:\(|\)$/g, '').split(',').filter(Boolean)
 const hostOf = href => { try { return new URL(href).hostname } catch { return '' } }
 const endsWith = (host, suffix) => host === suffix || host.endsWith(`.${suffix}`)
 
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+await using browser = await probeBrowser()
 const page = await browser.newPage()
 await page.goto(`${ORIGIN}/`, { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(8000)

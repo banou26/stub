@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { Plugin, PluginId, PluginRow } from '../../../../../src/worker/graph/plugins/contract'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -39,7 +39,7 @@ const profileUris = async (by: string) =>
   (await rowsOf('MATCH (n:MediaProfile) WHERE n.by = $by RETURN n.uri AS uri ORDER BY n.uri', { by })).map(row => row.uri)
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     await answer('media', media('mal:1', { titles: [title('en', 'Frieren')], handles: [sameAs(media('kitsu:9'))] })),
     await answer('media', media('mal:2', { titles: [title('en', 'Ranking of Kings')] })),

@@ -25,7 +25,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, writeAskClaim } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -173,7 +173,7 @@ const ranges = async () => (await rowsOf(
 }))
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers(await answers())
   // the `containing` answer of 4.4, as the consumer writes it: one claim per run, from the run's key
   // member to the ONE season that holds it, stamped `ask` and claiming no sameness

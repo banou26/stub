@@ -7,7 +7,7 @@
  * for where the cases came from and for the rule about where an expected answer may come from.
  *
  * Every field below is validated by `validateCase` and every case file is put through it by
- * `tests/unit/worker/corpus/current-store.test.ts`, because a corpus that silently skips a malformed
+ * `tests/unit/worker/corpus/graph-store.test.ts`, because a corpus that silently skips a malformed
  * file reports a pass it never had.
  */
 

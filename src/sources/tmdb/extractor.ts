@@ -213,11 +213,8 @@ const normalizeMedia = (m: TmdbMedia, seasonNumber?: number): GQLMedia =>
     covers: img(m.poster, SCORE),
     banners: img(m.banner, SCORE),
     averageScore: percentScore(m.score, 10),
-    // Only the SHOW-level media may carry the show's year. A season-scoped one must not: TMDB's search
-    // page yields one year for the whole series, so stamping it on season 3 puts season 1's year into
-    // that cluster's `years` set, and fuzzyMergeMediaClusters buckets by year, so the two seasons meet
-    // in one bucket where a shared title welds them. Same defect as tvmaze/extractor.ts. A season is
-    // dated by its own first episode instead, in getMedia.
+    // A show date makes later seasons candidates for a title match with the first season.
+    // Leave the date unknown on a season until getMedia finds its first episode.
     startDate: seasonNumber == null && m.year ? String(m.year) : undefined,
   })
 

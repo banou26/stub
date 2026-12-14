@@ -32,7 +32,7 @@ import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 import type { CatalogLookup } from '../../../../../src/tracking/identity'
 
 import { identify } from '../../../../../src/tracking/identity'
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { resetPassState } from '../../../../../src/worker/graph/plugins/runner'
 import { clearReadCache, episodesOf, resolveMedia } from '../../../../../src/worker/graph/read'
@@ -42,7 +42,7 @@ import {
 } from '../../../../../src/worker/graph/scheduler'
 import { answer, episode, media, rowsOf, sameAs, title } from './fixtures'
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 const truncate = async (): Promise<void> => {
   const { query } = await graphReady()

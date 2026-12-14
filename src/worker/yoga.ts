@@ -13,7 +13,7 @@ import { configureRemoteExtractor, fetchRemoteCatalogItems, findRemoteSubtitles,
 import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
-import { enableGraph, exportAnswers, exportAsks, graphCounts, setMergeOrder, setReadStore, traceAnswer, traceGraph } from './graph'
+import { startGraph, exportAnswers, exportAsks, graphCounts, setMergeOrder, traceAnswer, traceGraph } from './graph'
 import { stubTrackerLink } from '../sources/stub/tracker'
 import { fetchImdbTitleCredits } from '../sources/omdb/extractor'
 import { fetchPerson, fetchPersonCreditsPage, type PersonCursors } from '../person'
@@ -52,18 +52,8 @@ export const yoga = createYoga<Omit<ServerContext, keyof YogaInitialContext>, Us
 export const osraResolvers = {
   handleRequest: (input: RequestInfo | URL, init?: RequestInit) =>
     yoga.handleRequest(new Request(input, init), {}),
-  // The page owns the `?graph` flag and hands it over once, right after spawning the worker.
-  // THE ONE PLACE THE LIVE PASS IS WIRED: `scheduler` is off by default so a caller driving
-  // `runPlugins` itself can never race a pass woken by the bus (`./graph/index.ts`).
-  setGraphEnabled: (enabled: boolean) => enableGraph(enabled, { scheduler: true }),
-  // `?store=graph` IMPLIES `?graph`, and this is the one place that implication lives: a read path
-  // over an engine nobody booted answers an empty page forever, and the failure looks like an empty
-  // store rather than like a missing flag. The engine is awaited before the switch moves, so the
-  // first read of the session cannot land between the two.
-  setReadStore: async (store: 'graph' | 'legacy') => {
-    if (store === 'graph') await enableGraph(true, { scheduler: true })
-    setReadStore(store)
-  },
+  // Wait for the page's merge order before starting the first pass.
+  startGraph: () => startGraph({ scheduler: true }),
   // the sources turned off in Settings, handed over before the page's first question and again on every change
   setDisabledSources: (origins: string[]) => setDisabledOrigins(origins),
   // the country picked in Settings, handed over the same way

@@ -1,14 +1,7 @@
 /**
- * Do Netflix episodes reach the PAGE, on each store, for each Mushoku Tensei season?
- *
- * The deliverable of the `containing`-ask work is not a green test, it is a source badge on a real
- * route, so this counts the one thing a user can see: episodes whose `handles[].node.origin` is
- * `nf`. Modelled on `scripts/check-graph-read.mjs` (static server over `build/`, headless muted
- * Chrome, the CLIENT'S OWN documents through `window.__stubGraphQL`, so the payload comes back
- * through the real yoga and whichever read store the flags selected).
- *
- * Two arms per route, the legacy one the control: a number that moves on both stores is the source
- * changing, and a number that moves on the graph alone is this work.
+ * Count the Netflix episodes each season's media view receives through its own GraphQL subscription.
+ * A second query checks which of those episodes include a synopsis. Optional CLICKS exercises the
+ * same route through the relation cards a viewer would use.
  *
  * Run it from inside the repo, against a `vp build` output:
  *   node_modules/.bin/vp build && node scripts/check-netflix-episodes.mjs
@@ -18,12 +11,11 @@
  * (semicolon separated `startUri|card text|card text`), which is the only arm that measures what a
  * person actually does.
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ROOT = new URL('../build/', import.meta.url).pathname
 const DEFAULT_ROUTES = [
@@ -57,7 +49,7 @@ const fileFor = (pathname) => {
   return extname(pathname) ? undefined : join(ROOT, 'index.html')
 }
 
-const server = createServer((request, response) => {
+await using server = createServer((request, response) => {
   const file = fileFor(new URL(request.url, 'http://localhost').pathname)
   if (!file) {
     response.writeHead(404).end()
@@ -80,7 +72,7 @@ const documentNamed = (file, name) => {
 
 const MEDIA_FRAGMENT = documentNamed('../src/worker/resolvers/media/fragment.ts', 'MediaFragment')
 const EPISODE_FRAGMENT = documentNamed('../src/worker/resolvers/episode/fragment.ts', 'EpisodeFragment')
-const MEDIA_MODAL = documentNamed('../src/router/home/media-modal.tsx', 'GetMediaModal')
+const MEDIA_MODAL = documentNamed('../src/router/home/media-details.tsx', 'GetMediaDetails')
 const MODAL_DOCUMENT = [MEDIA_MODAL, MEDIA_FRAGMENT, EPISODE_FRAGMENT].join('\n')
 
 // A PROBE, not the page: the client's own `EpisodeFragment` asks a handle node for its uri and
@@ -108,25 +100,23 @@ const PROBE_DOCUMENT = `
   }
 `
 
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-// headless because nothing here watches a transfer, and muted because this is the owner's machine
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+await using browser = await probeBrowser()
 
-const arm = async (label, uri, query) => {
+const readRoute = async (name, uri) => {
   const context = await browser.newContext()
   const page = await context.newPage()
   const lines = []
   page.on('console', message => lines.push(message.text()))
   page.on('pageerror', error => lines.push(`pageerror: ${String(error?.message ?? error)}`))
 
-  await page.goto(`${origin}/media/${uri}?${query}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${origin}/media/${uri}?export=query`, { waitUntil: 'domcontentloaded' })
   const installed = await page
     .waitForFunction(() => typeof window.__stubGraphQL === 'function', null, { timeout: 30_000 })
     .then(() => true)
     .catch(() => false)
   if (!installed) {
     await context.close()
-    return { label, uri, installed: false, lines }
+    return { name, uri, installed: false, lines }
   }
 
   const result = await page.evaluate(async ([modal, probe, target, settleMs]) => {
@@ -150,7 +140,7 @@ const arm = async (label, uri, query) => {
   const originsOf = (episode) => (episode?.handles ?? []).map(handle => handle?.node?.origin).filter(Boolean)
   const counted = (want) => episodes.filter(episode => originsOf(episode).includes(want)).length
   return {
-    label,
+    name,
     uri,
     installed: true,
     failed: result.failed,
@@ -161,8 +151,7 @@ const arm = async (label, uri, query) => {
     },
     episodes: episodes.length,
     nf: counted('nf'),
-    // the controls: an origin that DOES reach the page on both stores, so a zero above is a zero
-    // about Netflix and not about the probe
+    // These sources distinguish missing Netflix episodes from an empty response.
     cr: counted('cr'),
     anizip: counted('anizip'),
     // 1d's probe: Netflix's own season endpoint is the only thing that describes an nf episode
@@ -193,12 +182,7 @@ const arm = async (label, uri, query) => {
 }
 
 const rows = []
-for (const [name, uri] of ROUTES) {
-  const graph = await arm(`${name} graph`, uri, 'graph=1&store=graph&export=query')
-  // `store=legacy` is REQUIRED since the 2026-09-13 flip, or this control reads the graph as well
-  const legacy = await arm(`${name} legacy`, uri, 'graph=1&store=legacy&export=query')
-  rows.push({ name, uri, graph, legacy })
-}
+for (const [name, uri] of ROUTES) rows.push(await readRoute(name, uri))
 
 /**
  * What is on screen: the address, the title, the relation cards and the SOURCE BADGE of every
@@ -240,14 +224,6 @@ const settle = async (page) => {
 }
 
 /**
- * THE OWNER'S OWN PATH, and the reason this file exists twice over.
- *
- * Every arm above PASTES a route uri and drives `window.__stubGraphQL` with it. A person does not:
- * they open one page and CLICK the relation cards, and until 2026-09-13 no measurement in this repo
- * had ever done that, which is how two of this show's five runs went a whole round unmeasured. A
- * click is also the only thing that can see a defect of the click itself, such as an href that drops
- * the store flag.
- *
  * `CLICKS` is one walk per entry, `startUri|card text|card text`, the text being whatever the
  * relation card reads (wouter renders the href, playwright matches the text). The Netflix count is
  * read off the RENDERED EPISODE ROWS, with the Crunchyroll count beside it as the control: a walk
@@ -261,7 +237,7 @@ for (const spec of (process.env.CLICKS ?? '').split(';').filter(Boolean)) {
   const lines = []
   page.on('console', message => lines.push(message.text()))
   page.on('pageerror', error => lines.push(`pageerror: ${String(error?.message ?? error)}`))
-  await page.goto(`${origin}/media/${start}?graph=1&store=graph&export=query`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${origin}/media/${start}`, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('.episodes, .content > .header > .title', { timeout: 30_000 }).catch(() => {})
   const stops = [{ step: `open ${start}`, ...await settle(page) }]
   for (const step of steps) {
@@ -282,9 +258,6 @@ for (const spec of (process.env.CLICKS ?? '').split(';').filter(Boolean)) {
   walks.push({ spec, stops, lines })
 }
 
-await browser.close()
-server.close()
-
 const cell = (result) =>
   !result.installed ? 'NOT INSTALLED'
     : result.failed ? `THREW ${result.failed}`
@@ -292,23 +265,21 @@ const cell = (result) =>
         : `${result.nf} of ${result.episodes}`
 
 console.log('')
-console.log('| route | graph nf | legacy nf | graph cr | legacy cr | graph anizip | legacy anizip | graph nf described | legacy nf described |')
-console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- |')
+console.log('| route | nf | cr | anizip | nf described |')
+console.log('| --- | --- | --- | --- | --- |')
 for (const row of rows) {
-  console.log(`| ${row.name} | ${cell(row.graph)} | ${cell(row.legacy)} | ${row.graph.cr} | ${row.legacy.cr} | ${row.graph.anizip} | ${row.legacy.anizip} | ${row.graph.nfDescribed} of ${row.graph.nfProbed} (cr control ${row.graph.crDescribed}) | ${row.legacy.nfDescribed} of ${row.legacy.nfProbed} (cr control ${row.legacy.crDescribed}) |`)
+  console.log(`| ${row.name} | ${cell(row)} | ${row.cr} | ${row.anizip} | ${row.nfDescribed} of ${row.nfProbed} (cr control ${row.crDescribed}) |`)
 }
 
 for (const row of rows) {
   console.log(`\n[${row.name}] ${row.uri}`)
-  for (const arm of [row.graph, row.legacy]) {
-    console.log(`  ${arm.label}: _id ${arm.media?._id} cluster ${arm.media?.uri}`)
-    console.log(`    handles: ${(arm.media?.handleUris ?? []).join(' ')}`)
-    console.log(`    nf episode map: ${(arm.nfMap ?? []).join(' | ') || '(none)'}`)
-    if (DUMP_CONSOLE) {
-      const pattern = new RegExp(process.env.CONSOLE_GREP ?? 'DIAG|Netflix|netflix|nf:|unogs')
-      const interesting = arm.lines.filter(line => pattern.test(line))
-      for (const line of interesting.slice(0, 400)) console.log(`    | ${line}`)
-    }
+  console.log(`  _id ${row.media?._id} cluster ${row.media?.uri}`)
+  console.log(`  handles: ${(row.media?.handleUris ?? []).join(' ')}`)
+  console.log(`  nf episode map: ${(row.nfMap ?? []).join(' | ') || '(none)'}`)
+  if (DUMP_CONSOLE) {
+    const pattern = new RegExp(process.env.CONSOLE_GREP ?? 'DIAG|Netflix|netflix|nf:|unogs')
+    const interesting = row.lines.filter(line => pattern.test(line))
+    for (const line of interesting.slice(0, 400)) console.log(`    | ${line}`)
   }
 }
 
@@ -340,13 +311,13 @@ const unwalked = walks.filter(walk => walk.stops.some(stop => stop.missing))
 if (unwalked.length) {
   console.log(`FAIL: ${unwalked.length} walk(s) named a relation card the page does not draw: ${
     unwalked.map(walk => walk.spec).join(' ; ')}`)
-  process.exit(1)
+  process.exitCode = 1
 }
 
-const zeroed = rows.filter(row => row.graph.nf === 0)
+const zeroed = rows.filter(row => !row.nf)
 console.log('')
 if (zeroed.length) {
   console.log(`FAIL: ${zeroed.length} of ${rows.length} route(s) show no Netflix episode on the graph store: ${zeroed.map(row => row.name).join(' ')}`)
-  process.exit(1)
+  process.exitCode = 1
 }
-console.log('ok: every route shows Netflix episodes on the graph store')
+if (!process.exitCode) console.log('ok: every route shows Netflix episodes on the graph store')

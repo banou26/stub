@@ -641,9 +641,8 @@ test('a run with no count of its own still links, as it always did', async () =>
  * THE SEARCH PATH INHERITS THE PICKER'S GUARDS, which it had none of until 2026-09-09.
  *
  * It compared premiere dates itself and took the nearest, where `pickSimilarSeason` refuses an
- * ambiguity, ignores a start date that names only a year, and vetoes a fold. A wrong claim here is
- * not a bad row: `buildHandlesFromUri` mints SAME_AS against every member of the cluster, and
- * `graph.link` is a union-find with no inverse, so it unions two runs for the session.
+ * ambiguity, ignores a start date that names only a year, and vetoes a fold. A wrong selection
+ * would associate a run with another season's episodes.
  *
  * The class is measured rather than imagined. Against the manami database joined to real AniList
  * dates, 82 pairs of RELATED entries premiere within 45 days of each other and clear this file's own

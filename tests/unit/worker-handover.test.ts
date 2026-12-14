@@ -10,8 +10,7 @@ vi.stubGlobal('localStorage', {
   removeItem: (key: string) => { stored.delete(key) },
 })
 vi.stubGlobal('navigator', { languages: ['fr-FR'] })
-// the older store's opt out, which a page ignores
-vi.stubGlobal('location', new URL('http://localhost/title/ag:(anilist:1)?store=legacy'))
+vi.stubGlobal('location', new URL('http://localhost/title/ag:(anilist:1)'))
 
 // every call the page makes on the worker's api, by name
 const handed = vi.hoisted(() => [] as [string, unknown[]][])
@@ -31,10 +30,11 @@ const { writeMergeOrder } = await import('../../src/sources/merge-order')
 const languagesHanded = () => handed.filter(([name]) => name === 'setViewerLanguages').map(([, [languages]]) => languages)
 const mergeOrdersHanded = () => handed.filter(([name]) => name === 'setMergeOrder').map(([, [order]]) => order)
 
-// Mutation: hand `setGraphEnabled(false)` again when `readsLegacyStore(location.href)`, and this address asks for no
-// engine and reads the older store.
-test('a page reads the graph, an address carrying ?store=legacy included', () => {
-  expect(handed.filter(([name]) => name === 'setReadStore' || name === 'setGraphEnabled')).toEqual([['setReadStore', ['graph']]])
+test('the worker boots the catalogue once, with the saved merge order applied before the first pass', () => {
+  const calls = handed.map(([name]) => name)
+  expect(calls.filter(name => name === 'startGraph')).toHaveLength(1)
+  expect(calls.indexOf('setMergeOrder')).toBeLessThan(calls.indexOf('startGraph'))
+  expect(calls.indexOf('startGraph')).toBeLessThan(calls.indexOf('setDisabledSources'))
 })
 
 test('the merge order reaches the worker at start, and again on each change', () => {

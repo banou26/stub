@@ -158,8 +158,7 @@ describe('extractContentId, against real offer urls', () => {
   })
 
   // The regression this file exists for. Reading a fixed index out of an HBO series url returns the
-  // literal 'watch', so every HBO title lands on `hbo:watch` and union-find merges all of them. It was
-  // 25 titles in one 526-title corpus, and graph.link has no inverse.
+  // literal 'watch', so every HBO title would share the same handle. This affected 25 of 526 titles.
   test('an hbo series url does NOT yield the literal "watch"', () => {
     expect(extractContentId('https://play.hbomax.com/video/watch/dae9e532-3714-4f2e-b758-fb9a13def902?utm_source=universal_search'))
       .toBe('dae9e532-3714-4f2e-b758-fb9a13def902')

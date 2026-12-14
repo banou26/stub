@@ -61,8 +61,7 @@ const start = async (wasm: Wasm) => {
   graph.keepEpisodes(false)
   // nor a book's chapters, which only its page and preview ask the reading platforms for
   setDisabledOrigins([...READING_ORIGINS])
-  await graph.enableGraph(true, { scheduler: true })
-  graph.setReadStore('graph')
+  await graph.startGraph({ scheduler: true })
   return createYoga({ schema: createSchema({ typeDefs, resolvers }), maskedErrors: false, logging: false, graphiql: false })
 }
 

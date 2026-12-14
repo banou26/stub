@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 import type { Plugin, PluginId, PluginRow, Scope } from '../../../../../src/worker/graph/plugins/contract'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../../src/worker/graph/plugins/runner'
@@ -91,7 +91,7 @@ const profileUris = async (by: string) =>
   (await rowsOf('MATCH (n:MediaProfile) WHERE n.by = $by RETURN n.uri AS uri ORDER BY n.uri', { by })).map(row => row.uri)
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
 })
 
 afterAll(async () => {

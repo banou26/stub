@@ -5,11 +5,11 @@
 // PART_OF to the show is what the show's page adds.
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
-import { clearReadCache, episodesOf, pageClusters, resolveMedia, setReadStore } from '../../../../src/worker/graph/read'
+import { clearReadCache, episodesOf, pageClusters, resolveMedia } from '../../../../src/worker/graph/read'
 import { DEFAULT_PLUGINS } from '../../../../src/worker/graph/scheduler'
 import { traceGraph } from '../../../../src/worker/graph/trace'
 import { answer, episode, media, partOf, rowsOf, sameAs, title } from './plugins/fixtures'
@@ -23,8 +23,7 @@ const episodes = (uri: string, count: number) =>
     episode(`${uri}-e${index + 1}`, uri, { episodeNumber: index + 1, titles: [title('en', `Episode ${index + 1}`)] }))
 
 beforeAll(async () => {
-  setReadStore('graph')
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers(await Promise.all([
     media('anilist:189046', { ...SEASON, handles: [partOf(media('jw:41257', { titles: [title('en', 'Re:ZERO')] }))] }),
     media('mal:61316', { ...SEASON, episodes: episodes('mal:61316', 19) }),
@@ -40,7 +39,6 @@ beforeAll(async () => {
 beforeEach(() => { clearReadCache() })
 
 afterAll(async () => {
-  setReadStore('legacy')
   await closeGraph()
 })
 

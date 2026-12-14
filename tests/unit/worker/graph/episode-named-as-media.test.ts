@@ -2,7 +2,7 @@
 // titles, and Netflix's season lands a pass later holding those two. Answers recorded on 2026-10-31, cut to what a row reads.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers, writeAskClaim } from '../../../../src/worker/graph/ingest'
 import { episodesOf, resolveMedia } from '../../../../src/worker/graph/read'
@@ -22,7 +22,7 @@ const pass = async () => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers(await Promise.all(BEFORE_NETFLIX.map(row => answer('media', row))))
   await pass()
   await ingestAnswers([await answer('media', NETFLIX)])

@@ -207,11 +207,8 @@ const getMedia = async (id: string, ctx: ExtractorServerContext, details?: boole
     media.episodeCount = 1
     return media
   }
-  // A SHOW with more than one season has no honest episode list here, and this media is show level by
-  // construction: its id is an IMDb id, which `worker/store/db.ts` exempts outright because IMDb
-  // models no seasons. Every media in this store is one run, so `episodeNumber` is within-season, and
-  // `Media.episodes` groups the union by episodeNumber ALONE: flattened seasons put 24 rows on a 14
-  // episode season page, measured live 2026-08-31. The media itself stays, since search mints these ids.
+  // An IMDb series id identifies the whole show. Its episode numbers restart each season, so
+  // publishing all seasons as a single run would put unrelated episodes in the same slot.
   const seasons = title.episodes?.seasons ?? []
   if (seasons.length === 1) {
     media.episodes = (title.episodes?.episodes?.edges ?? [])

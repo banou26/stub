@@ -12,25 +12,15 @@
 // Pure of the extractor on purpose, which reaches every source and urql: the asking and the claiming are here,
 // pinned with no source and no mock, the reading is `similarRows` in ./graph/read.ts, and the resolver only wires them.
 //
-// Every question that is SENT, and what it came to, goes into the `Ask` log (`./graph/asks.ts`,
-// section 7.3) behind the `?graph` flag, so a page with no Crunchyroll button can say whether the
-// origin was never asked, asked and refused, or asked and declined. The log is fire and forget and
-// changes nothing the consumer does: see `note`.
-//
-// An answer the consumer ACCEPTS is additionally written into the graph as a claim stamped
-// `provenance: 'ask'` (3.3, 4.4, migration step 4): `SAME_AS` for an answer that IS the run, `PART_OF`
-// for a `containing` answer that merely holds it. The log row is not the claim and the claim is not
-// the log row: a declined or refused ask writes its row and no claim, which is how "asked and turned
-// down" stays a different fact from "never asked". See `claim`.
+// The Ask log records every sent question once it settles. Only an accepted answer also adds a claim,
+// stamped with provenance 'ask'. A declined or refused question must leave the evidence unchanged.
 import type { SimilarMediaInput } from '../generated/schema/types.generated'
 import type { AskOutcome } from './graph/asks'
 import type { Media } from './store/types'
 import type { RequestContext } from './request-context'
 
-import { upsertMedia } from './store/db'
 import { clusterRunsOf, writeAskClaim } from './graph/ingest'
-import { graphEnabled } from './graph/engine'
-import { readStore, similarRows, type SimilarRows } from './graph/read'
+import { similarRows, type SimilarRows } from './graph/read'
 import { recordAsk } from './graph/asks'
 import { toAggregatedUri } from '../utils/uri'
 import { runLength } from './store/consensus'
@@ -109,12 +99,8 @@ const ownerOf = (record: AskRecord): AskRecord => {
   return record
 }
 
-// A record is found by MEMBER INTERSECTION rather than by `graph.componentId`: `carryComponentId`
-// keeps one of the two ids on a union, so a record keyed on the id that did not survive would be
-// orphaned and re-asked. Two records both intersecting the cluster are two clusters that were
-// unioned since they were last read, and they merge here. The absorbed record keeps a pointer to the
-// survivor: its driver, if one is mid-ask, resumes on the survivor and clears the survivor's flag,
-// where a copied boolean stayed set for the session and the merged pair was never asked again.
+// Match by member intersection: a fold can change a cluster id. A driver already waiting on
+// an answer must follow the surviving record and clear its flag or the pair stays busy forever.
 const recordFor = (containerUri: string, cluster: Media[]): AskRecord => {
   let list = records.get(containerUri)
   if (!list) {
@@ -161,21 +147,8 @@ const questionFor = (ask: SimilarAsk, evidence: RunEvidence, clusterId: string):
   ask,
 })
 
-/**
- * Write one question and what it came to into the `Ask` log, and never make the consumer wait on it
- * or answer for it.
- *
- * Section 7.3: the log is what tells "never asked" apart from "asked and refused" on a page with no
- * Netflix button, and nothing else in the store records that. Fire and forget on purpose, and behind
- * `graphEnabled` so a session with the flag down does not even build a row. A throw is logged here:
- * a graph that cannot take a row must not change which questions the consumer asks.
- *
- * One row per question, written once the outcome is known, so an ask still in flight has no row yet.
- * A question the consumer never SENT (the cap, a pair that settled, a run with no titles) writes
- * nothing at all, which is what keeps "never asked" honest.
- */
+/** Logging a settled question is best effort. It must neither delay nor change the next ask. */
 const note = (question: Question, outcome: AskOutcome, reason: string): void => {
-  if (!graphEnabled()) return
   const failed = (cause: unknown) => console.error(new Error('similarMedia consumer could not record an ask', { cause }))
   try {
     void recordAsk({
@@ -188,32 +161,16 @@ const note = (question: Question, outcome: AskOutcome, reason: string): void => 
       question: question.fingerprint,
       outcome,
       reason,
-    })?.catch(failed)
+    }).catch(failed)
   } catch (cause) {
     failed(cause)
   }
 }
 
-/**
- * The relation an accepted answer asserts: a sameness answer is the run, a `containing` answer holds
- * it (4.4). Named here because the two writes below, the old store's and the graph's, must never
- * disagree about which one an answer was.
- */
+/** A source may offer the run itself or a season that holds the run. Only the first can join it. */
 type AcceptedKind = 'SAME_AS' | 'PART_OF'
 
-/**
- * Write what the consumer accepted into the graph as a claim, stamped `provenance: 'ask'` (3.3).
- *
- * This is the claim, not the log: the `Ask` row says a question was put and what it came to, and this
- * says what the graph may now derive from the answer. `PART_OF` for a `containing` answer and
- * `SAME_AS` for a sameness one, and never the other way round: a wrong containment costs a badge and
- * a hidden card, a wrong sameness welds two works.
- *
- * Behind `graphEnabled` and total, the same as `note`: the old store's claim is written either way,
- * and a graph that cannot take an edge must not change what the consumer asks or claims.
- */
 const claim = async (ask: SimilarAsk, media: SimilarAnswerMedia, kind: AcceptedKind): Promise<void> => {
-  if (!graphEnabled()) return
   try {
     // the node is the claimer's description of the target (`CLAIMS.node`), built from the fields an
     // answer is typed to carry rather than from the whole row: the answering extractor's own answer
@@ -233,21 +190,11 @@ const claim = async (ask: SimilarAsk, media: SimilarAnswerMedia, kind: AcceptedK
 }
 
 /**
- * Every RUN the cluster already holds, read from the store the answer would be WRITTEN into.
- *
- * The whole of 1b, and it is read at BOTH points where it decides: which origins are worth asking at
- * all (`planSimilarAsks`), and whether an answer that arrived names a run the cluster already has. The
- * rows this consumer reads join a row off the route's ADDRESS (`similarRows`); the graph refuses the
- * same row entry because an address asserts nothing (3.3). A gate on those rows reported "this cluster
- * already holds a Netflix run" about a graph that held none, so the question was never put and the
- * claim that would have made the row a member was never written. A route uri naming `nf:80987039-3`
- * must not silence the Netflix ask; the uri is where the page was addressed from.
- *
- * A graph that cannot answer holds no runs: the question is put and the claim's writer decides, where
- * a gate that threw would settle no pair and ask forever.
+ * Check the materialized cluster both before asking and when the answer arrives. The consumer's
+ * evidence may include a season named only by the address, which must never suppress a lookup.
+ * On a failed read let the writer's guards decide whether a claim can join.
  */
 const heldRuns = async (runUri: string): Promise<{ uri: string, origin: string }[]> => {
-  if (!graphEnabled() || readStore() !== 'graph') return []
   try {
     return await clusterRunsOf(runUri)
   } catch (cause) {
@@ -326,16 +273,11 @@ export const planSimilarAsks = (
   cluster: Media[],
   containers: Media[],
   implemented: (origin: string) => boolean,
-  /**
-   * The origins whose run the cluster already holds, when the caller reads a store this one is not.
-   * Defaults to the handed cluster's own origins, which is what every caller but `resolveSimilarRuns`
-   * wants; that one reads the graph when the graph is what the page is served from (see `heldRuns`).
-   */
-  heldOrigins?: ReadonlySet<string>
+  /** Origins with a run in the graph's cluster, excluding mere echoes of the address. */
+  heldOrigins: ReadonlySet<string>
 ): SimilarAsk[] => {
   const runUri = runUriOf(cluster)
   if (!runUri) return []
-  const origins = heldOrigins ?? new Set(cluster.map(media => media.origin))
   const asks: SimilarAsk[] = []
   const seen = new Set<string>()
   for (const container of containers) {
@@ -351,7 +293,7 @@ export const planSimilarAsks = (
     // each behind a `similarMedia` ask, so 8 walks of a show nobody asked about.
     if (container.scope !== 'CONTAINER') continue
     if (!implemented(container.origin)) continue
-    if (origins.has(container.origin)) continue
+    if (heldOrigins.has(container.origin)) continue
     asks.push({ runUri, origin: container.origin, showId: container.id, containerUri: container.uri })
   }
   return asks
@@ -443,10 +385,7 @@ const drive = async (start: AskRecord, context: RequestContext, deps: SimilarDep
         note(question, 'refused', result.reason)
         continue
       }
-      // the answer's own shape, read once: the two writes below and the log row must agree about it
       const accepted: AskOutcome = result.outcome === 'containing' ? 'containing' : 'answered'
-      // the ONE place the answer's shape decides what is asserted: `containing` holds the run, and
-      // claiming it SAME_AS would weld the fold it exists to describe (4.4)
       const kind: AcceptedKind = accepted === 'containing' ? 'PART_OF' : 'SAME_AS'
       // another caller (anilist's own mapping, or a merged record's ask) may have named this origin's
       // run while the ask was in flight; a second run of one origin in one cluster is two seasons
@@ -458,25 +397,9 @@ const drive = async (start: AskRecord, context: RequestContext, deps: SimilarDep
         // run the cluster already holds, which is an answer about a row already here, or names a
         // second run of one origin, which is the weld the ask exists to avoid
         if (present.uri === result.media.uri) {
-          // CLAIMED IN THIS ARM TOO, which is 1a, and the two shapes mean OPPOSITE things here.
-          //
-          // A SAME_AS answer is confirmation: the row the cluster already holds is held on somebody
-          // else's evidence, and this ask is a second, independent source of it. The claim is what
-          // makes that a fact the rules may use, where the log row only records that it was given.
-          //
-          // A CONTAINING answer is a CONTRADICTION, and is written for that reason rather than in
-          // spite of it. The source has just said the row HOLDS our run, and the cluster says it IS
-          // our run, so the two cannot both stand. The claim is how the disagreement gets into the
-          // graph at all: `containing` is not in `DOWNGRADE_REASONS` (graph/plugins/guards.ts), so
-          // `invariantRepairs` (graph/plugins/containment.ts) reads the resulting `PART_OF` between
-          // two members of one cluster and retracts the `SAME_AS` that joined them, which is 3.5's
-          // repair and the outcome this arm exists to reach. Swallowing it would leave the weld
-          // standing on evidence the source itself has withdrawn. Reachable as the evidence grows: a
-          // cold ask answers a season by date with no count, the count arrives, the fold veto then
-          // fires and the second ask answers that same season as a container.
-          //
-          // `writeAskClaim` reads its own key back, so a pair already carrying this claim writes and
-          // emits nothing and the arm costs one lookup.
+          // A source may confirm the cluster or contradict it. PART_OF between members is
+          // evidence for the containment pass to undo an earlier SAME_AS. Log-only handling
+          // here would leave the two runs joined even after the source had corrected itself.
           const shape = accepted === 'containing' ? 'contradicted' : 'settled'
           console.warn(`similarMedia: consumer ${shape} ${ask.origin} ${ask.showId} for ${ask.runUri} (${present.uri} is already the cluster's ${ask.origin} run, claimed ${kind})`)
           await claim(ask, result.media, kind)
@@ -497,15 +420,6 @@ const drive = async (start: AskRecord, context: RequestContext, deps: SimilarDep
         continue
       }
       record.settled = true
-      // THE OLD STORE TAKES SAMENESS AND NOTHING ELSE, which is what it took before `containing`
-      // existed. A containment is this migration's own fact: the graph is where it is read, and the
-      // old store is the CONTROL every measurement of the graph is made against, so landing a new
-      // kind of handle there moves the arm the comparison is against for a fact nothing over there
-      // reads. Measured 2026-09-13 on `ag:(anilist:108465)`: writing it gave the legacy page
-      // `PART_OF:nf:80987039 PART_OF:nf:80987039-1` where it had carried the first alone, at 0 of 11
-      // Netflix episodes either way, since the old store has no placement that reads a container.
-      // Same reason `resolveSimilarRuns` reads `heldRuns` only when the graph is what is served.
-      if (kind === 'SAME_AS') await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: kind }])
       await claim(ask, result.media, kind)
       console.warn(`similarMedia: consumer claimed ${result.media.uri} as ${kind} of ${ask.runUri}`)
       note(question, accepted, result.media.uri)
@@ -530,8 +444,7 @@ const drive = async (start: AskRecord, context: RequestContext, deps: SimilarDep
  * Only a root whose policy spends cross-source work asks (a listing never does). A read with no
  * evidence records nothing, and a read whose run has no title asks nothing, since an answer could not
  * be checked against the show. The graph takes an accepted answer through `claim`, where the answer's
- * row is an anchoring placeholder until the answering extractor describes it (4.3), and the old store
- * through `upsertMedia` with no rows. The container edge is never touched.
+ * row is an anchoring placeholder until the answering extractor describes it. The container edge stays.
  */
 export const resolveSimilarRuns = async (address: string, context: RequestContext, deps: SimilarDeps): Promise<void> => {
   try {
@@ -540,17 +453,12 @@ export const resolveSimilarRuns = async (address: string, context: RequestContex
     const runUri = runUriOf(read.rows)
     if (!runUri) return
     const cluster = await agreeingRows(read.rows, runUri, read)
-    // the graph's own cluster, when the graph is what the page is served from
-    const held = graphEnabled() && readStore() === 'graph'
-      ? new Set((await heldRuns(runUri)).map(run => run.origin))
-      : undefined
+    const held = new Set((await heldRuns(runUri)).map(run => run.origin))
     const asks = planSimilarAsks(cluster, read.containers(cluster), deps.implemented, held)
     if (!asks.length) return
     const evidence = runEvidence(cluster, read.episodeTitles(cluster))
     if (!hasEvidence(evidence)) return
-    // The cluster as ONE id, for the `Ask` log alone: the aggregated uri is the address this page
-    // carries and the only cluster id that exists today. The `Cluster` table's minted ids arrive
-    // with `plugin:aggregate` (5.4 P5), and `Ask.clusterId` takes them when they do.
+    // The log names the rows that informed this question, including unverified address echoes.
     const clusterId = toAggregatedUri(cluster.map(media => media.uri))
     await Promise.all(asks.map(ask => {
       const record = recordFor(ask.containerUri, cluster)

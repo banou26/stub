@@ -1,27 +1,14 @@
 # The merge corpus
 
-36 hand-decided cases about what a set of source rows MEANS: which of them describe one work, which
-describe different works, which holds which, which two rows are one broadcast episode, and how many
-episode rows the result may draw. Every case is a JSON file that names no function and imports
-nothing from `src/`, so any store can be run against it by writing one adapter.
-
-It exists because the store under `src/worker/store/` is being replaced. The four suites the cases
-came from are the most expensive tests in the tree: their answers were decided by a person, from real
-payloads, and written down with the reason. They are also the four that die with the old store,
-because each of them drives `upsertMedia` / `aggregateMedia` / `resetStore` directly. The corpus is
-those answers, lifted off the implementation that happened to hold them.
-
-Thirty-two of the cases are those. The other four were written from the specification's walkthroughs
-(`docs/src/content/docs/design/representation.md`, sections 8.1 to 8.4) and say the things a cluster
-listing cannot: a season HOLDS two cours at episodes 1 to 11 and 12 to 23, Crunchyroll's 13 to 20 are
-this run's 1 to 8, the special Netflix inserted at position 14 is nobody's episode, one run of 64 is
-five Netflix seasons. Those four are what the format grew for, and what the season walk will be
-labelled against.
+Each case records which source rows describe the same work, which must stay apart, what a season
+contains, and how many episode rows the result may draw. The case files are independent of the graph
+implementation. They originally came from 32 hand-decided store tests and four specification
+walkthroughs. Later recordings and book cases use the same format. A source path names where a
+fixture was taken from, including tests that retired with the older store.
 
 ## The rule, which is the whole point
 
-An expected answer NEVER comes from running an implementation. `merge-fixtures.ts:11-17` states it and
-this corpus inherits it verbatim:
+An expected answer never comes from running an implementation. The original merge fixtures put it this way:
 
 > THE EXPECTED ANSWERS DO NOT COME FROM THE IMPLEMENTATION, and that is the whole point. If these
 > were recorded by running the store and writing down what it did, the file would pin today's
@@ -44,7 +31,7 @@ merges nothing. `validateCase` refuses a file that asserts neither.
 ## The format
 
 One file per case in `cases/`, validated against `types.ts` by
-`tests/unit/worker/corpus/current-store.test.ts`. Unknown keys are rejected rather than ignored,
+`tests/unit/worker/corpus/graph-store.test.ts`. Unknown keys are rejected rather than ignored,
 because a typo in an expectation key is a case that asserts nothing.
 
 ```jsonc
@@ -139,15 +126,9 @@ statement the specification's edge model (3.1 to 3.4) can make and `together` / 
 }
 ```
 
-**`pending` is how a case that is right today can wait for a store that can be asked.** Today's store
-holds no `INCLUDES` at all and no episode identity that crosses a cluster, so a case carrying those
-expectations would be red from the day it was written, and a red suite teaches people to skip it. A
-case marked `pending` has `together` and `apart` asserted exactly as any other, and every other
-expectation printed as a waiting list instead of failed, naming what the store actually answered. It
-is NOT a `knownGap`: a gap says the expectation is wrong and the case is what changes, pending says
-the expectation is right and the question cannot be put yet. When the adapter for the new store
-lands, delete the line and the case asserts the rest; if the expectations are already met the harness
-says so on every run, so nothing has to remember to check.
+Some cases still carry the original `pending` marker for expectations that the retired store
+could not express. The graph suite checks these expectations in both arrival orders regardless
+of the marker. A `knownGap` records a historical limitation of the expected answer.
 
 Two more optional fields carry the season walk, which is what the format grew for. A row may carry
 `raw`, the source's answer as recorded, beside the store-shaped fields rather than instead of them:
@@ -167,53 +148,22 @@ raw rows, which today means the new store's ingest replay, reads them back out o
 
 ## Running it
 
-```ts
-import { currentStore } from '../../../corpus/adapters/current-store'
-import { runCorpus } from '../../../corpus/run'
+From the root of Stub, run the corpus and its controls with:
 
-runCorpus(currentStore)
+```sh
+npx vitest run tests/unit/worker/corpus
+git diff --exit-code -- tests/unit/worker/corpus/graph-store.report.md
 ```
 
-An implementation satisfies seven methods and nothing more, none of which names a mechanism:
+The [graph suite](../unit/worker/corpus/graph-store.test.ts) validates every JSON file and drives the
+[graph adapter](adapters/graph-store.ts) twice per case, once in file order and once with the rows,
+claims and episodes reversed. The adapter turns rows into source answers, runs the production
+plugins to a fixed point and reads the graph's clusters, numbered episode slots, attachments,
+inclusion ranges and episode pairs. Reversing the inputs must preserve cluster membership.
 
-```ts
-type CorpusStore = {
-  reset(): Promise<void>
-  upsert(rows, claims, episodes?): Promise<void>
-  clusters(): Promise<string[][]>   // every cluster, as its member uris, singletons included
-  episodesOf(uri: string): Promise<number>   // distinct episode numbers the cluster would draw
-  containersOf(uri: string): Promise<string[]>            // the wholes this row's cluster is a part of
-  includesOf(uri: string): Promise<{ container, run, range? }[]>   // every INCLUDES naming this uri
-  episodePairsOf(episodeUri: string): Promise<string[]>   // the rows drawn as the SAME episode
-}
-```
-
-`upsert` takes the whole case in one call and returns once the store has settled, including any pass
-the app would run before a page is built. `adapters/current-store.ts` does that by driving
-`fuzzyMergeMediaClusters` to convergence, the way `merge-fixtures.test.ts:75-80` does.
-
-**A store that lacks one of those concepts returns an empty result and never throws.** An empty
-answer reads as "this store cannot hold that fact", which is what `pending` is for; a throw is a
-broken adapter, and the two must not look alike. Today's adapter is honest about three gaps, which is
-why three of the four new cases are pending:
-
-- `containersOf` is `findPartOfMedia`, which is the whole of containment in this store: one directed
-  `PART_OF` edge per pair, no range, no per-episode consequence. It drops a target that ended up
-  inside the asking cluster, so a run welded to its own container reports no container at all.
-- `includesOf` is **always empty. This store has no `INCLUDES`.** `consensus.ts` aligns a folded
-  season's episode numbers at read time to decide what a run may draw and throws the alignment away,
-  so no edge survives the call and there is nothing to report even rangeless.
-- `episodePairsOf` answers with `findAggregatedEpisodesForMedia`, which is an explicit
-  `EPISODE_SAME_AS` handle (nothing first-party emits one, `db.ts:460`) plus `mergeByEpisodeNumber`,
-  keyed on the NUMBER alone inside one run cluster. So two rows pair when they share a number in one
-  cluster and never otherwise: nothing pairs across a container boundary, and a renumbering pairs
-  nothing at all.
-
-**Every case runs TWICE**, once in file order and once with the rows, claims and episodes reversed,
-and the two runs must produce the same clusters. Arrival order deciding an outcome is invariant I15
-(`docs/design-inputs/01-edge-cases.md`), and it is not a separate suite because a store that gets a
-case right in one order and wrong in the other has not got the case right. That check earns its keep:
-mutation M1 below is caught by it in the order where the expectations still pass.
+Review any change in the [generated report](../unit/worker/corpus/graph-store.report.md). Every
+disagreement must have an explanation. For gaps in the recording, the set of cases must equal
+[`known-disagreements.graph.json`](known-disagreements.graph.json) exactly.
 
 ## Where the cases came from
 
@@ -394,14 +344,3 @@ profile and arrival order were run (1061 tests), and the file was restored exact
 No single mutation of the guard or of the title skip reddens the first three cases, because each
 backs the other there: the title pass skips the book, and a title pair it did propose would meet the
 guard. No case covers PART_OF, because no source emits a book PART_OF yet; its guards test pins it.
-
-## Known disagreements of the store being replaced
-
-`known-disagreements.json` lists, by slug and with a reason, the cases today's store gets wrong: the
-labels are the truth about the works (decided by hand from the recorded season, refuted, reviewed), and
-where the union-find store disagrees the harness asserts that the disagreement PERSISTS. A case listed
-there must still fail, a case not listed must pass, and a listed slug with no case file fails the run,
-so a fix, a regression and a stale entry are all loud. The replacement store runs with no such list.
-The list holds 22 cases: sixteen where today's store welds a bare Netflix title id found by a title
-search into a run whose labels say apart, one merge it misses, and the five book cases, which it
-welds or attaches to their neighbour because it has no medium rule.

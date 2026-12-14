@@ -15,12 +15,11 @@
  *
  * Env: SETTLE_MS, ROUTES (semicolon separated uris), CONSOLE=1 to dump the similarMedia lines.
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ROOT = new URL('../build/', import.meta.url).pathname
 const DEFAULT_ROUTES = [
@@ -48,7 +47,7 @@ const fileFor = (pathname) => {
   return extname(pathname) ? undefined : join(ROOT, 'index.html')
 }
 
-const server = createServer((request, response) => {
+await using server = createServer((request, response) => {
   const file = fileFor(new URL(request.url, 'http://localhost').pathname)
   if (!file) {
     response.writeHead(404).end()
@@ -71,12 +70,10 @@ const documentNamed = (file, name) => {
 
 const MEDIA_FRAGMENT = documentNamed('../src/worker/resolvers/media/fragment.ts', 'MediaFragment')
 const EPISODE_FRAGMENT = documentNamed('../src/worker/resolvers/episode/fragment.ts', 'EpisodeFragment')
-const MEDIA_MODAL = documentNamed('../src/router/home/media-modal.tsx', 'GetMediaModal')
+const MEDIA_MODAL = documentNamed('../src/router/home/media-details.tsx', 'GetMediaDetails')
 const MODAL_DOCUMENT = [MEDIA_MODAL, MEDIA_FRAGMENT, EPISODE_FRAGMENT].join('\n')
 
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-// headless because nothing here watches a transfer, and muted because this is the owner's machine
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+await using browser = await probeBrowser()
 
 const arm = async (label, uri) => {
   const context = await browser.newContext()
@@ -87,7 +84,7 @@ const arm = async (label, uri) => {
 
   // `export=query` for the probe, `export=answers` for the Ask log, `trace=1` for the panel's link:
   // three flags on one page, each publishing exactly one thing (utils/export-flag.ts)
-  await page.goto(`${origin}/media/${uri}?graph=1&store=graph&trace=1&export=query&export=answers`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`${origin}/media/${uri}?trace=1&export=query&export=answers`, { waitUntil: 'domcontentloaded' })
   const installed = await page
     .waitForFunction(() => typeof window.__stubGraphQL === 'function', null, { timeout: 30_000 })
     .then(() => true)
@@ -134,9 +131,6 @@ const arm = async (label, uri) => {
 
 const rows = []
 for (const [name, uri] of ROUTES) rows.push(await arm(name, uri))
-
-await browser.close()
-server.close()
 
 const sectionOf = (text, heading) => {
   const lines = (text ?? '').split('\n')

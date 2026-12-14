@@ -1,9 +1,8 @@
 import type { Plugin, YogaInitialContext } from 'graphql-yoga'
 import type { Exchange } from 'urql'
 
-import type { Episode, Media, Resolvers, SimilarMediaInput } from '../generated/schema/types.generated'
-import type { Uri } from 'src/utils/uri'
-import type { Episode as StoreEpisode, Origin as StoreOrigin, ClaimedRelation } from './store/types'
+import type { Media, Resolvers, SimilarMediaInput } from '../generated/schema/types.generated'
+import type { Origin as StoreOrigin } from './store/types'
 import type { CatalogActionResult, CatalogItem, CatalogQueryContext, PluginSettingField, PluginValues, SourceAccount, SourceCheck, StubSource, SubtitleQueryContext, ViewerLanguages } from '../plugin-api'
 
 import { useOnResolve } from '@envelop/on-resolve'
@@ -11,7 +10,6 @@ import { createSchema, createYoga } from 'graphql-yoga'
 import { useResponseCache } from '@graphql-yoga/plugin-response-cache'
 import { Client, fetchExchange, getOperationName } from 'urql'
 import { getNamedType, GraphQLError } from 'graphql'
-import DataLoader from 'dataloader'
 import { pipe, tap } from 'wonka'
 
 import { attach } from '@fkn/lib/packages'
@@ -25,11 +23,7 @@ import { askEntry, collectUris, leaveFanout, openFanout, rejoinFanout, type Fano
 import { askable, disabledOrigins, joinOpenFanouts } from './disabled-origins'
 import { shouldAskOnOrigins, type Answerable } from '../sources/supported'
 import { fetch, fetchWithBackoff } from './fetch'
-import { isAggregatedUri, fromAggregatedUri, type AggregatedUri } from '../utils/uri'
-import { upsertMedia, upsertEpisodes, findAggregatedMedia } from './store/db'
-import { aggregateMedia, recursivelyUnwrapMediaHandles } from './store/aggregate'
-import { handleClaims, legacyKept, normalizeToStoreMedia } from './store/normalize'
-import { listenMultipleIterator } from './store/events'
+import { listenIterator } from './store/events'
 import {
   askAccount,
   askCheck,
@@ -49,8 +43,7 @@ import {
   type RegisteredSource,
 } from './plugin-sources'
 import { recordAnswers } from './graph/answers'
-// `./graph/read` and not `./graph`, which would drag every plugin in behind a flag that is off
-import { readStore, resolveMedia } from './graph/read'
+import { resolveMedia } from './graph/read'
 import { canBeContained, describeEvidence, hasEvidence, isRunAnswerFrom, printableToken, similarAskKey, type SimilarOutcome } from '../sources/similar'
 import { CONTAINING_MEDIA_DOCUMENT, SIMILAR_MEDIA_DOCUMENT } from './similar-document'
 import { heldViewerLanguages } from '../viewer-languages'
@@ -79,30 +72,6 @@ export type ExtractorUserContext = {
 
 }
 
-const normalizeToStoreEpisode = (episode: Episode): StoreEpisode => ({
-  uri: episode.uri as Uri,
-  origin: episode.origin,
-  id: episode.id,
-  url: episode.url ?? null,
-  embedUrl: episode.embedUrl ?? null,
-  mediaUri: episode.mediaUri as Uri,
-  score: episode.score ?? null,
-  titles: episode.titles ?? [],
-  descriptions: episode.descriptions ?? [],
-  shortDescriptions: episode.shortDescriptions ?? [],
-  thumbnails: episode.thumbnails ?? [],
-  releaseDate: episode.releaseDate ?? null,
-  seasonNumber: episode.seasonNumber ?? null,
-  episodeNumber: episode.episodeNumber ?? null,
-  absoluteEpisodeNumber: episode.absoluteEpisodeNumber ?? null,
-  runtime: episode.runtime ?? null,
-  averageScore: episode.averageScore ?? null,
-  videoQualities: episode.videoQualities ?? null,
-  audioQualities: episode.audioQualities ?? null,
-  audioLanguages: episode.audioLanguages ?? null,
-  subtitleLanguages: episode.subtitleLanguages ?? null,
-})
-
 const normalizeOrigin = (origin: { id: string; url?: string | null; name: string; icon?: string | null; color?: string | null; isApiOnly: boolean }): StoreOrigin => ({
   id: origin.id,
   url: origin.url ?? null,
@@ -112,21 +81,8 @@ const normalizeOrigin = (origin: { id: string; url?: string | null; name: string
   isApiOnly: origin.isApiOnly,
 })
 
-const findAggregatedMediaForContext = async (uri: string): Promise<Media | undefined> => {
-  // The seven `waitForMedia` callers block on this, so it follows the read store rather than the old
-  // one: a source waiting on a row the app is no longer reading waits forever.
-  if (readStore() === 'graph') return await resolveMedia(uri) as unknown as Media | undefined
-  let cluster = await findAggregatedMedia(uri)
-  if (!cluster.length && isAggregatedUri(uri)) {
-    const parsed = fromAggregatedUri(uri as AggregatedUri)
-    for (const handleUri of parsed?.handleUris ?? []) {
-      cluster = await findAggregatedMedia(handleUri)
-      if (cluster.length) break
-    }
-  }
-  if (!cluster.length) return undefined
-  return aggregateMedia(cluster, location.origin)
-}
+const findAggregatedMediaForContext = async (uri: string) =>
+  await resolveMedia(uri) as unknown as Media | undefined
 
 const listenForMediaChangesForContext = async function* (
   params: { uri: string },
@@ -134,44 +90,13 @@ const listenForMediaChangesForContext = async function* (
 ) {
   yield await findAggregatedMediaForContext(params.uri)
 
-  // `view:changed` fires AFTER the pass wrote the row this re-reads, where the other two fire at the
-  // commit before it (4.5): a caller woken by those on the graph store reads the state it already had.
-  const iterator = readStore() === 'graph'
-    ? listenMultipleIterator(['view:changed'], { abortSignal: options?.abortSignal })
-    : listenMultipleIterator(['media:changed', 'episode:changed'], { abortSignal: options?.abortSignal })
+  // A view event follows publication of the merged row. Earlier ingest events would wake a source
+  // before the new answer is visible to the same reader that the page uses.
+  const iterator = listenIterator('view:changed', { abortSignal: options?.abortSignal })
   for await (const _ of iterator) {
     yield await findAggregatedMediaForContext(params.uri)
   }
 }
-
-const mediaInserter = new DataLoader<Media, Media>(async (medias) => {
-  const kept = legacyKept((medias as Media[]).flatMap(recursivelyUnwrapMediaHandles))
-  await upsertMedia(kept.map(normalizeToStoreMedia), handleClaims(kept))
-  return medias
-}, {
-  cache: false,
-  batch: true,
-  maxBatchSize: 250,
-  batchScheduleFn: (callback) => setTimeout(callback, 50)
-})
-
-const episodeInserter = new DataLoader<Episode, Episode>(async (episodes) => {
-  const handlePairs: { episodeUri: string; handleUri: string; relation: ClaimedRelation }[] = []
-  for (const episode of episodes as Episode[]) {
-    for (const handle of episode.handles ?? []) {
-      if (!handle?.node) continue
-      handlePairs.push({ episodeUri: episode.uri, handleUri: handle.node.uri, relation: handle.relation })
-    }
-  }
-
-  await upsertEpisodes((episodes as Episode[]).map(normalizeToStoreEpisode), handlePairs)
-  return episodes
-}, {
-  cache: false,
-  batch: true,
-  maxBatchSize: 250,
-  batchScheduleFn: (callback) => setTimeout(callback, 50)
-})
 
 export type ExtractorDefinition = {
   origin: string
@@ -195,13 +120,8 @@ export type ExtractorDefinition = {
 /**
  * One origin, one show id, and evidence about OUR run; the answer is that origin's own run or nothing.
  *
- * WHY THIS EXISTS. Stub models a broadcast run; every catalogue models a show. A source holding a
- * show-level link (Kitsu publishes Crunchyroll's `/series/<id>/` url on EVERY season record) has
- * something true about the show and nothing it may honestly mint as a handle, because a handle is an
- * identity claim and `graph.link` is a union-find union with no inverse. Dropping the link loses a
- * real offer; minting it welds every season of the show. This is the third option: hand the show id
- * back to the origin that owns it, say what we know about our run, and take the run it names, which
- * IS an honest identity and links like any other.
+ * A show link can appear on every season of the same series. Ask the provider which run
+ * matches the evidence before linking it. A show id alone cannot distinguish the seasons.
  *
  * WHY EVIDENCE AND NOT A SEASON NUMBER. Season numbers do not agree across platforms: Netflix folds
  * two cours into one season, JustWatch numbers by its own list, anime metadata says "Season 2 Part 2".
@@ -507,7 +427,7 @@ export const similarMediaFrom = (caller: string) => {
 export type ExtractorOptions = {
   /** Serve a repeated query from a 15 minute cache. */
   responseCache?: boolean
-  /** Insert every Media, Episode and Origin the server resolves into the metadata store. */
+  /** Record source answers for the catalogue. Preview and test callers may supply their own ingest. */
   ingest?: boolean
   /** Extra fields for each request's context, beside the ones every provider gets. */
   context?: () => Record<string, unknown>
@@ -520,31 +440,13 @@ export const makeExtractor = (
   const videoOnly = mediumOfCategories(extractor.categories) === 'VIDEO'
   const originData = normalizeOrigin({ ...extractor, id: extractor.origin, url: extractor.originUrl, icon: extractor.icon ?? null, color: extractor.color ?? null })
 
-  // the rows every answer names go into the metadata store, which is what a media source is for
+  // The fan-out treats a returned event as evidence that this source finished. Its answer must
+  // already be in the log so the settling read can wait for the pass that publishes it.
   const ingestPlugin: Plugin = {
     onPluginInit: ({ addPlugin }) => {
       addPlugin(useOnResolve(({ info }) =>
         async ({ result }) => {
-          const named = getNamedType(info.returnType).name
-          // The answer log is started BESIDE the inserters, never after them: both coalesce on a
-          // 50 ms window, so awaiting them in series would add the two windows together on every
-          // resolve. It returns undefined with the `?graph` flag down, which is the whole of its
-          // cost there.
-          const logged = recordAnswers(info, named, result)
-          if (named === 'Media') {
-            if (Array.isArray(result)) {
-              await mediaInserter.loadMany(result as Media[])
-            } else if (result) {
-              await mediaInserter.load(result as Media)
-            }
-          } else if (named === 'Episode') {
-            if (Array.isArray(result)) {
-              await episodeInserter.loadMany(result as Episode[])
-            } else if (result) {
-              await episodeInserter.load(result as Episode)
-            }
-          }
-          await logged
+          await recordAnswers(info, getNamedType(info.returnType).name, result)
         }
       ))
     }
@@ -1064,14 +966,9 @@ export const proxyRequestToExtractors = (
    * `ag:(anilist:166873)`, which settled without anizip and gained it on the second load).
    * `supportedUris` is declared by every source in src/sources and, until this, was read by nothing.
    *
-   * Termination holds WITHOUT capping a source to one re-ask, and the cap would cost correctness. The
-   * caller only ever hands over origins it has never handed over before (`askedOrigins` in
-   * resolvers/media/index.ts grows and never shrinks), so a source is asked at most once per origin it
-   * declares plus once for its own: three questions for the widest source in the tree. Capping it at
-   * one instead means a source whose needed id lands in a LATER batch than the one that first named
-   * something it understands is asked too early, refuses, and never gets another chance. anizip
-   * survives that cap only because anilist happens to contribute anidb, kitsu, mal and offline in a
-   * single upsert.
+   * The caller tracks the origins and exact handles already tried. A new origin or a more
+   * specific season handle can justify a follow-up. A plugin that has already answered for this
+   * title gets no further requests in this fan-out.
    *
    * Deliberately NOT recorded in `fanout.joined`, which tracks the original variables so a source
    * registering mid-flight joins exactly once. These land in `subscriptions`, so the caller's

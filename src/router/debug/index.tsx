@@ -6,7 +6,7 @@ import { css } from '@emotion/react'
 import { useEffect, useRef, useState, useMemo } from 'preact/hooks'
 import { useLocation, useSearch } from 'wouter'
 
-import { debugTracePath, graphOnHref, graphStoreHref, loadAnswer, loadTrace, traceUriFromSearch } from './trace'
+import { debugTracePath, loadAnswer, loadTrace, traceUriFromSearch } from './trace'
 import { isActive, reasonMessage, traceIndex } from './model'
 import { warmTrace } from './warm'
 import { Value } from './value'
@@ -27,17 +27,13 @@ import Inspector from './inspector'
  * one exception that is labelled as such: the node set includes uris that only appear at the end of an
  * edge, so a refused neighbour has a box to be refused against.
  *
- * IT WARMS WHAT IT IS ASKED ABOUT, which is the one thing here that is not a read. The engine lives
- * inside one worker, a full page load makes a new one, and a pasted url therefore always arrives at
- * an empty graph: before this page asked the sources itself, a linked trace could answer nothing but
- * `graph-empty`, and the `not-enabled` message sent the reader to do the reload that produced it. So
- * an unresolved uri is fanned out through the same `media(uri)` subscription the media view drives
- * (`./warm.ts`), with the progress on screen, and re-traced as rows arrive. The re-tracing stops the
- * moment a cluster resolves, so nothing moves under a reader who has started clicking.
+ * A pasted URL opens a new worker with an empty graph. For an unresolved uri, drive the media
+ * subscription and refresh the trace as sources answer, including rows that arrive after the
+ * cluster first resolves.
  *
  * The worker call is a PROP with a default rather than a module import, because `src/worker.ts`
  * spawns a Worker at module scope: injecting it is what lets the page be rendered against a hand
- * built bundle in a test, which is the only way the four `reason` messages and the refused states can
+ * built bundle in a test, which is the only way the `reason` messages and the refused states can
  * be pinned at all.
  */
 
@@ -143,8 +139,6 @@ const style = css`
     color: rgb(147, 214, 250);
   }
   .warming.done { border-color: rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.6); }
-  .advice { margin-top: 0.4rem; }
-  .advice a { color: rgb(147, 214, 250); text-decoration: underline; }
   .split { margin-top: 0.5rem; color: rgb(250, 204, 21); }
   .split a { color: rgb(250, 204, 21); text-decoration: underline; margin-left: 0.4rem; }
   code.token { font-family: monospace; }
@@ -245,23 +239,10 @@ const Debug = ({ load = loadTrace, loadAnswerBytes = loadAnswer, warm = warmTrac
   const bundle = state.kind === 'done' ? state.bundle : undefined
   const index = useMemo<Map<string, TraceRef>>(() => bundle ? traceIndex(bundle) : new Map(), [bundle])
   const selected = trail[trail.length - 1]
-  // Whether the sources are worth asking about this uri: it reached no cluster, and the reason is one
-  // a fan-out can change. Read once per render and never un-read, since the warm keeps running after
-  // the trace it caused resolves.
-  const needsWarm = Boolean(bundle && !bundle.resolved && bundle.reason !== 'not-enabled')
+  const needsWarm = Boolean(bundle && !bundle.resolved)
 
-  // THE WARM. A uri that reached no cluster while the engine is ON is a uri no source has been asked
-  // about in this tab, which is the normal state of a pasted link: the graph is built in the tab and
-  // does not outlive it. `not-enabled` is the one reason a warm cannot help, since the engine flag is
-  // read once per worker and only a reload can change it, and that is the case the message below
-  // hands a reload link for.
-  //
-  // IT IS TIED TO THE ASKED URI AND NOT TO A RENDER, which is the whole shape of this effect. An
-  // earlier version cancelled itself on any bundle change, so the FIRST trace that resolved killed
-  // the warm that produced it: the sources kept answering, the panel stopped re-tracing, and rows
-  // that arrive late (the similar consumer's asks, which is a whole section of this page) were
-  // permanently missing from a panel that looked complete. `warmed` is therefore the liveness too,
-  // and only a new uri or an unmount clears it.
+  // A cluster may resolve before the last source answers. Cancelling on a bundle update would
+  // drop later asks from the inspector. Only a change of uri or unmount ends this session.
   useEffect(() => {
     if (!asked || !needsWarm || warmed.current === asked) return
     warmed.current = asked
@@ -304,7 +285,7 @@ const Debug = ({ load = loadTrace, loadAnswerBytes = loadAnswer, warm = warmTrac
     const trimmed = input.trim()
     if (!trimmed) return
     setNonce(previous => previous + 1)
-    navigate(debugTracePath({ uri: trimmed }))
+    navigate(debugTracePath(trimmed))
   }
 
   return (
@@ -387,7 +368,7 @@ const Debug = ({ load = loadTrace, loadAnswerBytes = loadAnswer, warm = warmTrac
                           {bundle.resolved.otherClusters!.length} other cluster(s), whose members are
                           not below:{' '}
                           {bundle.resolved.otherClusters!.map(id => (
-                            <a key={id} href={debugTracePath({ uri: id, search })}><code>{id}</code></a>
+                            <a key={id} href={debugTracePath(id)}><code>{id}</code></a>
                           ))}
                         </div>
                       )
@@ -397,21 +378,6 @@ const Debug = ({ load = loadTrace, loadAnswerBytes = loadAnswer, warm = warmTrac
                 : (
                   <div className="unresolved" data-unresolved data-reason={bundle.reason ?? 'none'}>
                     <div className="why">{reasonMessage(bundle.reason)}</div>
-                    {
-                      /* THE ONE PIECE OF ADVICE ON THIS PAGE, and it is a link rather than a
-                         sentence about a url, because the engine flag is read once per worker and
-                         only a reload can change it. It carries the asked uri, so following it lands
-                         back here with the engine on and this page then warms the uri itself: that is
-                         what breaks the loop the two messages used to form. */
-                      bundle.reason === 'not-enabled' && (
-                        <div className="advice">
-                          <a data-reload-graph href={graphOnHref(search)}>Reload with ?graph=1</a>
-                          {' or '}
-                          <a data-reload-store href={graphStoreHref(search)}>drop ?store=legacy</a>
-                          {', keeping this uri.'}
-                        </div>
-                      )
-                    }
                     <div className="pairs">
                       <Pair label="asked" value={bundle.asked}/>
                       <Pair label="reason" value={bundle.reason ?? null}/>

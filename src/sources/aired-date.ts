@@ -14,9 +14,8 @@
  *     sample: precise but wrong on 7 of them, by 4 to 1001 days.
  *   - A show that finished airing often has no schedule left at all, so `at(0)` is undefined and the
  *     media went out with NO start date. That was 42% of entries, and it is not a cosmetic gap:
- *     profileCluster derives its `years` from startDate and fuzzyMergeMediaClusters only compares
- *     clusters that share a year, so a cluster with no date is never compared with anything and
- *     silently never merges.
+ *     the title plugin uses the premiere year to find candidates. A title with no date
+ *     loses that route to its other sources.
  *
  * `media.startDate` is a FuzzyDate whose members are individually nullable, and it was already in the
  * query, feeding only matchSeasonByDate. A complete one wins outright. An incomplete one is worth less

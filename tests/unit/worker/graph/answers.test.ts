@@ -3,7 +3,7 @@
  *
  * The server here is built the way `makeExtractor` builds one: the same generated typeDefs, the same
  * `useOnResolve` from `@envelop/on-resolve`, and the same `recordAnswers` call the extractor's hook
- * makes. What is not here is the three DataLoaders, which this step does not touch.
+ * makes. The extractor integration is exercised separately in extractor-ingest.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 
@@ -14,7 +14,7 @@ import { getNamedType } from 'graphql'
 import { typeDefs } from '../../../../src/generated/schema/typeDefs.generated'
 import { closeRoot, openRoot, stamp, type RootOperation } from '../../../../src/worker/request-context'
 import { closeGraph } from '../../../../src/worker/graph/engine'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { exportAnswers, keepEpisodes, recordAnswers } from '../../../../src/worker/graph/answers'
 
 const HANDLE_NODE = { uri: 'kitsu:1', origin: 'kitsu', id: '1' }
@@ -163,7 +163,7 @@ const ORIGIN_PAGE_DOCUMENT = `
   }`
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
 })
 
 afterAll(async () => {

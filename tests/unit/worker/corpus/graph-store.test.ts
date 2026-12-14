@@ -26,8 +26,7 @@
  * - EVERY LINE CARRIES A VERDICT, and every verdict matches at least one line. A line nothing triages
  *   is a new disagreement; a rule nothing matches is a disagreement that went away and a stale entry.
  * - the cases the triage calls `RECORDING` are EXACTLY the known-disagreements list, so a fix, a
- *   regression and a stale entry are all loud, which is the contract `current-store.test.ts` holds
- *   its own list to.
+ *   regression and a stale entry are all loud.
  *
  * Nothing here weakens a case to make it pass. A line in the report is a debt, named and owned.
  */
@@ -51,14 +50,7 @@ const REPORT = new URL('./graph-store.report.md', import.meta.url).pathname
  */
 const firstParty = (uri: string): boolean => PER_RUN_ORIGINS.has(uri.slice(0, uri.indexOf(':')))
 
-/**
- * `runCorpus`'s cluster half, ported so this file can COLLECT what that one throws.
- *
- * `tests/corpus/run.ts` belongs to the corpus rather than to this step and `runCorpus` is an
- * assertion harness by design: every case is a failing test the moment a store disagrees with a
- * label. The line format is kept identical, so a line in the report reads exactly as the same line
- * would read out of a failing run.
- */
+/** Report every split and accidental merge so all disagreements appear in the same report. */
 const checkClusters = (corpusCase: CorpusCase, clusters: string[][]): string[] => {
   const holding = (uri: string): string[] => clusters.find(cluster => cluster.includes(uri)) ?? []
   const failures: string[] = []
@@ -308,6 +300,7 @@ const drive = async (corpusCase: CorpusCase, reversed: boolean): Promise<string[
 
 test('the corpus against the graph store: every disagreement, counted and named', async () => {
   const cases = loadCases()
+  expect(cases.length, 'no case files found').toBeGreaterThan(0)
   const reports: CaseReport[] = []
   const started = Date.now()
   let answers = 0
@@ -318,6 +311,20 @@ test('the corpus against the graph store: every disagreement, counted and named'
     let forward: string[][] = []
     for (const reversed of [false, true]) {
       const clusters = await drive(corpusCase, reversed)
+      // A cluster can hold exactly the expected works yet draw episodes from another season.
+      const expected = corpusCase.expect.episodeRows
+      if (expected) {
+        const where = file + (reversed ? ' (rows reversed)' : '')
+        const drawn = await graphStore.episodesOf(expected.clusterOf)
+        if (file === 'a-season-nobody-splits-still-brings-its-episodes.json') {
+          // The recording's known split leaves all 14 episodes on Crunchyroll's season. Pin both sides
+          // until the source supplies the missing evidence and the matching triage entry is removed.
+          expect(drawn, where).toBe(0)
+          expect(await graphStore.episodesOf('cr:G24H1N3MP-GS00374452'), where).toBe(expected.count)
+        } else {
+          expect(drawn, where).toBe(expected.count)
+        }
+      }
       const cost = lastUpsertCost()
       answers += cost.answers
       passMs += cost.passMs
@@ -548,8 +555,7 @@ test('the corpus against the graph store: every disagreement, counted and named'
     'a triage rule that matches no line is a disagreement that went away; delete the rule and its known-disagreements entries'
   ).toEqual([])
   // and the RECORDING cases are exactly the list, with what is missing named for each: a case that
-  // starts agreeing, a case that starts disagreeing, and a stale slug are all loud (the contract
-  // current-store.test.ts holds its own list to)
+  // starts agreeing, a case that starts disagreeing, and a stale slug are all loud.
   expect(recordingCases, 'the cases the triage calls RECORDING are exactly known-disagreements.graph.json').toEqual(knownCases)
   expect(
     knownCases.filter(slug => !cases.some(entry => entry.file === `${slug}.json`)),

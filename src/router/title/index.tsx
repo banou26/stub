@@ -6,7 +6,7 @@ import { Clapperboard, LucidePlay, Search as SearchIcon, Square } from 'lucide-r
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
-import { Link, useLocation, useParams, useSearch } from 'wouter'
+import { Link, useLocation, useParams } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import MediaFranchise from '../../components/media-franchise'
@@ -21,7 +21,6 @@ import Paged from '../../components/paged'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
-import { carriedSearch } from '../debug/trace'
 import { Chapters, ReadOn, useChapterList } from '../home/chapters'
 import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources, watchOriginIds } from '../home/media-details'
 import { currentMedia, notKept, pageMedium } from '../home/modal-media'
@@ -621,8 +620,8 @@ const style = css`
 type Credit = { uri?: string | null, name: string, image?: string | null, url?: string | null }
 
 /** A face and a name, linking to the person page for cast/staff or external source URL for characters. */
-const Person = ({ person, detail, facts, actor, linked, fromTitle, search = '' }: { person: Credit, detail?: string, facts?: string, actor?: boolean, linked?: boolean, fromTitle?: string, search?: string }) => {
-  const target = linked ? personPath(person, { from: fromTitle, search }) : undefined
+const Person = ({ person, detail, facts, actor, linked, fromTitle }: { person: Credit, detail?: string, facts?: string, actor?: boolean, linked?: boolean, fromTitle?: string }) => {
+  const target = linked ? personPath(person, { from: fromTitle }) : undefined
   const face = person.image ? <img className="face" src={person.image} alt="" loading="lazy"/> : undefined
 
   return (
@@ -645,7 +644,7 @@ const Person = ({ person, detail, facts, actor, linked, fromTitle, search = '' }
 
 type Character = Credit & { role?: string | null, age?: string | null, gender?: string | null, voiceActors: (Credit & { language?: string | null })[] }
 
-const Characters = ({ characters, fromTitle, search }: { characters: Character[], fromTitle?: string, search: string }) => {
+const Characters = ({ characters, fromTitle }: { characters: Character[], fromTitle?: string }) => {
   const intl = useIntl()
   const heading = intl.formatMessage({ id: 'Characters', defaultMessage: 'Characters' })
   const searchLabel = intl.formatMessage({ id: 'Search characters or actors', defaultMessage: 'Search characters or actors' })
@@ -693,7 +692,7 @@ const Characters = ({ characters, fromTitle, search }: { characters: Character[]
                       <Person person={character} detail={roleLabel(character.role)} facts={characterFacts(character)}/>
                       {
                         character.actors.length
-                          ? <div className="actors">{character.actors.map(actor => <Person key={actor.uri ?? actor.name} person={actor} actor linked fromTitle={fromTitle} search={search}/>)}</div>
+                          ? <div className="actors">{character.actors.map(actor => <Person key={actor.uri ?? actor.name} person={actor} actor linked fromTitle={fromTitle}/>)}</div>
                           : undefined
                       }
                     </li>
@@ -708,7 +707,7 @@ const Characters = ({ characters, fromTitle, search }: { characters: Character[]
   )
 }
 
-const Staff = ({ staff, fromTitle, search }: { staff: (Credit & { roles?: readonly string[] | null })[], fromTitle?: string, search: string }) => {
+const Staff = ({ staff, fromTitle }: { staff: (Credit & { roles?: readonly string[] | null })[], fromTitle?: string }) => {
   const intl = useIntl()
   const heading = intl.formatMessage({ id: 'Staff', defaultMessage: 'Staff' })
   return (
@@ -718,7 +717,7 @@ const Staff = ({ staff, fromTitle, search }: { staff: (Credit & { roles?: readon
         {(page, offset) => (
           <ul className="credits">
             {page.map((person, index) => (
-              <li key={`${person.name}:${offset + index}`}><Person person={person} detail={person.roles ? intl.formatList(person.roles, NAME_LIST) : undefined} linked fromTitle={fromTitle} search={search}/></li>
+              <li key={`${person.name}:${offset + index}`}><Person person={person} detail={person.roles ? intl.formatList(person.roles, NAME_LIST) : undefined} linked fromTitle={fromTitle}/></li>
             ))}
           </ul>
         )}
@@ -793,7 +792,6 @@ const TitlePage = () => {
   const rawParams = useParams<MediaParams>()
   const routeUri = routeMediaUri(rawParams.uri)
   const [, navigate] = useLocation()
-  const search = carriedSearch(useSearch())
 
   const asked = useAskedAddress(routeUri, rawParams.slug)
   const { uri } = asked
@@ -984,7 +982,7 @@ const TitlePage = () => {
           <MediaSeasons
             seasons={media?.seasons}
             currentUris={currentUris}
-            href={uri => `${getRoutePath(Route.TITLE, { uri, name: title?.title })}${search}`}
+            href={uri => getRoutePath(Route.TITLE, { uri, name: title?.title })}
           />
           {
             !media || isMovie ? undefined
@@ -997,8 +995,8 @@ const TitlePage = () => {
               )
           }
           <MediaRecommendations recommendations={recommendations ?? []} route={Route.TITLE}/>
-          {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} fromTitle={title?.title} search={search}/> : undefined}
-          {enrichedCredits.staff.length ? <Staff staff={enrichedCredits.staff} fromTitle={title?.title} search={search}/> : undefined}
+          {enrichedCredits.characters.length ? <Characters characters={enrichedCredits.characters} fromTitle={title?.title}/> : undefined}
+          {enrichedCredits.staff.length ? <Staff staff={enrichedCredits.staff} fromTitle={title?.title}/> : undefined}
           {media?.themes?.length ? <Themes themes={media.themes}/> : undefined}
         </div>
       </div>

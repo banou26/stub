@@ -8,7 +8,7 @@ import type { ClusterCard } from '../../../../src/worker/graph/plugins/fields'
 import type { Media } from '../../../../src/generated/schema/types.generated'
 
 import { resolvers } from '../../../../src/sources/justwatch/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { pageClusters } from '../../../../src/worker/graph/read'
@@ -41,7 +41,7 @@ const TVMAZE = media('tvmaze:64950', {
 let page: { uri: string, title: string, startDate: string }[] = []
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const rows = [...await justwatch(), TVMAZE]
   await ingestAnswers(await Promise.all(rows.map(row => answer('media', row, 'MEDIA_PAGE'))))
   resetPassState()

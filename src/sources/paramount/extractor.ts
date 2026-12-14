@@ -55,11 +55,8 @@ const getMedia = async (slug: string, ctx: ExtractorServerContext): Promise<GQLM
   // This media is SHOW level by construction, which is what the CONTAINER scope says: its id is the
   // show's slug, so no run may claim sameness with it. The fetch above asks for
   // `season/0` at `size/100000`, which is every episode of every season. Every media in this store is
-  // one run, so `episodeNumber` is within-season, and flattening several seasons into one list collides
-  // them: `store/db.ts` hangs a HAS_EPISODE edge off this uri for each, and `Media.episodes` groups the
-  // union by episodeNumber ALONE, so the row count becomes the LONGEST season and whatever else the
-  // cluster holds shares rows with a season nobody asked for. Measured live 2026-08-31 through the same
-  // mechanism: 24 rows on a 14 episode season page. `crunchyroll/extractor.ts` carries this guard too.
+  // one run. Episode numbers restart in each season. Flattening them would put a different season's
+  // episodes in the same slots as this run's own.
   //
   // The media itself stays, because search mints exactly these ids. A show whose episodes are all one
   // season is unaffected, its list being honest.

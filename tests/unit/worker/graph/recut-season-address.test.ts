@@ -3,7 +3,7 @@
 // title's Roku Channel page, so the Netflix id its show names is no link.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -17,7 +17,7 @@ const HEARD = ['tmdb:71446-s1', 'jw:56768', 'nf:80192098-1']
 type Page = { handles: { relation: string, node: { uri: string, url?: string | null } }[] }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers(await Promise.all(ANSWERS.filter(row => HEARD.includes(row.uri)).map(row => answer('media', row))))
   resetPassState()
   const report = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: true })

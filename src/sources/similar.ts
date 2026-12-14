@@ -252,7 +252,7 @@ export const pickSimilarSeason = <T>(
   // difference between unmeasurable and refuted is the whole of what this rule got wrong. It used to
   // refuse outright whenever some candidate could be measured and none passed, which reads "our run
   // is none of these seasons" off evidence that only ever spoke about some of them. Mushoku Tensei is
-  // the worked example, measured live 2026-09-13 on `?store=graph`: unOGS lists Netflix season 2 with
+  // the worked example, measured live 2026-09-13: unOGS lists Netflix season 2 with
   // 13 real titles and season 3, the right answer, with two ("Rage, Mad Dog", "Howl, Mad Dog"), so
   // season 3 was never even looked at, season 2 failed at 0 matches, and the run was refused a season
   // it had an ordinal and a count for. The same run with NO episode titles answered season 3 by

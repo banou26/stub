@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { TITLE_SOURCES } from '../../../../src/sources/offline/normalize'
 import { setDisabledOrigins } from '../../../../src/worker/disabled-origins'
-import { enableGraph, setMergeOrder } from '../../../../src/worker/graph'
+import { startGraph, setMergeOrder } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { passSettled, schedulePass, schedulerStats, startScheduler, stopScheduler } from '../../../../src/worker/graph/scheduler'
@@ -25,7 +25,7 @@ const cluster = async (uri = 'mal:1030') => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   startScheduler({ audit: true })
   await ingestAnswers([
     await answer('media', media('mal:1030', { score: 0.9, episodeCount: 12, titles: [title('en', 'Merge Show MyAnimeList', 0.9)] })),

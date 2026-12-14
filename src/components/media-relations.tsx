@@ -4,13 +4,12 @@ import type { CoverOwner } from '../utils/use-cover-url'
 
 import { css } from '@emotion/react'
 import { useIntl } from 'react-intl'
-import { Link, useSearch } from 'wouter'
+import { Link } from 'wouter'
 
 import Paged from './paged'
 import Placeholder from './placeholder'
 import { joinFacts } from '../i18n'
 import { getRoutePath, Route } from '../router/path'
-import { carriedSearch } from '../router/debug/trace'
 import { asAggregatedUri } from '../utils/uri'
 import { shownRelations, sortRelations, type RelationEdge } from '../utils/relations'
 import { relationLabel, workFormatLabel } from '../utils/relation-labels'
@@ -142,12 +141,12 @@ type Card = { key: string, node: Pick<RelationEdge['node'], 'uri' | 'titles' | '
 /** One recommended work, as its card reads it: the title page's, and home's Recommended for you. */
 type Recommendation = { node: Card['node'] & { type?: string | null, status?: MediaStatus | null, startDate?: string | null } }
 
-const WorkCard = ({ card, search, route }: { card: Card, search: string, route: Route.MEDIA | Route.TITLE }) => {
+const WorkCard = ({ card, route }: { card: Card, route: Route.MEDIA | Route.TITLE }) => {
   const cover = useCoverUrl(card.node.covers, card.node)
   const title = card.node.titles?.at(0)?.title
 
   return (
-    <Link className="relation-card" css={cardStyle} to={`${getRoutePath(route, { uri: asAggregatedUri(card.node.uri), name: title })}${search}`}>
+    <Link className="relation-card" css={cardStyle} to={getRoutePath(route, { uri: asAggregatedUri(card.node.uri), name: title })}>
       {cover ? <img className="cover" src={cover} alt=""/> : <div className="cover"/>}
       <div className="body">
         {card.label ? <div className="relation">{card.label}</div> : undefined}
@@ -166,11 +165,6 @@ const WorkCards = (
   { name, heading, cards, action, route, pending }:
   { name: 'relations' | 'recommendations', heading: string, cards: Card[], action?: ComponentChildren, route: Route.MEDIA | Route.TITLE, pending: boolean }
 ) => {
-  // THE SESSION'S ENGINE FLAGS RIDE ALONG. Read above the early return, because a hook is, and once
-  // per list rather than once per card. A click here is a client-side navigation, so the worker and
-  // its engine survive it either way; what the query buys is an ADDRESS that reproduces this page
-  // when it is reloaded or pasted (`carriedSearch`).
-  const search = carriedSearch(useSearch())
   if (!cards.length) {
     return pending
       ? (
@@ -192,7 +186,7 @@ const WorkCards = (
       <Paged items={cards} size={ROW} label={heading}>
         {page => (
           <div className="grid">
-            {page.map(card => <WorkCard key={card.key} card={card} search={search} route={route}/>)}
+            {page.map(card => <WorkCard key={card.key} card={card} route={route}/>)}
           </div>
         )}
       </Paged>

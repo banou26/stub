@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test'
 
 import { MediaSeason, MediaStatus, MediaType } from '../../../src/generated/graphql'
 import { startLanguage } from '../../../src/i18n'
-import { getRoutePath, getRouterRoutePath, Route } from '../../../src/router/path'
+import { getRoutePath, getRouterRoutePath, personPath, Route } from '../../../src/router/path'
 import { currentEpisode, playLabel, playTarget, ratingChips, ratingItems, releasedLabel, secondTitle, titleChips, titleFacts, watchedEpisode } from '../../../src/router/title/facts'
 
 const LANGUAGES = readdirSync(fileURLToPath(new URL('../../../src/locales', import.meta.url)))
@@ -349,9 +349,17 @@ test('the page is its own route, beside the modal\'s', () => {
   expect(router).toContain('<WRoute path={getRouterRoutePath(Route.TITLE)} component={Title}/>')
 })
 
+test('only a person looked up by name gets the title hint, including punctuation', () => {
+  const from = 'A & B: First?'
+  const direct = personPath({ uri: 'anilist:765', name: 'Example' }, { from })
+  expect(direct).toBe('/person/anilist:765/example')
+  const byName = new URL(personPath({ name: 'Two Words' }, { from }), 'http://localhost')
+  expect(byName.pathname).toBe('/person/name:Two%20Words/two-words')
+  expect([...byName.searchParams]).toEqual([['from', from]])
+})
+
 // media-modal.tsx cannot be imported here (see modal-media.test.ts), so its link is read off the source
-test('the modal links to the page for the address it has grown to, with the session\'s flags', () => {
+test('the modal links to the page for the address it has grown to', () => {
   const modal = readFileSync(fileURLToPath(new URL('../../../src/router/home/media-modal.tsx', import.meta.url)), 'utf-8')
-  expect(modal).toContain('<Link className="more" href={`${getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}${search}`}>{intl.formatMessage({ id: \'More details\'')
-  expect(modal).toContain('const search = carriedSearch(useSearch())')
+  expect(modal).toContain('<Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: \'More details\'')
 })

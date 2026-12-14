@@ -285,7 +285,7 @@ export const stopScheduler = (): void => {
  *
  * A request that lands while a pass is in flight joins the pending wake, so it never resolves with
  * the report of a pass that started before it was made. Rejects when that pass throws, which is why
- * the boot caller catches: a failed boot pass must not fail `enableGraph`.
+ * the boot caller catches: a failed boot pass must not fail `startGraph`.
  */
 export const schedulePass = (reason: 'boot' | 'manual' | 'merge-order'): Promise<PassReport> =>
   new Promise<PassReport>((resolve, reject) => { request(reason, {}, { resolve, reject }) })

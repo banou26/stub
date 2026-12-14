@@ -34,19 +34,19 @@ const row = (uri: string) => ({
   seasonYear: 2026,
   genres: ['Drama'],
 })
-vi.mock('../../../src/worker/store/db', async original => ({
-  ...await original<object>(),
-  findAllAggregatedMedia: async (uris: string[] = STORE) => uris.map(uri => [row(uri)]),
-  hideAttachedContainers: (clusters: unknown[]) => clusters,
-}))
-vi.mock('../../../src/worker/store/fuzzy-merge', async original => ({
-  ...await original<object>(),
-  fuzzyMergeMediaClusters: async () => false,
-}))
-vi.mock('../../../src/worker/store/aggregate', async original => ({
-  ...await original<object>(),
-  aggregateMedia: (cluster: unknown[]) => cluster[0],
-}))
+// The real resolver owns narrowing, the incremental seed and all wakeups. Only the published cards
+// are fixed here. Removing the explicit wake on a known result strands a narrowed page.
+vi.mock('../../../src/worker/graph', async original => {
+  const cards = (uris: string[]) => (uris.length ? uris : STORE).map(row)
+  return {
+    ...await original<object>(),
+    createPageReader: () => ({
+      read: async (uris: string[]) => cards(uris),
+      apply: async (_ids: string[], uris: string[]) => cards(uris),
+    }),
+    passSettled: async () => {},
+  }
+})
 vi.stubGlobal('location', new URL('http://localhost/'))
 
 const { resolvers } = await import('../../../src/worker/resolvers/media/index')
@@ -80,7 +80,7 @@ test('a page drawing its answers draws one the store already holds, which fires 
   const page = open({ search: 'the morning show' })
   await drawn(page)
   fanout.answer(['tvmaze:83119'])
-  emit('media:changed', {})
+  emit('view:changed', { clusters: ['cl:1'], uris: ['tvmaze:83119'] })
   expect(await drawn(page)).toEqual(['tvmaze:83119'])
 
   fanout.answer(['tmdb:93405'])

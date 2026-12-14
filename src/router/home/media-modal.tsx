@@ -6,7 +6,7 @@ import { css } from '@emotion/react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
-import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter'
+import { Link, Redirect, useLocation, useParams } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
@@ -25,7 +25,6 @@ import Loading from '../../components/loading'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import TraceLink from '../debug/link'
 import ShareButton from '../../components/share-button'
-import { carriedSearch } from '../debug/trace'
 import { routeMediaUri } from '../../utils/uri'
 import { UNLISTED_CATEGORY } from '../../site'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
@@ -960,7 +959,6 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   // does, holding the previous route's empty params, so gating on the uri would redirect home on
   // every back and forward (see `fromAggregatedUri` in utils/uri.ts).
   const [open, onOpenChange] = useState(true)
-  const search = carriedSearch(useSearch())
 
   const [playerPaused, setPlayerPaused] = useState(false)
   const [playerMuted, setPlayerMuted] = useState(true)
@@ -981,12 +979,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     const moved = movedAddress(Route.MEDIA, rawParams, media && { uri: media.uri, name: title }, written.current)
     if (moved && !firstSeasonRedirect(data?.media?.seasons, seasonUris)) {
       if (moved.grown) written.current = media!.uri
-      // THE QUERY STRING COMES ALONG. This replace is the reason a media url loses its flags: opened
-      // at `/media/...?graph=1&trace=1`, the address grows a beat later and the url it is replaced
-      // with carried the path alone, so `location.search` was empty for the rest of the session and
-      // the url a reader copied out of the address bar no longer reproduced their page (measured
-      // 2026-09-13). The flags the worker read at load are unaffected, which is what made this
-      // invisible.
+      // This is still the same work. Keep the original query when updating its address.
       navigate(`${moved.path}${location.search}`, { replace: true })
     }
   }, [media?.uri, params.uri, title, rawParams.slug])
@@ -1015,7 +1008,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       <TraceLink uri={media?.uri}/>
       <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons ?? data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
       <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
-      <Link className="more" href={`${getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}${search}`}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
+      <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
     </div>
   )
   const heading = title || settled ? <h2 id={title ? headingId : undefined} className="title">{title}</h2> : <Placeholder className="title-pending"/>
@@ -1131,7 +1124,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
         <MediaSeasons
           seasons={data?.media?.seasons}
           currentUris={seasonUris}
-          href={uri => `${getRoutePath(Route.MEDIA, { uri, name: title })}${search}`}
+          href={uri => getRoutePath(Route.MEDIA, { uri, name: title })}
         />
         {
           isMovie || !data?.media ? undefined

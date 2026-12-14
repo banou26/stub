@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'vite-plus/test'
 
 import { setSite } from '../../../../src/site'
 import { resolvers as tvmaze } from '../../../../src/sources/tvmaze/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { episodesOf, resolveMedia } from '../../../../src/worker/graph/read'
@@ -27,7 +27,7 @@ const pass = async (rows: Record<string, unknown>[]) => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await pass(SEARCH)
 }, 300_000)
 

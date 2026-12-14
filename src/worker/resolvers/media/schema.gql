@@ -9,7 +9,7 @@ enum MediaType {
   spells the same show TV. So a short jikan also carries profiles as TV in the aggregate and answers a
   TV filter rather than a TV_SHORT one. That is a known subset, not a bug to work around here: making
   it exact means changing which source wins `type`, and that precedence is what keeps a stale dump from
-  overwriting a live catalogue (store/aggregate.ts:203, sources/offline/normalize.ts:19-31).
+  overwriting a live catalogue (worker/graph/plugins/fields.ts, sources/offline/normalize.ts).
 
   INVISIBLE TO THE MERGE, and that takes real code rather than an omission. `mergeType` in
   store/fuzzy-merge.ts folds it back to TV before a cluster is profiled, because every gate in that
@@ -328,10 +328,8 @@ type Media {
   """
   Every other row this media is related to, and what each relation actually claims.
 
-  Was `[Media!]!`, a bare list, which forced one relation on everything: a handle either asserted
-  sameness or did not exist. That is why a source holding only a show-level id had to choose between
-  lying and staying silent, and why `worker/store/db.ts` had to special-case IMDb out of the graph
-  entirely rather than carry its link.
+  A show-level identifier can link a run to its container without asserting that every season is
+  the same work. For example, an IMDb show id describes the container for the seasons.
   """
   handles: [MediaHandle!]!
   """

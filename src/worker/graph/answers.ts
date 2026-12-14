@@ -4,9 +4,7 @@
  * Section 4.1 of the representation design. `recordAnswers` is called from the one `useOnResolve` in
  * `src/worker/extractor.ts`, so every source and every plugin source goes through it. It promises
  * that a row is written for an ANSWER and for nothing else (see the position whitelist below), that
- * a byte-identical re-fetch writes no row and moves no `seq`, and that it costs nothing at all while
- * the `?graph` flag is down: it returns undefined before touching the engine, so the 22 MB engine is
- * never fetched. It refuses to fail a resolve: a batch the engine rejects is logged and dropped, and
+ * a byte-identical re-fetch writes no row and moves no `seq`. A rejected batch is logged and dropped, and
  * the answer the user asked for still returns.
  *
  * `exportAnswers` is the read side, behind `?export=answers` (see `src/answers-export.ts`).
@@ -14,7 +12,6 @@
 import type { GraphQLResolveInfo } from 'graphql'
 
 import { contextOf } from '../request-context'
-import { graphEnabled } from './engine'
 import { canonicalJson, sha256Hex } from './hash'
 import { graphReady } from './schema'
 
@@ -51,16 +48,8 @@ export type AnswerRow = {
  *
  * The value is the GraphQL type the position must return.
  *
- * `similarMedia` is a `Media` today (`schema.gql:551`). When decision 2 lands and it answers a
- * payload, its `media` and `containing` join this list, and so do their `episodes`.
- *
- * `containingMedia` IS AN ANSWER TOO, and was missing here until 2026-09-13 (4.4). It is the same
- * shape as `similarMedia`: a source's own description of a season, episodes included. What differs is
- * only what the CONSUMER claims off it, `PART_OF` rather than `SAME_AS`, which is decided in
- * `similar-consumer.ts` and is no business of this whitelist. While it was absent the season's 24
- * episodes reached the old store through the position-blind inserters and the graph not at all, and
- * the graph got them one round trip later only because `askAddressOf` re-asked the claim's unowned
- * target as an ordinary `media`; `?export=answers` could not carry one, so no corpus could replay it.
+ * A season returned by containingMedia also contributes episodes. Its PART_OF relationship
+ * is decided by the consumer and does not affect what the log must keep for a replay.
  */
 const ANSWER_POSITIONS: Record<string, string> = {
   'media': 'Media',
@@ -99,7 +88,7 @@ export const answerKindOf = (info: Pick<GraphQLResolveInfo, 'path'>, typeName: s
 }
 
 // A separator no uri, origin or kind can contain, so (origin 'a', uri 'b:c') and (origin 'a:b',
-// uri 'c') cannot hash alike. The same reason `handlePairs` joins on `\0` (`extractor.ts:116`).
+// uri 'c') cannot hash alike.
 const keyOf = (origin: string, kind: AnswerKind, uri: string, value: unknown): Promise<string> =>
   sha256Hex(`${origin}\0${kind}\0${uri}\0${canonicalJson(value)}`)
 
@@ -108,10 +97,8 @@ type Draft = Omit<AnswerRow, 'seq'>
 /**
  * What the log hands its rows to once they are written: the ingest of section 4, in the live worker.
  *
- * A sink rather than a direct call so the log stays what step 1a made it, and so a test or a replay
- * can drive the ingest with no log in front of it. It is registered from `./index.ts`'s boot, which
- * runs only behind the `?graph` flag, and it is handed the rows that were actually CREATED: a
- * byte-identical re-fetch reaches it with nothing, the same way it writes nothing.
+ * The worker registers the sink during boot. A replay can drive ingest directly. The sink sees
+ * only new rows. A byte-identical re-fetch writes nothing.
  */
 type AnswerSink = (rows: AnswerRow[]) => Promise<unknown>
 
@@ -162,9 +149,7 @@ const operationOf = (info: Pick<GraphQLResolveInfo, 'variableValues'>): string =
   return contextOf(input?.context?.token)?.operation ?? 'UNKNOWN'
 }
 
-// The same window as the three DataLoaders (`extractor.ts:129-134`), because the rows arrive on the
-// same resolves: per-row execute is 18x slower than one UNWIND batch (2,000 nodes in 107 ms against
-// 935 ms, 2026-09-11), so what lands inside one window is written by one statement.
+// A single UNWIND writes all the answers in this window. The resolve hook awaits that batch.
 const FLUSH_MS = 50
 
 // A separator no field name carries, the same one the ingest joins its list columns on.
@@ -266,7 +251,7 @@ const schedule = (): Promise<void> => {
 /**
  * Record every ANSWER in a resolver's return value, or nothing at all.
  *
- * Returns undefined synchronously when the flag is down, when the position is not an answer, and
+ * Returns undefined synchronously when the position is not an answer or
  * when the value carries nothing addressable; otherwise a promise that settles once the batch this
  * answer joined has been written, so a caller that awaits it knows the log is current. An array
  * result (a page's nodes, a media's episodes) is one answer per entry, each keyed on its own uri.
@@ -276,7 +261,6 @@ export const recordAnswers = (
   typeName: string,
   result: unknown
 ): Promise<void> | undefined => {
-  if (!graphEnabled()) return undefined
   const kind = answerKindOf(info, typeName)
   if (!kind || (kind === 'episode' && !episodesKept && !CONSUMER_EPISODES.has(positionKeyOf(info)))) return undefined
   const values = (Array.isArray(result) ? result : [result]).filter(isRecord)
@@ -310,13 +294,10 @@ export const flushAnswers = async (): Promise<void> => {
 /**
  * Every `Answer` row, ordered by `seq`.
  *
- * Throws when the graph is off, rather than answering with an empty list: an empty log and a log
- * that was never enabled are different facts, and the caller of `?export=answers` has no other way
- * to tell them apart. `raw` comes back as the JSON string that was stored, which is the point of
+ * `raw` comes back as the JSON string that was stored, which is the point of
  * the column: the caller parses it, and gets back exactly what the resolver returned.
  */
 export const exportAnswers = async (): Promise<AnswerRow[]> => {
-  if (!graphEnabled()) throw new Error('graph: the answer log is off, load the page with ?graph=1')
   await flushAnswers()
   const { query } = await graphReady()
   const rows = await query(

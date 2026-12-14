@@ -6,7 +6,7 @@
 // different season of the same show is a disagreement), and if it goes red, something closed it.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -18,7 +18,7 @@ const run = (uri: string, name: string, startDate: string, episodeCount: number)
   media(uri, { categories: ['SERIES'], titles: [title('en', name)], startDate, episodeCount })
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const rows = [
     run('tvmaze:1-s1', 'First Of The Month', '2021-10-01', 9),
     run('tmdb:1-s1', 'First Of The Month', '2021-10-01', 9),

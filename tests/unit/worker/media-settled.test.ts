@@ -28,9 +28,8 @@ const sources = vi.hoisted(() => ({
 }))
 // the address the store answers the media under, which the resolver re-asks newly named origins on
 const cluster = vi.hoisted(() => ({ uri: 'ag:(anilist:1)', categories: ['ANIME'] }))
-// the graph read store, off unless a test turns it on: `rows` stands in for the rows a pass folds in
+// Each pass publishes a new set of rows for the next read.
 const graph = vi.hoisted(() => ({
-  on: false,
   // no cluster for the address, as for one no source has answered
   empty: false,
   rows: 0,
@@ -71,9 +70,9 @@ vi.mock('../../../src/worker/extractor', () => ({
 }))
 vi.mock('../../../src/worker/graph', async original => ({
   ...await original<object>(),
-  readStore: () => graph.on ? 'graph' : 'legacy',
   createMediaReader: () => ({
     read: async () => {
+      reads.count++
       const rows = graph.rows
       await graph.reading()
       return graph.empty ? undefined : { _id: 'cl:1', uri: cluster.uri, categories: cluster.categories, rows }
@@ -84,17 +83,8 @@ vi.mock('../../../src/worker/graph', async original => ({
   followedShowAddress: () => graph.show(),
   passSettled: () => graph.pass(),
 }))
-vi.mock('../../../src/worker/store/db', async original => ({
-  ...await original<object>(),
-  findMediaForPage: async () => { reads.count++; return [{ uri: 'anilist:1' }] },
-}))
 vi.mock('../../../src/worker/similar-consumer', () => ({ resolveSimilarRuns: (address: unknown, root: unknown, deps: Deps) => similar.run(address, root, deps) }))
 vi.stubGlobal('location', new URL('http://localhost/'))
-vi.mock('../../../src/worker/store/aggregate', async original => ({
-  ...await original<object>(),
-  aggregateMedia: () => ({ _id: cluster.uri, uri: cluster.uri, categories: ['ANIME'] }),
-}))
-
 const { resolvers } = await import('../../../src/worker/resolvers/media/index')
 
 const open = (uri = 'ag:(anilist:1)') => {
@@ -114,7 +104,7 @@ afterEach(() => {
   cluster.uri = 'ag:(anilist:1)'
   cluster.categories = ['ANIME']
   setSite('stub')
-  Object.assign(graph, { on: false, empty: false, rows: 0, address: async () => '', show: async () => '', pass: async () => null, reading: async () => {} })
+  Object.assign(graph, { empty: false, rows: 0, address: async () => '', show: async () => '', pass: async () => null, reading: async () => {} })
   similar.run = async () => {}
   similar.answer = async () => ({ outcome: 'refused', reason: 'null' })
   reads.count = 0
@@ -137,7 +127,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   })
 
   test('answers null for a title the site does not keep, only once every source has answered', async () => {
-    graph.on = true
     setSite('series')
     const [anilist, anizip] = sources.asked = [source('anilist'), source('anizip')]
     const media = open()
@@ -154,7 +143,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   // TVmaze's The Simpsons Specials asked as a show named `56220-s2021` answered nothing, and the page waited forever
   // (2026-11-10)
   test('answers null for an address no source answered, once every source has answered', async () => {
-    graph.on = true
     graph.empty = true
     const [tvmaze] = sources.asked = [source('tvmaze')]
     const media = open()
@@ -174,7 +162,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   })
 
   test('answers null on the first read when no source is out', async () => {
-    graph.on = true
     setSite('series')
     const media = open()
     opened.push(media)
@@ -182,7 +169,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   })
 
   test('a source the last read only then names holds the null back', async () => {
-    graph.on = true
     setSite('series')
     const [anilist] = sources.asked = [source('anilist')]
     const kitsu = source('kitsu')
@@ -203,7 +189,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   })
 
   test('a title the site comes to keep replaces the null', async () => {
-    graph.on = true
     setSite('series')
     const [anilist] = sources.asked = [source('anilist')]
     const media = open()
@@ -219,7 +204,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   })
 
   test('a page already drawn is not taken away when its title stops being one the site keeps', async () => {
-    graph.on = true
     setSite('series')
     cluster.categories = ['SERIES']
     const [anilist] = sources.asked = [source('anilist')]
@@ -236,7 +220,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
   // A book's address on movies.fkn.app and series.fkn.app ends on the not-found page, even after a first draw the
   // site kept: no category a later source names makes a book one of its titles
   test('a page drawn before its title turned out a book answers null once settled, on a site that keeps no books', async () => {
-    graph.on = true
     setSite('series')
     cluster.categories = ['SERIES']
     const [anilist] = sources.asked = [source('anilist')]
@@ -256,7 +239,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     const filed = (uri: string, categories: string[]) => Object.assign(cluster, { uri, categories })
 
     test('draws nothing while a source is out, and the book once none is', async () => {
-      graph.on = true
       filed('ag:(anilist:110218)', ['MANGA'])
       const [anilist] = sources.asked = [source('anilist')]
       const media = open(MISTAKEN)
@@ -269,7 +251,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('opens the film once its row is in, and never draws the book before it', async () => {
-      graph.on = true
       filed('ag:(anilist:110218)', ['MANGA'])
       sources.asked = [source('anilist')]
       const media = open(MISTAKEN)
@@ -283,7 +264,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('the control: a book at its own address draws while a source is out', async () => {
-      graph.on = true
       filed('ag:(anilist:110218)', ['MANGA'])
       sources.asked = [source('anilist')]
       const media = open('ag:(anilist:110218)')
@@ -395,9 +375,8 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     expect(await media.next()).toBe(true)
   })
 
-  describe('on the graph store', () => {
+  describe('while views are being published', () => {
     test('a placeholder\'s source, asked past an await, holds the media', async () => {
-      graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       const kitsu = source('kitsu')
       sources.byOrigin = { kitsu }
@@ -418,7 +397,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
 
     // Mutation: drop the `followedShowAddress` ask and JustWatch is never asked, so the media settles without it.
     test('a source only the followed show names is asked and holds the media', async () => {
-      graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       const jw = source('jw')
       sources.byOrigin = { jw }
@@ -435,7 +413,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('a similar answer holds the media until the consumer has claimed it, which joins its episodes', async () => {
-      graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       let claim = () => {}
       let asked = false
@@ -460,7 +437,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('a similar ask another page has in flight holds the media until that page\'s consumer has claimed it', async () => {
-      graph.on = true
       let driver: Promise<void> | undefined
       let claimed = false
       let claim = () => {}
@@ -500,7 +476,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('a read under way as the last ask ends is not the settled one, and the read after it is', async () => {
-      graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       const media = open()
       opened.push(media)
@@ -522,7 +497,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
 
     test('a consumer that never finishes still settles the media at the bound', async () => {
       vi.useFakeTimers()
-      graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       let asked = false
       similar.run = async (_address, _root, deps) => {
@@ -545,7 +519,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
 
     test('a media nothing more is asked about settles on the read its last answer wakes, with no time passing', async () => {
       vi.useFakeTimers()
-      graph.on = true
       const [anilist, justwatch] = sources.asked = [source('anilist'), source('jw')]
       const media = open()
       opened.push(media)
@@ -557,7 +530,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('the settled answer is read after the pass that folds the last answers in', async () => {
-      graph.on = true
       const [anilist] = sources.asked = [source('anilist')]
       const media = open()
       opened.push(media)
@@ -570,7 +542,6 @@ describe('the media subscription', { timeout: 5_000 }, () => {
     })
 
     test('resolving a bare show uri to a scoped season re-asks that origin once with the season uri', async () => {
-      graph.on = true
       const jw = source('jw')
       sources.byOrigin = { jw }
       cluster.uri = 'ag:(jw:32049-90456)'

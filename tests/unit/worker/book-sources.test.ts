@@ -35,7 +35,7 @@ vi.mock('../../../src/worker/fetch', async () => {
 vi.stubGlobal('location', new URL('http://localhost/'))
 
 const { osraResolvers, yoga } = await import('../../../src/worker/yoga')
-const { closeGraph, enableGraph } = await import('../../../src/worker/graph')
+const { closeGraph, stopScheduler } = await import('../../../src/worker/graph')
 
 const SITES: Record<string, string> = {
   'graphql.anilist.co': 'AniList',
@@ -64,10 +64,10 @@ const sourcesAsked = async (input: Record<string, unknown>) => {
   }
 }
 
-beforeAll(() => osraResolvers.setReadStore('graph'))
+beforeAll(() => osraResolvers.startGraph())
 
 afterAll(async () => {
-  await enableGraph(false)
+  stopScheduler()
   await closeGraph()
 })
 

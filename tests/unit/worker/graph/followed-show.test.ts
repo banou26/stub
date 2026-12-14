@@ -2,7 +2,7 @@
 // then JustWatch's show joins it on its title and date alone, so the page, drawn as the season, never names JustWatch.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { followedShowAddress, resolveMedia } from '../../../../src/worker/graph/read'
@@ -29,7 +29,7 @@ const pass = async (rows: Row[]) => {
   expect(report.runs.filter(run => run.failed).map(run => `${run.id}: ${run.failed}`)).toEqual([])
 }
 
-beforeAll(async () => { await enableGraph(true) }, 300_000)
+beforeAll(async () => { await startGraph() }, 300_000)
 afterAll(async () => { await closeGraph() })
 
 // Mutation: answer the run's address instead of the show's and no read names JustWatch.

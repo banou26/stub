@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { PluginId, PluginOutput, Scope } from '../../../../../src/worker/graph/plugins/contract'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { SOURCE_NODE_TABLES } from '../../../../../src/worker/graph/schema'
@@ -50,7 +50,7 @@ const profileRow = async (uri: string) =>
   ))[0]
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     await answer('media', media('mal:1', { titles: [title('en', 'Frieren')] })),
     // the episodes hang off rows that already exist, so the media count the retract case reads is

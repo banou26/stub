@@ -1,20 +1,18 @@
-// What the similar step joins, on answers recorded through the relays on 2026-10-31. The store unions everything an
-// address names, so a link naming two shows looks like one cluster: the step takes the rows a source's own claims join
+// What the similar step joins, on answers recorded through the relays on 2026-10-31. The consumer reads everything an
+// address joins, so a link naming two shows looks like one cluster: the step takes the rows a source's own claims join
 // to the run, those a search could have found, and the seasons of the shows a source names on them. A real address must
 // come out exactly as it did.
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import type { Media } from '../../../src/generated/schema/types.generated'
 import type { SimilarAnswerMedia, SimilarOutcome } from '../../../src/sources/similar'
 
 import { buildHandlesFromUri, makeMedia, mergeHandles, partOf, sameAs } from '../../../src/sources/utils'
-import { closeGraph, setGraphEnabled } from '../../../src/worker/graph/engine'
-import { setReadStore } from '../../../src/worker/graph/read'
+import { similarRows } from '../../../src/worker/graph/read'
 import { graphReady } from '../../../src/worker/graph/schema'
 import { closeRoot, openRoot, type RequestContext } from '../../../src/worker/request-context'
 import { resetSimilarAsks, resolveSimilarRuns } from '../../../src/worker/similar-consumer'
-import { findMediaForPage } from '../../../src/worker/store/db'
-import { land, resetStores } from './land'
+import { closeAfterAsks, land, resetGraphRows } from './land'
 
 const row = (uri: string, titles: string[], fields: Partial<Omit<Media, 'handles'>> & { handles?: Media['handles'] } = {}) =>
   makeMedia({
@@ -50,17 +48,9 @@ const claimsFrom = async (fromUri: string) => {
 
 let root: RequestContext
 
-beforeAll(() => {
-  setGraphEnabled(true)
-  setReadStore('graph')
-})
-afterAll(async () => {
-  setReadStore('legacy')
-  setGraphEnabled(false)
-  await closeGraph()
-})
+afterAll(closeAfterAsks)
 beforeEach(async () => {
-  await resetStores()
+  await resetGraphRows()
   resetSimilarAsks()
   root = openRoot('MEDIA')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -90,15 +80,15 @@ const bebopOnJustWatch = (uri: string) => addressed(row('jw:34435-51923', ['Cowb
   handles: [partOf(bare('nf:80001305')), partOf(row('jw:34435', ['Cowboy Bebop']))],
 }), uri)
 
-// Mutations: `agreeingRows` returning its cluster is today's code, which asks all three, and JustWatch's and Netflix's
-// seasons are claimed as Trigun's; `upsertMedia` taking an address claim as a source's reddens it the same way.
+// Mutations: `agreeingRows` returning the whole cluster asks all three, and JustWatch's and Netflix's
+// seasons are claimed as Trigun's; the ingest taking an address claim as a source's reddens it the same way.
 test('a season only a mixed address joined is asked about nothing, and its show is not the run\'s', async () => {
   const uri = 'ag:(jw:34435,mal:6)'
   // JustWatch's answer lands first, as it did: its claim on mal:6 waits for that row, and must stay an address's
   await land(bebopOnJustWatch(uri))
   await land(...trigun())
-  const cluster = await findMediaForPage(uri)
-  expect(cluster.map(media => media.uri), 'the page\'s read still joins what the address names').toContain('jw:34435-51923')
+  const { rows: cluster } = await similarRows(uri)
+  expect(cluster.map(media => media.uri), 'the evidence includes what the address joins').toContain('jw:34435-51923')
 
   const ask = asking({ 'jw:34435': JW_BEBOP_SEASON, 'nf:80001305': NF_BEBOP_SEASON })
   await resolveSimilarRuns(uri, root, { ask, implemented })
@@ -129,7 +119,7 @@ test('a search hit stays out of a show an address names beside the one it was fo
     row('mal:6', ['Trigun', 'トライガン']),
     addressed(row('jw:22056-26907', ['Trigun'], { handles: [partOf(row('jw:22056', ['Trigun']))] }), uri),
   )
-  const cluster = await findMediaForPage(uri)
+  const { rows: cluster } = await similarRows(uri)
   expect(cluster.map(media => media.uri).sort()).toEqual(['anilist:1', 'jw:22056-26907', 'kitsu:1', 'mal:6'])
 
   const ask = asking({ 'jw:22056': row('jw:22056-26907', ['Trigun']) })
@@ -229,7 +219,7 @@ test('a season titled by its arc is read with the show its source hangs it off',
 test('a show only the address hung a row off says nothing of that row', async () => {
   const uri = 'ag:(jw:34435-51923,mal:6,tvdb:77680)'
   await land(...trigun(), row('tvdb:77680', ['Trigun', 'TRIGUN'], { scope: 'CONTAINER' }), bebopOnJustWatch(uri))
-  const cluster = await findMediaForPage('ag:(mal:6)')
+  const { rows: cluster } = await similarRows('ag:(mal:6)')
   expect(cluster.map(media => media.uri)).toContain('jw:34435-51923')
 
   const ask = asking({ 'nf:80001305': NF_BEBOP_SEASON })
@@ -348,7 +338,7 @@ test('a season of a show only the address hung off the run stays out', async () 
     row('nf:80001305', ['Cowboy Bebop'], { scope: 'CONTAINER', handles: buildHandlesFromUri(uri, 'nf') }),
     row('nf:80001305-1', ['Cowboy Bebop'], { episodeCount: 26, handles: buildHandlesFromUri(uri, 'nf') }),
   )
-  const cluster = await findMediaForPage(uri)
+  const { rows: cluster } = await similarRows(uri)
   expect(cluster.map(media => media.uri)).toContain('nf:80001305-1')
 
   await resolveSimilarRuns(uri, root, { ask: asking({ 'nf:80001305': NF_BEBOP_SEASON }), implemented })

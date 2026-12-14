@@ -6,7 +6,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph, episodesOf as readEpisodes } from '../../../../../src/worker/graph'
+import { startGraph, episodesOf as readEpisodes } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { aggregatePlugin } from '../../../../../src/worker/graph/plugins/aggregate'
@@ -55,7 +55,7 @@ const clusterIdOf = async (uri: string) =>
   String((await rowsOf('MATCH (m:Media {uri: $uri})-[:MEMBER_OF]->(c:Cluster) RETURN c.id AS id', { uri }))[0]!.id)
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // Omniscient Reader in English and in French: the two lists join row for row
     await answer('media', manga('anilist:119257', ['webtoon:en.2154', 'webtoon:fr.2175'])),

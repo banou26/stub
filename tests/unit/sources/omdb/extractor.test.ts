@@ -1,12 +1,5 @@
-// This source's media id is an IMDb id, which is the one origin worker/store/db.ts exempts outright
-// because IMDb models no seasons at all. So the media is SHOW level by construction.
-//
-// Every media in this store is one run, so `episodeNumber` is within-season. `db.ts` hangs a
-// HAS_EPISODE edge off this uri for each episode and `Media.episodes` groups the union by
-// episodeNumber ALONE, so the row count becomes the LONGEST season and whatever else the cluster holds
-// shares rows with a season nobody asked for. Measured live 2026-08-31 through the same mechanism:
-// 24 rows on a 14 episode season page.
-//
+// An IMDb id for a series covers every season. Attaching all episodes to it would make
+// different seasons' episodes with the same number share a row.
 // The fixtures were recorded signed out from IMDb's own GraphQL on 2026-10-07, with no key, and trimmed.
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'

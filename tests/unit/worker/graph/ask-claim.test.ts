@@ -12,7 +12,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers, writeAskClaim } from '../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
@@ -54,7 +54,7 @@ const runPass = async () => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // the run, as AniList describes it, with the dates `plugin:range` would later read
     await answer('media', media(RUN, {

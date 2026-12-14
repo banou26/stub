@@ -272,29 +272,10 @@ export const traceBlob = (json: string | null | undefined): TraceBlob => {
   return { kind: 'fields', fields: [{ field: Array.isArray(parsed) ? 'values' : 'value', value: asFieldValue(parsed) }] }
 }
 
-/**
- * Why nothing resolved, in words a reader can act on.
- *
- * One message per reason, because the four are four different jobs: turn the engine on, wait while
- * the sources are asked, check the uri, or wait for a pass. A bundle with no cluster and no reason
- * gets the last line, which says exactly that rather than guessing which of the four it was.
- *
- * NO MESSAGE HERE ADVISES AN ACTION THAT PRODUCES ANOTHER OF THESE STATES. The `not-enabled` line
- * used to say "reload with ?graph to warm it", and a reload does exactly that and lands on
- * `graph-empty`, whose line then said "nothing has been ingested yet" and sent the reader to the
- * ingest: the two formed a loop that no pasted link could ever get out of (measured 2026-09-13). So
- * `not-enabled` names the flag the page's own reload link carries, and `graph-empty` states the fact
- * that an engine lives and dies with its tab, while the page warms the uri it was asked about and
- * says so on its own line.
- */
+/** Explain the worker's reason for a missing cluster, without guessing when the reason is absent. */
 export const reasonMessage = (reason: TraceReason | undefined): string => {
-  if (reason === 'not-enabled') {
-    return 'The graph engine is switched off for this page, so there is nothing to read.'
-      + ' Reloading with ?graph=1 turns it on, and this page then asks the sources about the uri'
-      + ' itself.'
-  }
   if (reason === 'graph-empty') {
-    return 'The engine is on and the graph is empty. A graph is built inside one tab and never'
+    return 'The graph is empty. A graph is built inside one tab and never'
       + ' outlives it, so a link opened cold always starts here: what fills it is a page asking the'
       + ' sources, which is what this page does with the uri it was given.'
   }

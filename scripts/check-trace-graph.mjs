@@ -11,15 +11,12 @@
  *   node_modules/.bin/vp build && node scripts/check-trace-graph.mjs
  *
  * Env: URI (the cluster to trace), SETTLE_MS (how long to wait for the sources to warm),
- * CHROME_PATH (defaults to whatever `which google-chrome-stable` finds, the same as
- * check-netflix-episodes.mjs, because playwright's own bundled chromium is a version behind the one
- * in the nix store and fails with "Executable doesn't exist").
+ * CHROME_PATH (optional browser executable).
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ROOT = new URL('../build/', import.meta.url).pathname
 const TYPES = { '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.map': 'application/json' }
@@ -28,7 +25,7 @@ const fileFor = (pathname) => {
   try { if (statSync(candidate).isFile()) return candidate } catch {}
   return extname(pathname) ? undefined : join(ROOT, 'index.html')
 }
-const server = createServer((request, response) => {
+await using server = createServer((request, response) => {
   const file = fileFor(decodeURIComponent(request.url.split('?')[0]))
   if (!file) { response.writeHead(404); response.end(); return }
   response.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
@@ -37,15 +34,14 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, resolve))
 const origin = `http://localhost:${server.address().port}`
 
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+await using browser = await probeBrowser()
 const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } })
 const errors = []
 page.on('pageerror', e => errors.push(String(e?.message ?? e)))
 page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)) })
 
 const uri = process.env.URI ?? 'ag:(anilist:178789,anizip:18727,cr:G24H1N3MP-GS00374452,jw:222366-490814,kitsu:49002,mal:59193,offline:mal-59193)'
-await page.goto(`${origin}/debug/trace?uri=${encodeURIComponent(uri)}&graph=1`, { waitUntil: 'domcontentloaded' })
+await page.goto(`${origin}/debug/trace?uri=${encodeURIComponent(uri)}`, { waitUntil: 'domcontentloaded' })
 
 const deadline = Date.now() + Number(process.env.SETTLE_MS ?? 90_000)
 let shot = {}
@@ -67,8 +63,6 @@ const tally = {}
 for (const k of shot.kinds ?? []) tally[k] = (tally[k] ?? 0) + 1
 console.log(JSON.stringify({ ...shot, kinds: tally }, null, 1))
 console.log('PAGE ERRORS:', errors.length ? errors.slice(0, 4) : 'none')
-await browser.close()
-server.close()
 
 // a graph that drew no node at all is a failure and has to exit non-zero, or this script joins the
 // long list of checks in this repo that reported success while measuring nothing

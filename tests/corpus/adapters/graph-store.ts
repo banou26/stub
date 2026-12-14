@@ -1,10 +1,5 @@
 /**
- * The corpus adapter for the GRAPH store, `src/worker/graph`: the ingest of section 4 and the
- * plugins of section 5, driven through the same seven methods `current-store.ts` answers.
- *
- * It is the acceptance harness for the redesign. The cases are the record's hand-decided answers and
- * neither store gets to change them, so a case that passes here and fails there, or the reverse, is
- * the difference between the two implementations stated in the record's own terms.
+ * Adapt the hand-decided corpus to the same ingest and plugin passes as a live subscription.
  *
  * WHAT IT DOES WITH A CASE. A corpus row is store-shaped, and this store has no store-shaped door: the
  * only way in is an `Answer` (4.1). So each row becomes one media answer carrying its own claims as
@@ -151,7 +146,7 @@ export const refusalsWithin = async (uris: readonly string[]): Promise<{ pair: s
   )
   return rows
     .filter(row => inside.has(String(row.toUri)))
-    .map(row => ({ pair: `${String(row.fromUri)} ${String(row.toUri)}`, reason: String(row.reason ?? '') }))
+    .map(row => ({ pair: `${String(row.fromUri)} ${String(row.toUri)}`, reason: typeof row.reason === 'string' ? row.reason : '' }))
 }
 
 /**

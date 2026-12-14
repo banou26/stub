@@ -11,7 +11,6 @@ import { mergePersonCredits } from '../../person'
 import { NAME_LIST, joinFacts } from '../../i18n'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import { StarScore, starScoreStyle } from '../../components/media-score'
-import { carriedSearch } from '../debug/trace'
 import NotFound from '../not-found'
 import { getRoutePath, Route } from '../path'
 import { releaseDateAttribute, releaseDateLabel } from '../../utils/release-date'
@@ -497,7 +496,6 @@ const PersonPage = () => {
   const rawParams = useParams<PersonParams>()
   const [, navigate] = useLocation()
   const rawSearch = useSearch()
-  const search = carriedSearch(rawSearch)
   const routeUri = rawParams.uri
   const decodedRouteUri = useMemo(() => {
     if (!routeUri) return ''
@@ -561,7 +559,7 @@ const PersonPage = () => {
       name: rawParams.slug,
     })
     if (decodedCurrent !== targetPath && (typeof location === 'undefined' || location.pathname !== targetPath)) {
-      navigate(`${targetPath}${search}`, { replace: true })
+      navigate(targetPath, { replace: true })
     }
   }, [profile?.uri, profile?.name, rawParams.uri, rawParams.slug])
 
@@ -801,7 +799,7 @@ const PersonPage = () => {
                         <Link
                           key={credit.id}
                           className="credit-card"
-                          to={`${getRoutePath(Route.TITLE, { uri: asAggregatedUri(credit.uri), name: credit.title })}${search}`}
+                          to={getRoutePath(Route.TITLE, { uri: asAggregatedUri(credit.uri), name: credit.title })}
                         >
                           {credit.cover ? <img className="cover" src={credit.cover} alt="" loading="lazy"/> : <div className="cover"/>}
                           <div className="body">

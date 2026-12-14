@@ -7,9 +7,9 @@ import { expect, test } from 'vite-plus/test'
 import { parseCredits, resolvers } from '../../../../src/sources/justwatch/extractor'
 import { NATIVE_ID_SPACES } from '../../../../src/worker/graph/plugins/origins'
 import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
-import { aggregateMedia, recursivelyUnwrapMediaHandles } from '../../../../src/worker/store/aggregate'
-import { findMediaForPage, resetStore, upsertMedia } from '../../../../src/worker/store/db'
-import { handleClaims, normalizeToStoreMedia } from '../../../../src/worker/store/normalize'
+import { closeGraph } from '../../../../src/worker/graph/engine'
+import { askAddressOf, resolveMedia, similarRows } from '../../../../src/worker/graph/read'
+import { joinInGraph, land } from '../../worker/land'
 import { originsOfUri } from '../../../../src/utils/uri'
 import DUNE from '../../../fixtures/justwatch/dune-part-two.json'
 import CHERNOBYL from '../../../fixtures/justwatch/chernobyl.json'
@@ -80,11 +80,19 @@ test('a film\'s IMDb id is the IMDb source\'s row of it, so its page\'s address 
   expect(imdbHandles(media)).toEqual(['SAME_AS omdb:tt15239678 https://www.imdb.com/title/tt15239678'])
   expect(imdbHandles((await open(CHERNOBYL, 'jw:88632-104891', true)).media)).toEqual(['PART_OF imdb:tt7366338 https://www.imdb.com/title/tt7366338'])
 
-  // stored as the worker's inserter stores an answer, the page's media names IMDb, and the page asks every source its address names
-  resetStore()
-  const rows = recursivelyUnwrapMediaHandles(media)
-  await upsertMedia(rows.map(normalizeToStoreMedia), handleClaims(rows))
-  expect(originsOfUri(aggregateMedia(await findMediaForPage('ag:(jw:1133934)'), '').uri)).toEqual(['hbo', 'jw', 'omdb'])
+  // The SAME_AS claim reaches the consumer immediately. The title page asks about the IMDb
+  // placeholder even before that source has answered. Drop the film handle and both checks fail.
+  try {
+    await land(media)
+    const uri = 'ag:(jw:1133934)'
+    expect((await similarRows(uri)).rows.map(row => row.origin).sort()).toEqual(['hbo', 'jw', 'omdb'])
+    await joinInGraph()
+    const film = await resolveMedia(uri)
+    expect(film).toBeDefined()
+    expect(originsOfUri(await askAddressOf(String(film!._id), String(film!.uri)))).toContain('omdb')
+  } finally {
+    await closeGraph()
+  }
 })
 
 // the credits of the same answer, trimmed to the first eight actors

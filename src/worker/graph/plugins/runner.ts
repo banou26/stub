@@ -29,7 +29,7 @@
  * exactly what the control in `tests/unit/worker/graph/plugins/runner.test.ts` does: it takes
  * `graphReady()` for itself and rewrites an `Answer.raw`. The audit is what catches it.
  *
- * THE BOUND, and why it is per table. 5.3 bounds the audit at `seq <= passStart` so a DataLoader
+ * THE BOUND, and why it is per table. 5.3 bounds the audit at `seq <= passStart` so an answer log
  * flush landing mid-pass (every call is an await) does not read as a mutation. `Answer.seq` is the
  * log's own sequence and `Media.seq` is the ingest's commit sequence, so there is no single number
  * that bounds both: the bound is `max(seq)` of each table, read at pass start, and the "after" read

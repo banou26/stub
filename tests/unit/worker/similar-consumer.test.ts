@@ -1,21 +1,18 @@
 // The worker's asks of `similarMedia`: on a run's page, with the CLUSTER's evidence, per (run cluster,
 // container) pair, re-asked only when the question changes, and the answer claimed as SAME_AS of the
-// run once its title names our show, while the container edge stays. Fixtures in the shape of
-// container-page.test.ts; the ask is recorded so the exact input the answering source would read can
-// be asserted.
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+// run once its title names our show, while the container edge stays.
+import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import type { SimilarOutcome } from '../../../src/sources/similar'
 
 import { buildHandlesFromUri } from '../../../src/sources/utils'
 import { closeRoot, openRoot, type RequestContext } from '../../../src/worker/request-context'
 import { MAX_ASKS_PER_PAIR, planSimilarAsks, resetSimilarAsks, resolveSimilarRuns, runEvidence } from '../../../src/worker/similar-consumer'
-import { findAggregatedMedia, findPartOfMedia } from '../../../src/worker/store/db'
-import { closeGraph, setGraphEnabled } from '../../../src/worker/graph/engine'
+import { clusterRunsOf } from '../../../src/worker/graph/ingest'
 import { exportAsks } from '../../../src/worker/graph/asks'
 import { graphReady } from '../../../src/worker/graph/schema'
-import { setReadStore } from '../../../src/worker/graph/read'
-import { joinInGraph, land, resetStores } from './land'
+import { similarRows } from '../../../src/worker/graph/read'
+import { closeAfterAsks, joinInGraph, land, resetGraphRows } from './land'
 
 const media = (
   uri: string,
@@ -43,7 +40,7 @@ const episode = (uri: string, mediaUri: string, title: string) => ({
 
 const uris = (medias: { uri: string }[]) => medias.map(m => m.uri).sort()
 
-/** A uri named and nothing more, which neither store reads as a row until its own source describes it. */
+/** A uri named and nothing more, which the consumer does not read as a row until its own source describes it. */
 const identity = (uri: string) => ({ uri, origin: uri.slice(0, uri.indexOf(':')), id: uri.slice(uri.indexOf(':') + 1) })
 
 /** A source's answer: its row, claiming to be each of `named`, a bare uri or a node describing one. */
@@ -94,8 +91,9 @@ const refuser = () => vi.fn(async (): Promise<SimilarOutcome> => REFUSED)
 const decliner = (reason: 'ceiling' | 'timeout' | 'error') => vi.fn(async (): Promise<SimilarOutcome> => ({ outcome: 'declined', reason }))
 
 let root: RequestContext
+afterAll(closeAfterAsks)
 beforeEach(async () => {
-  await resetStores()
+  await resetGraphRows()
   resetSimilarAsks()
   root = openRoot('MEDIA')
   return () => closeRoot(root.rootId)
@@ -120,12 +118,8 @@ test('a run page asks each answering container origin once, with the cluster\'s 
   expect(input.context, 'the page\'s own root, so the callee reads a MEDIA hop').toBe(root)
 })
 
-// THE ANCHOR of every ask and every claim this consumer writes. The old store makes a row out of any
-// uri a claim names, so a cluster routinely carries a member no source has described: the offline
-// source's `anidb:14758` handle on `ag:(anilist:108465)`, which sorts ahead of `anilist:108465` and
-// carries no title, no date and no count. The graph calls the same uri a placeholder and clusters
-// nothing onto it, so an ask anchored there claims into nothing.
-//
+// The evidence may include a uri with a URL alone. Anchoring the ask there would leave the
+// claim on a placeholder outside the cluster that the consumer is trying to enrich.
 // Mutation: go back to `cluster.filter(...).map(media => media.uri).sort()[0]` and both assertions
 // redden, the ask on `anidb:0` and the claim with it.
 test('an ask is anchored on a member a source has described, never on a bare claimed uri', async () => {
@@ -145,7 +139,7 @@ test('an ask is anchored on a member a source has described, never on a bare cla
 
   await resolveSimilarRuns('anilist:1', root, { ask, implemented })
 
-  expect(uris(await findAggregatedMedia('anilist:1')), 'the undescribed row IS a member of this cluster').toContain('anidb:0')
+  expect(uris((await similarRows('anilist:1')).rows), 'the evidence includes the untitled row').toContain('anidb:0')
   expect(warn.mock.calls.map(call => String(call[0])), 'and `anidb:0` sorts first, and is not what the ask is keyed on')
     .toContainEqual(expect.stringMatching(/^similarMedia: consumer asked cr X for anilist:1 /))
   expect(warn.mock.calls.map(call => String(call[0]))).not.toContainEqual(expect.stringMatching(/ for anidb:0 /))
@@ -159,9 +153,9 @@ test('the answer lands as SAME_AS of the run once its row arrives, and the conta
   // the answering extractor's own insertion, which the deferred claim has been waiting for
   await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
 
-  const merged = await findAggregatedMedia('anilist:1')
-  expect(uris(merged)).toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
-  expect(uris(findPartOfMedia(merged)), 'the edge to the show is untouched').toEqual(['cr:X', 'imdb:tt1'])
+  const { rows, containers } = await similarRows('anilist:1')
+  expect(uris(rows)).toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
+  expect(uris(containers(rows)), 'the edge to the show is untouched').toEqual(['cr:X', 'imdb:tt1'])
 })
 
 test('a cluster is asked once per session, and growing does not re-ask', async () => {
@@ -173,7 +167,7 @@ test('a cluster is asked once per session, and growing does not re-ask', async (
   expect(ask).toHaveBeenCalledTimes(1)
 
   await land(answering(media('mal:9', 'RUN'), 'anilist:1'))
-  const grown = await findAggregatedMedia('anilist:1')
+  const { rows: grown } = await similarRows('anilist:1')
   expect(uris(grown)).toContain('mal:9')
   await resolveSimilarRuns('anilist:1', root, { ask, implemented })
   expect(ask, 'growing with no new evidence is the same question, so it is not asked again').toHaveBeenCalledTimes(1)
@@ -233,7 +227,7 @@ test('asks per pair are capped', async () => {
 test('two runs of one show keep their own records', async () => {
   const s1 = await storeRun()
   await land(answering(media('anilist:5', 'RUN', { titles: ['Show Season 3'], startDate: '2026-07-04', episodeCount: 14 }), 'cr:X'))
-  const s3 = await findAggregatedMedia('anilist:5')
+  const { rows: s3 } = await similarRows('anilist:5')
   expect(uris(s3), 'the setup: season 3 is its own run under the same show').toEqual(['anilist:5'])
   const ask = refuser()
 
@@ -307,7 +301,7 @@ test('an answer titled for another show is refused, and the same titles do not a
   await resolveSimilarRuns(run, root, { ask, implemented })
   await land(media('cr:X-S3', 'RUN', { titles: ['Grand Blue Dreaming'] }))
 
-  expect(uris(await findAggregatedMedia('anilist:1')), 'a season of another show is never our run').toEqual(['anilist:1', 'kitsu:2'])
+  expect(uris((await similarRows('anilist:1')).rows), 'a season of another show is never our run').toEqual(['anilist:1', 'kitsu:2'])
   expect(warn.mock.calls.map(call => String(call[0])))
     .toContainEqual(expect.stringMatching(/^similarMedia: consumer refused-by-title cr:X-S3 for anilist:1 \(best 0\.\d{3} of 1 run titles against 1 answer titles, threshold 0\.9\); re-asks on a new title$/))
 
@@ -343,7 +337,7 @@ test('a title landing after a refusal by title asks again, and the English title
   await resolveSimilarRuns('kitsu:49002', root, { ask, implemented })
   expect(ask, 'a new title is a new question').toHaveBeenCalledTimes(2)
   await land(media('cr:G24H1N3MP-GS00374452', 'RUN', { titles: ['Mushoku Tensei: Jobless Reincarnation'], startDate: '2026-07-04', episodeCount: 14 }))
-  expect(uris(await findAggregatedMedia('kitsu:49002'))).toEqual(['anilist:178789', 'cr:G24H1N3MP-GS00374452', 'kitsu:49002'])
+  expect(uris((await similarRows('kitsu:49002')).rows)).toEqual(['anilist:178789', 'cr:G24H1N3MP-GS00374452', 'kitsu:49002'])
   warn.mockRestore()
 })
 
@@ -354,7 +348,7 @@ test('a record absorbed while its ask is in flight does not leave the merged pai
   const a = await storeRun()
   const mal7 = media('mal:7', 'RUN', { titles: ['Show'], startDate: '2026-07-04', episodeCount: 12 })
   await land(answering(mal7, 'cr:X'))
-  const b = await findAggregatedMedia('mal:7')
+  const { rows: b } = await similarRows('mal:7')
   expect(uris(b), 'the setup: a second cluster under the same show').toEqual(['mal:7'])
   let settleB!: (outcome: SimilarOutcome) => void
   const pending = new Promise<SimilarOutcome>(resolve => { settleB = resolve })
@@ -368,7 +362,7 @@ test('a record absorbed while its ask is in flight does not leave the merged pai
   await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(2))
 
   await land(answering(mal7, 'cr:X', 'anilist:1'))
-  const merged = await findAggregatedMedia('anilist:1')
+  const { rows: merged } = await similarRows('anilist:1')
   expect(uris(merged)).toEqual(['anilist:1', 'kitsu:2', 'mal:7'])
   const mergedRun = resolveSimilarRuns('anilist:1', root, { ask, implemented })
   await vi.waitFor(() => expect(warn.mock.calls.map(call => String(call[0]))).toContainEqual('similarMedia: consumer merged 2 records under cr:X (3 members)'))
@@ -385,30 +379,22 @@ test('a record absorbed while its ask is in flight does not leave the merged pai
 // Two callers can name one origin's run for one cluster: anilist's own mapping claims by its day-precise
 // date while the consumer's ask is still in flight on weaker evidence. Nothing compared the two, so a
 // second season of one origin could land in one cluster, which is two seasons welded. The gate reads
-// the graph's cluster, so this one case runs with the graph up.
+// the graph's cluster again after the answering source's read.
 test('an answer arriving after another run of its origin joined the cluster is refused', async () => {
   const run = await storeRun()
   let settle!: (outcome: SimilarOutcome) => void
   const pending = new Promise<SimilarOutcome>(resolve => { settle = resolve })
   const ask = vi.fn((): Promise<SimilarOutcome> => pending)
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  setGraphEnabled(true)
-  setReadStore('graph')
-
-  try {
-    const first = resolveSimilarRuns(run, root, { ask, implemented })
-    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-    await claimRun('cr:X-S1')
-    await joinInGraph()
-    settle(answered())
-    await first
-  } finally {
-    setReadStore('legacy')
-    setGraphEnabled(false)
-  }
+  const first = resolveSimilarRuns(run, root, { ask, implemented })
+  await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+  await claimRun('cr:X-S1')
+  await joinInGraph()
+  settle(answered())
+  await first
   await land(media('cr:X-S3', 'RUN', { titles: ['Show'] }))
 
-  expect(uris(await findAggregatedMedia('anilist:1')), 'one origin, one run per cluster').toEqual(['anilist:1', 'cr:X-S1', 'kitsu:2'])
+  expect(uris((await similarRows('anilist:1')).rows), 'one origin, one run per cluster').toEqual(['anilist:1', 'cr:X-S1', 'kitsu:2'])
   expect(warn.mock.calls.map(call => String(call[0])))
     .toContainEqual('similarMedia: consumer refused-by-origin cr:X-S3 for anilist:1 (cr:X-S1 is already the cluster\'s cr run)')
   warn.mockRestore()
@@ -438,7 +424,7 @@ test('an answer with no titles is refused', async () => {
   await resolveSimilarRuns(run, root, { ask, implemented })
   await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
 
-  expect(uris(await findAggregatedMedia('anilist:1')), 'an answer that cannot be checked is not verified').toEqual(['anilist:1', 'kitsu:2'])
+  expect(uris((await similarRows('anilist:1')).rows), 'an answer that cannot be checked is not verified').toEqual(['anilist:1', 'kitsu:2'])
 })
 
 test('the consumer says what it did, one line per decision', async () => {
@@ -455,13 +441,19 @@ test('the consumer says what it did, one line per decision', async () => {
 })
 
 test('an origin that does not implement the field, or already has a run in the cluster, is never asked', async () => {
-  const cluster = await findAggregatedMedia(await storeRun())
-  const asks = planSimilarAsks(cluster, findPartOfMedia(cluster), implemented)
-  expect(asks.map(ask => ask.origin), 'imdb answers nothing, so it is not asked').toEqual(['cr'])
+  const run = await storeRun()
+  // Mutation: ignore heldOrigins and the second pass would ask Crunchyroll again.
+  const plan = async () => {
+    const { rows, containers } = await similarRows(run)
+    const held = new Set((await clusterRunsOf(run)).map(row => row.origin))
+    return planSimilarAsks(rows, containers(rows), implemented, held)
+  }
+  await joinInGraph()
+  expect((await plan()).map(ask => ask.origin), 'imdb answers nothing, so it is not asked').toEqual(['cr'])
 
-  await land(media('cr:X-S1', 'RUN'), anilistAnswer([], 'cr:X-S1'))
-  const withRun = await findAggregatedMedia('anilist:1')
-  expect(planSimilarAsks(withRun, findPartOfMedia(withRun), implemented), 'the cluster already holds a cr run').toEqual([])
+  await claimRun('cr:X-S1')
+  await joinInGraph()
+  expect(await plan(), 'the cluster already holds a cr run').toEqual([])
 })
 
 test('a container-only cluster asks nothing, and so does a run with no evidence', async () => {
@@ -471,7 +463,7 @@ test('a container-only cluster asks nothing, and so does a run with no evidence'
   expect(ask).not.toHaveBeenCalled()
 
   await land(answering({ ...media('mal:3', 'RUN', { titles: [] }), titles: [], categories: ['ANIME'] }, 'cr:Z'), media('cr:Z', 'CONTAINER'))
-  const bare = await findAggregatedMedia('mal:3')
+  const { rows: bare } = await similarRows('mal:3')
   expect(runEvidence(bare, []), 'the setup: nothing to say about the run').toEqual({ titles: [], startDate: undefined, episodeCount: undefined, episodeTitles: [] })
   await resolveSimilarRuns('mal:3', root, { ask, implemented })
   expect(ask).not.toHaveBeenCalled()
@@ -506,8 +498,8 @@ test('a refusal claims nothing', async () => {
   await resolveSimilarRuns(run, root, { ask: refuser(), implemented })
   await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04' }))
 
-  expect(uris(await findAggregatedMedia('anilist:1'))).toEqual(['anilist:1', 'kitsu:2'])
-  expect(uris(await findAggregatedMedia('cr:X-S3')), 'the row is its own cluster').toEqual(['cr:X-S3'])
+  expect(uris((await similarRows('anilist:1')).rows)).toEqual(['anilist:1', 'kitsu:2'])
+  expect(uris((await similarRows('cr:X-S3')).rows), 'the row is its own cluster').toEqual(['cr:X-S3'])
 })
 
 // The policy gate. Only `Subscription.media` calls this, so a listing never reaches it by
@@ -525,37 +517,11 @@ test('a listing root never asks', async () => {
   closeRoot(listing.rootId)
 })
 
-// THE ASK CLAIM (4.4, migration step 4). An answer the consumer ACCEPTS becomes a claim in the graph,
-// stamped `provenance: 'ask'`, beside the log row that records the question. The two are different
-// facts and neither stands in for the other: the log says a question was put and what it came to, the
-// claim says what the graph may now derive, and a question that was declined or refused has the first
-// and never the second.
-//
-// The claims are read straight off `CLAIMS` rather than through a plugin, because this file owns the
-// consumer and the shape of what it writes; that an `ask` claim is then consumed exactly as a `source`
-// claim is lives in `graph/ask-claim.test.ts`, where the plugins run.
-// THE ASK LOG (7.3). One row per question the consumer SENT, carrying what that question came to, so
-// a page with no Crunchyroll button can tell "never asked" from "asked and refused" from "asked and
-// declined". The flag goes up only here, at the end of the file: every test above runs with the graph
-// down and is therefore also the control that the consumer's behaviour does not depend on it.
+// Read the accepted claims from CLAIMS and the history of all questions from Ask. The plugin
+// tests in graph/ask-claim.test.ts cover how the same claims contribute to the materialized view.
 describe('the Ask log and the ask claim', () => {
-  beforeAll(() => { setGraphEnabled(true) })
-  afterAll(async () => {
-    setGraphEnabled(false)
-    await closeGraph()
-  })
-
   const keysOf = (rows: { key: string }[]) => new Set(rows.map(row => row.key))
 
-  /** `work` with the page served from the graph, whose own cluster the consumer's gate reads. */
-  const onTheGraph = async (work: () => Promise<void>) => {
-    setReadStore('graph')
-    try {
-      await work()
-    } finally {
-      setReadStore('legacy')
-    }
-  }
   const added = async (before: Set<string>) => (await exportAsks()).filter(row => !before.has(row.key))
 
   test('an answered question is one row naming the answer', async () => {
@@ -612,14 +578,12 @@ describe('the Ask log and the ask claim', () => {
     const ask = vi.fn((): Promise<SimilarOutcome> => pending)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await onTheGraph(async () => {
-      const first = resolveSimilarRuns(run, root, { ask, implemented })
-      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-      await claimRun('cr:X-S1')
-      await joinInGraph()
-      settle(answered())
-      await first
-    })
+    const first = resolveSimilarRuns(run, root, { ask, implemented })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    await claimRun('cr:X-S1')
+    await joinInGraph()
+    settle(answered())
+    await first
 
     expect(await added(before)).toMatchObject([{ outcome: 'refused', reason: 'other-run' }])
     warn.mockRestore()
@@ -644,21 +608,6 @@ describe('the Ask log and the ask claim', () => {
     expect(rows[0]!.key, 'and two rows, never one').not.toBe(rows[1]!.key)
     expect(rows[2]!.questionHash, 'five episode titles is a different question').not.toBe(rows[0]!.questionHash)
     expect(rows.map(row => row.seq)).toEqual(rows.map(row => row.seq).sort((a, b) => a - b))
-  })
-
-  // THE CONTROL. The consumer runs exactly as it does above, an answer and all, and writes nothing:
-  // the log is a record of a session that asked for one, never a cost every session pays.
-  test('a session with the graph off records nothing', async () => {
-    const run = await storeRun()
-    const before = await exportAsks()
-    setGraphEnabled(false)
-
-    await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
-    await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04', episodeCount: 14 }))
-    expect(uris(await findAggregatedMedia('anilist:1')), 'the consumer did its whole job').toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
-
-    setGraphEnabled(true)
-    expect(await exportAsks(), 'and the log is untouched').toEqual(before)
   })
 
   const claimsFrom = async (fromUri: string) => {
@@ -688,52 +637,37 @@ describe('the Ask log and the ask claim', () => {
     expect(await added(before)).toMatchObject([{ outcome: 'containing', reason: 'cr:X-S1', answerUri: 'cr:X-S1' }])
   })
 
-  // THE OLD STORE TAKES SAMENESS AND NOTHING ELSE, which is what it took before `containing` existed.
-  // A containment is the graph's fact: nothing in the old store reads one, since it has no placement
-  // that lays a container's episodes over a run, and that store is the CONTROL every measurement of
-  // this migration is made against, so a new kind of handle landing there moves the arm the
-  // comparison is with. It welds nothing either way, `upsertMedia` putting a claimed `PART_OF` on a
-  // deletable edge; what it costs is the control.
-  //
-  // Mutation: drop the `kind === 'SAME_AS'` condition from the accept branch's `upsertMedia` and the
-  // last assertion reddens, `cr:X-S1` appearing beside the two containers. Delete that write outright
-  // and 'a session with the graph off records nothing' reddens instead, since the sameness answer is
-  // what unions `cr:X-S3` into that cluster.
-  test('a containing answer leaves the old store exactly as it found it', async () => {
+  // Mutation: write SAME_AS for a containing answer and the season joins the run when its own row arrives.
+  test('a containing answer changes neither the run nor the shows the consumer asks about', async () => {
     const run = await storeRun()
-    const before = uris(findPartOfMedia(await findAggregatedMedia('anilist:1')))
+    const before = await similarRows(run)
+    const shows = uris(before.containers(before.rows))
+    expect(shows).toEqual(['cr:X', 'imdb:tt1'])
 
     await resolveSimilarRuns(run, root, { ask: vi.fn(async () => containing()), implemented })
     // the answering source's own row, landing after the claim exactly as it does in the app
     await land(media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 }))
 
-    expect(uris(await findAggregatedMedia('anilist:1')), 'the container is not a member of the run').toEqual(['anilist:1', 'kitsu:2'])
-    expect(before, 'the containers the page had before the ask').toEqual(['cr:X', 'imdb:tt1'])
-    expect(
-      uris(findPartOfMedia(await findAggregatedMedia('anilist:1'))),
-      'and the ones it has after it: the season is claimed in the graph and nowhere here'
-    ).toEqual(before)
+    const after = await similarRows(run)
+    expect(uris(after.rows), 'the season is not a member of the run').toEqual(['anilist:1', 'kitsu:2'])
+    expect(uris(after.containers(after.rows))).toEqual(shows)
   })
 
-  // FINDING 2 OF THE 2026-09-13 REVIEW. The season a containing answer mints is a season-scoped RUN
-  // hanging off the cluster on a `PART_OF`, and the plan used to read every `PART_OF` target as a
-  // show: the next page then asked the source about show `cr:X-S1`, an id only this app has spelled,
-  // at the far end of two network calls.
-  //
-  // Mutation: drop `if (container.scope !== 'CONTAINER') continue` from `planSimilarAsks` and the
-  // last assertion gains a second ask, about that season.
+  // Mutation: drop the planner's CONTAINER check and it asks about a season as a second show.
   test('the season a containing answer minted is never asked as if it were a show', async () => {
-    await storeRun()
-    // the answering source's own row, and a PART_OF onto it as a containing answer claims one
+    const run = await storeRun()
+    await resolveSimilarRuns(run, root, { ask: vi.fn(async () => containing()), implemented })
     await land(media('cr:X-S1', 'RUN', { startDate: '2021-01-11', episodeCount: 24 }))
-    const anilist = anilistAnswer([])
-    await land({ ...anilist, handles: [...anilist.handles, { relation: 'PART_OF', node: identity('cr:X-S1') }] })
+    const [claim] = await claimsFrom(run)
+    expect(claim).toMatchObject({ toUri: 'cr:X-S1', kind: 'PART_OF' })
 
-    const cluster = await findAggregatedMedia('anilist:1')
-    const containers = findPartOfMedia(cluster)
-    expect(uris(containers), 'the season IS a part-of target, so nothing else keeps it out').toEqual(['cr:X', 'cr:X-S1', 'imdb:tt1'])
+    const read = await similarRows(run)
+    const season = await similarRows(String(claim!.toUri))
+    // similarRows prunes run-scoped targets. Include this one to exercise the planner's own check.
+    const containers = [...read.containers(read.rows), ...season.rows]
+    expect(uris(containers), 'the planner receives both shows and a run-scoped season').toEqual(['cr:X', 'cr:X-S1', 'imdb:tt1'])
     expect(
-      planSimilarAsks(cluster, containers, implemented).map(ask => ask.showId),
+      planSimilarAsks(read.rows, containers, implemented, new Set()).map(ask => ask.showId),
       'and only the CONTAINER-scoped ones are shows'
     ).toEqual(['X'])
   })
@@ -756,16 +690,14 @@ describe('the Ask log and the ask claim', () => {
     // the only way into this arm, and the one the design names: the row joins the cluster on somebody
     // else's evidence WHILE the ask is in flight, since a cluster that already holds the origin's run
     // is never asked at all
-    await onTheGraph(async () => {
-      const running = resolveSimilarRuns(run, root, { ask, implemented })
-      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-      await claimRun('cr:X-S1')
-      await joinInGraph()
-      settle(containing())
-      await running
-    })
+    const running = resolveSimilarRuns(run, root, { ask, implemented })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    await claimRun('cr:X-S1')
+    await joinInGraph()
+    settle(containing())
+    await running
 
-    expect(uris(await findAggregatedMedia('anilist:1')), 'the answer names a row the cluster now holds').toContain('cr:X-S1')
+    expect(uris((await similarRows('anilist:1')).rows), 'the answer names a row the cluster now holds').toContain('cr:X-S1')
     expect(await claimsFrom('anilist:1'), 'the contradiction reaches the graph as a containment claim').toEqual([
       { toUri: 'cr:X-S1', kind: 'PART_OF', provenance: 'ask', claimer: 'cr' },
     ])
@@ -833,16 +765,14 @@ describe('the Ask log and the ask claim', () => {
     const ask = vi.fn((): Promise<SimilarOutcome> => pending)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    await onTheGraph(async () => {
-      const first = resolveSimilarRuns(run, root, { ask, implemented })
-      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-      // the answering extractor's own row lands while the ask is in flight: the same uri the answer
-      // is about to name, which is an answer and not the weld the other arm refuses
-      await claimRun('cr:X-S3')
-      await joinInGraph()
-      settle(answered())
-      await first
-    })
+    const first = resolveSimilarRuns(run, root, { ask, implemented })
+    await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    // the answering extractor's own row lands while the ask is in flight: the same uri the answer
+    // is about to name, which is an answer and not the weld the other arm refuses
+    await claimRun('cr:X-S3')
+    await joinInGraph()
+    settle(answered())
+    await first
 
     expect(await added(before), 'the log still says it was answered').toMatchObject([{ outcome: 'answered', answerUri: 'cr:X-S3' }])
     expect(await claimsFrom('anilist:1')).toEqual([
@@ -851,19 +781,8 @@ describe('the Ask log and the ask claim', () => {
     warn.mockRestore()
   })
 
-  // 1b. THE GATE READS THE STORE THE CLAIM IS WRITTEN INTO. The rows the consumer reads join a row
-  // off the route's address alone; the graph refuses the same row entry because an address asserts
-  // nothing (3.3). A gate on those rows reported "this cluster already has a cr run" about a graph
-  // that had none, and the answer was refused `other-run` and claimed nowhere. A route uri naming a
-  // season must never be what silences the ask.
-  //
-  // Mutation: make `heldRuns` answer the runs of `similarRows(runUri)` rather than `clusterRunsOf`
-  // and the first case reddens: the row becomes `refused`/`other-run` and the claim set is empty.
-  //
-  // Two arms over one setup, the graph's passes run in both, and the second is the control that the
-  // gate MOVED rather than being dropped: a second run of one origin a source joins is still the weld
-  // the ask exists to avoid, on the store that can actually see it. The row lands while the ask is in
-  // flight, which is the one way to reach the gate at all once the plan reads the same store.
+  // Mutation: read similarRows instead of clusterRunsOf inside heldRuns. An address echo then
+  // refuses the answer as `other-run`, just like the control where a source actually joined the row.
   const answerWithAnotherCrRunPresent = async (joined: 'address' | 'source') => {
     const run = await storeRun()
     const before = keysOf(await exportAsks())
@@ -872,14 +791,12 @@ describe('the Ask log and the ask claim', () => {
     const ask = vi.fn((): Promise<SimilarOutcome> => pending)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      await onTheGraph(async () => {
-        const asking = resolveSimilarRuns(run, root, { ask, implemented })
-        await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
-        await (joined === 'address' ? echoRun : claimRun)('cr:X-S1')
-        await joinInGraph()
-        settle(answered())
-        await asking
-      })
+      const asking = resolveSimilarRuns(run, root, { ask, implemented })
+      await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+      await (joined === 'address' ? echoRun : claimRun)('cr:X-S1')
+      await joinInGraph()
+      settle(answered())
+      await asking
     } finally {
       warn.mockRestore()
     }
@@ -898,50 +815,24 @@ describe('the Ask log and the ask claim', () => {
     expect(claims).toEqual([])
   })
 
-  // The plan half of the same rule, and the one the fifth measured row of the review took: with
-  // `nf:80987039-3` in the ROUTE the rows join it in, so the consumer saw the origin present and never
-  // asked at all. An address asserts nothing, so on the graph store the ask is still owed.
-  //
-  // Mutation: drop the `heldOrigins` argument from the `planSimilarAsks` call in `resolveSimilarRuns`
-  // and this reddens with no ask made.
-  test('on the graph store an origin only an address joins is still asked', async () => {
+  // Mutation: deriving held origins from the address instead of clusterRunsOf suppresses this ask.
+  test('an origin only an address joins is still asked', async () => {
     const run = await storeRun()
     await echoRun('cr:X-S1')
-    const withCr = await findAggregatedMedia('anilist:1')
-    expect(withCr.map(m => m.origin), 'the old store really does hold a cr run now').toContain('cr')
+    await joinInGraph()
+    const { rows } = await similarRows(run)
+    expect(uris(rows), 'an address echo contributes evidence').toContain('cr:X-S1')
+    expect(uris(await clusterRunsOf(run)), 'the echo did not join the cluster').not.toContain('cr:X-S1')
     const ask = refuser()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-
-    setReadStore('graph')
-    try {
-      await resolveSimilarRuns('anilist:1', root, { ask, implemented })
-    } finally {
-      setReadStore('legacy')
-    }
+    await resolveSimilarRuns(run, root, { ask, implemented })
     expect(ask).toHaveBeenCalledTimes(1)
 
-    // the control on the same rows: off the graph store their own membership DOES silence it
+    // The same season joined by a source must stop the ask on the next page.
     resetSimilarAsks()
-    const legacyAsk = refuser()
-    await resolveSimilarRuns('anilist:1', root, { ask: legacyAsk, implemented })
-    expect(legacyAsk).toHaveBeenCalledTimes(0)
-    warn.mockRestore()
-  })
-
-  // THE CONTROL, and the same one the log keeps: the consumer does its whole job with the flag down
-  // and writes no claim, so a session that never asked for a graph pays nothing for one.
-  //
-  // Mutation: drop the `graphEnabled()` line from `claim` and this reddens by opening the engine and
-  // writing a claim in a session that asked for neither.
-  test('a session with the graph off claims nothing', async () => {
-    const run = await storeRun()
-    setGraphEnabled(false)
-
-    await resolveSimilarRuns(run, root, { ask: recorder(), implemented })
-    await land(media('cr:X-S3', 'RUN', { startDate: '2026-07-04' }))
-    expect(uris(await findAggregatedMedia('anilist:1')), 'the consumer did its whole job').toEqual(['anilist:1', 'cr:X-S3', 'kitsu:2'])
-
-    setGraphEnabled(true)
-    expect(await claimsFrom('anilist:1')).toEqual([])
+    await claimRun('cr:X-S1')
+    await joinInGraph()
+    expect(uris(await clusterRunsOf(run))).toContain('cr:X-S1')
+    await resolveSimilarRuns(run, root, { ask, implemented })
+    expect(ask).toHaveBeenCalledTimes(1)
   })
 })

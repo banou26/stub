@@ -8,9 +8,6 @@
  *    makes a new one, so every pasted trace url arrives at an empty graph. The page asks the sources
  *    about the uri itself (`src/router/debug/warm.ts`) and traces again as they answer. This arm is
  *    that fix's test: it opens the url the way a bug report reader does and waits for a cluster.
- *    The CONTROL is the same url with no engine flag, which must answer `not-enabled` and must offer
- *    a reload link that carries the flag, since a message advising an action that cannot work is the
- *    defect this replaced.
  *  - **One uri is one box.** `Media.owned` is false for a row no source described, and a pass
  *    clusters such a row whenever one origin fails to answer while others claim it, so a uri can be
  *    both a member and a claimed placeholder. Drawn twice it lands at one position and the meta
@@ -25,16 +22,14 @@
  * Run it from inside the repo, against a `vp build` output:
  *   node_modules/.bin/vp build && node scripts/check-graph-trace.mjs
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ROOT = new URL('../build/', import.meta.url).pathname
-// the same work `check-graph-read.mjs` uses: one real show most of the 25 sources can answer about,
-// so the cluster has several members and the consumer has containers to ask
+// A real show with several sources and containers for the consumer to ask about.
 const URI = 'ag:(anilist:108465)'
 const WARM_MS = Number(process.env.WARM_MS ?? 60_000)
 
@@ -58,7 +53,7 @@ const fileFor = (pathname) => {
   return extname(pathname) ? undefined : join(ROOT, 'index.html')
 }
 
-const server = createServer((request, response) => {
+await using server = createServer((request, response) => {
   const file = fileFor(new URL(request.url, 'http://localhost').pathname)
   if (!file) {
     response.writeHead(404).end()
@@ -70,9 +65,7 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-// headless because nothing here watches a transfer, and muted because this is the owner's machine
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+await using browser = await probeBrowser()
 
 /** What the panel is drawing right now, read out of the DOM rather than out of a bundle. */
 const readPanel = () => ({
@@ -84,8 +77,6 @@ const readPanel = () => ({
     .map(pair => pair.textContent ?? '')
     .find(text => text.startsWith('aggregate'))?.slice('aggregate'.length) ?? null,
   reason: document.querySelector('[data-unresolved]')?.getAttribute('data-reason') ?? null,
-  why: document.querySelector('[data-unresolved] .why')?.textContent ?? null,
-  reloadHref: document.querySelector('[data-reload-graph]')?.getAttribute('href') ?? null,
   warming: document.querySelector('[data-warming]')?.textContent ?? null,
   counts: document.querySelector('[data-counts]')?.textContent ?? null,
   nodes: [...document.querySelectorAll('[data-node]')].map(node => ({
@@ -102,53 +93,49 @@ const readPanel = () => ({
   slots: [...document.querySelectorAll('[data-slots] tbody tr')].length,
 })
 
-const arm = async (label, query, { waitForResolved = false } = {}) => {
+const coldTrace = async () => {
   const context = await browser.newContext()
   const page = await context.newPage()
   const errors = []
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
   page.on('pageerror', error => errors.push(String(error?.message ?? error)))
 
-  const url = `${origin}/debug/trace?uri=${encodeURIComponent(URI)}${query ? `&${query}` : ''}`
+  const url = `${origin}/debug/trace?uri=${encodeURIComponent(URI)}&export=answers`
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('[data-debug-trace]', { timeout: 30_000 })
   const timeline = []
-  if (waitForResolved) {
-    // A TIMELINE, not one read. The question a cold url has to answer is not only "does it end up
-    // populated" but "what does it say while it is not yet", and one sample at the end cannot see a
-    // page that sat blank for twenty seconds. Every state change is recorded with the second it
-    // happened on, and the loop ends when the fan-out is over rather than on a fixed wait, so the
-    // ask rows (which the consumer writes after a run page settles) are included rather than raced.
-    const started = Date.now()
-    const deadline = started + WARM_MS
-    let previous = ''
-    while (Date.now() < deadline) {
-      const snap = await page.evaluate(() => ({
-        state: document.querySelector('[data-resolved]')
-          ? 'resolved'
-          : document.querySelector('[data-unresolved]')
-            ? 'unresolved'
-            : document.querySelector('[data-loading]')
-              ? 'loading'
-              : 'nothing yet',
-        reason: document.querySelector('[data-unresolved]')?.getAttribute('data-reason') ?? null,
-        warmingKind: document.querySelector('[data-warming]')?.getAttribute('data-warming') ?? null,
-        warming: document.querySelector('[data-warming]')?.textContent ?? null,
-        nodes: document.querySelectorAll('[data-node]').length,
-        links: document.querySelectorAll('[data-link]').length,
-        asks: document.querySelectorAll('[data-asks] tbody tr').length,
-        slots: document.querySelectorAll('[data-slots] tbody tr').length,
-      }))
-      const signature = `${snap.state}|${snap.reason}|${snap.warmingKind}|${snap.nodes}|${snap.links}|${snap.asks}`
-      if (signature !== previous) {
-        timeline.push({ second: Math.round((Date.now() - started) / 100) / 10, ...snap })
-        previous = signature
-      }
-      if (snap.state === 'resolved' && snap.warmingKind === 'done') break
-      await new Promise(resolve => setTimeout(resolve, 700))
+  // A TIMELINE, not one read. The question a cold url has to answer is not only "does it end up
+  // populated" but "what does it say while it is not yet", and one sample at the end cannot see a
+  // page that sat blank for twenty seconds. Every state change is recorded with the second it
+  // happened on, and the loop ends when the fan-out is over rather than on a fixed wait, so the
+  // ask rows (which the consumer writes after a run page settles) are included rather than raced.
+  const started = Date.now()
+  const deadline = started + WARM_MS
+  let previous = ''
+  while (Date.now() < deadline) {
+    const snap = await page.evaluate(() => ({
+      state: document.querySelector('[data-resolved]')
+        ? 'resolved'
+        : document.querySelector('[data-unresolved]')
+          ? 'unresolved'
+          : document.querySelector('[data-loading]')
+            ? 'loading'
+            : 'nothing yet',
+      reason: document.querySelector('[data-unresolved]')?.getAttribute('data-reason') ?? null,
+      warmingKind: document.querySelector('[data-warming]')?.getAttribute('data-warming') ?? null,
+      warming: document.querySelector('[data-warming]')?.textContent ?? null,
+      nodes: document.querySelectorAll('[data-node]').length,
+      links: document.querySelectorAll('[data-link]').length,
+      asks: document.querySelectorAll('[data-asks] tbody tr').length,
+      slots: document.querySelectorAll('[data-slots] tbody tr').length,
+    }))
+    const signature = `${snap.state}|${snap.reason}|${snap.warmingKind}|${snap.nodes}|${snap.links}|${snap.asks}`
+    if (signature !== previous) {
+      timeline.push({ second: Math.round((Date.now() - started) / 100) / 10, ...snap })
+      previous = signature
     }
-  } else {
-    await page.waitForSelector('[data-unresolved], [data-resolved]', { timeout: 30_000 }).catch(() => {})
+    if (snap.state === 'resolved' && snap.warmingKind === 'done') break
+    await new Promise(resolve => setTimeout(resolve, 700))
   }
   const panel = await page.evaluate(readPanel)
   const asks = await page.evaluate(async () => {
@@ -161,7 +148,7 @@ const arm = async (label, query, { waitForResolved = false } = {}) => {
   })
   const dashes = await page.evaluate(() => (document.body.innerText.match(/[\u2013\u2014]/g) ?? []).length)
   await context.close()
-  return { label, url, panel, asks, dashes, errors, timeline }
+  return { url, panel, asks, dashes, errors, timeline }
 }
 
 /**
@@ -231,8 +218,8 @@ const say = (line) => console.log(line)
 
 // ---------------------------------------------------------------------------------------------
 // FINDING 3: the cold url, which is the only kind a bug report ever carries.
-const cold = await arm('cold, engine on', 'graph=1&export=answers', { waitForResolved: true })
-say(`\n[${cold.label}] ${cold.url}`)
+const cold = await coldTrace()
+say(`\n[cold] ${cold.url}`)
 for (const step of cold.timeline) {
   say(`  ${String(step.second).padStart(5)}s  ${step.state}${step.reason ? ` (${step.reason})` : ''}`
     + `  ${step.nodes} node(s) ${step.links} link(s) ${step.slots} slot(s) ${step.asks} ask(s)`
@@ -243,12 +230,12 @@ say(`  resolved: ${cold.panel.clusterId ?? 'NOTHING'}  aggUri ${cold.panel.aggUr
 say(`  reason: ${cold.panel.reason ?? 'none'}`)
 say(`  counts: ${(cold.panel.counts ?? '').slice(0, 160)}`)
 say(`  ${cold.panel.nodes.length} node(s), ${cold.panel.links} link(s) (${cold.panel.refused} refused), ${cold.panel.slots} slot(s)`)
-if (!cold.panel.clusterId) failures.push('a cold url with the engine on never resolved a cluster')
+if (!cold.panel.clusterId) failures.push('a cold url never resolved a cluster')
 if (cold.panel.reason) failures.push(`a cold url answered ${cold.panel.reason} even after warming`)
 
 // THE SAME PANEL REACHED THE OLD WAY, which is the arm that still works when the warm does not:
 // it is the one that can show an ask or a duplicated node on a graph someone else filled.
-const warmed = await armViaLink('clicked from a media view', 'graph=1&trace=1&export=answers')
+const warmed = await armViaLink('clicked from a media view', 'trace=1&export=answers')
 say(`\n[${warmed.label}]`)
 say(`  the link on the media view: ${warmed.linkHref ?? 'NONE'}`)
 say(`  it names: ${warmed.linkUri ?? 'nothing'}`)
@@ -258,8 +245,11 @@ say(`  resolved: ${warmed.panel?.clusterId ?? 'NOTHING'}  reason ${warmed.panel?
 say(`  ${warmed.panel?.nodes.length ?? 0} node(s), ${warmed.panel?.links ?? 0} link(s) (${warmed.panel?.refused ?? 0} refused), ${warmed.panel?.slots ?? 0} slot(s)`)
 say(`  asks drawn: ${warmed.panel?.asks.length ?? 0}, "nothing was asked" on screen: ${warmed.panel?.asksEmpty}`)
 if (!warmed.linkHref) failures.push('no trace link is rendered on a media view carrying ?trace=1')
-if (warmed.linkUri && !warmed.linkHref?.includes(encodeURIComponent(warmed.linkUri).slice(0, 8))) {
-  say('  (the href spells the uri with its own escaping, which is legal)')
+if (warmed.linkHref) {
+  const trace = new URL(warmed.linkHref, origin)
+  if (!warmed.linkUri || trace.searchParams.get('uri') !== warmed.linkUri || trace.searchParams.size !== 1) {
+    failures.push('the link should carry the exact media uri alone')
+  }
 }
 if (!warmed.navigated) failures.push('clicking the trace link did not reach the trace page')
 if (warmed.reloads > 1) failures.push('the trace link reloaded the tab, which throws the graph away')
@@ -268,31 +258,13 @@ if (!warmed.panel?.clusterId) failures.push('the panel reached by clicking the l
 // the CONTROL for the link: no `?trace=1`, no link. It is debug surface and not product surface.
 const unflagged = await browser.newContext()
 const plainPage = await unflagged.newPage()
-await plainPage.goto(`${origin}/media/${encodeURIComponent(URI)}?graph=1`, { waitUntil: 'domcontentloaded' })
+await plainPage.goto(`${origin}/media/${encodeURIComponent(URI)}`, { waitUntil: 'domcontentloaded' })
 await plainPage.waitForSelector('.modal .title', { timeout: 30_000 }).catch(() => {})
 const unflaggedLink = await plainPage.$('a[data-trace-link]')
 say(`  the control, same view without ?trace=1: ${unflaggedLink ? 'A LINK IS DRAWN' : 'no link, as intended'}`)
 if (unflaggedLink) failures.push('the trace link is drawn without ?trace=1, so it is not behind the flag')
 await unflagged.close()
 
-// the control: with no engine flag, the page must refuse AND hand over a link that works
-const off = await arm('cold, engine off', 'export=answers')
-say(`\n[${off.label}] ${off.url}`)
-say(`  reason: ${off.panel.reason}`)
-say(`  why: ${off.panel.why}`)
-say(`  reload link: ${off.panel.reloadHref}`)
-if (off.panel.reason !== 'not-enabled') failures.push(`the control expected not-enabled, got ${off.panel.reason}`)
-if (!off.panel.reloadHref?.includes('graph=1')) failures.push('the not-enabled message offers no reload link carrying the engine flag')
-if (!off.panel.reloadHref?.includes(encodeURIComponent(URI).replace(/%28/g, '%28'))) {
-  say('  (the reload href does not spell the uri the way this check does, which is legal; decoding it)')
-}
-if (off.panel.warming) failures.push('the page tried to warm a graph whose engine is off')
-// and the advice must not point back at the state it describes
-if ((off.panel.why ?? '').includes('nothing has been ingested')) {
-  failures.push('the not-enabled message still sends the reader to the ingest')
-}
-
-// ---------------------------------------------------------------------------------------------
 // FINDING 2: one uri, one box, and every kind on screen in the legend.
 const richest = ((warmed.panel?.nodes.length ?? 0) >= cold.panel.nodes.length ? warmed : cold)
 say(`\n(the two arms below read the ${richest === warmed ? 'media-warmed' : 'self-warmed'} panel, the fuller of the two)`)
@@ -343,12 +315,9 @@ say(`[dashes] ${cold.dashes} en or em dash(es) in the rendered text`)
 if (cold.dashes) failures.push('the page rendered an en or em dash')
 if (cold.errors.length) say(`[console] ${cold.errors.slice(0, 4).join(' | ')}`)
 
-await browser.close()
-server.close()
-
 say('')
 if (failures.length) {
   for (const failure of failures) say(`FAIL: ${failure}`)
-  process.exit(1)
+  process.exitCode = 1
 }
-say('ok: a cold trace url warms itself and resolves, one uri is one box, and an ask that was made is drawn')
+if (!process.exitCode) say('ok: a cold trace url warms itself and resolves, one uri is one box, and an ask that was made is drawn')

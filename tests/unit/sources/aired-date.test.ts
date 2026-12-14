@@ -52,8 +52,7 @@ test('the last end reads the latest airing, not the last slot', () => {
 })
 
 // THE OTHER HALF OF THE BUG. A finished show has no schedule left, and the old code emitted nothing at
-// all for 42% of entries. A cluster with no date carries no year, and fuzzyMergeMediaClusters only
-// compares clusters sharing a year, so it was never compared with anything and silently never merged.
+// all for 42% of entries, excluding these titles from matching by year.
 test('a finished show with no schedule still gets its date from the fuzzy date', () => {
   const date = airedDate({ year: 1998, month: 4, day: 3 }, { edges: [] }, 'first')
   expect(new Date(date!).toISOString()).toBe('1998-04-03T00:00:00.000Z')

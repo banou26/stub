@@ -106,7 +106,7 @@ describe('simplifyTitle', () => {
 })
 
 // Taking results[0] from a catalogue search unchecked welded the wrong Netflix title onto 14 of 62 live
-// unOGS queries, and the edge is permanent: graph.link has no inverse.
+// unOGS queries.
 describe('pickTitleMatch', () => {
   const series = ['ANIME', 'SERIES']
   const hit = (title: string, categories = ['SERIES']) => ({ title, categories })
@@ -225,9 +225,8 @@ describe('scope stamps', () => {
 })
 
 // An address names the sources a cluster was built from, and asserts nothing about how they relate.
-// Two ids of ONE source inside it is `disagreeingIds`' shape (src/worker/store/anomalies.ts): that
-// source names one thing once, so the pair is a union the cluster has not settled. Rebuilding a
-// SAME_AS for both made the answering source settle it, with no inverse. Measured on the recorded
+// Two ids from one source can name two separate runs. Rebuilding a SAME_AS for both
+// would make the answering source vouch for their identity. Measured on the recorded
 // season corpus: the JustWatch season jw:531130-580247 (One-Room TA) claimed SAME_AS to mal:64683 and
 // mal:63225 at once, and one of the three addresses carrying two mal ids held a mis-minted mal:202717.
 describe('an address naming two ids of one origin', () => {

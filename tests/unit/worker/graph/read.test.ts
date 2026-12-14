@@ -34,7 +34,7 @@ vi.mock('urql', () => ({
 import { resolvers as episodeResolvers } from '../../../../src/worker/resolvers/episode/index'
 import { resolvers as mediaResolvers } from '../../../../src/worker/resolvers/media/index'
 import { typeDefs } from '../../../../src/generated/schema/typeDefs.generated'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../src/worker/graph/ingest'
 import { emit } from '../../../../src/worker/store/events'
@@ -43,7 +43,7 @@ import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins
 import { DEFAULT_PLUGINS } from '../../../../src/worker/graph/scheduler'
 import {
   addressUris, askAddressOf, createMediaReader, createPageReader, episodesOf, memberUrisOf,
-  pageClusters, placeholdersOf, readStore, resolveMedia, setReadStore, clearReadCache } from '../../../../src/worker/graph/read'
+  pageClusters, placeholdersOf, resolveMedia, clearReadCache } from '../../../../src/worker/graph/read'
 import { answersForOrigins } from '../../../../src/sources/supported'
 import { originsOfUri } from '../../../../src/utils/uri'
 import { answer, episode, media, rowsOf, title } from './plugins/fixtures'
@@ -148,30 +148,22 @@ const server = createYoga({
 
 /**
  * Drives one subscription document and returns its single payload, refusing any error it carried.
- *
- * The read store is moved for the call because the app's `Media.episodes` branches on it: on
- * `legacy` that resolver walks the old store's handles, which is not the read under test.
  */
 const execute = async (document: string, variables: Record<string, unknown>) => {
-  setReadStore('graph')
-  try {
-    const response = await server.handleRequest(
-      new Request('http://d/graphql', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-        body: JSON.stringify({ query: document, variables }),
-      }),
-      {}
-    )
-    const text = await response.text()
-    const payloads = [...text.matchAll(/^data: (.+)$/gm)].map(match => JSON.parse(match[1]!))
-    for (const entry of payloads) {
-      if (entry.errors) throw new Error(`the document answered errors: ${JSON.stringify(entry.errors)}`)
-    }
-    return payloads[0]?.data
-  } finally {
-    setReadStore('legacy')
+  const response = await server.handleRequest(
+    new Request('http://d/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify({ query: document, variables }),
+    }),
+    {}
+  )
+  const text = await response.text()
+  const payloads = [...text.matchAll(/^data: (.+)$/gm)].map(match => JSON.parse(match[1]!))
+  for (const entry of payloads) {
+    if (entry.errors) throw new Error(`the document answered errors: ${JSON.stringify(entry.errors)}`)
   }
+  return payloads[0]?.data
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -324,7 +316,7 @@ let SEASON_ID = ''
 let STRAY_ID = ''
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([...await mushokuAnswers(), ...await samuraiAnswers(), ...await strayAnswers()])
   resetPassState()
   await runPass()
@@ -338,7 +330,6 @@ beforeAll(async () => {
 }, 300_000)
 
 afterAll(async () => {
-  setReadStore('legacy')
   await closeGraph()
 })
 
@@ -660,8 +651,7 @@ test('a handle node answers an empty list, because its _id is its own uri', asyn
  * modal for as long as it took a pass to run.
  *
  * Measured in the browser on a cold media page that day, clicking the first relation: 940 to 1,835 ms
- * to draw on the graph store against 90 ms on `?store=legacy`, whose union-find made every uri a
- * claim named resolvable the moment it was mentioned. With the provisional view it is 88 ms.
+ * to draw without a provisional view, and 88 ms with it.
  *
  * Mutation, three of them, one per thing the view needs: drop the `provisionalView` fallback in
  * `createMediaReader.read` and this is undefined; read `raw` with `parse` rather than `record` and
@@ -1076,16 +1066,6 @@ test('the statement budget: a page two, an episode list one, a detail view five,
     'the named clusters, then the runs the displaced ones hide behind'
   ).toBe(2)
   await dropClusters('cl:budget-run', 'cl:budget-season')
-})
-
-// ---------------------------------------------------------------------------------------------
-
-test('the read store flag defaults to legacy and moves only when asked', () => {
-  expect(readStore()).toBe('legacy')
-  setReadStore('graph')
-  expect(readStore()).toBe('graph')
-  setReadStore('legacy')
-  expect(readStore()).toBe('legacy')
 })
 
 // ---------------------------------------------------------------------------------------------

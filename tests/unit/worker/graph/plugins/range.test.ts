@@ -18,7 +18,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 import type { SideEpisode } from '../../../../../src/worker/graph/plugins/range'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -894,7 +894,7 @@ const countOnlyAnswers = async () => [
 ]
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     ...await mushokuAnswers(),
     ...await samuraiAnswers(),
@@ -1429,7 +1429,7 @@ test('a lent season is paired by day and given no range', async () => {
 })
 
 // THE SAME SHAPE THROUGH THE WHOLE PLUGIN, which is where a pair becomes a play button. This is the
-// page-visible half of the defect: on `?store=graph` the first and last episode of the season carried
+// page-visible half of the defect: the first and last episode of the season carried
 // no Crunchyroll handle while every episode between them did (2026-09-13, both stores measured).
 // Mutation: return `[]` from `closeDatesWithTitles` and the twelve rows become ten, slots 1 and 12
 // lose their `aligned` fill, and the reason column loses both `dates-gap` rows.

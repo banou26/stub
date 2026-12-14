@@ -6,7 +6,7 @@ from `agent:opus:label` and 4 from `agent:opus:refute`; all 53 are `pending: new
 two are `checked.by: agent:opus:label+refute` (`mal-64394` and `mal-64623` also carry `+repair`). Nine
 causes, and far fewer than 63 decisions: **43 of the 53 are one of four repeated shapes needing no per
 case judgement**, 9 need a human, 5 only need confirming. Three slugs (`anilist-206521`,
-`kitsu-50666`, `mal-64675`) are also in `known-disagreements.json`, so changing them changes that file.
+`kitsu-50666`, `mal-64675`) also appeared in the retired store’s disagreement list.
 
 **The one finding that is not a per case judgement.** The corpus is inconsistent about JustWatch
 episode pairing. 16 of these cases pair JustWatch episodes to anizip or Crunchyroll on exact,

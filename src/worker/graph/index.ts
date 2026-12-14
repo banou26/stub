@@ -1,19 +1,12 @@
-/**
- * The worker end of the `?graph` flag.
- *
- * A worker cannot read the page's query string, so `src/worker.ts` reads it and calls
- * `setGraphEnabled` over osra right after spawning. Off is the default and costs nothing: the engine
- * client is imported lazily, so with the flag down neither it nor the 22 MB engine is ever fetched.
- */
+/** Open the worker's catalogue and connect the answer log to its ingest. */
 import { holdMergeOrder } from '../../sources/merge-order'
 import { setAnswerSink } from './answers'
-import { graphEnabled, setGraphEnabled } from './engine'
 import { ingestAnswers } from './ingest'
 import { graphReady, GRAPH_TABLES } from './schema'
 import { schedulePass, startScheduler } from './scheduler'
 import { seedOrigins } from './seed-origins'
 
-export { closeGraph, graphEnabled, openGraph, setGraphEnabled } from './engine'
+export { closeGraph, openGraph } from './engine'
 export type { Graph, GraphRow } from './engine'
 export { createGraphSchema, graphReady, GRAPH_SCHEMA, GRAPH_TABLES } from './schema'
 export { exportAnswers, flushAnswers, keepEpisodes, recordAnswers } from './answers'
@@ -52,13 +45,11 @@ export { checkInvariants, INVARIANTS } from './plugins/invariants'
 export { readAnomalies } from './plugins/anomalies'
 export type { Anomaly } from './plugins/anomalies'
 export { seedOrigins } from './seed-origins'
-// Section 6: the read path, and the flag that switches the three reads onto it. It lives in `./read`
-// rather than here so `../extractor.ts` can read the flag without importing every plugin.
 export {
   addressUris, askAddressOf, createMediaReader, createPageReader, episodesOf, followedShowAddress, memberUrisOf,
-  pageClusters, placeholdersOf, readStore, resolveMedia, setReadStore,
+  pageClusters, placeholdersOf, resolveMedia,
 } from './read'
-export type { Placeholder, ReadStore } from './read'
+export type { Placeholder } from './read'
 // Section 7.5: "why is this here", as one read-only bundle per cluster plus the one answer a reader
 // opens. Its own module for the same reason `./read` is one: it is a READ, it writes nothing, and the
 // `/debug/trace` page must be able to ask it about a graph whose plugins produced nothing.
@@ -79,9 +70,7 @@ let booting: Promise<void> | undefined
 
 const boot = async (scheduler: boolean) => {
   const started = performance.now()
-  // THE ONE PLACE THE LIVE INGEST IS WIRED, and only behind the flag. The log hands it the rows a
-  // flush wrote, so the tee runs after `recordAnswers` and after the old store's own inserters, and
-  // a throw inside it is logged there rather than reaching the resolve.
+  // Register the sink before any source can publish an answer. Replays drive ingest directly.
   setAnswerSink(ingestAnswers)
   // the schema of section 2 is created at start, so the first answer of the session has a table to
   // land in; `graphReady` is also what every reader waits on, so nothing can race this boot
@@ -102,30 +91,23 @@ const boot = async (scheduler: boolean) => {
     console.info(`graph: boot pass in ${report.ms} ms, ${report.iterations} iterations, ${report.changes.length} changes`)
   } catch (error) {
     // a boot pass that failed leaves the plugins' previous output standing, which on a cold worker is
-    // nothing at all; the next commit wakes another pass, so this must not fail `enableGraph`
+    // nothing at all; the next commit wakes another pass, so this must not fail `startGraph`
     console.error(new Error('graph: the boot pass failed', { cause: error }))
   }
 }
 
 /**
- * Carries the page's flag in, and opens the engine once when it is on.
- *
- * `scheduler` wires the live pass, and it is OFF by default because a caller that drives
- * `runPlugins` itself must not race one: the runner keeps what each plugin last wrote in module
- * state, so two overlapping passes interleave there. The live worker asks for it in the one place
- * that owns the flag (`../yoga.ts`), and a test that wants the pass starts the scheduler itself.
+ * Start once per worker. Pages and link previews subscribe to the live scheduler. A replay or
+ * test which drives its own passes leaves it off to avoid overlapping passes in the same graph.
  */
-export const enableGraph = (enabled: boolean, options: { scheduler?: boolean } = {}): Promise<void> => {
-  setGraphEnabled(enabled)
-  if (!graphEnabled()) return Promise.resolve()
-  return (booting ??= boot(options.scheduler === true))
-}
+export const startGraph = (options: { scheduler?: boolean } = {}): Promise<void> =>
+  booting ??= boot(options.scheduler === true)
 
 /**
  * Holds the viewer's merge order, and once the engine is on and the order followed changed, re-merges every cluster
  * in a pass of its own, which ends in the `view:changed` that redraws what is on screen.
  */
 export const setMergeOrder = async (order: readonly string[]): Promise<void> => {
-  if (!holdMergeOrder(order) || !graphEnabled()) return
+  if (!holdMergeOrder(order) || !booting) return
   await schedulePass('merge-order').catch(error => console.error(new Error('graph: the merge order pass failed', { cause: error })))
 }

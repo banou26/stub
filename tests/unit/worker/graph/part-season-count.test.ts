@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { replayAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -17,7 +17,7 @@ import { rowsOf } from './plugins/fixtures'
 const ANSWERS = JSON.parse(readFileSync(new URL('./plugins/__fixtures__/lupin-season-1.answers.json', import.meta.url), 'utf-8')) as AnswerRow[]
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await replayAnswers(ANSWERS)
   resetPassState()
   const report = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: true })

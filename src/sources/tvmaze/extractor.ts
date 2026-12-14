@@ -108,12 +108,8 @@ const normalizeMedia = (
     covers: img(show.image?.original ?? show.image?.medium, SCORE),
     // A SEASON-scoped media may never carry the SHOW's premiere, which is season 1's date.
     //
-    // It is not merely inaccurate, it welds seasons together, and by a route that looks nothing like a
-    // title problem: profileCluster derives its `years` set from every member's startDate, so a season 3
-    // cluster holding this media carries BOTH 2019 and season 1's 2016, and fuzzyMergeMediaClusters
-    // buckets by year, so it lands in season 1's bucket where a shared title is enough. Reproduced
-    // against the store on Bungou Stray Dogs: with the show date the two seasons come back as one
-    // component, with the season's own date they stay apart.
+    // The title plugin compares candidates by year. Using the series date put the 2019 season
+    // of Bungou Stray Dogs in the same bucket as its 2016 premiere.
     //
     // The season's premiere is the earliest airdate among ITS episodes, taken by date rather than by
     // episode number because a recap or special routinely carries episode 0 or an out-of-order number.

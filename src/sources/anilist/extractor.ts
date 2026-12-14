@@ -318,11 +318,8 @@ const GET_MEDIA_CREDITS: Record<AskedBy, string> = { id: mediaQuery(CREDITS), id
 /**
  * One score for every field, deliberately BELOW jikan and anizip, which both sit at 0.9.
  *
- * Owner's call, 2026-08-18. Know what it does, because `byScore` in `store/aggregate.ts` sorts
- * descending and the top source takes the field outright: wherever all three describe the same
- * media, jikan and anizip now win the title, the cover, the description and every media-level
- * field (`status`, `startDate`, `episodeCount`, `type`, `averageScore`). AniList still supplies
- * anything neither of them has, because the aggregate falls through with `??`.
+ * In the default merge order, the graph's aggregate plugin prefers higher scores for title,
+ * cover, description and other media fields. AniList can still fill fields the others lack.
  *
  * That reverses an earlier deliberate change, and the reasoning it replaces is worth keeping:
  * four constants used to disagree, with title, description and cover at 0.7 while a declared

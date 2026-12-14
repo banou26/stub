@@ -9,10 +9,9 @@ import { Network, X } from 'lucide-react'
 import { createContext } from 'preact'
 import { useCallback, useContext, useEffect, useMemo, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
-import { Link, useSearch } from 'wouter'
+import { Link } from 'wouter'
 
 import { getRoutePath, Route } from '../router/path'
-import { carriedSearch } from '../router/debug/trace'
 import { asAggregatedUri } from '../utils/uri'
 import { formatsIn, initiallyShown, isVideoFormat, layoutFranchise, onlyFormats } from '../utils/franchise-layout'
 import type { HoverTarget } from '../utils/franchise-layout'
@@ -398,13 +397,10 @@ const Graph = (
   { franchise: Franchise, currentUris: readonly string[], route: Route.MEDIA | Route.TITLE }
 ) => {
   const intl = useIntl()
-  // the session's engine flags, so a node clicked out of this graph lands on an address that
-  // reproduces the page it came from (`carriedSearch`, and the relation cards do the same)
-  const search = carriedSearch(useSearch())
   // memoized: a new function each hover would re-render every node
   const href = useCallback(
-    (uri: string, name?: string) => `${getRoutePath(route, { uri: asAggregatedUri(uri), name })}${search}`,
-    [route, search],
+    (uri: string, name?: string) => getRoutePath(route, { uri: asAggregatedUri(uri), name }),
+    [route],
   )
   const formats = useMemo(() => formatsIn(franchise), [franchise])
   const [shown, setShown] = useState(() => initiallyShown(franchise, currentUris))

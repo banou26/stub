@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { replayAnswers, writeAskClaim } from '../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
@@ -28,7 +28,7 @@ const listOf = (uri: string) => (JSON.parse(ANSWERS.find(row => row.uri === uri)
 const titleOf = new Map([...listOf('anizip:18722'), ...listOf(JUSTWATCH)].map(row => [row.uri, row.titles?.[0]?.title]))
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await replayAnswers(ANSWERS)
   await writeAskClaim({
     fromUri: 'anilist:178754', toUri: JUSTWATCH, kind: 'SAME_AS', claimer: 'jw', targetScope: 'RUN',

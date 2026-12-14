@@ -19,7 +19,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 import type { Episode, Media } from '../../../../../src/worker/store/types'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -133,7 +133,7 @@ const closureBySearch = async (): Promise<Map<string, string[]>> => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // A. THE CLOSURE: a chain of three, which no single claim joins, plus a row nothing names
     await answer('media', media('anilist:100', {

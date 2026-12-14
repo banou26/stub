@@ -239,8 +239,7 @@ test('the control: an aggregated uri naming no mal handle is still refused', asy
 // The id read was `searchParams.get('aid') ?? pathname.split('/')[2]`, an unguarded positional
 // fallback, and the anizip handle beside it gated on the LINK rather than on the id. So a link the
 // first half could not read minted `anizip:undefined`, or `anidb:animedb.pl` off the common shape,
-// and every record that produced one produced the SAME one. `upsertMedia` welds those, and `graph.link`
-// has no inverse.
+// and every record that produced one claimed the same id for otherwise unrelated titles.
 const withAnidb = (url: string) =>
   '<h1 class="title-name h1_bold_none"><strong>Cowboy Bebop</strong></h1>'
   + `<a href="${url.replace(/&/g, '&amp;')}" target="_blank" class="link ga-click" data-ga-click-type="external-links-anime-pc-anidb">`

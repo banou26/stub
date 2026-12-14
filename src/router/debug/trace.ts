@@ -22,12 +22,8 @@ export type TraceResolved = {
   otherClusters?: string[]
 }
 
-/**
- * Why a uri reached no cluster. Four distinct answers, and the page says which one applies rather
- * than showing an empty graph: the engine is off, the graph holds nothing, no row exists for that
- * uri, or the row exists and carries no cluster yet.
- */
-export type TraceReason = 'no-row' | 'no-cluster' | 'graph-empty' | 'not-enabled'
+/** An empty graph, an unanswered uri or a row still waiting to be clustered. */
+export type TraceReason = 'no-row' | 'no-cluster' | 'graph-empty'
 
 /** One uri the cluster carries. `via` says how it got in, `owned` whether this cluster owns the row. */
 export type TraceMember = {
@@ -253,114 +249,21 @@ export const loadAnswer = async (seq: number): Promise<unknown> => {
 /** The param the asked uri rides in, so a link into this page can be pasted into a bug report. */
 export const TRACE_URI_PARAM = 'uri'
 
-/**
- * The page flags this link carries over, and the only ones.
- *
- * A trace link is meant to survive being pasted, and a full load makes a new worker: without the
- * engine flag the pasted url lands on `not-enabled`, and `?store=graph` is kept beside it so a link
- * copied off a page reading through the graph reproduces that page rather than a neighbouring one.
- * Nothing else is copied, because every other flag on a media url is about what that view drew.
- */
-const CARRIED_PARAMS = ['graph', 'store']
+/** A shareable trace link contains only the requested uri. Every fresh tab builds its own graph. */
+export const debugTracePath = (uri: string): string =>
+  `${getRoutePath(Route.DEBUG_TRACE)}?${new URLSearchParams({ [TRACE_URI_PARAM]: uri })}`
 
-/**
- * A link to this page, with a uri prefilled when there is one.
- *
- * `search` is the query string of the page the link is being built on (wouter's `useSearch`, or
- * `location.search`); the flags above are copied out of it. Pass none and the link carries only the
- * uri, which is what a hand-typed trace is.
- */
-export const debugTracePath = ({ uri, search }: { uri?: string, search?: string } = {}): string => {
-  const path = getRoutePath(Route.DEBUG_TRACE)
-  const params = new URLSearchParams()
-  if (uri) params.set(TRACE_URI_PARAM, uri)
-  const carried = searchParams(search ?? '')
-  for (const name of CARRIED_PARAMS) {
-    for (const value of carried.getAll(name)) params.append(name, value)
-  }
-  const query = params.toString()
-  return query ? `${path}?${query}` : path
-}
-
-/**
- * The query string an IN-APP LINK to another media should carry, `?graph=1&store=graph` or empty.
- *
- * The same `CARRIED_PARAMS` a trace link copies, and for the same reason read one step further: a
- * relation card is a wouter `<Link>`, so the click keeps the worker and the engine it already has,
- * but the ADDRESS it lands on is what a reader reloads, bookmarks or pastes to the owner. Measured
- * 2026-09-13 on a real build: opening `/media/ag:(anilist:178789)?store=graph` and clicking through
- * to the earlier seasons left every address after the first click with no query at all, so a reload
- * anywhere along that walk silently came up on the legacy store.
- *
- * `sessionSearch` and not the route alone, because the media view rewrites its own url without the
- * query as the cluster's address grows: `useSearch()` is empty a beat after load, which is what made
- * this invisible.
- */
-export const carriedSearch = (routeSearch?: string): string => {
-  const carried = searchParams(sessionSearch(routeSearch))
-  const params = new URLSearchParams()
-  for (const name of CARRIED_PARAMS) {
-    for (const value of carried.getAll(name)) params.append(name, value)
-  }
-  const query = params.toString()
-  return query ? `?${query}` : ''
-}
-
-/**
- * This page's own url with the graph engine turned on, for the one message that has advice to give.
- *
- * A reload is what it takes: the flags are read once in `src/worker.ts`, right after the worker is
- * spawned, so nothing a page does later can turn the engine on for the worker it already has.
- */
-export const graphOnHref = (search: string, param = 'graph'): string => {
-  const params = searchParams(search)
-  params.set(param, '1')
-  return `${getRoutePath(Route.DEBUG_TRACE)}?${params.toString()}`
-}
-
-/**
- * This page's own url back on the GRAPH store, which since 2026-09-13 means DROPPING a flag rather
- * than adding one.
- *
- * It used to set `?store=graph`. The graph is the default now, so the only thing that can put a page
- * on the old store is an explicit `?store=legacy`, and the way back is to remove it. Setting
- * `store=graph` here would read as working while changing nothing, because only the exact opt out is
- * read (`readsLegacyStore`).
- */
-export const graphStoreHref = (search: string): string => {
-  const params = searchParams(search)
-  params.delete('store')
-  const query = params.toString()
-  return `${getRoutePath(Route.DEBUG_TRACE)}${query ? `?${query}` : ''}`
-}
-
-const searchParams = (search: string): URLSearchParams =>
-  new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
-
-// The query string THIS TAB WAS OPENED WITH, read once.
-//
-// A session flag cannot be read off the current route, because the app rewrites media urls without
-// their query: the modal replaces the path as the cluster's address changes (`shouldRewriteAddress`),
-// and every in-app link to a media page is built from the path alone. Measured 2026-09-13 on a real
-// build, a page opened at `/media/ag:(anilist:108465)?graph=1&trace=1` had `location.search === ''`
-// eight seconds later, so a link that read `useSearch()` was never drawn at all.
-//
-// Once, at module scope, for the same reason `?graph` and `?export=answers` are read once: these are
-// decisions about a session, not state of a route.
+// A navigation within the same tab can leave the original query behind. Keep trace links available
+// on the next view when the tab was opened with `?trace=1`.
 const OPENED_WITH = typeof location === 'undefined' ? '' : location.search
 
-/**
- * The flags a link on any page should reason about: what this tab was opened with, plus whatever the
- * current route still carries. The route wins on a key both spell.
- */
+/** Merge the initial search with the current route. A route's explicit trace choice takes precedence. */
 export const sessionSearch = (routeSearch = ''): string => {
-  // `set` and not a spread of both lists: appending them leaves `graph=1&graph=1` in every href a
-  // page built while both spellings agreed, which is harmless and reads like a bug
-  const merged = searchParams(OPENED_WITH)
-  for (const [name, value] of searchParams(routeSearch)) merged.set(name, value)
+  const merged = new URLSearchParams(OPENED_WITH)
+  for (const [name, value] of new URLSearchParams(routeSearch)) merged.set(name, value)
   return merged.toString()
 }
 
 /** The asked uri read back out of a query string. Absent is the empty string, never undefined. */
 export const traceUriFromSearch = (search: string): string =>
-  new URLSearchParams(search.startsWith('?') ? search.slice(1) : search).get(TRACE_URI_PARAM) ?? ''
+  new URLSearchParams(search).get(TRACE_URI_PARAM) ?? ''

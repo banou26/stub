@@ -3,7 +3,7 @@
 // Netflix's. Answers recorded on 2026-11-01 on a local production build, cut to what the page's handles read.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers, writeAskClaim } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -55,7 +55,7 @@ const foldAnswers = () => Promise.all([
 ].map(row => answer('media', row)))
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([...await Promise.all(ANSWERS.map(row => answer('media', row))), ...await foldAnswers()])
   await pass()
 }, 300_000)

@@ -1,13 +1,10 @@
 import { defineConfig } from 'vite-plus'
 
 /**
- * The start-date window measurement only, and kept out of both other configs on purpose: it reads a
- * ~20k entry corpus and drives the merge pass over it four times, so neither `npm run test:unit` nor
- * `npm run calibrate` may pay for it.
+ * Measurements against the local corpus run separately from the unit and calibration suites.
  *
- *   node scripts/measure-start-date-window.mjs
  *   ./node_modules/.bin/vitest run --config vitest.probe.config.ts \
- *     scripts/measure-start-date-window.probe.ts --disableConsoleIntercept --reporter=verbose
+ *     scripts/measure-justwatch-nf-seasons.probe.ts --disableConsoleIntercept --reporter=verbose
  *
  * The probe is named `.probe.ts` rather than `.test.ts` because vitest.calibration.config.ts includes
  * `scripts/**\/*.test.ts`, and a file dropped there under that name silently joins `npm run calibrate`.

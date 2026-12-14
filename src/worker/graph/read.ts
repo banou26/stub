@@ -1,5 +1,5 @@
 /**
- * THE READ PATH of section 6, behind `?store=graph`.
+ * Reading the published catalogue and resolving addresses (section 6).
  *
  * Every export here is a LOOKUP: it reads JSON that `plugin:aggregate` and `plugin:containment`
  * materialized, and writes nothing. No id is minted, no alias is written, nothing is unioned, and
@@ -10,7 +10,7 @@
  * reaches urql and, through it, a CommonJS `require('react')` no alias intercepts, so it cannot be
  * imported under vitest (`vitest.config.ts` records the measurement). Nothing here imports a resolver
  * or `../extractor.ts`, so every rule below is pinned by `tests/unit/worker/graph/read.test.ts`
- * against a real engine. The resolvers become thin switches on the read store.
+ * against a real engine. The resolvers subscribe to published changes.
  *
  * WHAT IT PROMISES.
  * - A page is at most two statements, an episode list exactly one, and a detail view five: a member
@@ -86,27 +86,6 @@ const rememberMaterialized = <T>(key: string, value: T): T => {
   materialized.set(key, value)
   return value
 }
-
-/**
- * Which store answers `mediaPage`, `media`, `Media.episodes` and `ctx.findAggregatedMedia`.
- *
- * SEPARATE FROM `?graph`, and that is the point of having two flags. `?graph` warms the engine and
- * runs the tee and the pass beside the old store, which is what the shadow of step 2 needs; this one
- * switches what the app actually READS. With it on `legacy` the graph can be fully warm and nothing a
- * user sees has moved, which is what makes the switch reversible in one query parameter.
- */
-export type ReadStore = 'graph' | 'legacy'
-
-let store: ReadStore = 'legacy'
-
-/** Which store the reads are on. `legacy` until something switches it, `?graph` on or off. */
-export const readStore = (): ReadStore => store
-
-/**
- * Switch the reads. The caller owns turning the ENGINE on: `?store=graph` implies `?graph`, and the
- * one place that implication lives is `../yoga.ts`, so a test can move the flag without booting one.
- */
-export const setReadStore = (next: ReadStore): void => { store = next }
 
 /** One row of the page statements: the cluster, whether a listing draws it, and what it draws. */
 type PageRow = {
@@ -538,10 +517,7 @@ const viewOfCluster = async (id: string): Promise<AggregatedMedia | undefined> =
  * nothing to draw until a pass ran.
  *
  * Measured on a cold media page, 2026-09-14, clicking the first relation: the `Media` row was present
- * 58 ms after the click and the modal drew at 940 to 1,835 ms, against 90 ms on `?store=legacy`. The
- * old store had no such gap for a structural reason rather than a clever one: its union-find made
- * every uri a claim named resolvable at once, so a relation was a cluster of one from the moment it
- * was mentioned.
+ * 58 ms after the click but the modal needed 940 to 1,835 ms to draw without a provisional view.
  *
  * IT IS PROVISIONAL AND IT IS NOT CACHED. `viewOfCluster` memoizes on a cluster id because a
  * materialized column cannot move between writes; this has no cluster and its whole point is to be
@@ -876,8 +852,7 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
   const { query } = await graphReady()
   const known = new Map<string, { media?: Media, since: number, book?: boolean, claims: Claim[] }>()
 
-  // A row, and the answer that first described it: an answer's own row, then the nodes it names. That is the order the
-  // older store took rows in, which `runEvidence` keeps for rows whose scores tie.
+  // Keep the answer's own row before any nodes it names. runEvidence uses that order to break score ties.
   const rowOf = (uri: string, owner: Record<string, unknown> | undefined, named: readonly Claim[], first: unknown) => {
     if (!owner) return { since: Infinity }
     const origin = textOf(owner.origin)
@@ -1021,7 +996,7 @@ export const similarRows = async (address: string): Promise<SimilarRows> => {
     claimedShows: kept => showsOf(kept, true),
     containers: kept => [...new Map(showsOf(kept, false).flatMap(show => widened.get(show.uri) ?? [show]).map(media => [media.uri, media])).values()],
     episodeTitles: kept => {
-      // a number's titles together where it first appears, as the older store grouped them (`mergeByEpisodeNumber`)
+      // Keep a number's titles together at its first occurrence.
       const byNumber = new Map<unknown, string[]>()
       for (const episode of kept.flatMap(media => (episodes.get(media.uri) ?? []).toSorted((a, b) => a.number - b.number))) {
         const key = Number.isInteger(episode.number) && episode.number > 0 ? episode.number : episode

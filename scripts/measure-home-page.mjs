@@ -8,28 +8,23 @@
  * consulting the edge `key` index instead of scanning, and anchoring a chain at whichever end is
  * already bound.
  *
- * `QUERY='?store=legacy'` measures the OLD store beside it, which is what production runs, and is the
- * comparison that matters: an absolute number here is about this machine, a ratio is about the code.
- *
  * Run it from inside the repo, against a `vp build` output:
  *   node_modules/.bin/vp build && node scripts/measure-home-page.mjs
  *
  * The per statement breakdown needs the timing wrapper in `engine.ts`, which is not committed: add a
  * `__graphTally` global there when you want it. Without it this reports the timings alone.
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 const ROOT = new URL('../build/', import.meta.url).pathname
 const TYPES = { '.css':'text/css','.html':'text/html; charset=utf-8','.js':'text/javascript','.json':'application/json','.wasm':'application/wasm','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.map':'application/json' }
 const fileFor = p => { const c = join(ROOT, normalize(p).replace(/^(\.\.[/\\])+/,'')); try { if (statSync(c).isFile()) return c } catch {} return extname(p) ? undefined : join(ROOT,'index.html') }
-const server = createServer((rq,rs) => { const f = fileFor(decodeURIComponent(rq.url.split('?')[0])); if (!f) { rs.writeHead(404); rs.end(); return } rs.writeHead(200,{'content-type':TYPES[extname(f)]??'application/octet-stream'}); createReadStream(f).pipe(rs) })
+await using server = createServer((rq,rs) => { const f = fileFor(decodeURIComponent(rq.url.split('?')[0])); if (!f) { rs.writeHead(404); rs.end(); return } rs.writeHead(200,{'content-type':TYPES[extname(f)]??'application/octet-stream'}); createReadStream(f).pipe(rs) })
 await new Promise(r => server.listen(0,r))
 const origin = `http://localhost:${server.address().port}`
-const chrome = execFileSync('which',['google-chrome-stable'],{encoding:'utf-8'}).trim()
-const browser = await chromium.launch({ headless:true, executablePath:chrome, args:['--mute-audio'] })
+await using browser = await probeBrowser()
 const page = await browser.newPage({ viewport:{width:1600,height:1100} })
 const t0 = Date.now()
 await page.goto(`${origin}/${process.env.QUERY ?? ''}`, { waitUntil:'domcontentloaded' })
@@ -48,4 +43,3 @@ if (tally) {
   console.log(`queries ${tally.n} in ${(tally.ms/1000).toFixed(1)}s, rows ${tally.rows}`)
   for (const r of tally.top ?? []) console.log(`  ${String(r.n).padStart(4)}x ${String(r.ms).padStart(6)}ms ${String(r.rows).padStart(7)} rows  ${r.cypher}`)
 }
-await browser.close(); server.close()

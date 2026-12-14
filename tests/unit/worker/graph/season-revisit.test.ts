@@ -11,13 +11,13 @@
  */
 import { beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { aggregateFields } from '../../../../src/worker/graph/plugins/fields'
 import { applyMediaSorts } from '../../../../src/worker/store/filter'
 import { pageAfter } from './page-visits'
 import { media, sameAs, title } from './plugins/fixtures'
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 type Season = 'SUMMER' | 'FALL'
 

@@ -5,13 +5,10 @@ import type { Media, MediaPage, Resolvers } from '../../../generated/schema/type
 import _schema from './schema.gql?raw'
 import { implementsSimilarMedia, proxyRequestToExtractors, similarOutcomeFrom } from '../../extractor'
 import { resolveSimilarRuns } from '../../similar-consumer'
-import { findAggregatedMedia, findAllAggregatedMedia, findAggregatedEpisodesForMedia, findMediaForPage, findRunEpisodes, hideAttachedContainers } from '../../store/db'
 import { isListing, siteMedia, sortPage } from '../../store/filter'
 import { mediumOfCategories } from '../../../site'
-import { fuzzyMergeMediaClusters } from '../../store/fuzzy-merge'
-import { aggregateMedia, aggregateEpisode, sameAsHandleUris } from '../../store/aggregate'
-import { type AggregatedMedia, askAddressOf, createMediaReader, createPageReader, episodesOf, followedShowAddress, passSettled, readStore } from '../../graph'
-import { listen, listenIterator, listenMultipleIterator, debouncedListenIterator } from '../../store/events'
+import { type AggregatedMedia, askAddressOf, createMediaReader, createPageReader, episodesOf, followedShowAddress, passSettled } from '../../graph'
+import { listen, listenIterator, debouncedListenIterator } from '../../store/events'
 import { createSettling } from '../../fanout'
 import { descriptionAs } from '../utils'
 import { heldViewerLanguages } from '../../../viewer-languages'
@@ -36,14 +33,8 @@ export const resolvers = {
           yield null
           return
         }
-        // THE READ STORE IS READ ONCE, at subscribe time: a flag that moved mid subscription would
-        // give one generator two shapes of wake, and the flag only ever moves at boot.
-        const reader = readStore() === 'graph' ? createMediaReader(requestedUri) : undefined
-        const iterator: AsyncIterableIterator<unknown> & { wake: () => void } =
-          reader
-            // 6.6: one event, named, so the wake test below can refuse the ones that are not ours
-            ? listenIterator('view:changed', { abortSignal: ctx.request.signal })
-            : listenMultipleIterator(['media:changed', 'episode:changed'], { abortSignal: ctx.request.signal })
+        const reader = createMediaReader(requestedUri)
+        const iterator = listenIterator('view:changed', { abortSignal: ctx.request.signal })
         // Every source asked about this media, re-asks and the similar asks made on its behalf included,
         // and a read once the last of them has settled, which is what `settled` reports. What a READ
         // starts is never counted itself, only the asks it leads to: a read that counted its own work
@@ -54,7 +45,7 @@ export const resolvers = {
         const isBook = (media: AggregatedMedia) => mediumOfCategories(media.categories as string[] | undefined) === 'BOOK'
         const canSkipVideo = (media?: AggregatedMedia) =>
           !!args.input.units || !!(media && isBook(media) && holdsAddress(media.uri, requestedUri))
-        const initial = reader && await reader.read().catch(error => {
+        const initial = await reader.read().catch(error => {
           void iterator.return?.()
           throw error
         })
@@ -78,8 +69,8 @@ export const resolvers = {
          * the whole fan-out matters: nothing caches this path (@envelop/response-cache hooks onExecute
          * and skips subscriptions), so a blanket re-fan would re-hit every upstream on every merge.
          *
-         * Terminates: an origin enters the set once and never leaves, and the cluster only ever gains
-         * members (union-find unions, it never splits), so each source is asked at most twice.
+         * Keep both sets for the life of this subscription, including across a split. A known
+         * origin can be asked again when a more specific handle first arrives.
          */
         const askedOrigins = new Set(originsOfUri(requestedUri))
         const askedUris = new Set(handleUrisOf(requestedUri))
@@ -106,16 +97,9 @@ export const resolvers = {
         }
 
         /**
-         * 7.1 step 3, and the GRAPH PATH ONLY: the cluster's placeholders and `address` pointers are
-         * re-asked beside its members.
-         *
-         * A placeholder is a uri a member's claim named that no source has described, so it is not a
-         * member and it is in neither `media.uri` nor `handles`. Walking those alone therefore asks
-         * nobody about it, its row never arrives, and it never becomes a member: measured 2026-09-12
-         * on `ag:(anilist:108465)`, where `kitsu:42323` was answered ONCE on the old store and 0
-         * TIMES here, so the page drew four members against the old store's six. The old store had no
-         * such gap for the wrong reason: its union-find made every uri a claim named a member, so the
-         * aggregated uri carried them whether or not anything had described them.
+         * Ask for placeholders and address pointers beside the cluster members. A placeholder is
+         * an id named by a claim that no source has described yet. Iterating visible members alone
+         * would never ask that source and its row could never join the cluster.
          *
          * The uri handed over names the MEMBERS AND THE PLACEHOLDERS, because a source recognises
          * itself by finding its own handle in the uri it is asked with: handing over the placeholders
@@ -161,30 +145,20 @@ export const resolvers = {
 
         /** The media, and `asking`, which resolves once the asks the read leads to have been made. */
         const read = async (first: boolean) => {
-          if (reader) {
-            // 6.2 resolves and then looks up: membership before publication, the container's
-            // `preferredRun` followed, and nothing hidden, because the hide rule is a listing rule.
-            const media = first ? initial : await reader.read()
-            if (!media) return undefined
-            bookOnly = canSkipVideo(media)
-            askUnasked(String(media.uri), true)
-            const asking = Promise.all([
-              // the placeholders of the cluster this read landed on, which is the one the page draws:
-              // `resolveMedia` follows a container's `preferredRun`, so `_id` is not always the uri's
-              askAddress(askAddressOf(String(media._id ?? ''), String(media.uri)), true),
-              askAddress(followedShowAddress(requestedUri)),
-              bookOnly ? undefined : askSimilarRuns(),
-            ])
-            return { media: siteMedia(media as unknown as Media), book: isBook(media), asking }
-          }
-          // A show whose run is in the store is shown as that run: see `preferAttachedRun` in
-          // store/db.ts, where the choice lives so it can be pinned (this module reaches urql and
-          // cannot load under vitest).
-          const cluster = await findMediaForPage(requestedUri)
-          if (!cluster.length) return undefined
-          const media = aggregateMedia(cluster, location.origin)
-          askUnasked(media.uri, true)
-          return { media: siteMedia(media), book: false, asking: askSimilarRuns() }
+          // 6.2 resolves and then looks up: membership before publication, the container's
+          // `preferredRun` followed, and nothing hidden, because the hide rule is a listing rule.
+          const media = first ? initial : await reader.read()
+          if (!media) return undefined
+          bookOnly = canSkipVideo(media)
+          askUnasked(String(media.uri), true)
+          const asking = Promise.all([
+            // the placeholders of the cluster this read landed on, which is the one the page draws:
+            // `resolveMedia` follows a container's `preferredRun`, so `_id` is not always the uri's
+            askAddress(askAddressOf(String(media._id ?? ''), String(media.uri)), true),
+            askAddress(followedShowAddress(requestedUri)),
+            bookOnly ? undefined : askSimilarRuns(),
+          ])
+          return { media: siteMedia(media as unknown as Media), book: isBook(media), asking }
         }
 
         let drawn = false
@@ -192,8 +166,8 @@ export const resolvers = {
           // A read under way as the last ask ends holds neither that answer's rows nor the asks they lead
           // to (a Netflix id JustWatch names), so only a read begun after it says settled; its wake follows.
           const since = settles
-          // on the graph path the last answers' rows are a pass away from the read
-          if (reader && settling.settled()) await passSettled()
+          // The last answers are a pass away from the published view.
+          if (settling.settled()) await passSettled()
           const found = await read(first && !settling.settled())
           // after the read, which may have asked a source the cluster has only just named, and with nothing
           // out, after the asks it makes past awaits of its own, or the page hears settled as one starts
@@ -219,7 +193,7 @@ export const resolvers = {
             // An empty cluster yields null once settled and WAITS, on its requested uris until one resolves and
             // on its cluster id after that. Every other cluster's event is refused here rather than
             // costing a read that answers the same row. No detail is the sources settling.
-            if (reader && detail && !reader.wakes(detail as { clusters: string[], uris: string[] })) continue
+            if (detail && !reader.wakes(detail)) continue
             const next = await answer()
             if (next !== undefined) yield next
           }
@@ -233,15 +207,13 @@ export const resolvers = {
     mediaPage: {
       resolve: (parent: { nodes: Media[], settled?: boolean }) => parent,
       subscribe: async function* (_parent, args, ctx: ExtractorServerContext) {
-        const page = readStore() === 'graph' ? createPageReader() : undefined
+        const page = createPageReader()
         // THE DEBOUNCE STAYS AT 100 ms and the NAMES are collected beside it, because the debounced
         // iterator coalesces events into one wake and drops their payloads with them. A page must
         // re-read every cluster named since its last read, not the clusters of the last event.
         const named = new Set<string>()
-        const unlisten = page
-          ? listen('view:changed', detail => { for (const id of detail.clusters) named.add(id) })
-          : undefined
-        const iterator = debouncedListenIterator([page ? 'view:changed' : 'media:changed'], 100, { abortSignal: ctx.request.signal })
+        const unlisten = listen('view:changed', detail => { for (const id of detail.clusters) named.add(id) })
+        const iterator = debouncedListenIterator(['view:changed'], 100, { abortSignal: ctx.request.signal })
         const listing = isListing(args.input)
         const searching = Boolean(args.input?.search?.trim())
         const browsing = !listing && !searching
@@ -292,28 +264,13 @@ export const resolvers = {
             named.clear()
             return { nodes: [], settled: settling ? settling.settled() && settles === since : undefined }
           }
-          if (page && settling?.settled()) await passSettled()
-          if (page) {
-            const ids = [...named]
-            named.clear()
-            const cards = uris.length === seeded ? await page.apply(ids, uris) : await page.read(uris)
-            seeded = uris.length
-            return {
-              nodes: await sortPage(cards as unknown as Media[], args.input, uris),
-              settled: settling ? settling.settled() && settles === since : undefined,
-            }
-          }
-          // Search and empty-settled browse pages still read the filtered store (`applyMediaFilters`)
-          // while `uris` is empty, whereas listings never fall back.
-          let clusters = await findAllAggregatedMedia(uris.length ? uris : undefined)
-          if (await fuzzyMergeMediaClusters(clusters)) {
-            clusters = await findAllAggregatedMedia(uris.length ? uris : undefined)
-          }
-          clusters = hideAttachedContainers(clusters)
-          // a container is only hidden when a run cluster in the SAME LIST points at it, which is why
-          // the hide runs here and the filter runs inside `sortPage`
+          if (settling?.settled()) await passSettled()
+          const ids = [...named]
+          named.clear()
+          const cards = uris.length === seeded ? await page.apply(ids, uris) : await page.read(uris)
+          seeded = uris.length
           return {
-            nodes: await sortPage(clusters.map(cluster => aggregateMedia(cluster, location.origin)), args.input, uris),
+            nodes: await sortPage(cards as unknown as Media[], args.input, uris),
             settled: settling ? settling.settled() && settles === since : undefined,
           }
         }
@@ -326,7 +283,7 @@ export const resolvers = {
         } finally {
           closed = true
           settling?.close()
-          unlisten?.()
+          unlisten()
           void iterator.return?.()
           close()
           await Promise.allSettled(subscriptions.map(subscription => subscription.unsubscribe()))
@@ -338,49 +295,9 @@ export const resolvers = {
     _id: (parent) => parent._id,
     categories: (parent) => parent.categories ?? [],
     episodes: async (parent) => {
-      if (readStore() === 'graph') {
-        // ONE LOOKUP of the cluster's own materialized list (6.4), never a walk from a media uri, so
-        // it can never be handed a container's flat list of every season at once. A HANDLE NODE
-        // answers `[]` for free: its `_id` is the member's own uri and matches no `Cluster.id`.
-        return await episodesOf(String(parent._id ?? '')) as unknown as NonNullable<typeof parent.episodes>
-      }
-      // SAME_AS ONLY. See `sameAsHandleUris`, which carries the reasoning and the test: this module
-      // cannot be imported under vitest, so the rule lives where it can be pinned.
-      const handleUris = sameAsHandleUris(parent.handles)
-      if (!handleUris.length) return parent.episodes ?? []
-
-      // findRunEpisodes, not the bare walk: a member that packages this run inside a longer season
-      // brings that season's whole list with it, and only the part of it that fits the run is this
-      // run's. See store/consensus.ts.
-      //
-      // The cluster is read from the FIRST HANDLE, not from `parent.uri` through findMediaForPage:
-      // that one falls back through handles and prefers an attached run, so it can answer with a
-      // different set from the one whose episodes are being walked, and the counts deciding the trim
-      // have to come from exactly the rows that supplied the episodes.
-      // the FIRST handle that resolves, not the first handle. They all reach the same cluster, but a
-      // uri whose row has not landed yet resolves to nothing, and taking that as "no cluster" dropped
-      // the page onto the unwindowed walk, where a lent season's whole 24 episodes are drawn
-      let cluster: Awaited<ReturnType<typeof findAggregatedMedia>> = []
-      for (const uri of handleUris) {
-        cluster = await findAggregatedMedia(uri)
-        if (cluster.length) break
-      }
-      const episodeGroups = cluster.length
-        ? await findRunEpisodes(cluster)
-        : await findAggregatedEpisodesForMedia(handleUris)
-      if (!episodeGroups.length) return parent.episodes ?? []
-
-      const allEpisodes = episodeGroups.flat()
-        .filter(ep => ep.episodeNumber != null)
-      const grouped = new Map<number, typeof allEpisodes>()
-      for (const ep of allEpisodes) {
-        if (!grouped.has(ep.episodeNumber!)) grouped.set(ep.episodeNumber!, [])
-        grouped.get(ep.episodeNumber!)!.push(ep)
-      }
-
-      return [...grouped.values()]
-        .map(group => aggregateEpisode(group, location.origin))
-        .sort((a, b) => (a.episodeNumber ?? 0) - (b.episodeNumber ?? 0))
+      // Cluster ids name materialized episode lists. A handle's own uri is not a cluster id,
+      // so nested handles return no episodes without walking a whole series.
+      return await episodesOf(String(parent._id ?? '')) as unknown as NonNullable<typeof parent.episodes>
     },
     // The viewer's language first, and only here: the stored order, which merges, links and every source read, is every
     // viewer's. A synopsis in it replaces the others, which the title page would otherwise outweigh with a longer one.

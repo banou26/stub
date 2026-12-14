@@ -1,17 +1,16 @@
 // The rows the similar consumer reads off the graph (`similarRows` in src/worker/graph/read.ts), on shapes the recorded
 // season holds none of. Each case lands its answers as the worker does and reads the questions the consumer puts.
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test'
+import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import type { Media } from '../../../src/generated/schema/types.generated'
 import type { SimilarOutcome } from '../../../src/sources/similar'
 
 import { makeMedia, partOf, sameAs } from '../../../src/sources/utils'
-import { closeGraph, setGraphEnabled } from '../../../src/worker/graph/engine'
 import { writeAskClaim } from '../../../src/worker/graph/ingest'
-import { resolveMedia, setReadStore } from '../../../src/worker/graph/read'
+import { resolveMedia } from '../../../src/worker/graph/read'
 import { closeRoot, openRoot, type RequestContext } from '../../../src/worker/request-context'
 import { resetSimilarAsks, resolveSimilarRuns } from '../../../src/worker/similar-consumer'
-import { joinInGraph, land, resetStores } from './land'
+import { closeAfterAsks, joinInGraph, land, resetGraphRows } from './land'
 
 const row = (uri: string, titles: string[], fields: Partial<Omit<Media, 'handles'>> & { handles?: Media['handles'] } = {}) =>
   makeMedia({
@@ -54,17 +53,9 @@ const asked = async (address: string) => {
   })
 }
 
-beforeAll(() => {
-  setGraphEnabled(true)
-  setReadStore('graph')
-})
-afterAll(async () => {
-  setReadStore('legacy')
-  setGraphEnabled(false)
-  await closeGraph()
-})
+afterAll(closeAfterAsks)
 beforeEach(async () => {
-  await resetStores()
+  await resetGraphRows()
   resetSimilarAsks()
   root = openRoot('MEDIA')
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -85,7 +76,7 @@ test('an INCLUDES claim hangs the run off nothing', async () => {
   expect((await asked('anilist:1')).map(question => question.origin)).toEqual(['cr'])
 })
 
-// Two sources naming one uri nobody has described are two rows apart, as `pendingClaims` keeps them in the older store.
+// A placeholder named by two sources supplies no evidence that their runs are the same.
 // Mutation: read a uri its identity alone describes as a row, and Kitsu's other run joins with its episode.
 test('a uri only identity fields describe joins no rows', async () => {
   await land(
@@ -123,8 +114,6 @@ test('another source\'s CONTAINER stamp makes an owned row a show', async () => 
   expect((await asked('anilist:1')).map(question => [question.origin, question.showId])).toEqual([['cr', 'X'], ['nf', '9']])
 })
 
-// A book's description says nothing of a row, and a claim whose node is a book joins nothing: the older store took
-// neither (`legacyKept`).
 // Mutation: drop the medium rule from `similarRows`, both halves, and the manga joins the run with its title.
 test('a node describing a book joins no run', async () => {
   await land(run(sameAs(row('anilist:2', ['Show: The Manga'], { type: 'MANGA' }))))
@@ -147,8 +136,7 @@ test('a row its own source answers as a book is read off its other descriptions'
   expect((await asked('anilist:1')).map(question => question.titles)).toEqual([['Show', 'Show: The Movie']])
 })
 
-// A book answer's own claims join nothing, even where another source describes the book's uri as a video: the older
-// store dropped the book row whole, with its handles. Each address asks what the older store's rows ask.
+// A book's claims must not join runs even when another source describes that uri as a video.
 // Mutation: follow a claim whose own answer is a book, and Kitsu's run joins Simkl's, each asked with the other's titles.
 test('a claim a book answer makes joins no rows', async () => {
   await land(
@@ -188,9 +176,7 @@ test('the consumer\'s own PART_OF claim hangs the run off nothing', async () => 
   expect((await asked('anilist:1')).map(question => question.showId)).toEqual(['X'])
 })
 
-// A long series sends the first 200 of its episode titles as the older store listed them: the rows in the order they were
-// described, each one's episodes by number, a number's titles together. Kitsu's row is described first, as the older
-// store's union also lists it. The recorded season has no run with more than 200 episode titles.
+// Kitsu's description lands first. The two sources' titles for each episode must stay together at the cut.
 // Mutation: sort the titles, and the 200 are Chapter 1, Chapter 10, Chapter 100 and on; list the rows one after the
 // other, and the 200 are Kitsu's alone.
 test('more than 200 episode titles send the first 200 by number', async () => {
@@ -211,7 +197,7 @@ test('an unstamped echo reads as the stamped one', async () => {
   })
   await land(RUN, season({ provenance: 'address' }))
   const stamped = await asked('anilist:1')
-  await resetStores()
+  await resetGraphRows()
   resetSimilarAsks()
   await land(RUN, season({}))
 

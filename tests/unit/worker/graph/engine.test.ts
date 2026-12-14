@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'vite-plus/test'
 
-import { closeGraph, graphEnabled, openGraph } from '../../../../src/worker/graph/engine'
+import { closeGraph, openGraph } from '../../../../src/worker/graph/engine'
 
 // Under node the module loads the `nodejs` variant, which resolves its own engine worker; the
 // browser build loads the default variant and the file the vite plugin serves. Same module, one
@@ -62,11 +62,5 @@ describe('openGraph', () => {
     await graph.query('MATCH (t:T) RETURN count(t) AS total')
     graph.query = real
     expect(seen).toBe(1)
-  })
-})
-
-describe('graphEnabled', () => {
-  test('is off until the page says otherwise', () => {
-    expect(graphEnabled()).toBe(false)
   })
 })

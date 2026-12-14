@@ -1,7 +1,7 @@
 // One stub media is one run, and Apple TV's bare content id is the id every season of a show shares.
 // A row minted from that id names the show, so it goes out scoped CONTAINER and the store keeps it out
 // of every run's identity space: the unscoped search row is exactly the shape that welded runs of one
-// show together when it reached graph.link as a run. A film and a season-scoped row each name one run.
+// show together when it was treated as a run. A film and a season-scoped row each name one run.
 //
 // Apple describes a season with a number and a premiere and nothing this source will vouch for beyond
 // that (27.280% of its per-season episodes belong to another season), so the only evidence that can

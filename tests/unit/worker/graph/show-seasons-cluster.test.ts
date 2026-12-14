@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 import { readFileSync } from 'node:fs'
 
 import { resolvers } from '../../../../src/sources/tmdb/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -57,7 +57,7 @@ const tmdbAnswer = async () => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const search = [
     show('tmdb:93405', '2021-01-01'), show('omdb:tt10919420', '2021-01-01'), show('simkl:1360242'),
     show('trakt:squid-game', '2021-09-17T08:00:00.000Z'), show('tvdb:383275', '2021-09-17'), show('tvmaze:43687', '2021-09-17'),

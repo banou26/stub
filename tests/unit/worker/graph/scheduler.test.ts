@@ -23,7 +23,7 @@ import type { Plugin, PluginId, PluginRow } from '../../../../src/worker/graph/p
 import type { PassReport } from '../../../../src/worker/graph/plugins/runner'
 import type { ScheduledTrigger } from '../../../../src/worker/graph/scheduler'
 
-import { enableGraph, graphCounts } from '../../../../src/worker/graph'
+import { startGraph, graphCounts } from '../../../../src/worker/graph'
 import { recordAnswers } from '../../../../src/worker/graph/answers'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../src/worker/graph/ingest'
@@ -87,7 +87,7 @@ const broken = (id: string): Plugin => ({ ...writer(id, []), after: undefined as
 const triggerOf = (report: PassReport | null): ScheduledTrigger => report!.trigger as ScheduledTrigger
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     await answer('media', media('sch:1', { titles: [title('en', 'Scheduler One')] })),
     await answer('media', media('sch:2', { titles: [title('en', 'Scheduler Two')] })),

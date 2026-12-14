@@ -12,7 +12,7 @@ import type { SimilarOutcome } from '../../../src/sources/similar'
 vi.mock('urql', () => ({ Client: class {}, fetchExchange: {}, mapExchange: () => ({}), getOperationName: () => undefined }))
 
 const { makeExtractor } = await import('../../../src/worker/extractor')
-const { closeGraph, enableGraph, exportAnswers, keepEpisodes, setReadStore } = await import('../../../src/worker/graph')
+const { closeGraph, exportAnswers, flushAsks, keepEpisodes, startGraph } = await import('../../../src/worker/graph')
 const { inboxLines } = await import('../../../src/preview/inbox')
 const { SIMILAR_MEDIA_DOCUMENT } = await import('../../../src/worker/similar-document')
 const { closeRoot, openRoot } = await import('../../../src/worker/request-context')
@@ -46,13 +46,11 @@ const serve = async (extractor: typeof anilist, query: string, variables: object
 
 beforeAll(async () => {
   keepEpisodes(false)
-  await enableGraph(true)
-  setReadStore('graph')
+  await startGraph()
 })
 afterAll(async () => {
   keepEpisodes(true)
-  setReadStore('legacy')
-  await enableGraph(false)
+  await flushAsks()
   await closeGraph()
 })
 

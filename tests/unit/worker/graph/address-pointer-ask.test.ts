@@ -3,7 +3,7 @@
 // JustWatch's own `omdb:` id for the film reads as an address pointer, so the row stayed in a cluster of its own.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { addressUris, askAddressOf, placeholdersOf, resolveMedia } from '../../../../src/worker/graph/read'
@@ -17,7 +17,7 @@ const film = (uri: string, score: number, startDate: string, handles: unknown[])
   media(uri, { type: 'MOVIE', categories: ['MOVIE'], score, titles: [title('en', 'Casablanca', score)], startDate, handles })
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     await answer('media', { ...film('omdb:tt0034583', 0.3, '1942', [sameAs(media('imdb:tt0034583', { url: IMDB }))]), url: IMDB }, 'MEDIA_PAGE'),
     await answer('media', film('jw:77588', 0.2, '1943-01-23', [sameAs(media('omdb:tt0034583', { url: IMDB })), sameAs(media(HBO))])),

@@ -6,12 +6,9 @@
  *   npm run corpus:walk                         # the current season, which the owner runs
  *   npm run corpus:walk -- --season summer-2026 --resume
  *
- * WHAT IT RECORDS. One page load per run of the season, at `/media/<aggregated uri>?graph=1&export=answers`,
- * which is the same address a card on the listing links to. `?graph=1` fills the worker's `Answer`
- * log (src/worker/graph/answers.ts: every resolver return value, byte for byte, keyed by a content
- * hash) and `?export=answers` installs `window.__stubExportAnswers()` (src/answers-export.ts), which
- * hands the log back as `{key, seq, uri, origin, kind, operation, selection, raw}` rows in `seq`
- * order. The walk waits for the fan-out to settle, reads the log, and appends what it has not seen.
+ * Each season entry opens the corresponding media view with `?export=answers`. Once the fan-out
+ * settles, `window.__stubExportAnswers()` returns the worker's Answer log in `seq` order. Append
+ * only rows not already seen on this walk.
  *
  * THE FILE LAYOUT, under `corpus/season/<season>-<year>/`:
  *
@@ -41,8 +38,7 @@
  * "About the work" is the load bearing half. Every source also writes ONE `kind: 'origin'` row
  * describing itself, so counting rows by origin alone reports 24 on a page where all 24 refused to
  * answer anything (measured 2026-09-12: 24 origins wrote a row, 8 of them wrote a media or episode
- * one). Proven able to fire: with `?graph=1` stripped from the navigation the first page recorded 0
- * rows, the control stopped the walk naming `graph: the answer log is off`, and the script exited 2.
+ * one). An origin row alone never counts toward this check.
  *
  * FLAGS.
  *   --season <name>-<year>   default: the season the clock is in
@@ -66,7 +62,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 // Every value import from src/ carries an explicit .ts extension: node's type stripping refuses a
 // bare './a' specifier with ERR_MODULE_NOT_FOUND. Only modules whose own imports obey that rule can
@@ -132,8 +128,8 @@ const MANIFEST_FILE = resolve(OUT_DIR, 'manifest.json')
 
 const log = (...args) => console.log('[corpus]', ...args)
 const die = message => {
-  console.error(`[corpus] ${message}`)
-  process.exit(2)
+  process.exitCode = 2
+  throw new Error(`[corpus] ${message}`)
 }
 
 /* --------------------------------------------------------------------------------------------- */
@@ -151,8 +147,7 @@ const isRoutableUri = uri => {
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
- * The aggregated uri for a set of member uris, as `buildAggregatedIdentity` spells it
- * (src/worker/store/aggregate.ts): routable members only, sorted, joined on ','.
+ * The aggregated uri for a set of routable member uris, sorted and joined on ','.
  *
  * Asking for a run by this form rather than by one member's uri is the point of the walk: a single
  * `origin:id` address pins the page to one source, where `ag:(...)` is the same work asked as a
@@ -267,8 +262,7 @@ const settleOn = async (page, read, { quietMs, floorMs, capMs, pollMs }) => {
     const seen = await read()
     const elapsed = Date.now() - started
     if (seen.failed !== undefined) {
-      // early in a cold load the worker has not been handed the `?graph` flag yet and the read
-      // throws. That is not a settled page, and it is only a failure if it is still true at the cap.
+      // A read can fail while the worker starts. Only a failure still present at the cap ends the walk.
       failed = seen.failed
       stableSince = 0
     } else {
@@ -335,7 +329,7 @@ const walkRun = async (context, origin, item, aborted) => {
   })
   try {
     // RAW uri, never encodeURIComponent: a percent-encoded segment blinded three probes on 2026-09-05.
-    await page.goto(`${origin}/media/${item.uri}?graph=1&export=answers`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
+    await page.goto(`${origin}/media/${item.uri}?export=answers`, { waitUntil: 'domcontentloaded', timeout: 60_000 })
     const installed = await page
       .waitForFunction(() => typeof window.__stubExportAnswers === 'function', { timeout: HOOK_TIMEOUT_MS })
       .then(() => true, () => false)
@@ -419,8 +413,7 @@ const main = async () => {
 
   const { server, origin } = await serveBuild()
   const appHost = new URL(origin).hostname
-  const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-  const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
+  let browser
 
   const startedAt = new Date().toISOString()
   const runs = [...(previous?.runs ?? [])]
@@ -451,6 +444,7 @@ const main = async () => {
   }
 
   try {
+    browser = await probeBrowser()
     const found = await enumerateFromBundle(browser, origin, appHost)
     enumeration = { kind: 'bundle', commit: found.commit, appVersion: found.appVersion }
     log(`${SEASON_KEY}: ${found.items.length} runs from the ${enumeration.kind}, app v${found.appVersion} ${found.commit}`)
@@ -534,7 +528,7 @@ const main = async () => {
     }
     await Promise.all(Array.from({ length: Math.min(POOL, Math.max(0, items.length - 1)) }, worker))
   } finally {
-    await browser.close().catch(() => {})
+    await browser?.close().catch(() => {})
     server.close()
   }
 
@@ -556,4 +550,9 @@ const main = async () => {
   log(`wrote ${MANIFEST_FILE}`)
 }
 
-await main()
+try {
+  await main()
+} catch (error) {
+  if (process.exitCode !== 2) throw error
+  console.error(error.message)
+}

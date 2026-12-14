@@ -7,14 +7,14 @@ import { beforeAll, expect, test } from 'vite-plus/test'
 
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState } from '../../../../src/worker/graph/plugins/runner'
 import { graphReady, GRAPH_NODE_TABLES } from '../../../../src/worker/graph/schema'
 import { DEFAULT_PLUGINS, passSettled, startScheduler, stopScheduler } from '../../../../src/worker/graph/scheduler'
 import { answer, episode, media, rowsOf, sameAs, title } from './plugins/fixtures'
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 const TITLE = 'Smoking Behind the Supermarket with You'
 const JUSTWATCH = 'jw:488719-515179'

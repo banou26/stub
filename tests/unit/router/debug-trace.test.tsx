@@ -26,12 +26,12 @@ const edgeProps = (data: Record<string, unknown>) => ({
   id: 'e', source: 'a', target: 'b', sourceX: 0, sourceY: 0, targetX: 100, targetY: 0, data,
 } as unknown as Parameters<typeof TraceEdge>[0])
 import TraceLink from '../../../src/router/debug/link'
-import { carriedSearch, traceUriFromSearch } from '../../../src/router/debug/trace'
+import { traceUriFromSearch } from '../../../src/router/debug/trace'
 
 // Driven against a HAND BUILT bundle, never a live worker. The page's whole job is to render what the
 // graph says without softening it, and the cases worth pinning are exactly the ones a real graph will
 // not produce on demand: a refused link beside an active one between the same pair, a placeholder
-// member, a null confidence, an evidence blob that is not JSON, and each of the four reasons a uri
+// member, a null confidence, an evidence blob that is not JSON, and each of the three reasons a uri
 // reaches no cluster.
 //
 // The rig's control is the last describe: a load that rejects has to reach the page as an error. A rig
@@ -508,31 +508,6 @@ describe('a cold graph, which is what a pasted link always finds', () => {
     expect(text(host, '[data-ask="netflix"]'), 'so the late ask is on screen').toContain('declined')
   })
 
-  // Mutation: drop the `<a data-reload-graph>` block. The message names a flag and the reader is left
-  // to edit the url by hand, which is how the loop stayed invisible: the advice pointed at the state
-  // it produced.
-  test('is NOT warmed when the engine is off, and the advice is a link that can be followed', async () => {
-    const warm = vi.fn(noWarm)
-    const { host } = await page({ ...bundle(), resolved: null, reason: 'not-enabled' }, { warm })
-    await act(async () => {})
-
-    expect(warm, 'a warm cannot help: the flag is read once per worker').not.toHaveBeenCalled()
-    const reload = host.querySelector('[data-reload-graph]')!
-    expect(reload, 'so the page offers the reload instead of describing it').toBeTruthy()
-    const href = reload.getAttribute('href') ?? ''
-    expect(href, 'it turns the engine on').toContain('graph=1')
-    expect(traceUriFromSearch(new URL(href, 'http://d/').search), 'and keeps the uri, so the reload lands back on this trace')
-      .toBe('ag:(mal:39535,anilist:101280)')
-    // SINCE THE 2026-09-13 FLIP the graph is the default, so the way back onto it is to DROP a flag
-    // rather than add one. This asserted `store=graph` the day before, which now sets a value nothing
-    // reads: only the exact `store=legacy` takes a page off the graph (`readsLegacyStore`).
-    // MUTATED: have `graphStoreHref` set `store` to 'graph' instead of deleting it, the shape it had
-    // before, and this goes red on a link that would silently change nothing.
-    const back = host.querySelector('[data-reload-store]')?.getAttribute('href') ?? ''
-    expect(back, 'the link back onto the graph carries no store flag at all').not.toContain('store=')
-    expect(traceUriFromSearch(new URL(back, 'http://d/').search), 'and it keeps the uri too')
-      .toBe('ag:(mal:39535,anilist:101280)')
-  })
 })
 
 describe('the inspector', () => {
@@ -702,25 +677,20 @@ describe('a value the graph does not carry', () => {
 describe('a uri that reached no cluster', () => {
   const unresolved = (reason: TraceBundle['reason']) => ({ ...bundle(), resolved: null, reason })
 
-  test('says which of the four reasons applies, in its own words', async () => {
+  test('says which of the three reasons applies, in its own words', async () => {
     const said: Record<string, string> = {}
-    for (const reason of ['not-enabled', 'graph-empty', 'no-row', 'no-cluster'] as const) {
+    for (const reason of ['graph-empty', 'no-row', 'no-cluster'] as const) {
       const { host } = await page(unresolved(reason))
       expect(host.querySelector('[data-unresolved]')?.getAttribute('data-reason')).toBe(reason)
       said[reason] = text(host, '[data-unresolved] .why')
       expect(host.querySelector('[data-resolved]'), 'nothing claims to have resolved').toBeFalsy()
     }
 
-    expect(said['not-enabled'], 'the flag is off, so it says how to turn it on').toContain('?graph')
-    expect(said['not-enabled'], 'every page reads the graph, ?store=legacy included').not.toContain('store=legacy')
     expect(said['graph-empty']).toContain('empty')
     expect(said['graph-empty'], 'and says why a cold link finds it so').toContain('one tab')
-    // NO MESSAGE ADVISES THE ACTION THAT PRODUCES ANOTHER OF THESE STATES: `not-enabled` used to say
-    // "reload with ?graph to warm it", and that reload lands on `graph-empty`
-    expect(said['graph-empty'], 'so it does not send the reader back to the flag').not.toContain('?graph')
     expect(said['no-row']).toContain('No media row')
     expect(said['no-cluster']).toContain('no cluster holds it')
-    expect(new Set(Object.values(said)).size, 'four reasons, four different messages').toBe(4)
+    expect(new Set(Object.values(said)).size, 'three reasons, three different messages').toBe(3)
   })
 
   test('says the bundle carries no reason when it carries none', async () => {
@@ -829,7 +799,7 @@ describe('the way into this page from the app', () => {
   // Mutation: return the link whatever the flag says (drop the `readTraceFlag` test). It appears on
   // every media view for every user, which is why it is behind a flag at all (7.5).
   test('is a link on the media view, and only behind ?trace=1', async () => {
-    const shown = await link('trace=1&graph=1')
+    const shown = await link('trace=1')
     const anchor = shown.querySelector('a[data-trace-link]')!
     expect(anchor, 'the entry point the app was missing until 2026-09-13').toBeTruthy()
 
@@ -840,27 +810,14 @@ describe('the way into this page from the app', () => {
     expect(traceUriFromSearch(new URL(href, 'http://d/').search)).toBe('ag:(mal:39535)')
 
     // the controls: no flag at all, and a flag with no uri to trace
-    expect((await link('graph=1')).querySelector('a[data-trace-link]')).toBeFalsy()
+    expect((await link('')).querySelector('a[data-trace-link]')).toBeFalsy()
     expect((await link('trace=1', null)).querySelector('a[data-trace-link]')).toBeFalsy()
   })
 
-  // Mutation: drop the `graph` entry from `CARRIED_PARAMS`. The link still works while the tab is
-  // open, and the url in the bug report comes up on an engine that is off.
-  test('carries the engine flags, so the same string works when it is pasted', async () => {
-    const warmed = (await link('trace=1&graph=1')).querySelector('a[data-trace-link]')!
-    const engine = new URL(warmed.getAttribute('href') ?? '', 'http://d/').searchParams
-    expect(engine.get('graph'), 'without this the pasted url comes up with the engine off')
-      .toBe('1')
-
-    const flagged = (await link('trace=1&store=graph')).querySelector('a[data-trace-link]')!
-    const carried = new URL(flagged.getAttribute('href') ?? '', 'http://d/').searchParams
-    expect(carried.get('store'), 'a page reading through the graph links a trace that does too')
-      .toBe('graph')
-
-    // the control: a flag the page does not carry is not invented
-    const plain = (await link('trace=1')).querySelector('a[data-trace-link]')!
-    const none = new URL(plain.getAttribute('href') ?? '', 'http://d/').searchParams
-    expect([...none.keys()], 'the uri and nothing else').toEqual(['uri'])
+  test('a trace link from an old bookmark carries the uri alone', async () => {
+    const host = await link('trace=1&graph=1&store=legacy&export=answers')
+    const href = host.querySelector('a[data-trace-link]')!.getAttribute('href')!
+    expect([...new URL(href, 'http://d/').searchParams]).toEqual([['uri', 'ag:(mal:39535)']])
   })
 
   // The modal itself cannot be imported here at all: it reaches @floating-ui/react, which resolves
@@ -898,45 +855,18 @@ describe('the way into this page from the app', () => {
   })
 })
 
-describe('the query string an in-app link carries', () => {
-  // THE OWNER'S OWN CLICK PATH, 2026-09-13. Opening `/media/ag:(anilist:178789)?store=graph` and
-  // clicking the relation cards through to the earlier seasons left every address after the first
-  // click with no query at all, so a reload or a pasted link anywhere along that walk came up on the
-  // legacy store while the page you were looking at was on the graph.
-  test('is the session flags and nothing else', () => {
-    expect(carriedSearch('?store=graph&graph=1')).toBe('?graph=1&store=graph')
-    expect(carriedSearch('?store=graph'), 'one flag on its own').toBe('?store=graph')
-    expect(carriedSearch('?trace=1&export=query'), 'and only the flags a full load has to come up with').toBe('')
-    expect(carriedSearch(''), 'nothing to carry is an empty string, never a bare ?').toBe('')
-    expect(carriedSearch(), 'and a caller with no route search at all').toBe('')
-  })
-
-  // Mutation: drop `${search}` from the card's `to`, which is the shape it had until 2026-09-13, and
-  // the first assertion fails. Read off the source for the same reason as the modal case above: the
-  // component reaches the media modal's dependency tree, which cannot be imported here.
-  test('rides on every relation card, read off the route rather than the address', () => {
-    const source = readFileSync(
-      fileURLToPath(new URL('../../../src/components/media-relations.tsx', import.meta.url)),
-      'utf-8',
-    )
-    expect(source, 'the card appends it to the path it opens')
-      .toContain('to={`${getRoutePath(route, { uri: asAggregatedUri(card.node.uri), name: title })}${search}`}')
-    expect(source, 'and the flags are the session\'s, since the media view rewrites its own url')
-      .toContain('carriedSearch(useSearch())')
-    expect(source, 'the control: this probe can miss').not.toContain('carriedSearchThatIsNotThere')
-
-    // the franchise graph is the modal's other way out to another work, and it drops the flags the
-    // same way a relation card did
-    const graph = readFileSync(
-      fileURLToPath(new URL('../../../src/components/media-franchise.tsx', import.meta.url)),
-      'utf-8',
-    )
-    // built once in `Graph` and handed to each custom xyflow node through a context, so it reads a bare `uri` and name
-    expect(graph, 'and every node of the franchise graph carries it too')
-      .toContain('`${getRoutePath(route, { uri: asAggregatedUri(uri), name })}${search}`')
-    expect(graph).toContain('carriedSearch(useSearch())')
-    expect(graph, 'the control: this probe can miss too').not.toContain('carriedSearchThatIsNotThere')
-  })
+test('a trace session survives a page change unless the new route explicitly opts out', async () => {
+  vi.stubGlobal('location', new URL('http://localhost/media/ag:(mal:1)?trace=1'))
+  vi.resetModules()
+  try {
+    const { sessionSearch } = await import('../../../src/router/debug/trace')
+    expect(new URLSearchParams(sessionSearch()).get('trace')).toBe('1')
+    expect(new URLSearchParams(sessionSearch('?other=2')).get('trace')).toBe('1')
+    expect(new URLSearchParams(sessionSearch('?trace=0')).getAll('trace')).toEqual(['0'])
+  } finally {
+    vi.unstubAllGlobals()
+    vi.resetModules()
+  }
 })
 
 describe('a worker that cannot answer', () => {

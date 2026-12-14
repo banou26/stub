@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 import type { Candidate } from '../../../../../src/worker/graph/plugins/direct'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -67,7 +67,7 @@ const histogramOf = async (): Promise<Map<string, number>> => new Map((await row
 )).map(row => [`${String(row.kind)} ${String(row.status)} ${String(row.reason)}`, Number(row.total)]))
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // SAME_AS, equal scopes: the union-by-id pair that needs no matching at all
     await answer('media', media('anilist:1', { titles: [title('en', 'Frieren')], handles: [sameAs(media('kitsu:1'))] })),

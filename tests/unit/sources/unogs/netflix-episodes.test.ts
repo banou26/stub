@@ -690,7 +690,7 @@ test('every failure and every empty answer names whose fact it is', () => {
 //
 // Mutation: `asksViewerDirectly` returning false puts the Netflix call back on the relay and this
 // reddens. On the built page the same mutation takes the s3 route from 11 of 12 episodes described to
-// 0 of 12, with the log line reading `not-in-this-catalogue` (measured 2026-09-13, both stores).
+// 0 of 12, with the log line reading `not-in-this-catalogue` (measured 2026-09-13).
 test('the Netflix call leaves this browser and the unOGS calls in the same run do not', async () => {
   const { ctx, calls } = rig({ ...unogsRoutes('80987039', 82941638), [`${SEASON}:`]: RECORDED_SEASON })
   const legs: string[] = []

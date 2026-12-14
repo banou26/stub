@@ -141,11 +141,8 @@ const normalizeMedia = (content: AppleItem, season?: AppleSeason): GQLMedia => {
   const cover = image(content.images?.contentImageTall, 600, 900)
   const banner = image(content.images?.contentImage, 1920, 1080)
   const scoped = season?.seasonNumber != null
-  // A SEASON-scoped media may never carry the SHOW's date. It is not merely inaccurate, it welds
-  // seasons together: profileCluster derives its `years` set from every member's startDate and
-  // fuzzyMergeMediaClusters buckets by year, so a season 3 media stamped with the show's date drops
-  // the whole cluster into season 1's bucket where a shared title is enough. That is the bug just
-  // fixed in tvmaze and tmdb, and tests/unit/worker/store/season-separation.test.ts pins it.
+  // A season belongs in its own premiere year's title bucket. Copying the series premiere
+  // would make later seasons candidates for a match with season one.
   const releaseDate = scoped ? season!.releaseDate : content.releaseDate
   // The bare id of a Show is the id every season of it shares, so a row minted from it is the show,
   // and the store keeps a CONTAINER out of every run's identity space. A film and a season-scoped row

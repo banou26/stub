@@ -1,9 +1,4 @@
-// The graph's write events (4.5) share this bus so a later step can listen without a second one.
-// They are INERT while the `?graph` flag is off, since neither the ingest that emits the first two
-// nor the scheduler that listens to them and emits the third runs at all.
 type StoreEventMap = {
-  'media:changed': { uris?: string[] }
-  'episode:changed': { uris?: string[] }
   'origin:changed': { ids?: string[] }
   /**
    * A new row, a new claim, a new HAS_EPISODE, or a projected column that moved. Wakes a pass.
@@ -27,6 +22,7 @@ type StoreEventMap = {
 
 const eventBus = new EventTarget()
 
+/** Notify the scheduler or subscribers of a graph change. */
 export function emit<K extends keyof StoreEventMap>(
   type: K,
   detail: StoreEventMap[K]
@@ -34,9 +30,7 @@ export function emit<K extends keyof StoreEventMap>(
   eventBus.dispatchEvent(new CustomEvent(type, { detail }))
 }
 
-/** Subscribe to one store event, returning the unsubscribe. Exported so a test can COUNT emissions:
- *  `media:changed` re-runs the fuzzy merge and every subscribed page, so an upsert that reports a
- *  change it did not make is not free. */
+/** Subscribe to one graph event. Call the returned function to stop listening. */
 export function listen<K extends keyof StoreEventMap>(
   type: K,
   callback: (detail: StoreEventMap[K]) => void
@@ -132,21 +126,6 @@ export function listenIterator<K extends keyof StoreEventMap>(
     [Symbol.asyncIterator]() { return this },
     wake: () => push(undefined),
   }
-}
-
-/** One wake per event of `types`, and a `wake` that fires this iterator alone. */
-export function listenMultipleIterator(
-  types: (keyof StoreEventMap)[],
-  options?: IteratorOptions
-): AsyncIterableIterator<void> & Wakeable {
-  return makeAsyncIterator(
-    (fire) => {
-      const unlisteners = types.map(type => listen(type, fire))
-      return () => unlisteners.forEach(u => u())
-    },
-    undefined as void,
-    options
-  )
 }
 
 /** The events of `types`, debounced into one wake, and a `wake` that fires this iterator alone through the same debounce. */

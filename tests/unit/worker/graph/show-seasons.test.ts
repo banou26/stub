@@ -5,7 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 import { readFileSync } from 'node:fs'
 
 import { resolvers } from '../../../../src/sources/tmdb/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { pageClusters, resolveMedia } from '../../../../src/worker/graph/read'
@@ -35,7 +35,7 @@ const ask = async (uri: string) => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const rows = [CARD, await ask('tmdb:93405'), await ask('tmdb:93405-s2'), await ask('tmdb:93405-s3')]
   await ingestAnswers(await Promise.all(rows.map(row => answer('media', row))))
   resetPassState()

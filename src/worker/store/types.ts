@@ -20,30 +20,9 @@ export const mediaCategoryEnum = ['ANIME', 'SERIES', 'MOVIE', 'MANGA', 'NOVEL'] 
 export type MediaCategory = typeof mediaCategoryEnum[number]
 
 /**
- * What a handle claims, mirroring `MediaHandleRelation` in the graphql schema.
- *
- * Mirrored rather than imported, like every other enum in this file, so the store does not depend on
- * generated code. SAME_AS is the only one that unions: see `upsertMedia` in ./db.ts.
- */
-export const handleRelationEnum = ['SAME_AS', 'PART_OF'] as const
-export type HandleRelation = typeof handleRelationEnum[number]
-
-/**
- * What a handle may SAY, which is the GraphQL enum and is wider than what this store can act on.
- *
- * `MediaHandleRelation` gained `INCLUDES` as an OUTPUT value: a run's page lists the catalogue seasons
- * that hold it. This store has no edge for that direction and never will, since the graph store
- * replaces it, so a claim carrying it is refused at `upsertMedia` rather than at every caller. The
- * type exists so the refusal is visible in the signature instead of being a cast at four call sites.
- */
-export type ClaimedRelation = HandleRelation | 'INCLUDES'
-
-/**
  * How one work relates to another as a STORY, mirroring `MediaRelation` in the graphql schema.
  *
- * The OTHER axis from `HandleRelation`, and the distinction is load bearing: nothing here may ever
- * union a cluster, because a sequel is a different work. See the enum's own doc in
- * `worker/resolvers/media/schema.gql`.
+ * A narrative relation never joins two works into one cluster.
  */
 export const mediaRelationEnum = [
   'ADAPTATION', 'PREQUEL', 'SEQUEL', 'PARENT', 'SIDE_STORY', 'CHARACTER', 'SUMMARY',
@@ -90,9 +69,7 @@ export type Franchise = { nodes: FranchiseNode[], edges: FranchiseEdge[] }
 /**
  * Which identity space a row lives in, mirroring `MediaScope` in the graphql schema.
  *
- * A RUN is one broadcast run, the unit this store aggregates. A CONTAINER is a show, a series, a
- * franchise page: something several runs are part of. Sameness unions only within one scope; a claim
- * across scopes is derived as PART_OF. See `upsertMedia` in ./db.ts.
+ * A run and the show that contains it belong to separate clusters.
  */
 export const mediaScopeEnum = ['RUN', 'CONTAINER'] as const
 export type MediaScope = typeof mediaScopeEnum[number]

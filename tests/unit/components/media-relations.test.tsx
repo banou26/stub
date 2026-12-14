@@ -14,8 +14,8 @@ const { Route } = await import('../../../src/router/path')
 const hosts: HTMLElement[] = []
 afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
 
-const draw = (vnode: preact.JSX.Element) => {
-  const location = memoryLocation()
+const draw = (vnode: preact.JSX.Element, searchPath = '') => {
+  const location = memoryLocation({ searchPath })
   const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}>{vnode}</Router>))
   hosts.push(host)
   return [...host.querySelectorAll('a.relation-card')].map(card => ({
@@ -41,6 +41,11 @@ test('a book beside an anime is a card of its kind, its status in publishing wor
     { href: '/title/ag:(anilist:127720)/mushoku-tensei-jobless-reincarnation-cour-2', label: 'Sequel', meta: 'TV · Finished' },
     { href: '/title/ag:(anilist:85564)/mushoku-tensei-jobless-reincarnation', label: 'Alternative', meta: 'Manga · Publishing' },
   ])
+})
+
+test('relation links are canonical even when the page was opened with old developer flags', () => {
+  const cards = draw(<MediaRelations relations={MUSHOKU as never} route={Route.MEDIA}/>, 'graph=1&store=legacy&trace=1')
+  expect(cards[0]?.href).toBe('/media/ag:(anilist:85470)/mushoku-tensei-jobless-reincarnation')
 })
 
 test('an anime still airing keeps its airing words beside a manga still publishing', () => {

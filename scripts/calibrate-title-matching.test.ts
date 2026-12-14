@@ -1,5 +1,5 @@
 /**
- * Threshold calibration for every title matching gate in this repo, measured against the manami
+ * Threshold calibration for streaming and search title matching, measured against the manami
  * anime-offline-database rather than against hand-picked examples.
  *
  * WHY THIS EXISTS. The matching engine was swapped from seal-wasm to frizbee in b8ee54c. frizbee
@@ -23,27 +23,8 @@
  * unrelated pair stays near 0, sacha's season stripping actually strips), that the sweep SEPARATES
  * the two arms, and that the separation detector itself rejects a deliberately inert scorer.
  *
- * THE CONTROLS ARE CALIBRATED BY MUTATION, not by argument. Each production function this file leans
- * on is mocked to a pass-through in turn and the run must go RED. Ten mutations, and the list is the
- * specification of what the controls have to catch:
- *
- *   titleSimilarity -> 0 / 0.5 / 1     the dead-wasm case and the two constant-scorer cases
- *   bestTitleScore  -> 0 / 1           the franchise scoring path alone
- *   franchiseTitle  -> identity        a sacha that loads and then declines every title
- *   stripTitle      -> identity        the LABELLER, not the scorer: it decides what the arms are
- *   simplifyTitle   -> []              the rung models silently become the no-rung model
- *   profileCluster  -> empty profile   every fuzzy-merge veto refuses everything
- *
- * The last three were added because they PASSED. An earlier version of this file reported 16 of 16
- * green under all three while every number in the report moved, which is the exact failure mode the
- * paragraph above claims to protect against. What a control suite covers is a measurement, and until
- * the mutation is run it is a hope. Re-run the battery after changing anything here.
- *
- * THE COST ASYMMETRY THE WHOLE FILE IS BUILT AROUND. A false positive welds two unrelated shows
- * together permanently: the store's union-find has no unlink, and a merged cluster then goes on to
- * weld a third. A false negative means one streaming source does not show up for one show. So the
- * objective reported here is maximum recall subject to essentially zero false positives on HARD
- * negatives, never best F1. F1 would trade a permanent lie for a recoverable nuisance at par.
+ * Calibration covers search and matching to external streaming catalogues. The graph’s title
+ * matching rules are tested against recorded cases in tests/unit/worker/corpus/graph-store.test.ts.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -61,7 +42,6 @@ import {
   titleSimilarity,
 } from '../src/sources/utils'
 import { SEASON_MARKER } from '../src/sources/season'
-import { profileCluster } from '../src/worker/store/fuzzy-merge'
 
 /* ------------------------------------------------------------------------------------------------
  * Corpus
@@ -146,123 +126,6 @@ const sample = <T>(items: readonly T[], count: number, rand: () => number): T[] 
   return pool.slice(0, take)
 }
 
-/* ------------------------------------------------------------------------------------------------
- * The fuzzy-merge model, driven through the REAL profileCluster
- *
- * This section used to be four hand-copied mirrors of unexported fuzzy-merge internals, with a header
- * conceding that "a mirror that has fallen behind still scores every pair and still prints a table"
- * and that no control could catch it. It does not have to be that way: `profileCluster` IS exported,
- * and importing `src/worker/store/fuzzy-merge.ts` under this config costs nothing (it reaches
- * `./db` -> `./graph` + `./events`, and no further, so none of the browser-only surface the extractors
- * drag in is on the path). Measured: the module imports and profiles a cluster in ~130ms here.
- *
- * ONE DEPENDENCY TO KNOW ABOUT: `profileCluster` is module-private at 54aedd4 and public only in the
- * working tree, where the re-check-before-linking pass needs it at two call sites. This file is
- * therefore calibrated against the working tree rather than against the last commit, which is the
- * right target (the point is to calibrate what will ship), but the import breaks outright if that
- * export is reverted, and it will break loudly rather than quietly. Nothing else here reaches into
- * fuzzy-merge, so re-privatising it costs exactly this one import.
- *
- * So the year, format, season and identity vetoes below are now the production ones, obtained by
- * profiling a cluster rather than by re-deriving what profiling would have said. What that removed,
- * and it was not cosmetic in either case:
- *
- *   - the season mirror read `parseSeasonNumber` off the two PRIMARY titles only, where production
- *     reads it off EVERY raw title the cluster holds. The mirror's season veto was therefore weaker
- *     than the shipped one, in the direction that lets more hard negatives through.
- *   - the format mirror read manami's `type` alone, where production reads `media.categories` as well
- *     and keeps SPECIAL, OVA and ONA format-neutral. The two agreed here only because the mirror
- *     duplicated the neutrality rule correctly, which is exactly the agreement a copy stops making
- *     the first time production moves.
- *
- * Two copies survive below, `maxPossibleSimilarity` and `differOnlyByTrailingNumber`, because
- * fuzzy-merge exports neither. Both are covered: the bound-violation scan at the bottom of this file
- * is a live drift detector for the first (it asserts the scan can produce a non-zero count, so a
- * count of zero at the shipped threshold is readable), and the anchors block pins the second to the
- * two pairs fuzzy-merge.ts's own comment measures.
- * ---------------------------------------------------------------------------------------------- */
-
-/**
- * A corpus record as the store actually holds it.
- *
- * These are exactly the fields src/sources/offline/normalize.ts:98-109 puts on a manami media, which
- * is what makes handing the profile the corpus `type` verbatim correct rather than lucky: manami's
- * type strings ARE the MediaType values ('TV', 'MOVIE', 'OVA', 'ONA', 'SPECIAL'), so production's own
- * `media.type === 'SPECIAL' || 'OVA' || 'ONA'` neutrality reads them without a translation step.
- * The corpus carries a year and no month, and profileCluster only ever takes the UTC year back off
- * `startDate`, so January 1st is not an approximation here.
- */
-const asMedia = (uri: string, titles: readonly string[], type: string, year: number | null) =>
-  ({
-    uri,
-    origin: 'offline',
-    type,
-    categories: type === 'MOVIE' ? ['ANIME', 'MOVIE'] : ['ANIME', 'SERIES'],
-    startDate: year === null ? null : `${year}-01-01`,
-    titles: titles.filter(title => Boolean(title?.trim())).map(title => ({ title, score: 0.9 })),
-  }) as unknown as Parameters<typeof profileCluster>[0][number]
-
-/**
- * The store's own normalizeTitle AND its own carriesIdentity filter, read off a one-title cluster.
- *
- * `undefined` means the title does not carry an identity, which is production's answer too:
- * selectTitles drops it and the cluster then compares on the titles that are left. Cached because the
- * same title is profiled once per gate per sweep.
- */
-const normalizedForMerge = new Map<string, string | undefined>()
-const normalizeForMerge = (title: string): string | undefined => {
-  if (normalizedForMerge.has(title)) return normalizedForMerge.get(title)
-  const value = profileCluster([asMedia('offline:probe', [title], 'TV', 2000)]).titles[0]
-  normalizedForMerge.set(title, value)
-  return value
-}
-
-/** The year, format and season sets one side of a pair contributes, as the store would compute them. */
-type MergeProfile = Pick<ReturnType<typeof profileCluster>, 'years' | 'formats' | 'seasons'>
-const mergeProfiles = new Map<string, MergeProfile>()
-const mergeProfile = (
-  title: string,
-  others: readonly string[],
-  type: string,
-  year: number | null
-): MergeProfile => {
-  const key = JSON.stringify([title, others, type, year])
-  const cached = mergeProfiles.get(key)
-  if (cached) return cached
-  const { years, formats, seasons } = profileCluster([asMedia('offline:probe', [title, ...others], type, year)])
-  const value = { years, formats, seasons }
-  mergeProfiles.set(key, value)
-  return value
-}
-
-// mirror of maxPossibleSimilarity in src/worker/store/fuzzy-merge.ts. Under frizbee it is not an exact
-// upper bound on titleSimilarity, because it is a character count ratio and cannot account for the
-// flat prefix bonus of 12 and exact bonus of 8. The sweep below reports how often that matters.
-const maxPossibleSimilarity = (a: string, b: string) => {
-  const counts = new Map<string, number>()
-  for (const char of a) counts.set(char, (counts.get(char) ?? 0) + 1)
-  let common = 0
-  for (const char of b) {
-    const count = counts.get(char) ?? 0
-    if (count > 0) {
-      counts.set(char, count - 1)
-      common++
-    }
-  }
-  return common / Math.max(a.length, b.length)
-}
-
-// mirror of trailingNumber + differOnlyByTrailingNumber, src/worker/store/fuzzy-merge.ts:109-121
-const trailingNumber = (title: string) => {
-  const match = /^(.*?)\s*(\d+)$/.exec(title)
-  return match ? { stem: match[1]!, value: Number(match[2]) } : { stem: title, value: null }
-}
-const differOnlyByTrailingNumber = (a: string, b: string) => {
-  const left = trailingNumber(a)
-  const right = trailingNumber(b)
-  return left.value !== right.value && left.stem === right.stem
-}
-
 // mirror of the categories offline/normalize.ts:103 attaches, and of the ['MOVIE'] / ['SERIES'] pair
 // unogs/extractor.ts:257 attaches to a search hit. The gate at utils.ts:285-288 vetoes only on a
 // DISAGREEMENT, so both sides must be modelled or the veto looks stricter than it is.
@@ -274,14 +137,8 @@ const catalogueCategories = (type: string) => (type === 'MOVIE' ? ['MOVIE'] : ['
  * ---------------------------------------------------------------------------------------------- */
 
 /**
- * THE POLARITY TRAP, and the reason this function exists.
- *
- * The same corpus pair has OPPOSITE ground truth at different gates. ("Mushoku Tensei Season 2",
- * "Mushoku Tensei") is a POSITIVE at justwatch, appletv, unogs and crunchyroll, because those
- * catalogues model one show entity per franchise and the extractor resolves the season on a separate
- * axis afterwards, so linking show-level to our season-level media is the intended behaviour. The
- * identical pair is a HARD NEGATIVE at fuzzy-merge, where both sides are OUR OWN season-level
- * clusters and merging them is the exact failure the year, format and season vetoes exist to stop.
+ * The streaming catalogues model one show per franchise. "Mushoku Tensei Season 2" paired with
+ * "Mushoku Tensei" is a positive match because the extractor resolves the season separately.
  *
  * manami's `related` does not distinguish "another season of this show" from "a spin-off", so the
  * split has to come from somewhere. It must NOT come from franchiseTitle: that is the very function
@@ -349,16 +206,8 @@ type Pair = {
   left: string
   /** the rest of our cluster's titles, for the gates whose left side is a LIST and takes the max */
   leftOthers: string[]
-  /** the catalogue side, or the other cluster at fuzzy-merge */
+  /** The catalogue search result. */
   right: string
-  /**
-   * the rest of the RIGHT cluster's titles. Only fuzzy-merge has one: there both sides are clusters of
-   * ours, so both sides carry a name set and both sides' season and format vetoes read the whole set.
-   * At every streaming gate the right side is one catalogue search result and there is nothing else to
-   * put here, which is why this is empty for a synonym pair: the other cluster is being modelled as
-   * knowing that one name.
-   */
-  rightOthers: string[]
   leftType: string
   rightType: string
   leftYear: number | null
@@ -486,16 +335,12 @@ type GateArm = 'positive' | 'hard-negative' | 'easy-negative'
 type Gate = {
   name: string
   site: string
-  /** how this gate reads each kind of corpus pair. The polarity differs per gate, deliberately. */
-  arm: (kind: PairKind) => GateArm
   current: number
   /** the reported sweep window for this gate, per the family its threshold belongs to */
   grid: readonly number[]
   /** false when the pair never reaches the score because a veto refused it first */
   reaches: (pair: Pair) => boolean
   score: (pair: Pair) => Promise<number>
-  /** fuzzy-merge only: the character-count prefilter that can refuse a pair before the wasm runs */
-  bound?: (pair: Pair) => number
   /**
    * Set where a passing hard negative is NOT an error at this gate, which is true at exactly one of
    * them. Nothing is linked on the search path, so a related entry showing up in a search list is the
@@ -506,60 +351,15 @@ type Gate = {
   hardNegativesAreAcceptable?: string
 }
 
-const STREAMING_ARM = (kind: PairKind): GateArm =>
+const armOf = (kind: PairKind): GateArm =>
   kind === 'synonym' || kind === 'related-same-show' ? 'positive'
   : kind === 'related-different-entry' ? 'hard-negative'
   : 'easy-negative'
 
-const MERGE_ARM = (kind: PairKind): GateArm =>
-  kind === 'synonym' ? 'positive'
-  : kind === 'random' ? 'easy-negative'
-  : 'hard-negative'
-
 const gates = (): Gate[] => [
-  {
-    name: 'fuzzy-merge',
-    site: 'src/worker/store/fuzzy-merge.ts:131/133/134 SIMILARITY_THRESHOLD (declared :7)',
-    arm: MERGE_ARM,
-    current: 0.9,
-    grid: HIGH_GRID,
-    // every veto the pair has to survive before sameShow ever computes a score, all of them read off
-    // the PRODUCTION profile: the caller's year bucketing, then format, then season, then the
-    // trailing-number rule, then selectTitles' carriesIdentity filter on both titles
-    reaches: pair => {
-      const a = mergeProfile(pair.left, pair.leftOthers, pair.leftType, pair.leftYear)
-      const b = mergeProfile(pair.right, pair.rightOthers, pair.rightType, pair.rightYear)
-      // fuzzyMergeMediaClusters buckets by year and only compares within a bucket, so two clusters
-      // that share no year are never put in front of sameShow at all
-      if (![...a.years].some(year => b.years.has(year))) return false
-      if (a.formats.size && b.formats.size && ![...a.formats].some(format => b.formats.has(format))) return false
-      if (a.seasons.size && b.seasons.size && ![...a.seasons].some(season => b.seasons.has(season))) return false
-      const left = normalizeForMerge(pair.left)
-      const right = normalizeForMerge(pair.right)
-      if (left === undefined || right === undefined) return false
-      if (differOnlyByTrailingNumber(left, right)) return false
-      return true
-    },
-    // the `titleA === titleB` shortcut at :131 is an implicit similarity of 1.0 and bypasses both the
-    // prefilter and the wasm, so it is modelled as a score of exactly 1
-    score: async pair => {
-      const a = normalizeForMerge(pair.left)
-      const b = normalizeForMerge(pair.right)
-      if (a === undefined || b === undefined) return 0
-      if (a === b) return 1
-      return titleSimilarity(a, b)
-    },
-    bound: pair => {
-      const a = normalizeForMerge(pair.left)
-      const b = normalizeForMerge(pair.right)
-      if (a === undefined || b === undefined) return 0
-      return a === b ? 1 : maxPossibleSimilarity(a, b)
-    },
-  },
   {
     name: 'unogs-pickTitleMatch',
     site: 'src/sources/utils.ts:290 TITLE_MATCH_THRESHOLD (declared :248)',
-    arm: STREAMING_ARM,
     current: 0.44,
     grid: LOW_GRID,
     // the category DISAGREEMENT veto at utils.ts:285-288, which runs BEFORE the score. It is what
@@ -584,7 +384,6 @@ const gates = (): Gate[] => [
   {
     name: 'justwatch/appletv AS SHIPPED',
     site: 'src/sources/justwatch/extractor.ts:421 (declared :408), src/sources/appletv/extractor.ts:137 (bare literal)',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: LOW_GRID,
     reaches: () => true,
@@ -596,7 +395,6 @@ const gates = (): Gate[] => [
   {
     name: 'justwatch/appletv WITH THE RUNG',
     site: 'hypothetical: score the rung that found the hit, the way unogs already does',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: LOW_GRID,
     reaches: () => true,
@@ -612,7 +410,6 @@ const gates = (): Gate[] => [
   {
     name: 'justwatch/appletv WITH franchiseTitle',
     site: 'hypothetical: season-strip both sides, the way bestTitleScore already does',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: LOW_GRID,
     reaches: () => true,
@@ -641,7 +438,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST no franchiseTitle',
     site: 'hypothetical: score every title the cluster knows, the way crunchyroll does, but WITHOUT sacha',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: () => true,
@@ -674,7 +470,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST + franchise + SAME YEAR',
     site: 'hypothetical justwatch: crunchyroll title axis + originalReleaseYear equality (extractor.ts:174/368)',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => yearWithin(pair, 0),
@@ -683,7 +478,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST + franchise + YEAR +/-1',
     site: 'hypothetical justwatch: the same axis with one year of slack for a December premiere',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => yearWithin(pair, 1),
@@ -692,7 +486,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST + franchise + SAME QUARTER',
     site: 'hypothetical appletv: crunchyroll title axis + a ~91 day bucket (releaseDate, extractor.ts:79)',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => quarterWithin(pair, 0),
@@ -701,7 +494,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST + franchise + ADJACENT QUARTER',
     site: 'hypothetical appletv: a STRICT SUPERSET of a 45 day window, so its hard-negative rate bounds it',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => quarterWithin(pair, 1),
@@ -723,7 +515,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST + franchise + YEAR IN SHOW',
     site: 'hypothetical justwatch: any season of the hit carries our year (seasons.content.originalReleaseYear)',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => yearInShow(pair),
@@ -732,7 +523,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv WHOLE LIST + franchise + QUARTER IN SHOW +/-1',
     site: 'hypothetical appletv: an episode of the hit within a quarter of ours, bounding a 45 day window',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => quarterInShow(pair, 1),
@@ -749,7 +539,6 @@ const gates = (): Gate[] => [
   {
     name: 'jw/atv PRIMARY + franchise + SAME YEAR',
     site: 'hypothetical: the cheapest change, getFirstTitle kept and a year check added',
-    arm: STREAMING_ARM,
     current: 0.5,
     grid: WIDE_GRID,
     reaches: pair => yearWithin(pair, 0),
@@ -758,7 +547,6 @@ const gates = (): Gate[] => [
   {
     name: 'crunchyroll-bestTitleScore',
     site: 'src/sources/crunchyroll/extractor.ts:336 CONFIDENT_TITLE_THRESHOLD (declared :301)',
-    arm: STREAMING_ARM,
     current: 0.9,
     grid: HIGH_GRID,
     reaches: () => true,
@@ -769,7 +557,7 @@ const gates = (): Gate[] => [
     // `(known.titles ?? []).map(title => title.title).filter(Boolean)` and hands all of it to
     // bestTitleScore; the only caps on that path are MAX_SERIES_CANDIDATES and MAX_SEARCH_QUERIES,
     // neither of which touches the title list. This model used to slice it to 6, which is
-    // fuzzy-merge's MAX_TITLES_PER_CLUSTER: that constant bounds a different gate's O(n^2) loop and
+    // the graph title matcher's six-title cap. That constant bounds a different gate's O(n^2) loop and
     // has nothing to say here. The corpus carries 14 synonyms at p90 and 124 at the maximum, so the
     // slice was truncating the list on a real fraction of records, and it truncated it in the
     // dangerous direction: fewer names tried is both less recall AND fewer chances to weld, so the
@@ -798,7 +586,6 @@ const gates = (): Gate[] => [
   {
     name: 'search-relevance WHOLE LIST',
     site: 'src/worker/resolvers/media/index.ts:230 SEARCH_RELEVANCE_THRESHOLD (declared src/sources/utils.ts:317)',
-    arm: STREAMING_ARM,
     current: 0.7,
     grid: SEARCH_GRID,
     reaches: () => true,
@@ -810,7 +597,6 @@ const gates = (): Gate[] => [
   {
     name: 'search-relevance PRIMARY ONLY',
     site: 'src/worker/resolvers/media/index.ts:136, worst case: a media carrying one title',
-    arm: STREAMING_ARM,
     current: 0.7,
     grid: SEARCH_GRID,
     reaches: () => true,
@@ -824,7 +610,7 @@ const gates = (): Gate[] => [
  * Sweep
  * ---------------------------------------------------------------------------------------------- */
 
-type Scored = { pair: Pair, arm: GateArm, score: number, reached: boolean, bound: number }
+type Scored = { pair: Pair, arm: GateArm, score: number, reached: boolean }
 
 type Row = {
   threshold: number
@@ -862,21 +648,15 @@ const LOW_GRID = gridOf(0.30, 0.70, 0.01)
  * with no table under it to argue with.
  */
 const WIDE_GRID = gridOf(0.30, 0.99, 0.01)
-/** the 0.9 family: crunchyroll's CONFIDENT_TITLE_THRESHOLD and fuzzy-merge's SIMILARITY_THRESHOLD */
+/** Crunchyroll's CONFIDENT_TITLE_THRESHOLD. */
 const HIGH_GRID = gridOf(0.75, 0.99, 0.01)
 /** the search gate sits at 0.7 on a saturating scale of its own, so it gets the whole range */
 const SEARCH_GRID = gridOf(0.30, 0.99, 0.01)
 const FULL_GRID = gridOf(0, 1, 0.01)
 
-const passes = (entry: Scored, threshold: number, gate: Gate) => {
-  if (!entry.reached) return false
-  // fuzzy-merge skips the wasm when the character-count bound cannot reach the threshold, so a pair
-  // the bound refuses never merges even if frizbee would have scored it above the line
-  if (gate.bound && entry.score !== 1 && entry.bound < threshold) return false
-  return entry.score >= threshold
-}
+const passes = (entry: Scored, threshold: number) => entry.reached && entry.score >= threshold
 
-const sweep = (entries: Scored[], gate: Gate, thresholds: readonly number[]): Row[] =>
+const sweep = (entries: Scored[], thresholds: readonly number[]): Row[] =>
   thresholds.map(threshold => {
     const row: Row = {
       threshold,
@@ -890,7 +670,7 @@ const sweep = (entries: Scored[], gate: Gate, thresholds: readonly number[]): Ro
         : entry.arm === 'hard-negative' ? row.hardNegative
         : row.easyNegative
       bucket.total++
-      if (passes(entry, threshold, gate)) bucket.passed++
+      if (passes(entry, threshold)) bucket.passed++
     }
     return row
   })
@@ -1023,7 +803,6 @@ let counts = { synonym: 0, sameShow: 0, differentEntry: 0, random: 0 }
 let buckets: Record<PositiveBucket, number> = { 'cross-script': 0, 'no-token-overlap': 0, 'token-overlap': 0 }
 let bucketExamples: Record<PositiveBucket, Pair[]> = { 'cross-script': [], 'no-token-overlap': [], 'token-overlap': [] }
 let pairs: Pair[] = []
-let boundViolations: { pair: Pair, score: number, bound: number }[] = []
 
 beforeAll(async () => {
   const started = Date.now()
@@ -1077,11 +856,6 @@ beforeAll(async () => {
         left: record.title,
         leftOthers: record.synonyms.filter(other => other !== synonym),
         right: synonym,
-        // deliberately empty: at fuzzy-merge this pair models two clusters of the SAME show that have
-        // not been linked by id, and the whole reason they have not is that each holds a different
-        // name for it. Handing the right-hand cluster the left-hand one's synonyms would let its
-        // season and format sets be computed from titles it does not have.
-        rightOthers: [],
         leftType: record.type,
         rightType: record.type,
         leftYear: record.year,
@@ -1109,8 +883,6 @@ beforeAll(async () => {
         left: record.title,
         leftOthers: record.synonyms,
         right: other.title,
-        // two genuinely distinct records, so the right-hand cluster really does hold its own name set
-        rightOthers: other.synonyms,
         leftType: record.type,
         rightType: other.type,
         leftYear: record.year,
@@ -1143,7 +915,6 @@ beforeAll(async () => {
       left: a.title,
       leftOthers: a.synonyms,
       right: b.title,
-      rightOthers: b.synonyms,
       leftType: a.type,
       rightType: b.type,
       leftYear: a.year,
@@ -1190,8 +961,7 @@ beforeAll(async () => {
     say(`              no env var before believing any number that divides one arm by another.`)
   }
   say(`sample        ${counts.synonym} synonym pairs`)
-  say(`              ${counts.sameShow} related pairs labelled same-show (positive at the streaming gates, `
-    + `hard negative at fuzzy-merge)`)
+  say(`              ${counts.sameShow} related pairs labelled same-show (positive)`)
   say(`              ${counts.differentEntry} related pairs labelled different-entry (hard negative everywhere)`)
   say(`              ${counts.random} random cross-record pairs (easy negatives)`)
   say(`              available before sampling: ${synonymPairs.length} synonym, ${sameShowPairs.length} same-show, `
@@ -1203,20 +973,12 @@ beforeAll(async () => {
     for (const pair of pairs) {
       const reached = gate.reaches(pair)
       const score = reached ? await gate.score(pair) : 0
-      entries.push({ pair, arm: gate.arm(pair.kind), score, reached, bound: gate.bound ? gate.bound(pair) : 1 })
+      entries.push({ pair, arm: armOf(pair.kind), score, reached })
     }
-    const rows = sweep(entries, gate, gate.grid)
-    const fullRows = sweep(entries, gate, FULL_GRID)
+    const rows = sweep(entries, gate.grid)
+    const fullRows = sweep(entries, FULL_GRID)
     results.push({ gate, entries, rows, fullRows, analysis: analyse(rows, fullRows) })
   }
-
-  // the bound-violation scan the fuzzy-merge prefilter comment invites: pairs frizbee scores at or
-  // above the shipped threshold that the character-count bound refuses before the wasm ever runs
-  const merge = results.find(result => result.gate.name === 'fuzzy-merge')!
-  boundViolations = merge.entries
-    .filter(entry => entry.reached && entry.score !== 1 && entry.score >= merge.gate.current && entry.bound < merge.gate.current)
-    .map(entry => ({ pair: entry.pair, score: entry.score, bound: entry.bound }))
-    .sort((a, b) => b.score - a.score)
 
   say(`scored ${pairs.length} pairs across ${results.length} gate models in ${((Date.now() - started) / 1000).toFixed(1)}s`)
   say()
@@ -1246,7 +1008,7 @@ describe('control: the scorer is live', () => {
     // franchiseTitle swallows a PARSER throw and returns the input unchanged, so a sacha that loads
     // and then declines every title is indistinguishable from a working one unless this is asserted.
     // Without it, every franchise-path number in this file would silently become a raw
-    // titleSimilarity number and the crunchyroll column would be measuring fuzzy-merge's scale.
+    // titleSimilarity number and the crunchyroll column would use the wrong scale.
     //
     // Measured: dropping setupFiles instead fails the whole run at `readySacha` with
     // `TypeError: fetch failed / not implemented... yet...`, so the INIT failure is already loud. It
@@ -1294,19 +1056,6 @@ describe('control: the scorer is live', () => {
       .toEqual(['Mushoku Tensei: Jobless Reincarnation', 'Mushoku Tensei'])
   })
 
-  it('has a LIVE profileCluster: the fuzzy-merge vetoes come from the store, not from a copy', () => {
-    // This file used to hand-copy normalizeTitle, carriesIdentity and the format mapping out of
-    // fuzzy-merge.ts. It now profiles a cluster instead, so the assertion worth making is that the
-    // imported thing behaves: an article dropped, a season read off a title that is NOT the primary
-    // one (the copy read only the primary and was therefore weaker than the shipped veto), and a
-    // format that stays neutral for an OVA.
-    expect(normalizeForMerge('The Attack on Titan!')).toBe('attack on titan')
-    expect(normalizeForMerge('Season 2')).toBeUndefined()
-    expect([...mergeProfile('Mushoku Tensei', ['Mushoku Tensei 2nd Season'], 'TV', 2021).seasons]).toEqual([2])
-    expect([...mergeProfile('Some OVA', [], 'OVA', 2021).formats]).toEqual([])
-    expect([...mergeProfile('Some Movie', [], 'MOVIE', 2021).formats]).toEqual(['MOVIE'])
-  })
-
   /**
    * The date predicates, mutation-checked the way the scorers are.
    *
@@ -1321,7 +1070,7 @@ describe('control: the scorer is live', () => {
   it('has LIVE date predicates: each resolution admits and refuses the pairs it should', () => {
     const at = (leftYear: number | null, leftSeason: string | null, rightYear: number | null, rightSeason: string | null) =>
       ({
-        kind: 'synonym', left: 'a', leftOthers: [], right: 'b', rightOthers: [],
+        kind: 'synonym', left: 'a', leftOthers: [], right: 'b',
         leftType: 'TV', rightType: 'TV',
         leftYear, rightYear, leftSeason, rightSeason,
         rightShowYears: rightYear === null ? [] : [rightYear],
@@ -1410,21 +1159,16 @@ const assertNotInert = (name: string, rows: Row[]) => {
 }
 
 const inertEntries = (score: (index: number) => number): Scored[] =>
-  pairs.map((pair, index) => ({ pair, arm: STREAMING_ARM(pair.kind), score: score(index), reached: true, bound: 1 }))
-
-const inertGate: Gate = {
-  name: 'inert', site: 'control', arm: STREAMING_ARM, current: 0.5, grid: FULL_GRID,
-  reaches: () => true, score: async () => 0.5,
-}
+  pairs.map((pair, index) => ({ pair, arm: armOf(pair.kind), score: score(index), reached: true }))
 
 describe('control: the separation detector can express failure', () => {
   it('rejects a scorer stuck at a constant in the middle of the range', () => {
-    expect(() => assertNotInert('constant-0.5', sweep(inertEntries(() => 0.5), inertGate, FULL_GRID)))
+    expect(() => assertNotInert('constant-0.5', sweep(inertEntries(() => 0.5), FULL_GRID)))
       .toThrow(/identical pass rate|does not separate/)
   })
 
   it('rejects a scorer stuck at a constant 1.0, which passes everything', () => {
-    expect(() => assertNotInert('constant-1.0', sweep(inertEntries(() => 1), inertGate, FULL_GRID)))
+    expect(() => assertNotInert('constant-1.0', sweep(inertEntries(() => 1), FULL_GRID)))
       .toThrow(/identical pass rate|does not separate/)
   })
 
@@ -1433,7 +1177,7 @@ describe('control: the separation detector can express failure', () => {
   it('rejects a scorer that varies but ignores the pair', () => {
     const noise = mulberry32(1)
     const values = pairs.map(() => noise())
-    expect(() => assertNotInert('index-noise', sweep(inertEntries(index => values[index]!), inertGate, FULL_GRID)))
+    expect(() => assertNotInert('index-noise', sweep(inertEntries(index => values[index]!), FULL_GRID)))
       .toThrow(/does not separate/)
   })
 
@@ -1497,15 +1241,15 @@ const ANCHORS: [string, string, string][] = [
   ['utils.ts:248', 'One Piece', 'One Piece Film: Red'],
   ['title-gate.test.ts:15', 'Mushoku Tensei: Jobless Reincarnation', 'Mushoku Tensei: Jobless Reincarnation Gaiden'],
   ['title-gate.test.ts:16', 'Steins;Gate', 'Steins;Gate 0'],
-  ['fuzzy-merge.ts:114', 'yami shibai 16', 'yami shibai 17'],
-  ['fuzzy-merge.ts:115', 'onii-chan!', 'oniichan'],
+  ['trailing number', 'yami shibai 16', 'yami shibai 17'],
+  ['punctuation', 'onii-chan!', 'oniichan'],
   ['utils.ts:203', 'Attack on Titan', 'Attack on Titan: Junior High'],
 ]
 
 describe('calibration', () => {
   it('re-measures the documented anchors', async () => {
     say('-'.repeat(100))
-    say('ANCHORS  raw = titleSimilarity as fuzzy-merge/justwatch/appletv/unogs see it')
+    say('ANCHORS  raw = titleSimilarity as justwatch/appletv/unogs see it')
     say('         franchise = bestTitleScore, which season-strips both sides, as crunchyroll sees it')
     say('-'.repeat(100))
     const measured: Record<string, { raw: number, franchise: number }> = {}
@@ -1627,21 +1371,16 @@ describe('calibration', () => {
     }
     say()
     say('KNOWN LIMITS OF THE MODEL, so a number from this file is not read as more than it is:')
-    say('  1. fuzzy-merge recall here is an ATOMIC PAIR rate. Production compares up to 6 titles per')
-    say('     cluster against up to 6 of the other and merges if ANY pair clears, so the cluster-level')
-    say('     recall is strictly higher than the number in that table. The false-positive column is')
-    say('     unaffected in the same direction: more pairs tried is more chances to weld, so the')
-    say('     hard-negative rate here is a LOWER bound and the recall is a LOWER bound too.')
-    say('  2. The streaming gates are scored against ONE candidate per query. justwatch really does')
+    say('  1. The streaming gates are scored against ONE candidate per query. justwatch really does')
     say('     score only results[0] (extractor.ts:416), so that is faithful there; appletv loops every')
     say('     result and takes the FIRST that clears, which this model does not reproduce, and unogs')
     say('     takes the BEST over all candidates. Both of those see more candidates than one, so their')
     say('     real false-positive rate is at or above the number here.')
-    say('  3. crunchyroll is calibrated on the TITLE axis alone. The shipped gate also requires the')
+    say('  2. crunchyroll is calibrated on the TITLE axis alone. The shipped gate also requires the')
     say('     candidate season to have aired within 45 days of our start date, and the header comment')
     say('     at extractor.ts:274-299 is explicit that neither axis is sufficient alone. A hard')
     say('     negative passing the title column here is not yet a link.')
-    say('  4. manami relations are symmetric and unlabelled, so "related-different-entry" mixes')
+    say('  3. manami relations are symmetric and unlabelled, so "related-different-entry" mixes')
     say('     spin-offs, recaps, PVs and shorts. The type table above is there so that mix is visible')
     say('     rather than assumed. Measured on this corpus: 89.34% of the resolved relations also')
     say('     appear reversed, so the arm holds each relation about twice, once per orientation. That')
@@ -1649,15 +1388,6 @@ describe('calibration', () => {
     say('     simplifyTitle to the left side only; crunchyroll takes the max over the left cluster\'s')
     say('     whole name set), but it does mean the arm holds about half as many INDEPENDENT relations')
     say('     as its count suggests, so a hard-negative rate is not a sample of 30000 free draws.')
-    say('  5. At fuzzy-merge the positive arm CANNOT fail the year veto, by construction rather than')
-    say('     by measurement: both sides of a synonym pair are two names off ONE manami record, so they')
-    say('     carry one `year` field between them. Measured on this corpus only 10.58% of related pairs')
-    say('     share a year, so the veto removes about 90% of the hard-negative arm and about 2% of the')
-    say('     positive one. Production has no such guarantee: two clusters of the same show can carry')
-    say('     different start dates and then never meet in a bucket at all. So the fuzzy-merge margin')
-    say('     is an OVERSTATEMENT of what the pass achieves, and the "of the pairs that REACH the')
-    say('     score" line printed with each gate is the number to read when asking what the THRESHOLD')
-    say('     itself is buying.')
     say()
     expect(byType.size).toBeGreaterThan(0)
   })
@@ -1698,17 +1428,12 @@ describe('calibration', () => {
       }
       say(`      vetoed before scoring: ${vetoed.positive} positives, ${vetoed.hard} hard negatives, `
         + `${vetoed.easy} easy negatives`)
-      // Every rate in the table below is over the WHOLE arm, vetoed pairs included, which is the right
-      // denominator for "what does this gate do to the traffic it sees". It is the wrong one for
-      // "what is the threshold buying", and at fuzzy-merge the two are wildly different: the year
-      // bucket alone removes about 90% of the hard-negative arm and about 2% of the positive one, so
-      // the margin statistic subtracts a barely-diluted number from a heavily-diluted one. The
-      // threshold only ever sees the pairs that REACHED it, so those rates are reported too.
+      // Separate the effect of pre-scoring vetoes from the threshold being calibrated.
       const reachedOnly = (arm: GateArm, threshold: number) => {
         const arms = entries.filter(entry => entry.arm === arm && entry.reached)
         return arms.length
-          ? `${arms.filter(entry => passes(entry, threshold, gate)).length}/${arms.length} `
-            + `${pct(arms.filter(entry => passes(entry, threshold, gate)).length / arms.length)}`
+          ? `${arms.filter(entry => passes(entry, threshold)).length}/${arms.length} `
+            + `${pct(arms.filter(entry => passes(entry, threshold)).length / arms.length)}`
           : 'none reached'
       }
       say(`      of the pairs that REACH the score, at ${chosen.toFixed(2)}: `
@@ -1721,7 +1446,7 @@ describe('calibration', () => {
       // against the same threshold rather than only in the aggregate
       const reachable = entries.filter(entry =>
         entry.arm === 'positive' && entry.pair.kind === 'synonym' && bucketOf(entry.pair.left, entry.pair.right) === 'token-overlap')
-      const reachablePassed = reachable.filter(entry => passes(entry, chosen, gate)).length
+      const reachablePassed = reachable.filter(entry => passes(entry, chosen)).length
       say(`  at ${chosen.toFixed(2)}: recall over token-overlap synonym positives `
         + `${reachablePassed}/${reachable.length} ${pct(reachable.length ? reachablePassed / reachable.length : 0)}`)
       if (shipped) {
@@ -1732,7 +1457,7 @@ describe('calibration', () => {
 
       // WHY the survivors survive, which decides whether a threshold could ever have refused them
       const admitted = entries
-        .filter(entry => entry.arm === 'hard-negative' && passes(entry, chosen, gate))
+        .filter(entry => entry.arm === 'hard-negative' && passes(entry, chosen))
         .sort((a, b) => b.score - a.score)
       const exactAfterStrip = admitted.filter(entry => stripTitle(entry.pair.left) === stripTitle(entry.pair.right)).length
       const containment = admitted.filter(entry => {
@@ -1752,7 +1477,7 @@ describe('calibration', () => {
         say(`      ${entry.score.toFixed(4)}  "${entry.pair.left}"   vs   "${entry.pair.right}"`)
       }
       const refused = entries
-        .filter(entry => entry.arm === 'positive' && !passes(entry, chosen, gate))
+        .filter(entry => entry.arm === 'positive' && !passes(entry, chosen))
         .sort((a, b) => b.score - a.score)
         .slice(0, 12)
       say(`    highest-scoring POSITIVES that are refused (the recall left on the table):`)
@@ -1846,7 +1571,7 @@ describe('calibration', () => {
       const looser = Math.min(from, to)
       const stricter = Math.max(from, to)
       return result.entries
-        .filter(entry => entry.arm === arm && passes(entry, looser, result.gate) && !passes(entry, stricter, result.gate))
+        .filter(entry => entry.arm === arm && passes(entry, looser) && !passes(entry, stricter))
         .sort((a, b) => b.score - a.score)
     }
 
@@ -1997,7 +1722,6 @@ describe('calibration', () => {
     say()
 
     const CANDIDATES: Record<string, number[]> = {
-      'fuzzy-merge': [0.85, 0.88, 0.90, 0.93],
       'unogs-pickTitleMatch': [0.44, 0.50, 0.55, 0.60, 0.70],
       'justwatch/appletv AS SHIPPED': [0.44, 0.50, 0.55, 0.60, 0.70],
       'justwatch/appletv WITH THE RUNG': [0.44, 0.50, 0.55, 0.60, 0.70],
@@ -2043,29 +1767,6 @@ describe('calibration', () => {
       say()
     }
     expect(results.length).toBeGreaterThan(0)
-  })
-
-  it('reports whether the fuzzy-merge character-count prefilter discards merges', () => {
-    const merge = results.find(result => result.gate.name === 'fuzzy-merge')!
-    say('-'.repeat(100))
-    say('FUZZY-MERGE PREFILTER  maxPossibleSimilarity is not an exact upper bound on titleSimilarity')
-    say('                       under frizbee: it is a character-count ratio and cannot account for')
-    say('                       the flat prefix bonus of 12 or exact bonus of 8.')
-    say('                       A pair the bound refuses is never scored and never merges.')
-    say('-'.repeat(100))
-    say(`  pairs frizbee scores at or above ${merge.gate.current} that the bound refuses first: ${boundViolations.length}`)
-    for (const violation of boundViolations.slice(0, 10)) {
-      say(`    frizbee ${violation.score.toFixed(4)}  bound ${violation.bound.toFixed(4)}  `
-        + `"${violation.pair.left}"   vs   "${violation.pair.right}"`)
-    }
-    // The scan is only worth reading if it can find something, so the same scan is run against a
-    // threshold low enough that violations are known to exist. A count of zero at 0.9 means nothing
-    // unless the scan can produce a non-zero count somewhere.
-    const lowered = merge.entries.filter(entry =>
-      entry.reached && entry.score !== 1 && entry.score >= 0.3 && entry.bound < 0.3).length
-    say(`  the same scan at a threshold of 0.30 finds ${lowered}, which is what makes the count above readable`)
-    say()
-    expect(lowered).toBeGreaterThan(0)
   })
 
   /**
@@ -2170,7 +1871,7 @@ describe('calibration', () => {
 
     const sub = (result: GateResult, kind: PairKind, threshold: number) => {
       const arm = result.entries.filter(entry => entry.pair.kind === kind)
-      const passed = arm.filter(entry => passes(entry, threshold, result.gate)).length
+      const passed = arm.filter(entry => passes(entry, threshold)).length
       return arm.length ? `${passed}/${arm.length} ${pct(passed / arm.length)}` : 'empty'
     }
 
@@ -2281,7 +1982,7 @@ describe('calibration', () => {
       let bothWrong = 0
       const examples: string[] = []
       for (const group of groups.values()) {
-        const passing = (entries: Scored[]) => entries.filter(entry => passes(entry, threshold, result.gate))
+        const passing = (entries: Scored[]) => entries.filter(entry => passes(entry, threshold))
         const positives = passing(group.positive)
         const hard = passing(group.hard)
         if (!hard.length) continue
@@ -2389,7 +2090,6 @@ describe('calibration', () => {
           easyNegative: row.easyNegative.passed,
         })),
       })),
-      boundViolationsAtShipped: boundViolations.length,
     }, null, 2)}\n`)
     console.log(`\nwrote ${reportPath}`)
     console.log(`wrote ${jsonPath}`)

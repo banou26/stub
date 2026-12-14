@@ -28,7 +28,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import type { Media as GQLMedia } from '../../../../src/generated/schema/types.generated'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
@@ -203,7 +203,7 @@ beforeAll(async () => {
   // 132 of its 138 JustWatch rows and what this source emitted until the fix
   ROW_A = { ...await jwRow(ARM_A), titles: [] }
 
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     ...await runAnswers(ARM_A), ...await runAnswers(ARM_B), ...await runAnswers(ARM_C),
     await answer('media', ROW_A), await answer('media', ROW_B), await answer('media', ROW_C),

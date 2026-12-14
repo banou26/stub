@@ -10,7 +10,7 @@
  * source with no rating says.
  *
  * The field's contract was never enforced and six of the ten sources that fill it emitted a 0 to 10
- * rating into it. jikan is one of them and outranks AniList in `worker/store/aggregate.ts`, so
+ * rating into it. jikan is one of them and outranks AniList in `worker/graph/plugins/fields.ts`, so
  * wherever both answered, the cluster carried 8 for a show AniList scores 83. Nothing rendered
  * `averageScore` until the search page's card and list modes did, which is why it went unnoticed.
  */

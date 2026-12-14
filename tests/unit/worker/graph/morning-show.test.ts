@@ -6,7 +6,7 @@ import { beforeAll, expect, test } from 'vite-plus/test'
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 import type { TitleDecision } from '../../../../src/worker/graph/plugins/title'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState } from '../../../../src/worker/graph/plugins/runner'
 import { refusedJoins } from '../../../../src/worker/graph/plugins/title'
@@ -14,7 +14,7 @@ import { graphReady, GRAPH_NODE_TABLES } from '../../../../src/worker/graph/sche
 import { DEFAULT_PLUGINS, passSettled, startScheduler, stopScheduler } from '../../../../src/worker/graph/scheduler'
 import { answer, media, rowsOf, sameAs, title } from './plugins/fixtures'
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 const APPLE = 'appletv:umc.cmc.25tn3v8ku4b39tr6ccgb8nl6m'
 

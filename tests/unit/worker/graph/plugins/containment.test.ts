@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 
 import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -96,7 +96,7 @@ const anomalyDetail = async (uri: string, rule: string): Promise<string> => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // A. THE ATTACHMENT, and the expansion: the run names ONE show row, and the show row is welded to
     // another catalogue's show row, so the attachment has to name the CLUSTER rather than the row

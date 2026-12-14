@@ -6,8 +6,7 @@ import { createCypherStore } from './cypher'
  * The graph store, opened once per worker and queried in Cypher.
  *
  * `openGraph()` is the only way in: it memoizes one store and returns a `query` helper over it.
- * Nothing here decides a schema; this only makes the store reachable. `graphEnabled()` reports the
- * page's `?graph` flag, which `setGraphEnabled` carries in.
+ * The schema and the live scheduler are started by the graph boot.
  *
  * THE STORE IS `./cypher`, IN THIS WORKER, since 2026-09-14. It was LadybugDB, a wasm database in a
  * worker of its own, until the boundary turned out to be the whole cost: about 2.2 ms and six round
@@ -107,10 +106,3 @@ export const closeGraph = async (): Promise<void> => {
   store?.close()
   store = undefined
 }
-
-let enabled = false
-
-/** Set from the page over osra, because a worker cannot read the page's query string itself. */
-export const setGraphEnabled = (value: boolean): void => { enabled = value }
-
-export const graphEnabled = (): boolean => enabled

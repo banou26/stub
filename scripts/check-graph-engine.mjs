@@ -1,34 +1,16 @@
 /**
- * Does the built app open the graph store by default, leave it alone under `?store=legacy`, and fill
- * the answer log from real sources?
- *
- * Three arms. The second is the control for the first: the default load must open the store, and the
- * opt out must not touch it at all, so a check that only ran the first could not tell "the default
- * works" from "the store opens whatever the url says".
- *
- * BOTH ARMS WERE INVERTED UNTIL 2026-09-14, when `?graph=1` was the switch and its absence was the
- * control, and the flagged arm also had to see a 22 MB engine file fetched over the network. The
- * store is `src/worker/graph/cypher` in the same worker now, so there is no engine file to watch and
- * no request to count: what separates the two arms is the console, and nothing else.
- *
- * The third opens a media page with `?export=answers` and reads the log back through
- * `window.__stubExportAnswers`, and the graph the ingest made of it through `window.__stubGraphCounts`.
- * It is the only arm that talks to the real sources over the network, which is deliberate: the unit
- * suite drives the hook against a fixture server, and what it cannot tell you is whether 25 sources
- * answering at once produce answers the log recognises and rows the ingest can write. It reports the
- * rows, the bytes, the time and the row count of every table, since that is the cost the tee of step
- * 1b has to fit inside. A log that filled while `Media` or `CLAIMS` stayed at zero is a tee that
- * quarantined the page, which is the failure a rows-only arm cannot see.
+ * Confirm that a plain page starts the graph without exposing its export hooks. Then open a media
+ * page with `?export=answers` and compare the answer log with the rows actually ingested. A log
+ * full of answers with no Media or CLAIMS rows means the ingest rejected the page.
  *
  * Run it from inside the repo, against a `vp build` output:
  *   node_modules/.bin/vp build && node scripts/check-graph-engine.mjs
  */
-import { execFileSync } from 'node:child_process'
 import { createReadStream, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 
-import { chromium } from 'playwright'
+import { probeBrowser } from './probe-browser.mjs'
 
 const ROOT = new URL('../build/', import.meta.url).pathname
 // Mushoku Tensei season 1, as `getRoutePath(Route.MEDIA, { uri })` spells it (`src/router/path.ts`):
@@ -55,7 +37,7 @@ const fileFor = (pathname) => {
   return extname(pathname) ? undefined : join(ROOT, 'index.html')
 }
 
-const server = createServer((request, response) => {
+await using server = createServer((request, response) => {
   const file = fileFor(new URL(request.url, 'http://localhost').pathname)
   if (!file) {
     response.writeHead(404).end()
@@ -67,45 +49,26 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = `http://127.0.0.1:${server.address().port}`
 
-const chrome = process.env.CHROME_PATH ?? execFileSync('which', ['google-chrome-stable'], { encoding: 'utf-8' }).trim()
-const browser = await chromium.launch({ headless: true, executablePath: chrome, args: ['--mute-audio'] })
-
-/** Loads the app once in a clean context and records what it said and what it asked the server for. */
-const arm = async (query, settleMs) => {
-  const context = await browser.newContext()
-  const page = await context.newPage()
-  const logs = []
-  page.on('console', message => logs.push(message.text()))
-
-  const started = Date.now()
-  await page.goto(`${origin}/${query}`, { waitUntil: 'domcontentloaded' })
-  let ready
-  for (let waited = 0; waited < settleMs; waited += 250) {
-    await page.waitForTimeout(250)
-    const line = logs.find(text => text.includes('graph: engine ready'))
-    if (line) { ready = { line, at: Date.now() - started }; break }
-  }
-  if (!ready) await page.waitForTimeout(Math.max(0, settleMs - (Date.now() - started)))
-  await context.close()
-  return { ready, graphLogs: logs.filter(text => text.startsWith('graph:')) }
-}
+await using browser = await probeBrowser()
 
 const failures = []
 
-const on = await arm('', 60000)
-console.log(`by default: ${on.ready ? `"${on.ready.line}" after ${on.ready.at} ms` : 'NO graph line in 60s'}`)
-if (!on.ready) failures.push('the default load never logged "graph: engine ready"')
-
-// The control waits at least as long as the default arm took, so "nothing happened" is a result and
-// not just a shorter wait.
-const settle = Math.max(15000, (on.ready?.at ?? 0) * 2)
-const off = await arm('?store=legacy', settle)
-console.log(`under ?store=legacy, after ${settle} ms: graph lines ${off.graphLogs.length ? JSON.stringify(off.graphLogs) : 'none'}`)
-if (off.graphLogs.length) failures.push('the opted out load touched the graph')
+const unflagged = await browser.newPage()
+const started = Date.now()
+const ready = unflagged.waitForEvent('console', {
+  predicate: message => message.text().includes('graph: engine ready'),
+  timeout: 60_000,
+}).catch(() => null)
+await unflagged.goto(origin, { waitUntil: 'domcontentloaded' })
+const message = await ready
+if (message) console.log(`"${message.text()}" after ${Date.now() - started} ms`)
+else failures.push('the default load never logged "graph: engine ready"')
+const exposed = await unflagged.evaluate(() =>
+  ['__stubExportAnswers', '__stubExportAsks', '__stubGraphCounts', '__stubGraphQL'].filter(name => name in window))
+if (exposed.length) failures.push(`unexpected hooks on a plain page: ${exposed.join(', ')}`)
+await unflagged.close()
 
 /**
- * The third arm: a real media page, the real sources, and the log read back off `window`.
- *
  * The absence of `window.__stubExportAnswers` is what tells the caller the flag never reached the
  * app, so it is waited for separately from the rows: a page that installed nothing and a page whose
  * sources answered nothing are different failures and are reported as such.
@@ -181,11 +144,8 @@ if (answers.installed && !answers.failed && !answers.rows) {
   failures.push(`no Answer row after 30 s of a real fan-out${answers.errors.length ? `, console errors: ${JSON.stringify(answers.errors.slice(0, 3))}` : ', and the page logged no error'}`)
 }
 
-await browser.close()
-server.close()
-
 if (failures.length) {
   for (const failure of failures) console.log(`FAIL: ${failure}`)
-  process.exit(1)
+  process.exitCode = 1
 }
-console.log('PASS: the store opens by default and is untouched under ?store=legacy')
+if (!process.exitCode) console.log('PASS: the graph starts on an ordinary page and the requested answer log matches its ingest')

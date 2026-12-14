@@ -18,7 +18,6 @@ import { unreleasedEpisodes } from '../../../../src/router/home/episodes'
 import { neighbours } from '../../../../src/router/watch/neighbours'
 import { mediumOf } from '../../../../src/worker/graph/plugins/origins'
 import { applyMediaFilters, siteMedia } from '../../../../src/worker/store/filter'
-import { legacyKept } from '../../../../src/worker/store/normalize'
 import BEBOP from '../../../fixtures/credits/anilist-bebop.json'
 import SAMPLES from '../../../fixtures/descriptions/samples.json'
 import MUSHOKU from './__fixtures__/anilist-recommendations-108465.json'
@@ -865,12 +864,11 @@ describe('a book AniList answers', () => {
     expect(handleUris((await openRecorded(anime as never)).media).filter(uri => /^(webtoon|naver):/.test(uri)), 'an anime linking WEBTOON and Naver Webtoon').toEqual([])
   })
 
-  test('is drawn on anime and stub alone, listed on stub alone, and never reaches the legacy store', async () => {
+  test('is drawn on anime and stub alone and listed on stub alone', async () => {
     const { media } = await openRecorded(TENKI_MANGA, true)
     const sites = ['anime', 'movie', 'series', 'stub'] as const
     expect(sites.filter(site => siteMedia(media, site))).toEqual(['anime', 'stub'])
     expect(sites.filter(site => applyMediaFilters([media], {}, site).length)).toEqual(['stub'])
-    expect(legacyKept([media])).toEqual([])
   })
 
   // AniList's start as the normalizer writes it, a UTC date string (`Mon, 03 Dec 2018 00:00:00 GMT`): a Year picked

@@ -100,20 +100,19 @@ const idFor = (handles: { origin: string, id: string }[], origin: string) =>
 
 // The weld. Both uris name the same JustWatch node and different seasons of it, which is what the
 // `-<seasonObjectId>` scoping is for, and both used to come back holding `cr:GSERIES-GSEASON2`.
-// `upsertMedia` unions on a shared handle and `graph.link` has no inverse, so season 2 and season 3
-// became one media for the session.
+// A shared handle would assert that season 2 and season 3 are the same run.
 test('two seasons of one show do not come back holding the same crunchyroll handle', async () => {
   const two = await handlesFor('jw:12345-111')
   const three = await handlesFor('jw:12345-222')
 
   const shared = idFor(two, 'cr').filter(id => idFor(three, 'cr').includes(id))
-  expect(shared, 'a handle on both seasons welds them permanently').toEqual([])
+  expect(shared, 'a shared handle would name the same season twice').toEqual([])
 })
 
 // The same show-level offer on both seasons, as a CONTAINER edge on each: the link is shared, the
 // identity is not. It used to be `80123456-2` and `80123456-3`, JustWatch's ordinals in Netflix's id
 // space, where unogs mints `80123456-<netflix season>`; Netflix's season 2 of Mushoku Tensei holds two
-// anime cours, so the same uri named two different runs and `graph.link` has no inverse.
+// anime cours, so the same uri named two different runs.
 test('a netflix offer off a show-level node is the TITLE, PART_OF, on every season: the link is shared and the identity is not', async () => {
   const { edges: two } = await scopedEdgesFor('jw:12345-111', node)
   const { edges: three } = await scopedEdgesFor('jw:12345-222', node)
@@ -606,7 +605,7 @@ test('a show whose season cannot be established still yields its netflix id, as 
 
 // The trap this replaced: `buildOffersAsHandles` resolves a crunchyroll /watch/ url through Crunchyroll
 // to get a series id, and that answers with the SEASON the episode is in, which is a RUN. Claiming the
-// SHOW is that season is a cross-scope weld, and `graph.link` has no inverse. The fixture routes the
+// SHOW is that season would join rows from different scopes. The fixture routes the
 // crunchyroll calls, so a resolution attempt would SUCCEED here rather than throw: if the gate is
 // removed this test goes red on a real handle, not on an error.
 test('a show container never claims to be a crunchyroll season', async () => {

@@ -15,12 +15,12 @@ import { normalizeMedia } from '../../../../src/sources/anizip/extractor'
 import { resolvers as mediaResolvers } from '../../../../src/worker/resolvers/media/index'
 import { typeDefs } from '../../../../src/generated/schema/typeDefs.generated'
 import { holdViewerLanguages } from '../../../../src/viewer-languages'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
 import { DEFAULT_PLUGINS } from '../../../../src/worker/graph/scheduler'
-import { pageClusters, resolveMedia, setReadStore } from '../../../../src/worker/graph/read'
+import { pageClusters, resolveMedia } from '../../../../src/worker/graph/read'
 import { fromGoodSource } from '../../../../src/utils/theater'
 import PENGUIN_HIGHWAY from '../../../fixtures/anizip/penguin-highway.json'
 import FRIEREN_SEASON_2 from '../../../fixtures/anizip/frieren-season-2.json'
@@ -95,8 +95,7 @@ const LONGER = 'Aoyama, a fourth grader who takes notes on everything, finds pen
 const FRENCH = 'Un garçon trouve des pingouins dans sa ville.'
 
 beforeAll(async () => {
-  await enableGraph(true)
-  setReadStore('graph')
+  await startGraph()
   // the page's own answers: AniList's, AniZip's as its extractor builds it for a French viewer, and JustWatch's film
   // with a synopsis in English and in French. Beside them, a film no source links to it, titled as AniZip translates
   // it, which a translation in the profile would weld to it.
@@ -129,7 +128,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   holdViewerLanguages({ language: 'en' })
-  setReadStore('legacy')
   await closeGraph()
 })
 

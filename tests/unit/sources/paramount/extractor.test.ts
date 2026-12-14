@@ -1,12 +1,5 @@
-// `paramount:<slug>` names the whole SHOW, and the episode fetch asks for `season/0` at
-// `size/100000`, which is every episode of every season. Every media in this store is one run, so
-// `episodeNumber` is within-season, and flattening several seasons into one list collides them:
-// store/db.ts hangs a HAS_EPISODE edge off this uri for each and `Media.episodes` groups the union by
-// episodeNumber ALONE, so the row count becomes the LONGEST season and whatever else the cluster holds
-// shares rows with a season nobody asked for. Measured live 2026-08-31 through the same mechanism:
-// 24 rows on a 14 episode season page.
-//
-// This source is UNKEYED, unlike tvdb, omdb and trakt which carry the same guard.
+// A Paramount slug names the whole series. Its season/0 request returns episodes from
+// every season, so grouping those by episode number would mix distinct seasons.
 import { expect, test } from 'vite-plus/test'
 
 import { resolvers } from '../../../../src/sources/paramount/extractor'

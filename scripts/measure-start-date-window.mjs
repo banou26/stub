@@ -2,17 +2,10 @@
  * Corpus and candidate-pair census for the start-date window in src/worker/store/fuzzy-merge.ts.
  *
  * Fetches once into node_modules/.cache next to manami-titles.json and is a no-op afterwards, the
- * same shape as scripts/fetch-title-corpus.mjs. Run it, then the probe:
+ * same shape as scripts/fetch-title-corpus.mjs. Writes start-date-pool.json containing same-year
+ * pairs whose main titles reach the character overlap threshold of 0.9.
  *
  *   node scripts/measure-start-date-window.mjs
- *   ./node_modules/.bin/vitest run --config vitest.probe.config.ts \
- *     scripts/measure-start-date-window.probe.ts --disableConsoleIntercept --reporter=verbose
- *
- * WHAT A CANDIDATE PAIR IS. Two DISTINCT AniList entries that share an emitted start YEAR, which is
- * the only thing fuzzyMergeMediaClusters ever compares within, and hold a title pair whose character
- * multiset reaches SIMILARITY_THRESHOLD. That bound is the same exact one the merge pass uses to skip
- * the wasm alignment, so no pair the pass could weld is missed by the selection. Two AniList ids are
- * two different works and stub is one cluster per season, so a weld between them is a wrong weld.
  *
  * The pool is MAIN TITLES ONLY, because that is all stub carries: every extractor emits a source's
  * own titles and none of them emits synonyms. Modelling a cluster as a title plus its synonyms
@@ -145,9 +138,7 @@ const fetchKitsu = async (ids) => {
 
 /* ------------------------------------------------------ selection, no network
 
-normalizeTitle and maxPossibleSimilarity are copied rather than imported: this file is plain node and
-fuzzy-merge.ts is TypeScript that pulls in the wasm matcher. Both copies are pure and are asserted
-against the real ones by the probe, which imports the real module, so a drift fails there loudly. */
+The offline census works on plain title strings before the graph's profile and merge passes. */
 const stripTitle = title =>
   title.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim()
 const normalizeTitle = title =>

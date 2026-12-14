@@ -3,12 +3,11 @@
  * `Answer` log beside it, which is that it NEVER dedupes. The consumer's own wiring is driven in
  * `tests/unit/worker/similar-consumer.test.ts`.
  *
- * The flag is set directly rather than through `enableGraph`, because the ask log needs the engine
- * and its schema and nothing else: no answer sink, no ingest, no plugin pass.
+ * The ask log needs the engine and schema alone, without an answer sink or a scheduler.
  */
-import { afterAll, beforeAll, describe, expect, test } from 'vite-plus/test'
+import { afterAll, describe, expect, test } from 'vite-plus/test'
 
-import { closeGraph, setGraphEnabled } from '../../../../src/worker/graph/engine'
+import { closeGraph } from '../../../../src/worker/graph/engine'
 import { exportAsks, recordAsk, type Ask } from '../../../../src/worker/graph/asks'
 
 const QUESTION = 'cr\u0000G24H1N3MP\u00002026-07-04\u000012\u00003\u0000\u0000AlphaBeta'
@@ -29,10 +28,7 @@ const keysOf = (rows: { key: string }[]) => new Set(rows.map(row => row.key))
 /** The rows this test added, in the order the export handed them back. */
 const added = async (before: Set<string>) => (await exportAsks()).filter(row => !before.has(row.key))
 
-beforeAll(() => { setGraphEnabled(true) })
-
 afterAll(async () => {
-  setGraphEnabled(false)
   await closeGraph()
 })
 
@@ -106,19 +102,5 @@ describe('the Ask log', () => {
     for (const index of [1, 2, 3, 4, 5]) void recordAsk(ask({ reason: `r${index}` }))
 
     expect((await added(before)).map(row => row.reason)).toEqual(['r1', 'r2', 'r3', 'r4', 'r5'])
-  })
-
-  // THE CONTROL. With the flag down the engine is never reached, which is what makes a page that did
-  // not ask for the graph cost nothing; a log that is OFF and a session that asked nothing are
-  // different facts, so the reader throws rather than answering an empty list.
-  test('the flag down records nothing, and the reader says so rather than answering empty', async () => {
-    const before = await exportAsks()
-    setGraphEnabled(false)
-
-    expect(recordAsk(ask({ reason: 'while the flag is down' })), 'undefined, synchronously').toBeUndefined()
-    await expect(exportAsks()).rejects.toThrow(/the ask log is off/)
-
-    setGraphEnabled(true)
-    expect(await exportAsks(), 'the log is untouched').toEqual(before)
   })
 })

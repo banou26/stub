@@ -1,12 +1,12 @@
 // Simkl keeps a SEPARATE record per run of an anime, which is what stub wants, and then puts the
 // SHOW's tmdb id on every one of them. Measured live: all five Mushoku Tensei runs carry
-// `tmdb:94664`. A handle is an identity claim, so minting it says the five runs are one media, and
-// `upsertMedia` unions them at insert time. Simkl's own `season` field cannot scope it either: it is
+// `tmdb:94664`. Claiming that id as SAME_AS would describe all five as a single run.
+// Simkl's own `season` field cannot scope it either: it is
 // null on the first runs and repeats `2` across three of them.
 //
 // A movie record is no better and fails differently. TMDB numbers movies and tv shows in separate
 // sequences that both start at 1, measured 2026-09-04: themoviedb.org/movie/550 is Fight Club and
-// /tv/550 is Till Death Us Do Part. Stub's uri is `tmdb:550` for both.
+// /tv/550 is Till Death Us Do Part. A movie needs its own namespace.
 import { readFileSync } from 'node:fs'
 import { expect, test, vi } from 'vite-plus/test'
 

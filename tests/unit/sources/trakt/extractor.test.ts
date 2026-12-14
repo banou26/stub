@@ -1,9 +1,5 @@
-// `trakt:<slug>` names the whole SHOW, and `fetchEpisodes` flatMaps EVERY season of it into one list.
-// Every media in this store is one run, so `episodeNumber` is within-season, and flattening several
-// seasons collides them: store/db.ts hangs a HAS_EPISODE edge off this uri for each and
-// `Media.episodes` groups the union by episodeNumber ALONE, so the row count becomes the LONGEST
-// season and whatever else the cluster holds shares rows with a season nobody asked for. Measured live
-// 2026-08-31 through the same mechanism: 24 rows on a 14 episode season page.
+// A Trakt slug names the whole series. Flattening every season under it would make
+// episodes with the same number from distinct seasons share a row.
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vite-plus/test'
 

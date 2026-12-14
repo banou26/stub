@@ -3,11 +3,8 @@
 // selected as `{ title }` alone cost crunchyroll's rows their language and score (2026-09-05), and
 // `MediaTitle.language` is non-null, so a document selecting titles on that row would have errored.
 //
-// The EPISODES are selected for a different reason, and the document carried none until 2026-09-10.
-// `useOnResolve` fires per resolved field on that field's named type, so an unselected `episodes` is a
-// resolver that never runs and an `episodeInserter` that never fires, while `mediaInserter` drops
-// `media.episodes` on the floor. A source reaching the app only through this document therefore landed
-// its media and none of its episodes, which is what left every Netflix episode row without a source.
+// The episode field has its own answer position. The extractor must resolve it for the log
+// to contain the episode rows, including for sources reached only through this document.
 import type { FieldNode, GraphQLObjectType, OperationDefinitionNode } from 'graphql'
 
 import { buildASTSchema, parse, validate } from 'graphql'
@@ -39,14 +36,11 @@ test('the answer\'s titles are selected whole, so an attached handle writes comp
   expect(names(titles).sort(), 'every field of MediaTitle, a translation\'s class with them').toEqual(Object.keys(fields).sort())
 })
 
-// The list is `normalizeToStoreEpisode` in worker/extractor.ts, which is what an inserted row keeps.
-// A field missing here is a column the store cannot fill for any source that arrives this way, and
-// `episodeNumber` in particular is the ONLY key episodes are joined on across sources
-// (`mergeByEpisodeNumber`), so an episode selected without it can never reach a row.
+// A missing field leaves an episode that arrived this way without its playback metadata.
 test('every field the store keeps off an episode is selected', () => {
   const episodes = fieldsOf(similarMedia()).find(field => field.name.value === 'episodes')
 
-  expect(episodes, 'an unselected episodes field is an episodeInserter that never fires').toBeDefined()
+  expect(episodes, 'the episodes field must resolve to record the answer').toBeDefined()
   expect(names(episodes!).sort()).toEqual([
     'absoluteEpisodeNumber', 'audioLanguages', 'audioQualities', 'averageScore', 'descriptions', 'embedUrl', 'episodeNumber', 'id',
     'mediaUri', 'origin', 'releaseDate', 'runtime', 'score', 'seasonNumber', 'shortDescriptions', 'subtitleLanguages',

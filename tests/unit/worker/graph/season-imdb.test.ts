@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 
 import { resolvers as tmdb } from '../../../../src/sources/tmdb/extractor'
 import { resolvers as justwatch } from '../../../../src/sources/justwatch/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -50,7 +50,7 @@ const imdbLinks = (media: { handles: { relation: string, node: { origin: string,
 let jw: any
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const season = await ask(tmdb, PAGE, tmdbFetch)
   jw = await ask(justwatch, PAGE, justwatchFetch(JW_NODE))
   expect(season.uri).toBe('tmdb:93405-s1')

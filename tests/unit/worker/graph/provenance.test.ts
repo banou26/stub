@@ -17,7 +17,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 
 import { closeGraph } from '../../../../src/worker/graph/engine'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { graphReady } from '../../../../src/worker/graph/schema'
 import { ingestAnswers, replayAnswers } from '../../../../src/worker/graph/ingest'
 import { directPlugin } from '../../../../src/worker/graph/plugins/direct'
@@ -68,7 +68,7 @@ const linksBetween = async (a: string, b: string) =>
   )).map(row => `${String(row.fromUri)} ${String(row.toUri)} ${String(row.kind)} ${String(row.status)} ${String(row.reason)}`)
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
 })
 
 afterAll(async () => {

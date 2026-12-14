@@ -142,11 +142,7 @@ const getMedia = async (id: string, ctx: ExtractorServerContext): Promise<GQLMed
   const translation = translationOf(show, id, ctx)
   // This media is SHOW level by construction: its id is trakt's show slug and `fetchEpisodes` flatMaps
   // EVERY season of it into one list. Every media in this store is one run, so `episodeNumber` is
-  // within-season, and flattening several seasons collides them: `store/db.ts` hangs a HAS_EPISODE edge
-  // off this uri for each, and `Media.episodes` groups the union by episodeNumber ALONE, so the row
-  // count becomes the LONGEST season and whatever else the cluster holds shares rows with a season
-  // nobody asked for. Measured live 2026-08-31 through the same mechanism: 24 rows on a 14 episode
-  // season page. `crunchyroll/extractor.ts` carries this guard too.
+  // within-season. Mixing seasons here would put unrelated episodes in the same slot.
   //
   // The media itself stays, because `mediaPage` mints exactly these ids for SEARCH. A show whose
   // episodes are all one season is unaffected, its list being honest.

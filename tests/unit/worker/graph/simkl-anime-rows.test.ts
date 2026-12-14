@@ -13,7 +13,7 @@ import * as omdb from '../../../../src/sources/omdb/extractor'
 import * as simkl from '../../../../src/sources/simkl/extractor'
 import * as tvmaze from '../../../../src/sources/tvmaze/extractor'
 import * as watchmode from '../../../../src/sources/watchmode/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { pageClusters } from '../../../../src/worker/graph/read'
@@ -106,7 +106,7 @@ const ingest = async (rows: Row[]) => {
   expect(report.runs.filter(run => run.failed).map(run => `${run.id}: ${run.failed}`)).toEqual([])
 }
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 describe.each([
   ['together', [['justwatch', 'omdb', 'watchmode', 'simkl', 'tvmaze']]],

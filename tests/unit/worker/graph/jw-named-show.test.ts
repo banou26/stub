@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 import { resolvers as tmdb } from '../../../../src/sources/tmdb/extractor'
 import { resolvers as justwatch } from '../../../../src/sources/justwatch/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -43,7 +43,7 @@ const ask = async (resolvers: any, fetch: (url: string, init?: { body: string })
 let jw: { handles: { relation: string, provenance?: string, node: { uri: string } }[] }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const season = await ask(tmdb, async url => {
     const body = TMDB_PAGES[url.replace('https://www.themoviedb.org', '').replace(/\?.*$/, '')] ?? ''
     return { ok: true, status: 200, text: async () => body }

@@ -1,15 +1,10 @@
-// The controls for the containment and episode-identity half of the harness.
-//
-// WHY THIS FILE EXISTS. Today's store holds no INCLUDES and no episode identity that crosses a
-// cluster, so no case file can make those checks fire against it: every one of them passes for the
-// same reason a store that answered nothing at all would pass. A check nothing can redden is a check
-// nobody should believe, so each one is driven here against a stub store that answers wrongly on
-// purpose, and the adapter's three methods are asked for a positive answer separately.
+// Corrupt one relation at a time to prove the checker catches each disagreement, then drive the
+// graph adapter on an actual attachment and two sources' rows for one episode.
 import { describe, expect, test } from 'vite-plus/test'
 
 import { checkRelations, type CorpusStore } from '../../../corpus/run'
 import { validateCase, type CorpusCase, type CorpusIncludes } from '../../../corpus/types'
-import { currentStore } from '../../../corpus/adapters/current-store'
+import { graphStore } from '../../../corpus/adapters/graph-store'
 
 const CASE: CorpusCase = validateCase({
   name: 'a season holds two runs',
@@ -127,7 +122,7 @@ describe('the containment and episode checks report what the store actually said
   })
 })
 
-describe("the adapter for today's store answers its three new methods", () => {
+describe('the graph adapter distinguishes attachment, inclusion and shared episode slots', () => {
   const rows = [
     { uri: 'anizip:1', origin: 'anizip', id: '1', titles: [{ language: 'en', title: 'A run' }], episodeCount: 2 },
     { uri: 'kitsu:1', origin: 'kitsu', id: '1', titles: [{ language: 'en', title: 'A run' }], episodeCount: 2 },
@@ -144,21 +139,21 @@ describe("the adapter for today's store answers its three new methods", () => {
   ]
 
   test('containersOf names the container, episodePairsOf names the other row of one episode', async () => {
-    await currentStore.reset()
-    await currentStore.upsert(rows, claims, episodes)
+    await graphStore.reset()
+    await graphStore.upsert(rows, claims, episodes)
 
-    expect(await currentStore.containersOf('anizip:1')).toEqual(['cr:SHOW'])
-    expect(await currentStore.containersOf('cr:SHOW')).toEqual([])
+    expect(await graphStore.containersOf('anizip:1')).toEqual(['cr:SHOW'])
+    expect(await graphStore.containersOf('cr:SHOW')).toEqual([])
     // one run, one number, two rows: this store draws those as one episode
-    expect(await currentStore.episodePairsOf('anizip:1-e1')).toEqual(['kitsu:1-e1'])
-    expect(await currentStore.episodePairsOf('anizip:1-e2')).toEqual([])
-    expect(await currentStore.episodePairsOf('nobody:1-e1')).toEqual([])
+    expect(await graphStore.episodePairsOf('anizip:1-e1')).toEqual(['kitsu:1-e1'])
+    expect(await graphStore.episodePairsOf('anizip:1-e2')).toEqual([])
+    expect(await graphStore.episodePairsOf('nobody:1-e1')).toEqual([])
   })
 
-  test('includesOf is empty because this store has no INCLUDES, and says so without throwing', async () => {
-    await currentStore.reset()
-    await currentStore.upsert(rows, claims, episodes)
-    expect(await currentStore.includesOf('cr:SHOW')).toEqual([])
-    expect(await currentStore.includesOf('anizip:1')).toEqual([])
+  test('a PART_OF attachment alone proves no episode range', async () => {
+    await graphStore.reset()
+    await graphStore.upsert(rows, claims, episodes)
+    expect(await graphStore.includesOf('cr:SHOW')).toEqual([])
+    expect(await graphStore.includesOf('anizip:1')).toEqual([])
   })
 })

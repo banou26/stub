@@ -3,7 +3,7 @@
 // a film's, since JustWatch's series row is the show an anime run is part of rather than one of its members.
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -29,7 +29,7 @@ const ANILIST = media('anilist:9001', {
 })
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers(await Promise.all([ANILIST, JUSTWATCH].map(row => answer('media', row))))
   resetPassState()
   const report = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: true })

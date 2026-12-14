@@ -263,26 +263,16 @@ const provenanceOf = (claimer: string, kind: string, handle: Record<string, unkn
  * the same one called with an episode. `buildHandlesFromUri` mints MEDIA handles only, so no episode
  * handle can carry the stamp; and `NATIVE_ID_SPACES` records which MEDIA id spaces a source
  * republishes, which says nothing about whose episode rows it may name. No first-party extractor
- * emits an episode handle at all today (the only builders are `store/aggregate.ts:408,441`, at read
- * time), so every episode claim comes from a remote plugin's payload and is trusted exactly as before.
+ * emits episode handles, so these claims come from remote plugin payloads.
  */
 const episodeProvenanceOf = (claimer: string, kind: string): string =>
   isSeedIdentity(claimer, kind) ? 'seed' : 'source'
 
 /**
- * The field merge of 4.3, the rule `lastWriteLongestArray` states (`store/graph.ts:388-399`).
- *
- * Per top-level field the incoming value is taken when it is non-null and, for an array, not strictly
- * shorter than the current one; otherwise the current value survives, and a key absent from the
- * incoming row survives untouched. `airingSchedule` is the one array always taken, since a schedule
- * shrinks as its episodes air. Two differences from the old store: the loser is not destroyed, it is
- * in its own `Answer` row, and `fieldSeq[field]` records which answer supplied what survived, so the
- * search-row-after-media-page degradation is both prevented and visible if a rule change brings it
- * back.
- *
- * It is a copy of that rule rather than a call into it: the old store is deleted at step 6c and this
- * is the survivor. `tests/unit/worker/graph/ingest.test.ts` folds the same answers through both and
- * asserts the rows are identical, so the two cannot drift while both exist.
+ * Merge a field only when the incoming value is present. Keep a longer array until a source
+ * supplies at least as many entries, except for airingSchedule, which shrinks as episodes air.
+ * Answer retains the originals and fieldSeq identifies the winning source answer. The independent
+ * reference fold in tests/unit/worker/graph/ingest.test.ts pins the result.
  */
 const mergeFields = (
   existing: Record<string, unknown> | undefined,
@@ -529,8 +519,7 @@ const visitEpisode = (batch: Batch, answer: AnswerRow, value: unknown, owned: bo
 }
 
 /**
- * One media node and everything hanging off it, depth first, exactly as
- * `recursivelyUnwrapMediaHandles` walks today (`store/aggregate.ts:135`).
+ * Visit the media and all its nested nodes depth first.
  *
  * OWNERSHIP DECIDES WHAT A NESTED NODE IS, not position (4.1). A node whose origin equals the
  * answering origin is that source's own statement, owned and written whole, which is how JustWatch's
@@ -542,7 +531,7 @@ const visitEpisode = (batch: Batch, answer: AnswerRow, value: unknown, owned: bo
  * and its own handles are claims about the container rather than about the run that pointed at it.
  * Carried through, two runs each hanging PART_OF off one show each contribute a pair rooted at that
  * show, and a merge rooted there welds the two runs: the failure the relation exists to prevent
- * (`tests/unit/worker/store/part-of-subtree.test.ts`). The node itself still lands, so its url
+ * (`tests/unit/worker/graph/ingest.test.ts`). The node itself still lands, so its url
  * renders; only its claims are dropped, and its stored copy carries `handles: []` so nothing
  * downstream can read them back out of `raw`.
  */
@@ -1239,13 +1228,8 @@ const askClaimBatch = async (claim: AskClaim): Promise<AskClaimReport> => {
  * Every RUN this cluster already holds in the GRAPH, its own member included. Empty when no cluster
  * has formed for `runUri` yet.
  *
- * The gate on the claim above, and it lives beside the writer on purpose. The consumer's gate used to
- * be `findAggregatedMedia`, which reads the OLD store, so on `?store=graph` the decision and the write
- * were about two different stores: the old store unions a Netflix season in off the route's address
- * alone, the graph refuses the same row entry because an address asserts nothing (3.3), and the
- * consumer therefore concluded the cluster already had what the graph did not have and wrote no claim.
- * A gate and a writer that disagree about which store is authoritative is the bug; one module is how
- * it stays fixed.
+ * Check the same membership the writer uses. In particular, a season id seen only in a route
+ * address is not evidence that the graph already holds that season as a member.
  *
  * A cluster that does not exist yet answers an empty list, which is the safe direction: the question
  * is asked and the claim written, and the writer's own guards, not this, decide whether the graph

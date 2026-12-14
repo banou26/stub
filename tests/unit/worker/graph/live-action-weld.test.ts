@@ -7,7 +7,7 @@ import * as anilist from '../../../../src/sources/anilist/extractor'
 import * as omdb from '../../../../src/sources/omdb/extractor'
 import * as unogs from '../../../../src/sources/unogs/extractor'
 import * as watchmode from '../../../../src/sources/watchmode/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -34,7 +34,7 @@ const search = async (source: { resolvers: unknown }, body: unknown) => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const rows = [...await search(anilist, ANILIST), ...await search(omdb, OMDB), ...await search(watchmode, WATCHMODE), ...await search(unogs, UNOGS)]
   expect(rows.map(row => row.uri).sort()).toEqual(['anilist:1535', 'nf:70068528', 'omdb:tt0758742', 'omdb:tt0877057', 'watchmode:0194656', 'watchmode:0329415'])
   await ingestAnswers(await Promise.all(rows.map(row => answer('media', row as never, 'MEDIA_PAGE'))))

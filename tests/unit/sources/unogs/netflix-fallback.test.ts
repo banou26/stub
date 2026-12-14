@@ -625,7 +625,7 @@ test('a stale persisted query is reported loudly rather than swallowed', async (
 
 // The season picker reads an episode count as evidence and acts on it: ten episodes of a 24 episode
 // season clear the fold veto against any run of ten or more, and the season it then hands that run is
-// one the run does not hold. `graph.link` has no inverse, so the refusal has to happen here.
+// one the run does not hold.
 test('a truncated season is offered to the season picker with no count at all', async () => {
   const ask = async (payload: unknown) => {
     resetUnogsCaches()
@@ -657,7 +657,7 @@ test('a truncated season is offered to the season picker with no count at all', 
 // THE TITLE AXIS DECIDES BEFORE ANY COUNT RULE, so withholding a prefix's count and keeping its titles
 // left the weld route open. `EPISODE_TITLE_COVERAGE` is measured against the CANDIDATE's listed titles,
 // so a ten of 24 prefix turns the fold the rule exists to refuse, 12/24 = 0.50, into 10/10 = 1.00 and
-// hands a single cour a season holding two cours. `graph.link` has no inverse.
+// hands a single cour a season holding two cours.
 test('a truncated season offers no episode TITLES either, which is the axis that decides first', async () => {
   const ask = async (hasNextPage: boolean) => {
     resetUnogsCaches()

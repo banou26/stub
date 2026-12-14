@@ -24,7 +24,7 @@ import type { AnswerRow } from '../../../../../src/worker/graph/answers'
 import type { LinkProposal, PluginContext } from '../../../../../src/worker/graph/plugins/contract'
 import type { TitleMemberRow } from '../../../../../src/worker/graph/plugins/title'
 
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../../src/worker/graph/ingest'
 import { graphReady } from '../../../../../src/worker/graph/schema'
@@ -156,7 +156,7 @@ const PERMUTATIONS = 24
 
 beforeAll(async () => {
   const random = mulberry32(20260912)
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     // 1901, the year-only japanese title: ani.zip's "(2026)" and the show's own 4th season are one
     // cluster by claim, and the unrelated show that also renders its year must not join them

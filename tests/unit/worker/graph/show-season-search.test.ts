@@ -14,7 +14,7 @@ import type { AnswerRow } from '../../../../src/worker/graph/answers'
 import type { ClusterCard } from '../../../../src/worker/graph/plugins/fields'
 import type { Media } from '../../../../src/generated/schema/types.generated'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { createPageReader, pageClusters } from '../../../../src/worker/graph/read'
@@ -80,7 +80,7 @@ const listed = async (cards: readonly ClusterCard[]) =>
   ids(await sortPage(cards as unknown as (Media & ClusterCard)[], { search: 'breaking bad' }, URIS, 'series'))
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const asked = await search()
   URIS = asked.map(row => row.uri)
   for (const row of asked) {

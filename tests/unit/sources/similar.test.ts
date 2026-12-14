@@ -359,7 +359,7 @@ test('a caller-supplied id prints as one log token', () => {
   expect(printableToken(undefined)).toBe('-')
 })
 
-// THE LIVE SHAPE, taken off `?store=graph` on 2026-09-13 and the reason rule 2 was changed.
+// The live shape recorded on 2026-09-13 and the reason rule 2 was changed.
 // unOGS lists Netflix's Mushoku Tensei with 24 numbered titles on season 1, 13 real names on season 2
 // and TWO on season 3, which is the season the run actually is. Rule 2 could therefore measure only
 // season 2, season 2 shares none of our names, and the rule refused OUTRIGHT: the run was denied a
@@ -663,7 +663,7 @@ test('the gate on the second question never refuses one the rule would have answ
   }
 })
 
-// THE 2026-09-13 STOP, and the two runs the owner clicked through to on `?store=graph`. Netflix's
+// The two runs the owner opened on 2026-09-13. Netflix's
 // season 2 of 25 holds anime season 2 (13) and its second part (12), and neither run could be placed
 // on it. Both axes that existed are silent here, for reasons that are facts about the CATALOGUES and
 // not about the rule:

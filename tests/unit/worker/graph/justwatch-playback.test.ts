@@ -8,7 +8,7 @@
  */
 import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { episodesOf } from '../../../../src/worker/graph/read'
@@ -26,7 +26,7 @@ beforeAll(async () => {
   const subscribe = (resolvers.Subscription as never as { media: { subscribe: Function } }).media.subscribe
   const { value } = await subscribe(undefined, { input: { uri: SEASON } }, context).next()
 
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([await answer('media', JSON.parse(JSON.stringify(value.media)))])
   resetPassState()
   const report = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: true })

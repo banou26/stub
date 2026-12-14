@@ -96,14 +96,12 @@ const server = await createServer({
 const runner = createServerModuleRunner(server.environments.ssr, { hmr: false })
 const load = path => runner.import(resolve(ROOT, path))
 
-const { setGraphEnabled, closeGraph } = await load('src/worker/graph/engine.ts')
+const { closeGraph } = await load('src/worker/graph/engine.ts')
 const { replayAnswers } = await load('src/worker/graph/ingest.ts')
 const { graphCounts } = await load('src/worker/graph/counts.ts')
 const { runPlugins } = await load('src/worker/graph/plugins/runner.ts')
 const { DEFAULT_PLUGINS } = await load('src/worker/graph/scheduler.ts')
 const schema = await load('src/worker/graph/schema.ts')
-
-setGraphEnabled(true)
 
 const print = (label, report) => {
   console.log(`${label}: ${report.answers} rows in, ${report.ms} ms`)

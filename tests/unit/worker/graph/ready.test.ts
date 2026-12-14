@@ -9,7 +9,7 @@
  */
 import { afterAll, expect, test } from 'vite-plus/test'
 
-import { closeGraph, setGraphEnabled } from '../../../../src/worker/graph/engine'
+import { closeGraph } from '../../../../src/worker/graph/engine'
 import { exportAnswers } from '../../../../src/worker/graph/answers'
 
 afterAll(async () => {
@@ -17,9 +17,5 @@ afterAll(async () => {
 })
 
 test('exporting the log before anything booted the graph answers, rather than throwing', async () => {
-  // the flag arrives over osra and the boot it starts is NOT awaited by the page, which is exactly
-  // the window the browser arm read in
-  setGraphEnabled(true)
-
   await expect(exportAnswers()).resolves.toEqual([])
 })

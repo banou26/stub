@@ -3,11 +3,11 @@
 // of Title B's rows than of its own.
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
-import { clearReadCache, pageClusters, resolveMedia, setReadStore } from '../../../../src/worker/graph/read'
+import { clearReadCache, pageClusters, resolveMedia } from '../../../../src/worker/graph/read'
 import { DEFAULT_PLUGINS } from '../../../../src/worker/graph/scheduler'
 import { answer, episode, media, rowsOf, sameAs, title } from './plugins/fixtures'
 
@@ -26,8 +26,7 @@ const clusterIdOf = async (uri: string) =>
 let welded = ''
 
 beforeAll(async () => {
-  setReadStore('graph')
-  await enableGraph(true)
+  await startGraph()
   resetPassState()
   await settle([
     media('anilist:1', { ...A, handles: [sameAs(media('mal:4'))] }),
@@ -45,7 +44,6 @@ beforeAll(async () => {
 beforeEach(() => { clearReadCache() })
 
 afterAll(async () => {
-  setReadStore('legacy')
   await closeGraph()
 })
 

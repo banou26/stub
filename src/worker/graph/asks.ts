@@ -15,13 +15,9 @@
  * carry the same bytes are still two asks, and a log that folded them would report one question
  * where four were spent against the consumer's cap.
  *
- * `recordAsk` promises that a row is written for one ask and for nothing else, that it costs nothing
- * at all while the `?graph` flag is down (it returns undefined before touching the engine, so the
- * 22 MB engine is never fetched), and that it never rejects: a caller records what it did and is
- * never made to handle the recording. `exportAsks` is the read side, behind `?export=answers` (see
- * `src/answers-export.ts`).
+ * `recordAsk` logs a failed write without failing the caller. `exportAsks` is the read side,
+ * behind `?export=answers` (see `src/answers-export.ts`).
  */
-import { graphEnabled } from './engine'
 import { sha256Hex } from './hash'
 import { graphReady } from './schema'
 
@@ -168,15 +164,8 @@ const queue = async (ask: Ask): Promise<void> => {
   })
 }
 
-/**
- * Record one ask, or nothing at all.
- *
- * Returns undefined synchronously when the `?graph` flag is down; otherwise a promise that settles
- * once the batch this ask joined has been written, so a caller that awaits it knows the log is
- * current. It never rejects: a row the engine refuses is logged here and dropped.
- */
-export const recordAsk = (ask: Ask): Promise<void> | undefined => {
-  if (!graphEnabled()) return undefined
+/** Record one ask. The promise settles once the batch containing this ask has been written. */
+export const recordAsk = (ask: Ask): Promise<void> => {
   const queued = queue(ask).catch(error => {
     console.error(new Error('graph: the ask log could not key a row', { cause: error }))
   })
@@ -200,15 +189,8 @@ export const flushAsks = async (): Promise<void> => {
   await writing
 }
 
-/**
- * Every `Ask` row, ordered by `seq`.
- *
- * Throws when the graph is off, rather than answering with an empty list: a log that was never
- * enabled and a session that asked nothing are different facts, and the caller of
- * `?export=answers` has no other way to tell them apart. Same rule as `exportAnswers`.
- */
+/** Every `Ask` row, ordered by `seq`. */
 export const exportAsks = async (): Promise<AskRow[]> => {
-  if (!graphEnabled()) throw new Error('graph: the ask log is off, load the page with ?graph=1')
   await flushAsks()
   const { query } = await graphReady()
   const rows = await query(

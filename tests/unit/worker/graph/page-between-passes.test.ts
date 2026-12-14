@@ -16,7 +16,7 @@ import { beforeAll, expect, test } from 'vite-plus/test'
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 import type { ClusterCard } from '../../../../src/worker/graph/plugins/fields'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { inTurn, onGraphWrite } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resetPassState } from '../../../../src/worker/graph/plugins/runner'
@@ -28,7 +28,7 @@ import {
 import { listen } from '../../../../src/worker/store/events'
 import { answer, media, sameAs, title } from './plugins/fixtures'
 
-beforeAll(async () => { await enableGraph(true) })
+beforeAll(async () => { await startGraph() })
 
 const SUMMER = { type: 'ONA', season: 'SUMMER', seasonYear: 2026, categories: ['ANIME', 'SERIES'] }
 

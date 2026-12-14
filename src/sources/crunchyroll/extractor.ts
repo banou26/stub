@@ -317,9 +317,7 @@ export const getMedia = async (id: string, ctx: ExtractorServerContext): Promise
 
   // No target season is a SHOW-level media, and a show has no honest episode list here: every media in
   // this store is one season, so `episodeNumber` is within-season and flattening several seasons into
-  // one list collides them. `store/db.ts` hangs a HAS_EPISODE edge off this uri for every one of them
-  // and `Media.episodes` groups the union by episodeNumber ALONE, so whatever else the cluster holds
-  // ends up sharing rows with a season nobody asked for.
+  // one list puts unrelated episodes in the same slot.
   //
   // Measured on the live site 2026-08-31, before this guard: the Mushoku Tensei season 3 page listed
   // 24 rows for a 14 episode season. Rows 1 to 10 were right, because AniZip scores 0.9 against this

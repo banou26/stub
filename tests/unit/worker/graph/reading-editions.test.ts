@@ -7,7 +7,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { aggregatePlugin } from '../../../../src/worker/graph/plugins/aggregate'
@@ -42,7 +42,7 @@ const clusterOf = async (uri: string) =>
   )).map(row => String(row.uri))
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   await ingestAnswers([
     await answer('media', manga('anilist:119257', 'Omniscient Reader', [NAVER, ...EDITIONS])),
     await answer('media', manga('anilist:105778', 'Chainsaw Man', PARTS)),

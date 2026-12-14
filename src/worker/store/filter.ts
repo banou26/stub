@@ -1,8 +1,4 @@
-// The `mediaPage` filters and sorts that can be decided from an aggregated row, kept out of
-// ../resolvers/media/index.ts so they can be tested. That module reaches urql and dies under vitest
-// with a CommonJS `require('react')`, which is the same reason `sameAsHandleUris` lives in
-// ./aggregate.ts and `normalizeToStoreMedia` in ./normalize.ts. A filter nothing can pin is a filter
-// nobody can prove empties a page, and a sort nothing can pin spent a year pointing the wrong way.
+// Listing filters and sorts operate on the same aggregate rows the graph returns to the page.
 
 import type { Media as GQLMedia } from '../../generated/schema/types.generated'
 
@@ -199,10 +195,10 @@ export const pageRows = <T extends Pick<GQLMedia, 'uri' | 'handles' | 'categorie
 const primaryTitle = (media: GQLMedia) => stripTitle(media.titles?.[0]?.title ?? '')
 
 /**
- * A page as `mediaPage` draws it, the same on both stores: `pageRows`, a search's relevance cut and order, the seasons
- * whose show is drawn left off, then the sorts. It runs after the hide, which on the graph path is store-wide and
- * written into the cluster: dropping a run before the hide leaves its container behind as an orphan card. A season
- * is left off only after the cut, as a show the search drops stands for none of its seasons.
+ * `mediaPage` filters visible cards, ranks search hits, leaves out seasons represented by their show,
+ * then applies the requested sorts. The graph has already hidden containers behind runs. Waiting until
+ * after filtering to do that could leave an orphan card. Only a show which survives the relevance
+ * cut can stand for its seasons.
  */
 export const sortPage = async <T extends GQLMedia & Seasoned>(
   rows: readonly T[],

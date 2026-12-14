@@ -26,9 +26,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import type { AnswerRow } from '../../../../src/worker/graph/answers'
 import type { Uri } from '../../../../src/utils/uri'
 
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { flushAsks, recordAsk } from '../../../../src/worker/graph/asks'
-import { closeGraph, setGraphEnabled } from '../../../../src/worker/graph/engine'
+import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers, replayAnswers } from '../../../../src/worker/graph/ingest'
 import { assertReadOnly, resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
 import { graphReady, GRAPH_NODE_TABLES, GRAPH_REL_TABLES } from '../../../../src/worker/graph/schema'
@@ -160,7 +160,7 @@ let AGG_URI = ''
 let ASK_CLUSTER_ID = ''
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   // BEFORE ANY ANSWER, which is the only moment `graph-empty` exists: the boot has already seeded an
   // `Origin` row per extractor, so this also proves emptiness is not read off every table at once.
   EMPTY = await traceGraph('mal:39535')
@@ -196,16 +196,15 @@ beforeAll(async () => {
 }, 300_000)
 
 afterAll(async () => {
-  setGraphEnabled(true)
   await closeGraph()
 })
 
 // ---------------------------------------------------------------------------------------------
-// (a) THE FOUR EMPTY ANSWERS. Each is a different fact about a session and the panel prints which.
+// (a) THE THREE EMPTY ANSWERS. Each is a different fact about a session and the panel prints which.
 
 // Mutation: answer `reason: 'no-row'` for every empty bundle and this case passes for exactly one of
-// the four, which is the state the field exists to end.
-test('the four empty answers are four different reasons', async () => {
+// the three, which is the state the field exists to end.
+test('the three empty answers are three different reasons', async () => {
   expect(EMPTY.reason, 'an engine with no Media row at all').toBe('graph-empty')
   expect(EMPTY.resolved).toBe(null)
   expect(EMPTY.counts.Origin, 'and the boot HAD seeded rows, so emptiness is not every table').toBeGreaterThan(0)
@@ -223,17 +222,7 @@ test('the four empty answers are four different reasons', async () => {
   const unclustered = await traceGraph('anidb:14758')
   expect(unclustered.reason, 'a row no pass has clustered').toBe('no-cluster')
 
-  setGraphEnabled(false)
-  try {
-    const off = await traceGraph('mal:39535')
-    expect(off.reason, 'the flag is down, so there is no engine to ask').toBe('not-enabled')
-    expect(off.counts, 'and it answered without opening one').toEqual({})
-    expect(off.cost.statements).toBe(0)
-    expect(await traceAnswer(1), 'the same rule for one answer').toBe(null)
-  } finally {
-    setGraphEnabled(true)
-  }
-  // the control for the flag: the same uri resolves with it up
+  // A known title resolves on the same graph.
   expect((await traceGraph('mal:39535')).reason).toBe(undefined)
 })
 

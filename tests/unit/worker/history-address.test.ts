@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test, vi } from 'vite-plus/test'
 
 import { typeDefs } from '../../../src/generated/schema/typeDefs.generated'
 import { resolvers } from '../../../src/worker/resolvers'
-import { enableGraph, keepEpisodes, setReadStore, stopScheduler } from '../../../src/worker/graph'
+import { keepEpisodes, startGraph, stopScheduler } from '../../../src/worker/graph'
 import { closeGraph } from '../../../src/worker/graph/engine'
 import { setSite } from '../../../src/site'
 
@@ -22,8 +22,7 @@ const yoga = createYoga({ schema: createSchema({ typeDefs, resolvers }), maskedE
 beforeAll(async () => {
   setSite('anime')
   keepEpisodes(false)
-  await enableGraph(true, { scheduler: true })
-  setReadStore('graph')
+  await startGraph({ scheduler: true })
 })
 afterAll(async () => {
   stopScheduler()

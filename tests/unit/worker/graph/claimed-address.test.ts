@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { resolvers as offline } from '../../../../src/sources/offline/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { createMediaReader, resolveMedia } from '../../../../src/worker/graph/read'
@@ -27,7 +27,7 @@ const offlineRow = async (uri: string): Promise<Row> => {
 
 const titlesOf = (media?: Record<string, unknown>) => (media?.titles as { title: string }[] | undefined)?.map(entry => entry.title)
 
-beforeAll(async () => { await enableGraph(true) }, 300_000)
+beforeAll(async () => { await startGraph() }, 300_000)
 afterAll(async () => { await closeGraph() })
 
 // Mutations: drop the claimed placeholders from `viewOf` and the reader never wakes; drop the claims fallback in

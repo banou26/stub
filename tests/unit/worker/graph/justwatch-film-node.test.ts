@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import { resolvers as anizip } from '../../../../src/sources/anizip/extractor'
 import { resolvers as justwatch } from '../../../../src/sources/justwatch/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -55,7 +55,7 @@ const askJustWatch = async (findAggregatedMedia: (uri: string) => Promise<unknow
   return { asked, uri: value.media?.uri ?? null, offers }
 }
 
-beforeAll(async () => { await enableGraph(true) }, 300_000)
+beforeAll(async () => { await startGraph() }, 300_000)
 afterAll(async () => { await closeGraph() })
 
 test('JustWatch asks for the film when AniZip\'s row is the first to land', async () => {

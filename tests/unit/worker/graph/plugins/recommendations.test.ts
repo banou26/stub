@@ -6,7 +6,7 @@ import type { MemberRow } from '../../../../../src/worker/graph/plugins/fields'
 
 import { resolvers as anilistResolvers } from '../../../../../src/sources/anilist/extractor'
 import { resolvers as malResolvers } from '../../../../../src/sources/jikan/extractor'
-import { enableGraph } from '../../../../../src/worker/graph'
+import { startGraph } from '../../../../../src/worker/graph'
 import { closeGraph } from '../../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../../src/worker/graph/ingest'
 import { aggregatePlugin } from '../../../../../src/worker/graph/plugins/aggregate'
@@ -107,7 +107,7 @@ test('no pick is no list', () => {
 describe('through the graph', () => {
   const aniListPick = { rating: 400, node: media('anilist:2', { titles: [title('en', 'Violet Evergarden')], handles: [sameAs(media('mal:2'))] }) }
   beforeAll(async () => {
-    await enableGraph(true)
+    await startGraph()
     await ingestAnswers([
       await answer('media', media('anilist:1', { score: 0.8, titles: [title('en', 'Frieren')], handles: [sameAs(media('mal:1'))], recommendations: [aniListPick] })),
       await answer('media', media('mal:1', { score: 0.9, titles: [title('en', 'Frieren')], recommendations: [pick('mal:2', 30), pick('mal:3', 5)] })),

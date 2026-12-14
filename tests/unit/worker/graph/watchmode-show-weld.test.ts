@@ -6,7 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import * as tvmaze from '../../../../src/sources/tvmaze/extractor'
 import * as watchmode from '../../../../src/sources/watchmode/extractor'
-import { enableGraph } from '../../../../src/worker/graph'
+import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
 import { resolveMedia } from '../../../../src/worker/graph/read'
@@ -29,7 +29,7 @@ const search = async (source: { resolvers: unknown }, body: unknown) => {
 }
 
 beforeAll(async () => {
-  await enableGraph(true)
+  await startGraph()
   const rows = [
     ...await search(tvmaze, TVMAZE), ...await search(watchmode, WATCHMODE),
     ...await search(tvmaze, TVMAZE_TLOU), ...await search(watchmode, WATCHMODE_TLOU),
