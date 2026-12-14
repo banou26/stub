@@ -987,6 +987,9 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   await page.setViewportSize({ width: 1440, height: 900 })
   await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 314, 30) } })
   await openChapter(page, EN_313, 146)
+  // The pictures can arrive before AniList names the book. Until then the second Tab reaches Search.
+  await expect(topBar(page).getByRole('link', { name: 'Omniscient Reader' })).toBeVisible({ timeout: 30_000 })
+  await rowsAnswered(page, EN_312)
   await page.keyboard.press('Tab')
   await expect(topBar(page).getByRole('link', { name: 'stub', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -1004,11 +1007,19 @@ test('by keyboard: the page keys scroll the strip, each control is reached in or
   const order: string[] = []
   for (let step = 0; step < 40 && !await previous.evaluate(link => link === document.activeElement); step++) {
     await page.keyboard.press('Tab')
-    order.push(await page.evaluate(() => document.activeElement?.closest('.bar, .end, .tracking, ol')?.className.split(' ').find(name => !name.startsWith('css-')) ?? ''))
+    order.push(await page.evaluate(() => document.activeElement?.closest('[data-discussion]') ? 'comments'
+      : document.activeElement?.closest('.bar, .end, .tracking, ol')?.className.split(' ').find(name => !name.startsWith('css-')) ?? ''))
   }
   await expect(previous, 'the bottom bar, reached by Tab').toBeFocused()
-  expect([...new Set(order)], 'the end, the book\'s tracking row, then the bottom bar').toEqual(['end', 'tracking', 'bar'])
+  expect([...new Set(order)], 'the end, the book\'s tracking row, comments, then the bottom bar').toEqual(['end', 'tracking', 'comments', 'bar'])
   await expect.poll(() => shown(bottomBar(page)), 'a bar reached comes back').toBe(true)
+  const tools = [...readerTools(bottomBar(page)), showSidebar(page)]
+  for (const control of tools) {
+    await page.keyboard.press('Tab')
+    await expect(control).toBeFocused()
+  }
+  for (let step = 0; step < tools.length; step++) await page.keyboard.press('Shift+Tab')
+  await expect(previous).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(reader(EN_312))
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused()
@@ -1488,6 +1499,16 @@ for (const width of [1100, 800]) {
 const sidebar = (page: Page) => page.locator('.side')
 const showSidebar = (page: Page) => bottomBar(page).getByRole('button', { name: 'Show sidebar' })
 const hideSidebar = (page: Page) => sidebar(page).getByRole('button', { name: 'Hide sidebar' })
+/** Tool order in both layouts on a desktop, in the English edition. */
+const readerTools = (bar: Locator) => [
+  bar.getByRole('button', { name: 'Chapters' }),
+  bar.getByRole('button', { name: 'Comments' }),
+  bar.getByRole('button', { name: 'Language: English (EN)' }),
+  bar.getByRole('button', { name: 'Width: Chapter width' }),
+  bar.getByRole('button', { name: 'Reading: Scroll' }),
+  bar.getByRole('button', { name: 'Full screen' }),
+  bar.getByRole('switch', { name: 'Ambient mode' }),
+]
 /** Every control the bars hold, in the sidebar, on English chapter 312. */
 const sidebarControls = (page: Page) => [
   sidebar(page).getByRole('link', { name: 'Omniscient Reader' }),
@@ -1495,13 +1516,7 @@ const sidebarControls = (page: Page) => [
   sidebar(page).locator('.place'),
   sidebar(page).getByRole('link', { name: 'Previous chapter Special' }),
   sidebar(page).getByRole('link', { name: 'Next chapter Ch 313' }),
-  sidebar(page).getByRole('button', { name: 'Chapters' }),
-  sidebar(page).getByRole('button', { name: 'Comments' }),
-  sidebar(page).getByRole('button', { name: 'Language: English (EN)' }),
-  sidebar(page).getByRole('button', { name: 'Width: Chapter width' }),
-  sidebar(page).getByRole('button', { name: 'Reading: Scroll' }),
-  sidebar(page).getByRole('button', { name: 'Full screen' }),
-  sidebar(page).getByRole('switch', { name: 'Ambient mode' }),
+  ...readerTools(sidebar(page)),
   hideSidebar(page),
 ]
 /** Waits for the sidebar's rows of every WEBTOON edition, past Naver Webtoon's, which answers first. */
