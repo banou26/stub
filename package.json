@@ -198,8 +198,8 @@
   },
   "dependencies": {
     "@banou/fkn-3p-auth": "^0.1.1",
-    "@banou/media-player": "^0.10.76",
-    "@banou/ponyfill": "^0.0.18",
+    "@banou/media-player": "^0.10.77",
+    "@banou/ponyfill": "^0.0.19",
     "@banou/social": "^0.1.3",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
