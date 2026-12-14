@@ -54,7 +54,10 @@ vi.mock('../../../src/worker', () => ({
   fetchImdbTitleCredits: async () => undefined,
 }))
 vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
-vi.mock('../../../src/tracking/site-status', () => ({ recordTrackerAnswers: () => {}, siteStatuses: { record: () => {} } }))
+vi.mock('../../../src/tracking/site-status', () => ({
+  recordTrackerAnswers: () => {},
+  siteStatuses: { record: () => {}, read: () => undefined, watch: () => () => {} },
+}))
 vi.mock('../../../src/components/yt-minimal-player', () => ({ default: () => null }))
 vi.mock('../../../src/components/media-franchise', () => ({ default: () => null }))
 // the labels each tracking row was last drawn with, the row itself drawn as ever
@@ -187,6 +190,22 @@ const pills = (root: Element) => [...root.querySelectorAll('.chips > .chip')].ma
 const click = (element: Element) => act(() => { element.dispatchEvent(Object.assign(new Event('click', { bubbles: true, cancelable: true }), { button: 0 })) })
 
 describe('the preview', () => {
+  test('offers Browse sources once the current video settles with no episodes, never for the next book', () => {
+    const show = work(1, 'Frieren')
+    const { answer, navigate } = preview(show.uri)
+    const browse = () => modal().querySelector('.links button.browse')
+    answer(show)
+    expect(browse()).toBeNull()
+    const missing = { ...show, episodes: [], settled: true }
+    answer(missing)
+    expect(browse()?.textContent).toBe('Browse sources')
+    const book = { ...work(2, 'Blue Box'), categories: ['MANGA'], type: 'MANGA', episodes: [], settled: true }
+    navigate('/media/' + book.uri)
+    expect(browse()).toBeNull()
+    answer(book)
+    expect(browse()).toBeNull()
+  })
+
   test('holds its title and description until the worker answers, then draws them', () => {
     const { answer } = preview(work(1, 'Frieren').uri)
     expect(pending(modal())).toEqual(['title-pending', 'description.pending'])

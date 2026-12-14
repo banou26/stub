@@ -31,6 +31,7 @@ import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { currentMedia, listedMediaFor, notKept, pageMedium } from './modal-media'
 import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
+import { BrowseSources } from './browse-sources'
 import { Chapters, ReadOn, useChapterList } from './chapters'
 import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources, watchOriginIds } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
@@ -698,7 +699,7 @@ scrollbar-gutter: stable;
         }
       }
 
-      .links > .more {
+      .links > :is(.more, .browse) {
         padding: 0.8rem 1.4rem;
         border-radius: 0.6rem;
         border: 0.1rem solid rgba(255, 255, 255, 0.18);
@@ -710,7 +711,18 @@ scrollbar-gutter: stable;
         white-space: nowrap;
       }
 
-      .links > .more:hover { background: rgba(255, 255, 255, 0.12); }
+      .links > .browse {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        cursor: pointer;
+        font-family: inherit;
+
+        &:disabled { opacity: 0.6; cursor: default; }
+        &:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+      }
+
+      .links > :is(.more, .browse:enabled):hover { background: rgba(255, 255, 255, 0.12); }
     }
 
     & > .relations, & > .seasons, & > .episode-list, & > .chapter-list {
@@ -1009,6 +1021,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons ?? data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
       <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
       <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
+      {current && settled && !book && <BrowseSources key={uri} media={current}/>}
     </div>
   )
   const heading = title || settled ? <h2 id={title ? headingId : undefined} className="title">{title}</h2> : <Placeholder className="title-pending"/>
