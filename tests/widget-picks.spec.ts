@@ -449,6 +449,38 @@ test.describe('the holder in Social\'s editor', () => {
     expect(((await harnessOf(page)).panel.data as { picks: string[][] }).picks.map(pick => pick[1])).toEqual(['Attack on Titan', 'Frieren: Beyond Journey’s End'])
   })
 
+  test('Done waits for the last save, tries a failed one again, and stays open while it fails', async ({ page }) => {
+    type Knob = { harness: { failSaves: boolean, holdNextSave: boolean, releaseSave: () => void } }
+    await openWidget(page, { place: 'editor', editing: 1, picks: 3 })
+    await widget(page).getByRole('button', { name: 'Edit picks' }).click()
+    const picking = widget(page).locator('[data-state="picking"]')
+
+    await page.evaluate(() => { (window as unknown as Knob).harness.failSaves = true })
+    await widget(page).getByRole('button', { name: 'Move Attack on Titan up' }).click()
+    await expect(widget(page).getByRole('status')).toHaveText('Not saved.')
+    await widget(page).getByRole('button', { name: 'Done' }).click()
+    await expect.poll(async () => (await harnessOf(page)).saves).toBe(2)
+    await expect(widget(page).getByRole('status')).toHaveText('Not saved.')
+    await expect(picking).toBeVisible()
+
+    await page.evaluate(() => { (window as unknown as Knob).harness.failSaves = false })
+    await widget(page).getByRole('button', { name: 'Done' }).click()
+    await expect(widget(page).locator('[data-pick]')).toHaveText(['Attack on Titan', 'Frieren: Beyond Journey’s End', 'Demon Slayer: Kimetsu no Yaiba'])
+    expect((await harnessOf(page)).saves).toBe(3)
+
+    // a save still running: Done closes once it holds, not before
+    await page.evaluate(() => { (window as unknown as Knob).harness.holdNextSave = true })
+    await widget(page).getByRole('button', { name: 'Edit picks' }).click()
+    await widget(page).getByRole('button', { name: 'Remove Demon Slayer: Kimetsu no Yaiba' }).click()
+    await widget(page).getByRole('button', { name: 'Done' }).click()
+    await expect(widget(page).getByRole('status')).toHaveText('Saving...')
+    await expect(picking).toBeVisible()
+    await page.waitForFunction(() => typeof (window as unknown as Knob).harness.releaseSave === 'function')
+    await page.evaluate(() => { (window as unknown as Knob).harness.releaseSave() })
+    await expect(widget(page).locator('[data-pick]')).toHaveText(['Attack on Titan', 'Frieren: Beyond Journey’s End'])
+    expect((await harnessOf(page)).saves).toBe(4)
+  })
+
   for (const retry of [false, true]) {
     test(`Done waits for its ${retry ? 'retry' : 'save'} and leaves a later failed edit open`, async ({ page }) => {
       await openWidget(page, { place: 'editor', editing: 1, picks: 2 })
