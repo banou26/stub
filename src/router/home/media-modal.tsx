@@ -1021,7 +1021,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   if (!open) return <Redirect to={closeTo} />
   if (notKept({ data, operation }, uri)) {
     return (
-      <ModalBackdrop css={style} label={intl.formatMessage({ id: '404 No page found', defaultMessage: '404 No page found' })} onClose={() => onOpenChange(false)}>
+      <ModalBackdrop css={style} focusKey={uri} label={intl.formatMessage({ id: '404 No page found', defaultMessage: '404 No page found' })} onClose={() => onOpenChange(false)}>
         {closeButton}
         <NotFound/>
       </ModalBackdrop>
@@ -1032,7 +1032,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   return (
     /* `data-party-scroll`: this overlay locks the body and scrolls inside itself, so the watch party
        has to follow THIS box rather than the frozen page (see components/party-sync.tsx). */
-    <ModalBackdrop data-party-scroll css={style} labelledBy={title ? headingId : undefined} label={fallbackLabel} onClose={() => onOpenChange(false)}>
+    <ModalBackdrop data-party-scroll css={style} focusKey={uri} labelledBy={title ? headingId : undefined} label={fallbackLabel} onClose={() => onOpenChange(false)}>
       {closeButton}
       {/* until the details say it is a film, the preview draws a series' */}
       <div className={movie || reading?.reader ? 'hero film' : 'hero'}>

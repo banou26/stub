@@ -84,7 +84,7 @@ const NOW = Date.UTC(2026, 11, 16, 17)
 /** `hours`:`minutes` on `day` December 2026 in Paris, a winter time (UTC+1). */
 const paris = (day: number, hours: number, minutes = 0) => Date.UTC(2026, 11, day, hours - 1, minutes)
 
-type Made = { title: string, at: number, episode?: number }
+type Made = { title: string, at: number, episode?: number, sequel?: boolean }
 
 const LONG = 'Spec Long Title That Runs Over More Than One Line In A Column'
 /** The week from today in Paris: today's three after 18:00, a busy Saturday, an empty Monday, and two past the span. */
@@ -108,10 +108,13 @@ const PER_DAY = [3, 4, 2, 16, 3, 0, 2]
 const LONG_RUN: Made = { title: 'Spec Long Run', at: paris(19, 10), episode: 1160 }
 
 /** A work as AniList answers it, with its next episode. */
-const anilistWork = ({ title, at, episode = 11 }: Made, id: number) => ({
+const anilistWork = ({ title, at, episode = 11, sequel }: Made, id: number) => ({
   id, type: 'ANIME', format: 'TV', status: 'RELEASING', episodes: episode > 24 ? null : 24, isAdult: false, popularity: 1_000_000 - id,
   title: { english: title }, coverImage: { extraLarge: `https://cover.spec.test/${id}.webp` },
   nextAiringEpisode: { episode, airingAt: Math.floor(at / 1000) },
+  ...sequel && { relations: { edges: [{ relationType: 'SEQUEL', node: {
+    id: 900001, type: 'ANIME', format: 'TV', title: { english: 'Spec Sequel' },
+  } }] } },
 })
 
 /** Writes `works` as AniList's season and LONG_RUN as a work it answers by id, the season's browse `held` or not. */
@@ -334,6 +337,38 @@ test('the steps: Previous week and Today wait on the first week, Next week leads
   await expect(days(page).first()).toHaveAttribute('data-day', '2026-12-16')
   await expect(step(page, 'Today'), 'focus stays where it was').toBeFocused()
   await expect(step(page, 'Today')).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('Escape from a second preview reached by a relation card returns to the calendar', async ({ page }) => {
+  await open(page, { works: [{ title: 'Spec Original', at: paris(16, 19), sequel: true }] })
+  const release = cards(days(page).first()).first()
+  await release.click()
+  const preview = page.locator('.modal')
+  await expect(preview.locator('h2.title')).toHaveText('Spec Original')
+  await preview.locator('a.relation-card').filter({ hasText: 'Spec Sequel' }).click()
+  await expect(preview.locator('h2.title')).toHaveText('Spec Sequel')
+  await expect(preview.locator('a.relation-card').filter({ hasText: 'Spec Third' })).toBeVisible()
+  await expect(preview, 'focus returns to the box when the card disappears').toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(at('stub.localhost', '/calendar'))
+  await expect(preview).toHaveCount(0)
+  await expect(release).toBeFocused()
+
+  // Open the same preview by keyboard. Escape in the relation graph must close only the graph.
+  await page.keyboard.press('Enter')
+  await preview.locator('[data-franchise-open]').click()
+  const graph = page.locator('[data-franchise] .sheet')
+  await expect(graph).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(graph).toHaveCount(0)
+  await expect(preview.locator('h2.title')).toHaveText('Spec Original')
+  const relation = preview.locator('a.relation-card').filter({ hasText: 'Spec Sequel' })
+  await relation.focus()
+  await page.keyboard.press('Enter')
+  await expect(preview.locator('h2.title')).toHaveText('Spec Sequel')
+  await expect(preview).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(release).toBeFocused()
 })
 
 // a preview opened from the calendar was drawn over home, and closing it lost the calendar (measured live, 2026-12-13)

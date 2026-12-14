@@ -1,6 +1,6 @@
 import type { HTMLAttributes } from 'react'
 
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { FloatingFocusManager, FloatingOverlay, FloatingPortal, useClick, useFloating, useInteractions } from '@floating-ui/react'
 
 /**
@@ -10,9 +10,13 @@ import { FloatingFocusManager, FloatingOverlay, FloatingPortal, useClick, useFlo
  * still reaches the controls inside, a check box among them.
  */
 const ModalBackdrop = (
-  { label, labelledBy, onClose, children, ...rest }:
-  HTMLAttributes<HTMLDivElement> & { label?: string, labelledBy?: string, onClose: () => void }
+  { label, labelledBy, focusKey, onClose, children, ...rest }:
+  HTMLAttributes<HTMLDivElement> & { label?: string, labelledBy?: string, focusKey?: string, onClose: () => void }
 ) => {
+  // The backdrop is Floating UI's reference, but the link that opened the first preview
+  // is where focus belongs after closing, even when a relation replaced that preview.
+  const active = globalThis.document?.activeElement
+  const opener = useRef(typeof HTMLElement !== 'undefined' && active instanceof HTMLElement && active !== document.body ? active : null)
   const { refs, context, elements } = useFloating({
     open: true,
     onOpenChange: (_, event) => {
@@ -21,6 +25,14 @@ const ModalBackdrop = (
   })
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  // A relation replaces its own link inside the same dialog. WebKit removes the focused
+  // link without firing focusout, so restoreFocus alone cannot keep Escape in the dialog.
+  useLayoutEffect(() => {
+    const dialog = refs.floating.current
+    if (!dialog || !focusKey) return
+    const { activeElement, body } = dialog.ownerDocument
+    if (activeElement === body || dialog.contains(activeElement)) dialog.focus({ preventScroll: true })
+  }, [focusKey, refs.floating])
   useEffect(() => {
     const el = elements.floating
     if (!el) return
@@ -40,7 +52,7 @@ const ModalBackdrop = (
   return (
     <FloatingPortal>
       <FloatingOverlay lockScroll {...rest} ref={refs.setReference} {...backdropProps}>
-        <FloatingFocusManager context={context} initialFocus={refs.floating}>
+        <FloatingFocusManager context={context} initialFocus={refs.floating} returnFocus={opener}>
           <div
             className="modal"
             role="dialog"
