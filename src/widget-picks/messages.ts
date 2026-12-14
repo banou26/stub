@@ -1,6 +1,6 @@
 // The widget's words, written as stub writes its own (src/i18n): each message's English is its id, so `formatjs
 // extract` finds these and `npm run i18n:check` holds every catalogue in src/locales to them. Import free, so
-// vite.config.ts and vite.widget.config.ts read the ids at build time.
+// vite.config.ts reads the ids at build time.
 
 /** One of the widget's messages, as react-intl's MessageDescriptor holds it. */
 export type Message = { readonly id: string, readonly defaultMessage: string }
@@ -32,6 +32,8 @@ const OWN = defineMessages({
 export const MESSAGES = {
   ...OWN,
   ...defineMessages({
+    loading: { id: 'Loading...', defaultMessage: 'Loading...' },
+    cancel: { id: 'Cancel', defaultMessage: 'Cancel' },
     search: { id: 'Search', defaultMessage: 'Search' },
     searchAnime: { id: 'Search anime…', defaultMessage: 'Search anime…' },
     searching: { id: 'Searching...', defaultMessage: 'Searching...' },

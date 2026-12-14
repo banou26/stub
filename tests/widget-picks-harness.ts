@@ -4,13 +4,11 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite-plus'
+import preact from '@preact/preset-vite'
+import { widgetCatalogues } from '../scripts/widget-catalogues'
 
-// What tests/widget-picks.spec.ts runs the widget in: a made Social page at https://social.test (tests/widget-picks-host.ts),
-// the widget's own document at https://widget.test, built by vite.widget.config.ts with FKN's connection made over
-// postMessage (tests/widget-picks-packages.ts), AniList's picture host answering made covers (flat colours and
-// shapes, none of AniList's art), and its API the recorded answers of tests/fixtures/widget-picks. Both pages are cross
-// origin isolated, as Social's may be. Any other request is refused, and every request is kept in `seen`.
-
+// Social and the catalogue transport are fixtures. The two real GraphQL documents,
+// picker, shelf and Social protocol run inside a cross-origin isolated frame.
 export const ROOT = join(import.meta.dirname, '..')
 
 type Media = { id: number, title: { english: string | null, romaji: string | null, native: string | null }, coverImage: { extraLarge: string }, format: string, seasonYear: number | null }
@@ -29,22 +27,33 @@ export const buildHarness = async () => {
     build: { outDir: dir, emptyOutDir: false, target: 'esnext', rollupOptions: { input: join(ROOT, 'tests/widget-picks-host.ts'), output: { entryFileNames: 'host.js' } } },
   })
   await build({
-    configFile: join(ROOT, 'vite.widget.config.ts'),
+    configFile: false,
+    publicDir: false,
+    define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+    plugins: [widgetCatalogues, preact({ jsxImportSource: '@emotion/react' })],
     root: ROOT,
     logLevel: 'error',
-    build: { outDir: dir },
-    resolve: { alias: { '@fkn/lib/packages': join(ROOT, 'tests/widget-picks-packages.ts') } },
+    build: {
+      outDir: dir, emptyOutDir: false, target: 'esnext',
+      lib: { entry: join(ROOT, 'src/widget-picks/index.ts'), formats: ['es'], fileName: () => 'widget-picks.js' },
+      rollupOptions: { output: { codeSplitting: false } },
+    },
+    resolve: { alias: {
+      react: 'preact/compat', 'react-dom': 'preact/compat', 'react/jsx-runtime': 'preact/jsx-runtime',
+      '../urql': join(ROOT, 'tests/widget-picks-client.ts'),
+      '@fkn/lib/packages': join(ROOT, 'tests/widget-picks-packages.ts'),
+    } },
   })
   return dir
 }
 
 /** What the made hosts do now, changed between steps. */
-export type Knobs = { coverFails: (file: string) => boolean, searchFails: boolean, searchDelay: number }
+export type Knobs = { coverFails: (file: string) => boolean, searchFails: boolean, searchDelay: number, title?: (id: number) => string | undefined, unavailable?: boolean, detailDelay?: number }
 
 export const knobsOf = (): Knobs => ({ coverFails: () => false, searchFails: false, searchDelay: 100 })
 
 /** A request the page or the widget made, with what it sent. */
-export type Seen = { host: string, path: string, method: string, headers: Record<string, string> }
+export type Seen = { host: string, path: string, method: string, headers: Record<string, string>, input?: { uri?: string, search?: string, categories?: string[] } }
 
 const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"></head><body><script type="module" src="/host.js"></script></body></html>'
 // the platform loads a package's entry as one module script in a sandbox document
@@ -69,13 +78,30 @@ export const answerOf = (search: string): Media[] => {
   return FIXTURE.media.filter(one => words.every(word => [one.title.english, one.title.romaji, one.title.native].some(title => title?.toLowerCase().includes(word)))).slice(0, 8)
 }
 
+// Opaque origins deliberately unlike any provider in the app. The detail answer
+// grows a different aggregate to prove the widget saves what Stub selected.
+export const savedUri = (id: number) => `ag:(archive:run-${id},shelf:${id},third:${id})`
+const card = (id: number, details: boolean, override?: string) => {
+  const recorded = FIXTURE.media.find(item => item.id === id)
+  const old = FIXTURE.picks.find(([name]) => Number(/(\d+)-/.exec(name)?.[1]) === id)
+  if (!old && !recorded) return null
+  const title = override ?? old?.[1] ?? recorded?.title.english ?? recorded?.title.romaji
+  const file = old?.[0] ?? recorded?.coverImage.extraLarge.split('/').pop()
+  return {
+    _id: String(id), uri: details ? savedUri(id) : `ag:(shelf:${id})`, titles: [{ title }], handles: [],
+    type: recorded?.format ?? 'TV', seasonYear: recorded?.seasonYear, shortDescriptions: [], settled: true,
+    covers: file ? [{ url: `https://s4.anilist.co/test/medium/${file}` }] : [],
+  }
+}
+
 const ISOLATED = { 'cross-origin-embedder-policy': 'require-corp' }
 
 /** Answers every request of `context` as described above. */
 export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: Knobs) => context.route('**/*', async (route) => {
   const request = route.request()
   const url = new URL(request.url())
-  seen.push({ host: url.host, path: url.pathname, method: request.method(), headers: await request.allHeaders() })
+  const input = url.pathname === '/catalogue' ? request.postDataJSON()?.variables?.input as Seen['input'] : undefined
+  seen.push({ host: url.host, path: url.pathname, method: request.method(), headers: await request.allHeaders(), input })
   if (url.host === 'social.test') {
     const headers = { ...ISOLATED, 'cross-origin-opener-policy': 'same-origin' }
     return url.pathname === '/host.js'
@@ -84,8 +110,24 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
   }
   if (url.host === 'widget.test') {
     const headers: Record<string, string> = { ...ISOLATED, 'cross-origin-resource-policy': 'cross-origin' }
-    // FKN's network rule, as the design round emulated it: neither AniList host may be reached
-    if (url.searchParams.has('csp')) headers['content-security-policy'] = "connect-src 'self'; img-src 'self' data: blob:"
+    if (url.searchParams.has('csp')) headers['content-security-policy'] = "img-src 'self' data: blob:"
+    if (url.pathname === '/catalogue') {
+      const { operationName } = request.postDataJSON() as { operationName: string }
+      if (operationName === 'SearchMediaPage' && input?.search) {
+        if (knobs.searchFails) return route.abort('internetdisconnected')
+        await new Promise(resolve => setTimeout(resolve, knobs.searchDelay))
+        return route.fulfill({ headers, json: { data: { mediaPage: {
+          settled: true, nodes: answerOf(input.search).map(({ id }) => card(id, false)),
+        } } } })
+      }
+      if (operationName === 'GetMediaDetails' && input?.uri) {
+        if (knobs.detailDelay) await new Promise(resolve => setTimeout(resolve, knobs.detailDelay))
+        const id = Number(/(?:shelf|anilist|third):(\d+)/.exec(input.uri)?.[1])
+        const media = knobs.unavailable ? null : card(id, true, knobs.title?.(id))
+        return route.fulfill({ headers, json: { data: { media } } })
+      }
+      return route.abort()
+    }
     return url.pathname === '/widget-picks.js'
       ? route.fulfill({ headers: { ...headers, 'content-type': 'text/javascript' }, body: readFileSync(join(dir, 'widget-picks.js')) })
       : route.fulfill({ headers: { ...headers, 'content-type': 'text/html' }, body: WIDGET_PAGE })
@@ -97,14 +139,6 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
     const cors: Record<string, string> = origin ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}
     if (knobs.coverFails(name)) return route.fulfill({ status: 404, headers: cors, body: '' })
     return route.fulfill({ headers: { ...cors, 'content-type': 'image/svg+xml' }, body: madeCover(name, size) })
-  }
-  if (url.host === 'graphql.anilist.co') {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Accept,Content-Type', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
-    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' })
-    if (knobs.searchFails) return route.abort('internetdisconnected')
-    await new Promise(resolve => setTimeout(resolve, knobs.searchDelay))
-    const { variables } = JSON.parse(request.postData() ?? '{}') as { variables?: { search?: string } }
-    return route.fulfill({ headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: { Page: { media: answerOf(variables?.search ?? '') } } }) })
   }
   return route.abort('blockedbyclient')
 })

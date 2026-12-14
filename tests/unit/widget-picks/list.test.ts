@@ -6,8 +6,8 @@ import { added, focusAfterRemove, holds, moved, offerOf, removed } from '../../.
 
 // What the picker does to the holder's list at each press, before it saves the result.
 
-const picks = (count: number): AnimePick[] => Array.from({ length: count }, (_, index) => [`bx${index + 1}-abcdefghijkl.jpg`, `Work ${index + 1}`])
-const FRIEREN: AnimePick = ['bx154587-qQTzQnEJJ3oB.jpg', 'Frieren: Beyond Journey’s End']
+const picks = (count: number): AnimePick[] => Array.from({ length: count }, (_, index): AnimePick => `ag:(show:${index+1})`)
+const FRIEREN: AnimePick = 'ag:(first:154587,second:52991)'
 
 describe('Add', () => {
   test('adds a work last', () => {
@@ -15,8 +15,8 @@ describe('Add', () => {
     expect(offerOf(picks(2), FRIEREN)).toBe('add')
   })
 
-  test('a work picked already is Added, by its id whatever its cover or title', () => {
-    const list = [...picks(2), [154587, 'Sousou no Frieren'] as AnimePick]
+  test('a work picked already is Added, by a shared handle', () => {
+    const list = [...picks(2), 'ag:(second:52991,third:9)' as const]
     expect(holds(list, FRIEREN)).toBe(true)
     expect(offerOf(list, FRIEREN)).toBe('added')
     expect(added(list, FRIEREN)).toBe(list)
@@ -33,8 +33,8 @@ describe('Add', () => {
 
 describe('Move up and Move down', () => {
   test('swap a pick with its neighbour', () => {
-    expect(moved(picks(3), 1, -1).map(pick => pick[1])).toEqual(['Work 2', 'Work 1', 'Work 3'])
-    expect(moved(picks(3), 1, 1).map(pick => pick[1])).toEqual(['Work 1', 'Work 3', 'Work 2'])
+    expect(moved(picks(3), 1, -1)).toEqual(['ag:(show:2)', 'ag:(show:1)', 'ag:(show:3)'])
+    expect(moved(picks(3), 1, 1)).toEqual(['ag:(show:1)', 'ag:(show:3)', 'ag:(show:2)'])
   })
 
   test('leave the list as it is past either end, or for a pick it does not hold', () => {
@@ -48,7 +48,7 @@ describe('Move up and Move down', () => {
 
 describe('Remove', () => {
   test('takes the pick out and keeps the others in order', () => {
-    expect(removed(picks(3), 1).map(pick => pick[1])).toEqual(['Work 1', 'Work 3'])
+    expect(removed(picks(3), 1)).toEqual(['ag:(show:1)', 'ag:(show:3)'])
   })
 
   test('hands the focus to the next pick\'s Remove, else the one before, else the search field', () => {

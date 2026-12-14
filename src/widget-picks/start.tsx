@@ -1,6 +1,8 @@
 import type { Widget as Mount } from '@banou/social'
 
 import { render } from 'preact'
+import { Provider } from 'urql'
+import client from '../urql'
 
 import { themeStyle } from './theme'
 import { Widget } from './widget'
@@ -17,7 +19,7 @@ export const start = (mount: Mount) => {
   const root = document.body.appendChild(document.createElement('div'))
   mount.watch((told) => {
     for (const [name, value] of Object.entries(themeStyle(told?.theme))) html.style.setProperty(name, value)
-    render(<Widget told={told ?? {}} host={mount}/>, root)
+    render(<Provider value={client}><Widget told={told ?? {}} host={mount}/></Provider>, root)
   }).catch(() => {})
   return () => {
     render(null, root)

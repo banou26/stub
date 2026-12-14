@@ -151,7 +151,9 @@ describe('the widget entry check', () => {
     expect(widgetEntryProblems({ ...PICKS, files: ['README.md'] }, treeOf(WIDGET)).join('\n')).toContain('does not publish build/widget-picks.js')
   })
 
-  test('refuses a widget that loads a file beside it, as a split build would', () => {
+  test('permits the shared catalogue chunk and refuses a missing file or the app entry', () => {
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'import "./assets/lib-client.js"', 'build/assets/lib-client.js': 'export {}' }))).toEqual([])
+    expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'import "./index.js"', 'build/index.js': 'app()' })).join()).toContain('imports ./index.js')
     expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'import{a}from"./assets/lib-picks-Dx0.js";a()\n' })).join('\n'))
       .toContain('imports ./assets/lib-picks-Dx0.js')
     expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'const a=()=>import("./assets/lib-fr-Dx0.js")\n' })).join('\n'))
@@ -163,8 +165,7 @@ describe('the widget entry check', () => {
     expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'fetch("data:application/wasm;base64,AGFzbQ")\n' })).join('\n')).toContain('wasm file inlined')
   })
 
-  // @banou/social's module builds its hub client at load, `socialAt("https:social.fkn.app")`, which
-  // vite.widget.config.ts marks pure so the widget carries serveWidget alone
+  // The widget entry speaks only the widget protocol.
   test('refuses Social\'s hub client, by the protocol it connects with, and keeps the widget\'s own', () => {
     expect(widgetEntryProblems(PICKS, treeOf({ 'build/widget-picks.js': 'const t=`social@2`,w=`social-widget@1`;serveWidget(e)\n' })).join('\n'))
       .toContain('carries Social\'s hub client')
@@ -241,13 +242,6 @@ describe('the build script', () => {
     expect(build).toContain('vp build --config vite.lib.config.ts')
     expect(build).toContain('node scripts/check-npm-entry.mjs')
     expect(build.indexOf('vite.lib.config.ts')).toBeLessThan(build.indexOf('check-npm-entry.mjs'))
-  })
-
-  test('builds the widget on its own, after the npm entry and before the check', () => {
-    const build = pkg.scripts.build
-    expect(build).toContain('vp build --config vite.widget.config.ts')
-    expect(build.indexOf('vite.lib.config.ts')).toBeLessThan(build.indexOf('vite.widget.config.ts'))
-    expect(build.indexOf('vite.widget.config.ts')).toBeLessThan(build.indexOf('check-npm-entry.mjs'))
   })
 
   test('publishes the entry the platform loads', () => {

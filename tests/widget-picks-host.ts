@@ -30,7 +30,10 @@ const fixturePicks = FIXTURE.picks as [string, string][]
 const initial = (): WidgetData | undefined => {
   if (params.has('data')) return canonicalWidgetData(JSON.parse(params.get('data')!)) ?? undefined
   const count = Number(params.get('picks') ?? 0)
-  return count > 0 ? { picks: fixturePicks.slice(0, count), v: 1 } : undefined
+  return count > 0 ? { picks: fixturePicks.slice(0, count).map(([file]) => {
+    const id = /(\d+)-/.exec(file)![1]
+    return `ag:(archive:run-${id},shelf:${id},third:${id})`
+  }), v: 2 } : undefined
 }
 
 const harness = {

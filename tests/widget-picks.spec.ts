@@ -5,11 +5,11 @@ import { chromium, expect, test } from '@playwright/test'
 import { rmSync } from 'node:fs'
 
 import { shelfLayout } from '../src/widget-picks/layout'
-import { buildHarness, FIXTURE, frameOf, harnessOf, knobsOf, openWidget, settle, wire } from './widget-picks-harness'
+import { buildHarness, FIXTURE, frameOf, harnessOf, knobsOf, openWidget, savedUri, settle, wire } from './widget-picks-harness'
 
-// Stub's picks widget on a Social page: the real entry (src/widget-picks, built by vite.widget.config.ts) in its own
+// Stub's picks widget on a Social page: the real entry (src/widget-picks) in its own
 // cross origin isolated frame, Social's side of `social-widget@1` made by tests/widget-picks-host.ts after Social's
-// own code, AniList answered from recordings and made covers. See tests/widget-picks-harness.ts.
+// own code, Stub’s catalogue answered from fixtures. See tests/widget-picks-harness.ts.
 
 let dir = ''
 let seen: Seen[] = []
@@ -38,7 +38,12 @@ const hosts = () => seen.reduce<Record<string, number>>((counts, { host, method 
 const covers = () => seen.filter(({ host }) => host === 's4.anilist.co')
 // the file each cover was asked at: small, medium or large
 const files = () => covers().map(({ path }) => path.split('/').at(-2))
-const searches = () => seen.filter(({ host, method }) => host === 'graphql.anilist.co' && method === 'POST')
+const searches = () => seen.filter(entry => entry.input?.search)
+const details = () => seen.filter(entry => entry.input?.uri)
+const select = async (page: Page, title: string) => {
+  await widget(page).getByRole('button', { name: title, exact: true }).click()
+  await widget(page).getByRole('button', { name: 'Add ' + title, exact: true }).click()
+}
 
 /** The frame's size, its document's, and how much of the widget is past either. */
 const sizes = (page: Page) => frameOf(page).evaluate(() => {
@@ -161,16 +166,16 @@ test.describe('a visitor', () => {
     expect((await harnessOf(page)).panel.height).toBeLessThanOrEqual(640)
   })
 
-  test('larger text, with titles near their 120 bytes, still shows every pick whole under Social\'s 640 px', async ({ page }) => {
+  test('larger text, with long catalogue titles, still shows every pick whole under Social\'s 640 px', async ({ page }) => {
     test.setTimeout(120_000)
-    // 119 bytes each, as cutTitle keeps them
+    // Keep the longest labels in the catalogue, not the panel.
     const titles = ['The Misfit of Demon King Academy: History’s Strongest Demon King Reincarnates and Goes to School with His Descendants', '魔王学院の不適合者 ～史上最強の魔王の始祖、転生して子孫たちの学校へ通う～ 第二期']
     const cases: [number, number, Record<string, string | number>][] = [[648, 1, {}], [648, 3, {}], [242, 1, {}], [242, 12, {}], [242, 12, { place: 'editor', editing: 1 }], [312, 12, { place: 'editor', editing: 1 }]]
     for (const [width, count, more] of cases) {
-      const picks = FIXTURE.picks.slice(0, count).map(([cover], index) => [cover, titles[index % 2]])
+      knobs.title = id => titles[id % 2]
       for (const text of ['150%', '200%']) {
         const name = `${count} at ${width} ${JSON.stringify(more)}, text ${text}`
-        await openWidget(page, { ...more, width, data: JSON.stringify({ picks, v: 1 }) })
+        await openWidget(page, { ...more, width, picks: count })
         await frameOf(page).evaluate((size) => { document.documentElement.style.fontSize = size }, text)
         await settle(page)
         const size = await sizes(page)
@@ -184,10 +189,31 @@ test.describe('a visitor', () => {
   test('a press on a pick asks Social to open the work\'s page in Stub, and saves nothing', async ({ page }) => {
     await openWidget(page, { picks: 3 })
     await widget(page).getByText('Attack on Titan').click()
-    await expect.poll(async () => (await harnessOf(page)).opened).toEqual(['https://stub.fkn.app/title/ag:(anilist:16498)'])
+    await expect.poll(async () => (await harnessOf(page)).opened).toEqual([`https://stub.fkn.app/title/${savedUri(16498)}`])
     const { calls, saves } = await harnessOf(page)
     expect(calls).toContain('open true')
     expect(saves).toBe(0)
+  })
+
+  test('loads the saved aggregate again on another visit, without changing Social data', async ({ page }) => {
+    const data = JSON.stringify({ picks: [savedUri(154587), savedUri(16498)], v: 2 })
+    await openWidget(page, { data })
+    await expect(widget(page).locator('[data-pick]')).toHaveText(['Frieren: Beyond Journey’s End', 'Attack on Titan'])
+    knobs.title = id => id === 154587 ? 'Updated title' : undefined
+    await openWidget(page, { data })
+    await expect(widget(page).locator('[data-pick]')).toHaveText(['Updated title', 'Attack on Titan'])
+    expect(details().filter(one => one.input?.uri === savedUri(154587))).toHaveLength(2)
+    expect((await harnessOf(page)).saves).toBe(0)
+    expect(searches()).toHaveLength(0)
+  })
+
+  test('a title no enabled source answers stays on the shelf with its full link', async ({ page }) => {
+    knobs.unavailable = true
+    await openWidget(page, { picks: 1 })
+    const link = widget(page).locator('[data-pick] a')
+    await expect(link).toHaveAttribute('href', 'https://stub.fkn.app/title/' + savedUri(154587))
+    await expect(link).toHaveText(savedUri(154587))
+    expect((await harnessOf(page)).saves).toBe(0)
   })
 
   test('a cover that fails keeps its place and its title, and the others load', async ({ page }) => {
@@ -200,12 +226,12 @@ test.describe('a visitor', () => {
     expect(await lowContrast(frameOf(page))).toEqual([])
   })
 
-  test('where the page\'s rules refuse AniList, the picks keep their titles on plain tiles and still open', async ({ page }) => {
+  test('where the page\'s rules refuse artwork, the picks keep their titles on plain tiles and still open', async ({ page }) => {
     await openWidget(page, { picks: 6, csp: 1 })
     await expect(widget(page).locator('[data-art="missing"]')).toHaveCount(6)
     expect(covers()).toHaveLength(0)
     await widget(page).getByText('Death Note').click()
-    await expect.poll(async () => (await harnessOf(page)).opened).toEqual(['https://stub.fkn.app/title/ag:(anilist:1535)'])
+    await expect.poll(async () => (await harnessOf(page)).opened).toEqual([`https://stub.fkn.app/title/${savedUri(1535)}`])
   })
 
   test('keys alone: one Tab reaches the first pick with the accent ring, Enter opens it', async ({ page }) => {
@@ -216,7 +242,7 @@ test.describe('a visitor', () => {
     await expect(focused).toHaveText('Frieren: Beyond Journey’s End')
     expect(await focused.evaluate(link => [getComputedStyle(link).outlineStyle, getComputedStyle(link).outlineColor])).toEqual(['solid', 'rgb(140, 180, 216)'])
     await page.keyboard.press('Enter')
-    await expect.poll(async () => (await harnessOf(page)).opened).toEqual(['https://stub.fkn.app/title/ag:(anilist:154587)'])
+    await expect.poll(async () => (await harnessOf(page)).opened).toEqual([`https://stub.fkn.app/title/${savedUri(154587)}`])
   })
 
   test('no pick yet is one line in a document of Social\'s 120 px, and no control', async ({ page }) => {
@@ -249,7 +275,10 @@ test.describe('a visitor', () => {
   // Social, which tests/widget-picks-packages.ts stands in for here
   test('requests reach the page, the widget\'s file and one cover a pick, each in CORS mode with no cookie and no referrer', async ({ page }) => {
     await openWidget(page, { picks: 12 })
-    expect(hosts()).toEqual({ 'GET social.test': 2, 'GET widget.test': 2, 'GET s4.anilist.co': 12 })
+    expect(hosts()).toEqual({ 'GET social.test': 2, 'GET widget.test': 2, 'GET s4.anilist.co': 12, 'POST widget.test': 12 })
+    const saved = ((await harnessOf(page)).panel.data as { picks: string[] }).picks
+    expect(details()).toHaveLength(saved.length)
+    expect(new Set(details().map(r => r.input!.uri))).toEqual(new Set(saved))
     for (const { headers } of covers()) {
       expect(headers.referer).toBeUndefined()
       expect(headers.cookie).toBeUndefined()
@@ -263,7 +292,8 @@ test.describe('a visitor', () => {
     const data = { v: 1, look: 'ranked', picks: [[FIXTURE.picks[0]![0], FIXTURE.picks[0]![1], 'a note'], ['not a cover', 'X'], 42, [1535, 'Death Note']], extra: { a: [1, 2] } }
     await openWidget(page, { data: JSON.stringify(data) })
     await expect(widget(page).locator('[data-pick]')).toHaveText(['Frieren: Beyond Journey’s End', 'Death Note'])
-    await expect(widget(page).locator('[data-pick]').nth(1).locator('[data-art]')).toHaveAttribute('data-art', 'missing')
+    await expect(widget(page).locator('[data-pick]').nth(1).locator('[data-art]')).toHaveAttribute('data-art', 'cover')
+    expect((await harnessOf(page)).saves).toBe(0)
     await page.evaluate(() => (window as unknown as { harness: { setData: (data: unknown) => void } }).harness.setData({ picks: 'garbage' } as never))
     await expect(widget(page).getByText('No anime picked yet.')).toBeVisible()
     expect(errors).toEqual([])
@@ -287,7 +317,7 @@ const onScreen = async (scale: number, viewport: { width: number, height: number
   }
 }
 
-test('a 2x computer screen asks AniList\'s 230 px file for every tile and card, the smallest that fills them', async () => {
+test('a 2x computer screen uses the cover URLs supplied by the catalogue', async () => {
   await onScreen(2, COMPUTER.viewport, async (page) => {
     for (const [count, width] of [[1, 648], [3, 648], [6, 648], [12, 648], [12, 910]] as const) {
       seen.length = 0
@@ -298,9 +328,9 @@ test('a 2x computer screen asks AniList\'s 230 px file for every tile and card, 
   })
 })
 
-test('a 3x phone screen asks the 230 px file for 67 px tiles, and the 460 px file for wider tiles and a card', async () => {
+test('a 3x phone screen uses the supplied image without rewriting its path', async () => {
   await onScreen(3, PHONE.viewport, async (page) => {
-    for (const [count, file] of [[12, 'medium'], [6, 'large'], [1, 'large']] as const) {
+    for (const [count, file] of [[12, 'medium'], [6, 'medium'], [1, 'medium']] as const) {
       seen.length = 0
       await openWidget(page, { picks: count, width: 312 })
       expect(await frameOf(page).evaluate(() => devicePixelRatio)).toBe(3)
@@ -376,16 +406,17 @@ test.describe('the holder in Social\'s editor', () => {
     await expect(widget(page).locator('[data-found]')).toHaveCount(6)
     expect(searches()).toHaveLength(1)
     const [search] = searches()
+    expect(search!.input).toEqual({ search: 'frieren', categories: ['ANIME'] })
     expect(search!.headers['content-type']).toBe('application/json')
     expect(search!.headers.referer).toBeUndefined()
     expect(search!.headers.cookie).toBeUndefined()
 
     const write = async (count: number) => expect.poll(async () => (await harnessOf(page)).writes.length).toBe(count)
-    await widget(page).getByRole('button', { name: 'Add Frieren: Beyond Journey’s End', exact: true }).click()
+    await select(page, 'Frieren: Beyond Journey’s End')
     await write(1)
-    await expect(widget(page).locator('[data-found="154587"] button')).toHaveText('Added')
+    await expect(widget(page).locator('[data-found="ag:(shelf:154587)"] .acts')).toHaveText('Added')
     await expect(widget(page).getByRole('status')).toHaveText('Saved')
-    await widget(page).getByRole('button', { name: 'Add Sousou no Frieren 3rd Season' }).click()
+    await select(page, 'Sousou no Frieren 3rd Season')
     await write(2)
     await widget(page).getByRole('button', { name: 'Move Sousou no Frieren 3rd Season up' }).click()
     await write(3)
@@ -398,10 +429,10 @@ test.describe('the holder in Social\'s editor', () => {
 
     const { writes, saves } = await harnessOf(page)
     expect(writes).toEqual([
-      { picks: [['bx154587-qQTzQnEJJ3oB.jpg', 'Frieren: Beyond Journey’s End']], v: 1 },
-      { picks: [['bx154587-qQTzQnEJJ3oB.jpg', 'Frieren: Beyond Journey’s End'], ['bx209939-g2Njkml1rheG.jpg', 'Sousou no Frieren 3rd Season']], v: 1 },
-      { picks: [['bx209939-g2Njkml1rheG.jpg', 'Sousou no Frieren 3rd Season'], ['bx154587-qQTzQnEJJ3oB.jpg', 'Frieren: Beyond Journey’s End']], v: 1 },
-      { picks: [['bx154587-qQTzQnEJJ3oB.jpg', 'Frieren: Beyond Journey’s End']], v: 1 },
+      { picks: [savedUri(154587)], v: 2 },
+      { picks: [savedUri(154587), savedUri(209939)], v: 2 },
+      { picks: [savedUri(209939), savedUri(154587)], v: 2 },
+      { picks: [savedUri(154587)], v: 2 },
     ])
     expect(saves).toBe(4)
 
@@ -417,8 +448,24 @@ test.describe('the holder in Social\'s editor', () => {
     await expect(widget(page).getByRole('searchbox', { name: 'Search' })).toBeFocused()
 
     expect(await stored(frame)).toEqual({ local: 0, session: 0, databases: 0, caches: 0, cookie: '', files: [] })
-    // a preflight, where the browser sends one, is AniList's too
-    expect(Object.keys(hosts()).filter(key => !key.startsWith('OPTIONS ')).sort()).toEqual(['GET s4.anilist.co', 'GET social.test', 'GET widget.test', 'POST graphql.anilist.co'])
+    // The only metadata calls are Stub's two subscriptions.
+    expect(Object.keys(hosts()).filter(key => !key.startsWith('OPTIONS ')).sort()).toEqual(['GET s4.anilist.co', 'GET social.test', 'GET widget.test', 'POST widget.test'])
+  })
+
+  test('only the selected search hit requests details and a cancelled answer never saves', async ({ page }) => {
+    knobs.detailDelay = 1100
+    await openWidget(page, { place: 'editor', editing: 1 })
+    await widget(page).locator('[data-edit]').click()
+    await widget(page).getByRole('searchbox').fill('frieren')
+    await expect(widget(page).locator('[data-found]')).toHaveCount(6)
+    expect(details()).toHaveLength(0)
+    await widget(page).locator('[data-found="ag:(shelf:154587)"] button').click()
+    await expect(widget(page).locator('[data-add]')).toHaveAttribute('aria-disabled', 'true')
+    await expect.poll(() => details().length).toBe(1)
+    await widget(page).getByRole('button', { name: 'Cancel' }).click()
+    await select(page, 'Sousou no Frieren 3rd Season')
+    await expect.poll(async () => (await harnessOf(page)).writes).toEqual([{ picks: [savedUri(209939)], v: 2 }])
+    expect(details().map(one => one.input!.uri)).toContain('ag:(shelf:209939)')
   })
 
   test('with 12 picks the 13th is Full and saves nothing', async ({ page }) => {
@@ -426,7 +473,7 @@ test.describe('the holder in Social\'s editor', () => {
     await widget(page).getByRole('button', { name: 'Edit picks' }).click()
     await widget(page).getByRole('searchbox', { name: 'Search' }).fill('frieren')
     await expect(widget(page).locator('[data-found]')).toHaveCount(6)
-    await expect(widget(page).locator('[data-found="154587"] button')).toHaveText('Added')
+    await expect(widget(page).locator('[data-found="ag:(shelf:154587)"] .acts')).toHaveText('Added')
     await expect(widget(page).locator('[data-offer="full"]')).toHaveCount(5)
     // a press on a control drawn as unavailable, which Playwright would not make on its own
     await widget(page).locator('[data-offer="full"]').first().click({ force: true })
@@ -446,7 +493,7 @@ test.describe('the holder in Social\'s editor', () => {
     await page.evaluate(() => { (window as unknown as { harness: { failSaves: boolean } }).harness.failSaves = false })
     await widget(page).getByRole('button', { name: 'Try again' }).click()
     await expect(widget(page).getByRole('status')).toHaveText('Saved')
-    expect(((await harnessOf(page)).panel.data as { picks: string[][] }).picks.map(pick => pick[1])).toEqual(['Attack on Titan', 'Frieren: Beyond Journey’s End'])
+    expect(((await harnessOf(page)).panel.data as { picks: string[] }).picks).toEqual([savedUri(16498), savedUri(154587)])
   })
 
   test('Done waits for the last save, tries a failed one again, and stays open while it fails', async ({ page }) => {
@@ -510,11 +557,11 @@ test.describe('the holder in Social\'s editor', () => {
       await page.evaluate(() => { (window as unknown as { harness: { failSaves: boolean } }).harness.failSaves = false })
       await picker.locator('[data-done]').click()
       await expect(picker.locator('[data-pick]')).toHaveCount(1)
-      expect(((await harnessOf(page)).panel.data as { picks: string[][] }).picks.map(pick => pick[1])).toEqual(['Frieren: Beyond Journey’s End'])
+      expect(((await harnessOf(page)).panel.data as { picks: string[] }).picks).toEqual([savedUri(154587)])
     })
   }
 
-  test('a search that does not answer offers Retry, one the page refuses offers none', async ({ page }) => {
+  test('a catalogue search that fails offers Retry', async ({ page }) => {
     knobs.searchFails = true
     await openWidget(page, { place: 'editor', editing: 1, picks: 1 })
     await widget(page).getByRole('button', { name: 'Edit picks' }).click()
@@ -524,13 +571,6 @@ test.describe('the holder in Social\'s editor', () => {
     await widget(page).getByRole('button', { name: 'Retry' }).click()
     await expect(widget(page).locator('[data-found]')).toHaveCount(3)
 
-    await openWidget(page, { place: 'editor', editing: 1, picks: 1, csp: 1 })
-    await widget(page).getByRole('button', { name: 'Edit picks' }).click()
-    const before = searches().length
-    await widget(page).getByRole('searchbox', { name: 'Search' }).fill('misfit')
-    await expect(widget(page).getByText('Search is not allowed here.')).toBeVisible()
-    await expect(widget(page).getByRole('button', { name: 'Retry' })).toHaveCount(0)
-    expect(searches()).toHaveLength(before)
   })
 
   test('keys alone: open the picker, search, add, move, clear, Done, each with the keyboard', async ({ page }) => {
@@ -546,6 +586,9 @@ test.describe('the holder in Social\'s editor', () => {
     await page.keyboard.press('Tab')
     await expect(widget(page).getByRole('button', { name: 'Clear search' })).toBeFocused()
     await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+    await expect(widget(page).locator('[data-add]')).toHaveText('Add')
+    await expect(widget(page).locator('[data-add]')).toBeFocused()
     await page.keyboard.press('Enter')
     await expect.poll(async () => (await harnessOf(page)).writes.length).toBe(1)
     await expect(widget(page).locator('[data-row]')).toHaveCount(2)
@@ -635,7 +678,8 @@ test.describe('right to left', () => {
     await widget(page).locator('[data-edit]').click()
     await widget(page).getByRole('searchbox').fill('frieren')
     await expect(widget(page).locator('[data-found]')).toHaveCount(6)
-    await expect(widget(page).locator('[data-found="209939"] button')).toHaveAttribute('aria-label', 'إضافة \u2068Sousou no Frieren 3rd Season\u2069')
+    await widget(page).locator('[data-found="ag:(shelf:209939)"] button').click()
+    await expect(widget(page).locator('[data-add]')).toHaveAttribute('aria-label', 'إضافة \u2068Sousou no Frieren 3rd Season\u2069')
     expect(await lowContrast(frameOf(page))).toEqual([])
   })
 })

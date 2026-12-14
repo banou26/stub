@@ -5,9 +5,9 @@ import { MESSAGE_IDS } from './messages'
 
 type Catalogue = Readonly<Record<string, string>>
 
-// Eager, so the widget is one file. vite.widget.config.ts keeps the widget's messages alone of each catalogue, so its
+// The widget catalogue import in vite.config.ts keeps the widget's messages alone of each catalogue, so its
 // bundle carries its own words and no other of stub's
-const FILES = import.meta.glob('../locales/*.json', { eager: true, import: 'default' }) as Record<string, Catalogue>
+const FILES = import.meta.glob('../locales/*.json', { eager: true, import: 'default', query: '?widget' }) as Record<string, Catalogue>
 
 /**
  * Each catalogue of `files`, by its path, that holds every word of the widget, by its language's tag: a language is
@@ -20,7 +20,7 @@ export const completeOf = (files: Readonly<Record<string, Catalogue>>): Record<s
 /** Each language the widget has every word of, by its tag, English aside. */
 export const CATALOGUES: Readonly<Record<string, Catalogue>> = completeOf(FILES)
 
-// src/i18n/languages.ts's list, which that module cannot lend: it reads the settings store, and the widget keeps none
+// Use the frame's own language for the controls without changing any application setting.
 const RIGHT_TO_LEFT = new Set(['ar', 'ckb', 'dv', 'fa', 'he', 'ps', 'sd', 'ug', 'ur', 'yi'])
 
 /**

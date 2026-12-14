@@ -26,6 +26,6 @@ interface ImportMeta {
    * vite's glob import, in the two forms used: each matching file's default export by its path, `eager` at once or
    * else through a lazy importer.
    */
-  glob<T>(pattern: string, options: { import: 'default', eager: true }): Record<string, T>
+  glob<T>(pattern: string, options: { import: 'default', eager: true, query?: string }): Record<string, T>
   glob<T>(pattern: string, options: { import: 'default' }): Record<string, () => Promise<T>>
 }

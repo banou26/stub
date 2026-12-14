@@ -35,7 +35,7 @@ const View = ({ host, picks, holder, onEdit, edit }: {
 }) => {
   const root = useRef<HTMLDivElement>(null)
   useFit(host, root)
-  const open = (pick: AnimePick) => { void host.open(stubLink(pick[0])).catch(() => false) }
+  const open = (pick: AnimePick) => { void host.open(stubLink(pick)).catch(() => false) }
   if (picks.length === 0) {
     return (
       <div ref={root} css={viewStyle} data-state="empty">

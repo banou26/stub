@@ -47,9 +47,11 @@ test('names everything stub keeps, from the list the completeness test pins', ()
   for (const item of STORED) expect(page, item.id).toContain(item.title)
 })
 
-test('distinguishes loading the Social shelf from searching to add a pick', () => {
+test('the Social shelf keeps the selection without a separate copy of the artwork or a dedicated search provider', () => {
   const { text: page } = text()
-  expect(page).toContain('Social saves your chosen titles and cover references with your page. When you load Anime picks, your browser requests covers from s4.anilist.co. When you search for an anime to add, it sends your search to graphql.anilist.co. Both AniList services receive your IP address. The widget keeps no separate copy of your picks in browser storage.')
+  expect(page).toContain('Social saves your chosen titles with your page. The widget keeps no separate copy of your picks in browser storage.')
+  expect(page).not.toContain('chosen titles and cover references')
+  expect(page).not.toContain('When you search for an anime to add, it sends your search to')
 })
 
 // STUB-58 (publish what you watch to your Social profile)

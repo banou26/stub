@@ -1,9 +1,10 @@
 import type { AnimePick } from './data'
 
-import { fits, idOf } from './data'
+import { matchAggregatedUris } from '../utils/uri'
+import { fits } from './data'
 
 /** Whether `picks` holds the work `pick` names. */
-export const holds = (picks: readonly AnimePick[], pick: AnimePick) => picks.some(one => idOf(one[0]) === idOf(pick[0]))
+export const holds = (picks: readonly AnimePick[], pick: AnimePick) => picks.some(one => matchAggregatedUris(one, pick))
 
 /** What an answer of the search offers: Add, or Added once picked, or Full when the panel has no room for it. */
 export const offerOf = (picks: readonly AnimePick[], pick: AnimePick): 'add' | 'added' | 'full' =>

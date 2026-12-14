@@ -164,7 +164,7 @@ const SOCIAL_HUB = /\bsocial@\d/
 
 /**
  * Every widget needs a nonempty entry at its declared path. Home shares the app's chunks, checked by pageFiles.
- * The picks shelf is deliberately self-contained and independent of the visitor's Stub storage.
+ * The Social entry shares Stub’s catalogue chunks. Its panel data still belongs to Social alone.
  *
  * @returns {string[]} one line per problem, each naming the file it is about
  */
@@ -177,13 +177,18 @@ export const widgetEntryProblems = (pkg, tree) => (pkg.fkn?.widgets ?? []).flatM
   if (ORIGIN_ROOT_ASSET.test(code)) problems.push(`${path} names an origin-root '/assets/...' path, which its frame cannot resolve`)
   if (protocol !== 'social-widget@1') return problems
   const imported = [...code.matchAll(IMPORTED)].map(([, specifier]) => specifier)
-  if (imported.length) problems.push(`${path} imports ${imported.join(', ')}, where a widget is one file the platform loads alone`)
+  for (const specifier of imported) {
+    const dep = posix.join(posix.dirname(path), specifier)
+    if (!dep.startsWith('build/assets/lib-') || !tree.read(dep)?.trim()) {
+      problems.push(`${path} imports ${specifier}, expected a packaged shared library chunk`)
+    }
+  }
   const inlined = code.match(INLINED)
   if (inlined) problems.push(`${path} carries a ${inlined[1] ?? inlined[2] ?? inlined[3]} file inlined as base64`)
   const stored = code.match(STORAGE)
   if (stored) problems.push(`${path} names ${stored[0]}, and a widget on a Social page keeps nothing in the browser`)
   const hub = code.match(SOCIAL_HUB)
-  if (hub) problems.push(`${path} carries Social's hub client (${hub[0]}), where a widget holds serveWidget alone: see vite.widget.config.ts on socialAt`)
+  if (hub) problems.push(`${path} carries Social's hub client (${hub[0]}), where a widget holds serveWidget alone: the hub belongs to the app`)
   return problems
 })
 

@@ -121,10 +121,8 @@ const Privacy = () => (
     </p>
 
     <p>
-      Social saves your chosen titles and cover references with your page. When you load Anime picks,
-      your browser requests covers from s4.anilist.co. When you search for an anime to add, it sends
-      your search to graphql.anilist.co. Both AniList services receive your IP address. The widget
-      keeps no separate copy of your picks in browser storage.
+      Social saves your chosen titles with your page. The widget keeps no separate copy of your picks
+      in browser storage.
     </p>
 
     <h2>Network requests &amp; third parties</h2>

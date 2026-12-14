@@ -3,7 +3,10 @@ import type { AnimePick } from './data'
 import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/hooks'
 
-import { coverSources, MAX_PICKS, stubLink } from './data'
+import { useDetails, type Card } from './catalogue'
+import { MAX_PICKS, stubLink } from './data'
+import { MESSAGES } from './messages'
+import { t } from './words'
 import { PADDING, shelfLayout } from './layout'
 import { FULL_HEIGHT } from './ui'
 
@@ -18,23 +21,31 @@ const artStyle = css`
   img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
 `
 
-/**
- * A cover from AniList's picture host, `sizes` its drawn width so the browser asks the smallest file that fills it.
- * Asked in CORS mode (a frame Social mounts cross-origin isolated loads no picture without it, since the host sends no
- * Cross-Origin-Resource-Policy), with no cookie and no referrer, and at once: a frame's lazy pictures wait on the
- * page's scrolling, not the frame's. Until it comes, and when it never does, the tile stays a plain surface: the
- * title is drawn beside it or under it.
- */
-export const Art = ({ pick, sizes }: { pick: AnimePick, sizes: string }) => {
-  const [failed, setFailed] = useState(false)
-  const sources = coverSources(pick[0])
+/** Try Stub's ranked covers in order. The visible image does the loading, so no probe
+ * duplicates the request or sends a different referrer from this isolated frame. */
+export const Art = ({ media }: { media?: Card }) => {
+  const [failed, setFailed] = useState(new Set<string>())
+  const cover = media?.covers.find(image => image.url && !failed.has(image.url))?.url
   return (
-    <span css={artStyle} aria-hidden="true" data-art={failed || !sources ? 'missing' : 'cover'}>
-      {sources && !failed && (
-        <img referrerPolicy="no-referrer" crossOrigin="anonymous" alt="" decoding="async" sizes={sizes} srcSet={sources.srcSet} src={sources.src}
-          onError={() => setFailed(true)}/>
-      )}
+    <span css={artStyle} aria-hidden="true" data-art={cover ? 'cover' : 'missing'}>
+      {cover && <img referrerPolicy="no-referrer" crossOrigin="anonymous" alt="" decoding="async" src={cover}
+        onError={() => setFailed(previous => new Set(previous).add(cover))}/>}
     </span>
+  )
+}
+
+const Tile = ({ uri, open }: { uri: AnimePick, open: (pick: AnimePick) => void }) => {
+  const media = useDetails(uri)
+  const title = media?.titles.at(0)?.title ?? (media === undefined ? t(MESSAGES.loading) : uri)
+  return (
+    <li data-pick>
+      <a href={stubLink(uri)} title={title}
+        onClick={(event) => { event.preventDefault(); open(uri) }}
+        onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); open(uri) } }}>
+        <Art media={media ?? undefined}/>
+        <span className="title" dir="auto">{title}</span>
+      </a>
+    </li>
   )
 }
 
@@ -95,16 +106,7 @@ export const Shelf = ({ picks: all, open }: { picks: readonly AnimePick[], open:
   return (
     <ul css={shelfStyle} data-kind={layout.kind} data-columns={layout.columns}
       style={{ gridTemplateColumns: columns, gap: `12px ${layout.gap}px`, '--cover': `${layout.cover}px`, '--rows': Math.ceil(picks.length / layout.columns) }}>
-      {picks.map(pick => (
-        <li key={pick[0]} data-pick>
-          <a href={stubLink(pick[0])} title={pick[1]}
-            onClick={(event) => { event.preventDefault(); open(pick) }}
-            onAuxClick={(event) => { if (event.button === 1) { event.preventDefault(); open(pick) } }}>
-            <Art pick={pick} sizes={`${Math.ceil(layout.cover)}px`}/>
-            <span className="title" dir="auto">{pick[1]}</span>
-          </a>
-        </li>
-      ))}
+      {picks.map(uri => <Tile key={uri} uri={uri} open={open}/>)}
     </ul>
   )
 }

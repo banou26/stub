@@ -1,13 +1,15 @@
 import type { WidgetHost } from '@banou/social'
-import type { AnimePick, Found } from './data'
+import type { AnimePick } from './data'
 import type { Message } from './messages'
 
 import { css } from '@emotion/react'
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
-import { Refused, searchAnime } from './anilist'
-import { dataOf, idOf, pickFrom } from './data'
+import { useSubscription } from 'urql'
+import { SearchMediaPageDocument, MediaCategory, type SearchCardFragment } from '../generated/graphql'
+import { useDetails, type Card } from './catalogue'
+import { dataOf, isPick } from './data'
 import { useFit } from './fit'
 import { added, focusAfterRemove, moved, offerOf, removed } from './list'
 import { MESSAGES } from './messages'
@@ -15,7 +17,7 @@ import { Art } from './shelf'
 import { buttonStyle, FULL_HEIGHT } from './ui'
 import { isRightToLeft, LANGUAGE, t } from './words'
 
-/** How long the search waits after the last key, and how many characters it needs, before it asks AniList. */
+/** How long the search waits after the last key, and how many characters it needs, before it asks Stub. */
 export const SEARCH_DELAY_MS = 350
 export const SEARCH_MIN_LENGTH = 2
 
@@ -24,7 +26,7 @@ const FORMATS: Readonly<Record<string, Message>> = {
 }
 
 // a found work's year and format, isolated right to left as stub's own facts are (src/i18n, `joinFacts`)
-const factsOf = ({ seasonYear, format }: Found) => {
+const factsOf = ({ seasonYear, type: format }: Card) => {
   const facts = [seasonYear ? String(seasonYear) : '', format && FORMATS[format] ? t(FORMATS[format]) : ''].filter(Boolean)
   return (isRightToLeft(LANGUAGE) ? facts.map(fact => `\u2068${fact}\u2069`) : facts).join(' · ')
 }
@@ -66,7 +68,17 @@ const pickerStyle = css`
     padding: 4px;
     border-radius: 6px;
   }
-  .found .row { grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-areas: 'art text acts'; }
+  .found button.row {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas: 'art text acts';
+    text-align: start;
+    inline-size: 100%;
+    background: transparent;
+    border: 1px solid var(--control);
+    cursor: pointer;
+  }
+  .found button.row[aria-disabled='true'] { cursor: default; border-color: var(--line); }
+  .found button.row:dir(rtl) svg { transform: scaleX(-1); }
   .num { grid-area: num; color: var(--muted); font-variant-numeric: tabular-nums; text-align: end; }
   .row > span[data-art] { grid-area: art; }
   .text { grid-area: text; display: grid; gap: 2px; min-inline-size: 0; }
@@ -76,7 +88,12 @@ const pickerStyle = css`
   .acts { grid-area: acts; display: flex; gap: 2px; }
   .acts button { padding-inline: 0; }
   .found .acts button { padding-inline: 12px; }
+  .found .row svg { inline-size: 18px; block-size: 18px; }
   .field { display: flex; gap: 6px; }
+  .details { display: grid; gap: 10px; min-inline-size: 0; overflow-wrap: anywhere; }
+  .details [data-art] { inline-size: min(104px, 45%); }
+  .details .acts { grid-area: auto; flex-wrap: wrap; gap: 8px; }
+  .details p { margin: 0; }
   .foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .foot .end { margin-inline-start: auto; }
   @container picker (max-width: 559px) {
@@ -88,7 +105,103 @@ const pickerStyle = css`
   }
 `
 
-type Search = { state: 'idle' | 'searching' | 'done' | 'failed' | 'refused', items: Found[], term: string }
+type Hit = SearchCardFragment & { uri: AnimePick }
+type Actions = { picks: readonly AnimePick[], add: (uri: AnimePick) => void }
+
+const Selection = ({ card, picks, add, cancel }: Actions & { card: Hit, cancel: () => void }) => {
+  const answer = useDetails(card.uri)
+  const media = answer ?? card
+  // The first detail result can still be the search card. Wait for Stub's sources
+  // to settle, then save the URI of the confirmed detail, exactly as returned.
+  const waiting = answer === undefined || answer?.settled === false
+  const uri = media.uri
+  const name = media.titles[0]?.title ?? card.titles[0]?.title ?? uri
+  const offer = isPick(uri) ? offerOf(picks, uri) : 'full'
+  const button = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => { button.current?.focus() }, [])
+  return (
+    <div className="details" data-details={uri} onKeyDown={event => { if (event.key === 'Escape') cancel() }}>
+      <Art media={media}/>
+      <strong dir="auto">{name}</strong>
+      <p className="facts">{factsOf(media)}</p>
+      <p dir="auto">{card.shortDescriptions[0]?.shortDescription}</p>
+      <div className="acts">
+        <button ref={button} type="button" css={buttonStyle} className="primary" data-add
+          aria-label={!waiting && offer === 'add' ? t(MESSAGES.addName, { name }) : undefined}
+          aria-disabled={waiting || offer !== 'add'}
+          onClick={() => { if (!waiting && offer === 'add' && isPick(uri)) { add(uri); cancel() } }}>
+          {t(waiting ? MESSAGES.loading : offer === 'added' ? MESSAGES.added : offer === 'full' ? MESSAGES.full : MESSAGES.add)}
+        </button>
+        <button type="button" css={buttonStyle} onClick={cancel}>{t(MESSAGES.cancel)}</button>
+      </div>
+    </div>
+  )
+}
+
+// Keyed by the debounced term so a previous search can never supply the next one's cards.
+const Results = ({ term, picks, add, retry }: Actions & { term: string, retry: () => void }) => {
+  const [{ data, error }] = useSubscription({
+    query: SearchMediaPageDocument,
+    variables: { input: { search: term, categories: [MediaCategory.Anime] }, shortDescriptionInput: { count: 1 } },
+  })
+  const [selected, select] = useState<Hit>()
+  const buttons = useRef(new Map<string, HTMLButtonElement>())
+  const back = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!selected && back.current) buttons.current.get(back.current)?.focus()
+  }, [selected])
+  if (selected) return <Selection key={selected.uri} card={selected} picks={picks} add={add} cancel={() => select(undefined)}/>
+  const items = data?.mediaPage.nodes.filter((card): card is Hit => isPick(card.uri)) ?? []
+  if (!items.length && error) return (
+    <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry onClick={retry}>{t(MESSAGES.retry)}</button></p>
+  )
+  if (!items.length) return <p className="line">{data?.mediaPage.settled ? t(MESSAGES.nothing, { term }) : t(MESSAGES.searching)}</p>
+  return (
+    <ul>
+      {items.map(card => {
+        const { uri } = card
+        const name = card.titles[0]?.title ?? uri
+        const offer = offerOf(picks, uri)
+        return (
+          <li key={uri} data-found={uri}>
+            <button ref={el => { if (el) buttons.current.set(uri, el); else buttons.current.delete(uri) }} type="button"
+              className="row" data-offer={offer} aria-disabled={offer !== 'add'} aria-label={offer === 'add' ? name : undefined}
+              onClick={() => { if (offer === 'add') { back.current = uri; select(card) } }}>
+              <Art media={card}/>
+              <span className="text">
+                <span className="title" dir="auto">{name}</span>
+                <span className="facts">{factsOf(card)}</span>
+              </span>
+              <span className="acts">{offer === 'add' ? <ChevronRight/> : t(offer === 'added' ? MESSAGES.added : MESSAGES.full)}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const SavedRow = ({ uri, index, count, move, remove }: {
+  uri: AnimePick, index: number, count: number, move: (by: -1 | 1) => void, remove: () => void,
+}) => {
+  const media = useDetails(uri)
+  const name = media?.titles[0]?.title ?? uri
+  return (
+    <li className="row" data-row={uri}>
+      <span className="num">{index + 1}</span>
+      <Art media={media ?? undefined}/>
+      <span className="text"><span className="title" dir="auto">{name}</span></span>
+      <span className="acts">
+        <button type="button" css={buttonStyle} data-up aria-label={t(MESSAGES.up, { name })} aria-disabled={index === 0}
+          onClick={() => { if (index > 0) move(-1) }}><ChevronUp/></button>
+        <button type="button" css={buttonStyle} data-down aria-label={t(MESSAGES.down, { name })} aria-disabled={index === count - 1}
+          onClick={() => { if (index < count - 1) move(1) }}><ChevronDown/></button>
+        <button type="button" css={buttonStyle} data-remove aria-label={t(MESSAGES.remove, { name })} onClick={remove}><X/></button>
+      </span>
+    </li>
+  )
+}
+
 type Status = 'idle' | 'saving' | 'saved' | 'failed'
 
 const STATUS: Record<Status, Message | null> = { idle: null, saving: MESSAGES.saving, saved: MESSAGES.saved, failed: MESSAGES.notSaved }
@@ -103,11 +216,11 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
   // the picks as of the last change, for a press handled before the change is drawn
   const latest = useRef(picks)
   const [query, setQuery] = useState('')
-  const [search, setSearch] = useState<Search>({ state: 'idle', items: [], term: '' })
+  const [term, setTerm] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<Status>('idle')
   const lastSave = useRef(Promise.resolve(true))
-  const [focus, setFocus] = useState<{ id: number, what: 'up' | 'down' | 'remove' } | { index: number } | null>(null)
+  const [focus, setFocus] = useState<{ id: AnimePick, what: 'up' | 'down' | 'remove' } | { index: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const finish = useRef<HTMLButtonElement>(null)
@@ -116,21 +229,9 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
   useEffect(() => { field.current?.focus() }, [])
 
   useEffect(() => {
-    const term = query.trim()
-    if (Array.from(term).length < SEARCH_MIN_LENGTH) return setSearch({ state: 'idle', items: [], term: '' })
-    const controller = new AbortController()
-    const timer = setTimeout(() => {
-      setSearch({ state: 'searching', items: [], term })
-      searchAnime(term, controller.signal).then(
-        items => setSearch({ state: 'done', items, term }),
-        (error: unknown) => { if (!controller.signal.aborted) setSearch({ state: error instanceof Refused ? 'refused' : 'failed', items: [], term }) },
-      )
-    }, SEARCH_DELAY_MS)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [query, attempt])
+    const timer = setTimeout(() => setTerm(query.trim()), SEARCH_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [query])
 
   // a moved pick keeps the focus on the button that moved it; a removed one hands it to the next Remove, else the
   // one before, else the search field
@@ -138,7 +239,7 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
     if (!focus || !root.current) return
     const target = 'index' in focus
       ? root.current.querySelectorAll<HTMLElement>('[data-remove]')[focus.index] ?? field.current
-      : root.current.querySelector<HTMLElement>(`[data-row="${focus.id}"] [data-${focus.what}]`)
+      : root.current.querySelector<HTMLElement>(`[data-row="${CSS.escape(focus.id)}"] [data-${focus.what}]`)
     target?.focus()
     setFocus(null)
   }, [focus])
@@ -180,24 +281,11 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
               ? <p className="line">{t(MESSAGES.none)}</p>
               : (
                   <ol>
-                    {picks.map((pick, index) => {
-                      const name = { name: pick[1] }
-                      return (
-                        <li key={pick[0]} className="row" data-row={idOf(pick[0])}>
-                          <span className="num">{index + 1}</span>
-                          <Art pick={pick} sizes="40px"/>
-                          <span className="text"><span className="title" dir="auto">{pick[1]}</span></span>
-                          <span className="acts">
-                            <button type="button" css={buttonStyle} data-up aria-label={t(MESSAGES.up, name)} aria-disabled={index === 0}
-                              onClick={() => { if (index > 0) { change(moved(latest.current, index, -1)); setFocus({ id: idOf(pick[0]), what: 'up' }) } }}><ChevronUp/></button>
-                            <button type="button" css={buttonStyle} data-down aria-label={t(MESSAGES.down, name)} aria-disabled={index === picks.length - 1}
-                              onClick={() => { if (index < picks.length - 1) { change(moved(latest.current, index, 1)); setFocus({ id: idOf(pick[0]), what: 'down' }) } }}><ChevronDown/></button>
-                            <button type="button" css={buttonStyle} data-remove aria-label={t(MESSAGES.remove, name)}
-                              onClick={() => { change(removed(latest.current, index)); setFocus({ index: focusAfterRemove(index, latest.current.length) }) }}><X/></button>
-                          </span>
-                        </li>
-                      )
-                    })}
+                    {picks.map((uri, index) => (
+                      <SavedRow key={uri} uri={uri} index={index} count={picks.length}
+                        move={by => { change(moved(latest.current, index, by)); setFocus({ id: uri, what: by < 0 ? 'up' : 'down' }) }}
+                        remove={() => { change(removed(latest.current, index)); setFocus({ index: focusAfterRemove(index, latest.current.length) }) }}/>
+                    ))}
                   </ol>
                 )}
           </div>
@@ -211,36 +299,10 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
             )}
           </div>
           <div className="scroll found" aria-live="polite">
-            {search.state === 'searching' && <p className="line">{t(MESSAGES.searching)}</p>}
-            {search.state === 'failed' && (
-              <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry
-                onClick={() => { field.current?.focus(); setAttempt(n => n + 1) }}>{t(MESSAGES.retry)}</button></p>
-            )}
-            {search.state === 'refused' && <p className="line">{t(MESSAGES.searchRefused)}</p>}
-            {search.state === 'done' && search.items.length === 0 && <p className="line">{t(MESSAGES.nothing, { term: search.term })}</p>}
-            {search.state === 'done' && search.items.length > 0 && (
-              <ul>
-                {search.items.map((found) => {
-                  const pick = pickFrom(found)
-                  const offer = offerOf(picks, pick)
-                  return (
-                    <li key={found.id} className="row" data-found={found.id}>
-                      <Art pick={pick} sizes="40px"/>
-                      <span className="text">
-                        <span className="title" dir="auto">{pick[1]}</span>
-                        <span className="facts">{factsOf(found)}</span>
-                      </span>
-                      <span className="acts">
-                        <button type="button" css={buttonStyle} className={offer === 'add' ? 'primary' : undefined} data-offer={offer}
-                          aria-disabled={offer !== 'add'} aria-label={offer === 'add' ? t(MESSAGES.addName, { name: pick[1] }) : undefined}
-                          onClick={() => { if (offerOf(latest.current, pick) === 'add') change(added(latest.current, pick)) }}>
-                          {t(offer === 'add' ? MESSAGES.add : offer === 'added' ? MESSAGES.added : MESSAGES.full)}
-                        </button>
-                      </span>
-                    </li>
-                  )
-                })}
-              </ul>
+            {term === query.trim() && Array.from(term).length >= SEARCH_MIN_LENGTH && (
+              <Results key={JSON.stringify([term, attempt])} term={term} picks={picks}
+                add={uri => change(added(latest.current, uri))}
+                retry={() => { field.current?.focus(); setAttempt(n => n + 1) }}/>
             )}
           </div>
         </section>

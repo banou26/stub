@@ -44,8 +44,13 @@ rooms for watch parties, so stub has no server of its own.
 - **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
   - FKN Home loads `build/widget-calendar.js` from `src/widget-calendar`. It shares the calendar's
     seven-day view, local times and saved filter. Use Home's Open app link to browse Stub.
-  - Social connects to `build/widget-picks.js` using `social-widget@1`. The shelf and picker in
-    `src/widget-picks` use Social's panel data. `vite.widget.config.ts` builds them independently.
+  - Social connects to `build/widget-picks.js` using `social-widget@1`. The editor uses Stub's
+    regular search and opens the selected result through the same media details subscription as a
+    preview. Add saves the returned aggregate URI intact. The panel holds only the ordered addresses
+    (`{ "picks": ["ag:(first:7,second:19)"], "v": 2 }`), or `null` when cleared. Visitors resolve
+    each address through their own Stub catalogue. Source preferences, ranking and merging apply as
+    on a title page. No title text or image URL is saved. The shelf fits up to 12 titles within
+    Social's 2,048-byte limit. Both widgets share the app's catalogue chunks in the package build.
 - **Docs**: `docs/` is a Starlight site that maps how data moves through stub, with diagrams.
 
 ## Development
