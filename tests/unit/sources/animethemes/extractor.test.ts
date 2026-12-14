@@ -7,7 +7,7 @@ import FRIEREN from '../../../fixtures/themes/animethemes-frieren.json'
 
 const anime = FRIEREN.data.findAnimeByExternalSite[0] as AnimeThemesAnime
 
-test('the themes read openings first, each with its song, artists and first video', () => {
+test('themes keep song credits in order and drop video links from older answers', () => {
   const themes = normalizeThemes(anime)
   expect(themes.map(theme => `${theme.kind}${theme.sequence ?? ''} ${theme.title} / ${theme.artists.join(', ')}`)).toEqual([
     'OP1 Yuusha / YOASOBI',
@@ -15,12 +15,8 @@ test('the themes read openings first, each with its song, artists and first vide
     'ED1 Anytime Anywhere / milet',
     'ED bliss / milet',
   ])
-  expect(themes.map(theme => theme.video)).toEqual([
-    'https://v.animethemes.moe/SousouNoFrieren-OP1.webm',
-    'https://v.animethemes.moe/SousouNoFrieren-OP2.webm',
-    'https://v.animethemes.moe/SousouNoFrieren-ED1.webm',
-    'https://v.animethemes.moe/SousouNoFrieren-ED1-TV.webm',
-  ])
+  expect(JSON.stringify(anime)).toContain('v.animethemes.moe')
+  for (const theme of themes) expect(theme).not.toHaveProperty('video')
 })
 
 test('a later opening listed first still comes second', () => {
@@ -80,6 +76,7 @@ test('only the title page asks, once, and the answer names back only the id it w
 
   const media = await open(ctx, 'ag:(anilist:154587,mal:52991)', true)
   expect(bodies.map(body => body.variables)).toEqual([{ site: 'MAL', id: 52991 }])
+  expect(bodies[0]!.query).not.toMatch(/\b(?:videos|animethemeentries)\b/)
   expect(media.uri).toBe('animethemes:4136')
   expect(media.url).toBe('https://animethemes.moe/anime/sousou_no_frieren')
   expect(media.handles.map((handle: { node: { uri: string } }) => handle.node.uri)).toEqual(['mal:52991'])

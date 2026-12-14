@@ -547,7 +547,7 @@ type MediaRating {
   scale: Int!
 }
 
-"""An opening, ending or insert song, with a video it can be played from."""
+"""The credits for an opening, ending or insert song."""
 type MediaTheme {
   """OP, ED or IN."""
   kind: String!
@@ -557,7 +557,7 @@ type MediaTheme {
   group: String
   title: String
   artists: [String!]!
-  """Null where the source lists the song before any video of it."""
+  """Kept for older clients. Stub's catalogue supplies only credits."""
   video: String
 }
 

@@ -44,6 +44,16 @@ const open = async (params: Record<string, string>) => {
 
 const CRUNCHYROLL = { mediaUri: 'ag:(anilist:1)', episodeUri: 'ag:(anilist:1-1,cr:S-A-E1)', sourceUri: 'cr:S-A-E1', url: 'https://www.crunchyroll.com/watch/E1', triedRelays: 'r1,r2' }
 
+test('a standalone embed with another site’s address starts neither the player nor its preflight', async () => {
+  const query = new URLSearchParams({ ...CRUNCHYROLL, url: 'https://other.example/watch/E1' })
+  vi.stubGlobal('location', { search: '?' + query })
+  vi.resetModules()
+  await import('../../src/embed')
+  await vi.waitFor(() => expect(document.getElementById('app')!.textContent).toBe('Unsupported or missing parameters'))
+  expect(played).toEqual([])
+  expect(check.calls).toEqual([])
+})
+
 beforeEach(() => {
   document.body.replaceChildren(Object.assign(document.createElement('div'), { id: 'app' }))
   played.length = 0

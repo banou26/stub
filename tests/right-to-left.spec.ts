@@ -149,17 +149,15 @@ for (const language of ['ar', 'he']) {
       await expect.poll(() => list.evaluate(element => element.scrollLeft), { timeout: 10_000 }).toBeLessThan(0)
     })
 
-    test('the player stays left to right, inside a page that does not', async ({ page }) => {
-      await page.route('https://v.animethemes.moe/**', route => route.fulfill({ path: join(ROOT, 'tests', 'fixtures', 'themes', 'theme.webm'), contentType: 'video/webm' }))
+    test('the theme code starts the row on the right and the credits stay on the left', async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 844 })
       await page.goto(at(TITLE))
       const row = page.locator('[data-themes] li').first()
       await expect(row).toBeVisible({ timeout: 45_000 })
-      await row.locator('button').first().click()
-      const bar = page.locator('[data-themes] .control-bar').first()
-      await expect(bar).toBeAttached({ timeout: 30_000 })
       expect(await direction(page, 'main, #stub-root')).toBe('rtl')
-      expect(await bar.evaluate(element => getComputedStyle(element).direction)).toBe('ltr')
+      const [kind, song, artists] = await Promise.all(['.kind', '.song', '.artists'].map(selector => row.locator(selector).boundingBox()))
+      expect(kind!.x).toBeGreaterThan(song!.x)
+      expect(song!.x).toBeGreaterThan(artists!.x)
     })
 
     test('the modal and the title page read right to left, the series graph left to right', async ({ page }) => {
@@ -471,6 +469,10 @@ test('every mount of the player sits in LeftToRight', () => {
   const walk = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry =>
     entry.isDirectory() ? walk(join(directory, entry.name)) : entry.name.endsWith('.tsx') ? [join(directory, entry.name)] : [])
   const mounts = walk(join(ROOT, 'src')).filter(file => /<MediaPlayer\b|<VideoSurface\b/.test(readFileSync(file, 'utf8')))
-  expect(mounts.length, 'the control: the player\'s mounts are found').toBeGreaterThanOrEqual(4)
+  expect(mounts.map(file => relative(ROOT, file))).toEqual(expect.arrayContaining([
+    'src/components/player/index.tsx',
+    'src/sources/amazon/prime-media-player.tsx',
+    'src/sources/crunchyroll/cr-videojs-player.tsx',
+  ]))
   expect(mounts.filter(file => !readFileSync(file, 'utf8').includes('<LeftToRight>')).map(file => relative(ROOT, file))).toEqual([])
 })

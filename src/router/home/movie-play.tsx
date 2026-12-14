@@ -8,10 +8,11 @@ import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
 import Placeholder from '../../components/placeholder'
-import { AccessTag, brandColor, MARKS } from '../../components/source-selector'
+import { AccessTag, brandColor, MARKS, SourceLink } from '../../components/source-selector'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { serviceLogo } from '../../sources/justwatch/logos'
-import { canPlay } from '../../sources/playable'
+import { PLAYABLE_ORIGINS } from '../../sources/playable'
+import { readDisabledSources } from '../../sources/disabled-sources'
 import { nextThumbnail } from '../../utils/thumbnails'
 import { useNow } from '../../utils/use-now'
 import { getRoutePath, Route } from '../path'
@@ -32,9 +33,7 @@ export type FilmProps = {
 
 const filmState = ({ episode, mediaUri, sources, settled, startDate, status }: FilmProps, now: number) => {
   const { released, upcoming } = filmRelease({ startDate, status, episode }, new Date(now))
-  const plays = (source: WatchSource) => !source.external || Boolean(episode?.handles?.some(({ relation, node }) =>
-    relation === 'SAME_AS' && node.origin === source.id && canPlay(node.origin, node.url, 'extension')))
-  const play = !upcoming && episode?.uri && sources.some(plays)
+  const play = !upcoming && episode?.uri && sources.some(source => !source.external)
     ? getRoutePath(Route.WATCH, { mediaUri, episodeUri: episode.uri })
     : undefined
   const none = !upcoming && !sources.length
@@ -76,14 +75,14 @@ const Service = ({ source, pictures }: { source: WatchSource, pictures?: readonl
       <span className={picture ? 'picture' : 'picture logo-led'}>
         {picture ? <img className="still" src={picture} alt="" loading="lazy" onError={() => setFailed(seen => new Set(seen).add(picture))}/> : undefined}
         <Logo source={source}/>
-        <span className="mark" aria-hidden="true">{source.external ? MARKS.external : MARKS.play}</span>
+        {!source.external && <span className="mark" aria-hidden="true">{MARKS.play}</span>}
       </span>
       <span className="body">
         <span className="head">
           <span className="name">{source.name}</span>
           {source.releases && source.releases.length > 1 ? <span className="count">{source.releases.length}</span> : undefined}
         </span>
-        {/* what playing it needs, under the name as on the watch page's cards, then what a click does */}
+        {/* what playing it needs, under the name as on the watch page's cards, then where it plays */}
         <span className="under">
           <AccessTag access={source.access}/>
           <span className="how">{source.external ? hostOf(source.href) : intl.formatMessage({ id: 'Plays here', defaultMessage: 'Plays here' })}</span>
@@ -93,10 +92,11 @@ const Service = ({ source, pictures }: { source: WatchSource, pictures?: readonl
   )
   const props = { title: source.name, style: { '--brand': brandColor(source) } }
   const premium = source.access === 'paid' ? ' premium' : ''
-  // a source played in stub is a client side navigation, which keeps the worker and every match it made this session
-  return source.external || !source.href
-    ? <a className={`source${premium}`} href={source.href} target="_blank" rel="noreferrer" {...props}>{content}</a>
-    : <Link className={`source plays${premium}`} href={source.href} {...props}>{content}</Link>
+  return (
+    <SourceLink className={`source${source.external ? '' : ' plays'}${premium}`} external={source.external} href={source.href} {...props}>
+      {content}
+    </SourceLink>
+  )
 }
 
 /**
@@ -104,13 +104,13 @@ const Service = ({ source, pictures }: { source: WatchSource, pictures?: readonl
  * soon" while its status says it is not out and nothing dates it), then Play, opening the watch page, beside
  * `children` (the tracking). Play is drawn when one of `sources` plays in stub, or would with the extension, as the
  * watch page's pick counts it. Until the media has `settled`, Play's place is held while no source has landed, or while
- * one stub plays still links out because its episode has not landed.
+ * one stub plays has only a title-level offer.
  */
 const MoviePlay = ({ children, ...film }: FilmProps & { children?: ComponentChildren }) => {
   const intl = useIntl()
   const now = useNow()
   const { released, upcoming, play, none, announced, holding } = filmState(film, now)
-  const held = !play && holding && (none || film.sources.some(source => source.external && canPlay(source.id, source.href, 'extension')))
+  const held = !play && holding && (none || film.sources.some(source => source.external && PLAYABLE_ORIGINS.has(source.id) && !readDisabledSources().includes(source.id)))
   const date = upcoming ? filmDate(released, new Date(now)) : undefined
   return (
     <div className="movie">
@@ -145,7 +145,7 @@ const MoviePlay = ({ children, ...film }: FilmProps & { children?: ComponentChil
 }
 
 /**
- * Every place a film plays or can be watched, a card each naming what a click does, or "No sources yet" once it has
+ * Every place a film plays or can be watched, a card each naming where it plays, or "No sources yet" once it has
  * `settled` with none while out. Until then three cards' place is held, each landing card taking one.
  */
 export const FilmSources = (film: FilmProps) => {

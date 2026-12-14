@@ -294,7 +294,7 @@ describe('the preview', () => {
 
     hidive = true
     answer(named(false, ['cr', 'hidive']))
-    expect(modal().querySelectorAll('.episode .origins a[title="Watch on HIDIVE"]'), 'the control: the joined source drawn').toHaveLength(2)
+    expect(modal().querySelectorAll('.episode .origins span[title="HIDIVE"]'), 'the control: the joined source drawn').toHaveLength(2)
   })
 
   // HOR-1017: the owner, "Probably put the release date somewhere like, under the titles"; HOR-830 moved it into
@@ -637,8 +637,8 @@ describe('the title page', () => {
     expect(texts('.person:not(.actor) .detail')).toEqual(['Main', 'Supporting', 'Background', 'Director, Storyboard'])
     expect(host.querySelector('.person.actor a.name')?.getAttribute('href')).toBe('/person/name:Atsumi%20Tanezaki/atsumi-tanezaki?from=Frieren')
     expect(host.querySelector('[data-staff] .person a.name')?.getAttribute('href')).toBe('/person/name:Keiichirou%20Saitou/keiichirou-saitou?from=Frieren')
-    expect(texts('[data-themes] .theme > span:not(.toggle)')).toEqual(['OP1', 'Yuusha', 'YOASOBI, Ayase'])
-    expect(attributes('[data-themes] button.toggle', 'aria-label')).toEqual(['Play'])
+    expect(texts('[data-themes] .theme > span')).toEqual(['OP1', 'Yuusha', 'YOASOBI, Ayase'])
+    expect(host.querySelector('[data-themes] li :is(button, a, video, audio, iframe)'), 'an older answer still has its video URL').toBeNull()
     expect(['aria-label', 'title'].flatMap(name => attributes('.actions .icon', name))).toEqual(['Share', 'Trailer', 'Share', 'Trailer'])
 
     const searchInput = host.querySelector('[data-characters-search]') as HTMLInputElement
@@ -768,12 +768,12 @@ describe('the title page', () => {
     const { host, answer } = titlePage(offered.uri)
     answer(offered)
     const row = () => [...host.querySelectorAll('.actions .origins > .origin')].map(site => site.getAttribute('title'))
-    expect(host.querySelectorAll('.heading > .watch a'), 'the control: the buttons have no origins yet').toHaveLength(0)
+    expect(host.querySelectorAll('.heading > .watch .source'), 'the control: the buttons have no origins yet').toHaveLength(0)
     expect(row()).toEqual(['AniList'])
 
     answers.origins = nodes
     answer(offered)
-    expect([...host.querySelectorAll('.heading > .watch a .name')].map(name => name.textContent), 'the control: the buttons name them').toEqual(['Hoopla', 'Tubi'])
+    expect([...host.querySelectorAll('.heading > .watch .source .name')].map(name => name.textContent), 'the control: the buttons name them').toEqual(['Hoopla', 'Tubi'])
     expect(row()).toEqual(['AniList'])
   })
 })

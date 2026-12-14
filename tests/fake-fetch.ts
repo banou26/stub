@@ -349,14 +349,10 @@ const SEQUEL_THEMES = {
         type: 'OP',
         sequence: number,
         song: { title: { romaji: `Sequel Song ${number}`, native: null }, performances: [{ artist: { name: { main: 'Spec Band' } } }] },
-        animethemeentries: [{ videos: { nodes: [{ link: `https://v.animethemes.moe/SpecSequel-OP${number}.webm` }] } }],
       })),
     }],
   },
 }
-
-const THEMES = structuredClone(FRIEREN_THEMES)
-THEMES.data.findAnimeByExternalSite[0]!.animethemes[2]!.animethemeentries = []
 
 // a show TVmaze alone answers, two seasons of two episodes, with the IMDb id a real show carries
 const MAZE = {
@@ -380,8 +376,8 @@ const TMDB: Record<string, string> = {
 // What tests/title-page.spec.ts builds the app with in place of src/utils/fetch.ts: AniList's public
 // API answers every work with Cowboy Bebop's credits and one sequel, Spec Sequel (anilist:900001), whose
 // own characters, staff, relations and songs each run past a page, AniZip with 26 dated episodes (1,100
-// for mal:21) and Frieren's TMDB, TheTVDB and IMDb ids, AnimeThemes with Frieren's themes, bliss without
-// its video, so no title, cover or date changes under the page, IMDb with Breaking Bad for tt0903747
+// for mal:21) and Frieren's TMDB, TheTVDB and IMDb ids, AnimeThemes with Frieren's songs,
+// so no title, cover or date changes under the page, IMDb with Breaking Bad for tt0903747
 // alone, Anna Gunn with no photo, and TMDB with Squid Game's three seasons and Frieren's one, each season's own page empty but
 // Squid Game's first two, which list one episode each, JustWatch with its four most popular films or shows
 // when asked for either, those carrying a genre asked when asked any, and with The Boys as it answered the
@@ -444,7 +440,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     const variables = typeof init?.body === 'string' ? JSON.parse(init.body).variables : undefined
     // The theme service can answer before AniList. Giving a manga Frieren's themes makes it appear to be a video.
     if (variables?.site === 'ANILIST' && BOOK_PAGES.some(({ data }) => data.Media.id === variables.id)) return Response.json({ data: { findAnimeByExternalSite: [] } })
-    return Response.json(variables?.id === SEQUEL.id ? SEQUEL_THEMES : THEMES)
+    return Response.json(variables?.id === SEQUEL.id ? SEQUEL_THEMES : FRIEREN_THEMES)
   }
   if (input === 'https://myanimelist.net/anime/1') return new Response(BEBOP_MAL)
   if (input === 'https://myanimelist.net/anime/1/_/characters') return new Response(BEBOP_MAL_CREDITS)

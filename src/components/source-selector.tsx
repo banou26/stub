@@ -114,7 +114,6 @@ export const style = css`
     border-radius: 1rem;
     color: #fff;
     text-decoration: none;
-    cursor: pointer;
     overflow: hidden;
     transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 
@@ -130,7 +129,9 @@ export const style = css`
       transition: opacity 0.15s ease, width 0.15s ease;
     }
 
-    &:hover {
+    &:is(a, button) { cursor: pointer; }
+
+    &:is(a, button):hover {
       transform: translateY(-2px);
       background: rgb(34, 34, 37);
       border-color: color-mix(in srgb, var(--brand) 55%, transparent);
@@ -191,7 +192,6 @@ export const style = css`
     }
 
     .play,
-    .ext,
     .playing {
       flex-shrink: 0;
     }
@@ -211,15 +211,6 @@ export const style = css`
       color: var(--brand);
       opacity: 0;
       transition: opacity 0.15s ease;
-    }
-
-    .ext {
-      font-size: 1.4rem;
-      color: rgba(255, 255, 255, 0.45);
-
-      &:dir(rtl) {
-        scale: -1 1;
-      }
     }
 
     .playing {
@@ -429,7 +420,7 @@ export const style = css`
       text-decoration: none;
       transition: background 0.12s ease, color 0.12s ease;
 
-      &:hover {
+      &[href]:hover {
         background: rgba(255, 255, 255, 0.07);
         color: #fff;
 
@@ -470,7 +461,7 @@ const compactStyle = css`
     border-radius: 0.6rem;
     transition: transform 0.12s ease;
 
-    &:hover {
+    &:is(a, button):hover {
       transform: translateY(-2px);
     }
 
@@ -499,7 +490,7 @@ const compactStyle = css`
       }
     }
 
-    &:hover .icon {
+    &[href]:hover .icon {
       border-color: var(--brand);
       background: color-mix(in srgb, var(--brand) 30%, rgba(255, 255, 255, 0.05));
     }
@@ -528,7 +519,7 @@ const Languages = ({ label, tags }: { label: string, tags?: readonly string[] | 
 }
 
 /** What a click on a source does, drawn the same in every language. */
-export const MARKS = { external: '↗', play: '▶', picker: '›', open: '▾', closed: '▸' } as const
+export const MARKS = { play: '▶', picker: '›', open: '▾', closed: '▸' } as const
 
 /** What playing a source needs, as a tag on its card: Premium for a paid plan, which says its account too, Account for a login alone, nothing otherwise. */
 export const AccessTag = ({ access }: { access?: SourceAccess }) => {
@@ -582,18 +573,21 @@ export const RouteLink = (
   return <a {...props} href={resolved} target="_blank" rel="noopener noreferrer"/>
 }
 
-// a source played in stub is a client side navigation, which keeps the worker and every match it made this session
+/**
+ * Only the app's watch and reader routes can open media. An offer without
+ * either route stays visible as availability information, even in new-tab mode.
+ */
 export const SourceLink = (
   { external, openInNewTab, href, ...props }:
-  { external: boolean, openInNewTab?: boolean, href?: string, className: string, style?: Record<string, string>, title?: string, 'aria-current'?: 'true' | 'page', 'aria-label'?: string, onClick?: () => void, children?: ComponentChildren }
+  { external: boolean, openInNewTab?: boolean, href?: string, className: string, style?: Record<string, string>, title?: string, 'aria-current'?: 'true' | 'page', 'aria-label'?: string, children?: ComponentChildren }
 ) =>
-  external || !href
-    ? <a {...props} href={href} target="_blank" rel="noreferrer"/>
-    : <RouteLink {...props} href={href} newTab={openInNewTab}/>
+  !external && href && (href.startsWith('/watch/') || href.startsWith('/read/'))
+    ? <RouteLink {...props} href={href} newTab={openInNewTab}/>
+    : <span {...props}/>
 
 /**
  * Where an episode plays or can be watched. `compact` draws up to five icons. `film` draws a film's buttons on its own
- * page: no label, every source a link (one with several releases opens the watch page), and a placeholder while
+ * page: no label, every playable source a link (one with several releases opens the watch page), and a placeholder while
  * `pending`. Both leave out a source whose icon is hidden in Settings.
  */
 export const SourceSelector = (
@@ -618,7 +612,7 @@ export const SourceSelector = (
             href={source.href}
             external={source.external}
             openInNewTab={openInNewTab}
-            title={intl.formatMessage({ id: 'Watch on {name}', defaultMessage: 'Watch on {name}' }, { name: source.name })}
+            title={source.external ? source.name : intl.formatMessage({ id: 'Watch on {name}', defaultMessage: 'Watch on {name}' }, { name: source.name })}
           >
             <SourceIcon source={source} />
           </SourceLink>
@@ -644,7 +638,7 @@ export const SourceSelector = (
               {source.active
                 ? <span className="playing"><i/><i/><i/></span>
                 : source.external
-                  ? <span className="ext">{MARKS.external}</span>
+                  ? undefined
                   : <span className="play">{MARKS.play}</span>}
             </>
           )
@@ -727,7 +721,7 @@ const MultiReleaseSource = ({ source, onOpenPicker }: { source: WatchSource, onO
                 {release.active
                   ? <span className="playing"><i/><i/><i/></span>
                   : release.external
-                    ? <span className="ext">{MARKS.external}</span>
+                    ? undefined
                     : <span className="play">{MARKS.play}</span>}
               </SourceLink>
             ))}

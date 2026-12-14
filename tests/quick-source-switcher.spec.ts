@@ -137,7 +137,9 @@ test('switches sources and subsources from inside the player without leaving ful
     }
 
     await page.locator('.watch-info.sources .list button.source[title*="Spec Archive"]').click()
-    await expect(page.locator('.watch-info.sources a.release[title="Archive Item 1"]')).toBeVisible()
+    const archive = page.locator('.watch-info.sources span.release[title="Archive Item 1"]')
+    await expect(archive).toBeVisible()
+    await expect(page.locator('.watch-info.sources a[href*="archive.spec.test"]')).toHaveCount(0)
     await expectScrollableEntries()
     await page.locator('.watch-info.sources button.back-btn').click()
     await expect(folderCard).toBeVisible()

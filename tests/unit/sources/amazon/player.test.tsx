@@ -148,13 +148,6 @@ const playing = async (page: ReturnType<typeof amazon>) => {
   return host
 }
 
-const expectPrimeLink = (host: HTMLElement) => {
-  const link = [...host.querySelectorAll<HTMLAnchorElement>('.overlay a')].find(({ textContent }) => textContent === 'Open on Prime Video')
-  expect(link?.getAttribute('href')).toBe(`https://watch.amazon.co.jp/detail?gti=${GTI}`)
-  expect(link?.getAttribute('target')).toBe('_blank')
-  expect(link?.getAttribute('rel')).toBe('noreferrer')
-}
-
 const signedOut = async (host: HTMLElement) => {
   await vi.waitFor(() => expect(button(host, SIGN_IN)).toBeTruthy(), { timeout: 5_000 })
   expect(host.textContent).toContain(SIGNED_OUT_NOTE)
@@ -296,11 +289,11 @@ describe('playing an episode', () => {
 
   // a title Prime offers with no rental has no rent form (The Boys, B0GZBFZDDB, 2026-10-13), and the
   // episode list's offers are other episodes', so they say nothing about this one
-  test('a page with neither Play, the sign-in link nor an offer to rent ends on its line, with a link to Prime Video', async () => {
+  test('a page with neither Play, the sign-in link nor an offer to rent keeps the error in Stub', async () => {
     const host = await afterWaits(amazon(`${SIGNED_IN_HEADER}${EPISODE_LIST_RENT}`))
     expect(host.textContent).toContain('Prime Video shows no Play button for this episode.')
     expect(button(host, 'Retry')).toBeTruthy()
-    expectPrimeLink(host)
+    expect(host.querySelector('.overlay a'), 'playback stays in Stub').toBeNull()
     expect(remembered()).toBeUndefined()
   })
 
@@ -326,7 +319,7 @@ describe('playing an episode', () => {
       const page = refusing(name, message)
       const host = await afterWaits(page)
       expect(page.frame.evaluate).toHaveBeenCalledTimes(1)
-      expect(host.querySelector('.overlay')?.textContent).toBe('Prime Video needs the access FKN asked for.RetryOpen on Prime Video')
+      expect(host.querySelector('.overlay')?.textContent).toBe('Prime Video needs the access FKN asked for.Retry')
       expect(remembered()).toBeUndefined()
     })
   }
@@ -379,10 +372,10 @@ describe('playing an episode', () => {
     expect(unplayable).not.toHaveBeenCalled()
   })
 
-  test('an attach refused with no message reads Failed to load player, with Retry and the link to Prime Video', async () => {
+  test('an attach refused with no message reads Failed to load player, with Retry', async () => {
     lib.attachFrame.mockRejectedValueOnce(new Error('')).mockReturnValue(new Promise(() => {}))
     const host = render()
-    await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toBe('Failed to load playerRetryOpen on Prime Video'), { timeout: 5_000 })
+    await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toBe('Failed to load playerRetry'), { timeout: 5_000 })
   })
 
   test('a seek is a currentTime write on Amazon\'s video, with no page code run for it', async () => {
@@ -524,14 +517,14 @@ describe('the quality', () => {
 
 describe('an episode Prime Video offers only to rent or buy', () => {
   for (const [language, html] of Object.entries(RENT_ONLY_PAGES)) {
-    test(`a signed-in ${language} page says so at once, with a link to the episode on Prime Video`, async () => {
+    test(`a signed-in ${language} page says so in Stub without a link to Prime Video`, async () => {
       const page = amazon(html)
       lib.attachFrame.mockResolvedValue(page.frame)
       const host = render()
       // well inside the 30 s the page is waited on for Play
       await vi.waitFor(() => expect(host.textContent).toContain(RENT_NOTE), { timeout: 5_000 })
 
-      expectPrimeLink(host)
+      expect(host.querySelector('.overlay a'), 'playback stays in Stub').toBeNull()
       expect(button(host, SIGN_IN)).toBeUndefined()
       expect(button(host, 'Retry')).toBeUndefined()
       expect(page.frame.addStyleTag).not.toHaveBeenCalled()
@@ -541,12 +534,12 @@ describe('an episode Prime Video offers only to rent or buy', () => {
   }
 })
 
-test('in German, the rent line and its link read German', async () => {
+test('in German, the rent line reads German', async () => {
   try {
     await startLanguage({ language: 'de', languages: ['de-DE'] })
     lib.attachFrame.mockResolvedValue(amazon(RENT_ONLY_PAGES.English).frame)
     const host = render()
-    await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toBe('Prime Video bietet diese Folge hier nur zum Leihen oder Kaufen an.Auf Prime Video öffnen'), { timeout: 5_000 })
+    await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toBe('Prime Video bietet diese Folge hier nur zum Leihen oder Kaufen an.'), { timeout: 5_000 })
   } finally {
     await startLanguage({ language: 'en', languages: ['en-US'] })
   }

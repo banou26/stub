@@ -129,7 +129,7 @@ test('a source with several releases of the film shows how many, and opens the w
 })
 
 // a Canadian's Prime Video plays in stub with the extension, which the watch page asks for, so Play opens it there
-test('a film whose stream plays only with the extension shows Play, and its button still links out', () => {
+test('a film whose stream needs the extension opens its player in Stub', () => {
   origin = 'amazon'
   const canadian = {
     uri: 'ag:(amazon:amzn1.dv.gti.ca000001)',
@@ -139,18 +139,18 @@ test('a film whose stream plays only with the extension shows Play, and its butt
   expect(render(canadian).querySelector('.play'), 'the control: not the viewer\'s own Prime Video').toBeNull()
   process.env.TZ = 'America/Toronto'
   const host = render(canadian)
-  expect(host.querySelector('a.source')?.getAttribute('target'), 'the control: on the cloud its button links out').toBe('_blank')
+  expect(host.querySelector('a.source')?.getAttribute('href')).toBe('/watch/ag:(anilist:9)/ag:(amazon:amzn1.dv.gti.ca000001)/amazon:amzn1.dv.gti.ca000001')
   expect(host.querySelector('.play')?.getAttribute('href')).toBe('/watch/ag:(anilist:9)/ag:(amazon:amzn1.dv.gti.ca000001)')
 })
 
 // a film's offers hang off the media, not its one episode (Ninja Scroll's HIDIVE, 2026-10-12)
-test('a media-level offer the episode does not name links out from its button', () => {
+test('a media-level offer without a player identifies the service and has no link', () => {
   origin = 'hidive'
   const host = render(episode, [
     { relation: 'SAME_AS', node: { origin: 'hidive', url: 'https://www.hidive.com/interstitial/715215' } },
   ])
-  const link = host.querySelector('a.source[href="https://www.hidive.com/interstitial/715215"]')
-  expect(link?.getAttribute('target')).toBe('_blank')
+  const link = host.querySelector('span.source[title="hidive"]')
+  expect(host.querySelector('a.source, .source[href]')).toBeNull()
   expect(link?.querySelector('.how')?.textContent).toBe('hidive.com')
   expect(host.querySelector('a.play')).toBeNull()
   expect(host.querySelector('.none'), 'and it does not read No sources yet').toBeNull()
@@ -202,26 +202,26 @@ test('until a film settles, the list holds three cards\' place, each card landin
   expect(render(episode, [], '2099-01-01', 'NOT_YET_RELEASED', false).querySelector('.source-pending'), 'a film not out yet holds none').toBeNull()
 })
 
-// so a film whose services all link out, none of them one stub plays, loses the held place as its buttons land,
+// so a film with availability information alone, loses the held place as its buttons land,
 // not when the media settles
-test('a source that links out ends the hold, settled or not', () => {
+test('a service with no player ends the hold, settled or not', () => {
   origin = 'hidive'
   const offer = [{ relation: 'SAME_AS', node: { origin: 'hidive', url: 'https://www.hidive.com/interstitial/715215' } }]
   for (const settled of [false, true]) {
     const host = render(episode, offer, '2020-01-01', undefined, settled)
-    expect(host.querySelector('a.source'), `the control: its row, settled ${settled}`).not.toBeNull()
+    expect(host.querySelector('span.source'), `the control: its row, settled ${settled}`).not.toBeNull()
     expect(host.querySelector('.play-pending, a.play'), `settled ${settled}`).toBeNull()
   }
 })
 
 // JustWatch's Netflix offer can land before Netflix's own answer brings the film's episode, 0.15 to 2 s on Penguin
-// Highway (2026-10-19), and until then Netflix links out
-test('while a source stub plays still links out and the film has not settled, the bar holds Play\'s place', () => {
+// Highway (2026-10-19), and until then the offer has no episode
+test('while a source stub plays only has a title and the film has not settled, the bar holds Play\'s place', () => {
   origin = 'nf'
   const offer = [{ relation: 'SAME_AS', node: { origin: 'nf', url: 'https://www.netflix.com/title/81037598' } }]
   const film = { uri: 'ag:(jw:403680-1)', handles: [] } as unknown as DetailsEpisode
   const early = render(film, offer, '2018-08-17', undefined, false)
-  expect(early.querySelector('a.source')?.getAttribute('target'), 'the control: Netflix links out').toBe('_blank')
+  expect(early.querySelector('span.source')?.getAttribute('title')).toBe('nf')
   expect(early.querySelector('.play-pending')).not.toBeNull()
   expect(render(film, offer, '2018-08-17').querySelector('.play-pending'), 'the control: settled, nothing to hold').toBeNull()
   vi.stubGlobal('localStorage', { getItem: (key: string) => key === DISABLED_SOURCES_KEY ? '["nf"]' : null })
@@ -437,9 +437,9 @@ test('a service\'s card leads with its own picture of the film, its logo in a co
   // HIDIVE names no picture, and Crunchyroll's and the film's own are not its
   origin = 'hidive'
   const offer = [{ relation: 'SAME_AS', node: { origin: 'hidive', url: 'https://www.hidive.com/interstitial/715215' } }]
-  const linked = render(pictured, offer).querySelector('a.source')!
+  const linked = render(pictured, offer).querySelector('span.source')!
   expect([linked.querySelector('.picture')!.className, linked.querySelector('img.still')]).toEqual(['picture logo-led', null])
-  expect(linked.querySelector('.mark')?.textContent, 'it opens its site').toBe('↗')
+  expect(linked.querySelector('.mark'), 'availability only').toBeNull()
 })
 
 test('in German, Play, its release line, its cards, No sources yet and Coming soon read German', async () => {

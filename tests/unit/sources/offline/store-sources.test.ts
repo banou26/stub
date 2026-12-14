@@ -237,13 +237,15 @@ test('a kept AnimeThemes anime holds every field the animethemes source asks, an
   }
   const pulled = await askAnimethemes({ kept: undefined, now: () => NOW, get, sleep: async () => {} })
   const own = /const QUERY = `([\s\S]*?)`/.exec(readFileSync(new URL('../../../../src/sources/animethemes/extractor.ts', import.meta.url), 'utf8'))![1]!
-  // control: the source's own selection is read, down to its video links
-  expect(fieldPaths(own, ['findAnimeByExternalSite'])).toContain('animethemes.animethemeentries.videos.nodes.link')
+  const credits = fieldPaths(own, ['findAnimeByExternalSite'])
+  expect(credits).toContain('animethemes.song.performances.artist.name.main')
   const catalogue = fieldPaths(sent, ['animePagination', 'data'])
-  expect(fieldPaths(own, ['findAnimeByExternalSite']).filter(path => !catalogue.includes(path))).toEqual([])
+  expect(credits.filter(path => !catalogue.includes(path))).toEqual([])
+  expect(catalogue).not.toContain('animethemes.animethemeentries.videos')
   expect(catalogue).toContain('resources.nodes.externalId')
   const hack = JSON.parse(pulled.answers[0]!.body)
-  expect(normalizeThemes(hack)[0]).toMatchObject({ kind: 'OP', title: expect.any(String), video: expect.stringMatching(/^https:\/\//) })
+  expect(normalizeThemes(hack)[0]).toMatchObject({ kind: 'OP', title: expect.any(String) })
+  expect(normalizeThemes(hack)[0]).not.toHaveProperty('video')
   expect(hack.resources.nodes.find((resource: { site: string }) => resource.site === 'MAL')).toMatchObject({ externalId: 299 })
 })
 

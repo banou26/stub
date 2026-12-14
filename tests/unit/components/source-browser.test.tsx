@@ -327,7 +327,7 @@ describe('SourceBrowser', () => {
     ]
     const tree = (variant: 'inline' | 'dialog', view: 'cards' | 'list') => withIntl(
       <Router hook={location.hook}>
-        <SourceBrowser sources={sources} variant={variant} view={view} onSelectHref={() => {}} onClose={() => {}} />
+        <SourceBrowser sources={sources} variant={variant} view={view} onSelectHref={() => {}} />
       </Router>,
     )
     const tags = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.list > .source')]
@@ -361,7 +361,7 @@ describe('SourceBrowser', () => {
     ]
     const tree = (variant: 'inline' | 'dialog') => withIntl(
       <Router hook={location.hook}>
-        <SourceBrowser sources={sources} variant={variant} view="cards" onSelectHref={() => {}} onClose={() => {}} />
+        <SourceBrowser sources={sources} variant={variant} view="cards" onSelectHref={() => {}} />
       </Router>,
     )
     const places = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.list > .source')].map(card => {

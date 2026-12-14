@@ -5,7 +5,6 @@ import type { VNode } from 'preact'
 import type { GetMediaDetailsSubscription, GetMediaOriginsSubscription } from '../../generated/graphql'
 import type { WatchSource } from '../../components/source-selector'
 import type { SourceAccess } from '../../plugin-api'
-import type { FknBackend } from '../../utils/fkn-backend'
 
 import { css } from '@emotion/react'
 import { LucidePlay } from 'lucide-react'
@@ -40,7 +39,6 @@ import { useSetting } from '../../utils/use-setting'
 import { canPlay, sourceAccess } from '../../sources/playable'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { viewerCountry } from '../../sources/country'
-import { detectBackend } from '../../utils/fkn-backend'
 import { STREAMING_ORIGINS } from '../../sources/justwatch/id'
 import { BOOK_CATALOGUES, READING_ORIGINS } from '../../worker/graph/plugins/origins'
 import { NON_WATCH_ORIGINS } from '../../sources/built-in'
@@ -229,7 +227,6 @@ export const GET_MEDIA_DETAILS = gql(`
         group
         title
         artists
-        video
       }
       ratings {
         source
@@ -341,16 +338,6 @@ const useOrigins = (ids: string[] | undefined) => {
   return { origins: data?.originPage?.nodes ?? [], answered: !ids || ids.every(id => asked?.includes(id)) }
 }
 
-const useBackend = () => {
-  const [backend, setBackend] = useState<FknBackend>()
-  useEffect(() => {
-    let cancelled = false
-    void detectBackend().then(detected => { if (!cancelled) setBackend(detected) })
-    return () => { cancelled = true }
-  }, [])
-  return backend
-}
-
 const watchLinks = (offers: readonly Offer[]) =>
   offers.filter(handle => handle.relation === 'SAME_AS' && handle.node.url && STREAMING_ORIGINS.has(handle.node.origin))
 
@@ -374,8 +361,8 @@ export const watchOriginIds = (episode: DetailsEpisode | undefined, offers: read
 }
 
 /**
- * Where an episode plays or can be watched: stub's own players first, then the sites' own pages.
- * `offers` are media-level handles, linked out for a streaming site the episode itself does not name,
+ * Sites that can play an episode here, followed by availability information.
+ * `offers` are media-level handles for a streaming site the episode itself does not name,
  * which is where a film's offers live. Until `answered`, a source just named waits on its origin's own
  * answer, a worker round trip after the media's, and is missing from `sources`.
  */
@@ -385,11 +372,10 @@ export const useWatchSources = (
   offers: readonly Offer[] = []
 ): { sources: WatchSource[], answered: boolean } => {
   const { origins, answered } = useOrigins(episode ? watchOriginIds(episode, offers) : undefined)
-  const backend = useBackend()
   const plugins = usePluginStatuses()
   // as the watch page's cards read it: what stub knows of the site, else what its added source declared
   const accessOf = (origin: string) => sourceAccess(origin, declaredAccess(plugins, origin))
-  return { sources: episode ? watchSources(episode, mediaUri, origins, backend, watchLinks(offers), accessOf) : [], answered }
+  return { sources: episode ? watchSources(episode, mediaUri, origins, watchLinks(offers), accessOf) : [], answered }
 }
 
 /**
@@ -415,7 +401,7 @@ export const useSettledOnce = (uri: string | undefined, settled: boolean | null 
 }
 
 const watchSources = (
-  episode: ListEpisode, mediaUri: string, origins: readonly Origin[], backend: FknBackend | undefined, links: readonly Offer[] = [],
+  episode: ListEpisode, mediaUri: string, origins: readonly Origin[], links: readonly Offer[] = [],
   accessOf?: (origin: string) => SourceAccess
 ): WatchSource[] =>
   origins
@@ -431,13 +417,15 @@ const watchSources = (
           .map(handle => handle.node)
       const handle = handles.at(0)
       const sourceUri = handle?.uri
-      const playable = canPlay(origin.id, handle?.url, backend)
+      // The watch page offers the extension for a service that needs it.
+      const playable = canPlay(origin.id, handle?.url, 'extension')
       // named even for several releases: a watch address with no source opens the page's own pick
       const watchPath = episode.uri && sourceUri
         ? getRoutePath(Route.WATCH, { mediaUri, episodeUri: episode.uri, sourceUri })
         : undefined
-      // Non-web handles open on the watch page so the source plugin handles playback.
-      const inApp = handles.length > 1 || playable || (handle?.url != null && !/^https?:/.test(handle.url))
+      // Plugin releases are resolved by the watch page. Built-in offers must
+      // match the service's player even when the provider lists several versions.
+      const inApp = playable || (!STREAMING_ORIGINS.has(origin.id) && (handles.length > 1 || Boolean(handle?.url)))
       return {
         id: origin.id,
         name: origin.name ?? origin.id,
@@ -487,17 +475,17 @@ const linksToDraw = (links: readonly StreamingLink[], taken: readonly (string | 
 }
 
 /**
- * The links to each site that names this media but the origins in `except`, as icons, unstyled: each view sizes them
- * itself, then `links` to a site no source icon stands for, nor `taken`, the pages the view draws elsewhere. Nothing
- * until the worker has answered for the media. A reading platform's ids are left out, so its AniList link stays a link
- * here, beside the chapters its source lists.
+ * Source icons except those in `except` and sites already drawn in `taken`.
+ * Video providers only indicate availability. Metadata references and the book's
+ * information links remain navigable.
  */
 export const SourceLinks = (
-  { uri, handles: named, links, except = [], taken = [] }:
+  { uri, handles: named, links, except = [], taken = [], book = false }:
   {
     uri: string | undefined
     handles: readonly { relation: string, node: { origin: string, url?: string | null } }[] | undefined
     links?: readonly StreamingLink[] | null
+    book?: boolean
     except?: readonly string[]
     taken?: readonly string[]
   }
@@ -554,7 +542,7 @@ export const SourceLinks = (
             const link = (forOrigin.find(handle => handle.relation === 'SAME_AS') ?? forOrigin.at(0))?.node.url
             if (!origin.icon || origin.isApiOnly || hidden.has(origin.id) || except.includes(origin.id)) return undefined
             return (
-              link
+              link && NON_WATCH_ORIGINS.has(origin.id) && safeHttpUrl(link)
                 ? (
                   <a className="origin" href={link} target="_blank" rel="noreferrer" title={origin.name} key={origin.id}>
                     <OriginIcon icon={origin.icon} name={origin.name ?? origin.id}/>
@@ -571,9 +559,17 @@ export const SourceLinks = (
       }
       {
         drawn && linksToDraw(links ?? [], [...answered.map(origin => origin.url), ...handles?.map(handle => handle.node.url) ?? [], ...taken]).map(link => (
-          <a className="origin" href={link.url} target="_blank" rel="noreferrer" title={link.site} key={link.host}>
-            <OriginIcon icon={link.icon} name={link.site}/>
-          </a>
+          book && safeHttpUrl(link.url)
+            ? (
+              <a className="origin" href={link.url} target="_blank" rel="noreferrer" title={link.site} key={link.host}>
+                <OriginIcon icon={link.icon} name={link.site}/>
+              </a>
+            )
+            : (
+              <span className="origin" title={link.site} key={link.host}>
+                <OriginIcon icon={link.icon} name={link.site}/>
+              </span>
+            )
         ))
       }
     </span>
@@ -843,10 +839,10 @@ const episodesStyle = css`
 `
 
 const Episode = (
-  { episode, index, mediaUri, sourceUri, current, origins, loading, backend, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab = false, blurRatings = true }:
+  { episode, index, mediaUri, sourceUri, current, origins, loading, unreleased, airingAt, scheduled, now, watched, progress, openInNewTab = false, blurRatings = true }:
   {
     episode: ListEpisode, index: number, mediaUri: string, sourceUri?: string, current: boolean, origins: readonly Origin[], loading: boolean
-    backend: FknBackend | undefined, unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab?: boolean, blurRatings?: boolean
+    unreleased: boolean, airingAt?: string, scheduled?: string, now: number, watched: boolean, progress?: number, openInNewTab?: boolean, blurRatings?: boolean
   }
 ) => {
   const intl = useIntl()
@@ -866,7 +862,7 @@ const Episode = (
   const releasedAt = airingAt ?? scheduled ?? releasedAtOf(episode)
   const airsIn = unreleased && airingAt ? formatCountdown(Date.parse(airingAt) - now) : undefined
   const released = airsIn ? intl.formatMessage({ id: 'in {countdown}', defaultMessage: 'in {countdown}' }, { countdown: airsIn }) : releaseDateDisplay(releasedAt, { upcoming: unreleased, locale: intl.locale })
-  const sources = unreleased ? [] : watchSources(episode, mediaUri, origins, backend)
+  const sources = unreleased ? [] : watchSources(episode, mediaUri, origins)
   const bar = unreleased ? undefined : progress ?? (watched ? 1 : undefined)
   const namedTitle = episode.titles?.at(0)?.title
   const episodeTitle = namedTitle ?? (unreleased ? intl.formatMessage({ id: 'Unreleased episode', defaultMessage: 'Unreleased episode' }) : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: index + 1 }))
@@ -1062,7 +1058,6 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
   const clear = useRef(false)
   if (settled && answered) clear.current = true
   const loading = settled !== undefined && !clear.current
-  const backend = useBackend()
   const positions = usePositions()
   const openInNewTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
   const blurEpisodeScores = useSetting(readBlurEpisodeScores, watchBlurEpisodeScores)
@@ -1116,7 +1111,6 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
                   current={index === current}
                   origins={origins}
                   loading={loading && !unreleased[index]}
-                  backend={backend}
                   unreleased={unreleased[index]!}
                   airingAt={scheduledAt(episode, media.nextAiringEpisode) ?? (index === next ? scheduled ?? timedAt(episode) : undefined)}
                   scheduled={scheduled}

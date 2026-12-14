@@ -9,7 +9,7 @@ import { memoryLocation } from 'wouter/memory-location'
 vi.mock('../../../src/worker', () => ({ selectRemoteRelease: vi.fn(() => new Promise(() => {})) }))
 vi.mock('@fkn/lib', async original => ({ ...await original<object>(), packages: { show: vi.fn(async () => ({ hide: () => {} })), hide: vi.fn(async () => {}) } }))
 
-const { default: SourceSelector } = await import('../../../src/components/source-selector')
+const { default: SourceSelector, SourceLink } = await import('../../../src/components/source-selector')
 const { selectRemoteRelease } = await import('../../../src/worker')
 const { HIDDEN_ICONS_KEY, setIconShown } = await import('../../../src/sources/hidden-icons')
 const { startLanguage } = await import('../../../src/i18n')
@@ -36,12 +36,30 @@ const selector = (props: Partial<Parameters<typeof SourceSelector>[0]> = {}) => 
   return { host, location, click }
 }
 
+test('only Stub watch and read destinations are links, including in new-tab mode', () => {
+  const { hook } = memoryLocation({ path: '/' })
+  for (const openInNewTab of [true, false]) {
+    const local = ['/watch/m/e/cr:81', '/read/ag:(anilist:2)', '/read/ag:(anilist:2)/webtoon:en.1-5']
+    const offers = [undefined, 'https://tubitv.com/movies/123', '//other.example/watch', 'https://bad.example/read/2', '/settings', ...local]
+    const host = mount(withIntl(
+      <Router hook={hook}>
+        {offers.map((href, i) => <SourceLink key={i} className="test" external={false} href={href} openInNewTab={openInNewTab}>A</SourceLink>)}
+        <SourceLink className="test" href="/watch/m/e/hulu:1" external openInNewTab={openInNewTab}>B</SourceLink>
+      </Router>,
+    ))
+    hosts.push(host)
+    expect([...host.querySelectorAll('a')].map(a => [a.getAttribute('href'), a.getAttribute('target')]))
+      .toEqual(local.map(href => [href, openInNewTab ? '_blank' : null]))
+    expect(host.querySelectorAll('span.test:not([href]):not([target])')).toHaveLength(6)
+  }
+})
+
 // a full load restarts the worker, and with it the Netflix match the click came from (Frieren, 2026-10-12)
 test('picking a source in stub is a client side navigation', () => {
   const { host, location, click } = selector()
   expect(click('a[title="Netflix"]')).toBe(true)
   expect(location.history.at(-1)).toBe('/watch/m/e/nf:81')
-  expect(host.querySelector('a[title="Hulu"]')?.getAttribute('target')).toBe('_blank')
+  expect(host.querySelector('[title="Hulu"]')?.hasAttribute('href')).toBe(false)
 })
 
 test('picking one of a source\'s releases is a client side navigation', () => {
@@ -63,9 +81,9 @@ test('a film\'s buttons are the watch page\'s, with no label', () => {
   const watch = selector().host
   const film = selector({ film: true }).host
   expect([...film.firstElementChild!.classList].filter(name => name !== 'film'), 'the same styles').toEqual([...watch.firstElementChild!.classList])
-  for (const name of ['Netflix', 'Hulu']) expect(film.querySelector(`a[title="${name}"]`)?.outerHTML).toBe(watch.querySelector(`a[title="${name}"]`)?.outerHTML)
+  for (const name of ['Netflix', 'Hulu']) expect(film.querySelector(`[title="${name}"]`)?.outerHTML).toBe(watch.querySelector(`[title="${name}"]`)?.outerHTML)
   expect(film.querySelector('a[title="Netflix"] .play')?.textContent, 'the control: plays in stub').toBe('▶')
-  expect(film.querySelector('a[title="Hulu"] .ext')?.textContent, 'the control: links out').toBe('↗')
+  expect(film.querySelector('[title="Hulu"] .ext, [title="Hulu"] .play'), 'no playback or external link arrow').toBeNull()
   expect(watch.querySelector('.label')?.textContent, 'the control: the watch page names them').toBe('Watch on')
   expect(film.querySelector('.label')).toBeNull()
 })
@@ -73,7 +91,7 @@ test('a film\'s buttons are the watch page\'s, with no label', () => {
 test('a film\'s buttons name every source, where the compact row stops at five', () => {
   const six = ['Netflix', 'Hulu', 'Tubi', 'Plex', 'Hoopla', 'HIDIVE'].map((name, index) =>
     ({ id: name.toLowerCase(), name, href: `https://${name.toLowerCase()}.example/${index}`, external: true, active: false }))
-  expect(selector({ sources: six, compact: true }).host.querySelectorAll('a.src'), 'the control: compact draws five').toHaveLength(5)
+  expect(selector({ sources: six, compact: true }).host.querySelectorAll('.src'), 'the control: compact draws five').toHaveLength(5)
   expect(names(selector({ sources: six, film: true }).host)).toEqual(six.map(source => source.name))
 })
 
@@ -88,11 +106,12 @@ test('a film\'s source with several releases shows how many and opens the watch 
   expect(location.history.at(-1)).toBe('/watch/m/e/extsrc:a')
 })
 
-test('a film\'s button for a source in stub is a client side navigation, and one for a site opens it in a new tab', () => {
+test('a film\'s button for a source in stub is a client side navigation, and an unplayable service has no action', () => {
   const { host, location, click } = selector({ film: true })
   expect(click('a.source[href="/watch/m/e/nf:81"]')).toBe(true)
   expect(location.history.at(-1)).toBe('/watch/m/e/nf:81')
-  expect(host.querySelector('a.source[href="https://www.hulu.com/watch/1"]')?.getAttribute('target')).toBe('_blank')
+  expect(host.querySelector('span.source[title="Hulu"]')).not.toBeNull()
+  expect(host.querySelector('a[href^="https:"], [target="_blank"]')).toBeNull()
 })
 
 test('a film\'s buttons hold one placeholder while sources may still land, and draw nothing once none came', () => {
@@ -238,7 +257,7 @@ describe('a hidden source icon', () => {
     expect(netflix(), 'the control: shown before it is hidden').not.toBeNull()
     act(() => setIconShown('nf', false))
     expect(netflix()).toBeNull()
-    expect(compact.querySelector('a[title="Watch on Hulu"]')).not.toBeNull()
+    expect(compact.querySelector('span[title="Hulu"]')).not.toBeNull()
     expect(full.querySelector('a[title="Netflix"]'), 'still offered where a source is picked').not.toBeNull()
     stored.delete(HIDDEN_ICONS_KEY)
     act(() => { window.dispatchEvent(Object.assign(new Event('storage'), { key: HIDDEN_ICONS_KEY })) })

@@ -34,18 +34,6 @@ const writePlayerVolume = (kept: PlayerVolume) => {
   } catch {}
 }
 
-/**
- * Puts the kept volume and mute on a video stub owns, and keeps every change to it until the returned function is
- * called. No other page can reach such a video, so every change is the viewer's and none is put back.
- */
-export const keepVideoVolume = (video: HTMLMediaElement) => {
-  const kept = readPlayerVolume()
-  if (kept) Object.assign(video, kept)
-  const keep = () => writePlayerVolume({ volume: video.volume, muted: video.muted })
-  video.addEventListener('volumechange', keep)
-  return () => video.removeEventListener('volumechange', keep)
-}
-
 export type RememberedVolume<M> = {
   /** The media for the player's controls to drive: a volume or mute written through it is the viewer's, and is kept. */
   media: M

@@ -240,7 +240,6 @@ const ANIMETHEMES_CATALOGUE = `
             episodes
             nsfw
             spoiler
-            videos { nodes { link resolution } }
           }
         }
       }

@@ -422,8 +422,8 @@ scrollbar-gutter: stable;
         /* a paid site's card, as on the watch page: a thin line in its tag's amber, which gives way to the brand's under
            a pointer. A finger leaves no pointer behind, and a tapped card keeps its line */
         &.premium { box-shadow: 0 0 0 1px rgba(243, 156, 18, 0.55); }
-        &:hover { outline: 0.2rem solid color-mix(in srgb, var(--brand) 60%, transparent); }
-        @media (hover: hover) { &.premium:hover { box-shadow: none; } }
+        &[href]:hover { outline: 0.2rem solid color-mix(in srgb, var(--brand) 60%, transparent); }
+        @media (hover: hover) { &.premium[href]:hover { box-shadow: none; } }
         &:focus-visible { outline: 0.2rem solid rgba(255, 255, 255, 0.8); outline-offset: 0.2rem; }
 
         .picture {

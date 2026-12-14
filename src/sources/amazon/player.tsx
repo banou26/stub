@@ -360,8 +360,6 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
       .finally(() => { if (mounted.current) setSigningIn(false) })
   }, [mode, remount, site])
 
-  const openOnPrime = <a className="login-button" href={detailUrl(url)} target="_blank" rel="noreferrer">{intl.formatMessage({ id: 'Open on Prime Video', defaultMessage: 'Open on Prime Video' })}</a>
-
   const overlay = (loading || error || loggedOut || rentOnly) && (
     <div className="overlay">
       {error
@@ -369,7 +367,6 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
           <>
             {error}
             <button className="login-button" onClick={remount}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>
-            {openOnPrime}
           </>
         )
         : loggedOut
@@ -382,12 +379,7 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
           </>
         )
         : rentOnly
-        ? (
-          <>
-            {intl.formatMessage({ id: 'Prime Video offers this episode only to rent or buy here.', defaultMessage: 'Prime Video offers this episode only to rent or buy here.' })}
-            {openOnPrime}
-          </>
-        )
+        ? intl.formatMessage({ id: 'Prime Video offers this episode only to rent or buy here.', defaultMessage: 'Prime Video offers this episode only to rent or buy here.' })
         : <div className="loading-spinner" role="status" aria-label={intl.formatMessage({ id: 'Loading', defaultMessage: 'Loading' })} />}
     </div>
   )

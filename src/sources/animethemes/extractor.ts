@@ -40,13 +40,6 @@ const QUERY = `
             }
           }
         }
-        animethemeentries {
-          videos {
-            nodes {
-              link
-            }
-          }
-        }
       }
     }
   }
@@ -60,7 +53,6 @@ export type AnimeThemesAnime = {
     sequence?: number | null
     group?: { name: string } | null
     song?: { title?: { romaji?: string | null, native?: string | null } | null, performances?: { artist: { name: { main: string } } }[] | null } | null
-    animethemeentries: { videos: { nodes: { link: string }[] } }[]
   }[]
 }
 
@@ -84,7 +76,6 @@ export const normalizeThemes = (anime: AnimeThemesAnime): MediaTheme[] => {
       title: theme.song?.title?.romaji ?? theme.song?.title?.native ?? null,
       // a group comes once per member it credits: Aqours nine times on Love Live! Sunshine!!'s opening (2026-10-12)
       artists: [...new Set(theme.song?.performances?.map(({ artist }) => artist.name.main))],
-      video: theme.animethemeentries.flatMap(entry => entry.videos.nodes)[0]?.link ?? null,
     }))
     .sort((a, b) => rankOf(a.group) - rankOf(b.group) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || (a.sequence ?? 1) - (b.sequence ?? 1))
 }

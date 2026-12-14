@@ -190,10 +190,10 @@ test('says what is entered for a source follows the FKN account, encrypted in th
   expect(page).not.toContain('you enter it again on each site and device')
 })
 
-// a video, an embed and a stylesheet the browser loads itself, outside any source's fetch, so direct-fetch.ts lists none
-test('names the hosts of the theme videos, the trailer embeds and the fonts, plus SauceNAO frame search', () => {
+test('names the theme catalogue, the trailer embeds and the fonts, plus SauceNAO frame search', () => {
   const { text: page } = text()
-  for (const host of ['v.animethemes.moe', 'youtube.fkn.app', 'fonts.googleapis.com', 'fonts.gstatic.com', 'saucenao.com']) expect(page, host).toContain(host)
+  for (const host of ['graphql.animethemes.moe', 'youtube.fkn.app', 'fonts.googleapis.com', 'fonts.gstatic.com', 'saucenao.com']) expect(page, host).toContain(host)
+  expect(page).not.toContain('v.animethemes.moe')
   expect(page).not.toContain('www.youtube.com')
   expect(page).toContain('opens SauceNAO (saucenao.com) in an attached frame and sends that picture there')
 })

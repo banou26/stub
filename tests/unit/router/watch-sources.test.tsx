@@ -37,7 +37,7 @@ test('an origin with several releases links to its first release', () => {
   expect(sources.map(({ id, href }) => ({ id, href }))).toEqual([{ id: 'extsrc', href: '/watch/ag:(anilist:1)/ag:(anilist:1-1)/extsrc:b' }])
 })
 
-test('a Prime Video episode outside Japan links to the watch page with the extension, and out to Prime Video on the cloud', async () => {
+test('a Prime Video episode outside Japan links to the watch page with or without the extension', async () => {
   viewerIn('America/Toronto')
   const url = 'https://app.primevideo.com/watch?gti=amzn1.dv.gti.1'
   const prime = {
@@ -56,5 +56,5 @@ test('a Prime Video episode outside Japan links to the watch page with the exten
     return sources.map(({ id, href, external }) => ({ id, href, external }))
   }
   expect(await hrefOn('extension')).toEqual([{ id: 'amazon', href: `/watch/ag:(anilist:1)/${prime.uri}/amazon:amzn1.dv.gti.1`, external: false }])
-  expect(await hrefOn('cloud')).toEqual([{ id: 'amazon', href: url, external: true }])
+  expect(await hrefOn('cloud')).toEqual([{ id: 'amazon', href: `/watch/ag:(anilist:1)/${prime.uri}/amazon:amzn1.dv.gti.1`, external: false }])
 })

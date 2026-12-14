@@ -60,7 +60,7 @@ describe('QuickSourceSwitcher', () => {
     // Unified list view shows every item upfront without extra expand clicks
     expect(host.querySelector('button[title="provider-b:b"]')).toBeTruthy()
     expect(host.querySelector('button[title="Crunchyroll"] .tag')?.textContent).toBe('1080p')
-    expect(host.querySelector('a[title="Hulu"]')?.getAttribute('target')).toBe('_blank')
+    expect(host.querySelector('span[title="Hulu"]')?.hasAttribute('href')).toBe(false)
 
     click(host.querySelector('button[title="provider-b:b"]')!)
     expect(onSelectHref).toHaveBeenCalledExactlyOnceWith('/watch/m/e/provider-b:b')

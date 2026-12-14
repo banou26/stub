@@ -41,7 +41,6 @@ export type SourceBrowserProps = {
   onOpenPicker?: (source: WatchSource) => void
   onRunAction?: (origin: string, uri: string, actionId: string) => Promise<CatalogActionResult | null>
   onRefreshCatalog?: () => void
-  onClose?: () => void
 }
 
 const PAGE_SIZE = 60
@@ -572,7 +571,6 @@ export const SourceBrowser = ({
   onOpenPicker,
   onRunAction,
   onRefreshCatalog,
-  onClose,
 }: SourceBrowserProps) => {
   const intl = useIntl()
   const [internalView, setInternalView] = useState<WatchSourceView>(() => defaultView ?? (variant === 'dialog' ? 'list' : 'cards'))
@@ -869,14 +867,14 @@ export const SourceBrowser = ({
           {entry.active
             ? <span className="playing"><i/><i/><i/></span>
             : entry.external || !entry.href
-              ? <span className="ext">{MARKS.external}</span>
+              ? undefined
               : <span className="play">{MARKS.play}</span>}
         </span>
       </>
     )
 
-    if (variant === 'dialog') {
-      return !entry.external && entry.href ? (
+    if (variant === 'dialog' && !entry.external && entry.href?.startsWith('/watch/')) {
+      return (
         <button
           type="button"
           className={className}
@@ -887,19 +885,6 @@ export const SourceBrowser = ({
         >
           {content}
         </button>
-      ) : (
-        <a
-          className={className}
-          style={{ '--brand': brandColor({ id: entry.sourceId, name: entry.sourceName, color: entry.sourceColor, external: entry.external, active: entry.active }) }}
-          aria-current={entry.active ? 'true' : undefined}
-          href={entry.href}
-          target="_blank"
-          rel="noreferrer"
-          title={entry.rowTitle}
-          onClick={() => onClose?.()}
-        >
-          {content}
-        </a>
       )
     }
 
@@ -981,12 +966,12 @@ export const SourceBrowser = ({
                   {source.active
                     ? <span className="playing"><i/><i/><i/></span>
                     : source.external
-                      ? <span className="ext">{MARKS.external}</span>
+                      ? undefined
                       : <span className="play">{MARKS.play}</span>}
                 </>
               )
 
-              if (variant === 'dialog' && !source.external && source.href) {
+              if (variant === 'dialog' && !source.external && source.href?.startsWith('/watch/')) {
                 return (
                   <button
                     key={source.id}
@@ -1011,7 +996,6 @@ export const SourceBrowser = ({
                   href={source.href}
                   external={source.external}
                   title={source.name}
-                  onClick={variant === 'dialog' ? onClose : undefined}
                 >
                   {card ? <Details source={source} head={head} tag={tag} /> : head}
                 </SourceLink>

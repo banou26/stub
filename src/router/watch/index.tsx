@@ -85,7 +85,8 @@ const playableHandlesOf = <T extends { relation: string, node: unknown }>(handle
 
 // A source the address names but this session has not matched to the episode (a shared link, or the
 // reload a click used to be) still plays when its watch url follows from its id.
-const WATCH_URLS: Record<string, (id: string) => string> = { nf: id => `https://www.netflix.com/watch/${id}` }
+const watchUrl = (origin: string, id: string) =>
+  origin === 'nf' && /^\d+$/.test(id) ? `https://www.netflix.com/watch/${id}` : undefined
 
 const GET_WATCH_MEDIA = gql(`
   subscription GetWatchMedia($input: MediaInput!) {
@@ -154,7 +155,6 @@ const GET_WATCH_MEDIA = gql(`
             origin
             id
             url
-            embedUrl
             mediaUri
             episodeNumber
             releaseDate
@@ -652,7 +652,7 @@ const Watch = () => {
     const own = playableHandlesOf(episode?.handles)
     if (!selectedSourceUri || episode?.handles?.some(h => h.node.uri === selectedSourceUri)) return own
     const { origin, id } = fromUri(selectedSourceUri as `${string}:${string}`)
-    const url = WATCH_URLS[origin]?.(id)
+    const url = watchUrl(origin, id)
     return url ? [...own, { uri: selectedSourceUri, origin, url } as typeof own[number]] : own
   }, [episode?.handles, selectedSourceUri])
 
@@ -701,9 +701,8 @@ const Watch = () => {
     if (!selectedSourceUri) return undefined
     const handle = episodeHandles.find(h => h.uri === selectedSourceUri)
     if (!handle) return undefined
-    if (handle.embedUrl) return handle.embedUrl
     const { origin } = fromUri(selectedSourceUri as `${string}:${string}`)
-    if (!handle.url || !canPlay(origin, handle.url, backend) || (backend !== 'extension' && EXTENSION_ONLY_ORIGINS.has(origin))) return undefined
+    if (handle.origin !== origin || !handle.url || !canPlay(origin, handle.url, backend) || (backend !== 'extension' && EXTENSION_ONLY_ORIGINS.has(origin))) return undefined
     const embedParams = new URLSearchParams({
       mediaUri: params.mediaUri,
       episodeUri: params.episodeUri,
@@ -787,7 +786,7 @@ const Watch = () => {
       return undefined
     }
     const { origin } = fromUri(selectedSourceUri as `${string}:${string}`)
-    const pluginUri = players?.[origin]
+    const pluginUri = players && Object.hasOwn(players, origin) ? players[origin] : undefined
     // mounted without its handle, the source is asked to play a release it cannot read and declines it for good
     const handle = episodeHandles.find(h => h.uri === selectedSourceUri)
     if (pluginUri && handle) {
@@ -803,8 +802,7 @@ const Watch = () => {
     return undefined
   }, [selectedSourceUri, players, episodeHandles, plugins])
 
-  // a source that declined this release falls back to whatever stub would have done, which is the
-  // external link the selector already offers
+  // A source that declines a release leaves the other in-app picks available.
   const [declined, setDeclined] = useState<string>()
   useEffect(() => { setDeclined(undefined) }, [selectedSourceUri])
 
@@ -812,7 +810,7 @@ const Watch = () => {
   const selected = episodeHandles.find(h => h.uri === selectedSourceUri)
   const connectedTrackers = hasConnectedSites()
   const selectedOrigin = selectedSourceUri ? fromUri(selectedSourceUri as `${string}:${string}`).origin : undefined
-  const playerPermission = !viaPlugin && embedUrl && selected && !selected.embedUrl ? watchPlayerPermission(selected.origin, selected.url) : undefined
+  const playerPermission = !viaPlugin && embedUrl && selected ? watchPlayerPermission(selected.origin, selected.url) : undefined
   const needsPlayerPermission = Boolean(connectedTrackers && embedUrl && playerPermission)
   const [permissionsReadyFor, setPermissionsReadyFor] = useState<string>()
   const readyEmbedUrl = embedUrl && (!needsPlayerPermission || permissionsReadyFor === embedUrl) ? embedUrl : undefined
@@ -922,28 +920,26 @@ const Watch = () => {
         .filter(origin => !NON_WATCH_ORIGINS.has(origin.id))
         .map(origin => {
         const handles = episodeHandles.filter(h => h.origin === origin.id)
-        // a source that plays its own entries makes every one of them playable IN stub, so the link
-        // goes to the watch route rather than out to whatever the raw url opens (which may leave the browser)
-        const selfPlaying = Boolean(players?.[origin.id])
-        const playableHandle = (handle: typeof handles[number]) =>
-          Boolean(handle?.embedUrl || selfPlaying || canPlay(origin.id, handle?.url, backend))
-        const pathFor = (sourceUri: string) =>
-          getRoutePath(Route.WATCH, { mediaUri: params.mediaUri, episodeUri: params.episodeUri, sourceUri })
-
-        const releases = handles.map(handle => ({
-          uri: handle.uri,
-          label:
-            handle.shortDescriptions?.at(0)?.shortDescription
-            ?? handle.titles?.at(0)?.title
-            ?? fromUri(handle.uri as `${string}:${string}`).id,
-          href: playableHandle(handle) ? pathFor(handle.uri) : safeHttpUrl(handle.url),
-          external: !playableHandle(handle),
-          active: selectedSourceUri === handle.uri,
-          videoQualities: handle.videoQualities,
-          audioQualities: handle.audioQualities,
-          audioLanguages: handle.audioLanguages,
-          subtitleLanguages: handle.subtitleLanguages,
-        }))
+        const selfPlaying = Boolean(players && Object.hasOwn(players, origin.id))
+        const releases = handles.map(handle => {
+          const playable = selfPlaying || canPlay(origin.id, handle.url, 'extension')
+          return {
+            uri: handle.uri,
+            label:
+              handle.shortDescriptions?.at(0)?.shortDescription
+              ?? handle.titles?.at(0)?.title
+              ?? fromUri(handle.uri as `${string}:${string}`).id,
+            href: playable
+              ? getRoutePath(Route.WATCH, { mediaUri: params.mediaUri, episodeUri: params.episodeUri, sourceUri: handle.uri })
+              : safeHttpUrl(handle.url),
+            external: !playable,
+            active: playable && selectedSourceUri === handle.uri,
+            videoQualities: handle.videoQualities,
+            audioQualities: handle.audioQualities,
+            audioLanguages: handle.audioLanguages,
+            subtitleLanguages: handle.subtitleLanguages,
+          }
+        })
 
         const first = handles.at(0)
         // the release playing, else the one the card opens
@@ -954,11 +950,11 @@ const Watch = () => {
           name: origin.name ?? origin.id,
           icon: origin.icon,
           color: origin.color,
-          href: first ? (releases.at(0)?.href) : undefined,
-          external: first ? !playableHandle(first) : true,
+          href: releases[0]?.href,
+          external: releases[0]?.external ?? true,
           active: releases.some(release => release.active),
           releases: releases.length > 1 ? releases : undefined,
-          picker: pickers[origin.id] ? { pluginUri: pickers[origin.id]! } : undefined,
+          picker: Object.hasOwn(pickers, origin.id) ? { pluginUri: pickers[origin.id]! } : undefined,
           hasCatalog: addedSources.some(addedSource => addedSource.origin === origin.id && addedSource.hasCatalog) ? true as const : undefined,
           thumbnails: [...shown?.thumbnails ?? [], ...episode?.thumbnails ?? []],
           videoQualities: shown?.videoQualities,
@@ -970,7 +966,7 @@ const Watch = () => {
       }).filter(source => source.href || source.releases)
         .sort((a, b) => rank(a.id) - rank(b.id))
     },
-    [originData, episodeHandles, episode?.thumbnails, params.mediaUri, params.episodeUri, selectedSourceUri, pickers, players, backend, orderedOrigins, addedSources]
+    [originData, episodeHandles, episode?.thumbnails, params.mediaUri, params.episodeUri, selectedSourceUri, pickers, players, orderedOrigins, addedSources]
   )
 
   const [catalogItems, setCatalogItems] = useState<ReadonlyMap<string, CatalogItem>>(() => new Map())
@@ -1054,8 +1050,8 @@ const Watch = () => {
     runRemoteCatalogAction(origin, uri, actionId)
 
   // a stream stub plays here only with the extension: Netflix, and Prime Video outside Japan
-  const extensionOnly = (handle: { origin: string, url?: string | null, embedUrl?: string | null }) =>
-    backend !== 'extension' && !handle.embedUrl && canPlay(handle.origin, handle.url, 'extension')
+  const extensionOnly = (handle: { origin: string, url?: string | null }) =>
+    backend !== 'extension' && canPlay(handle.origin, handle.url, 'extension')
     && (EXTENSION_ONLY_ORIGINS.has(handle.origin) || !canPlay(handle.origin, handle.url, backend))
   const skipEvents = useSkipEvents(embedUrl && selected?.origin === 'cr' && selected.url ? crunchyrollEpisodeId(selected.url) : undefined)
   const chapters = useMemo(() => skipEventsToChapters(skipEvents), [skipEvents])
@@ -1082,7 +1078,7 @@ const Watch = () => {
   const ways: Ways = {
     // on the extension's terms: a stream that needs a sign in or the extension here is still the viewer's to open
     builtIn: (origin, url) => canPlay(origin, url, 'extension'),
-    selfPlaying: players && (origin => Boolean(players[origin])),
+    selfPlaying: players && (origin => Object.hasOwn(players, origin)),
     off,
     order: orderedOrigins,
     possible: origin => !off(origin) && (PLAYABLE_ORIGINS.has(origin)
@@ -1105,14 +1101,14 @@ const Watch = () => {
   const owes = (handle: { origin: string, url?: string | null }) =>
     Boolean(handle.url && canPlay(handle.origin, handle.url, backend) && offersSignIn(handle.origin, backend ?? 'cloud', status))
   // a stream that needs the extension plays nowhere on a browser that cannot add it
-  const plays = (handle: { origin: string, url?: string | null, embedUrl?: string | null }) => !owes(handle) && (addable || !extensionOnly(handle))
+  const plays = (handle: { origin: string, url?: string | null }) => !owes(handle) && (addable || !extensionOnly(handle))
   // the owner, 2026-10-26: "if we know that the user has previously logged into CR, then we should ask him to
   // re-log into his account, otherwise we wait for the free source"; a stream that needs the extension asks for it
-  const neverSignedIn = (handle: { origin: string, url?: string | null, embedUrl?: string | null }) =>
+  const neverSignedIn = (handle: { origin: string, url?: string | null }) =>
     (neverSignedInTo(handle.origin, status) && !extensionOnly(handle)) || pluginAccounts.neverSignedIn(handle.origin, accessOf(handle.origin))
   // stub's own players are all of paid sites, so one is free only once stub found the viewer signed in there; an
   // added source is free when it needs no account, or said for this episode the viewer is signed in
-  const free = (handle: { origin: string, url?: string | null, embedUrl?: string | null }) => PLAYABLE_ORIGINS.has(handle.origin)
+  const free = (handle: { origin: string, url?: string | null }) => PLAYABLE_ORIGINS.has(handle.origin)
     ? foundSignedIn(handle.origin, status) && !extensionOnly(handle)
     : accountKnown(handle.origin) && pluginAccounts.free(handle.origin, accessOf(handle.origin))
   const open = episodeHandles.filter(handle => !unplayable.includes(handle.uri))
@@ -1331,10 +1327,6 @@ const Watch = () => {
     () => canSwitchSource ? { onRequest: () => latestToggleQuickSwitcher.current() } : undefined,
     [canSwitchSource],
   )
-  const pluginBrowseSubtitles = useMemo(
-    () => viaPlugin ? { onRequest: () => latestToggleSubtitleBrowser.current() } : undefined,
-    [viaPlugin],
-  )
   useEffect(() => {
     const iframe = embedFrame.current
     if (viaPlugin || !readyEmbedUrl || !iframe) return
@@ -1367,15 +1359,19 @@ const Watch = () => {
     film,
     locale: intl.locale,
   })
+  const pluginBrowseSubtitles = useMemo(
+    () => viaPlugin && externalSubtitles.canBrowse ? { onRequest: () => latestToggleSubtitleBrowser.current() } : undefined,
+    [viaPlugin, externalSubtitles.canBrowse],
+  )
   useEffect(() => {
     const iframe = embedFrame.current
     if (viaPlugin || !readyEmbedUrl || !iframe) return
     return serveEmbedExternalSubtitles(iframe, externalSubtitles.bundle, {
-      browse: true,
+      browse: externalSubtitles.canBrowse,
       onBrowse: () => latestToggleSubtitleBrowser.current(),
       select: externalSubtitles.selectRequest,
     })
-  }, [viaPlugin, readyEmbedUrl, externalSubtitles.bundle, externalSubtitles.selectRequest])
+  }, [viaPlugin, readyEmbedUrl, externalSubtitles.canBrowse, externalSubtitles.bundle, externalSubtitles.selectRequest])
 
   // the episode list shows the run playing, or another season of the show the viewer picked while this episode plays
   const [season, setSeason] = useState<{ uri: string, on: string }>()

@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'preact/hooks'
 
 import { getRoutePath, Route } from '../path'
 
-type Handle = { uri: string, origin: string, url?: string | null, embedUrl?: string | null }
+type Handle = { uri: string, origin: string, url?: string | null }
 
 /** What the watch page knows about how each origin plays. */
 export type Ways = {
@@ -28,7 +28,7 @@ export type Ways = {
 
 const playable = (handle: Handle, ways: Ways): boolean => !ways.off(handle.origin) && (
   Boolean(handle.url && ways.builtIn(handle.origin, handle.url))
-  || Boolean(ways.selfPlaying && (handle.embedUrl || ways.selfPlaying(handle.origin))))
+  || Boolean(ways.selfPlaying?.(handle.origin)))
 
 /**
  * What Play opens when the address names no source: the playable handle whose origin the play order

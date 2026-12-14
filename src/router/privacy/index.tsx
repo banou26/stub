@@ -39,7 +39,7 @@ const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`
 const Privacy = () => (
   <LegalDoc>
     <h1>Privacy</h1>
-    <div className="updated">Last updated 23 November 2026</div>
+    <div className="updated">Last updated 15 December 2026</div>
 
     <p>
       stub is an independent, non-commercial personal project. In short: it has no accounts and no server
@@ -168,7 +168,7 @@ const Privacy = () => (
       <li>TVmaze <span className="host">api.tvmaze.com</span></li>
     </ul>
     <p>
-      Artwork loads from each service's own image servers, theme videos from AnimeThemes (v.animethemes.moe),
+      Artwork loads from each service's own image servers,
       trailers from FTube (youtube.fkn.app) and fonts from Google Fonts (fonts.googleapis.com and
       fonts.gstatic.com), and each of these sees your IP address too. Inside fkn.app, stub adds FTube to its
       packages there to play trailers, and FKN shows a notice when it does. When you pick, paste or drop a picture

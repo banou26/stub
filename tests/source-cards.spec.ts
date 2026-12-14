@@ -135,12 +135,13 @@ test('a mark no font mirrors turns with the line, right to left only', async ({ 
   const scales = async () => {
     await page.goto(`${ORIGIN}/?marks`)
     await expect(page.locator('.chevron.closed')).toBeVisible()
-    await expect(page.locator('.ext')).toBeVisible()
-    return Promise.all(['.chevron.closed', '.ext'].map(mark => page.locator(mark).evaluate(element => getComputedStyle(element).scale)))
+    await expect(page.locator('.source[title="Prime Video"]')).toBeVisible()
+    await expect(page.locator('.source[title="Prime Video"][href], .ext')).toHaveCount(0)
+    return page.locator('.chevron.closed').evaluate(element => getComputedStyle(element).scale)
   }
-  expect(await scales(), 'the control: left to right, as drawn').toEqual(['none', 'none'])
+  expect(await scales(), 'the control: left to right, as drawn').toBe('none')
   await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, 'ar'])
-  expect(await scales()).toEqual(['-1 1', '-1 1'])
+  expect(await scales()).toBe('-1 1')
 })
 
 // on a desktop window the picker's Close bar sits where the notice of the link that added its source does

@@ -168,7 +168,6 @@ export const QuickSourceSwitcher = ({
             onOpenPicker={onOpenPicker}
             onRunAction={onRunAction}
             onRefreshCatalog={onRefreshCatalog}
-            onClose={onClose}
           />
         </div>
       </div>

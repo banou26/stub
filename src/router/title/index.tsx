@@ -2,7 +2,7 @@ import type { MediaParams } from '../path'
 import type { SourceCredits } from '../../sources/credits'
 
 import { css } from '@emotion/react'
-import { Clapperboard, LucidePlay, Search as SearchIcon, Square } from 'lucide-react'
+import { Clapperboard, Search as SearchIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -283,7 +283,7 @@ const style = css`
       border: 0.1rem solid rgba(255, 255, 255, 0.15);
       background: rgba(255, 255, 255, 0.06);
       color: #fff;
-      cursor: pointer;
+      &:is(a[href], button) { cursor: pointer; }
     }
 
     .origins {
@@ -553,24 +553,6 @@ const style = css`
       gap: 1rem;
     }
 
-    .toggle {
-      flex: none;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 3.2rem;
-      height: 3.2rem;
-      padding: 0;
-      border-radius: 50%;
-      border: 0;
-    }
-
-    button.toggle {
-      background: rgba(255, 255, 255, 0.12);
-      color: #fff;
-      cursor: pointer;
-    }
-
     .kind {
       flex: none;
       min-width: 3.6rem;
@@ -598,21 +580,6 @@ const style = css`
       text-align: end;
       color: rgba(255, 255, 255, 0.55);
       overflow-wrap: anywhere;
-    }
-
-    .player {
-      max-width: 48rem;
-      aspect-ratio: 16 / 9;
-      margin-top: 0.8rem;
-      border-radius: 0.4rem;
-      overflow: hidden;
-      background: #000;
-
-      > video {
-        display: block;
-        width: 100%;
-        height: 100%;
-      }
     }
   }
 `
@@ -726,61 +693,27 @@ const Staff = ({ staff, fromTitle }: { staff: (Credit & { roles?: readonly strin
   )
 }
 
-type Theme = { kind: string, sequence?: number | null, group?: string | null, title?: string | null, artists: string[], video?: string | null }
+type Theme = { kind: string, sequence?: number | null, group?: string | null, title?: string | null, artists: string[] }
 
-// the player and videojs behind it load on the first Play, never with the page
-const ThemeVideo = ({ url }: { url: string }) => {
-  const [ThemePlayer, setThemePlayer] = useState<typeof import('./theme-player').default>()
-  useEffect(() => {
-    import('./theme-player')
-      .then(module => setThemePlayer(() => module.default))
-      // a chunk gone since the page loaded, as after a deploy, still plays the theme in the browser's controls
-      .catch(() => setThemePlayer(() => ({ url }: { url: string }) => <video src={url} controls autoPlay playsInline/>))
-  }, [])
-  return <div className="player">{ThemePlayer ? <ThemePlayer url={url}/> : undefined}</div>
-}
-
-// one page of songs, keyed by its offset, so paging away stops what was playing on it
-const ThemeRows = ({ themes }: { themes: Theme[] }) => {
-  const intl = useIntl()
-  const [playing, setPlaying] = useState<number>()
-  return (
-    <ul className="themes">
-      {themes.map((theme, index) => {
-        const url = theme.video
-        return (
-          <li key={index}>
-            <div className="theme">
-              {
-                url
-                  ? (
-                    <button type="button" className="toggle" aria-label={playing === index ? intl.formatMessage({ id: 'Stop', defaultMessage: 'Stop' }) : intl.formatMessage({ id: 'Play', defaultMessage: 'Play' })} onClick={() => setPlaying(playing === index ? undefined : index)}>
-                      {playing === index ? <Square size={14} fill="currentColor"/> : <LucidePlay size={14} fill="currentColor"/>}
-                    </button>
-                  )
-                  : <span className="toggle"/>
-              }
-              <span className="kind">{theme.kind}{theme.sequence ?? ''}</span>
-              {theme.group ? <span className="group" dir="auto">{theme.group}</span> : undefined}
-              <span className="song">{theme.title}</span>
-              <span className="artists"><bdi>{intl.formatList(theme.artists, NAME_LIST)}</bdi></span>
-            </div>
-            {playing === index && url ? <ThemeVideo url={url}/> : undefined}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** Each opening, ending and insert song, with one of them playing at a time under its row. */
 const Themes = ({ themes }: { themes: Theme[] }) => {
-  const heading = useIntl().formatMessage({ id: 'Themes', defaultMessage: 'Themes' })
+  const intl = useIntl()
+  const heading = intl.formatMessage({ id: 'Themes', defaultMessage: 'Themes' })
   return (
     <section data-themes>
       <h2>{heading}</h2>
       <Paged items={themes} size={PAGE} label={heading}>
-        {(page, offset) => <ThemeRows key={offset} themes={page}/>}
+        {page => (
+          <ul className="themes">
+            {page.map((theme, index) => (
+              <li key={index} className="theme">
+                <span className="kind">{theme.kind}{theme.sequence ?? ''}</span>
+                {theme.group ? <span className="group" dir="auto">{theme.group}</span> : undefined}
+                <span className="song">{theme.title}</span>
+                <span className="artists"><bdi>{intl.formatList(theme.artists, NAME_LIST)}</bdi></span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Paged>
     </section>
   )
@@ -944,7 +877,7 @@ const TitlePage = () => {
                   <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title?.title })} title={title?.title}/>
                   {
                     trailer
-                      ? <a className="icon" href={trailer} target="_blank" rel="noreferrer" aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></a>
+                      ? <Link className="icon" href={getRoutePath(Route.MEDIA, { uri: media.uri, name: title?.title })} aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></Link>
                       : undefined
                   }
                   <SourceLinks book={book} uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={watchOriginIds(film, media.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>

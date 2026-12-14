@@ -52,6 +52,6 @@ test('the legal page credits TVmaze, whose values the offline data can carry, wi
 })
 
 // stub.fkn.app lists manga and light novels since 2026-12-07, and a book's page links out to where it is read
-test('the legal page says a book is read on its publisher\'s own site, which stub links to', () => {
-  expect(rendered().text).toContain('and a manga or a novel is read on its publisher’s own site, which stub links to.')
+test('the legal page distinguishes metadata from built-in media', () => {
+  expect(rendered().text).toContain('Stub uses catalogues for metadata. Its built-in players and readers open media from publishers and licensed distributors inside Stub.')
 })

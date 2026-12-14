@@ -86,13 +86,8 @@ export default defineConfig(env => {
       // plugin arrays, so this appends without unwrapping it
       app.plugins,
       {
-        // A lib build inlines every asset as base64, `assetsInlineLimit` notwithstanding, so jassub's two
-        // `new URL('./wasm/*.wasm', import.meta.url)` put 6.2 MB (2.6 MB gzip) in the chunk behind the first
-        // theme Play (measured 2026-10-12), for a subtitle renderer a theme never starts, its
-        // `./default.woff2` 146 KB in the chunk the player page starts with (2026-10-31), and since jassub
-        // 2.5.35 the two `./wasm/*.js` that run the wasm 218 KB there (2026-11-17). `?no-inline` is vite's
-        // per-import opt out, and the build strips it from the emitted url. `./worker/worker.js` is left to
-        // vite, which builds it as a worker file of its own.
+        // Library builds inline even the subtitle renderer's multi-megabyte wasm and font.
+        // Keep these assets beside the player page so they load only when needed.
         name: 'stub-lib-asset-files',
         enforce: 'pre',
         apply: 'build',

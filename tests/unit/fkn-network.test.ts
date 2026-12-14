@@ -32,6 +32,11 @@ const hostOf = (url: string) => new URL(url).hostname
 const unlisted = (hosts: Iterable<string>) => [...new Set(hosts)].filter(host => !network.hosts.includes(host))
 const TAPAS_EPISODE = 'en.solo_leveling_comic-2099909'
 
+test('AnimeThemes supplies song credits only', () => {
+  expect(network.hosts).toContain('graphql.animethemes.moe')
+  expect(network.hosts).not.toContain('v.animethemes.moe')
+})
+
 // the owner's answer of 2026-11-20: FKN's package searches and lookups on npm stay outside the rule
 test('every entry is a site fkn-sign accepts and keeps, none an FKN page and neither of npm\'s', () => {
   expect(network.problems).toEqual([])

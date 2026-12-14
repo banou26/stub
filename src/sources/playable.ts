@@ -22,14 +22,14 @@
 import type { SourceAccess } from '../plugin-api'
 import type { FknBackend } from '../utils/fkn-backend'
 
-import { isViewersPrime, primePlaysOnCloud, primeSiteOf } from './amazon/session'
+import { isViewersPrime, PRIME_DOMAINS, primePlaysOnCloud, primeSiteOf } from './amazon/session'
 import { readDisabledSources } from './disabled-sources'
 
 export const PLAYABLE_ORIGINS: ReadonlySet<string> = new Set(['cr', 'nf', 'amazon'])
 
 /**
- * What each streaming site stub knows by itself asks of its viewer. The sites stub plays and the ones it only links
- * out to are told apart nowhere here: a card that reads nothing beside one that reads Premium says "free". The four
+ * What each streaming site stub knows by itself asks of its viewer. Playable and availability-only
+ * services use the same labels: a card that reads nothing beside one that reads Premium says "free". The four
  * that play with no account read nothing, and hoopla wants its library card.
  */
 const SITE_ACCESS: Readonly<Record<string, SourceAccess>> = {
@@ -46,8 +46,26 @@ export const sourceAccess = (origin: string, declared: SourceAccess): SourceAcce
 /** Origins whose player works only with the FKN browser extension: on the cloud the watch page asks for it instead of framing the player. */
 export const EXTENSION_ONLY_ORIGINS: ReadonlySet<string> = new Set(['nf'])
 
-const PLAYABLE_URLS: Readonly<Record<string, (url: string, backend: FknBackend | undefined) => boolean>> = {
-  amazon: (url, backend) => isViewersPrime(url) && (backend === 'extension' || primePlaysOnCloud(primeSiteOf(url))),
+/**
+ * Only an episode or title on the named player's service can be handed to it. Both
+ * a catalogue handle and the standalone player page can supply an address.
+ */
+export const playerUrl = (origin: string, url?: string | null): boolean => {
+  const address = url && URL.parse(url)
+  if (!address || address.protocol !== 'https:' || address.username || address.password || address.port) return false
+  const { hostname, pathname, searchParams } = address
+  switch (origin) {
+    case 'cr':
+      return /^(www\.)?crunchyroll\.com$/.test(hostname) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?watch\/[a-z\d_-]+(?:\/|$)/i.test(pathname)
+    case 'nf':
+      return /^(www\.)?netflix\.com$/.test(hostname) && /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?watch\/\d+\/?$/i.test(pathname)
+    case 'amazon':
+      return PRIME_DOMAINS.includes(hostname) && /^(amazon\.|primevideo\.)/.test(primeSiteOf(address.href) ?? '')
+        && ((/^\/(watch|detail)\/?$/.test(pathname) && Boolean(searchParams.get('gti')))
+          || /^\/(?:gp\/video\/)?detail\/[^/]+/.test(pathname))
+    default:
+      return false
+  }
 }
 
 /**
@@ -56,4 +74,5 @@ const PLAYABLE_URLS: Readonly<Record<string, (url: string, backend: FknBackend |
  * call, so a source turned off in Settings loses its play button at once, even on data it answered before.
  */
 export const canPlay = (origin: string, url: string | null | undefined, backend: FknBackend | undefined): boolean =>
-  !!url && PLAYABLE_ORIGINS.has(origin) && (PLAYABLE_URLS[origin]?.(url, backend) ?? true) && !readDisabledSources().includes(origin)
+  !!url && playerUrl(origin, url) && !readDisabledSources().includes(origin)
+    && (origin !== 'amazon' || (isViewersPrime(url) && (backend === 'extension' || primePlaysOnCloud(primeSiteOf(url)))))

@@ -94,12 +94,13 @@ test('by default, clicking an episode row or its playable source icon navigates 
   const { host, location, click } = await open()
   const rowLink = host.querySelector('a.episode-link')!
   const nfIcon = host.querySelector('a[title="Watch on Netflix"]')!
-  const huluIcon = host.querySelector('a[title="Watch on Hulu"]')!
+  const huluIcon = host.querySelector('span[title="Hulu"]')!
 
   expect(rowLink.getAttribute('target')).toBeNull()
   expect(rowLink.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)?plugins=https:stub.plugins.banou.dev')
   expect(nfIcon.getAttribute('target')).toBeNull()
-  expect(huluIcon.getAttribute('target')).toBe('_blank')
+  expect(huluIcon.hasAttribute('href')).toBe(false)
+  expect(huluIcon.hasAttribute('target')).toBe(false)
 
   expect(click('a.episode-link')).toBe(true)
   expect(location.history.at(-1)).toBe('/watch/ag:(anilist:1)/ag:(nf:1)')
@@ -114,6 +115,7 @@ test('when enabled, clicking an episode row or its playable source icon opens in
   const rowLink = host.querySelector('a.episode-link')!
   const nfIcon = host.querySelector('a[title="Watch on Netflix"]')!
 
+  expect(host.querySelector('span[title="Hulu"]')?.hasAttribute('href')).toBe(false)
   expect(rowLink.getAttribute('target')).toBe('_blank')
   expect(rowLink.getAttribute('rel')).toBe('noopener noreferrer')
   expect(rowLink.getAttribute('href')).toBe('/watch/ag:(anilist:1)/ag:(nf:1)?plugins=https:stub.plugins.banou.dev')

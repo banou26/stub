@@ -20,10 +20,32 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { STREAMING_ORIGINS } from '../../../src/sources/justwatch/id'
-import { PLAYABLE_ORIGINS, canPlay, sourceAccess } from '../../../src/sources/playable'
+import { PLAYABLE_ORIGINS, canPlay, playerUrl, sourceAccess } from '../../../src/sources/playable'
 import { viewerIn } from './justwatch/viewer'
 
 const CR = 'https://www.crunchyroll.com/watch/GX1'
+
+test('the player accepts only HTTPS playback addresses for its own provider', () => {
+  expect(playerUrl('cr', CR)).toBe(true)
+  expect(playerUrl('nf', 'https://www.netflix.com/watch/81')).toBe(true)
+  expect(playerUrl('amazon', 'https://www.amazon.com/gp/video/detail/amzn1.dv.gti.x')).toBe(true)
+  expect(playerUrl('amazon', 'https://app.primevideo.com/watch?gti=amzn1.dv.gti.1')).toBe(true)
+  for (const [origin, url] of [
+    ['nf', CR],
+    ['nf', 'https://www.netflix.com/title/81'],
+    ['nf', 'https://www.netflix.com/watch/81/redirect'],
+    ['cr', 'https://www.crunchyroll.com.example/watch/GX1'],
+    ['cr', 'https://other.example@www.crunchyroll.com/watch/GX1'],
+    ['cr', 'https://www.crunchyroll.com:444/watch/GX1'],
+    ['cr', 'http://www.crunchyroll.com/watch/GX1'],
+    ['amazon', 'https://watch.amazon.com.example/watch?gti=1'],
+    ['amazon', 'https://www.amazon.co.jp/ap/signin'],
+    ['amazon', 'https://www.amazon.co.jp/watch'],
+    ['amazon', 'https://aiv-cdn.net/watch?gti=1'],
+    ['anilist', CR],
+    ['toString', CR],
+  ] as const) expect(playerUrl(origin, url), url).toBe(false)
+})
 
 const registrySource = readFileSync(
   fileURLToPath(new URL('../../../src/sources/players.ts', import.meta.url)),
@@ -88,7 +110,7 @@ test('a source turned off in Settings has no play button, and has one again when
   expect(canPlay('cr', CR, 'cloud')).toBe(true)
 })
 
-// a Prime account plays its own country's catalogue alone, so another country's link stays an outside link
+// a Prime account plays its own country's catalogue alone, so another country's offer only indicates availability
 test('with the extension, Prime Video plays the viewer\'s own country\'s site alone', () => {
   const stored = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null })

@@ -9,6 +9,7 @@ import { triedRelaysOf } from './embed-relays'
 import { receiveEmbedTitle } from './embed-title'
 import { startLanguage } from './i18n'
 import { unlistedRelays } from './sources/crunchyroll/relay-check'
+import { playerUrl } from './sources/playable'
 import { getPlayer } from './sources/players'
 import { fromUri } from './utils/uri'
 
@@ -24,10 +25,10 @@ const triedRelays = triedRelaysOf(params)
 const languages = trackLanguagesOf(params)
 
 const origin = sourceUri ? fromUri(sourceUri as `${string}:${string}`).origin : undefined
-const Player = origin ? getPlayer(origin) : undefined
+const Player = origin && playerUrl(origin, url) ? getPlayer(origin) : undefined
 // asked while the page loads, so the answer is in before the player opens its frame; an extension frame
 // runs on the viewer's own address and has no relay to choose
-const unlisted = origin === 'cr' && url && !isExtensionExposed() ? unlistedRelays(url, triedRelays) : undefined
+const unlisted = Player && origin === 'cr' && url && !isExtensionExposed() ? unlistedRelays(url, triedRelays) : undefined
 
 const App = () => {
   const intl = useIntl()

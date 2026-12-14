@@ -14,7 +14,6 @@ import { ENABLED_PLUGINS_KEY } from '../src/plugin-list'
 import { DISABLED_SOURCES_KEY } from '../src/sources/disabled-sources'
 import { HIDDEN_ICONS_KEY } from '../src/sources/hidden-icons'
 import { PLAY_ORDER_KEY } from '../src/sources/play-order'
-import { PLAYER_VOLUME_KEY } from '../src/utils/player-volume'
 import { DISPLAY_MODE_KEY } from '../src/router/search/display'
 import { recordId, seasonKey } from '../src/sources/offline/normalize'
 import { READING_SITES } from '../src/sources/reading/sites'
@@ -29,7 +28,7 @@ import { workerFakes } from './worker-fakes'
 // The title page as anime.fkn.app serves it, built and served the way tests/settings.spec.ts does: every
 // request that leaves this origin is refused, so the works are the season the bundled catalogue lists,
 // AniList answers each of them with Cowboy Bebop's credits and one sequel, Spec Sequel, AniZip with 26
-// episodes and Frieren's ids, AnimeThemes with Frieren's themes, one without a video, IMDb answers
+// episodes and Frieren's ids, AnimeThemes with Frieren's song credits, IMDb answers
 // Breaking Bad, TMDB Squid Game's three seasons, the first two with one episode each, and Frieren's one,
 // TVmaze Spec Maze's two seasons, and MyAnimeList Cowboy Bebop's title and credits pages for mal:1
 // (tests/fake-fetch.ts). Every catalogue and the pseudo-language are offered (tests/languages.ts), so a test picks one by
@@ -950,61 +949,24 @@ test('a show with one season draws no Seasons row', async ({ page }) => {
   await expect(page.locator('[data-seasons]')).toHaveCount(0)
 })
 
-test('Themes lists each song, plays one at a time in the media player under its row, and 390 px wide has no sideways scroll', async ({ page }) => {
+test('Themes shows song credits at 390 px without video requests or playback controls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.route('https://v.animethemes.moe/**', route => route.fulfill({ path: join(ROOT, 'tests', 'fixtures', 'themes', 'theme.webm'), contentType: 'video/webm' }))
-  // every script the page loads, read for a string only @banou/media-player's styles carry
-  const scripts: Promise<string>[] = []
-  page.on('response', response => { if (response.request().resourceType() === 'script') scripts.push(response.text().catch(() => '')) })
-  const playerLoaded = async () => (await Promise.all(scripts)).some(script => script.includes('var(--mp-unit)'))
+  const clips: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'v.animethemes.moe') clips.push(request.url())
+  })
   await openModal(page)
   await modal(page).getByRole('link', { name: 'More details' }).click()
   const rows = page.locator('[data-themes] li')
   await expect(rows).toHaveText([/OP1.*Yuusha.*YOASOBI/, /OP2.*Haru.*Yorushika/, /ED1.*Anytime Anywhere.*milet/, /ED.*bliss.*milet/], { timeout: 30_000 })
-  await expect(rows.nth(3).getByRole('button')).toHaveCount(0)
+  await expect(rows.locator('a, button, video, audio, iframe')).toHaveCount(0)
   const lefts = await rows.locator('.kind').evaluateAll(kinds => kinds.map(kind => kind.getBoundingClientRect().left))
-  expect(new Set(lefts).size, `a song without a video keeps its label in line: ${lefts.join(', ')}`).toBe(1)
-  // the credit AnimeThemes asks for is its link in the source row
+  expect(new Set(lefts).size, 'the labels stay aligned').toBe(1)
   await expect(page.locator('.origins a[title="AnimeThemes"]')).toHaveAttribute('href', 'https://animethemes.moe/anime/sousou_no_frieren')
-  const videos = page.locator('[data-themes] video')
-  await expect(videos, 'nothing plays before a click').toHaveCount(0)
-  expect(await playerLoaded(), 'the player loads on the first Play, not with the page').toBe(false)
-  const advances = () => expect.poll(() => videos.evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
-
-  await rows.nth(0).getByRole('button', { name: 'Play' }).click()
-  await expect(rows.nth(0).locator('video')).toHaveAttribute('src', 'https://v.animethemes.moe/SousouNoFrieren-OP1.webm')
-  await advances()
-  await expect.poll(playerLoaded).toBe(true)
-  await expect(rows.nth(0).locator('[data-ambient-glow]'), 'the local video starts with ambient mode on').toHaveAttribute('data-active', 'true')
-  await expect(rows.nth(0).getByRole('button', { name: 'Full screen' }), 'the media player\'s controls').toHaveCount(1)
-  await rows.nth(1).getByRole('button', { name: 'Play' }).click()
-  await expect(videos).toHaveCount(1)
-  await expect(rows.nth(1).locator('video')).toHaveAttribute('src', 'https://v.animethemes.moe/SousouNoFrieren-OP2.webm')
-  await advances()
-  expect(await videos.evaluate(video => (video as HTMLVideoElement).muted)).toBe(false)
+  await rows.first().click()
+  await expect(page.locator('[data-themes] video, [data-themes] audio')).toHaveCount(0)
+  expect(clips).toEqual([])
   expect(await overflowX(page)).toBe(0)
-  await rows.nth(1).getByRole('button', { name: 'Stop' }).click()
-  await expect(videos).toHaveCount(0)
-  expect(await page.evaluate(key => localStorage.getItem(key), PLAYER_VOLUME_KEY), 'nothing kept for a viewer who changed nothing').toBeNull()
-})
-
-test('a theme starts at the volume and mute last left in a player, and the next one at what was picked in it', async ({ page }) => {
-  await page.route('https://v.animethemes.moe/**', route => route.fulfill({ path: join(ROOT, 'tests', 'fixtures', 'themes', 'theme.webm'), contentType: 'video/webm' }))
-  await openModal(page)
-  await modal(page).getByRole('link', { name: 'More details' }).click()
-  await page.evaluate(([key, kept]) => localStorage.setItem(key!, kept!), [PLAYER_VOLUME_KEY, JSON.stringify({ volume: 0.3, muted: true })])
-  const rows = page.locator('[data-themes] li')
-  const sound = (row: Locator) => () => row.locator('video').evaluate(video => ({ volume: (video as HTMLVideoElement).volume, muted: (video as HTMLVideoElement).muted }))
-
-  await rows.nth(0).getByRole('button', { name: 'Play' }).click({ timeout: 30_000 })
-  await expect.poll(sound(rows.nth(0))).toEqual({ volume: 0.3, muted: true })
-  const mute = rows.nth(0).getByRole('button', { name: 'Mute' })
-  await expect(mute).toHaveAttribute('aria-pressed', 'true')
-
-  await mute.click()
-  await expect(mute).toHaveAttribute('aria-pressed', 'false')
-  await rows.nth(1).getByRole('button', { name: 'Play' }).click()
-  await expect.poll(sound(rows.nth(1))).toEqual({ volume: 0.3, muted: false })
 })
 
 test('the source row links the TMDB, TheTVDB and IMDb ids AniZip names', async ({ page }) => {
@@ -1016,7 +978,7 @@ test('the source row links the TMDB, TheTVDB and IMDb ids AniZip names', async (
   await expect(origins.locator('a[title="IMDb"]')).toHaveAttribute('href', 'https://www.imdb.com/title/tt22248376')
 })
 
-const STREAMING_LINKS = '.origins > a.origin[title="Bilibili TV"], .origins > a.origin[title="iQ"]'
+const STREAMING_LINKS = '.origins > .origin[title="Bilibili TV"], .origins > .origin[title="iQ"]'
 
 /**
  * Every streaming link icon of Spec Rated drawn, from the first frame of each page loaded after this: a check that waits
@@ -1354,68 +1316,6 @@ test('stub\'s own list draws stub\'s mark in its tile, its chip and its card, fr
   }, png)
   expect(edge!.map((channel, at) => Math.abs(channel - [0xff, 0x5c, 0x39][at]!)).every(off => off <= 8), `the orange beside the ticket, ${edge!.join(' ')}`).toBe(true)
   expect(Math.min(...middle!), `the ticket's white, ${middle!.join(' ')}`).toBeGreaterThanOrEqual(240)
-})
-
-test('a theme still plays when the player\'s chunk is gone, as after a deploy', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.route('https://v.animethemes.moe/**', route => route.fulfill({ path: join(ROOT, 'tests', 'fixtures', 'themes', 'theme.webm'), contentType: 'video/webm' }))
-  await page.route(/\/theme-player-[^/]*\.js$/, route => route.fulfill({ status: 404 }))
-  await openModal(page)
-  await modal(page).getByRole('link', { name: 'More details' }).click()
-  const row = page.locator('[data-themes] li').nth(0)
-  await row.getByRole('button', { name: 'Play' }).click({ timeout: 30_000 })
-  const video = row.locator('video')
-  await expect(video).toHaveAttribute('src', 'https://v.animethemes.moe/SousouNoFrieren-OP1.webm')
-  await expect.poll(() => video.evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
-  const [player, box] = await Promise.all([row.locator('.player').boundingBox(), video.boundingBox()])
-  expect(box, 'the video fills its 16:9 box').toEqual(player)
-  expect(await overflowX(page)).toBe(0)
-})
-
-test('a playing theme takes its keys only from inside the player, so Space and the arrows still scroll the page and press its buttons', async ({ page }) => {
-  // three waits of up to 30 s (the home page's cards, the modal's title, Play) and 30 for the keys: on a fifth of a CPU
-  // the default 30 for the whole test ran out before the keys (2026-11-02)
-  test.setTimeout(120_000)
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.route('https://v.animethemes.moe/**', route => route.fulfill({ path: join(ROOT, 'tests', 'fixtures', 'themes', 'theme.webm'), contentType: 'video/webm' }))
-  await openModal(page)
-  await modal(page).getByRole('link', { name: 'More details' }).click()
-  const row = page.locator('[data-themes] li').nth(0)
-  await row.getByRole('button', { name: 'Play' }).click({ timeout: 30_000 })
-  const video = row.locator('video')
-  await expect(row.getByRole('button', { name: 'Full screen' })).toHaveCount(1)
-  // the fixture lasts 4 seconds, and an ended video reads as paused
-  await video.evaluate(video => { (video as HTMLVideoElement).loop = true })
-  await expect.poll(() => video.evaluate(video => (video as HTMLVideoElement).currentTime)).toBeGreaterThan(0)
-  const paused = () => video.evaluate(video => (video as HTMLVideoElement).paused)
-  // a click on the heading before each key, since a second key scroll after the first was measured dropped by Chromium
-  // in 3 runs of 60, and each key's scroll waited out to its end, as the page glides on after it first moves
-  const stopped = () => page.evaluate(() => new Promise<number>(resolve => {
-    const at = scrollY
-    requestAnimationFrame(() => requestAnimationFrame(() => resolve(scrollY === at ? at : -1)))
-  }))
-  const scrolls = async (key: string) => {
-    await heading(page).click()
-    const before = await page.evaluate(() => scrollY)
-    await page.keyboard.press(key)
-    await expect.poll(stopped, `${key} on the page heading scrolls the page`).toBeGreaterThan(before)
-  }
-
-  await scrolls('Space')
-  expect(await paused(), 'Space outside the player leaves the video playing').toBe(false)
-  const volume = await video.evaluate(video => (video as HTMLVideoElement).volume)
-  await scrolls('ArrowDown')
-  expect(await video.evaluate(video => (video as HTMLVideoElement).volume), 'ArrowDown outside the player leaves the volume').toBe(volume)
-
-  // the control: a key from inside the player is still its own
-  await video.click()
-  await expect.poll(paused, 'a click on the video pauses it').toBe(true)
-  await page.keyboard.press('Space')
-  await expect.poll(paused, 'and Space then plays it').toBe(false)
-
-  await row.getByRole('button', { name: 'Stop' }).focus()
-  await page.keyboard.press('Space')
-  await expect(video, 'Space on Stop stops the theme').toHaveCount(0)
 })
 
 test('Episodes draws a page of 12, in the modal too, and its controls move through the rest', async ({ page }) => {
@@ -1984,7 +1884,7 @@ test('the preview\'s tracking starts its description\'s column level with the fa
 })
 
 // AniList answers Spec Film, a film with a description and one relation, and JustWatch, finding it by that title, five
-// seconds later with its TMDB id and seven services that link out (tests/fake-fetch.ts)
+// seconds later with its TMDB id and seven services without in-app playback (tests/fake-fetch.ts)
 const FILM = 'ag:(anilist:900050)'
 const FILM_SOURCES = ['HIDIVE', 'Hoopla', 'Philo', 'Plex', 'Pluto TV', 'The Roku Channel', 'Tubi']
 const FILM_VIEWS = [
@@ -1994,11 +1894,11 @@ const FILM_VIEWS = [
 // the title page draws a film's places to watch as the watch page's buttons, the preview as cards (HOR-830)
 const FILM_PAGE = FILM_VIEWS.filter(({ path }) => path.startsWith('/title/'))
 
-// what a film's button looks like: the watch page's 3.2rem icon, its name at 1.45rem weight 600, and ↗ for a site
+// what a film's button looks like: the watch page's 3.2rem icon, its name at 1.45rem weight 600
 const look = (link: Element) => {
   const icon = link.querySelector('.icon')!.getBoundingClientRect()
   const name = getComputedStyle(link.querySelector('.name')!)
-  return { icon: [Math.round(icon.width), Math.round(icon.height)], name: [name.fontSize, name.fontWeight], marker: link.querySelector('.ext')?.textContent }
+  return { icon: [Math.round(icon.width), Math.round(icon.height)], name: [name.fontSize, name.fontWeight], markers: link.querySelectorAll('.ext, .play').length }
 }
 // how many lines a film's buttons take, how far a name falls short of its box, whether a line left room for the
 // button wrapped after it, and whether each one is inside their row
@@ -2026,14 +1926,11 @@ test('a film\'s page lists every place to watch it under its description as the 
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const { path, row } of FILM_PAGE) {
     await page.goto(`${origin}${path}`)
-    const buttons = page.locator(row).locator('a')
+    const buttons = page.locator(row).locator('.source')
     await expect(buttons, path).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await buttons.locator('.name').allTextContents()).sort(), path).toEqual(FILM_SOURCES)
-    const button = (name: string) => buttons.filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
-    await expect(button('Tubi')).toHaveAttribute('href', 'https://tubitv.com/movies/900051')
-    await expect(button('Plex')).toHaveAttribute('href', 'https://watch.plex.tv/movie/spec-film?utm_content=5d77708f594b2b001e74d1ea')
-    expect(await buttons.evaluateAll(links => links.every(link => link.getAttribute('target') === '_blank')), `${path}: each opens its site in a new tab`).toBe(true)
-    expect(await buttons.first().evaluate(look), path).toEqual({ icon: [32, 32], name: ['14.5px', '600'], marker: '↗' })
+    await expect(page.locator(row).locator('a[href], [target]'), path).toHaveCount(0)
+    expect(await buttons.first().evaluate(look), path).toEqual({ icon: [32, 32], name: ['14.5px', '600'], markers: 0 })
     await expect(page.locator(row).locator('.label'), `${path}: no label`).toHaveCount(0)
     const { lines, slack, roomLeft, inside } = await packing(buttons)
     expect(slack, `${path}: each as wide as what it holds`).toBe(0)
@@ -2056,21 +1953,20 @@ const cardLines = (cards: Locator) => cards.evaluateAll(cards => {
 // HOR-830: design 3's service cards atop the description, smaller (the owner, 2026-10-30: "change the sources row to be
 // the same as the 3: service cards please? but make them a bit smaller, not the same size as they are on the 3")
 // 769 px is the narrowest window with the facts beside the description, 768 the widest with them under it
-test('a film\'s preview draws every place to watch it under its description as cards naming the site each opens, never fewer than two to a line, and with none in stub holds no Play', async ({ page }) => {
+test('a film\'s preview draws every place to watch it under its description as cards naming each service, never fewer than two to a line, and with none in stub holds no Play', async ({ page }) => {
   // four loads, each given the 30 s its wait for the cards allows: JustWatch alone holds each 5 s (tests/fake-fetch.ts),
   // so the four took 24.5 s here, and on half a CPU ran out of the default 30 for the whole test at 768 px (2026-11-02)
   test.setTimeout(120_000)
   for (const [width, height, counts] of [[1440, 900, [4, 3]], [769, 1024, [2, 2, 2, 1]], [768, 1024, [4, 3]], [390, 844, [2, 2, 2, 1]]] as const) {
     await page.setViewportSize({ width, height })
     await page.goto(`${origin}/media/${FILM}`)
-    const cards = modal(page).locator('.columns > .main > .description + .sources:last-child a.source')
+    const cards = modal(page).locator('.columns > .main > .description + .sources:last-child .source')
     await expect(cards, `${width}`).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await cards.locator('.name').allTextContents()).sort()).toEqual(FILM_SOURCES)
     const card = (name: string) => cards.filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
-    await expect(card('Tubi')).toHaveAttribute('href', 'https://tubitv.com/movies/900051')
+    await expect(modal(page).locator('.sources a[href], .sources [target]')).toHaveCount(0)
     await expect(card('Tubi').locator('.how')).toHaveText('tubitv.com')
-    await expect(card('Tubi').locator('.mark')).toHaveText('↗')
-    expect(await cards.evaluateAll(links => links.every(link => link.getAttribute('target') === '_blank')), 'each opens its site in a new tab').toBe(true)
+    await expect(cards.locator('.mark')).toHaveCount(0)
     const sizes = await cards.evaluateAll(links => [...new Set(links.map(link => `${Math.round(link.getBoundingClientRect().width)}x${Math.round(link.getBoundingClientRect().height)}`))])
     expect(sizes, `${width}: one size`).toHaveLength(1)
     expect(await cardLines(cards), `${width}`).toEqual({ counts, inside: true })
@@ -2086,7 +1982,7 @@ test('a film\'s preview holds three cards\' place while JustWatch has not answer
     const list = modal(page).locator('.main > .sources')
     const content = page.locator('.modal > .content')
     const slots = list.locator('.source-pending')
-    const cards = list.locator('a.source')
+    const cards = list.locator('.source')
     const description = '.modal .columns > .main > .description'
     const below = '.modal [data-relations]'
     await expect(page.locator(`${description}:not(.pending)`), `${width}`).toBeVisible({ timeout: 30_000 })
@@ -2139,7 +2035,7 @@ test('390 px wide, a film\'s buttons are as wide as what they hold, as many to a
   await page.setViewportSize({ width: 390, height: 844 })
   for (const { path, row, below } of FILM_PAGE) {
     await page.goto(`${origin}${path}`)
-    const buttons = page.locator(row).locator('a')
+    const buttons = page.locator(row).locator('.source')
     const pending = page.locator(row).locator('.pending')
     await expect(page.locator(below), path).toBeVisible({ timeout: 30_000 })
     await expect(pending, `${path}: the control: held while JustWatch has not answered`).toBeVisible()
@@ -2164,27 +2060,27 @@ test('390 px wide, a film\'s buttons are as wide as what they hold, as many to a
   }
 })
 
-test('390 px wide, a film\'s button with a name longer than its row wraps the name and stays inside, its marker shown', async ({ page }) => {
+test('390 px wide, a film\'s button with a name longer than its row wraps the name and stays inside', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   for (const { path, row } of FILM_PAGE) {
     await page.goto(`${origin}${path}`)
-    const buttons = page.locator(row).locator('a')
+    const buttons = page.locator(row).locator('.source')
     await expect(buttons, path).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     const name = buttons.first().locator('.name')
     const tall = await height(buttons.first())
     await name.evaluate(name => { name.textContent = 'A Streaming Service With A Very Long Name, With Ads' })
     expect(await height(buttons.first()), `${path}: the name takes a second line`).toBeGreaterThan(tall)
     expect(await name.evaluate(name => name.scrollWidth <= name.clientWidth), `${path}: none of the name cut off`).toBe(true)
-    expect(await buttons.first().evaluate(link => link.querySelector('.ext')!.getBoundingClientRect().right <= link.getBoundingClientRect().right), `${path}: the marker inside`).toBe(true)
+    await expect(buttons.first().locator('.ext, .play')).toHaveCount(0)
     expect((await packing(buttons)).inside, `${path}: none past the row's edge`).toBe(true)
     expect(await overflowX(page), `${path}: nothing runs past the page`).toBe(0)
   }
 })
 
-test('390 px wide, a film\'s card in the preview with a name longer than it keeps its size, the name on one line and the site it opens inside it', async ({ page }) => {
+test('390 px wide, a film\'s card in the preview with a name longer than it keeps its size, the name on one line and the site inside it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${origin}/media/${FILM}`)
-  const card = modal(page).locator('.main > .sources a.source').first()
+  const card = modal(page).locator('.main > .sources .source').first()
   await expect(card).toBeVisible({ timeout: 30_000 })
   const size = async () => { const { width, height } = await box(card); return [width, height] }
   const held = await size()
@@ -2229,7 +2125,7 @@ test('a film\'s modal keeps the catalogue sites in its links, and none of the se
   await recordSites(page, row)
   await page.goto(`${origin}/media/${FILM}`)
   await expect(page.locator(`${row} > [title="TMDB"]`), 'JustWatch has answered').toHaveCount(1, { timeout: 30_000 })
-  await expect(modal(page).locator('.main > .sources a'), 'the control: the services are the cards').toHaveCount(FILM_SOURCES.length)
+  await expect(modal(page).locator('.main > .sources .source'), 'the control: the services are the cards').toHaveCount(FILM_SOURCES.length)
   const seen = await sitesSeen(page)
   expect(seen, 'the control: a catalogue site stays').toContain('AniList')
   expect(seen.filter(site => FILM_SOURCES.includes(site))).toEqual([])
@@ -2241,7 +2137,7 @@ test('a film opened at its bare AniList address lists every place to watch it, a
   for (const { path, row } of FILM_VIEWS) {
     const bare = path.replace(FILM, 'anilist:900050')
     await page.goto(`${origin}${bare}`)
-    const buttons = page.locator(row).locator('a')
+    const buttons = page.locator(row).locator('.source')
     await expect(buttons, bare).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await buttons.locator('.name').allTextContents()).sort(), bare).toEqual(FILM_SOURCES)
     await expect(page, bare).toHaveURL(new RegExp(`/${path.split('/')[1]}/ag:\\([^/]*jw:900050`))
@@ -2261,8 +2157,8 @@ test('the places AniList says a title streams are icons after its sources\', on 
     expect(titles.slice(-2), path).toEqual(['Bilibili TV', 'iQ'])
     expect(titles, `${path}: the control: the sources' icons are drawn`).toContain('AniList')
     expect(titles, path).not.toContain('Official Site')
-    await expect(sites.last()).toHaveAttribute('href', 'https://www.iq.com/album/spec-rated')
-    await expect(sites.last()).toHaveAttribute('target', '_blank')
+    await expect(page.locator(STREAMING_LINKS)).toHaveCount(2)
+    expect(await page.locator(STREAMING_LINKS).evaluateAll(items => items.every(item => !item.hasAttribute('href') && !item.hasAttribute('target')))).toBe(true)
   }
 })
 
@@ -2281,9 +2177,9 @@ const PRIME_FILM = 'ag:(anilist:900070)'
 test.describe('a viewer in Japan', () => {
   test.use({ timezoneId: 'Asia/Tokyo' })
 
-  test('a film Prime Video plays in stub has Play in the modal and its button opens the watch page; turned off, Play goes and it links out', async ({ page }) => {
+  test('a film Prime Video plays in stub has Play in the modal and its button opens the watch page; turned off, only availability remains', async ({ page }) => {
     const bar = modal(page).locator('.movie > .actions')
-    const button = (name: string) => modal(page).locator('.main > .sources a').filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
+    const button = (name: string) => modal(page).locator('.main > .sources .source').filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${origin}/media/${PRIME_FILM}`)
     await expect(bar.locator('> a.play')).toBeVisible({ timeout: 30_000 })
@@ -2299,14 +2195,16 @@ test.describe('a viewer in Japan', () => {
     expect(await beside(), 'the tracking stays beside Play').toEqual(held)
     await expect(button('Prime Video')).toHaveAttribute('href', /^\/watch\/.+\/amazon:amzn1\.dv\.gti\.900070$/)
     expect(await button('Prime Video').getAttribute('target')).toBeNull()
-    await expect(button('Tubi'), 'the control: a service that links out').toHaveAttribute('target', '_blank')
+    await expect(button('Tubi')).toBeVisible()
+    await expect(button('Tubi')).not.toHaveAttribute('href')
     await expect(bar.locator('> a:not(.play), > img'), 'no source beside Play').toHaveCount(0)
     await expect(button('Prime Video').locator('.how')).toHaveText('Plays here')
 
     await page.addInitScript(key => localStorage.setItem(key, '["amazon"]'), DISABLED_SOURCES_KEY)
     await page.goto(`${origin}/media/${PRIME_FILM}`)
-    await expect(button('Prime Video')).toHaveAttribute('target', '_blank', { timeout: 30_000 })
-    await expect(button('Prime Video')).toHaveAttribute('href', 'https://watch.amazon.co.jp/detail?gti=amzn1.dv.gti.900070')
+    await expect(button('Prime Video')).toBeVisible({ timeout: 30_000 })
+    await expect(button('Prime Video')).not.toHaveAttribute('href')
+    await expect(button('Prime Video')).not.toHaveAttribute('target')
     await expect(bar.locator('> a.play, > .play-pending')).toHaveCount(0)
   })
 
@@ -2350,7 +2248,7 @@ test.describe('a viewer in Japan', () => {
     expect(await overflowX(page)).toBe(0)
   })
 
-  // HOR-1014: Prime Video plays the film once the viewer signs in, and Tubi only links out, so Play opens nothing and asks
+  // HOR-1014: Prime Video plays the film once the viewer signs in, and Tubi has no integrated player, so Play opens nothing and asks
   test('with nothing to play until the viewer signs in, the player\'s place asks, in the player\'s box on a wide window and grown to fit its rows on a phone', async ({ page }) => {
     // asked once every source has answered, the last on its 30 s bound
     test.setTimeout(120_000)
@@ -2497,7 +2395,7 @@ test.describe('a viewer in Japan', () => {
   test('a film\'s preview tags what playing each card needs under its name, Premium or Account and never both, at 1440 and 390 px, and no card changes size', async ({ page }) => {
     test.setTimeout(120_000)
     await page.addInitScript(([plugins, list]) => localStorage.setItem(list, JSON.stringify(plugins)), [[FREE_RELEASES, ACCOUNT_RELEASES], ENABLED_PLUGINS_KEY] as const)
-    const cards = modal(page).locator('.main > .sources a.source')
+    const cards = modal(page).locator('.main > .sources .source')
     const card = (name: string) => cards.filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
     for (const [width, height] of [[1440, 900], [390, 844]] as const) {
       await page.setViewportSize({ width, height })
@@ -2653,7 +2551,7 @@ test('390 px wide, a film\'s place to watch landing after its sources settled ho
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] })
     Object.assign(window, { seen })
   })
-  await expect(rows.locator('a .name')).toHaveText('Tubi', { timeout: 30_000 })
+  await expect(rows.locator('.source .name')).toHaveText('Tubi', { timeout: 30_000 })
   await page.evaluate(() => new Promise(requestAnimationFrame))
   expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual([])
   await expect(modal(page).locator('.main > .none'), 'No sources yet gone once one has').toHaveCount(0)
@@ -2720,23 +2618,18 @@ test('each of a title\'s lists draws a page at a time: characters, staff, relati
   }
 })
 
-test('a theme playing on one page stops when the list is paged away, and no row of another page takes its place', async ({ page }) => {
+test('theme credits stay metadata only when changing pages', async ({ page }) => {
   await page.goto(`${origin}/title/${SEQUEL}`)
   const themes = page.locator('[data-themes]')
   const rows = themes.locator('li')
   const pages = themes.getByRole('navigation', { name: 'Themes pages' })
   await expect(rows).toHaveCount(12, { timeout: 30_000 })
-  await rows.nth(0).getByRole('button', { name: 'Play' }).click()
-  await expect(themes.locator('video'), 'the control: the first song plays').toHaveCount(1)
-  await expect(rows.nth(0).getByRole('button', { name: 'Stop' })).toBeVisible()
   await pages.getByRole('button', { name: 'Next page' }).click()
   await expect(rows.first()).toContainText('Sequel Song 13')
-  await expect(themes.locator('video')).toHaveCount(0)
-  await expect(rows.first().getByRole('button', { name: 'Play' })).toBeVisible()
+  await expect(rows.locator('button, video, audio, iframe')).toHaveCount(0)
   await pages.getByRole('button', { name: 'Previous page' }).click()
   await expect(rows.first()).toContainText(/Sequel Song 1(?!\d)/)
-  await expect(themes.locator('video'), 'back on its page, nothing plays').toHaveCount(0)
-  await expect(rows.first().getByRole('button', { name: 'Play' })).toBeVisible()
+  await expect(rows.locator('button, video, audio, iframe')).toHaveCount(0)
 })
 
 // The owner's answer of 2026-12-13 (APP-1391): a character's card names its age and gender when AniList has either, in a
@@ -2994,7 +2887,7 @@ const OWN_WORDS = {
     '[data-episodes] > h2', '[data-characters] h2 > span', '[data-staff] > h2', '[data-themes] > h2', '.relation-card .relation',
     '.relation-card .meta', '[data-characters] .person .detail', '[data-themes] .artists', '[data-franchise-open]',
   ],
-  labels: ['.actions .icon', '[data-characters] select', '[data-themes] button.toggle'],
+  labels: ['.actions .icon', '[data-characters] select'],
 }
 const GRAPH_WORDS = {
   text: ['[data-franchise] .bar > .title', '[data-franchise] .kinds > .legend', '[data-franchise] .kinds label > span', '[data-franchise] .edge-label', '[data-franchise] .work-node .meta'],
@@ -3106,7 +2999,7 @@ const homeWords = async (page: Page, width: number) => {
   await expect(page.locator('[data-episodes] .episode .side time')).toHaveCount(6, { timeout: 30_000 })
   await read()
   await page.goto(`${origin}/media/${FILM}`)
-  await expect(modal(page).locator('.main > .sources a')).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
+  await expect(modal(page).locator('.main > .sources .source')).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
   await read()
   // dated by its year alone, so it reads when it releases
   await page.goto(`${origin}/media/ag:(anilist:900100,mal:900100)`)

@@ -34,8 +34,8 @@ const treeOf = (files: Record<string, string>): Tree => ({
 const MANIFEST = { main: 'build/index.js', files: ['build', 'README.md'] }
 const FILES = {
   'build/index.js': 'import { a } from "./assets/lib-chunk-Dx0.js";\na()\n',
-  'build/assets/lib-chunk-Dx0.js': 'export const a = () => import("./lib-theme-player-Cz4.js")\n',
-  'build/assets/lib-theme-player-Cz4.js': 'const wasm = new URL(new URL("lib-jassub-worker-C7b.wasm", import.meta.url).href)\n',
+  'build/assets/lib-chunk-Dx0.js': 'export const a = () => import("./lib-player-Cz4.js")\n',
+  'build/assets/lib-player-Cz4.js': 'const wasm = new URL(new URL("lib-jassub-worker-C7b.wasm", import.meta.url).href)\n',
   'build/assets/lib-jassub-worker-C7b.wasm': '\0asm',
 }
 
@@ -77,14 +77,13 @@ describe('the npm entry check', () => {
     expect(npmEntryProblems(MANIFEST, treeOf(orphan)).join('\n')).toContain('would render unstyled')
   })
 
-  test('refuses a theme player chunk with a wasm file inlined in it', () => {
-    const inlined = { ...FILES, 'build/assets/lib-theme-player-Cz4.js': 'const wasm = "data:application/wasm;base64,AGFzbQEAAAA="\n' }
-    expect(npmEntryProblems(MANIFEST, treeOf(inlined)).join('\n')).toContain('build/assets/lib-theme-player-Cz4.js carries a wasm file inlined')
+  test('refuses a lazy player chunk with a wasm file inlined in it', () => {
+    const inlined = { ...FILES, 'build/assets/lib-player-Cz4.js': 'const wasm = "data:application/wasm;base64,AGFzbQEAAAA="\n' }
+    expect(npmEntryProblems(MANIFEST, treeOf(inlined)).join('\n')).toContain('build/assets/lib-player-Cz4.js carries a wasm file inlined')
   })
 
-  // the theme player's code now sits in a chunk it shares with the player page, and its own chunk holds an import
   test('refuses a wasm file inlined in any chunk a page loads, and leaves a worker\'s to it', () => {
-    const importing = (name: string) => `export * from "./${name}";\nexport const a = () => import("./lib-theme-player-Cz4.js")\n`
+    const importing = (name: string) => `export * from "./${name}";\nexport const a = () => import("./lib-player-Cz4.js")\n`
     const shared = { ...FILES, 'build/assets/lib-chunk-Dx0.js': importing('lib-dist-Dk2.js'), 'build/assets/lib-dist-Dk2.js': 'const wasm = "data:application/wasm;base64,AGFzbQEAAAA="\n' }
     expect(npmEntryProblems(MANIFEST, treeOf(shared)).join('\n')).toContain('build/assets/lib-dist-Dk2.js carries a wasm file inlined')
     const worker = { ...FILES, 'build/assets/lib-worker-index-Dk2.js': 'const wasm = "data:application/wasm;base64,AGFzbQEAAAA="\n' }
@@ -96,28 +95,30 @@ describe('the npm entry check', () => {
 
   // jassub's default subtitle font, 146 KB of base64 in the chunk the player page starts with
   test('refuses a font inlined in a chunk a page loads', () => {
-    const font = { ...FILES, 'build/assets/lib-theme-player-Cz4.js': 'const font = "data:font/woff2;base64,d09GMgABAAAA"\n' }
-    expect(npmEntryProblems(MANIFEST, treeOf(font)).join('\n')).toContain('build/assets/lib-theme-player-Cz4.js carries a font file inlined')
+    const font = { ...FILES, 'build/assets/lib-player-Cz4.js': 'const font = "data:font/woff2;base64,d09GMgABAAAA"\n' }
+    expect(npmEntryProblems(MANIFEST, treeOf(font)).join('\n')).toContain('build/assets/lib-player-Cz4.js carries a font file inlined')
   })
 
-  // jassub 2.5.37's two scripts that run its wasm, 218 KB of base64 in the chunk the player page and the theme player load
+  // jassub 2.5.37's two scripts that run its wasm, 218 KB of base64 in the chunk the player page loads
   test('refuses a script inlined in a chunk a page loads', () => {
-    const script = { ...FILES, 'build/assets/lib-theme-player-Cz4.js': 'const s = new URL(`data:text/javascript;base64,ZXhwb3J0IHt9`, import.meta.url)\n' }
-    expect(npmEntryProblems(MANIFEST, treeOf(script)).join('\n')).toContain('build/assets/lib-theme-player-Cz4.js carries a javascript file inlined')
+    const script = { ...FILES, 'build/assets/lib-player-Cz4.js': 'const s = new URL(`data:text/javascript;base64,ZXhwb3J0IHt9`, import.meta.url)\n' }
+    expect(npmEntryProblems(MANIFEST, treeOf(script)).join('\n')).toContain('build/assets/lib-player-Cz4.js carries a javascript file inlined')
   })
 
   test('refuses a file a page fetches by new URL that the build does not have, and leaves another origin\'s to it', () => {
     const { 'build/assets/lib-jassub-worker-C7b.wasm': _, ...withoutWasm } = FILES
-    expect(npmEntryProblems(MANIFEST, treeOf(withoutWasm))).toEqual(['build/assets/lib-theme-player-Cz4.js fetches build/assets/lib-jassub-worker-C7b.wasm, and it is not in the build'])
+    expect(npmEntryProblems(MANIFEST, treeOf(withoutWasm))).toEqual(['build/assets/lib-player-Cz4.js fetches build/assets/lib-jassub-worker-C7b.wasm, and it is not in the build'])
     const elsewhere = { ...FILES, 'build/assets/lib-chunk-Dx0.js': `${FILES['build/assets/lib-chunk-Dx0.js']}const api = new URL("https://fkn.app/api", import.meta.url)\n` }
     expect(npmEntryProblems(MANIFEST, treeOf(elsewhere))).toEqual([])
   })
 
-  test('refuses a build with no theme player chunk to check', () => {
-    const { 'build/assets/lib-theme-player-Cz4.js': _, ...withoutChunk } = FILES
-    expect(npmEntryProblems(MANIFEST, treeOf(withoutChunk)).join('\n')).toContain('has no lib-theme-player chunk a page loads to check')
-    const unreached = { ...FILES, 'build/assets/lib-chunk-Dx0.js': 'export const a = () => {}\n' }
-    expect(npmEntryProblems(MANIFEST, treeOf(unreached)).join('\n'), 'one no page imports is not checked').toContain('has no lib-theme-player chunk a page loads to check')
+  test('a lazy chunk only has to exist when a page imports it', () => {
+    const { 'build/assets/lib-player-Cz4.js': _, ...withoutChunk } = FILES
+    const check = (files: Record<string, string>) => unpackedFilesProblems(MANIFEST, treeOf(files), Object.keys(files), ['en'])
+    expect(check(withoutChunk)).toEqual(['build/assets/lib-player-Cz4.js is referenced but missing from the build'])
+    const withoutImport = { ...withoutChunk, 'build/assets/lib-chunk-Dx0.js': 'export const a = () => {}\n' }
+    expect(check(withoutImport)).toEqual([])
+    expect(npmEntryProblems(MANIFEST, treeOf(withoutImport))).toEqual([])
   })
 
   test('refuses a manifest that names no entry', () => {

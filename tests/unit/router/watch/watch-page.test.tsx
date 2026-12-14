@@ -336,10 +336,10 @@ vi.mock('../../../../src/embed-episode', () => ({
     return () => {}
   },
 }))
-const embedSubtitles = vi.hoisted(() => ({ served: [] as [HTMLIFrameElement, unknown][] }))
+const embedSubtitles = vi.hoisted(() => ({ served: [] as [HTMLIFrameElement, unknown, { browse?: boolean }][] }))
 vi.mock('../../../../src/embed-subtitles', () => ({
-  serveEmbedExternalSubtitles: (iframe: HTMLIFrameElement, bundle: unknown) => {
-    embedSubtitles.served.push([iframe, bundle])
+  serveEmbedExternalSubtitles: (iframe: HTMLIFrameElement, bundle: unknown, options: { browse?: boolean }) => {
+    embedSubtitles.served.push([iframe, bundle, options])
     return () => {}
   },
 }))
@@ -434,6 +434,7 @@ afterEach(() => {
   fullscreens.stopped = 0
   episodeNavs.served = []
   embedSubtitles.served = []
+  findSubtitles.mockReset()
   pluginPlayers.chapters = undefined
   pluginPlayers.focus = []
   pluginPlayers.stages = []
@@ -486,6 +487,19 @@ test('Netflix ranked first opens at once, before the backend is known', async ()
   hosts.push(page())
   await settle()
   expect(navigate).toHaveBeenCalledExactlyOnceWith(`/watch/${params.mediaUri}/${params.episodeUri}/nf:81`, { replace: true })
+})
+
+test('a direct watch address cannot frame a URL supplied as episode metadata or play on an unrelated host', async () => {
+  vi.useFakeTimers()
+  const source = handle('cr:GX1', 'cr', 'https://other.example/watch/GX1')
+  Object.assign(source.node, { embedUrl: 'https://other.example/embed' })
+  Object.assign(episode, { handles: [source] })
+  params = { ...params, sourceUri: 'cr:GX1' }
+  const host = page()
+  hosts.push(host)
+  await settle()
+  expect(host.querySelector('iframe, a[href*="other.example"]')).toBeNull()
+  expect(watchQuery).not.toContain('embedUrl')
 })
 
 // Frieren, 2026-10-12: the episode's Netflix match was this session's, so a reload into the address lost it
@@ -998,7 +1012,7 @@ test('a party guest, who follows the host, is never asked', async () => {
 })
 
 // another country's Prime Video, which a Japanese account does not play
-test('a watch.amazon.com link stays a link out to Amazon, and is never picked', async () => {
+test('a foreign Amazon offer is visible as availability only and never picked', async () => {
   vi.useFakeTimers()
   origins = ['amazon']
   const us = 'https://watch.amazon.com/watch?gti=amzn1.dv.gti.us000001'
@@ -1008,9 +1022,8 @@ test('a watch.amazon.com link stays a link out to Amazon, and is never picked', 
   hosts.push(host)
   await settle()
   expect(navigate).not.toHaveBeenCalled()
-  const link = host.querySelector('a.source')!
-  expect(link.getAttribute('href')).toBe(us)
-  expect(link.getAttribute('target')).toBe('_blank')
+  expect(host.querySelector('span.source[title="amazon"]')).not.toBeNull()
+  expect(host.querySelector('a.source, .source[href]')).toBeNull()
 })
 
 // a Prime Video site picks its region from the connection, which on the cloud is a relay in Prague or Hong Kong
@@ -1030,8 +1043,8 @@ test('outside Japan on the cloud, Play opens Prime Video, which offers the exten
   hosts.push(host)
   await settle()
   expect(navigate).toHaveBeenCalledExactlyOnceWith(`/watch/${params.mediaUri}/${params.episodeUri}/${CANADA}`, { replace: true })
-  expect(host.querySelector('a.source')!.getAttribute('href'), 'its link still goes out to Prime Video').toBe(CANADA_LINK)
-  expect(host.querySelector('a.source')!.getAttribute('target')).toBe('_blank')
+  expect(host.querySelector('a.source')!.getAttribute('href')).toBe(toWatch(CANADA))
+  expect(host.querySelector('a.source')!.getAttribute('target')).toBeNull()
   expect(button(host, 'Install the FKN extension to play Prime Video'), 'nothing named yet').toBeUndefined()
 
   params = { ...params, sourceUri: CANADA }
@@ -1787,17 +1800,9 @@ const atTheCredits = async () => {
   return page
 }
 const nextShown = (host: HTMLElement) => host.querySelector('.up-next')?.getAttribute('title')
-const nonSubtitleUrls = (urls: readonly string[]) => urls.filter(url =>
-  !url.startsWith('https://api.ani.zip/')
-  && !url.startsWith('https://opensubtitles-v3.strem.io/')
-  && !url.startsWith('https://subs5.strem.io/')
-  && !url.startsWith('https://api-shoulei-ssl.xunlei.com/')
-  && !url.startsWith('https://subtitle.v.geilijiasu.com/'),
-)
-
 test('Next episode shows a second before the credits and counts down only at the end', async () => {
   const { host } = await atTheCredits()
-  expect(nonSubtitleUrls(relay.asked)).toEqual([skipEventsUrl('GX2')])
+  expect(relay.asked).toEqual([skipEventsUrl('GX2')])
   await wait(23_900)
   expect(nextShown(host), 'at 1323.9 s').toBeUndefined()
   await wait(100)
@@ -1828,7 +1833,7 @@ test('only a Crunchyroll episode asks for skip events', async () => {
     hosts.push(host)
     await settle()
     expect(host.querySelector('iframe')?.getAttribute('src'), 'it plays').toContain(`sourceUri=${encodeURIComponent(sourceUri)}`)
-    expect(nonSubtitleUrls(relay.asked), sourceUri).toEqual(asked)
+    expect(relay.asked, sourceUri).toEqual(asked)
     unmount(hosts.pop()!)
   }
 })
@@ -2309,8 +2314,8 @@ test('a plugin release whose chapters mark no ending takes Crunchyroll\'s credit
   await report({ paused: false, time: 1290 })
   await settle()
   expect(lengths.asked).toEqual([crunchyrollUrl(2)])
-  expect(nonSubtitleUrls(relay.asked)).toEqual([skipEventsUrl('GX2')])
-  expect(nonSubtitleUrls(direct.asked), 'aniskip is not asked once Crunchyroll has the credits').toEqual([])
+  expect(relay.asked).toEqual([skipEventsUrl('GX2')])
+  expect(direct.asked, 'aniskip is not asked once Crunchyroll has the credits').toEqual([])
   // the next report, a heartbeat
   await report({ paused: false, time: 1291 })
   await wait(7_900)
@@ -2340,7 +2345,7 @@ test('a plugin release whose own chapters mark its ending asks neither Crunchyro
   await report({ paused: false, time: 1291 })
   await wait(30_000)
   expect(nextShown(host), 'nor from Crunchyroll\'s credits').toBeUndefined()
-  expect([lengths.asked, nonSubtitleUrls(relay.asked), nonSubtitleUrls(direct.asked)]).toEqual([[], [], []])
+  expect([lengths.asked, relay.asked, direct.asked]).toEqual([[], [], []])
 })
 
 test('with no Crunchyroll handle, Crunchyroll is asked nothing and aniskip\'s ending, asked from the browser, brings Next episode', async () => {
@@ -2350,8 +2355,8 @@ test('with no Crunchyroll handle, Crunchyroll is asked nothing and aniskip\'s en
   await rerender()
   await report({ paused: false, time: 1290 })
   await settle()
-  expect(nonSubtitleUrls(direct.asked)).toEqual([aniskipUrl('5', 2, 1395)])
-  expect([lengths.asked, nonSubtitleUrls(relay.asked)]).toEqual([[], []])
+  expect(direct.asked).toEqual([aniskipUrl('5', 2, 1395)])
+  expect([lengths.asked, relay.asked]).toEqual([[], []])
   await report({ paused: false, time: 1291 })
   await wait(8_000)
   expect(nextShown(host)).toBe('E3 - Title 3')
@@ -2362,13 +2367,13 @@ test('a plugin release asks for an ending only once it plays, and once', async (
   await pluginMediaOf(PARTS)
   await report({ paused: true, time: 0 })
   await settle()
-  expect([lengths.asked, nonSubtitleUrls(direct.asked)], 'paused').toEqual([[], []])
+  expect([lengths.asked, direct.asked], 'paused').toEqual([[], []])
   await report({ paused: false, time: 0 })
   await settle()
   await report({ paused: false, time: 5 }, { paused: true, time: 6 }, { paused: false, time: 6 })
   await settle()
   expect(lengths.asked).toEqual([crunchyrollUrl(2)])
-  expect(nonSubtitleUrls(direct.asked), 'aniskip, as Crunchyroll\'s events have no ending').toEqual([aniskipUrl('5', 2, 1395)])
+  expect(direct.asked, 'aniskip, as Crunchyroll\'s events have no ending').toEqual([aniskipUrl('5', 2, 1395)])
 })
 
 test('a plugin release with no next episode to offer asks for no ending', async () => {
@@ -2376,7 +2381,7 @@ test('a plugin release with no next episode to offer asks for no ending', async 
   await pluginMediaOf(PARTS, { releaseDate: '2099-01-01' })
   await report({ paused: false, time: 1290 })
   await settle()
-  expect([lengths.asked, nonSubtitleUrls(relay.asked), nonSubtitleUrls(direct.asked)]).toEqual([[], [], []])
+  expect([lengths.asked, relay.asked, direct.asked]).toEqual([[], [], []])
 })
 
 test('a Crunchyroll embed asks neither Crunchyroll\'s length nor aniskip', async () => {
@@ -2388,7 +2393,7 @@ test('a Crunchyroll embed asks neither Crunchyroll\'s length nor aniskip', async
   await report({ paused: false, time: 1290 })
   await settle()
   expect(host.querySelector('iframe')?.getAttribute('src'), 'it plays').toContain(`sourceUri=${encodeURIComponent('cr:GX2')}`)
-  expect([lengths.asked, nonSubtitleUrls(direct.asked)]).toEqual([[], []])
+  expect([lengths.asked, direct.asked]).toEqual([[], []])
 })
 
 test('without ending chapters, Next episode appears 30 s before the end on embeds and plugins and counts down only at ended', async () => {
@@ -2428,7 +2433,7 @@ test('a non-Crunchyroll built-in embed falls back to AniSkip and late chapters o
   expect(nextShown(host), 'not shown before AniSkip settles').toBeUndefined()
   release()
   await settle()
-  expect(nonSubtitleUrls(direct.asked)).toEqual([aniskipUrl('5', 2, 1395)])
+  expect(direct.asked).toEqual([aniskipUrl('5', 2, 1395)])
   expect(nextShown(host), 'shown immediately on chapter arrival even while paused').toBe('E3 - Title 3')
 })
 

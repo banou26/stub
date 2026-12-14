@@ -1,8 +1,7 @@
 # Stub
 
 Anime, shows, movies, manga and webtoons in one place. stub gathers the sites you would otherwise check one by
-one into a single page per title, then plays and tracks the videos on your own accounts and opens the reads where they
-are published. It runs on the
+one into a single page per title. You can play videos on your own accounts and read chapters inside Stub. It runs on the
 [FKN platform](https://fkn.app), which carries its requests, installs the sources you add and holds the
 rooms for watch parties, so stub has no server of its own.
 
@@ -19,6 +18,8 @@ rooms for watch parties, so stub has no server of its own.
   covers, cards or a list.
 - **Watch on your own accounts.** Crunchyroll plays in stub's own player on your Crunchyroll account,
   Netflix through the FKN browser extension, and your volume carries over from one episode to the next.
+- **Read in Stub.** Read starts at the first chapter or continues from your progress. Some publishers, including
+  MANGA Plus, display their own viewer inside Stub. Your access depends on the publisher and edition.
 - **Movies get a page of their own**, with the runtime, the release date and one Play button.
 - **Track as you watch.** One row updates AniList, MyAnimeList, Crunchyroll and stub's own list
   together; hover a tracker to change just that one. A movie is a single Watched button.
@@ -27,6 +28,12 @@ rooms for watch parties, so stub has no server of its own.
   published on npm, each running isolated from stub.
 - **No API keys, no stub account, no analytics.** Your settings stay in your browser, and your list
   can live in your FKN account, encrypted in your browser before it leaves.
+
+## Built-in media sources
+
+Keep catalogue lookups separate from playback. Stub can display metadata from any catalogue, including song credits
+and availability. Only integrate actual media from licensed sites and distributors. If a service has no in-app player,
+show its availability without a link that launches playback elsewhere. User-installed plugins run separately.
 
 ## How it is built
 

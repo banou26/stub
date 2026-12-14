@@ -147,13 +147,8 @@ export const npmEntryProblems = (pkg, tree) => {
     problems.push(`the entry loads no stylesheet, yet the build emitted ${orphans.join(', ')} beside it, so the app would render unstyled. The entry has to carry its css.`)
   }
 
-  // a lib build inlines every asset, and jassub's wasm inlined made the first theme Play load 6.2 MB:
-  // see the stub-lib-asset-files plugin in vite.lib.config.ts. Every chunk a page loads, since the player
-  // shares the theme player's code with the embed page, so that chunk holds only an import. A file such a
-  // chunk fetches by `new URL` has to be in the build, or the worker or wasm it is never starts
-  const loaded = pageFiles(pkg, tree)
-  if (!loaded.some(path => posix.basename(path).startsWith('lib-theme-player-'))) problems.push(`${assets} has no lib-theme-player chunk a page loads to check for inlined files`)
-  for (const path of loaded) {
+  // Check dynamic imports too. The embedded player can load the subtitle renderer from a shared chunk.
+  for (const path of pageFiles(pkg, tree)) {
     const inlined = tree.read(path)?.match(INLINED)
     if (inlined) problems.push(`${path} carries a ${inlined[1] ?? inlined[2] ?? inlined[3]} file inlined as base64, which every page loading it would download`)
     for (const file of namedIn(tree, path, URL_NAMED)) {
