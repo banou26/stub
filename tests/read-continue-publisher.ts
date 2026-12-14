@@ -17,9 +17,14 @@ export const attachFrame = async ({ iframe, domains }: { iframe: HTMLIFrameEleme
         { id: '1051', number: 51 }, { id: '1002', number: 2 }, { id: '1001', number: 1 },
       ]
       if (typeof request === 'string' || !frame.viewer) throw new Error('Missing viewer')
-      page = request.page ?? Number(frame.moved ?? page)
+      if (frame.reset) {
+        page = Number(frame.reset)
+        delete frame.reset
+      } else {
+        page = Number(frame.moved ?? request.page ?? page)
+      }
       frame.position = String(page)
-      return { chapter: frame.viewer.split('/').at(-1), current: page, total: 59 }
+      return { chapter: frame.viewer.split('/').at(-1), current: page, total: 59, interacted: Boolean(frame.moved) }
     },
   }
 }

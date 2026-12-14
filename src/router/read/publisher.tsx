@@ -34,8 +34,8 @@ const stage = css`
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-// The publisher adds further pages while scrolling. Stop seeking on the first manual move
-// backwards, or if loading stalls. Never save the intermediate positions during restoration.
+// Keep the saved page through the publisher's initial layout changes. Seeing
+// that page once does not mean the viewer has finished laying out its images.
 const follow = async (frame: Frame, title: string, id: string, page: number, listed: Set<string>, signal: AbortSignal) => {
   let active = id
   let previous = 0
@@ -51,14 +51,13 @@ const follow = async (frame: Frame, title: string, id: string, page: number, lis
         restoring = false
         previous = -1
       }
-      if (restoring) {
-        if (current >= page || current < previous || Date.now() >= deadline) restoring = false
-      } else if (current !== previous && (previous || current > 1)) {
+      if (place.interacted || current > page || Date.now() >= deadline) restoring = false
+      if (!restoring && current !== previous && (previous || current > 1)) {
         savePosition(issueKey(title, chapter), { time: current * PAGE_UNITS, ended: current === total }, [], READER_POSITIONS_KEY)
       }
       previous = current
     }
-    await wait(restoring ? 300 : 1000)
+    await wait(restoring && previous < page ? 300 : 1000)
   }
 }
 

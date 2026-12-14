@@ -69,7 +69,22 @@ export const viewerPlace = ({ id, page }: { id: string, page?: number }) => {
   const current = Number(match[1])
   const total = Number(match[2])
   if (!current || current > total) return
-  if (chapter === id && page && current < page && page <= total) {
+  if (chapter === id && page && page <= total) {
+    // A resize can tear down every page container and reset the counter. Only
+    // actual input ends the seek early. Keep this flag on the document, which
+    // survives those rebuilds, and discard the listeners together on first use.
+    const viewer = document as Document & { stubResume?: AbortSignal }
+    if (!viewer.stubResume) {
+      const stop = new AbortController()
+      viewer.stubResume = stop.signal
+      const done = () => stop.abort()
+      for (const event of ['keydown', 'pointerdown', 'wheel', 'touchstart']) {
+        document.addEventListener(event, done, { capture: true, passive: true, signal: stop.signal })
+      }
+      setTimeout(done, 30_000)
+    }
+    if (viewer.stubResume.aborted) return { chapter, current, total, interacted: true }
+    if (current >= page) return { chapter, current, total }
     const surface = document.querySelector<HTMLElement>('.zao-surface')
     const items = surface?.querySelectorAll<HTMLElement>('.zao-container')
     const target = items?.[Math.min(page, items.length) - 1]

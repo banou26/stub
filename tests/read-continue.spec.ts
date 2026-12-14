@@ -425,6 +425,14 @@ test('a preview opens the first MANGA Plus chapter in Stub and returns to the pa
   await expect(read).toHaveText('Continue')
   await read.click()
   await expect(frame).toHaveAttribute('data-position', '9', { timeout: 30_000 })
+  // A late resize recreates the page containers, briefly showing an earlier page.
+  await frame.evaluate(el => el.setAttribute('data-reset', '8'))
+  await expect(frame).not.toHaveAttribute('data-reset')
+  await expect(frame).toHaveAttribute('data-position', '9')
+  expect(await keptPlaces(page)).toEqual([['mangaplus:100037-1001', 900, 0, expect.any(Number)]])
+  // A deliberate move backwards must still win.
+  await frame.evaluate(el => el.setAttribute('data-moved', '7'))
+  await expect.poll(() => keptPlaces(page)).toEqual([['mangaplus:100037-1001', 700, 0, expect.any(Number)]])
   expect(page.context().pages()).toHaveLength(1)
 })
 

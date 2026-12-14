@@ -58,3 +58,31 @@ test('a page number belongs only to its chapter, and tracking never moves anothe
   vi.stubGlobal('location', new URL('https://example.org/viewer/1013627'))
   expect(viewerPlace({ id: '1013627' })).toBeUndefined()
 })
+
+test('a rebuilt viewer still seeks until the reader takes over', () => {
+  const dom = parseHTML('<html><body><p class="Viewer-module_pageNumber_test">2 / 59</p></body></html>')
+  vi.stubGlobal('document', dom.document)
+  vi.stubGlobal('location', new URL(url + '/viewer/1013627'))
+  vi.useFakeTimers()
+  try {
+    const rebuild = () => {
+      const surface = dom.document.createElement('div')
+      surface.className = 'zao-surface'
+      dom.document.querySelector('.zao-surface')?.remove()
+      dom.document.body.append(surface)
+      surface.innerHTML = '<div class="zao-container"></div>'.repeat(3)
+      surface.scrollTop = 0
+      const target = surface.lastElementChild!
+      Object.defineProperty(target, 'offsetHeight', { value: 570 })
+      Object.defineProperty(target, 'getBoundingClientRect', { value: () => ({ top: 174 }) })
+      viewerPlace({ id: '1013627', page: 3 })
+      return surface.scrollTop
+    }
+    expect(rebuild()).toBe(174)
+    expect(rebuild()).toBe(174)
+    dom.document.dispatchEvent(new dom.Event('wheel'))
+    expect(rebuild()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
