@@ -194,6 +194,11 @@ const Privacy = () => (
       nowhere else. stub first tries to open each chapter without using your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your
       account. Tapas can link that request to you.
     </p>
+    <p>
+      When you open a chapter that uses the publisher’s own viewer, Stub displays that site inside the reader through
+      FKN. The publisher can recognize your session and shows its own access and privacy prompts. For MANGA Plus,
+      Stub reads the edition’s chapter list and the viewer’s page counter to open your next chapter and remember your place.
+    </p>
     <h3>Comments</h3>
     <p>
       When you reach the comments below a chapter or open the comments panel, Stub asks WEBTOON, Naver Webtoon and

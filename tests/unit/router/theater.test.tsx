@@ -775,7 +775,7 @@ test('a book in the banner draws a still with no pause or mute, reads Read as it
   expect(shown()).toEqual({ title: 'chainsaw title', description: 'chainsaw description', trailer: undefined })
   expect(backdrop()).toContain('https://img.test/chainsaw-banner.jpg')
   expect(controls()).toBe(false)
-  expect(play()).toEqual({ label: 'Read', href: MANGA_PLUS.url })
+  expect(play()).toEqual({ label: 'Read', href: `/read/${uriOf('chainsaw')}` })
   expect(tooltip()).toBe('Read on MANGA Plus')
   expect(answer.asked.map(({ name }) => name), 'the control: the book\'s details are asked').toContain('GetMediaDetails')
   expect(answer.asked.map(({ name }) => name), 'no tracking is asked of a book').not.toContain('MediaTracking')
@@ -792,7 +792,7 @@ test('a book whose reader stub\'s reader shows opens there, in this tab, still r
   expect(host.querySelector('.actions > .play')?.getAttribute('target'), 'in this tab').toBeNull()
   answer.details[uriOf('novel')] = { ...bookDetails('novel', [webtoon]), categories: ['NOVEL'], type: 'NOVEL' }
   update([{ ...book('novel'), categories: ['NOVEL'] }])
-  expect(play(), 'the control: a light novel').toEqual({ label: 'Read', href: webtoon.url })
+  expect(play(), 'a deferred novel has no external playback').toEqual({ label: 'More details', href: `/title/${uriOf('novel')}/novel-title` })
 })
 
 test('a book with no reader in the viewer\'s language opens its page, More details', () => {

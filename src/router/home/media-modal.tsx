@@ -1018,7 +1018,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       {/* 7.5's trace, behind `?trace=1`: nothing at all without the flag. The uri is the
           address the store has grown to, which is the one the graph knows this work by. */}
       <TraceLink uri={media?.uri}/>
-      <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons ?? data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
+      <SourceLinks book={book} uri={data?.media?.uri} handles={media?.handles} links={reading?.icons.filter(link => !link.reads) ?? data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
       <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
       <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
       {current && settled && !book && <BrowseSources key={uri} media={current}/>}

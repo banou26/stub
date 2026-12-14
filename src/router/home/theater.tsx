@@ -219,7 +219,7 @@ const TheaterPlay = ({ uri, season = false }: { uri: string, season?: boolean })
   ) : null
   if (pageMedium(media.categories, uri) === 'BOOK') {
     const { reader } = readOn(media.streamingLinks ?? [], intl.locale)
-    if (reader) return <ReadOn link={reader} book={bookCategoryOf(media.type) === UNLISTED_CATEGORY ? undefined : media.uri}/>
+    if (reader && bookCategoryOf(media.type) !== UNLISTED_CATEGORY) return <ReadOn link={reader} book={media.uri}/>
     return details
   }
   if (!season) {

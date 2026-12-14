@@ -46,6 +46,7 @@ const test = base.extend<object, { app: void }>({
         enforce: 'pre',
         resolveId: (source, importer) => {
           const path = importer && resolve(dirname(importer), source)
+          if (source === '@fkn/lib' && importer === join(ROOT, 'src/router/read/publisher.tsx')) return join(ROOT, 'tests/read-continue-publisher.ts')
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'read-continue-fetch.ts')
             // site-sessions.ts's frames alone: stub's page functions it loads read the real module's names
@@ -83,7 +84,7 @@ const ES_313 = 'webtoon:es.2208-315'
 const PICTURES_IN: Record<string, number> = { [EN_313]: 146, [ES_313]: 147 }
 // WEBTOON's German edition of the book
 const GERMAN = '2582'
-const CHAPTER_1 = 'https://shonenjumpplus.com/episode/10834108156650024834'
+const CHAPTER_1 = `/read/${CHAINSAW_MAN}/jumpplus:ja.e10834108156650024834-10834108156650024834`
 
 test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
@@ -155,7 +156,7 @@ const moves = (page: Page) => page.evaluate(() => {
 
 // Mutations: wait for the chapters before pointing the button inside; leave it on the book's own address once it can name
 // the chapter.
-test('a book\'s big button opens its own reader address from its first draw, in this tab, and names the chapter once WEBTOON\'s rows and the count are in; one whose chapters are on the shared Japanese viewer opens the chapter\'s page in a new tab', async ({ page }) => {
+test('a book\'s big button opens its own reader address from its first draw, in this tab, and names the chapter once WEBTOON\'s rows and the count are in; the Japanese publisher opens inside Stub too', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await watchReadButton(page)
   await webtoonLists(page, { held: true })
@@ -172,10 +173,10 @@ test('a book\'s big button opens its own reader address from its first draw, in 
   await browserLanguages(page, ['en-US', 'ja'])
   await page.goto(`${origin}/title/${CHAINSAW_MAN}`)
   await expect(readButton(page), 'the control: Shonen Jump+\'s first chapter').toHaveAttribute('href', CHAPTER_1, { timeout: 30_000 })
-  await expect(readButton(page)).toHaveAttribute('target', '_blank')
-  const [tab] = await Promise.all([page.context().waitForEvent('page'), readButton(page).click()])
-  await expect.poll(() => tab.url(), 'in a new tab').toBe(CHAPTER_1)
-  expect(page.url()).toContain('/title/')
+  await expect(readButton(page)).not.toHaveAttribute('target', '_blank')
+  await readButton(page).click()
+  await expect(page).toHaveURL(origin + CHAPTER_1)
+  expect(page.context().pages()).toHaveLength(1)
 })
 
 for (const [size, options] of [
@@ -404,6 +405,42 @@ test('a book no source names draws no link to it in the reading bar, while it re
   await expect(bar.getByRole('link', { name: 'Settings' }), 'the control: the bar\'s other links').toBeVisible()
 })
 
+test('a preview opens the first MANGA Plus chapter in Stub and returns to the page left in it', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))
+  await page.goto(`${origin}/media/${CHAINSAW_MAN}`)
+  const read = page.locator('.modal a.play.read')
+  const frame = page.locator('iframe[title="MANGA Plus"]')
+  await expect(read).toBeVisible({ timeout: 30_000 })
+  await expect(frame).toHaveCount(0)
+  await read.click()
+  await expect(page).toHaveURL(/\/read\/.*105778/)
+  await expect(frame).toHaveAttribute('data-viewer', 'https://mangaplus.shueisha.co.jp/viewer/1001', { timeout: 30_000 })
+  await expect(frame).toHaveAttribute('data-position', '1')
+  expect(await keptPlaces(page)).toEqual([])
+  await frame.evaluate(el => el.setAttribute('data-moved', '9'))
+  await expect.poll(() => keptPlaces(page)).toEqual([['mangaplus:100037-1001', 900, 0, expect.any(Number)]])
+  await page.goBack()
+  await expect(frame).toHaveCount(0)
+  await expect(read).toHaveText('Continue')
+  await read.click()
+  await expect(frame).toHaveAttribute('data-position', '9', { timeout: 30_000 })
+  expect(page.context().pages()).toHaveLength(1)
+})
+
+test('MANGA Plus opens the chapter after the tracked count and never jumps across missing chapters', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))
+  await aniList(page, { progress: 1 })
+  await page.goto(`${origin}/read/${CHAINSAW_MAN}`)
+  await expect(page.locator('iframe[title="MANGA Plus"]')).toHaveAttribute('data-viewer', 'https://mangaplus.shueisha.co.jp/viewer/1002', { timeout: 30_000 })
+  await aniList(page, { progress: 2 })
+  await page.reload()
+  await expect(page.locator('.line[role="alert"]')).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('iframe[title="MANGA Plus"], a[target="_blank"][href*="shueisha"]')).toHaveCount(0)
+  await expect(page).toHaveURL(`${origin}/read/${CHAINSAW_MAN}`)
+})
+
 // Mutation: let Retry draw the line again with nothing asked anew.
 test('a book with no chapter on a platform stub\'s reader opens gets the reader\'s line, its Retry asking the chapters again', async ({ page }) => {
   test.setTimeout(150_000)
@@ -411,7 +448,8 @@ test('a book with no chapter on a platform stub\'s reader opens gets the reader\
   await page.goto(`${origin}/read/${CHAINSAW_MAN}`)
   const line = page.locator('.line')
   await expect(line.locator('p')).toHaveText('Could not load this chapter', { timeout: 60_000 })
-  await expect(line.getByRole('link', { name: 'Read on MANGA Plus' })).toHaveAttribute('href', 'https://mangaplus.shueisha.co.jp/titles/100037')
+  await expect(line.getByRole('link', { name: 'More details' })).toHaveAttribute('href', /^\/title\/.*105778/)
+  await expect(line.locator('a[target="_blank"]')).toHaveCount(0)
   await expect(page).toHaveURL(`${origin}/read/${CHAINSAW_MAN}`)
   const asked = () => page.evaluate(() => ((window as unknown as { specRelayed?: string[] }).specRelayed ?? []).filter(url => url.startsWith('https://shonenjumpplus.com/api/')).length)
   const before = await asked()

@@ -881,7 +881,7 @@ describe('a book\'s chapter list', () => {
       { title: 'Read on Comic Days in Japanese, Account', named: true, lock: 'true' },
       { title: 'Read on Shonen Jump+ in Japanese, Premium', named: true, lock: 'true' },
     ])
-    expect(host.querySelector('[data-chapters] .chapter a.open')!.getAttribute('href')).toBe('https://sundaywebry.example/episode/4')
+    expect(host.querySelector('[data-chapters] .chapter a.open')!.getAttribute('href')).toBe('/read/ag:(anilist:105778)/sundaywebry:ja.e1-4')
     const paid = [...host.querySelectorAll('[data-chapters] .chapter')][1]!.querySelector('a.platform')!
     expect([paid.getAttribute('title'), Boolean(paid.querySelector('.lock'))], 'the control: chapter 3, PAID on Shonen Jump+ alone').toEqual(['Read on Shonen Jump+ in Japanese, Premium', true])
     expect(host.querySelectorAll('[data-chapters] .chapter .label .lock, [data-chapters] .chapter > .lock'), 'the row carries it nowhere else').toHaveLength(0)
@@ -928,13 +928,13 @@ describe('a book\'s big button', () => {
   const book = (id: number, title: string, type: string) => ({ ...work(id, title), categories: [type], type, episodes: [], episodeCount: null, streamingLinks: reader, settled: true })
 
   for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
-    test(`${name}: a tracked light novel's reads Read, as before, where a tracked manga's reads Continue`, () => {
-      for (const [media, label] of [[book(105778, 'Chainsaw Man', 'MANGA'), 'Continue'], [book(85470, 'Mushoku Tensei', 'NOVEL'), 'Read']] as const) {
+    test(`${name}: a tracked manga continues in Stub and the deferred novel has no reader`, () => {
+      for (const [media, label] of [[book(105778, 'Chainsaw Man', 'MANGA'), 'Continue'], [book(85470, 'Mushoku Tensei', 'NOVEL'), undefined]] as const) {
         answers.bookSummaryByUri[media.uri] = { _id: `summary:book:${media.uri}`, status: 'WATCHING', progress: 5, score: null, episodeCount: null, progressVolumes: 2 }
         const { host, answer } = open(media.uri)
         answer(media)
         const read = root(host).querySelector('.actions a.play.read')
-        expect(read?.getAttribute('href'), `${media.type}: its reader`).toBe('https://reader.example/book')
+        expect(read?.getAttribute('href'), `${media.type}: its reader`).toBe(label ? `/read/${media.uri}` : undefined)
         expect(read?.textContent, media.type).toBe(label)
         unmount(hosts.pop()!)
       }
@@ -960,7 +960,8 @@ describe('a book\'s big button', () => {
 
     for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
       test(`${name}: Continue at chapter 3 opens the rented 4th, its tooltip saying so as the row's icon does, and Read with no tracking and Continue past the list read as before`, () => {
-        answers.unitsByUri[chainsawMan.uri] = units
+        answers.unitsByUri[chainsawMan.uri] = { ...units, settled: true }
+        answers.bookSummaryByUri[chainsawMan.uri] = null
         /** The big button's label, address and tooltip, and the tooltip of the list's icon that opens the same page. */
         const drawn = () => {
           const { host, answer } = open(chainsawMan.uri)
@@ -974,11 +975,11 @@ describe('a book\'s big button', () => {
         const tracked = (progress: number) => {
           answers.bookSummaryByUri[chainsawMan.uri] = { _id: `summary:book:${chainsawMan.uri}`, status: 'WATCHING', progress, score: null, episodeCount: null, progressVolumes: null }
         }
-        expect(drawn(), 'no tracking: the first chapter, which anyone reads').toEqual(['読む', 'https://shonenjumpplus.com/episode/1', 'Shonen Jump+ で読む', 'Shonen Jump+ で読む'])
+        expect(drawn(), 'no tracking: the first chapter, which anyone reads').toEqual(['読む', '/read/ag:(anilist:105778)/jumpplus:ja.e1-1', 'Shonen Jump+ で読む', 'Shonen Jump+ で読む'])
         tracked(3)
-        expect(drawn(), 'at chapter 3: the 4th, rented').toEqual(['続きから読む', 'https://shonenjumpplus.com/episode/4', 'Shonen Jump+ で読む, プレミアム', 'Shonen Jump+ で読む, プレミアム'])
+        expect(drawn(), 'at chapter 3: the 4th, rented').toEqual(['続きから読む', '/read/ag:(anilist:105778)/jumpplus:ja.e1-4', 'Shonen Jump+ で読む, プレミアム', 'Shonen Jump+ で読む, プレミアム'])
         tracked(4)
-        expect(drawn(), 'the control, at chapter 4: no 5th listed, so the reader, named alone').toEqual(['続きから読む', 'https://reader.example/book', '少年ジャンプ+ で読む', undefined])
+        expect(drawn(), 'the control, at chapter 4: no 5th listed, so the reader, named alone').toEqual(['続きから読む', '/read/ag:(anilist:105778)', '少年ジャンプ+ で読む', undefined])
       })
     }
   })
@@ -1006,13 +1007,13 @@ describe('a chapter stub\'s reader opens', () => {
   ].map(link => [link.getAttribute('href'), link.getAttribute('target')])
 
   for (const [name, open, root] of [['the title page', titlePage, (host: HTMLElement) => host], ['the preview', preview, () => modal()]] as const) {
-    test(`${name}: the row, its WEBTOON icon and the big button open the reader in this tab, its Shonen Jump+ icon its page in a new tab, and every one in a new tab where episodes open there`, () => {
+    test(`${name}: the row, its WEBTOON icon and the big button open the reader in this tab, including the Japanese edition, and all respect the new-tab setting`, () => {
       answers.unitsByUri[book.uri] = units
       // nothing tracks the book, so the count is known: the button names the chapter as the row does
       answers.bookSummaryByUri[book.uri] = null
       const { host, answer } = open(book.uri)
       answer(book)
-      expect(links(root(host))).toEqual([[READER, null], [READER, null], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, null]])
+      expect(links(root(host))).toEqual([[READER, null], [READER, null], [BOOK_READER + '/jumpplus:ja.e1-1', null], [READER, null]])
       expect(root(host).querySelector('.actions a.play.read')?.getAttribute('title'), 'where it reads, in its tooltip as before').toBe('Read on WEBTOON')
       unmount(hosts.pop()!)
 
@@ -1020,7 +1021,7 @@ describe('a chapter stub\'s reader opens', () => {
       vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: () => {}, removeItem: () => {} })
       const shown = open(book.uri)
       shown.answer(book)
-      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], ['https://shonenjumpplus.com/episode/1', '_blank'], [READER, '_blank']])
+      expect(links(root(shown.host)), 'episodes open in a new tab').toEqual([[READER, '_blank'], [READER, '_blank'], [BOOK_READER + '/jumpplus:ja.e1-1', '_blank'], [READER, '_blank']])
     })
 
     test(`${name}: Read opens a Korean Naver Webtoon book in stub before its chapters arrive`, async () => {
@@ -1049,7 +1050,7 @@ describe('a chapter stub\'s reader opens', () => {
       }
       expect(read(book), 'no chapter listed yet').toEqual([BOOK_READER, null, 'Read'])
       const external = { ...book, streamingLinks: [{ ...reader[0]!, site: 'Seven Seas', url: 'https://reader.example/book' }] }
-      expect(read(external), 'the external reader before any chapter is listed').toEqual(['https://reader.example/book', '_blank', 'Read'])
+      expect(read(external), 'the external reader before any chapter is listed').toEqual([BOOK_READER, null, 'Read'])
       answers.unitsByUri[book.uri] = units
       expect(read(external), 'its first chapter on WEBTOON in English').toEqual([BOOK_READER, null, 'Read'])
       expect(read(book), 'the chapter listed, the count not known yet').toEqual([BOOK_READER, null, 'Read'])
@@ -1077,12 +1078,11 @@ describe('a chapter stub\'s reader opens', () => {
     })
 
     // Mutation: hand the button the book of a novel.
-    test(`${name}: a light novel's big button opens its reader's page as before, even on a site stub's reader opens`, () => {
+    test(`${name}: a light novel has no external reading action`, () => {
       const novel = { ...book, categories: ['NOVEL'], type: 'NOVEL' }
       const { host, answer } = open(novel.uri)
       answer(novel)
-      const link = root(host).querySelector('.actions a.play.read')!
-      expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([reader[0]!.url, '_blank'])
+      expect(root(host).querySelector('.actions a.play.read')).toBeNull()
     })
   }
 })

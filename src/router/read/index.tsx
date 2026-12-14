@@ -56,7 +56,7 @@ import { showReaderSidebar } from './sidebar'
 type Shown = ChapterAnswer | { kind: 'refused' | 'failed' }
 
 // A chapter's page on its platform from its uri alone, for Read on {name} where no row of the book names it
-const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | undefined>> = {
+export const ADDRESSES: Partial<Record<ReadingSite['family'], (id: string) => string | undefined>> = {
   webtoon: id => chapterOf(id)?.address,
   tapas: id => tapasChapterOf(id)?.address,
   naver: id => naverChapterOf(id)?.address,
@@ -1395,10 +1395,10 @@ const Chapter = () => {
   const named = ({ row, platform }: { row: ChapterRow, platform: ChapterPlatform }) => chapterName(intl, { number: row.number, title: platform.title })
   const chapter = edition && named(edition)
   useDocumentTitle(chapter && bookTitle ? `${chapter.label} - ${bookTitle}` : bookTitle)
-  const out = edition?.platform.url ?? (site && ADDRESSES[site.family]?.(chapterUri.slice(origin.length + 1)))
+  const out = site && ADDRESSES[site.family]?.(chapterUri.slice(origin.length + 1))
   const readOn = intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
-  const outLink = (primary: boolean) => out
-    ? <a className={primary ? 'button primary out' : 'button out'} href={out} target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden="true"/>{readOn}</a>
+  const publisherLink = (primary: boolean) => out
+    ? <Link className={primary ? 'button primary out' : 'button out'} href={`${getRoutePath(Route.READ, { bookUri: params.bookUri, chapterUri })}?viewer=publisher`}><BookOpen size={18} aria-hidden="true"/>{readOn}</Link>
     : undefined
   const previousChapter = intl.formatMessage({ id: 'Previous chapter', defaultMessage: 'Previous chapter' })
   const nextChapter = intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })
@@ -1455,7 +1455,7 @@ const Chapter = () => {
                   )
                   : undefined
               }
-              {outLink(false)}
+              {publisherLink(false)}
             </>
           )
       }
@@ -1464,7 +1464,7 @@ const Chapter = () => {
 
   const line = (text: string, actions: ComponentChildren) => <div className="line" role="alert"><p>{text}</p><div>{actions}</div></div>
   // a chapter its platform did not open, or answered is not there: Log in to {name}, the chapter's own page in a window
-  // once logged in, or its page in a new tab (./log-in.ts); while the window is open its button waits, busy
+  // once logged in, or its page in the reader (./log-in.ts); while the window is open its button waits, busy
   const unopened = (answer: Shown) => {
     const offer = offerOf(answer, { logsIn: Boolean(logIns), connected: logIns?.isConnected() ?? false, unheld: unheld.has(origin) })
     const said = ended?.uri === chapterUri ? ended : undefined
@@ -1477,7 +1477,7 @@ const Chapter = () => {
         : said?.outcome === 'unsupported' && offer === 'log-in'
           ? intl.formatMessage({ id: 'Sign in to {name} in this browser, then press Log in again.', defaultMessage: 'Sign in to {name} in this browser, then press Log in again.' }, { name })
           : intl.formatMessage({ id: '{name} did not open this chapter', defaultMessage: '{name} did not open this chapter' }, { name })
-    if (offer === 'link') return line(text, outLink(true))
+    if (offer === 'link') return line(text, publisherLink(true))
     const busy = opening?.kind === offer
     const label = offer === 'unlock' ? readOn
       : busy ? intl.formatMessage({ id: 'Logging in', defaultMessage: 'Logging in' })
@@ -1723,7 +1723,7 @@ const Chapter = () => {
           : shown.kind === 'failed'
             ? line(
               intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' }),
-              <><button type="button" className="button primary" onClick={retry}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>{outLink(false)}</>,
+              <><button type="button" className="button primary" onClick={retry}><RotateCw size={18} aria-hidden="true"/>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>{publisherLink(false)}</>,
             )
             : unopened(shown)
       }

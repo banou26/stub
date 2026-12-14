@@ -11,16 +11,15 @@ import { EpisodeUnit } from '../../generated/graphql'
 import OriginIcon from '../../components/origin-icon'
 import Paged from '../../components/paged'
 import { SourceLink } from '../../components/source-selector'
-import { asksReading } from '../../site'
+import { asksReading, siteLinks } from '../../site'
 import { languageName } from '../../sources/catalog'
 import { useHiddenIcons } from '../../sources/hidden-icons'
-import { readEdition } from '../../sources/reading/links'
 import { READING_SITES } from '../../sources/reading/sites'
 import { readChapterView, setChapterView, watchChapterView, type ChapterView } from '../../utils/chapter-view'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
 import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-date'
-import { safeHttpUrl } from '../../utils/url'
 import { useSetting } from '../../utils/use-setting'
+import { issueKey, mangaPlusTitle } from '../../sources/reading/manga-plus'
 import { READER_POSITIONS_KEY, usePositions } from '../../utils/watch-positions'
 import { getRoutePath, Route } from '../path'
 import { resolveBook, type Counted } from '../read/resolve'
@@ -83,9 +82,10 @@ const NEEDS = defineMessages({
 /** Whether stub's own reader opens `platform`'s chapter: its site has a form stub reads it in (`reads`). */
 export const inReader = (platform: ChapterPlatform) => Boolean(platform.uri && SITES.get(platform.origin)?.reads)
 
-const opening = (book: string | undefined, platform: ChapterPlatform) => book && inReader(platform)
-  ? { href: getRoutePath(Route.READ, { bookUri: book, chapterUri: platform.uri! }), external: false }
-  : { href: platform.url, external: true }
+const opening = (book: string | undefined, platform: ChapterPlatform) => ({
+  href: book && platform.uri ? getRoutePath(Route.READ, { bookUri: book, chapterUri: platform.uri }) : undefined,
+  external: false,
+})
 
 /**
  * A chapter's two names, from its row's number and a platform's `title`: its label, its number or Special, and its title,
@@ -471,8 +471,7 @@ export const useBookChapter = ({ rows, ...given }: { rows?: readonly ChapterRow[
 
 /**
  * A book's chapter list, `useChapterRows`' rows a page at a time, each row and each of its platforms' icons opening its
- * chapter of the book at `uri`: in stub's reader where it opens it (`inReader`), in this tab or, with "episodes open in
- * a new tab" on, a new one, and else the platform's page in a new tab; nothing is drawn while there is none. The rows are
+ * chapter in Stub at `uri`, in this tab or a new one per the viewer's preference. The rows are
  * compact or normal as the viewer last picked, on this heading's control, and `children` end the heading. Past seven
  * pages a box takes a chapter's number and shows its page. Inside the reader, `current` is the chapter being read: its
  * row is marked as the page's, the list opens on its page, and the reader's chapters open in this tab. The class
@@ -550,17 +549,7 @@ const READ_LABELS = defineMessages({
   Reread: { id: 'Reread', defaultMessage: 'Reread' },
 })
 
-/**
- * A book's big button in place of Play, its tooltip naming where it opens. Given the `chapters` a site lists
- * (`useChapterList`, with whether they `settled`) of the book at `book`, it reads as Play does, Read, Continue or Reread
- * from the viewer's `tracking`, its tooltip saying where the chapter `readTarget` names is read and what reading it there
- * needs, as its row's icon does, else naming `link`, the book's official reader; its label never waits for the list.
- * Given none, it reads Read. Wherever stub's reader shows the book's `link` or the chapter's row, it opens there, at once
- * and in this tab as a row does: at the chapter the book's own reader address would open (`useBookChapter`, from the
- * book's `links`) once the page can name it at its top or its kept place, else at that address, which names the chapter
- * itself (src/router/read/book.tsx). Elsewhere the chapter's page, else `link`, in a new tab. No `book` (a novel's)
- * opens nothing in the reader. Opening it marks nothing read.
- */
+/** The book address resolves progress even when the viewer presses Read before the list or trackers settle. */
 export const ReadOn = ({ link, links, book, chapters, settled = false, tracking }: {
   link: { site: string, url: string }
   links?: readonly { url: string }[] | null
@@ -571,19 +560,22 @@ export const ReadOn = ({ link, links, book, chapters, settled = false, tracking 
 }) => {
   const intl = useIntl()
   const newTab = useSetting(readOpenInNewTab, watchOpenInNewTab)
-  const { label, chapter } = chapters ? readTarget(chapters, tracking?.summary) : { label: 'Read' as const }
+  const { label, chapter } = readTarget(chapters ?? [], tracking?.summary)
   const platform = chapter?.platforms[0]
   const named = useBookChapter({ rows: chapters, settled, links, tracking, late: false })
-  const opens = book && (readEdition(link.url) || (platform && inReader(platform)))
-    ? { href: named && !named.end ? getRoutePath(Route.READ, { bookUri: book, chapterUri: named.uri }) : getRoutePath(Route.READ_BOOK, { bookUri: book }), external: false }
-    : platform ? opening(book, platform) : { href: link.url, external: true }
-  const href = opens.external ? safeHttpUrl(opens.href) : opens.href
+  const kept = usePositions(READER_POSITIONS_KEY)
+  if (!book) return null
+  const publisher = platform && !inReader(platform) && settled && tracking && !tracking.answers.some(answer => answer.state === 'LOADING')
+  const uri = named && !named.end ? named.uri : publisher ? platform.uri : undefined
+  const href = uri ? getRoutePath(Route.READ, { bookUri: book, chapterUri: uri }) : getRoutePath(Route.READ_BOOK, { bookUri: book })
   const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site
-  return href
-    ? (
-      <SourceLink className="play read" href={href} external={opens.external} openInNewTab={newTab} title={withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)}>
-        <BookOpen size={20} aria-hidden="true"/>{intl.formatMessage(READ_LABELS[label])}
-      </SourceLink>
-    )
-    : null
+  const title = withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)
+  const edition = !uri && mangaPlusTitle(link.url)
+  const resumed = edition && kept.some(([key]) => key.startsWith(issueKey(edition, '')))
+  const text = intl.formatMessage(READ_LABELS[resumed && label === 'Read' ? 'Continue' : label])
+  const content = <><BookOpen size={20} aria-hidden="true"/>{text}</>
+  const home = !asksReading() && siteLinks.find(item => item.site === 'stub')
+  return home
+    ? <a className="play read" href={new URL(href, home.href).href} target={newTab ? '_blank' : undefined} rel="noreferrer" title={title}>{content}</a>
+    : <SourceLink className="play read" href={href} external={false} openInNewTab={newTab} title={title}>{content}</SourceLink>
 }

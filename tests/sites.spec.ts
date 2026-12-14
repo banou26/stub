@@ -426,7 +426,8 @@ test('stub.fkn.app\'s Reads tab draws a book in the banner, its picture once its
     const read = banner(page).locator('.actions > a.play.read')
     await expect(read, `${width} px`).toHaveText('Read')
     await expect(read, `${width} px: its reader named in its tooltip`).toHaveAttribute('title', 'Read on MANGA Plus')
-    await expect(read).toHaveAttribute('href', /^https:\/\/mangaplus\.shueisha\.co\.jp\//)
+    await expect(read).toHaveAttribute('href', /^\/read\/ag:\([^/]*anilist:105778[^/]*\)$/)
+    await expect(read).not.toHaveAttribute('target', '_blank')
     await expect(banner(page).locator('.player-wrapper'), `${width} px: AniList's banner in the trailer's place`)
       .toHaveAttribute('style', /s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/banner\/105778-/, { timeout: 45_000 })
     await expect(banner(page).locator('.player-controls, iframe'), `${width} px: no pause or mute over a still`).toHaveCount(0)
@@ -437,10 +438,9 @@ test('stub.fkn.app\'s Reads tab draws a book in the banner, its picture once its
     expect(await keyboardRing(read), `${width} px: the focus ring the book's page draws`).toEqual([true, 'solid', '2px'])
     expect(await read.locator('svg').evaluate(icon => icon.getBoundingClientRect().width), `${width} px: the book's icon at its size`).toBe(20)
   }
-  const href = await banner(page).locator('.actions > a.play.read').getAttribute('href')
   await page.goto(at('stub.localhost', '/title/anilist:105778'))
   await expect(page.locator('.actions a.play.read'), 'the book\'s page reads Read too').toHaveText('Read')
-  await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', href!)
+  await expect(page.locator('.actions a.play.read')).toHaveAttribute('href', '/read/ag:(anilist:105778)')
 })
 
 test('stub.fkn.app\'s Reads tab draws no light novel in its banner: its last book is the webtoon', async ({ page }) => {

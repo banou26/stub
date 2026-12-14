@@ -206,7 +206,7 @@ for (const [size, options] of [
   test.describe(size, () => {
     test.use(options)
 
-    test('a WEBTOON chapter\'s row opens it in the reader in this tab, and Back returns to the list where it was; a Shonen Jump+ icon still opens a new tab', async ({ page }) => {
+    test('a WEBTOON row and a Shonen Jump+ icon open their chapters in Stub in this tab, and Back returns to the list where it was', async ({ page }) => {
       await page.goto(`${origin}/title/${BOOK}`)
       const row = page.locator('[data-chapters] .chapter').nth(6)
       await expect(row.locator('.label')).toHaveText('Ch 313', { timeout: 30_000 })
@@ -232,9 +232,13 @@ for (const [size, options] of [
       await page.goto(`${origin}/title/ag:(anilist:105778)`)
       const newest = page.locator('[data-chapters] .chapter').first()
       await expect(newest.locator('.label')).toHaveText('Ch 232', { timeout: 30_000 })
-      const [tab] = await Promise.all([page.context().waitForEvent('page'), newest.locator('a.platform').click()])
-      await expect.poll(() => tab.url(), 'Shonen Jump+\'s chapter, in a new tab').toBe('https://shonenjumpplus.com/episode/17107094915254021268')
-      expect(page.url()).toContain('/title/')
+      const chapter = '/read/ag:(anilist:105778)/jumpplus:ja.e3270375685341574016-17107094915254021268'
+      const icon = newest.locator('a.platform')
+      await expect(icon).toHaveAttribute('href', chapter)
+      await expect(icon).not.toHaveAttribute('target', '_blank')
+      await icon.click()
+      await expect(page).toHaveURL(origin + chapter)
+      expect(page.context().pages(), 'Shonen Jump+ stays in this tab too').toHaveLength(1)
     })
 
     test('Back from the reader to a book\'s preview finds the preview where it was left, the chapter\'s row on screen', async ({ page }) => {
@@ -398,8 +402,8 @@ test('at the newest German chapter there is no Next: the end offers the next cha
   await expectOtherEditions(page)
   const out = page.locator('.end > .out')
   await expect(out).toHaveText('Read on WEBTOON')
-  await expect(out).toHaveAttribute('href', `${WEBTOON}/de/fantasy/omniscient-reader/ep308/viewer?title_no=2582&episode_no=309`)
-  await expect(out).toHaveAttribute('target', '_blank')
+  await expect(out).toHaveAttribute('href', `/read/${BOOK}/webtoon:de.2582-309?viewer=publisher`)
+  await expect(out).not.toHaveAttribute('target', '_blank')
   await expect(page.locator('.end .card'), 'no card').toHaveCount(0)
   expect(page.url(), 'nothing changes language by itself').toBe(reader('webtoon:de.2582-309'))
   const previous = page.locator('.end > .step')
@@ -411,19 +415,20 @@ test('at the newest German chapter there is no Next: the end offers the next cha
   }), 'Previous as wide as its words').toBe(0)
 })
 
-test('a chapter WEBTOON answers is gone, or a page that shows no chapter, gets its line and Read on WEBTOON, at the address its id builds where no row names it', async ({ page }) => {
+test('a missing or mismatched WEBTOON chapter offers its own publisher viewer inside Stub, even if no row names it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await answerWebtoon(page, { [built('en', 2154, 314)]: { status: 200, body: madePage(2154, 999, 3) } })
   // episode 317, a Fast Pass chapter, recorded answering 404, and on no row
   await page.goto(reader('webtoon:en.2154-317'))
   await expect(line(page).locator('p')).toHaveText('WEBTOON did not open this chapter', { timeout: 30_000 })
   const out = line(page).getByRole('link', { name: 'Read on WEBTOON' })
-  await expect(out).toHaveAttribute('href', built('en', 2154, 317))
+  await expect(out).toHaveAttribute('href', `/read/${BOOK}/webtoon:en.2154-317?viewer=publisher`)
+  await expect(out).not.toHaveAttribute('target', '_blank')
   await expect(line(page).getByRole('button'), 'no Retry').toHaveCount(0)
   await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' }), 'the line\'s alone').toHaveCount(0)
   await page.goto(reader(EN_312))
   await expect(line(page).locator('p'), 'a page of another chapter').toHaveText('WEBTOON did not open this chapter', { timeout: 30_000 })
-  await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' }), 'its row\'s address').toHaveAttribute('href', `${WEBTOON}/en/action/omniscient-reader/s2-ep-312-chapter-51-colossal-story-1-season-2-premiere/viewer?title_no=2154&episode_no=314`)
+  await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' }), 'the requested chapter, never the one returned').toHaveAttribute('href', `/read/${BOOK}/${EN_312}?viewer=publisher`)
 })
 
 /** Whether each of `urls` carries the throwaway parameter that asks WEBTOON afresh. */
@@ -444,7 +449,7 @@ for (const [failure, episode, answer] of [['a 500', 315, { status: 500 }], ['a 5
     expect(Date.now() - waiting, 'after the three waits').toBeGreaterThan(9_000)
     expect(Date.now() - waiting, 'and nothing more').toBeLessThan(13_000)
     expect(afresh((await relayed(page)).filter(url => url.startsWith(built('en', 2154, episode)))), 'once, then three times afresh').toEqual([false, true, true, true])
-    await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' })).toHaveAttribute('href', new RegExp(`episode_no=${episode}$`))
+    await expect(line(page).getByRole('link', { name: 'Read on WEBTOON' })).toHaveAttribute('href', `/read/${BOOK}/webtoon:en.2154-${episode}?viewer=publisher`)
     await expect(topBar(page).getByRole('link', { name: 'Read on WEBTOON' }), 'the line\'s alone').toHaveCount(0)
   })
 }
@@ -2750,11 +2755,11 @@ test('Previous and Next follow the episodes Tapas\'s page names where a row hold
   await expect(bottomBar(page).getByRole('link', { name: /Next chapter/ }), 'not Episode 19, the next row').toHaveCount(0)
 })
 
-test('a Tapas episode no row names, one Tapas has not, shows Tapas did not open this chapter and Read on Tapas at its own page, asked once', async ({ page }) => {
+test('a Tapas episode no row names shows Tapas did not open this chapter and Read on Tapas inside Stub, asked once', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(tapasReader(999999999))
   await expect(line(page).locator('p')).toHaveText('Tapas did not open this chapter', { timeout: 30_000 })
-  await expect(line(page).getByRole('link', { name: 'Read on Tapas' }), 'the address its id builds').toHaveAttribute('href', tapasAt(999999999))
+  await expect(line(page).getByRole('link', { name: 'Read on Tapas' }), 'the requested edition and episode').toHaveAttribute('href', `/read/${SOLO_LEVELING}/${episode(999999999)}?viewer=publisher`)
   await expect(line(page).getByRole('button'), 'no Retry').toHaveCount(0)
   await page.waitForTimeout(1_500)
   expect(await episodeReads(page, 999999999), 'asked once').toHaveLength(1)
@@ -3188,19 +3193,19 @@ for (const [size, options] of [
       expect(await windowsOpened(page)).toHaveLength(2)
     })
 
-    test('a log in that ended logged in but did not hold offers Read on Tapas in a new tab for the rest of the visit, and never Log in again; the next visit does', async ({ page }) => {
+    test('a log in that did not hold offers Read on Tapas inside Stub for the rest of the visit and Log in again on the next visit', async ({ page }) => {
       // the session still answers as recorded signed out
       await windowEnds(page, { outcome: 'authed' })
       await page.goto(tapasReader(EPISODES[4]))
       await line(page).getByRole('button', { name: 'Log in to Tapas' }).click({ timeout: 30_000 })
       const out = line(page).getByRole('link', { name: 'Read on Tapas' })
-      await expect(out).toHaveAttribute('href', tapasAt(EPISODES[4]), { timeout: 30_000 })
-      await expect(out).toHaveAttribute('target', '_blank')
+      await expect(out).toHaveAttribute('href', `/read/${SOLO_LEVELING}/${episode(EPISODES[4])}?viewer=publisher`, { timeout: 30_000 })
+      await expect(out).not.toHaveAttribute('target', '_blank')
       await expect(line(page).getByRole('button'), 'no Log in again').toHaveCount(0)
       expect(await sessionReads(page, EPISODES[4])).toHaveLength(1)
 
       await goInPage(page, 2860622)
-      await expect(line(page).getByRole('link', { name: 'Read on Tapas' }), 'another locked episode this visit').toHaveAttribute('href', tapasAt(2860622), { timeout: 30_000 })
+      await expect(line(page).getByRole('link', { name: 'Read on Tapas' }), 'another locked episode this visit').toHaveAttribute('href', `/read/${SOLO_LEVELING}/${episode(2860622)}?viewer=publisher`, { timeout: 30_000 })
       await expect(line(page).getByRole('button')).toHaveCount(0)
       expect(await sessionReads(page, 2860622), 'read on the session all the same').toHaveLength(1)
       expect(await windowsOpened(page), 'no second window').toHaveLength(1)
@@ -3712,7 +3717,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.locator('.end .card').click()
     await expect(page).toHaveURL(reader(korean(317)))
     await expect(line(page).locator('p')).toHaveText('Naver Webtoon did not open this chapter')
-    await expect(line(page).getByRole('link', { name: 'Read on Naver Webtoon' })).toHaveAttribute('href', naverAt(317))
+    await expect(line(page).getByRole('link', { name: 'Read on Naver Webtoon' })).toHaveAttribute('href', `/read/${BOOK}/${korean(317)}?viewer=publisher`)
     expect((await relayed(page)).filter(url => url.startsWith(naverAt(317)))).toHaveLength(1)
     expect(page.context().pages()).toHaveLength(1)
   })

@@ -947,7 +947,7 @@ const TitlePage = () => {
                       ? <a className="icon" href={trailer} target="_blank" rel="noreferrer" aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></a>
                       : undefined
                   }
-                  <SourceLinks uri={media.uri} handles={media.handles} links={reading?.icons ?? media.streamingLinks} except={watchOriginIds(film, media.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
+                  <SourceLinks book={book} uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={watchOriginIds(film, media.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
                 </div>
               )
               : <div className="buttons"><Placeholder className="play-pending"/></div>
