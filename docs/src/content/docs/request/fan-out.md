@@ -3,17 +3,23 @@ title: The fan-out
 description: One document, replayed against every registered source at once. There is no origin test anywhere in the join loop, and that is the fact most diagrams of this system get wrong.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 The first pass asks **every** source. Not the ones whose origin appears in the uri, not the ones that
 declare they can answer. Every registered source, unconditionally, with the same document and the same
 variables, in one synchronous loop.
 
-`src/worker/extractor.ts:792`:
+[`src/worker/extractor.ts#L792`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L792):
 
 ```ts
 for (const extractor of extractors) joinFanout(fanout, extractor)
 ```
 
-`joinFanout` (`src/worker/extractor.ts:746-766`) contains exactly one test, and it is not an origin
+`joinFanout` ([`src/worker/extractor.ts#L746-L766`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L746-L766)) contains exactly one test, and it is not an origin
 test: `if (fanout.joined.has(extractor)) return`. Nothing in it reads the uri, `supportedUris`, or
 `origin`. A source decides for itself, inside its own `Subscription.media`, whether the question is
 about it; that is [self-selection](/request/self-selection/), and it happens 25 times in parallel
@@ -33,11 +39,11 @@ cost of asking a source that refuses is one generator that yields once and ends.
 
 Worth saying before the first figure, because the arrows are otherwise misread. The fan-out's return
 values are almost entirely discarded. Sources write to the graph store through an envelop
-`useOnResolve` hook inside their own yoga (`src/worker/extractor.ts:473-491`), the store emits
+`useOnResolve` hook inside their own yoga ([`src/worker/extractor.ts#L473-L491`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L473-L491)), the store emits
 `media:changed`, and the app-level resolver re-reads the store and yields the aggregate
-(`src/worker/resolvers/media/index.ts:81-87`). The subscription callback the fan-out installs is
+([`src/worker/resolvers/media/index.ts#L81-L87`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L81-L87)). The subscription callback the fan-out installs is
 `(result) => { if (!fanout.extractUris) return ... }`, and `extractUris` is passed by exactly one
-caller in the codebase: `Subscription.mediaPage` (`src/worker/resolvers/media/index.ts:97-107`).
+caller in the codebase: `Subscription.mediaPage` ([`src/worker/resolvers/media/index.ts#L97-L107`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L97-L107)).
 
 So on the `MEDIA` path every payload from every source is dropped on the floor, and the page still
 gets its data. The fan-out is a *trigger*, not a query.
@@ -96,9 +102,9 @@ unchanged rather than throwing.*
 Three details in that figure decide behaviour downstream.
 
 **`ctx.params.query` is the app's document, not a document the fan-out writes.** `proxyRequestToExtractors`
-(`src/worker/extractor.ts:783-791`) copies `ctx.params.query!` and `ctx.params.variables` straight off
+([`src/worker/extractor.ts#L783-L791`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L783-L791)) copies `ctx.params.query!` and `ctx.params.variables` straight off
 the incoming request. Every source's private schema is built from the same generated `typeDefs`
-(`src/worker/extractor.ts:416`) as the app's, which is what makes the app's document validate against a
+([`src/worker/extractor.ts#L416`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L416)) as the app's, which is what makes the app's document validate against a
 source's server. The consequence belongs on
 [from the address bar to the worker](/request/page-to-worker/): the page's selection set is replayed
 verbatim at 25 servers, so a field the page did not select is a resolver that never runs at any source.
@@ -120,15 +126,15 @@ deliberate; the counter is what makes the failure visible. See
 [the request context](/request/request-context/).
 
 **`joined` is keyed on the entry, not the origin.** `fanout.joined` is a
-`Map<ExtractorEntry, FanoutSubscription>` (`src/worker/extractor.ts:737`), and its comment says what it
-is for (`src/worker/extractor.ts:738`):
+`Map<ExtractorEntry, FanoutSubscription>` ([`src/worker/extractor.ts#L737`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L737)), and its comment says what it
+is for ([`src/worker/extractor.ts#L738`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L738)):
 
 > stamped onto every joiner, including one that registers mid-flight, so no source is left unstamped
 
 A plugin that connects while a page is open runs `for (const fanout of fanouts) joinFanout(fanout, entry)`
-(`src/worker/extractor.ts:689`) against every in-flight fan-out, and joins each one exactly once, with
+([`src/worker/extractor.ts#L689`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L689)) against every in-flight fan-out, and joins each one exactly once, with
 the **original** variables and the **same** root context. `const fanouts = new Set<Fanout>()`
-(`src/worker/extractor.ts:743`) exists for that and says so at `:742`:
+([`src/worker/extractor.ts#L743`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L743)) exists for that and says so at `:742`:
 
 > every in-flight fan-out, so a source that registers mid-subscription can still join it
 
@@ -136,16 +142,16 @@ the **original** variables and the **same** root context. `const fanouts = new S
 Nothing on this page is undone by unsubscribing. A source's rows reach `upsertMedia` through
 `useOnResolve` and the `mediaInserter` DataLoader while the subscription is alive, and `upsertMedia`
 resolves a `SAME_AS` claim between two RUN rows into `graph.link`, a union-find union with **no
-inverse** (`src/worker/store/db.ts:162-198`). Scalars written by `graph.set` are last-write-wins.
+inverse** ([`src/worker/store/db.ts#L162-L198`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L162-L198)). Scalars written by `graph.set` are last-write-wins.
 Tearing the fan-out down stops further questions; it does not unweld a cluster a source already
 welded. See [upsertMedia](/write/upsert-media/).
 :::
 
 ## What `makeExtractor` bolts onto every source
 
-A source module is a bag of resolvers. `makeExtractor` (`src/worker/extractor.ts:411-549`) turns it
+A source module is a bag of resolvers. `makeExtractor` ([`src/worker/extractor.ts#L411-L549`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L411-L549)) turns it
 into a server, and the same wrapper is applied to a built-in and to a plugin
-(`src/worker/extractor.ts:681`). Everything a source did not write is in here.
+([`src/worker/extractor.ts#L681`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L681)). Everything a source did not write is in here.
 
 ```mermaid
 flowchart TD
@@ -204,19 +210,19 @@ flowchart TD
 *Every default in this figure is a refusal or an empty-list guard. The one decision a source cannot
 override is the shape of a refusal it never wrote.*
 
-**The list guards are not tidiness.** `src/worker/extractor.ts:425-427`:
+**The list guards are not tidiness.** [`src/worker/extractor.ts#L425-L427`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L425-L427):
 
 > every non-null list on Media needs one of these, because a source may omit any field and a null in a
 > non-null position nulls its whole parent, taking the rest of the payload with it
 
 **The `similarMedia` default yields its refusal rather than ending**, and the reason is the most
-reusable sentence on this page. `src/worker/extractor.ts:459-462`:
+reusable sentence on this page. [`src/worker/extractor.ts#L459-L462`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L459-L462):
 
 > most sources cannot answer show-plus-evidence, and the default has to YIELD that rather than end: a
 > subscription generator that completes without yielding makes yoga respond 204 No Content, which the
 > caller would sit on until its timeout instead of reading a refusal off the first payload
 
-That timeout is `SIMILAR_MEDIA_TIMEOUT_MS = 30_000` (`src/worker/extractor.ts:198`). Twenty-three sources
+That timeout is `SIMILAR_MEDIA_TIMEOUT_MS = 30_000` ([`src/worker/extractor.ts#L198`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L198)). Twenty-three sources
 that cannot answer, each held for thirty seconds, is the outcome the yield avoids. The rule is
 independently restated inside a source, which is a good sign it is real rather than folklore;
 `src/sources/offline/extractor.ts:208-209`:
@@ -228,8 +234,8 @@ The same 204 rule is what makes the uri gate in `Subscription.media` a hard stop
 a `return` with no yield leaves the page on `data === undefined` forever.
 
 **The response cache is inert here, and this is checkable rather than assumed.**
-`useResponseCache({ session: () => null, ttl: 15 * 60 * 1000 })` sits at `src/worker/extractor.ts:470`,
-so 15 minutes with no session partitioning. The comment at `src/worker/resolvers/media/index.ts:52-53`
+`useResponseCache({ session: () => null, ttl: 15 * 60 * 1000 })` sits at [`src/worker/extractor.ts#L470`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L470),
+so 15 minutes with no session partitioning. The comment at [`src/worker/resolvers/media/index.ts#L52-L53`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L52-L53)
 says why it never fires on this path:
 
 > nothing caches this path (@envelop/response-cache hooks onExecute and skips subscriptions), so a
@@ -241,20 +247,20 @@ it. The cache is live only for a query or a mutation, and no fan-out issues eith
 premise of the [re-ask](/request/re-ask/): re-asking newly named origins rather than re-running the whole
 fan-out matters precisely because a blanket re-fan would hit every upstream again.
 
-**`maskError` does not mask.** `src/worker/extractor.ts:499-504` logs
+**`maskError` does not mask.** [`src/worker/extractor.ts#L499-L504`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L499-L504) logs
 `Server Extractor <name> GQLError occurred:` and returns `new GraphQLError((error as Error).message)`,
 so the upstream message survives to the client side of that source's own urql client, where
 `errorExchange` (`src/worker/extractor.ts`) logs it a second time under one of two shapes,
 `Client Extractor <name> Network error on <operation>` or `... GraphQL error on ...`. It never swallows
 and never retries; retrying lives in [`fetchWithBackoff`](/request/fetch-and-backoff/).
 
-**Four functions cross into every resolver.** The object literal at `src/worker/extractor.ts:589-594`
-*is* the `ExtractorServerContext` (`src/worker/extractor.ts:39-48`). Two of them are the interesting
+**Four functions cross into every resolver.** The object literal at [`src/worker/extractor.ts#L589-L594`](https://github.com/banou26/stub/blob/6ae00b4a163930abea57a7b2d18fcef617e8d5f6/src/worker/extractor.ts#L589-L594)
+*is* the `ExtractorServerContext` ([`src/worker/extractor.ts#L39-L48`](https://github.com/banou26/stub/blob/6ae00b4a163930abea57a7b2d18fcef617e8d5f6/src/worker/extractor.ts#L39-L48)). Two of them are the interesting
 ones: `fetch` is `fetchWithBackoff`, never `globalThis.fetch`, so no source can skip the backoff; and
 `similarMedia` is `similarMediaFrom(extractor.origin)`, bound to this source as the **caller**, so
-`MAX_SIMILAR_MEDIA_PER_CALLER = 8` (`src/worker/extractor.ts:227`) is spent against an origin the
+`MAX_SIMILAR_MEDIA_PER_CALLER = 8` ([`src/worker/extractor.ts#L227`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L227)) is spent against an origin the
 wrapper decided, never one the source declared about itself. Its own comment at
-`src/worker/extractor.ts:298` puts it plainly: the ask is *bound to the origin doing the asking so a
+[`src/worker/extractor.ts#L298`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L298) puts it plainly: the ask is *bound to the origin doing the asking so a
 budget can be attributed to it*.
 
 ## A source that cannot start
@@ -303,7 +309,7 @@ flowchart LR
 *Three try/catch sites, three distinct log lines, and only the first of the three abandons the source.
 None of them throws upward, so a broken source is a missing row and never a broken page.*
 
-`src/worker/extractor.ts:745`, the sentence the whole figure exists to state:
+[`src/worker/extractor.ts#L745`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L745), the sentence the whole figure exists to state:
 
 > one source must never be able to take down the fan-out: a source that cannot start is skipped
 
@@ -311,19 +317,19 @@ The three sites differ in what survives:
 
 | site | line | on failure |
 |---|---|---|
-| `joinFanout` around `.subscribe` | `src/worker/extractor.ts:760-763` | logs, `return`. The entry is in neither `joined` nor `subscriptions`, so it is never asked and never torn down. It can still join a *later* fan-out. |
-| the payload callback's `extractUris` | `src/worker/extractor.ts:756-758` | logs, the subscription stays alive, later payloads are still read. |
-| `askOrigins` around the re-ask | `src/worker/extractor.ts:835-837` | logs, `continue` to the next source in the loop. |
+| `joinFanout` around `.subscribe` | [`src/worker/extractor.ts#L760-L763`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L760-L763) | logs, `return`. The entry is in neither `joined` nor `subscriptions`, so it is never asked and never torn down. It can still join a *later* fan-out. |
+| the payload callback's `extractUris` | [`src/worker/extractor.ts#L756-L758`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L756-L758) | logs, the subscription stays alive, later payloads are still read. |
+| `askOrigins` around the re-ask | [`src/worker/extractor.ts#L835-L837`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L835-L837) | logs, `continue` to the next source in the loop. |
 
 Note what a failed join does **not** do: it does not mark the source as failed. Nothing records it, so
 the next page open builds a fresh `Fanout` and asks it again.
 
 :::caution[`extractors` is a mutable module singleton]
 `export const extractors = sourceList.map(definition => makeExtractor(definition))`
-(`src/worker/extractor.ts:610`) is built once at module load, and plugin registration mutates it in
+([`src/worker/extractor.ts#L610`](https://github.com/banou26/stub/blob/76062b027d8e0c2f53e9209e24b8fb50b3b53a4c/src/worker/extractor.ts#L610)) is built once at module load, and plugin registration mutates it in
 place: `extractors.push(entry)` at `:683`, `extractors.splice(index, 1)` at `:719`. So "every
 registered source" means *every source registered at the instant the loop runs*, and the set can differ
-between two fan-outs opened seconds apart. `close()` (`src/worker/extractor.ts:856`) removes the fan-out
+between two fan-outs opened seconds apart. `close()` ([`src/worker/extractor.ts#L856`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/extractor.ts#L856)) removes the fan-out
 from `fanouts` so no further late joiners arrive, and deliberately does not unsubscribe: the caller
 still tears down what it holds.
 :::
@@ -385,7 +391,7 @@ Four differences, each with a consequence:
   No built-in reads the policy in its `origin` resolver today, so nothing misbehaves; the counter still
   moves, which is exactly what the counter is for.
 - **No `fanouts` entry.** These loops never register themselves, so `registerRemoteExtractor`'s late-join
-  loop (`src/worker/extractor.ts:689`) cannot see them. A plugin that connects while an origin
+  loop ([`src/worker/extractor.ts#L689`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L689)) cannot see them. A plugin that connects while an origin
   subscription is open is never asked for its `Origin` row until the next one opens.
 - **No `extractUris`.** The subscribe callback is literally `() => {}`. The origin rows land the same
   way media rows do, through `useOnResolve` firing on a field whose named type is `Origin`.
@@ -407,5 +413,5 @@ Two things happen next and belong elsewhere.
   [how a source recognises itself](/request/self-selection/).
 - **What happens when a source is asked too early.** A source whose id is contributed *later* by another
   source was asked before that id existed, refused, and ended: its `Subscription.media` is a yield-once
-  generator with no retry. `askOrigins` (`src/worker/extractor.ts:825-839`) is the second half of the
+  generator with no retry. `askOrigins` ([`src/worker/extractor.ts#L825-L839`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L825-L839)) is the second half of the
   fan-out and the only place origin matching decides anything: [the re-ask](/request/re-ask/).

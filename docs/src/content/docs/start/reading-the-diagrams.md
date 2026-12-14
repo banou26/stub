@@ -3,6 +3,12 @@ title: Reading these diagrams
 description: The shapes, the four permanence colours, the four ways this codebase says no, and the one edge that means a read is secretly a write.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current overview](/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every figure on this site is a mermaid fence rendered in your browser, never a picture. That is on
 purpose: a diagram that is text can be diffed against the code it describes, and
 `docs/scripts/check-diagrams.mjs` loads every page in a real browser, in both themes, and fails if a
@@ -31,12 +37,12 @@ flowchart LR
 
 *A rectangle is a step, a rhombus is a decision, a cylinder is the store, a box around several nodes is one function or one loop, and a short dim node hanging off a decision is a refusal that ends that path.*
 
-The decision in that figure is a real one. The loop is `src/worker/store/db.ts:139-152`,
+The decision in that figure is a real one. The loop is [`src/worker/store/db.ts#L139-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L139-L152),
 `isPlaceholder` is defined at `db.ts:105-108` and applied at `db.ts:140`, and a row that passes it is
 written at `db.ts:147`. The reason it exists is the
 kind of comment this site exists to surface:
 
-`src/worker/store/db.ts:99-103`
+[`src/worker/store/db.ts#L99-L103`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L99-L103)
 
 > The fields that NAME a row rather than describe it. A row carrying nothing else is a placeholder
 > rebuilt from a uri (`buildHandlesFromUri` in sources/utils.ts mints one per sibling of an aggregated
@@ -136,12 +142,12 @@ recomputed from the cluster by `aggregateMedia` (`src/worker/store/aggregate.ts`
 The 2x2 that `D1` and `D2` implement is written out in full at `db.ts:166-169`, and the sentence under
 it is the design:
 
-`src/worker/store/db.ts:171`
+[`src/worker/store/db.ts#L171`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L171)
 
 > Guesses go on edges, which are deletable; only asserted sameness within one scope goes on a union.
 
 :::danger
-**Rose is not decoration: it means no inverse exists.** `graph.link` (`src/worker/store/graph.ts:279-291`)
+**Rose is not decoration: it means no inverse exists.** `graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291))
 is a union-find union, and the whole `UnionFind` surface is `has`, `find`, `union`, `component` and
 `allComponents` (declared at `graph.ts:10-16`, returned at `graph.ts:120`). There is no split, no
 unlink, no disunion anywhere in the repo. `union` ends with `components.delete(oldRoot)` at
@@ -155,7 +161,7 @@ tests only.
 **Sun means a one-way door, with nothing destroyed.** The scope ratchet at `db.ts:146` is the example
 every other page points at:
 
-`src/worker/store/db.ts:142-145`
+[`src/worker/store/db.ts#L142-L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L142-L145)
 
 > Scope is STICKY toward CONTAINER: once any row for this uri said CONTAINER, a later row that says
 > RUN or says nothing does not flip it back. The failure with no inverse is a wrong SAME_AS, and
@@ -186,19 +192,19 @@ flowchart LR
 The numbers in those conditions are real and are worth knowing: `MIN_ALIGNED = 2`
 (`src/worker/store/consensus.ts:111`), and the loader that dies in row four is
 `new DataLoader(..., { cache: false, batch: true, maxBatchSize: 250, batchScheduleFn: 50ms })` at
-`src/worker/extractor.ts:129-134`.
+[`src/worker/extractor.ts#L129-L134`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L129-L134).
 
 Row three is the expensive one, and it is the only refusal in the system that logs, because from
 outside the worker it is invisible:
 
-`src/worker/resolvers/media/index.ts:35`
+[`src/worker/resolvers/media/index.ts#L35`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L35)
 
 > a refused page and a slow one are indistinguishable from outside the worker without this
 
 Every source's default resolvers are written around the same trap, which is why they yield a null
 payload instead of ending:
 
-`src/worker/extractor.ts:459-462`
+[`src/worker/extractor.ts#L459-L462`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L459-L462)
 
 > most sources cannot answer show-plus-evidence, and the default has to YIELD that rather
 > than end: a subscription generator that completes without yielding makes yoga respond
@@ -246,12 +252,12 @@ flowchart LR
 
 *Both lanes start in a function named like a read. One mints an id that is never collected, the other welds two clusters together.*
 
-The first lane is `clusterId` at `src/worker/store/aggregate.ts:293-294`, called from
+The first lane is `clusterId` at [`src/worker/store/aggregate.ts#L293-L294`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L293-L294), called from
 `aggregateMedia` at `aggregate.ts:310` and `:321`. It looks like a lookup, and `graph.componentId`
 (`graph.ts:234-244`) mints on first call: the `crypto.randomUUID()` is `graph.ts:239` and the alias
 that makes `resolve(id)` find the cluster is `graph.ts:241`. What it is keyed on is the point:
 
-`src/worker/store/aggregate.ts:290-292`
+[`src/worker/store/aggregate.ts#L290-L292`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L290-L292)
 
 > Keyed on the union-find ROOT of the cluster's identity space, never on a member: the smallest uri
 > moved whenever a member sorting before it landed, and the container cut in `findAllAggregatedMedia`

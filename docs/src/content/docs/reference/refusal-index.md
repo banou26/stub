@@ -3,6 +3,12 @@ title: Every refusal
 description: The lookup table of every place stub says no, with the verbatim condition, the file and line, and what the caller sees next.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/rules/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 This is the index. Every other page on the site explains a handful of these in context; this one lists
 them all, in one place, with the condition exactly as it is written in the file.
 
@@ -13,15 +19,15 @@ generator, or yield a null payload, and three of those render an identical empty
 is missing from a page, the question is never "what threw" but "which of these fired", and the only way
 to answer it is to have them written down.
 
-The rule they all serve is stated in one line at `src/worker/store/db.ts:171`:
+The rule they all serve is stated in one line at [`src/worker/store/db.ts#L171`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L171):
 
-`src/worker/store/db.ts:171`
+[`src/worker/store/db.ts#L171`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L171)
 
 > Guesses go on edges, which are deletable; only asserted sameness within one scope goes on a union.
 
 :::danger
 **The reason this page is long is that one operation has no inverse.** `graph.link` is a union-find
-union (`src/worker/store/graph.ts:82-104`), and `union` ends by destroying the record of which members
+union ([`src/worker/store/graph.ts#L82-L104`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L82-L104)), and `union` ends by destroying the record of which members
 came from which side. There is no split, no unlink and no disunion in the repo; the only reset is
 `resetStore()` (`db.ts`), which empties the whole store and is tests only. Every refusal in the
 `S`, `K`, `P`, `W` and `F` families below is a step taken to keep the wrong pair away from that call.
@@ -47,7 +53,7 @@ The fourth column is the one that matters, because the mechanism decides the bla
 
 The difference between the third and fourth rows is deliberate and is written down next to the code:
 
-`src/worker/extractor.ts:459-462`
+[`src/worker/extractor.ts#L459-L462`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L459-L462)
 
 > most sources cannot answer show-plus-evidence, and the default has to YIELD that rather
 > than end: a subscription generator that completes without yielding makes yoga respond
@@ -99,8 +105,8 @@ flowchart TD
 *Nine decisions, one rose node, and the only path that reaches it is a film's own id or a season the provider itself named.*
 
 The offer loop is `src/sources/justwatch/extractor.ts:328-400`, the scope stamp on `partOf` is in
-`src/sources/utils.ts`, the unwrap cut is `src/worker/store/aggregate.ts:145`, and the three-way
-routing at the bottom is `src/worker/store/db.ts:187-198`. This is the whole page in one figure: every
+`src/sources/utils.ts`, the unwrap cut is [`src/worker/store/aggregate.ts#L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L145), and the three-way
+routing at the bottom is [`src/worker/store/db.ts#L187-L198`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L187-L198). This is the whole page in one figure: every
 table below is a family of gates like these, and the tables are the reference.
 
 ---
@@ -111,7 +117,7 @@ Everything before a source is asked anything.
 
 | id | site | condition (verbatim) | outcome |
 | --- | --- | --- | --- |
-| E2 | `src/worker/resolvers/media/index.ts:34` | `!requestedUri \|\| !(isUri(requestedUri) \|\| isAggregatedUri(requestedUri))` | `console.warn` at `:36`, then `return` at `:37`: the generator ends without yielding, yoga answers 204, the page sits empty. **The only refusal in the system that logs.** |
+| E2 | [`src/worker/resolvers/media/index.ts#L34`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L34) | `!requestedUri \|\| !(isUri(requestedUri) \|\| isAggregatedUri(requestedUri))` | `console.warn` at `:36`, then `return` at `:37`: the generator ends without yielding, yoga answers 204, the page sits empty. **The only refusal in the system that logs.** |
 | E3 | `media/index.ts:72` | `if (!cluster.length) return undefined` | `read()` answers nothing, so nothing is yielded this round. The page waits for the next `media:changed`. |
 | E4 | `media/index.ts:61` | `if (!unasked.length) return` | no re-ask: every origin the widened uri names has been asked already. `askedOrigins` only ever grows. |
 | E5 | `media/index.ts:179` | `if (!handleUris.length) return parent.episodes ?? []` | `Media.episodes` falls back to whatever the aggregate carried; the store is not walked. |
@@ -209,7 +215,7 @@ Every number here is measured; the calibration lives on [the search gate](/sourc
 
 The funnel answers with an outcome and never an error. The two words are a contract:
 
-`src/worker/extractor.ts:299-302`
+[`src/worker/extractor.ts#L299-L302`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L299-L302)
 
 > an outcome and never an error: `declined` never reached the source (no evidence, a showId that is
 > not an id, an origin that does not implement the field, a ceiling, a timeout, an error) and may be
@@ -399,7 +405,7 @@ debugging session:
 Three refusals produce an identical empty page: `E2`, a source yielding `{ media: null }`, and any
 generator that returns without yielding. Only `E2` says so, and the comment above it is why:
 
-`src/worker/resolvers/media/index.ts:35`
+[`src/worker/resolvers/media/index.ts#L35`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L35)
 
 > a refused page and a slow one are indistinguishable from outside the worker without this
 

@@ -3,6 +3,12 @@ title: Every log line
 description: All 77 console calls in src, grouped by emitter, with the template each one prints, and the trace a single (cluster, container) pair leaves in a real console.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/rules/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 There is no logger in this app. No log module, no levels beyond the two the platform gives, no
 `debug` namespace, no ring buffer, nothing that can be turned up in production. A `console.warn` is
 the entire observability surface, and there are exactly **77 of them** in `src`.
@@ -12,7 +18,7 @@ one of the calls below, and this is the list.
 
 The argument for having any of them at all is one comment, above the first refusal a request can hit:
 
-`src/worker/resolvers/media/index.ts:35`
+[`src/worker/resolvers/media/index.ts#L35`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L35)
 
 > a refused page and a slow one are indistinguishable from outside the worker without this
 
@@ -36,7 +42,7 @@ interface, and they are what the first diagram below traces, line by line.
 
 ## `similarMedia: ` is an interface
 
-`src/worker/extractor.ts:310-312`
+[`src/worker/extractor.ts#L310-L312`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L310-L312)
 
 > Every branch says what it did on one `similarMedia: ` line, for EVERY caller: the funnel is the one
 > place that sees them all, and scripts/check-similar-media.mjs reads these lines off the deployed
@@ -174,7 +180,7 @@ matched by `ASKED`.
 :::danger
 **Nothing logs the union.** The line that reports the weld is printed **after** it happened:
 `similar-consumer.ts:499-508` sets `record.settled = true`, `await upsertMedia([], [{ mediaUri, handleUri, relation: 'SAME_AS' }])`,
-and only then prints `claimed`. Inside that call, `graph.link` at `src/worker/store/db.ts:193` is a
+and only then prints `claimed`. Inside that call, `graph.link` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193) is a
 union-find union with no inverse, and it prints nothing at all: not the link, not the component that
 disappeared into another, not the scope that decided which of the four cells applied. A `claimed` line
 is a receipt, never a chance to intervene. The only undo is `resetStore()`, which empties the whole
@@ -246,7 +252,7 @@ cold page has for its first second.
 
 ## The one source that logs its pick
 
-`src/sources/crunchyroll/extractor.ts:557`
+[`src/sources/crunchyroll/extractor.ts#L557`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L557)
 
 ```text
 similarMedia: cr picked <resolvedId> by <rule> for <showId>
@@ -291,8 +297,8 @@ flowchart TD
 
 | file:line | level | template |
 | --- | --- | --- |
-| `src/worker/resolvers/media/index.ts:36` | warn | `media: refused '<input.uri>', which names no uri` |
-| `src/worker/yoga.ts:43` | error | `Error: GQLError occurred on request: <operationName>`, with the error as `cause` |
+| [`src/worker/resolvers/media/index.ts#L36`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L36) | warn | `media: refused '<input.uri>', which names no uri` |
+| [`src/worker/yoga.ts#L43`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L43) | error | `Error: GQLError occurred on request: <operationName>`, with the error as `cause` |
 | `src/urql.ts:25-40` | error | `Error: <error.message>`, with `GQL Error originated from <operationName>` as `cause` |
 
 The first is the only line a refused page prints, and it is printed instead of yielding: the generator
@@ -303,7 +309,7 @@ worker, that is indistinguishable from a slow source. See [the entry](/request/p
 
 | file:line | level | template |
 | --- | --- | --- |
-| `src/worker/extractor.ts:757` | error | `Error: Extractor <name> produced an unreadable fan-out result` |
+| [`src/worker/extractor.ts#L757`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L757) | error | `Error: Extractor <name> produced an unreadable fan-out result` |
 | `:761` | error | `Error: Extractor <name> failed to join the fan-out` |
 | `:836` | error | `Error: Extractor <name> failed to re-join the fan-out` |
 | `:501` | error | `Server Extractor <name> GQLError occurred:` plus the error object |
@@ -327,7 +333,7 @@ logging hook wearing a masking name, recorded in [known divergences](/reference/
 | file:line | level | template |
 | --- | --- | --- |
 | `src/plugins.ts:105` | warn | `Plugin '<uri>' failed to connect:` plus the error |
-| `src/worker/extractor.ts:586` | warn | `Plugin source '<origin>' yielded media from origin '<other>', dropped` |
+| [`src/worker/extractor.ts#L586`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L586) | warn | `Plugin source '<origin>' yielded media from origin '<other>', dropped` |
 | `:595` | warn | the same line, once per node, for `mediaPage` |
 | `:693` | error | `Error: plugin '<pluginUri>': source '<origin>' failed to register` |
 | `:699` | warn | `plugin '<pluginUri>': skipped source '<origin>' (<reason>)` |
@@ -349,7 +355,7 @@ than failing. They are the loudest group and the least urgent.
 | file:line | level | template |
 | --- | --- | --- |
 | `normalizePage` in `src/sources/utils.ts` | error | `<label>: dropped a record that failed to normalize` plus the reason |
-| `src/sources/anilist/extractor.ts:419` | error | `AniList request failed (HTTP <status>): <reason>` |
+| [`src/sources/anilist/extractor.ts#L419`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L419) | error | `AniList request failed (HTTP <status>): <reason>` |
 | `:307` | error | `AniList returned no data (HTTP <status>)` |
 | `:361` | error | `anilist mapper for siteId <siteId> failed:` |
 | `src/sources/anilist/frontend.ts:146-149` | error | `AniList frontend: no token in <n> bytes of the page (HTTP <status>)`, plus `, the PHP template came back un-rendered` when the html still holds `csrf_token()` |
@@ -384,7 +390,7 @@ Nothing else notices.
 
 ### The store logs once, and not where you would want it
 
-`src/worker/store/aggregate.ts:142` is the **only** `console` call in the whole of
+[`src/worker/store/aggregate.ts#L142`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L142) is the **only** `console` call in the whole of
 `src/worker/store/`:
 
 ```text

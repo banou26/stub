@@ -3,9 +3,15 @@ title: The 25, and what each answers
 description: Every built-in source module, the id spaces each one can be asked with, which of them yield a media row at all, and the seven that are registered for a reason other than answering.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 There are **25** built-in source modules. `src/sources/index.ts` is the whole registry and every line
 in it is `export * as <name> from './<dir>/extractor'`, so a source module is an ES module namespace
-object and nothing more. `src/worker/extractor.ts:610` turns the barrel, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
+object and nothing more. [`src/worker/extractor.ts#L610`](https://github.com/banou26/stub/blob/76062b027d8e0c2f53e9209e24b8fb50b3b53a4c/src/worker/extractor.ts#L610) turns the barrel, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
 
 ```ts
 export const extractors = sourceList.map(definition => makeExtractor(definition))
@@ -53,7 +59,7 @@ flowchart LR
 *Twenty-three of the twenty-five are self loops, and the sparseness is the point: the cross-lines are two modules wide.*
 
 The test is `answersForOrigins` at `src/sources/supported.ts:27-29`, called from `askOrigins` at
-`src/worker/extractor.ts:830`. Its comment is the reason the function exists at all:
+[`src/worker/extractor.ts#L830`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L830). Its comment is the reason the function exists at all:
 
 `src/sources/supported.ts:15-26`
 
@@ -68,9 +74,9 @@ The test is `answersForOrigins` at `src/sources/supported.ts:27-29`, called from
 >
 > `supportedUris` is declared by every source in this directory and was read by nothing until this.
 
-`supportedUris` is not on `ExtractorDefinition` (`src/worker/extractor.ts:164-173`). It is read
+`supportedUris` is not on `ExtractorDefinition` ([`src/worker/extractor.ts#L164-L173`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L164-L173)). It is read
 through a structural cast, `const definition = extractor.extractor as Answerable` at
-`src/worker/extractor.ts:829`, which works because `makeExtractor` receives the entire namespace
+[`src/worker/extractor.ts#L829`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L829), which works because `makeExtractor` receives the entire namespace
 object and not a typed subset.
 
 ### The anizip half-declaration
@@ -141,7 +147,7 @@ flowchart TD
 *Eight of the twenty-five can never yield a media row, and all eight are registered on purpose: seven
 for the source row they render, and livechart for its season list.*
 
-The `similarMedia` test in the middle of that figure is at `src/worker/extractor.ts:292-295`. The
+The `similarMedia` test in the middle of that figure is at [`src/worker/extractor.ts#L292-L295`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L292-L295). The
 figure drops its type cast for width; the line reads:
 
 ```ts
@@ -151,7 +157,7 @@ export const implementsSimilarMedia = (origin: string): boolean =>
     && Boolean((entry.extractor.resolvers.Subscription as { similarMedia?: unknown } | undefined)?.similarMedia))
 ```
 
-`src/worker/extractor.ts:287-291`
+[`src/worker/extractor.ts#L287-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L287-L291)
 
 > Whether a source answers `similarMedia` at all. Read off the DEFINITION's resolvers, never the
 > merged schema, so the yield-null default in `makeExtractor` counts as "not implemented" and a
@@ -190,7 +196,7 @@ the screen.
 
 ### imdb, which will never answer
 
-`src/sources/imdb/extractor.ts:3-15`
+[`src/sources/imdb/extractor.ts#L3-L15`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L3-L15)
 
 > IMDb, and it deliberately answers NOTHING.
 >
@@ -306,8 +312,8 @@ show hanging off itself, and series.fkn.app listed it as a second, thinner card 
 
 :::danger[A SAME_AS handle is not reversible]
 Every `sameAs` handle becomes `graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` in
-`upsertMedia` (`src/worker/store/db.ts:199`), and `graph.link` is a union-find union, as
-`src/worker/store/db.ts:12` puts it: *`graph.link` is a union-find with no inverse*. Two media welded by a
+`upsertMedia` ([`src/worker/store/db.ts#L199`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/store/db.ts#L199)), and `graph.link` is a union-find union, as
+[`src/worker/store/db.ts#L12`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L12) puts it: *`graph.link` is a union-find with no inverse*. Two media welded by a
 wrong handle stay welded for the whole session, and no later, better-informed answer can split them.
 That asymmetry is the entire reason watchmode was unplugged rather than left to be corrected later,
 and the entire reason it came back as `partOf`. A missing link costs a row; a wrong one costs the
@@ -381,7 +387,7 @@ and fails on any key read coming back.
 
 `M` is a real implementation. `null` means the field is declared and always yields
 `{ media: null }` or `{ nodes: [] }`. `-` means the module does not declare the field and falls to
-the merged default in `src/worker/extractor.ts:448-464`.
+the merged default in [`src/worker/extractor.ts#L448-L464`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L448-L464).
 
 | module | `supportedUris` | categories | `Sub.media` | `Sub.mediaPage` | `Sub.similarMedia` | `Media.episodes` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -429,8 +435,8 @@ Totals, counted off the tree: **5** sources implement `Subscription.similarMedia
 > `metadataOnly` gates nothing at all, for anybody: `normalizeOrigin` drops it, it is not in the
 > GraphQL schema, and the one value read of it feeds a field nothing consumes.
 
-`normalizeOrigin` (`src/worker/extractor.ts:72-79`) copies exactly six fields, `id`, `url`, `name`,
-`icon`, `color` and `isApiOnly`, and `metadataOnly` is not among them. `src/sources/imdb/extractor.ts:17`
+`normalizeOrigin` ([`src/worker/extractor.ts#L72-L79`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L72-L79)) copies exactly six fields, `id`, `url`, `name`,
+`icon`, `color` and `isApiOnly`, and `metadataOnly` is not among them. [`src/sources/imdb/extractor.ts#L17`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L17)
 says the opposite:
 
 > `metadataOnly` keeps it out of the playback paths; `isApiOnly` false is what lets `originPage`'s
@@ -452,7 +458,7 @@ wins and the comment is quoted anyway, because the reasoning in it is usually st
 | jikan mints an imdb handle | `src/sources/imdb/extractor.ts:5-6` | it mints `anidb` and `anizip` only. Seven sources mint imdb: omdb, simkl, trakt, watchmode, tvmaze, tvdb, anizip |
 | `supportedUris` on offline is read by nothing | `src/sources/offline/extractor.ts:42-44` | `answersForOrigins` reads it through the `Answerable` cast at `extractor.ts:829` |
 | the origin filter resolves at `db.ts:144-146` | `src/sources/offline/extractor.ts:23` | it resolves in `findOrigins` |
-| `metadataOnly` keeps imdb out of the playback paths | `src/sources/imdb/extractor.ts:17` | `src/sources/players.ts` decides that, by mapping only `cr` and `nf` |
+| `metadataOnly` keeps imdb out of the playback paths | [`src/sources/imdb/extractor.ts#L17`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L17) | `src/sources/players.ts` decides that, by mapping only `cr` and `nf` |
 | 14 sources implement `Media.episodes` | the subsystem report | 13 do. `anizip` returns episodes inside its media row rather than through the field resolver |
 | offline has no score | the subsystem report table | `SCORE = 0.2`, `src/sources/offline/normalize.ts:31` |
 

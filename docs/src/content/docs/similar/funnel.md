@@ -3,9 +3,15 @@ title: The funnel
 description: "similarOutcomeFrom, the ladder every ask of similarMedia climbs: six ways to decline, two to refuse, one to answer, and one to join somebody else's question."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Between anything that wants to ask an origin "which of your runs is mine" and the origin's own
 `Subscription.similarMedia` resolver sits exactly one function, `similarOutcomeFrom`
-(`src/worker/extractor.ts:314-397`). Nothing reaches a source's `similarMedia` any other way. It is
+([`src/worker/extractor.ts#L314-L397`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L314-L397)). Nothing reaches a source's `similarMedia` any other way. It is
 where the show id is checked, where a repeat of a question in flight is handed the answer already
 being fetched, where the budget is spent, and where an answer that is the show rather than a run of
 it is thrown away before any caller can act on it.
@@ -15,14 +21,14 @@ functions with two separate budgets and two different names in the log. Four cal
 
 | caller token | who | where |
 | --- | --- | --- |
-| `'app'` | the consumer, on a run's page after aggregation | `src/worker/resolvers/media/index.ts:24` |
-| `'anilist'` | AniList's own Crunchyroll mapping, through `ctx.similarMedia` | `src/sources/anilist/extractor.ts:352` |
-| each source's origin | the `similarMedia` on every source's `ExtractorServerContext` | `src/worker/extractor.ts:537` |
-| a plugin's origin | the same context, handed to third-party code | `src/worker/extractor.ts:620` |
+| `'app'` | the consumer, on a run's page after aggregation | [`src/worker/resolvers/media/index.ts#L24`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L24) |
+| `'anilist'` | AniList's own Crunchyroll mapping, through `ctx.similarMedia` | [`src/sources/anilist/extractor.ts#L352`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L352) |
+| each source's origin | the `similarMedia` on every source's `ExtractorServerContext` | [`src/worker/extractor.ts#L537`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L537) |
+| a plugin's origin | the same context, handed to third-party code | [`src/worker/extractor.ts#L620`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L620) |
 
 The module header states the whole point of the endpoint before any of the machinery:
 
-`src/worker/extractor.ts:178-184`
+[`src/worker/extractor.ts#L178-L184`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L178-L184)
 
 > WHY THIS EXISTS. Stub models a broadcast run; every catalogue models a show. A source holding a
 > show-level link (Kitsu publishes Crunchyroll's `/series/<id>/` url on EVERY season record) has
@@ -88,7 +94,7 @@ Any one axis is enough to ask with. Whether that axis can settle a season is
 The hop at `:323-324` is the only step in the ladder that is not a gate. It rewrites `input` so the
 answering source can see the chain it is part of, and the comment says what an absent context means:
 
-`src/worker/extractor.ts:320-322`
+[`src/worker/extractor.ts#L320-L322`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L320-L322)
 
 > one hop deeper, carrying the caller's origin, so the answering source can see the chain it is
 > part of. A caller that passed no context of its own descends from nothing and the callee reads
@@ -102,14 +108,14 @@ is regenerated worker-side. See [the request context](/request/request-context/)
 
 | constant | value | file:line |
 | --- | --- | --- |
-| `SIMILAR_MEDIA_TIMEOUT_MS` | `30_000` | `src/worker/extractor.ts:198` |
-| `MAX_CONCURRENT_SIMILAR_MEDIA` | `32` | `src/worker/extractor.ts:216` |
-| `MAX_SIMILAR_MEDIA_PER_CALLER` | `8` | `src/worker/extractor.ts:227` |
-| `SAFE_SHOW_ID` | `/^[A-Za-z0-9._~-]{1,128}$/` | `src/worker/extractor.ts:244` |
+| `SIMILAR_MEDIA_TIMEOUT_MS` | `30_000` | [`src/worker/extractor.ts#L198`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L198) |
+| `MAX_CONCURRENT_SIMILAR_MEDIA` | `32` | [`src/worker/extractor.ts#L216`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L216) |
+| `MAX_SIMILAR_MEDIA_PER_CALLER` | `8` | [`src/worker/extractor.ts#L227`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L227) |
+| `SAFE_SHOW_ID` | `/^[A-Za-z0-9._~-]{1,128}$/` | [`src/worker/extractor.ts#L244`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L244) |
 
 Thirty seconds is not a latency budget:
 
-`src/worker/extractor.ts:195-197`
+[`src/worker/extractor.ts#L195-L197`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L195-L197)
 
 > A source may walk every season of a show to answer, which is one request per season on top of the
 > seasons call, so this is generous. It is a backstop against a source that never yields, not a
@@ -118,7 +124,7 @@ Thirty seconds is not a latency budget:
 The two ceilings are one global and one per caller, and the second exists because the first can be
 spent by somebody else's code:
 
-`src/worker/extractor.ts:219-226`
+[`src/worker/extractor.ts#L219-L226`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L219-L226)
 
 > And a per-caller share, because the ceiling above is global and a third-party source can spend it.
 >
@@ -130,7 +136,7 @@ spent by somebody else's code:
 
 `SAFE_SHOW_ID` is the one gate whose reason is about where the id ends up rather than what it means:
 
-`src/worker/extractor.ts:232-238`
+[`src/worker/extractor.ts#L232-L238`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L232-L238)
 
 > Every source interpolates ids straight into a url (`${CMS}/series/${id}/seasons`, `/tv/${showId}`,
 > `/series/${id}/extended`), which was safe for as long as an id could only have come out of an
@@ -151,7 +157,7 @@ number the rest of this site uses.)
 `implementsSimilarMedia` (`:292-295`) reads `entry.extractor.resolvers.Subscription?.similarMedia`,
 the definition's own object, and the comment is precise about why not the schema:
 
-`src/worker/extractor.ts:288-290`
+[`src/worker/extractor.ts#L288-L290`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L288-L290)
 
 > Whether a source answers `similarMedia` at all. Read off the DEFINITION's resolvers, never the
 > merged schema, so the yield-null default in `makeExtractor` counts as "not implemented" and a
@@ -207,7 +213,7 @@ usable. The distinction that actually holds, and the one every consumer branch i
 again with the same evidence is sensible; a refusal means the source considered this evidence and
 said no, so asking again with it is not.
 
-The consumer's two branches are `src/worker/similar-consumer.ts:227-230` (declined: log and `return`,
+The consumer's two branches are [`src/worker/similar-consumer.ts#L227-L230`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L227-L230) (declined: log and `return`,
 recording nothing) and `:231-235` (refused: `record.fingerprints.add(question.fingerprint)` then
 `continue`). Both leave `record.asks` already incremented at `:212`, which is why a source that times
 out four times running settles the pair on the cap without ever having refused anything.
@@ -245,7 +251,7 @@ sequenceDiagram
 
 *The second caller costs one map lookup. Getting the key wrong costs the second caller the first caller's season.*
 
-The measurement that produced it, `src/worker/extractor.ts:337-347`:
+The measurement that produced it, [`src/worker/extractor.ts#L337-L347`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L337-L347):
 
 > A repeat of a question already in flight JOINS it rather than being refused.
 >
@@ -322,10 +328,10 @@ flowchart TD
 
 *Four ways in, one way out, and `finish` is idempotent because three of the four can still fire after the answer has been resolved.*
 
-`src/worker/extractor.ts:252-285`. The load-bearing line is `:277`, `if (!result.data) return`, which
+[`src/worker/extractor.ts#L252-L285`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L252-L285). The load-bearing line is `:277`, `if (!result.data) return`, which
 is the only branch that does **not** settle. Everything else does, including a null:
 
-`src/worker/extractor.ts:274-276`
+[`src/worker/extractor.ts#L274-L276`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L274-L276)
 
 > any DELIVERED payload settles this, including an explicit null. A source that cannot
 > answer yields null once and ends, and waiting out the timeout for that would turn the
@@ -353,7 +359,7 @@ Two smaller mechanics on the figure:
 The funnel is the only place that sees every ask, from every caller, so every branch logs. The format
 is fixed because a script parses it:
 
-`src/worker/extractor.ts:310-312`
+[`src/worker/extractor.ts#L310-L312`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L310-L312)
 
 > Every branch says what it did on one `similarMedia: ` line, for EVERY caller: the funnel is the one
 > place that sees them all, and scripts/check-similar-media.mjs reads these lines off the deployed
@@ -406,20 +412,20 @@ want different things out of it:
 - **The consumer** takes `result.media`, runs the which-show check on titles
   (`answerNamesOurShow`, threshold `SHOW_TITLE_THRESHOLD = 0.9` at `src/sources/similar.ts:303`), and
   on a pass calls `upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: 'SAME_AS' }])`
-  at `src/worker/similar-consumer.ts:508`. See [the consumer](/similar/consumer/).
+  at [`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508). See [the consumer](/similar/consumer/).
 - **A source or a plugin** gets the reduced contract, `similarMediaFrom` (`extractor.ts:399-409`),
   which is the same ask with the reason thrown away:
 
-`src/worker/extractor.ts:400-401`
+[`src/worker/extractor.ts#L400-L401`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L400-L401)
 
 > The same ask as `similarOutcomeFrom`, answering the run or undefined: the contract `ctx.similarMedia`
 > and a plugin's delegate keep, where a source has no use for why it got nothing.
 
-AniList's Crunchyroll mapping is the worked example, `src/sources/anilist/extractor.ts:352-363`: it
+AniList's Crunchyroll mapping is the worked example, [`src/sources/anilist/extractor.ts#L352-L363`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L352-L363): it
 asks `cr` with the series id off its own `externalLinks`, and attaches the answer by identity alone,
 for a reason that belongs on [the document](/similar/document/):
 
-`src/sources/anilist/extractor.ts:359-363`
+[`src/sources/anilist/extractor.ts#L359-L363`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L359-L363)
 
 > attached by IDENTITY alone. The funnel's answer is the selection in worker/similar-document.ts,
 > a partial view of crunchyroll's row, and a handle node is written to the store as a row: its
@@ -429,7 +435,7 @@ for a reason that belongs on [the document](/similar/document/):
 :::danger
 **An `answered` is the last checkpoint before something with no inverse.** The consumer's claim goes
 through `upsertMedia`, and a RUN against a RUN with `SAME_AS` reaches `graph.link` at
-`src/worker/store/db.ts:193`, which is a union-find union. There is no unlink anywhere in the repo:
+[`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193), which is a union-find union. There is no unlink anywhere in the repo:
 the only reset is `resetStore()` in `db.ts`, which empties the whole store and is tests only.
 Two of the ten exits above exist purely to keep a wrong pair away from that call.
 `isRunAnswerFrom` (`src/sources/similar.ts`) is the one inside the funnel:

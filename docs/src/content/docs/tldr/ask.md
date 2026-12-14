@@ -1,108 +1,92 @@
 ---
 title: The ask
-description: "How one uri in the address bar becomes 25 concurrent subscriptions, what each source does with one, and why the answers never come back down the path they went out on."
+description: How a title address reaches sources, why some get a second question and when the page can show a settled answer.
 ---
 
-One uri becomes 25 concurrent GraphQL subscriptions, one per registered source, each against a private yoga replaying the page's own document. Nothing picks which sources to ask: every source gets the question and decides for itself whether it names them.
+Open `ag:(anilist:108465)` and the page can show a title before it knows where to watch it.
+The worker asks eligible sources for information, records their answers in the graph and reads the
+published view. When a source supplies another catalogue's ID, the worker can ask that catalogue again
+without waiting for a reload.
 
-## The gate
+## Opening a title
 
-wouter hands a route segment through undecoded, so every uri passes `decodeRouteUri` (src/utils/uri.ts) at the router (media-modal.tsx:300, watch/index.tsx:272-277) and again in the worker (src/worker/resolvers/media/index.ts:35). It must then satisfy `isUri(uri) || isAggregatedUri(uri)`; anything else logs `media: refused '<uri>', which names no uri` and returns **without yielding** (:36-40): yoga answers 204 No Content and the page holds `data === undefined` forever, no error anywhere. Inside a source the rule inverts: a refusal is a `yield` of null and never a return (defaults at src/worker/extractor.ts:457-463), or a `similarMedia` generator ending silently would hold its caller for `SIMILAR_MEDIA_TIMEOUT_MS = 30_000` (:198).
-
-| | `Subscription.media` | `Subscription.mediaPage` |
-| --- | --- | --- |
-| uri gate | `decodeRouteUri` then `isUri \|\| isAggregatedUri` (media/index.ts:35) | none |
-| root operation | `MEDIA` (media/index.ts:54) | `MEDIA_PAGE` (media/index.ts:193) |
-| reads the fan-out payload | no | yes, via `extractUris` on `mediaPage.nodes` |
-| re-ask | `askOrigins` on every newly named origin | none |
-| re-read trigger | `media:changed`, `episode:changed` | `media:changed`, debounced 100ms |
-
-## The fan-out
-
-`proxyRequestToExtractors` builds one `Fanout` carrying `ctx.params.query`, the page's literal document, then runs one loop: `for (const extractor of extractors) joinFanout(fanout, extractor)` (worker/extractor.ts:792). `joinFanout` contains exactly one test, `if (fanout.joined.has(extractor)) return` (:747). It reads neither the uri, nor `supportedUris`, nor `origin`. `extractors` is a mutable module singleton (:551, mutated at :683 and :719), so "every registered source" means every source registered when that loop runs: 25 today ([the registry](/tldr/sources/)), plus one per source a connected plugin registers.
-
-On the MEDIA path every payload is dropped on the floor: rows reach the store down a side channel ([the write path](/tldr/write/)), the store emits `media:changed`, and the resolver re-reads the cluster and yields the aggregate (media/index.ts:81-87). Reading a source's answer says nothing about whether it answered: [the fan-out](/request/fan-out/).
-
-## Self-selection
-
-A source recognises itself by finding its own handle inside the uri it was handed: `extractAggregatedUriOrigin(uri, origin)` (utils/uri.ts:43-46), which picks the most specific match. Specificity is prefix extension, not length, so the guard carries the hyphen (`startsWith` of the id plus `-`, uri.ts:14-41): without it `cr:G24H1N3MP` beats `cr:G24H1N3MP-GS00374452` in every locale, and a 14 episode season page lists 24 rows.
+`Subscription.media` in `src/worker/resolvers/media/index.ts` decodes the route with `decodeRouteUri`.
+An empty address or one that fails both URI checks yields `null` and ends. For a valid address,
+`createMediaReader` looks for a title already in the graph. The worker starts listening for changes
+before the first lookup so an update during that read still reaches the page.
 
 ```mermaid
 flowchart TD
-  IN["Subscription.media, one payload<br/><small>crunchyroll/extractor.ts:571</small>"]
-  IN --> D1{"is this a uri at all?<br/><small>!_uri || !(isUri(_uri) || isAggregatedUri(_uri))</small>"}
-  D1 -->|"names no uri: answer 1, refused on shape"| R1["yield media: null<br/><small>:572</small>"]
-  D1 -->|"a uri, or an aggregate of them"| D2{"does the uri name a cr: handle?<br/><small>const uri = extractAggregatedUriOrigin(_uri, origin)</small>"}
-  D2 -->|"mine: answer 2, asked about the id in hand"| G["getMedia(uri.id, ctx)<br/><small>:574, and getMedia splits the id on '-' into seriesId and seasonId</small>"]
-  D2 -->|"no cr: anywhere in the uri"| D3{"is there a cluster to search from?<br/><small>!isAggregatedUri(_uri)</small>"}
-  D3 -->|"a bare foreign uri: answer 3, nothing to search on"| R3["yield media: null<br/><small>:576</small>"]
-  D3 -->|"an aggregate, so another source may already name the show"| S["searchAndLinkMedia(_uri, ctx)<br/><small>answer 4: discover, under the catalogue gate</small>"]
-  G --> Y2["yield media: result ?? null<br/><small>undefined on no seriesId, no series, or a named season that is absent</small>"]
-  S --> H["media.handles = buildHandlesFromUri(aggregatedUri, origin)<br/><small>:527, one sameAs per sibling the uri names</small>"]
-  H --> Y4["yield media: result ?? null<br/><small>:577</small>"]
-  R1 --> END["the generator returns<br/><small>yield-once, no retry, no second payload for this subscription</small>"]
-  R3 --> END
-  Y2 --> END
-  Y4 --> END
-  classDef irrev fill:#f7dcd7,stroke:#b03f33,color:#2a1512
-  classDef ratchet fill:#f9e6c6,stroke:#8f5a0e,color:#2e2413
-  classDef view fill:#dbe6f6,stroke:#4572b5,color:#141d2b
-  classDef refuse fill:#e7e7ea,stroke:#9a9aa2,color:#3a3a40
-  class R1,R3 refuse
-  class H irrev
+  A["Title address"] --> B["Read the current view and open the source subscriptions"]
+  B --> C["Send a GraphQL document to the selected sources"]
+  C --> D["recordAnswers logs source results"]
+  D --> E[("Graph pass updates cluster views")]
+  E --> F{"Can this event be skipped?<br/><small>detail && !reader.wakes(detail)</small>"}
+  F -->|"Unrelated change"| I["Skip this event"]
+  F -->|"Relevant change"| G["Read the title and check for new IDs"]
+  G -->|"New questions"| C
+  G -->|"Visible title"| H["Yield media with its settled flag"]
+  classDef refuse fill:#46464b,stroke:#8b8c93,color:#f2f2f4
+  class I refuse
 ```
 
-*Crunchyroll answers one uri four ways, and only answer 4 mints a permanent SAME_AS claim.*
+`proxyRequestToExtractors` in `src/worker/extractor.ts` opens the [fan-out](/request/fan-out/).
+`askable` excludes disabled sources and built-ins outside the current site's scope. A chapter request
+or a known book matching the requested address also skips video-only sources. A plugin can register
+while the page is open and join the question.
 
-Three of the four are the same bytes, `{ media: null }`, so a refusal on shape and a source that found nothing upstream are indistinguishable. jikan is asked every time and refuses every aggregated uri: its gate is `!uri || !isUri(uri)` (`Subscription.media` in jikan/extractor.ts) and `isUri` demands exactly two colon-separated parts (uri.ts:71-80), which no aggregate has. On a detail page its rows arrive through `mediaPage`. More at [self-selection](/request/self-selection/).
+Each source chooses how to answer. For example, [Crunchyroll](/sources/crunchyroll/) looks up a
+`cr:` ID directly. With both a series ID and its longer season ID, `extractAggregatedUriOrigin` picks
+the more specific one. With no `cr:` ID, an aggregate can prompt a catalogue search. A bare foreign
+ID gets `{ media: null }`.
 
-## What a source is allowed to spend
+## Following a new ID
 
-The root operation rides in the GraphQL variables (a header throws `Cannot convert argument to a ByteString` on user text; urql's operation context does not vary the operation key). Only `token` is read off the wire, and `rootId`, `operation` and `chain` are regenerated from the worker's `hops` registry, so a plugin rewriting them changes nothing (src/worker/request-context.ts:118-127).
+A listing may know only an AniList ID. If the next answer names a MyAnimeList ID, ani.zip can now
+look up the run. It publishes under `anizip` and declares `mal` among its `supportedUris`.
 
-| operation | `crossSource` | what it buys | what it costs |
-| --- | --- | --- | --- |
-| `MEDIA` | true | justwatch turns a `/watch/` url into a Crunchyroll series id | a token plus a CMS request, per film result |
-| `MEDIA_PAGE` | false | the offer keeps its url and loses only the identity claim | nothing on a results page reads that id |
-| `SIMILAR_MEDIA` | true | `resolveSimilarRuns` proceeds (similar-consumer.ts:281) | never opened as a root; reachable from a test |
-| absent | true, `UNKNOWN_POLICY` | today's behaviour, failing open | `misses++` is the only tell (request-context.ts:73, :125) |
+1. `askUnasked` remembers both the origins and the individual URIs already supplied. A new origin
+   qualifies, as does a more specific ID extending a previous one, such as `cr:series-season` after
+   `cr:series`.
+2. `askAddressOf` in `src/worker/graph/read.ts` combines the current members with routable placeholders
+   and address pointers. This lets a source answer about a row that has yet to join the cluster.
+   If a show led the reader to a particular run, `followedShowAddress` also checks the show's address.
+3. `askOrigins` uses `shouldAskOnOrigins` in `src/sources/supported.ts` to select recipients.
+   A plugin without declared input origins can also try newly named built-in origins until it returns
+   a non-null media result.
+4. For video, `resolveSimilarRuns` can ask a source [which season matches the run](/tldr/similar/)
+   when all the page has from that source is a show link.
 
-Read in exactly two places: justwatch/extractor.ts:372 and similar-consumer.ts:281.
+`createSettling` in `src/worker/fanout.ts` tracks outstanding asks. Each stops counting when it ends
+or after 30 seconds. When the last one settles, the reader wakes and waits for `passSettled()` before
+reporting a settled result. A read that starts another question can keep the page loading. A slow
+source can still update the page after that time limit.
 
-## The re-ask
+## Search, browse and listings
 
-The uri was captured at subscribe time and `Subscription.media` is yield-once with no retry, so a source whose id arrives a moment later already answered "not mine" and ended. `askUnasked(media.uri)` inside `read()` batches every newly named origin, and `askOrigins` opens a fresh subscription at the sources matching `answersForOrigins` (src/sources/supported.ts:27-29), which reads two sets: the origin a source publishes under, and the foreign origins it can be asked with. Conflating them kills anizip, which mints `anizip:` and answers from a mal id.
+`Subscription.mediaPage` collects the URIs in `mediaPage.nodes`. Its `createPageReader` reads the
+cards for those results, and `sortPage` applies the page's filters and order. The worker groups
+`view:changed` events over 100 ms, retaining every affected cluster ID. A larger set of result URIs
+triggers a fresh read.
 
-| bound | sources | why |
+| Page | Before sources return rows | If every source finishes empty |
 | --- | --- | --- |
-| 2 asks | 23 of 25 | one opening ask, plus one for its own origin |
-| 4 asks | anizip | `supportedUris = ['anidb', 'mal']` (anizip/extractor.ts:13) |
-| 6 asks | offline | `['offline', ...INDEXED_ORIGINS]`, mal, anilist, kitsu, anidb (offline/extractor.ts:45, index-lookup.ts:20) |
+| Search | Show matching cards already in the graph | Keep those matches |
+| Browse | Wait for results | Fall back to matching cards in the graph |
+| Listing | Wait for results | Stay empty |
 
-`askedOrigins` is a ratchet and the `add` happens **before** `askOrigins` runs (media/index.ts:58-65), so an origin counts as asked whether the subscription started, the upstream answered, or the source threw. `supportedUris` decides who gets a second question, never what comes back: anizip declares `anidb` but its resolver reads only a mal handle (:120-126), so an anidb-only cluster spends a subscription and refuses. The re-ask is targeted rather than a blanket re-fan because nothing caches this: `useResponseCache` sits at ttl 15 minutes (worker/extractor.ts:470) and never fires, since @envelop/response-cache exposes `onExecute` only and all five call sites here are `.subscription(...)`. Derivation in [the re-ask](/request/re-ask/).
+`policyFor` in `src/worker/request-context.ts` allows cross-source work for `MEDIA` and
+`SIMILAR_MEDIA`, and skips it for `MEDIA_PAGE`. For example, a JustWatch search result can keep a
+provider URL without asking that provider to resolve it for each card.
 
-## Fetch and backoff
+## Network requests
 
-```mermaid
-flowchart LR
-  SRC["a source resolver<br/><small>ctx.fetch(url, init) - 18 of the 25 sources</small>"]
-  CTX["ExtractorServerContext.fetch<br/><small>declared worker/extractor.ts:35, bound worker/extractor.ts:533</small>"]
-  WB["fetchWithBackoff = withBackoff(fetch)<br/><small>worker/fetch.ts:18</small>"]
-  OSRA["osra hop, key 'fetch'<br/><small>worker/fetch.ts:7-16, worker.ts:24-30</small>"]
-  CLOUD["cloud.fetch(input, init)<br/><small>utils/fetch.ts:5-6, through an FKN node</small>"]
-  NET[("the upstream<br/><small>graphql.anilist.co, myanimelist.net, ...</small>")]
+`ctx.fetch` uses `withDirectFetch` for the exact origins listed in `src/worker/direct-fetch.ts`.
+Those requests go straight from the browser with credentials omitted. Other requests go through
+the FKN relay via `cloud.fetch`.
 
-  SRC --> CTX
-  CTX --> WB
-  WB -->|"attempt 0, and attempts 1 to 3 if it comes to that"| OSRA
-  OSRA --> CLOUD
-  CLOUD --> NET
-```
+`withBackoff` in `src/worker/backoff.ts` retries transport failures and HTTP 408, 429, 502, 503,
+504, 522 and 524 up to three times. Delays default to 1, 2 and 4 seconds. A positive `Retry-After`
+can change the wait up to 15 seconds. The final response or error goes back to the source.
 
-*The request leaves the worker and only becomes a network call back on the page.*
-
-`MAX_RETRIES` is 3 (backoff.ts:17), so four attempts, and `backoffDelay` adds 1s, 2s and 4s of latency with no `console` call anywhere in the module (:37-38). Which statuses buy a retry, and which deliberately do not, is at [/tldr/rules/](/tldr/rules/).
-
-Exhaustion is asymmetric: four retryable statuses in a row end at `return response`, failing status and body intact (:75), four rejections at `throw error` (:71). Both shapes reach the caller, which is why `if (!response.ok) throw` is the only thing between a 503 body and `JSON.parse`. `withBackoff` has no idempotence test, so AniList's `method: 'POST'` (anilist/extractor.ts:399) is retried too, safe only because every POST here is a read. Retried bodies are cancelled, the last one is not (:77). Detail at [fetch and backoff](/request/fetch-and-backoff/).
-
-Nothing comes back the way it went out: the ask is a trigger, the answers are rows, and the page learns what it asked for by re-reading the store. What a source is allowed to put in those rows, and what it must prove before minting an identity claim, is [what a source may claim](/tldr/sources/).
+Continue with [what a source may claim](/tldr/sources/) and [how the worker records answers](/tldr/write/).

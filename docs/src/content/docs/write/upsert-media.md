@@ -3,8 +3,14 @@ title: upsertMedia
 description: "The function where a fan-out's output becomes permanent: a placeholder gate, a scope ratchet, a wait for a row, and one line with no inverse."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every media row and every identity claim in the store passes through one function, `upsertMedia` at
-`src/worker/store/db.ts:132-201`. Seventy lines, three phases, and exactly one operation in it that
+[`src/worker/store/db.ts#L132-L201`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L132-L201). Seventy lines, three phases, and exactly one operation in it that
 cannot be undone.
 
 ```ts
@@ -28,12 +34,12 @@ const landed: string[] = []
 ```
 
 It is `async` and contains no `await`. Every write it makes is applied synchronously, including the
-`emit` at the end (`src/worker/store/events.ts:9-14` is a bare `dispatchEvent`), so a caller that
+`emit` at the end ([`src/worker/store/events.ts#L9-L14`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/events.ts#L9-L14) is a bare `dispatchEvent`), so a caller that
 forgets to await it still sees a store that has already moved.
 
 There are two callers, and they use it in opposite ways. `mediaInserter`, the DataLoader in
-`src/worker/extractor.ts:106-134`, calls it at `extractor.ts:127` with up to 250 rows and their
-handle pairs. `resolveSimilarRuns` calls it at `src/worker/similar-consumer.ts:508` with **no rows at
+[`src/worker/extractor.ts#L106-L134`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L106-L134), calls it at `extractor.ts:127` with up to 250 rows and their
+handle pairs. `resolveSimilarRuns` calls it at [`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508) with **no rows at
 all** and a single claim. Both are covered below.
 
 ## The three phases
@@ -96,7 +102,7 @@ The order is load bearing and the comment at `db.ts:162-163` says why: *"The row
 first, so every handle node that describes itself has a stored row when the pairs are read
 (worker/extractor.ts unwraps every handle node into the rows list)."* Every node hanging off a handle
 was already flattened into `newMedias` by `recursivelyUnwrapMediaHandles`
-(`src/worker/store/aggregate.ts:135-152`), so by the time phase 3 asks `graph.has(handleUri)` the
+([`src/worker/store/aggregate.ts#L135-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L135-L152)), so by the time phase 3 asks `graph.has(handleUri)` the
 answer is normally yes, and when it is no that means something real: the node was a placeholder, or it
 belongs to a batch that has not flushed yet.
 
@@ -144,7 +150,7 @@ const isPlaceholder = (media: Media) =>
     IDENTITY_FIELDS.has(field) || value == null || (Array.isArray(value) && value.length === 0))
 ```
 
-`src/worker/store/db.ts:99-103`
+[`src/worker/store/db.ts#L99-L103`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L99-L103)
 
 > The fields that NAME a row rather than describe it. A row carrying nothing else is a placeholder
 > rebuilt from a uri (`buildHandlesFromUri` in sources/utils.ts mints one per sibling of an aggregated
@@ -158,7 +164,7 @@ The first, `media.scope !== 'CONTAINER'`, short-circuits the whole test: **a row
 `scope: 'CONTAINER'` is not a placeholder and is stored.** That is not an oversight. `partOf`
 (`src/sources/utils.ts`) stamps `CONTAINER` on its copy of the node, so the stamp is a claim the
 minting source made about the id, and it is exactly the claim the store needs in order to keep that
-uri out of a run's identity space. Pinned at `tests/unit/worker/store/arrival-order.test.ts:108-117`,
+uri out of a run's identity space. Pinned at [`tests/unit/worker/store/arrival-order.test.ts#L108-L117`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/arrival-order.test.ts#L108-L117),
 whose name is the rule: *a bare CONTAINER stamp is a description*.
 
 The second clause treats a field as empty when it is `null`, `undefined`, or an empty array. That test
@@ -180,10 +186,10 @@ hands over a bare `cr:G24H1N3MP` node. It is not stored, and
 ### The novelty test
 
 `const isNew = !graph.has(media.uri)` (`db.ts:141`). `has` is the alias-aware one
-(`src/worker/store/graph.ts:221-223`): it answers true for a stored uri **or** for anything in the
+([`src/worker/store/graph.ts#L221-L223`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L221-L223)): it answers true for a stored uri **or** for anything in the
 alias table. That is why the alias table is allowed to hold only minted uuids, never uris:
 
-`src/worker/store/graph.ts:133-135`
+[`src/worker/store/graph.ts#L133-L135`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L133-L135)
 
 > `${label}\u0000${root}` -> uuid. The alias table only ever receives these uuids as keys, never a
 > uri: `has` and `get` fall through aliases, so a uri alias would make `upsertMedia`'s novelty test
@@ -204,10 +210,10 @@ if anything has ever said CONTAINER for this uri, it stays CONTAINER, whatever t
 :::caution
 **RUN to CONTAINER is a one-way door.** Nothing in the store moves a uri back, including a row that
 explicitly says `RUN` and a row that says nothing at all. Pinned by
-`tests/unit/worker/store/container-scope.test.ts:80-94`, which upserts CONTAINER, then RUN, then no
+[`tests/unit/worker/store/container-scope.test.ts#L80-L94`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-scope.test.ts#L80-L94), which upserts CONTAINER, then RUN, then no
 scope, and asserts CONTAINER.
 
-`src/worker/store/db.ts:142-145`
+[`src/worker/store/db.ts#L142-L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L142-L145)
 
 > Scope is STICKY toward CONTAINER: once any row for this uri said CONTAINER, a later row that says
 > RUN or says nothing does not flip it back. The failure with no inverse is a wrong SAME_AS, and the
@@ -307,7 +313,7 @@ flowchart TD
 The comment above the loop is the decision table itself, and it is the single most useful paragraph in
 the store:
 
-`src/worker/store/db.ts:162-176`
+[`src/worker/store/db.ts#L162-L176`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L162-L176)
 
 > The rows loop above runs first, so every handle node that describes itself has a stored row when the
 > pairs are read (worker/extractor.ts unwraps every handle node into the rows list). The relation is
@@ -352,7 +358,7 @@ which side, and the whole `UnionFind` surface is `has`, `find`, `union`, `compon
 `allComponents` (`graph.ts:10-16`). There is no split, no unlink, no disunion anywhere in the repo.
 Once two media are welded they stay welded for the life of the worker.
 
-`src/worker/resolvers/media/schema.gql:93-98`
+[`src/worker/resolvers/media/schema.gql#L93-L98`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L93-L98)
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -378,7 +384,7 @@ Every applied claim is written twice: once into the real label, once into `ASSER
 `graph.edge` for PART_OF) and its return value is thrown away. It exists because the union it shadows
 cannot be interrogated:
 
-`src/worker/store/db.ts:55-65`
+[`src/worker/store/db.ts#L55-L65`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L55-L65)
 
 > A second, adjacency-only record of every pair a SOURCE claimed through a handle, written by
 > `upsertMedia` and by nothing else. `./export.ts` is its only reader.
@@ -425,14 +431,14 @@ groups them the way the inventory does while the prose names both.
 
 `graph.edge` reporting novelty at all is a fix, not a given, and the comment above it names the bug:
 
-`src/worker/store/graph.ts:293-296`
+[`src/worker/store/graph.ts#L293-L296`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L293-L296)
 
 > Returns whether the edge is NEW, the same contract `link` above has. A caller that re-asserts an
 > edge it already made needs to know nothing changed: `upsertMedia` used to set `changed = true` on
 > every PART_OF whatever the state, so a source re-minting the same handle emitted `media:changed`
 > forever and every listener re-read the store for a graph that had not moved.
 
-`tests/unit/worker/store/edge-idempotence.test.ts:1-8` states the cost:
+[`tests/unit/worker/store/edge-idempotence.test.ts#L1-L8`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/edge-idempotence.test.ts#L1-L8) states the cost:
 
 > `graph.link` has always reported whether it changed anything and `graph.edge` did not, so every
 > caller of the second had to guess. `upsertMedia` guessed "yes", which meant a source re-minting a
@@ -455,7 +461,7 @@ is the conservative direction: the graph did record something new.
 
 ## The second caller: a claim with no rows
 
-`src/worker/similar-consumer.ts:508`:
+[`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508):
 
 ```ts
 await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: 'SAME_AS' }])
@@ -464,7 +470,7 @@ await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, rela
 Phase 1 does nothing, phase 2 has an empty `landed`, and phase 3 usually finds `result.media.uri`
 undescribed and defers the claim. That is the design, not a miss:
 
-`src/worker/similar-consumer.ts:273-277`
+[`src/worker/similar-consumer.ts#L273-L277`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L273-L277)
 
 > The claim goes through `upsertMedia` with no rows: the answer's own row lands through the answering
 > extractor's insertion, the claim waits for it under `pendingClaims`, and a RUN x RUN union emits

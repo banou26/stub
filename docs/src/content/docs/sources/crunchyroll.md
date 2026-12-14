@@ -3,6 +3,12 @@ title: 'Worked source: Crunchyroll'
 description: "The richest source read end to end: a single-flight token, a walk cached for ten minutes, a show-level id that answers with no episodes, a search gate stricter than the shared one, and a season that lends its episodes without claiming to be the run."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Crunchyroll is the only built-in source that implements everything a source can implement. It answers
 `Subscription.media`, `Subscription.mediaPage`, `Subscription.similarMedia` and the field resolver
 `Media.episodes`, it searches by title when the cluster carries no `cr:` id, it mints season-scoped
@@ -145,7 +151,7 @@ above it is the reason the store has a scope axis at all.
 :::caution[The scope stamp is a one-way door]
 A row that says CONTAINER stays CONTAINER. `upsertMedia` computes
 `scopeOf(media.uri) === 'CONTAINER' ? 'CONTAINER' : media.scope ?? 'RUN'` in
-`src/worker/store/db.ts:146`, so a later row saying RUN, or saying nothing, cannot bring it back. That
+[`src/worker/store/db.ts#L146`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L146), so a later row saying RUN, or saying nothing, cannot bring it back. That
 is deliberate, and it is what keeps `cr:G24H1N3MP` out of every run's identity space once any source
 has read it as a show. See [scopes and relations](/write/scopes-and-relations/).
 :::
@@ -254,13 +260,13 @@ The ten minutes are argued rather than picked:
 > roughly weekly; region and entitlement changes are not reachable mid-session. Ten minutes bounds a
 > stale count to the same exposure as reading it ten minutes before the episode published.
 
-`src/sources/crunchyroll/extractor.ts:322-324`
+[`src/sources/crunchyroll/extractor.ts#L322-L324`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L322-L324)
 
 > Keyed by series id alone: the token and the fetch are module-wide already. Unlike `_inflight`, which
 > collapses concurrent identical requests and forgets them on settle, this keeps the settled walk, so
 > the search path and `similarMedia` share one walk per show and two pages of one show pay for one.
 
-`src/sources/crunchyroll/extractor.ts:330-331`
+[`src/sources/crunchyroll/extractor.ts#L330-L331`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L330-L331)
 
 > a failed walk is not an answer about the show: drop it so the next ask walks again. A rate limited
 > payload is a failure by `dataOf`, so it lands here and not in the ten minute cache
@@ -282,11 +288,11 @@ source ever supplied one. Search, under the gate above."
 The one difference between this path and every other path in the file is the line at `:527`,
 `media.handles = buildHandlesFromUri(aggregatedUri, origin)`. Those handles are `SAME_AS`, and a
 `SAME_AS` handle reaches `graph.link(mediaUri, handleUri, MEDIA_SAME_AS)` in
-`src/worker/store/db.ts:194`, which is a union-find union. There is no unlink. A wrong hit is not a bad
+[`src/worker/store/db.ts#L194`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L194), which is a union-find union. There is no unlink. A wrong hit is not a bad
 row that the next pass corrects: it is another show welded to this cluster for the rest of the
 session, with every episode and every play button under it.
 
-`src/sources/crunchyroll/extractor.ts:339-344`
+[`src/sources/crunchyroll/extractor.ts#L339-L344`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L339-L344)
 
 > Linking a search hit asserts identity PERMANENTLY: `graph.link` is a union-find union with no
 > inverse, so a wrong hit is not a bad row, it is a different show welded to this title for the rest of
@@ -344,7 +350,7 @@ seasons request. `extractor.ts:477-478`:
 
 And both axes have to agree, because neither is close to sufficient alone.
 
-`src/sources/crunchyroll/extractor.ts:346-364`
+[`src/sources/crunchyroll/extractor.ts#L346-L364`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L346-L364)
 
 > TWO INDEPENDENT AXES, and both must agree:
 >
@@ -369,7 +375,7 @@ And both axes have to agree, because neither is close to sufficient alone.
 The date half of that used to be a date comparison written here. It is now `pickSimilarSeason`, the
 same picker `similarMedia` uses, and the reason is measured:
 
-`src/sources/crunchyroll/extractor.ts:487-506`
+[`src/sources/crunchyroll/extractor.ts#L487-L506`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L487-L506)
 
 > THE SAME PICKER `seasonForShow` USES, rather than a date comparison of this path's own.
 >
@@ -405,7 +411,7 @@ One correction worth carrying: the date guard on this path is often written down
 When no season IS the run, one may still CONTAIN it. `lendContainingSeason` at `extractor.ts:402-440`
 is the last thing each query rung tries, and it exists because of a shape Crunchyroll uses often.
 
-`src/sources/crunchyroll/extractor.ts:378-400`
+[`src/sources/crunchyroll/extractor.ts#L378-L400`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L378-L400)
 
 > The season that CONTAINS this run, when no season IS it.
 >
@@ -516,14 +522,14 @@ sequenceDiagram
 **Trap one: the probe must be synchronous.** `waitForMedia` keeps the first result it finds truthy,
 and a promise is always truthy, so an async probe succeeds instantly with a value that resolves to
 nothing. Three other sources carry the same warning verbatim above their own probes
-(`src/sources/tvmaze/extractor.ts:158`, `src/sources/tmdb/extractor.ts:148`,
-`src/sources/appletv/extractor.ts:219`).
+([`src/sources/tvmaze/extractor.ts#L158`](https://github.com/banou26/stub/blob/6ae00b4a163930abea57a7b2d18fcef617e8d5f6/src/sources/tvmaze/extractor.ts#L158), `src/sources/tmdb/extractor.ts:148`,
+[`src/sources/appletv/extractor.ts#L219`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/appletv/extractor.ts#L219)).
 
 **Trap two: what the probe waits FOR.** Crunchyroll's probe is
 `media => (getFirstTitle(media) && media.startDate ? media : undefined)` at `:460`, and the `&&` is
 the fix.
 
-`src/sources/crunchyroll/extractor.ts:446-455`
+[`src/sources/crunchyroll/extractor.ts#L446-L455`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L446-L455)
 
 > WAITS FOR THE DATE, not just for a title.
 >
@@ -555,7 +561,7 @@ const seasonForShow = async (input: SimilarMediaInput, ctx: ExtractorServerConte
 }
 ```
 
-`src/sources/crunchyroll/extractor.ts:538-550`
+[`src/sources/crunchyroll/extractor.ts#L538-L550`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L538-L550)
 
 > The one run of a show that the caller's evidence establishes, for a caller holding the show.
 >
@@ -588,7 +594,7 @@ See [the consumer](/similar/consumer/).
 `Subscription.similarMedia` (`:563-570`) guards `input?.showId` and then yields exactly once, on an
 answer and on a refusal alike:
 
-`src/sources/crunchyroll/extractor.ts:564-565`
+[`src/sources/crunchyroll/extractor.ts#L564-L565`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L564-L565)
 
 > always yield once: a generator that completes without yielding makes yoga respond 204 and the caller
 > waits out its timeout instead of reading the refusal

@@ -3,6 +3,12 @@ title: Claims that wait
 description: "A claim naming a uri no row describes yet is held until the row lands, because a uri with no row has no scope and the default reading of it welded a show into a run's cluster."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A handle pair arrives with two uris and a relation. `upsertMedia` decides what to do with it by
 reading the **scope** of both ends, and a uri that has no row has no scope to read. The store used to
 answer `RUN` for it, which is the default, and that default put a show inside a season's cluster on
@@ -23,7 +29,7 @@ const defer = (uri: string, claim: Claim) => {                 // db.ts:126-130
 ```
 
 Outer key is the uri that is missing. Inner key is the claim itself, through `claimKey`
-(`src/worker/store/db.ts:111`):
+([`src/worker/store/db.ts#L111`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L111)):
 
 ```ts
 const claimKey = ({ mediaUri, handleUri, relation }: Claim) => `${mediaUri}\0${handleUri}\0${relation ?? 'SAME_AS'}`
@@ -71,7 +77,7 @@ sequenceDiagram
 
 The comment on the map is the account of that, and it is worth reading whole:
 
-`src/worker/store/db.ts:113-123`
+[`src/worker/store/db.ts#L113-L123`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L113-L123)
 
 > Claims naming a uri no row describes yet, keyed by that uri and deduped on the claim.
 >
@@ -94,7 +100,7 @@ except its own. Those nodes carry an origin, an id and nothing else, so the plac
 construction, on every cold load of every aggregated uri.
 
 **The window is milliseconds and it is not avoidable by ordering.** The `mediaInserter` DataLoader
-batches on a 50ms timer (`src/worker/extractor.ts:106-134`), and every source's yoga is subscribed at
+batches on a 50ms timer ([`src/worker/extractor.ts#L106-L134`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L106-L134)), and every source's yoga is subscribed at
 once by `proxyRequestToExtractors`. Which batch flushes first is a race between upstream APIs.
 
 **The wrong outcome has no inverse and the right one does.** A missing edge is recoverable on the next
@@ -102,12 +108,12 @@ read. A union is not.
 
 :::danger
 The operation this whole page exists to delay is `graph.link` at `db.ts:193`. It is a union-find
-union (`src/worker/store/graph.ts:279-291`), and its `union` ends with `components.delete(oldRoot)`
+union ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)), and its `union` ends with `components.delete(oldRoot)`
 at `graph.ts:103`, which destroys the record of which members came from which side. The whole
 `UnionFind` surface is `has`, `find`, `union`, `component`, `allComponents` (`graph.ts:10-16`). There
 is no split, no unlink and no disunion anywhere in the repo.
 
-`src/worker/store/db.ts:7-13`
+[`src/worker/store/db.ts#L7-L13`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L7-L13)
 
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the
 > second, and nothing ever unions across them: a show-level id entering a run's cluster is what
@@ -131,7 +137,7 @@ const scopeOf = (uri: string): MediaScope =>
 
 The `?? 'RUN'` default is still there. It was never removed, and it is not defensive:
 
-`src/worker/store/db.ts:88-90`
+[`src/worker/store/db.ts#L88-L90`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L88-L90)
 
 > The backstop first, then the stored row, then RUN, which is the default the schema gives an absent
 > `scope`. A uri with NO row never reaches a union or an edge: `upsertMedia` holds its claims until a
@@ -226,10 +232,10 @@ happens while the claims are being appended, not after they succeed. A released 
 is still undescribed is re-deferred by the loop below, so nothing is lost, but the record is rebuilt
 rather than kept.
 
-**`graph.has` is the alias-aware one** (`src/worker/store/graph.ts:221-223`), which is exactly why the
+**`graph.has` is the alias-aware one** ([`src/worker/store/graph.ts#L221-L223`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L221-L223)), which is exactly why the
 alias table is allowed to hold only minted uuids:
 
-`src/worker/store/graph.ts:133-135`
+[`src/worker/store/graph.ts#L133-L135`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L133-L135)
 
 > `${label}\u0000${root}` -> uuid. The alias table only ever receives these uuids as keys, never a
 > uri: `has` and `get` fall through aliases, so a uri alias would make `upsertMedia`'s novelty test
@@ -273,7 +279,7 @@ It is unbounded. There is no cap on buckets, no cap on claims per bucket, no tim
 no sweep. The only thing that empties it is `resetStore` in `db.ts`, and that function is
 tests only, for a stated reason:
 
-`src/worker/store/db.ts:496-508`
+[`src/worker/store/db.ts#L496-L508`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L496-L508)
 
 > Empty the store. TESTS ONLY, and it exists for one kind of test.
 >
@@ -300,7 +306,7 @@ session adds nothing after the first ask.
 
 One subsystem is built on the wait rather than merely tolerating it.
 
-**`resolveSimilarRuns` calls `upsertMedia` with no rows at all.** `src/worker/similar-consumer.ts:508`:
+**`resolveSimilarRuns` calls `upsertMedia` with no rows at all.** [`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508):
 
 ```ts
 await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, relation: 'SAME_AS' }])
@@ -309,7 +315,7 @@ await upsertMedia([], [{ mediaUri: ask.runUri, handleUri: result.media.uri, rela
 Phase 1 does nothing, `landed` is empty, and phase 3 normally finds `result.media.uri` undescribed and
 defers. That is the design:
 
-`src/worker/similar-consumer.ts:273-277`
+[`src/worker/similar-consumer.ts#L273-L277`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L273-L277)
 
 > The claim goes through `upsertMedia` with no rows: the answer's own row lands through the answering
 > extractor's insertion, the claim waits for it under `pendingClaims`, and a RUN x RUN union emits
@@ -340,7 +346,7 @@ The wait lives in `upsertMedia` and nowhere else.
 `tests/unit/worker/store/arrival-order.test.ts` is this page in executable form, and its header states
 the bug in the past tense:
 
-`tests/unit/worker/store/arrival-order.test.ts:1-10`
+[`tests/unit/worker/store/arrival-order.test.ts#L1-L10`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/arrival-order.test.ts#L1-L10)
 
 > Arrival order used to decide whether a show entered a run's identity space. Every source answering a
 > media page rebuilds the aggregated uri's siblings as BARE nodes (`buildHandlesFromUri` in

@@ -3,13 +3,19 @@ title: From an answer to a row
 description: The one funnel between what a source resolver returns and what the store holds, from the useOnResolve hook through three DataLoaders to the field list that lands.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A source never hands its answer back to the page. It answers its own private yoga, and on the way out
 of every resolver an envelop hook reads the value, decides which of three DataLoaders it belongs to,
 and writes it into the store. The page finds out because the store emits `media:changed` and the
 page's own read runs again.
 
 That hook is the whole funnel. `upsertMedia` has exactly two callers in the tree
-(`src/worker/extractor.ts:127` and `src/worker/similar-consumer.ts:508`, the second with an empty row
+([`src/worker/extractor.ts#L127`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L127) and [`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508), the second with an empty row
 list), and `upsertEpisodes` and `upsertOrigins` have exactly one each, both in the same file. Nothing
 else in `src/` writes a media, an episode or an origin.
 
@@ -18,7 +24,7 @@ after that argument list is [upsertMedia](/write/upsert-media/).
 
 ## The hook fires on a return value, not on a selection set
 
-`src/worker/extractor.ts:473-495`, installed by `makeExtractor` into every source's yoga, built-in and
+[`src/worker/extractor.ts#L473-L495`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L473-L495), installed by `makeExtractor` into every source's yoga, built-in and
 plugin alike:
 
 ```mermaid
@@ -56,7 +62,7 @@ never consulted, so a row lands whole even where the caller asked for two of its
 test at all. Put those together and the rule is: rows arrive whole, but only for the fields the
 document asked for.
 
-`src/worker/similar-document.ts:8-20`
+[`src/worker/similar-document.ts#L8-L20`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L8-L20)
 
 > THE ROW is inserted whatever is asked for: `useOnResolve` in the extractor fires on the RESOLVER'S
 > RETURN VALUE rather than on the selection set, so the whole Media lands even where a field is not
@@ -83,7 +89,7 @@ becomes a row at all.
 The subsystem report lists `Subscription.media`, `MediaHandle.node`, `Media.episodes`,
 `EpisodeHandle.node` and `Subscription.origin` as the fields that fire. The schema adds one the report
 does not name. `MediaHandle.node` is `Media!` at
-`src/worker/resolvers/media/schema.gql:265`, and so is `MediaRelationEdge.node`, at `schema.gql:207`.
+[`src/worker/resolvers/media/schema.gql#L265`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L265), and so is `MediaRelationEdge.node`, at `schema.gql:207`.
 The branch keys on the named type and on nothing else, so a narrative relation's other end reaches
 `mediaInserter` the same way an identity handle's does.
 
@@ -96,12 +102,12 @@ It unions nothing, which is the part the design cares about: the relation node's
 selected, so `recursivelyUnwrapMediaHandles` returns it alone and the pair loop finds nothing to claim.
 But it is a row, and two comments read as though it is not:
 
-`src/worker/store/normalize.ts:45-46`
+[`src/worker/store/normalize.ts#L45-L46`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L45-L46)
 
 > Flattened here rather than kept as nested media: the other end is a snapshot the store never
 > clusters on. See `Relation` in ./types.ts.
 
-`src/worker/store/types.ts:47-50`
+[`src/worker/store/types.ts#L47-L50`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/types.ts#L47-L50)
 
 > A snapshot, not a row. Storing the other end as a `Media` would put a second copy of a work into
 > the store's own space, where the clustering would then have to decide what it is, and the whole
@@ -160,7 +166,7 @@ The media lane's dedupe key is built at `extractor.ts:119` as
 `${media.uri}\0${handle.node.uri}\0${handle.relation}`, three parts joined by NUL, and the third part
 is the point:
 
-`src/worker/extractor.ts:109-112`
+[`src/worker/extractor.ts#L109-L112`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L109-L112)
 
 > The relation rides all the way to the store, because it is the store that acts on it: SAME_AS
 > unions the cluster and PART_OF hangs a directed edge that unions nothing. Deduping on the RELATION
@@ -169,7 +175,7 @@ is the point:
 
 Both lanes refuse a handle that names nothing, at `extractor.ts:118` and `:140`:
 
-`src/worker/extractor.ts:117`
+[`src/worker/extractor.ts#L117`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L117)
 
 > a handle naming no node claims nothing; the row it sits on still lands
 
@@ -180,7 +186,7 @@ when the document selects it.
 
 ## The subtree cut, and the weld it is there to prevent
 
-`recursivelyUnwrapMediaHandles` (`src/worker/store/aggregate.ts:135-152`) flattens one returned media
+`recursivelyUnwrapMediaHandles` ([`src/worker/store/aggregate.ts#L135-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L135-L152)) flattens one returned media
 and everything hanging off it into the row list `upsertMedia` receives. Results are memoised in a
 `WeakMap` at `aggregate.ts:106`, keyed by the object, so a media reached twice in one batch is walked
 once.
@@ -218,7 +224,7 @@ return handle.relation === 'PART_OF'
   : recursivelyUnwrapMediaHandles(handle.node)
 ```
 
-`src/worker/store/aggregate.ts:111-133`
+[`src/worker/store/aggregate.ts#L111-L133`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L111-L133)
 
 > EVERY node becomes a row, whatever it claims: this walk feeds `graph.set`, and a PART_OF node has to
 > be stored or its url can never be rendered. The relation decides how a node is LINKED, in
@@ -249,11 +255,11 @@ The copy matters more than it looks. The cut has to happen here because the pair
 filtering later would mean two places had to agree, and the second one is in a different file.
 
 The uris in the comment are real, and so is the shape of the test that pins it.
-`tests/unit/worker/store/part-of-subtree.test.ts:49-61` builds season 1 pointing at `cr:G24H1N3MP`
+[`tests/unit/worker/store/part-of-subtree.test.ts#L49-L61`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/part-of-subtree.test.ts#L49-L61) builds season 1 pointing at `cr:G24H1N3MP`
 claiming `kitsu:42323` and season 3 pointing at the same series claiming `kitsu:49002`, then asserts
 that no pair is rooted at the show:
 
-`tests/unit/worker/store/part-of-subtree.test.ts:60`
+[`tests/unit/worker/store/part-of-subtree.test.ts#L60`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/part-of-subtree.test.ts#L60)
 
 > a pair rooted at the show welds every run that points at it
 
@@ -263,7 +269,7 @@ still walked all the way to the bottom, `anilist:108465` to `kitsu:42323` to `ma
 
 :::danger
 **`graph.link` has no inverse, and this cut is one of the guards standing in front of it.**
-`src/worker/store/graph.ts:279-291` unions two components in a union-find, and the `UnionFind` surface
+[`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291) unions two components in a union-find, and the `UnionFind` surface
 declared at `graph.ts:10-16` is `has`, `find`, `union`, `component`, `allComponents`. There is no
 split, no unlink and no disunion anywhere in the repo. `union` ends with
 `components.delete(oldRoot)` at `graph.ts:103`, which destroys the record of which members came from
@@ -277,7 +283,7 @@ decision. Everything on this page runs before that call.
 
 ## What lands: 28 keys, and three things that do not
 
-`normalizeToStoreMedia` (`src/worker/store/normalize.ts:15-83`) is the last step before
+`normalizeToStoreMedia` ([`src/worker/store/normalize.ts#L15-L83`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L15-L83)) is the last step before
 `upsertMedia`. It is a hand-written object literal of exactly 28 keys, one per field of the store's
 `Media` type in `src/worker/store/types.ts`.
 
@@ -311,7 +317,7 @@ flowchart TD
 
 *Every nullable field lands as `null` and every list as `[]`, never `undefined`, and that is what makes the placeholder test in `upsertMedia` decidable at all.*
 
-`src/worker/store/normalize.ts:7-14`
+[`src/worker/store/normalize.ts#L7-L14`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L7-L14)
 
 > The graphql row a source produced, as the row the store holds.
 >
@@ -323,7 +329,7 @@ flowchart TD
 The last sentence is the reason the file exists as its own module, and
 `tests/unit/worker/store/normalize.test.ts` is what it bought. Its own header says why:
 
-`tests/unit/worker/store/normalize.test.ts:1-2`
+[`tests/unit/worker/store/normalize.test.ts#L1-L2`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/normalize.test.ts#L1-L2)
 
 > Both mappers between the graphql row and the store row are hand written, so a new field is dropped
 > silently unless something pins it. `scope` is the field whose loss reopens the season weld.
@@ -331,11 +337,11 @@ The last sentence is the reason the file exists as its own module, and
 Of the three keys that are absent, only one is a genuine drop. `handles` is not lost, it is carried in
 the other argument, as `handlePairs`. `_id` is not lost either, it is not a stored property: a
 cluster's `_id` is minted per read by `graph.componentId` through `clusterId`
-(`src/worker/store/aggregate.ts:310` for a singleton, `:321` for a real cluster).
+([`src/worker/store/aggregate.ts#L310`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L310) for a singleton, `:321` for a real cluster).
 
 `episodes` is the real one, and the Netflix measurement quoted above is what it costs. Nothing about
 the media path writes an episode row; episodes exist in the store only because `Media.episodes`
-(`src/worker/resolvers/media/schema.gql:464`) is a separately resolved field whose named type is
+([`src/worker/resolvers/media/schema.gql#L464`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L464)) is a separately resolved field whose named type is
 `Episode`, defaulting to `parent.episodes ?? []` at `extractor.ts:436`. Do not select it and no episode
 row is ever created, however complete the media is.
 
@@ -344,7 +350,7 @@ keys: `uri origin id url embedUrl mediaUri score titles descriptions shortDescri
 releaseDate seasonNumber episodeNumber absoluteEpisodeNumber runtime`. One of them decides more than
 the rest:
 
-`tests/unit/worker/similar-document.test.ts:41-44`
+[`tests/unit/worker/similar-document.test.ts#L41-L44`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/similar-document.test.ts#L41-L44)
 
 > The list is `normalizeToStoreEpisode` in worker/extractor.ts, which is what an inserted row keeps.
 > A field missing here is a column the store cannot fill for any source that arrives this way, and
@@ -358,10 +364,10 @@ The origin side is the smallest, `normalizeOrigin` at `extractor.ts:72-79`, six 
 :::caution
 **A row that lands is merged, and the merge is a one-way door on every field.**
 `graph.set` runs each incoming row through `lastWriteLongestArray`
-(`src/worker/store/graph.ts:387-400`), registered for the `media` and `episode` labels at
+([`src/worker/store/graph.ts#L387-L400`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L387-L400)), registered for the `media` and `episode` labels at
 `db.ts:85-86`. Its own one-line doc is the whole contract:
 
-`src/worker/store/graph.ts:387`
+[`src/worker/store/graph.ts#L387`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L387)
 
 > Merge strategy: scalars last-write-wins, arrays longest-wins.
 
@@ -371,7 +377,7 @@ array merges as `(Array.isArray(ex) && ex.length > val.length) ? ex : val`, stri
 tie going to the incoming array. That is why a partial selection is not a private choice. A document
 that asks for `titles { title }` alone writes a same-length, poorer `titles` array back over everyone
 else's copy, which is exactly what cost Crunchyroll's rows their language and score on 2026-09-05
-(`src/worker/similar-document.ts:26-29`).
+([`src/worker/similar-document.ts#L26-L29`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L26-L29)).
 :::
 
 ## What this funnel does not decide

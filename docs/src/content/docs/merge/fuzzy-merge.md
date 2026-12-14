@@ -3,14 +3,20 @@ title: The fuzzy merge
 description: "The pass that links two clusters no handle connects: what it reads off a cluster, how it bounds the work, and the six things it does before it dares."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Everything else in the store links on a claim somebody made. A source mints a handle, `upsertMedia`
 reads it, and the union that follows is somebody's assertion. `fuzzyMergeMediaClusters`
-(`src/worker/store/fuzzy-merge.ts:594-670`) links two clusters that **no handle connects at all**,
+([`src/worker/store/fuzzy-merge.ts#L594-L670`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L594-L670)) links two clusters that **no handle connects at all**,
 on a title match and nothing else, and that link is a `graph.link` with no inverse.
 
 The whole file is 670 lines and most of them are comments recording what was measured before a
 threshold was allowed to exist. There is exactly one production caller: `Subscription.mediaPage`, at
-`src/worker/resolvers/media/index.ts:127`.
+[`src/worker/resolvers/media/index.ts#L127`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L127).
 
 ```ts
 let clusters = await findAllAggregatedMedia(uris.length ? uris : undefined)
@@ -90,7 +96,7 @@ if (pairDecisions.size > MAX_CACHED_DECISIONS) pairDecisions.clear()
 `profileCluster` (`fuzzy-merge.ts:282-362`) is the only thing that ever touches a `Media` row here.
 Its own doc line is the contract:
 
-`src/worker/store/fuzzy-merge.ts:281`
+[`src/worker/store/fuzzy-merge.ts#L281`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L281)
 
 > Everything the pass reads off a cluster. Nothing here may depend on the order of `cluster`.
 
@@ -131,7 +137,7 @@ Three of those eleven carry a bug history, and they are the three to read carefu
 outright (`:283`); `linkUri` is the lowest uri among the members whose own scope matches the
 profile's (`:286-290`).
 
-`src/worker/store/fuzzy-merge.ts:103-109`
+[`src/worker/store/fuzzy-merge.ts#L103-L109`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L103-L109)
 
 > The member a link is made THROUGH: the lowest uri whose scope is the profile's. `key` is the
 > lowest uri overall, and in a mixed cluster (a row unioned as a run and flipped CONTAINER since,
@@ -141,7 +147,7 @@ profile's (`:286-290`).
 > and year could never union. `key` stays as it is for the cache and the ordering.
 
 Pinned by `a mixed cluster keyed by its container member still unions with a run`
-(`tests/unit/worker/store/fuzzy-merge.test.ts:390`), where the setup is literally
+([`tests/unit/worker/store/fuzzy-merge.test.ts#L390`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/fuzzy-merge.test.ts#L390)), where the setup is literally
 `['cr:7300=CONTAINER', 'kitsu:7301=RUN']` and the link has to go through `kitsu:7301`.
 
 **`years` keeps a January 1 date and `days` throws it away.** Same `startDate` string, two different
@@ -153,7 +159,7 @@ first of any month:
 if (parsed.getUTCDate() === 1) return null
 ```
 
-`src/worker/store/fuzzy-merge.ts:150-156`
+[`src/worker/store/fuzzy-merge.ts#L150-L156`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L150-L156)
 
 > JANUARY 1, because seven extractors BUILD that string out of a bare year: justwatch:387, omdb:55,
 > tmdb:120, tvdb:99, unogs:166 and :181, and crunchyroll:152 all literally template a year followed
@@ -176,7 +182,7 @@ key # titles # formats # seasons # days # types
 
 Every list inside it is sorted, and that sorting is not cosmetic:
 
-`src/worker/store/fuzzy-merge.ts:344-352`
+[`src/worker/store/fuzzy-merge.ts#L344-L352`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L344-L352)
 
 > The key has to identify the SET of titles, because that is all sameShow's verdict depends on: its
 > title comparison is an existential double loop, so no ordering of the same six can change the
@@ -187,7 +193,7 @@ Every list inside it is sorted, and that sorting is not cosmetic:
 
 And the reason the separator is safe at all:
 
-`src/worker/store/fuzzy-merge.ts:353-355`
+[`src/worker/store/fuzzy-merge.ts#L353-L355`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L353-L355)
 
 > Joining with ',' is safe only because normalizeTitle keeps nothing but letters, numbers and single
 > spaces, so no separator can survive inside a title: let punctuation through there and cache keys
@@ -258,7 +264,7 @@ across three arms (`fuzzy-merge.ts:201-233`):
 | longest first | 53.8% | 100.0% | 19.9% | best on A and unusable on C |
 | shortest first | 82.7% | 100.0% | 98.7% | the control, and it inverts A as predicted |
 
-`src/worker/store/fuzzy-merge.ts:224-232`
+[`src/worker/store/fuzzy-merge.ts#L224-L232`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L224-L232)
 
 > So ordering by the title costs five points on A and buys five on B and fourteen on C. Both recall
 > arms rise for the same reason: an ordering applied identically to both sides cannot drop a title one
@@ -291,7 +297,7 @@ normalized titles all scored 0.9** against a cap of six.
 JustWatch carries one title for this show, `Mushoku Tensei`, at score 0.2. So whether ani.zip's short
 name survives the slice is the whole difference between JustWatch attaching and not:
 
-`src/worker/store/fuzzy-merge.ts:246-251`
+[`src/worker/store/fuzzy-merge.ts#L246-L251`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L246-L251)
 
 > an already welded Mushoku Tensei component carries eight distinct normalized titles at 0.9, and
 > whether ani.zip's short "mushoku tensei" is among the six is the whole difference between JustWatch
@@ -360,7 +366,7 @@ sequenceDiagram
 
 *The `alt` arms are the three refusals at `fuzzy-merge.ts:650`, `:654` and `:655`, in source order. Only the last arm writes.*
 
-`src/worker/store/fuzzy-merge.ts:637-647`
+[`src/worker/store/fuzzy-merge.ts#L637-L647`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L637-L647)
 
 > Every verdict above was computed against a SNAPSHOT taken before the first await, and the pass
 > awaits the wasm matcher hundreds of times: extractor.ts flushes its DataLoader batch on a 50ms
@@ -385,7 +391,7 @@ afterwards. The season disagreement the component has *now* refuses a link the s
 
 Two more determinism fixes live in this half, and both are about which root survives a union:
 
-`src/worker/store/fuzzy-merge.ts:619-625`
+[`src/worker/store/fuzzy-merge.ts#L619-L625`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L619-L625)
 
 > The link names the two components by their `linkUri`, the lowest uri each holds in its own scope,
 > and names them in a fixed order. Taking cluster[0] instead named them by union-find component order,
@@ -394,7 +400,7 @@ Two more determinism fixes live in this half, and both are about which root surv
 > arrival order chose the link direction, the link direction fixed the merged component's order, and
 > that order chose which title the next pass sliced off: the loop this pass both consumed and fed.
 
-`src/worker/store/fuzzy-merge.ts:631-632`
+[`src/worker/store/fuzzy-merge.ts#L631-L632`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L631-L632)
 
 > ...and the SEQUENCE of unions decides root survival just as much as their direction does, so the
 > links are applied in an order the bucket cannot influence either.
@@ -431,7 +437,7 @@ flowchart TD
 
 *Two gates in series, and the redundancy is the point: the pass reads a profile's scope, and `db.ts` reads the store's own answer for each uri through `scopeOf`. The rose nodes are the two calls with no inverse.*
 
-`src/worker/store/fuzzy-merge.ts:656-658`
+[`src/worker/store/fuzzy-merge.ts#L656-L658`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L656-L658)
 
 > The verdict is the same whatever the scopes are; what it is allowed to DO is not. Two runs or two
 > containers union in their own space. A title match between a run and a show is a guess at
@@ -439,7 +445,7 @@ flowchart TD
 
 The second gate is not decoration. `linkSameMediaPairs` did not have it until 2026-09-05:
 
-`src/worker/store/db.ts:203-215`
+[`src/worker/store/db.ts#L203-L215`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L203-L215)
 
 > Union two media that no handle connects, which is what a fuzzy title merge decides.
 >
@@ -465,7 +471,7 @@ as a CONTAINER before any row is consulted, and this pass can never union one in
 `linkPartOfPairs` refuses in the same spirit, and its comment says why it refuses rather than swaps
 the arguments:
 
-`src/worker/store/db.ts:241-245`
+[`src/worker/store/db.ts#L241-L245`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L241-L245)
 
 > Hang a run under a container that no handle connects, which is what a fuzzy title match between a
 > run and a show decides. An edge, never a union, and only when the scopes are RUN then CONTAINER in

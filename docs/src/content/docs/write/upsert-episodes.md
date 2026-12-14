@@ -3,7 +3,13 @@ title: upsertEpisodes
 description: "The other write path: eleven lines, no placeholder gate, no scope, no wait for a row, no changed flag, and one union that is as permanent as any media union."
 ---
 
-`upsertEpisodes` sits at `src/worker/store/db.ts:400-415`. Read it next to
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
+`upsertEpisodes` sits at [`src/worker/store/db.ts#L400-L415`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L400-L415). Read it next to
 [upsertMedia](/write/upsert-media/), which is seventy lines and three phases, and the shape of this
 page is already clear:
 
@@ -30,7 +36,7 @@ That is the whole function. There is no gate anywhere in it, and the one line wi
 `graph.link` at `db.ts:410`, is reached with no test in front of it at all.
 
 It has exactly one caller in the app: `episodeInserter`, the DataLoader at
-`src/worker/extractor.ts:136-152`, which calls it at `extractor.ts:145` with up to 250 rows on a 50ms
+[`src/worker/extractor.ts#L136-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L136-L152), which calls it at `extractor.ts:145` with up to 250 rows on a 50ms
 timer, `cache: false`. The rows arrive through `normalizeToStoreEpisode` (`extractor.ts:53-70`), which
 drops `handles`, `_id`, `relativeNumber` and `absoluteNumber`, so the stored row is sixteen fields and
 carries no record of the claims that came with it. The handle pairs are collected at
@@ -113,7 +119,7 @@ flowchart LR
 `upsertMedia` earned its `if (changed)` the hard way, and the test that pins it says what the event
 costs:
 
-`tests/unit/worker/store/edge-idempotence.test.ts:1-8`
+[`tests/unit/worker/store/edge-idempotence.test.ts#L1-L8`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/edge-idempotence.test.ts#L1-L8)
 
 > `graph.link` has always reported whether it changed anything and `graph.edge` did not, so every
 > caller of the second had to guess. `upsertMedia` guessed "yes", which meant a source re-minting a
@@ -124,8 +130,8 @@ costs:
 > media page re-asks every origin. So a PART_OF edge that never changes still paid for a full pass
 > each time it was asserted.
 
-`episode:changed` rides the same two listeners: `src/worker/resolvers/media/index.ts:40` and
-`src/worker/extractor.ts:100` both subscribe with
+`episode:changed` rides the same two listeners: [`src/worker/resolvers/media/index.ts#L40`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L40) and
+[`src/worker/extractor.ts#L100`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L100) both subscribe with
 `listenMultipleIterator(['media:changed', 'episode:changed'])`, so an episode batch that stored
 nothing new still re-runs `read()` for every open media subscription. `graph.set` and `graph.edge`
 both return enough to build a `changed` flag out of (`graph.ts:299`, and `graph.edge`'s contract note
@@ -222,7 +228,7 @@ reaching the same unguarded `graph.link`.
 `mediaUri` string the source wrote, with no resolution and no check that the uri names a stored row.
 That is deliberate, and it is how episodes from one origin reach a cluster assembled by another:
 
-`src/worker/store/db.ts:432-443`, the walk:
+[`src/worker/store/db.ts#L432-L443`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L432-L443), the walk:
 
 ```ts
 for (const mediaUri of mediaUris) {
@@ -233,7 +239,7 @@ The caller passes **every member uri of one media cluster**, so the union of all
 targets is the cluster's episode list. Crunchyroll uses this on purpose when it lends a containing
 season to a run it cannot name:
 
-`src/sources/crunchyroll/extractor.ts:386-394`
+[`src/sources/crunchyroll/extractor.ts#L386-L394`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L386-L394)
 
 > WHAT IS RETURNED IS NOT AN IDENTITY. The season is one thing and the run is another, so it carries
 > NO handles: claiming it would union both parts into one cluster through a shared uri, which is the
@@ -252,7 +258,7 @@ is not touched, and the run's own numbering is applied at read time by `alignRun
 The same mechanism is what makes `Media.episodes` the most dangerous read in the tree, because it
 takes the uris it walks from the caller:
 
-`src/worker/store/aggregate.ts:97-101`
+[`src/worker/store/aggregate.ts#L97-L101`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L97-L101)
 
 > WHY IT IS THE MOST DANGEROUS READ. `findAggregatedEpisodesForMedia` walks HAS_EPISODE for every uri
 > handed to it and `Media.episodes` groups the union by `episodeNumber` ALONE. A PART_OF node is a
@@ -261,7 +267,7 @@ takes the uris it walks from the caller:
 > the longest season: the 24-rows-on-a-14-episode-season defect, arriving by a new road.
 
 The rule that keeps it safe lives in `sameAsHandleUris` (`aggregate.ts:103-104`) and is pinned at
-`tests/unit/worker/store/part-of.test.ts:117-128`, because the resolver itself cannot be imported
+[`tests/unit/worker/store/part-of.test.ts#L117-L128`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/part-of.test.ts#L117-L128), because the resolver itself cannot be imported
 under vitest. `src/sources/tvdb/extractor.ts:86-88` and
 `src/sources/crunchyroll/extractor.ts:258-270` both carry the same guard on the producing side: a
 show-level id gets the metadata and no episodes.
@@ -294,7 +300,7 @@ flowchart LR
 `mergeByEpisodeNumber` is `db.ts:475-494`, and its comment is the best statement on the site of why a
 merge belongs in a view:
 
-`src/worker/store/db.ts:457-473`
+[`src/worker/store/db.ts#L457-L473`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L457-L473)
 
 > Within ONE run, two episodes carrying the same number are the same episode.
 >
@@ -320,7 +326,7 @@ const number = numbers.find(value => typeof value === 'number' && Number.isInteg
 ```
 
 `Number.isInteger` refuses `1.5` and `NaN`, and `value > 0` refuses `0` and `-1`; all four are pinned
-at `tests/unit/worker/store/episode-merge.test.ts:57-65`. The search is over the **whole group**, not
+at [`tests/unit/worker/store/episode-merge.test.ts#L57-L65`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/episode-merge.test.ts#L57-L65). The search is over the **whole group**, not
 its first member, so a group already joined by a stated same-as merges on whichever member is
 numbered (`:67-73`). A group with no usable number falls through to `merged.push(group)` and stays its
 own row, which is what keeps a special off episode 1 (`:47-55`).
@@ -346,7 +352,7 @@ That is what `alignRunEpisodes` and `runEpisodes` exist for, applied above this 
 
 Worth reading for the note above it, which is the "check the checker" problem in one comment:
 
-`tests/unit/worker/store/episode-merge.test.ts:87-88`
+[`tests/unit/worker/store/episode-merge.test.ts#L87-L88`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/episode-merge.test.ts#L87-L88)
 
 > The tests above drive the rule directly, so they pass whether or not anything CALLS it: deleting the
 > call site left all nine green. This one goes through the store, which is the path the page uses.
@@ -365,7 +371,7 @@ happening entirely in the read.
   is a DataLoader. The everyday case is a batch of rows the store already holds. Both emit.
 - The inventory's guard table lists the scope ratchet and the asserted shadow record as absences.
   Neither was ever available to be absent. The store `Episode` type
-  (`src/worker/store/types.ts:134-151`) has no `scope` field, and `exportStore` reads episodes off
+  ([`src/worker/store/types.ts#L134-L151`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/types.ts#L134-L151)) has no `scope` field, and `exportStore` reads episodes off
   `HAS_EPISODE` per member rather than through any episode union (`export.ts:69-76`), so it never
   needs the adjacency that `ASSERTED_LABELS` exists to give the media side.
 - The store comment at `db.ts:460` says nothing mints `EPISODE_SAME_AS` *between two metadata

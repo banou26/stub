@@ -3,6 +3,12 @@ title: The request context
 description: How a source at the bottom of the call knows whether a person is looking at one media or scrolling a listing, why that fact rides in the GraphQL variables rather than in a header, and the counter that exists because its failure mode is silence.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every source is asked the same question. `media(input: { uri })` arrives at Crunchyroll's yoga, at
 JustWatch's, at twenty-three others, and none of them can tell from the arguments whether a person has a
 detail page open or whether this is row 14 of a search that will scroll past before anyone reads it.
@@ -93,7 +99,7 @@ token, "which is what varies the urql key".
 `closeRoot` (`:111-113`) walks the whole map and deletes every entry whose `rootId` matches. Nothing
 else ever removes a hop, so a root that is opened and never closed leaks for the life of the worker.
 The app closes exactly one place: `close()` on the object `proxyRequestToExtractors` returns
-(`src/worker/extractor.ts:849`), which the `finally` block of both `Subscription.media` and
+([`src/worker/extractor.ts#L849`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L849)), which the `finally` block of both `Subscription.media` and
 `Subscription.mediaPage` calls on teardown.
 
 `resetRegistry` (`:149`) exists and must never be called by the app:
@@ -125,11 +131,11 @@ export const readContext = (input: unknown): RequestContext | undefined => {
 
 This is not theoretical. A plugin source runs in another realm and receives its arguments across a
 `MessagePort`, so `RequestContext` is a real GraphQL input type
-(`src/worker/resolvers/media/schema.gql:674-682`) with `token: ID!`, `rootId: ID!`,
+([`src/worker/resolvers/media/schema.gql#L674-L682`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L674-L682)) with `token: ID!`, `rootId: ID!`,
 `operation: RootOperation!` and `chain: [String!]!`, all four of which a plugin can rewrite before
 answering. Rewriting three of them changes nothing.
 
-`src/worker/resolvers/media/schema.gql:666-673`:
+[`src/worker/resolvers/media/schema.gql#L666-L673`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L666-L673):
 
 > What the app asked for at the TOP of the call, so a source can tell a detail view from a listing.
 >
@@ -218,14 +224,14 @@ export const stamp = <T extends Record<string, unknown>>(variables: T, context: 
 }
 ```
 
-Every fan-out subscription goes through it: the first pass at `src/worker/extractor.ts:750`, the re-ask
+Every fan-out subscription goes through it: the first pass at [`src/worker/extractor.ts#L750`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L750), the re-ask
 at `:833`. Both `mediaPage` call sites in the app do carry an `input` object
 (`src/router/home/index.tsx:119-129`, `src/router/search/index.tsx:271`), so on those paths the stamp
 lands.
 
 The `similarMedia` funnel is the one path that reaches the same result without `stamp`.
 `similarOutcomeFrom` writes the descended context onto the input object itself
-(`src/worker/extractor.ts:323-324`) and `firstSimilarMedia` then subscribes with `{ input }` (`:271`),
+([`src/worker/extractor.ts#L323-L324`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L323-L324)) and `firstSimilarMedia` then subscribes with `{ input }` (`:271`),
 so the context is already inside `input` before the variables are built.
 
 Two paths in the worker never stamp anything. `Subscription.origin` and `Subscription.originPage`
@@ -304,7 +310,7 @@ the policy actually closes today is the one from `NO`, and everything downstream
 
 Two call sites read `crossSource`, and there are no others in the tree.
 
-**The similarMedia consumer**, `src/worker/similar-consumer.ts:281`:
+**The similarMedia consumer**, [`src/worker/similar-consumer.ts#L281`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L281):
 
 ```ts
 if (!policyFor({ context }).crossSource) return
@@ -312,7 +318,7 @@ if (!policyFor({ context }).crossSource) return
 
 It is the first line of `resolveSimilarRuns`, before any evidence is gathered.
 
-`src/worker/similar-consumer.ts:269-277`:
+[`src/worker/similar-consumer.ts#L269-L277`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L269-L277):
 
 > Ask every owed container origin and claim each answer as SAME_AS of the run. Never throws.
 >
@@ -325,7 +331,7 @@ It is the first line of `resolveSimilarRuns`, before any evidence is gathered.
 > never touched.
 
 Note the shape of the call: `policyFor({ context })`. The consumer is handed the `RequestContext`
-object itself by `src/worker/resolvers/media/index.ts:76`, so it wraps it to look like a resolver's
+object itself by [`src/worker/resolvers/media/index.ts#L76`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L76), so it wraps it to look like a resolver's
 `input` before reading it. The comment one line above that call site says the guard is belt and braces:
 "a MEDIA root by construction: only this resolver runs it, so a listing never asks".
 
@@ -445,9 +451,9 @@ count of policy reads in JustWatch is two, at `:593` and `:766`, and only `:766`
 `false`.
 
 **`SIMILAR_MEDIA` is never opened as a root.** `openRoot` has exactly one call site in `src/`
-(`src/worker/extractor.ts:782`, inside `proxyRequestToExtractors`), and its two callers pass `'MEDIA'`
-(`src/worker/resolvers/media/index.ts:39`) and `'MEDIA_PAGE'` (`:100`). A `similarMedia` hop does not
-open a root: `similarOutcomeFrom` calls `descend(parent, caller)` (`src/worker/extractor.ts:400-401`),
+([`src/worker/extractor.ts#L782`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L782), inside `proxyRequestToExtractors`), and its two callers pass `'MEDIA'`
+([`src/worker/resolvers/media/index.ts#L39`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L39)) and `'MEDIA_PAGE'` (`:100`). A `similarMedia` hop does not
+open a root: `similarOutcomeFrom` calls `descend(parent, caller)` ([`src/worker/extractor.ts#L400-L401`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/extractor.ts#L400-L401)),
 which keeps the parent's `operation`. So a `similarMedia` ask made from a detail view carries
 `operation: 'MEDIA'`, and the third row of `POLICY` is reachable today only from
 `tests/unit/worker/request-context.test.ts:27`. The row is not dead code so much as a declared
@@ -456,7 +462,7 @@ position: it says what the policy would be if the funnel ever became its own roo
 **`chain` is written and read by nothing.** `descend` grows it (`:93`), the schema declares it
 (`schema.gql:681`), the generated types carry it, and no consumer in `src/` ever inspects it. The cycle
 it is documented to make visible is actually handled elsewhere and differently, by joining an in-flight
-ask rather than by looking at the stack (`src/worker/extractor.ts:336-350`). It is a field kept honest
+ask rather than by looking at the stack ([`src/worker/extractor.ts#L336-L350`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L336-L350)). It is a field kept honest
 for a reader that does not exist yet.
 
 **`justwatch/extractor.ts:305` in the module header has drifted.** That line is now `jwCandidates`. The

@@ -3,7 +3,13 @@ title: Nothing rather than a guess
 description: "When the evidence admits two readings, stub answers with neither. The three shapes the rule takes, every site that implements it, and the exchange rate of 1.0 wrong welds refused per correct merge lost that every threshold in the tree was calibrated against."
 ---
 
-`src/sources/crunchyroll/extractor.ts:361-364`
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
+[`src/sources/crunchyroll/extractor.ts#L361-L364`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L361-L364)
 
 > Anything missing is a refusal, never a guess: no start date, no titles, nothing over the threshold,
 > or nothing inside the window, and this returns undefined and Crunchyroll simply does not appear.
@@ -18,7 +24,7 @@ names is implemented at more sites than that.
 The rule is not caution for its own sake. It is a consequence of one fact about the store.
 
 :::danger
-**`graph.link` is a union-find union with no inverse.** `src/worker/store/graph.ts:279-291` connects
+**`graph.link` is a union-find union with no inverse.** [`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291) connects
 two nodes and calls `uf.union(a, b)`, and `union` at `graph.ts:82-105` ends with
 `components.delete(oldRoot)`: the record of which members came from which side is destroyed on that
 line. There is no `unlink`, no split and no unmerge anywhere in `src/`. Two media welded by a wrong
@@ -128,14 +134,14 @@ the `OKA` path can end in `graph.link`.*
 | `src/sources/similar.ts:216` | `ordinals.size > 1` | rule 3, before it even picks | `return undefined` |
 | `src/sources/similar.ts:220` | `matches.length > 1` | rule 3, the ordinal | `return undefined` |
 | `src/sources/similar.ts:258` | `if (!first) return undefined` | rule 5, the first-season rule | `return undefined` |
-| `src/sources/crunchyroll/extractor.ts:423` | `holders.length !== 1` | the containing-season loan | `return undefined`, nothing is lent |
+| [`src/sources/crunchyroll/extractor.ts#L423`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L423) | `holders.length !== 1` | the containing-season loan | `return undefined`, nothing is lent |
 | `src/worker/store/consensus.ts:143` | `numbers.size !== 1` | one episode's vote | `continue` |
 | `src/worker/store/consensus.ts:150` | `best == null \|\| support == null \|\| support < MIN_ALIGNED` | the whole offset | `return undefined` |
 | `src/worker/store/consensus.ts:153` | `ranked[1] && ranked[1][1] === support` | the whole offset | `return undefined` |
 | `src/worker/store/consensus.ts:234` | `backing.length < 2` | the loan, outright | `episodes.filter(episode => members.has(episode.origin))` |
 | `src/sources/catalogue-gate.ts:286` | `if (!known.startDate) return undefined` | the whole gate | `return undefined` |
 | `src/sources/catalogue-gate.ts:291` | `!nearest \|\| nearest.diff > SEASON_DATE_WINDOW` | one candidate | `continue` |
-| `src/sources/justwatch/extractor.ts:652`, `src/sources/appletv/extractor.ts:348` | `if (!startDate) return null` | the search-and-link path | `return null` |
+| `src/sources/justwatch/extractor.ts:652`, [`src/sources/appletv/extractor.ts#L348`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/appletv/extractor.ts#L348) | `if (!startDate) return null` | the search-and-link path | `return null` |
 | `src/sources/season.ts:179-181` | `seasons.length <= 1` then `exact.length === 1 ? ... : undefined` | picking a Netflix season by count | `return undefined` |
 
 The inventory that commissioned this page called it eleven sites. Reading the files, the count is at
@@ -279,7 +285,7 @@ Every threshold on this page was picked against one number, and the number is st
 
 One wrong weld refused per correct merge lost. A rule that clears 1.0 ships; a rule under it is
 refused and the refusal is written into the file so nobody proposes it twice.
-`src/worker/store/fuzzy-merge.ts:423` ends the season-silence sweep with the same bar in four words:
+[`src/worker/store/fuzzy-merge.ts#L423`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L423) ends the season-silence sweep with the same bar in four words:
 *Nothing in the family reaches 1.*
 
 ```mermaid
@@ -347,7 +353,7 @@ welds fall from 51 to 11. Refusing more than half the population is the shipped 
 Not every gate in the tree refuses on silence, and the exception is worth knowing before applying
 "nothing rather than a guess" as a universal. Every veto in the fuzzy merge has the same shape,
 `if (a.X.size && b.X.size && ![...a.X].some(v => b.X.has(v))) return false`: **only a disagreement
-blocks, and silence never blocks.** `src/worker/store/fuzzy-merge.ts:398-399`:
+blocks, and silence never blocks.** [`src/worker/store/fuzzy-merge.ts#L398-L399`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L398-L399):
 
 > Only a DISAGREEMENT blocks. A cluster whose sources never spell the season out has to stay free to
 > merge, or the pass stops doing the job it exists for.

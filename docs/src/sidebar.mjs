@@ -1,13 +1,7 @@
-// The reading order, and the only place it is declared. Starlight's prev/next walks this, so the
-// sequence IS the argument the site makes.
-//
-// TWO TIERS, and the first one is the whole site in about 2% of its words. The deep tier below it is
-// 218,892 words across 59 pages, which is more than anyone reads before they need an answer, so the
-// condensed tier is the front door and every one of its pages links down into the section it
-// compresses. Nothing was deleted to build it.
+// Start with the current graph. The longer chapters document earlier implementations.
 export const sidebar = [
-  { label: 'TL;DR', items: [
-    { label: 'stub in one page',          slug: 'index' },
+  { label: 'Current catalogue', items: [
+    { label: 'Stub in one page',          slug: 'index' },
     { label: 'Vocabulary, in one table',  slug: 'tldr/vocabulary' },
     { label: 'The ask',                   slug: 'tldr/ask' },
     { label: 'What a source may claim',   slug: 'tldr/sources' },
@@ -15,9 +9,10 @@ export const sidebar = [
     { label: 'The read',                  slug: 'tldr/read' },
     { label: 'The merge',                 slug: 'tldr/merge' },
     { label: 'similarMedia',              slug: 'tldr/similar' },
-    { label: 'Every number, and every trap', slug: 'tldr/rules' },
+    { label: 'Rules and limits',         slug: 'tldr/rules' },
+    { label: 'Where the code lives',      slug: 'reference/file-map' },
   ]},
-  { label: 'The long version', items: [
+  { label: 'Earlier catalogue design', items: [
     { label: 'The whole flow, in full',   slug: 'start/whole-flow' },
     { label: 'Reading these diagrams',    slug: 'start/reading-the-diagrams' },
     { label: 'A run is not a show',       slug: 'start/run-and-show' },
@@ -43,7 +38,7 @@ export const sidebar = [
     { label: 'Worked source: Crunchyroll', slug: 'sources/crunchyroll' },
     { label: 'Worked source: JustWatch',  slug: 'sources/justwatch' },
   ]},
-  { label: 'The store: writing', items: [
+  { label: 'Earlier store writes', items: [
     { label: 'From an answer to a row',   slug: 'write/answer-to-row' },
     { label: 'upsertMedia',               slug: 'write/upsert-media' },
     { label: 'Scopes and relations',      slug: 'write/scopes-and-relations' },
@@ -52,7 +47,7 @@ export const sidebar = [
     { label: 'The graph',                 slug: 'write/graph' },
     { label: 'Events, and the re-read loop', slug: 'write/events' },
   ]},
-  { label: 'The store: reading', items: [
+  { label: 'Earlier store reads', items: [
     { label: 'The five reads',            slug: 'read/entry-points' },
     { label: 'Finding the cluster',       slug: 'read/finding-a-cluster' },
     { label: 'Aggregating a media',       slug: 'read/aggregate-media' },
@@ -96,7 +91,6 @@ export const sidebar = [
     { label: 'Every constant',            slug: 'reference/constants' },
     { label: 'Every refusal',             slug: 'reference/refusal-index' },
     { label: 'Every log line',            slug: 'reference/log-lines' },
-    { label: 'Where the code lives',      slug: 'reference/file-map' },
     { label: 'Known divergences',         slug: 'reference/divergences' },
     { label: 'Streaming platform APIs',   slug: 'reference/streaming-platform-apis' },
   ]},

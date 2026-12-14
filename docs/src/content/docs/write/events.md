@@ -3,6 +3,12 @@ title: Events, and the re-read loop
 description: "One EventTarget, three event types, six emit sites and five listeners: the loop the whole app runs on, and the six things that stop it."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Nothing in this system returns an answer to the caller that asked for it. A source writes to the
 store, the store says something moved, and every subscribed page reads again. That is the entire
 delivery mechanism, and it is 147 lines in `src/worker/store/events.ts`.
@@ -73,7 +79,7 @@ cosmetic. See the next section.
 The one exported function on this file that exists for a test rather than for the app says why the
 guard is worth having:
 
-`src/worker/store/events.ts:16-18`
+[`src/worker/store/events.ts#L16-L18`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/events.ts#L16-L18)
 
 > Subscribe to one store event, returning the unsubscribe. Exported so a test can COUNT emissions:
 > `media:changed` re-runs the fuzzy merge and every subscribed page, so an upsert that reports a
@@ -82,7 +88,7 @@ guard is worth having:
 That test is `tests/unit/worker/store/edge-idempotence.test.ts`, and its header is the measurement
 behind every `if (changed)` above:
 
-`tests/unit/worker/store/edge-idempotence.test.ts:1-8`
+[`tests/unit/worker/store/edge-idempotence.test.ts#L1-L8`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/edge-idempotence.test.ts#L1-L8)
 
 > `graph.link` has always reported whether it changed anything and `graph.edge` did not, so every
 > caller of the second had to guess. `upsertMedia` guessed "yes", which meant a source re-minting a
@@ -95,7 +101,7 @@ behind every `if (changed)` above:
 
 The fix lives in the primitive, not in the caller:
 
-`src/worker/store/graph.ts:293-296`
+[`src/worker/store/graph.ts#L293-L296`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L293-L296)
 
 > Returns whether the edge is NEW, the same contract `link` above has. A caller that re-asserts an
 > edge it already made needs to know nothing changed: `upsertMedia` used to set `changed = true` on
@@ -230,7 +236,7 @@ The loop terminates because every path back into `W` is guarded by something mon
 
 The re-ask half states its own termination proof in the file:
 
-`src/worker/resolvers/media/index.ts:55-57`
+[`src/worker/resolvers/media/index.ts#L55-L57`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L55-L57)
 
 > Terminates: an origin enters the set once and never leaves, and the cluster only ever gains members
 > (union-find unions, it never splits), so each source is asked at most twice.
@@ -242,7 +248,7 @@ count is settled on [the re-ask](/request/re-ask/).
 The similarMedia half states the same loop from the other end, and it is the clearest description on
 the site of why an event is the delivery mechanism rather than a return value:
 
-`src/worker/similar-consumer.ts:273-277`
+[`src/worker/similar-consumer.ts#L273-L277`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L273-L277)
 
 > The claim goes through `upsertMedia` with no rows: the answer's own row lands through the answering
 > extractor's insertion, the claim waits for it under `pendingClaims`, and a RUN x RUN union emits
@@ -303,7 +309,7 @@ flowchart LR
 
 *The obvious behaviour, refusing to draw rows the current query did not fetch, is the one that breaks: with nothing new to write there is no event, and with no event there is no second read to correct it.*
 
-`src/worker/resolvers/media/index.ts:112-125`
+[`src/worker/resolvers/media/index.ts#L112-L125`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L112-L125)
 
 > THE WHOLE-STORE FALLBACK IS LOAD BEARING, and it does not look it.
 >

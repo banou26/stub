@@ -3,16 +3,22 @@ title: A run is not a show
 description: Stub models one broadcast run; every catalogue models a show. That single mismatch is where most of the rest of this site comes from.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current overview](/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Stub's unit is a **run**: one cour, one film. It is what a card shows, what episodes hang off, and
 what a `SAME_AS` handle may claim to be. Every catalogue upstream models a **show** instead: one page,
 one id, every season hanging under it.
 
 The two do not line up, and they do not line up in a way that is worse than merely imprecise. A
 handle is an identity claim, and `graph.link` is a union-find union with no inverse
-(`src/worker/store/graph.ts:279-291`). So a show id minted as `SAME_AS` does not produce a slightly
+([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)). So a show id minted as `SAME_AS` does not produce a slightly
 wrong row. It welds every run of that show into one media for the rest of the session.
 
-`src/worker/extractor.ts:178-184`:
+[`src/worker/extractor.ts#L178-L184`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L178-L184):
 
 > WHY THIS EXISTS. Stub models a broadcast run; every catalogue models a show. A source holding a
 > show-level link (Kitsu publishes Crunchyroll's `/series/<id>/` url on EVERY season record) has
@@ -25,7 +31,7 @@ wrong row. It welds every run of that show into one media for the rest of the se
 ## The two shapes
 
 `MediaScope` has exactly two values, and the schema says what each is for
-(`src/worker/resolvers/media/schema.gql:143-148`):
+([`src/worker/resolvers/media/schema.gql#L143-L148`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L143-L148)):
 
 > **RUN**: One broadcast run: a cour, a film. The unit this store aggregates and the unit a card shows.
 >
@@ -56,7 +62,7 @@ classDiagram
 *The four fields on each box are the ones that decide things: `scope` picks the identity space, `startDate` and `episodeCount` are the two axes every gate on this site reads, and `score` decides which spelling of a field survives aggregation. The self-arrow on `Run` is the one edge with no inverse; the self-arrow on `Container` is the same operation in a second, separate union-find.*
 
 Two identity spaces, never one, and nothing crosses between them
-(`src/worker/store/db.ts:7-12`):
+([`src/worker/store/db.ts#L7-L12`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L7-L12)):
 
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the
 > second, and nothing ever unions across them: a show-level id entering a run's cluster is what
@@ -65,12 +71,12 @@ Two identity spaces, never one, and nothing crosses between them
 > media path then asserted sameness through one of them; `graph.link` is a union-find with no
 > inverse).
 
-The labels are `media:same_as` and `container:same_as` (`src/worker/store/db.ts:14-15`), and
+The labels are `media:same_as` and `container:same_as` ([`src/worker/store/db.ts#L14-L15`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L14-L15)), and
 `sameAsLabelFor` at `db.ts:94` is the one line that picks between them.
 
 :::danger[`graph.link` has no inverse]
 `upsertMedia` calls `graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at
-`src/worker/store/db.ts:193`. That is a union-find union: `link` finds both roots and calls
+[`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193). That is a union-find union: `link` finds both roots and calls
 `uf.union(a, b)` (`graph.ts:279-291`). There is no unlink, no split, and no record inside the
 union-find of which pair caused the merge. A `SAME_AS` minted for a show id is permanent for the
 session, and the only fix is a reload.
@@ -120,7 +126,7 @@ flowchart TD
   classDef refuse fill:#a3a4aa,stroke:#74757c,color:#17181b
 ```
 
-*Every lane asks the same question in its own file, and the rose outcome is the one that cannot be taken back. The conditions are, in order: `src/sources/simkl/extractor.ts:117`, `src/sources/crunchyroll/extractor.ts:174`, `src/sources/unogs/extractor.ts:342`, `src/sources/justwatch/extractor.ts:470`, and `src/worker/store/db.ts:42`.*
+*Every lane asks the same question in its own file, and the rose outcome is the one that cannot be taken back. The conditions are, in order: `src/sources/simkl/extractor.ts:117`, `src/sources/crunchyroll/extractor.ts:174`, `src/sources/unogs/extractor.ts:342`, `src/sources/justwatch/extractor.ts:470`, and [`src/worker/store/db.ts#L42`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L42).*
 
 Each lane, with the measurement behind it.
 
@@ -183,7 +189,7 @@ CONTAINER and the run hangs under it as PART_OF.
 That is the test for an honest id: **a second observer can reproduce it**. `230388` is JustWatch's
 own number for that season and will be the same tomorrow. `-s2` derived from a position in a list is
 not, which is why an ordinal-minted id is *a guess wearing a precise uri*
-(`src/worker/extractor.ts:188`).
+([`src/worker/extractor.ts#L188`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L188)).
 
 Having a real season id does not make the units agree. JustWatch folds cours the same way Netflix
 does: measured 2026-09-10, it publishes seasons of 23, 24 and 14 against our cours of
@@ -191,7 +197,7 @@ does: measured 2026-09-10, it publishes seasons of 23, 24 and 14 against our cou
 Only the cour whose length happened to equal a JustWatch season (14 against 14) survived.
 
 **imdb.** One `tt` id for the whole thing, and nothing finer exists to mint instead. This is the one
-origin hard-coded in the store (`src/worker/store/db.ts:17-26`):
+origin hard-coded in the store ([`src/worker/store/db.ts#L17-L26`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L17-L26)):
 
 > Origins whose id names a SHOW and has no season-level equivalent to name instead.
 >
@@ -285,7 +291,7 @@ Kitsu is the worked case (`src/sources/kitsu/extractor.ts:83-89`):
 > is spent on no listing.
 
 The schema states both halves of the trade in one place
-(`src/worker/resolvers/media/schema.gql:105-109`, on `PART_OF`):
+([`src/worker/resolvers/media/schema.gql#L105-L109`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L105-L109), on `PART_OF`):
 
 > It carries the handle's url WITHOUT claiming to be it, so a show-level id is worth keeping instead
 > of being dropped. It never unions, so no number of these can weld two runs together. What it costs
@@ -295,7 +301,7 @@ The schema states both halves of the trade in one place
 :::caution[The scope stamp is a ratchet, and `graph.set` is last-write-wins under it]
 `upsertMedia` derives the stored scope as
 `scopeOf(media.uri) === 'CONTAINER' ? 'CONTAINER' : media.scope ?? 'RUN'`
-(`src/worker/store/db.ts:146`). Once any row for a uri said CONTAINER, a later row saying RUN, or
+([`src/worker/store/db.ts#L146`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L146)). Once any row for a uri said CONTAINER, a later row saying RUN, or
 saying nothing, does not flip it back. There is no transition in the other direction anywhere in the
 file.
 
@@ -317,7 +323,7 @@ around it.
 ## The exchange rate
 
 The reason all of this is asymmetric is stated once, at the top of Crunchyroll's search gate
-(`src/sources/crunchyroll/extractor.ts:361-364`):
+([`src/sources/crunchyroll/extractor.ts#L361-L364`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L361-L364)):
 
 > Anything missing is a refusal, never a guess: no start date, no titles, nothing over the threshold,
 > or nothing inside the window, and this returns undefined and Crunchyroll simply does not appear.
@@ -348,7 +354,7 @@ flowchart LR
 
 *The two costs are not the same size and the code does not pretend they are. Both outcomes are drawn as terminals because neither retries: `Subscription.media` is a yield-once generator, and the only second chance is the re-ask, which needs another source to widen the uri first.*
 
-The constants on that gate, at `src/sources/crunchyroll/extractor.ts:366-370`:
+The constants on that gate, at [`src/sources/crunchyroll/extractor.ts#L366-L370`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L366-L370):
 
 - `CONFIDENT_TITLE_THRESHOLD = 0.9`
 - `MAX_SERIES_CANDIDATES = 3`
@@ -379,7 +385,7 @@ the two systems each answer only half the question.
 The header block above describes the DATE axis as a direct comparison: *the candidate season's first
 episode must have aired within SEASON_DATE_WINDOW of this media's start date*. The implementation no
 longer does that. `searchAndLinkMedia` calls `pickSimilarSeason(evidence, candidates)` at
-`src/sources/crunchyroll/extractor.ts:518`, which is the five-rule picker in `src/sources/similar.ts`
+[`src/sources/crunchyroll/extractor.ts#L518`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L518), which is the five-rule picker in `src/sources/similar.ts`
 shared with every source that answers `similarMedia`. The nested comment at `:487-506` records the
 change and why:
 

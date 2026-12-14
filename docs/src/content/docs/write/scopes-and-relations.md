@@ -3,11 +3,17 @@ title: Scopes and relations
 description: "The 2x2 that decides whether a source's claim becomes a permanent union or a deletable edge, the three-step ladder that answers what scope a uri has, and the one-way door between the two answers."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A source hands over a claim: this media, that handle, and one of two relations. The store does not
 apply it. It reads the **scope** of each end, and the pair of scopes decides what the claim is allowed
 to become. In two of the four combinations the relation the source asked for is not read at all.
 
-The whole rule is written out in the comment above the loop that implements it, `src/worker/store/db.ts:162-176`:
+The whole rule is written out in the comment above the loop that implements it, [`src/worker/store/db.ts#L162-L176`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L162-L176):
 
 > The rows loop above runs first, so every handle node that describes itself has a stored row when
 > the pairs are read (worker/extractor.ts unwraps every handle node into the rows list). The
@@ -66,7 +72,7 @@ second, adjacency-only record whose only reader is `./export.ts`. Those three wr
 discarded on purpose, so a re-asserted pair cannot set `changed` and cannot wake every subscribed page.
 
 :::danger
-**Cell 1 and cell 4 have no inverse.** `graph.link` (`src/worker/store/graph.ts:279-291`) is a
+**Cell 1 and cell 4 have no inverse.** `graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)) is a
 union-find union: it reads both roots, and when they differ it calls `uf.union(a, b)`, which ends with
 `components.delete(oldRoot)` (`graph.ts:103`) and destroys the record of which members came from which
 side. The whole `UnionFind` surface is `has`, `find`, `union`, `component` and `allComponents`
@@ -75,7 +81,7 @@ cell 4 runs on a pair, those two clusters are one cluster for the life of the wo
 `resetStore()` in `db.ts`, which empties the whole store and is tests only.
 
 The schema says the same thing to the source that is about to mint the relation,
-`src/worker/resolvers/media/schema.gql:93-98`:
+[`src/worker/resolvers/media/schema.gql#L93-L98`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L93-L98):
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -108,12 +114,12 @@ actually happened on. `cr:G24H1N3MP` is the bare Crunchyroll series id, which is
 | CONTAINER x CONTAINER | `cr:G24H1N3MP` says SAME_AS `tvmaze:52279` | a union in `container:same_as`; `anilist:108465` sees none of it | `:59-75` |
 | RUN x RUN | `anilist:108465` says SAME_AS `kitsu:42323` | a union in `media:same_as`, and the control that proves the change is not "stop unioning" | `:129-137` |
 
-The last row is doing work the other three cannot. `tests/unit/worker/store/container-scope.test.ts:128`
+The last row is doing work the other three cannot. [`tests/unit/worker/store/container-scope.test.ts#L128`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-scope.test.ts#L128)
 says why: *THE CONTROLS: without these the change is indistinguishable from "stop unioning at all"*.
 
 ## `scopeOf`, the three-step ladder
 
-Every decision above rests on one function, `src/worker/store/db.ts:91-92`:
+Every decision above rests on one function, [`src/worker/store/db.ts#L91-L92`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L91-L92):
 
 ```ts
 const scopeOf = (uri: string): MediaScope =>
@@ -219,7 +225,7 @@ scalar, so a row arriving with
 `scope: 'RUN'` would overwrite a stored `'CONTAINER'` if the correction were left to the merge
 function. It is applied to the value **before** `graph.set` sees it, at `db.ts:146-147`.
 
-`tests/unit/worker/store/container-scope.test.ts:80-94` pins it by upserting CONTAINER, then RUN, then a
+[`tests/unit/worker/store/container-scope.test.ts#L80-L94`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-scope.test.ts#L80-L94) pins it by upserting CONTAINER, then RUN, then a
 row with no scope at all, and asserting `CONTAINER`; it then makes a `RUN x RUN` SAME_AS claim against
 that uri and asserts the cluster is still a singleton, so the flip attempt cannot buy a union either.
 :::
@@ -335,7 +341,7 @@ Three of those carry their reasoning, and the reasoning is the same argument eac
 > bare cr:G24H1N3MP fuzzy merged into Mushoku Tensei season 1's cluster on the search path is what
 > welded season 1 to season 3 on the live site. Anything carrying a season segment is one run.
 
-The last row of that table is not an omission. `src/sources/imdb/extractor.ts:11-13` is the only
+The last row of that table is not an omission. [`src/sources/imdb/extractor.ts#L11-L13`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L11-L13) is the only
 module in the tree that explains why it answers nothing, and it points straight back at the backstop:
 
 > It will never resolve a media, and that is not a gap to be filled later. An IMDb `tt` id names the
@@ -371,7 +377,7 @@ walk: `findAggregatedMedia` clusters through `sameAsLabelFor(scopeOf(resolved))`
 member that is not a run, `if (!graph.has(runUri) || scopeOf(runUri) !== 'RUN') continue` (`db.ts:308`).
 
 The aggregate has its own, separate rule, and it is a view rather than a lookup,
-`src/worker/store/aggregate.ts:263-265`:
+[`src/worker/store/aggregate.ts#L263-L265`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L263-L265):
 
 > a cluster is a container only when nothing in it names a run: a legacy mixed cluster is a run
 

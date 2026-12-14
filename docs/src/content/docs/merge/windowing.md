@@ -3,6 +3,12 @@ title: Windowing a run
 description: "runEpisodes: how a run drops the tail a longer packaging of itself brings, without ever dropping the source that brought it, and the two witnesses it needs before it hides anything."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `runEpisodes` is twelve lines at `src/worker/store/consensus.ts:157-241`. It takes the run's cluster
 and a list of episodes and returns a filtered copy. It answers one question: of the episodes this
 cluster can reach, which of them are this run's?
@@ -38,7 +44,7 @@ point the choice is drawn.
 **Nothing on this page writes anything.** `runEpisodes` returns `T[]` and never mutates its input;
 `alignRunEpisodes` returns a `Map` of fresh copies. That is not tidiness, it is forced. The episode
 rows here are stored under Crunchyroll's own guid and are reachable from other paths, and
-`graph.set`'s merge is `lastWriteLongestArray` (`src/worker/store/graph.ts:387-388`, *"Merge strategy:
+`graph.set`'s merge is `lastWriteLongestArray` ([`src/worker/store/graph.ts#L387-L388`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L387-L388), *"Merge strategy:
 scalars last-write-wins, arrays longest-wins"*), so correcting an `episodeNumber` in place would
 overwrite it for every other reader with no way to get the old value back. The reason is stated at
 `src/worker/store/consensus.ts:247-250`:
@@ -56,7 +62,7 @@ containing season's page, and it comes back the moment the counts change.
 
 The only production caller is `findRunEpisodes` in `src/worker/store/db.ts`.
 
-`src/worker/store/db.ts:417-422`
+[`src/worker/store/db.ts#L417-L422`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L417-L422)
 
 > The episode groups a RUN should list, which is the walk above minus any tail a longer packaging of
 > the run brings with it. See ./consensus.ts for the rule and for why it needs two witnesses.
@@ -375,6 +381,6 @@ row behind.
   that puts an aligned Crunchyroll row next to the anizip row it now shares a number with.
 - [Lending a season](/similar/lending/) is how a containing season's episodes reach a run that holds
   no row for it.
-- [Anomalies](/merge/anomalies/) closes the loop: `overLength` at `src/worker/store/anomalies.ts:59-67`
+- [Anomalies](/merge/anomalies/) closes the loop: `overLength` at [`src/worker/store/anomalies.ts#L59-L67`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L59-L67)
   counts what the page would actually draw after alignment and windowing, and reports a cluster that
   still lists more episodes than its sources agree it is long.

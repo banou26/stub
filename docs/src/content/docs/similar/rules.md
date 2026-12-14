@@ -3,6 +3,12 @@ title: The rules
 description: "pickSimilarSeason, the one place a season is established rather than guessed: five rules in order, two vetoes, a 45 day window, a 0.6 title coverage, and a refusal wherever the evidence fits twice."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A source has been handed a show id and a description of somebody else's run, and has to answer one
 question: which of this show's seasons is that run? Every source that answers `similarMedia` asks that
 question the same way, because they all call the same function.
@@ -26,8 +32,8 @@ page.
 :::danger[A verdict here ends in a union with no inverse]
 `pickSimilarSeason` writes nothing. It returns a season, the source turns that season into a
 season-scoped uri, the answer travels back through the funnel, and the consumer claims it as
-`SAME_AS` of the run (`src/worker/similar-consumer.ts:508`). That claim reaches
-`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at `src/worker/store/db.ts:193`, which is
+`SAME_AS` of the run ([`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508)). That claim reaches
+`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193), which is
 a union-find union. There is no unlink anywhere in the repo, and the only reset is `resetStore()` in `db.ts`,
 which empties the whole store and is tests only.
 
@@ -504,7 +510,7 @@ Read down the columns rather than across the rows:
   `theirs === evidence.episodeCount` for one with siblings. A day inside the window is the only route
   left, which is exactly what the comment says:
 
-  `src/sources/appletv/extractor.ts:203-207`
+  [`src/sources/appletv/extractor.ts#L203-L207`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/appletv/extractor.ts#L203-L207)
 
   > A show's seasons as `pickSimilarSeason` reads them: a number and a premiere, and NOTHING else on
   > purpose. 27.280% of the episodes Apple answers for a season belong to another season (see

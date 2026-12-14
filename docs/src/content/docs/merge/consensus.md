@@ -3,6 +3,12 @@ title: Consensus, not a sum
 description: tieredConsensus reads the best-scored claims and nothing beneath them, so a source is never outvoted by its inferiors. Three shapes of weighting were measured against it and refused, and the arithmetic that killed each one is in the file.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `src/worker/store/consensus.ts` is 291 lines, imports one type (`import type { Episode, Media } from
 './types'`, `:1`) and touches nothing else: no store access, no async, no I/O. `tieredConsensus`
 (`:36`) is the first function in it and the one every other decision on this page rests on. It takes
@@ -23,10 +29,10 @@ Four readers, through those two entry points:
 
 | call site | what the number becomes |
 | --- | --- |
-| `src/worker/store/aggregate.ts:386` | the published `Media.episodeCount`, `runLength(medias) ?? merged.episodeCount ?? null` |
+| [`src/worker/store/aggregate.ts#L386`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L386) | the published `Media.episodeCount`, `runLength(medias) ?? merged.episodeCount ?? null` |
 | `src/worker/store/consensus.ts:158` | the length `runEpisodes` windows a foreign source's episode list to |
-| `src/worker/store/anomalies.ts:60` | the bar `overLength` reports a cluster against |
-| `src/worker/similar-consumer.ts:174` | `runEvidence.episodeCount`, the number a source is asked against |
+| [`src/worker/store/anomalies.ts#L60`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L60) | the bar `overLength` reports a cluster against |
+| [`src/worker/similar-consumer.ts#L174`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L174) | `runEvidence.episodeCount`, the number a source is asked against |
 
 ## The rule
 
@@ -271,7 +277,7 @@ One line, no branches of its own, and it throws the tier away. `runEpisodes` is 
 decide who may be windowed, so it calls `tieredConsensus` directly at `:158` rather than going through
 `runLength`. That is [windowing a run](/merge/windowing/).
 
-`src/worker/store/aggregate.ts:373-385`, on the one field the aggregate refuses to resolve the way it
+[`src/worker/store/aggregate.ts#L373-L385`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L373-L385), on the one field the aggregate refuses to resolve the way it
 resolves every other:
 
 > The length the BEST sources give, with agreement breaking ties among equals. Everything else in
@@ -301,7 +307,7 @@ Nothing on this page writes anything. `tieredConsensus` is pure, and `aggregate.
 on every read, so a wrong number costs a wrong `episodeCount` on screen until the next read replaces
 it. Three of the four readers are like that.
 
-The fourth is `src/worker/similar-consumer.ts:174`, where the number becomes
+The fourth is [`src/worker/similar-consumer.ts#L174`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L174), where the number becomes
 `runEvidence.episodeCount`, the number a source is asked against ("the same number the aggregate
 publishes, so a source is asked against what the page shows rather than a second opinion assembled
 here", `:172-173`). That is the bar `foldVetoed` refuses a candidate season on
@@ -315,8 +321,8 @@ return theirs != null && evidence.episodeCount != null && theirs > evidence.epis
 A length read too high refuses fewer candidates. A candidate that survives the veto and then clears
 `answerNamesOurShow` at `SHOW_TITLE_THRESHOLD = 0.9` (`src/sources/similar.ts:303`) is claimed as
 `SAME_AS` at `similar-consumer.ts:468`, through `upsertMedia`, whose RUN x RUN SAME_AS branch is
-`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at `src/worker/store/db.ts:193`.
-`graph.link` (`src/worker/store/graph.ts:279-291`) unions two components in a union-find and **there is
+`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193).
+`graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)) unions two components in a union-find and **there is
 no inverse**: no `unlink`, no split, nothing in the tree that puts two welded components back. The
 only thing that undoes it is throwing the whole store away, `resetStore` (`db.ts`) over
 `graph.clear` (`graph.ts:363`).
@@ -339,6 +345,6 @@ stands between the two.
 - **It does not touch numbering.** Two sources counting the same broadcast differently is
   [aligning a numbering](/merge/alignment/), which reads dates and never scores.
 - **It does not validate a score.** Nothing between a source and the store clamps, checks or notices
-  a missing one (`src/worker/store/normalize.ts:20` is `score: media.score ?? null`), and every reader
+  a missing one ([`src/worker/store/normalize.ts#L20`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L20) is `score: media.score ?? null`), and every reader
   decides for itself what an absent score means. The five readings are tabulated on
   [scores, and what they decide](/sources/scores/).

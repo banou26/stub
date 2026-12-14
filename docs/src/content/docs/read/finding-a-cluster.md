@@ -3,6 +3,12 @@ title: Finding the cluster
 description: From a uri to the rows a page will draw - the resolve, the label gate, the handle walk, the run a show is shown as, and the one edge that expands into a whole component.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/read/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A page asks for one uri. What it gets back is a set of rows, and nothing in the uri says which rows
 those are. Four functions in `src/worker/store/db.ts` decide it, and they are worth reading in this
 order because each one wraps the last:
@@ -19,7 +25,7 @@ one part of the store that can be re-read as often as you like; the writes that 
 read are on [upsertMedia](/write/upsert-media/) and [the fuzzy merge](/merge/fuzzy-merge/). And
 **none of them is really asynchronous**: `findAggregatedMedia` and `findMediaForPage` are declared
 `async` and contain no `await` of any I/O, because the store is a set of in-memory `Map`s
-(`src/worker/store/graph.ts:124-140`). The `await` at `src/worker/resolvers/media/index.ts:142` costs a
+([`src/worker/store/graph.ts#L124-L140`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L124-L140)). The `await` at [`src/worker/resolvers/media/index.ts#L142`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L142) costs a
 microtask and nothing else.
 
 ## `findAggregatedMedia`: resolve, then the label gate, then one space
@@ -49,7 +55,7 @@ flowchart TD
 The whole function is `db.ts:257-264`. `graph.resolve` (`graph.ts:227`) is a lookup in the alias table
 and nothing more, and what that table holds decides how much this accepts:
 
-`src/worker/store/graph.ts:133-135`
+[`src/worker/store/graph.ts#L133-L135`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L133-L135)
 
 > `${label}\u0000${root}` -> uuid. The alias table only ever receives these uuids as keys, never a
 > uri: `has` and `get` fall through aliases, so a uri alias would make `upsertMedia`'s novelty test
@@ -59,19 +65,19 @@ So a caller holding a `Media._id` from an earlier render can read the cluster ba
 `graph.componentId` aliases every uuid it mints to that component's root (`graph.ts:234-244`). That
 generosity is exactly why the next line exists:
 
-`src/worker/store/db.ts:259-260`
+[`src/worker/store/db.ts#L259-L260`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L259-L260)
 
 > the alias table carries EPISODE cluster ids too (`componentId` aliases every id it mints), and an
 > episode node is never a media whatever a caller typed the id as
 
-`aggregateEpisode` mints its ids through the same call (`src/worker/store/aggregate.ts:407` and
+`aggregateEpisode` mints its ids through the same call ([`src/worker/store/aggregate.ts#L407`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L407) and
 `:414`), so an episode `_id` resolves to an episode uri perfectly well. `graph.labeled('media')`
 (`db.ts:261`) is what stops it becoming a media: the `media` label is written once, by `upsertMedia`
 at `db.ts:147`, and a key that never went through that loop is refused with `[]`.
 
 Which of the two identity spaces gets read is decided per row, not per caller:
 
-`src/worker/store/db.ts:262`
+[`src/worker/store/db.ts#L262`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L262)
 
 > a container row clusters in the container space, so its own SAME_AS siblings are what comes back
 
@@ -81,7 +87,7 @@ Which of the two identity spaces gets read is decided per row, not per caller:
 siblings can never appear in one answer. That is the invariant the whole store is built around, and
 it is worth reading where it is stated:
 
-`src/worker/store/db.ts:8-12`
+[`src/worker/store/db.ts#L8-L12`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L8-L12)
 
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the second,
 > and nothing ever unions across them: a show-level id entering a run's cluster is what welded Mushoku
@@ -94,7 +100,7 @@ singleton when the union-find has never seen the key (`graph.ts:325-327`), so a 
 still reads as a one-member cluster rather than as nothing. And it silently skips any member with no
 stored row (`graph.ts:322-323`), which is the same tolerance the write side has:
 
-`src/worker/store/db.ts:273-274`
+[`src/worker/store/db.ts#L273-L274`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L273-L274)
 
 > A node with no stored row is skipped: `graph.edge` accepts a uri that was never `set`, exactly as
 > `graph.link` does.
@@ -139,7 +145,7 @@ flowchart TD
 
 The function is `db.ts:349-364`, and its doc says what the walk is for:
 
-`src/worker/store/db.ts:342-347`
+[`src/worker/store/db.ts#L342-L347`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L342-L347)
 
 > The cluster a media page shows for the uri it was asked for.
 >
@@ -156,7 +162,7 @@ order the caller wrote them in. That ordering is not incidental: it is what make
 the same uri reproducible between loads ([order is not an input](/invariants/determinism/)).
 
 The `!cluster.length` at `db.ts:360` is the whole difference between "hold this and keep looking" and
-"ignore it". Walk the real case, from `tests/unit/worker/store/container-page.test.ts:87-101`, where
+"ignore it". Walk the real case, from [`tests/unit/worker/store/container-page.test.ts#L87-L101`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-page.test.ts#L87-L101), where
 season 3's bookmark carries the show's ids beside the run's:
 
 - `cr:G24H1N3MP` resolves to a container cluster of `{cr:G24H1N3MP, tvmaze:52279}`. No run in it, and
@@ -201,7 +207,7 @@ flowchart TD
 Four lines, `db.ts:334-339`, and the reasoning is the best statement on the site of what splitting the
 identity spaces cost and how it was paid back:
 
-`src/worker/store/db.ts:326-332`
+[`src/worker/store/db.ts#L326-L332`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L326-L332)
 
 > The cluster a page shows for the one a uri resolved to.
 >
@@ -214,7 +220,7 @@ identity spaces cost and how it was paid back:
 The backwards walk is `findRunsOfContainer` at `db.ts:303-317`, and its two refusals sit in one
 condition at `db.ts:308`:
 
-`src/worker/store/db.ts:299-301`
+[`src/worker/store/db.ts#L299-L301`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L299-L301)
 
 > Every run cluster hanging off a container cluster, read backwards along the PART_OF edges, each
 > cluster once. Only a RUN row counts as a source: a container pointing at another container is a
@@ -233,7 +239,7 @@ undated, `findMediaForPage('ag:(cr:G24H1N3MP,tvmaze:52279)')` answers `['kitsu:4
 uri, and answers it the same way on every load.
 
 The dated case is the Breaking Bad fixture at
-`tests/unit/worker/store/container-page.test.ts:67-73`. The show is a container cluster of
+[`tests/unit/worker/store/container-page.test.ts#L67-L73`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-page.test.ts#L67-L73). The show is a container cluster of
 `imdb:tt0903747`, `trakt:breaking-bad` and `tvmaze:169`; two JustWatch seasons land, `jw:222-378`
 dated 2009-03-08 first and `jw:222-230` dated 2008-01-20 second. `preferAttachedRun` on the show's
 cluster answers `['jw:222-230', 'nf:70143836-1']`, the earlier one, *whatever the order they landed
@@ -246,14 +252,14 @@ view: nothing is written, and the substitution is recomputed on every read.
 
 That is also why the choice lives in `db.ts` rather than in the resolver that wants it:
 
-`src/worker/resolvers/media/index.ts:68-70`
+[`src/worker/resolvers/media/index.ts#L68-L70`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L68-L70)
 
 > A show whose run is in the store is shown as that run: see `preferAttachedRun` in
 > store/db.ts, where the choice lives so it can be pinned (this module reaches urql and
 > cannot load under vitest).
 
 And the substitution is **not** applied on the path a source uses. `findAggregatedMediaForContext`
-(`src/worker/extractor.ts:81-92`), handed to every source as `ctx.findAggregatedMedia`, breaks on the
+([`src/worker/extractor.ts#L81-L92`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L81-L92)), handed to every source as `ctx.findAggregatedMedia`, breaks on the
 first non-empty handle cluster with no `some(isRun)` preference and never calls `preferAttachedRun` at
 all. A source that asks the store about a show gets the show; a page asking about the same show gets
 the show's first run. The two are compared side by side on [the five reads](/read/entry-points/).
@@ -283,7 +289,7 @@ flowchart TD
 `db.ts:276-296`. It is synchronous, it is pure, and its doc carries the measurement that produced the
 expansion:
 
-`src/worker/store/db.ts:267-274`
+[`src/worker/store/db.ts#L267-L274`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L267-L274)
 
 > Every row a cluster points at but does not claim to be, deduped by uri.
 >
@@ -303,7 +309,7 @@ showed one catalogue icon where it used to show four.*
 The self-refusal at `db.ts:287` drops the **entire** expanded component, not just the member that
 overlaps:
 
-`src/worker/store/db.ts:283-286`
+[`src/worker/store/db.ts#L283-L286`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L283-L286)
 
 > A run is not part of itself. The two claims disagree (one source called the target a container
 > of this run, another called it the same run and unioned it in), and the union is the stronger
@@ -315,7 +321,7 @@ figure. A target with no stored row reads `'RUN'` by default, is looked up in `m
 has no component, and contributes nothing rather than contributing a bare node.
 
 Two readers depend on this shape. `aggregateMedia` turns the result into the PART_OF half of a media's
-`handles` (`src/worker/store/aggregate.ts:316` and `:367`), which is how a run card carries a show's
+`handles` ([`src/worker/store/aggregate.ts#L316`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/store/aggregate.ts#L316) and `:367`), which is how a run card carries a show's
 IMDb, TVmaze and Crunchyroll links without ever asserting sameness with them. And
 `hideAttachedContainers` (`db.ts:391-398`) uses it to decide which container cards a listing drops, a
 decision scoped to the list rather than to the store; that one is on
@@ -332,7 +338,7 @@ decision scoped to the list rather than to the store; that one is on
 ## Where the cluster goes next
 
 `Subscription.media` does three things with what it got, at
-`src/worker/resolvers/media/index.ts:71-77`. `aggregateMedia(cluster, location.origin)` folds the rows
+[`src/worker/resolvers/media/index.ts#L71-L77`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L71-L77). `aggregateMedia(cluster, location.origin)` folds the rows
 into one `GQLMedia`, and it is drawn dashed everywhere on this site because minting the cluster's
 `_id` writes an alias ([aggregating a media](/read/aggregate-media/)). `askUnasked(media.uri)` re-asks
 any origin the widened cluster just made addressable ([the re-ask](/request/re-ask/)). And

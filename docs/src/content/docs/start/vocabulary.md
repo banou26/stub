@@ -3,6 +3,12 @@ title: Vocabulary
 description: 'The words every other page uses without redefining them: uri, aggregated uri, handle, relation, scope, run, container, claim, row, cluster, component, aggregate, view and tier.'
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current overview](/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Sixteen words, each with the function that produces the thing and the line that decides it. Every
 other page on this site assumes these and will not stop to explain them again.
 
@@ -13,7 +19,7 @@ page actually renders.
 ## origin, id, uri
 
 A **uri** is `origin:id`. `` type Uri = `${string}:${string}` `` (`src/utils/uri.ts:3`), and the split is
-positional rather than parsed: `originOf` is `uri.slice(0, uri.indexOf(':'))` (`src/worker/store/db.ts:44`).
+positional rather than parsed: `originOf` is `uri.slice(0, uri.indexOf(':'))` ([`src/worker/store/db.ts#L44`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L44)).
 
 The **origin** is the short name a source publishes under: `anilist`, `cr`, `mal`, `jw`, `imdb`. The
 **id** is whatever that source calls the thing, verbatim, including its own punctuation:
@@ -108,7 +114,7 @@ type MediaHandle {
 }
 ```
 
-(`src/worker/resolvers/media/schema.gql:263-286`.) A handle is an **identity claim**, and there are two
+([`src/worker/resolvers/media/schema.gql#L263-L286`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L263-L286).) A handle is an **identity claim**, and there are two
 completely separate enums in this codebase whose values both get called "relation" in conversation.
 They must never be confused, and this is the figure that keeps them apart.
 
@@ -171,7 +177,7 @@ classDiagram
 
 *Two values on the left union clusters or hang edges; thirteen on the right do neither, by construction.*
 
-The store's own statement of the split, `src/worker/store/types.ts:31-37`:
+The store's own statement of the split, [`src/worker/store/types.ts#L31-L37`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/types.ts#L31-L37):
 
 > How one work relates to another as a STORY, mirroring `MediaRelation` in the graphql schema.
 >
@@ -179,7 +185,7 @@ The store's own statement of the split, `src/worker/store/types.ts:31-37`:
 > union a cluster, because a sequel is a different work. See the enum's own doc in
 > `worker/resolvers/media/schema.gql`.
 
-And the schema's, `src/worker/resolvers/media/schema.gql:153-157`:
+And the schema's, [`src/worker/resolvers/media/schema.gql#L153-L157`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L153-L157):
 
 > That enum answers "are these the same thing", this one answers "how does this story connect to that
 > one", and the schema has kept them apart deliberately since the handle enum was written: PREQUEL says
@@ -193,7 +199,7 @@ that no second copy of the other work enters the store's identity space.
 
 :::danger[SAME_AS has no inverse]
 `SAME_AS` is the only relation that unions, in `upsertMedia`, through `graph.link`
-(`src/worker/store/graph.ts:279`). `graph.link` is a union-find. There is no `unlink`, no `split`, no
+([`src/worker/store/graph.ts#L279`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279)). `graph.link` is a union-find. There is no `unlink`, no `split`, no
 `disunion` anywhere in the repo, and `union` deletes the record of which members came from which side
 (`graph.ts:82-105`). Once two rows are welded they stay welded for the life of the worker.
 
@@ -225,7 +231,7 @@ relation was this one."*
   (`schema.gql:146`.)
 
 Scope is not stored per claim. It is read off the uri at write time by `scopeOf`
-(`src/worker/store/db.ts:91-92`), a three-step ladder: `SHOW_LEVEL_ORIGINS.has(originOf(uri))` first,
+([`src/worker/store/db.ts#L91-L92`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L91-L92)), a three-step ladder: `SHOW_LEVEL_ORIGINS.has(originOf(uri))` first,
 then the stored row's own `scope`, then `'RUN'` as the default. `SHOW_LEVEL_ORIGINS` has exactly one
 member, `new Set(['imdb'])` (`db.ts:42`).
 
@@ -252,7 +258,7 @@ type Claim = { mediaUri: string; handleUri: string; relation?: HandleRelation }
 const claimKey = ({ mediaUri, handleUri, relation }: Claim) => `${mediaUri}\0${handleUri}\0${relation ?? 'SAME_AS'}`
 ```
 
-(`src/worker/store/db.ts:110-111`.) The relation rides all the way down because it is the store, not
+([`src/worker/store/db.ts#L110-L111`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L110-L111).) The relation rides all the way down because it is the store, not
 the source, that acts on it: the store derives the outcome from the two uris' scopes plus the claimed
 relation, and only one of the four cells is a union. A claim naming a uri no row describes yet is not
 applied and not dropped: it is deferred under each missing end and retried when a row lands

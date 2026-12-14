@@ -3,7 +3,13 @@ title: Aggregating episodes
 description: "Media.episodes: the read the code itself calls the most dangerous in the tree, the four things that keep it safe, and why the same list is grouped by number twice."
 ---
 
-`Media.episodes` is nineteen lines at `src/worker/resolvers/media/index.ts:175-213`. It takes an
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/read/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
+`Media.episodes` is nineteen lines at [`src/worker/resolvers/media/index.ts#L175-L213`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L175-L213). It takes an
 aggregated media, walks the store for every episode any of its rows published, and returns one row
 per episode number. Nothing else on the page can produce a wrong watch link, and the store gives it
 no help at all: [`upsertEpisodes`](/write/upsert-episodes/) writes episodes with no placeholder gate,
@@ -12,7 +18,7 @@ the way out.
 
 The file that owns the first of those guards says so plainly.
 
-`src/worker/store/aggregate.ts:90-102`
+[`src/worker/store/aggregate.ts#L90-L102`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L90-L102)
 
 > The uris a media claims to BE, out of its handle edges.
 >
@@ -85,7 +91,7 @@ drawn. That is why the loop above is written the way it is, and the next-but-one
 `sameAsHandleUris` (`aggregate.ts:103-104`) is one line: `(handles ?? []).filter(handle =>
 handle.relation === 'SAME_AS').map(handle => handle.node.uri)`. It is a separate exported function
 purely so it can be tested, because the resolver that uses it cannot be imported under vitest. The
-test is `tests/unit/worker/store/part-of.test.ts:117-128`, and it uses the real ids from the incident:
+test is [`tests/unit/worker/store/part-of.test.ts#L117-L128`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/part-of.test.ts#L117-L128), and it uses the real ids from the incident:
 `kitsu:49002` and `anilist:178789` are kept, `nf:80987039` is not.
 
 ```mermaid
@@ -121,7 +127,7 @@ The cluster is not read from `parent.uri`, and it is not read from `handleUris[0
 whichever handle answers first. The comment at `index.ts:190-196` carries both halves of that
 decision:
 
-`src/worker/resolvers/media/index.ts:185-191`
+[`src/worker/resolvers/media/index.ts#L185-L191`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L185-L191)
 
 > The cluster is read from the FIRST HANDLE, not from `parent.uri` through findMediaForPage:
 > that one falls back through handles and prefers an attached run, so it can answer with a
@@ -210,7 +216,7 @@ still supply episode handles, which `readPluginHandles` reads at depth 1
 
 `mergeByEpisodeNumber` exists because of exactly that gap, and its own doc block says so.
 
-`src/worker/store/db.ts:457-474`
+[`src/worker/store/db.ts#L457-L474`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L457-L474)
 
 > Within ONE run, two episodes carrying the same number are the same episode.
 >
@@ -320,7 +326,7 @@ The single-member shape passes the source's own episode url straight through.
 **The `_id` is keyed on the first member alone.** `clusterId` reads `uris[0]!`
 (`aggregate.ts:293-294`), and its comment justifies that with an invariant that does not hold here:
 
-`src/worker/store/aggregate.ts:290-292`
+[`src/worker/store/aggregate.ts#L290-L292`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L290-L292)
 
 > Keyed on the union-find ROOT of the cluster's identity space, never on a member: the smallest uri
 > moved whenever a member sorting before it landed, and the container cut in `findAllAggregatedMedia`

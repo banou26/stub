@@ -3,6 +3,12 @@ title: A view or a write
 description: "Which lines of the store change it forever, which ratchet one way, which merely append, and which compute an answer and forget it. Eighteen mutating call sites in the whole tree, and the two reads that are among them."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Ask one question of any line in the store and most of the confusion goes away: **does this change what
 the next reader sees, or does it only change what this reader is told?**
 
@@ -20,7 +26,7 @@ mistake in one lasts until the next render. A write is the store's memory, and t
 :::danger
 **Two of the store's primitives cannot be reversed, and one of them is the union.**
 
-`graph.link` (`src/worker/store/graph.ts:279-291`) calls `connect`, then `uf.union`, and `union` ends
+`graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)) calls `connect`, then `uf.union`, and `union` ends
 at `graph.ts:103` with `components.delete(oldRoot)`. That line destroys the record of which members
 came from which side, so nothing afterwards can be asked what the component would hold with one node
 removed. Grep the tree for an inverse and there is none: no `unlink`, no `split`, no `unmerge`
@@ -33,7 +39,7 @@ reached only from `resetStore` (`db.ts`), which is tests only and is not even ex
 no per-source layer and no provenance, so the previous value of a field is simply gone and no reader
 can ask what a given origin said.
 
-`src/worker/store/anomalies.ts:19-22`:
+[`src/worker/store/anomalies.ts#L19-L22`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L19-L22):
 
 > One source names one thing once. Two of its ids in a cluster means a union happened that the source
 > itself would refuse, and `graph.link` has no inverse, so it is permanent for the session.
@@ -160,7 +166,7 @@ flowchart TD
 
 *A dashed arrow crosses the read and write line. These two are the only ones in the store, and both sit on the paths that draw a card, which are the paths that run most often.*
 
-**The fuzzy pass, inside `getPage`.** `src/worker/resolvers/media/index.ts:127` calls
+**The fuzzy pass, inside `getPage`.** [`src/worker/resolvers/media/index.ts#L127`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L127) calls
 `fuzzyMergeMediaClusters` in the middle of assembling a page and re-reads the clusters when it
 returns true. That function ends with unions and edges (`fuzzy-merge.ts:659-666`), so rendering a
 listing can permanently change the store. What keeps it honest is that every verdict is checked twice,
@@ -264,7 +270,7 @@ The safety argument is the interesting half, `db.ts:465-468`:
 
 A view is allowed to make that argument. A union is not, because a union would carry the mistake into
 every other read for the session. The two mechanisms compose rather than compete:
-`tests/unit/worker/store/episode-merge.test.ts:33` pins `[kitsu:1, cr:1]` (a stated same-as group)
+[`tests/unit/worker/store/episode-merge.test.ts#L33`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/episode-merge.test.ts#L33) pins `[kitsu:1, cr:1]` (a stated same-as group)
 plus `[anizip:x-1]` (a view match on the number) coming out as one group of three.
 
 ## Where the line actually is

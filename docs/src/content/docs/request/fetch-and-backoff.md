@@ -3,9 +3,15 @@ title: Fetching, and backing off
 description: Every upstream request a source makes goes through one 80-line module with no imports. Four attempts, seven statuses, both spellings of retry-after, and a 500 that is deliberately left out.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 No source in this tree calls `globalThis.fetch`. Eighteen of the twenty-five built-in sources touch
 the network, and every one of them calls `ctx.fetch`, which is `fetchWithBackoff`, wired once per
-source when that source's private yoga is built (`src/worker/extractor.ts:533`). The wrapper is the whole of `src/worker/backoff.ts`, 80
+source when that source's private yoga is built ([`src/worker/extractor.ts#L533`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L533)). The wrapper is the whole of `src/worker/backoff.ts`, 80
 lines with no imports and no `console` call anywhere in it.
 
 That last detail decides how this feels from outside: **a retry is silent**. Three extra requests and
@@ -259,7 +265,7 @@ this module adds to the platform's request options, and it exists for exactly on
 > every user behind one node. An upstream that ties anything to the address a session was opened
 > from stays on the one node.
 
-One source sets it, and says where it does **not**: **AniList**, `src/sources/anilist/extractor.ts:407`,
+One source sets it, and says where it does **not**: **AniList**, [`src/sources/anilist/extractor.ts#L407`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L407),
 on the public GraphQL API only. The frontend fallback beside it is not spread, at `:403-405`:
 
 > NOT spread: its CSRF pair was minted through one node and anilist.co may well bind it to the
@@ -283,7 +289,7 @@ equals `{ spread: true, method: 'GET' }`.
 
 :::caution[The method is never checked, so a POST is retried like anything else]
 `withBackoff` has no idempotence test anywhere in it. AniList's queries go out as
-`method: 'POST'` (`src/sources/anilist/extractor.ts:400`), so a 504 on an AniList query is sent again,
+`method: 'POST'` ([`src/sources/anilist/extractor.ts#L400`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L400)), so a 504 on an AniList query is sent again,
 up to four times. That is safe **only** because every POST in this tree is a GraphQL read, which the
 upstream answers the same way however many times it is asked. Anything added later that writes
 upstream would be retried too, and nothing in the types would stop it.
@@ -302,7 +308,7 @@ failing response leaks it; nothing here can clean that up on the caller's behalf
 Nothing on this page writes to the store, and nothing on this page can be undone by retrying it
 differently. What follows can. A body that reaches a source becomes rows, and `upsertMedia` turns a
 `SAME_AS` claim between two RUN rows into `graph.link`, a union-find union with **no inverse**
-(`src/worker/store/db.ts:162-198`); scalars written by `graph.set` are last-write-wins. So the
+([`src/worker/store/db.ts#L162-L198`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L162-L198)); scalars written by `graph.set` are last-write-wins. So the
 question this loop answers, whether a 504 is the upstream's answer or just a bad second, is answered
 once and then written down. That is the whole argument for retrying 504 and not retrying 500. See
 [the fan-out](/request/fan-out/) for how a body leaves a source, and

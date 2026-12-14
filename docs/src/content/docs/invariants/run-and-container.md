@@ -3,6 +3,12 @@ title: RUN and CONTAINER
 description: "The two-value enum every row carries, the one-way door between its values, and the eight places in the tree that decide which value a row gets."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Two values, no third, and every media row in the store has one. `RUN` is one broadcast run: a cour, a
 film, the thing a card on the page shows and the thing episodes belong to. `CONTAINER` is a show, a
 series, a franchise page: the thing several runs are part of.
@@ -12,7 +18,7 @@ claims are applied in, and there are two of them, one per scope. So a claim whos
 about scope has no space to union in, and the store does the only honest thing left with it: it writes
 a directed edge from the run to the container and drops the sameness.
 
-`src/worker/resolvers/media/schema.gql:138-141`
+[`src/worker/resolvers/media/schema.gql#L138-L141`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L138-L141)
 
 > Which kind of thing a row names, and so which identity space its SAME_AS claims union in.
 >
@@ -22,7 +28,7 @@ a directed edge from the run to the container and drops the sameness.
 The enum itself is `schema.gql:143-148`, and each value carries its own line. `:144`: *One broadcast
 run: a cour, a film. The unit this store aggregates and the unit a card shows.* `:146`: *A show, a
 series, a franchise page: something several runs are part of.* The store mirrors the enum rather than
-importing the generated code, at `src/worker/store/types.ts:87-88`, with the same rule restated for a
+importing the generated code, at [`src/worker/store/types.ts#L87-L88`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/types.ts#L87-L88), with the same rule restated for a
 reader who is inside the store and never sees the schema (`types.ts:80-85`):
 
 > Which identity space a row lives in, mirroring `MediaScope` in the graphql schema.
@@ -84,7 +90,7 @@ store makes is carried entirely by `scopeOf` (`db.ts:91-92`) and by whatever wro
 reads. That is why this page is a list of the places a scope is decided: nothing downstream can
 second-guess them.
 
-The header of the file says what the separation is for, `src/worker/store/db.ts:7-12`:
+The header of the file says what the separation is for, [`src/worker/store/db.ts#L7-L12`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L7-L12):
 
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the
 > second, and nothing ever unions across them: a show-level id entering a run's cluster is what welded
@@ -93,7 +99,7 @@ The header of the file says what the separation is for, `src/worker/store/db.ts:
 > path then asserted sameness through one of them; `graph.link` is a union-find with no inverse).
 
 :::danger[A union in either space is permanent]
-`graph.link` (`src/worker/store/graph.ts:279-291`) is a union-find union. It reads both roots and, when
+`graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)) is a union-find union. It reads both roots and, when
 they differ, calls `uf.union(a, b)` (`graph.ts:82-105`), which ends at `graph.ts:103` with
 `components.delete(oldRoot)`: the record of which members came from which side is destroyed. The whole
 `UnionFind` surface is `has`, `find`, `union`, `component` and `allComponents` (`graph.ts:10-16`).
@@ -127,7 +133,7 @@ stateDiagram-v2
 
 *The same figure as on [scopes and relations](/write/scopes-and-relations/), repeated deliberately, because this is the page other pages send a reader to. Nothing leaves CONTAINER except the total reset, and the self-loop is the transition worth reading: a later row saying RUN is not an error and does not fail, it is simply not believed.*
 
-`src/worker/store/db.ts:142-145`
+[`src/worker/store/db.ts#L142-L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L142-L145)
 
 > Scope is STICKY toward CONTAINER: once any row for this uri said CONTAINER, a later row that says
 > RUN or says nothing does not flip it back. The failure with no inverse is a wrong SAME_AS, and
@@ -146,7 +152,7 @@ provenance on a field, so nothing afterwards can ask what a given origin said. S
 [the graph](/write/graph/).
 :::
 
-`tests/unit/worker/store/container-scope.test.ts:80-94` pins the door shut with three upserts of one
+[`tests/unit/worker/store/container-scope.test.ts#L80-L94`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-scope.test.ts#L80-L94) pins the door shut with three upserts of one
 uri, CONTAINER then RUN then a row with no scope at all, asserting `CONTAINER` at the end. It then
 makes a `RUN x RUN` `SAME_AS` claim against that uri and asserts the cluster is still a singleton, so
 the flip attempt cannot buy a union either.
@@ -224,7 +230,7 @@ Eight sites, in the order the figure walks them.
 
    The copy matters twice: the caller's own object is not mutated, and the target can never reach a
    run's union by any later route, because the ratchet holds the stamp.
-4. **`normalizeToStoreMedia`**, `src/worker/store/normalize.ts:44`:
+4. **`normalizeToStoreMedia`**, [`src/worker/store/normalize.ts#L44`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L44):
    `scope: (media.scope as StoreMedia['scope']) ?? 'RUN',`. The graphql row's `scope` is nullable
    (`schema.gql:355`: *Which identity space this row lives in. An absent value reads as RUN.*), and this
    is where the absence becomes a value. `normalize.ts:10-11`: *a source that says nothing about scope is
@@ -240,7 +246,7 @@ Eight sites, in the order the figure walks them.
    > and `upsertMedia` derives the relation from the two scopes exactly as it does for a row a source
    > stamped CONTAINER itself.
 6. **The sticky read in `upsertMedia`**, `db.ts:146`, the ratchet above.
-7. **`scopeOfCluster` at aggregate time**, `src/worker/store/aggregate.ts:264-265`, with its rule stated
+7. **`scopeOfCluster` at aggregate time**, [`src/worker/store/aggregate.ts#L264-L265`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L264-L265), with its rule stated
    at `:263`:
    ```ts
    // a cluster is a container only when nothing in it names a run: a legacy mixed cluster is a run
@@ -252,7 +258,7 @@ Eight sites, in the order the figure walks them.
    way. It is also not cosmetic: `clusterId(uris, scopeOfCluster(medias))` (`aggregate.ts:310` and
    `:321`) passes it straight into `graph.componentId` as the identity space to mint the aggregate's
    `_id` in, so the cluster scope decides which union-find the id a client holds is keyed on.
-8. **`profileCluster`'s copy of that rule**, `src/worker/store/fuzzy-merge.ts:283-285`, with its own
+8. **`profileCluster`'s copy of that rule**, [`src/worker/store/fuzzy-merge.ts#L283-L285`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L283-L285), with its own
    wording of the same sentence: *a cluster is a container only when every member is: a legacy mixed
    cluster still names a run*. The profile's scope then decides which of the three handle-less link
    functions the fuzzy pass is allowed to call (`fuzzy-merge.ts:659-664`), under a comment worth the
@@ -347,7 +353,7 @@ Two comments in the tree say `SHOW_LEVEL_ORIGINS` is consulted on one end of a c
 > Adding appletv to SHOW_LEVEL_ORIGINS does not help; db.ts tests the handle side only and Apple TV
 > emits itself as the mediaUri.
 
-and `tests/unit/worker/store/season-separation.test.ts:239-241` repeats it, quoting a call by name:
+and [`tests/unit/worker/store/season-separation.test.ts#L239-L241`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L239-L241) repeats it, quoting a call by name:
 *db.ts tests `SHOW_LEVEL_ORIGINS.has(originOf(handleUri))`, the handle side only*. No such call exists.
 The only read of the Set is inside `scopeOf`, at `db.ts:92`, and it takes whatever uri it is handed:
 `SHOW_LEVEL_ORIGINS.has(originOf(uri))`.
@@ -355,13 +361,13 @@ The only read of the Set is inside `scopeOf`, at `db.ts:92`, and it takes whatev
 **The code disagrees, and it is symmetric.** `scopeOf` is applied to both ends of every claim, at
 `db.ts:185` and `db.ts:186`, and it is applied to the row's own uri in the rows loop at `db.ts:146`, so
 a show-level origin arriving as the `mediaUri` is corrected exactly as one arriving as the `handleUri`
-is. `tests/unit/worker/store/container-scope.test.ts:114-126` pins the row-side half directly: it
+is. [`tests/unit/worker/store/container-scope.test.ts#L114-L126`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-scope.test.ts#L114-L126) pins the row-side half directly: it
 upserts `imdb:tt13303712` stamped `RUN`, and asserts *the stored row says what the backstop reads*,
 `CONTAINER`.
 
 Those comments describe the code as it was before the scope refactor, when a show-level origin was
 handled by rewriting the **relation** of a handle to `PART_OF` rather than by scoping the **uri**.
-`db.ts:28-32` records that changeover in the first person, and `src/sources/imdb/extractor.ts:13` is a
+`db.ts:28-32` records that changeover in the first person, and [`src/sources/imdb/extractor.ts#L13`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L13) is a
 third comment still written against the old shape (*demotes every imdb handle to PART_OF*): nothing
 rewrites a relation any more.
 

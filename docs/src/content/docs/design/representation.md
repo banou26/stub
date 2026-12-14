@@ -3,6 +3,12 @@ title: The representation
 description: "The graph, the edge model, the plugins and the read path that replace the union-find store, with every threshold cited."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current overview](/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Stub's store becomes a graph: a Cypher store inside the worker, every source answer kept byte for
 byte, every merge decision a plugin that writes only rows stamped with its own id, and a read path
 that is a lookup of what the plugins materialized.
@@ -52,7 +58,7 @@ Everything in sections 2 to 7 is derived from these.
 
 - **G1, nothing wrong is ever shown; missing is acceptable.** A row, a button or a field is drawn only
   when an edge path the read is allowed to walk backs it. A refusal renders as absence. This is the
-  exchange rate at `src/sources/crunchyroll/extractor.ts:361-364`: a missing row is a nuisance, a
+  exchange rate at [`src/sources/crunchyroll/extractor.ts#L361-L364`](https://github.com/banou26/stub/blob/5fc056349c6d1dc1d05a261fe6691f21659d66e0/src/sources/crunchyroll/extractor.ts#L361-L364): a missing row is a nuisance, a
   wrong row is a lie about what the user is about to watch.
 - **G2, every shown fact is traceable.** Each field names the source row and the answer it came from;
   each plugin edge names its plugin, its reason and the edges it was derived from. "Why is this here"
@@ -85,7 +91,7 @@ Everything in sections 2 to 7 is derived from these.
    because the merged cluster's profile drifted. Contradicting evidence is finite, since each source
    row lands once, so within a session links accumulate except on contradiction. That is the
    termination argument the union-find's monotonicity used to carry
-   (`src/worker/resolvers/media/index.ts:55-56`), restored without the union.
+   ([`src/worker/resolvers/media/index.ts#L55-L56`](https://github.com/banou26/stub/blob/5fc056349c6d1dc1d05a261fe6691f21659d66e0/src/worker/resolvers/media/index.ts#L55-L56)), restored without the union.
 3. **One chokepoint for sameness.** Every `SAME_AS` that can reach a cluster, whether a source handle, a
    `similarMedia` answer or a title match, passes the same ten guards in the same writer (5.2). A title
    match also has to clear four gates of its own (format, season, date, companion, 5.4 P3) that an id
@@ -411,7 +417,7 @@ Not added, deliberately:
 ### 3.3 Provenance values, and the one that is only a pointer
 
 - `source`: a resolver's own handle. Consumed by every plugin.
-- `ask`: a `similarMedia` answer the app's consumer wrote as a claim (`src/worker/similar-consumer.ts:508`
+- `ask`: a `similarMedia` answer the app's consumer wrote as a claim ([`src/worker/similar-consumer.ts#L508`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L508)
   writes it as `SAME_AS`; a `containing` answer writes `PART_OF`, 4.4). Consumed like `source`; the
   answer's own row lands through the answering extractor as today.
 - `seed`: the offline source's identity handles. Consumed like `source`.
@@ -562,7 +568,7 @@ carry different `anilist`, `mal` and `kitsu` ids and sit about 91 days apart (`f
 ### 4.1 What is kept, and the one change to the hook
 
 - `useOnResolve`, installed once in `makeExtractor` so every source and every plugin source goes
-  through it (`src/worker/extractor.ts:471-497`). Its three consequences stay: it fires on the return
+  through it ([`src/worker/extractor.ts#L471-L497`](https://github.com/banou26/stub/blob/5fc056349c6d1dc1d05a261fe6691f21659d66e0/src/worker/extractor.ts#L471-L497)). Its three consequences stay: it fires on the return
   value, not the selection; episodes are written only when the `episodes` field is actually resolved
   (10 rows through a document that selected them, 0 through the `similarMedia` document that did not,
   2026-09-10); the media inserter never writes `media.episodes` itself.

@@ -3,6 +3,12 @@ title: What a source may mint
 description: "src/sources/utils.ts is where an identity claim and a containment edge are told apart, and only one of the two has an inverse."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A source never writes to the store. It builds objects and hands them back, and every object it builds
 comes out of one 567 line module, `src/sources/utils.ts`. Two of its exports are one line each, and
 the difference between them is the difference between a link that can be undone and a weld that
@@ -50,11 +56,11 @@ flowchart LR
 
 *One rose node on the figure, and `partOf` cannot reach it by any route: the CONTAINER stamp it puts on its copy is what makes the first decision come out "two scopes" no matter what the claim said.*
 
-The routing is `src/worker/store/db.ts:187-197`: the cross-scope edge at `db.ts:190`, the union at
+The routing is [`src/worker/store/db.ts#L187-L197`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L187-L197): the cross-scope edge at `db.ts:190`, the union at
 `db.ts:193`, the `PART_OF` edge at `db.ts:196`. The 2x2 those two decisions implement is written out
 as a table in the comment at `db.ts:166-169`, and the sentence under it is the whole design:
 
-`src/worker/store/db.ts:171`
+[`src/worker/store/db.ts#L171`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L171)
 
 > Guesses go on edges, which are deletable; only asserted sameness within one scope goes on a union.
 
@@ -84,7 +90,7 @@ pins both halves, including `expect(show.scope).toBe('RUN')` on the input after 
 
 :::danger
 **`graph.link` has no inverse, and `sameAs` is the only way to reach it.**
-`graph.link` (`src/worker/store/graph.ts:279-291`) is a union-find union. The `UnionFind` surface is
+`graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)) is a union-find union. The `UnionFind` surface is
 `has`, `find`, `union`, `component` and `allComponents`, declared at `graph.ts:10-16`: there is no
 split, no unlink, no disunion anywhere in the repo, and `union` ends by deleting the old root's
 component record, which destroys the record of which members came from which side. Two media welded
@@ -93,7 +99,7 @@ by a `sameAs` stay welded until `resetStore()`, which is tests only.
 What it costs when the id names a show rather than a run is measured, and the schema says so where a
 producer will read it:
 
-`src/worker/resolvers/media/schema.gql:92-99`
+[`src/worker/resolvers/media/schema.gql#L92-L99`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L92-L99)
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -108,7 +114,7 @@ producer will read it:
 for a uri has said CONTAINER, `db.ts:146` refuses to let a later row saying RUN, or saying nothing,
 flip it:
 
-`src/worker/store/db.ts:142-145`
+[`src/worker/store/db.ts#L142-L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L142-L145)
 
 > Scope is STICKY toward CONTAINER: once any row for this uri said CONTAINER, a later row that says
 > RUN or says nothing does not flip it back. The failure with no inverse is a wrong SAME_AS, and
@@ -295,7 +301,7 @@ That last sentence is the bottom of the figure, and it is implemented in two pla
 the claims loop then finds no row for it (`db.ts:179-183`) and defers. The store's own comment names
 this function as the thing it is defending against:
 
-`src/worker/store/db.ts:99-103`
+[`src/worker/store/db.ts#L99-L103`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L99-L103)
 
 > The fields that NAME a row rather than describe it. A row carrying nothing else is a placeholder
 > rebuilt from a uri (`buildHandlesFromUri` in sources/utils.ts mints one per sibling of an aggregated
@@ -378,11 +384,11 @@ distinction, and the comment on the second is the rule every consumer has to obe
 
 The rule is enforced. The helpers are not the thing enforcing it: a grep of the whole tree, tests
 included, finds no caller of either function outside its own definition. Every site that needs the
-filter open-codes it instead, at `src/worker/store/aggregate.ts:104`,
+filter open-codes it instead, at [`src/worker/store/aggregate.ts#L104`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L104),
 `src/router/watch/index.tsx:47`, `src/router/home/media-details.tsx:312` and
-`src/router/home/episode-origins.ts:19`. The heaviest enforcement is a different shape again: the store
+[`src/router/home/episode-origins.ts#L19`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/router/home/episode-origins.ts#L19). The heaviest enforcement is a different shape again: the store
 does not filter PART_OF handles out, it cuts the subtree under them, at
-`src/worker/store/aggregate.ts:145`, which returns `[{ ...handle.node, handles: [] }]` for a PART_OF
+[`src/worker/store/aggregate.ts#L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L145), which returns `[{ ...handle.node, handles: [] }]` for a PART_OF
 node and recurses only through SAME_AS. That figure belongs to
 [from an answer to a row](/write/answer-to-row/); what matters here is that the comment above these
 two unused exports is where the rule is written down.
@@ -398,7 +404,7 @@ and its comment is a measurement:
 
 It is read by `titleSimilarity` and `searchScore` in this file, by
 `isGenericEpisodeTitle` and the episode-title rule in `src/sources/similar.ts:109` and `:203`, and by
-`src/worker/store/fuzzy-merge.ts:122`.
+[`src/worker/store/fuzzy-merge.ts#L122`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L122).
 
 **`makeMovieEpisode`** (`utils.ts`) exists because a film has to reach the same playback path
 an episode does, and it carries one constraint that reads as arbitrary and is not:
@@ -414,7 +420,7 @@ an episode does, and it carries one constraint that reads as arbitrary and is no
 > every episode with a null episodeNumber, and groups the rest by that number,
 > which is what merges one movie's per-source episodes into a single row.
 
-That resolver is `src/worker/resolvers/media/index.ts:203`, `.filter(ep => ep.episodeNumber != null)`,
+That resolver is [`src/worker/resolvers/media/index.ts#L203`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L203), `.filter(ep => ep.episodeNumber != null)`,
 and the grouping it feeds is `:211-212`. `episodeNumber: 1` is set in `makeMovieEpisode`, after the field
 copies and before `...overrides`, so an override can still remove it. The same rule is stated twice in
 the file, once as a line comment at `utils.ts:107` and once in the doc block below it.

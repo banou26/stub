@@ -3,11 +3,17 @@ title: Season-scoped ids
 description: The only honest way to be a RUN against a catalogue that models shows. Four id shapes, the one line that refuses to write anyone else's numbering into a provider's id space, and the residue season scoping bounds but cannot close.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every media in stub is one run. A cour, a film, the thing a card shows and the thing episodes hang
 off. Almost every catalogue stub asks models a **show**, and hands back one id for the whole of it.
 
 That is not a formatting difference. An id is an identity claim, and a claim becomes
-`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at `src/worker/store/db.ts:193`. So a
+`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193). So a
 source that mints the show's id on each of its runs is not being vague, it is asserting that those
 runs are the same media, once per run, permanently.
 
@@ -33,7 +39,7 @@ one component.*
 
 :::danger[A season-scoped id is the last thing between a run and a union]
 `sameAs` becomes `graph.link`, which is a union-find union with **no inverse**
-(`src/worker/store/db.ts:193`). Two media handed the same uri are one component for the rest of the
+([`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193)). Two media handed the same uri are one component for the rest of the
 session, and the merged component then goes on to weld a third. Nothing splits it. The whole subject
 of this page is one question asked at mint time, because there is no second chance to ask it.
 :::
@@ -74,7 +80,7 @@ The conditions in that figure are real lines. The first is JustWatch's
 (`src/sources/justwatch/extractor.ts:470`), and every source in the ordinal family has its own
 spelling of it, listed [below](#when-there-is-no-season-nobody-guesses-one). The two mint expressions
 are `src/sources/justwatch/extractor.ts:474` and `src/sources/appletv/extractor.ts:105`. The third is
-`src/sources/tmdb/extractor.ts:271`.
+[`src/sources/tmdb/extractor.ts#L271`](https://github.com/banou26/stub/blob/fb81eb53db29e4362dd92aaf892dfbbd6c67a616/src/sources/tmdb/extractor.ts#L271).
 
 | shape | function | mints for | example |
 | --- | --- | --- | --- |
@@ -166,10 +172,10 @@ The ordinal shapes are only reproducible while the number comes off the catalogu
 TMDB reads the show's seasons out of its scraped season list (`/tv/<id>/seasons`, since the show page
 links only the latest season) and pins the season from the uri when the uri
 already carries one (`pinned ?? await resolveSeasonNumber(...)`,
-`src/sources/tmdb/extractor.ts:271`). The failure mode is a number arriving from somewhere else, and
+[`src/sources/tmdb/extractor.ts#L271`](https://github.com/banou26/stub/blob/fb81eb53db29e4362dd92aaf892dfbbd6c67a616/src/sources/tmdb/extractor.ts#L271)). The failure mode is a number arriving from somewhere else, and
 there is a measured one in the file:
 
-`src/sources/tmdb/extractor.ts:311`
+[`src/sources/tmdb/extractor.ts#L311`](https://github.com/banou26/stub/blob/fb81eb53db29e4362dd92aaf892dfbbd6c67a616/src/sources/tmdb/extractor.ts#L311)
 
 > spelled out so map's index never lands in seasonNumber: it minted the first row as '&lt;id&gt;-s0'
 
@@ -182,8 +188,8 @@ well-formed, precise, entirely invented id.
 Every source in the ordinal family refuses rather than falling back to the bare id on a linking path.
 
 - justwatch, `src/sources/justwatch/extractor.ts:470`: `if (opts.seasonNumber == null && showRequiresSeason(node.objectType)) return null`, with the comment above it reading *refusing to build the media is the point*. A movie is exempt, because `showRequiresSeason` is `objectType !== 'MOVIE'` (`src/sources/justwatch/id.ts:35`) and a film has no seasons to be confused between.
-- tmdb, `src/sources/tmdb/extractor.ts:274`: `if (seasonNumber == null && show.seasons.length > 1) return undefined`. The one exception is the show's own card: asked by an address naming TMDB alone, or one no other source has split into runs within the wait, it answers the show itself, a CONTAINER carrying its season list, and the page opens the first season from there; a show of one season carries that season's episodes instead, as TVmaze's does, since its page opens none. Until 2026-10-25 a show of one season was answered as its run, which nothing on the page named, so such a page drew nothing (HOR-1004). A card naming other sources waits for the run its page follows to, and the season it answers is dated by its first episode, which is what lets `plugin:title` put it in that run. A run whose title names no season is placed by its episode count against the counts the season list names, so no season's own page is fetched for it. Two limits stay: two seasons premiering within 45 days, or in one year with a premiere on the 1st of a month, weld (`tests/unit/worker/graph/show-seasons-weld.test.ts`), and a run dated on the other side of New Year from TMDB's first episode lands in another year bucket and stays out.
-- tvmaze, `src/sources/tvmaze/extractor.ts:222`: `if (seasonNumber == null && candidates.length > 1 && !ownAddress) return undefined`. The exception is the same as TMDB's, for an address naming TVmaze alone or beside the show's IMDb id, which the show's answer carries and which names no run: it answers the show at once, a CONTAINER carrying its season list (none for an anime), and the page opens the first season from there. Until 2026-10-25 it waited out the 15 s for a run nothing else could name and refused the show, so such a page drew nothing (HOR-1003).
+- tmdb, [`src/sources/tmdb/extractor.ts#L274`](https://github.com/banou26/stub/blob/fb81eb53db29e4362dd92aaf892dfbbd6c67a616/src/sources/tmdb/extractor.ts#L274): `if (seasonNumber == null && show.seasons.length > 1) return undefined`. The one exception is the show's own card: asked by an address naming TMDB alone, or one no other source has split into runs within the wait, it answers the show itself, a CONTAINER carrying its season list, and the page opens the first season from there; a show of one season carries that season's episodes instead, as TVmaze's does, since its page opens none. Until 2026-10-25 a show of one season was answered as its run, which nothing on the page named, so such a page drew nothing (HOR-1004). A card naming other sources waits for the run its page follows to, and the season it answers is dated by its first episode, which is what lets `plugin:title` put it in that run. A run whose title names no season is placed by its episode count against the counts the season list names, so no season's own page is fetched for it. Two limits stay: two seasons premiering within 45 days, or in one year with a premiere on the 1st of a month, weld (`tests/unit/worker/graph/show-seasons-weld.test.ts`), and a run dated on the other side of New Year from TMDB's first episode lands in another year bucket and stays out.
+- tvmaze, [`src/sources/tvmaze/extractor.ts#L222`](https://github.com/banou26/stub/blob/ec8047630183c02ab679748addc31d94731b0c4c/src/sources/tvmaze/extractor.ts#L222): `if (seasonNumber == null && candidates.length > 1 && !ownAddress) return undefined`. The exception is the same as TMDB's, for an address naming TVmaze alone or beside the show's IMDb id, which the show's answer carries and which names no run: it answers the show at once, a CONTAINER carrying its season list (none for an anime), and the page opens the first season from there. Until 2026-10-25 it waited out the 15 s for a run nothing else could name and refused the show, so such a page drew nothing (HOR-1003).
 - unogs, `src/sources/unogs/extractor.ts:254`: `if (requireSeason && seasonNumber == null && title.vtype === 'series') return undefined`, and `requireSeason` is passed `true` only where cluster handles are attached, because that is the only path that can weld.
 - appletv, `src/sources/appletv/extractor.ts:102`: it does not refuse, it demotes. `const scope = scoped || content.type === 'Movie' ? 'RUN' : 'CONTAINER'`, so the bare show id is still emitted and the store keeps it out of every run's identity space instead.
 
@@ -289,7 +295,7 @@ Not at the origin. Simkl mints no `tmdb` handle at all for exactly this reason, 
 > would throw away those correct handles to fix a bare id minted somewhere else. The refusal belongs
 > at the source that cannot make an honest id, which is this one.
 
-`SHOW_LEVEL_ORIGINS` is one entry, `new Set(['imdb'])` (`src/worker/store/db.ts:42`), and it is a
+`SHOW_LEVEL_ORIGINS` is one entry, `new Set(['imdb'])` ([`src/worker/store/db.ts#L42`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L42)), and it is a
 ratchet: a uri of that origin is a CONTAINER whatever row it arrived in, permanently.
 :::
 
@@ -317,7 +323,7 @@ flowchart LR
   class L irrev
 ```
 
-*`SEASON_DATE_WINDOW` is `45 * 24 * 60 * 60 * 1000` at `src/sources/catalogue-gate.ts:230`, and the scope branch is `src/worker/store/db.ts:187-193`. A season-scoped row is RUN on both sides, so the lower branch is the one that runs. The gate is called once per cluster and each call sees one candidate, so the collision in the middle of this figure is invisible from inside it.*
+*`SEASON_DATE_WINDOW` is `45 * 24 * 60 * 60 * 1000` at `src/sources/catalogue-gate.ts:230`, and the scope branch is [`src/worker/store/db.ts#L187-L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L187-L193). A season-scoped row is RUN on both sides, so the lower branch is the one that runs. The gate is called once per cluster and each call sees one candidate, so the collision in the middle of this figure is invisible from inside it.*
 
 `src/sources/catalogue-gate.ts:17-23`
 

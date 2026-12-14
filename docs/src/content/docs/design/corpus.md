@@ -3,12 +3,18 @@ title: The corpus
 description: "249 hand-decided cases about what a set of source rows means, the season walk that produced them, and the harness that runs them against any store."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current overview](/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 The corpus is the acceptance test of the redesign. It is 249 JSON files under `tests/corpus/cases/`,
 each one a statement about what a set of source rows MEANS: which of them describe one work, which
 describe different works, which holds which, which two rows are one broadcast episode, and how many
 episode rows the result may draw. A case names no function and imports nothing from `src/`, so the
 union-find store of today and the graph of [the representation](/design/representation/) are run
-against exactly the same answers by writing one adapter (`tests/corpus/run.ts:41-63`).
+against exactly the same answers by writing one adapter ([`tests/corpus/run.ts#L41-L63`](https://github.com/banou26/stub/blob/a4097141715b832a213e339b59258daef0f84351/tests/corpus/run.ts#L41-L63)).
 
 It exists because the store is being replaced and the four suites that hold the expensive answers all
 die with it: each drives `upsertMedia`, `aggregateMedia` and `resetStore` directly. The corpus is
@@ -127,7 +133,7 @@ is refused, because an unchecked assertion is not a label but a guess with a fil
 `pending` is not `knownGap`. A gap says the expectation is wrong and the case is what changes; pending
 says the expectation is right and the question cannot be put yet. A pending case asserts `together` and
 `apart` exactly as any other and prints the rest as a waiting list, naming what the store answered
-(`tests/corpus/run.ts:313-315`). When every pending expectation is met the harness says so on each run,
+([`tests/corpus/run.ts#L313-L315`](https://github.com/banou26/stub/blob/a4097141715b832a213e339b59258daef0f84351/tests/corpus/run.ts#L313-L315)). When every pending expectation is met the harness says so on each run,
 so nothing has to remember to check.
 
 ## The three commands
@@ -150,7 +156,7 @@ fails if the second ingest writes anything, a plugin fails, or the merge keeps c
 `tests/unit/tools/replay-answers.test.ts` runs the tool on the fixture dump in
 `tests/unit/tools/fixtures/`, so the tool cannot stop starting without a red test.
 
-The walk carries its own control (`scripts/walk-season-answers.mjs:42-51`): the first page must yield
+The walk carries its own control ([`scripts/walk-season-answers.mjs#L42-L51`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/scripts/walk-season-answers.mjs#L42-L51)): the first page must yield
 rows about the WORK from at least three distinct origins, or the walk stops and says the recording path
 is not working. Counting rows by origin alone is not enough, because every source writes one row
 describing itself: on one page 24 origins wrote a row and 8 of them said anything about the work.
@@ -192,7 +198,7 @@ season was walked again: the numbers above are the second dump.
 Every one of the 17 disagreements is today's bug, not a wrong label. They live in
 `tests/corpus/known-disagreements.json` with a reason each, and `runCorpus`'s `known` option asserts
 that each one PERSISTS: a listed case must still fail, a case not listed must pass, and a listed slug
-with no case file fails the run (`tests/corpus/run.ts:247-283`). The replacement store runs with no
+with no case file fails the run ([`tests/corpus/run.ts#L247-L283`](https://github.com/banou26/stub/blob/a4097141715b832a213e339b59258daef0f84351/tests/corpus/run.ts#L247-L283)). The replacement store runs with no
 such list.
 
 ## The two repairs, and the rule they produced
@@ -213,7 +219,7 @@ with the labels, all of them defects.
 ## Adding a case by hand
 
 Write `tests/corpus/cases/<slug>.json` and run the suite. There is no registry to update: `loadCases`
-reads the directory (`tests/corpus/run.ts:70`). Assert both directions, write `why` in terms of the
+reads the directory ([`tests/corpus/run.ts#L70`](https://github.com/banou26/stub/blob/a4097141715b832a213e339b59258daef0f84351/tests/corpus/run.ts#L70)). Assert both directions, write `why` in terms of the
 works, add a `checked` stamp if the case carries any of the five checked expectations, and mark it
 `pending` if no store can be asked its containment or episode questions yet. Then redden it: break the
 behaviour the case is about, watch the case fail, restore. A case that no mutation can redden is a case

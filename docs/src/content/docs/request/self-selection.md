@@ -3,7 +3,13 @@ title: How a source recognises itself
 description: The fan-out has no origin test, so every source decides for itself whether a question is about it. Four answers, one uri lookup rule, and the one branch that mints a permanent claim.
 ---
 
-Nothing filters the fan-out. `joinFanout` (`src/worker/extractor.ts:746-766`) contains exactly one
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
+Nothing filters the fan-out. `joinFanout` ([`src/worker/extractor.ts#L746-L766`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L746-L766)) contains exactly one
 test and it is `if (fanout.joined.has(extractor)) return`; it never reads the uri, never reads
 `origin`, never reads `supportedUris`. Open `ag:(anilist:166873)` and all 25 built-in sources are
 subscribed with the same document and the same variables, in one loop, at once.
@@ -16,7 +22,7 @@ asked one millisecond too early answers "not mine" and ends: see [the re-ask](/r
 ## Four answers, and only one of them writes
 
 A source is handed one string, `input.uri`. It has four ways out, and Crunchyroll
-(`src/sources/crunchyroll/extractor.ts:571-579`) is the only built-in source that takes all four:
+([`src/sources/crunchyroll/extractor.ts#L571-L579`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L571-L579)) is the only built-in source that takes all four:
 
 | answer | condition | what the caller gets |
 | --- | --- | --- |
@@ -30,7 +36,7 @@ that recognised itself and found nothing upstream both yield `{ media: null }`, 
 downstream can tell them apart. That costs nothing today, because on the `MEDIA` path the fan-out
 discards every payload: `joinFanout`'s subscribe callback returns immediately unless
 `fanout.extractUris` is set, and the only caller in the codebase that sets it is
-`Subscription.mediaPage` (`src/worker/resolvers/media/index.ts:97-107`). Answers reach the page by
+`Subscription.mediaPage` ([`src/worker/resolvers/media/index.ts#L97-L107`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L97-L107)). Answers reach the page by
 being written into the store, not by being returned.
 
 ## Crunchyroll's `Subscription.media`, every branch
@@ -62,7 +68,7 @@ flowchart TD
 
 *Every path ends at the same terminal, and that is the point of the figure: the resolver yields once and is finished, whatever it decided.*
 
-The whole resolver is seven lines, at `src/sources/crunchyroll/extractor.ts:571-579`:
+The whole resolver is seven lines, at [`src/sources/crunchyroll/extractor.ts#L571-L579`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L571-L579):
 
 ```ts
 media: {
@@ -102,7 +108,7 @@ Branch by branch:
 
 Every one of the four paths above is `return yield { ... }` or a bare final `yield`. None of them
 completes without yielding, and the reason is stated where the default resolvers are built,
-`src/worker/extractor.ts:459-462`:
+[`src/worker/extractor.ts#L459-L462`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L459-L462):
 
 > most sources cannot answer show-plus-evidence, and the default has to YIELD that rather than end: a
 > subscription generator that completes without yielding makes yoga respond 204 No Content, which the
@@ -110,14 +116,14 @@ completes without yielding, and the reason is stated where the default resolvers
 
 Yielding once and ending is also what makes the re-ask necessary. The uri was captured at subscribe
 time; when another source contributes `cr:` a second later, this generator is already finished. There
-is no retry inside it, which is why `askOrigins` (`src/worker/extractor.ts:825-839`) opens a *new*
+is no retry inside it, which is why `askOrigins` ([`src/worker/extractor.ts#L825-L839`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L825-L839)) opens a *new*
 subscription rather than poking the old one.
 
 :::danger[Answer 4 is irreversible]
 `buildHandlesFromUri` (`src/sources/utils.ts`) returns one `sameAs(...)` handle per sibling
 the aggregated uri names. Every `SAME_AS` handle whose two ends share a scope becomes
-`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at `src/worker/store/db.ts:193`, and
-`graph.link` (`src/worker/store/graph.ts:279-291`) is a union-find union. **There is no inverse.**
+`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193), and
+`graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)) is a union-find union. **There is no inverse.**
 The graph's whole surface is `set, registerLabel, setLabel, labeled, get, has, alias, resolve, link,
 connect, neighbours, root, componentId, edge, targets, sources, cluster, clusters, clear`
 (`graph.ts:377-382`): no `unlink`, no split, nothing but `clear` for the entire store. A wrong

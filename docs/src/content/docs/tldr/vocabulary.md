@@ -1,81 +1,64 @@
 ---
 title: Vocabulary, in one table
-description: "The sixteen words every other page uses without stopping to define them, each with the line that decides it."
+description: How a source ID, a claim, a cluster and a published title fit together.
 ---
 
-Read this first. Nothing else on the site re-explains these, and four of them get used
-interchangeably in conversation while meaning four different things.
-
-They stack. A **uri** names one source's row, a **claim** about two uris becomes a **component**, the
-rows of that component are a **cluster**, and an **aggregate** of the cluster is what a page renders.
+A link like `ag:(anilist:108465)` tells the worker where to start looking. A source can name another
+catalogue's ID before that catalogue answers. The graph keeps those pointers separate from the
+membership it uses to build a title.
 
 ```mermaid
-flowchart LR
-  classDef irrev fill:#b03f33,stroke:#e0796f,color:#ffffff
-  classDef ratchet fill:#8f5a0e,stroke:#f2b45c,color:#ffffff
-  classDef view fill:#4572b5,stroke:#8db0de,color:#ffffff
-  classDef refuse fill:#46464b,stroke:#8b8c93,color:#f2f2f4
-
-  U["uri<br/><small>origin:id, naming ONE source's row</small>"] --> ROW[("row<br/><small>graph.nodes, merged by lastWriteLongestArray</small>")]
-  U --> CLAIM["claim<br/><small>mediaUri, handleUri, relation</small>"]
-  CLAIM --> D{"one scope, and SAME_AS?<br/><small>claimed === 'SAME_AS' && mediaScope === handleScope</small>"}
-  D -->|"sameness: graph.link, a union with no inverse"| CMP["component<br/><small>a set of KEYS in one union-find</small>"]
-  D -->|"crosses scopes: read as PART_OF, an edge"| EDGE["graph.edge<br/><small>append only, unions nothing</small>"]
-  CMP --> CL["cluster<br/><small>the ROWS of the component; a rowless key is skipped</small>"]
-  ROW --> CL
-  CL --> AGG["aggregate<br/><small>one GQLMedia, uri ag:(members, sorted)</small>"]
-
-  class CMP irrev
-  class CL,AGG view
+flowchart TD
+  U["Address with source IDs"] --> Q["Ask eligible sources"]
+  Q --> A[("Answer log")]
+  A --> M["Source rows and claims"]
+  M --> L["Graph rules evaluate links"]
+  L --> C["MEMBER_OF groups rows into a Cluster"]
+  C --> V["Published card, media and episode list"]
+  U --> R["Resolve the address"]
+  V --> R
+  R --> P["Title page"]
 ```
 
-*Blue is recomputed on every read and persists nothing. Rose has no inverse.*
+The source and derived tables are defined in `src/worker/graph/schema.ts`.
 
-| word | what it is | where it is decided |
-| --- | --- | --- |
-| origin | the short name a source publishes under: `anilist`, `cr`, `jw`, `imdb` | `store/db.ts:44` |
-| uri | `origin:id`, naming one source's row. Never a work | `utils/uri.ts:3` |
-| aggregated uri | `ag:(uri,uri)` with an optional `-episodeId` tail, naming a work as a cluster | `utils/uri.ts:95`, `:97` |
-| handle | `{ node, relation }`: one row pointing at another, with a claim attached | `media/schema.gql:263` |
-| handle relation | `SAME_AS` or `PART_OF`. Only `SAME_AS` unions | `store/types.ts:28` |
-| media relation | thirteen narrative values (`SEQUEL`, `ADAPTATION`, ...). Unions nothing, ever | `store/types.ts:38` |
-| scope | `RUN` or `CONTAINER`: which identity space this row's sameness unions in | `store/types.ts:87`, `db.ts:91` |
-| run | one broadcast run: a cour, a film. The unit a card shows and episodes belong to | `media/schema.gql:144` |
-| container | a show, a series, a franchise page: something several runs are part of | `media/schema.gql:146` |
-| claim | a handle flattened to `{ mediaUri, handleUri, relation? }` on its way to the store | `store/db.ts:110` |
-| row | one source's stored `Media`, merged field by field rather than replaced | `store/graph.ts:124`, `:388` |
-| component | a set of KEYS in one union-find. May hold keys no row describes | `store/graph.ts:107` |
-| cluster | the ROWS of a component. A rowless member is silently skipped | `store/graph.ts:316` |
-| aggregate | one `GQLMedia` computed from a cluster, `_id` a component uuid rather than a uri | `store/aggregate.ts:306`, `:293` |
-| view | anything computed per read and never written back | `store/consensus.ts:247` |
-| tier | the top score band, the only one a numeric consensus consults | `store/consensus.ts:44` |
+| Term | Meaning |
+| --- | --- |
+| Origin | The prefix a source publishes under. Jikan uses `mal` and Crunchyroll uses `cr`. |
+| URI | An `origin:id` such as `anilist:108465`. It identifies a source record. |
+| Aggregated URI | An address such as `ag:(anilist:108465)`. It can name several IDs and carry an optional `-episodeId` suffix. |
+| Answer | A resolver result logged by content. Repeating the same result for the same origin, kind and URI adds no new row. |
+| Row | A source's description of one media or episode, combined from its answers field by field. |
+| Placeholder | A named media ID the owning source has yet to describe. It can prompt a lookup. |
+| Handle | A source's reference to another record, carrying a node and a relation. |
+| Claim | A `CLAIMS` edge recording who asserted a relationship and where it came from. An address can supply a pointer without establishing identity. |
+| Scope | The effective `RUN` or `CONTAINER` classification in `MediaProfile`. |
+| Run | A unit such as a film or a broadcast run. Two parts of a season can be separate runs. |
+| Container | A show or series that can hold several runs. A single provider season can also hold several runs while keeping its own run ID. |
+| Link | A rule's conclusion about a pair of rows. A `LINK` can be active or refused and records the reason. |
+| Component | A set of connected IDs considered together while rules evaluate sameness. |
+| Cluster | A group of rows the graph publishes together. `MEMBER_OF` gives the current members. `Cluster.id` is the page's `_id`. |
+| Aggregate | Fields combined from several rows, with provenance recording which rows supplied them. |
+| Tier | A score band. In a tiered vote the highest available band decides, with agreement breaking ties within the band. |
+| Slot | One position in the published episode or reading list. Several sources can fill it. |
+| View | The card, media or episode list prepared by a graph pass for readers to look up. |
+| Ask | One attempt by the season-matching consumer. Repeated questions have separate log entries, including refusals and timeouts. |
 
-Paths are relative to `src/worker/` except `utils/uri.ts`, which is `src/utils/uri.ts`.
+## Three distinctions that matter
 
-## The four that get confused
+**Identity and containment.** `SAME_AS` proposes that two records describe the same thing.
+`PART_OF` says one belongs inside the other. `INCLUDES` can describe an episode range.
+A narrative relation such as `SEQUEL` goes into `RELATED` separately. The graph can revise links
+and split a cluster when later answers contradict an earlier match.
 
-A **component** is keys, a **cluster** is the rows those keys have, and the difference is not
-cosmetic: `graph.link` accepts a uri that was never stored, so a component can carry a member no
-cluster and therefore no aggregate will ever show. A **row** is one source's answer; an **aggregate**
-is all of them folded into one object, and it exists only for the duration of the read that asked for
-it.
+**Address and membership.** `resolveByUris` in `src/worker/graph/read.ts` checks current membership
+first, then previously published URIs. A show with a `preferredRun` can open that run. The page's
+current address can therefore differ from the link that opened it.
 
-## The three identity spaces are separate union-finds
+**Answers and views.** The graph keeps source evidence so a new pass can reconsider it.
+`aggregateFields` and `aggregateEpisodeFields` in `src/worker/graph/plugins/fields.ts` select fields
+when the graph publishes a view. A title read looks up that result, and `episodesOf` reads its list
+by cluster ID.
 
-`MEDIA_SAME_AS` (`db.ts:14`), `CONTAINER_SAME_AS` (`db.ts:15`) and `EPISODE_SAME_AS` (`db.ts:45`). A
-union in one is invisible in the other two. `sameAsLabelFor` picks between the first two and is total:
-`CONTAINER` gives the container space, everything else gives the media space (`db.ts:94`).
-
-Scope is never stored per claim. It is read off the uri at write time by `scopeOf` (`db.ts:91`), a
-three step ladder: `SHOW_LEVEL_ORIGINS.has(originOf(uri))` first, then the stored row's own `scope`,
-then `RUN`. `SHOW_LEVEL_ORIGINS` has exactly one member, `new Set(['imdb'])` (`db.ts:42`).
-
-:::danger[Two of these words name something permanent]
-`SAME_AS` within one scope becomes `graph.link`, a union-find union. There is no `unlink`, no `split`
-and no `disunion` in the repo. Scope is a one way ratchet: `scopeOf(media.uri) === 'CONTAINER' ?
-'CONTAINER' : media.scope ?? 'RUN'` (`db.ts:146`), so once any row for a uri said `CONTAINER`, no
-later row moves it back.
-:::
-
-The long version of this page, with the validators, the two encodings of an aggregated uri and the
-`ag:()` that is valid and yields nothing, is at [Vocabulary](/start/vocabulary/).
+See [how a title opens](/tldr/ask/), [how sources describe a run](/tldr/sources/) and
+[what a season lookup establishes](/tldr/similar/).

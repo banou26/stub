@@ -3,13 +3,19 @@ title: Order is not an input
 description: "Cluster order is union-find component order, which is HTTP arrival order. The six places that read it, the loop one of them fed itself, and the one place it is still read today."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Two sources answer the same media page. One of them returns in 80ms and the other in 400ms. Nothing
 about the show changed in between, and nothing about the request did, so the store must hold the same
 thing either way.
 
 It did not, for a long time, and the reason is one line of `graph.ts`:
 
-`src/worker/store/graph.ts:100-103`
+[`src/worker/store/graph.ts#L100-L103`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L100-L103)
 
 ```ts
 parent.set(oldRoot, newRoot)
@@ -27,7 +33,7 @@ by which HTTP response landed first.**
 
 The invariant is stated once, on the function that reads a cluster:
 
-`src/worker/store/fuzzy-merge.ts:281`
+[`src/worker/store/fuzzy-merge.ts#L281`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L281)
 
 > Everything the pass reads off a cluster. Nothing here may depend on the order of `cluster`.
 
@@ -69,7 +75,7 @@ buckets descending, flattens and takes `MAX_TITLES_PER_CLUSTER`, which is `6` (`
 Every title's score is a module constant per source, so a comparator on the score returns `0` for
 every pair inside a tier, and `Array.prototype.sort` is stable.
 
-`src/worker/store/fuzzy-merge.ts:240-250`
+[`src/worker/store/fuzzy-merge.ts#L240-L250`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L240-L250)
 
 > Every title's `score` is a module constant of its SOURCE (0.9 ani.zip and jikan's English, 0.8 anilist,
 > 0.5 crunchyroll, 0.4 jikan's others, 0.3 the english metadata block, 0.25 watchmode, 0.2 the catalogues), so
@@ -97,7 +103,7 @@ Arm A is 1547 pairs, B is 6502 cases, C is 12399. Title ascending is what shippe
 points on A and buys five on B and fourteen on C, and the reason both recall arms rise is the whole
 point of the page.
 
-`src/worker/store/fuzzy-merge.ts:221-230`
+[`src/worker/store/fuzzy-merge.ts#L221-L230`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L221-L230)
 
 > Both recall arms rise for the same reason: an ordering applied identically to both sides cannot drop
 > a title one side keeps, which is exactly what arrival order was doing to one split cluster in twenty.
@@ -116,7 +122,7 @@ whichever copy the sort left first, and inside a tier that is again arrival orde
 `cacheKey` sorted against each other (`fuzzy-merge.ts:577-578`). The key itself sorts each of its
 five segments (`fuzzy-merge.ts:360`).
 
-`src/worker/store/fuzzy-merge.ts:344-349`
+[`src/worker/store/fuzzy-merge.ts#L344-L349`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L344-L349)
 
 > The key has to identify the SET of titles, because that is all sameShow's verdict depends on: its
 > title comparison is an existential double loop, so no ordering of the same six can change the
@@ -142,7 +148,7 @@ the next one is judged against.
 `graph.componentId` mints a uuid per component and `carryComponentId` decides which of two ids lives
 through a union.
 
-`src/worker/store/graph.ts:246-248`
+[`src/worker/store/graph.ts#L246-L248`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L246-L248)
 
 > Which id survives a union is decided here by SIZE and then by the smaller root, never by the
 > union-find's own choice of root: that one follows rank and argument order, so an id that followed
@@ -151,13 +157,13 @@ through a union.
 The related fix is one level up, in the caller. `_id` used to be minted against the smallest member
 uri:
 
-`src/worker/store/aggregate.ts:290-292`
+[`src/worker/store/aggregate.ts#L290-L292`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L290-L292)
 
 > Keyed on the union-find ROOT of the cluster's identity space, never on a member: the smallest uri
 > moved whenever a member sorting before it landed, and the container cut in `findAllAggregatedMedia`
 > handed the same cluster a second id. Any member maps to the same root.
 
-The consequence was on screen: `tests/unit/worker/store/stable-id.test.ts:1-5` records that a cluster
+The consequence was on screen: [`tests/unit/worker/store/stable-id.test.ts#L1-L5`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/stable-id.test.ts#L1-L5) records that a cluster
 gaining a member sorting before its current smallest (`anilist:108465` gaining `anidb:14758`) changed
 its `_id`, so the client keyed on `_id` replaced the card's DOM node every time a source landed.
 
@@ -166,7 +172,7 @@ its `_id`, so the client keyed on `_id` replaced the card's DOM node every time 
 Every scalar in `aggregateMedia`'s reduce is a first-non-null pick in score order, which is right for
 a spelling and wrong for a number:
 
-`src/worker/store/aggregate.ts:378-381`
+[`src/worker/store/aggregate.ts#L378-L381`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L378-L381)
 
 > It cannot answer worse than the reduce would: the tier it reads is the same top score the sort
 > puts first, so the two differ only when that tier disagrees with ITSELF, where the reduce takes
@@ -186,7 +192,7 @@ different properties and only the second one survives a new source.
 One more site sits before the store, in the DataLoader that feeds it. `mediaInserter` dedupes handle
 pairs on a three-part key including the relation:
 
-`src/worker/extractor.ts:109-112`
+[`src/worker/extractor.ts#L109-L112`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L109-L112)
 
 > The relation rides all the way to the store, because it is the store that acts on it: SAME_AS
 > unions the cluster and PART_OF hangs a directed edge that unions nothing. Deduping on the RELATION
@@ -202,7 +208,7 @@ whichever the source listed first.
 Sites 1, 3 and 4 are not three independent bugs. They were a cycle, and the comment that fixes it
 says so:
 
-`src/worker/store/fuzzy-merge.ts:619-625`
+[`src/worker/store/fuzzy-merge.ts#L619-L625`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L619-L625)
 
 > The link names the two components by their `linkUri`, the lowest uri each holds in its own
 > scope, and names them in a fixed order. Taking cluster\[0] instead named them by union-find
@@ -238,7 +244,7 @@ flowchart TD
 The fix has two halves because the cycle has two entry points. `links.push` fixes the direction
 (`fuzzy-merge.ts:626`), and the sort fixes the sequence:
 
-`src/worker/store/fuzzy-merge.ts:631-632`
+[`src/worker/store/fuzzy-merge.ts#L631-L632`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L631-L632)
 
 > ...and the SEQUENCE of unions decides root survival just as much as their direction does, so the
 > links are applied in an order the bucket cannot influence either.
@@ -265,7 +271,7 @@ tests only.
 Every comparator in `fuzzy-merge.ts` is code-unit order, not `localeCompare`, and that is deliberate
 for the same reason:
 
-`src/worker/store/fuzzy-merge.ts:134-135`
+[`src/worker/store/fuzzy-merge.ts#L134-L135`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L134-L135)
 
 > Code unit order rather than localeCompare, which is locale dependent: the point of every comparator
 > in this file is that two runs agree, and a collation that reads a locale off the host does not.
@@ -280,11 +286,11 @@ says that is the arm that pays (`fuzzy-merge.ts:225-227`).
 
 ## How it is pinned
 
-`tests/unit/worker/store/fuzzy-merge.test.ts:275` runs the whole Mushoku Tensei fixture through 24
+[`tests/unit/worker/store/fuzzy-merge.test.ts#L275`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/fuzzy-merge.test.ts#L275) runs the whole Mushoku Tensei fixture through 24
 permutations and asserts exactly one outcome. Everything it shuffles is something the network can
 actually produce: the member order, the handle order, and which end of each handle is the `mediaUri`.
 
-`tests/unit/worker/store/fuzzy-merge.test.ts:267-274`
+[`tests/unit/worker/store/fuzzy-merge.test.ts#L267-L274`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/fuzzy-merge.test.ts#L267-L274)
 
 > Every ordering in this test is one an extractor response can actually produce: the member order of a
 > union-find component is `[surviving root's members..., absorbed root's members...]`, so it is decided by

@@ -3,13 +3,19 @@ title: The re-ask
 description: A source that answered "not mine" is asked again, once another source contributes the id it needed. It is the only reason a click behaves like a reload, and the only place origin matching decides anything.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every source is asked once, unconditionally, on the first pass ([the fan-out](/request/fan-out/)). A
 source recognises itself by finding its own handle inside the uri it was handed, and that uri is
 captured exactly once, at subscribe time. So a source whose id is contributed *later* by another
 source was asked before that id existed, answered "not mine", and **ended**. Its `Subscription.media`
 is a yield-once generator with no retry.
 
-The re-ask is what asks it again. `src/worker/extractor.ts:795-802`:
+The re-ask is what asks it again. [`src/worker/extractor.ts#L795-L802`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L795-L802):
 
 > Ask a subset of the sources again, with a question they can actually answer.
 >
@@ -26,7 +32,7 @@ more sources on a reload than on a click, and nobody can see why.
 
 ## Why the first ask fails
 
-The narrow uri comes from the listing. `src/worker/resolvers/media/index.ts:43-48`:
+The narrow uri comes from the listing. [`src/worker/resolvers/media/index.ts#L43-L48`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L43-L48):
 
 > The uri the sources were asked about is the one the caller had at subscribe time, and a card
 > on the home page links to a narrow one: the listing builds its media without running the
@@ -37,10 +43,10 @@ The narrow uri comes from the listing. `src/worker/resolvers/media/index.ts:43-4
 
 Those two line references have drifted. The split is real and it is still in AniList's source, one
 function apart: the detail path builds `normalizeMedia(data.Media, handles)` at
-`src/sources/anilist/extractor.ts:521`, where `handles` is the output of the `siteMappings` mappers
+[`src/sources/anilist/extractor.ts#L521`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L521), where `handles` is the output of the `siteMappings` mappers
 run at `:507`, and the browse path passes `media => normalizeMedia(media as Media)` at
-`src/sources/anilist/extractor.ts:560`, with no second argument at all. A card built by `browse`
-carries `anilist:` and, if `media.idMal` is set, `mal:` (`src/sources/anilist/extractor.ts:790-791`).
+[`src/sources/anilist/extractor.ts#L560`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L560), with no second argument at all. A card built by `browse`
+carries `anilist:` and, if `media.idMal` is set, `mal:` ([`src/sources/anilist/extractor.ts#L790-L791`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L790-L791)).
 It carries no `cr:`, because nothing on the listing path ever asked Crunchyroll which season this is.
 
 ```mermaid
@@ -96,7 +102,7 @@ The measurement behind that figure is in `src/sources/supported.ts:18-23`:
 Two functions in two files. `askUnasked` decides *which origins are new*; `askOrigins` decides
 *which sources care*. Neither is on the first pass: `joinFanout` has no origin test at all.
 
-`src/worker/resolvers/media/index.ts:58-65`, entire:
+[`src/worker/resolvers/media/index.ts#L58-L65`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L58-L65), entire:
 
 ```ts
 const askedOrigins = new Set(originsOfUri(requestedUri))
@@ -171,14 +177,14 @@ flowchart TD
 Six things in that figure that are easy to get wrong.
 
 **The re-ask is driven by the aggregate, not by the request.** `askUnasked(media.uri)` is called at
-`src/worker/resolvers/media/index.ts:74`, inside `read()`, after `aggregateMedia`. `media.uri` is the
+[`src/worker/resolvers/media/index.ts#L74`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L74), inside `read()`, after `aggregateMedia`. `media.uri` is the
 cluster's aggregated uri, which grows every time a union lands. `requestedUri` never changes. A page
 drawn as its show's `preferredRun` has a `media.uri` naming the run alone, so on the graph store the
 read also hands over the show's own address (`followedShowAddress`, `src/worker/graph/read.ts`): a
 source that found only the show after the run attached is otherwise never asked by its own id.
 
 **A cluster that never resolves never re-asks.** `if (!cluster.length) return undefined`
-(`src/worker/resolvers/media/index.ts:72`) sits above the call, so a uri that resolves to nothing,
+([`src/worker/resolvers/media/index.ts#L72`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L72)) sits above the call, so a uri that resolves to nothing,
 including the empty aggregate `ag:()`, opens 25 subscriptions on the first pass and then re-asks
 nobody, forever.
 
@@ -187,24 +193,24 @@ set.** A source is re-asked when one of *these newly named* origins is one it un
 that was already in `askedOrigins` cannot trigger a second ask for anybody.
 
 **The re-ask reuses the original root context.** `stamp(variables ?? {}, fanout.root)`
-(`src/worker/extractor.ts:833`) is the same `RequestContext` the first pass carried, so the re-ask
+([`src/worker/extractor.ts#L833`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L833)) is the same `RequestContext` the first pass carried, so the re-ask
 inherits `operation: 'MEDIA'` and with it `crossSource: true`
 ([the request context](/request/request-context/)). A re-asked source spends the same budget the
 first ask would have.
 
 **It bypasses `joinFanout` entirely, which is why a source can be asked more than twice.**
 `joinFanout` refuses a second subscription with `if (fanout.joined.has(extractor)) return`
-(`src/worker/extractor.ts:747`). `askOrigins` calls `extractor.client.subscription(...)` directly and
-never touches `joined`. `src/worker/extractor.ts:821-823`:
+([`src/worker/extractor.ts#L747`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L747)). `askOrigins` calls `extractor.client.subscription(...)` directly and
+never touches `joined`. [`src/worker/extractor.ts#L821-L823`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L821-L823):
 
 > Deliberately NOT recorded in `fanout.joined`, which tracks the original variables so a source
 > registering mid-flight joins exactly once. These land in `subscriptions`, so the caller's
 > teardown collects them with the rest.
 
 **Only one caller in the codebase ever re-asks.** `askOrigins` is destructured at
-`src/worker/resolvers/media/index.ts:39` by `Subscription.media` and by nothing else.
+[`src/worker/resolvers/media/index.ts#L39`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L39) by `Subscription.media` and by nothing else.
 `Subscription.mediaPage` takes `{ subscriptions, insertedUris, close }` and leaves `askOrigins` on
-the floor (`src/worker/resolvers/media/index.ts:97-107`), so a listing fans out once and never
+the floor ([`src/worker/resolvers/media/index.ts#L97-L107`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L97-L107)), so a listing fans out once and never
 widens. That is consistent with `MEDIA_PAGE: { crossSource: false }`: a listing is not where an
 identity claim is worth paying for.
 
@@ -270,7 +276,7 @@ flowchart LR
 *Exactly two of the 25 built-ins declare a foreign origin. For the other 23 the two sets are the same
 one set, and the distinction costs nothing.*
 
-`src/worker/extractor.ts:804-810` is the argument, and it names the cost of getting it wrong:
+[`src/worker/extractor.ts#L804-L810`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L804-L810) is the argument, and it names the cost of getting it wrong:
 
 > MATCHED ON `supportedUris` AS WELL AS ON THE SOURCE'S OWN ORIGIN, and the difference is a whole
 > class of source. anizip answers from an anidb or a mal id and publishes under `anizip:`, so its
@@ -321,13 +327,13 @@ stateDiagram-v2
 and no source is capped.*
 
 The proof rests on a store property rather than on a counter, and the property is the same one that
-makes writes irreversible. `src/worker/resolvers/media/index.ts:55-56`:
+makes writes irreversible. [`src/worker/resolvers/media/index.ts#L55-L56`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L55-L56):
 
 > Terminates: an origin enters the set once and never leaves, and the cluster only ever gains
 > members (union-find unions, it never splits), so each source is asked at most twice.
 
 Capping a source at one re-ask would terminate too, and would be wrong.
-`src/worker/extractor.ts:812-819`:
+[`src/worker/extractor.ts#L812-L819`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L812-L819):
 
 > Termination holds WITHOUT capping a source to one re-ask, and the cap would cost correctness. The
 > caller only ever hands over origins it has never handed over before (`askedOrigins` in
@@ -339,7 +345,7 @@ Capping a source at one re-ask would terminate too, and would be wrong.
 > single upsert.
 
 :::caution[The two comments disagree, and the code agrees with neither number]
-`src/worker/resolvers/media/index.ts:56` says **at most twice**. `src/worker/extractor.ts:815` says
+[`src/worker/resolvers/media/index.ts#L56`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L56) says **at most twice**. [`src/worker/extractor.ts#L815`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L815) says
 **three questions for the widest source in the tree**. Read off the code, the bound is:
 
 > one opening ask from `joinFanout`, plus at most one per **distinct** origin the source declares
@@ -363,12 +369,12 @@ ask. Nothing about termination changes; only the arithmetic in the comments is o
 :::danger[A re-ask is a write, and the write has no inverse]
 The re-ask exists to make a source answer, and an answer goes straight into the store through
 `useOnResolve` and the `mediaInserter` DataLoader. A `SAME_AS` claim between two RUN rows is resolved
-into `graph.link` (`src/worker/store/db.ts:162-198`), a **union-find union with no inverse**. Scalars
+into `graph.link` ([`src/worker/store/db.ts#L162-L198`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L162-L198)), a **union-find union with no inverse**. Scalars
 written by `graph.set` are **last-write-wins**.
 
 So the second question is not a free retry. It is the mechanism by which a source that was refused
 once gets to weld two uris together permanently, and the caller's `finally` block
-(`src/worker/resolvers/media/index.ts:88-90`) unsubscribes the re-ask without unwinding anything it
+([`src/worker/resolvers/media/index.ts#L88-L90`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L88-L90)) unsubscribes the re-ask without unwinding anything it
 already wrote. See [upsertMedia](/write/upsert-media/) and [the graph](/write/graph/).
 :::
 
@@ -379,10 +385,10 @@ Four, all of them stale references rather than wrong behaviour. Recorded here an
 
 | where | what it says | what the code does |
 | --- | --- | --- |
-| `src/worker/resolvers/media/index.ts:56` | "each source is asked at most twice" | true for 23 of 25; anizip bounds at 4, offline at 6 |
-| `src/worker/extractor.ts:815` | "three questions for the widest source in the tree" | the formula is right, the number is anizip's; offline declares five distinct origins |
-| `src/worker/extractor.ts:801` | cites `crunchyroll/extractor.ts:247-252` for the yield-once generator | the resolver is at `src/sources/crunchyroll/extractor.ts:571-579` today |
-| `src/worker/resolvers/media/index.ts:45` | cites `sources/anilist/extractor.ts:320 against :295` | the split is `:367` (mapper handles) against `:397` (none) |
+| [`src/worker/resolvers/media/index.ts#L56`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L56) | "each source is asked at most twice" | true for 23 of 25; anizip bounds at 4, offline at 6 |
+| [`src/worker/extractor.ts#L815`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L815) | "three questions for the widest source in the tree" | the formula is right, the number is anizip's; offline declares five distinct origins |
+| [`src/worker/extractor.ts#L801`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L801) | cites `crunchyroll/extractor.ts:247-252` for the yield-once generator | the resolver is at [`src/sources/crunchyroll/extractor.ts#L571-L579`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L571-L579) today |
+| [`src/worker/resolvers/media/index.ts#L45`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L45) | cites `sources/anilist/extractor.ts:320 against :295` | the split is `:367` (mapper handles) against `:397` (none) |
 
 One more, owned by another file but read on this path.
 `src/sources/offline/extractor.ts:43-44` says of `supportedUris`:
@@ -391,7 +397,7 @@ One more, owned by another file but read on this path.
 > the resolver below.
 
 That was true and is not any more. `answersForOrigins` reads it
-(`src/sources/supported.ts:29`) and `src/worker/extractor.ts:830` calls that on every re-ask, which
+(`src/sources/supported.ts:29`) and [`src/worker/extractor.ts#L830`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L830) calls that on every re-ask, which
 is exactly what `src/sources/supported.ts:25` records: *`supportedUris` is declared by every source
 in this directory and was read by nothing until this.* The resolver still decides the **answer**; the
 export now decides whether the question is ever put.

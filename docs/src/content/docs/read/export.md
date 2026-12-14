@@ -3,6 +3,12 @@ title: Exporting
 description: "The one read that ignores every union: a BFS over the adjacency a source asserted, the origin it refuses to walk through, and why the fuzzy pass is invisible to it."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/read/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `exportStore` (`src/worker/store/export.ts` line 24, release 0.0.118, deleted since) is the fifth read, and it shares no code with the
 other four. It never calls `graph.cluster`, never touches `media:same_as`, never aggregates anything,
 and hands back the stored `Media` and `Episode` rows themselves rather than a computed `GQLMedia`.
@@ -14,7 +20,7 @@ question. Every other read asks "what does the store believe about this uri". Th
 a **source** claim, and what would the answer be with one origin taken out", and a union-find can
 answer neither:
 
-`src/worker/store/db.ts:56-64`
+[`src/worker/store/db.ts#L56-L64`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L56-L64)
 
 > A second, adjacency-only record of every pair a SOURCE claimed through a handle, written by
 > `upsertMedia` and by nothing else. `./export.ts` is its only reader.
@@ -76,7 +82,7 @@ two-member cluster and `exportStore` answers `[['anilist:1'], ['kitsu:2']]`.
 
 **The asserted write's return value is thrown away**, deliberately:
 
-`src/worker/store/db.ts:173-176`
+[`src/worker/store/db.ts#L173-L176`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L173-L176)
 
 > Each applied claim is also recorded in ASSERTED_LABELS, and those writes' return values are
 > DISCARDED: `changed` stays driven by the real labels alone. Feeding it an asserted write would put
@@ -169,7 +175,7 @@ name `anilist:1` and `mal:2` exports one cluster of three with nothing excluded,
 nothing beyond its list (`export.ts:21-22`: "a caller that excludes no origin gets the plugin rows
 too"). The exclusion is applied one layer up, in the osra resolver:
 
-`src/worker/yoga.ts:71-72`
+[`src/worker/yoga.ts#L71-L72`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/yoga.ts#L71-L72)
 
 > the plugin origins are derived HERE rather than taken from the caller, so a caller cannot decline
 > to exclude them: a plugin's rows are that user's, never the product's.
@@ -223,7 +229,7 @@ a write in disguise.
 **Read the envelope literally, though, because `exportedAt` is `new Date().toISOString()`
 (`export.ts:86`).** Two calls against one store are byte-identical in `clusters` and differ in that
 one field, so a diff of whole payloads always reports a change. The season walk already treats it that
-way: its settle signature (`scripts/walk-season-answers.mjs:323`) is built from `snapshot.clusters`
+way: its settle signature ([`scripts/walk-season-answers.mjs#L323`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/scripts/walk-season-answers.mjs#L323)) is built from `snapshot.clusters`
 alone and never reads the envelope.
 
 ## Where to go next

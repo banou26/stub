@@ -3,6 +3,12 @@ title: The graph
 description: "The primitives every store write sits on: ten maps, three ways to record a pair, and one line that destroys the record of which members came from which side."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/write/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `src/worker/store/graph.ts` is 401 lines and knows nothing about anime. No media, no episodes, no
 scopes, no origins, no uris: it is generic over `T`, its keys are strings, and every rule this site
 describes is imposed on top of it by `src/worker/store/db.ts`. There is exactly one instance,
@@ -58,7 +64,7 @@ code has **ten** in `createGraph` (`graph.ts:124-141`), plus **three** inside ea
 `aliases` carries the whole page's sharpest invariant, and it is written as a comment above the map
 it protects:
 
-`src/worker/store/graph.ts:133-135`
+[`src/worker/store/graph.ts#L133-L135`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L133-L135)
 
 > `${label}\u0000${root}` -> uuid. The alias table only ever receives these uuids as keys, never a
 > uri: `has` and `get` fall through aliases, so a uri alias would make `upsertMedia`'s novelty test
@@ -121,7 +127,7 @@ flowchart TD
 `connect` is `graph.ts:265-273`, `link` is `graph.ts:279-291`, `edge` is `graph.ts:297-306`. The doc
 comment on `connect` says why a graph needs both it and `link`:
 
-`src/worker/store/graph.ts:28-33`
+[`src/worker/store/graph.ts#L28-L33`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L28-L33)
 
 > Write the undirected adjacency of `label` without unioning anything, and say whether the pair is
 > new. What `link` does minus the union-find half: an adjacency records WHO said what about which
@@ -130,7 +136,7 @@ comment on `connect` says why a graph needs both it and `link`:
 
 `edge` reporting novelty at all is a fix with a bug behind it:
 
-`src/worker/store/graph.ts:293-296`
+[`src/worker/store/graph.ts#L293-L296`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L293-L296)
 
 > Returns whether the edge is NEW, the same contract `link` above has. A caller that re-asserts an
 > edge it already made needs to know nothing changed: `upsertMedia` used to set `changed = true` on
@@ -156,7 +162,7 @@ error, staying silent on a real change, is what
 `tests/unit/worker/store/edge-idempotence.test.ts` exists to keep from happening in the other
 direction.
 
-`tests/unit/worker/store/graph.test.ts:36-48` pins the difference between the two primitives with a
+[`tests/unit/worker/store/graph.test.ts#L36-L48`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/tests/unit/worker/store/graph.test.ts#L36-L48) pins the difference between the two primitives with a
 control in the test itself: after `connect('a', 'b', 'L')` the cluster of `a` is `['a']`, and after
 `link('a', 'b', 'L')` on the same pair it is `['a', 'b']`.
 
@@ -234,7 +240,7 @@ the two clusters are one for the life of the worker, and the only reset is `grap
 (`graph.ts:363-375`) through `resetStore` (`db.ts`), which empties everything and is tests
 only:
 
-`src/worker/store/db.ts:506-507`
+[`src/worker/store/db.ts#L506-L507`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L506-L507)
 
 > Not exported through ./index.ts, and never called by the app: a live reset would drop every cluster
 > mid-session with no way to rebuild them short of re-asking every source.
@@ -243,7 +249,7 @@ This is the reason `db.ts` pays for a second, redundant data structure. `ASSERTE
 (`db.ts:66-70`) records every pair a source claimed, in `connect` and `edge` only, so the question
 the union-find cannot answer has somewhere else to go:
 
-`src/worker/store/db.ts:59-64`
+[`src/worker/store/db.ts#L59-L64`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L59-L64)
 
 > Two properties the identity labels above cannot supply, and the export needs both. `graph.link`
 > carries the same label whether the pair came from a handle or from `linkSameMediaPairs`, so a
@@ -263,18 +269,18 @@ cluster would be without a given origin in it.
 component it mints a uuid, files it under `${label}\u0000${root}`, and aliases the uuid to the root so
 `resolve(id)` finds the cluster again. Its contract is on the type:
 
-`src/worker/store/graph.ts:39-44`
+[`src/worker/store/graph.ts#L39-L44`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L39-L44)
 
 > A stable id for the component `key` belongs to under `label`: minted once per component, carried
 > across unions (the survivor keeps its id; when both sides had one the larger component's wins, ties
 > to the lexicographically smaller root, and the other id becomes an alias of the survivor), and
 > dropped by `clear`. Every id is aliased to its component so `resolve(id)` finds the cluster.
 
-Its only caller in `src/` is `clusterId` at `src/worker/store/aggregate.ts:293-294`, reached from
+Its only caller in `src/` is `clusterId` at [`src/worker/store/aggregate.ts#L293-L294`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L293-L294), reached from
 `aggregateMedia` on every page render. That makes it one of the two dashed edges on this site: a read
 that writes. What it is keyed on is the point:
 
-`src/worker/store/aggregate.ts:290-292`
+[`src/worker/store/aggregate.ts#L290-L292`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L290-L292)
 
 > Keyed on the union-find ROOT of the cluster's identity space, never on a member: the smallest uri
 > moved whenever a member sorting before it landed, and the container cut in `findAllAggregatedMedia`
@@ -283,7 +289,7 @@ that writes. What it is keyed on is the point:
 `carryComponentId` (`graph.ts:249-263`) is what keeps it stable across a union, and it refuses to use
 the union-find's own answer:
 
-`src/worker/store/graph.ts:246-248`
+[`src/worker/store/graph.ts#L246-L248`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L246-L248)
 
 > Which id survives a union is decided here by SIZE and then by the smaller root, never by the
 > union-find's own choice of root: that one follows rank and argument order, so an id that followed it
@@ -367,14 +373,14 @@ It is pinned in `tests/unit/worker/store/graph.test.ts`.
 back to the store as a row, so a caller that selects a partial version of an array hands the store a
 list of the same length as the one already there, and the tie goes to the newcomer.
 
-`src/worker/similar-document.ts:26-29`
+[`src/worker/similar-document.ts#L26-L29`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L26-L29)
 
 > The titles are selected WHOLE. A caller that attaches the answer as a handle writes the node back to
 > the store as a row, where an array of equal length replaces the one it finds, so titles selected as
 > `{ title }` alone cost crunchyroll's rows their language and score (2026-09-05). Every field of
 > `MediaTitle` is here so that row is complete whoever writes it.
 
-The same day is recorded from the calling side at `src/sources/anilist/extractor.ts:360-362`: *"its
+The same day is recorded from the calling side at [`src/sources/anilist/extractor.ts#L360-L362`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L360-L362): *"its
 titles, one field each, replaced crunchyroll's own of equal length, language and score gone"*. The
 whole document, and why every array in it is selected whole, is on
 [the document](/similar/document/).
@@ -396,7 +402,7 @@ if (mergeFns.length > 1) {
 
 `graph.ts:166-168`. Both registered labels carry a merge function, so the way to reach it is to store
 one uri under both `media` and `episode`. The blast radius is the whole DataLoader batch: up to 250
-medias flushed together (`src/worker/extractor.ts:129-134`), all of them lost, which is why this
+medias flushed together ([`src/worker/extractor.ts#L129-L134`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L129-L134)), all of them lost, which is why this
 refusal is drawn differently from every other one on
 [reading these diagrams](/start/reading-the-diagrams/#four-ways-to-say-no-drawn-four-different-ways).
 
@@ -430,7 +436,7 @@ Four exports are declared, implemented and unreached by the app. Worth knowing b
 behaviour is load bearing:
 
 - **`setLabel`** (`graph.ts:202-211`). No caller anywhere in `src/`; the only use in the repo is
-  `tests/store.ts:138`. Its refusal is `if (!nodes.has(key)) return`, which is the raw `nodes.has`
+  [`tests/store.ts#L138`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/store.ts#L138). Its refusal is `if (!nodes.has(key)) return`, which is the raw `nodes.has`
   rather than the alias-aware `has`, so a minted uuid can never be given a label.
 - **`alias`** (`graph.ts:225`). Exported on the type and never called from outside the module.
 - **`root`** (`graph.ts:229-232`). Used internally by `componentId` and, outside it, only by
@@ -444,7 +450,7 @@ behaviour is load bearing:
 `reversed`, `unionFinds`, `componentIds`, `nodeLabels`), then empties the contents of `labelIndex`
 without dropping its keys, and leaves `mergers` alone:
 
-`src/worker/store/graph.ts:372-373`
+[`src/worker/store/graph.ts#L372-L373`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L372-L373)
 
 > the LABELS survive, because `registerLabel` runs once at module load in ./db.ts and a cleared
 > registry would silently drop the merge functions that `set` looks up. Only their contents go.

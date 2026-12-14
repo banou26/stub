@@ -3,6 +3,12 @@ title: The consumer
 description: "The one place the app asks similarMedia: one record per (run cluster, container) pair, two separate memories, a cap of four asks, and a claim that waits for a row."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `src/worker/similar-consumer.ts` is 306 lines and holds one module-level map. It is the only thing in
 the app that asks a source `similarMedia`, and almost all of it is bookkeeping: which pair has been
 asked, with which question, what came back, and whether anything that landed since is a new question
@@ -29,7 +35,7 @@ plans, what it refuses, what it remembers, and what it finally writes.
 
 ## The one call site
 
-`src/worker/resolvers/media/index.ts:76`, inside the page read that runs on every `media:changed`:
+[`src/worker/resolvers/media/index.ts#L76`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L76), inside the page read that runs on every `media:changed`:
 
 ```ts
 // a MEDIA root by construction: only this resolver runs it, so a listing never asks
@@ -85,7 +91,7 @@ only when the run has a date or a count but no title, `hasEvidence` is satisfied
 (`src/sources/similar.ts:83-87`), and an answer with nothing to check against could never be verified.
 That path logs once per record and spends no ask either.
 
-`src/worker/similar-consumer.ts:526-534`
+[`src/worker/similar-consumer.ts#L526-L534`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L526-L534)
 
 > Ask every owed container origin about the run the page at `address` reaches (`similarRows`), and
 > claim each answer it accepts. Never throws, and resolves once every pair it asked, or found another
@@ -149,7 +155,7 @@ counts as not implemented. Five sources implement the field: crunchyroll
 (`appletv/extractor.ts:403`). Everything else is skipped here, which saves a subscription round trip
 that could only answer null.
 
-Worked on the test fixture (`tests/unit/worker/similar-consumer.test.ts:40-57`): the cluster is
+Worked on the test fixture ([`tests/unit/worker/similar-consumer.test.ts#L40-L57`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/similar-consumer.test.ts#L40-L57)): the cluster is
 `anilist:1` and `kitsu:2`, both RUN, PART_OF `cr:X` and `imdb:tt1`, both CONTAINER. `runUri` is
 `anilist:1` because it sorts first. `imdb:tt1` is dropped by `implemented`. One ask comes out:
 `{ runUri: 'anilist:1', origin: 'cr', showId: 'X', containerUri: 'cr:X' }`. Store a `cr:X-S1` row into
@@ -177,7 +183,7 @@ put a second run of one origin into the same cluster. The code wins.
 | `episodeCount` | `runLength(cluster)` (`store/consensus.ts:62-63`), the tiered consensus, never a local max | nothing states a count, so the field is absent |
 | `episodeTitles` | deduped, `slice(0, 200)` | the walk is `findAggregatedEpisodesForMedia`, the unwindowed one, so a lent season's titles can be in here |
 
-`src/worker/similar-consumer.ts:172-173`
+[`src/worker/similar-consumer.ts#L172-L173`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L172-L173)
 
 > the same number the aggregate publishes, so a source is asked against what the page shows rather
 > than a second opinion assembled here (store/consensus.ts)
@@ -232,7 +238,7 @@ stateDiagram-v2
 
 *Only two arrows re-enter the decision, and both of them wrote something down first. That is what makes the loop finite: a pass that records nothing also leaves.*
 
-`src/worker/similar-consumer.ts:179-187`
+[`src/worker/similar-consumer.ts#L179-L187`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L179-L187)
 
 > Ask a record's newest question until the pair settles or the question repeats. One driver per
 > record at a time; a read landing while an ask is in flight only moves `latest`, and the loop
@@ -258,7 +264,7 @@ record.
 
 **The re-read before the claim** (`:239`) is not paranoia, it is the second writer:
 
-`src/worker/similar-consumer.ts:451-453`
+[`src/worker/similar-consumer.ts#L451-L453`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L451-L453)
 
 > another caller (anilist's own mapping, or a merged record's ask) may have named this origin's run
 > while the ask was in flight; a second run of one origin in one cluster is two seasons welded, so the
@@ -304,7 +310,7 @@ flowchart LR
 
 *The two keys are computed from the same evidence and answer different questions, which is why more episode titles reopen one memory and never the other.*
 
-`src/worker/similar-consumer.ts:57-61`
+[`src/worker/similar-consumer.ts#L57-L61`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L57-L61)
 
 > title sets an answer was checked against and did not name our show. Kept apart from the
 > fingerprints: more evidence about the SEASON cannot change the show an answer names, so it asks
@@ -318,7 +324,7 @@ raw title set as a second key (`:129-134`) that only the which-show check reads.
 
 The measurement that forced the split is at the top of the test that pins it:
 
-`tests/unit/worker/similar-consumer.test.ts:276-281`
+[`tests/unit/worker/similar-consumer.test.ts#L276-L281`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/similar-consumer.test.ts#L276-L281)
 
 > The real Mushoku Tensei shapes. A cold page's first read is routinely ONE source's row, and kitsu's
 > carries the romaji title alone, which scores 0.441 against Crunchyroll's English series title
@@ -345,7 +351,7 @@ never a pass: an answer with no titles at all cannot be checked, so it is not ve
 A record is keyed by container uri and found inside that list by intersecting members, never by
 component id.
 
-`src/worker/similar-consumer.ts:85-90`
+[`src/worker/similar-consumer.ts#L85-L90`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L85-L90)
 
 > A record is found by MEMBER INTERSECTION rather than by `graph.componentId`: `carryComponentId`
 > keeps one of the two ids on a union, so a record keyed on the id that did not survive would be
@@ -354,7 +360,7 @@ component id.
 > survivor: its driver, if one is mid-ask, resumes on the survivor and clears the survivor's flag,
 > where a copied boolean stayed set for the session and the merged pair was never asked again.
 
-`carryComponentId` is `src/worker/store/graph.ts:249-263`: on a union it keeps exactly one of the two
+`carryComponentId` is [`src/worker/store/graph.ts#L249-L263`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L249-L263): on a union it keeps exactly one of the two
 component ids, by size and then by the smaller root, and deletes the other. So half of all unions
 would orphan a record keyed that way.
 
@@ -414,7 +420,7 @@ console.warn(`similarMedia: consumer claimed ${result.media.uri} as SAME_AS of $
 ```
 
 An empty `newMedias` means the rows loop of `upsertMedia` does nothing and `landed` stays empty
-(`src/worker/store/db.ts:139-152`), so this call flushes no deferred claims of its own. The claims
+([`src/worker/store/db.ts#L139-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L139-L152)), so this call flushes no deferred claims of its own. The claims
 loop then finds that the answer's uri has no row yet, because the answering extractor's own insertion
 is still in flight, and parks the claim under `pendingClaims` keyed by that uri
 (`db.ts:177-183`, the map at `db.ts:124`). When the row lands the claim is applied, both ends read

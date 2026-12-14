@@ -3,11 +3,17 @@ title: Lending a season
 description: When no Crunchyroll season IS a run, the season that CONTAINS it hands over its episodes and claims no identity. The whole design is one empty array.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Crunchyroll models a split cour as **one** season. AniList and MAL split the same broadcast into two
 runs. So for a split cour there is no season to match: part one is refused for being shorter than the
 season it found, and part two is refused because that season premiered with part one, months before
 part two aired. Neither part carries any Crunchyroll at all, which is
-`src/sources/crunchyroll/extractor.ts:381-384`:
+[`src/sources/crunchyroll/extractor.ts#L381-L384`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L381-L384):
 
 > Crunchyroll models a split cour as one season, so neither part matches: part one is refused by the
 > fold veto for being shorter than what it found, and part two never comes near, because the season
@@ -120,21 +126,21 @@ premiere alone:
 **The day of slack either end** (`:417-419`) is not a fudge factor, it is the same allowance the
 read-time alignment makes:
 
-`src/sources/crunchyroll/extractor.ts:417-418`
+[`src/sources/crunchyroll/extractor.ts#L417-L418`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L417-L418)
 
 > a day of slack either end, the same allowance the alignment makes for one broadcast being stamped
 > in two timezones
 
 **`holders.length !== 1`** refuses zero and two alike. Two containing seasons means the catalogue
 splits this show differently again, and the function has nothing to choose between them with. Pinned
-at `tests/unit/sources/crunchyroll/extractor.test.ts:730`, on a fixture where both seasons genuinely
+at [`tests/unit/sources/crunchyroll/extractor.test.ts#L730`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/sources/crunchyroll/extractor.test.ts#L730), on a fixture where both seasons genuinely
 span 2024-04-07 so that the refusal has to come from there being two of them.
 
 **The member** is `handleUris[0]` of the asking aggregated uri, and `fromAggregatedUri`
 (`src/utils/uri.ts:212-230`) sorts by id and then by origin, so it is deterministic. For
 `ag:(anilist:166873,kitsu:47694)` it is `anilist:166873`.
 
-`src/sources/crunchyroll/extractor.ts:429-430`
+[`src/sources/crunchyroll/extractor.ts#L429-L430`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L429-L430)
 
 > the row the run's walk starts from. Any member of the asking cluster reaches the same cluster, so
 > the first is chosen for being deterministic rather than for being special.
@@ -143,8 +149,9 @@ span 2024-04-07 so that the refusal has to come from there being two of them.
 
 This is the line the whole page is about. Three lines earlier, the matching branch does the opposite:
 
+[`src/sources/crunchyroll/extractor.ts#L524-L529`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L524-L529)
+
 ```ts
-// src/sources/crunchyroll/extractor.ts:524-529
 if (best) {
   const media = await getMedia(crunchyrollId(best.seriesId, best.seasonId), ctx)
   if (!media) continue
@@ -155,7 +162,7 @@ if (best) {
 
 :::danger[`graph.link` has no inverse, and this is where a lend would reach it]
 A `SAME_AS` handle pair reaches `upsertMedia`'s claims loop and, for two RUN-scoped uris, becomes
-`graph.link(mediaUri, handleUri, MEDIA_SAME_AS)` at `src/worker/store/db.ts:193`. That is a union-find
+`graph.link(mediaUri, handleUri, MEDIA_SAME_AS)` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193). That is a union-find
 union. The exported graph API carries no `unlink` and no edge removal; the only undo is `clear()`,
 which is the whole store. A wrong `SAME_AS` is permanent for the session.
 :::
@@ -211,7 +218,7 @@ That is structural rather than incidental. The funnel's gate is
 `isRunAnswerFrom` (`src/sources/similar.ts`): `answer.origin === origin && answer.scope !==
 'CONTAINER' && answer.id !== showId`. A lent season passes all three, because
 `scopeOf` at `extractor.ts:174` stamps `RUN` on anything whose id is not the bare series id. The
-consumer would then claim it `SAME_AS` at `src/worker/similar-consumer.ts:468`, which is precisely the
+consumer would then claim it `SAME_AS` at [`src/worker/similar-consumer.ts#L468`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/similar-consumer.ts#L468), which is precisely the
 weld the lend exists to avoid. A lend is a media answer that carries no identity, and only the `media`
 path can express that: `similarMedia`'s whole contract is that its answer **is** the caller's run.
 
@@ -220,7 +227,7 @@ path can express that: `similarMedia`'s whole contract is that its answer **is**
 The episodes keep Crunchyroll's own numbering. That is deliberate, and it is the reason the correction
 happens in a view rather than in the store:
 
-`src/sources/crunchyroll/extractor.ts:392-395`
+[`src/sources/crunchyroll/extractor.ts#L392-L395`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L392-L395)
 
 > They keep CRUNCHYROLL'S OWN NUMBERING. The node is shared with everything else that reads that
 > season and `graph.set` is last-write-wins, so rewriting it here would change what those readers
@@ -229,7 +236,7 @@ happens in a view rather than in the store:
 
 :::caution[`graph.set` is last-write-wins, and the lent nodes are shared]
 Every episode node here is keyed by Crunchyroll's own guid and is reachable from any other page that
-reads that season. `graph.set` merges scalars last-write-wins (`src/worker/store/db.ts:85-86` registers
+reads that season. `graph.set` merges scalars last-write-wins ([`src/worker/store/db.ts#L85-L86`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L85-L86) registers
 `lastWriteLongestArray` for the `episode` label). Renumbering a lent episode in place would silently
 renumber it for every other reader, which is why `alignRunEpisodes` returns a `Map` of copies and
 touches nothing.
@@ -237,7 +244,7 @@ touches nothing.
 
 The worked case below is part two: a Crunchyroll season of 24 that runs 2023-07-09 to 2024-04-07 and
 beyond, lent to a 12-episode run starting 2024-04-07, whose episodes Crunchyroll numbers 13 to 24.
-That is the `SPANNING` fixture at `tests/unit/sources/crunchyroll/extractor.test.ts:699-702` and the
+That is the `SPANNING` fixture at [`tests/unit/sources/crunchyroll/extractor.test.ts#L699-L702`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/sources/crunchyroll/extractor.test.ts#L699-L702) and the
 test at `:704`.
 
 ```mermaid
@@ -267,10 +274,10 @@ flowchart LR
 *Everything from `alignRunEpisodes` rightwards is blue, which means it is recomputed on every read and persists nothing. The one grey node is the branch the inventory for this page does not mention: an uncorroborated length does not window the loan, it declines it.*
 
 The wiring is `findRunEpisodes` (`src/worker/store/db.ts`), three lines: walk, align, window.
-`Media.episodes` calls it rather than the bare walk (`src/worker/resolvers/media/index.ts:197-199`),
+`Media.episodes` calls it rather than the bare walk ([`src/worker/resolvers/media/index.ts#L197-L199`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L197-L199)),
 and the comment above that line names this page's subject directly:
 
-`src/worker/resolvers/media/index.ts:189-191`
+[`src/worker/resolvers/media/index.ts#L189-L191`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L189-L191)
 
 > the FIRST handle that resolves, not the first handle. They all reach the same cluster, but a uri
 > whose row has not landed yet resolves to nothing, and taking that as "no cluster" dropped the page

@@ -3,7 +3,13 @@ title: The three identity spaces
 description: "Three union-finds, three edge spaces, three asserted adjacencies, one node map: which track a write lands in, and why a union in one space can never be seen from another."
 ---
 
-The store is one map of uri to row (`nodes`, `src/worker/store/graph.ts:124`, instantiated as
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
+The store is one map of uri to row (`nodes`, [`src/worker/store/graph.ts#L124`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L124), instantiated as
 `createGraph<Media | Episode>()` at `db.ts:82`) with nine separate records of pairs laid over it.
 Three of those records are union-finds, and a union-find is the only structure here with no inverse,
 so which of the nine a write lands in is the most consequential routing decision in the system.
@@ -11,7 +17,7 @@ so which of the nine a write lands in is the most consequential routing decision
 The rule is stated at the top of `db.ts`, above the two labels it names, and it is the centre of the
 whole design:
 
-`src/worker/store/db.ts:7-13`
+[`src/worker/store/db.ts#L7-L13`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L7-L13)
 
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the second,
 > and nothing ever unions across them: a show-level id entering a run's cluster is what welded Mushoku
@@ -115,7 +121,7 @@ three rose tracks above are the three places a mistake cannot be walked back.
 one afterwards. Two labels are therefore two disjoint structures, and the router that picks between
 them is one line:
 
-`src/worker/store/db.ts:94`
+[`src/worker/store/db.ts#L94`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L94)
 
 ```ts
 const sameAsLabelFor = (scope: MediaScope) => scope === 'CONTAINER' ? CONTAINER_SAME_AS : MEDIA_SAME_AS
@@ -150,7 +156,7 @@ flowchart TD
 The ladder is `db.ts:91-92`, three steps in one expression, and the comment above it says what the
 third step is for:
 
-`src/worker/store/db.ts:88-90`
+[`src/worker/store/db.ts#L88-L90`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L88-L90)
 
 > The backstop first, then the stored row, then RUN, which is the default the schema gives an absent
 > `scope`. A uri with NO row never reaches a union or an edge: `upsertMedia` holds its claims until a
@@ -172,7 +178,7 @@ shown twice.
 the container space for every future claim, and moves nothing that already happened. That asymmetry is
 the bug `pendingClaims` was added for:
 
-`src/worker/store/db.ts:116-122`
+[`src/worker/store/db.ts#L116-L122`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L116-L122)
 
 > The relation is derived from BOTH scopes, and a uri with no row has none. It used to read as RUN,
 > which let a run union with a show whose own row was still in flight: a media page reloaded cold
@@ -193,7 +199,7 @@ nothing can: see the danger note above.
 Exactly one reader of the identity labels lives outside `db.ts`, and the label export exists for it
 alone:
 
-`src/worker/store/db.ts:52`
+[`src/worker/store/db.ts#L52`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L52)
 
 > The identity space labels, for the one reader outside this file that needs them: the cluster id in ./aggregate.ts.
 
@@ -210,7 +216,7 @@ A union-find is a lossy record on purpose. It answers "what is in this component
 answer anything else, which leaves two questions the export has to ask and the identity labels cannot
 serve:
 
-`src/worker/store/db.ts:55-64`
+[`src/worker/store/db.ts#L55-L64`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L55-L64)
 
 > A second, adjacency-only record of every pair a SOURCE claimed through a handle, written by
 > `upsertMedia` and by nothing else. `./export.ts` is its only reader.
@@ -257,7 +263,7 @@ space's mirror doing the same job for shows. Its promise is in the file header:
 The asserted writes are also deliberately invisible to the change signal. `db.ts:189`, `:192` and
 `:195` discard their return values, and only the real labels move `changed`:
 
-`src/worker/store/db.ts:173-176`
+[`src/worker/store/db.ts#L173-L176`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L173-L176)
 
 > Each applied claim is also recorded in ASSERTED_LABELS, and those writes' return values are
 > DISCARDED: `changed` stays driven by the real labels alone. Feeding it an asserted write would put
@@ -266,7 +272,7 @@ The asserted writes are also deliberately invisible to the change signal. `db.ts
 
 :::note
 **One correction to the page brief.** The inventory says a grep for `EPISODE_PART_OF` returns four
-hits. Against the working tree it returns **two**: the definition at `src/worker/store/db.ts:46` and
+hits. Against the working tree it returns **two**: the definition at [`src/worker/store/db.ts#L46`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L46) and
 the write at `db.ts:411`, with nothing in `tests/`. The conclusion is unchanged and is if anything
 stronger: the track has no reader.
 :::

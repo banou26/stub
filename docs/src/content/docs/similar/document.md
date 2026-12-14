@@ -3,9 +3,15 @@ title: The document
 description: "SIMILAR_MEDIA_DOCUMENT: why a selection set is a storage decision, the Netflix run whose episodes never existed, and why every array in it is asked for whole."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 The funnel subscribes to an answering source with exactly one document, `SIMILAR_MEDIA_DOCUMENT`
-(`src/worker/similar-document.ts:31-60`), used in exactly one place
-(`src/worker/extractor.ts:271`, inside `firstSimilarMedia`). It is 60 lines and it lives in its own
+([`src/worker/similar-document.ts#L31-L60`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L31-L60)), used in exactly one place
+([`src/worker/extractor.ts#L271`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L271), inside `firstSimilarMedia`). It is 60 lines and it lives in its own
 module for a reason its header states:
 
 `src/worker/similar-document.ts:1-2`
@@ -69,7 +75,7 @@ caller renders.
 
 ## The row lands whatever is asked for; the episodes do not
 
-`src/worker/similar-document.ts:8-20`
+[`src/worker/similar-document.ts#L8-L20`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L8-L20)
 
 > THE ROW is inserted whatever is asked for: `useOnResolve` in the extractor fires on the RESOLVER'S
 > RETURN VALUE rather than on the selection set, so the whole Media lands even where a field is not
@@ -115,7 +121,7 @@ Both branches are `useOnResolve` in `src/worker/extractor.ts`, installed by `mak
 into every source's yoga. The three type tests are at `:475`, `:481` and `:487`, and the value each
 inspects is `result`, the resolver's return value. `mediaInserter` is `extractor.ts:106-134` and calls
 `upsertMedia(allUnwrapped.map(normalizeToStoreMedia), handlePairs)` at `:127`.
-`normalizeToStoreMedia` (`src/worker/store/normalize.ts:15-83`) writes twenty eight keys and
+`normalizeToStoreMedia` ([`src/worker/store/normalize.ts#L15-L83`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L15-L83)) writes twenty eight keys and
 `episodes` is not one of them, which is literally the "on the floor" in the comment.
 
 The second lane needs a second resolver to exist at all. The default is
@@ -130,7 +136,7 @@ Crunchyroll answer it can cost one more upstream call, and that call is the whol
 
 The other nested things a media carries do not depend on being selected. Handles do not:
 `mediaInserter` reads `media.handles` off the returned object at `extractor.ts:116-122`, and
-`recursivelyUnwrapMediaHandles` (`src/worker/store/aggregate.ts:135-152`) walks the same object, so a
+`recursivelyUnwrapMediaHandles` ([`src/worker/store/aggregate.ts#L135-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L135-L152)) walks the same object, so a
 `SAME_AS` node becomes a row and a claimed pair reaches `upsertMedia` whether or not anybody wrote
 `handles` in a document. Relations and the franchise do not either: `normalizeToStoreMedia` flattens
 them into columns of the parent row at `normalize.ts:47-82`.
@@ -144,7 +150,7 @@ is why this one document had to change rather than the funnel or the store.
 
 ## Why every array is selected whole
 
-`src/worker/similar-document.ts:26-29`
+[`src/worker/similar-document.ts#L26-L29`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L26-L29)
 
 > The titles are selected WHOLE. A caller that attaches the answer as a handle writes the node back to
 > the store as a row, where an array of equal length replaces the one it finds, so titles selected as
@@ -173,8 +179,8 @@ flowchart TD
 
 *The comparison is on LENGTH and only on length, so it cannot see that each element lost two of its three fields.*
 
-`lastWriteLongestArray` is `src/worker/store/graph.ts:387-400`, thirteen lines, registered as the
-merge strategy for both the `media` and the `episode` label at `src/worker/store/db.ts:85-86`. The
+`lastWriteLongestArray` is [`src/worker/store/graph.ts#L387-L400`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L387-L400), thirteen lines, registered as the
+merge strategy for both the `media` and the `episode` label at [`src/worker/store/db.ts#L85-L86`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L85-L86). The
 array line is `:394`:
 
 ```ts
@@ -185,9 +191,9 @@ Strictly greater, so an equal length array always loses to the incoming one. Thr
 `{ title }` alone are still three titles.
 
 The caller that did this has since stopped. `anilist`'s Crunchyroll mapper asks the funnel at
-`src/sources/anilist/extractor.ts:352-358` and then attaches by identity only:
+[`src/sources/anilist/extractor.ts#L352-L358`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L352-L358) and then attaches by identity only:
 
-`src/sources/anilist/extractor.ts:359-363`
+[`src/sources/anilist/extractor.ts#L359-L363`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L359-L363)
 
 > attached by IDENTITY alone. The funnel's answer is the selection in worker/similar-document.ts,
 > a partial view of crunchyroll's row, and a handle node is written to the store as a row: its
@@ -219,7 +225,7 @@ afterwards, and it is worth reading closely because it is easy to invert:
 > `MediaTitle.language` is non-null, so a document selecting titles on that row would have errored.
 
 The clause is "a document selecting titles **on that row**". `MediaTitle.language` is `String!`
-(`src/worker/resolvers/media/schema.gql:590-595`), so once the stored titles have no `language`, any
+([`src/worker/resolvers/media/schema.gql#L590-L595`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L590-L595)), so once the stored titles have no `language`, any
 later document that selects it against that row hits a null in a non-null position, which nulls its
 whole parent and takes the rest of the payload with it. Selecting `titles { title }` in the ask itself
 is perfectly valid GraphQL and would not have errored. The failure is downstream, on everybody else's
@@ -234,7 +240,7 @@ truncated row would raise. The code wins.
 ## What the sixteen episode names are for
 
 The list is not a taste. It is exactly, name for name, the sixteen keys `normalizeToStoreEpisode`
-writes (`src/worker/extractor.ts:53-70`), which is what an inserted episode row keeps.
+writes ([`src/worker/extractor.ts#L53-L70`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L53-L70)), which is what an inserted episode row keeps.
 
 ```mermaid
 flowchart LR
@@ -261,10 +267,10 @@ flowchart LR
 *A name missing from this list is a column the store cannot fill for any source that arrives this way, and two of the sixteen are not columns at all: they are how the row is reached and how it is joined.*
 
 **`mediaUri` is the edge.** `upsertEpisodes` writes `graph.edge(episode.mediaUri, episode.uri,
-HAS_EPISODE)` at `src/worker/store/db.ts:406`, and `findAggregatedEpisodesForMedia` walks exactly that
+HAS_EPISODE)` at [`src/worker/store/db.ts#L406`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L406), and `findAggregatedEpisodesForMedia` walks exactly that
 edge at `db.ts:436`. An episode row whose `mediaUri` never arrived is a row nothing can ever reach.
 
-**`episodeNumber` is the join.** `tests/unit/worker/similar-document.test.ts:41-44`
+**`episodeNumber` is the join.** [`tests/unit/worker/similar-document.test.ts#L41-L44`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/similar-document.test.ts#L41-L44)
 
 > The list is `normalizeToStoreEpisode` in worker/extractor.ts, which is what an inserted row keeps.
 > A field missing here is a column the store cannot fill for any source that arrives this way, and
@@ -305,7 +311,7 @@ episodeInserter that never fires.*
 
 Episodes that land through this document are not only rows on a page. The consumer builds its next
 question out of them: `resolveSimilarRuns` calls `findAggregatedEpisodesForMedia` on the cluster at
-`src/worker/similar-consumer.ts:284-285` and hands every episode title it finds to `runEvidence`. Those
+[`src/worker/similar-consumer.ts#L284-L285`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L284-L285) and hands every episode title it finds to `runEvidence`. Those
 titles are Rule 2 of [the rules](/similar/rules/), which needs three real matches
 (`MIN_EPISODE_TITLE_MATCHES = 3`, `src/sources/similar.ts:69`) covering at least
 `EPISODE_TITLE_COVERAGE = 0.6` of the candidate season (`similar.ts:67`), and it is the only rule that

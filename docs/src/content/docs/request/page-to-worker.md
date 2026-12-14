@@ -3,6 +3,12 @@ title: From the address bar to the worker
 description: The three processes, the two kinds of GraphQL server, and what each of the eight subscriptions on the page actually asks for.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Nothing on the page fetches anything. A component subscribes, urql hands the document to a `fetch`
 that is an osra call across a `Worker` boundary, and the worker runs a GraphQL server whose
 `Subscription.media` resolver replays that same document against one private GraphQL server per
@@ -74,33 +80,33 @@ and `Episode` are keyed by `_id` and every edge type answers null:
 > Omitting these compiles, because `satisfies KeyingConfig` does not force exhaustiveness, and shows
 > up only as a dev-console warning while the cache invents keys for unkeyable objects.
 
-**The worker boundary is osra, two keys, two directions.** `src/worker.ts:42-48` takes
-`handleRequest` off key `'yoga'`, which `src/worker/yoga.ts:129-135` exposes; `src/worker.ts:25-31`
+**The worker boundary is osra, two keys, two directions.** [`src/worker.ts#L42-L48`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker.ts#L42-L48) takes
+`handleRequest` off key `'yoga'`, which [`src/worker/yoga.ts#L129-L135`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L129-L135) exposes; `src/worker.ts:25-31`
 exposes the page's own `fetch` back to the worker under key `'fetch'`, which
 `src/worker/fetch.ts:7-18` picks up. So a source's upstream request leaves the worker, crosses back
 into the page, and only there becomes a network call.
 
-**The app-level yoga runs unmasked** (`src/worker/yoga.ts:37-49`): `maskedErrors: false`, plus
+**The app-level yoga runs unmasked** ([`src/worker/yoga.ts#L37-L49`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L37-L49)): `maskedErrors: false`, plus
 `useErrorHandler`, `useDeferStream()` and `useExecutionCancellation()`. Its server context is `{}`
-(`src/worker/yoga.ts:53`), so the app resolvers only ever read `ctx.params` and `ctx.request.signal`.
+([`src/worker/yoga.ts#L53`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L53)), so the app resolvers only ever read `ctx.params` and `ctx.request.signal`.
 The per-source yogas do not share that setting; each one carries a `maskError` that logs and re-wraps
-(`src/worker/extractor.ts:499-504`).
+([`src/worker/extractor.ts#L499-L504`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L499-L504)).
 
-**The uri gate is the first refusal** (`src/worker/resolvers/media/index.ts:33-38`). It returns
+**The uri gate is the first refusal** ([`src/worker/resolvers/media/index.ts#L33-L38`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L33-L38)). It returns
 without yielding, which yoga answers as 204 No Content, so the page sits with `data === undefined`
 forever and not one source is asked. The reason the `console.warn` is there at all:
 
-> `src/worker/resolvers/media/index.ts:35`
+> [`src/worker/resolvers/media/index.ts#L35`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L35)
 >
 > a refused page and a slow one are indistinguishable from outside the worker without this
 
 **The fan-out replays the app's own document.** `proxyRequestToExtractors` captures
 `query: ctx.params.query!` and `variables: ctx.params.variables` verbatim
-(`src/worker/extractor.ts:783-791`) and calls `joinFanout` once per registered source
+([`src/worker/extractor.ts#L783-L791`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L783-L791)) and calls `joinFanout` once per registered source
 (`:792`). There is no origin test on that loop: every source is asked, unconditionally, on the first
 pass. See [the fan-out](/request/fan-out/) and [how a source recognises itself](/request/self-selection/).
 
-**Each source is a whole GraphQL server plus a whole urql client** (`src/worker/extractor.ts:411-549`).
+**Each source is a whole GraphQL server plus a whole urql client** ([`src/worker/extractor.ts#L411-L549`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L411-L549)).
 The schema is the same generated `typeDefs` the app serves, which is why the app's document validates
 against a source's server without translation, and the client at `:525-540` uses the same fake
 `http://d/graphql` url with `server.handleRequest` in place of `fetch`. That object literal handed as
@@ -109,16 +115,16 @@ inside it is `fetchWithBackoff`, never `globalThis.fetch`.
 
 **There is a third process, and it is optional.** A plugin source's data fields materialise in the
 worker while its resolver functions stay remote and run inside the plugin's own sandbox frame
-(`src/worker/extractor.ts:553`). From the fan-out's side it is an ordinary entry in the same
+([`src/worker/extractor.ts#L553`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L553)). From the fan-out's side it is an ordinary entry in the same
 `extractors` array, pushed onto it at runtime (`:683`), which is why the figure above counts 25 and
 can count more. See [plugin sources](/request/plugins/).
 
 **The answer arrives through the store.** `joinFanout`'s subscribe callback ignores its result unless
 the fan-out was given an `extractUris` (`src/worker/fanout.ts`), and only
 `Subscription.mediaPage` passes one. What actually lands is written by an envelop `useOnResolve` hook
-inside every source's yoga (`src/worker/extractor.ts:473-495`), which keys on the resolved field's
+inside every source's yoga ([`src/worker/extractor.ts#L473-L495`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L473-L495)), which keys on the resolved field's
 named type and feeds three DataLoaders. The app resolver then re-reads on `media:changed` /
-`episode:changed` (`src/worker/resolvers/media/index.ts:40`) and yields the aggregate.
+`episode:changed` ([`src/worker/resolvers/media/index.ts#L40`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L40)) and yields the aggregate.
 
 :::danger[The sideways arrow is the permanent one]
 Everything the fan-out writes goes through `upsertMedia` (`src/worker/store/db.ts`), where a SAME_AS
@@ -126,7 +132,7 @@ claim between two runs becomes `graph.link(mediaUri, handleUri, sameAsLabelFor(m
 (`:193`). That is a union-find union with **no inverse**, and the row merge is
 `lastWriteLongestArray` (`:85`), which is last-write-wins on scalars.
 
-> `src/worker/store/db.ts:8-12`
+> [`src/worker/store/db.ts#L8-L12`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L8-L12)
 >
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the second,
 > and nothing ever unions across them: a show-level id entering a run's cluster is what welded Mushoku
@@ -191,7 +197,7 @@ The consequence is not about rendering. `useOnResolve` fires on the resolver's *
 row lands whole even where a field of it was not selected. But a field that is not selected is a
 resolver that never runs, so its type never fires an inserter at all:
 
-> `src/worker/similar-document.ts:12-20`
+> [`src/worker/similar-document.ts#L12-L20`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L12-L20)
 >
 > `useOnResolve` is per RESOLVED FIELD and keys on that field's named type (extractor.ts:473-486):
 > `Media` reaches `mediaInserter`, `Episode` reaches `episodeInserter`, and `mediaInserter` writes
@@ -255,7 +261,7 @@ a season, a year, a format, a genre or a tag, and deliberately does not count a 
 reading that says it can.** In the modal, `originIds` is built as `[...new Set([...])]`
 (`SourceLinks` in `src/router/home/media-details.tsx`), and in an episode row it is `episodeOriginIds(episode)`
 (`Episodes`), which returns `[...new Set(...)]` unconditionally
-(`src/router/home/episode-origins.ts:17-21`). An array literal is always truthy, empty or not, so
+([`src/router/home/episode-origins.ts#L17-L21`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/router/home/episode-origins.ts#L17-L21)). An array literal is always truthy, empty or not, so
 `!originIds` is always `false` and the subscription always fires, sometimes with `ids: []`. The
 refusal happens one hop later instead, in the worker: `if (!args.input.ids || args.input.ids.length === 0) return`
 (`src/worker/resolvers/origin/index.ts:48`), which is another generator that ends without yielding,
@@ -310,7 +316,7 @@ flowchart TD
 *Three of the five branches leave the address alone. The identity check in the middle is the one that was added after the fact, and it is the reason clicking a relation works at all.*
 
 `shouldRewriteAddress` is `src/utils/uri.ts:147-154`, called from the effect at
-`src/router/home/media-modal.tsx:396-408`. The identity check is not defensive coding:
+[`src/router/home/media-modal.tsx#L396-L408`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/router/home/media-modal.tsx#L396-L408). The identity check is not defensive coding:
 
 > `src/utils/uri.ts:130-146`
 >
@@ -332,7 +338,7 @@ flowchart TD
 
 The call site's own comment adds what the fix did not cover before the links changed shape:
 
-> `src/router/home/media-modal.tsx:389-395`
+> [`src/router/home/media-modal.tsx#L389-L395`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/router/home/media-modal.tsx#L389-L395)
 >
 > ONLY WHEN THE MEDIA IN HAND IS THE WORK THE ADDRESS NAMES, which the length comparison alone does
 > not establish. On a navigation the address changes first and `media` is still the PREVIOUS work
@@ -344,15 +350,15 @@ The call site's own comment adds what the fix did not cover before the links cha
 
 The rewrite deliberately does **not** restart the subscription. `uri` is held in component state and
 replaced only when the two aggregated uris fail to match
-(`src/router/home/media-modal.tsx:309-320`), so a cluster that grows under an open modal keeps its
+([`src/router/home/media-modal.tsx#L309-L320`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/router/home/media-modal.tsx#L309-L320)), so a cluster that grows under an open modal keeps its
 one fan-out instead of tearing it down and asking 25 sources again.
 
 ### One more decoding step, before any of it
 
 wouter hands a path segment through undecoded, so every route param on these pages is passed through
-`decodeRouteUri` first: the modal at `src/router/home/media-modal.tsx:301`, the watch page for all
+`decodeRouteUri` first: the modal at [`src/router/home/media-modal.tsx#L301`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/router/home/media-modal.tsx#L301), the watch page for all
 three of its params at `src/router/watch/index.tsx:177-182`, and the worker again for the incoming
-`args.input.uri` at `src/worker/resolvers/media/index.ts:33`.
+`args.input.uri` at [`src/worker/resolvers/media/index.ts#L33`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L33).
 
 > `src/utils/uri.ts:152-158`
 >
@@ -373,10 +379,10 @@ the top left instead of from a bad link.
 | --- | --- |
 | the page's one urql client | `src/urql.ts:19-50` |
 | graphcache key resolvers | `src/urql-keys.ts:16-44` |
-| page side of the osra boundary | `src/worker.ts:15-48` |
-| worker side, app yoga and the osra resolvers | `src/worker/yoga.ts:24-135` |
-| the fan-out driver, and the uri gate | `src/worker/resolvers/media/index.ts:30-93` |
-| one yoga and one urql client per source | `src/worker/extractor.ts:411-549` |
-| the fan-out itself | `src/worker/extractor.ts:777-851` |
+| page side of the osra boundary | [`src/worker.ts#L15-L48`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker.ts#L15-L48) |
+| worker side, app yoga and the osra resolvers | [`src/worker/yoga.ts#L24-L135`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L24-L135) |
+| the fan-out driver, and the uri gate | [`src/worker/resolvers/media/index.ts#L30-L93`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L30-L93) |
+| one yoga and one urql client per source | [`src/worker/extractor.ts#L411-L549`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L411-L549) |
+| the fan-out itself | [`src/worker/extractor.ts#L777-L851`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L777-L851) |
 | the origin resolver, and its own fan-out | `src/worker/resolvers/origin/index.ts:12-53` |
 | `shouldRewriteAddress` and `decodeRouteUri` | `src/utils/uri.ts:130-175` |

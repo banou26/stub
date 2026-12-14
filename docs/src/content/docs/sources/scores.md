@@ -3,8 +3,14 @@ title: Scores, and what they decide
 description: One module-private constant per source (two for MyAnimeList's titles), threaded by hand onto every field it mints. It decides which spelling of a title survives, which episode count is believed, whose episodes may be hidden, and which six titles decide whether two clusters are welded together for good.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Nothing in the worker ever asks a source what it is worth. `ExtractorDefinition`
-(`src/worker/extractor.ts:164-173`) has no field for a score, `makeExtractor` reads none, and no code
+([`src/worker/extractor.ts#L164-L173`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L164-L173)) has no field for a score, `makeExtractor` reads none, and no code
 under `src/worker/` touches a module-level constant. What exists instead is a module-private
 `const SCORE` in eighteen of the twenty-five built-in sources, threaded by hand into every
 `makeMedia`, `makeEpisode`, title, cover, banner, description and thumbnail that source mints. The
@@ -19,7 +25,7 @@ hbo, fubo) and imdb. None of them calls `makeMedia` even once, so there is nothi
 | score | sources | declared at |
 | --- | --- | --- |
 | `0.9` | jikan, anizip | `src/sources/jikan/extractor.ts:26`, `src/sources/anizip/extractor.ts:15` |
-| `0.8` | anilist | `src/sources/anilist/extractor.ts:324` |
+| `0.8` | anilist | [`src/sources/anilist/extractor.ts#L324`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L324) |
 | `0.6` | livechart | `src/sources/livechart/extractor.ts:20` |
 | `0.5` | crunchyroll | `src/sources/crunchyroll/extractor.ts:12` |
 | `0.4` | jikan's romaji and Japanese titles, so a card shows MyAnimeList's English title, else AniList's, LiveChart's or Crunchyroll's; its search answers carry the romaji alone | `JAPANESE_TITLE_SCORE`, `src/sources/jikan/extractor.ts:32` |
@@ -89,8 +95,8 @@ flowchart TD
 *The whole scale, and the one branch in it: a per-item score and a per-row score are set at different
 call sites, so a source can hold two different positions on the ladder at once.*
 
-The score lands on a stored row at `src/worker/store/normalize.ts:20` as `score: media.score ?? null`
-and is typed `score: number | null` at `src/worker/store/types.ts:106`. Nothing between the source and
+The score lands on a stored row at [`src/worker/store/normalize.ts#L20`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/store/normalize.ts#L20) as `score: media.score ?? null`
+and is typed `score: number | null` at [`src/worker/store/types.ts#L106`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/types.ts#L106). Nothing between the source and
 the store validates it, clamps it, or notices that it is missing.
 
 ## What it decides
@@ -133,7 +139,7 @@ sixth is a union-find union with no inverse.*
 :::danger[The sixth branch is permanent]
 `selectTitles` decides which six normalized titles a cluster is compared on. Those six are the only
 thing `sameShow` reads about the titles, and a match there reaches
-`linkSameMediaPairs([[uriA, uriB]])` at `src/worker/store/fuzzy-merge.ts:686`, which is a
+`linkSameMediaPairs([[uriA, uriB]])` at [`src/worker/store/fuzzy-merge.ts#L686`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/store/fuzzy-merge.ts#L686), which is a
 `graph.link`: a union-find union, per label, with **no inverse**. Two clusters welded by a title that
 made the cut stay welded for the session, and no later evidence unwelds them.
 
@@ -164,7 +170,7 @@ so at the site rather than leaving it to be inferred.
 > an unscored row is its own tier at the bottom, which is where anizip's media rows sit until
 > src/sources/anizip/extractor.ts passes a score to makeMedia
 
-`src/worker/store/aggregate.ts:383-384`
+[`src/worker/store/aggregate.ts#L383-L384`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L383-L384)
 
 > Measured over the 100 cluster snapshot in dist-seed on 2026-09-09: identical in 100 of 100,
 > because `mal` is the only member of the 0.9 tier until anizip's media row carries a score.
@@ -252,7 +258,7 @@ flowchart LR
 *Demoting a source removes nothing from the aggregate. It only decides who is asked first, and the
 `??` chain asks everyone in turn until somebody answers.*
 
-`src/sources/anilist/extractor.ts:309-323`
+[`src/sources/anilist/extractor.ts#L309-L323`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L309-L323)
 
 > One score for every field, deliberately BELOW jikan and anizip, which both sit at 0.9.
 >
@@ -269,7 +275,7 @@ flowchart LR
 > is not wanted, the fix is not to raise this back to 0.9 but to score the cover separately.
 
 The `TV_SHORT` branch in that figure is the clearest visible consequence, and the schema documents it
-as a known subset rather than a bug. `src/worker/resolvers/media/schema.gql:8-12`:
+as a known subset rather than a bug. [`src/worker/resolvers/media/schema.gql#L8-L12`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/schema.gql#L8-L12):
 
 > ONLY ANILIST EVER EMITS IT, and AniList loses `type` to jikan, which scores 0.9 against 0.8 and
 > spells the same show TV. So a short jikan also carries profiles as TV in the aggregate and answers a
@@ -289,7 +295,7 @@ nobody publishes a count is left exactly as it was.
 `Media.score` is not the review rating. That is `averageScore`, a separate nullable field on the same
 type, and it is one of the fields `score` decides the winner of.
 
-The `score` sorted at `src/worker/resolvers/media/index.ts:297` is also not this one. It is a
+The `score` sorted at [`src/worker/resolvers/media/index.ts#L297`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L297) is also not this one. It is a
 per-query search relevance computed by `searchRelevance` against the aggregated titles, thrown away
 after the sort, and it never touches a row.
 

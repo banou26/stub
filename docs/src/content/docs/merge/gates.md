@@ -3,12 +3,18 @@ title: The five gates
 description: "The four vetoes and the matcher inside sameShow, every condition verbatim, and the measurement behind each one: why the window is 45 days, why the companion veto needs two signals, and the gap the file pins rather than closes."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `sameShow` is the function that decides whether two clusters no handle connects are the same show.
 It is 180 lines (`:396-575`), 159 of them comment, and the code is five `if`s and a double loop. Four
 of the five refuse; the fifth accepts. Nothing here reads the store, nothing here writes, and its
 answer is a boolean that the caller then turns into `graph.link`.
 
-`src/worker/store/fuzzy-merge.ts:395`, the one line of comment above the signature:
+[`src/worker/store/fuzzy-merge.ts#L395`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L395), the one line of comment above the signature:
 
 > Year equality is guaranteed by the caller's bucketing
 
@@ -71,7 +77,7 @@ The five sets the gates read (`formats`, `seasons`, `days`, `types`, `titles`) a
 
 ## Gate 1: format
 
-`src/worker/store/fuzzy-merge.ts:397`.
+[`src/worker/store/fuzzy-merge.ts#L397`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L397).
 
 ```ts
 if (a.formats.size && b.formats.size && ![...a.formats].some(format => b.formats.has(format))) return false
@@ -83,7 +89,7 @@ the media's own `categories` array, filtered down to those two values, and its `
 `mergeType`. `MOVIE` contributes `'MOVIE'`, `TV` contributes `'SERIES'`, and three types contribute
 nothing at all.
 
-`src/worker/store/fuzzy-merge.ts:309`
+[`src/worker/store/fuzzy-merge.ts#L309`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L309)
 
 > one-off specials straddle the movie/series boundary - keep them format-neutral
 
@@ -91,7 +97,7 @@ That neutrality is per media, not per cluster, so a cluster one source types `SP
 types `TV` still profiles as `SERIES` through the TV member. Widening it was the first thing measured
 when the companion veto was added, and it produced some of the largest costs recorded in this file.
 
-`src/worker/store/fuzzy-merge.ts:552-561`
+[`src/worker/store/fuzzy-merge.ts#L552-L561`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L552-L561)
 
 > THE FORMAT NEUTRALITY ABOVE IS DELIBERATELY UNTOUCHED, and this was the first thing measured.
 > Giving SPECIAL/OVA/ONA a third format that disagrees with MOVIE and SERIES refuses 31 of the 75
@@ -107,7 +113,7 @@ when the companion veto was added, and it produced some of the largest costs rec
 One more thing decides this gate from outside it. `mergeType` at `:74` spells `TV_SHORT` as `TV`
 before anything reads it, and the reason is exactly this gate plus gate 4.
 
-`src/worker/store/fuzzy-merge.ts:63-68`
+[`src/worker/store/fuzzy-merge.ts#L63-L68`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L63-L68)
 
 > Every gate in this file was calibrated against a corpus where those same rows arrived spelled
 > `TV`, so reading the new member here would silently move two profiles at once on any cluster AniList
@@ -117,7 +123,7 @@ before anything reads it, and the reason is exactly this gate plus gate 4.
 
 ## Gate 2: season
 
-`src/worker/store/fuzzy-merge.ts:431`.
+[`src/worker/store/fuzzy-merge.ts#L431`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L431).
 
 ```ts
 if (a.seasons.size && b.seasons.size && ![...a.seasons].some(season => b.seasons.has(season))) return false
@@ -128,7 +134,7 @@ reads `Season 3`, `3rd Season`, `第3期`, `シーズン3`, `Part 3`, `Cour 3` a
 of one show inside one calendar year share a year bucket, so this is the gate that has to hold them
 apart, and it is load bearing rather than a backstop.
 
-`tests/unit/worker/store/season-separation.test.ts:12-15`
+[`tests/unit/worker/store/season-separation.test.ts#L12-L15`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L12-L15)
 
 > THE SEASON DISAGREEMENT VETO. Same year and both sides name a season: {2} against {3} has no
 > overlap and sameShow refuses before the matcher runs. Load bearing rather than a backstop,
@@ -144,7 +150,7 @@ The obvious tightening is to make silence block: refuse when one side declares s
 other declares nothing. It was measured, over the manami database, driven through this file's own
 `profileCluster` and `titleSimilarity`.
 
-`src/worker/store/fuzzy-merge.ts:398-415`
+[`src/worker/store/fuzzy-merge.ts#L398-L415`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L398-L415)
 
 > Only a DISAGREEMENT blocks. A cluster whose sources never spell the season out has to stay free to
 > merge, or the pass stops doing the job it exists for.
@@ -165,7 +171,7 @@ The attach row is arm C, which is the job the whole pass exists for, and it is w
 12007 lost merges sit. The reason that cost is not bounded by the year bucketing is worth reading in
 full, because it is the trap:
 
-`src/worker/store/fuzzy-merge.ts:417-426`
+[`src/worker/store/fuzzy-merge.ts#L417-L426`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L417-L426)
 
 > The year bucketing has already spent the separation the rule is imagined to buy: of the 373 pairs
 > where exactly one side names a season, ZERO have year sets that differ, because this pass only ever
@@ -184,7 +190,7 @@ shipped rule buys nothing at all in that direction and keeps 12007 merges.
 
 ### The gap the file pins rather than closes
 
-`src/worker/store/fuzzy-merge.ts:427-430`
+[`src/worker/store/fuzzy-merge.ts#L427-L430`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L427-L430)
 
 > WHAT THEREFORE GETS THROUGH, known rather than new: "86" and "86 Part 2", both 2021, both carrying
 > the synonym "86 -不存在的战区-", one naming a season and one not, weld on the exact-title shortcut
@@ -193,13 +199,13 @@ shipped rule buys nothing at all in that direction and keeps 12007 merges.
 > carried by 1039 records), which no season rule reaches. Pinned by the KNOWN GAP test in
 > season-separation.test.ts, so closing it fails there loudly.
 
-The test that carries that name is `tests/unit/worker/store/season-separation.test.ts:129`, and it
+The test that carries that name is [`tests/unit/worker/store/season-separation.test.ts#L129`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L129), and it
 asserts `true`: two Mushoku Tensei clusters, one titled `Mushoku Tensei Season 3` dated
 `2026-07-06T00:00:00Z`, one silent about its season and dated `2026-01-01`. Six months apart, and it
 still welds, because `startDay` throws a January 1 date away before the date gate can see it. The
 comment above the test says why that is not a corner case:
 
-`tests/unit/worker/store/season-separation.test.ts:123-128`
+[`tests/unit/worker/store/season-separation.test.ts#L123-L128`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L123-L128)
 
 > THE GAP THAT SURVIVES, pinned the way the one above used to be. Mechanism 4 blocks on a
 > DISAGREEMENT, so a cluster that knows only which year it is declares nothing and still welds. That
@@ -210,7 +216,7 @@ comment above the test says why that is not a corner case:
 
 ## Gate 3: the start date
 
-`src/worker/store/fuzzy-merge.ts:494-497`.
+[`src/worker/store/fuzzy-merge.ts#L494-L497`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L494-L497).
 
 ```ts
 if (
@@ -227,7 +233,7 @@ reason this gate can exist without destroying the attach.
 
 This is the gate added for the case the first two cannot reach.
 
-`src/worker/store/fuzzy-merge.ts:432-441`
+[`src/worker/store/fuzzy-merge.ts#L432-L441`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L432-L441)
 
 > Two seasons inside ONE calendar year share a year bucket, so the bucketing above never reaches
 > them, and the season check above needs BOTH sides to name a season while season 1 almost never
@@ -243,7 +249,7 @@ This is the gate added for the case the first two cannot reach.
 Note the quantifier. `.some` over `a.days` inside `.some` over `b.days` means **one** agreeing pair
 of days admits the merge, however many disagreeing pairs the two clusters also hold. Pinned by
 `a cluster carrying two dates merges on whichever one agrees`
-(`tests/unit/worker/store/season-separation.test.ts:180`).
+([`tests/unit/worker/store/season-separation.test.ts#L180`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L180)).
 
 ### Why 45, and why the sweep table is a trap
 
@@ -268,7 +274,7 @@ flowchart TD
 
 *The best-scoring window on the sweep is the one that breaks the rule. Two constraints the ratio cannot express fence it in from both sides: a cour above, a month-precision coercion below.*
 
-The sweep itself, verbatim from `src/worker/store/fuzzy-merge.ts:27-31`, as
+The sweep itself, verbatim from [`src/worker/store/fuzzy-merge.ts#L27-L31`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L27-L31), as
 (welds refused / correct merges lost / ratio):
 
 | window | refused | lost | ratio |
@@ -279,7 +285,7 @@ The sweep itself, verbatim from `src/worker/store/fuzzy-merge.ts:27-31`, as
 | 90 | 65 | 41 | 1.59 |
 | 180 | 40 | 11 | 3.64 |
 
-`src/worker/store/fuzzy-merge.ts:33-43`
+[`src/worker/store/fuzzy-merge.ts#L33-L43`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L33-L43)
 
 > The ratio improves MONOTONICALLY as the window widens, so a reader optimising it picks 180 days.
 > That is exactly backwards: this rule exists to separate two seasons inside ONE calendar year, and
@@ -294,7 +300,7 @@ The sweep itself, verbatim from `src/worker/store/fuzzy-merge.ts:27-31`, as
 
 The floor is the other measurement, and it is one anime wide:
 
-`src/worker/store/fuzzy-merge.ts:19-25`
+[`src/worker/store/fuzzy-merge.ts#L19-L25`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L19-L25)
 
 > 45 rather than 30, because of a coercion nothing in the payload flags. kitsu and jikan hand stub
 > whatever their API answers (kitsu/extractor.ts:135, jikan/extractor.ts:126) and both answer
@@ -306,7 +312,7 @@ The floor is the other measurement, and it is one anime wide:
 > no window should absorb.
 
 That one pair is a test: `a first-of-month coercion 32 days off still merges`
-(`tests/unit/worker/store/season-separation.test.ts:145`), with the real dates in it.
+([`tests/unit/worker/store/season-separation.test.ts#L145`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L145)), with the real dates in it.
 
 ### What the axis buys, and the false negative it takes on
 
@@ -318,7 +324,7 @@ merges (0.52%) and **0 of 17946** streaming attaches.
 Read the last figure with the control beside it, because a rig that cannot express a cost reports
 success unconditionally:
 
-`src/worker/store/fuzzy-merge.ts:471-475`
+[`src/worker/store/fuzzy-merge.ts#L471-L475`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L471-L475)
 
 > control  the same run with January 1 believed rather than dropped destroys 14992 of the 17946
 > attaches, ratio 0.02, back in the range of the season-label rule this file refuses
@@ -328,7 +334,7 @@ success unconditionally:
 
 And the arm the file records rather than estimates:
 
-`src/worker/store/fuzzy-merge.ts:487-493`
+[`src/worker/store/fuzzy-merge.ts#L487-L493`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L487-L493)
 
 > THE FALSE NEGATIVE IT KNOWINGLY ACCEPTS: a source that dates a show by when IT started carrying
 > it rather than when the show aired. appletv is the one that can do this today, the only streaming
@@ -340,7 +346,7 @@ And the arm the file records rather than estimates:
 
 ## Gate 4: companion content
 
-`src/worker/store/fuzzy-merge.ts:562-565`.
+[`src/worker/store/fuzzy-merge.ts#L562-L565`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L562-L565).
 
 ```ts
 if (
@@ -355,7 +361,7 @@ signal was measured and found to be the kind of rule this file refuses everywher
 The class it exists for is a work welding to its own specials entry. Nothing before this line can
 reach it:
 
-`src/worker/store/fuzzy-merge.ts:498-503`
+[`src/worker/store/fuzzy-merge.ts#L498-L503`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L498-L503)
 
 > A show welding to its OWN companion content is what is left once the date axis above has run,
 > and it survives everything before this line for one reason: the companion entry carries the
@@ -387,7 +393,7 @@ flowchart TD
 
 *Two signals in series, and the two boxes at the bottom are what either of them buys on its own. The pair is 64 times better than the marker alone and 213 times better than the disagreement alone, on the same corpus.*
 
-`src/worker/store/fuzzy-merge.ts:505-514`
+[`src/worker/store/fuzzy-merge.ts#L505-L514`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L505-L514)
 
 > TWO signals, and it takes both. Alone, each is the shape of rule this file already refuses:
 >
@@ -400,14 +406,14 @@ flowchart TD
 >                           differently often enough that the disagreement alone is mostly noise.
 >   both together         49 of 84 refused, 2 correct merges destroyed, 0 attaches, ratio 24.5.
 
-`src/worker/store/fuzzy-merge.ts:522-524`
+[`src/worker/store/fuzzy-merge.ts#L522-L524`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L522-L524)
 
 > The two are independent because a marker is how ONE catalogue writes a title and a type is what
 > BOTH catalogues assert about the work. A marker with no disagreement is a convention; a marker
 > with a disagreement is two catalogues independently saying these are different kinds of thing.
 
 All three arms are tests. `a work does not weld to its own companion entry`
-(`tests/unit/worker/store/fuzzy-merge.test.ts:174`) is the Vanquished Queens pair, anilist OVA
+([`tests/unit/worker/store/fuzzy-merge.test.ts#L174`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/fuzzy-merge.test.ts#L174)) is the Vanquished Queens pair, anilist OVA
 against anilist SPECIAL, both carrying ヴァンキッシュドクイーンズ.
 `one catalogue appending OVA to its own title still merges` (`:198`) is the marker with no
 disagreement, both sides typed OVA. `a streaming cluster still attaches to a cluster whose title
@@ -416,7 +422,7 @@ so `b.types.size` is 0 and the gate never fires.
 
 ### What `namesCompanionContent` actually compares
 
-`src/worker/store/fuzzy-merge.ts:189-199`. Both directions, every title, every marker:
+[`src/worker/store/fuzzy-merge.ts#L189-L199`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L189-L199). Both directions, every title, every marker:
 
 ```ts
 if (title.length <= marker.length + 1 || !title.endsWith(` ${marker}`)) continue
@@ -427,7 +433,7 @@ if (plain.includes(title.slice(0, -(marker.length + 1)).trim())) return true
 so the stem has to be a title the other side **holds**, exactly, not a substring of one. And the titles it walks are
 the profile titles, already through `normalizeTitle`:
 
-`src/worker/store/fuzzy-merge.ts:185-187`
+[`src/worker/store/fuzzy-merge.ts#L185-L187`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L185-L187)
 
 > Read off the profile titles, so it sees the same six the matcher does and nothing normalizeTitle
 > already threw away: "Ore, Tsushima (ONA)" arrives here as "ore tsushima ona" and the marker is a
@@ -436,7 +442,7 @@ the profile titles, already through `normalizeTitle`:
 `COMPANION_MARKERS` at `:92-95` holds ten entries, each one measured alone against the pair set this
 gate is decided on, and each one kept because it refused at least one wrong weld there:
 
-`src/worker/store/fuzzy-merge.ts:76-87`
+[`src/worker/store/fuzzy-merge.ts#L76-L87`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L76-L87)
 
 > The trailing phrases that name companion content rather than a work, measured one at a time rather
 > than guessed. Each was swept alone against the pair set the companion check below is decided on,
@@ -452,7 +458,7 @@ gate is decided on, and each one kept because it refused at least one wrong weld
 
 ## Gate 5: the title loop
 
-`src/worker/store/fuzzy-merge.ts:566-574`. This is the one that says yes.
+[`src/worker/store/fuzzy-merge.ts#L566-L574`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L566-L574). This is the one that says yes.
 
 ```mermaid
 flowchart TD
@@ -491,7 +497,7 @@ of it, and so does gate 4.
 
 **The trailing-number guard is a `continue`, and it compares values rather than characters.**
 
-`src/worker/store/fuzzy-merge.ts:384-388`
+[`src/worker/store/fuzzy-merge.ts#L384-L388`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L384-L388)
 
 > A trailing number is compared as a VALUE, never as characters. "yami shibai 16" and "yami shibai 17"
 > are two different shows and score 0.8849, while "onii-chan!" and "oniichan" are one show and score
@@ -502,10 +508,10 @@ of it, and so does gate 4.
 0.8849 for two different shows against 1.0000 for one show spelled two ways. The ordering of those
 two numbers is the whole argument: any threshold that refuses the first also refuses the second.
 Both are tests, `a bare trailing number is compared as a value`
-(`tests/unit/worker/store/fuzzy-merge.test.ts:98`) and `punctuation differences still merge` (`:111`),
+([`tests/unit/worker/store/fuzzy-merge.test.ts#L98`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/fuzzy-merge.test.ts#L98)) and `punctuation differences still merge` (`:111`),
 and the second is there so the guard cannot be widened into the merges the pass exists for.
 
-**`maxPossibleSimilarity` is an exact upper bound, not a heuristic.** `src/worker/store/fuzzy-merge.ts:364`:
+**`maxPossibleSimilarity` is an exact upper bound, not a heuristic.** [`src/worker/store/fuzzy-merge.ts#L364`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L364):
 
 > exact upper bound on titleSimilarity - skips the WASM alignment for pairs that can never reach the threshold
 
@@ -522,7 +528,7 @@ is symmetric by construction: it takes the `Math.min` of the two directional ali
 
 The loop is also why the title cap is where it is:
 
-`src/worker/store/fuzzy-merge.ts:8-11`
+[`src/worker/store/fuzzy-merge.ts#L8-L11`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L8-L11)
 
 > Bounds the wasm work, and it is the square that matters: sameShow compares every kept title of one
 > cluster against every kept title of the other, so a pair costs up to 36 alignments today and a year
@@ -535,7 +541,7 @@ The loop is also why the title cap is where it is:
 front of it, keyed by `pairKey` (`:577-578`), which sorts the two `cacheKey`s so the pair is
 order-free.
 
-`src/worker/store/fuzzy-merge.ts:582-584`
+[`src/worker/store/fuzzy-merge.ts#L582-L584`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L582-L584)
 
 > The cache is keyed on exactly the five fields sameShow reads plus the component's identity, so a
 > reused verdict is always still a verdict about the same inputs. That is what makes it safe to ask
@@ -549,7 +555,7 @@ when it passes `MAX_CACHED_DECISIONS = 50_000` (`:13`, wiped at `:607`).
 ## Where the code disagrees with the description
 
 **`COMPANION_MARKERS` holds ten markers, not twenty-five.** The list at
-`src/worker/store/fuzzy-merge.ts:92-95` is `specials, special, picture drama, recap, ova, ona, bonus,
+[`src/worker/store/fuzzy-merge.ts#L92-L95`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L92-L95) is `specials, special, picture drama, recap, ova, ona, bonus,
 mini anime, episode 0, trailer`. Its own doc block at `:84-87` says the other fifteen were "swept and
 dropped for refusing none of them", and that matches the code. The comment inside `sameShow` at
 `:516-519` says the opposite about the same fifteen: "Fifteen of the twenty-five markers in the list
@@ -569,7 +575,7 @@ at `:88-90`.
 **The "86" example is dated by the code's own test file to before the gate that would now refuse
 it.** `:427-430` presents `86` against `86 Part 2` as "WHAT THEREFORE GETS THROUGH, known rather than
 new", and says it is "Pinned by the KNOWN GAP test in season-separation.test.ts". The test with that
-name (`tests/unit/worker/store/season-separation.test.ts:129`) does not use that pair: it pins two
+name ([`tests/unit/worker/store/season-separation.test.ts#L129`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/season-separation.test.ts#L129)) does not use that pair: it pins two
 Mushoku Tensei clusters six months apart, one of which carries a bare `2026-01-01` that `startDay`
 discards. And the header of that same test file dates the 86 measurement explicitly:
 `:26-27`, "Measured over the manami database before mechanism 4 existed: 255 pairs of genuinely

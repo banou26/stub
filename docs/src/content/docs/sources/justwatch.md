@@ -3,6 +3,12 @@ title: 'Worked source: JustWatch'
 description: The source that turns streaming offers into handles. Two regions, a package map of 13 keys onto 10 origins, one cross-source call behind six gates, and the show container that catches a season it could not establish.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 JustWatch is not a metadata catalogue. It knows little worth showing: a title, a poster, a
 short description, a release year. A title's own page (`details`) asks it for more: the ratings
 (`Media.ratings`, one `MediaRating` per site: IMDb, TMDB, Rotten Tomatoes and its own percent, the
@@ -22,7 +28,7 @@ becomes a union.
 
 :::danger[Every SAME_AS handle on this page is permanent]
 `sameAs(node)` in `src/sources/utils.ts` reaches the store as
-`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at `src/worker/store/db.ts:193`, a
+`graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193), a
 union-find union. There is no unlink and no inverse. The two media are one component for the rest of
 the session, and the merged component goes on to weld a third.
 

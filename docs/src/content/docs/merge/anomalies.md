@@ -3,12 +3,18 @@ title: Anomalies
 description: "Two rules that need no expected answer, because a cluster that trips one is claiming two things that cannot both be true. Seventy-one lines, no production caller, and the only thing in the tree that can be swept over every cluster at once."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every other check on merging asks a question somebody already answered: these uris belong together,
 those two never do, this run lists eleven episodes. That is the right way to pin a known answer and
 the wrong way to find an unknown one. `src/worker/store/anomalies.ts` is the other half. It is
 seventy-one lines holding two rules, and neither of them needs to be told what the right answer was.
 
-`src/worker/store/anomalies.ts:4-14`
+[`src/worker/store/anomalies.ts#L4-L14`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L4-L14)
 
 > Ways a cluster can be visibly wrong ABOUT ITSELF, without anyone having to say what it should be.
 >
@@ -33,7 +39,7 @@ export const clusterAnomalies = (cluster: readonly Media[], listed?: number): An
 ## Who calls this
 
 Nothing in `src/` does. `clusterAnomalies` is imported by two tests:
-`tests/unit/worker/store/merge-fixtures.test.ts:15`, which calls it once, at `:167`, and
+[`tests/unit/worker/store/merge-fixtures.test.ts#L15`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.test.ts#L15), which calls it once, at `:167`, and
 `tests/unit/worker/store/anomalies.test.ts`, which pins the id rule case by case.
 The module doc above says the rules can be swept "over a franchise walked live"; no walker in the tree
 does that today, so read that sentence as a design intent rather than a description of a caller.
@@ -41,7 +47,7 @@ does that today, so read that sentence as a design intent rather than a descript
 The caller that matters is the sweep, and the reason the sweep is separate from the hand-decided cases is worth
 reading in the test's own words.
 
-`tests/unit/worker/store/merge-fixtures.test.ts:149-156`
+[`tests/unit/worker/store/merge-fixtures.test.ts#L149-L156`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.test.ts#L149-L156)
 
 > THE SWEEP, and the reason it is separate from every case above.
 >
@@ -56,7 +62,7 @@ cluster it produced now names two Crunchyroll ids, or lists more episodes than i
 
 ## `disagreeingIds`: two ids of one origin
 
-`src/worker/store/anomalies.ts:17-24`
+[`src/worker/store/anomalies.ts#L17-L24`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L17-L24)
 
 > Two ids of one origin that are not the same id at different precision.
 >
@@ -66,7 +72,7 @@ cluster it produced now names two Crunchyroll ids, or lists more episodes than i
 > a series id and one of its seasons, `<a>` against `<a>-<something>`.
 
 That is the contradiction in one sentence. Crunchyroll gave season 1 the id `G24H1N3MP-G609CX3J4` and
-season 3 the id `G24H1N3MP-GS00374452` (`tests/unit/worker/store/merge-fixtures.ts:348-350`). If one
+season 3 the id `G24H1N3MP-GS00374452` ([`tests/unit/worker/store/merge-fixtures.ts#L348-L350`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.ts#L348-L350)). If one
 cluster holds both, Crunchyroll is being read as saying that two of its own seasons are one run, which
 it never said. Nobody has to know which of the two the cluster should have been.
 
@@ -110,7 +116,7 @@ reload, which rebuilds the store from nothing.
 
 The interesting line is `:37`, and the comment above it says exactly why it is shaped the way it is.
 
-`src/worker/store/anomalies.ts:35-36`
+[`src/worker/store/anomalies.ts#L35-L36`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L35-L36)
 
 > one-way: dropping both sides lets a shared parent hide the disagreement it sits between, so
 > `[A, A-1, A-2]` would report nothing at all
@@ -146,7 +152,7 @@ whole finding list against `[]`, and a list that reorders itself between runs is
 
 ## `overLength`: a run listing more than it is long
 
-`src/worker/store/anomalies.ts:48-58`
+[`src/worker/store/anomalies.ts#L48-L58`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/store/anomalies.ts#L48-L58)
 
 > A run listing more episodes than its sources agree it is long.
 >
@@ -164,15 +170,15 @@ assertions about membership, and in this case membership is right: `anilist:1084
 not as a member, so no membership assertion can express it.
 
 Those are the numbers in the figure below. The first three members each publish `episodeCount: 11` and
-Crunchyroll's season publishes 24 (`tests/unit/worker/store/merge-fixtures.ts:121-123` and `:348`), so
+Crunchyroll's season publishes 24 ([`tests/unit/worker/store/merge-fixtures.ts#L121-L123`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.ts#L121-L123) and `:348`), so
 `runLength` answers 11 on anizip's 0.9 tier and three of the four members back it. Before the trim
 existed, the page drew 24 numbered rows for that run.
 
 The fixture that pins the case says the important half in capitals. It is named *a run lists its own
 episodes, not those of the season a streamer folds it into*
-(`tests/unit/worker/store/merge-fixtures.ts:377-391`).
+([`tests/unit/worker/store/merge-fixtures.ts#L377-L391`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.ts#L377-L391)).
 
-`tests/unit/worker/store/merge-fixtures.ts:383-384`
+[`tests/unit/worker/store/merge-fixtures.ts#L383-L384`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.ts#L383-L384)
 
 > THE CLUSTER IS NOT WRONG ABOUT WHO IT CONTAINS, which is why `together` and `apart` cannot
 > see this: the fold arrives as an episode list, not as a member.
@@ -220,7 +226,7 @@ one.
 ### It closes a loop over the two previous pages
 
 `listed` is whatever the caller counted. In the only caller it is
-`tests/unit/worker/store/merge-fixtures.test.ts:89-97`:
+[`tests/unit/worker/store/merge-fixtures.test.ts#L89-L97`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/merge-fixtures.test.ts#L89-L97):
 
 ```ts
 /** How many distinct episode numbers the cluster holding `uri` lists, the way the page renders them. */

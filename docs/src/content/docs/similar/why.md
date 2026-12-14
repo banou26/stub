@@ -3,13 +3,19 @@ title: Why it exists
 description: A show-level link is true as containment and false as identity. similarMedia is the third option between dropping the link and welding every season of the show.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Kitsu knows that `kitsu:49002` streams on Crunchyroll. What it publishes to say so is
 `crunchyroll.com/series/G24H1N3MP/...`, and it publishes the **same** url on `kitsu:45950` and
 `kitsu:47694`, two other runs of the same show. The url is true. The id inside it names the series,
 not the cour.
 
 That is the whole problem, and it is not a matter of precision. A handle is an identity claim, and
-`graph.link` is a union-find union with no inverse (`src/worker/store/graph.ts:279-291`). Minting
+`graph.link` is a union-find union with no inverse ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291)). Minting
 `cr:G24H1N3MP` as `SAME_AS` on all three records does not produce three slightly wrong rows. It
 produces **one** media where there were three, for the rest of the session.
 
@@ -80,7 +86,7 @@ The second decision is the argument. `src/sources/kitsu/extractor.ts:76-93`:
 > out as a copy scoped CONTAINER whatever it said, and the store then keeps it out of every run's
 > identity space for good (scope is sticky toward CONTAINER there). The input is left untouched.
 
-And the module header of `similarMedia` itself, `src/worker/extractor.ts:176-192`:
+And the module header of `similarMedia` itself, [`src/worker/extractor.ts#L176-L192`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L176-L192):
 
 > One origin, one show id, and evidence about OUR run; the answer is that origin's own run or nothing.
 >
@@ -115,7 +121,7 @@ and it is not: it is option 1 with a longer uri. `src/sources/similar.ts:3-8`:
 Netflix season-scoped id, and the union that followed had no inverse.
 
 :::danger[The claim at the bottom of that figure cannot be taken back]
-`upsertMedia` applies the claim at `src/worker/store/db.ts:193`:
+`upsertMedia` applies the claim at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193):
 `if (graph.link(mediaUri, handleUri, sameAsLabelFor(mediaScope))) changed = true`.
 
 `link` finds both roots and calls `uf.union(a, b)` (`graph.ts:279-291`). The exported graph API is
@@ -178,7 +184,7 @@ flowchart TD
 
 *Three refusals and one claim, and the claim is the only rose node. The show is decided twice: once upstream by the PART_OF edge the caller already holds, and once here on titles alone after the answer comes back, because the edge may have come from a fuzzy pass.*
 
-Left side, `src/worker/similar-consumer.ts:167-177`. `runEvidence` reads the cluster sorted by score
+Left side, [`src/worker/similar-consumer.ts#L167-L177`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L167-L177). `runEvidence` reads the cluster sorted by score
 descending and returns four fields: every member's titles deduped and filtered by
 `!isOnlySeasonLabel(title)` (a bare `"Season 3"` names a position, never a show), `bestRunStartDate`
 of the members' dates, `runLength(cluster)` for the count, and the episode titles capped at 200. The
@@ -190,7 +196,7 @@ count is deliberately the aggregate's own, `:172-173`:
 The filter drawn as `C3` is `planSimilarAsks` at `similar-consumer.ts:316`. It reads `origins`, built
 at `:147` from **every** cluster member rather than only the runs collected at `:144`.
 
-Right side, `src/sources/crunchyroll/extractor.ts:552-559`. `seasonForShow` fetches the season list,
+Right side, [`src/sources/crunchyroll/extractor.ts#L552-L559`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L552-L559). `seasonForShow` fetches the season list,
 runs `pickSimilarSeason(input, candidates)` and returns the season it establishes, or nothing. The
 condition on `S3` is Rule 1 verbatim (`src/sources/similar.ts:190`); it is one of five rules and the
 rest are on [the rules](/similar/rules/). The contract it works under, `crunchyroll/extractor.ts:549-550`:
@@ -262,7 +268,7 @@ flowchart LR
 > Pure of the extractor on purpose, which reaches every source and urql: the asking and the claiming are here,
 > pinned with no source and no mock, the reading is `similarRows` in ./graph/read.ts, and the resolver only wires them.
 
-The single call site is `src/worker/resolvers/media/index.ts:76`, inside the `read()` that
+The single call site is [`src/worker/resolvers/media/index.ts#L76`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L76), inside the `read()` that
 `Subscription.media` re-runs on every `media:changed`:
 
 ```ts

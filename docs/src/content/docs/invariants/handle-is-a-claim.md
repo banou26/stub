@@ -3,7 +3,13 @@ title: A handle is an identity claim
 description: "Linking a handle says these two media are the same thing. One sentence, three incidents that came from getting it wrong, and the five defences that stand between a source and graph.link."
 ---
 
-`src/worker/store/db.ts:19-20`
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
+[`src/worker/store/db.ts#L19-L20`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L19-L20)
 
 > A handle is an identity claim: linking it says "this media and that one are the same thing". An
 > IMDb `tt` id is the series, so every season of a show carries the same one and the claim is that
@@ -18,7 +24,7 @@ union-find `union`, and there is no counterpart anywhere in `src/`: no `unlink`,
 `unmerge`. Grep the tree and the only hit is a comment warning you about it.
 
 :::danger
-**`graph.link` has no inverse.** `src/worker/store/graph.ts:279-291` calls `connect` then
+**`graph.link` has no inverse.** [`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291) calls `connect` then
 `uf.union(a, b)`, and `union` at `graph.ts:82-105` ends with `components.delete(oldRoot)`: the record
 of which members came from which side is destroyed at that line. Once two media are welded they stay
 welded for the life of the worker. The only thing that undoes it is `graph.clear()`
@@ -28,7 +34,7 @@ welded for the life of the worker. The only thing that undoes it is `graph.clear
 scalars last-write-wins and arrays longest-wins, with no per-source layer and no provenance, so the
 previous value of a field is simply gone.
 
-`src/worker/resolvers/media/schema.gql:93-98`
+[`src/worker/resolvers/media/schema.gql#L93-L98`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L93-L98)
 
 > The handle names THIS run. The only relation that unions clusters, in `upsertMedia`, and the union
 > has NO INVERSE: once two media are welded they stay welded for the session.
@@ -40,7 +46,7 @@ previous value of a field is simply gone.
 
 ## The two relations, and the one that costs
 
-There are exactly two, `src/worker/resolvers/media/schema.gql:92-110`, and a source picks between them
+There are exactly two, [`src/worker/resolvers/media/schema.gql#L92-L110`](https://github.com/banou26/stub/blob/bae729a452bdd2ea7d4f4323fc8dbbeb436a7357/src/worker/resolvers/media/schema.gql#L92-L110), and a source picks between them
 with two one-line constructors in `src/sources/utils.ts`:
 
 ```ts
@@ -104,12 +110,12 @@ Hop by hop, with the file behind each:
 
 1. **The mint.** `sameAs` or `partOf` in `src/sources/utils.ts`, or a bare media in a
    handle list, which `makeMedia` silently promotes to SAME_AS.
-2. **`useOnResolve`.** `src/worker/extractor.ts:473-495`. It fires on the resolver's **return value**,
+2. **`useOnResolve`.** [`src/worker/extractor.ts#L473-L495`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L473-L495). It fires on the resolver's **return value**,
    not on the selection set: `getNamedType(info.returnType).name === 'Media'` decides, and a falsy
    `result` falls through all three branches without storing anything and without throwing.
-3. **The unwrap.** `recursivelyUnwrapMediaHandles`, `src/worker/store/aggregate.ts:135-152`, called at
+3. **The unwrap.** `recursivelyUnwrapMediaHandles`, [`src/worker/store/aggregate.ts#L135-L152`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L135-L152), called at
    `extractor.ts:107`. Every node becomes a row, and the walk stops at a PART_OF node.
-4. **The pair loop.** `src/worker/extractor.ts:113-125`, deduped on a three-part key that includes the
+4. **The pair loop.** [`src/worker/extractor.ts#L113-L125`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L113-L125), deduped on a three-part key that includes the
    relation. `extractor.ts:109-112`:
 
    > The relation rides all the way to the store, because it is the store that acts on it: SAME_AS
@@ -117,10 +123,10 @@ Hop by hop, with the file behind each:
    > too, not just the pair, so one media may hold both kinds for one origin without either silently
    > winning on arrival order.
 
-5. **`upsertMedia`.** `src/worker/store/db.ts:132-201`. The claim waits for a row
+5. **`upsertMedia`.** [`src/worker/store/db.ts#L132-L201`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L132-L201). The claim waits for a row
    (`db.ts:179-183`), the scope pair is read (`db.ts:185-186`), and the relation the source asked for
    is honoured only when both ends sit in the same scope.
-6. **`graph.link`.** `src/worker/store/graph.ts:279-291`, reached from exactly one line,
+6. **`graph.link`.** [`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291), reached from exactly one line,
    `db.ts:193`.
 
 Note what step 5 does to step 1. **A source's claimed relation is advisory.** When the two scopes
@@ -170,7 +176,7 @@ flowchart TD
 
 *Three different id shapes, one failure. In every case the id named a bigger thing than the row carrying it, and SAME_AS was the only relation available to say anything at all.*
 
-**One: a show id in a run's cluster.** `src/worker/store/db.ts:7-13`:
+**One: a show id in a run's cluster.** [`src/worker/store/db.ts#L7-L13`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L7-L13):
 
 > Two identity spaces, one per scope. A run's SAME_AS unions in the first, a container's in the second,
 > and nothing ever unions across them: a show-level id entering a run's cluster is what welded Mushoku
@@ -239,7 +245,7 @@ flowchart LR
 
 *Everything the store does around `graph.link` exists to keep the wrong pair from reaching that line. Four of the five gates end a pair's journey; the third does not refuse anything, it changes what the fifth sees.*
 
-**1. The PART_OF subtree cut.** `src/worker/store/aggregate.ts:145-147`. The walk stops at a PART_OF
+**1. The PART_OF subtree cut.** [`src/worker/store/aggregate.ts#L145-L147`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L145-L147). The walk stops at a PART_OF
 node, and the reason is the sharpest paragraph in the store, `aggregate.ts:115-125`:
 
 > THE WALK STOPS AT A PART_OF NODE, and that is the load bearing part. A PART_OF node is a CONTAINER,
@@ -285,7 +291,7 @@ figure: it changes the scope the pair will be read under at gate 5.
 
 That is the exchange rate stated in one sentence. A wrong CONTAINER costs a link that a later slice
 can recover; a wrong SAME_AS costs a merge that nothing can undo. Pinned by
-`tests/unit/worker/store/container-scope.test.ts:80`, *"CONTAINER is sticky: a later RUN row for the
+[`tests/unit/worker/store/container-scope.test.ts#L80`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-scope.test.ts#L80), *"CONTAINER is sticky: a later RUN row for the
 same uri does not flip it back"*.
 :::
 

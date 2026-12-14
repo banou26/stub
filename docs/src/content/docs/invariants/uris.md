@@ -3,6 +3,12 @@ title: The uri grammar
 description: "origin:id, a comma separated list, and ag:(...) around it. Two producers with different encodings, one validator that throws, one ordering three functions depend on, and a decode step whose absence rendered a page shell that sat empty forever."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every name in stub is a pair: an origin and an id, joined by a colon. `anilist:166873`. `cr:G24H1N3MP-GS00374452`. `mal:59193`. A source can only ever say what its own catalogue said, so a uri names the catalogue as well as the row.
 
 A cluster of them is written as one string, and that string is what a page's address holds:
@@ -46,7 +52,7 @@ export const isRoutableUri = (uri: string): boolean => {            // uri.ts:85
 }
 ```
 
-Two conditions: a colon that is not at index 0, and none of `,` `/` `(` `)` anywhere after the **first** one. Note what that means for the aggregate itself. `ag:(anilist:1)` fails `isRoutableUri`, because of its own parentheses. The test is for **members**, which is why the one producer that filters applies it to the member uris and never to its own output (`src/worker/store/aggregate.ts:298`).
+Two conditions: a colon that is not at index 0, and none of `,` `/` `(` `)` anywhere after the **first** one. Note what that means for the aggregate itself. `ag:(anilist:1)` fails `isRoutableUri`, because of its own parentheses. The test is for **members**, which is why the one producer that filters applies it to the member uris and never to its own output ([`src/worker/store/aggregate.ts#L298`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L298)).
 
 The failure it prevents is not an error, it is a page that does not exist. `tests/unit/utils/uri.test.ts:43-44`:
 
@@ -92,9 +98,9 @@ Its second guard is the one worth reading twice, at `uri.ts:122-125`:
 
 > ROUTABLE, not merely well formed. `isUri` only counts colon separated parts, so it accepts `https://example.test/x` as origin `https`; wrapped, the slashes in the id would split the route segment and the link would match no page at all. `isRoutableUri` is the check that asks whether the id can survive being put in a path.
 
-**The lower lane is `buildAggregatedIdentity` (`src/worker/store/aggregate.ts:296-304`)**, and it is the one that matters most, because its output is assigned to `uri` at `aggregate.ts:355`, to `id` at `:356`, and interpolated into the media's public `url` at `:358`. Every multi-source page address on the site came out of these four lines.
+**The lower lane is `buildAggregatedIdentity` ([`src/worker/store/aggregate.ts#L296-L304`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L296-L304))**, and it is the one that matters most, because its output is assigned to `uri` at `aggregate.ts:355`, to `id` at `:356`, and interpolated into the media's public `url` at `:358`. Every multi-source page address on the site came out of these four lines.
 
-`src/worker/store/aggregate.ts:297`
+[`src/worker/store/aggregate.ts#L297`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L297)
 
 > one handle carrying a ',' or a '/' would split the list or the route path, and the media's whole watch page becomes unreachable
 
@@ -124,7 +130,7 @@ export const isUri = (uri: string): uri is Uri => {                      // uri.
 
 `isUri` is the only function in the file that throws (`uri.ts:77`), and it is permissive about everything else. `filter(part => part.length)` drops empty segments, so `foo::bar` reads as two parts and passes. `https://example.test/x` splits to `['https', '//example.test/x']`, which is two parts, so it passes too. Well formed is not routable, and the comment quoted above says exactly that.
 
-`isAggregatedUri` (`uri.ts:99-105`) never throws and has one exit worth knowing: `!uris` at `:104` is true when the match group is empty, so **`ag:()` is a valid aggregated uri**. Downstream it parses to `handleUris: []`, the fallback loop in `findMediaForPage` at `src/worker/store/db.ts:359` runs zero times, the cluster comes back empty, and the media subscription stays open yielding nothing. It is a well formed request for no work at all.
+`isAggregatedUri` (`uri.ts:99-105`) never throws and has one exit worth knowing: `!uris` at `:104` is true when the match group is empty, so **`ag:()` is a valid aggregated uri**. Downstream it parses to `handleUris: []`, the fallback loop in `findMediaForPage` at [`src/worker/store/db.ts#L359`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/store/db.ts#L359) runs zero times, the cluster comes back empty, and the media subscription stays open yielding nothing. It is a well formed request for no work at all.
 
 `decodeRouteUri` (`uri.ts:162-170`) is the gate every route parameter passes through first, and it exists because of a page that rendered and then did nothing:
 
@@ -162,13 +168,13 @@ flowchart TD
 
 *Four exits, all of which continue to the resolver's own gate, and one throw that never reaches it. Decoding happens once and never in a loop.*
 
-The gate at the bottom is `src/worker/resolvers/media/index.ts:34-37`, and `decodeRouteUri` is called on the line above it, at `:33`. That ordering is the whole point of the function: the resolver's own validators are the same two that refuse `ag%3A(...)`, so without the decode the refusal fires on a request that was perfectly good.
+The gate at the bottom is [`src/worker/resolvers/media/index.ts#L34-L37`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L34-L37), and `decodeRouteUri` is called on the line above it, at `:33`. That ordering is the whole point of the function: the resolver's own validators are the same two that refuse `ag%3A(...)`, so without the decode the refusal fires on a request that was perfectly good.
 
-**The throw is not caught anywhere on that path.** `decodeRouteUri` opens its `try` on `uri.ts:164` and calls `isUri(raw)` on `:163`, one line above it, so a segment like `foo:a,b` throws out of `decodeRouteUri` itself. `media/index.ts:33` is not inside a try either, and the app yoga is built with `maskedErrors: false` (`src/worker/yoga.ts:39`), so it surfaces to the page as a GraphQL error carrying the message rather than as the refusal on the very next line. Same input, two entirely different observable outcomes depending on whether the comma is in the second colon-separated segment or a later one.
+**The throw is not caught anywhere on that path.** `decodeRouteUri` opens its `try` on `uri.ts:164` and calls `isUri(raw)` on `:163`, one line above it, so a segment like `foo:a,b` throws out of `decodeRouteUri` itself. `media/index.ts:33` is not inside a try either, and the app yoga is built with `maskedErrors: false` ([`src/worker/yoga.ts#L39`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L39)), so it surfaces to the page as a GraphQL error carrying the message rather than as the refusal on the very next line. Same input, two entirely different observable outcomes depending on whether the comma is in the second colon-separated segment or a later one.
 
 That refusal is the only one in the system that logs, and the reason is worth carrying here:
 
-`src/worker/resolvers/media/index.ts:35`
+[`src/worker/resolvers/media/index.ts#L35`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L35)
 
 > a refused page and a slow one are indistinguishable from outside the worker without this
 
@@ -210,9 +216,9 @@ flowchart LR
 
 *The four handles reach both consumers in the same order, and both consumers are order-dependent by design. Neither scores anything: the sort is the whole decision procedure.*
 
-**`findMediaForPage` walks the handles one at a time** (`src/worker/store/db.ts:349-364`), which is what makes an old bookmark still open something:
+**`findMediaForPage` walks the handles one at a time** ([`src/worker/store/db.ts#L349-L364`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L349-L364)), which is what makes an old bookmark still open something:
 
-`src/worker/store/db.ts:342-347`
+[`src/worker/store/db.ts#L342-L347`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L342-L347)
 
 > The cluster a media page shows for the uri it was asked for.
 >

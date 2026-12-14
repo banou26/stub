@@ -3,6 +3,12 @@ title: Known divergences
 description: "Every place a comment and the code disagree, or two comments in the tree disagree with each other, with which one is current and how it was checked."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/rules/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 This codebase comments unusually well, and that is exactly why it needs this page. A sentence that
 explains *why* a rule exists outlives the rule: the code moves, the sentence stays, and a reader
 trusts it because everything around it has been true so far. Nothing here is a bug report. Every
@@ -63,12 +69,12 @@ flowchart TD
 Two comments in the tree count the same thing and get two different answers, and neither is the
 number the code allows.
 
-`src/worker/resolvers/media/index.ts:55-56`
+[`src/worker/resolvers/media/index.ts#L55-L56`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L55-L56)
 
 > Terminates: an origin enters the set once and never leaves, and the cluster only ever gains
 > members (union-find unions, it never splits), so each source is asked at most twice.
 
-`src/worker/extractor.ts:812-819`
+[`src/worker/extractor.ts#L812-L819`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L812-L819)
 
 > Termination holds WITHOUT capping a source to one re-ask, and the cap would cost correctness. The
 > caller only ever hands over origins it has never handed over before (`askedOrigins` in
@@ -147,7 +153,7 @@ export const answersForOrigins = (source: Answerable, origins: readonly string[]
   || (source.supportedUris ?? []).some(origin => origins.includes(origin))
 ```
 
-`src/sources/supported.ts:27-29`, called at `src/worker/extractor.ts:830` through a structural cast
+`src/sources/supported.ts:27-29`, called at [`src/worker/extractor.ts#L830`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L830) through a structural cast
 (`const definition = extractor.extractor as Answerable`, `:829`) because `supportedUris` is not on
 the `ExtractorDefinition` type at `extractor.ts:164-172`. The module that added the reader records
 the change itself, at `src/sources/supported.ts:25`:
@@ -197,7 +203,7 @@ with `yield { media: null }`. No upstream request is made. Walked through branch
 
 The only entry on this page where the behaviour, not the sentence, is the thing that is wrong.
 
-`src/worker/resolvers/media/schema.gql:719-724`
+[`src/worker/resolvers/media/schema.gql#L719-L724`](https://github.com/banou26/stub/blob/50984034ffaa7a423114b2a7506d0800ebac1323/src/worker/resolvers/media/schema.gql#L719-L724)
 
 ```graphql
 enum MediaSort {
@@ -206,7 +212,7 @@ enum MediaSort {
 }
 ```
 
-`src/worker/resolvers/media/index.ts:151-158`
+[`src/worker/resolvers/media/index.ts#L151-L158`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L151-L158)
 
 ```mermaid
 flowchart LR
@@ -239,7 +245,7 @@ shape.
 
 ## 5. The response cache is installed and inert
 
-`src/worker/extractor.ts:470`
+[`src/worker/extractor.ts#L470`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L470)
 
 ```ts
 useResponseCache({ session: () => null, ttl: 15 * 60 * 1000 }),
@@ -257,7 +263,7 @@ grep -c "onSubscribe" node_modules/@envelop/response-cache/cjs/plugin.js   # 0
 
 Zero. A subscription never goes through `execute`, so the plugin is never given the operation.
 
-The worker's own comment gets this right, at `src/worker/resolvers/media/index.ts:51-53`:
+The worker's own comment gets this right, at [`src/worker/resolvers/media/index.ts#L51-L53`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L51-L53):
 
 > Asking the newly named origins rather than re-running the whole fan-out matters: nothing caches
 > this path (@envelop/response-cache hooks onExecute and skips subscriptions), so a blanket re-fan
@@ -275,7 +281,7 @@ because anything reads it.
 
 ## 6. `maskError` does not mask
 
-`src/worker/extractor.ts:499-503`
+[`src/worker/extractor.ts#L499-L503`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L499-L503)
 
 ```ts
 maskedErrors: {
@@ -294,7 +300,7 @@ are accepted and unused.
 That is deliberate rather than broken. Every one of these yogas is private and in-process, and the
 caller is the worker's own fan-out, so a masked message would only hide a source's failure from the
 code trying to log it. The app-facing yoga states the same intent without the ceremony:
-`src/worker/yoga.ts:39` is simply `maskedErrors: false`. Only the name of the hook says otherwise.
+[`src/worker/yoga.ts#L39`](https://github.com/banou26/stub/blob/e0112c972cdc5c6e7435f24ea33fc8e168b3e7eb/src/worker/yoga.ts#L39) is simply `maskedErrors: false`. Only the name of the hook says otherwise.
 
 ---
 
@@ -310,7 +316,7 @@ The worker uses the module's `categories` to select sources. The other two flags
 
 The interesting part is that the tree contains both accounts of `metadataOnly`.
 
-`src/sources/imdb/extractor.ts:17-18`
+[`src/sources/imdb/extractor.ts#L17-L18`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L17-L18)
 
 > `metadataOnly` keeps it out of the playback paths; `isApiOnly` false is what lets `originPage`'s
 > IsNotApiOnly filter return it, which is the whole point of the file.
@@ -332,14 +338,14 @@ The per-export detail is on [what a source is](/sources/contract/).
 
 ## 8. Episode containment is declared, written, and read by nothing
 
-`src/worker/store/db.ts:45-46`
+[`src/worker/store/db.ts#L45-L46`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L45-L46)
 
 ```ts
 const EPISODE_SAME_AS = 'episode:same_as'
 const EPISODE_PART_OF = 'episode:part_of'
 ```
 
-`src/worker/store/db.ts:409-412`
+[`src/worker/store/db.ts#L409-L412`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L409-L412)
 
 ```ts
 for (const { episodeUri, handleUri, relation } of handles) {
@@ -373,7 +379,7 @@ Recorded so that a future reader does not assume episode containment is modelled
 
 :::danger
 **The line above it is the one with no inverse.** `graph.link(episodeUri, handleUri, EPISODE_SAME_AS)`
-at `src/worker/store/db.ts:410` runs with none of `upsertMedia`'s guards, and it accepts a uri that
+at [`src/worker/store/db.ts#L410`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L410) runs with none of `upsertMedia`'s guards, and it accepts a uri that
 was never `set`, because `find` calls `ensure`. The union-find gains a permanent member that
 `graph.cluster` then skips for having no row. `graph.link` has no inverse: the only reset is
 `resetStore()`, which empties the whole store and is tests only. See
@@ -384,12 +390,12 @@ was never `set`, because `find` calls `ensure`. The union-find gains a permanent
 
 ## 9. `MediaPage`'s cursors and counts have no producer
 
-`src/worker/resolvers/media/schema.gql:768-791` declares ten fields on `MediaPage`: five cursors
+[`src/worker/resolvers/media/schema.gql#L768-L791`](https://github.com/banou26/stub/blob/50984034ffaa7a423114b2a7506d0800ebac1323/src/worker/resolvers/media/schema.gql#L768-L791) declares ten fields on `MediaPage`: five cursors
 (`firstPageCursor`, `previousPageCursor`, `currentPageCursor`, `nextPageCursor`, `lastPageCursor`),
 four counts (`currentPageNodeCount`, `totalNodeCount`, `beforeCurrentPageNodeCount`,
 `afterCurrentPageNodeCount`) and `nodes`.
 
-`src/worker/resolvers/media/index.ts:95`
+[`src/worker/resolvers/media/index.ts#L95`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L95)
 
 ```ts
 resolve: (parent: Media[]) => ({ nodes: parent }),
@@ -403,7 +409,7 @@ schema types. The source-side default is the same shape,
 Two of the four counts already carry their own warning in the schema, which is worth reading as the
 intent rather than as a description of anything running today:
 
-`src/worker/resolvers/media/schema.gql:781`
+[`src/worker/resolvers/media/schema.gql#L781`](https://github.com/banou26/stub/blob/50984034ffaa7a423114b2a7506d0800ebac1323/src/worker/resolvers/media/schema.gql#L781)
 
 > The total number of items. Note: This value is not guaranteed to be accurate, do not rely on this
 > for logic
@@ -419,7 +425,7 @@ schema surface inherited from a paginated shape that was never built.
 Two docstrings, both current in the sense that both mechanisms run, describing the same outcome by
 different routes. The older one names the route that was measured delivering zero rows.
 
-`src/worker/similar-consumer.ts:273-277`
+[`src/worker/similar-consumer.ts#L273-L277`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L273-L277)
 
 > The claim goes through `upsertMedia` with no rows: the answer's own row lands through the answering
 > extractor's insertion, the claim waits for it under `pendingClaims`, and a RUN x RUN union emits
@@ -452,7 +458,7 @@ flowchart TD
 
 *The re-ask is a real route and it is conditional on something the consumer's docstring does not mention: the source having a `media` resolver that can still recognise the uri. The document's own selection is unconditional, which is why it is the one to build on.*
 
-The measurement is in `src/worker/similar-document.ts:16-20`:
+The measurement is in [`src/worker/similar-document.ts#L16-L20`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L16-L20):
 
 > Netflix is how this surfaced: since unogs' own search died it arrives ONLY as a `similarMedia`
 > claim, its season media attached and its episodes never existed, so the media header carried the
@@ -469,7 +475,7 @@ The full argument is on [the document](/similar/document/) and
 
 ## 11 and 12. Two stale counts
 
-**`src/worker/extractor.ts:230`** opens the `SAFE_SHOW_ID` doc with:
+**[`src/worker/extractor.ts#L230`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L230)** opens the `SAFE_SHOW_ID` doc with:
 
 > What a showId may look like, checked ONCE here rather than in each of the 23 sources.
 
@@ -495,7 +501,7 @@ whole index, with the argument left where it was made.
 | `justwatch/id.ts:88` | "the nine mapped services" | 13 package keys onto **10** origins | [JustWatch](/sources/justwatch/) |
 | `justwatch/extractor.ts:768` | the search query does not fetch seasons | it does; `mediaPage` passes an empty `opts` at `:770`, so no `seasonNumber` reaches `normalizeMedia` and `:470` refuses every series. Right outcome, wrong reason. | [JustWatch](/sources/justwatch/) |
 | `justwatch/extractor.ts:305` cited from the request-context header | names the cross-source call site | that line is `jwCandidates` today; the call is `resolveEpisodeToSeriesId` at `:375` | [the request context](/request/request-context/) |
-| `extractor.ts:801` | cites `crunchyroll/extractor.ts:247-252` for the yield-once generator | the resolver is at `src/sources/crunchyroll/extractor.ts:571-579` | [the re-ask](/request/re-ask/) |
+| `extractor.ts:801` | cites `crunchyroll/extractor.ts:247-252` for the yield-once generator | the resolver is at [`src/sources/crunchyroll/extractor.ts#L571-L579`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L571-L579) | [the re-ask](/request/re-ask/) |
 | `resolvers/media/index.ts:45` | cites `sources/anilist/extractor.ts:320 against :295` | the split is `:367` against `:397` | [the re-ask](/request/re-ask/) |
 | `offline/extractor.ts:23` | the `IsNotApiOnly` filter resolves at `db.ts:144-146` | it is in `findOrigins` (`src/worker/store/db.ts`); `db.ts:144-146` today is the scope ratchet | [what a source is](/sources/contract/) |
 | the page inventory | the aggregate override pass runs `removeDuplicatesByField` after `byScore` for titles **and** trailers | only `titles` is sorted first; `aggregate.ts:397` dedupes `merged.trailers` raw | [aggregating a media](/read/aggregate-media/) |

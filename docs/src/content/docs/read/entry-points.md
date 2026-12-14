@@ -3,6 +3,12 @@ title: The five reads
 description: "Five ways into the store, four pipelines that share nothing, and the two that look like the same function and are not."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/read/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Nothing in stub returns an answer to whoever asked for it. A source writes rows, the store emits an
 event, and a subscription that was already open reads the store again. So the interesting question is
 not "what does a read return" but **which read**, because there are five of them, they share almost
@@ -10,10 +16,10 @@ no code, and two of them differ by one line that changes which show a page draws
 
 | # | entry | file:line | in | out | first refusal |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `Subscription.media` | `src/worker/resolvers/media/index.ts:30` | one uri | a stream of one `GQLMedia` | bare `return`, so 204 and no payload |
+| 1 | `Subscription.media` | [`src/worker/resolvers/media/index.ts#L30`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L30) | one uri | a stream of one `GQLMedia` | bare `return`, so 204 and no payload |
 | 2 | `Subscription.mediaPage` | `index.ts:94` | filters, search, sorts | a stream of `Media[]` | none, it always yields |
 | 3 | `Media.episodes` | `index.ts:180` | a resolved `Media` | `Episode[]` | `parent.episodes ?? []` |
-| 4 | `findAggregatedMediaForContext` | `src/worker/extractor.ts:81` | one uri, from a **source** | one `Media` or `undefined` | `undefined` |
+| 4 | `findAggregatedMediaForContext` | [`src/worker/extractor.ts#L81`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L81) | one uri, from a **source** | one `Media` or `undefined` | `undefined` |
 | 5 | `exportStore` | `src/worker/store/export.ts` line 24 (release 0.0.118, deleted since) | an exclusion list | a whole `StoreExport` | a seed is skipped, never the walk |
 
 Reads 1, 2, 3 and 5 answer something outside the worker. Read 4 answers a **source**: it is handed to
@@ -127,7 +133,7 @@ filtered to twenty inserted uris can come back with clusters of sixty members.
 > SAME_AS ONLY. See `sameAsHandleUris`, which carries the reasoning and the test: this module
 > cannot be imported under vitest, so the rule lives where it can be pinned.
 
-The rule itself is at `src/worker/store/aggregate.ts:103-104`, two lines, and the docblock above it
+The rule itself is at [`src/worker/store/aggregate.ts#L103-L104`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L103-L104), two lines, and the docblock above it
 (`aggregate.ts:90-102`) is the one to read:
 
 > WHY IT IS THE MOST DANGEROUS READ. `findAggregatedEpisodesForMedia` walks HAS_EPISODE for every uri
@@ -169,7 +175,7 @@ be exporting the page, not the store. `export.ts:12-19` states the contract from
 ## Two reads that look like the same function
 
 `findMediaForPage` (`src/worker/store/db.ts`) and `findAggregatedMediaForContext`
-(`src/worker/extractor.ts:81`) open identically: read the uri, and if that answered nothing and the
+([`src/worker/extractor.ts#L81`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L81)) open identically: read the uri, and if that answered nothing and the
 uri is aggregated, walk its handles. Then they diverge twice, and both divergences change the answer.
 
 ```mermaid
@@ -239,7 +245,7 @@ answer with a cluster the caller did not name. `db.ts:325-333`:
 > cost until this. The run's PART_OF handles still carry every id of the show. A show with no run
 > attached is shown as itself, which is today's card for a live-action catalogue.
 
-A worked case, pinned at `tests/unit/worker/store/container-page.test.ts:46-56`. The show is
+A worked case, pinned at [`tests/unit/worker/store/container-page.test.ts#L46-L56`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/container-page.test.ts#L46-L56). The show is
 `ag:(imdb:tt0903747,trakt:breaking-bad,tvmaze:169)`, three CONTAINER rows in the container space
 (`imdb` is forced there by `SHOW_LEVEL_ORIGINS`, the one-entry set at `db.ts:42`). Ask
 `findMediaForPage` for it before any run has landed and you get the show back, all three ids. Then
@@ -300,7 +306,7 @@ The exact call sites: `proxyRequestToExtractors` at `index.ts:39` and `index.ts:
 iterator at `index.ts:40` and `index.ts:108`, the first read at `index.ts:81` and `index.ts:166`. The
 fan-out is not awaited anywhere, because `proxyRequestToExtractors` is synchronous: it opens the root
 context and calls `joinFanout` for every entry in `extractors` in a plain `for` loop
-(`src/worker/extractor.ts:782-792`), and each of those calls `subscribe` and returns.
+([`src/worker/extractor.ts#L782-L792`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L782-L792)), and each of those calls `subscribe` and returns.
 
 Two asymmetries between the two subscriptions are worth keeping:
 
@@ -319,7 +325,7 @@ The read/write line is not where the function names put it.
 :::caution[A read mints an id, and the alias it writes is permanent]
 `aggregateMedia` and `aggregateEpisode` both call `clusterId` (`aggregate.ts:293-294`), which is
 `graph.componentId`. On a component that has never been aggregated before, that mints a
-`crypto.randomUUID()` and writes it into the alias table (`src/worker/store/graph.ts:234-244`). The
+`crypto.randomUUID()` and writes it into the alias table ([`src/worker/store/graph.ts#L234-L244`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L234-L244)). The
 uuid is stable for the life of that component and is what `Media._id` is, so `graph.resolve` can turn
 an `_id` a client is holding back into a cluster. Nothing removes an alias short of `clear()`.
 So reads 1 to 4 all leave a mark; only `exportStore` does not.

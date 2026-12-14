@@ -3,10 +3,16 @@ title: Aggregating a media
 description: The function that turns a cluster of rows into the one Media a page draws, which source wins which field, and the two materially different shapes it returns.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/read/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `aggregateMedia` is where several catalogues' rows about one work become the single object the page
 renders. It takes `Media[]`, the cluster [`findMediaForPage` resolved](/read/finding-a-cluster/), and
-returns one `GQLMedia`. It is `src/worker/store/aggregate.ts:306-399`, and it has exactly two
-callers: `Subscription.media` at `src/worker/resolvers/media/index.ts:73`, and the per-cluster map
+returns one `GQLMedia`. It is [`src/worker/store/aggregate.ts#L306-L399`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L306-L399), and it has exactly two
+callers: `Subscription.media` at [`src/worker/resolvers/media/index.ts#L73`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L73), and the per-cluster map
 inside `Subscription.mediaPage` at `index.ts:131`.
 
 Everything on this page is a **view**. Nothing `aggregateMedia` decides is written back: the rows keep
@@ -72,7 +78,7 @@ aggregated uri makes the [fan-out](/request/fan-out/) ask anybody new.
 
 The `handles` list is built here rather than by the caller, and the seed comment says why:
 
-`src/worker/store/aggregate.ts:361-363`
+[`src/worker/store/aggregate.ts#L361-L363`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L361-L363)
 
 > The cluster IS the SAME_AS set, by construction: `graph.cluster` over MEDIA_SAME_AS is what
 > produced `medias`. The PART_OF rows are read here rather than by the caller, so that no caller
@@ -173,7 +179,7 @@ flowchart LR
 `runLength` (`src/worker/store/consensus.ts:62`) runs `tieredConsensus` over every member's
 `episodeCount` and `score`, and the override carries its own justification:
 
-`src/worker/store/aggregate.ts:373-385`
+[`src/worker/store/aggregate.ts#L373-L385`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L373-L385)
 
 > The length the BEST sources give, with agreement breaking ties among equals. Everything else in
 > that reduce is a first-non-null-in-score-order pick, which is right for a spelling and not
@@ -194,7 +200,7 @@ then `null`. The full argument for a tiered vote instead of a sum is in
 
 ### The self edge is cut here, not in the UI
 
-`src/worker/store/aggregate.ts:244-247`
+[`src/worker/store/aggregate.ts#L244-L247`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L244-L247)
 
 > SELF EDGES ARE DROPPED, and that is the part worth keeping. A source can name a related work whose
 > row has merged into THIS cluster, and rendering it would show a media as its own alternative, with
@@ -207,7 +213,7 @@ container this run hangs off is kept and drawn.
 
 ### `season` and `seasonYear` are a quotation, never a composite
 
-`src/worker/store/aggregate.ts:33-46`
+[`src/worker/store/aggregate.ts#L33-L46`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L33-L46)
 
 > The broadcast season a cluster aired in, taken from ONE member.
 >
@@ -233,7 +239,7 @@ defined uncommented at `:55`. The text belongs to the function forty lines furth
 
 ### Which spelling survives
 
-`src/worker/store/aggregate.ts:22-32`
+[`src/worker/store/aggregate.ts#L22-L32`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L22-L32)
 
 > Genre and tag labels from every member of a cluster, in arrival order, one spelling each.
 >
@@ -294,7 +300,7 @@ flowchart TD
 *Every dashed arrow here crosses the read/write line, which is what dashed means on this site: `aggregateMedia` is called from a read path and this branch mutates two maps inside the graph.*
 
 :::danger[A minted `_id` cannot be un-minted, and a union destroys one of two]
-`graph.componentId` (`src/worker/store/graph.ts:234-244`) writes into `componentIds` and `aliases`
+`graph.componentId` ([`src/worker/store/graph.ts#L234-L244`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L234-L244)) writes into `componentIds` and `aliases`
 and there is no call anywhere that removes an entry from either, other than `graph.clear`. Worse,
 `carryComponentId` (`graph.ts:249-263`) **deletes both slots** and keeps one uuid when two components
 are unioned, and `graph.link` is a union-find with no inverse: nothing can put the two components
@@ -304,7 +310,7 @@ only as an alias pointing at the survivor.
 
 Why the id is keyed on the root and not on a member:
 
-`src/worker/store/aggregate.ts:290-292`
+[`src/worker/store/aggregate.ts#L290-L292`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L290-L292)
 
 > Keyed on the union-find ROOT of the cluster's identity space, never on a member: the smallest uri
 > moved whenever a member sorting before it landed, and the container cut in `findAllAggregatedMedia`
@@ -317,13 +323,13 @@ root, so the array's order cannot reach the answer.
 And why the surviving id is chosen by size rather than by whichever root the union-find happened to
 pick:
 
-`src/worker/store/graph.ts:246-248`
+[`src/worker/store/graph.ts#L246-L248`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L246-L248)
 
 > Which id survives a union is decided here by SIZE and then by the smaller root, never by the
 > union-find's own choice of root: that one follows rank and argument order, so an id that followed
 > it would change with the order two sources happen to land in.
 
-`IDENTITY_LABELS` is exported from `src/worker/store/db.ts:53` for exactly this one reader:
+`IDENTITY_LABELS` is exported from [`src/worker/store/db.ts#L53`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L53) for exactly this one reader:
 `{ RUN: 'media:same_as', CONTAINER: 'container:same_as', EPISODE: 'episode:same_as' }`.
 `scopeOfCluster` (`aggregate.ts:264-265`) picks between the first two, and its comment at
 `aggregate.ts:263` is one line:

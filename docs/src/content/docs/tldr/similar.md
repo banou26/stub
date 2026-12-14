@@ -1,84 +1,92 @@
 ---
 title: similarMedia
-description: "Why a show-level pointer becomes a question put to the origin that owns it, and what admits, refuses, or stops the answer."
+description: How a show link becomes a season lookup, and when the answer supplies a match or a longer season containing the run.
 ---
 
-A catalogue's show-level url is true as containment and false as identity, and minting it as a handle welds every run that shares it into one media for the session ([the three kitsu runs that shared one](/)). The pointer is therefore carried as a PART_OF edge through `container(pointer)`, and only `attr.subtype === 'movie' && mintableAsFilmHandle(pointer)` mints a handle instead (src/sources/kitsu/extractor.ts:96, :100-105); Netflix `/title/<id>` and `/watch/<id>` are the whole of that list today (kitsu/stream-id.ts:82). The worker then asks the owning origin which of its own seasons this run is ([why](/similar/why/)).
+Kitsu lists the same Crunchyroll series, `cr:G24H1N3MP`, for three runs of *Mushoku Tensei*.
+The link tells us where to look. Which of that show's seasons describes this run? And if the provider
+groups two runs together, which longer season contains it?
 
-## The consumer
+## Building the question
 
-`Subscription.media` is the only caller: `if (!policyFor({ context }).crossSource) return` (src/worker/similar-consumer.ts:281) keeps listings from ever asking. It runs after aggregation, once per (run cluster, container) pair, because only the worker holds the best day-precise date, every title, `runLength`'s top-tier consensus count and every PART_OF container. `planSimilarAsks` drops a container whose origin is already in the cluster, building `origins` from EVERY member, CONTAINER-scoped rows included (:147), stricter than its own docstring. Each record keeps two memories ([consumer](/similar/consumer/)): `fingerprints`, because more evidence about the season cannot change which show an answer names, and `refusedTitles`, because a title landing later can. kitsu's romaji-only first read scores 0.441 against Crunchyroll's English series title (tests/unit/worker/similar-consumer.test.ts:276-281).
+On a video title page, `Subscription.media` calls `resolveSimilarRuns` in
+`src/worker/similar-consumer.ts`. A listing skips this work. The consumer needs two different reads.
 
-## The funnel
+- **What evidence do we have?** `similarRows` in `src/worker/graph/read.ts` follows source rows
+  and claims from the address. `agreeingRows` checks which rows describe the same show.
+  `runEvidence` collects their main titles, prefers a day-precise start date, takes the episode
+  count from `runLength` and includes up to 200 distinct episode titles.
+- **Which sources already have a run here?** `clusterRunsOf` in `src/worker/graph/ingest.ts`
+  reads actual `MEMBER_OF` edges. A season ID copied from the address can be present in the
+  evidence while the graph still has no run from that source.
 
-`similarOutcomeFrom` is the only path to any source's `similarMedia`, with ten exits, one `similarMedia: ` line each because scripts/check-similar-media.mjs parsing the deployed console is the only checker ([funnel](/similar/funnel/)). `declined` is retried and `refused` is final for that evidence, but both increment `record.asks`, so a source that times out four times settles the pair on the cap without refusing anything.
-
-| exit | what removes the ask |
-| --- | --- |
-| `no-evidence` | no origin, no `showId`, or `hasEvidence` false (src/worker/extractor.ts:316) |
-| `bad-show-id` | `SAFE_SHOW_ID` `/^[A-Za-z0-9._~-]{1,128}$/`, the first id a CALLER chooses (:244, :326) |
-| `not-implemented` | 5 of 25 sources, read off the definition's resolvers (:292-295) |
-| joined | an identical `similarAskKey` shares the in-flight promise and spends no budget (:349-355) |
-| `ceiling` | `MAX_SIMILAR_MEDIA_PER_CALLER` 8 (:227), `MAX_CONCURRENT_SIMILAR_MEDIA` 32 (:216) |
-| `timeout` | `SIMILAR_MEDIA_TIMEOUT_MS` 30_000; the subscription DID open, so declined never means unsent (:198, :382-384) |
-| `error` | thrown inside `firstSimilarMedia` |
-| `not-a-run` | `answer.origin === origin && answer.scope !== 'CONTAINER' && answer.id !== showId` (src/sources/similar.ts:125-129) |
-| `null` | the yielded refusal every implementing resolver sends rather than ending; a generator that ends without yielding settles nothing (worker/extractor.ts:277) and costs the full 30s |
-| `answered` | a run id, handed to the consumer |
-
-The consumer adds three more: `refused-by-origin` when the cluster gained that origin's run mid-flight, `refused-by-title` when `answerNamesOurShow` scores under `SHOW_TITLE_THRESHOLD` 0.9 (:303) with season markers stripped from both sides by `franchiseTitle` (`bestTitleScore` in src/sources/utils.ts), and `claimed`.
-
-## The rules
-
-`pickSimilarSeason` decides WHICH season and never WHICH show; the show came off a PART_OF edge the fuzzy pass may have unioned, which is what the 0.9 re-check exists for. Every rule picks over ALL candidates and only then checks its vetoes: a vetoed pick is a refusal, never a fall-through, because that fall-through is how season 1 of Mushoku Tensei reached Netflix season 3 ([rules](/similar/rules/)).
-
-| rule | admits | refuses |
-| --- | --- | --- |
-| 1 date | exactly one premiere within `SEASON_DATE_WINDOW` 45 days of a day-precise start (src/sources/catalogue-gate.ts:230) | zero (catalogues disagree) or two (two parts at once). Exempt from the year veto |
-| 2 episode titles | one candidate with `MIN_EPISODE_TITLE_MATCHES` 3 matched and `EPISODE_TITLE_COVERAGE` 0.6 of its real titles (similar.ts:67-69) | a fold of two equal cours scores 12/24 = 0.50; a four-episode bonus block scores 12/16 = 0.75 and passes |
-| 3 ordinal | one ordinal, no part marker, a count, one candidate `seasonNumber` match | `ordinals.size > 1` returns from the whole function (:216), above this rule |
-| 4 year | the single candidate dated our year, with a count | a candidate whose length is unknown cannot be shown not to be a fold |
-| 5 first | the lowest `seasonNumber`, exact count (or `<=` when there is one candidate) | anything else |
-| vetoes | | fold `theirs > ours` on every rule; year on every rule but 1. `countOf` is `episodeCount \|\| undefined`, so a season listing zero has no length, never a length of 0 (:134-137) |
-
-## The document
-
-`SIMILAR_MEDIA_DOCUMENT` is the selection every one of these asks carries (src/worker/similar-document.ts:8-20), and a selection set here is a storage decision rather than a rendering one ([the write](/tldr/write/)). Two rules follow. It selects no `episodes`, so Netflix arrives on this path as a claim and never as episode rows, which is survivable only because unogs' search died anyway. And it selects every array WHOLE, never field by field, because a same-length poorer array replaces the stored one ([document](/similar/document/)).
-
-## Lending
-
-`lendContainingSeason` returns `handles: []` (src/sources/crunchyroll/extractor.ts:437): a season CONTAINING a split cour hands its episodes over re-pointed at the asking run and claims no identity, since a handle would union both parts through one shared uri, which `graph.link` has no inverse for ([lending](/similar/lending/)).
-
-## What stops the loop
+`planSimilarAsks` considers each distinct show URI once. The target must have `CONTAINER` scope,
+the source must implement `similarMedia`, and the run's cluster must still lack a run from that
+origin. The consumer waits for a title it can use to check the answer.
 
 ```mermaid
 flowchart TD
-  TURN["another media:changed lands, and read() runs again"]
-  TURN --> D1{"does the cluster already carry that origin?<br/><small>origins.has(container.origin)</small>"}
-  D1 -->|"BRAKE 1: a run of that origin is a member now"| B1["continue, no ask is planned<br/><small>planSimilarAsks, :154</small>"]
-  D1 -->|"still owed"| D2{"has this pair finished?<br/><small>record.settled</small>"}
-  D2 -->|"BRAKE 2: claimed, refused-by-origin, or capped"| B2["return, silently<br/><small>resolveSimilarRuns, :289</small>"]
-  D2 -->|"open"| D3{"is an ask already in flight for this record?<br/><small>if (start.driver)</small>"}
-  D3 -->|"BRAKE 3: one driver per record at a time"| B3["log deferred, return<br/><small>drive, :189-193, latest is kept for when it settles</small>"]
-  D3 -->|"no driver, or this driver"| D4{"was this exact question already put and refused?<br/><small>record.fingerprints.has(question.fingerprint)</small>"}
-  D4 -->|"BRAKE 4: the source saw this evidence and could not place the run"| B4["return<br/><small>drive, :204, through isAsked</small>"]
-  D4 -->|"a new day, count, ordinal, part marker or episode title"| D5{"was an answer already checked against these titles?<br/><small>record.refusedTitles.has(question.titles)</small>"}
-  D5 -->|"BRAKE 5: the titles have not moved, so the same answer names the same other show"| B5["return<br/><small>drive, :204, through isAsked</small>"]
-  D5 -->|"a title landed that the set did not have"| D6{"how many asks has this pair spent?<br/><small>record.asks &gt;= MAX_ASKS_PER_PAIR</small>"}
-  D6 -->|"BRAKE 6: four, declines included"| B6["record.settled = true, log cap 4 reached<br/><small>drive, :207-211</small>"]
-  D6 -->|"fewer than four"| ASK["record.asks += 1, then deps.ask"]
-  ASK -->|"an answer that names our show, claimed SAME_AS"| D7{"was the union or the edge new?<br/><small>if (graph.link(...)) changed = true</small>"}
-  D7 -->|"BRAKE 7: the store had already been told this pair"| B7["changed stays false, nothing is emitted, the loop does not turn<br/><small>db.ts:190, :193, :196, then the gate at :200</small>"]
-  D7 -->|"a pair the store had not seen"| TURN
-  classDef irrev fill:#b03f33,stroke:#e0796f,color:#ffffff
-  classDef ratchet fill:#8f5a0e,stroke:#f2b45c,color:#ffffff
-  classDef view fill:#4572b5,stroke:#8db0de,color:#ffffff
+  A["Show ID and evidence about the run"] --> B["Ask similarMedia"]
+  B -->|"Candidate run"| S["Check identity"]
+  B -->|"Explicit null"| C{"Is the containment field absent?<br/><small>!implementsContainingMedia(origin)</small>"}
+  C -->|"Field absent"| N["Keep the refusal"]
+  C -->|"Field present"| D{"Is the run length missing or zero?<br/><small>!canBeContained(input)</small>"}
+  D -->|"No positive count"| N
+  D -->|"Positive count"| E["Ask containingMedia"]
+  E -->|"No containing season"| N
+  E -->|"Longer season"| P["Check containment"]
+  S -->|"Accepted"| X["SAME_AS claim"]
+  P -->|"Accepted"| Y["PART_OF claim"]
   classDef refuse fill:#46464b,stroke:#8b8c93,color:#f2f2f4
-  class B1,B2,B3,B4,B5,B6,B7 refuse
+  class N refuse
 ```
 
-*The seven brakes on the read, ask, claim, emit, read cycle ([loop](/similar/loop/)).*
+Crunchyroll, Netflix through unOGS, JustWatch, Apple TV and TVmaze implement `similarMedia`.
+The Netflix source also implements `containingMedia`. Both documents in
+`src/worker/similar-document.ts` request the episodes, so a provider reached only this way can
+still supply playback options. The second document also asks for the longer season's `episodeCount`.
 
-The claim is made with no rows and parks under `pendingClaims` (store/db.ts:124) until the answering extractor's own insertion lands, because `mediaInserter` batches on a 50ms `setTimeout`. `record.settled = true` is set one line BEFORE that `await upsertMedia` (similar-consumer.ts:499-508), so a claim waiting on a row that never lands sits in an unbounded map only `resetStore` clears (db.ts:512), the pair closed and the `claimed` line printed either way (similar-consumer.ts:256).
+## Choosing a season
 
-Every constant, refusal and trap named across these pages, with its file and line in one place: [/tldr/rules/](/tldr/rules/).
+`pickSimilarSeason` in `src/sources/similar.ts` checks these rules in order. A known count longer
+than the run rules out identity. Conflicting years also rule it out except for the precise date
+check, which can cross New Year.
+
+| Evidence | How it decides |
+| --- | --- |
+| Date | With a day-precise start and dated candidates, require exactly one premiere within 45 days. `namesADay` treats the first of a month as uncertain. |
+| Episode titles | With at least three distinct real titles, require a single candidate with at least three matches covering 60% of its non-generic titles. If none passes, only candidates with too few titles to compare remain. |
+| Season number | A single season number can identify a candidate with a known count if the run also has a count. A later part of a season cannot use this shortcut. |
+| Year | For an unnumbered run with a count, check for one remaining season in that year with a known count. |
+| First season | With a year and count for the unnumbered run, check the original first season. Counts must agree unless the listing has a single, shorter season. |
+
+For a 12-episode run inside a 24-episode season, matching 12 of 24 titles falls short of the
+identity threshold. `pickContainingSeason` can instead establish containment from episode overlap,
+a named season or the year and counts. The graph's range rules can then pair individual episodes
+while the two media records stay separate.
+
+## Checking and recording an answer
+
+`similarOutcomeFrom` in `src/worker/extractor.ts` checks the evidence, show ID and source support.
+Identical questions share an in-flight request. The limits are eight active questions per caller
+and 32 overall. Each subscription has a 30-second deadline. Both kinds of answer must come from
+the requested origin, describe a run and carry an ID distinct from the show.
+
+`drive` checks membership again when a reply arrives. If another lookup already supplied a different
+run from that origin, the consumer refuses the new match. If the reply names the run already present,
+it records the confirmation or the contradictory containment claim. Otherwise `answerNamesOurShow`
+requires a title score of at least 0.9. Missing titles fail that check.
+
+| Outcome | What happens next |
+| --- | --- |
+| Declined, including a timeout or a concurrency limit | A later read can retry. |
+| Source refused | Wait for a different question, such as a new date, count or episode title. |
+| Title check failed | Wait for new run titles. A later English title can verify a previously unmatched reply. |
+| Accepted | `writeAskClaim` writes `SAME_AS` or `PART_OF` with `ask` provenance. The graph evaluates the claim. |
+
+One request at a time runs for each run and show pair. A later read can update the waiting question.
+The consumer counts up to four attempts per pair, including declines. `recordAsk` logs the outcomes
+separately from source answers, so a trace can distinguish a missing lookup from a refused one.
+
+See [the request path](/tldr/ask/), [how a source chooses a handle](/tldr/sources/) and
+[the published view](/tldr/read/).

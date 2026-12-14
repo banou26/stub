@@ -3,6 +3,12 @@ title: Aligning a numbering
 description: How a source that carries its count on from the previous season is measured against this run, off the air dates the two lists share, and the four refusals that make it answer nothing rather than guess.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Two functions, the last two exports of `src/worker/store/consensus.ts`: `alignmentOffset` (`:113`)
 and `alignRunEpisodes` (`:256`). They answer one question. When two sources describe the same
 broadcast and number it differently, how far apart are the two numberings?
@@ -68,7 +74,7 @@ flowchart LR
 Read the two branches on the right together, because they are the argument for the function. The
 season picker's fold veto (`src/sources/similar.ts:147-150`) asks whether the candidate holds **more**
 episodes than the run; Crunchyroll holds fewer, so it is not a fold and nothing refused it. Grouping
-by number (`mergeByEpisodeNumber`, `src/worker/store/db.ts:475-493`) merges two lists that share a
+by number (`mergeByEpisodeNumber`, [`src/worker/store/db.ts#L475-L493`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L475-L493)) merges two lists that share a
 number; 13 to 20 and 1 to 12 share none, so both survive whole.
 
 **And a refusal today is not free.** The Elusive Samurai cluster has a 0.9 tier (MAL), a consensus
@@ -105,7 +111,7 @@ const dayOf = (episode: { releaseDate?: string | null }): number | undefined => 
 ```
 
 `86_400_000` is inlined here. The same number is a named constant, `MS_PER_DAY`, at
-`src/worker/store/fuzzy-merge.ts:47`, where `startDay` uses it for the merge's date axis.
+[`src/worker/store/fuzzy-merge.ts#L47`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L47), where `startDay` uses it for the merge's date axis.
 
 ## `alignmentOffset`: three stages, four refusals
 
@@ -232,7 +238,7 @@ Both refusals have to be there for that case to come out right.
 
 :::danger
 **The alignment is a view, and it has to be, because the write it would replace has no inverse.**
-`graph.set` merges with `lastWriteLongestArray` (`src/worker/store/graph.ts:387-388`: *scalars
+`graph.set` merges with `lastWriteLongestArray` ([`src/worker/store/graph.ts#L387-L388`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L387-L388): *scalars
 last-write-wins, arrays longest-wins*), keeping no history and no provenance. Renumbering a stored
 episode in place would overwrite `episodeNumber` for every other reader of that node, and nothing
 afterwards could ask what number the source actually published. `alignRunEpisodes` returns copies in
@@ -252,7 +258,7 @@ lent to, and each of those wants a different number for it. Only a per-read view
 the right one.
 
 The map holds only the episodes whose number moved. The caller substitutes with
-`aligned.get(episode.uri) ?? episode` (`src/worker/store/db.ts:428`), so an absent entry means "use it
+`aligned.get(episode.uri) ?? episode` ([`src/worker/store/db.ts#L428`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L428)), so an absent entry means "use it
 as it is".
 
 ```mermaid
@@ -354,13 +360,13 @@ two reference sets is not read as an inconsistency.
   `findAggregatedEpisodesForMedia` (`db.ts:466`), which is **before** the alignment, so its groups are
   keyed on numbers that have since moved. What actually merges Crunchyroll's 13 into everyone else's
   1 is the resolver's second grouping, on the post-alignment number, at
-  `src/worker/resolvers/media/index.ts:204-208`. The [episodes read](/read/episodes/) draws that
+  [`src/worker/resolvers/media/index.ts#L204-L208`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L204-L208). The [episodes read](/read/episodes/) draws that
   double pass in full.
 - **It does not hide anything.** Every episode handed in is handed back, either as itself or as a
   renumbered copy. Dropping rows is [the window](/merge/windowing/), one step later in
   `findRunEpisodes`.
 - **It does not run on the fallback path.** When no handle resolves to a cluster,
-  `src/worker/resolvers/media/index.ts:199` calls `findAggregatedEpisodesForMedia` directly: the walk
+  [`src/worker/resolvers/media/index.ts#L199`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L199) calls `findAggregatedEpisodesForMedia` directly: the walk
   and the number grouping still happen, and neither `alignRunEpisodes` nor `runEpisodes` does.
 - **It does not read a score, except through the length.** `alignmentOffset` sees dates and numbers
   only. The scores decide `runLength`, which decides which origins are the reference, and that is the

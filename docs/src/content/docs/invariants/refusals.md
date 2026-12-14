@@ -3,6 +3,12 @@ title: Every kind of refusal
 description: "Five mechanisms for saying no, five different things the caller then does with it, and three of them that render the same empty page. Plus the sixth kind only similarMedia has."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/merge/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 Every layer of stub is allowed to stop. A search gate with no date axis stops, a store loop with a row
 that describes nothing stops, a source that does not recognise itself in a uri stops. What differs
 between them is not the decision, it is the **mechanism**, and the mechanism is what the caller pays.
@@ -15,7 +21,7 @@ as a slow page rather than as an error.
 There are five, and a sixth that only `similarMedia` has.
 
 :::danger
-**One operation in this system cannot be undone.** `graph.link` (`src/worker/store/graph.ts:279-291`)
+**One operation in this system cannot be undone.** `graph.link` ([`src/worker/store/graph.ts#L279-L291`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L279-L291))
 is a union-find union, and the union-find exposes no split, no unlink and no disunion: `union` ends at
 `graph.ts:103` with `components.delete(oldRoot)`, so the record of which members came from which side
 is destroyed at that line. Once two media are welded they stay welded for the life of the worker.
@@ -74,7 +80,7 @@ an Apple TV handle. `waitForMedia` (`src/sources/utils.ts`) refuses the same way
 timeout, defaulting to 15 s and overridden to 30 s at every search-gate call site: the `for await`
 ends when the abort fires and it returns `undefined`.
 
-The store uses it too. `src/worker/resolvers/media/index.ts:72`, inside `read()`:
+The store uses it too. [`src/worker/resolvers/media/index.ts#L72`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L72), inside `read()`:
 
 ```ts
 const cluster = await findMediaForPage(requestedUri)
@@ -88,10 +94,10 @@ payload. It is a turn of the loop that produces nothing, and the generator goes 
 ### 2. `continue`, and the loop lives
 
 The refusal of one item inside a batch. The batch is up to 250 rows on the media path
-(`src/worker/extractor.ts:129-134`), so the difference between `continue` and `throw` here is 1 row
+([`src/worker/extractor.ts#L129-L134`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L129-L134)), so the difference between `continue` and `throw` here is 1 row
 lost against 250.
 
-`src/worker/store/db.ts:140` is the load-bearing one, and `db.ts:99-103` is the argument for it:
+[`src/worker/store/db.ts#L140`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L140) is the load-bearing one, and `db.ts:99-103` is the argument for it:
 
 > The fields that NAME a row rather than describe it. A row carrying nothing else is a placeholder
 > rebuilt from a uri (`buildHandlesFromUri` in sources/utils.ts mints one per sibling of an aggregated
@@ -135,7 +141,7 @@ the same sentence again:
 > whole page. That is what turns a single odd upstream record into an empty feed, and it defeats
 > the point of having several sources, since the surviving source goes dark too.
 
-And `src/worker/extractor.ts:745`, over a whole source:
+And [`src/worker/extractor.ts#L745`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L745), over a whole source:
 
 > one source must never be able to take down the fan-out: a source that cannot start is skipped
 
@@ -145,7 +151,7 @@ The `try` at `extractor.ts:749-763` wraps `client.subscription(...).subscribe(..
 
 ### 3. `return` from a subscription generator, which is 204 No Content
 
-This is the expensive one, and the reason it is expensive is written at `src/worker/extractor.ts:459-462`,
+This is the expensive one, and the reason it is expensive is written at [`src/worker/extractor.ts#L459-L462`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L459-L462),
 above the merged default every source falls back to:
 
 > most sources cannot answer show-plus-evidence, and the default has to YIELD that rather
@@ -161,7 +167,7 @@ distinction that matters:
 > Always yield at least once. A subscription generator that completes without yielding makes
 > yoga answer 204 No Content, which is not the same thing as "this source knows nothing".
 
-The app's own entry point uses the mechanism deliberately, at `src/worker/resolvers/media/index.ts:34-38`:
+The app's own entry point uses the mechanism deliberately, at [`src/worker/resolvers/media/index.ts#L34-L38`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L34-L38):
 
 ```ts
 if (!requestedUri || !(isUri(requestedUri) || isAggregatedUri(requestedUri))) {
@@ -178,7 +184,7 @@ the same on an empty id list, and neither logs.
 
 ### 4. `yield` a null payload, which is a delivered refusal
 
-The refusal that arrives as data. `src/worker/extractor.ts:457-463` is the whole default set, the
+The refusal that arrives as data. [`src/worker/extractor.ts#L457-L463`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L457-L463) is the whole default set, the
 four-line comment quoted above sitting between the second line and the third:
 
 ```ts
@@ -192,7 +198,7 @@ sources are nothing but this: disney, amazon, hulu, peacock, hbo and fubo exist 
 map has an origin to mint into, and each one's `media` resolver is the single line at
 `disney/extractor.ts:18`.
 
-The reason a delivered null beats an ended stream is at `src/worker/extractor.ts:274-276`, inside
+The reason a delivered null beats an ended stream is at [`src/worker/extractor.ts#L274-L276`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L274-L276), inside
 `firstSimilarMedia`:
 
 > any DELIVERED payload settles this, including an explicit null. A source that cannot
@@ -297,7 +303,7 @@ flowchart LR
 *Three different mechanisms, one screen. The distinction that survives to the reader is not which refusal fired, it is whether the stream is still open, and only the first of the three closes it.*
 
 On the page, all three are `data === undefined`. `src/router/watch/index.tsx:290` is
-`const media = watchMedia.data?.media`, and `src/router/home/media-modal.tsx:334` is
+`const media = watchMedia.data?.media`, and [`src/router/home/media-modal.tsx#L334`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/router/home/media-modal.tsx#L334) is
 `const media = data?.media ?? foundMedia`. Nothing distinguishes them there, which is why the
 `console.warn` at `media/index.ts:38` exists at all: *a refused page and a slow one are
 indistinguishable from outside the worker without this*.
@@ -319,7 +325,7 @@ What separates them is recoverability.
   `SIMILAR_MEDIA_TIMEOUT_MS` before `firstSimilarMedia` gives up.
 
 **Where this page corrects the brief:** lanes A and C are the same mechanism at two layers, not two
-mechanisms, and lane C has exactly one first-party instance today. `src/sources/anilist/extractor.ts:1014`
+mechanisms, and lane C has exactly one first-party instance today. [`src/sources/anilist/extractor.ts#L1014`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L1014)
 ends `Subscription.mediaPage` without yielding when `browseOf` refuses an unfiltered listing:
 
 ```ts
@@ -356,7 +362,7 @@ export type SimilarOutcome<M extends SimilarAnswerMedia = SimilarAnswerMedia> =
 ```
 
 :::caution
-**The difference is recorded, not just logged.** In `src/worker/similar-consumer.ts:227-235`, a
+**The difference is recorded, not just logged.** In [`src/worker/similar-consumer.ts#L227-L235`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L227-L235), a
 `declined` outcome returns without touching the record, so the next read asks the identical question
 again. A `refused` outcome calls `record.fingerprints.add(question.fingerprint)` first, which makes
 `isAsked` (`similar-consumer.ts`) true for that exact evidence for as long as the record lives. Getting the two the
@@ -364,7 +370,7 @@ wrong way round either loops on a question the source has already answered, or d
 was never actually asked.
 :::
 
-`similarOutcomeFrom` (`src/worker/extractor.ts:314-397`) is where every branch is assigned, and every
+`similarOutcomeFrom` ([`src/worker/extractor.ts#L314-L397`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L314-L397)) is where every branch is assigned, and every
 one of them warns on a single `similarMedia: ` line, so a console session can be read straight through:
 
 | outcome | reason | condition | site |

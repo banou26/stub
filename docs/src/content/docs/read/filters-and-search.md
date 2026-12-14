@@ -3,11 +3,17 @@ title: Filters and search
 description: "What a listing decides after the store has been read, the order the two passes must run in, and the sort that throws relevance away."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/read/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `Subscription.mediaPage` is the only read in the tree that takes a question. Everything a browse page
 can ask for lives on one input (`schema.gql:715-755`): `search`, `status`, `season`, `seasonYear`,
 `categories`, `formats`, `genres`, `tags`, `sorts`. None of it reaches the store. The graph has no
 index on a genre, no notion of a format and no query language: `getPage`
-(`src/worker/resolvers/media/index.ts:110-160`) reads clusters, aggregates them into rows, and only
+([`src/worker/resolvers/media/index.ts#L110-L160`](https://github.com/banou26/stub/blob/dd2fde884a0050d20d403c99689877df1d3df8fe/src/worker/resolvers/media/index.ts#L110-L160)) reads clusters, aggregates them into rows, and only
 then decides which rows the caller asked for.
 
 That makes the interesting part the **order**. There are four passes after the read, they are not
@@ -89,7 +95,7 @@ table. That one is additive and harmless, but it is still a write on a read path
 
 ## `applyMediaFilters`, seven predicates
 
-The predicate lives in its own file, and the header says why (`src/worker/store/filter.ts:1-5`):
+The predicate lives in its own file, and the header says why ([`src/worker/store/filter.ts#L1-L5`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/filter.ts#L1-L5)):
 
 > The `mediaPage` filters that can be decided from an aggregated row, kept out of
 > ../resolvers/media/index.ts so they can be tested. That module reaches urql and dies under vitest
@@ -334,7 +340,7 @@ export const SEARCH_RELEVANCE_THRESHOLD = 0.7
 
 This is one of three thresholds over the same wasm matcher and they are not interchangeable: `0.7`
 here, `0.44` for the source-side search gate (`src/sources/utils.ts`), and `SIMILARITY_THRESHOLD =
-0.9` for the fuzzy merge (`src/worker/store/fuzzy-merge.ts:7`). This one is the cheapest of the three
+0.9` for the fuzzy merge ([`src/worker/store/fuzzy-merge.ts#L7`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/fuzzy-merge.ts#L7)). This one is the cheapest of the three
 to get wrong, because it only hides a card. The 0.9 one welds two shows together forever.
 
 `searchRelevance` (`src/sources/utils.ts`) is one line:
@@ -365,13 +371,14 @@ And the saturation is asserted rather than left to the matcher (`utils.ts`, in `
 
 So typing `frieren` scores exactly 1.0 for both "Frieren" and "Sousou no Frieren", and the tie is
 settled by `popularity`, not by which title is shorter. `popularity` on an aggregate is
-`acc.popularity ?? gql.popularity` (`src/worker/store/aggregate.ts:332`), the value from the
+`acc.popularity ?? gql.popularity` ([`src/worker/store/aggregate.ts#L332`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/aggregate.ts#L332)), the value from the
 highest-scored member that named one.
 
 ### The naming trap
 
+[`src/worker/resolvers/media/index.ts#L155-L161`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L155-L161)
+
 ```ts
-// src/worker/resolvers/media/index.ts:152-158
 for (const sort of sorts) {
   if (sort === 'POPULARITY') {
     aggregated.sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))
@@ -385,7 +392,7 @@ for (const sort of sorts) {
 the comparators, not the names. The enum has exactly these two members (`schema.gql:708-713`), so
 there is no third option and no way to spell "descending" that behaves the way the word does
 elsewhere: AniList's own upstream enum uses `POPULARITY_DESC` to mean most popular first, and stub
-sends it that way (`src/sources/anilist/extractor.ts:949`) while its own field of the same name means
+sends it that way ([`src/sources/anilist/extractor.ts#L949`](https://github.com/banou26/stub/blob/adff0838d31a42b34d8c252551cc1403ee8c8151/src/sources/anilist/extractor.ts#L949)) while its own field of the same name means
 the opposite.
 
 ### The sort erases the ranking, and the client works around it

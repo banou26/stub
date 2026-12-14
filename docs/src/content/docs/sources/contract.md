@@ -3,6 +3,12 @@ title: What a source is
 description: How Stub registers a source, which requests it receives, and what its exports and resolvers decide.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 The registry in `src/sources/index.ts` exports a module for each source or family of sources.
 A module can declare a single source directly or provide a `sources` list, as GigaViewer does.
 
@@ -14,7 +20,7 @@ export * as anizip from './anizip/extractor'
 export * as watchmode from './watchmode/extractor'
 ```
 
-`src/worker/extractor.ts:618` turns that file, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
+[`src/worker/extractor.ts#L618`](https://github.com/banou26/stub/blob/89147f2289a7a0acdc1d2c0eb9299aab81af410c/src/worker/extractor.ts#L618) turns that file, flattened once by `sourceList` (`src/sources/list.ts`), into the live list:
 
 ```ts
 export const extractors = sourceList.map(definition => makeExtractor(definition))
@@ -113,7 +119,7 @@ The origin filter is in `originsOf` (`src/worker/graph/read.ts`), reached from `
 and passed `OriginFilter.IsNotApiOnly` by all three consumers
 (`useOrigins` and `SourceLinks` in `src/router/home/media-details.tsx`, `src/router/watch/index.tsx:334`).
 `answersForOrigins` is `src/sources/supported.ts:27-29`, called from `askOrigins` at
-`src/worker/extractor.ts:842`. `implementsSimilarMedia` is in `src/worker/extractor.ts`.
+[`src/worker/extractor.ts#L842`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/extractor.ts#L842). `implementsSimilarMedia` is in `src/worker/extractor.ts`.
 
 | export | declared by | read by | what it decides |
 | --- | --- | --- | --- |
@@ -124,7 +130,7 @@ and passed `OriginFilter.IsNotApiOnly` by all three consumers
 | `color` | 18 of 25 | `normalizeOrigin` | Row accent. jikan, anilist, anizip, crunchyroll, unogs, justwatch and livechart declare none. |
 | `isApiOnly` | 25 of 25 | `normalizeOrigin` to `Origin.isApiOnly`, then the `OriginFilter` branch | Whether the origin appears in the source rows at all. |
 | `resolvers` | 25 of 25 | `makeExtractor`, merged over the defaults; and `implementsSimilarMedia`, read off the definition rather than the merged schema | Everything the source can answer. |
-| `supportedUris` | 25 of 25 | `answersForOrigins`, through a structural cast: `const definition = extractor.extractor as Answerable` (`src/worker/extractor.ts:829`) | Whether the source is re-asked when a new origin turns up in the cluster. |
+| `supportedUris` | 25 of 25 | `answersForOrigins`, through a structural cast: `const definition = extractor.extractor as Answerable` ([`src/worker/extractor.ts#L829`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L829)) | Whether the source is re-asked when a new origin turns up in the cluster. |
 | `metadataOnly` | 25 of 25 | nothing that changes an outcome | dead |
 | `official` | 25 of 25 | nothing at all | dead |
 | `categories` (module level) | optional | `makeExtractor` | Whether to skip a video source for a book. AniList declares both books and videos. |
@@ -135,12 +141,12 @@ source produces rather than of the source itself. That is [its own page](/source
 
 :::danger[`origin` is the one export with an irreversible consequence]
 `origin` is the prefix on every uri the source mints, and a `SAME_AS` handle between two uris in the
-same scope reaches `graph.link` at `src/worker/store/db.ts:193`, a **union-find union with no
+same scope reaches `graph.link` at [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193), a **union-find union with no
 inverse**. Two rows welded that way stay welded for the session; nothing in the store can split
 them. Everything else on this page is recoverable by a later slice. Changing a live source's
 `origin`, or letting a plugin claim one already taken, is therefore not a rename: it is a decision
 about what may be permanently merged with what. The collision check at
-`src/worker/extractor.ts:678-680` is the only guard, and it covers plugins only, since the built-in
+[`src/worker/extractor.ts#L678-L680`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L678-L680) is the only guard, and it covers plugins only, since the built-in
 25 are checked by review.
 
 `graph.set`, one line earlier at `db.ts:147`, is separately **last-write-wins for scalars**: the last
@@ -161,7 +167,7 @@ The comment that says this plainly is the right one:
 > GraphQL schema, and the one value read of it feeds a field nothing consumes.
 
 :::caution[The code disagrees with a comment here, and the code wins]
-`src/sources/imdb/extractor.ts:17-18` says:
+[`src/sources/imdb/extractor.ts#L17-L18`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L17-L18) says:
 
 > `metadataOnly` keeps it out of the playback paths; `isApiOnly` false is what lets `originPage`'s
 > IsNotApiOnly filter return it, which is the whole point of the file.
@@ -179,7 +185,7 @@ place it drops a built-in's.
 ## The four resolvers, and the default each falls back to
 
 A source may implement four things. Every field it does not implement falls to a default defined
-once, in `makeExtractor`, at `src/worker/extractor.ts:436` and `:448-464`.
+once, in `makeExtractor`, at [`src/worker/extractor.ts#L436`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L436) and `:448-464`.
 
 ```mermaid
 flowchart TD
@@ -235,10 +241,10 @@ in that module's `extractor.ts`. anizip has an `episodes:` at `src/sources/anizi
 but it is a field of the media object it builds, not a resolver, so its episodes arrive with the row
 and never through a second request.
 
-Of the subscription fields a source serves (`src/worker/resolvers/media/schema.gql:830-862` and
+Of the subscription fields a source serves ([`src/worker/resolvers/media/schema.gql#L830-L862`](https://github.com/banou26/stub/blob/50984034ffaa7a423114b2a7506d0800ebac1323/src/worker/resolvers/media/schema.gql#L830-L862) and
 `src/worker/resolvers/origin/schema.gql:50-52`), `originPage` is the exception to everything above,
 because its default is not a refusal but **the answer**. `makeExtractor` builds `originData` once from the definition's own
-`origin`, `originUrl`, `name`, `icon`, `color` and `isApiOnly` (`src/worker/extractor.ts:509`) and
+`origin`, `originUrl`, `name`, `icon`, `color` and `isApiOnly` ([`src/worker/extractor.ts#L509`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/extractor.ts#L509)) and
 serves it (`defaultResolvers` in `src/worker/extractor-defaults.ts`), so no source declares it and none should: a source overriding
 `Subscription.originPage` would be answering a question about itself that the registry already answered.
 
@@ -253,7 +259,7 @@ Two things are **not** per-source resolvers, and looking for them is a common wr
 This is the load-bearing branch on the figure, and it is written down at the default that exists to
 avoid it:
 
-`src/worker/extractor.ts:459-462`
+[`src/worker/extractor.ts#L459-L462`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L459-L462)
 
 > most sources cannot answer show-plus-evidence, and the default has to YIELD that rather
 > than end: a subscription generator that completes without yielding makes yoga respond
@@ -263,24 +269,24 @@ avoid it:
 The cost is not the same on all four fields, because the callers are not the same.
 
 - **`Subscription.media`.** Nothing waits. `joinFanout`'s subscribe callback returns immediately
-  unless `fanout.extractUris` is set (`src/worker/extractor.ts:750-751`), and the only caller that
+  unless `fanout.extractUris` is set ([`src/worker/extractor.ts#L750-L751`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L750-L751)), and the only caller that
   sets it is `Subscription.mediaPage`. A source that ends without yielding on the media path costs a
   dropped payload that was going to be dropped anyway; its real answer, if it had one, reaches the
   page by being written into the store.
 - **`Subscription.mediaPage`.** The payload is read, for its uris only:
   `result.data.mediaPage.nodes.map(({ uri }) => uri)` into `insertedUris`
-  (`src/worker/resolvers/media/index.ts:101-107`). A 204 contributes no uris, which is the same
+  ([`src/worker/resolvers/media/index.ts#L101-L107`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L101-L107)). A 204 contributes no uris, which is the same
   outcome as an empty page, so again nothing stalls.
 - **`Subscription.similarMedia`.** This is the expensive one, and it is the reason the comment
-  exists. `firstSimilarMedia` (`src/worker/extractor.ts:252-285`) arms
+  exists. `firstSimilarMedia` ([`src/worker/extractor.ts#L252-L285`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L252-L285)) arms
   `setTimeout(() => finish({ kind: 'timeout' }), SIMILAR_MEDIA_TIMEOUT_MS)` with
   `SIMILAR_MEDIA_TIMEOUT_MS = 30_000` (`:198`), and only a **delivered payload** clears it. An
   explicit `null` settles it in milliseconds; a 204 does not settle it at all, so the ask burns the
   full thirty seconds and returns `declined: timeout`, occupying one of
   `MAX_SIMILAR_MEDIA_PER_CALLER = 8` (`:227`) and one of `MAX_CONCURRENT_SIMILAR_MEDIA = 32`
-  (`:216`) the whole time. `src/worker/extractor.ts:274-276` states the rule the other way round:
+  (`:216`) the whole time. [`src/worker/extractor.ts#L274-L276`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L274-L276) states the rule the other way round:
 
-  `src/worker/extractor.ts:274-276`
+  [`src/worker/extractor.ts#L274-L276`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L274-L276)
 
   > any DELIVERED payload settles this, including an explicit null. A source that cannot
   > answer yields null once and ends, and waiting out the timeout for that would turn the
@@ -336,7 +342,7 @@ They exist so that JustWatch's `PACKAGE_ORIGIN_MAP` has an origin to mint handle
 metadata/episodes via TMDB, deep link via JustWatch." imdb is the same shape for a different reason,
 and its comment is the clearest statement of it on the site:
 
-`src/sources/imdb/extractor.ts:11-15`
+[`src/sources/imdb/extractor.ts#L11-L15`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/imdb/extractor.ts#L11-L15)
 
 > It will never resolve a media, and that is not a gap to be filled later. An IMDb `tt` id names the
 > SHOW and IMDb models no seasons, so there is no season-level id to ask it about: `worker/store/db.ts`
@@ -347,7 +353,7 @@ and its comment is the clearest statement of it on the site:
 ## The `merge` that builds the schema
 
 Every source's schema is the same generated `typeDefs` plus one merged resolver map
-(`src/worker/extractor.ts:417-467`):
+([`src/worker/extractor.ts#L417-L467`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L417-L467)):
 
 ```ts
 merge(
@@ -412,9 +418,9 @@ to get a genuinely broken source out of a well-formed module.
 Worth naming, because the contract is defined as much by its absences.
 
 - **No access to the store's write path.** A source returns values; `useOnResolve`
-  (`src/worker/extractor.ts:473-491`) fires on the return value of any resolver whose named type is
+  ([`src/worker/extractor.ts#L473-L491`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L473-L491)) fires on the return value of any resolver whose named type is
   `Media`, `Episode` or `Origin` and hands it to a DataLoader. A source never calls `upsertMedia`.
-- **No say in whether it is asked.** `joinFanout` (`src/worker/extractor.ts:746-766`) contains one
+- **No say in whether it is asked.** `joinFanout` ([`src/worker/extractor.ts#L746-L766`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L746-L766)) contains one
   test, `if (fanout.joined.has(extractor)) return`, and it is not an origin test. Every registered
   source is joined to every fan-out. Self-selection happens inside the source's own resolver, which
   is [its own page](/request/self-selection/).
@@ -423,9 +429,9 @@ Worth naming, because the contract is defined as much by its absences.
   through `askOrigins`, and `supportedUris` is what makes the caller choose it
   ([the re-ask](/request/re-ask/)).
 - **No shared context beyond four functions.** A built-in source's `ctx` is
-  `ExtractorServerContext` (`src/worker/extractor.ts:39-48`): `fetch`, `findAggregatedMedia`,
+  `ExtractorServerContext` ([`src/worker/extractor.ts#L39-L48`](https://github.com/banou26/stub/blob/6ae00b4a163930abea57a7b2d18fcef617e8d5f6/src/worker/extractor.ts#L39-L48)): `fetch`, `findAggregatedMedia`,
   `listenForMediaChanges`, `similarMedia`. A plugin source gets exactly one of those,
-  `{ similarMedia: similarMediaFrom(origin) }` (`src/worker/extractor.ts:675`), which is
+  `{ similarMedia: similarMediaFrom(origin) }` ([`src/worker/extractor.ts#L675`](https://github.com/banou26/stub/blob/6ae00b4a163930abea57a7b2d18fcef617e8d5f6/src/worker/extractor.ts#L675)), which is
   [the plugin page](/request/plugins/).
 
 ## Two sets, and the class of source that never answers
@@ -465,7 +471,7 @@ them. Two do not, and they are the two that had this problem:
 declarative only: nothing in the worker reads it, so what actually decides is the resolver below."
 
 That was true when it was written and is not true now. `askOrigins` reads it, through the
-`Answerable` cast at `src/worker/extractor.ts:829`, and `src/worker/extractor.ts:810` says so
+`Answerable` cast at [`src/worker/extractor.ts#L829`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L829), and [`src/worker/extractor.ts#L810`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L810) says so
 directly: "`supportedUris` is declared by every source in src/sources and, until this, was read by
 nothing." The resolver still decides what the source *answers*; `supportedUris` now decides whether
 it is *asked*.

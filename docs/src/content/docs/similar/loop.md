@@ -3,6 +3,12 @@ title: The loop, and what stops it
 description: One similarMedia claim writes a union, the union emits an event, the event re-runs the page read, and the page read asks again. Seven brakes are what make that cycle finite.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/similar/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 `similarMedia` has no return path. A source does not hand its answer back up the subscription that
 asked; the consumer writes the answer into the store as a claim, the store emits, and the page reads
 again. So the answer arrives by the page noticing that the store moved.
@@ -51,7 +57,7 @@ The detour is the normal path, not the exception. `deps.ask` settles on the firs
 names does, `graph.has(handleUri)` is false, and the claim is parked. That ordering is what the
 consumer's own docstring describes:
 
-`src/worker/similar-consumer.ts:273-277`
+[`src/worker/similar-consumer.ts#L273-L277`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-consumer.ts#L273-L277)
 
 > The claim goes through `upsertMedia` with no rows: the answer's own row lands through the answering
 > extractor's insertion, the claim waits for it under `pendingClaims`, and a RUN x RUN union emits
@@ -72,7 +78,7 @@ hold with one node removed. The placeholder gate, the scope ratchet, `pendingCla
 demotion and the PART_OF subtree cut are all upstream of this line, and all of them exist for it.
 :::
 
-`components.delete(oldRoot)` is `src/worker/store/graph.ts:103`, inside `createUnionFind`'s `union`.
+`components.delete(oldRoot)` is [`src/worker/store/graph.ts#L103`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L103), inside `createUnionFind`'s `union`.
 The exported graph surface (`graph.ts:377-382`) has `link` and no `unlink`, `edge` and no removal. The
 only undo in the file is `clear()`, which empties the whole store.
 
@@ -115,7 +121,7 @@ evidence down to the origin, the show id, the day, the count, the season ordinal
 on, a part marker, and the real episode titles. A fourth row that repeats what three rows already
 said produces the identical key, `isAsked` is true, and `drive` returns at
 `similar-consumer.ts:204`. The test says it in one line
-(`tests/unit/worker/similar-consumer.test.ts:119-133`): *growing with no new evidence is the same
+([`tests/unit/worker/similar-consumer.test.ts#L119-L133`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/similar-consumer.test.ts#L119-L133)): *growing with no new evidence is the same
 question, so it is not asked again*.
 
 **Effect 2 is what makes the newly named origin answer for itself.** The claim gives the store a row
@@ -124,7 +130,7 @@ because the ask's document selects seven fields and the page's selects everythin
 `askUnasked` re-joins the source to the fan-out with the widened uri, and it answers the page's own
 document that time.
 
-`src/worker/resolvers/media/index.ts:50-53`
+[`src/worker/resolvers/media/index.ts#L50-L53`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L50-L53)
 
 > So track which origins have been asked with a uri that actually named them, and re-ask the ones
 > that only just became addressable. Asking the newly named origins rather than re-running the whole
@@ -144,7 +150,7 @@ The consumer's docstring says the re-ask *is how the answer's episodes reach the
 (`similar-consumer.ts:275-276`). Read against the tree as it stands, that is no longer the whole
 answer, and the file that overtook it says so in its own header.
 
-`src/worker/similar-document.ts:8-20`
+[`src/worker/similar-document.ts#L8-L20`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/similar-document.ts#L8-L20)
 
 > THE ROW is inserted whatever is asked for: `useOnResolve` in the extractor fires on the RESOLVER'S
 > RETURN VALUE rather than on the selection set, so the whole Media lands even where a field is not
@@ -226,14 +232,14 @@ Brake 7 is the only one that is not about `similarMedia` at all. `graph.link` an
 return whether the pair was new, and `upsertMedia` only sets `changed` on a `true`. Without it the
 loop has no floor, because the sources re-mint constantly:
 
-`tests/unit/worker/store/edge-idempotence.test.ts:5-8`
+[`tests/unit/worker/store/edge-idempotence.test.ts#L5-L8`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/tests/unit/worker/store/edge-idempotence.test.ts#L5-L8)
 
 > That is not a cosmetic event. `media:changed` re-runs the whole fuzzy merge pass and wakes every
 > subscribed page, and the sources re-mint constantly: the DataLoader flushes on a 50ms timer and the
 > media page re-asks every origin. So a PART_OF edge that never changes still paid for a full pass
 > each time it was asserted.
 
-The comment on `edge` says the same thing from the other side, `src/worker/store/graph.ts:293-296`:
+The comment on `edge` says the same thing from the other side, [`src/worker/store/graph.ts#L293-L296`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/graph.ts#L293-L296):
 
 > Returns whether the edge is NEW, the same contract `link` above has. A caller that re-asserts an
 > edge it already made needs to know nothing changed: `upsertMedia` used to set `changed = true` on
@@ -273,14 +279,14 @@ Three things in the loop are monotone, and the argument is only those three.
 from the requested uri and only ever grows (`:62`). So a source can be re-joined at most once per
 origin it is addressable by.
 
-`src/worker/resolvers/media/index.ts:55-56`
+[`src/worker/resolvers/media/index.ts#L55-L56`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/resolvers/media/index.ts#L55-L56)
 
 > Terminates: an origin enters the set once and never leaves, and the cluster only ever gains members
 > (union-find unions, it never splits), so each source is asked at most twice.
 
 The bound in that sentence is the older one. `askOrigins` now matches on `supportedUris` as well as
 on the source's own origin, and its own comment states the current figure
-(`src/worker/extractor.ts:812-819`): *a source is asked at most once per origin it declares plus once
+([`src/worker/extractor.ts#L812-L819`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L812-L819)): *a source is asked at most once per origin it declares plus once
 for its own: three questions for the widest source in the tree*. Both are bounds and both terminate;
 only the number moved. The detail is on [the re-ask](/request/re-ask/).
 

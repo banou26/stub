@@ -3,6 +3,12 @@ title: The search gate
 description: "What a catalogue search hit must clear before it may be linked: two axes that must both agree, a 0.9 title threshold, a 45 day window, and the 4.002% floor that is the reason the date axis is not optional."
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/sources/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A source that already finds its own id inside the uri does not search. It reads the id and answers.
 The gate on this page is for the other case: no `jw:` and no `appletv:` in the cluster's uri, so
 nobody has ever named this show in that catalogue, and the source has to go look for it by title.
@@ -17,7 +23,7 @@ that the next pass corrects. It is a union.
 
 :::danger[A wrong link here has no inverse]
 A search hit becomes a handle, and a `SAME_AS` handle becomes `graph.link(mediaUri, handleUri, ...)`
-in `src/worker/store/db.ts:193`, which is a union-find union. There is no unlink. The two media stay
+in [`src/worker/store/db.ts#L193`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/store/db.ts#L193), which is a union-find union. There is no unlink. The two media stay
 one component for the rest of the session, the merged component then goes on to weld a third, and
 every episode and every play button under the cluster belongs to whichever show won.
 
@@ -53,7 +59,7 @@ else. The module is deliberately small so it can be tested at all:
 ## `pickGatedCandidate`, in order
 
 This is Apple TV's whole gate, `src/sources/catalogue-gate.ts:277-295`, called at
-`src/sources/appletv/extractor.ts:367-373`.
+[`src/sources/appletv/extractor.ts#L367-L373`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/appletv/extractor.ts#L367-L373).
 
 ```mermaid
 flowchart TD
@@ -416,7 +422,7 @@ and the title axis then reduces those ten to at most three before a single detai
 Everything above happens after the cluster has a title **and** a date, and that wait is its own
 refusal. Both search paths call `waitForMedia` with a probe demanding both fields and a 30 second
 deadline (`src/sources/justwatch/extractor.ts:637-646`,
-`src/sources/appletv/extractor.ts:334-343`), then refuse again on the next line if the date is still
+[`src/sources/appletv/extractor.ts#L334-L343`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/appletv/extractor.ts#L334-L343)), then refuse again on the next line if the date is still
 missing. The probe used to ask for a title alone, and then the gate two lines later refused for want
 of a date, so whenever the title landed one tick earlier than the date the source gave up permanently
 and never linked.
@@ -457,7 +463,7 @@ Apple TV's path, and on JustWatch's path the ranking that decides is the title s
 ends "Crunchyroll's search path resolves a tie the same way, over the same window". The window really
 is shared, imported at `src/sources/crunchyroll/extractor.ts:4`. The tie-break is not. Crunchyroll's
 search walks the title-ranked series and `break`s on the first one that produces a verdict at all
-(`src/sources/crunchyroll/extractor.ts:515-522`), and the verdict comes from `pickSimilarSeason`,
+([`src/sources/crunchyroll/extractor.ts#L515-L522`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L515-L522)), and the verdict comes from `pickSimilarSeason`,
 whose date rule is `if (within.length !== 1 || foldVetoed(evidence, within[0]!)) return undefined`
 (`src/sources/similar.ts:190`). Two candidate seasons inside the same 45 days is a **refusal** there,
 where `pickGatedCandidate` takes the nearer of the two. Same constant, opposite answer, and the
@@ -482,7 +488,7 @@ block as two paragraphs with one sentence spliced around the second.
 Crunchyroll's version of this gate is worth reading beside it, because it is the same two axes stated
 in fewer words and it carries the exchange rate the whole page is an application of.
 
-`src/sources/crunchyroll/extractor.ts:361-364`
+[`src/sources/crunchyroll/extractor.ts#L361-L364`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/sources/crunchyroll/extractor.ts#L361-L364)
 
 > Anything missing is a refusal, never a guess: no start date, no titles, nothing over the threshold,
 > or nothing inside the window, and this returns undefined and Crunchyroll simply does not appear.

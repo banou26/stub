@@ -3,13 +3,19 @@ title: The whole flow, in full
 description: One map of stub's data flow, from a uri in the address bar to a permanent union in the store, and every decision taken on the way.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current overview](/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 stub is handed a uri and has to answer two questions with it: what is this thing, and where can you
 watch it. No single catalogue answers both, so it asks 25 of them at once and merges what comes back.
 This page is the map of that. Every other page on the site zooms one box on it.
 
 ## Five sentences, before anything else
 
-1. **Every registered source is asked, unconditionally.** `joinFanout` (`src/worker/extractor.ts:746`)
+1. **Every registered source is asked, unconditionally.** `joinFanout` ([`src/worker/extractor.ts#L746`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/extractor.ts#L746))
    has no origin test, no uri inspection and no `supportedUris` check. All 25 built-in modules
    (`tests/unit/sources/index.test.ts:25` pins the count) plus any connected plugin get the app's own
    document, replayed verbatim against their own private GraphQL server.
@@ -33,7 +39,7 @@ and is tests only. Everything else on this page exists to keep the wrong pair aw
 call.
 :::
 
-The union is `union()` at `src/worker/store/graph.ts:81-104`, and the line that makes it permanent is
+The union is `union()` at [`src/worker/store/graph.ts#L81-L104`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/graph.ts#L81-L104), and the line that makes it permanent is
 `components.delete(oldRoot)` at `:103`: after it, nothing can ask which members came from which side.
 `resetStore` is in `src/worker/store/db.ts`, and its own comment on `graph.clear` reads *Tests
 only*.
@@ -139,11 +145,11 @@ flowchart TD
 
 *Two refusals here produce an identical empty page from different places: a source yielding null is a normal payload the fan-out continues past, where the gate in figure 1a ends the generator outright.*
 
-The uri gate is `src/worker/resolvers/media/index.ts:33-38`. It returns without yielding, and a
+The uri gate is [`src/worker/resolvers/media/index.ts#L33-L38`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/resolvers/media/index.ts#L33-L38). It returns without yielding, and a
 generator that completes without yielding makes yoga answer 204, so the page sits at
 `data === undefined` forever. That is why the warning next to it exists:
 
-> `src/worker/resolvers/media/index.ts:35`
+> [`src/worker/resolvers/media/index.ts#L35`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/resolvers/media/index.ts#L35)
 >
 > a refused page and a slow one are indistinguishable from outside the worker without this
 
@@ -156,7 +162,7 @@ refuses before it starts when there is no date at all, `if (!known.startDate) re
 The re-ask lane (`askOrigins`, `src/worker/extractor.ts`) is entered from the read, not from the
 page. The reason is the best paragraph in the resolver:
 
-> `src/worker/resolvers/media/index.ts:43-48`
+> [`src/worker/resolvers/media/index.ts#L43-L48`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/resolvers/media/index.ts#L43-L48)
 >
 > The uri the sources were asked about is the one the caller had at subscribe time, and a card
 > on the home page links to a narrow one: the listing builds its media without running the
@@ -237,13 +243,13 @@ flowchart TD
 `useOnResolve` (`src/worker/extractor.ts`) fires on a resolver's **return value**, keyed on
 that field's named type, which is why a row lands whole even where a field is not selected, and why
 an unselected `episodes` means `episodeInserter` never fires at all. The 2x2 the store derives is
-written out in the code above the loop, `src/worker/store/db.ts:166-169`, and the union is
+written out in the code above the loop, [`src/worker/store/db.ts#L166-L169`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/db.ts#L166-L169), and the union is
 `graph.link` at `db.ts:193`.
 
-The subtree cut at `src/worker/store/aggregate.ts:135` is the one guard on this figure whose absence
+The subtree cut at [`src/worker/store/aggregate.ts#L135`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/aggregate.ts#L135) is the one guard on this figure whose absence
 has a name:
 
-> `src/worker/store/aggregate.ts:115-124`
+> [`src/worker/store/aggregate.ts#L115-L124`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/aggregate.ts#L115-L124)
 >
 > THE WALK STOPS AT A PART_OF NODE, and that is the load bearing part. A PART_OF node is a CONTAINER,
 > usually a show, and its own handles are claims about the CONTAINER rather than about the run that
@@ -258,7 +264,7 @@ has a name:
 
 :::caution
 **Scope is sticky toward CONTAINER.** Once any row for a uri said CONTAINER, a later row saying RUN
-or saying nothing does not flip it back (`src/worker/store/db.ts:146`). The argument is at
+or saying nothing does not flip it back ([`src/worker/store/db.ts#L146`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/db.ts#L146)). The argument is at
 `db.ts:142-145`: *the failure with no inverse is a wrong SAME_AS, and the failure of a wrong
 CONTAINER is a missing SAME_AS, which a later slice can recover.* Note the last sentence of that
 comment, which is the reason the line exists at all: *the merge function alone would let an incoming
@@ -431,7 +437,7 @@ The lane's own module says which question it is and is not answering:
 And the claim it produces is an ordinary one, which is what makes the figure's third lane the same
 lane as figure 2's:
 
-> `src/worker/similar-consumer.ts:271-277`
+> [`src/worker/similar-consumer.ts#L271-L277`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/similar-consumer.ts#L271-L277)
 >
 > Only a root whose policy spends cross-source work asks (a listing never does). A read with no
 > evidence records nothing, and a read whose run has no title asks nothing, since an answer could not
@@ -465,13 +471,13 @@ The omissions are chosen, not missed. Each has its own page:
 Two corrections, both already applied to the figures above.
 
 **`graph.set` is not append only.** The legend node calls it last write wins, because that is what
-the merge does: `lastWriteLongestArray` (`src/worker/store/graph.ts:388-400`) writes
+the merge does: `lastWriteLongestArray` ([`src/worker/store/graph.ts#L388-L400`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/graph.ts#L388-L400)) writes
 `result[key] = val ?? existing[key]` for a scalar, and for an array keeps whichever of the two is
 longer, discarding the shorter one whole. No provenance is kept either way, so nothing downstream
 can ask what a given origin said. Only `graph.edge` is append only.
 
 **The scope decision has three outcomes, not two.** The plan drew the 2x2 as one decision with two
-edges, a union on one side and an edge on the other. The loop at `src/worker/store/db.ts:187-198`
+edges, a union on one side and an edge on the other. The loop at [`src/worker/store/db.ts#L187-L198`](https://github.com/banou26/stub/blob/37ff47a20648e48410346d5c33294854454df2d3/src/worker/store/db.ts#L187-L198)
 has three: cross-scope writes an edge whatever was claimed, same-scope plus `SAME_AS` links, and
 same-scope plus `PART_OF` writes an edge too. The third is drawn, because a claim that says PART_OF
 between two runs is the one case where a source's own word is what keeps it off the union.

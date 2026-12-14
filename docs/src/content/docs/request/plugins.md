@@ -3,12 +3,18 @@ title: Plugin sources
 description: A third-party source is an ordinary source with a reduced contract. Four places enforce the reduction, and one deliberate exemption lets a plugin's handles reach graph.link anyway.
 ---
 
+:::note[Earlier implementation]
+This chapter covers an earlier version of Stub. Linked line numbers open the code
+from that period. See the [current guide](/tldr/ask/) and the [file map](/reference/file-map/)
+for the current graph.
+:::
+
 A plugin is a source that arrives at runtime over a `MessagePort` instead of at build time as a module
 namespace. After registration it is indistinguishable from a built-in almost everywhere: it sits in the
-same `extractors` array (`src/worker/extractor.ts:551`, pushed at `:683`), gets its own private yoga
+same `extractors` array ([`src/worker/extractor.ts#L551`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L551), pushed at `:683`), gets its own private yoga
 built by the same `makeExtractor`, is joined to the fan-out by the same `joinFanout`, and writes to the
 store through the same `useOnResolve` hook and the same three DataLoaders
-(`src/worker/extractor.ts:473-495`). Twenty-five built-ins are compiled in
+([`src/worker/extractor.ts#L473-L495`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L473-L495)). Twenty-five built-ins are compiled in
 (`tests/unit/sources/index.test.ts:25`); a plugin makes it twenty-six, and nothing downstream counts.
 
 What is reduced is the contract, in four places and no others:
@@ -164,7 +170,7 @@ whole design: a package is only a shipping container.*
 
 The figure spans two functions. Everything down to `META` is `readPluginSources`, which is pure and has
 no idea what else is registered; the collision check and the empty-result throw are
-`registerRemoteExtractor` (`src/worker/extractor.ts:735-737` and `:758-761`), which is the only half
+`registerRemoteExtractor` ([`src/worker/extractor.ts#L735-L737`](https://github.com/banou26/stub/blob/b853f3104f9ce2678878be83af72693221eedf30/src/worker/extractor.ts#L735-L737) and `:758-761`), which is the only half
 that can see the rest of the registry. They are drawn together because a plugin author experiences them
 as one list of reasons a source did not appear.
 
@@ -198,7 +204,7 @@ An origin is a uri prefix, so `extsrc:1234` has to survive `originOf`, a route s
 aggregated-uri grammar. A token with a colon or a comma in it would be a uri that does not parse; see
 [the uri grammar](/invariants/uris/).
 
-**The unregister runs before the collision check.** `src/worker/extractor.ts:671-672`:
+**The unregister runs before the collision check.** [`src/worker/extractor.ts#L671-L672`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L671-L672):
 
 > a reconnect re-registers the same plugin, so drop its own previous entries before the collision check
 
@@ -213,8 +219,8 @@ exactly one rejection; `:78-82` asserts a 200-character name comes back at lengt
 ## One payload, out of the frame and into the store
 
 A plugin's resolvers do not run in the worker. `attach` materializes the data fields locally and leaves
-the functions remote (`src/worker/extractor.ts:553`), so `makeDelegatingResolvers`
-(`src/worker/extractor.ts:601-635`) wraps each declared `subscribe` in a local generator that awaits the
+the functions remote ([`src/worker/extractor.ts#L553`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L553)), so `makeDelegatingResolvers`
+([`src/worker/extractor.ts#L601-L635`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L601-L635)) wraps each declared `subscribe` in a local generator that awaits the
 remote one and rewrites what comes back before yielding it onward.
 
 ```mermaid
@@ -294,7 +300,7 @@ identity claims about other origins, and it is checked nowhere.*
 > read alike. The depth cap bounds a self-referencing payload.
 
 Read that last-but-one sentence against the DataLoader it names. `mediaInserter` batches up to 250 rows
-across every source in the same 50 ms window (`src/worker/extractor.ts:106-134`), so one plugin's
+across every source in the same 50 ms window ([`src/worker/extractor.ts#L106-L134`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L106-L134)), so one plugin's
 malformed handle threw inside a batch that also held Crunchyroll's and AniList's rows, and the whole
 batch rejected. A third-party shape error took down first-party writes. That is the failure the depth
 caps and the per-handle drop are here to make impossible: a handle that cannot be read is discarded
@@ -308,7 +314,7 @@ the drop set exactly: `{ origin: 'anilist', id: '2' }` becomes a `SAME_AS` edge 
 
 ### `enforcePluginOrigin`, and what it does not check
 
-`src/worker/extractor.ts:580-599`. For `media` and `similarMedia` the check is on the answer itself, and
+[`src/worker/extractor.ts#L580-L599`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L580-L599). For `media` and `similarMedia` the check is on the answer itself, and
 failing it discards the entire payload rather than repairing it:
 
 ```ts
@@ -318,7 +324,7 @@ if (payload?.[field] && payload[field].origin !== origin) {
 }
 ```
 
-`src/worker/extractor.ts:581-583` says why `similarMedia` is held to the same rule as `media`:
+[`src/worker/extractor.ts#L581-L583`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L581-L583) says why `similarMedia` is held to the same rule as `media`:
 
 > similarMedia answers with one media, exactly as `media` does, so it is held to the same rule: a
 > plugin may only ever name ITS OWN run. Without this a plugin asked about its own show could
@@ -327,7 +333,7 @@ if (payload?.[field] && payload[field].origin !== origin) {
 For `mediaPage` the filter is per node, so a page of ten results where three name a foreign origin
 yields seven, with one warning each. The payload survives; only the offending nodes leave.
 
-And then the exemption, `src/worker/extractor.ts:577`:
+And then the exemption, [`src/worker/extractor.ts#L577`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L577):
 
 > nested handles stay untouched: cross-origin handles are how clustering works (accepted residual, bounded by the aggregation score threshold)
 
@@ -351,9 +357,9 @@ also the one claim that is unchecked. Disabling the plugin afterwards removes it
 ## The context a plugin resolver receives
 
 A built-in resolver is handed an `ExtractorServerContext` with four members
-(`src/worker/extractor.ts:41-50`): `fetch` (the backoff-wrapped proxy fetch), `findAggregatedMedia`,
+([`src/worker/extractor.ts#L41-L50`](https://github.com/banou26/stub/blob/35dbed7d73f08aebf4640f529ace68881d3b96ba/src/worker/extractor.ts#L41-L50)): `fetch` (the backoff-wrapped proxy fetch), `findAggregatedMedia`,
 `listenForMediaChanges`, and `similarMedia`. A plugin resolver is handed one object with one function
-and the viewer's languages, minted per call at `src/worker/extractor.ts:682`:
+and the viewer's languages, minted per call at [`src/worker/extractor.ts#L682`](https://github.com/banou26/stub/blob/3c50e31e688243c7e508f36ae20ad37c34bed390/src/worker/extractor.ts#L682):
 
 ```ts
 for await (const payload of await subscribe(undefined, args, { similarMedia: similarMediaFrom(origin), languages: heldViewerLanguages() })) {
@@ -374,7 +380,7 @@ other films and series. When the category is unknown Stub omits the field. Read 
 release, including an in-place switch. An absent hint clears the previous one. The viewer's explicit
 profile choice takes priority over this hint.
 
-`src/worker/extractor.ts:673-681` is the argument for that one function being there at all:
+[`src/worker/extractor.ts#L673-L681`](https://github.com/banou26/stub/blob/35dbed7d73f08aebf4640f529ace68881d3b96ba/src/worker/extractor.ts#L673-L681) is the argument for that one function being there at all:
 
 > The ctx a plugin sees is EXACTLY one function and never the real one. Stub's privileged
 > context, the proxy fetch and the store reads, still does not cross to third-party code; what
@@ -389,7 +395,7 @@ No source takes a key from the viewer since 2026-10-07, so a plugin's question s
 Three bounds hold that surface, all of them in the same file:
 
 - **The caller is the plugin's own origin.** `similarMediaFrom(origin)` binds the budget to it, and
-  `MAX_SIMILAR_MEDIA_PER_CALLER = 8` (`src/worker/extractor.ts:227`) is a per-caller share of the
+  `MAX_SIMILAR_MEDIA_PER_CALLER = 8` ([`src/worker/extractor.ts#L227`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L227)) is a per-caller share of the
   global `MAX_CONCURRENT_SIMILAR_MEDIA = 32` (`:216`). The comment at `:218-226` names the exact
   scenario: a plugin whose `similarMedia` never yields holds a slot for the full
   `SIMILAR_MEDIA_TIMEOUT_MS = 30_000` (`:198`), and enough of those would pin the global ceiling so
@@ -397,13 +403,13 @@ Three bounds hold that surface, all of them in the same file:
   A per-caller share "cannot stop a plugin wasting its own budget, which is fine, and does stop it
   spending anybody else's".
 - **The show id is validated once, centrally.** `SAFE_SHOW_ID = /^[A-Za-z0-9._~-]{1,128}$/`
-  (`src/worker/extractor.ts:244`). The comment at `:229-243` is explicit that a plugin is what made
+  ([`src/worker/extractor.ts#L244`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L244)). The comment at `:229-243` is explicit that a plugin is what made
   this necessary: "This endpoint is the first place an id is chosen by the CALLER, and a plugin is a
   caller."
-- **`similarMediaFrom` answers a media or `undefined`** (`src/worker/extractor.ts:403-409`), never an
+- **`similarMediaFrom` answers a media or `undefined`** ([`src/worker/extractor.ts#L403-L409`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L403-L409)), never an
   outcome, so a plugin learns nothing about why it got nothing.
 
-Only the fields the plugin actually declares are installed (`src/worker/extractor.ts:629-633`), so a
+Only the fields the plugin actually declares are installed ([`src/worker/extractor.ts#L629-L633`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L629-L633)), so a
 plugin that ships `media` alone keeps `makeExtractor`'s yield-null defaults for `mediaPage` and
 `similarMedia`. That also keeps `implementsSimilarMedia` (`:292-295`) honest for plugins, since it
 reads the definition's resolvers rather than the merged schema, and a plugin that does not declare the
@@ -415,7 +421,7 @@ Content to the caller.
 ## Built-in against plugin, on the axes that decide something
 
 The discriminator is one field. `makeExtractor` returns `pluginUri: undefined as string | undefined`
-(`src/worker/extractor.ts:547`) and only `registerRemoteExtractor` sets it (`:682`). Every difference
+([`src/worker/extractor.ts#L547`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L547)) and only `registerRemoteExtractor` sets it (`:682`). Every difference
 below is a test of that field or a consequence of how the entry was built.
 
 ```mermaid
@@ -467,17 +473,17 @@ defaults, the fan-out join, the DataLoaders, the store, is shared.*
 | definition | a module namespace in `src/sources/index.ts` | `PluginSourceMeta` plus `makeDelegatingResolvers`, `src/worker/extractor.ts` |
 | `supportedUris` | declared, read by `answersForOrigins` | absent from `PluginSourceMeta` (`src/worker/plugin-sources.ts:21-30`), so the re-ask matches on origin alone |
 | where resolvers run | in the worker | in the package's own frame, reached over the port |
-| context | four members (`src/worker/extractor.ts:41-50`) | one function and the languages, `{ similarMedia: similarMediaFrom(origin), languages }` |
+| context | four members ([`src/worker/extractor.ts#L41-L50`](https://github.com/banou26/stub/blob/35dbed7d73f08aebf4640f529ace68881d3b96ba/src/worker/extractor.ts#L41-L50)) | one function and the languages, `{ similarMedia: similarMediaFrom(origin), languages }` |
 | origin enforcement | none | `enforcePluginOrigin` per payload, nested handles exempt |
 | handle shape | edges, as the schema declares | bare rows accepted, `readPluginHandles`, media depth 4, episode depth 1 |
 | identity | whatever the module exports | `/^[a-z0-9][a-z0-9-]{0,31}$/`, and must not collide |
 | teardown | never | `closed`, `unregisterRemoteSource`, splice plus `leaveFanout` |
-| store export | included | force-excluded worker-side (`src/worker/yoga.ts:71-79`) |
+| store export | included | force-excluded worker-side ([`src/worker/yoga.ts#L71-L79`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/yoga.ts#L71-L79)) |
 
 ### The re-ask matches a plugin on its origin alone
 
 `askOrigins` is the only place origin matching decides anything at all, and it reads the definition
-through a structural cast (`src/worker/extractor.ts:829-830`). `src/worker/extractor.ts:827-828`:
+through a structural cast ([`src/worker/extractor.ts#L829-L830`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L829-L830)). [`src/worker/extractor.ts#L827-L828`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L827-L828):
 
 > A PLUGIN source is matched on its origin alone: `PluginSourceMeta` carries no `supportedUris`
 > (see plugin-sources.ts), so a third party answering from a foreign id keeps the old behaviour.
@@ -509,7 +515,7 @@ after it is disabled and after the page is reloaded.
 
 ### The export exclusion is decided in the worker
 
-`src/worker/yoga.ts:71-79`:
+[`src/worker/yoga.ts#L71-L79`](https://github.com/banou26/stub/blob/c92446a62eca00901deae89032281199a093f170/src/worker/yoga.ts#L71-L79):
 
 > the plugin origins are derived HERE rather than taken from the caller, so a caller cannot decline
 > to exclude them: a plugin's rows are that user's, never the product's.
@@ -654,7 +660,7 @@ are stub's, not FKN's: `sources/v1/values.json`, sealed in the browser like the 
 Worth stating plainly, because the list of restrictions above can read as a sandbox and it is not one.
 
 A plugin gets the same generated `typeDefs` as the app and every built-in
-(`src/worker/extractor.ts:416`), so the page's document validates against its schema and is replayed at
+([`src/worker/extractor.ts#L416`](https://github.com/banou26/stub/blob/681ea454752d9f555292b9bbaf079d6759b30a9b/src/worker/extractor.ts#L416)), so the page's document validates against its schema and is replayed at
 it verbatim. It gets the same `merge(defaults, resolvers)` defaults, so an omitted list field is `[]`
 rather than a null that would take its parent down with it. It gets the same `useOnResolve` hook and
 therefore the same three DataLoaders and the same `upsertMedia` (`:473-495`). It is joined to every
