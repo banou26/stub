@@ -831,6 +831,8 @@ test('a picture\'s Retry at the window\'s bottom keeps the bars away as the mous
   const box = (await retry.boundingBox())!
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
   expect(y, 'under where the bottom bar comes back').toBeGreaterThan(900 - (await bottomBar(page).boundingBox())!.height)
+  // A bar already moving off screen can still receive this move and come straight back over Retry.
+  await expect.poll(() => retry.evaluate((button, { x, y }) => button.contains(document.elementFromPoint(x, y)), { x, y }), 'Retry receives the move').toBe(true)
   await page.mouse.move(x, y)
   await page.waitForTimeout(500)
   expect(await barsShown(page), 'still away with the mouse on Retry').toEqual([false, false])
