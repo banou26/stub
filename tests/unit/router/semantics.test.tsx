@@ -6,9 +6,10 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 vi.mock('lucide-react', () => ({ ChevronRight: (props: Record<string, unknown>) => <svg {...props}/> }))
+const page = vi.hoisted(() => ({ path: '/' }))
 vi.mock('../../../src/router/page-under', () => ({
-  useAppLocation: () => ['/', () => {}],
-  usePageLocation: () => ['/', () => {}],
+  useAppLocation: () => [page.path, () => {}],
+  usePageLocation: () => [page.path, () => {}],
   usePageSearch: () => '',
   usePageUnder: () => undefined,
 }))
@@ -16,7 +17,10 @@ vi.mock('../../../src/plugin-url', () => ({ pluginHref: (href: string) => href }
 vi.mock('../../../src/components/header', () => ({ default: () => <header/> }))
 vi.mock('../../../src/components/footer', () => ({ default: () => <footer/> }))
 vi.mock('../../../src/components/plugin-notice', () => ({ default: () => null }))
-vi.mock('../../../src/router/home', () => ({ default: () => <div>Home page</div> }))
+vi.mock('../../../src/router/home', () => ({
+  default: () => <div>Home page</div>,
+  ReadingHome: ({ section }: { section: { value: string } }) => <div>{section.value}</div>,
+}))
 vi.mock('../../../src/router/home/media-modal', () => ({ default: () => null }))
 vi.mock('../../../src/router/title', () => ({ default: () => null }))
 vi.mock('../../../src/router/person', () => ({ default: () => null }))
@@ -65,11 +69,12 @@ test('RowTitle renders an h2 heading whether linked or plain', () => {
   expect(h2Plain.textContent).toBe('Popular')
 })
 
-test('RouterRoot wraps page content in a main landmark', () => {
+test.each([['/', 'Home page'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']])('RouterRoot wraps %s in a main landmark', (path, content) => {
+  page.path = path
   const host = mount(withIntl(<RouterRoot/>))
   hosts.push(host)
 
   const main = host.querySelector('main.content')!
   expect(main).not.toBeNull()
-  expect(main.textContent).toBe('Home page')
+  expect(main.textContent).toBe(content)
 })
