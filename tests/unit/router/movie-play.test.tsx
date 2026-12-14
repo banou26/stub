@@ -19,6 +19,13 @@ vi.mock('urql', () => ({
     [{ data: { originPage: { nodes: variables.input.ids.includes(origin) ? [{ id: origin, name: origin, icon, color: null }] : [] } } }],
 }))
 vi.mock('../../../src/worker', () => ({}))
+vi.mock('../../../src/plugins', () => ({
+  pluginStatuses: () => [{ uri: 'npm:spec', state: 'connected', sources: [
+    { origin: 'extsrc', name: 'ExtSource', hasPlayer: true },
+    { origin: 'listings', name: 'Listings', hasCatalog: true },
+  ] }],
+  onPluginsChange: () => () => {},
+}))
 vi.mock('lucide-react', () => ({ LucidePlay: () => null }))
 
 const { default: MoviePlay, FilmSources } = await import('../../../src/router/home/movie-play')
@@ -114,6 +121,18 @@ test('a lone release a browser cannot open plays on the watch page, so Play show
   expect(button?.getAttribute('target')).toBeNull()
   expect(button?.querySelector('.count'), 'one release, no count').toBeNull()
   expect(host.querySelector('a.play')?.getAttribute('href')).toBe('/watch/ag:(anilist:9)/ag:(extsrc:a)')
+})
+
+test('HTTPS catalogue listings from a plugin without a player never advertise playback', () => {
+  origin = 'listings'
+  for (const ids of [['a'], ['a', 'b']]) {
+    const host = render({
+      uri: 'ag:(listings:a)',
+      handles: ids.map(id => ({ relation: 'SAME_AS', node: { uri: `listings:${id}`, origin, url: `https://source-a.test/view/${id}` } })),
+    } as unknown as DetailsEpisode)
+    expect(host.querySelector('a.play, a.source')).toBeNull()
+    expect(host.querySelector('span.source .name')?.textContent).toBe('listings')
+  }
 })
 
 test('a source with several releases of the film shows how many, and opens the watch page on the first', () => {

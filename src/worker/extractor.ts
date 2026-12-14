@@ -878,7 +878,8 @@ export const registerRemoteExtractor = async (
           ...(typeof runAction === 'function' ? { runAction: runAction as RemoteCatalogProvider['runAction'] } : {}),
         })
       }
-      if (typeof (source as { play?: unknown }).play === 'function') players.set(meta.origin, pluginUri)
+      const hasPlayer = typeof (source as { play?: unknown }).play === 'function'
+      if (hasPlayer) players.set(meta.origin, pluginUri)
       const account = (source as { account?: unknown }).account
       if (meta.access !== 'none' && typeof account === 'function') accounts.set(meta.origin, { pluginUri, ask: account as () => Promise<unknown> })
       const { check, checkDone } = source as { check?: unknown, checkDone?: unknown }
@@ -905,6 +906,7 @@ export const registerRemoteExtractor = async (
         ...(find ? { hasSubtitles: true as const } : {}),
         ...(select ? { hasSubtitlePicker: true as const } : {}),
         ...(typeof describe === 'function' ? { hasCatalog: true as const } : {}),
+        ...(hasPlayer ? { hasPlayer: true as const } : {}),
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)

@@ -60,6 +60,7 @@ export type RegisteredSource = Pick<PluginSourceMeta, 'origin' | 'name' | 'icon'
   hasSubtitles?: true
   hasSubtitlePicker?: true
   hasCatalog?: true
+  hasPlayer?: true
 }
 
 // the single-source shape stays supported: it is what the example plugin and every plugin written before this sends

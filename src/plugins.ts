@@ -1,10 +1,11 @@
 import type { InstalledPackage, InstallOptions } from '@fkn/lib/packages'
+import type { RegisteredSource } from './worker/plugin-sources'
 
 import { packages } from '@fkn/lib'
 
 import { closeRemoteSettings, configureRemoteSource, openRemoteSettings, registerRemoteSource, remoteAccount, unregisterRemoteSource } from './worker'
 import { pluginAccounts } from './plugin-accounts'
-import { STUB_SOURCE_PROTOCOL, type PluginSettingField, type SourceAccess } from './plugin-api'
+import { STUB_SOURCE_PROTOCOL, type PluginSettingField } from './plugin-api'
 import { ACCOUNT_PLUGINS_KEY, editedValues, ENABLED_PLUGINS_KEY, loadEnabled, loadPluginValues, savePluginValues, saveTabValues, type PluginEdits } from './plugin-list'
 import { sourceListSync } from './plugin-sync'
 import { onTrackerAccountChange, trackerCloud, unlockTracker } from './tracking/fkn-cloud-live'
@@ -18,7 +19,7 @@ export type PluginStatus = {
   /** while connecting, that the source already connected or failed in this page and this is its retry */
   retry?: true
   /** every source the package registered, and what playing its releases needs; one package may ship a family of them */
-  sources?: { origin: string, name: string, icon?: string | null, isApiOnly?: boolean, access?: SourceAccess, subtitlesOnly?: true, hasSubtitles?: true, hasSubtitlePicker?: true, hasCatalog?: true }[]
+  sources?: (Pick<RegisteredSource, 'origin' | 'name'> & Partial<RegisteredSource>)[]
   /** sources the package declared that could not be registered; the rest still serve */
   rejected?: { origin: string, reason: string }[]
   /** what the package asks the viewer for, known once it connected */

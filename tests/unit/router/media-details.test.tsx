@@ -19,6 +19,10 @@ import { viewerIn } from '../sources/justwatch/viewer'
 
 const fkn = vi.hoisted(() => ({ backend: 'cloud' as FknBackend }))
 vi.mock('../../../src/worker', () => ({}))
+vi.mock('../../../src/plugins', () => ({
+  pluginStatuses: () => [{ uri: 'npm:spec', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource', hasPlayer: true }] }],
+  onPluginsChange: () => () => {},
+}))
 vi.mock('../../../src/utils/fkn-backend', () => ({ detectBackend: async () => fkn.backend }))
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null, Star: () => null }))
 
@@ -813,9 +817,9 @@ describe('a hidden source icon', () => {
       await act(() => new Promise(resolve => setTimeout(resolve, 10)))
       return [...host.querySelectorAll('.episode .src')].map(src => src.getAttribute('title'))
     }
-    expect(await draw(), 'five of the six while all are shown').toEqual(['Watch on A', 'Watch on B', 'Watch on C', 'Watch on D', 'Watch on E'])
+    expect(await draw(), 'five availability badges without a registered player').toEqual(['A', 'B', 'C', 'D', 'E'])
     setIconShown('b', false)
-    expect(await draw()).toEqual(['Watch on A', 'Watch on C', 'Watch on D', 'Watch on E', 'Watch on F'])
+    expect(await draw()).toEqual(['A', 'C', 'D', 'E', 'F'])
   })
 
   test('an episode row omits non-streaming built-in metadata origins even when carrying a url', async () => {

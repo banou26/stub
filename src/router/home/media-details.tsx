@@ -37,6 +37,7 @@ import { useNow } from '../../utils/use-now'
 import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
 import { canPlay, sourceAccess } from '../../sources/playable'
+import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { viewerCountry } from '../../sources/country'
 import { STREAMING_ORIGINS } from '../../sources/justwatch/id'
@@ -325,7 +326,7 @@ export const MediaPlay = ({ media, fallback = null }: { media: DetailsMedia | nu
     : fallback
 }
 
-type Origin = GetMediaOriginsSubscription['originPage']['nodes'][number]
+type Origin = GetMediaOriginsSubscription['originPage']['nodes'][number] & { pluginPlayer: boolean }
 type Offer = { relation: string, node: { origin: string, url?: string | null } }
 
 const useOrigins = (ids: string[] | undefined) => {
@@ -335,7 +336,13 @@ const useOrigins = (ids: string[] | undefined) => {
     pause: !ids
   })
   const asked = operation?.variables.input.ids
-  return { origins: data?.originPage?.nodes ?? [], answered: !ids || ids.every(id => asked?.includes(id)) }
+  const plugins = usePluginStatuses()
+  const disabled = useSetting(readDisabledSources, watchDisabledSources)
+  const players = new Set(plugins.flatMap(plugin => plugin.state === 'connected'
+    ? plugin.sources?.filter(source => source.hasPlayer && !disabled.includes(source.origin)).map(source => source.origin) ?? []
+    : []))
+  const origins = (data?.originPage?.nodes ?? []).map(origin => ({ ...origin, pluginPlayer: players.has(origin.id) }))
+  return { origins, plugins, answered: !ids || ids.every(id => asked?.includes(id)) }
 }
 
 const watchLinks = (offers: readonly Offer[]) =>
@@ -371,8 +378,7 @@ export const useWatchSources = (
   mediaUri: string,
   offers: readonly Offer[] = []
 ): { sources: WatchSource[], answered: boolean } => {
-  const { origins, answered } = useOrigins(episode ? watchOriginIds(episode, offers) : undefined)
-  const plugins = usePluginStatuses()
+  const { origins, plugins, answered } = useOrigins(episode ? watchOriginIds(episode, offers) : undefined)
   // as the watch page's cards read it: what stub knows of the site, else what its added source declared
   const accessOf = (origin: string) => sourceAccess(origin, declaredAccess(plugins, origin))
   return { sources: episode ? watchSources(episode, mediaUri, origins, watchLinks(offers), accessOf) : [], answered }
@@ -423,9 +429,8 @@ const watchSources = (
       const watchPath = episode.uri && sourceUri
         ? getRoutePath(Route.WATCH, { mediaUri, episodeUri: episode.uri, sourceUri })
         : undefined
-      // Plugin releases are resolved by the watch page. Built-in offers must
-      // match the service's player even when the provider lists several versions.
-      const inApp = playable || (!STREAMING_ORIGINS.has(origin.id) && (handles.length > 1 || Boolean(handle?.url)))
+      // A catalogue URL alone says nothing about the plugin's ability to play it.
+      const inApp = playable || origin.pluginPlayer
       return {
         id: origin.id,
         name: origin.name ?? origin.id,

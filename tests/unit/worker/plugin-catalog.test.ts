@@ -154,13 +154,15 @@ describe('worker generic catalog validation and registration', () => {
     port.payload = {
       sources: [
         { origin: 'cat-a', originUrl: 'https://a.test', name: 'Source A', isApiOnly: false, resolvers: {}, catalogItems, runCatalogAction },
-        { origin: 'plain-b', originUrl: 'https://b.test', name: 'Source B', isApiOnly: false, resolvers: {} },
+        { origin: 'plain-b', originUrl: 'https://b.test', name: 'Source B', isApiOnly: false, resolvers: {}, play: async () => true },
       ],
     }
 
     const res = await registerRemoteExtractor(new MessageChannel().port1, PACKAGE)
     expect(res.sources.find(s => s.origin === 'cat-a')?.hasCatalog).toBe(true)
     expect(res.sources.find(s => s.origin === 'plain-b')?.hasCatalog).toBeUndefined()
+    expect(res.sources.find(s => s.origin === 'cat-a')?.hasPlayer).toBeUndefined()
+    expect(res.sources.find(s => s.origin === 'plain-b')?.hasPlayer).toBe(true)
 
     expect(await fetchRemoteCatalogItems('cat-a', ['cat-a:1'], { locale: 'en' })).toEqual([
       { uri: 'cat-a:1', title: 'Item cat-a:1', resolution: 1080 },

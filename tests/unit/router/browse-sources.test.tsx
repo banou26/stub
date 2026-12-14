@@ -10,7 +10,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 const plugins = vi.hoisted(() => ({
   list: [] as PluginStatus[],
   pick: vi.fn<() => Promise<void>>(),
-  player: vi.fn<(origin: string) => Promise<{ pluginUri: string } | null>>(),
 }))
 vi.mock('@fkn/lib', () => ({ isExtensionExposed: () => false }))
 vi.mock('lucide-react', () => ({ LoaderCircle: () => null }))
@@ -19,7 +18,7 @@ vi.mock('../../../src/plugins', () => ({
   pluginStatuses: () => plugins.list,
   onPluginsChange: () => () => {},
 }))
-vi.mock('../../../src/worker', () => ({ remotePlayer: plugins.player }))
+vi.mock('../../../src/worker', () => ({}))
 
 const { BrowseSources } = await import('../../../src/router/home/browse-sources')
 const { siteStatuses } = await import('../../../src/tracking/site-status')
@@ -32,7 +31,6 @@ afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   plugins.list = []
   plugins.pick.mockReset()
-  plugins.player.mockReset()
   pluginAccounts.record('spec', undefined)
   vi.unstubAllGlobals()
 })
@@ -72,36 +70,32 @@ test('a tracker login does not count as a streaming login, and a matching login 
   expect(button(host)?.textContent).toBe('Browse sources')
 })
 
-test('only a connected plugin player with a matching available release takes away the action', async () => {
+test('only a connected plugin player with a matching available release takes away the action', () => {
   const uri = 'npm:spec'
-  plugins.list = [{ uri, state: 'connected', sources: [{ origin: 'spec', name: 'Spec', access: 'paid' }] }]
+  const source = { origin: 'spec', name: 'Spec', access: 'paid' as const, hasPlayer: true as const }
+  plugins.list = [{ uri, state: 'connected', sources: [source] }]
   pluginAccounts.record('spec', 'no-plan')
   expect(button(open([episode('spec')]))).not.toBeNull()
-  expect(plugins.player).not.toHaveBeenCalled()
   pluginAccounts.record('spec', 'signed-in')
-  plugins.player.mockResolvedValue(null)
-  const metadata = open([episode('spec')])
-  await act(() => new Promise(resolve => setTimeout(resolve, 0)))
-  expect(button(metadata)).not.toBeNull()
-  plugins.player.mockResolvedValue({ pluginUri: uri })
+  plugins.list = [{ uri, state: 'connected', sources: [{ ...source, hasPlayer: undefined }] }]
+  expect(button(open([episode('spec')]))).not.toBeNull()
+  plugins.list = [{ uri, state: 'connecting', sources: [source] }]
+  expect(button(open([episode('spec')]))).not.toBeNull()
+  plugins.list = [{ uri, state: 'connected', sources: [source] }]
   const available = open([episode('spec')])
-  await act(() => new Promise(resolve => setTimeout(resolve, 0)))
   expect(button(available)).toBeNull()
   act(() => setSourceEnabled('spec', false))
   expect(button(available)).not.toBeNull()
 })
 
-test('an added player needing no account counts only for titles it can play', async () => {
+test('an added player needing no account counts only for titles it can play', () => {
   const uri = 'npm:spec'
   plugins.list = [{ uri, state: 'connected', sources: [
-    { origin: 'spec', name: 'Spec', access: 'none' },
+    { origin: 'spec', name: 'Spec', access: 'none', hasPlayer: true },
     { origin: 'subs', name: 'Captions', subtitlesOnly: true },
   ] }]
-  plugins.player.mockResolvedValue({ pluginUri: uri })
   const available = open([episode('spec')])
   const noMatch = open([episode('subs')])
-  await act(() => new Promise(resolve => setTimeout(resolve, 0)))
-  expect(plugins.player.mock.calls).toEqual([['spec']])
   expect(button(available)).toBeNull()
   expect(button(noMatch)).not.toBeNull()
 })

@@ -1,7 +1,7 @@
 import type { DetailsMedia } from './media-details'
 
 import { isExtensionExposed } from '@fkn/lib'
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { pluginAccounts } from '../../plugin-accounts'
@@ -12,7 +12,6 @@ import { siteStatuses } from '../../tracking/site-status'
 import { useNow } from '../../utils/use-now'
 import { usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
-import { remotePlayer } from '../../worker'
 import { foundSignedIn } from '../settings/accounts'
 import { unreleasedOf } from './episodes'
 import { isUpcoming } from './movie'
@@ -33,28 +32,18 @@ export const BrowseSources = ({ media }: { media: DetailsMedia }) => {
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [checked, setChecked] = useState<{ origins: string, playable: boolean }>()
 
   const upcoming = unreleasedOf(media, now)
   const released = media.episodes.filter((_, index) => !upcoming[index])
   const handles = released.flatMap(episode => episode.handles.filter(handle => handle.relation === 'SAME_AS'))
   const backend = isExtensionExposed() ? 'extension' : 'cloud'
   const plays = handles.some(({ node }) => accounts.includes(node.origin) && canPlay(node.origin, node.url, backend))
-  const origins = plugins.flatMap(plugin => plugin.state === 'connected' ? plugin.sources ?? [] : [])
-    .filter(({ origin, access, subtitlesOnly }) => !subtitlesOnly && !disabled.includes(origin)
+  const pluginPlays = plugins.flatMap(plugin => plugin.state === 'connected' ? plugin.sources ?? [] : [])
+    .some(({ origin, access, hasPlayer }) => hasPlayer && !disabled.includes(origin)
       && pluginAccounts.free(origin, access ?? 'none') && handles.some(({ node }) => node.origin === origin))
-    .map(source => source.origin).join(',')
-  useEffect(() => {
-    if (!origins || plays) return
-    let left = false
-    void Promise.all(origins.split(',').map(origin => remotePlayer(origin).catch(() => null))).then(players => {
-      if (!left) setChecked({ origins, playable: players.some(Boolean) })
-    })
-    return () => { left = true }
-  }, [origins, plays, plugins])
 
   if (media.status === 'NOT_YET_RELEASED' || (media.episodes.length ? !released.length : isUpcoming(media.startDate, now))) return null
-  if (plays || (origins && (checked?.origins !== origins || checked.playable))) return null
+  if (plays || pluginPlays) return null
 
   const browse = async () => {
     if (busy) return
