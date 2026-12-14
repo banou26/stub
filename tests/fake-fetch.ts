@@ -456,7 +456,11 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
       return Response.json({ data: { popularTitles: { edges } } })
     }
     const theBoys = PRIME_COUNTRIES['the-boys'] as Record<string, unknown>
-    if (variables?.nodeId === 'ts78125') return Response.json(theBoys[`${variables.offerCountry},${variables.extraCountry}`] ?? { data: { node: null } })
+    if (variables?.nodeId === 'ts78125') {
+      // An in-app watch route carries the episode id, which is the same in Canada and the UK.
+      Object.assign(globalThis, { specPrimeCountry: variables.offerCountry })
+      return Response.json(theBoys[`${variables.offerCountry},${variables.extraCountry}`] ?? { data: { node: null } })
+    }
     const searched = JUSTWATCH.find(([media]) => media.title.english === variables?.searchTitlesFilter?.searchQuery)
     if (searched) return Response.json({ data: { popularTitles: { edges: [{ node: searched[1] }] } } })
     const node = JUSTWATCH.map(([, node]) => node).find(({ id }) => id === variables?.nodeId)

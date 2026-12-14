@@ -739,17 +739,21 @@ test('a Popular row draws nothing while JustWatch is off, rather than the store\
 // through the page; the fake answers The Boys as JustWatch did for the countries asked
 test.describe('in Toronto', () => {
   test.use({ timezoneId: 'America/Toronto' })
-  const primeLink = (page: Page) => page.locator('.origins a.origin[title="Prime Video"]')
-
-  test('a title\'s Prime Video link is Canada\'s with no country picked', async ({ page }) => {
+  const primeOffer = async (page: Page, country: string) => {
     await page.goto(at('127.0.0.1', '/title/jw:78125-104253'))
-    await expect(primeLink(page)).toHaveAttribute('href', /^https:\/\/app\.primevideo\.com\//)
-  })
+    const badge = page.locator('.origins .origin[title="Prime Video"]')
+    await expect(badge).toBeVisible()
+    await expect(badge).not.toHaveAttribute('href')
+    expect(await page.evaluate(() => (globalThis as { specPrimeCountry?: string }).specPrimeCountry)).toBe(country)
+    await expect(page.locator('.episode .src').first()).toHaveAttribute('href', /^\/watch\/.+\/amazon:amzn1\.dv\.gti\./)
+    await expect(page.locator('a[href*="primevideo.com"], a[href*="amazon.co.uk"]')).toHaveCount(0)
+  }
 
-  test('a title\'s Prime Video link is the UK\'s once the UK is picked in Settings', async ({ page }) => {
+  test('Prime Video uses Canada by default and plays inside Stub', async ({ page }) => primeOffer(page, 'CA'))
+
+  test('Prime Video uses the UK when picked in Settings and plays inside Stub', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('stub.country', 'GB'))
-    await page.goto(at('127.0.0.1', '/title/jw:78125-104253'))
-    await expect(primeLink(page)).toHaveAttribute('href', /^https:\/\/watch\.amazon\.co\.uk\//)
+    await primeOffer(page, 'GB')
   })
 })
 
