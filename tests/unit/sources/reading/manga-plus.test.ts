@@ -42,6 +42,14 @@ test('the first chapter, the exact next chapter, saved page and Reread take prec
   expect(chooseIssue(title, list, { status: 'COMPLETED', progress: 54 }, [[key, 300, 0, 4]])).toEqual({ ...list[2], page: 1 })
 })
 
+test('a chapter leaving the catalogue cannot send Continue back to an older save', () => {
+  const missing = issueKey(title, '9999')
+  expect(chooseIssue(title, list, null, [[key, 300, 0, 4], [missing, 800, 0, 6]])).toBeUndefined()
+  expect(chooseIssue(title, list, null, [[missing, 6]])).toBeUndefined()
+  expect(chooseIssue(title, list, null, [[issueKey('1001967', '9999'), 6]])).toEqual({ ...list[2], page: 1 })
+  expect(chooseIssue(title, list, { progress: 1 }, [[missing, 6]])).toEqual({ ...list[1], page: 1 })
+})
+
 test('a page number belongs only to its chapter, and tracking never moves another chapter', () => {
   vi.stubGlobal('document', parseHTML('<p class="Viewer-module_pageNumber_2Ma3Q">3 <span>/ 59</span></p>').document)
   vi.stubGlobal('location', new URL(url + '/viewer/1013627'))

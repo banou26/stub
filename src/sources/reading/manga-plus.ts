@@ -43,8 +43,11 @@ export const chooseIssue = (title: string, issues: ListedIssue[], summary: Track
   const count = summary?.status === 'COMPLETED' ? 0 : summary?.progress ?? 0
   const next = list.find(issue => (!count || issue.number > count) && issue.number <= count + 1)
   if (summary?.status === 'COMPLETED') return next && { ...next, page: 1 }
-  const point = kept.findLast(([key]) => list.some(item => issueKey(title, item.id) === key))
+  // The publisher rotates chapters out of the list. Do not mistake an older save
+  // for the current one when that happens. A tracked count can still name the next chapter.
+  const point = kept.findLast(([key]) => key.startsWith(issueKey(title, '')))
   const active = point && list.find(item => issueKey(title, item.id) === point[0])
+  if (point && !active && !count) return
   if (point && active && (active.number > count || !count)) {
     if (point.length === 4) return { ...active, page: Math.max(1, Math.round(point[1] / PAGE_UNITS)) }
     const after = list.find(item => item.number > active.number && item.number <= active.number + 1)

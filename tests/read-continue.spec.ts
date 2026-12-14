@@ -428,6 +428,16 @@ test('a preview opens the first MANGA Plus chapter in Stub and returns to the pa
   expect(page.context().pages()).toHaveLength(1)
 })
 
+test('MANGA Plus remembers a move made before the first page counter appears', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('spec.publisher', 'on')
+    localStorage.setItem('spec.firstPage', '3')
+  })
+  await page.goto(`${origin}/read/${CHAINSAW_MAN}`)
+  await expect(page.locator('iframe[title="MANGA Plus"]')).toHaveAttribute('data-position', '3', { timeout: 20_000 })
+  await expect.poll(() => keptPlaces(page)).toEqual([['mangaplus:100037-1001', 300, 0, expect.any(Number)]])
+})
+
 test('MANGA Plus opens the chapter after the tracked count and never jumps across missing chapters', async ({ page }) => {
   test.setTimeout(90_000)
   await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))

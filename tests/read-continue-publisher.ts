@@ -4,7 +4,7 @@ export const attachFrame = async ({ iframe, domains }: { iframe: HTMLIFrameEleme
   if (!localStorage.getItem('spec.publisher')) throw new Error('Permission declined')
   const host = 'https://mangaplus.shueisha.co.jp'
   const frame = iframe.dataset
-  let page = 1
+  let page = Number(localStorage.getItem('spec.firstPage') ?? 1)
   return {
     goto: async (url: string) => {
       if (!domains.includes(new URL(url).host)) throw new Error('Unexpected publisher')

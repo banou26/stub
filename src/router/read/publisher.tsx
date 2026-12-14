@@ -53,7 +53,7 @@ const follow = async (frame: Frame, title: string, id: string, page: number, lis
       }
       if (restoring) {
         if (current >= page || current < previous || Date.now() >= deadline) restoring = false
-      } else if (previous && current !== previous) {
+      } else if (current !== previous && (previous || current > 1)) {
         savePosition(issueKey(title, chapter), { time: current * PAGE_UNITS, ended: current === total }, [], READER_POSITIONS_KEY)
       }
       previous = current

@@ -11,6 +11,7 @@ import { defineMessages } from 'react-intl'
 
 import { MediaStatus } from '../../generated/graphql'
 import { intl, NAME_LIST } from '../../i18n'
+import { mangaPlusTitle } from '../../sources/reading/manga-plus'
 import { formatLabel, publishingStatusLabel, seasonLabel, statusLabel } from '../search/params'
 import { releaseDateLabel, releaseDay } from '../../utils/release-date'
 import { safeHttpUrl } from '../../utils/url'
@@ -231,15 +232,14 @@ export const bookFacts = (media: TitleMedia, options: ReleaseDateOptions = {}, h
 export type BookLink = { site: string, url: string, icon?: string | null, language?: string | null, reads?: boolean | null }
 
 /**
- * A book's links as its page draws them: the first official reader in `language` as the big Read button, none when
- * no reader is in it, then as icons the other readers, those in `language` first, then the publisher's and official
- * pages in `language`.
+ * Prefer a publisher edition we can open if there are no native chapter rows.
+ * A different language never takes the place of the one the viewer selected.
  */
 export const readOn = <T extends BookLink>(links: readonly T[], language: string): { reader?: T, icons: T[] } => {
   const spoken = language.split('-')[0]!.toLowerCase()
   const own = (link: T) => link.language === spoken
   const readers = links.filter(link => link.reads)
-  const reader = readers.find(own)
+  const reader = readers.find(link => own(link) && mangaPlusTitle(link.url)) ?? readers.find(own)
   const others = readers.filter(link => link !== reader)
   return { reader, icons: [...others.filter(own), ...others.filter(link => !own(link)), ...links.filter(link => !link.reads && own(link))] }
 }

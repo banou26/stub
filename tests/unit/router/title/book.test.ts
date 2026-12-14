@@ -78,6 +78,13 @@ const page = (site: string, language: string): BookLink => ({ site, url: `https:
 const LINKS = [reader('Shonen Jump', 'ja'), reader('MANGA Plus', 'en'), reader('MANGA Plus', 'fr'), page('Official Site', 'zh'), reader('VIZ', 'en'), reader('Naver Series', 'ko'), reader('MANGA Plus', 'pt'), page('Yen Press', 'en')]
 const sites = ({ reader, icons }: ReturnType<typeof readOn>) => [reader && `${reader.site} ${reader.language}`, icons.map(link => `${link.site} ${link.language}`)]
 
+test('an unsupported link cannot hide a usable publisher edition in the same language', () => {
+  const en = { ...reader('MANGA Plus', 'en'), url: 'https://mangaplus.shueisha.co.jp/titles/100196' }
+  const other = reader('VIZ', 'en')
+  expect(readOn([other, en], 'en-US').reader).toBe(en)
+  expect(readOn([other, { ...en, language: 'fr' }], 'en-US').reader).toBe(other)
+})
+
 test('Read on is the first reader in the viewer\'s language, with every other reader and the publisher\'s pages in that language beside it', () => {
   expect(sites(readOn(LINKS, 'en-US'))).toEqual(['MANGA Plus en', ['VIZ en', 'Shonen Jump ja', 'MANGA Plus fr', 'Naver Series ko', 'MANGA Plus pt', 'Yen Press en']])
   expect(sites(readOn(LINKS, 'ja'))[0]).toBe('Shonen Jump ja')
