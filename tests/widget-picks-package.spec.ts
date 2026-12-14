@@ -8,11 +8,12 @@ import { builtInSources } from '../src/sources/built-in'
 
 const ROOT = join(import.meta.dirname, '..')
 const SOCIAL = 'https://social.example.test'
+const FKN = 'https://fkn.app'
 const STUB = 'https://stub.example.test'
-type Fixture = { ready: boolean, context: unknown, writes: unknown[], opened: string[] }
+type Fixture = { ready: boolean, widgetPort?: boolean, context: unknown, writes: unknown[], opened: string[] }
 
 // Use the actual package, connection, urql client, worker, source adapters and graph.
-// Only the Social page and public source responses are fixtures. Each visit has a fresh worker.
+// The host pages and public source responses are fixtures. Each visit has a fresh worker.
 test('the Social entry saves the aggregate from details and a visitor can use another source', async ({ page, context }) => {
   test.setTimeout(120_000)
   const dir = mkdtempSync(join(tmpdir(), 'stub-picks-package-'))
@@ -30,8 +31,10 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, accept', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
     await context.route('**/*', route => {
       const url = new URL(route.request().url())
-      if (url.origin === SOCIAL && url.pathname === '/packages.js') return route.fulfill({ path: join(dir, 'packages.js') })
-      if (url.origin === SOCIAL) return route.fulfill({
+      // The packaged editor mounts via FKN's widget view. A visitor's page mounts directly.
+      const host = url.origin === SOCIAL || url.origin === FKN
+      if (host && url.pathname === '/packages.js') return route.fulfill({ path: join(dir, 'packages.js') })
+      if (host && url.pathname === '/') return route.fulfill({
         contentType: 'text/html',
         body: `<!doctype html><body><iframe name="picks" width="760" height="640" sandbox="allow-scripts allow-same-origin" src="${STUB}/"></iframe>
           <script type="module">
@@ -41,8 +44,11 @@ test('the Social entry saves the aggregate from details and a visitor can use an
             window.opened = []
             addEventListener('message', event => {
               if (event.source !== frame.contentWindow || event.data?.type !== 'fkn-packages-ready') return
+              const hosted = location.origin === '${FKN}'
+              window.widgetPort = event.data.widgetPort === true
+              if (hosted && !window.widgetPort) return
               const channel = new MessageChannel()
-              event.source.postMessage({type:'fkn-packages-port',protocol:'social-widget@1'},event.origin,[channel.port2])
+              event.source.postMessage({type:hosted ? 'fkn-widget-port' : 'fkn-packages-port',protocol:'social-widget@1'},event.origin,[channel.port2])
               attach(channel.port1, {
                 watch: async fn => { window.tell = fn; await fn(window.context) },
                 open: async url => { opened.push(url); return true },
@@ -77,17 +83,20 @@ test('the Social entry saves the aggregate from details and a visitor can use an
       }
       return route.abort()
     })
-    const mount = async (enabled: string, data: unknown) => {
-      await page.goto(SOCIAL)
+    const mount = async (host: string, enabled: string, data: unknown) => {
+      await page.goto(host)
       await page.waitForFunction(() => (window as unknown as Fixture).ready)
-      await page.evaluate(data => { (window as unknown as Fixture).context = { editing: !data, data } }, data)
+      await page.evaluate(told => { (window as unknown as Fixture).context = told }, { editing: host === FKN, data })
       const frame = page.frame({ name: 'picks' })!
       await frame.evaluate(disabled => localStorage.setItem('stub.sources.disabled', JSON.stringify(disabled)),
         builtInSources.map(source => source.origin).filter(origin => origin !== enabled))
       await frame.addScriptTag({ type: 'module', url: STUB + '/build/widget-picks.js' })
       return frame
     }
-    const editor = await mount('kitsu', null)
+    const editor = await mount(FKN, 'kitsu', null)
+    await expect.poll(() => page.evaluate(() => (window as unknown as Fixture).widgetPort), {
+      message: 'FKN needs a widget that announces hosted connections', timeout: 20_000,
+    }).toBe(true)
     await editor.locator('[data-edit]').click({ timeout: 20_000 })
     // The Social editor and FKN's tab do not allow forms in the widget frame.
     await expect(editor.locator('form')).toHaveCount(0)
@@ -100,7 +109,7 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     await editor.locator('[data-add]').click({ timeout: 15_000 })
     const writes = () => page.evaluate(() => (window as unknown as Fixture).writes)
     await expect.poll(writes).toEqual([{ picks: [uri], v: 2 }])
-    const visitor = await mount('anilist', (await writes())[0])
+    const visitor = await mount(SOCIAL, 'anilist', (await writes())[0])
     await expect(visitor.locator('[data-pick]')).toHaveText('Jade Orbit revisited', { timeout: 20_000 })
     await visitor.locator('[data-pick] a').click()
     await expect.poll(() => page.evaluate(() => (window as unknown as Fixture).opened)).toEqual(['https://stub.fkn.app/title/' + uri])
