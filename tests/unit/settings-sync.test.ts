@@ -22,7 +22,7 @@ import { CARRIED_LANGUAGE_KEY, LANGUAGE_KEY as LANGUAGE, pickLanguage, readPicke
 import { DISPLAY_MODE_KEY, readDisplayMode } from '../../src/router/search/display'
 import { COMPACT_PREFS_KEY, viewerPrefs } from '../../src/tracking/compact-prefs'
 import { SOCIAL_CATEGORIES_KEY as POSTED, SOCIAL_NEVER_KEY as NEVER } from '../../src/social/choices'
-import { READER_DISPLAY_KEY as READER_DISPLAY, READER_MODE_KEY as READER_MODE, READER_WIDTH_KEY as READER_WIDTH } from '../../src/utils/reader-view'
+import { READER_AMBIENT_KEY as READER_AMBIENT, READER_DISPLAY_KEY as READER_DISPLAY, READER_MODE_KEY as READER_MODE, READER_WIDTH_KEY as READER_WIDTH } from '../../src/utils/reader-view'
 import { fknTrackerCloud } from '../../src/tracking/fkn-cloud'
 import { fknWorld, mutex } from './tracking/fkn-fake'
 
@@ -442,17 +442,18 @@ describe('settings on the FKN account', () => {
     expect([POSTED, NEVER, AUTOPLAY].map(key => anime.settings.getItem(key))).toEqual([choices[POSTED], choices[NEVER], 'off'])
   })
 
-  test("the reader's width, sidebar and page mode follow the account, and a version from before them keeps them there, telling nothing of them", async () => {
+  test("the reader's width, sidebar, ambient mode and page mode follow the account, and a version from before them keeps them there, telling nothing of them", async () => {
     const world = fknWorld()
     const reading = site(world.browser({ account: 'alice' }))
     await reading.sync.check()
     await reading.set(READER_WIDTH, 'narrow')
     await reading.set(READER_DISPLAY, 'sidebar')
     await reading.set(READER_MODE, 'overlap')
-    const choices = { [READER_WIDTH]: 'narrow', [READER_DISPLAY]: 'sidebar', [READER_MODE]: 'overlap' }
+    await reading.set(READER_AMBIENT, 'off')
+    const choices = { [READER_WIDTH]: 'narrow', [READER_DISPLAY]: 'sidebar', [READER_MODE]: 'overlap', [READER_AMBIENT]: 'off' }
     expect(fileOf(world, 'alice')).toEqual(choices)
 
-    const older = tab(world.browser({ account: 'alice' }), undefined, undefined, SETTINGS_KEYS.filter(key => key !== READER_WIDTH && key !== READER_DISPLAY && key !== READER_MODE))
+    const older = tab(world.browser({ account: 'alice' }), undefined, undefined, SETTINGS_KEYS.filter(key => key !== READER_WIDTH && key !== READER_DISPLAY && key !== READER_MODE && key !== READER_AMBIENT))
     await older.sync.check()
     await older.set(AUTOPLAY, 'off')
     expect(fileOf(world, 'alice'), 'its own edit written beside them').toEqual({ ...choices, [AUTOPLAY]: 'off' })
@@ -460,11 +461,13 @@ describe('settings on the FKN account', () => {
     expect(older.heard, 'and nothing of the reader').not.toContain(READER_WIDTH)
     expect(older.heard).not.toContain(READER_DISPLAY)
     expect(older.heard).not.toContain(READER_MODE)
+    expect(older.heard).not.toContain(READER_AMBIENT)
 
     const phone = site(world.browser({ account: 'alice' }))
     await phone.sync.check()
     expect([phone.settings.getItem(READER_WIDTH), phone.settings.getItem(READER_DISPLAY), phone.settings.getItem(READER_MODE)], 'another device on this version').toEqual(['narrow', 'sidebar', 'overlap'])
-    expect(phone.heard, 'which hears them').toEqual(expect.arrayContaining([READER_WIDTH, READER_DISPLAY, READER_MODE]))
+    expect(phone.settings.getItem(READER_AMBIENT)).toBe('off')
+    expect(phone.heard, 'which hears them').toEqual(expect.arrayContaining([READER_WIDTH, READER_DISPLAY, READER_MODE, READER_AMBIENT]))
   })
 })
 

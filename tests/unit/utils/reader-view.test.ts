@@ -2,7 +2,7 @@
 // and the bars until the sidebar is.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
-import { READER_DISPLAY_KEY, READER_MODE_KEY, READER_WIDTH_KEY, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../../src/utils/reader-view'
+import { READER_AMBIENT_KEY, readReaderAmbient, setReaderAmbient, watchReaderAmbient, READER_DISPLAY_KEY, READER_MODE_KEY, READER_WIDTH_KEY, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../../src/utils/reader-view'
 import { SETTINGS_KEYS } from '../../../src/settings-sync'
 
 const stored = new Map<string, string>()
@@ -96,4 +96,24 @@ test('where the controls are drawn tells its watchers and follows the account; s
   vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked, removeItem: blocked })
   expect(readReaderDisplay()).toBe('bars')
   expect(() => setReaderDisplay('sidebar')).not.toThrow()
+})
+
+test('ambient light starts on and remembers an explicit choice even when a different device has no margins', () => {
+  const changed = vi.fn()
+  const stop = watchReaderAmbient(changed)
+  expect(readReaderAmbient()).toBe(true)
+  expect(stored.has(READER_AMBIENT_KEY)).toBe(false)
+  setReaderAmbient(false)
+  expect([readReaderAmbient(), stored.get(READER_AMBIENT_KEY)]).toEqual([false, 'off'])
+  setReaderAmbient(true)
+  expect([readReaderAmbient(), stored.get(READER_AMBIENT_KEY)]).toEqual([true, 'on'])
+  expect(changed).toHaveBeenCalledTimes(2)
+  stop()
+  expect(SETTINGS_KEYS).toContain(READER_AMBIENT_KEY)
+  stored.set(READER_AMBIENT_KEY, 'other')
+  expect(readReaderAmbient()).toBe(true)
+  const blocked = () => { throw new Error('blocked') }
+  vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked })
+  expect(readReaderAmbient()).toBe(true)
+  expect(() => setReaderAmbient(false)).not.toThrow()
 })

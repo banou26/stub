@@ -1,5 +1,5 @@
 import type { AddressInfo } from 'node:net'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { expect, test as base } from '@playwright/test'
 import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -1500,6 +1500,7 @@ const sidebarControls = (page: Page) => [
   sidebar(page).getByRole('button', { name: 'Width: Chapter width' }),
   sidebar(page).getByRole('button', { name: 'Reading: Scroll' }),
   sidebar(page).getByRole('button', { name: 'Full screen' }),
+  sidebar(page).getByRole('switch', { name: 'Ambient mode' }),
   hideSidebar(page),
 ]
 /** Waits for the sidebar's rows of every WEBTOON edition, past Naver Webtoon's, which answers first. */
@@ -1736,14 +1737,14 @@ test('by keyboard through the sidebar: after stub\'s header, each control in ord
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('header'))), 'stub\'s header before it').toBe(true)
   await page.keyboard.press('Tab')
   const order: string[] = []
-  for (let step = 0; step < 10; step++) {
+  for (let step = 0; step < 11; step++) {
     order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? (document.activeElement as HTMLElement | null)?.innerText.replace(/\s+/g, ' ') ?? ''))
     expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), `${order.at(-1)}: its ring`).toEqual(['solid', '2px'])
     await page.keyboard.press('Tab')
   }
   expect(order).toEqual([
     'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English (EN)', 'Width: Chapter width',
-    'Reading: Scroll', 'Full screen', 'Hide sidebar', order[9],
+    'Reading: Scroll', 'Full screen', 'Ambient mode', 'Hide sidebar', order[10],
   ])
   expect(await page.evaluate(() => document.activeElement?.closest('.end, ol')?.className.split(' ').find(name => !name.startsWith('css-'))), 'then the end').toBe('end')
   await sidebar(page).getByRole('button', { name: 'Chapters' }).focus()
@@ -4568,7 +4569,7 @@ test('the Reading control beside Width opens above it a menu of the four ways un
   const control = readingControl(page)
   await expect(control).toHaveText('Reading')
   await expect(control).toHaveAttribute('aria-haspopup', 'menu')
-  expect(await bottomBar(page).locator('.tools > .button').evaluateAll(buttons => buttons.map(button => button.classList[1])), 'beside Width').toEqual(['chapters', 'language', 'width', 'reading', 'full', 'display'])
+  expect(await bottomBar(page).locator('.tools > .button').evaluateAll(buttons => buttons.map(button => button.classList[1])), 'beside Width').toEqual(['chapters', 'language', 'width', 'reading', 'full', 'light', 'display'])
   let checked: string = 'Scroll'
   for (const [mode, kept] of [['Pages, overlapping', 'overlap'], ['Pages, cut at gaps', 'gaps'], ['Scroll', null], ['Pages, one picture each', 'image']] as const) {
     await expect(control, 'named by the way in use').toHaveAccessibleName(`Reading: ${checked}`)
@@ -5278,4 +5279,83 @@ test.describe('cut at gaps on a phone, the chapter\'s end', () => {
     await startsAt(page, length, 'the end\'s page')
     expect(await onCard(), 'on it, the card is the one to press').toBe(true)
   })
+})
+
+test('Ambient mode follows the strip without a second request and keeps the choice across widths and reloads', async ({ page }) => {
+  test.setTimeout(90_000)
+  const asked = pictureRequests(page)
+  await page.setViewportSize({ width: 1440, height: 901 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const light = page.locator('div.ambient')
+  const toggle = page.getByRole('switch', { name: 'Ambient mode', exact: true })
+  await expect(toggle).toBeChecked()
+  await expect(light).toHaveAttribute('aria-hidden', 'true')
+  await expect.poll(() => light.locator('canvas').first().evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBe(160)
+  expect(await light.evaluate(element => getComputedStyle(element).pointerEvents)).toBe('none')
+  await readTo(page, 40)
+  const samePlace = () => page.evaluate(() => {
+    const index = Array.from(document.querySelectorAll('ol.strip li')).findIndex(box => box.getBoundingClientRect().bottom > 0)
+    const art = document.querySelectorAll('ol.strip li')[index]!.getBoundingClientRect()
+    const blur = document.querySelectorAll('div.ambient > div > div > div')[index]!.getBoundingClientRect()
+    return Math.abs(blur.top - art.top) + Math.abs(blur.height - art.height)
+  })
+  await expect.poll(samePlace).toBeLessThan(1)
+  await page.mouse.click(720, 450)
+  await expect.poll(() => shown(bottomBar(page))).toBe(true)
+  const start = await page.evaluate(() => scrollY)
+  const before = [...asked]
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+  await expect(light).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('stub.reader.ambient'))).toBe('off')
+  expect(await page.evaluate(() => scrollY)).toBe(start)
+  await toggle.press('Space')
+  await expect(toggle).toBeChecked()
+  await expect.poll(samePlace).toBeLessThan(1)
+  expect(await page.evaluate(() => scrollY)).toBe(start)
+  expect(asked).toEqual(before)
+  await widthControl(page).click()
+  await page.getByRole('menuitemradio', { name: 'Full width' }).click()
+  await expect(toggle).toBeDisabled()
+  await expect(toggle).toHaveAccessibleDescription('Unavailable at Full width')
+  await expect(light).toHaveCount(0)
+  expect(await page.evaluate(() => localStorage.getItem('stub.reader.ambient'))).toBe('on')
+  await widthControl(page).click()
+  await page.getByRole('menuitemradio', { name: 'Chapter width' }).click()
+  await expect(toggle).toBeChecked()
+  await showSidebar(page).click()
+  await expect(sidebar(page).getByRole('switch', { name: 'Ambient mode' })).toBeChecked()
+  await toggle.click()
+  await page.reload()
+  await expect(boxes(page)).toHaveCount(30)
+  await expect(toggle).not.toBeChecked()
+  await expect(light).toHaveCount(0)
+  await toggle.click()
+  for (const [width, visible] of [[959, false], [960, true], [390, false], [1920, true]] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(toggle).toHaveCount(visible ? 1 : 0)
+    await expect(light).toHaveCount(visible ? 1 : 0)
+    expect(await overflowX(page)).toBe(0)
+  }
+})
+
+test('the ambient light keeps its place in each page mode, including when the bars cover the picture edges', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 901 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  for (const mode of ['Pages, overlapping', 'Pages, cut at gaps', 'Pages, one picture each']) {
+    await readingControl(page).click()
+    await page.getByRole('menuitemradio', { name: mode }).click()
+    const art = boxes(page).first().locator('img')
+    const light = page.locator('div.ambient canvas').first()
+    await expect.poll(() => light.evaluate(canvas => (canvas as HTMLCanvasElement).width)).toBe(160)
+    const at = (element: Locator) => element.evaluate(node => {
+      const box = node.getBoundingClientRect()
+      const style = getComputedStyle(node)
+      return [box.top, box.height, style.paddingTop, style.paddingBottom]
+    })
+    await expect.poll(async () => JSON.stringify(await at(light)) === JSON.stringify(await at(art)), mode).toBe(true)
+    expect(await overflowX(page)).toBe(0)
+  }
 })

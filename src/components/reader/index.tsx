@@ -5,6 +5,7 @@ import { RotateCw } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { copyLight, lightStyle } from './ambient'
 import { READ_THROUGH_FKN, usePictureBytes } from './picture-bytes'
 import { atOf, boxesOf, edgesOf, holdAt, near, placeOf, RETRIES, stripLayout } from './strip'
 
@@ -102,9 +103,11 @@ const style = css`
  * sizes (`sameSizes`), are new addresses for the same pictures: each box not drawn yet takes its new one, a box that
  * gave up loads again, and nothing moves; a box drawn keeps the address it loaded from, so it is not asked again.
  */
-const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable = false, onPlace, onBroken, onFailed, onTap }: {
+const Reader = ({ pictures, heights, sidebar, ambient = false, start, page, inset = 0, readable = false, onPlace, onBroken, onFailed, onTap }: {
   pictures: readonly ChapterPicture[]
   sidebar: boolean
+  /** Whether to light the margins from the pictures already drawn in the strip. */
+  ambient?: boolean
   /** Heights learned at each picture's listed width, kept for Back and shared with seeks. */
   heights: Map<number, number>
   start?: number
@@ -118,6 +121,7 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable =
 }) => {
   const intl = useIntl()
   const strip = useRef<HTMLOListElement>(null)
+  const light = useRef<HTMLDivElement>(null)
   const learn = useRef<(index: number, img: HTMLImageElement) => void>(undefined)
   const place = useRef(start ?? 0)
   const told = useRef({ onPlace, onBroken, onFailed })
@@ -142,6 +146,15 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable =
   const bytes = usePictureBytes(pictures, shown[0], shown[1], reading)
   // the layout the place was last read in, so a change to or from boxes carries it over by picture
   const laid = useRef(boxed)
+
+  // Enabling the light while reading keeps the same image elements. Their load events have already fired.
+  useLayoutEffect(() => {
+    if (!ambient || !strip.current) return
+    for (let index = shown[0]; index <= shown[1]; index++) {
+      const image = strip.current.children[index]?.querySelector('img')
+      if (image?.complete) copyLight(light.current, index, image)
+    }
+  }, [ambient])
 
   // The sidebar swaps the top bar for the site header. The strip can move without resizing,
   // so restore its place before paint on that change too.
@@ -277,31 +290,38 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable =
   }
 
   const retryLabel = intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })
-  return (
+  const boxes = pictures.map((picture, index) => {
+    const tried = tries.current.get(index)
+    const own = loaded.current.get(index) ?? picture.url
+    const read = bytes.of(index)
+    // a box drawn from its own address keeps it while its bytes are read, and one not drawn yet waits for them
+    const url = !reading || read?.kind === 'own' ? own : read?.kind === 'read' ? read.url : loaded.current.has(index) ? own : undefined
+    return {
+      size: boxed ? { height: `${page}px` } : { aspectRatio: `${picture.width} / ${heights.get(index) ?? picture.height}` },
+      url: index >= shown[0] && index <= shown[1] && !tried?.waiting && !gaveUp(index) ? url : undefined,
+      tried, read,
+    }
+  })
+  const column = (
     <ol
       ref={strip}
       css={style}
       className={boxed ? 'strip boxes' : 'strip'}
       onClick={event => { if (!(event.target as Element).closest('a, button')) onTap?.() }}
     >
-      {pictures.map((picture, index) => {
+      {boxes.map(({ size, url, tried, read }, index) => {
         const name = intl.formatMessage({ id: 'Page {page} of {pages}', defaultMessage: 'Page {page} of {pages}' }, { page: index + 1, pages: pictures.length })
-        const tried = tries.current.get(index)
-        const own = loaded.current.get(index) ?? picture.url
-        const read = bytes.of(index)
-        // a box drawn from its own address keeps it while its bytes are read, and one not drawn yet waits for them
-        const url = !reading || read?.kind === 'own' ? own : read?.kind === 'read' ? read.url : loaded.current.has(index) ? own : undefined
         return (
           <li
             key={index}
             className={gaveUp(index) ? 'failed' : undefined}
-            style={boxed ? { height: `${page}px` } : { aspectRatio: `${picture.width} / ${heights.get(index) ?? picture.height}` }}
+            style={size}
             data-bytes={reading ? read?.kind ?? 'reading' : undefined}
           >
             {
               gaveUp(index)
                 ? <button type="button" onClick={() => retry(index)}><RotateCw size={18} aria-hidden="true"/>{retryLabel}</button>
-                : index >= shown[0] && index <= shown[1] && !tried?.waiting && url
+                : url
                   ? (
                     <img
                       key={tried?.failed ?? 0}
@@ -314,6 +334,7 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable =
                         // an object URL goes with its bytes (./picture-bytes.ts), so it is never the address a box keeps
                         if (!url.startsWith('blob:')) loaded.current.set(index, url)
                         learn.current?.(index, event.currentTarget)
+                        if (ambient) copyLight(light.current, index, event.currentTarget)
                         if (failing.current.delete(index)) armed.current = true
                       }}
                       onError={() => url.startsWith('blob:') ? bytes.fail(index) : fail(index)}
@@ -325,6 +346,22 @@ const Reader = ({ pictures, heights, sidebar, start, page, inset = 0, readable =
         )
       })}
     </ol>
+  )
+  return (
+    <div className="reader-strip" css={lightStyle}>
+      {ambient && (
+        <div className="ambient" aria-hidden="true">
+          <div>
+            <div ref={light} className={boxed ? 'boxes' : undefined}>
+              {boxes.map(({ size, url }, index) => (
+                <div key={index} style={size}>{url ? <canvas key={url}/> : undefined}</div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      {column}
+    </div>
   )
 }
 

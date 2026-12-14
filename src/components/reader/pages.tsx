@@ -299,11 +299,14 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     const { inset } = props.current
     const shown = end !== undefined && end < at + screen
     cover.current.hidden = !shown
+    // The cover is confined to the strip, so clip the light in both margins at the same row.
+    const root = area()
     if (shown) {
+      root?.style.setProperty('--ambient-cut', `${Math.max(0, end)}px`)
       cover.current.style.top = `${inset + Math.max(0, end - at)}px`
       cover.current.style.insetInlineStart = `${document.documentElement.dir === 'rtl' ? document.documentElement.clientWidth - right : left}px`
       cover.current.style.inlineSize = `${width}px`
-    }
+    } else root?.style.removeProperty('--ambient-cut')
     setEnds(ends => ends[0] === at <= first + 0.5 && ends[1] === atEnd.current ? ends : [at <= first + 0.5, atEnd.current])
   }
 
@@ -376,6 +379,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     return () => {
       cancelAnimationFrame(frame)
       area()?.style.removeProperty('min-block-size')
+      area()?.style.removeProperty('--ambient-cut')
       changed.disconnect()
       element?.removeEventListener('load', later, true)
       element?.removeEventListener('error', later, true)

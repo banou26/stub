@@ -7,7 +7,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Offer } from './log-in'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw, SunDim } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -31,7 +31,7 @@ import { chapterOf as naverChapterOf } from '../../sources/naver/address'
 import { chapterOf as tapasChapterOf } from '../../sources/tapas/address'
 import { chapterOf } from '../../sources/webtoon/address'
 import { readingLogIns } from '../../tracking/site-sessions'
-import { READER_MODES, READER_WIDTHS, readReaderDisplay, readReaderMode, readReaderWidth, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../utils/reader-view'
+import { READER_MODES, READER_WIDTHS, readReaderAmbient, readReaderDisplay, readReaderMode, readReaderWidth, setReaderAmbient, setReaderDisplay, setReaderMode, setReaderWidth, watchReaderAmbient, watchReaderDisplay, watchReaderMode, watchReaderWidth } from '../../utils/reader-view'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { useSetting } from '../../utils/use-setting'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
@@ -207,11 +207,11 @@ export const style = css`
   }
 
   /* and while they show, the picture whole between them */
-  &.one-each:not(.with-side):not(.bars-gone) > .strip > li > img {
+  &.one-each:not(.with-side):not(.bars-gone) :is(.strip > li > img, .ambient canvas) {
     box-sizing: border-box;
     padding-block-start: calc(var(--fkn-inset-top, 0px) + var(--top));
   }
-  &.one-each.with-bottom:not(.bars-gone) > .strip > li > img {
+  &.one-each.with-bottom:not(.bars-gone) :is(.strip > li > img, .ambient canvas) {
     box-sizing: border-box;
     padding-block-end: calc(var(--bottom) + env(safe-area-inset-bottom, 0px));
   }
@@ -321,7 +321,12 @@ export const style = css`
   /* the display button is its icon alone in the bar, its words in a tooltip, and so is Reading, beside a wide screen's
      longest words and among a phone's tabs, whose words it leaves the room; Width and Full screen are, short of room for
      both chapters' names */
-  .bottom .tools > :is(.display, .reading) > span {
+  .bottom .tools > .light[aria-checked='true'] {
+    border-color: rgba(255, 255, 255, 0.6);
+    background: rgba(255, 255, 255, 0.14);
+  }
+
+  .bottom .tools > :is(.display, .reading, .light) > span {
     ${unseen}
   }
   @media (max-width: 1100px) {
@@ -349,8 +354,11 @@ export const style = css`
     }
   }
 
+  &.lit { overflow-x: clip; }
+
   .side {
     position: sticky;
+    z-index: ${layer.readerPage};
     top: calc(var(--fkn-inset-top, 0px) + var(--top) + 2.4rem);
     align-self: start;
     justify-self: end;
@@ -458,6 +466,33 @@ export const style = css`
 
     .tools > * {
       grid-column: 1 / -1;
+    }
+
+    .light .knob {
+      flex: 0 0 auto;
+      width: 3.2rem;
+      height: 1.8rem;
+      box-sizing: border-box;
+      margin-inline-start: auto;
+      border: 2px solid rgba(255, 255, 255, 0.6);
+      border-radius: 1rem;
+
+      &::after {
+        display: block;
+        content: '';
+        width: 1rem;
+        height: 1rem;
+        margin: 0.2rem;
+        border-radius: 50%;
+        background: #fff;
+      }
+    }
+    .light[aria-checked='true'] .knob {
+      background: #fff;
+      &::after {
+        margin-inline-start: auto;
+        background: #0f0f0f;
+      }
     }
 
     .tools > .width {
@@ -949,6 +984,7 @@ const Chapter = () => {
   const windowHeight = useSetting(() => innerHeight, watchResize)
   const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
   const display = useSetting(readReaderDisplay, watchReaderDisplay)
+  const ambient = useSetting(readReaderAmbient, watchReaderAmbient)
   const mode = useSetting(readReaderMode, watchReaderMode)
 
   const asked = useAskedAddress(bookUri, undefined)
@@ -1131,6 +1167,11 @@ const Chapter = () => {
   const column = stripWidth(width, chapterWidth ?? 80 * rem, windowWidth)
   const roomy = sidebarFits(windowWidth, windowHeight, column, rem)
   const side = roomy && display === 'sidebar'
+  // At Full width leave the switch disabled where the chapter's own width would have room for it.
+  const fullWidth = width === 'full'
+  const ambientRoom = windowWidth > PHONE && shown?.kind === 'pictures' && chapterWidth !== undefined
+    && windowWidth - (fullWidth ? chapterWidth : column) >= 16 * rem
+  const lit = ambientRoom && ambient && !fullWidth
   const paged = mode !== 'scroll' && shown?.kind === 'pictures'
   // a page starts under stub's header, which stays over the strip beside the sidebar where the bars go
   const inset = paged && side ? Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--stub-header-height')) * rem : 0
@@ -1316,6 +1357,8 @@ const Chapter = () => {
   const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
   const readingLabel = intl.formatMessage({ id: 'Reading#how the reader turns pages', defaultMessage: 'Reading', description: 'how the reader turns pages' })
   const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
+  const ambientLabel = intl.formatMessage({ id: 'Ambient mode', defaultMessage: 'Ambient mode' })
+  const unavailable = intl.formatMessage({ id: 'Unavailable at Full width', defaultMessage: 'Unavailable at Full width' })
   const displayLabel = side ? intl.formatMessage({ id: 'Hide sidebar', defaultMessage: 'Hide sidebar' }) : intl.formatMessage({ id: 'Show sidebar', defaultMessage: 'Show sidebar' })
   const languageLabel = intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })
   const read = () => link?.next()
@@ -1501,6 +1544,23 @@ const Chapter = () => {
             )
             : undefined
         }
+        {ambientRoom && (
+          <button
+            type="button"
+            className="button light"
+            role="switch"
+            title={fullWidth ? `${ambientLabel}\n${unavailable}` : ambientLabel}
+            aria-label={ambientLabel}
+            aria-description={fullWidth ? unavailable : undefined}
+            aria-checked={lit}
+            aria-disabled={fullWidth ? 'true' : undefined}
+            onClick={() => { if (!fullWidth) setReaderAmbient(!ambient) }}
+          >
+            <SunDim size={20} aria-hidden="true"/>
+            <span>{ambientLabel}</span>
+            <span className="knob" aria-hidden="true"/>
+          </button>
+        )}
         {
           roomy
             ? (
@@ -1538,10 +1598,10 @@ const Chapter = () => {
       // a touch or a pen leaves where the mouse is unknown, so its scroll down hides the bars as it did
       onPointerDown={event => { if (event.pointerType !== 'mouse') overPicture.current = undefined }}
       className={[
-        tools && !side && 'with-bottom', side && 'with-side', paged && 'paged', page !== undefined && 'one-each',
+        lit && 'lit', tools && !side && 'with-bottom', side && 'with-side', paged && 'paged', page !== undefined && 'one-each',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
       ].filter(Boolean).join(' ') || undefined}
-      style={chapterWidth ? { '--column': `${column}px` } : undefined}
+      style={chapterWidth ? { '--column': `${column}px`, '--spread': lit ? String(windowWidth / column) : undefined } : undefined}
     >
       {
         side
@@ -1582,6 +1642,7 @@ const Chapter = () => {
                   key={chapterUri}
                   pictures={shown.pictures}
                   sidebar={side}
+                  ambient={lit}
                   heights={heightsOf(shown.pictures)}
                   start={place.current.top}
                   page={page}

@@ -71,3 +71,17 @@ export const setReaderMode = (mode: ReaderMode) => {
 
 /** Calls `listener` whenever how the reader moves changes, in this tab, in another one, or on the account. */
 export const watchReaderMode = (listener: () => void): () => void => settings.watch(READER_MODE_KEY, listener)
+
+/** Whether the reader lights the margins with the chapter art. No setting means on. */
+export const READER_AMBIENT_KEY = 'stub.reader.ambient'
+
+/** An unsupported value, or a browser without storage, follows the default. */
+export const readReaderAmbient = () => settings.getItem(READER_AMBIENT_KEY) !== 'off'
+
+/** Save only the viewer's explicit choice. A narrow window or Full width never writes this setting. */
+export const setReaderAmbient = (enabled: boolean) => {
+  try { settings.setItem(READER_AMBIENT_KEY, enabled ? 'on' : 'off') } catch {}
+}
+
+/** Listen for changes in this tab, another tab or the viewer's account. */
+export const watchReaderAmbient = (listener: () => void) => settings.watch(READER_AMBIENT_KEY, listener)
