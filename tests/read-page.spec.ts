@@ -590,6 +590,8 @@ for (const language of ['en', 'fr', 'ar']) {
     const bar = topBar(page)
     await expect(bar.locator('a.book')).toBeVisible({ timeout: 30_000 })
     await expect(bar.locator('.place')).toBeVisible()
+    // The pictures and book link can arrive before WEBTOON's chapter list supplies the text we measure.
+    await expect(bar.locator('h1 > .chapter')).toContainText('(S2) Ep. 313 - Chapter 51, Colossal Story (2)', { timeout: 30_000 })
     for (const width of [1920, 1440, 1280, 1100]) {
       await page.setViewportSize({ width, height: 900 })
       const row = await bar.evaluate(bar => {
