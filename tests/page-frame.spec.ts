@@ -236,12 +236,14 @@ test('the footer ends with GitHub\'s mark after the version, a link to stub\'s c
   }
 })
 
-test('the footer\'s mark stays on the version\'s line, the footer as tall as without it at 360 px in English and 390 in Japanese, Russian and the pseudo-language, the two wrapping together at 320', async ({ page }) => {
+test('the footer\'s mark stays on the version\'s line, the footer as tall as without it at 360 px in English and 390 in Russian and the pseudo-language, the two wrapping together where the row has no room', async ({ page }) => {
   test.setTimeout(120_000)
   // the widths of the words viewers read
   await drawMontserrat(page)
-  // at 320 px in English the row has room for the version and not the mark, so the version goes down with it
-  for (const [language, width, asTall] of [['en', 360, true], ['ja', 390, true], ['ru', 390, true], [PSEUDO, 390, true], ['en', 320, false]] as const) {
+  // at 320 px in English the row has room for the version and not the mark, so the version goes down with it. Japanese
+  // is drawn in the machine's own font, Montserrat holding none of it, so whether its row has the room differs from one
+  // machine to the next (it has on macOS, not on the Linux runners): its height is not read, its line is
+  for (const [language, width, asTall] of [['en', 360, true], ['ja', 390, false], ['ru', 390, true], [PSEUDO, 390, true], ['en', 320, false]] as const) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(`${origin}/privacy`)
     await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
