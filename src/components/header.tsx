@@ -128,14 +128,6 @@ const style = css`
   /* Equal outer tracks centre the search until one side needs more room for its links or buttons. */
   display: grid;
   grid-template-columns: 1fr minmax(0, 38rem) 1fr;
-  /* FKN's folded pill can lie over the search. Take its height out of the space ABOVE the controls, stopping at
-     the top edge. Neither the page's reservation nor a docked toolbar moves. On phones the search is a button
-     off to one side: leave the other buttons clear of the pill as before. */
-  @media (min-width: 480px) {
-    &:not(.reader-nav) {
-      grid-template-rows: minmax(max-content, calc(100% - 2 * var(--fkn-cover-height, 0px)));
-    }
-  }
   align-items: center;
   /* The larger gaps together cost 44 px. Taking them all at 1380 px hid names that fit at 1366, then showed
      them a second time at 1387 in Czech. Spend less than a pixel per pixel gained, reaching 4 px in 72. */

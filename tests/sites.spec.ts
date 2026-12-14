@@ -1179,10 +1179,10 @@ test('the wordmark stands without an FKN mark or popup on every site', async ({ 
   }
 })
 
-// The two values FKN sets on the root are distinct. Its folded handle overlays the search. Only a docked bar
-// reserves a strip above the app. The rig has no broker so put a hit target the size of the handle in its place.
-test('the folded FKN pill overlaps the field without moving the page, a docked toolbar still reserves its strip', async ({ page }) => {
-  for (const width of [1920, 1280, 390]) {
+// The folded handle may overlap the field. It must neither add space above the controls nor take
+// their normal spacing away. Only a docked toolbar moves the header.
+test('the folded FKN pill leaves the header centred, a docked toolbar still reserves its strip', async ({ page }) => {
+  for (const width of [1920, 1280, 769, 768, 620, 480, 479, 390]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(at('stub.localhost', '/settings'))
     await expect(page.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible()
@@ -1191,6 +1191,8 @@ test('the folded FKN pill overlaps the field without moving the page, a docked t
     const row = (await header.boundingBox())!
     const atRest = (await actions.boundingBox())!
     expect(atRest.y).toBeGreaterThan(0)
+    const field = searchField(page)
+    const before = width >= 480 ? await field.boundingBox() : null
     const handle = await page.evaluate(() => {
       const phone = innerWidth <= 620
       const height = phone ? 24 : 16
@@ -1202,18 +1204,18 @@ test('the folded FKN pill overlaps the field without moving the page, a docked t
       return pill.getBoundingClientRect().toJSON()
     })
     expect(await header.boundingBox()).toEqual(row)
-    if (width < 480) {
-      // With no field behind it the handle must not cover the phone's actions any further.
-      expect(await actions.boundingBox()).toEqual(atRest)
-      await searchButton(page).click()
-    } else {
-      expect((await actions.boundingBox())!.y).toBe(0)
-    }
-    const field = searchField(page)
+    expect(await actions.boundingBox(), `${width}: the buttons keep their normal spacing`).toEqual(atRest)
+    if (width < 480) await searchButton(page).click()
     const box = (await field.boundingBox())!
-    expect(box.y, `${width}: no strip above the search to clear the pill`).toBeLessThan(handle.bottom)
-    expect(box.x).toBeLessThan(handle.left)
-    expect(box.x + box.width).toBeGreaterThan(handle.right)
+    if (width >= 480) expect(box, `${width}: the field does not move`).toEqual(before)
+    expect(box.y, `${width}: space above search`).toBeGreaterThan(0)
+    expect(box.y + box.height / 2, `${width}: search stays centred`).toBeCloseTo(row.y + row.height / 2, 0)
+    // The narrow inline layout fits search between unequal side columns. On wide screens
+    // and with phone search expanded, the field spans the centre under the handle.
+    if (width >= 1280 || width < 480) {
+      expect(box.x).toBeLessThan(handle.left)
+      expect(box.x + box.width).toBeGreaterThan(handle.right)
+    }
     await field.click({ position: { x: 12, y: box.height / 2 } })
     await expect(field).toBeFocused()
     await page.keyboard.type('art')
