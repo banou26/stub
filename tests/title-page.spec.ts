@@ -4963,3 +4963,92 @@ test('My list\'s medium control, tabs and book cards in German, Japanese and the
   await expect(mediumControl(page)).toHaveCount(3, { timeout: 30_000 })
   expect(englishIn(await words(), code).length, 'the control: in English the same reading finds the new words').toBeGreaterThan(10)
 })
+
+// The public discussion endpoints run in the page. Worker data and the video source use the normal watch rig.
+test('episode comments replace only the list, load on activation and keep a spoiler choice on return', async ({ page }) => {
+  test.setTimeout(90_000)
+  const reads: string[] = []
+  await page.addInitScript(([key, plugin, disabled]) => {
+    localStorage.setItem(key!, JSON.stringify([plugin]))
+    localStorage.setItem(disabled!, JSON.stringify(['trakt']))
+  }, [ENABLED_PLUGINS_KEY, FREE_RELEASES, DISABLED_SOURCES_KEY])
+  await page.route('https://graphql.anilist.co/**', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'accept, content-type' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const { query, variables } = route.request().postDataJSON()
+    if (!query.includes('WatchCommentThreads') && !query.includes('WatchThreadComments')) return route.fallback()
+    expect(route.request().headers().referer).toBeUndefined()
+    const threads = query.includes('WatchCommentThreads')
+    reads.push(threads ? 'threads' : 'comments')
+    if (threads) expect(variables).toEqual({ media: 900040, page: 1 })
+    else expect(variables).toEqual({ thread: 91, page: 1 })
+    const rows = threads ? { threads: [{ id: 91, title: 'Spec Rated Episode 1 Discussion', categories: [{ id: 5 }], mediaCategories: [{ id: 900040 }] }] }
+      : { threadComments: [{ id: 137, threadId: 91, user: { name: 'Sky' }, createdAt: 1796097600, comment: '~!The opening hides a clue.!~', likeCount: 4, childComments: [] }] }
+    return route.fulfill({ headers, json: { data: { Page: { pageInfo: { hasNextPage: false }, ...rows } } } })
+  })
+  await page.goto(`${origin}/title/anilist:900040`)
+  const first = page.locator('[data-episodes] a.episode-link').first()
+  await expect(first).toBeVisible({ timeout: 30_000 })
+  await page.goto(`${origin}${await first.getAttribute('href')}`)
+  // Autoplay waits for every source or the worker’s 30 second bound.
+  await expect.poll(() => watchSegments(page.url())[2], { timeout: 60_000 }).toBe('spec-free:900040-1')
+  const tabs = page.locator('[data-episodes]')
+  const episodes = tabs.getByRole('tab', { name: 'Episodes' })
+  const comments = tabs.getByRole('tab', { name: 'Comments' })
+  await expect(episodes).toHaveAttribute('aria-selected', 'true')
+  const source = page.locator('.watch-info.sources')
+  const before = await source.boundingBox()
+  await episodes.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(comments).toBeFocused()
+  expect(reads).toEqual([])
+  await page.keyboard.press('Enter')
+  await expect(comments).toHaveAttribute('aria-selected', 'true')
+  await expect(tabs.locator('.episode').first()).toBeHidden()
+  const list = tabs.locator('[data-watch-comments]')
+  await expect(list.locator('.edition')).toHaveText('AniList')
+  await expect(list.getByText('The opening hides a clue.')).toHaveCount(0)
+  await list.getByRole('button', { name: 'Spoiler' }).click()
+  await expect(list.getByText('The opening hides a clue.')).toBeVisible()
+  expect((await source.boundingBox())!.width).toBe(before!.width)
+  await episodes.click()
+  await expect(playingNumber(page)).toHaveText('1')
+  await comments.click()
+  await expect(list.getByText('The opening hides a clue.')).toBeVisible()
+  expect(reads).toEqual(['threads', 'comments'])
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await overflowX(page)).toBe(0)
+  await episodes.click()
+  await tabs.locator('a.episode-link').nth(2).click()
+  await expect(playingNumber(page)).toHaveText('3')
+  await expect(episodes).toHaveAttribute('aria-selected', 'true')
+  expect(reads).toEqual(['threads', 'comments'])
+})
+
+test('a film opens Trakt comments in place with no episode list or request before the press', async ({ page }) => {
+  test.setTimeout(90_000)
+  const reads: string[] = []
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, OPTIONS' }
+  await page.route('https://api.ani.zip/**', route => route.fulfill({ headers, json: { mappings: { type: 'MOVIE', anilist_id: 900050, themoviedb_id: 900050 } } }))
+  await page.route('https://apiz.trakt.tv/**', route => {
+    const req = route.request()
+    if (req.method() === 'OPTIONS') return route.fulfill({ headers, status: 204 })
+    const path = new URL(req.url()).pathname
+    if (!['/search/tmdb/900050', '/movies/91/comments/newest'].includes(path)) return route.fallback()
+    reads.push(path)
+    expect(req.headers().referer).toBeUndefined()
+    return route.fulfill({ headers, json: path.startsWith('/search')
+      ? [{ type: 'movie', movie: { ids: { tmdb: 900050, trakt: 91 } } }]
+      : [{ id: 71, comment: 'I loved the soundtrack.', created_at: '2026-12-01T00:00:00Z', spoiler: false, user: { username: 'Robin' } }] })
+  })
+  await page.goto(`${origin}/watch/anilist:900050/jw:900050-1`)
+  const open = page.getByRole('button', { name: 'Comments', exact: true })
+  await expect(open).toBeVisible({ timeout: 30_000 })
+  await expect(page.locator('[data-episodes]')).toHaveCount(0)
+  expect(reads).toEqual([])
+  await open.click()
+  await expect(page.locator('[data-watch-comments] .words')).toHaveText('I loved the soundtrack.')
+  await open.click()
+  await expect(page.locator('[data-watch-comments]')).toBeHidden()
+  expect(reads).toEqual(['/search/tmdb/900050', '/movies/91/comments/newest'])
+})

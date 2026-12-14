@@ -1,4 +1,5 @@
 import type { CommentSnapshot } from '../../comments'
+import type { commentFeed } from '../../comments/feed'
 
 import { useLayoutEffect, useMemo, useState } from 'preact/hooks'
 
@@ -18,9 +19,15 @@ export function useReaderComments(uris: readonly string[], active: boolean) {
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
   // The reader receives fresh arrays as tracking and chapter details settle, sometimes in a different order.
   const key = JSON.stringify([...new Set(uris.filter(uri => !disabled.includes(uri.split(':')[0]!)))].sort())
+  // A reopened reader always starts on the first page, never with a cursor held by an earlier visit.
+  const feed = useMemo(() => readerComments(JSON.parse(key) as string[], fetch), [active, key])
+  return useCommentFeed(feed, active)
+}
+
+/** Own the pending request and visible rows for one discussion. Each feed owns its own paging cursors. */
+export function useCommentFeed(feed: ReturnType<typeof commentFeed>, active: boolean) {
   const [answer, setAnswer] = useState<{ signal: AbortSignal, page?: CommentSnapshot, loading: boolean }>()
   const session = useMemo(() => {
-    const feed = readerComments(JSON.parse(key) as string[], fetch)
     const available = feed.sources.length > 0
     const controller = new AbortController()
     const { signal } = controller
@@ -43,7 +50,7 @@ export function useReaderComments(uris: readonly string[], active: boolean) {
       }
     }
     return { available, controller, request, revealed: new Set<string>(), expanded: new Set<string>() }
-  }, [active, key])
+  }, [active, feed])
 
   useLayoutEffect(() => {
     if (active && session.available) void session.request('more')
@@ -51,7 +58,7 @@ export function useReaderComments(uris: readonly string[], active: boolean) {
     return () => session.controller.abort()
   }, [active, session])
 
-  // A chapter change must not flash a previous row or load its picture before the effect above runs.
+  // Navigation must not flash a previous row or load its picture before the effect above runs.
   const current = answer?.signal === session.controller.signal ? answer : undefined
   return useMemo(() => ({
     available: session.available, active, loading: current?.loading ?? false, page: current?.page, session,

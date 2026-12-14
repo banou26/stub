@@ -1,6 +1,6 @@
-/** One supported edition of a chapter. The platform's own chapter URI identifies its discussion. */
+/** A chapter edition or video discussion. An empty language denotes a multilingual discussion. */
 export type CommentSource = {
-  origin: 'webtoon' | 'naver' | 'tapas'
+  origin: 'webtoon' | 'naver' | 'tapas' | 'anilist' | 'trakt'
   uri: string
   language: string
 }
@@ -32,6 +32,8 @@ export const avatarOf = (source: CommentSource, raw: unknown): string | undefine
   if (typeof raw !== 'string') return
   const url = URL.parse(raw.startsWith('//') ? 'https:' + raw : raw)
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.port) return
+  if (source.origin === 'anilist' && url.hostname === 's4.anilist.co') return url.href
+  if (source.origin === 'trakt' && ['media.trakt.tv', 'secure.gravatar.com'].includes(url.hostname)) return url.href
   if (source.origin === 'tapas' && url.hostname === 'us-a.tapas.io') return url.href
   if (source.origin === 'naver' && ['kw-wcommunity-phinf.pstatic.net', 'kw-swcommunity-phinf.pstatic.net'].includes(url.hostname)) return url.href
 }

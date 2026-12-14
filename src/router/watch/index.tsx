@@ -61,6 +61,7 @@ import { foundSignedIn, neverSignedIn as neverSignedInTo, offersSignIn } from '.
 import { crunchyroll, prime, sites, status } from '../settings/wiring'
 import { evaluationPermissionBatch, hasConnectedSites, watchPlayerPermission } from '../../tracking/permission-batch'
 import { bestSource, playPick, useAutoPick, type Ways } from './auto-pick'
+import { EpisodeTabs, FilmComments, useWatchComments } from './comments'
 import { useExternalSubtitles } from './external-subtitles'
 import { useFallbackEnding } from './fallback-ending'
 import { adjacentRun, neighbours, sourceFor } from './neighbours'
@@ -387,7 +388,7 @@ const style = css`
       padding-top: 0;
       padding-bottom: 4rem;
 
-      h2 {
+      h2:not([role="presentation"]) {
         margin: 0 0 1.5rem;
         font-size: 2rem;
       }
@@ -1383,6 +1384,8 @@ const Watch = () => {
   const pickedRun = useRun(pickedUri)
   const listed = picked ? pickedRun : playing
   const tracked = useTrackingSummary(listed?.uri, listed?.categories)
+  // A different season may be listed while the original episode keeps playing. Its discussion always follows playback.
+  const comments = useWatchComments({ uri: playing?.uri ?? '', film, episode: playingEpisode?.episodeNumber }, disabledSources)
 
   // an episode no source names ends there too, once every source has answered, unless the address names a source that
   // plays without it
@@ -1523,7 +1526,7 @@ const Watch = () => {
         </div>
       </div>
 
-      <div className={media && !film ? 'watch-body with-episodes' : 'watch-body'}>
+      <div className={media && (!film || comments.state.available) ? 'watch-body with-episodes' : 'watch-body'}>
         <div className="watch-info sources">
           <SourceChecks sources={addedSources.filter(({ origin }) => ways.settled(origin))}/>
           <SourceBrowser
@@ -1544,10 +1547,12 @@ const Watch = () => {
                 <MediaSeasons
                   seasons={playing?.seasons}
                   currentUris={picked ? [picked.uri] : playingUris}
-                  onPick={uri => setSeason({ uri, on: params.episodeUri })}
+                  onPick={uri => {
+                    comments.show(false)
+                    setSeason({ uri, on: params.episodeUri })
+                  }}
                 />
-                <section data-episodes>
-                  <h2>{intl.formatMessage({ id: 'Episodes', defaultMessage: 'Episodes' })}</h2>
+                <EpisodeTabs comments={comments}>
                   {
                     listed
                       ? (
@@ -1562,10 +1567,12 @@ const Watch = () => {
                       )
                       : <EpisodesPlaceholder/>
                   }
-                </section>
+                </EpisodeTabs>
               </div>
             )
-            : undefined
+            : film && comments.state.available
+              ? <div className="watch-info episodes"><FilmComments comments={comments}/></div>
+              : undefined
         }
       </div>
       {stagePicker?.picker

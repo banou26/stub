@@ -55,7 +55,7 @@ export const style = css`
     font-size: 1.2rem;
     color: rgba(255, 255, 255, 0.65);
 
-    bdi:first-child {
+    bdi:first-of-type {
       color: #fff;
       font-size: 1.4rem;
       font-weight: 600;

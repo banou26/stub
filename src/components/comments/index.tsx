@@ -10,12 +10,14 @@ import { READING_SITES } from '../../sources/reading/sites'
 import { releaseDateDisplay } from '../../utils/release-date'
 import { style } from './style'
 
-export { useReaderComments } from './use-reader-comments'
+export { useCommentFeed, useReaderComments } from './use-reader-comments'
 
 type State = ReturnType<typeof useReaderComments>
 type Row = { comment: ReaderComment, session: State['session'] }
 
 const edition = (source: CommentSource) => {
+  if (source.origin === 'anilist') return 'AniList'
+  if (source.origin === 'trakt') return 'Trakt'
   const site = READING_SITES.find(site => site.origin === source.origin)
   return [site?.name ?? source.origin, source.language.toUpperCase()].join(' ')
 }
@@ -122,7 +124,7 @@ const Comment = ({ comment, session }: Row) => {
             )}
             <div className="counts">
               <span><ThumbsUp size={15} aria-hidden="true"/>{intl.formatNumber(comment.likes)}<span className="unseen">{intl.formatMessage({ id: 'Likes', defaultMessage: 'Likes' })}</span></span>
-              {comment.source.origin !== 'tapas' && <span><ThumbsDown size={15} aria-hidden="true"/>{intl.formatNumber(comment.dislikes)}<span className="unseen">{intl.formatMessage({ id: 'Dislikes', defaultMessage: 'Dislikes' })}</span></span>}
+              {(comment.source.origin === 'webtoon' || comment.source.origin === 'naver') && <span><ThumbsDown size={15} aria-hidden="true"/>{intl.formatNumber(comment.dislikes)}<span className="unseen">{intl.formatMessage({ id: 'Dislikes', defaultMessage: 'Dislikes' })}</span></span>}
               {comment.replies > 0 && <span><MessageCircle size={15} aria-hidden="true"/>{intl.formatNumber(comment.replies)}<span className="unseen">{intl.formatMessage({ id: 'Replies', defaultMessage: 'Replies' })}</span></span>}
             </div>
           </div>
@@ -132,7 +134,7 @@ const Comment = ({ comment, session }: Row) => {
   )
 }
 
-/** A single newest-first list for the chapter's enabled editions, shared by the reader and its panel. */
+/** One newest-first list for the enabled sources of a chapter, episode or film. */
 export const CommentList = memo(({ state }: { state: State }) => {
   const intl = useIntl()
   const { page, session, loading, active, available } = state
