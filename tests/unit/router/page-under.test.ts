@@ -93,8 +93,8 @@ describe('navigateOver', () => {
     }
   })
 
-  test('a list preview keeps its filters and scroll through another preview and a canonical address change', () => {
-    for (const under of ['/list', '/list?medium=BOOK&tab=ALL&term=one+piece&page=2']) {
+  test('a reading home or list preview keeps its address and scroll through another preview and a canonical address change', () => {
+    for (const under of ['/manga', '/webtoons?plugins=npm:@spec/source', '/list', '/list?medium=BOOK&tab=ALL&term=one+piece&page=2']) {
       const over = { under, top: 700 }
       const opened = at(under, null, over.top)
       navigateOver(MEDIA)

@@ -9,7 +9,7 @@ import { MediaCategory, MediaSeason, MediaStatus, MediaType } from '../../genera
 import { intl } from '../../i18n'
 import { JUSTWATCH_GENRES, genreKey } from '../../sources/justwatch/genres'
 import { site, siteLists, type Site } from '../../site'
-import { bookCategoryOf } from '../../worker/graph/plugins/origins'
+import { bookCategoryOf, isWebtoon } from '../../worker/graph/plugins/origins'
 
 import { isSceneCode } from '../../scene/search'
 
@@ -165,9 +165,15 @@ export const SEASON_OPTIONS: readonly (FilterChoice<MediaSeason> & { inYear: Mes
 
 /** Reading links browse the book formats. Webtoons are a subset of Manga in the catalogue, distinguished on the cards. */
 export const READING_CATEGORIES = [
-  { value: MediaCategory.Manga, label: defineMessage({ id: 'Manga#category', defaultMessage: 'Manga', description: 'category' }), formats: BOOK_FORMAT_OPTIONS.map(option => option.value) },
-  { value: 'WEBTOONS', label: defineMessage({ id: 'Webtoons#category', defaultMessage: 'Webtoons', description: 'category' }), formats: [MediaType.Manga] },
+  { value: MediaCategory.Manga, path: '/manga', label: defineMessage({ id: 'Manga#category', defaultMessage: 'Manga', description: 'category' }), formats: BOOK_FORMAT_OPTIONS.map(option => option.value) },
+  { value: 'WEBTOONS', path: '/webtoons', label: defineMessage({ id: 'Webtoons#category', defaultMessage: 'Webtoons', description: 'category' }), formats: [MediaType.Manga] },
 ] as const
+
+export type ReadingCategory = typeof READING_CATEGORIES[number]
+
+/** Use the same split for home rows, reading progress, search results and the cards' format labels. */
+export const inReadingCategory = (category: ReadingCategory, book: Parameters<typeof isWebtoon>[0]) =>
+  isWebtoon(book) === (category.value === 'WEBTOONS')
 
 /** The reading section selected by the category picker or the header, if any. */
 export const readingCategory = (category: SearchFilters['category']) => READING_CATEGORIES.find(option => option.value === category)

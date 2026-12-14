@@ -936,6 +936,39 @@ describe('a browse of books', () => {
     expect(requests[0]!.query).toContain('type: MANGA')
   })
 
+  test('a reading home asks one page per ranking and limits new releases to 90 days through today', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-31T15:00:00Z'))
+    const { ctx, requests } = browseContext({ lastPage: 10 })
+    for (const bookShelf of ['TRENDING', 'RECENT', 'POPULAR']) {
+      await openMediaPage(ctx, { formats: ['MANGA', 'ONE_SHOT'], bookShelf })
+    }
+    const common = { format_in: ['MANGA', 'ONE_SHOT'], isAdult: false, page: 1 }
+    expect(requests.map(request => request.variables)).toEqual([
+      { ...common, sort: ['TRENDING_DESC'] },
+      { ...common, sort: ['START_DATE_DESC', 'POPULARITY_DESC'], status_not: 'NOT_YET_RELEASED', startDate_greater: 20251231, startDate_lesser: 20260401 },
+      { ...common, sort: ['POPULARITY_DESC'] },
+    ])
+    expect(requests[1]!.query).toContain('startDate_lesser: $startDate_lesser')
+    expect(requests[1]!.query).toContain('startDate_greater: $startDate_greater')
+  })
+
+  test('an incomplete date, an upcoming work or an older book cannot pass as a recent release', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-03-31T15:00:00Z'))
+    const book = { ...CHAINSAW_MAN.data.Media, isAdult: false, startDate: { year: 2026, month: 3, day: 31 } }
+    const rows = await browsedNodes([
+      book,
+      { ...book, id: 2, startDate: { year: 2026, month: 3, day: null } },
+      { ...book, id: 3, startDate: { year: 2026, month: 4, day: 1 } },
+      { ...book, id: 4, startDate: { year: 2025, month: 12, day: 31 } },
+      { ...book, id: 5, status: 'NOT_YET_RELEASED' },
+      { ...book, id: 6, isAdult: true },
+      { ...book, id: 7, startDate: { year: 2026, month: 1, day: 1 } },
+    ], { formats: ['MANGA'], bookShelf: 'RECENT' })
+    expect(rows.map((row: { uri: string }) => row.uri)).toEqual(['anilist:105778', 'anilist:7'])
+  })
+
   test('a listing of books leaves out what AniList marks adult, and a search for one keeps it', async () => {
     const books = [{ ...CHAINSAW_MAN.data.Media, isAdult: false }, { ...CHAINSAW_MAN.data.Media, id: 2, isAdult: true }]
     const uris = (nodes: { uri: string }[]) => nodes.map(node => node.uri)

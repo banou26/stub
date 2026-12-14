@@ -481,10 +481,21 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     return Response.json(BREAKING_BAD_ANSWER)
   }
   if (input !== 'https://graphql.anilist.co/' || typeof init?.body !== 'string') return undefined
-  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string, season?: string, seasonYear?: number } }
+  const { query, variables } = JSON.parse(init.body) as { query: string, variables: { id?: number, idMal?: number, format_in?: string[], search?: string, season?: string, seasonYear?: number, sort?: string[] } }
   const manga = variables.idMal !== undefined && query.includes('idMal: $idMal, type: MANGA')
   if (query.includes('Page(') && query.includes('type: MANGA')) {
-    const media = BROWSED_BOOKS.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
+    const ranking = variables.sort?.[0]
+    if (ranking === 'START_DATE_DESC') {
+      const now = new Date()
+      const startDate = { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1, day: now.getUTCDate() }
+      const media = BROWSED_BOOKS.slice(0, 2).map((book, index) => ({
+        ...book, id: 990200 + index, idMal: null, startDate,
+        title: { english: index ? 'New Webtoon' : 'New Manga' },
+      }))
+      return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
+    }
+    const titles = ranking === 'TRENDING_DESC' ? [SOLO_LEVELING.data.Media, LOOK_BACK.data.Media] : BROWSED_BOOKS
+    const media = titles.filter(book => (!variables.format_in || variables.format_in.includes(book.format))
       && (!variables.search || Object.values(book.title).some(title => title?.toLowerCase().includes(variables.search!.toLowerCase()))))
     return Response.json({ data: { Page: { pageInfo: { lastPage: 1 }, media } } })
   }

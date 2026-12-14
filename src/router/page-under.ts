@@ -5,7 +5,7 @@ import { navigate, useLocationProperty, usePathname, useSearch } from 'wouter/us
 const isPreview = (pathname: string) => pathname === '/media' || pathname.startsWith('/media/')
 
 /**
- * The page a preview was opened from, a search, the calendar or My list,
+ * The page a preview was opened from, a search, the calendar, My list or a reading homepage,
  * and where that page was scrolled to, as the preview's history entry keeps them. The page is drawn under the preview,
  * so Back, Forward and a reload draw it again, and closing the preview returns to that place in it.
  */
@@ -18,7 +18,7 @@ export const pageOver = (pathname: string, state: unknown): Over | undefined => 
 }
 
 // each keeps what it shows in its address, so the address is all it needs to be drawn again
-const UNDER = ['/search', '/calendar', '/list']
+const UNDER = ['/search', '/calendar', '/list', '/manga', '/webtoons']
 
 const drawnOver = (): Over | undefined =>
   pageOver(location.pathname, history.state)

@@ -10,12 +10,16 @@ import RowTitle from './row-title'
 import CardRow from './card-row'
 import { ListedCard, cellStyle, rowStyle } from './new-episodes-row'
 import { booksRead } from './new-episodes'
+import { inReadingCategory, type ReadingCategory } from '../search/params'
 
 type Book = ReturnType<typeof useBooks>[number]
 
-const useBooks = () => {
+const useBooks = (section?: ReadingCategory) => {
   const [{ data }] = useSubscription({ query: VIEWER_LISTS, variables: { medium: Medium.Book } })
-  return useMemo(() => booksRead(data?.viewerLists?.rows ?? []), [data])
+  return useMemo(() => {
+    const books = booksRead(data?.viewerLists?.rows ?? [])
+    return section ? books.filter(({ work }) => inReadingCategory(section, work)) : books
+  }, [data, section])
 }
 
 const Cell = ({ style, columnIndex, card, books }: RowCellProps<{ books: Book[] }>) => {
@@ -35,9 +39,9 @@ const Cell = ({ style, columnIndex, card, books }: RowCellProps<{ books: Book[] 
  * opening its preview. Read off the reading lists alone, so nothing is asked of a reading platform and a card can name a
  * chapter not out yet. Nothing at all while none. Its heading opens nothing: no page lists them all.
  */
-const ContinueReading = () => {
+const ContinueReading = ({ section }: { section?: ReadingCategory }) => {
   const intl = useIntl()
-  const books = useBooks()
+  const books = useBooks(section)
   return books.length
     ? (
       <section css={rowStyle} className='home-row'>

@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { getRouterRoutePath, getRoutePath, Route } from '../router/path'
 import { READING_CATEGORIES, parseSearchFilters, readingCategory, searchPath } from '../router/search/params'
 import { PictureButton, usePictureInput, usePictureSearch } from '../router/search/picture'
+import { pageOver } from '../router/page-under'
 import { askForTop } from '../router/scroll-reset'
 import { readerSidebar, watchReaderSidebar } from '../router/read/sidebar'
 import AccountWidget, { menuStyle } from './account-widget'
@@ -607,18 +608,15 @@ const inThisTab = (event: MouseEvent) => {
 
 // Only the all-in-one site lists books. Build its category links from the same host and port as All.
 const destinations = siteLinks.flatMap(({ site: to, href }) => [
-  ...to === 'stub' ? READING_CATEGORIES.map(({ value, label }) => ({
-    id: value, label, href: new URL(searchPath({ category: value }), href).href,
+  ...to === 'stub' ? READING_CATEGORIES.map(({ value, label, path }) => ({
+    id: value, label, href: new URL(path, href).href,
   })) : [],
   { id: to, label: SITE_NAMES[to], href },
 ])
 
-const SiteLinks = ({ className }: { className?: string }) => {
+const SiteLinks = ({ className, current }: { className?: string, current: string }) => {
   const intl = useIntl()
   const sources = loadDevice()
-  const [searching] = useRoute(getRouterRoutePath(Route.SEARCH))
-  const search = useSearch()
-  const current = searching ? readingCategory(parseSearchFilters(search).category)?.value ?? site : site
   return (
     <>
       {destinations.map(({ id, label, href }) => (
@@ -640,7 +638,7 @@ const SiteLinks = ({ className }: { className?: string }) => {
  * The wordmark goes home on a tap. On a host with site links, the arrow before it opens them as a menu, and so does a
  * long press on the wordmark itself.
  */
-const Wordmark = () => {
+const Wordmark = ({ current, home }: { current: string, home: string }) => {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const press = useRef<{ at: number, timer: ReturnType<typeof setTimeout>, opened?: true }>(undefined)
@@ -672,7 +670,7 @@ const Wordmark = () => {
     // "home, from the top": the rule in router/scroll-reset.ts keeps the home page still under its
     // modal and on itself, and the wordmark is the one link that means the top of it anyway
     <Link
-      to={getRoutePath(Route.HOME)}
+      to={home}
       className={hasMenu ? 'logo sites-menu' : 'logo'}
       // a brand lockup does not mirror: right to left too, the icon stays at the word's left
       dir="ltr"
@@ -746,7 +744,7 @@ const Wordmark = () => {
               css={[menuStyle, currentSiteStyle]}
               {...getFloatingProps({ onClick: () => setOpen(false) })}
             >
-              <SiteLinks className="item"/>
+              <SiteLinks current={current} className="item"/>
               {offersCalendar()
                 ? (
                   <>
@@ -790,7 +788,7 @@ export const ReaderHeader = ({ children }: { children: ComponentChildren }) =>
 
 const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentChildren }) => {
   const intl = useIntl()
-  const [, navigate] = useLocation()
+  const [path, navigate] = useLocation()
   const inReader = reader !== undefined
   const Row = inReader ? 'div' : 'header'
   const [onSearch] = useRoute(getRouterRoutePath(Route.SEARCH))
@@ -798,6 +796,9 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   // filter set a keystroke must carry forward, so typing never wipes the year, season, format and
   // genres a user had set.
   const filters = parseSearchFilters(useSearch())
+  const page = pageOver(path, globalThis.history?.state)?.under.split('?')[0] ?? path
+  const section = onSearch ? readingCategory(filters.category) : READING_CATEGORIES.find(item => item.path === page)
+  const current = section?.value ?? site
   const routeQuery = filters.query
   const [query, setQuery] = useState(routeQuery)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -807,7 +808,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const { searchPicture } = usePictureSearch()
   usePictureInput(searchPicture, !onSearch, formRef)
   // A phone should still have its Sites button on arrival from a reading link.
-  const expandSearch = onSearch && !readingCategory(filters.category)
+  const expandSearch = onSearch && !section
   const [searchOpen, setSearchOpen] = useState(expandSearch)
 
   useEffect(() => setSearchOpen(expandSearch), [expandSearch])
@@ -824,7 +825,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const runSearch = (value: string) => {
     const trimmed = value.trim()
     if (!trimmed && !onSearch) return
-    navigate(searchPath({ ...filters, query: trimmed }), { replace: onSearch })
+    navigate(searchPath({ ...filters, category: section?.value ?? filters.category, query: trimmed }), { replace: onSearch })
   }
 
   const toggle = useRef<HTMLButtonElement>(null)
@@ -844,10 +845,10 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
 
   const start = (
     <div className="start">
-      <Wordmark/>
+      <Wordmark current={current} home={section?.path ?? getRoutePath(Route.HOME)}/>
       {!inReader && siteLinks.length > 0 && (
         <nav className="sites">
-          <SiteLinks/>
+          <SiteLinks current={current}/>
         </nav>
       )}
     </div>
@@ -877,7 +878,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           type="text"
           value={query}
           enterKeyHint={inReader ? 'search' : undefined}
-          placeholder={inReader || readingCategory(filters.category) ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
+          placeholder={inReader || section ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
           aria-label={searchLabel}
           onInput={event => {
             const value = event.currentTarget.value

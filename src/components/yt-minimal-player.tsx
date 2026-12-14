@@ -41,8 +41,8 @@ const FTUBE_PROTOCOL = 'ftube-embed@1'
  * it covers an install too. FKN answers a list and an install with no deadline, and waits 30 s for a page to start.
  */
 const MOUNT_BUDGET_MS = 20_000
-/** ENDED, from the player state enum, the only state this component acts on. */
 const STATE_ENDED = 0
+const STATE_PLAYING = 1
 /** The handshake is not answered until the embed's own script is running, so it is repeated. */
 const LISTEN_INTERVAL_MS = 250
 const LISTEN_ATTEMPTS = 40
@@ -158,12 +158,14 @@ const embedSrc = (id: string): string => {
 }
 
 export const YoutubeMinimalPlayer = (
-  { url, redirectTo, volume = 1, paused = false, onError, ...rest }:
+  { url, redirectTo, volume = 1, paused = false, waitForPlayback = false, onError, ...rest }:
   HTMLAttributes<HTMLDivElement> & {
     url: string
     redirectTo?: Path
     volume?: number
     paused?: boolean
+    /** Keep the parent's artwork visible until the embed starts playing. Ready only means it accepts commands. */
+    waitForPlayback?: boolean
     /** Called on an embed error, on a url that names no video, and on an embed that has not answered
      *  `LISTEN_ATTEMPTS` handshakes after its frame loaded. The latest onError passed is the one
      *  called, so a parent may pass a new function on every render. Every call site takes no
@@ -178,6 +180,7 @@ export const YoutubeMinimalPlayer = (
   const remoteRef = useRef<FtubeRemote | undefined>(undefined)
   const [mounts] = useState(() => inFknSandbox())
   const [isReady, setIsReady] = useState(false)
+  const [started, setStarted] = useState(false)
   const videoId = youtubeVideoId(url)
   // a mounted FTube whose page started again is mounted into a new frame: `restarts` names the frame, and `left`
   // counts the times this video's page went before it played
@@ -204,6 +207,11 @@ export const YoutubeMinimalPlayer = (
     )
   }, [mounts])
 
+  const playerState = useCallback((state: number | null) => {
+    if (state === STATE_PLAYING && waitForPlayback) setStarted(true)
+    if (state === STATE_ENDED) command('playVideo')
+  }, [command, waitForPlayback])
+
   // a url no shape matched is a miss the caller has to hear about, the same as a player error: every
   // caller moves to the media's next trailer rather than showing a dead frame. Keyed on the url, so
   // the next one is reported too when it is unaddressable as well.
@@ -214,6 +222,7 @@ export const YoutubeMinimalPlayer = (
   useEffect(() => {
     if (!mounts) return
     setIsReady(false)
+    setStarted(false)
     remoteRef.current = undefined
     const frame = frameRef.current
     if (!videoId || !frame) return
@@ -257,8 +266,7 @@ export const YoutubeMinimalPlayer = (
           payload: {
             initial: mountedOptions(videoId),
             onReady: () => { heard = true; show() },
-            // `loop` already restarts it; this is the belt for a player that reports ENDED anyway
-            onStateChange: state => { if (!done && state === STATE_ENDED) command('playVideo') },
+            onStateChange: state => { if (!done) playerState(state) },
             onError: fail,
           } satisfies FtubePayload,
         })
@@ -283,11 +291,12 @@ export const YoutubeMinimalPlayer = (
     })()
 
     return release
-  }, [mounts, videoId, restarts, command])
+  }, [mounts, videoId, restarts, playerState])
 
   useEffect(() => {
     if (mounts) return
     setIsReady(false)
+    setStarted(false)
     const frame = frameRef.current
     if (!videoId || !frame) return
 
@@ -310,8 +319,7 @@ export const YoutubeMinimalPlayer = (
       const state = payload?.event === 'onStateChange' && typeof payload.info === 'number'
         ? payload.info
         : playerStateOf(payload?.info)
-      // `loop` already restarts it; this is the belt for a player that reports ENDED anyway
-      if (state === STATE_ENDED) command('playVideo')
+      playerState(state)
     }
     addEventListener('message', onMessage)
 
@@ -337,7 +345,7 @@ export const YoutubeMinimalPlayer = (
       removeEventListener('message', onMessage)
       clearInterval(handshake)
     }
-  }, [mounts, videoId, command])
+  }, [mounts, videoId, playerState])
 
   useEffect(() => {
     if (!isReady) return
@@ -356,6 +364,7 @@ export const YoutubeMinimalPlayer = (
 
   if (!videoId) return null
 
+  const style = { display: isReady ? '' : 'none', opacity: waitForPlayback && !started ? '0' : '' }
   const player = mounts
     ? (
       <iframe
@@ -369,7 +378,7 @@ export const YoutubeMinimalPlayer = (
         allow="autoplay; encrypted-media; picture-in-picture; cross-origin-isolated"
         tabIndex={-1}
         inert
-        style={{ display: isReady ? '' : 'none' }}
+        style={style}
       />
     )
     : (
@@ -392,7 +401,7 @@ export const YoutubeMinimalPlayer = (
         loading="eager"
         tabIndex={-1}
         inert
-        style={{ display: isReady ? '' : 'none' }}
+        style={style}
       />
     )
 

@@ -540,7 +540,8 @@ const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: nu
  * (measured in scripts/measure-start-date-window.mjs), the viewer's own, and a single listing that
  * spent more of it would starve every other call in the same minute. So a filtered browse takes 3
  * pages, which `sort` makes the 150 most popular rather than an arbitrary slice, and a search takes 1,
- * since its own ranking already puts the answer on the first page.
+ * since its own ranking already puts the answer on the first page. The three reading homepage rows
+ * share this budget, one page each.
  *
  * A season listed without a search leaves out what AniList marks adult, after the read, as the bundled
  * season does with the same 150 (scripts/season-popularity.mjs), and so does a listing of books without a search,
@@ -548,7 +549,7 @@ const fetchBrowsePage = (type: AnilistType, variables: BrowseVariables, page: nu
  * own first row: a genre's or a format's most followed work is not the season's, and a share of it would overstate
  * every row.
  */
-const browse = async ({ type, variables }: Browse, context: ExtractorServerContext) => {
+const browse = async ({ type, variables, shelf }: Browse, context: ExtractorServerContext) => {
   const data = await fetchBrowsePage(type, type === 'ANIME' ? { ...variables, top: Boolean(variables.season && variables.seasonYear) } : variables, 1, context)
   const lastPage = data?.Page?.pageInfo?.lastPage
   const most = data?.top?.media?.[0]?.popularity
@@ -557,12 +558,19 @@ const browse = async ({ type, variables }: Browse, context: ExtractorServerConte
   const rows = await normalizePage(
     [
       ...data?.Page?.media ?? [],
-      ...!variables.search && lastPage
+      ...!variables.search && !shelf && lastPage
         ? (await Promise.all(
           Array.from({ length: Math.min(2, lastPage - 1) }, (_, i) => fetchBrowsePage(type, variables, i + 2, context).then(data => data?.Page?.media ?? []))
         )).flat()
         : []
-    ].filter(media => !(listing && media?.isAdult)),
+    ].filter(media => {
+      if (listing && media?.isAdult) return false
+      if (shelf !== 'RECENT') return true
+      const date = publishedDate(media?.startDate)
+      if (!date || date.length !== 10 || media?.status === MediaStatus.NotYetReleased) return false
+      const day = Number(date.replaceAll('-', ''))
+      return day > variables.startDate_greater! && day < variables.startDate_lesser!
+    }),
     media => normalizeMedia(media as Media),
     'AniList browse'
   )
@@ -902,6 +910,10 @@ type BrowseVariables = {
   season?: MediaSeasonName
   seasonYear?: number
   startDate_like?: string
+  startDate_greater?: number
+  startDate_lesser?: number
+  status_not?: string
+  isAdult?: boolean
   format_in?: string[]
   status?: string
   genre_in?: string[]
@@ -911,7 +923,14 @@ type BrowseVariables = {
 }
 
 /** A browse: the AniList type it asks for, which picks its document (`BROWSE_QUERIES`), and its variables. */
-type Browse = { type: AnilistType, variables: BrowseVariables }
+type Browse = { type: AnilistType, variables: BrowseVariables, shelf?: MediaPageInput['bookShelf'] }
+
+// The catalogue accepts exclusive YYYYMMDD bounds. The lower bound also keeps undated
+// titles out of the first page, where AniList otherwise puts them ahead of dated ones.
+const publicationWindow = (now = Date.now()) => {
+  const day = (offset: number) => Number(new Date(now + offset * 86_400_000).toISOString().slice(0, 10).replaceAll('-', ''))
+  return { startDate_greater: day(-90), startDate_lesser: day(1), status_not: 'NOT_YET_RELEASED' }
+}
 
 /**
  * The browse a `mediaPage` input asks for, or nothing when it names none this source can answer.
@@ -920,7 +939,7 @@ type Browse = { type: AnilistType, variables: BrowseVariables }
  * for the catalogue. A book format makes it a browse of MANGA, which the search page never pairs with a video format.
  */
 const browseOf = (
-  input: Pick<MediaPageInput, 'search' | 'status' | 'season' | 'seasonYear' | 'formats' | 'genres' | 'tags'>
+  input: Pick<MediaPageInput, 'bookShelf' | 'search' | 'status' | 'season' | 'seasonYear' | 'formats' | 'genres' | 'tags'>
 ): Browse | undefined => {
   const search = input.search || undefined
   const namesABrowse =
@@ -946,10 +965,14 @@ const browseOf = (
   const kept: readonly string[] = ANILIST_KINDS[type].formats
   const formats = (input.formats ?? []).filter(format => kept.includes(format))
 
+  const shelf = type === 'MANGA' && !search ? input.bookShelf : undefined
   return {
     type,
+    shelf,
     variables: {
       search,
+      ...shelf ? { isAdult: false } : {},
+      ...shelf === 'RECENT' ? publicationWindow() : {},
       ...type === 'MANGA'
         ? { startDate_like: input.seasonYear ? `${input.seasonYear}%` : undefined }
         : { season: input.season ?? undefined, seasonYear: input.seasonYear ?? undefined },
@@ -963,7 +986,10 @@ const browseOf = (
       // SEARCH_MATCH is carried across because the old search query held it as a literal, not because a
       // search is broken without it: measured on anilist.co/graphql, an unsorted search still answers
       // sensibly. Saying it keeps the ranking a property of this file rather than of a server default.
-      sort: search ? ['SEARCH_MATCH'] : ['POPULARITY_DESC']
+      sort: search ? ['SEARCH_MATCH']
+        : shelf === 'TRENDING' ? ['TRENDING_DESC']
+        : shelf === 'RECENT' ? ['START_DATE_DESC', 'POPULARITY_DESC']
+        : ['POPULARITY_DESC']
     }
   }
 }
@@ -977,6 +1003,10 @@ const BOOK_BROWSE_QUERY = `
   query (
     $search: String
     $startDate_like: String
+    $startDate_greater: FuzzyDateInt
+    $startDate_lesser: FuzzyDateInt
+    $status_not: MediaStatus
+    $isAdult: Boolean
     $format_in: [MediaFormat]
     $status: MediaStatus
     $genre_in: [String]
@@ -994,6 +1024,10 @@ const BOOK_BROWSE_QUERY = `
         type: MANGA
         search: $search
         startDate_like: $startDate_like
+        startDate_greater: $startDate_greater
+        startDate_lesser: $startDate_lesser
+        status_not: $status_not
+        isAdult: $isAdult
         format_in: $format_in
         status: $status
         genre_in: $genre_in

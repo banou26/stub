@@ -736,8 +736,17 @@ enum MediaSort {
   POPULARITY_DESC
 }
 
+"""A reading homepage row, in the order its catalogue returned it."""
+enum BookShelf {
+  POPULAR
+  TRENDING
+  """Recently published titles, by first publication date, newest first."""
+  RECENT
+}
+
 input MediaPageInput {
   context: RequestContext
+  bookShelf: BookShelf
   """Filter by media IDs"""
   nodes: [MediaInput!]
   """Filter by search terms"""

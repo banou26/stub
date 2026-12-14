@@ -4,7 +4,7 @@ import { useState, useMemo, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { gql } from '../../generated'
-import { MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
+import { BookShelf, MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
 import HomeTheater from './theater'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
@@ -15,7 +15,7 @@ import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
 import CategoryTabs, { type HomeTab } from '../../components/category-tabs'
 import { orderKeys, settledOrder } from '../../utils/settled-order'
-import { BOOK_FORMAT_OPTIONS, searchPath } from '../search/params'
+import { BOOK_FORMAT_OPTIONS, inReadingCategory, type ReadingCategory, searchPath } from '../search/params'
 import { CURRENT_SEASON, CURRENT_SEASON_INPUT } from './current-season'
 import { layer } from '../../layers'
 import { listsBooks, site, type Site } from '../../site'
@@ -131,7 +131,7 @@ const useRow = (input: MediaPageInput, row: Row) => {
   // looked settled at 2.0 s. The Popular rows keep the order JustWatch answered, which never moves, and
   // holding a partial first draw still would put the cards that arrive later at the end.
   // Reset placement and ignore stale urql data across variable changes (e.g. CategoryTabs switches).
-  const key = `${input.season ?? ''}:${input.seasonYear ?? ''}:${input.categories?.join(',') ?? ''}`
+  const key = `${input.bookShelf ?? ''}:${input.formats?.join(',') ?? ''}:${input.season ?? ''}:${input.seasonYear ?? ''}:${input.categories?.join(',') ?? ''}`
   const shownData = useRef(data)
   const shownKey = useRef(key)
   const placed = useRef<string[][]>([])
@@ -151,6 +151,31 @@ const useRow = (input: MediaPageInput, row: Row) => {
     placed.current = orderKeys(ordered, placed.current)
     return ordered
   }, [resolved, row])
+}
+
+const useShelf = (section: ReadingCategory, bookShelf: BookShelf) => {
+  const books = useRow({ formats: [...section.formats], bookShelf }, 'books')
+  return useMemo(() => books.filter(book => inReadingCategory(section, book)), [books, section])
+}
+
+/** A reading homepage has its own catalogue requests. No season or video row is mounted behind it. */
+export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
+  const intl = useIntl()
+  const trending = useShelf(section, BookShelf.Trending)
+  const recent = useShelf(section, BookShelf.Recent)
+  const popular = useShelf(section, BookShelf.Popular)
+  const listings = [trending, recent, popular].map(nodes => ({ nodes, final: true }))
+  return (
+    <div css={style}>
+      <HomeTheater listings={listings} tab="BOOKS" readingHome/>
+      <ContinueReading section={section}/>
+      <MediaSection name="trending" title={intl.formatMessage({ id: 'Trending', defaultMessage: 'Trending' })} mediaNodes={trending} optional/>
+      <MediaSection name="recent" title={intl.formatMessage({ id: 'Recently released', defaultMessage: 'Recently released' })} mediaNodes={recent} optional/>
+      <MediaSection name="books" title={intl.formatMessage({ id: 'Popular reads', defaultMessage: 'Popular reads' })}
+        titleTo={searchPath({ category: section.value })} mediaNodes={popular} optional
+        empty={!trending.length && !recent.length ? intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' }) : undefined}/>
+    </div>
+  )
 }
 
 const Index = () => {

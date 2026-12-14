@@ -238,7 +238,11 @@ const tabLists = (tab: HomeTab, categories: readonly string[]) =>
  * The home's banner, drawn from `listings`, the rows `tab` shows: on stub.fkn.app mixed by `mixedCandidates`, and on
  * the other sites from their one row as `theaterCandidates` selects, where `final` changes nothing.
  */
-const HomeHeader = ({ listings, tab = null }: { listings: readonly TheaterListing<GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]>[], tab?: HomeTab }) => {
+const HomeHeader = ({ listings, tab = null, readingHome = false }: {
+  listings: readonly TheaterListing<GetReleasingMediaPageSubscription['mediaPage']['nodes'][number]>[]
+  tab?: HomeTab
+  readingHome?: boolean
+}) => {
   const intl = useIntl()
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
   const [waiting, setWaiting] = useState(true)
@@ -297,7 +301,7 @@ const HomeHeader = ({ listings, tab = null }: { listings: readonly TheaterListin
   // the backdrop for any higher ranked banner, also one no sharper (Kitsu's 4096x1049 to AniZip's
   // 1920x1080, measured 2026-10-25)
   const backdrop = useCoverUrl(
-    trailer?.url ? undefined : headerImages(listed ?? media),
+    trailer?.url && !readingHome ? undefined : headerImages(listed ?? media),
     media,
     { box: { width: globalThis.innerWidth, height: globalThis.innerHeight } }
   )
@@ -310,7 +314,9 @@ const HomeHeader = ({ listings, tab = null }: { listings: readonly TheaterListin
     if (trailer) setDeadTrailers(dead => [...dead, trailer.uri])
   }, [trailer])
 
-  const still = !trailer?.url && backdrop
+  // Leave Continue reading just below the header when no catalogue can fill the banner.
+  if (readingHome && !media && !waiting) return <div style={{ height: 'calc(var(--stub-header-height) + 2rem)' }}/>
+  const still = (!trailer?.url || readingHome) && backdrop
   return (
     <div css={style} className='theater'>
       {/* dimmed on stub.fkn.app alone, whose mix draws a book's or a film's picture under the text by design */}
@@ -319,6 +325,7 @@ const HomeHeader = ({ listings, tab = null }: { listings: readonly TheaterListin
           trailer?.url && (
             <YoutubeMinimalPlayer
               url={trailer.url}
+              waitForPlayback={readingHome}
               paused={playerPaused || matchMediaRoute}
               onError={onTrailerError}
               volume={playerMuted ? 0 : playerVolume}

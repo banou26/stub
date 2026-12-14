@@ -13,7 +13,7 @@ import { MediaSort } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
 import {
   BOOK_FORMAT_OPTIONS, CATEGORY_OPTIONS, SEASON_OPTIONS, SITE_GENRES,
-  YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, namesAQuery, parseSearchFilters, pickFormats, readingCategory, readsBooks, sceneOf,
+  YEAR_MIN, choiceLabel, formatOptions, genreLabel, hasSearchFilters, inReadingCategory, namesAQuery, parseSearchFilters, pickFormats, readingCategory, readsBooks, sceneOf,
   searchHeading, searchPath, statusOptions, yearMax,
 } from './params'
 import { SAUCENAO_ORIGIN } from '../../scene/saucenao'
@@ -29,7 +29,6 @@ import DisplayModeToggle from '../../components/display-mode-toggle'
 import FilterSelect, { chipsStyle, FilterChip, FilterField } from '../../components/filter-select'
 import { readDisplayMode, writeDisplayMode, type DisplayMode } from './display'
 import { site } from '../../site'
-import { isWebtoon } from '../../worker/graph/plugins/origins'
 import { genreKey } from '../../sources/justwatch/genres'
 
 const LIVE_ACTION_SITE = site === 'movie' || site === 'series'
@@ -429,7 +428,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const currentPage = asked && !pending && shownInput.current === input ? data?.mediaPage : undefined
   const nodes = useMemo(() => {
     const rows = currentPage?.nodes ?? []
-    return reading ? rows.filter(row => isWebtoon(row) === (reading.value === 'WEBTOONS')) : rows
+    return reading ? rows.filter(row => inReadingCategory(reading, row)) : rows
   }, [currentPage, reading])
   const pageSettled = currentPage?.settled
   const searching = !unreadable && (scene

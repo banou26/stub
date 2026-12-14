@@ -250,6 +250,16 @@ test('a video FTube cannot play is reported once and hidden, and its page is let
   expect(fkn.mounts, 'and no mount follows its page going').toHaveLength(1)
 })
 
+test('a reading banner shows the mounted player only once playback starts', async () => {
+  const { frame } = await player({ url: TRAILER, waitForPlayback: true })
+  const [mounted] = fkn.mounts
+  await mounted!.connect()
+  ready(mounted!)
+  expect(frame().style.opacity).toBe('0')
+  act(() => { mounted!.payload.onStateChange(1) })
+  expect(frame().style.opacity).not.toBe('0')
+})
+
 test('a player that reports it ended is played again', async () => {
   await player({ url: TRAILER, onError: () => {} })
   const [mounted] = fkn.mounts

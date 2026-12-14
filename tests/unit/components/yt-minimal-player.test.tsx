@@ -101,6 +101,22 @@ const elapse = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
 const listening = (embed: FakeEmbed) => embed.posted.filter(message => message.event === 'listening').length
 const commands = (embed: FakeEmbed) => embed.posted.filter(message => message.event === 'command').map(message => message.func)
 
+test('a reading banner keeps the artwork until playback, then keeps the frame through pause', () => {
+  const { frame, embed, rerender } = player({ url: TRAILER, waitForPlayback: true })
+  elapse(300)
+  expect(commands(embed())).toContain('playVideo')
+  expect(frame().style.opacity).toBe('0')
+  act(() => embed().send({ event: 'infoDelivery', info: { playerState: 1 } }))
+  expect(frame().style.opacity).not.toBe('0')
+  act(() => embed().send({ event: 'onStateChange', info: 2 }))
+  expect(frame().style.opacity).not.toBe('0')
+  rerender({ url: OTHER, waitForPlayback: true })
+  elapse(300)
+  expect(frame().style.opacity).toBe('0')
+  act(() => embed().send({ event: 'onStateChange', info: 1 }))
+  expect(frame().style.opacity).not.toBe('0')
+})
+
 // CONTROL: the rig can see a frame go from hidden to shown, and the ready state drive the player.
 test('shows the trailer once the embed answers the handshake with onReady', () => {
   const { frame, embed } = player({ url: TRAILER, volume: 0, onError: () => {} })

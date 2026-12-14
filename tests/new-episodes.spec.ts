@@ -350,6 +350,28 @@ const writeTrackerFiles = (page: Page, files: [string, string][]) => page.evalua
   }
 }, files)
 
+test('reading homes keep only their own Continue reading cards and return there from a preview', async ({ page }) => {
+  test.setTimeout(180_000)
+  const chainsaw = await readTo(page, CHAINSAW_MAN, 1)
+  const omniscient = await readTo(page, OMNISCIENT_READER, 312)
+  for (const [section, title, kind, chapter, width] of [
+    ['manga', chainsaw, 'Manga', 'Chapter 2', 1440],
+    ['webtoons', omniscient, 'Webtoon', 'Chapter 313', 390],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 })
+    const address = origin + '/' + section
+    await page.goto(address)
+    await expect.poll(() => cardTexts(reading(page)), { timeout: 30_000 }).toEqual([[title, chapter, kind]])
+    await expect(page.locator('.home-row').first().locator('h2.title')).toHaveText('Continue reading')
+    await reading(page).locator('a.card').click()
+    await expect(page.locator('.modal h2.title').first()).toHaveText(title, { timeout: 30_000 })
+    await page.keyboard.press('Escape')
+    await expect(page).toHaveURL(address)
+    await expect(reading(page).locator('a.card')).toHaveCount(1)
+    expect(await overflowX(page)).toBe(0)
+  }
+})
+
 test('stub.fkn.app\'s home lists the books being read, the most recently moved first, under Current season and first on the Reads tab, each card naming the next chapter and opening the book\'s preview, and asks no reading platform', async ({ page }) => {
   test.setTimeout(600_000)
   await page.setViewportSize({ width: 1440, height: 900 })

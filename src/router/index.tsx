@@ -7,12 +7,13 @@ import { useIntl } from 'react-intl'
 
 import { getRouterRoutePath, Route } from './path'
 import { useAppLocation, usePageLocation, usePageSearch, usePageUnder } from './page-under'
-import { legacySearchTerm, searchPath } from './search/params'
+import { legacySearchTerm, READING_CATEGORIES, searchPath } from './search/params'
 import { pluginHref } from '../plugin-url'
 import Header from '../components/header'
 import Footer from '../components/footer'
 import PluginNotice from '../components/plugin-notice'
-import Home from './home'
+import Home, { ReadingHome } from './home'
+import { listsBooks } from '../site'
 import MediaModal from './home/media-modal'
 import Title from './title'
 import Person from './person'
@@ -59,6 +60,11 @@ const Pages = () => {
       <Router hook={usePageLocation} searchHook={usePageSearch} hrefs={pluginHref}>
         <Switch>
           <WRoute path={getRouterRoutePath(Route.HOME)} component={Home}/>
+          {READING_CATEGORIES.map(section => (
+            <WRoute key={section.value} path={section.path}>
+              {listsBooks() ? <ReadingHome key={section.value} section={section}/> : <Redirect to="/" replace/>}
+            </WRoute>
+          ))}
           <WRoute path={getRouterRoutePath(Route.MEDIA)} component={Home}/>
           <WRoute path={getRouterRoutePath(Route.TITLE)} component={Title}/>
           <WRoute path={getRouterRoutePath(Route.PERSON)} component={Person}/>

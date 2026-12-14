@@ -17,6 +17,7 @@ import { idParentCandidate } from '../graph/plugins/profile'
  * `status` is absent for a different and more important reason. See `applyMediaFilters`.
  */
 export type MediaPageFilters = {
+  bookShelf?: string | null
   categories?: readonly string[] | null
   formats?: readonly string[] | null
   status?: string | null
@@ -118,13 +119,11 @@ export const siteMedia = <T extends Pick<GQLMedia, 'categories'>>(media: T, curr
   siteAllows(media.categories ?? [], current) ? media : undefined
 
 /**
- * A page that names one category and nothing else is a source's own list: the movie and series home
- * rows, which only JustWatch answers, with its most popular titles. Such a page draws what the
- * sources answered and never the rest of the store, which would list under "Popular" every title of
- * that category a viewer happened to open.
+ * A reading shelf or a single unfiltered video category is a source's own list. Show only
+ * its answers, in rank order, even when the store already contains other matching titles.
  */
-export const isListing = ({ search, categories, formats, status, season, seasonYear, genres, tags }: MediaPageFilters & { search?: string | null }) =>
-  categories?.length === 1 && !search && !status && !season && !seasonYear && !formats?.length && !genres?.length && !tags?.length
+export const isListing = ({ bookShelf, search, categories, formats, status, season, seasonYear, genres, tags }: MediaPageFilters & { search?: string | null }) =>
+  !search && (Boolean(bookShelf) || (categories?.length === 1 && !status && !season && !seasonYear && !formats?.length && !genres?.length && !tags?.length))
 
 /**
  * Rows in the order the sources answered them, each placed by the first of its uris answered: its own, a member's
