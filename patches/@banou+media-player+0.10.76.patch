@@ -1,0 +1,64 @@
+diff --git a/node_modules/@banou/media-player/dist/index.js b/node_modules/@banou/media-player/dist/index.js
+--- a/node_modules/@banou/media-player/dist/index.js
++++ b/node_modules/@banou/media-player/dist/index.js
+@@ -4990,1 +4990,5 @@
+-		onPointerCancel: ce,
++		onPointerCancel: ce,
++		// Remove this backport with the release containing media-player 7e3a434.
++		onScrollCapture: (event) => {
++			if (O.current === "touch" && event.target.closest(".control-bar .popover")) ae();
++		},
+diff --git a/node_modules/@banou/media-player/dist/ambient/index.js b/node_modules/@banou/media-player/dist/ambient/index.js
+--- a/node_modules/@banou/media-player/dist/ambient/index.js
++++ b/node_modules/@banou/media-player/dist/ambient/index.js
+@@ -1,2 +1,29 @@
+ import { A as e, B as t, C as n, D as r, E as i, F as a, H as o, I as s, L as c, M as l, N as u, O as d, P as f, R as p, S as m, T as h, U as g, V as _, _ as v, a as y, b, c as x, d as S, f as C, g as w, h as T, i as E, j as D, k as O, l as k, m as A, n as j, o as M, p as N, r as P, s as F, t as I, u as L, v as R, w as z, x as B, y as V, z as H } from "../ambient-B3iON8bX.js";
+ export { j as AMBIENT_AREA_DEFAULT, w as AMBIENT_BAKED_BLUR_PX, P as AMBIENT_BARS_FILTER_DEFAULT, E as AMBIENT_BARS_FILTER_VIVID, y as AMBIENT_BAR_OPACITY, v as AMBIENT_BLEND_TAU_MS, R as AMBIENT_CROP_CONFIRM_READBACKS, V as AMBIENT_CROP_RELAX_READBACKS, M as AMBIENT_FILL_MODE_DEFAULT, b as AMBIENT_FULL_PAGE_BLEND_TAU_MS, B as AMBIENT_FULL_PAGE_MIN_BLEND_ALPHA, m as AMBIENT_GLOW_GRID_HEIGHT, n as AMBIENT_GLOW_GRID_WIDTH, z as AMBIENT_INTERVAL_MS, h as AMBIENT_MIN_BLEND_ALPHA, F as AMBIENT_OPACITY, i as AMBIENT_PAINT_INTERVAL_MS, r as AMBIENT_SAMPLE_HEIGHT, d as AMBIENT_SAMPLE_WIDTH, O as AMBIENT_SETTLED_LEVELS, e as AMBIENT_SNAP_DT_MS, x as AMBIENT_SPREAD_DEFAULT, k as AMBIENT_SPREAD_MAX, L as AMBIENT_SPREAD_MIN, S as ambientBarOpacity, C as ambientOpacity, N as coerceAmbientArea, A as coerceAmbientFillMode, T as coerceAmbientSpread, D as computeAmbientBakedCanvas, l as computeAmbientBlendAlpha, u as computeAverageFrameColor, f as computeContainedVideoRect, I as createAmbientRenderer, a as detectSymmetricBarCrop, s as downsampleForGlow, c as drawAmbientFrame, p as drawEdgeMatchedFrame, H as hasAmbientFrameSignal, t as nextStabilizedAmbientCrop, _ as sameAmbientCrop, o as shouldUseImageBitmapSampling, g as supportsCanvasFilter };
++// Remove this backport with the release containing media-player 9242184.
++export const drawAmbientImage = (
++  image,
++  canvas,
++  { maxWidth = 160, maxHeight = 1024 } = {},
++) => {
++  const { naturalWidth: width, naturalHeight: height } = image
++  if (!image.complete || !width || !height) return false
++  if (!Number.isSafeInteger(maxWidth) || maxWidth < 1 || !Number.isSafeInteger(maxHeight) || maxHeight < 1) return false
++
++  const scale = Math.min(1, maxWidth / width, maxHeight / height)
++  const w = Math.max(1, Math.round(width * scale))
++  const h = Math.max(1, Math.round(height * scale))
++  try {
++    const ctx = canvas.getContext('2d')
++    if (!ctx || ctx.isContextLost?.()) return false
++    // Reset even at the same size: transparent pixels must replace the last picture, and
++    // clearRect alone would retain a previous cross-origin image's taint.
++    canvas.width = w
++    if (canvas.height !== h) canvas.height = h
++    ctx.drawImage(image, 0, 0, w, h)
++    return true
++  } catch {
++    // A canvas can be transferred or the source discarded between load and paint.
++    return false
++  }
++}
+diff --git a/node_modules/@banou/media-player/dist/ambient/index.d.ts b/node_modules/@banou/media-player/dist/ambient/index.d.ts
+--- a/node_modules/@banou/media-player/dist/ambient/index.d.ts
++++ b/node_modules/@banou/media-player/dist/ambient/index.d.ts
+@@ -4,2 +4,17 @@
+ export { createAmbientRenderer } from './sampler.js';
+ export type { AmbientCanvasSource, AmbientRendererOptions } from './sampler.js';
++/** Backing pixel limits for one ambient image. The host sizes and filters the canvas with CSS. */
++export type AmbientImageOptions = {
++    /** Maximum sample width in pixels. Defaults to 160. */
++    maxWidth?: number;
++    /** Maximum sample height in pixels. Defaults to 1024. */
++    maxHeight?: number;
++};
++/**
++ * Paint a loaded image once, fitting its natural dimensions inside the limits without enlargement.
++ * Animated images use the browser's default frame. No image request, pixel read or update loop is
++ * started. A cross-origin image may make the destination display-only until the next canvas reset.
++ * Returns false for an unloaded image, invalid limits or an unavailable canvas. Hide that layer
++ * until the next successful draw.
++ */
++export declare const drawAmbientImage: (image: HTMLImageElement, canvas: HTMLCanvasElement, { maxWidth, maxHeight }?: AmbientImageOptions) => boolean;

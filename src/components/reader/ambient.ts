@@ -1,4 +1,7 @@
 import { css } from '@emotion/react'
+import { createAmbientRenderer, drawAmbientImage } from '@banou/media-player/ambient'
+
+const { formatAmbientFilter } = createAmbientRenderer()
 
 /** Light drawn behind the strip. Only the horizontal scale changes, so the colours scroll with their panels. */
 export const lightStyle = css`
@@ -20,7 +23,7 @@ export const lightStyle = css`
   & > .ambient > div {
     height: 100%;
     overflow: clip;
-    filter: blur(4.8rem) saturate(1.2) brightness(0.3);
+    filter: ${formatAmbientFilter({ blurUnits: 4.8, saturate: 1.2, brightness: 0.3 })};
   }
 
   & > .ambient > div > div {
@@ -54,8 +57,5 @@ export const copyLight = (light: HTMLDivElement | null, index: number, image: HT
   if (!canvas || !image.naturalWidth || !image.naturalHeight) return
   // Some heights only become known on load, after this box was rendered.
   canvas.parentElement!.style.aspectRatio = image.parentElement!.style.aspectRatio
-  const scale = Math.min(1, 160 / image.naturalWidth, 1024 / image.naturalHeight)
-  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))
-  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale))
-  canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+  canvas.hidden = !drawAmbientImage(image, canvas)
 }
