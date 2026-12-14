@@ -1,0 +1,9 @@
+diff --git a/node_modules/osra/build/index.js b/node_modules/osra/build/index.js
+--- a/node_modules/osra/build/index.js
++++ b/node_modules/osra/build/index.js
+@@ -143,1 +143,4 @@
+-		return "window" in e && e.window === e;
++		// A detached cross-origin WindowProxy can return null for window without throwing.
++		// Keep the close message on the window path, where postMessage is still safe.
++		return "window" in e && (e.window === e ||
++			e.window === null && e.closed === true && typeof e.close === "function" && typeof e.postMessage === "function");
