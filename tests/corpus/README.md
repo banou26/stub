@@ -4,7 +4,7 @@ Each case records which source rows describe the same work, which must stay apar
 contains, and how many episode rows the result may draw. The case files are independent of the graph
 implementation. They originally came from 32 hand-decided store tests and four specification
 walkthroughs. Later recordings and book cases use the same format. A source path names where a
-fixture was taken from, including tests that retired with the older store.
+fixture was taken from, including [tests that retired with the older store](retired-store.md).
 
 ## The rule, which is the whole point
 
