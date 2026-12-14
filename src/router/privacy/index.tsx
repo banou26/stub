@@ -189,6 +189,22 @@ const Privacy = () => (
       nowhere else. stub first tries to open each chapter without using your Tapas account. If Tapas won’t open it and you’ve logged in to Tapas through stub, stub tries again using your
       account. Tapas can link that request to you.
     </p>
+    <h3>Comments</h3>
+    <p>
+      When you reach the comments below a chapter or open the comments panel, Stub asks WEBTOON, Naver Webtoon and
+      Tapas for comments on each available edition from your enabled sources. These requests go through the FKN proxy,
+      which keeps an encrypted copy of each response for up to an hour.
+    </p>
+    <p>
+      When you open comments for an episode or film, your browser asks AniList or Trakt for the discussion. It may also
+      ask ani.zip to match the episode. These services see your IP address and the title or episode identifiers they
+      receive.
+    </p>
+    <p>
+      Profile pictures load from s4.anilist.co, media.trakt.tv, secure.gravatar.com, us-a.tapas.io,
+      kw-wcommunity-phinf.pstatic.net or kw-swcommunity-phinf.pstatic.net. The image host sees your IP address. Stub
+      reads comments without signing you in and does not save comments to your device or FKN account.
+    </p>
     <p>
       JustWatch is asked for the streaming links of your country: the one you picked in{' '}
       <Link to="/settings#sources">Settings</Link>, or else the one your device's time zone is in.

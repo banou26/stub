@@ -31,7 +31,7 @@ const DRAG = 12
 const SWIPE = 40
 
 /** What the page's clicks and swipes leave alone: a control, the bars, the sidebar, a panel and a menu. */
-const CONTROLS = 'a, button, input, select, textarea, label, summary, .bar, .side, .scrim, [role="dialog"], [role="menu"]'
+const CONTROLS = 'a, button, input, select, textarea, label, summary, [data-discussion], .bar, .side, .scrim, [role="dialog"], [role="menu"]'
 
 /** A field, which a click away from it leaves rather than turning a page. */
 const FIELDS = 'input, select, textarea, [contenteditable]'

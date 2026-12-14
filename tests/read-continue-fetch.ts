@@ -25,6 +25,21 @@ const boxSvg = (url: string) => {
 export const fetch: typeof relayed = async (input, init) => {
   // A book no longer waits on video sources. Hold a reading source explicitly while testing partial lists.
   const url = input instanceof Request ? input.url : String(input)
+  if (url.includes('/api/community/v2/posts?') || url.includes('tapas.io/comment/')) {
+    const key = new URL(url).searchParams.get('pageId') ?? 'tapas'
+    const asked = (globalThis as { specDiscussions?: string[] }).specDiscussions ??= []
+    asked.push(key)
+    if (key === 'tapas') return Response.json({ data: { pagination: { page: 1, has_next: false }, html: '' } })
+    if (!(globalThis as { specComments?: boolean }).specComments) return Response.json({ result: { pagination: {}, posts: [] } })
+    const english = key === 'w_2154_314'
+    return Response.json({ result: { pagination: {}, posts: [{
+      id: 'one', createdAt: Date.now() - (english ? 3600000 : asked.length * 7200000),
+      createdBy: { name: english ? 'River' : 'Reader ' + asked.length },
+      body: english ? 'The ending explains the title.' : 'I love how the colors change with the time of day.',
+      reactions: [{ emotions: [{ emotionId: 'like', count: 12 }] }],
+      settings: { spoilerFilter: english ? 'ON' : 'OFF' },
+    }] } })
+  }
   if (PICTURE_HOSTS.test(url)) {
     ((globalThis as { specRelayed?: string[] }).specRelayed ??= []).push(url)
     const kept = (globalThis as { specPictures?: Pictures }).specPictures ??= {}

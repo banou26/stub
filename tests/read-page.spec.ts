@@ -1127,7 +1127,7 @@ for (const [width, height] of [[390, 844], [360, 740]] as const) {
     await rowsAnswered(page, EN_312)
     const tab = (await chaptersControl(page).boundingBox())!
     const [previousTab, languageTab] = await Promise.all([bottomBar(page).locator('a.step:not(.next)').boundingBox(), bottomBar(page).locator('.tools > .language').boundingBox()])
-    expect([tab.x >= previousTab!.x + previousTab!.width, tab.x + tab.width <= languageTab!.x], 'the second of five tabs, after Previous, before the language').toEqual([true, true])
+    expect([tab.x >= previousTab!.x + previousTab!.width, tab.x + tab.width <= languageTab!.x], 'the second tab, after Previous, before the language').toEqual([true, true])
     expect(Math.min(tab.width, tab.height), 'a target of 44 px').toBeGreaterThanOrEqual(44)
     await chaptersControl(page).click()
     await expect(reading(page)).toBeFocused()
@@ -1496,6 +1496,7 @@ const sidebarControls = (page: Page) => [
   sidebar(page).getByRole('link', { name: 'Previous chapter Special' }),
   sidebar(page).getByRole('link', { name: 'Next chapter Ch 313' }),
   sidebar(page).getByRole('button', { name: 'Chapters' }),
+  sidebar(page).getByRole('button', { name: 'Comments' }),
   sidebar(page).getByRole('button', { name: 'Language: English (EN)' }),
   sidebar(page).getByRole('button', { name: 'Width: Chapter width' }),
   sidebar(page).getByRole('button', { name: 'Reading: Scroll' }),
@@ -1737,14 +1738,14 @@ test('by keyboard through the sidebar: after stub\'s header, each control in ord
   expect(await page.evaluate(() => Boolean(document.activeElement?.closest('header'))), 'stub\'s header before it').toBe(true)
   await page.keyboard.press('Tab')
   const order: string[] = []
-  for (let step = 0; step < 11; step++) {
+  for (let step = 0; step < 12; step++) {
     order.push(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? (document.activeElement as HTMLElement | null)?.innerText.replace(/\s+/g, ' ') ?? ''))
     expect(await page.evaluate(() => [getComputedStyle(document.activeElement!).outlineStyle, getComputedStyle(document.activeElement!).outlineWidth]), `${order.at(-1)}: its ring`).toEqual(['solid', '2px'])
     await page.keyboard.press('Tab')
   }
   expect(order).toEqual([
-    'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Language: English (EN)', 'Width: Chapter width',
-    'Reading: Scroll', 'Full screen', 'Ambient mode', 'Hide sidebar', order[10],
+    'Omniscient Reader', 'Previous chapter Special', 'Next chapter Ch 313', 'Chapters', 'Comments', 'Language: English (EN)', 'Width: Chapter width',
+    'Reading: Scroll', 'Full screen', 'Ambient mode', 'Hide sidebar', order[11],
   ])
   expect(await page.evaluate(() => document.activeElement?.closest('.end, ol')?.className.split(' ').find(name => !name.startsWith('css-'))), 'then the end').toBe('end')
   await sidebar(page).getByRole('button', { name: 'Chapters' }).focus()
@@ -4569,7 +4570,7 @@ test('the Reading control beside Width opens above it a menu of the four ways un
   const control = readingControl(page)
   await expect(control).toHaveText('Reading')
   await expect(control).toHaveAttribute('aria-haspopup', 'menu')
-  expect(await bottomBar(page).locator('.tools > .button').evaluateAll(buttons => buttons.map(button => button.classList[1])), 'beside Width').toEqual(['chapters', 'language', 'width', 'reading', 'full', 'light', 'display'])
+  expect(await bottomBar(page).locator('.tools > .button').evaluateAll(buttons => buttons.map(button => button.classList[1])), 'beside Width').toEqual(['chapters', 'discuss', 'language', 'width', 'reading', 'full', 'light', 'display'])
   let checked: string = 'Scroll'
   for (const [mode, kept] of [['Pages, overlapping', 'overlap'], ['Pages, cut at gaps', 'gaps'], ['Scroll', null], ['Pages, one picture each', 'image']] as const) {
     await expect(control, 'named by the way in use').toHaveAccessibleName(`Reading: ${checked}`)
@@ -5133,7 +5134,9 @@ test.describe('the end\'s page taller than the window, on a touch screen', () =>
     for (let swipes = 0; swipes < 3; swipes++) await swipe(page, [360, 400], [360, 100])
     await page.waitForTimeout(400)
     expect(await pageStart(page), 'scrolled into it').toBeGreaterThan(length + 10)
-    expect(await page.locator('.tracking').evaluate(row => row.getBoundingClientRect().bottom), 'its last row over the bottom bar\'s room, nothing blank under it').toBeGreaterThanOrEqual(450 - room - 1)
+    const last = page.locator('section[data-discussion]')
+    await expect(last).toContainText('No comments yet')
+    expect(await last.evaluate(row => row.getBoundingClientRect().bottom), 'its last row over the bottom bar\'s room, nothing blank under it').toBeGreaterThanOrEqual(450 - room - 1)
     // 100 px into it, a finger put where nothing is to press near the top
     await page.evaluate(over => scrollBy({ top: over, behavior: 'instant' }), length + 100 - await pageStart(page))
     await startsAt(page, length + 100)
@@ -5358,4 +5361,75 @@ test('the ambient light keeps its place in each page mode, including when the ba
     await expect.poll(async () => JSON.stringify(await at(light)) === JSON.stringify(await at(art)), mode).toBe(true)
     expect(await overflowX(page)).toBe(0)
   }
+})
+
+const commentRequests = (page: Page) => page.evaluate(() => (globalThis as { specDiscussions?: string[] }).specDiscussions ?? [])
+const openComments = (page: Page) => page.getByRole('button', { name: 'Comments', exact: true })
+const discussion = (page: Page) => page.getByRole('dialog', { name: 'Comments' })
+
+test('reader comments open on demand, merge editions, keep spoilers hidden and return to the same picture', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { specComments: true }) })
+  await page.setViewportSize({ width: 1440, height: 901 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  await expect(openComments(page)).toBeVisible()
+  expect(await commentRequests(page)).toEqual([])
+  const before = await strip(page).boundingBox()
+  await openComments(page).click()
+  const panel = discussion(page)
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('button', { name: 'Close' })).toBeFocused()
+  const list = panel.locator('[data-comments]')
+  await expect(list.locator('.comment').first()).toBeVisible()
+  const asked = await commentRequests(page)
+  expect(asked.length).toBeGreaterThan(1)
+  expect(asked).toContain('w_2154_314')
+  expect(new Set(asked).size).toBe(asked.length)
+  await expect(list.locator('.comment')).toHaveCount(asked.length)
+  await expect(list.getByText('The ending explains the title.')).toHaveCount(0)
+  await list.getByRole('button', { name: 'Spoiler' }).click()
+  await expect(list.getByText('The ending explains the title.')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  expect(page.url()).toBe(reader(EN_312))
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await expect(openComments(page)).toBeFocused()
+  expect(await strip(page).boundingBox()).toEqual(before)
+  await page.locator('[data-discussion] .location').scrollIntoViewIfNeeded()
+  const inline = page.locator('[data-discussion] [data-comments]')
+  await expect(inline.getByText('The ending explains the title.')).toBeVisible()
+  expect(await commentRequests(page)).toEqual(asked)
+  const move = page.getByRole('button', { name: 'Show in side panel' })
+  await move.focus()
+  const y = await page.evaluate(() => scrollY)
+  await page.keyboard.press('Enter')
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(move).toBeFocused()
+  expect(await page.evaluate(() => scrollY)).toBe(y)
+  expect(await commentRequests(page)).toEqual(asked)
+})
+
+test('on a phone comments load at the chapter end, leave the reading count alone and open in a sheet', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { specComments: true }) })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  expect(await commentRequests(page)).toEqual([])
+  await page.locator('[data-discussion] .location').scrollIntoViewIfNeeded()
+  const inline = page.locator('[data-discussion] [data-comments]')
+  await expect(inline.locator('.comment').first()).toBeVisible()
+  await expect(place(page)).toHaveText('100%')
+  const move = page.getByRole('button', { name: 'Show in side panel' })
+  await move.focus()
+  await page.keyboard.press('ArrowRight')
+  expect(page.url()).toBe(reader(EN_312))
+  await move.press('Enter')
+  await expect(discussion(page)).toHaveAttribute('aria-modal', 'true')
+  expect(await overflowX(page)).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(move).toBeFocused()
+  expect(await overflowX(page)).toBe(0)
 })

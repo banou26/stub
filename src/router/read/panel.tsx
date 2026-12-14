@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import type { ChapterRow } from '../home/units'
 
 import { css } from '@emotion/react'
@@ -105,6 +106,22 @@ export const ChapterPanel = ({ book, rows, current, modal, onClose }: {
   onClose: () => void
 }) => {
   const intl = useIntl()
+  const heading = intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })
+  return (
+    <ReadingPanel heading={heading} modal={modal} onClose={onClose}>
+      {close => <Chapters uri={book} rows={rows} current={current} className="narrow">{close}</Chapters>}
+    </ReadingPanel>
+  )
+}
+
+/** Both reading panels use the same focus, Escape, phone sheet and desktop edge. */
+export const ReadingPanel = ({ heading, modal, onClose, children }: {
+  heading: string
+  modal: boolean
+  onClose: () => void
+  children: (close: ComponentChildren) => ComponentChildren
+}) => {
+  const intl = useIntl()
   const { refs, context } = useFloating({ open: true })
   const scrim = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -123,17 +140,17 @@ export const ChapterPanel = ({ book, rows, current, modal, onClose }: {
   const opened = (event: MouseEvent) => {
     if (event.defaultPrevented && (event.target as Element).closest('a')) onClose()
   }
-  const heading = intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })
+  const close = (
+    <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={onClose}>
+      <X size={18} aria-hidden="true"/>
+    </button>
+  )
   return (
     <div css={style}>
       <div ref={scrim} className="scrim" aria-hidden="true" onClick={onClose}/>
       <FloatingFocusManager context={context} disabled={!modal} initialFocus={-1} returnFocus={false} outsideElementsInert getInsideElements={() => [scrim.current!]}>
         <div ref={refs.setFloating} role="dialog" aria-modal={modal || undefined} aria-label={heading} onClickCapture={stay} onClick={opened}>
-          <Chapters uri={book} rows={rows} current={current} className="narrow">
-            <button type="button" className="close" aria-label={intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })} onClick={onClose}>
-              <X size={18} aria-hidden="true"/>
-            </button>
-          </Chapters>
+          {children(close)}
         </div>
       </FloatingFocusManager>
     </div>

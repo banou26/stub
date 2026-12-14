@@ -198,3 +198,13 @@ test('discloses added source player frames and omits external player host lists'
   expect(page).not.toContain('VPN by default')
   expect(page).not.toContain('direct from your browser')
 })
+
+test('comments name when Stub asks, how they travel and which sites receive profile picture requests', () => {
+  const { text: page } = text()
+  expect(page).toContain('When you reach the comments below a chapter or open the comments panel, Stub asks WEBTOON, Naver Webtoon and Tapas')
+  expect(page).toContain('the FKN proxy, which keeps an encrypted copy of each response for up to an hour.')
+  expect(page).toContain('When you open comments for an episode or film, your browser asks AniList or Trakt for the discussion.')
+  expect(page).toContain('It may also ask ani.zip to match the episode.')
+  expect(page).toContain('Profile pictures load from s4.anilist.co, media.trakt.tv, secure.gravatar.com, us-a.tapas.io, kw-wcommunity-phinf.pstatic.net or kw-swcommunity-phinf.pstatic.net.')
+  expect(page).toContain('Stub reads comments without signing you in and does not save comments to your device or FKN account.')
+})

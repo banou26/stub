@@ -7,7 +7,7 @@ import type { ChapterPlatform, ChapterRow } from '../home/units'
 import type { Offer } from './log-in'
 
 import { css } from '@emotion/react'
-import { ArrowLeft, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw, SunDim } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Languages, List, LoaderCircle, Maximize, MessageCircle, Minimize, MoveHorizontal, PanelLeftClose, PanelLeftOpen, RotateCw, SunDim } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -44,6 +44,7 @@ import { getRoutePath, Route } from '../path'
 import { cancelReset, rowLeft, showRow } from '../scroll-reset'
 import { useResume } from '../watch/resume'
 import { Choices } from './choices'
+import { Discussion } from './discussion'
 import { useReadingLiveActivity } from './live-activity'
 import { didNotHold, offerOf } from './log-in'
 import { chapterFromIndex, shareList } from './naver-index'
@@ -326,7 +327,7 @@ export const style = css`
     background: rgba(255, 255, 255, 0.14);
   }
 
-  .bottom .tools > :is(.display, .reading, .light) > span {
+  .bottom .tools > :is(.display, .reading, .light, .discuss) > span {
     ${unseen}
   }
   @media (max-width: 1100px) {
@@ -843,6 +844,16 @@ export const style = css`
        as wide as its word, the room left shared, so a long word takes the room a language code and Reading's icon leave */
     .bottom > div {
       grid-template-columns: repeat(5, minmax(4.4rem, auto));
+
+      &:has(.discuss) {
+        grid-template-columns: repeat(6, minmax(4.4rem, auto));
+        gap: 0;
+        padding-inline: 0;
+
+        @media (max-width: 359px) {
+          .tools > .chapters { font-size: 1.1rem; }
+        }
+      }
       gap: 0.4rem;
       padding: 0 0.8rem;
     }
@@ -1133,7 +1144,12 @@ const Chapter = () => {
   const [at, setAt] = useState<{ uri: string, percent: number }>()
   const percent = at?.uri === chapterUri ? at.percent : undefined
   const [bars, setBars] = useState(true)
-  const [panel, setPanel] = useState(false)
+  const [openPanel, setPanel] = useState<'chapters' | 'comments'>()
+  const discussion = shown?.kind === 'pictures' && edition
+    ? edition.row.platforms.flatMap(item => item.uri && opens(item) ? [item.uri] : [])
+    : []
+  const panel = openPanel === 'chapters' ? Boolean(rows?.length) : openPanel === 'comments' && discussion.length > 0
+  const inlineFocus = useRef(false)
   // whether the mouse is over the strip, unknown until it moves: crossing the strip's edge hides the bars going in and
   // brings them back coming out, and a move on either side changes nothing, so a click or a scroll up keeps them until
   // the next crossing. Moves alone count, as a mouse resting still gets over and out events when the chapter changes
@@ -1144,11 +1160,11 @@ const Chapter = () => {
     overPicture.current = over
     setBars(!over)
   }
-  // Chapters gets the focus back once the panel is gone, as a phone's sheet keeps the page behind it inert until then
+  // A phone keeps the page inert until its sheet closes. Return focus to the control that opened it.
   const closePanel = () => {
-    setPanel(false)
+    setPanel(undefined)
     setBars(true)
-    refocus.current = '.chapters'
+    refocus.current = openPanel === 'comments' ? '.discuss' : '.chapters'
   }
   const moved = (where: Place) => {
     const { top, progress, by } = where
@@ -1210,7 +1226,12 @@ const Chapter = () => {
     if (focused?.closest('.side, .bar') && root.current?.contains(focused)) refocus.current ??= [focused.localName, ...focused.classList].join('.')
   }
   useLayoutEffect(() => {
-    if (refocus.current && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(`:is(.side, .bar) ${refocus.current}`)?.focus({ preventScroll: true })
+    if (refocus.current === '.discuss' && inlineFocus.current) {
+      root.current?.querySelector<HTMLElement>('[data-discussion] .location')?.focus({ preventScroll: true })
+      inlineFocus.current = false
+    } else if (refocus.current && document.activeElement === document.body) {
+      root.current?.querySelector<HTMLElement>(`:is(.side, .bar) ${refocus.current}`)?.focus({ preventScroll: true })
+    }
     refocus.current = undefined
   })
   const heading = useRef<HTMLHeadingElement>(null)
@@ -1220,6 +1241,7 @@ const Chapter = () => {
     // changed under it, so its next move tells where it is
     if (!root.current?.querySelector('.bar:hover')) overPicture.current = undefined
     setBars(true)
+    if (drawn.current) setPanel(undefined)
     if (drawn.current && switched.current === undefined) heading.current?.focus({ preventScroll: true })
     drawn.current = true
     switched.current = undefined
@@ -1360,6 +1382,7 @@ const Chapter = () => {
   const ambientLabel = intl.formatMessage({ id: 'Ambient mode', defaultMessage: 'Ambient mode' })
   const unavailable = intl.formatMessage({ id: 'Unavailable at Full width', defaultMessage: 'Unavailable at Full width' })
   const displayLabel = side ? intl.formatMessage({ id: 'Hide sidebar', defaultMessage: 'Hide sidebar' }) : intl.formatMessage({ id: 'Show sidebar', defaultMessage: 'Show sidebar' })
+  const commentsLabel = intl.formatMessage({ id: 'Comments', defaultMessage: 'Comments' })
   const languageLabel = intl.formatMessage({ id: 'Language', defaultMessage: 'Language' })
   const read = () => link?.next()
   const nextStep = (word?: string) => next && <Step next href={to(next.platform)} label={nextChapter} target={nextName!.label} word={word} onClick={read}/>
@@ -1475,12 +1498,25 @@ const Chapter = () => {
         {
           rows?.length
             ? (
-              <button type="button" className="button chapters" aria-haspopup="dialog" aria-expanded={panel} onClick={() => panel ? closePanel() : setPanel(true)}>
+              <button type="button" className="button chapters" aria-haspopup="dialog" aria-expanded={openPanel === 'chapters'} onClick={() => openPanel === 'chapters' ? closePanel() : setPanel('chapters')}>
                 <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
               </button>
             )
             : undefined
         }
+        {discussion.length > 0 && (
+          <button
+            type="button" className="button discuss" title={commentsLabel}
+            aria-label={commentsLabel} aria-haspopup="dialog" aria-expanded={openPanel === 'comments'}
+            onClick={() => {
+              inlineFocus.current = false
+              if (openPanel === 'comments') closePanel()
+              else setPanel('comments')
+            }}
+          >
+            <MessageCircle size={20} aria-hidden="true"/><span>{commentsLabel}</span>
+          </button>
+        )}
         {
           edition
             ? (
@@ -1549,7 +1585,7 @@ const Chapter = () => {
             type="button"
             className="button light"
             role="switch"
-            title={fullWidth ? `${ambientLabel}\n${unavailable}` : ambientLabel}
+            title={fullWidth ? unavailable : ambientLabel}
             aria-label={ambientLabel}
             aria-description={fullWidth ? unavailable : undefined}
             aria-checked={lit}
@@ -1685,6 +1721,12 @@ const Chapter = () => {
           />
         </div>
       }
+      {discussion.length > 0 && (
+        <Discussion key={chapterUri} uris={discussion} title={commentsLabel} modal={windowWidth <= PHONE}
+          open={openPanel === 'comments'} onClose={closePanel}
+          onOpen={() => { inlineFocus.current = true; setPanel('comments') }}
+        />
+      )}
       {
         tools && !side
           ? (
@@ -1699,7 +1741,7 @@ const Chapter = () => {
           )
           : undefined
       }
-      {panel && rows ? <ChapterPanel book={params.bookUri} rows={rows} current={chapterUri} modal={windowWidth <= PHONE} onClose={closePanel}/> : undefined}
+      {openPanel === 'chapters' && rows ? <ChapterPanel book={params.bookUri} rows={rows} current={chapterUri} modal={windowWidth <= PHONE} onClose={closePanel}/> : undefined}
     </div>
   )
 }
