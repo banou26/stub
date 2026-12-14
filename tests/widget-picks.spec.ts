@@ -577,6 +577,8 @@ test.describe('the holder in Social\'s editor', () => {
     await openWidget(page, { place: 'editor', editing: 1, picks: 1 })
     await page.locator('h2').click()
     await page.keyboard.press('Tab')
+    // Focus enters a cross-origin document. Confirm the first stop before sending the next key.
+    await expect(widget(page).getByRole('link', { name: 'Frieren: Beyond Journey’s End' })).toBeFocused()
     await page.keyboard.press('Tab')
     await expect(widget(page).getByRole('button', { name: 'Edit picks' })).toBeFocused()
     await page.keyboard.press('Enter')
