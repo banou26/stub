@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom'
 import { describe, expect, test } from 'vite-plus/test'
 
-import { listEntryOf, readSimklRow, type SimklTitle } from '../../../../src/sources/simkl/list-api'
+import { listEntryOf, readSimklList, readSimklRow, type SimklTitle } from '../../../../src/sources/simkl/list-api'
 
 // Reduced discover markup from the Simkl capture. IDs and counts below are test data.
 const { document } = parseHTML('<html></html>')
@@ -59,5 +59,41 @@ describe('Simkl discover results', () => {
       expect(read(film.replace('watching', label), ref)).toMatchObject({ progress: label === 'completed' ? 1 : 0, episodeCount: 1 })
     }
     expect(read(row.replace("'TV'", "'Movie'").replace('watching', 'completed'))).toMatchObject({ type: 'anime', progress: 1, episodeCount: 1 })
+  })
+})
+
+describe('a whole Simkl list', () => {
+  const first = row.replace('has-rating', 'status-airing has-rating')
+    .replace('style="', `data-poster="//simkl.in/posters/one_m.webp" style="--title:'A &amp; B';`)
+  const second = first.replaceAll('40002', '40003').replace('status-airing', 'status-ended')
+    .replace('simkl.in/', 'elsewhere.invalid/')
+  const page = (n: number, body: string, more = false) =>
+    `<div style="--count-after-filter-results: '${n}';">${body}</div>${more ? '<a class="pageMore"></a>' : ''}`
+  const list = (...pages: string[]) => readSimklList(document, 'sample', 'anime', async number => {
+    const html = pages[number - 1]
+    if (html == null) throw new Error('read past the end')
+    return html
+  })
+
+  test('combines distinct records in site order and keeps only Simkl covers', async () => {
+    const items = await list(page(2, first, true), page(2, second))
+    expect(items).toMatchObject([
+      { entry: { mediaUri: 'simkl:40002', cover: 'https://simkl.in/posters/one_m.webp', title: 'A & B' }, mediaStatus: 'RELEASING' },
+      { entry: { mediaUri: 'simkl:40003', cover: null, title: 'A & B' }, mediaStatus: 'FINISHED' },
+    ])
+  })
+
+  test('only a confirmed zero is an empty list', async () => {
+    expect(await list(page(0, ''))).toEqual([])
+    for (const html of ['', '<form>Sign in</form>', page(0, first), page(1, ''), page(1, '', true), page(1, first, true)]) {
+      expect(await list(html)).toBeUndefined()
+    }
+  })
+
+  test('rejects a partial, repeated, changed or mixed list instead of returning a prefix', async () => {
+    for (const last of [
+      page(2, ''), page(2, first), page(3, second), page(2, second.replace('/anime/', '/tv/')),
+      page(2, second.replace('list-watching', 'list-notinlist')), '<form>Sign in</form>',
+    ]) expect(await list(page(2, first, true), last)).toBeUndefined()
   })
 })

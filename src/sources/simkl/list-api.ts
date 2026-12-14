@@ -1,4 +1,4 @@
-import type { ListEntry, ListStatus } from '../../generated/schema/types.generated'
+import type { ListEntry, ListItem, ListStatus } from '../../generated/schema/types.generated'
 
 export type SimklTitle = { type: 'anime' | 'movies' | 'tv', id: string }
 
@@ -20,7 +20,7 @@ const statuses = new Map<string, ListStatus>([
 
 // Simkl's discover table stores the viewer's numbers in quoted CSS custom properties.
 // Read exactly one property. --rating-imdb and --rating-mal belong to the catalogues.
-const count = (link: HTMLAnchorElement, name: string): number | null => {
+const count = (link: HTMLElement, name: string): number | null => {
   const raw = link.style.getPropertyValue(name)?.trim()
   const value = raw?.replace(/^(['"])([0-9]+)\1$/, '$2')
   if (!value || !/^\d+$/.test(value)) return null
@@ -37,8 +37,12 @@ export const readSimklRow = (document: Document, html: string, { type, id }: Sim
   const template = document.createElement('template')
   template.innerHTML = html
   const matches = template.content.querySelectorAll<HTMLAnchorElement>(`a.SimklItem[data-id="${id}"]`)
-  const link = matches[0]
-  if (matches.length !== 1 || !link) return undefined
+  return matches.length === 1 ? rowOf(matches[0]!, type) : undefined
+}
+
+const rowOf = (link: HTMLAnchorElement, type: SimklTitle['type']): SimklRow | null | undefined => {
+  const id = link.getAttribute('data-id')
+  if (!id || !/^[1-9]\d*$/.test(id)) return undefined
   const href = link.getAttribute('href')
   const path = `/${type}/${id}`
   if (href !== path && !href?.startsWith(path + '/')) return undefined
@@ -53,7 +57,7 @@ export const readSimklRow = (document: Document, html: string, { type, id }: Sim
   const stars = rated ? count(link, '--rating') : null
   if (rated && (!stars || stars > 10)) return undefined
 
-  const film = type === 'movies' || (type === 'anime' && /^(['"]?)movie\1$/i.test(link.style.getPropertyValue('--type-anime')?.trim()))
+  const film = type === 'movies' || (type === 'anime' && /^(['"]?)movie\1$/i.test(link.style.getPropertyValue('--type-anime')?.trim() ?? ''))
   if (type === 'movies' && (status === 'WATCHING' || status === 'PAUSED')) return undefined
   // Last episode can be S02E03, or episode 8 of a run with gaps. It is not a count.
   const total = film ? 1 : count(link, '--episodes-total-count')
@@ -72,3 +76,50 @@ export const listEntryOf = (viewer: string, row: SimklRow): ListEntry => ({
   progress: row.progress,
   episodeCount: row.episodeCount,
 })
+
+// The list names the work using Simkl's own ID. Titles and covers are presentation only.
+const itemOf = (viewer: string, row: SimklRow, link: HTMLAnchorElement): ListItem => {
+  const title = link.style.getPropertyValue('--title')?.trim().match(/^(['"])(.*)\1$/)?.[2]?.replace(/\\(['"\\])/g, '$1')
+  const poster = link.getAttribute('data-poster')
+  const cover = poster && /^\/\/simkl\.in\/posters\/[\w.-]+$/.test(poster) ? 'https:' + poster : null
+  const ended = link.classList.contains('status-ended')
+  const airing = link.classList.contains('status-airing')
+  return {
+    entry: { ...listEntryOf(viewer, row), title: title || null, cover },
+    episodeCount: row.episodeCount,
+    mediaStatus: ended === airing ? null : ended ? 'FINISHED' : 'RELEASING',
+  }
+}
+
+/**
+ * Simkl paginates each medium independently. Only publish a complete list. A missing count
+ * (including a sign-in page), a repeated ID or inconsistent pagination invalidates the read.
+ * The caller owns the transport and can keep the last good list if a read fails.
+ */
+export const readSimklList = async (
+  document: Document,
+  viewer: string,
+  type: SimklTitle['type'],
+  load: (page: number) => Promise<string>,
+): Promise<ListItem[] | undefined> => {
+  const items = new Map<string, ListItem>()
+  let expected: number | undefined
+  for (let page = 1; ; page++) {
+    const template = document.createElement('template')
+    template.innerHTML = await load(page)
+    const content = template.content
+    const counter = content.querySelector<HTMLElement>('[style*="--count-after-filter-results"]')
+    const total = counter && count(counter, '--count-after-filter-results')
+    if (total == null || (expected != null && total !== expected)) return undefined
+    expected = total
+
+    const links = content.querySelectorAll<HTMLAnchorElement>('a.SimklItem')
+    for (const link of links) {
+      const row = rowOf(link, type)
+      if (!row || items.has(row.id)) return undefined
+      items.set(row.id, itemOf(viewer, row, link))
+    }
+    if (!content.querySelector('.pageMore')) return items.size === expected ? [...items.values()] : undefined
+    if (!links.length || items.size >= expected) return undefined
+  }
+}
