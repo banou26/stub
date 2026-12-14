@@ -15,6 +15,10 @@ vi.mock('urql', () => ({
   useSubscription: () => [{ data: { originPage: { nodes: ['extsrc', 'amazon'].map(id => ({ id, name: id, icon: null, color: null })) } } }],
 }))
 vi.mock('../../../src/worker', () => ({}))
+vi.mock('../../../src/plugins', () => ({
+  pluginStatuses: () => [{ uri: 'npm:spec', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource', hasPlayer: true }] }],
+  onPluginsChange: () => () => {},
+}))
 vi.mock('../../../src/utils/fkn-backend', () => ({ detectBackend: async () => fkn.backend }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null }))
@@ -27,7 +31,7 @@ const episode = { uri: 'ag:(anilist:1-1,extsrc:b,extsrc:a)', handles: [release('
 const hosts: HTMLElement[] = []
 afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
 
-test('an origin with several releases links to its first release', () => {
+test('a registered player with several releases links to its first release', () => {
   let sources: WatchSource[] = []
   const Probe = () => {
     sources = useWatchSources(episode, 'ag:(anilist:1)').sources
