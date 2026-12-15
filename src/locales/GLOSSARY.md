@@ -648,38 +648,41 @@ Russian and Polish write it after a colon (`Seiten: {list}`). Japanese, Korean a
 
 ## Stub's widget on a Social page
 
-The widget (`src/widget-picks`) shows the anime a person hand picked on their Social page, and lets them pick in
-Social's editor. Its picks are one chosen set, named the same way in `Your picks` and `Edit picks`: a noun phrase for
-a selection (`sélection`, `Auswahl`, `подборка`, `精选`, `選んだアニメ`), never a verb. `Full` takes
-Add's place once 12 picks are held, so it says the list has no room, briefly (`Liste pleine`, `Brak miejsca`, `上限`);
-`Added` takes it for a work picked already, agreeing with anime where the language gives it a gender. The widget shows
-a language only when it has every one of its words, so each of them is translated in every catalogue.
+The widget (`src/widget-picks`) lets people choose titles for their Social page in the page editor. A selection
+can mix shows, films and books. Translate `Pick media` and `No picks yet.` to cover the whole range.
+The widget’s `Title or Stub link` placeholder covers both ways to add a work. Type its title to search, or paste a
+link to its Stub page, including for a work that search does not list. Keep `Stub` in Latin script.
 
-| | Your picks | Edit picks | Pick anime | Full | Added |
-| --- | --- | --- | --- | --- | --- |
-| `es-419` | Tu selección | Editar selección | Elegir anime | Lista llena | Agregado |
-| `pt-BR` | Sua seleção | Editar seleção | Escolher animes | Lista cheia | Adicionado |
-| `fr` | Votre sélection | Modifier la sélection | Choisir des animes | Liste pleine | Ajouté |
-| `de` | Deine Auswahl | Auswahl bearbeiten | Anime auswählen | Voll | Hinzugefügt |
-| `it` | La tua selezione | Modifica selezione | Scegli anime | Lista piena | Aggiunto |
-| `ru` | Ваша подборка | Изменить подборку | Выбрать аниме | Нет места | Добавлено |
-| `ja` | 選んだアニメ | 選んだアニメを編集 | アニメを選ぶ | 上限 | 追加済み |
-| `ko` | 내 선택 | 선택 편집 | 애니메이션 선택 | 가득 참 | 추가됨 |
-| `zh-Hans` | 你的精选 | 编辑精选 | 挑选动画 | 已满 | 已添加 |
-| `zh-Hant` | 你的精選 | 編輯精選 | 挑選動畫 | 已滿 | 已新增 |
-| `tr` | Seçimleriniz | Seçimi düzenle | Anime seç | Dolu | Eklendi |
-| `pl` | Twój wybór | Edytuj wybór | Wybierz anime | Brak miejsca | Dodano |
-| `ar` | اختياراتك | تعديل الاختيارات | اختيار أنمي | ممتلئ | مضاف |
-| `he` | הבחירות שלך | עריכת הבחירות | בחירת אנימה | מלא | נוסף |
-| `id` | Pilihan Anda | Ubah pilihan | Pilih anime | Penuh | Ditambahkan |
-| `ms` | Pilihan anda | Sunting pilihan | Pilih anime | Penuh | Ditambah |
-| `vi` | Lựa chọn của bạn | Sửa lựa chọn | Chọn anime | Đã đầy | Đã thêm |
-| `th` | รายการที่คุณเลือก | แก้ไขรายการที่เลือก | เลือกอนิเมะ | เต็มแล้ว | เพิ่มแล้ว |
-| `hi` | आपका चुनाव | चुनाव बदलें | ऐनिमे चुनें | भर गया | जोड़ा गया |
-| `uk` | Ваша добірка | Змінити добірку | Вибрати аніме | Немає місця | Додано |
-| `nl` | Jouw selectie | Selectie bewerken | Anime kiezen | Vol | Toegevoegd |
-| `sv` | Ditt urval | Redigera urval | Välj anime | Fullt | Tillagd |
-| `cs` | Váš výběr | Upravit výběr | Vybrat anime | Plno | Přidáno |
-| `el` | Οι επιλογές σας | Επεξεργασία επιλογών | Επιλογή anime | Πλήρες | Προστέθηκε |
-| `ro` | Selecția dumneavoastră | Editați selecția | Alegeți anime | Listă plină | Adăugat |
-| `hu` | A válogatásod | Válogatás szerkesztése | Animék kiválasztása | Megtelt | Hozzáadva |
+Use the same noun phrase for the selection in `Your picks` and `Edit picks` (`sélection`, `Auswahl`, `подборка`,
+`精选`, `選んだ作品`). Keep `Full` short. It replaces `Add` when the list has no room for another title.
+`Added` marks a title already selected. Where it takes a gender, match the word for a title or work.
+The widget offers a language only when its catalogue includes every widget message.
+
+| | Your picks | Edit picks | Pick media | No picks yet. | Title or Stub link | Full | Added |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `es-419` | Tu selección | Editar selección | Elegir títulos | Aún no se eligió ningún título. | Título o enlace de Stub | Lista llena | Agregado |
+| `pt-BR` | Sua seleção | Editar seleção | Escolher títulos | Nenhum título escolhido ainda. | Título ou link do Stub | Lista cheia | Adicionado |
+| `fr` | Votre sélection | Modifier la sélection | Choisir des titres | Aucun titre choisi pour l’instant. | Titre ou lien Stub | Liste pleine | Ajouté |
+| `de` | Deine Auswahl | Auswahl bearbeiten | Titel auswählen | Noch nichts ausgewählt. | Titel oder Stub-Link | Voll | Hinzugefügt |
+| `it` | La tua selezione | Modifica selezione | Scegli titoli | Nessun titolo scelto per ora. | Titolo o link di Stub | Lista piena | Aggiunto |
+| `ru` | Ваша подборка | Изменить подборку | Выбрать произведения | В подборке пока ничего нет. | Название или ссылка на Stub | Нет места | Добавлено |
+| `ja` | 選んだ作品 | 選んだ作品を編集 | 作品を選ぶ | まだ作品が選ばれていません。 | タイトルまたは Stub のリンク | 上限 | 追加済み |
+| `ko` | 내 선택 | 선택 편집 | 작품 선택 | 아직 고른 작품이 없어요. | 제목 또는 Stub 링크 | 가득 참 | 추가됨 |
+| `zh-Hans` | 你的精选 | 编辑精选 | 挑选作品 | 还没有挑选作品。 | 标题或 Stub 链接 | 已满 | 已添加 |
+| `zh-Hant` | 你的精選 | 編輯精選 | 挑選作品 | 還沒有挑選作品。 | 標題或 Stub 連結 | 已滿 | 已新增 |
+| `tr` | Seçimleriniz | Seçimi düzenle | İçerik seç | Henüz içerik seçilmedi. | Başlık veya Stub bağlantısı | Dolu | Eklendi |
+| `pl` | Twój wybór | Edytuj wybór | Wybierz tytuły | Nie wybrano jeszcze żadnych tytułów. | Tytuł lub link do Stub | Brak miejsca | Dodano |
+| `ar` | اختياراتك | تعديل الاختيارات | اختيار أعمال | لم يتم اختيار أي عمل بعد. | العنوان أو رابط Stub | ممتلئ | مضاف |
+| `he` | הבחירות שלך | עריכת הבחירות | בחירת כותרים | עדיין לא נבחרו כותרים. | כותר או קישור ל-Stub | מלא | נוסף |
+| `id` | Pilihan Anda | Ubah pilihan | Pilih judul | Belum ada judul yang dipilih. | Judul atau tautan Stub | Penuh | Ditambahkan |
+| `ms` | Pilihan anda | Sunting pilihan | Pilih tajuk | Belum ada tajuk yang dipilih. | Tajuk atau pautan Stub | Penuh | Ditambah |
+| `vi` | Lựa chọn của bạn | Sửa lựa chọn | Chọn tác phẩm | Chưa chọn tác phẩm nào. | Tiêu đề hoặc liên kết Stub | Đã đầy | Đã thêm |
+| `th` | รายการที่คุณเลือก | แก้ไขรายการที่เลือก | เลือกเรื่อง | ยังไม่ได้เลือกเรื่องใด | ชื่อเรื่องหรือลิงก์ Stub | เต็มแล้ว | เพิ่มแล้ว |
+| `hi` | आपका चुनाव | चुनाव बदलें | टाइटल चुनें | अभी तक कोई टाइटल नहीं चुना गया। | टाइटल या Stub लिंक | भर गया | जोड़ा गया |
+| `uk` | Ваша добірка | Змінити добірку | Вибрати твори | У добірці поки нічого немає. | Назва або посилання на Stub | Немає місця | Додано |
+| `nl` | Jouw selectie | Selectie bewerken | Titels kiezen | Nog geen titels gekozen. | Titel of Stub-link | Vol | Toegevoegd |
+| `sv` | Ditt urval | Redigera urval | Välj titlar | Inga titlar valda än. | Titel eller Stub-länk | Fullt | Tillagd |
+| `cs` | Váš výběr | Upravit výběr | Vybrat tituly | Zatím není nic vybráno. | Název nebo odkaz na Stub | Plno | Přidáno |
+| `el` | Οι επιλογές σας | Επεξεργασία επιλογών | Επιλογή τίτλων | Δεν έχει επιλεγεί ακόμη κανένας τίτλος. | Τίτλος ή σύνδεσμος Stub | Πλήρες | Προστέθηκε |
+| `ro` | Selecția dumneavoastră | Editați selecția | Alegeți titluri | Încă nu a fost ales niciun titlu. | Titlu sau link Stub | Listă plină | Adăugat |
+| `hu` | A válogatásod | Válogatás szerkesztése | Címek kiválasztása | Még nincs kiválasztott cím. | Cím vagy Stub-link | Megtelt | Hozzáadva |

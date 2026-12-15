@@ -1,5 +1,5 @@
 import type { WidgetHost } from '@banou/social'
-import type { AnimePick } from './data'
+import type { MediaPick } from './data'
 import type { Message } from './messages'
 
 import { css } from '@emotion/react'
@@ -7,9 +7,11 @@ import { ChevronDown, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 import { useSubscription } from 'urql'
-import { SearchMediaPageDocument, MediaCategory, type SearchCardFragment } from '../generated/graphql'
+import { SearchMediaPageDocument, MediaCategory, MediaType, type SearchCardFragment } from '../generated/graphql'
+import { fromAggregatedUri } from '../utils/uri'
+import { bookCategoryOf, isWebtoon } from '../worker/graph/plugins/origins'
 import { useDetails, type Card } from './catalogue'
-import { dataOf, isPick } from './data'
+import { dataOf, isPick, linkedTitle } from './data'
 import { useFit } from './fit'
 import { added, focusAfterRemove, moved, offerOf, removed } from './list'
 import { MESSAGES } from './messages'
@@ -23,11 +25,15 @@ export const SEARCH_MIN_LENGTH = 2
 
 const FORMATS: Readonly<Record<string, Message>> = {
   TV: MESSAGES.TV, TV_SHORT: MESSAGES.TV_SHORT, MOVIE: MESSAGES.MOVIE, SPECIAL: MESSAGES.SPECIAL, OVA: MESSAGES.OVA, ONA: MESSAGES.ONA, MUSIC: MESSAGES.MUSIC,
+  MANGA: MESSAGES.MANGA, ONE_SHOT: MESSAGES.ONE_SHOT, NOVEL: MESSAGES.NOVEL,
 }
 
 // a found work's year and format, isolated right to left as stub's own facts are (src/i18n, `joinFacts`)
-const factsOf = ({ seasonYear, type: format }: Card) => {
-  const facts = [seasonYear ? String(seasonYear) : '', format && FORMATS[format] ? t(FORMATS[format]) : ''].filter(Boolean)
+const factsOf = (card: Card) => {
+  const year = card.seasonYear ?? card.startDate?.match(/^\d{4}/)?.[0]
+  const format = isWebtoon(card) ? MESSAGES.WEBTOON : (card.type && FORMATS[card.type])
+    || (card.categories?.includes(MediaCategory.Movie) ? MESSAGES.MOVIE : card.categories?.includes(MediaCategory.Series) ? MESSAGES.SERIES : undefined)
+  const facts = [year ? String(year) : '', format ? t(format) : ''].filter(Boolean)
   return (isRightToLeft(LANGUAGE) ? facts.map(fact => `\u2068${fact}\u2069`) : facts).join(' · ')
 }
 
@@ -39,6 +45,7 @@ const pickerStyle = css`
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 10px;
+  &[data-empty] { block-size: auto; grid-template-rows: auto auto auto; }
   h2 { margin: 0; font-size: 0.875rem; font-weight: 650; display: flex; align-items: baseline; gap: 8px; }
   .count { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
   input {
@@ -105,26 +112,27 @@ const pickerStyle = css`
   }
 `
 
-type Hit = SearchCardFragment & { uri: AnimePick }
-type Actions = { picks: readonly AnimePick[], add: (uri: AnimePick) => void }
+type Hit = SearchCardFragment & { uri: MediaPick }
+type Actions = { picks: readonly MediaPick[], add: (uri: MediaPick) => void }
 
-const Selection = ({ card, picks, add, cancel }: Actions & { card: Hit, cancel: () => void }) => {
-  const answer = useDetails(card.uri)
+const Selection = ({ uri: selectedUri, card, picks, add, cancel }: Actions & { uri: MediaPick, card?: Hit, cancel: () => void }) => {
+  const answer = useDetails(selectedUri)
   const media = answer ?? card
   // The first detail result can still be the search card. Wait for Stub's sources
   // to settle, then save the URI of the confirmed detail, exactly as returned.
   const waiting = answer === undefined || answer?.settled === false
-  const uri = media.uri
-  const name = media.titles[0]?.title ?? card.titles[0]?.title ?? uri
-  const offer = isPick(uri) ? offerOf(picks, uri) : 'full'
   const button = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => { button.current?.focus() }, [])
+  useLayoutEffect(() => { if (card) button.current?.focus() }, [card])
+  if (!media) return <p className="line">{waiting ? t(MESSAGES.loading) : t(MESSAGES.searchFailed)}</p>
+  const uri = media.uri
+  const name = media.titles[0]?.title ?? card?.titles[0]?.title ?? uri
+  const offer = isPick(uri) ? offerOf(picks, uri) : 'full'
   return (
     <div className="details" data-details={uri} onKeyDown={event => { if (event.key === 'Escape') cancel() }}>
       <Art media={media}/>
       <strong dir="auto">{name}</strong>
       <p className="facts">{factsOf(media)}</p>
-      <p dir="auto">{card.shortDescriptions[0]?.shortDescription}</p>
+      {card && <p dir="auto">{card.shortDescriptions[0]?.shortDescription}</p>}
       <div className="acts">
         <button ref={button} type="button" css={buttonStyle} className="primary" data-add
           aria-label={!waiting && offer === 'add' ? t(MESSAGES.addName, { name }) : undefined}
@@ -138,24 +146,47 @@ const Selection = ({ card, picks, add, cancel }: Actions & { card: Hit, cancel: 
   )
 }
 
+// The catalogue needs a separate book query. Interleave the two relevance orders
+// so a matching book isn't buried under every video with a similar name.
+const comics = Object.values(MediaType).filter(format => bookCategoryOf(format) === MediaCategory.Manga)
+const useSearch = (search: string, formats?: MediaType[]) => useSubscription({
+  query: SearchMediaPageDocument,
+  variables: { input: formats ? { search, formats } : { search }, shortDescriptionInput: { count: 1 } },
+})[0]
+
+const combined = (video: readonly SearchCardFragment[], reading: readonly SearchCardFragment[]) => {
+  const rows: Hit[] = []
+  const seen = new Set<string>()
+  for (let i = 0; i < Math.max(video.length, reading.length); i++) {
+    for (const hit of [video[i], reading[i]]) {
+      if (!hit || !isPick(hit.uri)) continue
+      const uri = hit.uri
+      const handles = fromAggregatedUri(uri)?.handleUris ?? []
+      if (handles.some(handle => seen.has(handle))) continue
+      for (const handle of handles) seen.add(handle)
+      rows.push({ ...hit, uri })
+    }
+  }
+  return rows
+}
+
 // Keyed by the debounced term so a previous search can never supply the next one's cards.
 const Results = ({ term, picks, add, retry }: Actions & { term: string, retry: () => void }) => {
-  const [{ data, error }] = useSubscription({
-    query: SearchMediaPageDocument,
-    variables: { input: { search: term, categories: [MediaCategory.Anime] }, shortDescriptionInput: { count: 1 } },
-  })
+  const video = useSearch(term)
+  const reading = useSearch(term, comics)
   const [selected, select] = useState<Hit>()
   const buttons = useRef(new Map<string, HTMLButtonElement>())
   const back = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (!selected && back.current) buttons.current.get(back.current)?.focus()
   }, [selected])
-  if (selected) return <Selection key={selected.uri} card={selected} picks={picks} add={add} cancel={() => select(undefined)}/>
-  const items = data?.mediaPage.nodes.filter((card): card is Hit => isPick(card.uri)) ?? []
-  if (!items.length && error) return (
+  if (selected) return <Selection key={selected.uri} uri={selected.uri} card={selected} picks={picks} add={add} cancel={() => select(undefined)}/>
+  const items = combined(video.data?.mediaPage.nodes ?? [], reading.data?.mediaPage.nodes ?? [])
+  const settled = [video, reading].every(result => result.error || result.data?.mediaPage.settled)
+  if (!items.length && settled && (video.error || reading.error)) return (
     <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry onClick={retry}>{t(MESSAGES.retry)}</button></p>
   )
-  if (!items.length) return <p className="line">{data?.mediaPage.settled ? t(MESSAGES.nothing, { term }) : t(MESSAGES.searching)}</p>
+  if (!items.length) return <p className="line">{settled ? t(MESSAGES.nothing, { term }) : t(MESSAGES.searching)}</p>
   return (
     <ul>
       {items.map(card => {
@@ -182,7 +213,7 @@ const Results = ({ term, picks, add, retry }: Actions & { term: string, retry: (
 }
 
 const SavedRow = ({ uri, index, count, move, remove }: {
-  uri: AnimePick, index: number, count: number, move: (by: -1 | 1) => void, remove: () => void,
+  uri: MediaPick, index: number, count: number, move: (by: -1 | 1) => void, remove: () => void,
 }) => {
   const media = useDetails(uri)
   const name = media?.titles[0]?.title ?? uri
@@ -207,11 +238,11 @@ type Status = 'idle' | 'saving' | 'saved' | 'failed'
 const STATUS: Record<Status, Message | null> = { idle: null, saving: MESSAGES.saving, saved: MESSAGES.saved, failed: MESSAGES.notSaved }
 
 /**
- * The holder's picker, inside the widget's frame at its whole height: find an anime by name, add it, move it, remove
+ * The holder's picker, inside the widget's frame at its whole height: find a title, add it, move it, remove
  * it. Each change is a press, the only thing Social takes a save from, so each saves at once and no draft can be lost;
  * Done closes once the last save holds, trying it again first when it did not. An emptied list saves no data.
  */
-export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resize' | 'save'>, saved: readonly AnimePick[], onClose: () => void }) => {
+export const Picker = ({ host, saved, focusSearch, onClose }: { host: Pick<WidgetHost, 'resize' | 'save'>, saved: readonly MediaPick[], focusSearch: boolean, onClose: () => void }) => {
   const [picks, setPicks] = useState(saved)
   // the picks as of the last change, for a press handled before the change is drawn
   const latest = useRef(picks)
@@ -220,13 +251,14 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<Status>('idle')
   const lastSave = useRef(Promise.resolve(true))
-  const [focus, setFocus] = useState<{ id: AnimePick, what: 'up' | 'down' | 'remove' } | { index: number } | null>(null)
+  const [focus, setFocus] = useState<{ id: MediaPick, what: 'up' | 'down' | 'remove' } | { index: number } | null>(null)
   const root = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const finish = useRef<HTMLButtonElement>(null)
   useFit(host, root)
 
-  useEffect(() => { field.current?.focus() }, [])
+  // A new panel can mount beside a title the owner is typing. Focus only on an explicit edit.
+  useEffect(() => { if (focusSearch) field.current?.focus() }, [focusSearch])
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(query.trim()), SEARCH_DELAY_MS)
@@ -244,7 +276,7 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
     setFocus(null)
   }, [focus])
 
-  const save = (next: readonly AnimePick[]) => {
+  const save = (next: readonly MediaPick[]) => {
     setStatus('saving')
     const pending = host.save(dataOf(next)).catch(() => false).then((ok) => {
       if (pending === lastSave.current) setStatus(ok ? 'saved' : 'failed')
@@ -253,7 +285,7 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
     lastSave.current = pending
     return pending
   }
-  const change = (next: readonly AnimePick[]) => {
+  const change = (next: readonly MediaPick[]) => {
     if (next === latest.current) return
     latest.current = next
     setPicks(next)
@@ -271,8 +303,10 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
     onClose()
   }
 
+  const linked = linkedTitle(term)
+  const clear = () => { setQuery(''); field.current?.focus() }
   return (
-    <div ref={root} css={pickerStyle} data-state="picking">
+    <div ref={root} css={pickerStyle} data-state="picking" data-empty={!picks.length && !query.trim() || undefined}>
       <h2>{t(MESSAGES.yourPicks)}<span className="count">{picks.length}</span></h2>
       <div className="body" data-searching={query.trim() !== '' || undefined}>
         <section className="mine" aria-label={t(MESSAGES.yourPicks)}>
@@ -292,17 +326,20 @@ export const Picker = ({ host, saved, onClose }: { host: Pick<WidgetHost, 'resiz
         </section>
         <section className="find">
           <div className="field">
-            <input ref={field} type="search" dir="auto" aria-label={t(MESSAGES.search)} placeholder={t(MESSAGES.searchAnime)} value={query}
+            <input ref={field} type="search" dir="auto" aria-label={t(MESSAGES.search)} placeholder={t(MESSAGES.searchTitle)} value={query}
               onInput={event => setQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === 'Escape' && query !== '') { event.preventDefault(); setQuery('') } }}/>
             {query !== '' && (
-              <button type="button" css={buttonStyle} data-clear aria-label={t(MESSAGES.clearSearch)} onClick={() => { setQuery(''); field.current?.focus() }}><X/></button>
+              <button type="button" css={buttonStyle} data-clear aria-label={t(MESSAGES.clearSearch)} onClick={clear}><X/></button>
             )}
           </div>
           <div className="scroll found" aria-live="polite">
             {term === query.trim() && Array.from(term).length >= SEARCH_MIN_LENGTH && (
-              <Results key={JSON.stringify([term, attempt])} term={term} picks={picks}
-                add={uri => change(added(latest.current, uri))}
-                retry={() => { field.current?.focus(); setAttempt(n => n + 1) }}/>
+              linked === null ? <p className="line">{t(MESSAGES.searchFailed)}</p>
+                : linked ? <Selection key={linked} uri={linked} picks={picks} cancel={clear}
+                  add={uri => { change(added(latest.current, uri)); clear() }}/>
+                : <Results key={JSON.stringify([term, attempt])} term={term} picks={picks}
+                  add={uri => change(added(latest.current, uri))}
+                  retry={() => { field.current?.focus(); setAttempt(n => n + 1) }}/>
             )}
           </div>
         </section>

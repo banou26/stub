@@ -11,9 +11,10 @@ const defineMessages = <T extends Record<string, Message>>(messages: T) => messa
 
 // the words only the widget shows, which stub's pages never do
 const OWN = defineMessages({
-  pickAnime: { id: 'Pick anime', defaultMessage: 'Pick anime' },
+  pickMedia: { id: 'Pick media', defaultMessage: 'Pick media' },
+  searchTitle: { id: 'Title or Stub link', defaultMessage: 'Title or Stub link' },
   editPicks: { id: 'Edit picks', defaultMessage: 'Edit picks' },
-  none: { id: 'No anime picked yet.', defaultMessage: 'No anime picked yet.' },
+  none: { id: 'No picks yet.', defaultMessage: 'No picks yet.' },
   yourPicks: { id: 'Your picks', defaultMessage: 'Your picks' },
   done: { id: 'Done', defaultMessage: 'Done' },
   saving: { id: 'Saving...', defaultMessage: 'Saving...' },
@@ -35,7 +36,6 @@ export const MESSAGES = {
     loading: { id: 'Loading...', defaultMessage: 'Loading...' },
     cancel: { id: 'Cancel', defaultMessage: 'Cancel' },
     search: { id: 'Search', defaultMessage: 'Search' },
-    searchAnime: { id: 'Search anime…', defaultMessage: 'Search anime…' },
     searching: { id: 'Searching...', defaultMessage: 'Searching...' },
     nothing: { id: 'Nothing matches “{term}”.', defaultMessage: 'Nothing matches “{term}”.' },
     retry: { id: 'Retry', defaultMessage: 'Retry' },
@@ -50,6 +50,11 @@ export const MESSAGES = {
     OVA: { id: 'OVA', defaultMessage: 'OVA' },
     ONA: { id: 'ONA', defaultMessage: 'ONA' },
     MUSIC: { id: 'Music', defaultMessage: 'Music' },
+    MANGA: { id: 'Manga', defaultMessage: 'Manga' },
+    NOVEL: { id: 'Light Novel', defaultMessage: 'Light Novel' },
+    ONE_SHOT: { id: 'One Shot', defaultMessage: 'One Shot' },
+    WEBTOON: { id: 'Webtoon', defaultMessage: 'Webtoon' },
+    SERIES: { id: 'TV Show', defaultMessage: 'TV Show' },
   }),
 }
 

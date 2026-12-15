@@ -72,7 +72,7 @@ const context = () => ({ name: 'kiri', data: harness.panel.data ?? null, theme: 
 
 const style = document.head.appendChild(document.createElement('style'))
 const page = document.body.appendChild(document.createElement('main'))
-page.innerHTML = '<section class="panel" data-panel><h2>My anime picks</h2><div class="body"><iframe></iframe></div></section>'
+page.innerHTML = '<section class="panel" data-panel><h2>My media picks</h2><div class="body"><iframe></iframe></div></section>'
 const iframe = page.querySelector('iframe')!
 
 const draw = () => {
@@ -145,7 +145,7 @@ addEventListener('message', async ({ data, source }) => {
   }
 })
 
-iframe.title = 'My anime picks'
+iframe.title = 'My media picks'
 iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms')
 iframe.referrerPolicy = 'no-referrer'
 if (globalThis.crossOriginIsolated) iframe.allow = 'cross-origin-isolated'

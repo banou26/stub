@@ -17,6 +17,8 @@ type Fixture = { ready: boolean, widgetPort?: boolean, context: unknown, writes:
 test('the Social entry saves the aggregate from details and a visitor can use another source', async ({ page, context }) => {
   test.setTimeout(120_000)
   const dir = mkdtempSync(join(tmpdir(), 'stub-picks-package-'))
+  const worker = Promise.withResolvers<void>()
+  let askedForWorker = false
   try {
     await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: dir } })
     await build({
@@ -29,7 +31,7 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, accept', 'access-control-allow-methods': 'GET, POST, OPTIONS' }
-    await context.route('**/*', route => {
+    await context.route('**/*', async route => {
       const url = new URL(route.request().url())
       // The packaged editor mounts via FKN's widget view. A visitor's page mounts directly.
       const host = url.origin === SOCIAL || url.origin === FKN
@@ -60,6 +62,10 @@ test('the Social entry saves the aggregate from details and a visitor can use an
           </script>`,
       })
       if (url.origin === STUB && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<!doctype html><body></body>' })
+      if (url.origin === STUB && url.pathname.startsWith('/build/assets/lib-worker-')) {
+        askedForWorker = true
+        await worker.promise
+      }
       if (url.origin === STUB && url.pathname.startsWith('/build/')) return route.fulfill({ path: join(dir, url.pathname.slice(7)) })
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' })
       if (url.origin === 'https://kitsu.io') {
@@ -97,10 +103,15 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     await expect.poll(() => page.evaluate(() => (window as unknown as Fixture).widgetPort), {
       message: 'FKN needs a widget that announces hosted connections', timeout: 20_000,
     }).toBe(true)
-    await editor.locator('[data-edit]').click({ timeout: 20_000 })
+    await expect(editor.getByRole('searchbox')).toBeVisible({ timeout: 20_000 })
     // The Social editor and FKN's tab do not allow forms in the widget frame.
     await expect(editor.locator('form')).toHaveCount(0)
+    // A cold catalogue must not consume FKN's connection deadline or lose the first query.
+    await expect.poll(() => askedForWorker).toBe(true)
     await editor.getByRole('searchbox').fill('Jade Orbit')
+    await expect(editor.getByText('Searching...')).toBeVisible()
+    expect(requests).toEqual([])
+    worker.resolve()
     const hit = editor.locator('[data-found]').first()
     await expect(hit).toHaveAttribute('data-found', 'ag:(kitsu:990051)', { timeout: 15_000 })
     await hit.getByText('Jade Orbit', { exact: true }).click({ timeout: 5_000 })
@@ -119,6 +130,7 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     await expect(visitor.locator('#stub-root, header, [data-edit]')).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
+    worker.resolve()
     rmSync(dir, { recursive: true, force: true })
   }
 })

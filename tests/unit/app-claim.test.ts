@@ -39,7 +39,7 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     plugins: ['npm:@banou/ftube'],
     // Social supplies the host for picks. Only the calendar can run directly on Home.
     widgets: [
-      { id: 'picks', title: 'Anime picks', entry: 'build/widget-picks.js', protocol: 'social-widget@1' },
+      { id: 'picks', title: 'Media picks', entry: 'build/widget-picks.js', protocol: 'social-widget@1' },
       { id: 'calendar', title: 'Calendar', entry: 'build/widget-calendar.js', sizes: ['1x1', '2x1', '1x2', '2x2'] },
     ],
     background: expect.any(String),

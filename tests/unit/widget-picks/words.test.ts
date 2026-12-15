@@ -15,7 +15,7 @@ const ROOT = join(import.meta.dirname, '..', '..', '..')
 
 // the words the widget brought to stub's catalogues; every other one it shows is a message stub's own pages show
 const NEW = [
-  'Pick anime', 'Edit picks', 'No anime picked yet.', 'Your picks', 'Done', 'Saving...', 'Saved', 'Not saved.', 'Try again',
+  'Pick media', 'Title or Stub link', 'Edit picks', 'No picks yet.', 'Your picks', 'Done', 'Saving...', 'Saved', 'Not saved.', 'Try again',
   'Search did not answer.', 'Search is not allowed here.', 'Added', 'Full', 'Clear search', 'Add {name}',
 ]
 
@@ -25,7 +25,7 @@ const sources = (directory: string): string[] => readdirSync(directory, { withFi
   : [])
 
 describe('the widget\'s words', () => {
-  test('are the 15 new ones and messages stub\'s own pages already show', () => {
+  test('include the picker controls and messages Stub pages already show', () => {
     const app = sources(join(ROOT, 'src')).map(file => readFileSync(file, 'utf8')).join('\n')
     const reused = MESSAGE_IDS.filter(id => !NEW.includes(id))
     expect(NEW.filter(id => !MESSAGE_IDS.includes(id))).toEqual([])
@@ -42,7 +42,7 @@ describe('the widget\'s words', () => {
     expect(Object.keys(completeOf({ '../locales/fr.json': whole, '../locales/de.json': short }))).toEqual(['fr'])
   })
 
-  // stub's own pages show none of the 15, so the app's builds leave them out and build/index.js ships as it did before
+  // stub's own pages show none of the widget-only messages, so the app's builds leave them out
   // the widget: each catalogue's chunk the same bytes
   test('stay out of the app\'s language chunks, which keep every other word of a catalogue', () => {
     type Words = { name: string, transform: { filter: { id: RegExp }, handler: (code: string, id: string) => { code: string } } }
@@ -64,7 +64,7 @@ describe('the widget\'s words', () => {
     const kept = widgetWords(french)
     expect(Object.keys(kept).sort()).toEqual([...MESSAGE_IDS].sort())
     expect(kept['Full screen']).toBeUndefined()
-    expect(kept['Pick anime']).toBe(french['Pick anime'])
+    expect(kept['Pick media']).toBe(french['Pick media'])
   })
 
   test('hold no ICU form but plain values, the ones their English names, in any catalogue', () => {

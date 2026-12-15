@@ -51,9 +51,12 @@ show its availability without a link that launches playback elsewhere. User-inst
 - **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
   - FKN Home loads `build/widget-calendar.js` from `src/widget-calendar`. It shares the calendar's
     seven-day view, local times and saved filter. Use Home's Open app link to browse Stub.
-  - Social connects to `build/widget-picks.js` using `social-widget@1`. The editor uses Stub's
-    regular search and opens the selected result through the same media details subscription as a
-    preview. Add saves the returned aggregate URI intact. The panel holds only the ordered addresses
+  - Social connects to **Media picks** at `build/widget-picks.js` using `social-widget@1`. In
+    **Page > Panels**, search by title or paste a Stub link into the widget. The same shelf can
+    hold anime, shows, films, manga, webtoons and one-shots. A direct link also works for titles
+    outside search. Select a result, then choose **Add**. Each change saves automatically.
+    **Preview** shows the visitor view. Stub uses its video and reading searches and resolves each
+    selection through the title details subscription. The panel holds only the ordered aggregate URIs
     (`{ "picks": ["ag:(first:7,second:19)"], "v": 2 }`), or `null` when cleared. Visitors resolve
     each address through their own Stub catalogue. Source preferences, ranking and merging apply as
     on a title page. No title text or image URL is saved. The shelf fits up to 12 titles within

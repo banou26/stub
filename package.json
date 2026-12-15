@@ -129,7 +129,7 @@
     "widgets": [
       {
         "id": "picks",
-        "title": "Anime picks",
+        "title": "Media picks",
         "entry": "build/widget-picks.js",
         "protocol": "social-widget@1"
       },

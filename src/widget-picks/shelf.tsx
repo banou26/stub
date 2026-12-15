@@ -1,4 +1,4 @@
-import type { AnimePick } from './data'
+import type { MediaPick } from './data'
 
 import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/hooks'
@@ -34,7 +34,7 @@ export const Art = ({ media }: { media?: Card }) => {
   )
 }
 
-const Tile = ({ uri, open }: { uri: AnimePick, open: (pick: AnimePick) => void }) => {
+const Tile = ({ uri, open }: { uri: MediaPick, open: (pick: MediaPick) => void }) => {
   const media = useDetails(uri)
   const title = media?.titles.at(0)?.title ?? (media === undefined ? t(MESSAGES.loading) : uri)
   return (
@@ -99,7 +99,7 @@ const shelfStyle = css`
  * 12, all of them always shown, so the holder's preview has the rows the page has. A press asks Social to open the
  * work's page in Stub, since the frame may open no tab itself.
  */
-export const Shelf = ({ picks: all, open }: { picks: readonly AnimePick[], open: (pick: AnimePick) => void }) => {
+export const Shelf = ({ picks: all, open }: { picks: readonly MediaPick[], open: (pick: MediaPick) => void }) => {
   const picks = all.slice(0, MAX_PICKS)
   const layout = shelfLayout(useWidth(), picks.length)
   const columns = layout.kind === 'cards' ? `repeat(${layout.columns}, minmax(0, 360px))` : `repeat(${layout.columns}, ${Math.floor(layout.cover * 100) / 100}px)`

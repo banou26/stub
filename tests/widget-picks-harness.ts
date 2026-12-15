@@ -53,7 +53,7 @@ export type Knobs = { coverFails: (file: string) => boolean, searchFails: boolea
 export const knobsOf = (): Knobs => ({ coverFails: () => false, searchFails: false, searchDelay: 100 })
 
 /** A request the page or the widget made, with what it sent. */
-export type Seen = { host: string, path: string, method: string, headers: Record<string, string>, input?: { uri?: string, search?: string, categories?: string[] } }
+export type Seen = { host: string, path: string, method: string, headers: Record<string, string>, input?: { uri?: string, search?: string, categories?: string[], formats?: string[] } }
 
 const PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="icon" href="data:,"></head><body><script type="module" src="/host.js"></script></body></html>'
 // the platform loads a package's entry as one module script in a sandbox document
@@ -81,7 +81,20 @@ export const answerOf = (search: string): Media[] => {
 // Opaque origins deliberately unlike any provider in the app. The detail answer
 // grows a different aggregate to prove the widget saves what Stub selected.
 export const savedUri = (id: number) => `ag:(archive:run-${id},shelf:${id},third:${id})`
+const editions = [
+  { id: 970001, name: 'Orbit film', type: 'MOVIE', countryOfOrigin: 'US' },
+  { id: 970002, name: 'Orbit series', type: 'TV', countryOfOrigin: 'GB' },
+  { id: 970003, name: 'Orbit manga', type: 'MANGA', countryOfOrigin: 'JP' },
+  { id: 970004, name: 'Orbit webtoon', type: 'MANGA', countryOfOrigin: 'KR' },
+  { id: 970005, name: 'Orbit special', type: 'ONE_SHOT', countryOfOrigin: 'JP' },
+]
 const card = (id: number, details: boolean, override?: string) => {
+  const edition = editions.find(row => row.id === id)
+  if (edition) return {
+    _id: String(id), uri: details ? savedUri(id) : `ag:(shelf:${id})`, titles: [{ title: edition.name }],
+    handles: [], type: edition.type, startDate: '2023-06-01', countryOfOrigin: edition.countryOfOrigin,
+    shortDescriptions: [], covers: [], settled: true,
+  }
   const recorded = FIXTURE.media.find(item => item.id === id)
   const old = FIXTURE.picks.find(([name]) => Number(/(\d+)-/.exec(name)?.[1]) === id)
   if (!old && !recorded) return null
@@ -116,8 +129,12 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
       if (operationName === 'SearchMediaPage' && input?.search) {
         if (knobs.searchFails) return route.abort('internetdisconnected')
         await new Promise(resolve => setTimeout(resolve, knobs.searchDelay))
+        const books = input.formats?.includes('MANGA')
+        const hits = input.search === 'orbit' && !input.categories
+          ? editions.filter(row => books ? input.formats?.includes(row.type) : ['MOVIE', 'TV'].includes(row.type))
+          : books ? [] : answerOf(input.search)
         return route.fulfill({ headers, json: { data: { mediaPage: {
-          settled: true, nodes: answerOf(input.search).map(({ id }) => card(id, false)),
+          settled: true, nodes: hits.map(({ id }) => card(id, false)),
         } } } })
       }
       if (operationName === 'GetMediaDetails' && input?.uri) {

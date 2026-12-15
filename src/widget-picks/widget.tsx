@@ -1,5 +1,5 @@
 import type { WidgetHost } from '@banou/social'
-import type { AnimePick } from './data'
+import type { MediaPick } from './data'
 
 import { css, Global } from '@emotion/react'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -25,23 +25,23 @@ const viewStyle = css`
   .empty p { margin: 0; }
 `
 
-/** The picks as anyone sees them, and Pick anime or Edit picks for the holder in Social's editor. */
+/** The picks as anyone sees them, and Pick media or Edit picks for the holder in Social's editor. */
 const View = ({ host, picks, holder, onEdit, edit }: {
   host: Host
-  picks: readonly AnimePick[]
+  picks: readonly MediaPick[]
   holder: boolean
   onEdit: () => void
   edit: { current: HTMLButtonElement | null }
 }) => {
   const root = useRef<HTMLDivElement>(null)
   useFit(host, root)
-  const open = (pick: AnimePick) => { void host.open(stubLink(pick)).catch(() => false) }
+  const open = (pick: MediaPick) => { void host.open(stubLink(pick)).catch(() => false) }
   if (picks.length === 0) {
     return (
       <div ref={root} css={viewStyle} data-state="empty">
         <div className="empty">
           <p>{t(MESSAGES.none)}</p>
-          {holder && <button ref={edit} type="button" css={buttonStyle} className="primary" data-edit onClick={onEdit}>{t(MESSAGES.pickAnime)}</button>}
+          {holder && <button ref={edit} type="button" css={buttonStyle} className="primary" data-edit onClick={onEdit}>{t(MESSAGES.pickMedia)}</button>}
         </div>
       </div>
     )
@@ -65,10 +65,11 @@ const View = ({ host, picks, holder, onEdit, edit }: {
  */
 export const Widget = ({ told, host }: { told: { data?: unknown, editing?: unknown }, host: Host }) => {
   const holder = told.editing === true
-  const [picking, setPicking] = useState(false)
+  const picks = readPicks(told.data)
+  const [picking, setPicking] = useState<'initial' | 'manual' | null>(() => holder && !picks.length ? 'initial' : null)
   const edit = useRef<HTMLButtonElement>(null)
   const was = useRef(false)
-  const shown = picking && holder
+  const shown = picking !== null && holder
   // back from the picker, the focus goes to the button that opened it
   useLayoutEffect(() => {
     if (was.current && !shown) edit.current?.focus()
@@ -78,8 +79,8 @@ export const Widget = ({ told, host }: { told: { data?: unknown, editing?: unkno
     <>
       <Global styles={globalStyle}/>
       {shown
-        ? <Picker host={host} saved={readPicks(told.data)} onClose={() => setPicking(false)}/>
-        : <View host={host} picks={readPicks(told.data)} holder={holder} onEdit={() => setPicking(true)} edit={edit}/>}
+        ? <Picker host={host} saved={picks} focusSearch={picking === 'manual'} onClose={() => setPicking(null)}/>
+        : <View host={host} picks={picks} holder={holder} onEdit={() => setPicking('manual')} edit={edit}/>}
     </>
   )
 }

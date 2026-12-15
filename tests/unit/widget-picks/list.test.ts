@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import type { AnimePick } from '../../../src/widget-picks/data'
+import type { MediaPick } from '../../../src/widget-picks/data'
 
 import { added, focusAfterRemove, holds, moved, offerOf, removed } from '../../../src/widget-picks/list'
 
 // What the picker does to the holder's list at each press, before it saves the result.
 
-const picks = (count: number): AnimePick[] => Array.from({ length: count }, (_, index): AnimePick => `ag:(show:${index+1})`)
-const FRIEREN: AnimePick = 'ag:(first:154587,second:52991)'
+const picks = (count: number): MediaPick[] => Array.from({ length: count }, (_, index): MediaPick => `ag:(show:${index+1})`)
+const FRIEREN: MediaPick = 'ag:(first:154587,second:52991)'
 
 describe('Add', () => {
   test('adds a work last', () => {

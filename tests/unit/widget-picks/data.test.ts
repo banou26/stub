@@ -1,9 +1,24 @@
 import { expect, test } from 'vite-plus/test'
-import { bytesOf, dataOf, fits, isPick, MAX_PICKS, readPicks, stubLink, type AnimePick } from '../../../src/widget-picks/data'
+import { bytesOf, dataOf, fits, isPick, linkedTitle, MAX_PICKS, readPicks, stubLink, type MediaPick } from '../../../src/widget-picks/data'
+import { shortenPath } from '../../../src/utils/share-link'
 import { canonicalWidgetData, MAX_WIDGET_DATA_BYTES } from '../../widget-picks-social'
 
 const uri = 'ag:(example:7,another:abc-42,offline:some-9)'
 const other = 'ag:(unknown:900)'
+
+test('Stub links resolve just the source-independent title, including a title absent from search', () => {
+  const book = 'ag:(anilist:119257,malmanga:132214)'
+  expect(linkedTitle('just a title')).toBeUndefined()
+  expect(linkedTitle('https://stub.fkn.app/media/' + encodeURIComponent(book) + '/name?plugins=other')).toBe(book)
+  expect(linkedTitle('https://anime.fkn.app/title/anilist:119257')).toBe('ag:(anilist:119257)')
+  expect(linkedTitle('https://stub.fkn.app/read/' + book + '/edition:1')).toBe(book)
+  const short = shortenPath('/title/' + book)
+  expect(short).toBeTruthy()
+  expect(linkedTitle('https://stub.fkn.app/s/' + short)).toBe(book)
+  for (const link of ['https://example.org/title/' + book, 'https://stub.fkn.app/settings', 'https://stub.fkn.app/title/a:1,2']) {
+    expect(linkedTitle(link)).toBeNull()
+  }
+})
 
 test('only the complete returned addresses are saved, unchanged and in order', () => {
   const payload = { picks: [uri, other], v: 2 }
@@ -35,11 +50,11 @@ test('legacy shelves can be resolved and migrated on the holder’s next edit', 
 })
 
 test('the item and UTF-8 limits never cause an aggregate to be shortened', () => {
-  const picks = Array.from({length: MAX_PICKS + 1}, (_, i): AnimePick => `ag:(example:${i},second:id-${i})`)
+  const picks = Array.from({length: MAX_PICKS + 1}, (_, i): MediaPick => `ag:(example:${i},second:id-${i})`)
   expect(fits(picks.slice(1))).toBe(true)
   expect(fits(picks)).toBe(false)
   expect(readPicks({picks})).toEqual(picks.slice(0, MAX_PICKS))
-  const long = picks.slice(0, 8).map((_, i): AnimePick => `ag:(example:${i},second:${'z'.repeat(290)})`)
+  const long = picks.slice(0, 8).map((_, i): MediaPick => `ag:(example:${i},second:${'z'.repeat(290)})`)
   expect(bytesOf(dataOf(long))).toBeGreaterThan(MAX_WIDGET_DATA_BYTES)
   expect(fits(long)).toBe(false)
   expect(canonicalWidgetData(dataOf(long))).toBeNull()

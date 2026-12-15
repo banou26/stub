@@ -247,7 +247,7 @@ test.describe('a visitor', () => {
 
   test('no pick yet is one line in a document of Social\'s 120 px, and no control', async ({ page }) => {
     await openWidget(page, {})
-    await expect(widget(page).getByText('No anime picked yet.')).toBeVisible()
+    await expect(widget(page).getByText('No picks yet.')).toBeVisible()
     await expect(widget(page).locator('button')).toHaveCount(0)
     // an older Social's frame draws its 1 px border inside the height it gives, so the widget asks 2 px more
     expect([(await sizes(page)).inner, (await harnessOf(page)).panel.height]).toEqual([120, 122])
@@ -295,7 +295,7 @@ test.describe('a visitor', () => {
     await expect(widget(page).locator('[data-pick]').nth(1).locator('[data-art]')).toHaveAttribute('data-art', 'cover')
     expect((await harnessOf(page)).saves).toBe(0)
     await page.evaluate(() => (window as unknown as { harness: { setData: (data: unknown) => void } }).harness.setData({ picks: 'garbage' } as never))
-    await expect(widget(page).getByText('No anime picked yet.')).toBeVisible()
+    await expect(widget(page).getByText('No picks yet.')).toBeVisible()
     expect(errors).toEqual([])
   })
 })
@@ -389,13 +389,14 @@ test.describe('the holder in Social\'s editor', () => {
 
   test('picks, searches, adds, moves and removes, each change saved at once, and keeps nothing in the browser', async ({ page }) => {
     const frame = await openWidget(page, { place: 'editor', editing: 1, width: 1108 })
-    await expect(widget(page).getByText('No anime picked yet.')).toBeVisible()
-    await widget(page).getByRole('button', { name: 'Pick anime' }).click()
+    await expect(widget(page).getByText('No picks yet.')).toBeVisible()
     await expect(widget(page).locator('[data-state="picking"]')).toBeVisible()
     const field = widget(page).getByRole('searchbox', { name: 'Search' })
+    await expect(field).not.toBeFocused()
+    await field.click()
     await expect(field).toBeFocused()
-    await expect(field).toHaveAttribute('placeholder', 'Search anime…')
-    expect((await harnessOf(page)).panel.height).toBe(640)
+    await expect(field).toHaveAttribute('placeholder', 'Title or Stub link')
+    expect((await harnessOf(page)).panel.height).toBeLessThan(260)
     expect((await sizes(page)).content).toBe((await sizes(page)).inner)
 
     // one character asks nothing, two ask once the typing has stopped for 350 ms
@@ -404,12 +405,16 @@ test.describe('the holder in Social\'s editor', () => {
     expect(searches()).toHaveLength(0)
     await field.pressSequentially('rieren', { delay: 40 })
     await expect(widget(page).locator('[data-found]')).toHaveCount(6)
-    expect(searches()).toHaveLength(1)
-    const [search] = searches()
-    expect(search!.input).toEqual({ search: 'frieren', categories: ['ANIME'] })
-    expect(search!.headers['content-type']).toBe('application/json')
-    expect(search!.headers.referer).toBeUndefined()
-    expect(search!.headers.cookie).toBeUndefined()
+    expect((await harnessOf(page)).panel.height).toBe(640)
+    await expect.poll(() => searches().length).toBe(2)
+    expect(searches().map(search => search.input)).toEqual(expect.arrayContaining([
+      { search: 'frieren' }, { search: 'frieren', formats: ['MANGA', 'ONE_SHOT'] },
+    ]))
+    for (const search of searches()) {
+      expect(search.headers['content-type']).toBe('application/json')
+      expect(search.headers.referer).toBeUndefined()
+      expect(search.headers.cookie).toBeUndefined()
+    }
 
     const write = async (count: number) => expect.poll(async () => (await harnessOf(page)).writes.length).toBe(count)
     await select(page, 'Frieren: Beyond Journey’s End')
@@ -455,7 +460,6 @@ test.describe('the holder in Social\'s editor', () => {
   test('only the selected search hit requests details and a cancelled answer never saves', async ({ page }) => {
     knobs.detailDelay = 1100
     await openWidget(page, { place: 'editor', editing: 1 })
-    await widget(page).locator('[data-edit]').click()
     await widget(page).getByRole('searchbox').fill('frieren')
     await expect(widget(page).locator('[data-found]')).toHaveCount(6)
     expect(details()).toHaveLength(0)
@@ -466,6 +470,18 @@ test.describe('the holder in Social\'s editor', () => {
     await select(page, 'Sousou no Frieren 3rd Season')
     await expect.poll(async () => (await harnessOf(page)).writes).toEqual([{ picks: [savedUri(209939)], v: 2 }])
     expect(details().map(one => one.input!.uri)).toContain('ag:(shelf:209939)')
+  })
+
+  test('pasting a Stub title opens details without sending the link to search or losing an existing pick', async ({ page }) => {
+    const anime = savedUri(154587)
+    await openWidget(page, { place: 'editor', editing: 1, data: JSON.stringify({ v: 2, picks: [anime] }) })
+    await widget(page).getByRole('button', { name: 'Edit picks' }).click()
+    const field = widget(page).getByRole('searchbox')
+    await field.fill('https://stub.fkn.app/title/ag:(shelf:970003)/orbit?plugins=ignore')
+    await widget(page).getByRole('button', { name: 'Add Orbit manga' }).click()
+    await expect.poll(async () => (await harnessOf(page)).panel.data).toEqual({ v: 2, picks: [anime, savedUri(970003)] })
+    await expect(field).toHaveValue('')
+    expect(searches()).toHaveLength(0)
   })
 
   test('with 12 picks the 13th is Full and saves nothing', async ({ page }) => {
@@ -643,6 +659,32 @@ test.describe('the holder in Social\'s editor', () => {
 
 test.describe('the holder on a phone', () => {
   test.use(PHONE)
+
+  test('a new panel offers search immediately and saves a mixed shelf using the detail addresses', async ({ page }) => {
+    await openWidget(page, { place: 'editor', editing: 1, width: 312 })
+    const panel = widget(page)
+    const field = panel.getByRole('searchbox')
+    await expect(field).toBeVisible()
+    await expect(field).not.toBeFocused()
+    expect((await harnessOf(page)).panel.height).toBeLessThan(260)
+    await field.fill('orbit')
+    await expect(panel.locator('[data-found]')).toHaveCount(5)
+    const titles = ['Orbit film', 'Orbit manga', 'Orbit webtoon', 'Orbit special', 'Orbit series']
+    const ids = [970001, 970003, 970004, 970005, 970002]
+    const kinds = ['Movie', 'Manga', 'Webtoon', 'One Shot', 'TV']
+    for (const [index, title] of titles.entries()) {
+      await expect(panel.getByRole('button', { name: title, exact: true }).locator('.facts')).toHaveText(`2023 · ${kinds[index]}`)
+      await select(page, title)
+    }
+    await panel.getByRole('button', { name: 'Done' }).click()
+    const data = { picks: ids.map(savedUri), v: 2 }
+    await expect.poll(async () => (await harnessOf(page)).panel.data).toEqual(data)
+    await openWidget(page, { width: 312, data: JSON.stringify(data) })
+    await expect(panel.locator('[data-pick] .title')).toHaveText(titles)
+    await expect(panel.getByRole('searchbox')).toHaveCount(0)
+    await panel.getByRole('link', { name: 'Orbit webtoon' }).click()
+    await expect.poll(async () => (await harnessOf(page)).opened).toEqual(['https://stub.fkn.app/title/' + savedUri(970004)])
+  })
 
   test('the picker switches between the picks and the answers, every control 44 px, nothing cut sideways at 200 percent', async ({ page }) => {
     const frame = await openWidget(page, { place: 'editor', editing: 1, picks: 4, width: 300 })
