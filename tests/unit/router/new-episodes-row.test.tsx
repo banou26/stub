@@ -44,6 +44,7 @@ vi.mock('react-window', async () => {
   }
 })
 
+const { MediaCategory } = await import('../../../src/generated/graphql')
 const { default: NewEpisodes } = await import('../../../src/router/home/new-episodes-row')
 const { default: NewEpisodesPage } = await import('../../../src/router/continue')
 const { MOST } = await import('../../../src/router/home/new-episodes')
@@ -192,4 +193,15 @@ test('a card on the device\'s own list, which names no format, tags what stub\'s
   const host = show([device('stub:1', 'Your Name'), device('stub:2', 'Frieren'), device('stub:3', 'One Piece'), device('stub:4', 'Unknown')])
   act(() => {})
   expect(Object.fromEntries(tags(host))).toStrictEqual({ 'Your Name': 'Movie', Frieren: 'Series', 'One Piece': 'Series', Unknown: undefined })
+})
+
+
+test('Home keeps Continue watching within the selected category', () => {
+  urql.lists = { viewerLists: { lists: [], rows: [
+    row('mal:1', 'Cowboy Bebop', 'FINISHED', 1, ago(DAY)),
+    row('tvmaze:82', 'Live series', 'FINISHED', 2, ago(DAY)),
+  ] } }
+  const host = mount(withIntl(<Router hook={memoryLocation({ path: '/' }).hook}><NewEpisodes category={MediaCategory.Anime}/></Router>))
+  hosts.push(host)
+  expect(cards(host).map(card => card[1])).toEqual(['Cowboy Bebop'])
 })

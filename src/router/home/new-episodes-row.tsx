@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import type { CSSProperties } from 'react'
+import type { HomeTab } from '../../components/category-tabs'
 import type { Kinded } from '../../components/kind-tag'
 import type { StoredWork } from './new-episodes'
 import type { RowCard, RowCellProps } from './card-row'
@@ -10,6 +11,8 @@ import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link } from 'wouter'
 
+import { ANIME_CATALOGUES, siteLists } from '../../site'
+import { originsOfUri } from '../../utils/uri'
 import { gql } from '../../generated'
 import { getRoutePath, Route } from '../path'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
@@ -236,9 +239,16 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
 }
 
 /** Home's row of the newest MOST, under a heading that opens the page of all of them. Nothing at all while none. */
-const NewEpisodes = () => {
+const NewEpisodes = ({ category }: { category?: HomeTab }) => {
   const intl = useIntl()
-  const { episodes, asks } = useNewEpisodes()
+  const { episodes: all, asks } = useNewEpisodes()
+  const episodes = all.filter(({ work, stored }) => {
+    const categories = stored?.categories?.length ? stored.categories : [
+      ...originsOfUri(work.uri).some(origin => ANIME_CATALOGUES.includes(origin)) ? ['ANIME'] : [],
+      ...work.type ? [work.type === 'MOVIE' ? 'MOVIE' : 'SERIES'] : [],
+    ]
+    return siteLists(categories) && (!category || categories.includes(category))
+  })
   return (
     <>
       {asks}
