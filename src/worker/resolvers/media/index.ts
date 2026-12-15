@@ -225,7 +225,7 @@ export const resolvers = {
         let closed = false
         let settles = 0
         let settling: ReturnType<typeof createSettling> | undefined
-        const { subscriptions, insertedUris, close } =
+        const { subscriptions, insertedUris, close, search } =
           proxyRequestToExtractors(
             ctx,
             'MEDIA_PAGE',
@@ -271,6 +271,7 @@ export const resolvers = {
           seeded = uris.length
           return {
             nodes: await sortPage(cards as unknown as Media[], args.input, uris),
+            searchUnavailable: search && search.attempted && !search.reached,
             settled: settling ? settling.settled() && settles === since : undefined,
           }
         }

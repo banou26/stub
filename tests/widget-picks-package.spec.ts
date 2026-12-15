@@ -19,6 +19,7 @@ test('the Social entry saves the aggregate from details and a visitor can use an
   const dir = mkdtempSync(join(tmpdir(), 'stub-picks-package-'))
   const worker = Promise.withResolvers<void>()
   let askedForWorker = false
+  let catalogue: 'blocked' | 'available' | 'empty' = 'blocked'
   try {
     await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: dir } })
     await build({
@@ -73,7 +74,10 @@ test('the Social entry saves the aggregate from details and a visitor can use an
         const item = { id: '990051', type: 'anime', attributes: {
           canonicalTitle: 'Jade Orbit', titles: { en: 'Jade Orbit' }, subtype: 'TV', status: 'finished', episodeCount: 1,
         } }
-        if (url.pathname === '/api/edge/anime') return route.fulfill({ headers: cors, json: { data: [item] } })
+        if (url.pathname === '/api/edge/anime') {
+          if (catalogue === 'blocked') return route.abort('blockedbyclient')
+          return route.fulfill({ headers: cors, json: { data: catalogue === 'empty' ? [] : [item] } })
+        }
         if (url.pathname === '/api/edge/anime/990051') return route.fulfill({ headers: cors, json: {
           data: { ...item, relationships: { mappings: { data: [{ id: '7' }] } } },
           included: [{ id: '7', type: 'mappings', attributes: { externalSite: 'anilist/anime', externalId: '990052' } }],
@@ -112,6 +116,13 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     await expect(editor.getByText('Searching...')).toBeVisible()
     expect(requests).toEqual([])
     worker.resolve()
+    // The source can turn a failed request into an empty page. It must still be
+    // possible to repeat the search after the widget regains catalogue access.
+    await expect(editor.getByText('Search did not answer.')).toBeVisible({ timeout: 20_000 })
+    await expect(editor.getByText(/Nothing matches/)).toHaveCount(0)
+    catalogue = 'available'
+    await editor.getByRole('button', { name: 'Retry' }).click()
+    await expect(editor.getByRole('searchbox')).toHaveValue('Jade Orbit')
     const hit = editor.locator('[data-found]').first()
     await expect(hit).toHaveAttribute('data-found', 'ag:(kitsu:990051)', { timeout: 15_000 })
     await hit.getByText('Jade Orbit', { exact: true }).click({ timeout: 5_000 })
@@ -120,6 +131,10 @@ test('the Social entry saves the aggregate from details and a visitor can use an
     await editor.locator('[data-add]').click({ timeout: 15_000 })
     const writes = () => page.evaluate(() => (window as unknown as Fixture).writes)
     await expect.poll(writes).toEqual([{ picks: [uri], v: 2 }])
+    catalogue = 'empty'
+    await editor.getByRole('searchbox').fill('Unlisted title')
+    await expect(editor.getByText('Nothing matches “Unlisted title”.')).toBeVisible()
+    await expect(editor.getByRole('button', { name: 'Retry' })).toHaveCount(0)
     const visitor = await mount(SOCIAL, 'anilist', (await writes())[0])
     await expect(visitor.locator('[data-pick]')).toHaveText('Jade Orbit revisited', { timeout: 20_000 })
     await visitor.locator('[data-pick] a').click()

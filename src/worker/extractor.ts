@@ -47,7 +47,7 @@ import { resolveMedia } from './graph/read'
 import { canBeContained, describeEvidence, hasEvidence, isRunAnswerFrom, printableToken, similarAskKey, type SimilarOutcome } from '../sources/similar'
 import { CONTAINING_MEDIA_DOCUMENT, SIMILAR_MEDIA_DOCUMENT } from './similar-document'
 import { heldViewerLanguages } from '../viewer-languages'
-import { closeRoot, descend, openRoot, readContext, stamp, type RootOperation } from './request-context'
+import { closeRoot, contextOf, descend, openRoot, readContext, stamp, type RequestContext, type RootOperation } from './request-context'
 
 export type ExtractorServerContext = YogaInitialContext & {
   fetch: typeof fetch
@@ -433,6 +433,10 @@ export type ExtractorOptions = {
   context?: () => Record<string, unknown>
 }
 
+// Some sources return an empty page on a network error. Observe the request
+// before that fallback, keeping concurrent searches and retries independent.
+const searches = new WeakMap<RequestContext, { attempted: boolean, reached: boolean }>()
+
 export const makeExtractor = (
   extractor: ExtractorDefinition,
   { responseCache = true, ingest = true, context }: ExtractorOptions = {}
@@ -453,6 +457,18 @@ export const makeExtractor = (
   }
 
   const server = createYoga<Omit<ExtractorServerContext, keyof YogaInitialContext>, ExtractorUserContext>({
+    context: ({ params, fetch }) => {
+      const root = contextOf(params.variables?.input?.context?.token)
+      const search = root && searches.get(root)
+      if (!search) return {}
+      const tracked: typeof fetch = async (input, init) => {
+        search.attempted = true
+        const response = await fetch(input, init)
+        if (response.ok) search.reached = true
+        return response
+      }
+      return { fetch: tracked }
+    },
     schema: createSchema<Omit<ExtractorServerContext, keyof YogaInitialContext>>({
       typeDefs,
       resolvers: merge(defaultResolvers(originData), extractor.resolvers) as Resolvers
@@ -987,6 +1003,9 @@ export const proxyRequestToExtractors = (
     return bookOnly?.() ? sources.filter(entry => !entry.videoOnly) : sources
   }
   const root = openRoot(operation)
+  const search = operation === 'MEDIA_PAGE' && ctx.params.variables?.input?.search
+    ? { attempted: false, reached: false } : undefined
+  if (search) searches.set(root, search)
   const insertedUris = new Set<string>()
   const answeredPlugins = new Set<ExtractorEntry>()
   const onResult = extractUris ? collectUris(extractUris, insertedUris) : undefined
@@ -1048,6 +1067,7 @@ export const proxyRequestToExtractors = (
   return {
     subscriptions: fanout.subscriptions,
     insertedUris,
+    search,
     askOrigins,
     /** the root context of this fan-out, for a consumer that asks other origins on the page's behalf */
     root,

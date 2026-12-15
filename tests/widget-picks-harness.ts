@@ -48,7 +48,7 @@ export const buildHarness = async () => {
 }
 
 /** What the made hosts do now, changed between steps. */
-export type Knobs = { coverFails: (file: string) => boolean, searchFails: boolean, searchDelay: number, title?: (id: number) => string | undefined, unavailable?: boolean, detailDelay?: number }
+export type Knobs = { coverFails: (file: string) => boolean, searchFails: boolean, booksUnavailable?: boolean, searchDelay: number, title?: (id: number) => string | undefined, unavailable?: boolean, detailDelay?: number }
 
 export const knobsOf = (): Knobs => ({ coverFails: () => false, searchFails: false, searchDelay: 100 })
 
@@ -130,6 +130,9 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
         if (knobs.searchFails) return route.abort('internetdisconnected')
         await new Promise(resolve => setTimeout(resolve, knobs.searchDelay))
         const books = input.formats?.includes('MANGA')
+        if (books && knobs.booksUnavailable) return route.fulfill({ headers, json: { data: {
+          mediaPage: { settled: true, nodes: [], searchUnavailable: true },
+        } } })
         const hits = input.search === 'orbit' && !input.categories
           ? editions.filter(row => books ? input.formats?.includes(row.type) : ['MOVIE', 'TV'].includes(row.type))
           : books ? [] : answerOf(input.search)

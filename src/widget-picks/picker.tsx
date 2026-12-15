@@ -183,7 +183,8 @@ const Results = ({ term, picks, add, retry }: Actions & { term: string, retry: (
   if (selected) return <Selection key={selected.uri} uri={selected.uri} card={selected} picks={picks} add={add} cancel={() => select(undefined)}/>
   const items = combined(video.data?.mediaPage.nodes ?? [], reading.data?.mediaPage.nodes ?? [])
   const settled = [video, reading].every(result => result.error || result.data?.mediaPage.settled)
-  if (!items.length && settled && (video.error || reading.error)) return (
+  const failed = [video, reading].some(result => result.error || result.data?.mediaPage.searchUnavailable)
+  if (!items.length && settled && failed) return (
     <p className="line">{t(MESSAGES.searchFailed)}<button type="button" css={buttonStyle} data-retry onClick={retry}>{t(MESSAGES.retry)}</button></p>
   )
   if (!items.length) return <p className="line">{settled ? t(MESSAGES.nothing, { term }) : t(MESSAGES.searching)}</p>

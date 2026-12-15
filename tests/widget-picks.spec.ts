@@ -577,6 +577,18 @@ test.describe('the holder in Social\'s editor', () => {
     })
   }
 
+  test('unavailable reading sources do not hide video matches or turn a missing book into a confirmed miss', async ({ page }) => {
+    knobs.booksUnavailable = true
+    await openWidget(page, { place: 'editor', editing: 1 })
+    const picker = widget(page)
+    await picker.getByRole('searchbox').fill('orbit')
+    await expect(picker.locator('[data-found] .title')).toHaveText(['Orbit film', 'Orbit series'])
+    await expect(picker.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+    await picker.getByRole('searchbox').fill('Unlisted title')
+    await expect(picker.getByRole('button', { name: 'Retry' })).toBeVisible()
+    await expect(picker.getByText(/Nothing matches/)).toHaveCount(0)
+  })
+
   test('a catalogue search that fails offers Retry', async ({ page }) => {
     knobs.searchFails = true
     await openWidget(page, { place: 'editor', editing: 1, picks: 1 })

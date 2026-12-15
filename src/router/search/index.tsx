@@ -89,6 +89,7 @@ const SEARCH_MEDIA_PAGE = gql(`
   subscription SearchMediaPage($input: MediaPageInput!, $shortDescriptionInput: MediaShortDescriptionInput!) {
     mediaPage(input: $input) {
       settled
+      searchUnavailable
       nodes {
         ...SearchCard
       }

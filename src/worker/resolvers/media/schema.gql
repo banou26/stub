@@ -810,6 +810,8 @@ type MediaPage {
   nodes: [Media!]!
   """Whether every source asked about this page has settled: answered for the last time, failed, or been out for 30 seconds."""
   settled: Boolean
+  """True when a search tried to reach catalogues but received no successful HTTP response."""
+  searchUnavailable: Boolean
 }
 
 """
