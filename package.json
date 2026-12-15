@@ -4,7 +4,8 @@
   "description": "Anime, shows, movies, manga and webtoons in one place: every source merged into one page per title, videos played and tracked on your own accounts, reads opened where they are published.",
   "keywords": [
     "fkn",
-    "fkn-type:app"
+    "fkn-type:app",
+    "fkn-widget:social-widget@1"
   ],
   "license": "MIT",
   "repository": {
