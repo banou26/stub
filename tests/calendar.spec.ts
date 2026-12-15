@@ -144,6 +144,27 @@ const boxes = (locator: Locator) => locator.evaluateAll(elements => elements.map
   const { x, y, width, height } = element.getBoundingClientRect()
   return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }
 }))
+
+test('Home puts a compact release calendar before Current season and keeps it off Reads', async ({ page }) => {
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await open(page, { path: '/' })
+    const calendar = page.locator('[data-home-calendar]')
+    await expect(calendar.locator('li b')).toHaveText(['Spec Evening', LONG, 'Spec Late Night'])
+    const season = page.getByRole('heading', { name: 'Current season' })
+    expect((await calendar.boundingBox())!.y).toBeLessThan((await season.boundingBox())!.y)
+    await expect(calendar.locator('button')).toHaveCount(7)
+    await expect(calendar.locator('[data-date="2026-12-21"]')).toBeDisabled()
+    await calendar.locator('[data-date="2026-12-17"]').click()
+    await expect(calendar.locator('li b')).toHaveText(['Spec Thursday 1', 'Spec Thursday 2', 'Spec Thursday 3'])
+    expect(await overflowX(page)).toBe(0)
+    await page.locator('.category-bar').getByRole('button', { name: 'Reads' }).click()
+    await expect(calendar).toHaveCount(0)
+    await page.locator('.category-bar').getByRole('button', { name: 'All' }).click()
+    await calendar.getByRole('link', { name: 'Calendar', exact: true }).click()
+    await expect(page).toHaveURL(at('stub.localhost', '/calendar'))
+  }
+})
 /** Every release shown, by the day its section names, as `YYYY-MM-DD: title`. */
 const shown = (page: Page) => days(page).evaluateAll(sections => sections.flatMap(section =>
   [...section.querySelectorAll('a.card .title')].map(title => `${section.getAttribute('data-day')}: ${title.textContent}`)))

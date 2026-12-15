@@ -143,7 +143,7 @@ test('a home category tab takes its full height the instant its styles arrive', 
   expect(heights.first, 'Current season must not move as the tabs fade in').toBe(heights.final)
 })
 
-test('the New episodes row lands under Current season, headed as it is, and its heading opens a page of them all', async ({ page }) => {
+test('compact Continue watching precedes the catalogue and its heading opens a page of full-size cards', async ({ page }) => {
   test.setTimeout(600_000)
   const recommendedAsked: unknown[] = []
   await page.route('https://graphql.anilist.co/', route => {
@@ -155,7 +155,7 @@ test('the New episodes row lands under Current season, headed as it is, and its 
     await page.setViewportSize({ width, height })
     await page.goto(`${origin}/`)
     await expect(season(page)).toBeVisible({ timeout: 60_000 })
-    top[width] = (await box(season(page))).y
+    top[width] = (await box(page.locator('.home-row').first())).y
   }
   await page.goto(`${origin}/continue`)
   await expect(page.getByText('No new episodes', { exact: true }), 'nothing watched yet').toBeVisible({ timeout: 60_000 })
@@ -189,8 +189,9 @@ test('the New episodes row lands under Current season, headed as it is, and its 
     const count = await settledCount(row)
     expect(count, 'the control: enough of them to run past a 390 px screen').toBeGreaterThanOrEqual(3)
     const [own, theirs] = [await box(heading(page)), await box(season(page))]
-    expect.soft(theirs.y, `${width}: Current season's top, as before the row landed`).toBe(top[width])
-    expect.soft(own.y, `${width}: the row sits under Current season`).toBeGreaterThan(theirs.y)
+    const watching = page.locator('[data-continue-watching]')
+    expect((await box(watching)).y, `${width}: Continue watching takes the first row`).toBe(top[width])
+    expect(own.y, `${width}: the row precedes Current season`).toBeLessThan(theirs.y)
     expect([own.x, own.height], `${width}: the heading is Current season's size and place`).toEqual([theirs.x, theirs.height])
     expect(await painted(heading(page)), `${width}: nothing paints over the heading`).toBe('itself')
     const recommended = page.locator('[data-recommendations] h2')
@@ -200,17 +201,17 @@ test('the New episodes row lands under Current season, headed as it is, and its 
     expect((await box(recommended)).y, `${width}: Recommended for you sits under New episodes`).toBeGreaterThan((await box(heading(page))).y)
     const seasonRow = page.locator('.home-row', { has: season(page) })
     const [ownCard, theirCard] = [await box(row.first()), await box(seasonRow.locator('.category-item').first())]
-    expect([ownCard.width, ownCard.height], `${width}: a card is Current season's size`).toEqual([theirCard.width, theirCard.height])
-    expect(ownCard.width, `${width}: the size of the viewport's cards`).toBe(width === 390 ? 150 : 250)
+    expect(ownCard.width, `${width}: a compact card fits more words`).toBeGreaterThan(theirCard.width)
+    expect(ownCard.height, `${width}: a compact card is less than half a poster tall`).toBeLessThan(theirCard.height / 2)
+    expect(theirCard.width, `${width}: the size of the catalogue cards`).toBe(width === 390 ? 150 : 250)
     // the device's own list names no format, stub's merged data does
     const tags = row.locator('.kind-tag')
     await expect(tags, `${width}: every card is tagged`).toHaveCount(count)
     const tag = await box(tags.first())
     expect(tag.x > ownCard.x && tag.x + tag.width < ownCard.x + ownCard.width && tag.y > ownCard.y && tag.y + tag.height < ownCard.y + ownCard.height, `${width}: the tag sits inside its card`).toBe(true)
     expect(await seasonRow.locator('.category-item .information .title').first().evaluate(title => getComputedStyle(title).fontSize), `${width}: a card's title fits its card`).toBe(width === 390 ? '16px' : '22px')
-    // the space above the row's heading, from the bottom of the row before it, both read at one scroll position
-    const [headingNow, seasonNow] = [await box(heading(page)), await box(seasonRow)]
-    expect(headingNow.y - (seasonNow.y + seasonNow.height), `${width}: room between Current season and New episodes`).toBeGreaterThanOrEqual(width === 390 ? 25 : 40)
+    const [watchNow, seasonNow] = [await box(watching), await box(seasonRow)]
+    expect(seasonNow.y - (watchNow.y + watchNow.height), `${width}: room between Continue watching and Current season`).toBeGreaterThanOrEqual(width === 390 ? 25 : 40)
     if (width === 390) {
       const last = await box(row.last())
       expect(last.x + last.width, 'the control: the row holds more than the phone shows').toBeGreaterThan(width)
@@ -524,7 +525,8 @@ test('Continue watching is as it was with Continue reading under it, which is no
     await page.goto(`${origin}/`)
     await expect(reading(page).locator('a.card'), `${width}: the control, a book being read`).toHaveCount(1, { timeout: 60_000 })
     expect(await look(), `${width}: Continue watching as it was`).toEqual(before[width])
-    expect(await watching.evaluate(row => row.nextElementSibling?.querySelector('h2.title')?.textContent), `${width}: Continue reading right under it`).toBe('Continue reading')
+    expect((await box(watching)).y).toBeLessThan((await box(season(page))).y)
+    expect((await box(season(page))).y).toBeLessThan((await box(reading(page))).y)
     expect(await reading(page).evaluate(row => Boolean(row.nextElementSibling?.querySelector('[data-recommendations]'))), `${width}: Recommended for you under Continue reading`).toBe(true)
     expect(await overflowX(page), `${width}: nothing scrolls sideways`).toBe(0)
   }

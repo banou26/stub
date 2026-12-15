@@ -6,6 +6,7 @@ import { useIntl } from 'react-intl'
 import { gql } from '../../generated'
 import { BookShelf, MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
 import HomeTheater from './theater'
+import { HomeCalendar } from './calendar'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
 import ContinueReading from './continue-reading-row'
@@ -29,6 +30,7 @@ const GET_RELEASING_MEDIA_PAGE = gql(`
         type
         categories
         episodeCount
+        nextAiringEpisode { episodeNumber airingAt }
         titles {
           language
           title
@@ -213,12 +215,9 @@ const Index = () => {
           )
           : undefined
       }
+      {!books && <NewEpisodes category={category}/>}
+      {!books && category !== MediaCategory.Movie && <HomeCalendar season={nodes.season} series={shown.includes('shows') ? nodes.shows : []}/>}
       {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
-      {/*
-        the trackers keep anime alone; under the season, which they would push down when the lists answer. AniList's
-        picks are anime of every format, so neither the Series nor the Movies tab's
-      */}
-      {(site === 'anime' || site === 'stub') && !books && <NewEpisodes/>}
       {listsBooks() && (!category || books) && <ContinueReading/>}
       {(site === 'anime' || site === 'stub') && (!category || category === MediaCategory.Anime) && <Recommended/>}
       {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
