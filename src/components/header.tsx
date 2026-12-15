@@ -5,7 +5,7 @@ import {
   autoUpdate, flip, FloatingFocusManager, FloatingPortal, offset, shift,
   useDismiss, useFloating, useInteractions, useRole
 } from '@floating-ui/react'
-import { CalendarDays, ChevronDown, ListVideo, Search, Settings, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ListVideo, Menu, Search, Settings, X } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 import { Link, useLocation, useRoute, useSearch } from 'wouter'
 import { useEffect, useRef, useState } from 'preact/hooks'
@@ -24,6 +24,7 @@ import { offersCalendar, site, siteLinks } from '../site'
 import { loadAccount, loadDevice } from '../plugin-list'
 import { readPluginUris, writePluginUris } from '../utils/plugin-links'
 import { useSetting } from '../utils/use-setting'
+import { useMediaQuery } from '../utils/use-media-query'
 
 const PLACEHOLDERS = defineMessages({
   anime: { id: 'Search anime…', defaultMessage: 'Search anime…' },
@@ -52,8 +53,9 @@ const LINKS_FROM = 1240
 
 // below this the calendar's icon waits in the wordmark's menu, where Calendar always is: from it, with the links folded
 // below LINKS_FROM, the search keeps its whole 38rem beside the icon in every language on stub and anime (2026-12-13).
-// A host with no site links has no such menu, so there the icon stands beside My list's down to its 630 px instead
+// A host with no site links keeps both icons down to 630 px, then gives them their own menu.
 const CALENDAR_FROM = 1024
+const NARROW = '(max-width: 629px)'
 
 // the word stays the link's name, and the link a 24 px target, as wide as the site arrow beside it
 const ICON_ALONE = `
@@ -470,12 +472,7 @@ const style = css`
     display: none;
   }
 
-  /* the row's one optional button: below this it leaves the search field under 200 px from 480 px, and below 480 it
-     pushes the search button into the wordmark (24 px over at 360, measured 2026-10-30); since the icon joined the
-     wordmark, at 620 it left the anime site's placeholder 4 px in tests/sites.spec.ts's WIDER_FONT (2026-11-05). The
-     calendar's icon, the one way in on a host with no wordmark menu, goes with it: beside My list's from here the search
-     kept 214 px or more on 127.0.0.1 in en, ru, de and the pseudo-language in WIDER_FONT (2026-12-13) */
-  @media (max-width: 629px) {
+  @media ${NARROW} {
     .list-link,
     .calendar-link {
       display: none;
@@ -523,6 +520,32 @@ const style = css`
   /* the row's ends leave comfortable room beside the search button at 380 px and below */
   @media (max-width: 380px) {
     padding: 0 0.4rem;
+  }
+
+  .menu-button {
+    display: grid;
+    place-items: center;
+    width: 4rem;
+    height: 4.4rem;
+    color: #ddd;
+    border-radius: 0.7rem;
+    border: none;
+    padding: 0;
+    background: none;
+    cursor: pointer;
+    &[aria-expanded='true'] { color: #fff; background: #272727; }
+  }
+  &:has(.menu-button) {
+    .logo { display: flex; align-items: center; justify-content: center; min-height: 4rem; }
+    @media (max-width: 339px) {
+      padding-inline: 0.2rem;
+      .menu-button { width: 3.2rem; }
+      .actions { gap: 0.3rem; }
+    }
+    @media (min-width: 480px) and (max-width: 519px) {
+      padding-inline: 1rem;
+      gap: 0.6rem;
+    }
   }
 
   /* in the reader's bar, which is fixed itself: the site's controls and the chapter's in its one row */
@@ -584,6 +607,10 @@ const currentSiteStyle = css`
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 
+  @media ${NARROW} {
+    .item { min-height: 4.4rem; }
+  }
+
   [aria-current='page'] {
     color: #fff;
   }
@@ -638,7 +665,7 @@ const SiteLinks = ({ className, current }: { className?: string, current: string
  * The wordmark goes home on a tap. On a host with site links, the arrow before it opens them as a menu, and so does a
  * long press on the wordmark itself.
  */
-const Wordmark = ({ current, home }: { current: string, home: string }) => {
+const Wordmark = ({ current, home, narrow }: { current: string, home: string, narrow: boolean }) => {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
   const press = useRef<{ at: number, timer: ReturnType<typeof setTimeout>, opened?: true }>(undefined)
@@ -663,18 +690,24 @@ const Wordmark = ({ current, home }: { current: string, home: string }) => {
     clearTimeout(press.current?.timer)
     press.current = undefined
   }
-  const hasMenu = siteLinks.length > 0
+  const sites = siteLinks.length > 0
+  const hasMenu = sites || narrow
   const [onCalendar] = useRoute(getRouterRoutePath(Route.CALENDAR))
+  const [onList] = useRoute(getRouterRoutePath(Route.LIST))
+  useEffect(() => {
+    if (!hasMenu) setOpen(false)
+    return release
+  }, [hasMenu])
 
   const wordmark = (
     // "home, from the top": the rule in router/scroll-reset.ts keeps the home page still under its
     // modal and on itself, and the wordmark is the one link that means the top of it anyway
     <Link
       to={home}
-      className={hasMenu ? 'logo sites-menu' : 'logo'}
+      className={sites ? 'logo sites-menu' : 'logo'}
       // a brand lockup does not mirror: right to left too, the icon stays at the word's left
       dir="ltr"
-      {...(hasMenu
+      {...(sites
         ? {
           onPointerDown: (event: PointerEvent) => {
             if (event.button !== 0) return
@@ -723,8 +756,8 @@ const Wordmark = ({ current, home }: { current: string, home: string }) => {
     <span ref={refs.setReference} className="wordmark">
       <button
         type="button"
-        className="sites-toggle"
-        aria-label={intl.formatMessage({ id: 'Sites', defaultMessage: 'Sites' })}
+        className={sites ? 'sites-toggle' : 'menu-button'}
+        aria-label={sites ? intl.formatMessage({ id: 'Sites', defaultMessage: 'Sites' }) : intl.formatMessage({ id: 'Menu', defaultMessage: 'Menu' })}
         {...getReferenceProps({
           onClick: (event: MouseEvent) => {
             if (open) setOpen(false)
@@ -732,7 +765,7 @@ const Wordmark = ({ current, home }: { current: string, home: string }) => {
           },
         })}
       >
-        <ChevronDown size={16}/>
+        {sites ? <ChevronDown size={16}/> : <Menu size={20} aria-hidden="true"/>}
       </button>
       {wordmark}
       {open && (
@@ -744,11 +777,17 @@ const Wordmark = ({ current, home }: { current: string, home: string }) => {
               css={[menuStyle, currentSiteStyle]}
               {...getFloatingProps({ onClick: () => setOpen(false) })}
             >
-              <SiteLinks current={current} className="item"/>
+              {sites && <SiteLinks current={current} className="item"/>}
               {offersCalendar()
                 ? (
                   <>
-                    <hr/>
+                    {sites && <hr/>}
+                    {narrow && (
+                      <Link to={getRoutePath(Route.LIST)} className="item" aria-current={onList ? 'page' : undefined}>
+                        <ListVideo size={18} aria-hidden="true"/>
+                        {intl.formatMessage({ id: 'My list', defaultMessage: 'My list' })}
+                      </Link>
+                    )}
                     <Link to={getRoutePath(Route.CALENDAR)} className="item" aria-current={onCalendar ? 'page' : undefined}>
                       <CalendarDays size={18} aria-hidden="true"/>
                       {intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })}
@@ -790,6 +829,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
   const intl = useIntl()
   const [path, navigate] = useLocation()
   const inReader = reader !== undefined
+  const narrow = useMediaQuery(NARROW) && !inReader && offersCalendar()
   const Row = inReader ? 'div' : 'header'
   const [onSearch] = useRoute(getRouterRoutePath(Route.SEARCH))
   // The filters live in the query string, so both halves of the box read it: the value shown, and the
@@ -845,7 +885,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
 
   const start = (
     <div className="start">
-      <Wordmark current={current} home={section?.path ?? getRoutePath(Route.HOME)}/>
+      <Wordmark current={current} home={section?.path ?? getRoutePath(Route.HOME)} narrow={narrow}/>
       {!inReader && siteLinks.length > 0 && (
         <nav className="sites">
           <SiteLinks current={current}/>
@@ -878,7 +918,7 @@ const Navigation = ({ docked, reader }: { docked?: boolean, reader?: ComponentCh
           type="text"
           value={query}
           enterKeyHint={inReader ? 'search' : undefined}
-          placeholder={inReader || section ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
+          placeholder={inReader || section || narrow ? searchLabel : intl.formatMessage(PLACEHOLDERS[site])}
           aria-label={searchLabel}
           onInput={event => {
             const value = event.currentTarget.value

@@ -2,6 +2,7 @@
 import { mount, unmount, withIntl } from './dom'
 
 import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
@@ -9,7 +10,7 @@ import { memoryLocation } from 'wouter/memory-location'
 // APP-1444 (a release calendar page): the calendar's link sits beside it on the same sites, the only ones whose page
 // answers.
 
-vi.mock('lucide-react', () => ({ CalendarDays: () => null, ChevronDown: () => null, ListVideo: () => null, ScanSearch: () => null, Search: () => null, Settings: () => null, X: () => null }))
+vi.mock('lucide-react', () => ({ CalendarDays: () => null, ChevronDown: () => null, ListVideo: () => null, Menu: () => null, ScanSearch: () => null, Search: () => null, Settings: () => null, X: () => null }))
 vi.mock('../../../src/components/account-widget', () => ({ default: () => null, menuStyle: [] }))
 vi.mock('../../../src/components/party-widget', () => ({ default: () => null }))
 const where = vi.hoisted(() => ({ site: 'anime' }))
@@ -21,7 +22,10 @@ vi.mock('../../../src/site', async importOriginal => {
 const { Header } = await import('../../../src/components/header')
 
 const hosts: HTMLElement[] = []
-afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
+afterEach(() => {
+  while (hosts.length) unmount(hosts.pop()!)
+  vi.unstubAllGlobals()
+})
 
 const links = (site: string) => {
   where.site = site
@@ -44,4 +48,27 @@ test('My list and Settings carry their names and the calendar keeps its icon alo
   expect([...items].map(link => [link.getAttribute('title'), link.textContent])).toEqual([
     ['My list', 'My list'], ['Calendar', ''], ['Settings', 'Settings'],
   ])
+})
+
+test('a narrow embedded header opens both destinations and dismisses the menu when the icons return', () => {
+  const listeners = new Set<() => void>()
+  const query = { matches: true,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  }
+  vi.stubGlobal('matchMedia', () => query)
+  links('stub')
+  const host = hosts.at(-1)!
+  const toggle = () => host.querySelector<HTMLButtonElement>('button[aria-label="Menu"]')
+  expect(toggle()).not.toBeNull()
+  expect(host.querySelector<HTMLInputElement>('form input')?.placeholder).toBe('Search')
+  act(() => toggle()!.click())
+  expect([...document.querySelectorAll('[role="menu"] a')].map(link => link.getAttribute('href'))).toEqual(['/list', '/calendar'])
+  act(() => {
+    query.matches = false
+    listeners.forEach(fn => fn())
+  })
+  expect(document.querySelector('[role="menu"]')).toBeNull()
+  expect(toggle()).toBeNull()
+  expect(host.querySelector<HTMLInputElement>('form input')?.placeholder).toBe('Search anime, shows, movies…')
 })

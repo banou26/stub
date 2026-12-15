@@ -599,7 +599,7 @@ test('the header\'s icon, from 1024 px, and Calendar in the wordmark\'s menu, be
       if (menu) {
         await page.getByRole('button', { name: 'Sites' }).click()
         const item = page.getByRole('menu').getByRole('link', { name: 'Calendar', exact: true })
-        await expect(page.getByRole('menu').getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All', 'Calendar'])
+        await expect(page.getByRole('menu').getByRole('link')).toHaveText(['Movies', 'Series', 'Anime', 'Manga', 'Webtoons', 'All', ...width < 630 ? ['My list'] : [], 'Calendar'])
         await item.click()
         await expect(page, where).toHaveURL(at(host, '/calendar'))
         await expect(page.getByRole('menu'), `${where}: a pick closes it`).toHaveCount(0)
@@ -610,21 +610,43 @@ test('the header\'s icon, from 1024 px, and Calendar in the wordmark\'s menu, be
   }
 })
 
-// a host with no site links (a sandbox tenant, a pages.dev preview) is stub's, and has no wordmark menu to hold Calendar
-test('on a host with no site links the header\'s icon stands beside My list\'s from 630 px, and lands on the calendar', async ({ page }) => {
+test('without site links, My list and Calendar move into one menu below 630 px', async ({ page }) => {
   test.setTimeout(240_000)
-  for (const [width, icon] of [[1920, true], [1024, true], [1023, true], [769, true], [768, true], [630, true], [629, false], [390, false]] as const) {
+  for (const [width, icon] of [[1920, true], [1024, true], [1023, true], [769, true], [768, true], [630, true], [629, false], [480, false], [390, false], [320, false]] as const) {
     const where = `${width} px`
     await page.setViewportSize({ width, height: 800 })
     await open(page, { host: '127.0.0.1', path: '/settings' })
     await expect(page.getByRole('heading', { name: 'Settings' }), where).toBeVisible()
-    await expect(page.locator('header .sites-toggle'), `${where}: the control, no menu`).toHaveCount(0)
+    await expect(page.locator('header .sites-toggle'), `${where}: no site switcher`).toHaveCount(0)
     const link = page.locator('header .actions').getByRole('link', { name: 'Calendar', exact: true })
     const list = page.locator('header .actions').getByRole('link', { name: 'My list', exact: true })
     await (icon ? expect(link, where).toBeVisible() : expect(link, where).toBeHidden())
     await (icon ? expect(list, `${where}: beside My list's`).toBeVisible() : expect(list, `${where}: as My list's`).toBeHidden())
     expect(await overflowX(page), `${where}: nothing scrolls sideways`).toBe(0)
-    if (!icon) continue
+    const toggle = page.getByRole('button', { name: 'Menu', exact: true })
+    if (!icon) {
+      await expect(toggle, where).toBeVisible()
+      const button = (await toggle.boundingBox())!
+      expect(button.height, where).toBeGreaterThanOrEqual(44)
+      expect(button.width, where).toBeGreaterThanOrEqual(width < 340 ? 32 : 40)
+      await toggle.click()
+      const menu = page.getByRole('menu')
+      await expect(menu.getByRole('link')).toHaveText(['My list', 'Calendar'])
+      for (const item of await menu.getByRole('link').all()) expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      await page.keyboard.press('Escape')
+      await expect(toggle).toBeFocused()
+      await toggle.click()
+      await menu.getByRole('link', { name: 'My list', exact: true }).click()
+      await expect(page).toHaveURL(at('127.0.0.1', '/list'))
+      await expect(menu).toHaveCount(0)
+      await toggle.click()
+      await menu.getByRole('link', { name: 'Calendar', exact: true }).click()
+      await expect(page).toHaveURL(at('127.0.0.1', '/calendar'))
+      await expect(menu).toHaveCount(0)
+      expect(await overflowX(page), where).toBe(0)
+      continue
+    }
+    await expect(toggle).toHaveCount(0)
     const [start, search, actions] = await Promise.all([page.locator('header .start'), page.getByRole('textbox', { name: 'Search', exact: true }), page.locator('header .actions')].map(async box => (await box.boundingBox())!))
     expect(search!.width, `${where}: the search keeps My list's 200 px floor`).toBeGreaterThanOrEqual(200)
     expect(start!.x + start!.width, `${where}: nothing overlaps`).toBeLessThanOrEqual(search!.x)
