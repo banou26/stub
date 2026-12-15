@@ -486,6 +486,46 @@ test('stub.fkn.app\'s banner dims a white still so its title, description and ta
 const BOOKS = /^(Chainsaw Man|Omniscient Reader)$/
 const seasonTitles = () => (SEASONS.seasons[seasonKey(mediaSeasonNow())] ?? []).map(record => record.t)
 
+test('reduced motion waits for Play trailer and a white frame remains bright away from the words and tabs', async ({ page }) => {
+  await holdRandom(page, 0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  let requests = 0
+  await page.route('https://youtube.fkn.app/embed/**', route => {
+    requests++
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><body style="background:white"><script>
+        addEventListener('message', event => {
+          if (JSON.parse(event.data).event === 'listening') parent.postMessage({ event: 'onReady' }, event.origin)
+        })
+      </script></body>`,
+    })
+  })
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    const before = requests
+    await page.setViewportSize({ width, height })
+    await page.goto(at('stub.localhost'))
+    const play = banner(page).getByRole('button', { name: 'Play trailer', exact: true })
+    await expect(play).toHaveText('Play trailer')
+    await expect(banner(page).locator('.player-wrapper')).toHaveAttribute('style', /background-image/)
+    expect(requests, 'the player never loaded before the press').toBe(before)
+    await expect(banner(page).locator('iframe')).toHaveCount(0)
+    expect((await play.boundingBox())!.y).toBeLessThan((await banner(page).locator('h1').boundingBox())!.y)
+    await play.click()
+    await expect(banner(page).locator('iframe')).toBeVisible()
+    expect(requests).toBe(before + 1)
+    await expect(banner(page).locator('.short-description')).not.toBeEmpty()
+    const texts = [banner(page).locator('h1'), banner(page).locator('.short-description'), ...[0, 1, 2, 3, 4].map(index => page.locator('.category-bar .tab').nth(index))]
+    const read = await Promise.all(texts.map(text => text.evaluate(textBox)))
+    await page.addStyleTag({ content: '.theater .information *, .category-bar .tab { color: transparent !important; text-shadow: none !important; transition: none !important; }' })
+    const under = (box: Box) => page.screenshot({ clip: box }).then(png => drawnPixels(page, png))
+    for (const { color, box } of read) expect(lowestContrast(color, await under(box)), `${width} px`).toBeGreaterThanOrEqual(4.5)
+    if (width === 1440) expect(await under({ x: 1300, y: 300, width: 40, height: 40 }), 'a bright area away from the words').toEqual([[255, 255, 255]])
+    await page.addStyleTag({ content: '.theater .information::before { display: none !important; }' })
+    expect(lowestContrast(read[0]!.color, await under(read[0]!.box)), 'control without the shading').toBeLessThan(1.5)
+  }
+})
+
 test('stub.fkn.app\'s banner under All lands on a book or a film by the load, past the season\'s titles with neither trailer nor banner, the tabs where they were', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const title = banner(page).locator('.information > .title')

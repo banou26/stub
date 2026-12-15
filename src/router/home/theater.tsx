@@ -15,6 +15,7 @@ import TextEllipsis from '../../components/text-ellipsis'
 import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import { SOURCES_WAIT_MS, THEATER_WAIT_MS, fromGoodSource, holdTheaterPick, isSameShow, mixedCandidates, slowConnection, theaterCandidates, theaterKey, type ConnectionReading, type TheaterListing } from '../../utils/theater'
 import { headerImages, useCoverUrl } from '../../utils/use-cover-url'
+import { useMediaQuery } from '../../utils/use-media-query'
 import { asAggregatedUri } from '../../utils/uri'
 import { bookCategoryOf } from '../../worker/graph/plugins/origins'
 import { onPluginsChange, pluginStatuses } from '../../plugins'
@@ -27,6 +28,8 @@ import { GET_MEDIA_DETAILS, MediaPlay, useSettledOnce } from './media-details'
 import { currentMedia, pageMedium } from './modal-media'
 
 const style = css`
+position: relative;
+overflow-x: clip;
 height: 70vh;
 .player-wrapper {
   position: absolute;
@@ -64,8 +67,11 @@ height: 70vh;
 
 .information {
   position: absolute;
-  inset: 0;
-  inset-inline-start: 10rem;
+  inset-block: 0;
+  inset-inline: 10rem 1.5rem;
+  margin-block: auto;
+  height: max-content;
+  max-height: 100%;
   max-width: 75rem;
   display: flex;
   flex-direction: column;
@@ -95,6 +101,23 @@ height: 70vh;
         outline-offset: 2px;
       }
 
+      &.start-trailer {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.7rem;
+        padding-inline: 1.4rem;
+        width: auto;
+        height: 4.4rem;
+        border-radius: 2.2rem;
+        border: 1px solid rgba(255, 255, 255, 0.65);
+        background: rgba(0, 0, 0, 0.4);
+        font: inherit;
+        font-size: 1.5rem;
+        font-weight: 600;
+        &:hover { background: rgba(0, 0, 0, 0.65); }
+      }
+
       .icon-body {
         position: absolute;
         top: 50%;
@@ -116,6 +139,7 @@ height: 70vh;
     font-weight: bold;
     margin-bottom: 1rem;
     cursor: default;
+    overflow-wrap: anywhere;
   }
 
   .short-description {
@@ -163,6 +187,24 @@ height: 70vh;
 
   .play:hover { background: rgba(255, 255, 255, 0.85); }
   .play:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 2px; }
+}
+
+/* The mask follows the text block as the title wraps. It fades outside the words
+   while leaving the far side of the picture at full brightness. */
+.player-wrapper:not(.still) + .information {
+  isolation: isolate;
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -8rem -18rem;
+    pointer-events: none;
+    background: rgba(0, 0, 0, 0.61);
+    mask-image:
+      linear-gradient(to right, transparent, #000 18rem, #000 calc(100% - 18rem), transparent),
+      linear-gradient(to bottom, transparent, #000 8rem, #000 calc(100% - 8rem), transparent);
+    mask-composite: intersect;
+  }
 }
 
 @media (max-width: 768px) {
@@ -293,6 +335,14 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
     ? undefined
     : trailers.find(trailer => trailer.uri === shownTrailer.current) ?? trailers.at(0)
   shownTrailer.current = trailer?.uri
+  // FTube autoplays on mount, including in the package. A paused player would
+  // already have requested the video before the viewer pressed Play trailer.
+  const reduced = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const [requested, setRequested] = useState<string>()
+  const manual = reduced && trailer?.uri !== requested
+  useEffect(() => {
+    if (!reduced || requested !== trailer?.uri) setRequested(undefined)
+  }, [reduced, requested, trailer?.uri])
   // with no trailer left to play, the show's banner (or cover) stands in, as in the media modal. Read off
   // the listing rather than the pick as held: over the ten picks with the trailer held, the pick as held
   // ended on a 425x600 poster in 3 and never on AniZip's 1920x1080 fanart, which the listing's node drew
@@ -301,12 +351,13 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
   // the backdrop for any higher ranked banner, also one no sharper (Kitsu's 4096x1049 to AniZip's
   // 1920x1080, measured 2026-10-25)
   const backdrop = useCoverUrl(
-    trailer?.url && !readingHome ? undefined : headerImages(listed ?? media),
+    trailer?.url && !manual && !readingHome ? undefined : headerImages(listed ?? media),
     media,
     { box: { width: globalThis.innerWidth, height: globalThis.innerHeight } }
   )
 
   const [playerPaused, setPlayerPaused] = useState(false)
+  const PlaybackIcon = playerPaused ? LucidePlay : LucidePause
   const [playerMuted, setPlayerMuted] = useState(true)
   const [playerVolume, setPlayerVolume] = useState(0.25)
 
@@ -316,13 +367,13 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
 
   // Leave Continue reading just below the header when no catalogue can fill the banner.
   if (readingHome && !media && !waiting) return <div style={{ height: 'calc(var(--stub-header-height) + 2rem)' }}/>
-  const still = (!trailer?.url || readingHome) && backdrop
+  const still = (!trailer?.url || manual || readingHome) && backdrop
   return (
     <div css={style} className='theater'>
       {/* dimmed on stub.fkn.app alone, whose mix draws a book's or a film's picture under the text by design */}
       <div className={still && site === 'stub' ? 'player-wrapper still' : 'player-wrapper'} style={still ? { backgroundImage: `url(${backdrop})` } : undefined}>
         {
-          trailer?.url && (
+          trailer?.url && !manual && (
             <YoutubeMinimalPlayer
               url={trailer.url}
               waitForPlayback={readingHome}
@@ -335,34 +386,39 @@ const HomeHeader = ({ listings, tab = null, readingHome = false }: {
         }
         <div className="shadow"/>
       </div>
-      <div className="information" css={style}>
+      <div className="information">
         {trailer?.url && (
           <div className="player-controls">
             <button
               type="button"
-              className="playback"
-              aria-label={playerPaused
+              className={manual ? 'playback start-trailer' : 'playback'}
+              aria-label={manual || playerPaused
                 ? intl.formatMessage({ id: 'Play trailer', defaultMessage: 'Play trailer' })
                 : intl.formatMessage({ id: 'Pause trailer', defaultMessage: 'Pause trailer' })}
-              onClick={() => setPlayerPaused(paused => !paused)}
+              onClick={() => {
+                if (!manual) return setPlayerPaused(paused => !paused)
+                setPlayerPaused(false)
+                setRequested(trailer.uri)
+              }}
             >
-              {
-                playerPaused
-                  ? <LucidePlay className="icon-outline" size={30} strokeWidth={3} stroke="black" aria-hidden="true"/>
-                  : <LucidePause className="icon-outline" size={30} strokeWidth={3} stroke="black" aria-hidden="true"/>
-              }
-              {
-                playerPaused
-                  ? <LucidePlay className="icon-body" size={30} aria-hidden="true"/>
-                  : <LucidePause className="icon-body" size={30} aria-hidden="true"/>
-              }
+              {manual ? (
+                <>
+                  <LucidePlay size={16} fill="currentColor" aria-hidden="true"/>
+                  {intl.formatMessage({ id: 'Play trailer', defaultMessage: 'Play trailer' })}
+                </>
+              ) : (
+                <>
+                  <PlaybackIcon className="icon-outline" size={30} strokeWidth={3} stroke="black" aria-hidden="true"/>
+                  <PlaybackIcon className="icon-body" size={30} aria-hidden="true"/>
+                </>
+              )}
             </button>
-            <VolumeControl
+            {!manual && <VolumeControl
               defaultMuted={playerMuted}
               onMutedUpdate={setPlayerMuted}
               defaultVolume={playerVolume}
               onVolumeUpdate={volume => setPlayerVolume(volume)}
-            />
+            />}
           </div>
         )}
         {/* held while the hero waits for a show, and no longer, so a row that never fills does not keep it loading */}

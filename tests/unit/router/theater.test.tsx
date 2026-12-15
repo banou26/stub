@@ -405,6 +405,43 @@ test('trailer playback and mute buttons expose accessible names and toggle state
   expect(mute.getAttribute('aria-label')).toBe('Mute')
 })
 
+test.each(['anime', 'stub', 'movie', 'series'] as const)('%s waits for Play trailer under reduced motion and does not start a different trailer', site => {
+  setSite(site)
+  const media = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }
+  vi.stubGlobal('matchMedia', () => media)
+  const { host, shown, backdrop, update } = hero([show('first')])
+  const toggle = () => host.querySelector<HTMLButtonElement>('button.playback')!
+  expect(shown().trailer).toBeUndefined()
+  expect(backdrop()).toContain('first-banner.jpg')
+  expect(toggle().textContent).toBe('Play trailer')
+  expect(host.querySelector('.volume-icon')).toBeNull()
+  const first = toggle()
+  act(() => first.click())
+  expect(shown().trailer).toContain('first')
+  expect(toggle()).toBe(first)
+  expect(toggle().getAttribute('aria-label')).toBe('Pause trailer')
+  update([show('second')])
+  expect(shown().trailer).toBeUndefined()
+  expect(toggle().textContent).toBe('Play trailer')
+})
+
+test('changing the system motion setting while a trailer plays returns to a still image', () => {
+  const listeners = new Set<() => void>()
+  const media = { matches: false,
+    addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+    removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+  }
+  vi.stubGlobal('matchMedia', () => media)
+  const { shown, backdrop } = hero([show('first')])
+  expect(shown().trailer).toContain('first')
+  act(() => {
+    media.matches = true
+    listeners.forEach(fn => fn())
+  })
+  expect(shown().trailer).toBeUndefined()
+  expect(backdrop()).toContain('first-banner.jpg')
+})
+
 // The cluster's id the hero held was retired by the merge, and it picked another show.
 test('the hero keeps its show when its cluster merges with another of the same show', () => {
   vi.spyOn(Math, 'random').mockReturnValue(0)

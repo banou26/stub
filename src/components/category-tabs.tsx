@@ -33,7 +33,7 @@ const style = css`
     padding: 0.5rem 1.3rem;
     border-radius: 2rem;
     border: 1px solid rgba(255, 255, 255, 0.15);
-    background: transparent;
+    background: rgba(0, 0, 0, 0.76);
     color: rgba(255, 255, 255, 0.6);
     font-size: 1.4rem;
     cursor: pointer;
