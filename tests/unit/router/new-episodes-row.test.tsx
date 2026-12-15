@@ -108,6 +108,19 @@ test("asks stub's merged data only about the show airing with no schedule, and d
 // 25 shows that ended, each changed a minute after the next and watched to episode 3 of 12
 const many = Array.from({ length: 25 }, (_, n) => row(`mal:${n}`, `Show ${n}`, 'FINISHED', 3, ago(n * 60_000)))
 
+test('Continue watching uses a short landscape card on Home and keeps its poster on the full page', () => {
+  vi.stubGlobal('innerWidth', 1440)
+  try {
+    const home = show(many)
+    const card = home.querySelector<HTMLElement>('.card')!
+    expect(parseFloat(card.style.width)).toBeGreaterThan(350)
+    expect(parseFloat(card.style.height)).toBeLessThanOrEqual(100)
+    expect(show(many, true).querySelector<HTMLElement>('.card')!.style.height).toBeFalsy()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test(`the row holds the newest ${MOST}, and its page every one, in the same order and the same cards`, () => {
   const onRow = cards(show(many))
   const onPage = cards(show(many, true))

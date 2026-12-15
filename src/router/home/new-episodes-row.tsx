@@ -97,6 +97,56 @@ export const rowStyle = css`
   }
 `
 
+const compactStyle = css`
+  .card {
+    display: grid;
+    grid-template-columns: 31% minmax(0, 1fr);
+    background: #202020;
+    border-radius: 0.8rem;
+
+    img {
+      min-height: 0;
+    }
+    .about {
+      position: static;
+      grid-column: 2;
+      align-self: center;
+      padding: 0.4rem 1rem 0.8rem;
+      background: none;
+      text-shadow: none;
+    }
+    .kind-tag {
+      top: 0.5rem;
+      inset-inline-start: 0.5rem;
+      max-width: calc(31% - 1rem);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .title {
+      font-size: 1.6rem;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+    .facts {
+      flex-wrap: wrap;
+      gap: 0 0.8rem;
+      line-height: 1.3;
+      font-size: 1.3rem;
+    }
+    @media (max-width: 510px) {
+      .about { padding-inline: 0.6rem; }
+      .title { font-size: 1.3rem; }
+      .facts { font-size: 1.2rem; }
+      .kind-tag {
+        font-size: 1rem;
+        padding: 0.2rem 0.3rem;
+        inset-inline-start: 0.2rem;
+        max-width: calc(31% - 0.4rem);
+      }
+    }
+  }
+`
+
 type Answer = StoredWork & Kinded & { settled?: boolean | null }
 
 /** Asks stub's merged data what is out of one work, and hands each answer to `onAnswer`. */
@@ -195,9 +245,9 @@ const NewEpisodes = () => {
       {
         episodes.length
           ? (
-            <section css={rowStyle} className='home-row'>
+            <section css={[rowStyle, compactStyle]} className='home-row' data-continue-watching>
               <RowTitle title={intl.formatMessage({ id: 'Continue watching', defaultMessage: 'Continue watching' })} to={getRoutePath(Route.CONTINUE)}/>
-              <CardRow name='new-episodes' count={Math.min(episodes.length, MOST)} cell={Cell} cellProps={{ episodes }}/>
+              <CardRow compact name='new-episodes' count={Math.min(episodes.length, MOST)} cell={Cell} cellProps={{ episodes }}/>
             </section>
           )
           : undefined
