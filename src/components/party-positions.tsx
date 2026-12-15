@@ -167,7 +167,7 @@ const Positions = ({ link, embed, path, owner, members }: Props & { path: string
             <button type="button" style={{ left: group.left }} aria-label={labels.map(label => label.name + ' ' + label.time).join(', ')}
               onClick={event => event.currentTarget.focus({ preventScroll: true })}
               onKeyDown={event => { if (event.key === 'Escape') event.currentTarget.blur() }}>
-              <span style={{ backgroundColor: colour(first.id) }}>{initial}{labels.length > 1 ? '+' + (labels.length - 1) : ''}</span>
+              <span style={{ backgroundColor: colour(first.id) }}>{initial}{labels.length > 1 ? intl.formatNumber(labels.length - 1, { signDisplay: 'always' }) : ''}</span>
             </button>
             <div className="positions-tip" aria-hidden="true" style={{ left: Math.max(0, Math.min(group.left - 95, width - 190)) }}>
               {labels.map(label => <div key={label.id}><bdi>{label.name}</bdi><span>{label.time}</span></div>)}
