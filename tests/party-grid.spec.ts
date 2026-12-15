@@ -47,6 +47,43 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+for (const mode of ['embed', 'plugin']) {
+  test(`party positions stay above the ${mode} seek target and toggle independently`, async ({ page }) => {
+    await page.setViewportSize({ width: 780, height: 520 })
+    await page.goto(`${ORIGIN}${WATCH}#${mode}`)
+    const marks = page.locator('[data-party-positions]')
+    const group = marks.getByRole('button', { name: /Alexandra 1:02:05/ })
+    const seek = page.frameLocator('iframe').getByRole('button', { name: 'Seek' })
+    await expect(group).toHaveText('W+1')
+    await expect(marks.locator('button')).toHaveCount(1)
+    await group.hover()
+    await expect(marks.locator('.positions-tip')).toContainText('Alexandra')
+    await expect(marks.locator('.positions-tip')).toBeVisible()
+    const target = (await seek.boundingBox())!
+    const marker = (await group.boundingBox())!
+    expect(marker.y + marker.height).toBeLessThan(target.y)
+    await seek.click()
+    await expect(page.frameLocator('iframe').getByRole('button', { name: 'Scrubbed' })).toBeVisible()
+    await group.click()
+    await page.mouse.move(1, 1)
+    await expect(marks.locator('.positions-tip')).toBeVisible()
+    await group.press('Escape')
+    await expect(marks.locator('.positions-tip')).toBeHidden()
+    if (mode === 'embed') {
+      await page.frameLocator('iframe').locator('.control-bar').evaluate(el => { (el as HTMLElement).style.opacity = '0' })
+      await expect(group).toBeHidden()
+      await page.frameLocator('iframe').locator('.control-bar').evaluate(el => { (el as HTMLElement).style.opacity = '1' })
+      await expect(group).toBeVisible()
+    }
+    await page.getByRole('button', { name: /Hosting/ }).click()
+    const toggle = page.getByRole('switch', { name: 'Show party positions' })
+    await toggle.click()
+    await expect(marks).toHaveCount(0)
+    await toggle.click()
+    await expect(group).toBeVisible()
+  })
+}
+
 test('the host\'s grid keeps every control in view beside a follower\'s name and time', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 900 })
   await page.goto(`${ORIGIN}${WATCH}`)

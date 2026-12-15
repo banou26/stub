@@ -30,6 +30,7 @@ import SubtitleBrowser, { type SubtitleBrowserPluginPicker } from '../../compone
 import SubtitlePluginPopup from '../../components/subtitle-plugin-popup'
 import PluginPlayer from '../../components/plugin-player'
 import PartyPlayback from '../../components/party-playback'
+import { PartyPositions } from '../../components/party-positions'
 import Placeholder from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import MediaTracking from '../../components/media-tracking'
@@ -1438,6 +1439,9 @@ const Watch = () => {
                       `}
                     />
                   )}
+                {playbackLink && !quickSwitcherOpen && !subtitleBrowserOpen && !stagePicker && (
+                  <PartyPositions link={playbackLink} embed={viaPlugin ? undefined : embedFrame.current ?? undefined}/>
+                )}
                 <UpNext link={playbackLink} next={upNext} chapters={viaPlugin ? fallback : (hasEnding(chapters) || !fallback.length ? chapters : fallback)} stage={stage} episode={params.episodeUri} release={nextRelease} onAdvance={() => { autoAdvanced.current = true; autoplayTarget.current = next?.episode.uri }}/>
                 {quickSwitcherOpen && canSwitchSource
                   ? (

@@ -139,6 +139,9 @@ export type PartyStore = {
    */
   following: () => boolean
   setFollowing: (on: boolean) => void
+  /** Whether this tab shows other members on the seek bar. Reset on joining a new party. */
+  showPositions: () => boolean
+  setShowPositions: (show: boolean) => void
   /**
    * Say the last thing the host said again, for a guest who wandered off and wants back. Follows playback again,
    * after the re-tell, so the player is applied once, from the freshest.
@@ -229,6 +232,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
   let issued: Grants | undefined
   let grants: Grants = NO_GRANTS
   let following = true
+  let showPositions = true
   // the host's choice of the party's tracks, and the choice in force as every member heard it
   let chosen: Partial<Record<TrackKind, string | null>> = {}
   let partyTracks: Partial<Record<TrackKind, string | null>> = {}
@@ -421,6 +425,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     issued = undefined
     grants = NO_GRANTS
     following = true
+    showPositions = true
     chosen = {}
     partyTracks = {}
     setState({ status: 'active', role, invite: joined.invite, members: 1, self: joined.self.id, owner: joined.owner })
@@ -620,6 +625,8 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     hostPath,
     following: () => following,
     setFollowing: on => { following = on; setState({ ...state }) },
+    showPositions: () => showPositions,
+    setShowPositions: show => { showPositions = show; setState({ ...state }) },
     replay: () => {
       // The state first, since it is the only one carrying a path and a position together, so a scroll
       // or a playback after it lands on the page it was meant for.

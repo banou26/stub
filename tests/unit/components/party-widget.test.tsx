@@ -93,6 +93,21 @@ describe('Play for everyone', () => {
 describe('Follow playback', () => {
   const toggle = () => document.body.querySelector<HTMLInputElement>('input[role="switch"]')
 
+  test('showing positions is a local choice independent of playback and resets on a new party', async () => {
+    await following(HOST_PAGE, { all: [], by: {} })
+    const controls = document.body.querySelectorAll<HTMLInputElement>('input[role="switch"]')
+    expect(controls[1]?.parentElement?.textContent).toBe('Show party positions')
+    expect(current.store.showPositions()).toBe(true)
+    act(() => { controls[1]!.checked = false; controls[1]!.dispatchEvent(new Event('change')) })
+    expect(current.store.showPositions()).toBe(false)
+    expect(current.store.following()).toBe(true)
+    await act(async () => {
+      await current.store.leave()
+      await current.store.join(INVITE)
+    })
+    expect(current.store.showPositions()).toBe(true)
+  })
+
   test('a follower follows by default, the switch shows what the store holds, and turns it off', async () => {
     await following(HOST_PAGE, { all: [], by: {} })
     expect(toggle()?.parentElement?.textContent).toBe('Follow playback')
@@ -242,7 +257,7 @@ describe('the widget\'s English', () => {
     })
     expect(trigger.textContent).toBe('Following2')
     expect(menu()).toEqual([
-      'You are following the host', '2 in the party.', 'Follow playback', 'You can Play/pauseSeekEpisodeSpeedSubtitlesAudio',
+      'You are following the host', '2 in the party.', 'Follow playback', 'Show party positions', 'You can Play/pauseSeekEpisodeSpeedSubtitlesAudio',
       ` ${PLAY}`, 'Catch up', ' Party', ' Leave',
     ])
   })

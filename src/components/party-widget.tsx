@@ -316,6 +316,12 @@ const PartyWidget = () => {
 
   const can = CONTROLS.filter(control => party.may(control))
   const watching = isWatchPath(here) ? here : undefined
+  const positions = watching && live && memberCount > 1 && (
+    <label className="follow">
+      {intl.formatMessage({ id: 'Show party positions', defaultMessage: 'Show party positions' })}
+      <input type="checkbox" role="switch" css={switchStyle} checked={party.showPositions()} onChange={event => party.setShowPositions(event.currentTarget.checked)}/>
+    </label>
+  )
   const now = Date.now()
   const standing = watching && live && state.role === 'host'
     ? [...party.statuses().values()].map(({ status, at }) => shownStatus(status, now - at, watching).s)
@@ -373,6 +379,7 @@ const PartyWidget = () => {
                     </button>
                   </div>
                   <PartyGrants page={watching}/>
+                  {positions}
                   <PartyTracks/>
                   <div className="actions">
                     <button type="button" className="primary" onClick={toParty}><Users size={14}/> {toPartyLabel}</button>
@@ -391,6 +398,7 @@ const PartyWidget = () => {
                     {intl.formatMessage({ id: 'Follow playback', defaultMessage: 'Follow playback' })}
                     <input type="checkbox" role="switch" css={switchStyle} checked={party.following()} onChange={event => party.setFollowing(event.currentTarget.checked)}/>
                   </label>
+                  {positions}
                   {can.length > 0 && (
                     <div className="can">
                       {intl.formatMessage(
