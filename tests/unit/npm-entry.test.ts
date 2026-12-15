@@ -40,6 +40,21 @@ const FILES = {
 }
 
 describe('the npm entry check', () => {
+  test('patches dependencies in source checkouts without requiring patch-package in a consumer', () => {
+    const root = mkdtempSync(join(tmpdir(), 'stub-npm-install-'))
+    try {
+      writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'stub-consumer', scripts: pkg.scripts }))
+      const install = () => execFileSync('npm', ['run', '--silent', 'postinstall'], { cwd: root, encoding: 'utf8' })
+      expect(install()).toBe('')
+      mkdirSync(join(root, 'patches'))
+      mkdirSync(join(root, 'node_modules/patch-package'), { recursive: true })
+      writeFileSync(join(root, 'node_modules/patch-package/index.js'), 'console.log("patched")')
+      expect(install().trim()).toBe('patched')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   test('passes a build that emits the module the manifest names', () => {
     expect(npmEntryProblems(MANIFEST, treeOf(FILES))).toEqual([])
   })
