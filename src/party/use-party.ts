@@ -3,14 +3,11 @@ import type { PartyMessageMeta, PartyState } from './store'
 
 import { useEffect, useState } from 'preact/hooks'
 
+import { useSetting } from '../utils/use-setting'
 import { party } from './index'
 
-/** The party's state, re-rendered as it moves. */
-export const useParty = (): PartyState => {
-  const [state, setState] = useState(party.getState)
-  useEffect(() => party.subscribe(setState), [])
-  return state
-}
+/** Track the room even when its initial member count arrives between mount and subscription. */
+export const useParty = (): PartyState => useSetting(party.getState, party.subscribe)
 
 /** Increments whenever verified Social room presence changes (names, avatars, friend badges). */
 export const usePartyPresence = (): number => {

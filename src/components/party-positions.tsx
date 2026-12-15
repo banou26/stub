@@ -189,7 +189,8 @@ const Positions = ({ link, embed, path, owner, members }: Props & { path: string
 /** Show only active party peers watching this episode. The player's own thumb remains the viewer's position. */
 export const PartyPositions = ({ link, embed }: Props) => {
   const state = useParty()
-  if (state.status !== 'active' || state.members < 2 || !party.showPositions()) return null
+  const shared = state.status === 'active' && state.members > 1
+  if (!shared || !party.showPositions()) return null
   const path = withoutPluginUris(location.pathname + location.search)
   return <Positions key={path} path={path} link={link} embed={embed} owner={state.owner} members={state.members}/>
 }

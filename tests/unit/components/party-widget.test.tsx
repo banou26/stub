@@ -5,6 +5,7 @@ import type { Grants, PartyMessage } from '../../../src/party/protocol'
 import { createPartyStore, type PartyStore } from '../../../src/party/store'
 
 import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
+import { useLayoutEffect } from 'preact/hooks'
 import { act } from 'preact/test-utils'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
@@ -91,6 +92,20 @@ describe('Play for everyone', () => {
 })
 
 describe('Follow playback', () => {
+  test('a room change before the first subscription is visible on the very first menu', async () => {
+    const fake = fakeRoom({ self: 'host', owner: 'host', members: ['host'] })
+    current.store = createPartyStore(api(fake.room), memoryStorage())
+    await current.store.create()
+    const SwitchRoom = () => {
+      useLayoutEffect(() => { void current.store.leave() }, [])
+      return <PartyWidget/>
+    }
+    const location = memoryLocation({ path: HOST_PAGE })
+    const host = mount(withIntl(<Router hook={location.hook} searchHook={location.searchHook}><SwitchRoom/></Router>))
+    hosts.push(host)
+    expect(host.textContent).toContain('Party over')
+  })
+
   const toggle = () => document.body.querySelector<HTMLInputElement>('input[role="switch"]')
 
   test('showing positions is a local choice independent of playback and resets on a new party', async () => {
