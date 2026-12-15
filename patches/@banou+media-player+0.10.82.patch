@@ -1,7 +1,7 @@
 diff --git a/node_modules/@banou/media-player/dist/index.js b/node_modules/@banou/media-player/dist/index.js
 --- a/node_modules/@banou/media-player/dist/index.js
 +++ b/node_modules/@banou/media-player/dist/index.js
-@@ -5091,1 +5091,5 @@
+@@ -5105,1 +5105,5 @@
 -		onPointerCancel: ce,
 +		onPointerCancel: ce,
 +		// Remove this backport with the release containing media-player 7e3a434.
