@@ -474,3 +474,23 @@ test('in German, Play, its release line, its cards, No sources yet and Coming so
     await startLanguage({ language: 'en', languages: ['en-US'] })
   }
 })
+
+test('the Play button shows only unfinished film progress from the same release', async () => {
+  const { savePosition } = await import('../../../src/utils/watch-positions')
+  const bytes = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => bytes.get(key) ?? null,
+    setItem: (key: string, value: string) => bytes.set(key, value),
+  })
+  try {
+    const host = render(episode)
+    const bar = () => host.querySelector<HTMLElement>('a.play [role="progressbar"]')
+    act(() => { savePosition('cr:elsewhere', { time: 540, duration: 1000 }) })
+    expect(bar()).toBeNull()
+    act(() => { savePosition('cr:GX1', { time: 540, duration: 1000 }) })
+    expect(bar()?.style.width).toBe('54%')
+    expect(bar()?.getAttribute('aria-valuenow')).toBe('54')
+    act(() => { savePosition('cr:GX1', { time: 850, duration: 1000 }) })
+    expect(bar()).toBeNull()
+  } finally { vi.unstubAllGlobals() }
+})

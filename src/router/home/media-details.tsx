@@ -22,6 +22,8 @@ import TextEllipsis from '../../components/text-ellipsis'
 import { StarScore, starScoreStyle } from '../../components/media-score'
 import OriginIcon from '../../components/origin-icon'
 import SourceSelector, { RouteLink } from '../../components/source-selector'
+import { FilmProgress, WatchProgress } from '../../components/watch-progress'
+import { isMovieMedia } from './movie'
 import { MEDIA_TRACKING } from '../../components/media-tracking-query'
 import { trackingId } from '../../tracking/aggregate'
 import { AggregatedUri, fromAggregatedUri, matchAggregatedUris } from '../../utils/uri'
@@ -317,10 +319,12 @@ export const MediaPlay = ({ media, fallback = null }: { media: DetailsMedia | nu
   if (!media) return null
   const unreleased = unreleasedOf(media, new Date(now))
   const target = playTarget(media.episodes.map((episode, index) => ({ ...episode, unreleased: unreleased[index]! })), tracked)
+  const film = target && isMovieMedia(media) ? media.episodes.find(episode => episode.uri === target.episodeUri) : undefined
   return target
     ? (
-      <Link className="play" href={getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri: target.episodeUri })}>
+      <Link className="play" style={film ? { position: 'relative', overflow: 'hidden' } : undefined} href={getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri: target.episodeUri })}>
         <LucidePlay size={20} fill="currentColor" aria-hidden="true"/>{intl.formatMessage(PLAY_LABELS[target.label])}
+        {film && <FilmProgress episode={film}/>}
       </Link>
     )
     : fallback
@@ -655,15 +659,6 @@ const episodesStyle = css`
         height: 100%;
         object-fit: cover;
       }
-
-      /* time runs left to right here too, as on the player's seek bar */
-      & > .bar {
-        position: absolute;
-        left: 0;
-        bottom: 0;
-        height: 0.4rem;
-        background-color: rgb(229, 9, 20);
-      }
     }
 
     .content {
@@ -893,10 +888,7 @@ const Episode = (
       <div className="number">{episode.episodeNumber}</div>
       <div className="thumbnail">
         {thumbnail ? <img src={thumbnail} onError={() => setFailedThumbnails(prev => new Set(prev).add(thumbnail))}/> : undefined}
-        {
-          bar === undefined ? undefined
-            : <div className="bar" role="progressbar" aria-label={intl.formatMessage({ id: 'Watched#progress', defaultMessage: 'Watched', description: 'progress' })} aria-valuenow={Math.round(bar * 100)} style={{ width: `${bar * 100}%` }}/>
-        }
+        <WatchProgress share={bar}/>
       </div>
       <div className="content">
         <div className="header">

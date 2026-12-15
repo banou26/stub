@@ -8,6 +8,7 @@ import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
 import Placeholder from '../../components/placeholder'
+import { FilmProgress } from '../../components/watch-progress'
 import { AccessTag, brandColor, MARKS, SourceLink } from '../../components/source-selector'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { serviceLogo } from '../../sources/justwatch/logos'
@@ -134,7 +135,12 @@ const MoviePlay = ({ children, ...film }: FilmProps & { children?: ComponentChil
       }
       <div className="actions">
         {
-          play ? <Link className="play" href={play}><LucidePlay size={20} fill="currentColor" aria-hidden="true"/>{intl.formatMessage({ id: 'Play', defaultMessage: 'Play' })}</Link>
+          play ? (
+            <Link className="play" style={{ position: 'relative', overflow: 'hidden' }} href={play}>
+              <LucidePlay size={20} fill="currentColor" aria-hidden="true"/>{intl.formatMessage({ id: 'Play', defaultMessage: 'Play' })}
+              {film.episode && <FilmProgress episode={film.episode}/>}
+            </Link>
+          )
           : held ? <Placeholder className="play-pending"/>
           : undefined
         }
