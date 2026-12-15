@@ -1204,7 +1204,8 @@ test('the watch page\'s tracking sits under the title, its controls right after 
   const tracking = page.locator('.watch-info .tracking-compact')
   const controls = tracking.locator('.group.edit')
   const trackers = tracking.locator('.group.platforms')
-  await expect(trackers.locator('> *').first()).toBeVisible({ timeout: 30_000 })
+  await expect(trackers.locator('[data-chip="simkl"]')).toBeVisible({ timeout: 30_000 })
+  await expect(trackers.locator('[data-chip].loading')).toHaveCount(0, { timeout: 30_000 })
 
   await page.setViewportSize({ width: 1440, height: 900 })
   const [title, row, edit, chips] = await Promise.all([box(info), box(tracking), box(controls), box(trackers)])

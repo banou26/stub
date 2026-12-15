@@ -477,6 +477,10 @@ const style = css`
     .row, .platforms {
       justify-content: flex-start;
     }
+
+    @media (min-width: 1101px) and (max-width: 1559px) {
+      .platforms { column-gap: 0.6rem; }
+    }
   }
 
   .episode-step {
@@ -492,6 +496,12 @@ const style = css`
     color: #fff;
     text-decoration: none;
     transition: background 0.15s ease;
+
+    /* Keep five tracker chips beside the episode controls on a laptop. */
+    @media (min-width: 1101px) and (max-width: 1559px) {
+      max-width: 21rem;
+      padding-inline: 1.1rem;
+    }
 
     &:hover {
       background: rgb(34, 34, 37);
