@@ -3539,7 +3539,11 @@ test('the expanded book trackers keep their height when Montserrat replaces the 
 
 // Before the worker names the trackers the first draw can already move everything below the row. Count it too.
 for (const language of ['en', 'ja', 'ar', 'de'] as const) {
-  for (const [kind, uri, count] of [['show', RATED, 4], ['book', CHAINSAW_MAN, 3]] as const) {
+  for (const [kind, uri, trackers] of [
+    ['show', RATED, ['anilist', 'mal', 'simkl', 'stub', 'trakt']],
+    ['book', CHAINSAW_MAN, ['anilist', 'mal', 'stub']],
+  ] as const) {
+    const count = trackers.length
     test(`a ${kind}'s trackers keep the row and the content below it in place from its first draw, signed out, in ${language} at 390, 360 and 769 px`, async ({ page }) => {
       test.setTimeout(180_000)
       if (language !== 'en') await page.addInitScript(([key, value]) => {
@@ -3556,6 +3560,7 @@ for (const language of ['en', 'ja', 'ar', 'de'] as const) {
         expect(await row.locator('[data-chip] .login-button').allTextContents(), `${where}: signed out of each site`).toEqual(Array<string>(count - 1).fill(login))
         const settled = (await row.boundingBox())!.height
         const all = await rowBelow(page)
+        expect(all.at(-1)!.chips, where).toEqual(trackers)
         expect(all[0]!.chips, `${where}: measured before the worker named any tracker`).toHaveLength(0)
         // Signed-out book trackers can answer at once. The unnamed places are the only loading frame then.
         expect(all[0]!.widths, `${where}: a place for each tracker`).toHaveLength(count)
