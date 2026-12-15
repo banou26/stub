@@ -64,9 +64,10 @@ const rail = css`
     font: 600 13px/1.5 system-ui, sans-serif;
     font-variant-numeric: tabular-nums;
     div { display: flex; gap: 8px; justify-content: space-between; }
-    bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    bdi { min-width: 0; overflow-wrap: anywhere; }
+    span { flex: none; }
   }
-  button:is(:hover,:focus) + .positions-tip { display: block; }
+  button:is(:hover,:focus) + .positions-tip, .positions-tip:hover { display: block; pointer-events: auto; }
 `
 
 const colours = ['#ade3ef', '#f5c886', '#b8d897', '#f3b9cb', '#d1c3ff']
@@ -141,14 +142,20 @@ const Positions = ({ link, embed, path, owner, members }: Props & { path: string
         setNow(at)
       }
     }
-    draw()
-    const timer = setInterval(draw, embed ? 250 : 1000)
+    let timer: ReturnType<typeof setInterval> | undefined
+    const visible = () => {
+      clearInterval(timer)
+      if (document.hidden) return
+      draw()
+      timer = setInterval(draw, embed ? 250 : 1000)
+    }
+    visible()
     window.addEventListener('resize', draw)
-    document.addEventListener('visibilitychange', draw)
+    document.addEventListener('visibilitychange', visible)
     return () => {
       clearInterval(timer)
       window.removeEventListener('resize', draw)
-      document.removeEventListener('visibilitychange', draw)
+      document.removeEventListener('visibilitychange', visible)
     }
   }, [embed])
 

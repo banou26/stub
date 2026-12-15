@@ -59,6 +59,7 @@ for (const mode of ['embed', 'plugin']) {
     await group.hover()
     await expect(marks.locator('.positions-tip')).toContainText('Alexandra')
     await expect(marks.locator('.positions-tip')).toBeVisible()
+    expect(await marks.locator('.positions-tip bdi').first().evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     const target = (await seek.boundingBox())!
     const marker = (await group.boundingBox())!
     expect(marker.y + marker.height).toBeLessThan(target.y)
