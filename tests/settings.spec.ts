@@ -1171,8 +1171,8 @@ test('opening Sources checks a Crunchyroll stub knows of once what it learned is
   expect(await mountedFrames(page), "the trackers' own paced reads keep their sites' states").toEqual(['Sign-in check'])
   await expect(chip(page, 'crunchyroll')).toHaveText('Signed in')
   await expect(chip(page, 'mal')).toHaveText('Signed in')
-  // Crunchyroll's, Prime Video's, MyAnimeList's, AniList's, Trakt's and, since its card signs in (APP-1407), Tapas's
-  await expect(page.locator('[data-account] [role="status"]')).toHaveText(['', '', '', '', '', ''])
+  await expect(page.locator('[data-account="simkl"] [role="status"]')).toHaveText('')
+  await expect(page.locator('[data-account] [role="status"]')).toHaveText(['', '', '', '', '', '', ''])
 })
 
 // HOR-755: a session stub never saw cannot be checked without a permission, which Sign in asks for
