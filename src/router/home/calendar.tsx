@@ -63,6 +63,7 @@ const style = css`
   @media (max-width: 1100px) {
     ol { grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
   }
+  @media (min-width: 769px) { .weekday { margin-inline-end: 0.4rem; } }
   @media (max-width: 768px) {
     margin-inline: 1.5rem;
     .dates { gap: 0.3rem; }
@@ -90,7 +91,7 @@ export const HomeCalendar = ({ season, series }: { season: readonly SeasonWork[]
         {days.map(({ day, releases }) => (
           <button key={day} type="button" data-date={dateOf(day)} disabled={!releases.length}
             aria-label={intl.formatDate(day, { dateStyle: 'full' })} aria-pressed={day === active.day} onClick={() => setPicked(day)}>
-            <span className="weekday">{intl.formatDate(day, { weekday: 'short' })}</span>{' '}{intl.formatDate(day, { day: 'numeric' })}
+            <span className="weekday">{intl.formatDate(day, { weekday: 'short' })}</span>{intl.formatDate(day, { day: 'numeric' })}
           </button>
         ))}
       </div>
