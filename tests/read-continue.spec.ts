@@ -436,6 +436,81 @@ test('a preview opens the first MANGA Plus chapter in Stub and returns to the pa
   expect(page.context().pages()).toHaveLength(1)
 })
 
+test('MANGA Plus uses the listed chapter on the bottom bar, even where the publisher skips chapters', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))
+  await page.goto(`${origin}/read/${CHAINSAW_MAN}`)
+  const viewer = page.locator('iframe[title="MANGA Plus"]')
+  const chapter = (id: string) => `${origin}/read/${CHAINSAW_MAN}/mangaplus:100037-${id}`
+  const bar = page.locator('.bar.bottom')
+  await expect(viewer).toHaveAttribute('data-viewer', /\/viewer\/1001$/, { timeout: 30_000 })
+  await expect(viewer.contentFrame().getByText('Leave')).toBeHidden()
+  await expect(viewer.contentFrame().getByText('Privacy')).toBeVisible()
+  await expect(bar.locator('.step.next')).toHaveAttribute('href', new URL(chapter('1002')).pathname)
+  await bar.locator('.step.next').click()
+  await expect(page).toHaveURL(chapter('1002'))
+  await expect(viewer).toHaveAttribute('data-viewer', /\/viewer\/1002$/, { timeout: 20_000 })
+  await expect(bar.locator('.step.next')).toHaveCount(0)
+  await bar.getByRole('button', { name: 'Chapters' }).click()
+  const panel = page.getByRole('dialog', { name: 'Chapters' })
+  await expect(panel.locator('[aria-current="page"]')).toHaveAttribute('href', new URL(chapter('1002')).pathname)
+  await panel.locator('a.open').first().click()
+  await expect(page).toHaveURL(chapter('1051'))
+  await expect(viewer).toHaveAttribute('data-viewer', /\/viewer\/1051$/, { timeout: 20_000 })
+  await expect(bar.locator('.step')).toHaveCount(0)
+  await page.goto(chapter('1003'))
+  await expect(page.getByRole('alert')).toContainText('Could not load this chapter', { timeout: 30_000 })
+  await expect(viewer).toHaveCount(0)
+})
+
+test('Jump+ keeps search above the page, chapter controls below and access prompts inside the publisher frame', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))
+  const chapter = (id: string) => `${origin}/read/${CHAINSAW_MAN}/jumpplus:ja.e10834108156650024834-${id}`
+  await page.goto(chapter('10834108156650024834'))
+  const viewer = page.locator('iframe[title="Shonen Jump+"]')
+  const inner = viewer.contentFrame()
+  const bar = page.locator('.bar.bottom')
+  await expect(viewer).toHaveAttribute('data-viewer', /\/episode\/10834108156650024834$/, { timeout: 30_000 })
+  await expect(inner.getByText('Controls')).toBeHidden()
+  await expect(inner.getByText('Search')).toBeHidden()
+  await expect(inner.locator('canvas')).toBeVisible()
+  await expect(inner.getByText('Turn page')).toBeVisible()
+  await expect(inner.getByText('Unlock')).toBeVisible()
+  await expect(inner.getByText('Sign in')).toBeVisible()
+  await expect(page.locator('.bar.top .search input')).toBeVisible()
+  await expect(bar.locator('.step.next')).toHaveAttribute('href', new URL(chapter('10834108156650038712')).pathname)
+  await bar.locator('.step.next').click()
+  await expect(viewer).toHaveAttribute('data-viewer', /\/episode\/10834108156650038712$/, { timeout: 20_000 })
+  await expect(page.locator('.bar.top .chapter')).toContainText('Ch 2')
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 780 })
+    await expect(bar.getByRole('button', { name: 'Chapters' })).toBeVisible()
+    const top = (await page.locator('.bar.top').boundingBox())!
+    const content = (await viewer.boundingBox())!
+    const bottom = (await bar.boundingBox())!
+    expect(content.y).toBeGreaterThanOrEqual(top.y + top.height - 1)
+    expect(content.y + content.height).toBeLessThanOrEqual(bottom.y + 1)
+    expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  }
+  const show = bar.getByRole('button', { name: 'Chapters' })
+  await show.click()
+  const panel = page.getByRole('dialog', { name: 'Chapters' })
+  await expect(panel).toHaveAttribute('aria-modal', 'true')
+  await expect(panel.locator('.open[aria-current]')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(show).toBeFocused()
+  await bar.locator('.step.next').click()
+  await expect(viewer).toHaveAttribute('data-viewer', /\/episode\/10834108156650038630$/, { timeout: 20_000 })
+  // The fourth chapter is paid. Its publisher must retain all controls.
+  await bar.locator('.step.next').click()
+  await expect(viewer).toHaveAttribute('data-viewer', /\/episode\/10834108156724300654$/, { timeout: 20_000 })
+  await expect(inner.getByText('Controls')).toBeVisible()
+  await expect(inner.getByText('Unlock')).toBeVisible()
+  await expect(bar.locator('.step.next')).toHaveCount(0)
+  expect(await keptPlaces(page)).toEqual([])
+})
+
 test('MANGA Plus remembers a move made before the first page counter appears', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('spec.publisher', 'on')

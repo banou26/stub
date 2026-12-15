@@ -1,7 +1,8 @@
 import type { RouteParams } from '../path'
+import type { ChapterRow } from '../home/units'
 
 import { ArrowLeft, RotateCw } from 'lucide-react'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter'
@@ -9,24 +10,83 @@ import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter'
 import { readChapter } from '../../worker'
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import { ReaderHeader } from '../../components/header'
+import { PHONE, stepOf } from '../../components/reader/strip'
 import { asksReading } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { READING_SITES } from '../../sources/reading/sites'
 import { mangaPlusTitle, MANGA_PLUS } from '../../sources/reading/manga-plus'
 import { useSetting } from '../../utils/use-setting'
+import { useMediaQuery } from '../../utils/use-media-query'
 import { useDocumentTitle } from '../../utils/use-document-title'
 import { decodeRouteUri, routeMediaUri } from '../../utils/uri'
-import { useBookChapter, useChapterList } from '../home/chapters'
+import { chapterName, useBookChapter, useChapterList } from '../home/chapters'
 import { GET_MEDIA_DETAILS, useAskedAddress, useTracking } from '../home/media-details'
 import { currentMedia, notKept } from '../home/modal-media'
 import NotFound from '../not-found'
 import { getRoutePath, Route } from '../path'
 import { cancelReset, keepRow } from '../scroll-reset'
 import { readOn, readTarget } from '../title/facts'
-import Read, { ADDRESSES, PLACE, style } from './index'
+import Read, { ADDRESSES, ChaptersButton, PLACE, ReaderFullscreen, Step, style } from './index'
+import { ChapterPanel } from './panel'
 import { Publisher, publisherChapter } from './publisher'
+import { publisherSteps } from './publisher-steps'
 import { continueFromIndex } from './naver-index'
 import { COUNT_WAIT_MS } from './resolve'
+
+type Index = { uri: string, rows: readonly ChapterRow[] }
+
+const ChapterBar = ({ book, index, steps }: {
+  book: string
+  index: Index
+  steps: NonNullable<ReturnType<typeof publisherSteps>>
+}) => {
+  const intl = useIntl()
+  const [, navigate] = useLocation()
+  const phone = useMediaQuery(`(max-width: ${PHONE}px)`)
+  const [open, setOpen] = useState(false)
+  const tools = useRef<HTMLDivElement>(null)
+  const wasOpen = useRef(false)
+  useLayoutEffect(() => {
+    if (!open && wasOpen.current) tools.current?.querySelector<HTMLButtonElement>('button.chapters')?.focus({ preventScroll: true })
+    wasOpen.current = open
+  }, [open])
+  const link = (step: typeof steps.next) => step?.platform.uri
+    ? getRoutePath(Route.READ, { bookUri: book, chapterUri: step.platform.uri }) : undefined
+  const previous = link(steps.previous)
+  const next = link(steps.next)
+  useEffect(() => {
+    const keyed = (event: KeyboardEvent) => {
+      if (open) return
+      const step = stepOf(event, document.documentElement.dir === 'rtl')
+      const target = step === 'next' ? next : step === 'previous' ? previous : undefined
+      if (!target) return
+      event.preventDefault()
+      navigate(target)
+    }
+    addEventListener('keydown', keyed)
+    return () => removeEventListener('keydown', keyed)
+  }, [previous, next, open, navigate])
+
+  return (
+    <>
+      <div className="bar bottom">
+        <div>
+          {previous && steps.previous && <Step href={previous} target={chapterName(intl, steps.previous.row).label}
+            label={intl.formatMessage({ id: 'Previous chapter', defaultMessage: 'Previous chapter' })}
+            word={intl.formatMessage({ id: 'Previous', defaultMessage: 'Previous' })}/>}
+          <div className="tools" ref={tools}>
+            <ChaptersButton open={open} toggle={() => setOpen(!open)}/>
+            {!phone && <ReaderFullscreen/>}
+          </div>
+          {next && steps.next && <Step next href={next} target={chapterName(intl, steps.next.row).label}
+            label={intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })}
+            word={intl.formatMessage({ id: 'Next', defaultMessage: 'Next' })}/>}
+        </div>
+      </div>
+      {open && <ChapterPanel book={book} rows={index.rows} current={index.uri} modal={phone} onClose={() => setOpen(false)}/>}
+    </>
+  )
+}
 
 /**
  * A book in stub's reader with no chapter named, at `/read/<book>`: the reading page's waiting box until `resolveBook`
@@ -41,6 +101,7 @@ const Book = ({ retry }: { retry: () => void }) => {
   const selected = params.chapterUri && decodeRouteUri(params.chapterUri)
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
   const [failed, setFailed] = useState(false)
+  const [issues, setIssues] = useState<Index & { title: string }>()
   const [, navigate] = useLocation()
   const asked = useAskedAddress(routeMediaUri(params.bookUri), undefined)
   // as the reading page asks them, so its first answer is this one's
@@ -101,17 +162,23 @@ const Book = ({ retry }: { retry: () => void }) => {
   const site = selected && READING_SITES.find(item => selected.startsWith(item.origin + ':') && !disabled.includes(item.origin))
   const address = site && ADDRESSES[site.family]?.(selected!.slice(site.origin.length + 1))
   const framed = site && address && { url: address, name: site.name }
-  const plus = title && !selected && !disabled.includes('anilist') && !disabled.includes('mangaplus')
-    ? { url: `${MANGA_PLUS}/titles/${title}`, title, name: 'MANGA Plus' }
+  const plus = title && (!selected || selected.startsWith(`mangaplus:${title}-`)) && !disabled.includes('anilist') && !disabled.includes('mangaplus')
+    ? { url: `${MANGA_PLUS}/titles/${title}`, title, selected, name: 'MANGA Plus' }
     : undefined
   const publication = framed || publisher || plus
-  const resolved = selected ? Boolean(framed || publisher || settled) : opened === null
+  const resolved = selected ? Boolean(publication || settled) : opened === null
+  const index = publication === plus ? (issues?.title === title ? issues : undefined)
+    : chapter && rows ? { uri: chapter, rows } : undefined
+  const steps = resolved && publication && !failed && index && publisherSteps(index.rows, index.uri)
 
   return (
-    <div css={style}>
+    <div css={style} className={steps ? 'publisher-reader' : undefined}>
       <ReaderHeader>
         <h1>
-          <span className="chapter"/>
+          <span className="chapter">
+            {steps && <span className="number">{chapterName(intl, steps.row).label}</span>}
+            {publication && <span dir="auto">{publication.name}</span>}
+          </span>
           {
             // named by the book's title alone, so drawn once that is known
             bookTitle
@@ -127,7 +194,7 @@ const Book = ({ retry }: { retry: () => void }) => {
       {
         !resolved ? <div className="waiting" aria-busy="true"/>
           : publication && !failed
-            ? <Publisher key={publication.url} publication={publication} summary={tracking?.summary} failed={() => setFailed(true)}/>
+            ? <Publisher key={publication.url} publication={publication} summary={tracking?.summary} onIssue={setIssues} failed={() => setFailed(true)}/>
             : (
               <div className="line" role="alert">
                 <p>{intl.formatMessage({ id: 'Could not load this chapter', defaultMessage: 'Could not load this chapter' })}</p>
@@ -140,6 +207,7 @@ const Book = ({ retry }: { retry: () => void }) => {
               </div>
             )
       }
+      {index && steps && <ChapterBar key={index.uri} book={params.bookUri} index={index} steps={steps}/>}
     </div>
   )
 }
@@ -150,7 +218,8 @@ const ReadBook = () => {
   // Retry draws the address afresh, which asks the book's chapters and its count anew
   const [tries, setTries] = useState(0)
   const publisher = new URLSearchParams(useSearch()).get('viewer') === 'publisher'
-  if (chapterUri && !publisher && !READING_SITES.some(site => site.family === 'gigaviewer' && decodeRouteUri(chapterUri).startsWith(site.origin + ':'))) return <Read/>
+  const chapter = decodeRouteUri(chapterUri)
+  if (chapter && !publisher && !chapter.startsWith('mangaplus:') && !READING_SITES.some(site => site.family === 'gigaviewer' && chapter.startsWith(site.origin + ':'))) return <Read/>
   return asksReading()
     ? <Book key={`${bookUri}/${chapterUri ?? ''}/${tries}`} retry={() => setTries(tries => tries + 1)}/>
     : <Redirect to={getRoutePath(Route.TITLE, { uri: bookUri })} replace/>

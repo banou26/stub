@@ -289,6 +289,14 @@ export const style = css`
     }
   }
 
+  &.publisher-reader .bottom > div {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+    @media (max-width: ${PHONE}px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      .step .word { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    }
+  }
+
   .tools {
     grid-column: 2;
     display: flex;
@@ -989,7 +997,7 @@ export const style = css`
 `
 
 /** A link to a chapter, `label` over its `target`; on a phone's bar, `word` alone under its icon. */
-const Step = ({ href, label, target, word, next = false, onClick }: { href: string, label: string, target: string, word?: string, next?: boolean, onClick?: () => void }) => (
+export const Step = ({ href, label, target, word, next = false, onClick }: { href: string, label: string, target: string, word?: string, next?: boolean, onClick?: () => void }) => (
   <Link className={next ? 'step next' : 'step'} href={href} onClick={onClick}>
     {next ? undefined : <ChevronLeft aria-hidden="true"/>}
     <span><span className="label">{label}</span><span className="target">{target}</span></span>
@@ -997,6 +1005,29 @@ const Step = ({ href, label, target, word, next = false, onClick }: { href: stri
     {next ? <ChevronRight aria-hidden="true"/> : undefined}
   </Link>
 )
+
+/** The chapter picker in the strip, sidebar or publisher bar. */
+export const ChaptersButton = ({ open, toggle }: { open: boolean, toggle: () => void }) => {
+  const intl = useIntl()
+  return (
+    <button type="button" className="button chapters" aria-haspopup="dialog" aria-expanded={open} onClick={toggle}>
+      <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
+    </button>
+  )
+}
+
+/** Fullscreen the entire reader so its own chapter controls remain available. */
+export const ReaderFullscreen = () => {
+  const intl = useIntl()
+  const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
+  const label = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
+  if (!document.fullscreenEnabled) return null
+  return (
+    <button type="button" className="button full" title={label} onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
+      {full ? <Minimize size={20} aria-hidden="true"/> : <Maximize size={20} aria-hidden="true"/>}<span>{label}</span>
+    </button>
+  )
+}
 
 /**
  * A chapter of a book in stub's reader, at `/read/<book>/<chapter uri>`: its pictures read from the chapter's uri alone,
@@ -1021,7 +1052,6 @@ const Chapter = () => {
   const width = useSetting(readReaderWidth, watchReaderWidth)
   const windowWidth = useSetting(() => innerWidth, watchResize)
   const windowHeight = useSetting(() => innerHeight, watchResize)
-  const full = useSetting(() => Boolean(document.fullscreenElement), watchFullscreen)
   const display = useSetting(readReaderDisplay, watchReaderDisplay)
   const ambient = useSetting(readReaderAmbient, watchReaderAmbient)
   const mode = useSetting(readReaderMode, watchReaderMode)
@@ -1406,7 +1436,6 @@ const Chapter = () => {
   const nextName = next && named(next)
   const widthLabel = intl.formatMessage({ id: 'Width', defaultMessage: 'Width' })
   const readingLabel = intl.formatMessage({ id: 'Reading#how the reader turns pages', defaultMessage: 'Reading', description: 'how the reader turns pages' })
-  const fullLabel = full ? intl.formatMessage({ id: 'Exit full screen', defaultMessage: 'Exit full screen' }) : intl.formatMessage({ id: 'Full screen', defaultMessage: 'Full screen' })
   const ambientLabel = intl.formatMessage({ id: 'Ambient mode', defaultMessage: 'Ambient mode' })
   const unavailable = intl.formatMessage({ id: 'Unavailable at Full width', defaultMessage: 'Unavailable at Full width' })
   const displayLabel = side ? intl.formatMessage({ id: 'Hide sidebar', defaultMessage: 'Hide sidebar' }) : intl.formatMessage({ id: 'Show sidebar', defaultMessage: 'Show sidebar' })
@@ -1523,15 +1552,7 @@ const Chapter = () => {
   const tools = rows?.length || windowWidth > PHONE
     ? (
       <div className="tools">
-        {
-          rows?.length
-            ? (
-              <button type="button" className="button chapters" aria-haspopup="dialog" aria-expanded={openPanel === 'chapters'} onClick={() => openPanel === 'chapters' ? closePanel() : setPanel('chapters')}>
-                <List size={20} aria-hidden="true"/><span>{intl.formatMessage({ id: 'Chapters#list heading', defaultMessage: 'Chapters', description: 'list heading' })}</span>
-              </button>
-            )
-            : undefined
-        }
+        {rows?.length ? <ChaptersButton open={openPanel === 'chapters'} toggle={() => openPanel === 'chapters' ? closePanel() : setPanel('chapters')}/> : undefined}
         {discussion.length > 0 && (
           <button
             type="button" className="button discuss" title={commentsLabel}
@@ -1598,16 +1619,7 @@ const Chapter = () => {
         >
           <BookOpen size={20} aria-hidden="true"/><span>{readingLabel}</span>
         </Choices>
-        {
-          // of the whole page, so the window still scrolls the strip
-          document.fullscreenEnabled && windowWidth > PHONE
-            ? (
-              <button type="button" className="button full" title={fullLabel} onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})}>
-                {full ? <Minimize size={20} aria-hidden="true"/> : <Maximize size={20} aria-hidden="true"/>}<span>{fullLabel}</span>
-              </button>
-            )
-            : undefined
-        }
+        {windowWidth > PHONE && <ReaderFullscreen/>}
         {ambientRoom && (
           <button
             type="button"
