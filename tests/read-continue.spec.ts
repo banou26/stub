@@ -478,7 +478,7 @@ test('Jump+ keeps search above the page, chapter controls below and access promp
   await expect(inner.getByText('Turn page')).toBeVisible()
   await expect(inner.getByText('Unlock')).toBeVisible()
   await expect(inner.getByText('Sign in')).toBeVisible()
-  await expect(page.locator('.bar.top .search input')).toBeVisible()
+  await expect(page.locator('.bar.top').getByRole('textbox', { name: 'Search' })).toBeVisible()
   await expect(bar.locator('.step.next')).toHaveAttribute('href', new URL(chapter('10834108156650038712')).pathname)
   await bar.locator('.step.next').click()
   await expect(viewer).toHaveAttribute('data-viewer', /\/episode\/10834108156650038712$/, { timeout: 20_000 })
