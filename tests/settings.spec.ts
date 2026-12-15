@@ -377,6 +377,18 @@ test('a package opens its own settings only on a press and keeps the connection 
     expect(slot.height).toBeGreaterThan(100)
     expect(slot.x).toBeGreaterThanOrEqual(0)
     expect(slot.x + slot.width).toBeLessThanOrEqual(width)
+    // packages.show clips the real package to each overflow ancestor. The fixture's
+    // inline button would still work if the scroll lock clipped the entire frame.
+    const clipped = await dialog.locator('.slot').evaluate(element => {
+      const slot = element.getBoundingClientRect()
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        if (getComputedStyle(parent).overflowY === 'visible') continue
+        const box = parent.getBoundingClientRect()
+        if (box.top > slot.top || box.bottom < slot.bottom) return parent.tagName
+      }
+      return null
+    })
+    expect(clipped, `the whole package stays visible at ${width} px`).toBeNull()
     if (index === 0) await close.click()
     else if (index === 1) await page.keyboard.press('Escape')
     else await done.click()

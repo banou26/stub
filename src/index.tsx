@@ -73,7 +73,7 @@ const style = css`
     padding: 0;
   }
 
-  /* The page below body's 100vh box uses the same background. Dark Reader reads the opt-out in index.html. */
+  /* Keep the document background dark during overscroll. */
   html {
     font-size: 62.5%;
     height: 100vh;
@@ -81,16 +81,18 @@ const style = css`
     background-color: #0f0f0f;
   }
 
+  /* packages.show clips to the scroll-locked body. Its box must reach a
+     settings panel opened after scrolling past the first screen. */
   body {
     margin: 0;
-    height: 100vh;
+    min-height: 100vh;
     width: 100%;
     font-size: 1.6rem;
     background-color: #0f0f0f;
   }
 
   #stub-root {
-    height: 100vh;
+    min-height: 100vh;
     width: 100%;
   }
 
