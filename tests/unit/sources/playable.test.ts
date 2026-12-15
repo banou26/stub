@@ -20,10 +20,21 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { STREAMING_ORIGINS } from '../../../src/sources/justwatch/id'
-import { PLAYABLE_ORIGINS, canPlay, playerUrl, sourceAccess } from '../../../src/sources/playable'
+import { PLAYABLE_ORIGINS, canPlay, playerUrl, sourceAccess, playbackRequirement } from '../../../src/sources/playable'
 import { viewerIn } from './justwatch/viewer'
 
 const CR = 'https://www.crunchyroll.com/watch/GX1'
+
+test('playback requirements describe the service even when the viewer already has the extension', () => {
+  vi.stubGlobal('localStorage', { getItem: () => null })
+  viewerIn('America/New_York')
+  expect(playbackRequirement('nf', 'https://www.netflix.com/watch/81')).toBe('extension')
+  expect(playbackRequirement('nf', 'https://www.netflix.com/title/81')).toBeUndefined()
+  expect(playbackRequirement('cr', CR)).toBeUndefined()
+  expect(playbackRequirement('amazon', 'https://watch.amazon.com/watch?gti=amzn1.dv.gti.1')).toBe('extension')
+  viewerIn('Asia/Tokyo')
+  expect(playbackRequirement('amazon', 'https://watch.amazon.co.jp/watch?gti=amzn1.dv.gti.1')).toBeUndefined()
+})
 
 test('the player accepts only HTTPS playback addresses for its own provider', () => {
   expect(playerUrl('cr', CR)).toBe(true)

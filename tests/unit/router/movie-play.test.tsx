@@ -50,6 +50,17 @@ afterEach(() => {
 
 type Offers = Parameters<typeof useWatchSources>[2]
 
+test('a film names its extension requirement separately from Premium on the same card', () => {
+  origin = 'nf'
+  const movie = {
+    uri: 'ag:(nf:81)',
+    handles: [{ relation: 'SAME_AS', node: { uri: 'nf:81', origin: 'nf', url: 'https://www.netflix.com/watch/81' } }],
+  } as unknown as DetailsEpisode
+  const host = render(movie)
+  expect(host.querySelector('.under .access')?.textContent).toBe('Premium')
+  expect(host.querySelector('.under .playback-requirement')?.textContent).toBe('Extension')
+})
+
 // what the modal draws for a film under its title, the tracking it is handed beside Play, and its services
 const Film = ({ movie, handles, startDate, status, settled }: { movie: DetailsEpisode | undefined, handles: Offers, startDate: string | null, status?: string, settled: boolean }) => {
   const { sources } = useWatchSources(movie, 'ag:(anilist:9)', handles)

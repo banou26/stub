@@ -574,7 +574,7 @@ scrollbar-gutter: stable;
           & > .how { flex-shrink: 1000; }
         }
 
-        .access {
+        .access, .playback-requirement {
           min-width: 0;
           overflow: hidden;
           text-overflow: ellipsis;

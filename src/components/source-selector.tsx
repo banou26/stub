@@ -60,6 +60,8 @@ export type WatchSource = {
   subtitleLanguages?: readonly string[] | null
   /** What playing the source needs, which its card in Cards names in a tag. */
   access?: SourceAccess
+  /** Available playback methods when a normal browser alone is insufficient. */
+  requirement?: 'extension' | 'either'
 }
 
 const BRAND_COLORS: Record<string, string> = {
@@ -527,6 +529,15 @@ export const AccessTag = ({ access }: { access?: SourceAccess }) => {
   if (access === 'paid') return <span className="access">{intl.formatMessage({ id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' })}</span>
   if (access === 'account') return <span className="access">{intl.formatMessage({ id: 'Account#source access', defaultMessage: 'Account', description: 'source access' })}</span>
   return null
+}
+
+/** The method needed to play the title, separate from any paid plan on the site. */
+export const PlaybackTag = ({ requirement }: Pick<WatchSource, 'requirement'>) => {
+  const intl = useIntl()
+  if (!requirement) return null
+  return <span className="playback-requirement">{requirement === 'either'
+    ? intl.formatMessage({ id: 'Extension or Desktop', defaultMessage: 'Extension or Desktop' })
+    : intl.formatMessage({ id: 'Extension', defaultMessage: 'Extension' })}</span>
 }
 
 export const detailed = (source: WatchSource) =>

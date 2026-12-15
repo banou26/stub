@@ -46,6 +46,16 @@ export const sourceAccess = (origin: string, declared: SourceAccess): SourceAcce
 /** Origins whose player works only with the FKN browser extension: on the cloud the watch page asks for it instead of framing the player. */
 export const EXTENSION_ONLY_ORIGINS: ReadonlySet<string> = new Set(['nf'])
 
+// Only services that played a title on Desktop belong here. Login alone is insufficient.
+const DESKTOP_PLAYBACK: ReadonlySet<string> = new Set()
+
+/** What a playable offer requires, independent of the backend the viewer currently has. */
+export const playbackRequirement = (origin: string, url?: string | null): 'extension' | 'either' | undefined => {
+  if (!canPlay(origin, url, 'extension')) return undefined
+  if (!EXTENSION_ONLY_ORIGINS.has(origin) && canPlay(origin, url, 'cloud')) return undefined
+  return DESKTOP_PLAYBACK.has(origin) ? 'either' : 'extension'
+}
+
 /**
  * Only an episode or title on the named player's service can be handed to it. Both
  * a catalogue handle and the standalone player page can supply an address.

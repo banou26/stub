@@ -21,6 +21,7 @@ import {
 } from '../sources/catalog'
 import {
   AccessTag,
+  PlaybackTag,
   brandColor,
   detailed,
   Details,
@@ -407,6 +408,7 @@ const browserStyle = css`
     color: rgba(255, 255, 255, 0.68);
   }
 
+  .playback-requirement,
   .tag,
   .badge,
   .metric {
@@ -425,6 +427,15 @@ const browserStyle = css`
   .tone-positive {
     background: rgba(46, 204, 113, 0.16);
     color: #6ee7a8;
+  }
+
+  .playback-requirement {
+    max-width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+    overflow-wrap: anywhere;
+    background: rgb(55, 55, 60);
+    color: #eee;
   }
 
   .tone-warning {
@@ -811,6 +822,7 @@ export const SourceBrowser = ({
   )
 
   const renderPrimaryRow = (entry: CatalogEntry) => {
+    const requirement = sources.find(source => source.id === entry.sourceId)?.requirement
     const title = effectiveFilters.showRaw ? entry.rawTitle : entry.displayTitle
     const rowLabel = title || entry.sourceName
     const topQualities = entry.videoQualities.slice(0, 3)
@@ -828,9 +840,10 @@ export const SourceBrowser = ({
             <span className="entry-title">{rowLabel}</span>
             {entry.subtitle ? <span className="entry-sub">{entry.subtitle}</span> : undefined}
           </span>
-          {(entry.isItem && !inFolder) || topQualities.length || audioNames.length || subNames.length || sizeLabel || ageLabel || entry.badges.length || entry.metrics.length
+          {requirement || (entry.isItem && !inFolder) || topQualities.length || audioNames.length || subNames.length || sizeLabel || ageLabel || entry.badges.length || entry.metrics.length
             ? (
               <span className="entry-meta">
+                <PlaybackTag requirement={requirement}/>
                 {!inFolder && entry.isItem ? <span className="tag">{entry.sourceName}</span> : undefined}
                 {topQualities.map(q => <span key={q} className="tag">{q}</span>)}
                 {audioNames.length ? (
@@ -925,7 +938,8 @@ export const SourceBrowser = ({
               const hasMultiple = releases.length > 1
               const premium = source.access === 'paid' ? ' premium' : ''
               const card = variant === 'inline' && detailed(source)
-              const tag = source.access === 'paid' || source.access === 'account' ? <AccessTag access={source.access} /> : undefined
+              const tag = source.requirement || source.access === 'paid' || source.access === 'account'
+                ? <><AccessTag access={source.access}/><PlaybackTag requirement={source.requirement}/></> : undefined
               if (hasMultiple) {
                 const ownedLegacy = Boolean(source.picker && !source.hasCatalog)
                 const head = (

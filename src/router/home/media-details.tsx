@@ -38,7 +38,7 @@ import { safeHttpUrl } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
 import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
-import { canPlay, sourceAccess } from '../../sources/playable'
+import { canPlay, playbackRequirement, sourceAccess } from '../../sources/playable'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { viewerCountry } from '../../sources/country'
@@ -449,6 +449,7 @@ const watchSources = (
           ? handles.map(node => ({ uri: node.uri, label: node.titles?.at(0)?.title ?? node.uri, external: false, active: false }))
           : undefined,
         access: accessOf?.(origin.id),
+        requirement: playbackRequirement(origin.id, handle?.url),
       } satisfies WatchSource
     })
     .filter(source => source.href)

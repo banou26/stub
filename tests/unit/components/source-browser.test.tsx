@@ -104,6 +104,25 @@ const makeCatalog = (): ReadonlyMap<string, CatalogItem> => new Map([
 ])
 
 describe('SourceBrowser', () => {
+  test('one playback tag follows the source in the watch list, cards and quick switcher', () => {
+    const location = memoryLocation({ path: '/watch/m/e/nf:1' })
+    for (const variant of ['inline', 'dialog'] as const) {
+      for (const view of ['list', 'cards'] as const) {
+        for (const requirement of ['extension', 'either'] as const) {
+          const sources: WatchSource[] = [
+            { ...makeSources()[0]!, access: 'paid', requirement },
+            makeSources()[2]!,
+          ]
+          const host = mount(withIntl(<Router hook={location.hook}><SourceBrowser sources={sources} variant={variant} view={view}/></Router>))
+          hosts.push(host)
+          expect([...host.querySelectorAll('.playback-requirement')].map(node => node.textContent)).toEqual([
+            requirement === 'either' ? 'Extension or Desktop' : 'Extension',
+          ])
+          if (view === 'cards') expect(host.querySelector('.access')?.textContent).toBe('Premium')
+        }
+      }
+    }
+  })
   test('defaults to collapsed Cards on inline view, supports folder drill-down, legacy picker, and Cards/List switching', () => {
     const location = memoryLocation({ path: '/watch/m/e/archive:1', record: true })
     const onOpenPicker = vi.fn()

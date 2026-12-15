@@ -9,7 +9,7 @@ import { Link } from 'wouter'
 
 import Placeholder from '../../components/placeholder'
 import { FilmProgress } from '../../components/watch-progress'
-import { AccessTag, brandColor, MARKS, SourceLink } from '../../components/source-selector'
+import { AccessTag, brandColor, MARKS, PlaybackTag, SourceLink } from '../../components/source-selector'
 import { useHiddenIcons } from '../../sources/hidden-icons'
 import { serviceLogo } from '../../sources/justwatch/logos'
 import { PLAYABLE_ORIGINS } from '../../sources/playable'
@@ -86,7 +86,9 @@ const Service = ({ source, pictures }: { source: WatchSource, pictures?: readonl
         {/* what playing it needs, under the name as on the watch page's cards, then where it plays */}
         <span className="under">
           <AccessTag access={source.access}/>
-          <span className="how">{source.external ? hostOf(source.href) : intl.formatMessage({ id: 'Plays here', defaultMessage: 'Plays here' })}</span>
+          {source.requirement
+            ? <PlaybackTag requirement={source.requirement}/>
+            : <span className="how">{source.external ? hostOf(source.href) : intl.formatMessage({ id: 'Plays here', defaultMessage: 'Plays here' })}</span>}
         </span>
       </span>
     </>

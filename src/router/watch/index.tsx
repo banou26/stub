@@ -17,7 +17,7 @@ import { pluginAccounts } from '../../plugin-accounts'
 import { builtInSources, NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { crunchyrollEpisodeId, skipEventsToChapters, useSkipEvents } from '../../sources/crunchyroll/skip-events'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
-import { canPlay, EXTENSION_ONLY_ORIGINS, PLAYABLE_ORIGINS, sourceAccess } from '../../sources/playable'
+import { canPlay, EXTENSION_ONLY_ORIGINS, PLAYABLE_ORIGINS, playbackRequirement, sourceAccess } from '../../sources/playable'
 import { playOrder, readPlayOrder, watchPlayOrder } from '../../sources/play-order'
 import { useSetting } from '../../utils/use-setting'
 import { safeHttpUrl } from '../../utils/url'
@@ -962,6 +962,7 @@ const Watch = () => {
           audioLanguages: shown?.audioLanguages,
           subtitleLanguages: shown?.subtitleLanguages,
           access: sourceAccess(origin.id, accessOf(origin.id)),
+          requirement: playbackRequirement(origin.id, shown?.url),
         }
       }).filter(source => source.href || source.releases)
         .sort((a, b) => rank(a.id) - rank(b.id))
@@ -1051,8 +1052,7 @@ const Watch = () => {
 
   // a stream stub plays here only with the extension: Netflix, and Prime Video outside Japan
   const extensionOnly = (handle: { origin: string, url?: string | null }) =>
-    backend !== 'extension' && canPlay(handle.origin, handle.url, 'extension')
-    && (EXTENSION_ONLY_ORIGINS.has(handle.origin) || !canPlay(handle.origin, handle.url, backend))
+    backend !== 'extension' && !!playbackRequirement(handle.origin, handle.url)
   const skipEvents = useSkipEvents(embedUrl && selected?.origin === 'cr' && selected.url ? crunchyrollEpisodeId(selected.url) : undefined)
   const chapters = useMemo(() => skipEventsToChapters(skipEvents), [skipEvents])
   const needsExtension = backend === 'cloud' && selected && extensionOnly(selected)
