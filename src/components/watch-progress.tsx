@@ -7,8 +7,8 @@ import { newestPosition, playedShare, usePositions } from '../utils/watch-positi
 export const WatchProgress = ({ share }: { share?: number }) => {
   const intl = useIntl()
   if (share === undefined || !Number.isFinite(share) || share <= 0) return null
-  return <span className="bar" role="progressbar" aria-label={intl.formatMessage({ id: 'Watched#progress', defaultMessage: 'Watched', description: 'progress' })}
-    aria-valuenow={Math.round(share * 100)} style={{ position: 'absolute', bottom: 0, left: 0, width: `${share * 100}%`, height: '0.4rem', background: '#e50914', pointerEvents: 'none' }}/>
+  return <span className="bar" dir="ltr" role="progressbar" aria-label={intl.formatMessage({ id: 'Watched#progress', defaultMessage: 'Watched', description: 'progress' })}
+    aria-valuenow={Math.round(share * 100)} style={{ position: 'absolute', bottom: 0, insetInlineStart: 0, width: `${share * 100}%`, height: '0.4rem', background: '#e50914', pointerEvents: 'none' }}/>
 }
 
 /** The unfinished position for the episode the Play button opens, excluding related episodes. */

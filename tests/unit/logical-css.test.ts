@@ -14,11 +14,12 @@ const LEFT_TO_RIGHT = [
   'src/router/debug/episodes.tsx', 'src/router/debug/graph.tsx', 'src/router/debug/index.tsx', 'src/router/debug/inspector.tsx',
   'src/router/debug/value.tsx', 'src/router/privacy/index.tsx',
 ]
-// physical on purpose: a pointer's place in the window, which the first mirrors itself, a watched bar, which runs as the
-// player's seek bar does, and a shimmer, which reads the same from either side
+// physical on purpose: a pointer's place in the window, which the first mirrors itself, a symmetric backdrop, which follows the
+// title, and a shimmer, which reads the same from either side
 const TRULY_PHYSICAL: Record<string, string> = {
   'src/components/party-cursor.tsx': 'left: 0',
-  'src/router/home/media-details.tsx': 'left: 0',
+  // The mask is symmetric. The text block itself follows the reading direction.
+  'src/router/home/theater.tsx': 'linear-gradient(to right',
   'src/components/placeholder.tsx': 'linear-gradient(90deg',
   // a title in its own direction lined up with a right to left page's start, which start and end cannot say
   'src/widget-picks/ui.ts': 'text-align: right',

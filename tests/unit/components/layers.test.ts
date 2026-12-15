@@ -93,6 +93,10 @@ const LOCAL: Record<string, { values: number[], why: string }> = {
     values: [1],
     why: 'a source card being dragged, over its sibling cards in the same list while the pointer carries it',
   },
+  'src/router/home/theater.tsx': {
+    values: [-1],
+    why: 'The trailer shade sits behind the words inside the isolated information block.',
+  },
   'src/router/home/media-details.tsx': {
     values: [0, 1],
     why: 'inside one episode row: the full-row link under the source chips that sit on top of it',
