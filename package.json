@@ -5,7 +5,8 @@
   "keywords": [
     "fkn",
     "fkn-type:app",
-    "fkn-widget:social-widget@1"
+    "fkn-widget",
+    "fkn-extra:social-widget@1"
   ],
   "license": "MIT",
   "repository": {

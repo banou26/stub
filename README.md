@@ -49,9 +49,11 @@ show its availability without a link that launches playback elsewhere. User-inst
 - **Player**: [`@banou/media-player`](https://www.npmjs.com/package/@banou/media-player) on its own
   page (`embed.html`, `src/embed.tsx`).
 - **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
-  - FKN Home loads `build/widget-calendar.js` from `src/widget-calendar`. It shares the calendar's
+  - The npm keyword `fkn-widget` advertises Calendar for FKN Home. Home loads
+    `build/widget-calendar.js` from `src/widget-calendar`. It shares the calendar's
     seven-day view, local times and saved filter. Use Home's Open app link to browse Stub.
-  - Social connects to **Media picks** at `build/widget-picks.js` using `social-widget@1`. In
+  - The npm keyword `fkn-extra:social-widget@1` advertises **Media picks** to Social.
+    Social connects to `build/widget-picks.js` using the `social-widget@1` protocol. In
     **Page > Panels**, search by title or paste a Stub link into the widget. The same shelf can
     hold anime, shows, films, manga, webtoons and one-shots. A direct link also works for titles
     outside search. Select a result, then choose **Add**. Each change saves automatically.

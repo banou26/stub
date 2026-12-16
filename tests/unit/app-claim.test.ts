@@ -30,8 +30,8 @@ const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', 
 // so that fkn.app can ask for the app and its plugin on one arrival card (FKN-1923) and not on two
 test('package.json claims the signed Stub app and names its address, sites, plugin, widgets and store images', () => {
   expect(pkg.name).toBe('@banou/stub')
-  expect(pkg.keywords).toEqual(expect.arrayContaining(['fkn', 'fkn-type:app']))
-  expect(pkg.keywords.filter(tag => tag.startsWith('fkn-widget:'))).toEqual(['fkn-widget:social-widget@1'])
+  expect(pkg.keywords).toEqual(expect.arrayContaining(['fkn', 'fkn-type:app', 'fkn-widget', 'fkn-extra:social-widget@1']))
+  expect(pkg.keywords.some(tag => tag.startsWith('fkn-widget:'))).toBe(false)
   // the whole object, so a reserved key riding along is caught too; fkn-network.test.ts checks the sites and
   // store-listing.test.ts the images
   expect(pkg.fkn).toEqual({
