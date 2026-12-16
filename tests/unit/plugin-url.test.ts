@@ -71,7 +71,7 @@ const { pluginHref } = await import('../../src/plugin-url')
 const { addedInvites, closeInvites, removeInvite } = await import('../../src/plugin-invites')
 
 test('a link adds its source as the page loads, and a Back that reaches the mirror of a source removed since adds nothing', async () => {
-  expect(address.href, 'FKN has not answered, and a reload now must not lose the link').toBe(`https://anime.fkn.app/title/1?plugins=${LINK}&plugins=${DECLINED}`)
+  expect(address.href, 'FKN has not answered, and a reload now must not lose the link').toBe(`https://anime.fkn.app/title/1?plugins=${LINK},${DECLINED}`)
   expect(pluginHref('/settings'), 'nor name it to a tab a link opens, since FKN may hold it for this tab alone').toBe('/settings')
   expect(fkn.asked, 'nor ask fkn.app whether this is its tab').toBe(0)
   plugins.answerList([])
@@ -105,7 +105,7 @@ test('a link opened in another tab names the kept sources, and none FKN holds fo
   try {
     expect(pluginHref('/title/2')).toBe(`/title/2?plugins=${LINK}`)
     history.pushState(null, '', '/title/2')
-    expect(address.href).toBe(`https://anime.fkn.app/title/2?plugins=${LINK}&plugins=${TEMPORARY}`)
+    expect(address.href).toBe(`https://anime.fkn.app/title/2?plugins=${LINK},${TEMPORARY}`)
   } finally {
     plugins.enabled = []
     plugins.kept = []

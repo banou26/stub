@@ -208,7 +208,7 @@ describe('the invite link', () => {
   test('offers every source the host added, and keeps the invite in the fragment', async () => {
     added.sources = ['npm:@banou/stub-plugin', 'https:stub.plugins.banou.dev']
     const link = await invite()
-    expect(link).toBe(`https://stub.test/party?plugins=https:stub.plugins.banou.dev&plugins=npm:@banou/stub-plugin#${INVITE}`)
+    expect(link).toBe(`https://stub.test/party?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-plugin#${INVITE}`)
     expect(inviteFromHash(new URL(link).hash, 'https://stub.test')).toBe(INVITE)
   })
 

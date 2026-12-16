@@ -835,6 +835,8 @@ test('a work\'s canonical address carries no query, and its card\'s url the sour
   const canonical = 'https://anime.fkn.app/title/ag:(anilist:195604)/black-clover-season-2'
   expect(canonicals(html)).toEqual([canonical])
   expect(meta(html, 'og:url')).toEqual([`${canonical}?plugins=https:stub.plugins.banou.dev`])
+  const repeated = await call(`${canonical}?plugins=npm:@banou/stub-jellyfin&trace=1&plugins=https:stub.plugins.banou.dev`)
+  expect(meta(repeated.html, 'og:url')).toEqual([`${canonical}?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin`])
   const plain = await call('https://anime.fkn.app/title/ag:(anilist:195604)?trace=1&utm_source=chat')
   expect(canonicals(plain.html)).toEqual([canonical])
   expect(meta(plain.html, 'og:url')).toEqual([canonical])
@@ -842,6 +844,8 @@ test('a work\'s canonical address carries no query, and its card\'s url the sour
   const watched = await call(`${watch}?trace=1`)
   expect(canonicals(watched.html), 'a watch address is its own').toEqual([watch])
   expect(meta(watched.html, 'og:url')).toEqual([`${watch}?trace=1`])
+  const shared = await call(`${watch}?plugins=npm:one&t=12&plugins=npm:two`)
+  expect(meta(shared.html, 'og:url')).toEqual([`${watch}?t=12&amp;plugins=npm:one,npm:two`])
 })
 
 test('a work titled in no Latin letters gets its own letters as its name, a valid address', async () => {

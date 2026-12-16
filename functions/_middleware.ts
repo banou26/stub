@@ -1,7 +1,7 @@
 import type { Answer, Preview } from '../src/preview'
 
 import { siteOf, type Site } from '../src/site'
-import { PLUGIN_PARAM } from '../src/utils/plugin-links'
+import { readPluginUris, writePluginUris } from '../src/utils/plugin-links'
 import { nameSegment } from '../src/utils/slug'
 import { routeMediaUri } from '../src/utils/uri'
 import { expandPath, SHORT_PATH } from '../src/utils/share-link'
@@ -115,10 +115,12 @@ const tag = (attribute: 'property' | 'name', key: string, value: string) => `<me
 // short link. The card's url keeps the sources the sharer named, the one parameter a short link carries.
 const addressesOf = (url: URL, address: URL, title?: string) => {
   const segment = WORK_PATH.exec(address.pathname)?.[1]
-  if (!segment || !title) return { canonical: `${url.origin}${url.pathname}`, card: url.href }
+  if (!segment || !title) {
+    const plugins = readPluginUris(url.href)
+    return { canonical: `${url.origin}${url.pathname}`, card: plugins.length ? writePluginUris(url.href, plugins, url.href) : url.href }
+  }
   const canonical = new URL(`/title/${routeMediaUri(segment)}${nameSegment(title)}`, url).href
-  const plugins = address.search.slice(1).split('&').filter(part => part.startsWith(`${PLUGIN_PARAM}=`)).join('&')
-  return { canonical, card: plugins ? `${canonical}?${plugins}` : canonical }
+  return { canonical, card: writePluginUris(canonical, readPluginUris(address.href), canonical) }
 }
 
 const withPreview = async (page: Response, url: URL, address: URL, site: Site, preview?: Preview) => {

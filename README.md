@@ -117,6 +117,10 @@ covers what stub checks on a source. Publish it with the keywords in the example
 it shows up under Browse sources in Settings. While you work on one, Settings also takes a local dev
 address such as `localhost:4599`.
 
+To share multiple sources, put their addresses in one comma-separated list, for example
+`?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin`. Stub also reads older links
+with repeated `plugins` or `plugin` parameters.
+
 ## Privacy
 
 stub has no accounts and no server of its own, and runs no analytics. What it fetched stays in the

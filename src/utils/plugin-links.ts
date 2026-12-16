@@ -45,15 +45,26 @@ export const typedPluginUri = (typed: string): string => {
   return path ? `https:${link.host}@${btoa(path).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}` : `https:${link.host}`
 }
 
+// Keep URLSearchParams' handling of '+' and malformed escapes, but split the list before decoding
+// so an escaped comma inside a source address cannot introduce another source.
+const decodePart = (part: string) => new URLSearchParams(`v=${part}`).get('v')!
+
+const isPluginParam = (pair: string) => {
+  const name = decodePart(pair.split('=', 1)[0]!)
+  return name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM
+}
+
+/** Read comma-separated lists and older repeated parameters together, in link order. */
 export const readPluginUris = (url: string, base?: string): string[] => {
   const parsed = parse(url, base)
   if (!parsed) return []
-  // walked in the order the url writes them, rather than one name's values and then the other's
-  return dedupe(
-    [...parsed.searchParams]
-      .filter(([name]) => name === PLUGIN_PARAM || name === LEGACY_PLUGIN_PARAM)
-      .map(([, uri]) => uri.trim())
-  )
+  const uris: string[] = []
+  for (const pair of parsed.search.slice(1).split('&')) {
+    const mark = pair.indexOf('=')
+    if (mark < 0 || !isPluginParam(pair)) continue
+    for (const value of pair.slice(mark + 1).split(',')) uris.push(decodePart(value).trim())
+  }
+  return dedupe(uris)
 }
 
 /**
@@ -65,7 +76,7 @@ export const withoutPluginUris = (path: string): string => {
   const start = path.indexOf('?')
   if (start < 0 || start > end) return path
   const kept = path.slice(start + 1, end).split('&')
-    .filter(pair => { const name = pair.split('=', 1)[0]; return name !== PLUGIN_PARAM && name !== LEGACY_PLUGIN_PARAM })
+    .filter(pair => !isPluginParam(pair))
   return `${path.slice(0, start)}${kept.length ? `?${kept.join('&')}` : ''}${path.slice(end)}`
 }
 
@@ -77,6 +88,7 @@ const encodeUri = (uri: string) =>
     .replace(/%2F/g, '/')
     .replace(/%40/g, '@')
 
+/** Replace same-origin source parameters with one sorted list. Omit it when no sources remain. */
 export const writePluginUris = (url: string, uris: string[], base: string): string => {
   const parsed = parse(url, base)
   const from = parse(base)
@@ -85,11 +97,7 @@ export const writePluginUris = (url: string, uris: string[], base: string): stri
   // an url that arrives under the old name leaves under the new one, rather than carrying both
   parsed.searchParams.delete(LEGACY_PLUGIN_PARAM)
   const others = parsed.searchParams.toString()
-  const plugins =
-    dedupe(uris.map(uri => uri.trim()))
-      .sort()
-      .map(uri => `${PLUGIN_PARAM}=${encodeUri(uri)}`)
-      .join('&')
-  parsed.search = [others, plugins].filter(Boolean).join('&')
+  const plugins = dedupe(uris.map(uri => uri.trim())).sort().map(encodeUri).join(',')
+  parsed.search = [others, plugins && `${PLUGIN_PARAM}=${plugins}`].filter(Boolean).join('&')
   return parsed.href
 }

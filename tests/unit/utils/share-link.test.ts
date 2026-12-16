@@ -75,6 +75,7 @@ describe('a short link', () => {
     '/watch/ag:(anilist:1)-3/ag:(anizip:23-1)/extsrc:1',
     '/title/ag:(newsource:abc,anilist:0,mal:0123,x:)',
     '/title/ag:(anilist:1,trakt:%E3%81%82)?plugins=https:other.plugins.test&plugins=npm:@scope/plugin',
+    '/title/ag:(anilist:1,trakt:%E3%81%82)?plugins=https:other.plugins.test,npm:@scope/plugin',
     '/title/ag:(cr:GG5H5XQX4-GYE5CQMQ5,amazon:amzn2.other.8e2d12cc-fec9-458d-975d-2c39a2337794,plex:5D77708F594B2B001E74D1EA)',
     '/title/ag:(anilist:1234567890123456789012)',
     '/title/mal:1',

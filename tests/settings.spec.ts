@@ -892,13 +892,20 @@ test('at 844x390 a link naming twelve sources keeps OK on screen, the rows scrol
 })
 
 test('several sources on one link share one notice', async ({ page }) => {
-  await page.goto(`${origin}/settings?plugins=${ANIME}&plugins=npm:@spec/source-family&plugins=https:dead.spec.test`)
+  await page.goto(`${origin}/settings?plugins=${ANIME},npm:@spec/source-family,https:dead.spec.test`)
   const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'OK' }) })
   await expect(notice.locator('li')).toHaveCount(3)
   await expect(notice).toHaveCount(1)
   await expect(notice).toContainText('Source enabled: Spec Anime')
   await expect(notice).toContainText('Source enabled: Spec Releases, Spec Batches, Spec Archive')
   await expect(notice).toContainText('Could not add https:dead.spec.test')
+  await expect(page).toHaveURL(`${origin}/settings?plugins=${ANIME},npm:@spec/source-family`)
+  await page.locator('footer').getByRole('link', { name: 'Legal', exact: true }).click()
+  await expect(page).toHaveURL(`${origin}/legal?plugins=${ANIME},npm:@spec/source-family`)
+  await notice.getByRole('button', { name: 'Remove Spec Anime' }).click()
+  await expect(page).toHaveURL(`${origin}/legal?plugins=npm:@spec/source-family`)
+  await page.goBack()
+  await expect(page).toHaveURL(`${origin}/settings?plugins=npm:@spec/source-family`)
 })
 
 // HOR-1065: plugin-url.ts reads the sources a link names once, as it loads, so a short link opened after it loses them

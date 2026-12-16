@@ -29,6 +29,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { readPluginUris } from '../src/utils/plugin-links.ts'
 
 const ORIGIN = process.env.STUB_ORIGIN ?? 'http://localhost:4560'
 const PLUGIN = process.env.STUB_PLUGIN ?? 'https:stub.plugins.banou.dev'
@@ -154,7 +155,7 @@ const run = async () => {
   await widget(host).dispatchEvent('click')
   const link = await host.getByRole('textbox', { name: 'Invite link' }).inputValue()
   await host.keyboard.press('Escape')
-  check(new URL(link).searchParams.getAll('plugins').includes(PLUGIN), 'the invite names the host’s source', link.replace(/#.*/, '#…'))
+  check(readPluginUris(link).includes(PLUGIN), 'the invite names the host’s source', link.replace(/#.*/, '#…'))
 
   console.log('\nthe guest opens the invite, gets the source it names, and lands on the same release')
   await guest.goto(link, { waitUntil: 'domcontentloaded' })

@@ -9,6 +9,23 @@ const SRC_PLUGIN = 'npm:@banou/stub-plugin'
 const DEV = 'localhost:4599'
 
 describe('writePluginUris', () => {
+  test('writes one readable list, even when the link used both earlier spellings', () => {
+    const sources = ['https:stub.plugins.banou.dev', 'npm:@banou/stub-jellyfin']
+    const expected = 'https://stub.moe/watch/a/b?t=42&plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin#frag'
+    const written = writePluginUris('/watch/a/b?plugin=old&t=42&plugins=another#frag', [...sources].reverse(), BASE)
+    expect(written).toBe(expected)
+    expect(readPluginUris(written)).toEqual(sources)
+    expect(writePluginUris(written, [...sources, ...sources], BASE)).toBe(expected)
+    expect(withoutPluginUris(written)).toBe('https://stub.moe/watch/a/b?t=42#frag')
+  })
+
+  test('escapes a comma inside an address separately from the commas between addresses', () => {
+    const sources = ['https://example.org/a,b?c=d+e&g=h', SRC_PLUGIN]
+    const written = writePluginUris('/', sources, BASE)
+    expect(written).toContain('a%2Cb%3Fc%3Dd%2Be%26g%3Dh,npm:')
+    expect(readPluginUris(written)).toEqual(sources)
+  })
+
   test('a bare path picks up the registered plugins, which is what every <Link> hands over', () => {
     expect(writePluginUris('/search/mushoku', [SRC_PLUGIN], BASE))
       .toBe('https://stub.moe/search/mushoku?plugins=npm:@banou/stub-plugin')
@@ -67,6 +84,11 @@ describe('writePluginUris', () => {
 })
 
 describe('readPluginUris', () => {
+  test('reads mixed lists and repeated keys in order, ignoring empty items and duplicate versions', () => {
+    const query = '?plugin=npm:first&plugins=,%20npm%3Asecond%401.0.0%20,,localhost:4599,&plugins=npm:second,npm:first,npm:last'
+    expect(readPluginUris(query, BASE)).toEqual(['npm:first', 'npm:second@1.0.0', DEV, 'npm:last'])
+  })
+
   test('every plugin param is read, in order', () => {
     expect(readPluginUris(`https://stub.moe/?plugins=${DEV}&plugins=${SRC_PLUGIN}`)).toEqual([DEV, SRC_PLUGIN])
   })
@@ -99,6 +121,12 @@ describe('withoutPluginUris', () => {
   test('a query of sources only leaves no question mark', () => {
     expect(withoutPluginUris(`/watch/a/b?plugins=${SRC_PLUGIN}&plugins=${DEV}`)).toBe('/watch/a/b')
     expect(withoutPluginUris(`/watch/a/b?plugins=${SRC_PLUGIN}#t`)).toBe('/watch/a/b#t')
+  })
+
+  test('a source parameter with an escaped name is read and removed just like its plain spelling', () => {
+    const path = '/search?q=a,b&pl%75gins=npm:one,npm:two#next'
+    expect(readPluginUris(path, BASE)).toEqual(['npm:one', 'npm:two'])
+    expect(withoutPluginUris(path)).toBe('/search?q=a,b#next')
   })
 
   test('a path with no query, or a question mark only in the fragment, is untouched', () => {
