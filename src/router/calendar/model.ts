@@ -10,8 +10,21 @@ import { handleUrisOf } from '../../utils/uri'
 /** An episode's air time, as AniList's next episode reads. */
 export type Airing = { episodeNumber: number, airingAt: string }
 
-/** One episode's release: which episode of which work, when, and the viewer's status of the work when it is listed. */
-export type Release = { uri: string, title: string, cover?: string, episode: number, at: number, listed: boolean, status?: string }
+/** A dated release. Episodes have a time by default. Chapters and films can have just a local date. */
+export type Release = {
+  uri: string
+  title: string
+  cover?: string
+  episode: number
+  at: number
+  listed: boolean
+  status?: string
+  kind?: 'episode' | 'chapter' | 'movie'
+  dateOnly?: boolean
+  subtitle?: string
+  /** A publisher's stable chapter id when several chapters share a number. */
+  key?: string
+}
 
 /** A work of the season's listing, as the calendar asks it. */
 export type SeasonWork = { uri: string, titles: readonly { title: string }[], covers: readonly { url: string }[], nextAiringEpisode?: Airing | null }

@@ -50,8 +50,14 @@ show its availability without a link that launches playback elsewhere. User-inst
   page (`embed.html`, `src/embed.tsx`).
 - **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
   - The npm keyword `fkn-widget` advertises Calendar for FKN Home. Home loads
-    `build/widget-calendar.js` from `src/widget-calendar`. It shares the calendar's
-    seven-day view, local times and saved filter. Use Home's Open app link to browse Stub.
+    `build/widget-calendar.js` from `src/widget-calendar`. Select the date or sliders to combine
+    categories and list statuses. **Save** keeps these choices in Stub's settings. **Reset** returns
+    to seven days of anime with the full calendar's list filter. Switch between **Rows** and
+    **Calendar** for a compact agenda or day columns. Today, 7 days, This week and This month follow
+    local time. Custom dates include both ends and can span up to six weeks.
+    Anime uses the public schedule and My list. Manga, webtoons, series and movies use dated
+    entries for titles on My list. **Show more** checks another eight listed titles at a time.
+    Use Home's Open app link to browse Stub.
   - The npm keyword `fkn-extra:social-widget@1` advertises **Media picks** to Social.
     Social connects to `build/widget-picks.js` using the `social-widget@1` protocol. In
     **Page > Panels**, search by title or paste a Stub link into the widget. The same shelf can

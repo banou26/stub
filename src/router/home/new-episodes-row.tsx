@@ -166,11 +166,12 @@ const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, medi
  * whether the lists or those asks are still being read. Home's Continue watching and the release calendar read the
  * same, so neither asks what the other does not.
  */
-export const useListedStore = () => {
+export const useListedStore = (pause = false, include?: (row: { uri: string, type?: string | null }) => boolean) => {
   const now = new Date(useNow())
-  const [{ data }] = useSubscription({ query: VIEWER_LISTS })
+  const [{ data }] = useSubscription({ query: VIEWER_LISTS, pause })
   const [stored, setStored] = useState<Record<string, Answer>>({})
-  const rows = data?.viewerLists?.rows ?? []
+  const listed = data?.viewerLists?.rows
+  const rows = useMemo(() => pause || !listed ? [] : include ? listed.filter(include) : listed, [pause, listed, include])
   const asked = useMemo(() => askedOfStore(rows, now), [rows])
   // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
   const onAnswer = (uri: string, media: Answer) => setStored(held => ({ ...held, [uri]: { ...media, settled: media.settled || held[uri]?.settled } }))

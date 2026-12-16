@@ -7,16 +7,18 @@ import { useSubscription } from 'urql'
 import { gql } from '../../generated'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { mediaSeasonNow } from '../../sources/season'
 import { useNow } from '../../utils/use-now'
 import { useSetting } from '../../utils/use-setting'
 import { browserFetch } from '../../worker/browser-fetch'
 import { CURRENT_SEASON_INPUT } from '../home/current-season'
 import { useListedStore } from '../home/new-episodes-row'
+import { seasonValue } from '../search/params'
 import { daysFrom, releasesOf, shows, spanStart, stepsOf } from './model'
 import { scheduleReader } from './schedule'
 
 /**
- * The current season's works with their next episode, asked with home's Current season input: AniList names
+ * A season's works with their next episode, in the same order as home's Current season. AniList names
  * `nextAiringEpisode` with every work of a season's listing, so this asks the sources nothing home does not. AniList
  * lists a season's 150 most followed works (three pages of 50, `browse` in sources/anilist/extractor.ts) and no other
  * source names a next episode, so a season larger than that misses its least followed works here.
@@ -39,17 +41,25 @@ const SEASON_RELEASES = gql(`
 /** How long a listing that never says whether it settled is waited for before its silence reads as all there is, as the search page waits. */
 const GRACE_MS = 5_000
 
-const useSeason = () => {
-  const [{ data: season }] = useSubscription({ query: SEASON_RELEASES, variables: { input: CURRENT_SEASON_INPUT } })
+const seasonAt = (at: number) => {
+  const { season, year } = mediaSeasonNow(new Date(at))
+  return { ...CURRENT_SEASON_INPUT, season: seasonValue(season)!, seasonYear: year }
+}
+
+const useSeason = (input = CURRENT_SEASON_INPUT, pause = false) => {
+  const [{ data: season }] = useSubscription({ query: SEASON_RELEASES, pause, variables: { input } })
   const [graceElapsed, setGraceElapsed] = useState(false)
   useEffect(() => {
+    setGraceElapsed(false)
+    if (pause) return
     const timer = setTimeout(() => setGraceElapsed(true), GRACE_MS)
     return () => clearTimeout(timer)
-  }, [])
-  // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
-  const seasonSettled = useRef(false)
-  seasonSettled.current ||= season?.mediaPage?.settled === true
-  const settled = seasonSettled.current || (season?.mediaPage?.settled == null && graceElapsed)
+  }, [pause, input.season, input.seasonYear])
+  // A source joining later turns settled false again. Keep the first completion for this season alone.
+  const finished = useRef('')
+  const key = `${input.seasonYear}:${input.season}`
+  if (season?.mediaPage?.settled) finished.current = key
+  const settled = finished.current === key || (season?.mediaPage?.settled == null && graceElapsed)
   return { season, settled, graceElapsed }
 }
 
@@ -74,17 +84,22 @@ export const useCalendar = ({ offset, filter }: { offset: number, filter: Filter
 const readSchedule = scheduleReader(browserFetch)
 const disabled = () => readDisabledSources().includes('anilist')
 
-/**
- * A Monday week or month grid between local midnights [start, end). Unlike the rolling view, this never opens
- * individual titles. It matches each public broadcast against the season and the viewer's lists on this device.
- * Changing the filter only redraws the days. A late answer can never fill a different week or month.
- */
-export const useCalendarWindow = ({ start, end, filter }: { start: number, end: number, filter: Filter }) => {
-  const now = useNow()
-  const { season, settled: known, graceElapsed } = useSeason()
-  const [{ data, error }] = useSubscription({ query: VIEWER_LISTS })
-  const lists = data?.viewerLists
-  const off = useSetting(disabled, watchDisabledSources)
+/** The season and public broadcasts in the requested local date range. Stop both when anime is hidden. */
+export const useAirings = (start: number, end: number, enabled = true) => {
+  // A window of at most six weeks can touch two quarters, even in the same calendar week.
+  const first = seasonAt(start)
+  const last = seasonAt(end - 1)
+  const crosses = first.season !== last.season
+  const initial = useSeason(first, !enabled)
+  const final = useSeason(last, !enabled || !crosses)
+  const works = useMemo(() => {
+    const nodes = initial.season?.mediaPage?.nodes ?? []
+    if (!crosses) return nodes
+    const both = [...nodes, ...(final.season?.mediaPage?.nodes ?? [])]
+    return [...new Map(both.map(work => [work.uri, work])).values()]
+  }, [initial.season, final.season, crosses])
+  const disabledHere = useSetting(disabled, watchDisabledSources)
+  const off = !enabled || disabledHere
   const [answer, setAnswer] = useState<Schedule & { start: number, end: number }>()
   useEffect(() => {
     if (off) return
@@ -96,13 +111,29 @@ export const useCalendarWindow = ({ start, end, filter }: { start: number, end: 
   }, [start, end, off])
 
   const schedule = !off && answer?.start === start && answer.end === end ? answer : undefined
+  const settled = initial.settled && (!crosses || final.settled) && (off || schedule !== undefined)
+  const missing = !initial.season?.mediaPage || (crosses && !final.season?.mediaPage)
+  const incomplete = off || Boolean(schedule?.incomplete) || (settled && missing)
+  return { works, schedule, settled, incomplete, graceElapsed: initial.graceElapsed }
+}
+
+/**
+ * A Monday week or month grid between local midnights [start, end). Unlike the rolling view, this never opens
+ * individual titles. It matches each public broadcast against the season and the viewer's lists on this device.
+ * Changing the filter only redraws the days. A late answer can never fill a different week or month.
+ */
+export const useCalendarWindow = ({ start, end, filter }: { start: number, end: number, filter: Filter }) => {
+  const now = useNow()
+  const { works, schedule, settled: known, incomplete: partial, graceElapsed } = useAirings(start, end)
+  const [{ data, error }] = useSubscription({ query: VIEWER_LISTS })
+  const lists = data?.viewerLists
   const listed = Boolean(lists?.rows.length)
   const days = useMemo(() => {
-    const releases = releasesOf(season?.mediaPage?.nodes ?? [], lists?.rows ?? [], {}, schedule?.entries)
+    const releases = releasesOf(works, lists?.rows ?? [], {}, schedule?.entries)
     return daysFrom(start, listed ? releases.filter(release => shows(filter, release)) : releases, end)
-  }, [start, end, season, lists, schedule, listed, filter])
+  }, [start, end, works, lists, schedule, listed, filter])
   const reading = lists ? lists.lists.some(list => list.state === 'LOADING') : !error && !graceElapsed
-  const settled = known && !reading && (off || schedule !== undefined)
-  const incomplete = off || Boolean(schedule?.incomplete) || (settled && (!lists || !season?.mediaPage))
+  const settled = known && !reading
+  const incomplete = partial || (settled && !lists)
   return { now, days, listed, settled, incomplete }
 }

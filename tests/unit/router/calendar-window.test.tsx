@@ -14,6 +14,7 @@ const fake = vi.hoisted(() => ({
   changed: () => {},
   rows: [] as unknown[],
   season: [] as unknown[],
+  quarters: new Map<string, unknown[]>(),
   fetch: vi.fn<typeof fetch>(),
 }))
 
@@ -26,9 +27,15 @@ vi.mock('../../../src/sources/disabled-sources', () => ({
   },
 }))
 vi.mock('urql', () => ({
-  useSubscription: ({ query }: { query: { definitions: { name: { value: string } }[] } }) => {
+  useSubscription: ({ query, variables, pause }: {
+    query: { definitions: { name: { value: string } }[] }, variables?: { input: { season: string, seasonYear: number } }, pause?: boolean
+  }) => {
+    if (pause) return [{}]
     const name = query.definitions[0]!.name.value
-    if (name === 'CalendarSeason') return [{ data: { mediaPage: { settled: true, nodes: fake.season } } }]
+    if (name === 'CalendarSeason') {
+      const { season, seasonYear } = variables!.input
+      return [{ data: { mediaPage: { settled: true, nodes: fake.quarters.get(`${seasonYear}-${season}`) ?? fake.season } } }]
+    }
     if (name === 'ViewerLists') return [{ data: { viewerLists: { lists: [], rows: fake.rows } } }]
     throw new Error(`unexpected query ${name}`)
   },
@@ -66,6 +73,7 @@ afterEach(() => {
   fake.fetch.mockReset()
   fake.rows = []
   fake.season = []
+  fake.quarters.clear()
 })
 
 test('a month has every day while loading, and changing a list filter never reads the schedule again', async () => {
@@ -128,4 +136,21 @@ test('moving to another week aborts the previous read, and a failure keeps the n
   expect(result).toMatchObject({ settled: true, incomplete: true })
   expect(titles()).toEqual(['Known date'])
   expect(result.days[0]?.day).toBe(next)
+})
+
+test('a date range crossing New Year joins both seasons and shows each title once', async () => {
+  const start = new Date(2024, 11, 30).getTime()
+  const winter = addDays(start, 3)
+  const series = (uri: string, title: string, day: number) => ({
+    uri, covers: [], titles: [{ title }], nextAiringEpisode: { episodeNumber: 1, airingAt: new Date(day).toISOString() },
+  })
+  const first = series('anilist:310', 'December', start)
+  const second = series('anilist:311', 'January', winter)
+  fake.quarters.set('2024-FALL', [first])
+  fake.quarters.set('2025-WINTER', [first, second])
+  fake.fetch.mockResolvedValueOnce(answer(start))
+  show(start, 7, 'ALL')
+  await flush()
+  expect(titles()).toEqual(['December', 'January'])
+  expect(result.days[3]?.releases[0]?.title).toBe('January')
 })
