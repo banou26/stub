@@ -16,6 +16,7 @@ import FRIEREN_SHOW from './fixtures/tmdb/show-frieren.html?raw'
 import SQUID_GAME_SHOW from './fixtures/tmdb/show-squid-game.html?raw'
 import BEBOP_MAL from './unit/sources/jikan/__fixtures__/mal-anime-1.html?raw'
 import WATCHMODE_BREAKING_BAD from './unit/sources/watchmode/__fixtures__/quick-search-breaking-bad.json'
+import WATCHMODE_COBOL_JOB from './unit/sources/watchmode/__fixtures__/title-details-01670721.json'
 import CHAINSAW_MAN from './unit/sources/anilist/__fixtures__/anilist-manga-105778.json'
 import MUSHOKU_NOVEL from './unit/sources/anilist/__fixtures__/anilist-novel-85470.json'
 import OMNISCIENT_READER from './unit/sources/anilist/__fixtures__/anilist-webtoon-119257.json'
@@ -382,7 +383,8 @@ const TMDB: Record<string, string> = {
 // Squid Game's first two, which list one episode each, JustWatch with its four most popular films or shows
 // when asked for either, those carrying a genre asked when asked any, and with The Boys as it answered the
 // countries asked (prime-countries.json), MyAnimeList with Cowboy Bebop's title and credits pages for mal:1,
-// Watchmode with its quick search for "breaking bad" as recorded 2026-10-13, and TVmaze with Spec Maze's two seasons
+// Watchmode with its quick search for "breaking bad" as recorded 2026-10-13 and the details of Inception: The Cobol Job
+// (watchmode:01670721), a film no other source here knows, as recorded 2026-12-18, and TVmaze with Spec Maze's two seasons
 // for tvmaze:900200; every other request goes where it always went. AniList gives a bundled work the format and
 // season of its record in the current season, or else of its first record, so a film stays a film and a work stays
 // in the season the home page lists, and answers Spec Late (anilist:900010, mal:900010) five seconds late, with its
@@ -479,6 +481,10 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   if (typeof input === 'string' && input.startsWith('https://gateway.watchmode.com/trpc/gateway.quickSearch?')
     && JSON.parse(new URL(input).searchParams.get('input') ?? '{}')[0]?.json?.q === 'breaking bad') {
     return Response.json([WATCHMODE_BREAKING_BAD])
+  }
+  if (typeof input === 'string' && input.startsWith('https://gateway.watchmode.com/trpc/gateway.fetchTitleDetails?')
+    && JSON.parse(new URL(input).searchParams.get('input') ?? '{}')[0]?.json?.combinedTitleID === '01670721') {
+    return Response.json([WATCHMODE_COBOL_JOB])
   }
   if (input === 'https://api4.thetvdb.com/web/search/queries') return Response.json({ results: [{ hits: [] }] })
   if (typeof input === 'string' && input.startsWith('https://www.themoviedb.org/')) return new Response(TMDB[new URL(input).pathname] ?? '')

@@ -757,6 +757,25 @@ test('an address with no name, or an old one, opens the work and ends on its nam
   }
 })
 
+// A shared link or a Media pick opens a work by its address alone: Inception: The Cobol Job, which only Watchmode answers
+// (tests/fake-fetch.ts), was drawn as its address on a plain tile
+test('a work only Watchmode knows, opened by its address alone, shows its name and its poster, on the page and in the modal', async ({ page }) => {
+  const poster = 'https://cdn.watchmode.com/posters/01670721_poster_w342.jpg'
+  await page.route(url => url.href === poster, route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="342" height="513"><rect width="342" height="513" fill="#345"/></svg>',
+  }))
+  for (const [path, title, cover] of [
+    ['/title/ag:(watchmode:01670721)', heading(page), page.locator('.body > img.cover')],
+    ['/media/ag:(watchmode:01670721)', modal(page).locator('h2.title'), modal(page).locator('img.poster')],
+  ] as const) {
+    await page.goto(`${origin}${path}`)
+    await expect(title, path).toHaveText('Inception: The Cobol Job', { timeout: 30_000 })
+    await expect(cover, path).toHaveAttribute('src', poster)
+    await expect.poll(() => cover.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0), { message: path }).toBe(true)
+  }
+})
+
 // The kinds ticked as the graph opens: the ones that play beside an anime (the owner's answer of 2026-12-07), a book's
 // own kind too on its page, and every kind where nothing plays. Spec Adapted is an anime beside two books, and Spec
 // Shelf Chainsaw Man beside books alone (tests/fake-fetch.ts)

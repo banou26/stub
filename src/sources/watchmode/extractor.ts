@@ -47,9 +47,15 @@ interface WatchmodeProvider {
   webLink?: string | null
 }
 
-/** A title as `fetchTitleDetails` answers it: the kind a search hit states, and its title page providers. */
+/**
+ * A title as `fetchTitleDetails` answers it: the kind, the name and the year a search hit states, its poster, which it
+ * names 342 px wide where a search hit names it 185 px wide, and its title page providers.
+ */
 interface WatchmodeTitle {
   slugTypeFolder?: string | null
+  title?: string | null
+  year?: number | null
+  poster?: string | null
   consolidatedProviders?: WatchmodeProvider[]
 }
 
@@ -175,6 +181,13 @@ const dedupeHandles = (handles: GQLMediaHandle[]): GQLMediaHandle[] => {
 const kindOf = (film: boolean): Pick<GQLMedia, 'type' | 'categories' | 'scope'> =>
   film ? { type: 'MOVIE', categories: ['MOVIE'], scope: 'RUN' } : { categories: ['SERIES'], scope: 'CONTAINER' }
 
+const described = (name?: string | null, year?: number | null, poster?: string | null): Pick<GQLMedia, 'titles' | 'covers' | 'startDate'> => ({
+  titles: name ? [{ language: 'en', title: name, score: SCORE }] : [],
+  // a title with no poster names `posters/blank.gif`
+  covers: img(poster?.endsWith('/blank.gif') ? undefined : poster, SCORE),
+  startDate: year ? String(year) : undefined,
+})
+
 const normalizeHit = (hit: WatchmodeHit): GQLMedia | undefined => {
   const id = hit.combinedID
   if (!id) return undefined
@@ -186,15 +199,12 @@ const normalizeHit = (hit: WatchmodeHit): GQLMedia | undefined => {
     handles: idHandles(hit, film),
     score: SCORE,
     ...kindOf(film),
-    titles: hit.name ? [{ language: 'en', title: hit.name, score: SCORE }] : [],
-    // a title with no poster names `posters/blank.gif`
-    covers: img(hit.thumbnailURL?.endsWith('/blank.gif') ? undefined : hit.thumbnailURL, SCORE),
-    startDate: hit.year ? String(hit.year) : undefined,
+    ...described(hit.name, hit.year, hit.thumbnailURL),
   })
 }
 
-// This row is its kind and its links: the search hit that minted its id carries the title, the year
-// and the catalogue ids.
+// A title opened by its address alone (a shared link, a Media pick) has this row and no search hit, so it reads the
+// name, the year and the poster as a hit does. The catalogue ids are still the search hit's alone.
 const getMedia = async (id: string, ctx: ExtractorServerContext): Promise<GQLMedia | undefined> => {
   const title = (await trpc<{ title?: WatchmodeTitle | null }>('fetchTitleDetails', { combinedTitleID: id }, ctx))?.title
   if (!title) return undefined
@@ -210,6 +220,7 @@ const getMedia = async (id: string, ctx: ExtractorServerContext): Promise<GQLMed
     ),
     score: SCORE,
     ...kindOf(film),
+    ...described(title.title, title.year, title.poster),
   })
   if (isMovie(media)) {
     media.episodes = [makeMovieEpisode(media)]

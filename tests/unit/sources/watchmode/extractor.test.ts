@@ -199,9 +199,10 @@ test('a film\'s netflix title id is SAME_AS and a RUN, while a series keeps PART
 })
 
 // Recorded signed out with no key, trimmed, from the gateway behind www.watchmode.com: the quick search
-// "inception" on 2026-10-07, and on 2026-10-13 the quick searches "breaking bad", "the last of us" and
-// "planet earth" and the title details of Frieren, Inception, The Last of Us and Breaking Bad Wolf.
-// Each is the one entry of a batched answer, which is the same entry inside an array.
+// "inception" on 2026-10-07, on 2026-10-13 the quick searches "breaking bad", "the last of us" and
+// "planet earth" and the title details of Frieren, Inception, The Last of Us and Breaking Bad Wolf, and on
+// 2026-12-18 the title details of Inception: The Cobol Job and The Inception of Seeking, cut to the fields
+// read here. Each is the one entry of a batched answer, which is the same entry inside an array.
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8'))
 
 const recorded = (sent: string[], headers: Record<string, string>[] = []) => ({
@@ -324,4 +325,44 @@ test('a title read by its id alone is a film or a series as its own answer says'
 
   expect(await read('01564613'), 'The Last of Us, the show').toEqual(['CONTAINER', ['SERIES'], 0])
   expect(await read('04146033'), 'Breaking Bad Wolf, a film').toEqual(['RUN', ['MOVIE'], 1])
+})
+
+type Row = Record<string, unknown> & { covers: { url: string }[] }
+const readAlone = async (id: string, context: never = recorded([])) => {
+  const { value } = await (resolvers.Subscription as any).media.subscribe(undefined, { input: { uri: `watchmode:${id}` } }, context).next()
+  return value.media as Row
+}
+// not the kind: "inception" was recorded before its hits named their folder, so each reads as a series
+const SHARED = ['uri', 'origin', 'id', 'url', 'score', 'titles', 'startDate'] as const
+const shared = (row: Row) => Object.fromEntries(SHARED.map(field => [field, row[field]]))
+
+// Only Watchmode knows these two (a search for "Inception", 2026-12-18), so a shared link or a pick draws this row alone
+test('a title read by its id alone has the name, the year and the poster of its search hit', async () => {
+  const hits = await searchKinds('inception') as unknown as Row[]
+  const hit = hits.find(row => row.uri === 'watchmode:01670721')!
+  const alone = await readAlone('01670721')
+
+  expect(shared(alone)).toEqual(shared(hit))
+  expect(alone.titles, 'control: the field compared is there').toEqual([{ language: 'en', title: 'Inception: The Cobol Job', score: 0.25 }])
+  expect(alone.startDate).toBe('2010')
+  // the answer names its poster 342 px wide, the search 185
+  expect(hit.covers).toEqual([{ url: 'https://cdn.watchmode.com/posters/01670721_poster_w185.jpg', score: 0.25 }])
+  expect(alone.covers).toEqual([{ url: 'https://cdn.watchmode.com/posters/01670721_poster_w342.jpg', score: 0.25 }])
+
+  const seeking = await readAlone('011174453')
+  expect([seeking.titles, seeking.startDate, seeking.covers]).toEqual([
+    [{ language: 'en', title: 'The Inception of Seeking', score: 0.25 }],
+    '2025',
+    [{ url: 'https://cdn.watchmode.com/posters/011174453_poster_w342.jpg', score: 0.25 }],
+  ])
+})
+
+test('a title whose own answer names posters/blank.gif has no cover, as its search hit has none', async () => {
+  const context = { fetch: async () => answer({ title: { slugTypeFolder: 'movie', title: 'Inception', year: 1980, poster: 'https://cdn.watchmode.com/posters/blank.gif' } }) } as never
+  const hit = (await searchKinds('inception') as unknown as Row[]).find(row => row.uri === 'watchmode:01863076')!
+  const alone = await readAlone('01863076', context)
+
+  expect(shared(alone)).toEqual(shared(hit))
+  expect(alone.titles, 'control: the answer was read').toEqual([{ language: 'en', title: 'Inception', score: 0.25 }])
+  expect([hit.covers, alone.covers]).toEqual([[], []])
 })
