@@ -273,10 +273,13 @@ export const style = css`
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 
+    /* at least its own height: in a machine's wider sans-serif, which draws what Montserrat has no glyph for (Greek in
+       DejaVu Sans on Linux), a step's name can take a third line at 769 px, and the bar grows to hold it */
     & > div {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-      height: var(--bottom);
+      height: auto;
+      min-height: var(--bottom);
     }
 
     .step {

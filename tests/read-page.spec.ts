@@ -1823,6 +1823,31 @@ test('at 769 px a narrow strip leaves both steps and every tool inside the bar i
   expect(await overflowX(page)).toBe(0)
 })
 
+// Montserrat has no Greek, so the machine's own sans-serif draws it: DejaVu Sans on GitHub's runner, whose wider letters
+// put Previous's name on three lines there and its step 3 px over the bar. Letters spaced wider do the same on any machine.
+test('at 769 px a step whose name takes three lines in a wider font grows the bar, which holds it and every tool', async ({ page }) => {
+  await page.setViewportSize({ width: 769, height: 700 })
+  await page.addInitScript(() => {
+    localStorage.setItem('stub.language', 'el')
+    localStorage.setItem('stub.reader.width', 'narrow')
+  })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  const bar = bottomBar(page)
+  await expect(bar.locator('a.step')).toHaveCount(2, { timeout: 30_000 })
+  await expect(bar.getByRole('switch')).toBeVisible()
+  await page.addStyleTag({ content: '.bar.bottom .step .label { letter-spacing: 0.12em }' })
+  const previous = bar.locator('a.step:not(.next)')
+  expect((await previous.boundingBox())!.height, 'the control: a step taller than the bar is').toBeGreaterThan(76)
+  const bounds = (await bar.boundingBox())!
+  expect(bounds.y + bounds.height, 'the bar still at the window\'s bottom').toBe(700)
+  for (const control of await bar.locator('a, button').all()) {
+    const box = (await control.boundingBox())!
+    expect([box.y >= bounds.y, box.y + box.height <= bounds.y + bounds.height], 'inside the bar').toEqual([true, true])
+  }
+  expect(await overflowX(page)).toBe(0)
+})
+
 for (const language of ['ru', 'pl', 'el']) {
   test(`in ${language}, the controls' longest words, Exit full screen among them, stay inside the bar and wrap inside the sidebar, at 1440 px`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
