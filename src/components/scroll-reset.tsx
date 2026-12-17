@@ -29,16 +29,22 @@ const ScrollReset = () => {
       const listener = () => {
         const navigation: Navigation = { from: last.current, to: here(), kind, asked: takeAskedTop() }
         last.current = navigation.to
-        // A navigation that keeps the position leaves a pending reset ALONE rather than cancelling it.
+        // A push or a replace that keeps the position leaves a pending reset ALONE rather than cancelling it.
         // Bookkeeping lands in the same frame as the navigation that caused it, and cancelling here
         // would swallow that navigation's reset: plugin-url.ts is the live example, rewriting the url
         // with a same-page `replaceState` whenever the enabled plugins change or a pop lands.
         // `scheduleReset` waits a frame; see it for why the reset cannot run here.
+        // Back and Forward drop it: the page they reach is put where it was, and the reset is the page left's. Back
+        // from the next chapter before that chapter's first frame took a chapter read to 95 percent to its top
+        // (Playwright's Chromium on Linux, a frame every 50 to 100 ms, measured 2026-12-18).
         const top = resetsScroll(navigation) ? 0 : returnTop(navigation)
         if (top !== undefined) scheduleReset(top)
-        else if (backFromReader(navigation)) {
-          holdAt(WINDOW)
-          holdAt(PREVIEW, scroller)
+        else if (kind === 'pop') {
+          cancelReset()
+          if (backFromReader(navigation)) {
+            holdAt(WINDOW)
+            holdAt(PREVIEW, scroller)
+          }
         }
       }
       addEventListener(event, listener)
