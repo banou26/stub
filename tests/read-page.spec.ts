@@ -4013,6 +4013,8 @@ test('right to left, the thirds and the arrows mirror: the left third and the le
   await page.addInitScript(() => localStorage.setItem('stub.language', 'ar'))
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
+  // the chapter the arrow past the end opens, once the book's rows name it
+  await expect(bottomBar(page).locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('rtl')
   // on the picture, which the mouse over it keeps the bars off
   await page.mouse.click(400, 450)
