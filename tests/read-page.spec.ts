@@ -5369,6 +5369,10 @@ test('Ambient mode follows the strip without a second request and keeps the choi
   await page.setViewportSize({ width: 1440, height: 901 })
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
+  // what the page asks once the book's rows answer, the next chapter's picture on its card, before the count below
+  const card = page.locator('.end .card')
+  await expect(card).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await expect.poll(() => card.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
   const light = page.locator('div.ambient')
   const toggle = page.getByRole('switch', { name: 'Ambient mode', exact: true })
   await expect(toggle).toBeChecked()
