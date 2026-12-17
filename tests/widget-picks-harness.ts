@@ -48,12 +48,13 @@ export const buildHarness = async () => {
 }
 
 /**
- * What the made hosts do now, changed between steps. `covers` names the cover files a card lists, in order, and
- * `withoutCors` the files the picture host answers with no allow-origin.
+ * What the made hosts do now, changed between steps. `covers` names the cover files a card lists, in order,
+ * `withoutCors` the files the picture host answers with no allow-origin, and `neverAnswers` those it never answers.
  */
 export type Knobs = {
   coverFails: (file: string) => boolean, searchFails: boolean, booksUnavailable?: boolean, searchDelay: number, title?: (id: number) => string | undefined,
   unavailable?: boolean, detailDelay?: number, covers?: (file: string) => string[], withoutCors?: (file: string) => boolean,
+  neverAnswers?: (file: string) => boolean,
 }
 
 export const knobsOf = (): Knobs => ({ coverFails: () => false, searchFails: false, searchDelay: 100 })
@@ -164,6 +165,8 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
     // as the host answered on 2026-12-13: the asking origin allowed, and no Cross-Origin-Resource-Policy
     const cors: Record<string, string> = origin ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}
     if (knobs.coverFails(name)) return route.fulfill({ status: 404, headers: cors, body: '' })
+    // a route left unhandled holds its request open, so the picture fires neither load nor error
+    if (knobs.neverAnswers?.(name)) return
     // the picture with no allow-origin for the widget, as images.justwatch.com answered a poster on 2026-12-18. It names
     // another origin since Playwright adds the asking one to a fulfilled answer that names none (its issue 12929)
     if (knobs.withoutCors?.(name)) {

@@ -21,15 +21,29 @@ const artStyle = css`
   img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; display: block; }
 `
 
-/** Try Stub's ranked covers in order. The visible image does the loading, so no probe
- * duplicates the request or sends a different referrer from this isolated frame. */
+/**
+ * How long a cover may take to load before Art draws the next one in its place, in milliseconds. A picture that hangs
+ * fires neither load nor error. This is the reader's limit for a picture in all (WAIT_MS in
+ * ../components/reader/picture-bytes.ts) and not its 5 s with no byte: an image tells nothing of bytes arriving.
+ */
+export const COVER_WAIT_MS = 15_000
+
+/** Try Stub's ranked covers in order, each for COVER_WAIT_MS at most. A cover given up stays given up. The visible
+ * image does the loading, so no probe duplicates the request or sends a different referrer from this isolated frame. */
 export const Art = ({ media }: { media?: Card }) => {
   const [failed, setFailed] = useState(new Set<string>())
+  const [loaded, setLoaded] = useState<string>()
   const cover = media?.covers.find(image => image.url && !failed.has(image.url))?.url
+  const fail = (url: string) => setFailed(previous => new Set(previous).add(url))
+  useEffect(() => {
+    if (!cover || cover === loaded) return
+    const timer = setTimeout(() => fail(cover), COVER_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [cover, loaded])
   return (
     <span css={artStyle} aria-hidden="true" data-art={cover ? 'cover' : 'missing'}>
       {cover && <img referrerPolicy="no-referrer" crossOrigin="anonymous" alt="" decoding="async" src={cover}
-        onError={() => setFailed(previous => new Set(previous).add(cover))}/>}
+        onLoad={() => setLoaded(cover)} onError={() => fail(cover)}/>}
     </span>
   )
 }

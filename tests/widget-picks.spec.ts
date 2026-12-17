@@ -620,6 +620,30 @@ test.describe('the holder in Social\'s editor', () => {
     await expect.poll(() => drawn('[data-pick]')).toEqual(['second'])
   })
 
+  // Art gives a cover 15 s (COVER_WAIT_MS in src/widget-picks/shelf.tsx), so each step waits past it
+  test('a first cover that never answers gives way to the next once its time is up, in the answers and on a visitor\'s shelf', async ({ page }) => {
+    test.setTimeout(120_000)
+    knobs.covers = file => [`silent-${file}`, file]
+    knobs.neverAnswers = file => file.startsWith('silent-')
+    const drawn = (scope: string) => frameOf(page).evaluate(scope => [...document.querySelectorAll(`${scope} [data-art]`)].map((art) => {
+      const image = art.querySelector('img')
+      if (!image) return art.getAttribute('data-art')
+      if (!image.complete || image.naturalWidth === 0) return 'loading'
+      return new URL(image.src).pathname.split('/').at(-1)!.startsWith('silent-') ? 'first' : 'second'
+    }), scope)
+    await openWidget(page, { place: 'editor', editing: 1 })
+    const picker = widget(page)
+    await picker.getByRole('searchbox').fill('frieren')
+    await expect(picker.locator('[data-found]')).toHaveCount(6)
+    expect(await drawn('[data-found]'), 'control: the first covers are still asked').toEqual(Array(6).fill('loading'))
+    await expect.poll(() => drawn('[data-found]'), { timeout: 30_000 }).toEqual(Array(6).fill('second'))
+    expect(covers().filter(({ path }) => path.includes('/silent-')).length, 'control: the first covers were asked').toBeGreaterThanOrEqual(6)
+
+    await openWidget(page, { data: JSON.stringify({ picks: [savedUri(154587)], v: 2 }) })
+    await expect(picker.locator('[data-pick]')).toHaveText(['Frieren: Beyond Journey’s End'])
+    await expect.poll(() => drawn('[data-pick]'), { timeout: 30_000 }).toEqual(['second'])
+  })
+
   test('a catalogue search that fails offers Retry', async ({ page }) => {
     knobs.searchFails = true
     await openWidget(page, { place: 'editor', editing: 1, picks: 1 })
