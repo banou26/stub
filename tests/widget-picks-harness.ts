@@ -47,8 +47,14 @@ export const buildHarness = async () => {
   return dir
 }
 
-/** What the made hosts do now, changed between steps. */
-export type Knobs = { coverFails: (file: string) => boolean, searchFails: boolean, booksUnavailable?: boolean, searchDelay: number, title?: (id: number) => string | undefined, unavailable?: boolean, detailDelay?: number }
+/**
+ * What the made hosts do now, changed between steps. `covers` names the cover files a card lists, in order, and
+ * `withoutCors` the files the picture host answers with no allow-origin.
+ */
+export type Knobs = {
+  coverFails: (file: string) => boolean, searchFails: boolean, booksUnavailable?: boolean, searchDelay: number, title?: (id: number) => string | undefined,
+  unavailable?: boolean, detailDelay?: number, covers?: (file: string) => string[], withoutCors?: (file: string) => boolean,
+}
 
 export const knobsOf = (): Knobs => ({ coverFails: () => false, searchFails: false, searchDelay: 100 })
 
@@ -88,7 +94,7 @@ const editions = [
   { id: 970004, name: 'Orbit webtoon', type: 'MANGA', countryOfOrigin: 'KR' },
   { id: 970005, name: 'Orbit special', type: 'ONE_SHOT', countryOfOrigin: 'JP' },
 ]
-const card = (id: number, details: boolean, override?: string) => {
+const card = (id: number, details: boolean, override?: string, files: (file: string) => string[] = file => [file]) => {
   const edition = editions.find(row => row.id === id)
   if (edition) return {
     _id: String(id), uri: details ? savedUri(id) : `ag:(shelf:${id})`, titles: [{ title: edition.name }],
@@ -103,7 +109,7 @@ const card = (id: number, details: boolean, override?: string) => {
   return {
     _id: String(id), uri: details ? savedUri(id) : `ag:(shelf:${id})`, titles: [{ title }], handles: [],
     type: recorded?.format ?? 'TV', seasonYear: recorded?.seasonYear, shortDescriptions: [], settled: true,
-    covers: file ? [{ url: `https://s4.anilist.co/test/medium/${file}` }] : [],
+    covers: file ? files(file).map(name => ({ url: `https://s4.anilist.co/test/medium/${name}` })) : [],
   }
 }
 
@@ -137,13 +143,13 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
           ? editions.filter(row => books ? input.formats?.includes(row.type) : ['MOVIE', 'TV'].includes(row.type))
           : books ? [] : answerOf(input.search)
         return route.fulfill({ headers, json: { data: { mediaPage: {
-          settled: true, nodes: hits.map(({ id }) => card(id, false)),
+          settled: true, nodes: hits.map(({ id }) => card(id, false, undefined, knobs.covers)),
         } } } })
       }
       if (operationName === 'GetMediaDetails' && input?.uri) {
         if (knobs.detailDelay) await new Promise(resolve => setTimeout(resolve, knobs.detailDelay))
         const id = Number(/(?:shelf|anilist|third):(\d+)/.exec(input.uri)?.[1])
-        const media = knobs.unavailable ? null : card(id, true, knobs.title?.(id))
+        const media = knobs.unavailable ? null : card(id, true, knobs.title?.(id), knobs.covers)
         return route.fulfill({ headers, json: { data: { media } } })
       }
       return route.abort()
@@ -158,6 +164,11 @@ export const wire = (context: BrowserContext, dir: string, seen: Seen[], knobs: 
     // as the host answered on 2026-12-13: the asking origin allowed, and no Cross-Origin-Resource-Policy
     const cors: Record<string, string> = origin ? { 'access-control-allow-origin': origin, vary: 'origin' } : {}
     if (knobs.coverFails(name)) return route.fulfill({ status: 404, headers: cors, body: '' })
+    // the picture with no allow-origin for the widget, as images.justwatch.com answered a poster on 2026-12-18. It names
+    // another origin since Playwright adds the asking one to a fulfilled answer that names none (its issue 12929)
+    if (knobs.withoutCors?.(name)) {
+      return route.fulfill({ headers: { 'access-control-allow-origin': 'https://elsewhere.test', vary: 'origin', 'content-type': 'image/svg+xml' }, body: madeCover(name, size) })
+    }
     return route.fulfill({ headers: { ...cors, 'content-type': 'image/svg+xml' }, body: madeCover(name, size) })
   }
   return route.abort('blockedbyclient')

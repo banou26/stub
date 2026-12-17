@@ -589,6 +589,37 @@ test.describe('the holder in Social\'s editor', () => {
     await expect(picker.getByText(/Nothing matches/)).toHaveCount(0)
   })
 
+  test('a first cover refused for its missing CORS header gives way to the next, in the answers, the selection and both shelves', async ({ page }) => {
+    knobs.covers = file => [`refused-${file}`, file]
+    knobs.withoutCors = file => file.startsWith('refused-')
+    // each cover drawn in `scope`: `second` once the one after the refused one decoded
+    const drawn = (scope: string) => frameOf(page).evaluate(scope => [...document.querySelectorAll(`${scope} [data-art]`)].map((art) => {
+      const image = art.querySelector('img')
+      if (!image) return art.getAttribute('data-art')
+      if (!image.complete || image.naturalWidth === 0) return 'loading'
+      return new URL(image.src).pathname.split('/').at(-1)!.startsWith('refused-') ? 'first' : 'second'
+    }), scope)
+    await openWidget(page, { place: 'editor', editing: 1 })
+    const picker = widget(page)
+    await picker.getByRole('searchbox').fill('frieren')
+    await expect(picker.locator('[data-found]')).toHaveCount(6)
+    await expect.poll(() => drawn('[data-found]')).toEqual(Array(6).fill('second'))
+    expect(covers().filter(({ path }) => path.includes('/refused-')).length, 'control: the first covers were asked').toBeGreaterThanOrEqual(6)
+
+    await picker.getByRole('button', { name: 'Frieren: Beyond Journey’s End', exact: true }).click()
+    await expect(picker.locator('[data-add]')).toHaveAttribute('aria-disabled', 'false')
+    await expect.poll(() => drawn('[data-details]')).toEqual(['second'])
+    await picker.getByRole('button', { name: 'Add Frieren: Beyond Journey’s End', exact: true }).click()
+    await expect.poll(async () => (await harnessOf(page)).writes).toEqual([{ picks: [savedUri(154587)], v: 2 }])
+    await expect.poll(() => drawn('[data-row]')).toEqual(['second'])
+    await picker.getByRole('button', { name: 'Done' }).click()
+    await expect.poll(() => drawn('[data-pick]')).toEqual(['second'])
+
+    await openWidget(page, { data: JSON.stringify({ picks: [savedUri(154587)], v: 2 }) })
+    await expect(picker.locator('[data-pick]')).toHaveText(['Frieren: Beyond Journey’s End'])
+    await expect.poll(() => drawn('[data-pick]')).toEqual(['second'])
+  })
+
   test('a catalogue search that fails offers Retry', async ({ page }) => {
     knobs.searchFails = true
     await openWidget(page, { place: 'editor', editing: 1, picks: 1 })
