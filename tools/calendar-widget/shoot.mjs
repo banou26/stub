@@ -3,13 +3,15 @@
 //
 //   node tools/calendar-widget/shoot.mjs <build dir> <out dir> <jobs.json>
 //
-// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, press?, language?, at? }: `data` names
+// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, press?, language?, at?, opens?,
+// sessions?, trackers? }: `data` names
 // what AniList answers (few, usual, season, partial, refused, next, long), `theme` FKN's Appearance, `system` the computer's own
 // scheme (the theme by default), set by Chrome's own flag and never by Playwright's emulation, which decides a framed
 // page's scheme in Chromium; `fkn2356` gives the frame FKN's sandbox page as FKN-2356 makes it, `width` and `height`
 // the frame's CSS size, `prefs` the widget's saved settings, `text` a larger text factor, `open` opens the settings
-// first, `press` presses those buttons first, `at` the time now on 18 December in Tokyo (noon by default). Each
-// picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which controls
+// first, `press` presses those buttons first, `at` the time now on 18 December in Tokyo (noon by default), `opens`
+// serves Home at fkn.app with a broker whose shell.widget() answers those opens (FKN-2362), `sessions` the trackers
+// connected on the device (stub.sessions), `trackers` opens the settings' Trackers page. Each picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which controls
 // are under 44 px, whether the list opens at the line at the time now, the lowest text contrast, the scheme
 // the frame's script reads and the colour on screen 2 px in from the frame's top left corner.
 //
@@ -28,6 +30,9 @@ const jobs = JSON.parse(readFileSync(jobsArg, 'utf8'))
 mkdirSync(OUT, { recursive: true })
 
 const HOME = 'https://home.example.test'
+// FKN's Home at its own address, where the widget's @fkn/lib reaches the broker of the page framing it
+const FKN = 'https://fkn.app'
+const OSRA = `${FKN}/spec-osra.js`
 const APP = 'https://calendar.example.test'
 const COVERS = 'https://covers.example.test'
 const ROOT = resolve(import.meta.dirname, '../..')
@@ -70,6 +75,19 @@ const sandbox = fkn2356 => `<!DOCTYPE html>
   </head>
   <body><script type="module" src="/build/widget-calendar.js"></script></body>
 </html>`
+
+// FKN's broker as @fkn/lib's handshake with its parent meets it, answering shell.widget() alone, with `opens`
+const broker = opens => `<script>
+  addEventListener('message', ({ data, ports: [port] }) => {
+    if (data?.type !== 'fkn-api-port' || !port) return
+    import(${JSON.stringify(OSRA)}).then(({ expose }) => {
+      const widget = async () => (${JSON.stringify({ id: 'calendar', size: '2x2', opens })})
+      for (const key of ['fkn-api', 'fkn-api-window']) expose({ shell: { widget } }, { transport: { receive: port, emit: port }, key })
+      port.start()
+      port.postMessage({ type: 'fkn-api-port-ack' })
+    })
+  })
+</script>`
 
 const PAD = 24
 const HEAD = 40
@@ -178,7 +196,7 @@ const FACES = Object.entries(RANGES).map(([subset, unicodeRange]) => ({
 
 // Runs in every frame before its scripts: Montserrat from bytes, as tests/montserrat.ts does, the widget's settings
 // and language, and a person's larger text: the browser's default size times `text`, which the root size follows.
-const prepare = ({ faces, app, prefs, text, language }) => {
+const prepare = ({ faces, app, prefs, text, language, sessions }) => {
   for (const { data, ...descriptors } of faces) {
     document.fonts.add(new FontFace('Montserrat', Uint8Array.from(atob(data), char => char.charCodeAt(0)), { ...descriptors, weight: '100 900' }))
   }
@@ -186,6 +204,7 @@ const prepare = ({ faces, app, prefs, text, language }) => {
   localStorage.clear()
   if (prefs) localStorage.setItem('stub.calendar.widget', prefs)
   if (language) localStorage.setItem('stub.language', language)
+  if (sessions) localStorage.setItem('stub.sessions', JSON.stringify(sessions))
   if (text) {
     const put = () => { const style = document.createElement('style'); style.textContent = `html { font-size: ${62.5 * text}% !important; }`; document.head.append(style) }
     if (document.head) put(); else document.addEventListener('DOMContentLoaded', put)
@@ -220,7 +239,7 @@ const measure = tile => {
     ...leaves.filter(el => /(hidden|clip)/.test(getComputedStyle(el).overflowX) && getComputedStyle(el).textOverflow !== 'ellipsis' && getComputedStyle(el).webkitLineClamp === 'none' && el.scrollWidth > el.clientWidth + 1)
       .map(el => `${name(el)} "${text(el)}" ${el.scrollWidth}>${el.clientWidth}`),
   ]
-  const controls = [...document.querySelectorAll('main button, main input, main [role=gridcell][tabindex]')].filter(visible)
+  const controls = [...document.querySelectorAll('main button, main input, main a[href], main [role=gridcell][tabindex]')].filter(visible)
   const cut = controls.filter(cutBy).map(c => `${name(c)} "${text(c)}" by ${cutBy(c)}`)
   const small = controls.filter(c => !c.disabled).filter(c => { const r = c.getBoundingClientRect(); return r.width < 44 || r.height < 44 })
     .map(c => `${name(c)} ${Math.round(c.getBoundingClientRect().width)}x${Math.round(c.getBoundingClientRect().height)}`)
@@ -237,7 +256,7 @@ const measure = tile => {
   const q = sel => document.querySelector(sel)
   const ahead = q('main .ahead')
   const grid = q('main .month-view .month-body')
-  const shape = [q('main .editor') && 'settings', q('main .mini') && 'mini', grid && `${grid.dataset.shape}-${grid.dataset.place}-${q('main .month-grid').dataset.density}`,
+  const shape = [q('main .editor') && (q('main .trackers') ? 'trackers' : 'settings'), q('main .mini') && 'mini', grid && `${grid.dataset.shape}-${grid.dataset.place}-${q('main .month-grid').dataset.density}`,
     q('main .views') && `switch${document.querySelectorAll('main .views button').length}`,
     ahead && `${ahead.dataset.step}x${getComputedStyle(ahead).gridTemplateColumns.split(' ').length}`, q('main .empty') && 'empty'].filter(Boolean).join('+')
   const scroller = q('main .list')
@@ -291,11 +310,13 @@ const shoot = async job => {
   })
   const page = await context.newPage()
   await page.clock.setFixedTime(job.at ? Date.parse(`2026-12-18T${job.at}:00+09:00`) : NOW)
-  await page.addInitScript(prepare, { faces: FACES, app: APP, prefs: job.prefs ? JSON.stringify(job.prefs) : null, text: job.text ?? 0, language: job.language ?? null })
+  await page.addInitScript(prepare, { faces: FACES, app: APP, prefs: job.prefs ? JSON.stringify(job.prefs) : null, text: job.text ?? 0, language: job.language ?? null, sessions: job.sessions ?? null })
   const world = WORLDS[job.data]
   await page.route('**/*', route => {
     const url = new URL(route.request().url())
     if (url.origin === HOME) return route.fulfill({ contentType: 'text/html', body: home(job) })
+    if (job.opens && url.href === OSRA) return route.fulfill({ path: join(ROOT, 'node_modules', 'osra', 'build', 'index.js'), contentType: 'text/javascript' })
+    if (job.opens && url.origin === FKN && url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: home(job) + broker(job.opens) })
     if (url.origin === 'https://graphql.anilist.co') return anilist(route, world)
     if (url.origin === COVERS) return route.fulfill({ contentType: 'image/svg+xml', body: poster(Number(url.pathname.slice(1).split('.')[0])) })
     if (url.origin !== APP) return route.abort()
@@ -305,24 +326,36 @@ const shoot = async job => {
   })
   let result = { name: job.name }
   try {
-    await page.goto(HOME)
+    await page.goto(job.opens ? FKN : HOME)
     const frame = page.frame({ name: 'calendar' })
     await frame.waitForSelector('main .bar', { timeout: 30_000 })
-    // the releases, or the settled note of an empty range or day
-    await frame.waitForSelector(job.data === 'partial' || job.data === 'next' ? 'main .empty .none, main .day-list .none'
+    // the releases, or the settled note of an empty range or day: My list's, where no list holds a title
+    const empty = job.data === 'partial' || job.data === 'next' || job.prefs?.statuses?.includes('LISTED')
+    await frame.waitForSelector(empty ? 'main .empty .none, main .day-list .none'
       : job.data === 'refused' ? 'main [role=status]' : 'main .item, main .event, main .day-list .none', { timeout: 60_000 })
     // a state is photographed once every answer is in, which the season gives after the worker's 30 s for the sources cut off
-    if (['partial', 'next', 'refused'].includes(job.data)) await frame.waitForFunction(() => !document.querySelector('main [aria-busy=true]'), undefined, { timeout: 60_000 })
+    if (empty || job.data === 'refused') await frame.waitForFunction(() => !document.querySelector('main [aria-busy=true]'), undefined, { timeout: 60_000 })
     // `press`: the buttons pressed first, by name, as Next month is to draw a month away from today's
     for (const name of job.press ?? []) {
       await frame.getByRole('button', { name, exact: true }).click()
       await frame.waitForFunction(() => !document.querySelector('main [aria-busy=true]'), undefined, { timeout: 60_000 })
     }
     if (job.press) await page.mouse.move(0, 0)
-    if (job.open) {
+    if (job.open || job.trackers) {
       await frame.locator('main .settings').click()
       await frame.waitForSelector('main .editor')
       await page.mouse.move(0, 0)
+    }
+    if (job.trackers) {
+      await frame.locator('main .to-page').click()
+      await frame.waitForSelector('main .tracker')
+      // the controls once FKN and the backend answered, where Home opens a link
+      if (job.opens?.includes('link')) await frame.waitForSelector('main .tracker a', { timeout: 30_000 })
+      // the press left the pointer over whatever took the button's place: it rests on the frame's empty corner instead
+      const corner = await page.locator('iframe').boundingBox()
+      await page.mouse.move(corner.x + 2, corner.y + 2)
+      // the focus the page opens with, on its way back, is a keyboard's: a picture shows the page as a press leaves it
+      await frame.evaluate(() => document.activeElement?.blur())
     }
     await frame.evaluate(() => document.fonts.ready)
     await frame.evaluate(() => Promise.all([...document.querySelectorAll('main .cover')].map(cover => {
@@ -352,7 +385,7 @@ const shoot = async job => {
     result.cut?.length && `CUT ${result.cut.join(' ')}`, result.cutText?.length && `TEXTCUT ${result.cutText.join(' | ')}`,
     result.small?.length && `SMALL ${result.small.join(' ')}`, result.lowest && result.lowest.ratio < 4.5 && `CONTRAST ${JSON.stringify(result.lowest)}`,
     result.corner && result.corner !== result.ground && `BACKING ${result.corner}`, result.dark !== undefined && result.dark !== (job.theme === 'dark') && 'SCHEME'].filter(Boolean)
-  const month = result.opens ? ` opens "${result.opens}" goes on ${result.goesOn} head ${result.head}` : ''
+  const month = result.goesOn ? ` opens "${result.opens}" goes on ${result.goesOn} head ${result.head}` : ''
   console.log(job.name, result.shape ?? '', `line ${result.line}${month}`, `lowest ${result.lowest?.ratio}`, flags.join(' | ') || 'ok')
   await context.close()
 }
