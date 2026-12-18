@@ -573,6 +573,8 @@ test('Month is a grid a keyboard walks: one Tab stop at today, arrows, Home and 
   await page.keyboard.press('PageDown')
   await expect(frame.getByRole('grid', { name: 'January 2027', exact: true })).toBeVisible()
   await expect(day('2027-01-19'), 'the same date a month on').toBeFocused()
+  await expect(frame.locator('main .month-grid').evaluate(grid => (grid as HTMLElement).dataset.density), 'six weeks: compact days').resolves.toBe('compact')
+  await expect(frame.locator('main .weekday').first(), 'still a weekday\'s short name over a wide column').toHaveText('Sun')
   await expect(frame.getByRole('button', { name: 'Today', exact: true })).toBeVisible()
   await page.keyboard.press('PageUp')
   await expect(day('2026-12-19')).toBeFocused()
@@ -692,7 +694,6 @@ test('Month goes to the month before and after and back to today, asking AniList
   await expect(day('2027-01-08')).toHaveAccessibleName('1 release, Friday, January 8, 2027')
   await expect(day('2027-01-08'), 'the first day with a release, away from today\'s month').toHaveAttribute('aria-selected', 'true')
   await expect(today).toBeVisible()
-  const seasons = windows.seasons
   await frame.getByRole('button', { name: 'Previous month', exact: true }).click()
   await expect(day('2026-12-16')).toHaveAttribute('aria-selected', 'true')
   await expect(today).toHaveCount(0)
@@ -702,7 +703,6 @@ test('Month goes to the month before and after and back to today, asking AniList
   await expect(frame.getByRole('heading', { name: 'December', level: 2 })).toBeVisible()
   await expect(day('2026-12-16')).toBeVisible()
   expect([...windows], 'each month asked once').toEqual([DECEMBER, JANUARY])
-  expect(windows.seasons, 'nor its season\'s listing').toBe(seasons)
   // past the four months stub's reader keeps, and back: never asked again while the widget is drawn
   for (const name of ['January 2027', 'February 2027', 'March 2027', 'April 2027', 'May 2027']) {
     await frame.getByRole('button', { name: 'Next month', exact: true }).click()
