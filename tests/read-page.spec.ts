@@ -4004,11 +4004,8 @@ test('overlapping pages: a wheel turns one page a gesture, down the next and up 
   await madeChapter312(page)
   await openChapter(page, EN_312, 30)
   await page.mouse.move(720, 450)
-  const flick = async (delta: number) => {
-    for (const step of [4, 20, 60, 90, 70, 40, 25, 12, 6, 3, 2, 1, 1]) {
-      await page.mouse.wheel(0, Math.sign(delta) * step)
-      await page.waitForTimeout(16)
-    }
+  const flick = async (direction: 1 | -1) => {
+    await trackpadFlick(page, [720, 450], direction)
     await page.waitForTimeout(400)
   }
   await flick(1)
