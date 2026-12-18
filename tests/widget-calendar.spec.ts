@@ -260,6 +260,24 @@ const contrast = (frame: Frame, ground: string) => frame.evaluate(tile => {
   }).sort((a, b) => a.ratio - b.ratio)
 }, ground)
 
+/** Whether the focused control shows its keyboard ring, and each box whose clipping edge cuts that ring. */
+const ring = (frame: Frame) => frame.evaluate(() => {
+  const element = document.activeElement!
+  const style = getComputedStyle(element)
+  const width = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)
+  const box = element.getBoundingClientRect()
+  const cut: string[] = []
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    if (getComputedStyle(parent).overflowX === 'visible' && getComputedStyle(parent).overflowY === 'visible') continue
+    const edge = parent.getBoundingClientRect()
+    const left = edge.left + parent.clientLeft
+    const top = edge.top + parent.clientTop
+    if (box.left - width < left - 0.5 || box.right + width > left + parent.clientWidth + 0.5
+      || box.top - width < top - 0.5 || box.bottom + width > top + parent.clientHeight + 0.5) cut.push(`${parent.tagName.toLowerCase()}.${parent.className}`)
+  }
+  return { visible: element.matches(':focus-visible'), cut }
+})
+
 const items = (frame: Frame) => frame.locator('main .item .title')
 const widgetFrame = (page: Page) => page.frame({ name: 'calendar' })!
 
@@ -629,10 +647,18 @@ test('the settings keep every choice of 0.0.145, fit the smallest frame with Can
     schedule: 'answers',
   }
   const windows = await serve(context, () => world)
-  for (const text of [1, 2]) {
+  for (const text of [1, 1.25, 2]) {
     const opened = await open(page, { width: 246, height: 238, language: 'fr', text })
     await expect(items(opened)).toHaveCount(7, { timeout: 30_000 })
     await opened.getByRole('button', { name: 'Paramètres', exact: true }).click()
+    // by keyboard, each of the three shows its whole ring, where the panel scrolls and so clips too
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Shift+Tab')
+    for (const name of ['Annuler', 'Réinitialiser', 'Enregistrer']) {
+      await expect(opened.getByRole('button', { name, exact: true })).toBeFocused()
+      expect(await ring(opened), `${name}'s ring at ${text * 100}%`).toEqual({ visible: true, cut: [] })
+      await page.keyboard.press('Tab')
+    }
     for (const name of ['Annuler', 'Réinitialiser', 'Enregistrer']) {
       const button = opened.getByRole('button', { name, exact: true })
       await button.scrollIntoViewIfNeeded()

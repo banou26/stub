@@ -90,12 +90,17 @@ export const barStyle = css`
 
 /**
  * The settings in place of the list: Cancel, Reset and Save stay over the choices while these scroll, and in a frame
- * too short for both the whole panel scrolls, so the three are always in reach.
+ * too short for both the whole panel scrolls, so the three are always in reach. A scrolling box clips at its padding
+ * box, and focus scrolls a control only to its edge: the panel reaches into the frame's padding on both sides, and the
+ * scroll padding of what scrolls keeps the focus rings whole.
  */
 export const editorStyle = css`
   ${buttons}
   flex: 1;
   min-height: 0;
+  margin-inline: -0.6rem;
+  padding-inline: 0.6rem;
+  scroll-padding-block: 0.6rem;
   display: flex;
   flex-direction: column;
   font-size: 1.3rem;
@@ -130,6 +135,7 @@ export const editorStyle = css`
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    scroll-padding-block: 0.6rem;
     padding-block-end: 0.8rem;
   }
 
