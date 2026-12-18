@@ -295,7 +295,7 @@ test('the tile dragged to any size follows without a reload, and a few releases 
 
 test('the small month: where it fits beside the list, a saved Calendar of 0.0.145 shows it, with one Tab stop, arrows, Home and End, and a press bringing the list to the day', async ({ page, context }) => {
   await drawMontserrat(page)
-  await serve(context, () => week(120))
+  const windows = await serve(context, () => week(120))
   const frame = await open(page, { width: 2230, height: 546, prefs: SAVED })
   const month = frame.locator('main .mini')
   const day = (date: string) => month.locator(`[data-day="${date}"]`)
@@ -341,6 +341,7 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
   expect(JSON.parse((await frame.evaluate(key => localStorage.getItem(key), KEY))!)).toEqual(SAVED)
   await resize(page, 884, 548)
   await expect(frame.getByRole('group', { name: 'View' })).toBeVisible()
+  const asked = windows.length
   await frame.getByRole('button', { name: 'Settings', exact: true }).click()
   await expect(frame.locator('main .editor legend')).toHaveText(['Category', 'Status', 'Date range', 'View'])
   await frame.locator('main .editor').getByRole('button', { name: 'Rows', exact: true }).click()
@@ -348,6 +349,7 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
   await expect(month).toHaveCount(0)
   await frame.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(month).toBeVisible()
+  expect(windows.length, 'Rows or Calendar draws the same releases, asking nothing again').toBe(asked)
 })
 
 test('right to left in Arabic: the month at the start side, its arrows mirrored, nothing sideways', async ({ page, context }) => {
