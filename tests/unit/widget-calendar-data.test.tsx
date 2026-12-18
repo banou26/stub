@@ -1,5 +1,6 @@
 import { mount, unmount } from './components/dom'
 
+import type { Airings } from '../../src/widget-calendar/data'
 import type { Preferences } from '../../src/widget-calendar/preferences'
 
 import { afterEach, expect, test, vi } from 'vite-plus/test'
@@ -20,8 +21,8 @@ const { useReleases } = await import('../../src/widget-calendar/data')
 
 const list = (name: string, state: string) => ({ _id: `list:${name}`, state, tracker: { id: name.toLowerCase(), name } })
 const store = (fields: object = {}) => ({ rows: [], stored: {}, asks: null, lists: [], error: undefined, asking: false, ...fields })
-const airings = (fields: object = {}) => ({ works: [], schedule: { entries: [], incomplete: false }, settled: true, incomplete: false, graceElapsed: true, ...fields })
-const listed = (fields: object = {}) => ({ releases: [], settled: true, incomplete: false, asks: null, waiting: false, unread: [], ...fields })
+const airings = (fields: object = {}) => ({ works: [], schedule: { entries: [], incomplete: false }, settled: true, incomplete: false, graceElapsed: true, again: () => {}, ...fields })
+const listed = (fields: object = {}) => ({ releases: [], settled: true, incomplete: false, failed: false, asks: null, waiting: false, unread: [], ...fields })
 
 let host: HTMLElement | undefined
 afterEach(() => {
@@ -29,10 +30,10 @@ afterEach(() => {
   host = undefined
 })
 
+let result: ReturnType<typeof useReleases> | undefined
 const read = (categories: Preferences['categories'] = ['ANIME'], statuses: Preferences['statuses'] = ['LISTED']) => {
-  let result: ReturnType<typeof useReleases> | undefined
   const Read = () => {
-    result = useReleases({ range: 'month', categories, statuses, layout: 'rows' }, Date.now())
+    result = useReleases({ range: 'month', categories, statuses, layout: 'rows' }, Date.now(), fake.airings as unknown as Airings)
     return null
   }
   if (host) unmount(host)
@@ -81,6 +82,35 @@ test('a season listing that names none of the works the schedule airs is a parti
   expect(read(['ANIME'], ['ALL']), 'no airing in the range to leave out').toEqual({ settled: true, incomplete: false, waiting: false, unread: [] })
   fake.airings = airings({ works: [work('anilist:5'), work('anilist:990001')], schedule: { entries, incomplete: false } })
   expect(read(['ANIME'], ['ALL']), 'the season answered').toEqual({ settled: true, incomplete: false, waiting: false, unread: [] })
+})
+
+test('Retry asks AniList again for the season only where it named none of the works aired, and reads the lists afresh only where one failed', () => {
+  const again = vi.fn()
+  const entries = [{ mediaId: 990_001, episode: 2, at: Date.now() + 3_600_000 }]
+  const work = (uri: string) => ({ uri, titles: [{ title: uri }], covers: [] })
+  fake.listed = listed()
+  fake.store = store()
+  fake.airings = airings({ works: [work('anilist:990001')], schedule: { entries, incomplete: true }, incomplete: true, again })
+  read(['ANIME'], ['ALL'])
+  result!.again()
+  expect(again, 'the schedule alone stopped short').toHaveBeenLastCalledWith(false)
+  expect(result!.listsFailed).toBe(false)
+  fake.airings = airings({ works: [work('anilist:5')], schedule: { entries, incomplete: false }, again })
+  read(['ANIME'], ['ALL'])
+  result!.again()
+  expect(again, 'the season named none of the works aired').toHaveBeenLastCalledWith(true)
+  expect(result!.listsFailed).toBe(false)
+  for (const [state, why] of [
+    [{ store: store({ error: new Error('the worker went away') }) }, 'the lists did not answer'],
+    [{ store: store({ lists: [list('AniList', 'ERROR')] }) }, 'a list could not be read'],
+    [{ store: store({ asking: true }) }, 'a listed title is still asked after the wait'],
+    [{ listed: listed({ failed: true }) }, 'a book or video list or title did not answer'],
+  ] as const) {
+    fake.store = 'store' in state ? state.store : store()
+    fake.listed = 'listed' in state ? state.listed : listed()
+    read(['ANIME', 'MANGA'], ['ALL'])
+    expect(result!.listsFailed, why).toBe(true)
+  }
 })
 
 test('the books and videos lists still read after their own wait say so too', () => {

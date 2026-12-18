@@ -1,3 +1,6 @@
+import type { Airings } from './data'
+import type { Preferences } from './preferences'
+
 import { css, Global } from '@emotion/react'
 import { render } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -15,7 +18,7 @@ import { useSetting } from '../utils/use-setting'
 import { trackerCheck, trackerFocused } from '../worker'
 import { roomForMonth, weeksOf } from './agenda'
 import { Bar, Editor } from './controls'
-import { useReleases } from './data'
+import { useRangeAirings, useReleases } from './data'
 import { useRemSize } from './frame'
 import { bringTo, List } from './list'
 import { MiniMonth } from './mini-month'
@@ -40,11 +43,13 @@ const style = css`
 `
 
 // Home supplies Open app. The widget's controls stay in its frame and its releases never navigate.
-const Calendar = ({ retry }: { retry: () => void }) => {
-  const value = useSetting(readPreferences, watchPreferences)
+const Calendar = ({ value, now, airings, readLists }: { value: Preferences, now: number, airings: Airings, readLists: () => void }) => {
   const [editing, edit] = useState(false)
-  const now = useNow()
-  const { asks, start, end, releases, settled, incomplete, waiting, unread, more } = useReleases(value, now)
+  const { asks, start, end, releases, settled, incomplete, waiting, unread, more, again, listsFailed } = useReleases(value, now, airings)
+  const retry = () => {
+    again()
+    if (listsFailed) readLists()
+  }
   const frame = useRemSize()
   // Rows or Calendar is offered only where the small month fits: elsewhere it would change nothing drawn
   const views = roomForMonth(frame.width, frame.height, weeksOf(start, end).length)
@@ -77,10 +82,17 @@ const Calendar = ({ retry }: { retry: () => void }) => {
   )
 }
 
-/** Retry starts every lookup afresh: the season, the schedule, the lists and the listed titles. */
+/**
+ * Retry asks again only what did not answer. AniList's season and schedule are read here, above the calendar, and ask
+ * again by themselves; the lists and listed titles are asked again by drawing the calendar afresh, only when one of
+ * them failed. Every subscriber of a list's operation must leave for urql to send it again.
+ */
 const Widget = () => {
-  const [attempt, setAttempt] = useState(0)
-  return <Calendar key={attempt} retry={() => setAttempt(count => count + 1)}/>
+  const value = useSetting(readPreferences, watchPreferences)
+  const now = useNow()
+  const airings = useRangeAirings(value, now)
+  const [lists, setLists] = useState(0)
+  return <Calendar key={lists} value={value} now={now} airings={airings} readLists={() => setLists(count => count + 1)}/>
 }
 
 watchTrackerAccount({ check: trackerCheck, focused: trackerFocused })

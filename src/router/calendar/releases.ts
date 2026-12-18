@@ -47,7 +47,7 @@ const seasonAt = (at: number) => {
 }
 
 const useSeason = (input = CURRENT_SEASON_INPUT, pause = false) => {
-  const [{ data: season }] = useSubscription({ query: SEASON_RELEASES, pause, variables: { input } })
+  const [{ data: season }, again] = useSubscription({ query: SEASON_RELEASES, pause, variables: { input } })
   const [graceElapsed, setGraceElapsed] = useState(false)
   useEffect(() => {
     setGraceElapsed(false)
@@ -60,7 +60,7 @@ const useSeason = (input = CURRENT_SEASON_INPUT, pause = false) => {
   const key = `${input.seasonYear}:${input.season}`
   if (season?.mediaPage?.settled) finished.current = key
   const settled = finished.current === key || (season?.mediaPage?.settled == null && graceElapsed)
-  return { season, settled, graceElapsed }
+  return { season, settled, graceElapsed, again }
 }
 
 /**
@@ -84,7 +84,12 @@ export const useCalendar = ({ offset, filter }: { offset: number, filter: Filter
 const readSchedule = scheduleReader(browserFetch)
 const disabled = () => readDisabledSources().includes('anilist')
 
-/** The season and public broadcasts in the requested local date range. Stop both when anime is hidden. */
+/**
+ * The season and public broadcasts in the requested local date range. Stop both when anime is hidden. `again` asks
+ * AniList again for what did not answer, and nothing else: the schedule where its read stopped short, and the season's
+ * listing where it named nothing, or where `season` says it named none of the works the schedule airs. The listing's
+ * subscription must be this hook's alone for that: urql never sends an operation another subscriber holds open.
+ */
 export const useAirings = (start: number, end: number, enabled = true) => {
   // A window of at most six weeks can touch two quarters, even in the same calendar week.
   const first = seasonAt(start)
@@ -101,7 +106,7 @@ export const useAirings = (start: number, end: number, enabled = true) => {
   const disabledHere = useSetting(disabled, watchDisabledSources)
   const off = !enabled || disabledHere
   const [answer, setAnswer] = useState<Schedule & { start: number, end: number }>()
-  const [again, readAgain] = useState(0)
+  const [reads, readAgain] = useState(0)
   useEffect(() => {
     if (off) return
     const controller = new AbortController()
@@ -109,7 +114,7 @@ export const useAirings = (start: number, end: number, enabled = true) => {
       if (!controller.signal.aborted) setAnswer({ start, end, ...result })
     })
     return () => controller.abort()
-  }, [start, end, off, again])
+  }, [start, end, off, reads])
 
   const schedule = !off && answer?.start === start && answer.end === end ? answer : undefined
   // a read AniList refused goes on by itself once its wait is over, at least a second later
@@ -121,7 +126,14 @@ export const useAirings = (start: number, end: number, enabled = true) => {
   const settled = initial.settled && (!crosses || final.settled) && (off || schedule !== undefined)
   const missing = !initial.season?.mediaPage || (crosses && !final.season?.mediaPage)
   const incomplete = off || Boolean(schedule?.incomplete) || (settled && missing)
-  return { works, schedule, settled, incomplete, graceElapsed: initial.graceElapsed }
+  const again = (season = false) => {
+    if (off) return
+    if (schedule?.incomplete) readAgain(count => count + 1)
+    if (!season && !missing) return
+    initial.again()
+    if (crosses) final.again()
+  }
+  return { works, schedule, settled, incomplete, graceElapsed: initial.graceElapsed, again }
 }
 
 /**

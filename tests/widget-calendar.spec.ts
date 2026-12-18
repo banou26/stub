@@ -458,11 +458,12 @@ test('the states: Loading, an empty range with the next release, a partial answe
   expect(Math.abs(said!.y + said!.height / 2 - (button!.y + button!.height / 2)), 'on one line').toBeLessThan(4)
   expect(await centred(frame, 'main .none')).toBe(true)
   await expect(frame.locator('main .mini'), 'no month for an empty range').toHaveCount(0)
-  const asked = windows.length
+  const [asked, seasons] = [windows.length, windows.seasons]
   world = week(3)
   await again.click()
   await expect(items(frame), 'asked again: the two out earlier today').toHaveCount(2, { timeout: 45_000 })
   expect(windows.length).toBeGreaterThan(asked)
+  expect(windows.seasons, 'the season, which answered, is not asked again').toBe(seasons)
   await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
 
   // releases and a partial answer: the line after them, with no Retry
@@ -497,6 +498,30 @@ test('a season listing AniList refused, with airings in the range, says some rel
   const note = frame.locator('main .empty .note')
   await expect(note.getByRole('status')).toHaveText('Some releases may be missing.')
   await expect(note.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+})
+
+test('a season listing AniList never answered is asked again on Retry, and the whole schedule is not', async ({ page, context }) => {
+  await drawMontserrat(page)
+  let release = () => {}
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  let holding = true
+  const windows = await serve(context, () => week(3), { held: () => holding ? waiting : Promise.resolve() })
+  try {
+    const frame = await open(page, { width: 584, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days' } })
+    // the season settles empty after the worker's 30 s, every source but AniList being cut off
+    await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
+    const note = frame.locator('main .empty .note')
+    await expect(note.getByRole('status')).toHaveText('Some releases may be missing.')
+    const [asked, seasons] = [windows.length, windows.seasons]
+    holding = false
+    await note.getByRole('button', { name: 'Retry', exact: true }).click()
+    await expect(items(frame), 'the two out earlier today and the three to come').toHaveCount(5, { timeout: 30_000 })
+    await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
+    expect(windows.seasons, 'the season asked again').toBeGreaterThan(seasons)
+    expect(windows.length, 'the schedule, read whole, not asked again').toBe(asked)
+  } finally {
+    release()
+  }
 })
 
 /** Holds stub's own list on the frame's origin: it waits on its device lock for as long as the document lives. */
@@ -541,13 +566,19 @@ test('a list still read after the wait says Trackers loading, never No releases 
 
 test('a list that could not be read is named with Retry, where it said No releases with no word of it', async ({ page, context }) => {
   await drawMontserrat(page)
-  await serve(context, () => week(3))
+  const windows = await serve(context, () => week(3))
   const mine = { ...SAVED, layout: 'rows', statuses: ['LISTED'] }
   let frame = await open(page, { width: 2230, height: 546, prefs: mine, state: unreadable })
   await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
   const note = frame.locator('main .empty .note')
   await expect(note.getByRole('status')).toHaveText(['Could not read the list on Stub'])
-  await expect(note.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+  const [asked, seasons] = [windows.length, windows.seasons]
+  const drawn = await note.elementHandle()
+  await note.getByRole('button', { name: 'Retry', exact: true }).click()
+  // the lists are read afresh, so the calendar is drawn anew; this file stays one this version cannot read
+  await expect.poll(() => drawn!.evaluate(element => element.isConnected), { timeout: 30_000 }).toBe(false)
+  await expect(note.getByRole('status')).toHaveText(['Could not read the list on Stub'], { timeout: 45_000 })
+  expect([windows.length, windows.seasons], 'nothing asked of AniList, which answered').toEqual([asked, seasons])
 
   frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, layout: 'rows' }, state: unreadable })
   await expect(items(frame)).toHaveCount(5, { timeout: 30_000 })

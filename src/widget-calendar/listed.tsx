@@ -101,11 +101,11 @@ const Ask = ({ uri, book, answer }: { uri: string, book: boolean, answer: (value
  * Dated chapters, episodes and films from My list in the window, and `next`, the first one after it. Render `asks`
  * alongside the widget to read the selected titles. Only catalogue addresses go to the worker. The viewer's statuses,
  * progress and date filtering stay here. Call `more` to include another page of titles after the current one has
- * finished. `waiting` says a list is still read after the wait for it, and `unread` names the trackers whose list
- * could not be read.
+ * finished. `waiting` says a list is still read after the wait for it, `unread` names the trackers whose list could
+ * not be read, and `failed` says a list or a title did not answer, which reading them afresh may change.
  */
 export const useListedReleases = (window: ListedWindow): {
-  releases: Release[], next?: Release, settled: boolean, incomplete: boolean, waiting: boolean, unread: string[],
+  releases: Release[], next?: Release, settled: boolean, incomplete: boolean, failed: boolean, waiting: boolean, unread: string[],
   asks: ComponentChildren, more?: () => void,
 } => {
   const { categories, statuses, start, end } = window
@@ -148,11 +148,14 @@ export const useListedReleases = (window: ListedWindow): {
     const sorted = [...new Map(dates.map(date => [date.key, date])).values()].sort((a, b) => a.at - b.at || a.title.localeCompare(b.title))
     return { releases: sorted.filter(release => release.at < end), next: sorted.find(release => release.at >= end) }
   }, [works, answers, start, end, disabled, intl])
+  const unread = [...new Set([...books.unread, ...videos.unread])]
+  const unanswered = books.incomplete || videos.incomplete || works.some(work => answers.get(work.key)?.incomplete)
   return {
     releases, next, asks, settled: ready && pending.length === 0,
-    incomplete: incomplete || books.incomplete || videos.incomplete || works.some(work => answers.get(work.key)?.incomplete),
+    incomplete: incomplete || unanswered,
+    failed: unanswered || unread.length > 0,
     waiting: books.waiting || videos.waiting,
-    unread: [...new Set([...books.unread, ...videos.unread])],
+    unread,
     more: more && !pending.length ? () => setPage({ scope, limit: limit + PAGE }) : undefined,
   }
 }

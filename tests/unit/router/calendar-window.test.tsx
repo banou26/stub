@@ -16,6 +16,8 @@ const fake = vi.hoisted(() => ({
   season: [] as unknown[],
   quarters: new Map<string, unknown[]>(),
   fetch: vi.fn<typeof fetch>(),
+  /** Each season's subscription asked again, by its `seasonYear-season`. */
+  asked: [] as string[],
 }))
 
 vi.mock('../../../src/worker/browser-fetch', () => ({ browserFetch: fake.fetch }))
@@ -34,7 +36,7 @@ vi.mock('urql', () => ({
     const name = query.definitions[0]!.name.value
     if (name === 'CalendarSeason') {
       const { season, seasonYear } = variables!.input
-      return [{ data: { mediaPage: { settled: true, nodes: fake.quarters.get(`${seasonYear}-${season}`) ?? fake.season } } }]
+      return [{ data: { mediaPage: { settled: true, nodes: fake.quarters.get(`${seasonYear}-${season}`) ?? fake.season } } }, () => fake.asked.push(`${seasonYear}-${season}`)]
     }
     if (name === 'ViewerLists') return [{ data: { viewerLists: { lists: [], rows: fake.rows } } }]
     throw new Error(`unexpected query ${name}`)
@@ -44,7 +46,7 @@ vi.mock('../../../src/router/home/new-episodes-row', () => ({
   useListedStore: () => { throw new Error('a calendar window must never ask for individual titles') },
 }))
 
-const { useCalendarWindow } = await import('../../../src/router/calendar/releases')
+const { useAirings, useCalendarWindow } = await import('../../../src/router/calendar/releases')
 
 let result: ReturnType<typeof useCalendarWindow>
 const Read = (props: { start: number, end: number, filter: Filter }) => {
@@ -74,6 +76,7 @@ afterEach(() => {
   fake.rows = []
   fake.season = []
   fake.quarters.clear()
+  fake.asked = []
 })
 
 test('a month has every day while loading, and changing a list filter never reads the schedule again', async () => {
@@ -153,6 +156,30 @@ test('a date range crossing New Year joins both seasons and shows each title onc
   await flush()
   expect(titles()).toEqual(['December', 'January'])
   expect(result.days[3]?.releases[0]?.title).toBe('January')
+})
+
+test('again asks AniList only for what did not answer: the schedule where its read stopped short, the season where it named nothing or none aired', async () => {
+  let airings: ReturnType<typeof useAirings>
+  const Airings = ({ start }: { start: number }) => {
+    airings = useAirings(start, addDays(start, 7))
+    return null
+  }
+  const start = new Date(2026, 3, 13).getTime()
+  fake.season = [{ uri: 'anilist:10', covers: [], titles: [{ title: 'Answered' }] }]
+  fake.fetch.mockResolvedValueOnce(new Response(null, { status: 503 })).mockResolvedValueOnce(answer(start))
+  host = mount(<Airings start={start}/>)
+  await flush()
+  expect(airings!).toMatchObject({ settled: true, incomplete: true })
+  act(() => airings.again())
+  await flush()
+  expect(fake.fetch, 'the schedule, read again').toHaveBeenCalledTimes(2)
+  expect(airings!).toMatchObject({ settled: true, incomplete: false })
+  expect(fake.asked, 'the season answered').toEqual([])
+  act(() => airings.again())
+  await flush()
+  expect(fake.fetch, 'a whole schedule is not read again').toHaveBeenCalledTimes(2)
+  act(() => airings.again(true))
+  expect(fake.asked, 'the season named none of the works aired').toEqual(['2026-SPRING'])
 })
 
 // last in this file: the refusal it fakes pauses the module's one schedule reader
