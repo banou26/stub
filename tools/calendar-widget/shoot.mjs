@@ -4,7 +4,7 @@
 //   node tools/calendar-widget/shoot.mjs <build dir> <out dir> <jobs.json>
 //
 // Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, press?, language? }: `data` names
-// what AniList answers (few, usual, season, partial, refused, next), `theme` FKN's Appearance, `system` the computer's own
+// what AniList answers (few, usual, season, partial, refused, next, long), `theme` FKN's Appearance, `system` the computer's own
 // scheme (the theme by default), set by Chrome's own flag and never by Playwright's emulation, which decides a framed
 // page's scheme in Chromium; `fkn2356` gives the frame FKN's sandbox page as FKN-2356 makes it, `width` and `height`
 // the frame's CSS size, `prefs` the widget's saved settings, `text` a larger text factor, `open` opens the settings
@@ -142,6 +142,8 @@ const WORLDS = {
   // AniList refuses the schedule for an hour: the season's next episodes alone, and the line that some may be missing
   refused: { works: 12, airings: Array.from({ length: 12 }, (_, work) => weekly(work, 3 + work)).flat(), refuses: true },
   next: { works: 1, airings: [{ work: 0, episode: 1, at: tokyo(12, 6, 22) }] },
+  // the usual twelve, each with a title longer than any list row
+  long: { works: 12, airings: Array.from({ length: 12 }, (_, work) => weekly(work, 3 + work)).flat(), long: true },
 }
 
 const anilist = (route, world) => {
@@ -159,7 +161,7 @@ const anilist = (route, world) => {
     const next = world.airings.find(airing => airing.work === work && airing.at > NOW)
     return {
       id: 990_001 + work, type: 'ANIME', format: 'TV', status: 'RELEASING', episodes: 24, isAdult: false, popularity: 100_000 - work,
-      title: { english: title(work) }, coverImage: { extraLarge: `${COVERS}/${work}.svg` }, season: variables.season, seasonYear: variables.seasonYear,
+      title: { english: world.long ? `The Extraordinarily Long Chronicle of the ${title(work)} Keeper Who Walked Home` : title(work) }, coverImage: { extraLarge: `${COVERS}/${work}.svg` }, season: variables.season, seasonYear: variables.seasonYear,
       ...next ? { nextAiringEpisode: { episode: next.episode, airingAt: next.at / 1000 } } : {},
     }
   })

@@ -32,6 +32,9 @@ const month = [
   ...both('month-2x2-settings', 584, 548, 'season', { open: true }),
   ...both('month-owner-rtl', 2230, 546, 'season', { language: 'ar' }),
   ...both('month-2x2-rtl', 584, 548, 'season', { language: 'ar' }),
+  // a title longer than its row, shortened with an ellipsis left to right and right to left
+  ...both('month-phone-long', 358, 548, 'long'),
+  ...both('month-2x2-rtl-long', 584, 548, 'long', { language: 'ar' }),
   ...both('month-owner-200', 2230, 546, 'season', { text: 2 }),
   ...both('month-2x2-150', 584, 548, 'season', { text: 1.5 }),
   ...[['calendar-owner', 2230, 546], ['calendar-2x2', 584, 548], ['calendar-3x2', 884, 548]].flatMap(([name, width, height]) =>
