@@ -1489,6 +1489,27 @@ test('Full screen is not drawn where the browser offers none, nor on a phone, wh
   await expect(bottomBar(phone).getByRole('button', { name: 'Full screen' }), 'the control: wide').toBeVisible()
 })
 
+// The controls a phone's bar has no room for are dropped by script, which answers a resize in the first frame at the
+// new width: read as the window takes the width, before that answer, the bar has its height all the same
+test('from 1440 to 768 px, to 769 and back to 768, the bottom bar has its height in the first frame at each width', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => addEventListener('resize', () => {
+    const bar = document.querySelector('.bar.bottom')?.getBoundingClientRect()
+    Object.assign(window, { specResized: [innerWidth, bar?.top, bar?.height] })
+  }))
+  const resized = () => page.evaluate(() => (window as unknown as { specResized?: number[] }).specResized)
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await expect(bottomBar(page).locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+  await expect(showSidebar(page), 'the control: every tool of a wide bar').toBeVisible()
+  for (const width of [768, 769, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect.poll(async () => (await resized())?.[0], 'the first frame at that width').toBe(width)
+    const [, top, height] = (await resized())!
+    expect([top, height], `at ${width} px`).toEqual(await bottomBar(page).evaluate(bar => [bar.getBoundingClientRect().top, bar.getBoundingClientRect().height]))
+  }
+})
+
 for (const width of [1100, 800]) {
   test(`at ${width} px Width and Full screen are their icons alone, named for a screen reader and in a tooltip, and the bottom bar holds every control inside the screen`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 })

@@ -466,6 +466,14 @@ test('MANGA Plus uses the listed chapter on the bottom bar, even where the publi
 test('Jump+ keeps search above the page, chapter controls below and access prompts inside the publisher frame', async ({ page }) => {
   test.setTimeout(90_000)
   await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))
+  // the frame's end and the bottom bar's top as the window takes a width, in the first frame at it, before the reader's
+  // scripts have answered the width
+  await page.addInitScript(() => addEventListener('resize', () => {
+    const frame = document.querySelector('iframe[title="Shonen Jump+"]')?.getBoundingClientRect()
+    const bar = document.querySelector('.bar.bottom')?.getBoundingClientRect()
+    Object.assign(window, { specResized: [innerWidth, frame?.bottom, bar?.top] })
+  }))
+  const resized = () => page.evaluate(() => (window as unknown as { specResized?: number[] }).specResized)
   const chapter = (id: string) => `${origin}/read/${CHAINSAW_MAN}/jumpplus:ja.e10834108156650024834-${id}`
   await page.goto(chapter('10834108156650024834'))
   const viewer = page.locator('iframe[title="Shonen Jump+"]')
@@ -492,6 +500,11 @@ test('Jump+ keeps search above the page, chapter controls below and access promp
     expect(content.y).toBeGreaterThanOrEqual(top.y + top.height - 1)
     expect(content.y + content.height).toBeLessThanOrEqual(bottom.y + 1)
     expect(await bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    // and so from the first frame at that width: the bar's own rules give it its height there
+    await expect.poll(async () => (await resized())?.[0], 'the first frame at that width').toBe(width)
+    const [, end, start] = (await resized())!
+    expect(end, 'the frame ends above the bar in the first frame').toBeLessThanOrEqual(start! + 1)
+    expect(start, 'the bar where it rests from the first frame').toBe(await bar.evaluate(el => el.getBoundingClientRect().top))
   }
   const show = bar.getByRole('button', { name: 'Chapters' })
   await show.click()
