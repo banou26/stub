@@ -467,6 +467,19 @@ test('the states: Loading, an empty range with the next release, a partial answe
 
   // nothing today and a partial answer: never the line alone, and Retry asks again for what was missing
   world = { ...week(3), schedule: 'fails' }
+  // on the 2 by 1 tile the block is taller than the list: the line and Retry come before the next release, whole at open
+  frame = await open(page, { width: 584, height: 240, prefs: { ...SAVED, layout: 'rows', range: 'today' } })
+  await expect(frame.locator('main .empty .next .title')).toHaveText(LONG, { timeout: 45_000 })
+  expect(await frame.locator('main .empty').evaluate(block => {
+    const list = block.closest('.list')!.getBoundingClientRect()
+    return {
+      order: [...block.children].map(child => child.className),
+      whole: [...block.querySelectorAll('.note > *')].map(part => {
+        const box = part.getBoundingClientRect()
+        return part.textContent!.trim() + (box.top >= list.top - 1 && box.bottom <= list.bottom + 1 ? ' whole' : ' cut')
+      }),
+    }
+  })).toEqual({ order: ['none', 'note', 'next'], whole: ['Some releases may be missing. whole', 'Retry whole'] })
   frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, range: 'today' } })
   await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
   const line = frame.locator('main .empty .note')

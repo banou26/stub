@@ -141,7 +141,8 @@ export const rowsStyle = css`
 /**
  * What follows the releases or stands in for them, as notesOf() decides: Loading, No releases and the next release
  * after the range, Show more, and one line of what is known of the rest: the trackers still loading, each list that
- * could not be read and that some releases may be missing, with Retry.
+ * could not be read and that some releases may be missing, with Retry. With No releases that line comes right under
+ * it, so that a block taller than the list opens with the line and Retry in view and only the next release below.
  */
 export const Notes = ({ notes, now, more, retry }: {
   notes: ReturnType<typeof notesOf>, now: number, more?: () => void, retry: () => void,
@@ -152,22 +153,24 @@ export const Notes = ({ notes, now, more, retry }: {
   const label = notes.next?.kind === 'chapter'
     ? intl.formatMessage({ id: 'Next chapter', defaultMessage: 'Next chapter' })
     : notes.next?.kind === 'movie' ? undefined : intl.formatMessage({ id: 'Next episode', defaultMessage: 'Next episode' })
+  const line = (notes.waiting || notes.unread.length > 0 || notes.missing) && (
+    <div className="note">
+      {notes.waiting && <span role="status">{intl.formatMessage({ id: 'Trackers loading', defaultMessage: 'Trackers loading' })}</span>}
+      {notes.unread.map(name => (
+        <span key={name} role="status">{intl.formatMessage({ id: 'Could not read the list on {name}', defaultMessage: 'Could not read the list on {name}' }, { name })}</span>
+      ))}
+      {notes.missing && <span role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</span>}
+      {/* stub's pages' own Retry: the app's catalogues leave out Try again, a word of the picks widget alone */}
+      {notes.retry && <button type="button" onClick={retry}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
+    </div>
+  )
   return (
     <>
       {notes.none && <p className="none" role="status">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
+      {notes.none && line}
       {notes.next && <div className="next">{label && <span className="label">{label}</span>}<ol><Item release={notes.next} now={now}/></ol></div>}
       {notes.more && more && <button className="more" type="button" onClick={more}>{intl.formatMessage({ id: 'Show more', defaultMessage: 'Show more' })}</button>}
-      {(notes.waiting || notes.unread.length > 0 || notes.missing) && (
-        <div className="note">
-          {notes.waiting && <span role="status">{intl.formatMessage({ id: 'Trackers loading', defaultMessage: 'Trackers loading' })}</span>}
-          {notes.unread.map(name => (
-            <span key={name} role="status">{intl.formatMessage({ id: 'Could not read the list on {name}', defaultMessage: 'Could not read the list on {name}' }, { name })}</span>
-          ))}
-          {notes.missing && <span role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</span>}
-          {/* stub's pages' own Retry: the app's catalogues leave out Try again, a word of the picks widget alone */}
-          {notes.retry && <button type="button" onClick={retry}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
-        </div>
-      )}
+      {!notes.none && line}
     </>
   )
 }
