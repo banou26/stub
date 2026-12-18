@@ -370,9 +370,15 @@ const holdRandom = (page: Page, value: number) => page.addInitScript(value => { 
 const banner = (page: Page) => page.locator('.theater')
 /** Whether `link`, focused by the keyboard, which is when a ring is drawn, draws it, with its style and width. */
 const keyboardRing = async (link: Locator) => {
+  const page = link.page()
   await link.focus()
-  await link.page().keyboard.press('Shift+Tab')
-  await link.page().keyboard.press('Tab')
+  // the Tab stop before Read is the header's FKN frame, another process's and empty here, which Chromium hands the focus
+  // to and gets it back from later: a Tab pressed before then started from the body, and the late answer put the focus
+  // on Settings (measured on Linux, 2026-12-18)
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+  await page.keyboard.press('Tab')
+  await expect(link).toBeFocused()
   return link.evaluate(element => [element.matches(':focus-visible'), getComputedStyle(element).outlineStyle, getComputedStyle(element).outlineWidth])
 }
 
