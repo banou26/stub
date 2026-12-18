@@ -5566,6 +5566,30 @@ test('reader comments open on demand, merge editions, keep spoilers hidden and r
   expect(await commentRequests(page)).toEqual(asked)
 })
 
+test('comments opened in their place before a frame passed since the panel closed keep the page as long, the window at its end where it was', async ({ page }) => {
+  await page.addInitScript(() => { Object.assign(window, { specComments: true }) })
+  await page.setViewportSize({ width: 1440, height: 901 })
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  await openComments(page).click()
+  await expect(discussion(page).locator('.comment').first()).toBeVisible()
+  // in one task, as a slow machine does between two frames: the panel closed, its rows back under the strip, the window
+  // at the page's end, and the panel opened again from there
+  const [end, after] = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('[role="dialog"] .close')!.click()
+    await Promise.resolve()
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
+    const end = scrollY
+    document.querySelector<HTMLElement>('[data-discussion] .location')!.click()
+    await Promise.resolve()
+    return [end, scrollY]
+  })
+  expect(end, 'the control: the window at the page\'s end').toBeGreaterThan(30_000)
+  expect(after, 'the window where it was').toBe(end)
+  await expect(discussion(page)).toBeVisible()
+})
+
 test('on a phone comments load at the chapter end, leave the reading count alone and open in a sheet', async ({ page }) => {
   await page.addInitScript(() => { Object.assign(window, { specComments: true }) })
   await page.setViewportSize({ width: 390, height: 844 })

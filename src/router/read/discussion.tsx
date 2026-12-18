@@ -66,7 +66,13 @@ export const Discussion = ({ uris, title, open, modal, onOpen, onClose }: Props)
   const intl = useIntl()
   const section = useRef<HTMLElement>(null)
   const [reached, setReached] = useState(false)
-  const height = useRef(0)
+  // its height as the panel opens, read in the draw that takes its rows away: a ResizeObserver told it a frame after the
+  // rows came back, so a panel opened again before that frame kept the section's 171 px without them for its 678, and a
+  // reader at the page's end was moved 243 px up (GitHub's runner, 2026-12-18)
+  const height = useRef<number>(undefined)
+  const wasOpen = useRef(open)
+  if (open && !wasOpen.current) height.current = section.current?.getBoundingClientRect().height
+  wasOpen.current = open
   const state = useReaderComments(uris, reached || open)
   useEffect(() => {
     if (open) setReached(true)
@@ -77,12 +83,6 @@ export const Discussion = ({ uris, title, open, modal, onOpen, onClose }: Props)
     observer.observe(section.current)
     return () => observer.disconnect()
   }, [open, reached, state.available])
-  useEffect(() => {
-    if (!section.current || open) return
-    const observer = new ResizeObserver(entries => { height.current = entries[0]!.borderBoxSize[0]!.blockSize })
-    observer.observe(section.current)
-    return () => observer.disconnect()
-  }, [open, state.available])
   if (!state.available) return null
 
   const move = intl.formatMessage({ id: 'Show in side panel', defaultMessage: 'Show in side panel' })
