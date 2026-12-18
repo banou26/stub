@@ -1,21 +1,22 @@
 import { css } from '@emotion/react'
 
 /**
- * The widget's document. It paints nothing of its own, so the Home tile's surface shows through, and takes FKN's ink,
- * lines and focus ring from fkn-client's ui/src/tokens.ts through light-dark(), light first, so every colour follows
- * the `color-scheme` that scheme.ts sets on the root. Only the list of releases scrolls, and only up and down.
- *
- * The browser paints an opaque canvas behind a frame whose scheme differs from its iframe element's (white behind a
- * light frame in a dark Home, near black behind a dark one in a light Home: Chromium 148, WebKit 26), so every colour
- * here reads on that canvas as well as on the tile it hides.
+ * The widget's document. It paints no ground and sets no `color-scheme`, so the Home tile shows through and every
+ * light-dark() here resolves to FKN's theme, which the frame takes from its iframe element in Home. A root with a scheme
+ * of its own gets an opaque canvas behind it wherever that scheme differs from the element's (Chromium 151, Firefox
+ * 153, WebKit 26.5, measured 2026-12-18). Ink, dim ink and the focus ring are the properties FKN's sandbox page gives a
+ * Home widget frame, with the values of fkn-client's ui/src/tokens.ts where it gives none. FKN's `--fkn-border` is the
+ * tile's own edge, 1.1 to 1 on the tile, so lines, selection and the strong border stay the widget's own. Only the list
+ * of releases scrolls, and only up and down.
  */
 export const surface = css`
   html, body { background: transparent; }
 
   html {
     font-size: 62.5%;
-    --cal-ink: light-dark(#15181c, #eceef1);
-    --cal-dim: light-dark(#4c5461, #a8afb9);
+    --cal-ink: var(--fkn-ink, light-dark(#15181c, #eceef1));
+    --cal-dim: var(--fkn-ink-dim, light-dark(#4c5461, #a8afb9));
+    /* FKN's --f-track: chips, the switch and the scrollbar edged where FKN's border would vanish on the tile */
     --cal-line: light-dark(#c8ced6, #343a42);
     /* raised from the tile in both themes: FKN's --f-bg on the light tile, --f-sel on the dark one */
     --cal-well: light-dark(#f3f4f6, #2b3037);
@@ -24,16 +25,14 @@ export const surface = css`
     --cal-hover: light-dark(#d0d5dc, #343a42);
     --cal-button: light-dark(#15181c, #eceef1);
     --cal-button-ink: light-dark(#f3f4f6, #141619);
-    --cal-focus: light-dark(#2a5cab, #7fb0f0);
+    --cal-focus: var(--fkn-focus, light-dark(#2a5cab, #7fb0f0));
     /* stub's own orange-red, darkened on light and lightened on dark to read 4.5 to 1 on the tile and on --cal-well */
     --cal-today: light-dark(#a93216, #ff7a5c);
     --cal-cover: light-dark(#c8ced6, #343a42);
     --cal-alert: light-dark(#7c580b, #f2c45a);
   }
 
-  /* the frame's own page sets the system's scheme on its body too */
   body {
-    color-scheme: inherit;
     margin: 0;
     font-size: 1.6rem;
     color: var(--cal-ink);

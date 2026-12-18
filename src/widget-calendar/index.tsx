@@ -23,7 +23,6 @@ import { useRemSize } from './frame'
 import { bringTo, List } from './list'
 import { MiniMonth } from './mini-month'
 import { readPreferences, watchPreferences } from './preferences'
-import { widgetScheme } from './scheme'
 import { surface } from './surface'
 
 const style = css`
@@ -98,7 +97,6 @@ const Widget = () => {
 watchTrackerAccount({ check: trackerCheck, focused: trackerFocused })
 watchTrackerAccount({ check: checkSettings, focused: checkSettings, intervalMs: REFRESH_MS })
 
-document.documentElement.style.colorScheme = widgetScheme()
 const intl = await startLanguage()
 const root = document.body.appendChild(document.createElement('main'))
 root.setAttribute('aria-label', intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' }))

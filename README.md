@@ -51,8 +51,8 @@ show its availability without a link that launches playback elsewhere. User-inst
 - **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
   - The npm keyword `fkn-widget` advertises Calendar for FKN Home. Home loads
     `build/widget-calendar.js` from `src/widget-calendar`. It sits on the tile's own surface in FKN's
-    dark theme and lists the releases of the chosen dates in time order, opening at the next one: a
-    few fill the tile as large cards, many become compact rows in as many columns as fit. Select the
+    theme, light or dark, and lists the releases of the chosen dates in time order, opening at the next
+    one: a few fill the tile as large cards, many become compact rows in as many columns as fit. Select the
     range or sliders to combine categories and list statuses. **Save** keeps these choices in Stub's
     settings. **Reset** returns to seven days of anime with the full calendar's list filter. Where
     the tile has room, **Calendar** adds a small month beside the list and **Rows** leaves it out.

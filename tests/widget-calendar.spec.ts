@@ -1,13 +1,12 @@
-import type { BrowserContext, Frame, Page, Route } from '@playwright/test'
+import type { Browser, BrowserContext, Frame, LaunchOptions, Page, Route } from '@playwright/test'
 
-import { expect, test } from '@playwright/test'
+import { chromium, expect, test, webkit } from '@playwright/test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite-plus'
 
 import { drawMontserrat } from './montserrat'
-import { toldScheme } from './widget-calendar-scheme'
 
 // APP-1743 and APP-1744 (the Home calendar looked bad on the dark theme, silly with few releases, and scrolled
 // sideways in a narrow tile): the package's own widget-calendar.js, built as npm ships it, in a stand-in of FKN Home
@@ -21,6 +20,10 @@ const KEY = 'stub.calendar.widget'
 const FRAMES = [[246, 238], [284, 240], [358, 240], [584, 240], [284, 548], [358, 548], [584, 548], [884, 548], [2230, 546], [3526, 1162]] as const
 /** FKN's Home in its two themes, from fkn-client's ui/src/tokens.ts: the page, the tile and its border. */
 const THEMES = { dark: { page: '#141619', tile: '#23272c', border: '#2a2e34' }, light: { page: '#f3f4f6', tile: '#e4e7eb', border: '#dcdfe4' } }
+type Theme = keyof typeof THEMES
+/** What the widget draws in each: FKN's ink, and today in stub's orange-red. */
+const DRAWN = { dark: { ink: 'rgb(236, 238, 241)', today: 'rgb(255, 122, 92)' }, light: { ink: 'rgb(21, 24, 28)', today: 'rgb(169, 50, 22)' } }
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16)).join(', ')})`
 /** Wednesday 16 December 2026, 18:00 in Paris. */
 const NOW = Date.UTC(2026, 11, 16, 17)
 const paris = (day: number, hours: number, minutes = 0) => Date.UTC(2026, 11, day, hours - 1, minutes)
@@ -52,9 +55,10 @@ const week = (count: number): World => {
 }
 
 let dir: string
-let light: string
 
-test.use({ timezoneId: 'Europe/Paris' })
+// No colorScheme emulation: in Chromium it decides a framed page's scheme, where a person's frame takes it from the
+// iframe element (Chromium 151, 2026-12-18). Home's theme is the stand-in's, and the computer's is a launch flag.
+test.use({ timezoneId: 'Europe/Paris', colorScheme: null })
 test.describe.configure({ timeout: 240_000 })
 
 test.beforeAll(async () => {
@@ -62,21 +66,49 @@ test.beforeAll(async () => {
   // Keep the package's actual entry graph. The test relay's dynamic import of @fkn/lib pulls in the app entry in a
   // multi-entry build. Intercept AniList on the wire instead.
   dir = mkdtempSync(join(tmpdir(), 'stub-widget-calendar-'))
-  light = mkdtempSync(join(tmpdir(), 'stub-widget-calendar-light-'))
   await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: dir } })
-  await build({ configFile: join(ROOT, 'vite.lib.config.ts'), root: ROOT, logLevel: 'error', build: { outDir: light }, plugins: [toldScheme('light')] })
 })
 
 test.afterAll(() => {
-  for (const folder of [dir, light]) if (folder) rmSync(folder, { recursive: true, force: true })
+  if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
 /**
- * Answers AniList from `world()`, counting each schedule window asked (and, in `windows.pages`, each page of it, in
- * `windows.seasons`, each ask of the season's listing), and holds the season while `held()`.
+ * FKN Home: the page, the tile and the widget's frame, whose scheme Home sets as a keyword on the iframe element
+ * (fkn-client web/src/router/pages/home-widget.tsx), light, and dark under `html.dark`.
  */
-const serve = async (context: BrowserContext, world: () => World, { scheme = 'dark', build: folder = dir, held }: {
-  scheme?: 'dark' | 'light', build?: string, held?: () => Promise<void>,
+const home = (theme: Theme) => `<!doctype html><html class="${theme}"><style>
+  html { color-scheme: light; background: ${THEMES.light.page}; }
+  html.dark { color-scheme: dark; background: ${THEMES.dark.page}; }
+  body { margin: 0; padding: 24px; }
+  .tile { display: inline-block; border: 1px solid ${THEMES.light.border}; border-radius: 4px; background: ${THEMES.light.tile}; }
+  html.dark .tile { border-color: ${THEMES.dark.border}; background: ${THEMES.dark.tile}; }
+  iframe { display: block; border: 0; width: 246px; height: 238px; color-scheme: light; }
+  html.dark iframe { color-scheme: dark; }
+</style><body><div class="tile"><iframe name="calendar" sandbox="allow-scripts allow-same-origin" src="${APP}/"></iframe></div>`
+
+/** Switches the stand-in Home to `theme`, as FKN's Appearance does, with no reload of the frame. */
+const homeTheme = (page: Page, theme: Theme) => page.evaluate(name => { document.documentElement.className = name }, theme)
+
+/**
+ * The frame's own page in FKN's sandbox (sandbox/src/packages/index.html): FKN's page ground and the scheme of
+ * `light dark` on html and body, and with `fkn2356` what FKN-2356 adds to a frame Home marks: no ground, the root's
+ * scheme its own prefers-color-scheme, and the five colours FKN gives a Home widget.
+ */
+const sandbox = (fkn2356: boolean) => `<!doctype html><style>html, body { margin: 0; height: 100%; color-scheme: light dark; background: light-dark(#f3f4f6, #141619); color: light-dark(#15181c, #eceef1); font: 500 15px/1.4 system-ui, sans-serif; }</style>${fkn2356 ? `<style>
+  html, body { background: transparent; }
+  @media (prefers-color-scheme: dark) { html, body { color-scheme: dark; } }
+  @media (prefers-color-scheme: light) { html, body { color-scheme: light; } }
+  html { --fkn-surface: light-dark(#e4e7eb, #23272c); --fkn-ink: light-dark(#15181c, #eceef1); --fkn-ink-dim: light-dark(#4c5461, #a8afb9); --fkn-border: light-dark(#dcdfe4, #2a2e34); --fkn-focus: light-dark(#2a5cab, #7fb0f0); }
+</style>` : ''}<body></body>`
+
+/**
+ * Answers AniList from `world()`, counting each schedule window asked (and, in `windows.pages`, each page of it, in
+ * `windows.seasons`, each ask of the season's listing), and holds the season while `held()`. Home opens in `theme`, and
+ * the frame's page is FKN's sandbox page as it is, or with `fkn2356` as FKN-2356 makes it.
+ */
+const serve = async (context: BrowserContext, world: () => World, { theme = 'dark', fkn2356 = false, held }: {
+  theme?: Theme, fkn2356?: boolean, held?: () => Promise<void>,
 } = {}) => {
   const windows: number[][] & { pages?: number[], seasons: number } = Object.assign([], { seasons: 0 })
   const pages: number[] = windows.pages = []
@@ -111,23 +143,13 @@ const serve = async (context: BrowserContext, world: () => World, { scheme = 'da
     const page = variables.page ?? 1
     return route.fulfill({ headers, json: { data: { Page: { pageInfo: { lastPage: Math.max(1, Math.ceil(media.length / 50)) }, media: media.slice((page - 1) * 50, page * 50) } } } })
   }
-  const theme = THEMES[scheme]
   await context.route('**/*', route => {
     const { origin, pathname } = new URL(route.request().url())
     if (origin === 'https://graphql.anilist.co') return anilist(route)
-    if (origin === HOME) return route.fulfill({
-      contentType: 'text/html',
-      body: `<!doctype html><html style="color-scheme: ${scheme}; background: ${theme.page}"><body style="margin: 0; padding: 24px">
-        <div style="display: inline-block; border: 1px solid ${theme.border}; border-radius: 4px; background: ${theme.tile}">
-        <iframe name="calendar" sandbox="allow-scripts allow-same-origin" src="${APP}/" style="display: block; border: 0; width: 246px; height: 238px"></iframe></div>`,
-    })
+    if (origin === HOME) return route.fulfill({ contentType: 'text/html', body: home(theme) })
     if (origin !== APP) return route.abort()
-    // the frame's own page in FKN's sandbox (sandbox/src/packages/index.html): the system's scheme and FKN's page ground
-    if (pathname === '/') return route.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><style>html, body { margin: 0; height: 100%; color-scheme: light dark; background: light-dark(#f3f4f6, #141619); color: light-dark(#15181c, #eceef1); font: 500 15px/1.4 system-ui, sans-serif; }</style><body></body>',
-    })
-    if (pathname.startsWith('/build/')) return route.fulfill({ path: join(folder, pathname.slice('/build/'.length)) })
+    if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: sandbox(fkn2356) })
+    if (pathname.startsWith('/build/')) return route.fulfill({ path: join(dir, pathname.slice('/build/'.length)) })
     return route.abort()
   })
   return windows
@@ -617,38 +639,132 @@ test('a list that could not be read is named with Retry, where it said No releas
   await expect(frame.getByRole('button', { name: 'Retry' })).toHaveCount(0)
 })
 
-test('both schemes read at 4.5 to 1: FKN\'s default dark whatever the computer prefers, and Light as FKN will tell it', async ({ page, context, browser }) => {
-  await drawMontserrat(page)
-  await page.emulateMedia({ colorScheme: 'light' })
-  await serve(context, () => week(8))
-  for (const [width, height, prefs] of [[2230, 546, SAVED], [358, 548, undefined], [584, 240, { ...SAVED, range: 'today' }]] as const) {
-    const frame = await open(page, { width, height, prefs })
-    await expect(frame.locator('main .item, main .none').first()).toBeVisible({ timeout: 45_000 })
-    expect(await frame.evaluate(() => [getComputedStyle(document.documentElement).colorScheme, getComputedStyle(document.body).color]), 'dark on a computer set to light')
-      .toEqual(['dark', 'rgb(236, 238, 241)'])
-    expect(await frame.evaluate(() => getComputedStyle(document.body).backgroundColor), 'the tile shows through').toBe('rgba(0, 0, 0, 0)')
-    expect((await contrast(frame, THEMES.dark.tile))[0]!.ratio, `dark ${width}x${height}`).toBeGreaterThanOrEqual(4.5)
-  }
-  await widgetFrame(page).getByRole('button', { name: 'Settings', exact: true }).click()
-  expect((await contrast(widgetFrame(page), THEMES.dark.tile))[0]!.ratio, 'dark settings').toBeGreaterThanOrEqual(4.5)
+/** The colour on screen at a point of `page`, read from a screenshot of that one pixel. */
+const pixel = async (page: Page, x: number, y: number) => {
+  const png = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 } })
+  return page.evaluate(async bytes => {
+    const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+    const canvas = new OffscreenCanvas(1, 1).getContext('2d')!
+    canvas.drawImage(bitmap, 0, 0)
+    const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data
+    return `rgb(${r}, ${g}, ${b})`
+  }, [...png])
+}
 
-  const told = await browser.newContext({ timezoneId: 'Europe/Paris', colorScheme: 'dark' })
-  try {
-    const lit = await told.newPage()
-    await drawMontserrat(lit)
-    await serve(told, () => week(8), { scheme: 'light', build: light })
-    for (const [width, height, prefs] of [[2230, 546, SAVED], [358, 548, undefined], [584, 240, { ...SAVED, range: 'today' }]] as const) {
-      const frame = await open(lit, { width, height, prefs })
-      await expect(frame.locator('main .item, main .none').first()).toBeVisible({ timeout: 45_000 })
-      expect(await frame.evaluate(() => [getComputedStyle(document.documentElement).colorScheme, getComputedStyle(document.body).color]), 'light on a computer set to dark')
-        .toEqual(['light', 'rgb(21, 24, 28)'])
-      const lowest = await contrast(frame, THEMES.light.tile)
-      expect(lowest[0]!.ratio, `light ${width}x${height}: ${JSON.stringify(lowest.slice(0, 3))}`).toBeGreaterThanOrEqual(4.5)
+/**
+ * What the widget draws: the scheme its script reads, its ink and today's colour, the grounds of html and body, a
+ * scheme set on its root, and on screen the pixel 2 px in from the frame's top left corner, where the widget draws
+ * nothing, so an opaque backing behind the frame shows there.
+ */
+const drawn = async (page: Page, frame: Frame) => {
+  const box = (await page.locator('iframe').boundingBox())!
+  return {
+    ...await frame.evaluate(() => ({
+      dark: matchMedia('(prefers-color-scheme: dark)').matches,
+      ink: getComputedStyle(document.body).color,
+      today: getComputedStyle(document.querySelector('main .day.today, main .when.today')!).color,
+      ground: [document.documentElement, document.body].map(element => getComputedStyle(element).backgroundColor),
+      own: document.documentElement.style.colorScheme,
+    })),
+    corner: await pixel(page, box.x + 2, box.y + 2),
+  }
+}
+
+/** What the widget draws in a Home of `theme`: FKN's, on the tile. */
+const drawnIn = (theme: Theme) => ({ dark: theme === 'dark', ...DRAWN[theme], ground: ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'], own: '', corner: rgb(THEMES[theme].tile) })
+
+/**
+ * A Chromium on a computer set to `computer`, by Chrome's own setting. Chrome applies only the last --blink-settings,
+ * so the flag repeats Playwright's own headless one (hover and pointer types) before the scheme.
+ */
+const computerSet = (launchOptions: LaunchOptions, computer: Theme) => chromium.launch({
+  ...launchOptions,
+  args: [...launchOptions.args ?? [], `--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,preferredColorScheme=${computer === 'dark' ? 0 : 1}`],
+})
+
+const homePage = async (browser: Browser, computer?: Theme) => {
+  const context = await browser.newContext({ timezoneId: 'Europe/Paris', locale: 'en-US', colorScheme: computer ?? null })
+  const page = await context.newPage()
+  await drawMontserrat(page)
+  return { context, page }
+}
+
+const TILES = [[2230, 546, SAVED], [358, 548, undefined], [584, 240, { ...SAVED, range: 'today' }]] as const
+
+// The widget sets no scheme and paints no ground, so its frame takes Home's theme from the iframe element: today in
+// Chrome and Firefox, and in Safari with FKN-2356, which also hands the frame FKN's colours.
+for (const [theme, computer] of [['dark', 'light'], ['light', 'dark']] as const) {
+  test(`a ${theme} Home on a computer set to ${computer}: Home's theme on its tile at 4.5 to 1, before and after FKN-2356`, async ({ launchOptions }) => {
+    const browser = await computerSet(launchOptions, computer)
+    try {
+      const { context, page } = await homePage(browser)
+      for (const fkn2356 of [false, true]) {
+        await context.unrouteAll()
+        await serve(context, () => week(8), { theme, fkn2356 })
+        for (const [width, height, prefs] of TILES) {
+          const where = `${width}x${height}${fkn2356 ? ' with FKN-2356' : ''}`
+          const frame = await open(page, { width, height, prefs })
+          await expect(frame.locator('main .item').first(), where).toBeVisible({ timeout: 45_000 })
+          await expect.poll(() => drawn(page, frame), { message: where }).toEqual(drawnIn(theme))
+          const lowest = await contrast(frame, THEMES[theme].tile)
+          expect(lowest[0]!.ratio, `${where}: ${JSON.stringify(lowest.slice(0, 3))}`).toBeGreaterThanOrEqual(4.5)
+        }
+        await widgetFrame(page).getByRole('button', { name: 'Settings', exact: true }).click()
+        expect((await contrast(widgetFrame(page), THEMES[theme].tile))[0]!.ratio, 'the settings').toBeGreaterThanOrEqual(4.5)
+      }
+    } finally {
+      await browser.close()
     }
-    await widgetFrame(lit).getByRole('button', { name: 'Settings', exact: true }).click()
-    expect((await contrast(widgetFrame(lit), THEMES.light.tile))[0]!.ratio, 'light settings').toBeGreaterThanOrEqual(4.5)
+  })
+}
+
+test('a switch of Home\'s theme while the widget is open: its ink, today and the tile follow at once, with no reload', async ({ launchOptions }) => {
+  const browser = await computerSet(launchOptions, 'light')
+  try {
+    const { context, page } = await homePage(browser)
+    for (const fkn2356 of [false, true]) {
+      await context.unrouteAll()
+      await serve(context, () => week(8), { fkn2356 })
+      await homeTheme(page, 'dark')
+      const frame = await open(page, { width: 2230, height: 546, prefs: SAVED })
+      await expect(frame.locator('main .item').first()).toBeVisible({ timeout: 45_000 })
+      await expect.poll(() => drawn(page, frame)).toEqual(drawnIn('dark'))
+      await frame.evaluate(() => { document.documentElement.dataset.opened = 'once' })
+      for (const theme of ['light', 'dark', 'light'] as const) {
+        await homeTheme(page, theme)
+        await expect.poll(() => drawn(page, frame), { message: `to ${theme}${fkn2356 ? ' with FKN-2356' : ''}` }).toEqual(drawnIn(theme))
+        expect((await contrast(frame, THEMES[theme].tile))[0]!.ratio, theme).toBeGreaterThanOrEqual(4.5)
+      }
+      expect(await frame.evaluate(() => document.documentElement.dataset.opened), 'the same document').toBe('once')
+    }
   } finally {
-    await told.close()
+    await browser.close()
+  }
+})
+
+// WebKit gives a frame its scheme only from a keyword on the iframe element, and resolves a root of `light dark` by the
+// computer, so before FKN-2356 a Safari frame follows the computer. Its colorScheme emulation stands for the computer's
+// own setting (fkn-client's FKN-2356 probe, WebKit 26.5).
+test('in WebKit with FKN-2356: Home\'s theme on a computer set the other way, and a switch while open', async () => {
+  test.skip(!process.env.PW_WEBKIT_WS, 'no WebKit server (PW_WEBKIT_WS)')
+  const browser = await webkit.connect(process.env.PW_WEBKIT_WS!)
+  try {
+    for (const [theme, computer] of [['dark', 'light'], ['light', 'dark']] as const) {
+      const { context, page } = await homePage(browser, computer)
+      await serve(context, () => week(8), { theme, fkn2356: true })
+      for (const [width, height, prefs] of TILES) {
+        const frame = await open(page, { width, height, prefs })
+        await expect(frame.locator('main .item').first()).toBeVisible({ timeout: 45_000 })
+        await expect.poll(() => drawn(page, frame), { message: `${theme} ${width}x${height}` }).toEqual(drawnIn(theme))
+        expect((await contrast(frame, THEMES[theme].tile))[0]!.ratio).toBeGreaterThanOrEqual(4.5)
+      }
+      const other = theme === 'dark' ? 'light' : 'dark'
+      await homeTheme(page, other)
+      await expect.poll(() => drawn(page, widgetFrame(page)), { message: `switched to ${other}` }).toEqual(drawnIn(other))
+      await context.close()
+    }
+  } finally {
+    await browser.close()
   }
 })
 
