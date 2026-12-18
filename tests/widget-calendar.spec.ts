@@ -384,7 +384,7 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
     return [first.dataset.day, Math.abs(Math.round(first.getBoundingClientRect().top - list.getBoundingClientRect().top))]
   }), 'Enter brings the list to the day').toEqual(['2026-12-19', 0])
   await page.keyboard.press('Tab')
-  await expect(frame.locator('main .list'), 'the next Tab stop is the list, which scrolls by keys').toBeFocused()
+  await expect(frame.getByRole('region', { name: /^This month\s*Anime · All$/ }), 'the next Tab stop is the list, named by its range, which scrolls by keys').toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(day('2026-12-19'), 'back on the day last chosen').toBeFocused()
 
@@ -503,6 +503,7 @@ test('the states: Loading, an empty range with the next release, a partial answe
   await expect(frame.locator('main .empty .next .title')).toHaveText(LONG)
   await expect(frame.locator('main .empty .next .when')).toHaveText('Fri, Dec 18 · 6:00 AM')
   expect(await centred(frame, 'main .none')).toBe(true)
+  await expect(frame.locator('main .list'), 'no Tab stop where the list does not scroll').not.toHaveAttribute('tabindex')
   await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
 
   // nothing today and a partial answer: never the line alone, and Retry asks again for what was missing
@@ -520,6 +521,7 @@ test('the states: Loading, an empty range with the next release, a partial answe
       }),
     }
   })).toEqual({ order: ['none', 'note', 'next'], whole: ['Some releases may be missing. whole', 'Retry whole'] })
+  await expect(frame.locator('main .list'), 'a block taller than the list is a Tab stop, so keys scroll it in Safari').toHaveAttribute('tabindex', '0')
   frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, range: 'today' } })
   await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
   const line = frame.locator('main .empty .note')

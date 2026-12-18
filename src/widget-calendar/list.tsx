@@ -2,7 +2,7 @@ import type { RefObject } from 'preact'
 import type { Release } from '../router/calendar/model'
 
 import { css } from '@emotion/react'
-import { useLayoutEffect } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { dateOf } from '../router/calendar/model'
@@ -97,7 +97,8 @@ export const bringTo = (box: HTMLElement, day: number) => {
  * The releases of the range from the time now. Those already out sit above a line at the time now, as compact rows,
  * and the list opens at that line, so the first thing in view is the next release on every size; it stays there as
  * the tile is resized until the person scrolls. The releases to come fill the list by their number (sizeFor). A range
- * with none says so in the middle of the list, with the next release after it.
+ * with none says so in the middle of the list, with the next release after it. The list is named by the bar's range
+ * and filters (`#selection`), and is a Tab stop whenever it scrolls, as Safari scrolls by keys only a focused box.
  */
 export const List = ({ box, start, end, releases, now, settled, incomplete, waiting, unread, more, retry }: {
   box: RefObject<HTMLDivElement | null>, start: number, end: number, releases: readonly Release[], now: number,
@@ -133,10 +134,23 @@ export const List = ({ box, start, end, releases, now, settled, incomplete, wait
   }, [start, end, line, earlier.length, width, height, size.step, size.columns])
   const leave = () => { if (box.current) placed.add(box.current) }
 
+  const [overflows, setOverflows] = useState(false)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const read = () => setOverflows(element.scrollHeight > element.clientHeight)
+    const observer = new ResizeObserver(read)
+    observer.observe(element)
+    for (const child of element.children) observer.observe(child)
+    read()
+    return () => observer.disconnect()
+  }, [count > 0, line])
+
   const drawn = <Notes notes={notes} now={now} more={more} retry={retry}/>
   return (
     <div
-      className="scroll list" ref={box} css={[rowsStyle, style]} tabIndex={count ? 0 : undefined} aria-busy={settled ? undefined : 'true'}
+      className="scroll list" ref={box} css={[rowsStyle, style]} role="region" aria-labelledby="selection" tabIndex={overflows ? 0 : undefined}
+      aria-busy={settled ? undefined : 'true'}
       onWheel={leave} onTouchStart={leave} onPointerDown={leave} onKeyDown={leave}
     >
       {count
