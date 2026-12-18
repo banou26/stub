@@ -190,3 +190,64 @@ test('a schedule that claims more pages forever stops within its share of the mi
   expect((await read(start, end, stop())).incomplete).toBe(false)
   expect(count).toBe(26)
 })
+
+const HOUR = 3_600_000
+
+/**
+ * Reads [from, to) as useAirings does for an hour: again at retryAt, at least a second later, until a read names no
+ * retryAt. Each page takes 400 ms. Returns the last answer, and each page asked with its time.
+ */
+const driven = async (answer: (page: number, from: number) => Response) => {
+  const asked: { page: number, from: number, at: number }[] = []
+  const read = scheduleReader(async (_url, init) => {
+    const { page: number, start: from } = JSON.parse(init?.body as string).variables as { page: number, start: number }
+    asked.push({ page: number, from: (from + 1) * 1_000, at: Date.now() })
+    vi.setSystemTime(Date.now() + 400)
+    return answer(number, (from + 1) * 1_000)
+  })
+  const hour = Date.now() + HOUR
+  const drive = async (from: number, to: number) => {
+    let last = await read(from, to, stop())
+    while (last.retryAt !== undefined && Date.now() < hour) {
+      vi.setSystemTime(Date.now() + Math.max(last.retryAt - Date.now(), 1_000))
+      last = await read(from, to, stop())
+    }
+    return last
+  }
+  const mostInAMinute = () => Math.max(0, ...asked.map(({ at }) => asked.filter(other => at <= other.at && other.at < at + 60_000).length))
+  return { drive, asked, mostInAMinute }
+}
+
+test('dates that AniList answers with more pages forever are read on by themselves for 60 pages at most, then wait for a person', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const { drive, asked, mostInAMinute } = await driven(number => page([row(start + number * 1_000, number)], true))
+  const last = await drive(start, end)
+  expect([asked.length, last.incomplete, last.retryAt], 'in an hour').toEqual([60, true, undefined])
+  expect(mostInAMinute(), 'never more than 20 in a minute').toBe(20)
+  expect(asked.map(({ page }) => page), 'each page once').toEqual(Array.from({ length: 60 }, (_, index) => index + 1))
+})
+
+test('two months of 13 pages read one right after the other are both read whole by themselves, each page once', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const { drive, asked, mostInAMinute } = await driven((number, from) => page([row(from + number * 60_000, number)], number < 13))
+  const later = end + 7 * 86_400_000
+  const months = [await drive(start, end), await drive(end, later)]
+  const thirteen = Array.from({ length: 13 }, (_, index) => index + 1)
+  expect(months.map(month => [month.incomplete, month.retryAt, month.entries.map(entry => entry.episode)])).toEqual([[false, undefined, thirteen], [false, undefined, thirteen]])
+  expect([start, end].map(from => asked.filter(each => each.from === from).map(each => each.page))).toEqual([thirteen, thirteen])
+  expect(mostInAMinute()).toBe(20)
+})
+
+test('a month with an unreadable row, stopped by its share right after another, asks no page twice by itself', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const later = end + 7 * 86_400_000
+  const { drive, asked } = await driven((number, from) =>
+    page([row(from + number * 60_000, from === end && number === 2 ? 0 : number)], number < 13))
+  expect((await drive(start, end)).incomplete).toBe(false)
+  const month = await drive(end, later)
+  expect([month.incomplete, month.retryAt]).toEqual([true, undefined])
+  expect(asked.filter(each => each.from === end).map(each => each.page), 'pages 1 to 7, the share the first month left').toEqual([1, 2, 3, 4, 5, 6, 7])
+})

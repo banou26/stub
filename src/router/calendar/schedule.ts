@@ -3,8 +3,8 @@ import type { FetchLike } from '../../worker/backoff'
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
 /**
- * `retryAt`, only when AniList refused the read or the read used up its share of the minute: the time from which a
- * read of the same dates goes on.
+ * `retryAt`, only when AniList refused the read or the read used up its share of the minute, read no unreadable row,
+ * and its dates have asked fewer than MOST_PAGES pages in all: the time from which a read of the same dates goes on.
  */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 
@@ -28,11 +28,16 @@ const QUERY = `query CalendarAirings($page: Int!, $start: Int!, $end: Int!) {
 // Leave room in AniList's 30 requests a minute for the season's three pages and the rest of the site. December
 // 2026 took 9 pages. A month grid can include the tail of the previous month and the start of the next one.
 const REQUESTS_PER_MINUTE = 20
+// A month is about 13 pages, so dates that asked this many are being answered more pages than they hold.
+const MOST_PAGES = 60
 const MINUTE = 60_000
 const EMPTY: Schedule = { entries: [], incomplete: true }
 type Window = { start: number, end: number, until: number, entries: Scheduled[] }
-/** A read that stopped before its last page: the dates of its whole pages, and the page it stopped at. */
-type Cut = Window & { page: number }
+/**
+ * A read that stopped before its last page: the dates of its whole pages, the page it stopped at, and how many pages its
+ * dates asked in all.
+ */
+type Cut = Window & { page: number, asked: number }
 
 /** How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute. */
 const retryAt = (response: Response) => {
@@ -71,6 +76,7 @@ export const scheduleReader = (fetch: FetchLike) => {
     let refused = false
     let full = false
     let page = first
+    let asked = kept?.asked ?? 0
     // the dates of the pages read whole, which a read cut at `page` keeps
     let whole = entries.length
     for (; ; page++) {
@@ -80,6 +86,7 @@ export const scheduleReader = (fetch: FetchLike) => {
       full = page >= first + REQUESTS_PER_MINUTE || requests.length >= REQUESTS_PER_MINUTE
       if (stop.aborted || refused || full) break
       requests.push(now)
+      asked++
       try {
         const response = await fetch('https://graphql.anilist.co/', {
           method: 'POST',
@@ -124,10 +131,10 @@ export const scheduleReader = (fetch: FetchLike) => {
       }
     }
     // an unreadable row would be skipped for good, so such a read is never carried on
-    cut = incomplete ? undefined : { start, end, page, entries: entries.slice(0, whole), until: Date.now() + 5 * MINUTE }
+    cut = incomplete ? undefined : { start, end, page, asked, entries: entries.slice(0, whole), until: Date.now() + 5 * MINUTE }
     // a read stopped by its own share goes on once the oldest request leaves the minute: the minute then holds its 20
-    // requests, or this read's own, all made within its 30 s
-    const wait = refused ? resume : full ? requests[0]! + MINUTE : undefined
+    // requests, or this read's own, all made within its 30 s. With no cut kept, it would start again at page 1.
+    const wait = incomplete || asked >= MOST_PAGES ? undefined : refused ? resume : full ? requests[0]! + MINUTE : undefined
     return { entries, incomplete: true, ...wait === undefined ? {} : { retryAt: wait } }
   }
 }
