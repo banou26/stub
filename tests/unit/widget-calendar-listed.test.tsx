@@ -244,3 +244,23 @@ test('a list still read after the wait says so, and a list not read is named onc
   show(['MANGA', 'SERIES'])
   expect(calendar).toMatchObject({ waiting: false, unread: [] })
 })
+
+test('the Trackers page reads the lists the calendar already reads: the reading lists for manga or webtoons alone, the watched lists with series or films', async () => {
+  const { useTrackerLists } = await import('../../src/widget-calendar/tracker-lists')
+  const { booksAlone } = await import('../../src/widget-calendar/trackers-data')
+  for (const categories of [['MANGA'], ['WEBTOONS', 'MANGA'], ['SERIES'], ['MOVIE', 'MANGA']] as const) {
+    show(categories)
+    const read = [...source.lists]
+    source.lists.clear()
+    const Page = () => {
+      useTrackerLists(booksAlone(categories))
+      return null
+    }
+    const page = mount(<Page/>)
+    const named = categories.join(' ')
+    expect(read.length, named).toBeGreaterThan(0)
+    expect(read, `${named}: no list of its own`).toEqual(expect.arrayContaining([...source.lists]))
+    unmount(page)
+    source.lists.clear()
+  }
+})

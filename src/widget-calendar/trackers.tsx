@@ -15,7 +15,7 @@ import { CONNECTED_KEY, connectedSites } from '../tracking/connections'
 import { detectBackend } from '../utils/fkn-backend'
 import { useSetting } from '../utils/use-setting'
 import { useTrackerLists } from './tracker-lists'
-import { trackerRows } from './trackers-data'
+import { booksAlone, trackerRows } from './trackers-data'
 
 const connectedHere = () => {
   try {
@@ -58,12 +58,13 @@ const useReach = () => {
   return reach
 }
 
-/** The page's rows (trackerRows), from the viewer's lists and the sessions on this device. */
-const useTrackerRows = (found?: FknBackend) => {
-  const lists = useTrackerLists()
+/** The page's rows (trackerRows), from the lists a calendar of `categories` reads and the sessions on this device. */
+const useTrackerRows = (categories: readonly string[], found?: FknBackend) => {
+  const books = booksAlone(categories)
+  const lists = useTrackerLists(books)
   const connected = useConnected()
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
-  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl'), asks: siteAsks, backend: found })
+  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl') && !books, asks: siteAsks, backend: found })
 }
 
 const stateWords = (intl: IntlShape, row: TrackerRow) => {
@@ -111,13 +112,13 @@ const Tracker = ({ row, link }: { row: TrackerRow, link: boolean }) => {
 }
 
 /**
- * The settings' second page: Settings to go back to them, the heading, and a row for each tracker My list reads and
- * Stub's own list (Tracker). It takes the focus on its back button as it opens.
+ * The settings' second page: Settings to go back to them, the heading, and a row for each tracker My list reads for the
+ * saved `categories` and Stub's own list (Tracker). It takes the focus on its back button as it opens.
  */
-export const TrackersPage = ({ back }: { back: () => void }) => {
+export const TrackersPage = ({ back, categories }: { back: () => void, categories: readonly string[] }) => {
   const intl = useIntl()
   const reach = useReach()
-  const rows = useTrackerRows(reach.backend)
+  const rows = useTrackerRows(categories, reach.backend)
   const button = useRef<HTMLButtonElement>(null)
   // in a frame too short for both, the whole panel scrolls, and it opens the page at its top, where the way back is
   useLayoutEffect(() => {

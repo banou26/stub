@@ -121,7 +121,7 @@ export const Editor = ({ value, now, edit, page: first = 'fields' }: Props & { p
       else edit(false)
     }}>
       {page === 'trackers'
-        ? <TrackersPage back={() => setPage('fields')}/>
+        ? <TrackersPage back={() => setPage('fields')} categories={value.categories}/>
         : (
           <>
             <div className="actions">

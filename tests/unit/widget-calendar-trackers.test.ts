@@ -2,7 +2,7 @@ import type { TrackerId, TrackerList } from '../../src/widget-calendar/trackers-
 
 import { expect, test } from 'vite-plus/test'
 
-import { trackerRows } from '../../src/widget-calendar/trackers-data'
+import { booksAlone, trackerRows } from '../../src/widget-calendar/trackers-data'
 
 const THIS_DEVICE = { message: 'This device' }
 const list = (id: string, state: string, account: unknown = null, signedIn = state !== 'SIGNED_OUT'): TrackerList =>
@@ -68,4 +68,8 @@ test('before the lists answer, a connected tracker and Stub are loading, by thei
   }
   expect(trackerRows({ lists: [list('stub', 'LISTED', { message: 'FKN account' })], connected: connectedTo(), simkl: true, backend: 'cloud' }).at(-1))
     .toMatchObject({ state: 'account', account: { message: 'FKN account' } })
+})
+
+test('a calendar of manga or webtoons alone reads the reading lists, and one of anime, series or films with them the watched lists', () => {
+  expect([['MANGA'], ['WEBTOONS', 'MANGA'], ['MANGA', 'ANIME'], ['SERIES'], ['MOVIE', 'WEBTOONS'], ['ANIME']].map(booksAlone)).toEqual([true, true, false, false, false, false])
 })

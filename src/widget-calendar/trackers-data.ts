@@ -9,6 +9,12 @@ export const TRACKERS = ['anilist', 'mal', 'simkl', 'trakt'] as const
 
 export type TrackerId = typeof TRACKERS[number]
 
+/**
+ * Whether a calendar of `categories` shows books alone, and so reads only the reading lists, in which Simkl answers for
+ * no viewer: its row is left out then.
+ */
+export const booksAlone = (categories: readonly string[]) => categories.every(category => category === 'MANGA' || category === 'WEBTOONS')
+
 /** Each tracker's name, and Stub's: a name, the same in every language, until its list answers with its own. */
 const NAMES: Record<TrackerId | 'stub', string> = { anilist: 'AniList', mal: 'MyAnimeList', simkl: 'Simkl', trakt: 'Trakt', stub: 'Stub' }
 
@@ -45,7 +51,7 @@ const stateOf = (list: TrackerList | undefined): TrackerState =>
   : list.tracker.account ? 'account' : 'signed-in'
 
 /**
- * The page's rows: AniList, MyAnimeList, Simkl while its source is on (`simkl`), Trakt, each where the site `asks` it,
+ * The page's rows: AniList, MyAnimeList, Simkl where `simkl` keeps it, Trakt, each where the site `asks` it,
  * then Stub's own list. A tracker is not connected until `connected` says so, whatever its list answers; a connected
  * one stands where its list in `lists` says. The control follows the app's card: a tracker not connected offers Sign in
  * on the cloud and Connect with the extension, none until the `backend` is known; one signed out offers Sign in on the
