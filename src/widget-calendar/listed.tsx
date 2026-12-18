@@ -96,12 +96,13 @@ const Ask = ({ uri, book, answer }: { uri: string, book: boolean, answer: (value
 }
 
 /**
- * Dated chapters, episodes and films from My list. Render `asks` alongside the widget to read the selected titles.
- * Only catalogue addresses go to the worker. The viewer's statuses, progress and date filtering stay here. Call
- * `more` to include another page of titles after the current one has finished.
+ * Dated chapters, episodes and films from My list in the window, and `next`, the first one after it. Render `asks`
+ * alongside the widget to read the selected titles. Only catalogue addresses go to the worker. The viewer's statuses,
+ * progress and date filtering stay here. Call `more` to include another page of titles after the current one has
+ * finished.
  */
 export const useListedReleases = (window: ListedWindow): {
-  releases: Release[], settled: boolean, incomplete: boolean, asks: ComponentChildren, more?: () => void
+  releases: Release[], next?: Release, settled: boolean, incomplete: boolean, asks: ComponentChildren, more?: () => void
 } => {
   const { categories, statuses, start, end } = window
   const intl = useIntl()
@@ -133,17 +134,18 @@ export const useListedReleases = (window: ListedWindow): {
   const asks = pending.slice(0, AT_ONCE).map(({ book, row, key }) => (
     <Ask key={key} uri={row.uri} book={book} answer={value => setAnswers(held => new Map(held).set(key, value))}/>
   ))
-  const releases = useMemo(() => {
+  const { releases, next } = useMemo(() => {
     const languages = [intl.locale, ...navigator.languages]
     const special = intl.formatMessage({ id: 'Special#a chapter with no number', defaultMessage: 'Special', description: 'a chapter with no number' })
     const dates = works.flatMap(work => {
       const media = answers.get(work.key)?.media
       return media ? listedDates(work, media, window, disabled, languages, special) : []
     })
-    return [...new Map(dates.map(date => [date.key, date])).values()].sort((a, b) => a.at - b.at || a.title.localeCompare(b.title))
+    const sorted = [...new Map(dates.map(date => [date.key, date])).values()].sort((a, b) => a.at - b.at || a.title.localeCompare(b.title))
+    return { releases: sorted.filter(release => release.at < end), next: sorted.find(release => release.at >= end) }
   }, [works, answers, start, end, disabled, intl])
   return {
-    releases, asks, settled: ready && pending.length === 0,
+    releases, next, asks, settled: ready && pending.length === 0,
     incomplete: incomplete || books.incomplete || videos.incomplete || works.some(work => answers.get(work.key)?.incomplete),
     more: more && !pending.length ? () => setPage({ scope, limit: limit + PAGE }) : undefined,
   }

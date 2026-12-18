@@ -96,15 +96,18 @@ const releaseTime = (value?: string | null) => {
   }
 }
 
-/** Only dated installments of this listed work. A film has one release even when a source splits it into parts. */
+/**
+ * Only dated installments of this listed work from the window's start on, those after its end included, so that the
+ * next one after an empty window can be named. A film has one release even when a source splits it into parts.
+ */
 export const listedDates = (
-  { row, book }: Work, media: Media, { start, end, categories }: ListedWindow,
+  { row, book }: Work, media: Media, { start, categories }: ListedWindow,
   disabled: readonly string[], languages: readonly string[], special: string,
 ): Release[] => {
   const releases: Release[] = []
   const add = (kind: Release['kind'], id: string, date?: string | null, number?: number | null, subtitle?: string) => {
     const time = releaseTime(date)
-    if (!time || time.at < start || time.at >= end) return
+    if (!time || time.at < start) return
     releases.push({
       ...time, kind, key: `${kind}:${media._id}:${id}`, uri: row.uri, listed: true, status: row.summary.status ?? undefined,
       title: row.summary.title ?? media.titles[0]?.title ?? row.uri, cover: row.summary.cover ?? media.covers[0]?.url,

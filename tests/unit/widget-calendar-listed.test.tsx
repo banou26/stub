@@ -146,6 +146,7 @@ test('ranked episode times and movie dates respect a 23 hour local day, and alia
     ['episode', 2, Date.parse('2026-03-08T08:00:00Z'), undefined],
     ['episode', 3, Date.parse('2026-03-09T06:59:59Z'), undefined],
   ])
+  expect(calendar.next, 'the first release after the window, for an empty one to name').toMatchObject({ kind: 'episode', episode: 4, at: Date.parse('2026-03-09T07:00:00Z') })
   source.asked.clear()
   show(['SERIES', 'MOVIE'], ['COMPLETED'], 9)
   expect(calendar.releases.map(item => item.episode)).toEqual([4])
