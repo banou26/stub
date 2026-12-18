@@ -17,7 +17,8 @@ vi.mock('../../src/router/calendar/releases', () => ({ useAirings: () => fake.ai
 vi.mock('../../src/router/home/new-episodes-row', () => ({ useListedStore: () => fake.store }))
 vi.mock('../../src/widget-calendar/listed', () => ({ useListedReleases: () => fake.listed }))
 
-const { useReleases } = await import('../../src/widget-calendar/data')
+const { remembered, useReleases } = await import('../../src/widget-calendar/data')
+const { windowOf } = await import('../../src/widget-calendar/preferences')
 
 const list = (name: string, state: string) => ({ _id: `list:${name}`, state, tracker: { id: name.toLowerCase(), name } })
 const store = (fields: object = {}) => ({ rows: [], stored: {}, asks: null, lists: [], error: undefined, asking: false, ...fields })
@@ -33,7 +34,7 @@ afterEach(() => {
 let result: ReturnType<typeof useReleases> | undefined
 const read = (categories: Preferences['categories'] = ['ANIME'], statuses: Preferences['statuses'] = ['LISTED']) => {
   const Read = () => {
-    result = useReleases({ range: 'month', categories, statuses, layout: 'rows' }, Date.now(), fake.airings as unknown as Airings)
+    result = useReleases({ range: 'month', categories, statuses, layout: 'rows' }, windowOf('month', Date.now()), fake.airings as unknown as Airings)
     return null
   }
   if (host) unmount(host)
@@ -118,4 +119,21 @@ test('the books and videos lists still read after their own wait say so too', ()
   fake.store = store()
   fake.airings = airings()
   expect(read(['ANIME', 'SERIES'])).toEqual({ settled: true, incomplete: false, waiting: true, unread: [] })
+})
+
+test('Month goes back to a month read whole with no request, and a refused or cut month goes on through stub\'s reader', async () => {
+  const day = 86_400_000
+  const first = { mediaId: 1, episode: 1, at: 5 * day }
+  const second = { mediaId: 2, episode: 1, at: 20 * day }
+  const answers = [{ entries: [first, second], incomplete: false }]
+  const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal) => answers.shift() ?? { entries: [], incomplete: false })
+  const kept = remembered(read)
+  const signal = new AbortController().signal
+  expect(await kept(0, 31 * day, signal)).toEqual({ entries: [first, second], incomplete: false })
+  expect(await kept(0, 31 * day, signal), 'the same month again').toEqual({ entries: [first, second], incomplete: false })
+  expect(await kept(0, 7 * day, signal), 'a week inside it').toEqual({ entries: [first], incomplete: false })
+  expect(read, 'one read').toHaveBeenCalledTimes(1)
+  answers.push({ entries: [], incomplete: true }, { entries: [], incomplete: false })
+  for (const _ of [1, 2, 3]) await kept(31 * day, 59 * day, signal)
+  expect(read, 'the cut month read on, then kept').toHaveBeenCalledTimes(3)
 })

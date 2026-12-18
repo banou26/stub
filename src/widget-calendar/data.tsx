@@ -1,5 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import type { Release } from '../router/calendar/model'
+import type { readSchedule } from '../router/calendar/releases'
+import type { Scheduled } from '../router/calendar/schedule'
 import type { Preferences } from './preferences'
 
 import { useMemo } from 'preact/hooks'
@@ -11,31 +13,51 @@ import { tabOf } from '../router/list/model'
 import { airsAny } from './agenda'
 import { useListedReleases } from './listed'
 import { isAnime, unreadOf } from './listed-data'
-import { windowOf } from './preferences'
 
 const animeRow = (row: { uri: string, type?: string | null }) => isAnime(row.uri, row.type)
 
-/** The season's listing and the public schedule of the saved range. Keep it above what Retry draws afresh. */
-export const useRangeAirings = ({ range, categories }: Preferences, now: number) => {
-  const { start, end } = windowOf(range, now)
-  return useAirings(start, end, categories.includes('ANIME'))
+/** Dates the widget draws, from the first midnight up to the last. */
+export type Window = { start: number, end: number }
+
+type Read = typeof readSchedule
+
+/**
+ * `read`, keeping each window it read whole for as long as the widget is drawn: Month goes back to a month already read
+ * with no request, where stub's reader keeps its last four windows for five minutes. A refused or cut read is not kept,
+ * so it goes on through `read` from where it stopped.
+ */
+export const remembered = (read: Read): Read => {
+  const kept: (Window & { entries: Scheduled[] })[] = []
+  return async (start, end, signal) => {
+    const held = kept.find(window => window.start <= start && end <= window.end)
+    if (held) return { entries: held.entries.filter(({ at }) => start <= at && at < end), incomplete: false }
+    const answer = await read(start, end, signal)
+    if (!answer.incomplete) kept.push({ start, end, entries: answer.entries })
+    return answer
+  }
 }
+
+/**
+ * The season's listing and the public schedule of `window`, read through `read`, once `enabled`. Keep it above what
+ * Retry draws afresh.
+ */
+export const useRangeAirings = ({ start, end }: Window, { categories }: Preferences, enabled: boolean, read: Read) =>
+  useAirings(start, end, enabled && categories.includes('ANIME'), read)
 
 export type Airings = ReturnType<typeof useAirings>
 
 /**
- * Every release the saved filters show, soonest first: the range [start, end) and, where stub knows one, releases
- * after it, so that an empty range can name the next one, from `airings` (useRangeAirings) and the viewer's lists.
+ * Every release the saved filters show, soonest first: the window [start, end) and, where stub knows one, releases
+ * after it, so that an empty window can name the next one, from `airings` (useRangeAirings) and the viewer's lists.
  * `settled` says every source answered or the wait for the lists is over, `incomplete` that one answered only in part,
  * `waiting` that a list is still read after that wait, and `unread` names the trackers whose list could not be read.
  * Render `asks` beside the widget: they read the listed titles. On Retry, call `again`, which asks AniList again for
  * what it did not answer, and draw the lists' readers afresh when `listsFailed`.
  */
-export const useReleases = ({ range, categories, statuses }: Preferences, now: number, airings: Airings): {
-  start: number, end: number, releases: Release[], settled: boolean, incomplete: boolean, waiting: boolean, unread: string[],
+export const useReleases = ({ categories, statuses }: Preferences, { start, end }: Window, airings: Airings): {
+  releases: Release[], settled: boolean, incomplete: boolean, waiting: boolean, unread: string[],
   more?: () => void, asks: ComponentChildren, again: () => void, listsFailed: boolean,
 } => {
-  const { start, end } = windowOf(range, now)
   const anime = categories.includes('ANIME')
   const { rows, stored, asks, lists, error, asking } = useListedStore(!anime, animeRow)
   const listed = useListedReleases({ start, end, categories, statuses })
@@ -55,7 +77,7 @@ export const useReleases = ({ range, categories, statuses }: Preferences, now: n
   const incomplete = listed.incomplete || (anime && (airings.incomplete || unplaced || Boolean(error) || (asking && airings.graceElapsed)))
   const unread = anime ? unreadOf(lists) : []
   return {
-    start, end, releases, settled, incomplete: Boolean(incomplete),
+    releases, settled, incomplete: Boolean(incomplete),
     waiting: listed.waiting || (loading && airings.graceElapsed),
     unread: [...new Set([...unread, ...listed.unread])],
     more: listed.more, asks: <>{asks}{listed.asks}</>,

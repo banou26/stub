@@ -1,13 +1,11 @@
 // The Home calendar's rules as data: which releases sit above the time now and which below, how their number fills the
-// list, where the small month fits, how its keys move and which notes the list ends with. No component imports, so
-// every rule is pinned under vitest.
+// list and which notes the list ends with. No component imports, so every rule is pinned under vitest.
 
 import type { IntlShape } from 'react-intl'
 import type { ListedWork, Release, SeasonWork } from '../router/calendar/model'
 import type { Scheduled } from '../router/calendar/schedule'
 
 import { addDays, dayOf } from '../router/calendar/model'
-import { monday } from '../router/calendar/navigation'
 import { handleUrisOf } from '../utils/uri'
 
 /**
@@ -66,37 +64,6 @@ export const sizeFor = (width: number, height: number, count: number): Size => {
     }
   }
   return { step: best.step, columns: best.columns, cover: best.cover }
-}
-
-/**
- * Whether a small month fits beside the list in a frame of `width` by `height` rem: seven 4.4 rem days and a 26 rem
- * list across, the bar, the weekday names and each of its `weeks` down.
- */
-export const roomForMonth = (width: number, height: number, weeks: number) => width >= 62 && height >= 9 + weeks * 4.6
-
-/** The first instant of each day of the whole Monday weeks covering [start, end), week by week. */
-export const weeksOf = (start: number, end: number): number[][] => {
-  const weeks: number[][] = []
-  for (let week = monday(start); week < end; week = addDays(week, 7)) {
-    weeks.push(Array.from({ length: 7 }, (_, index) => addDays(week, index)))
-  }
-  return weeks
-}
-
-/**
- * The day a key moves the small month's choice to from `day`: an arrow a day sideways (mirrored right to left) or a
- * week up or down, Home and End to the week's first and last day. A move that would leave [start, end) stays on `day`,
- * and Home and End stop at its ends. Undefined for any other key.
- */
-export const moveDay = (key: string, day: number, start: number, end: number, rightToLeft = false) => {
-  const last = addDays(end, -1)
-  const side = rightToLeft ? -1 : 1
-  if (key === 'Home') return Math.max(monday(day), start)
-  if (key === 'End') return Math.min(addDays(monday(day), 6), last)
-  const step = key === 'ArrowLeft' ? -side : key === 'ArrowRight' ? side : key === 'ArrowUp' ? -7 : key === 'ArrowDown' ? 7 : 0
-  if (!step) return
-  const target = addDays(day, step)
-  return target >= start && target <= last ? target : day
 }
 
 /** A day as a release names it: Today in stub's words, yesterday and tomorrow in the browser's (Intl), else its date. */

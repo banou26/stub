@@ -15,7 +15,7 @@ const calls = vi.hoisted(() => ({
 vi.mock('../../src/worker', () => calls)
 vi.mock('../../src/settings-account', () => calls)
 vi.mock('../../src/urql', () => ({ default: {} }))
-vi.mock('lucide-react', () => ({ ListVideo: () => null, SlidersHorizontal: () => null, X: () => null, List: () => null, CalendarDays: () => null }))
+vi.mock('lucide-react', () => ({ ListVideo: () => null, SlidersHorizontal: () => null, X: () => null, List: () => null, CalendarDays: () => null, Grid3x3: () => null, ChevronLeft: () => null, ChevronRight: () => null }))
 vi.mock('../../src/worker/browser-fetch', () => ({
   browserFetch: async () => Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [] } } }),
 }))

@@ -1,14 +1,14 @@
 import type { IntlShape, MessageDescriptor } from 'react-intl'
-import type { Preferences, WidgetCategory, WidgetStatus } from './preferences'
+import type { Layout, Preferences, WidgetCategory, WidgetStatus } from './preferences'
 
-import { CalendarDays, List, SlidersHorizontal, X } from 'lucide-react'
+import { CalendarDays, Grid3x3, List, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 
 import { joinFacts, NAME_LIST } from '../i18n'
 import { addDays, dateOf } from '../router/calendar/model'
 import { EITHER, TERMS } from '../tracking/terms'
-import { CATEGORIES, MAX_DAYS, savePreferences, STATUSES, validCustom, windowOf } from './preferences'
+import { CATEGORIES, LAYOUTS, MAX_DAYS, savePreferences, STATUSES, validCustom, windowOf } from './preferences'
 import { barStyle, editorStyle } from './style'
 
 const categories = defineMessages({
@@ -36,9 +36,10 @@ const words = defineMessages({
   view: { id: 'View', defaultMessage: 'View' },
   rows: { id: 'Rows', defaultMessage: 'Rows' },
   calendar: { id: 'Calendar', defaultMessage: 'Calendar' },
+  month: { id: 'Month', defaultMessage: 'Month' },
 })
 
-const LAYOUTS = ['rows', 'calendar'] as const
+const ICONS = { rows: List, calendar: CalendarDays, month: Grid3x3 }
 
 const statusWords = (selected: readonly WidgetCategory[]) => {
   const books = selected.some(value => value === 'MANGA' || value === 'WEBTOONS')
@@ -71,19 +72,23 @@ const rangeText = (intl: IntlShape, { range }: Preferences, now: number) => {
   return `${date(start)} - ${date(addDays(end, -1))}`
 }
 
-type Props = { value: Preferences, now: number, edit: (open: boolean) => void, views: boolean }
+type Props = { value: Preferences, now: number, edit: (open: boolean) => void }
 
 /**
- * The settings, as a draft so that changing several filters or typing a date starts one round of lookups. Rows or
- * Calendar is offered with `views`, where the small month fits: elsewhere the choice would change nothing drawn.
+ * The settings, as a draft so that changing several filters or typing a date starts one round of lookups. The view
+ * comes first and offers all three at every size, the choice kept where the tile is too small to draw it. Month draws a
+ * month whatever the range, so the range is not shown while Month is chosen, and keeps its value.
  */
-export const Editor = ({ value, now, edit, views }: Props) => {
+export const Editor = ({ value, now, edit }: Props) => {
   const intl = useIntl()
   const [draft, setDraft] = useState(value)
   const { range, categories: selected, statuses } = draft
   const label = statusWords(selected)
   const custom = typeof range === 'object'
-  const valid = !custom || validCustom(range)
+  // with Month the range is not shown: a custom one half typed there keeps the saved range rather than stop Save
+  const month = draft.layout === 'month'
+  const valid = month || !custom || validCustom(range)
+  const saved = month && custom && !validCustom(range) ? { ...draft, range: value.range } : draft
   const choose = (status: WidgetStatus) => {
     const tabs = statuses.filter(value => value !== 'ALL' && value !== 'LISTED')
     setDraft({ ...draft, statuses: status === 'ALL' || status === 'LISTED' ? [status] : toggle<WidgetStatus>(tabs, status) })
@@ -97,11 +102,21 @@ export const Editor = ({ value, now, edit, views }: Props) => {
       <div className="actions">
         <button type="button" className="cancel" onClick={() => edit(false)} aria-label={intl.formatMessage({ id: 'Cancel', defaultMessage: 'Cancel' })}><X size={18} aria-hidden="true"/></button>
         <button type="button" onClick={() => finish()}>{intl.formatMessage({ id: 'Reset', defaultMessage: 'Reset' })}</button>
-        <button type="button" className="save" onClick={() => finish(draft)} disabled={!selected.length || !statuses.length || !valid}>
+        <button type="button" className="save" onClick={() => finish(saved)} disabled={!selected.length || !statuses.length || !valid}>
           {intl.formatMessage({ id: 'Save', defaultMessage: 'Save' })}
         </button>
       </div>
       <div className="fields">
+        <fieldset>
+          <legend>{intl.formatMessage(words.view)}</legend>
+          <div className="options">
+            {LAYOUTS.map(layout => (
+              <button key={layout} type="button" aria-pressed={draft.layout === layout} onClick={() => setDraft({ ...draft, layout })}>
+                {intl.formatMessage(words[layout])}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         <fieldset>
           <legend>{intl.formatMessage(words.category)}</legend>
           <div className="options">
@@ -123,7 +138,7 @@ export const Editor = ({ value, now, edit, views }: Props) => {
             ))}
           </div>
         </fieldset>
-        <fieldset>
+        {!month && <fieldset>
           <legend>{intl.formatMessage({ id: 'Date range', defaultMessage: 'Date range' })}</legend>
           <div className="options">
             {(['today', 'days', 'week', 'month', 'custom'] as const).map(item => (
@@ -151,29 +166,18 @@ export const Editor = ({ value, now, edit, views }: Props) => {
               {!valid && <span role="alert">{intl.formatMessage({ id: 'Choose 1 to {max} days.', defaultMessage: 'Choose 1 to {max} days.' }, { max: MAX_DAYS })}</span>}
             </div>
           )}
-        </fieldset>
-        {views && (
-          <fieldset>
-            <legend>{intl.formatMessage(words.view)}</legend>
-            <div className="options">
-              {LAYOUTS.map(layout => (
-                <button key={layout} type="button" aria-pressed={draft.layout === layout} onClick={() => setDraft({ ...draft, layout })}>
-                  {intl.formatMessage(words[layout])}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        </fieldset>}
       </div>
     </div>
   )
 }
 
 /**
- * The bar over the list: the settings button, named by the range and the filters, and with `views` the Rows and
- * Calendar switch, which saves at once.
+ * The bar over the list or the month: the settings button, named by the range and the filters, or the filters alone
+ * where the month is `drawn`, and the switch of `views`, which saves at once; none with fewer than two. `drawn` is the
+ * view drawn, which is the one saved unless the tile is too small for it.
  */
-export const Bar = ({ value, now, edit, views }: Props) => {
+export const Bar = ({ value, now, edit, views, drawn }: Props & { views: readonly Layout[], drawn: Layout }) => {
   const intl = useIntl()
   const label = summary(intl, value)
   const name = intl.formatMessage(words.settings)
@@ -181,18 +185,22 @@ export const Bar = ({ value, now, edit, views }: Props) => {
     <div className="bar" css={barStyle}>
       <button type="button" className="settings" aria-label={name} aria-describedby="selection" title={name} onClick={() => edit(true)}>
         <SlidersHorizontal size={18} aria-hidden="true"/>
-        <span id="selection">
-          <strong>{rangeText(intl, value, now)}</strong>
-          <small title={label}>{label}</small>
-        </span>
+        {drawn === 'month'
+          ? <span id="selection"><strong title={label}>{label}</strong></span>
+          : (
+            <span id="selection">
+              <strong>{rangeText(intl, value, now)}</strong>
+              <small title={label}>{label}</small>
+            </span>
+          )}
       </button>
-      {views && (
+      {views.length > 1 && (
         <div className="views" role="group" aria-label={intl.formatMessage(words.view)}>
-          {LAYOUTS.map(layout => {
-            const Icon = layout === 'rows' ? List : CalendarDays
+          {views.map(layout => {
+            const Icon = ICONS[layout]
             const text = intl.formatMessage(words[layout])
             return (
-              <button key={layout} type="button" title={text} aria-label={text} aria-pressed={layout === value.layout}
+              <button key={layout} type="button" title={text} aria-label={text} aria-pressed={layout === drawn}
                 onClick={() => { if (value.layout !== layout) savePreferences({ ...value, layout }) }}>
                 <Icon size={17} aria-hidden="true"/><span>{text}</span>
               </button>

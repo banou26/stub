@@ -30,6 +30,9 @@ export const surface = css`
     --cal-today: light-dark(#a93216, #ff7a5c);
     --cal-cover: light-dark(#c8ced6, #343a42);
     --cal-alert: light-dark(#7c580b, #f2c45a);
+    /* the tile under the widget, which a chosen day's number is drawn in, and the month's hairlines, faint on purpose */
+    --cal-ground: var(--fkn-surface, light-dark(#e4e7eb, #23272c));
+    --cal-hair: var(--fkn-border, light-dark(#dcdfe4, #2a2e34));
   }
 
   body {

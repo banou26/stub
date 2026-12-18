@@ -1,3 +1,4 @@
+import type { ComponentType } from 'preact'
 import type { IntlShape } from 'react-intl'
 import type { Release } from '../router/calendar/model'
 import type { notesOf } from './agenda'
@@ -11,7 +12,7 @@ import { dateOf, dayOf } from '../router/calendar/model'
 import { dayName } from './agenda'
 
 /** What a release is, in stub's words: its own subtitle, Movie, Chapter n or Episode n. */
-const episodeText = (intl: IntlShape, release: Release) => release.subtitle ?? (release.kind === 'movie'
+export const episodeText = (intl: IntlShape, release: Release) => release.subtitle ?? (release.kind === 'movie'
   ? intl.formatMessage({ id: 'Movie', defaultMessage: 'Movie' })
   : release.kind === 'chapter'
     ? intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number: release.episode })
@@ -144,8 +145,10 @@ export const rowsStyle = css`
  * could not be read and that some releases may be missing, with Retry. With No releases that line comes right under
  * it, so that a block taller than the list opens with the line and Retry in view and only the next release below.
  */
-export const Notes = ({ notes, now, more, retry }: {
+export const Notes = ({ notes, now, more, retry, Row = Item }: {
   notes: ReturnType<typeof notesOf>, now: number, more?: () => void, retry: () => void,
+  /** How the next release after the range is drawn: as a release of the list by default. */
+  Row?: ComponentType<{ release: Release, now: number }>,
 }) => {
   const intl = useIntl()
   if (notes.loading) return <p className="note" role="status">{intl.formatMessage({ id: 'Loading', defaultMessage: 'Loading' })}</p>
@@ -168,7 +171,7 @@ export const Notes = ({ notes, now, more, retry }: {
     <>
       {notes.none && <p className="none" role="status">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
       {notes.none && line}
-      {notes.next && <div className="next">{label && <span className="label">{label}</span>}<ol><Item release={notes.next} now={now}/></ol></div>}
+      {notes.next && <div className="next">{label && <span className="label">{label}</span>}<ol><Row release={notes.next} now={now}/></ol></div>}
       {notes.more && more && <button className="more" type="button" onClick={more}>{intl.formatMessage({ id: 'Show more', defaultMessage: 'Show more' })}</button>}
       {!notes.none && line}
     </>

@@ -1,14 +1,18 @@
-import type { Airings } from './data'
-import type { Preferences } from './preferences'
+import type { Airings, Window } from './data'
+import type { RemSize } from './frame'
+import type { MonthState } from './month-view'
+import type { Layout, Preferences } from './preferences'
 
 import { css, Global } from '@emotion/react'
 import { render } from 'preact'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { RawIntlProvider } from 'react-intl'
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { RawIntlProvider, useIntl } from 'react-intl'
 import { Provider } from 'urql'
 
 import { baseText } from '../base-text'
 import { startLanguage } from '../i18n'
+import { dayOf } from '../router/calendar/model'
+import { readSchedule } from '../router/calendar/releases'
 import { checkSettings } from '../settings-account'
 import { REFRESH_MS } from '../tracking/account-link'
 import { watchTrackerAccount } from '../tracking/account-watch'
@@ -16,13 +20,16 @@ import client from '../urql'
 import { useNow } from '../utils/use-now'
 import { useSetting } from '../utils/use-setting'
 import { trackerCheck, trackerFocused } from '../worker'
-import { roomForMonth, weeksOf } from './agenda'
+import { agendaOf, notesOf } from './agenda'
 import { Bar, Editor } from './controls'
-import { useRangeAirings, useReleases } from './data'
+import { remembered, useRangeAirings, useReleases } from './data'
 import { useRemSize } from './frame'
 import { bringTo, List } from './list'
 import { MiniMonth } from './mini-month'
-import { readPreferences, watchPreferences } from './preferences'
+import { monthFits, monthOf, roomForMonth, switchFits, weekOf, weeksOf } from './month'
+import { MonthView } from './month-view'
+import { hueStyle } from './palette'
+import { LAYOUTS, readPreferences, watchPreferences, windowOf } from './preferences'
 import { surface } from './surface'
 
 const style = css`
@@ -41,19 +48,25 @@ const style = css`
   }
 `
 
+/**
+ * The views that draw something of their own in `frame`: Rows always, Calendar where the small month of the range's
+ * `weeks` fits beside the list, Month where at least a week of it fits. Elsewhere each draws Rows, and is not offered.
+ */
+const viewsIn = (frame: RemSize, weeks: number): Layout[] => LAYOUTS.filter(layout => layout === 'rows'
+  || (layout === 'calendar' ? roomForMonth(frame.width, frame.height, weeks) : monthFits(frame.width, frame.height)))
+
 // Home supplies Open app. The widget's controls stay in its frame and its releases never navigate.
-const Calendar = ({ value, now, airings, readLists }: { value: Preferences, now: number, airings: Airings, readLists: () => void }) => {
+const Calendar = ({ value, now, frame, views, layout, window, month, show, first, weekend, airings, readLists }: {
+  value: Preferences, now: number, frame: RemSize, views: readonly Layout[], layout: Layout, window: Window,
+  month: MonthState, show: (state: MonthState) => void, first: number, weekend: readonly number[], airings: Airings, readLists: () => void,
+}) => {
   const [editing, edit] = useState(false)
-  const { asks, start, end, releases, settled, incomplete, waiting, unread, more, again, listsFailed } = useReleases(value, now, airings)
+  const { start, end } = window
+  const { asks, releases, settled, incomplete, waiting, unread, more, again, listsFailed } = useReleases(value, window, airings)
   const retry = () => {
     again()
     if (listsFailed) readLists()
   }
-  const frame = useRemSize()
-  // Rows or Calendar is offered only where the small month fits, and the month is drawn wherever Calendar is chosen
-  // there, a range with no release included: so the choice always changes what is drawn
-  const views = roomForMonth(frame.width, frame.height, weeksOf(start, end).length)
-  const month = views && value.layout === 'calendar'
   const list = useRef<HTMLDivElement>(null)
   // keyboard focus stays in the widget as the settings open and close: on their first button, then back on Settings
   const box = useRef<HTMLDivElement>(null)
@@ -62,19 +75,34 @@ const Calendar = ({ value, now, airings, readLists }: { value: Preferences, now:
     if (opened.current) box.current?.querySelector('button')?.focus({ preventScroll: true })
     opened.current = true
   }, [editing])
+  const notes = () => {
+    const { earlier, ahead, next } = agendaOf(start, end, releases, now)
+    return notesOf({ count: earlier.length + ahead.length, settled, incomplete, more: Boolean(more), next, waiting, unread })
+  }
   return (
     <>
       {asks}
       <div className="calendar" ref={box} css={style}>
         {editing
-          ? <Editor value={value} now={now} edit={edit} views={views}/>
+          ? <Editor value={value} now={now} edit={edit}/>
           : (
             <>
-              <Bar value={value} now={now} edit={edit} views={views}/>
-              <div className="body">
-                {month && <MiniMonth start={start} end={end} releases={releases} now={now} pick={day => { if (list.current) bringTo(list.current, day) }}/>}
-                <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} waiting={waiting} unread={unread} more={more} retry={retry}/>
-              </div>
+              <Bar value={value} now={now} edit={edit} views={switchFits(frame.width, views.length) ? views : []} drawn={layout}/>
+              {layout === 'month'
+                ? (
+                  <MonthView
+                    state={month} show={show} first={first} weekend={weekend} releases={releases} now={now} settled={settled}
+                    notes={notes()} more={more} retry={retry}
+                  />
+                )
+                : (
+                  <div className="body">
+                    {layout === 'calendar' && (
+                      <MiniMonth start={start} end={end} releases={releases} now={now} first={first} weekend={weekend} pick={day => { if (list.current) bringTo(list.current, day) }}/>
+                    )}
+                    <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} waiting={waiting} unread={unread} more={more} retry={retry}/>
+                  </div>
+                )}
             </>
           )}
       </div>
@@ -83,16 +111,33 @@ const Calendar = ({ value, now, airings, readLists }: { value: Preferences, now:
 }
 
 /**
- * Retry asks again only what did not answer. AniList's season and schedule are read here, above the calendar, and ask
- * again by themselves; the lists and listed titles are asked again by drawing the calendar afresh, only when one of
- * them failed. Every subscriber of a list's operation must leave for urql to send it again.
+ * The view drawn is the one saved where the frame has room for it, else Rows; Month draws the month it travelled to and
+ * the rest the saved range. Nothing is asked until the frame is measured, so the first read is of what is drawn. Retry
+ * asks again only what did not answer. AniList's season and schedule are read here, above the calendar, and ask again
+ * by themselves; the lists and listed titles are asked again by drawing the calendar afresh, only when one of them
+ * failed. Every subscriber of a list's operation must leave for urql to send it again.
  */
 const Widget = () => {
+  const { locale } = useIntl()
   const value = useSetting(readPreferences, watchPreferences)
   const now = useNow()
-  const airings = useRangeAirings(value, now)
+  const frame = useRemSize()
+  const { first, weekend } = useMemo(() => weekOf(locale), [locale])
+  const [month, show] = useState<MonthState>(() => ({ anchor: dayOf(now) }))
+  const range = windowOf(value.range, now)
+  const views = viewsIn(frame, weeksOf(range.start, range.end, first).length)
+  const layout = views.includes(value.layout) ? value.layout : 'rows'
+  const window = layout === 'month' ? monthOf(month.anchor) : range
+  const read = useMemo(() => remembered(readSchedule), [])
+  const airings = useRangeAirings(window, value, frame.measured, read)
   const [lists, setLists] = useState(0)
-  return <Calendar key={lists} value={value} now={now} airings={airings} readLists={() => setLists(count => count + 1)}/>
+  if (!frame.measured) return null
+  return (
+    <Calendar
+      key={lists} value={value} now={now} frame={frame} views={views} layout={layout} window={window} month={month} show={show}
+      first={first} weekend={weekend} airings={airings} readLists={() => setLists(count => count + 1)}
+    />
+  )
 }
 
 watchTrackerAccount({ check: trackerCheck, focused: trackerFocused })
@@ -105,7 +150,7 @@ root.setAttribute('aria-label', intl.formatMessage({ id: 'Calendar', defaultMess
 // A Home tab can stay open for days. Stop the season and list subscriptions and the clock while it is away.
 const draw = () => render(
   <RawIntlProvider value={intl}>
-    <Global styles={[baseText, surface]}/>
+    <Global styles={[baseText, surface, hueStyle]}/>
     <Provider value={client}>
       {document.visibilityState === 'hidden' ? null : <Widget/>}
     </Provider>

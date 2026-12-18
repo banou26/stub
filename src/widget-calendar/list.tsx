@@ -2,12 +2,12 @@ import type { RefObject } from 'preact'
 import type { Release } from '../router/calendar/model'
 
 import { css } from '@emotion/react'
-import { useLayoutEffect, useState } from 'preact/hooks'
+import { useLayoutEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { dateOf } from '../router/calendar/model'
 import { agendaOf, notesOf, sizeFor } from './agenda'
-import { useRemSize } from './frame'
+import { useOverflows, useRemSize } from './frame'
 import { Item, Notes, rowsStyle } from './rows'
 
 // the rem the size rule leaves to the line at the time now, to the notes under the releases and to the list's foot
@@ -134,17 +134,7 @@ export const List = ({ box, start, end, releases, now, settled, incomplete, wait
   }, [start, end, line, earlier.length, width, height, size.step, size.columns])
   const leave = () => { if (box.current) placed.add(box.current) }
 
-  const [overflows, setOverflows] = useState(false)
-  useLayoutEffect(() => {
-    const element = box.current
-    if (!element) return
-    const read = () => setOverflows(element.scrollHeight > element.clientHeight)
-    const observer = new ResizeObserver(read)
-    observer.observe(element)
-    for (const child of element.children) observer.observe(child)
-    read()
-    return () => observer.disconnect()
-  }, [count > 0, line])
+  const overflows = useOverflows(box, `${count > 0} ${line}`)
 
   const drawn = <Notes notes={notes} now={now} more={more} retry={retry}/>
   return (
