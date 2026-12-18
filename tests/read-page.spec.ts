@@ -3968,6 +3968,11 @@ const LAST = 30 * 1280 - SCREEN
  * trackpad stamps its own, all sent at once. page.mouse.wheel waits for the page to handle each event, and the browser
  * stamps the next when it is sent, so on a busy runner they were 200 to 700 ms apart, each a gesture of its own (Linux
  * Chromium, measured 2026-12-18).
+ *
+ * Each event still goes in as one of its own: every one can be cancelled, and Chromium merges the 13 into 7 or 8
+ * (measured 2026-12-18). A trackpad's own gesture has phases, and when its first event was not cancelled Chromium sends
+ * the rest as not cancelable. So this shows the turn back from the end's page as a trackpad makes it, its first event
+ * cancelled, but not a flick forward into the end's page, whose rest a trackpad still scrolls.
  */
 const trackpadFlick = async (page: Page, [x, y]: readonly [number, number], direction: 1 | -1) => {
   const client = await page.context().newCDPSession(page)

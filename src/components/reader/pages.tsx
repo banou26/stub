@@ -442,9 +442,13 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       // browser has scrolled the window up into the strip, and a turn from there lands rows short of the last page
       // (measured in Chrome, 2026-12-14)
       if (event.deltaY < 0 && atEnd.current && !intoEnd()) event.preventDefault()
-      // nor does the rest of a gesture that turned a page scroll: the window stops scrolling only once a frame has drawn
-      // the page turned back to from the end's, and with frames 50 to 100 ms apart a flick's next events came first and
-      // scrolled it 150 px off that page (Linux Chromium, measured 2026-12-18)
+      // nor does the rest of a gesture that turned a page scroll, where the browser lets it be cancelled: the window
+      // stops scrolling only once a frame has drawn the page turned back to from the end's, and with frames 50 to 100
+      // ms apart a flick's next events came first and scrolled it 150 px off that page (Linux Chromium, measured
+      // 2026-12-18). That holds for the turn back from the end's page, whose first event is cancelled above. Any other
+      // trackpad gesture's first event is not, and Chromium then sends its rest as not cancelable: a flick forward from
+      // the last page still scrolls 285 to 404 px into the end's page (Chromium's synthesized gesture, measured
+      // 2026-12-18)
       if (turned) {
         if (flipped) event.preventDefault()
         return
