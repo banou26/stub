@@ -1823,8 +1823,9 @@ test('at 769 px a narrow strip leaves both steps and every tool inside the bar i
   expect(await overflowX(page)).toBe(0)
 })
 
-// Montserrat has no Greek, so the machine's own sans-serif draws it: DejaVu Sans on GitHub's runner, whose wider letters
-// put Previous's name on three lines there and its step 3 px over the bar. Letters spaced wider do the same on any machine.
+// A step's name long enough takes a third line at 769 px: a long name in Montserrat, such as the pseudo-language's, or
+// Greek, which Montserrat has no glyph for, in DejaVu Sans on GitHub's runner, whose wider letters put Previous's step
+// 3 px over the bar there. Letters spaced wider do the same on any machine.
 test('at 769 px a step whose name takes three lines in a wider font grows the bar, which holds it and every tool', async ({ page }) => {
   await page.setViewportSize({ width: 769, height: 700 })
   await page.addInitScript(() => {

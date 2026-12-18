@@ -273,8 +273,9 @@ export const style = css`
     padding-bottom: env(safe-area-inset-bottom, 0px);
     border-top: 1px solid rgba(255, 255, 255, 0.08);
 
-    /* at least its own height: in a machine's wider sans-serif, which draws what Montserrat has no glyph for (Greek in
-       DejaVu Sans on Linux), a step's name can take a third line at 769 px, and the bar grows to hold it */
+    /* at least its own height, and taller to hold a step whose name takes a third line at 769 px: a long name in
+       Montserrat, such as the pseudo-language's, or Greek, which Montserrat has no glyph for, in a wider fallback (DejaVu
+       Sans on Linux) */
     & > div {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
