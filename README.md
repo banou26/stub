@@ -63,6 +63,10 @@ show its availability without a link that launches playback elsewhere. User-inst
     can span up to six weeks.
     Anime uses the public schedule and My list. Manga, webtoons, series and movies use dated
     entries for titles on My list. **Show more** checks another eight listed titles at a time.
+    **Trackers**, last in the settings, shows where each tracker of My list stands on this device and
+    Stub's own list. Where Home can open a link, a tracker not signed in has the button of its card in
+    Stub's Settings, which opens that card in a new tab; the sign in happens there, and the widget
+    follows it with no reload. My list with no tracker connected and nothing listed leads there too.
     Use Home's Open app link to browse Stub.
   - The npm keyword `fkn-extra:social-widget@1` advertises **Media picks** to Social.
     Social connects to `build/widget-picks.js` using the `social-widget@1` protocol. In
