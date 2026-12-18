@@ -4581,11 +4581,11 @@ const gutters312 = async (page: Page) => {
     return picture ? route.fulfill({ contentType: 'image/png', body: picture }) : route.fallback()
   })
 }
-/** Whether every picture on the screen is drawn, none of its boxes waiting. */
-const pageDrawn = (page: Page) => strip(page).evaluate(strip => [...strip.children].filter(box => {
+/** Whether every picture on the screen, and `above` and `below` screens over and under it, is drawn, none of its boxes waiting. */
+const pageDrawn = (page: Page, above = 0, below = 0) => strip(page).evaluate((strip, [above, below]) => [...strip.children].filter(box => {
   const { top, bottom } = box.getBoundingClientRect()
-  return bottom > 0 && top < innerHeight
-}).every(box => (box.querySelector('img') as HTMLImageElement | null)?.complete && box.querySelector('img')!.naturalWidth > 0))
+  return bottom > -above * innerHeight && top < (1 + below) * innerHeight
+}).every(box => (box.querySelector('img') as HTMLImageElement | null)?.complete && box.querySelector('img')!.naturalWidth > 0), [above, below] as const)
 /** Has the relay hold the pictures at `urls` from the next load on, or fail every picture. */
 const relayPictures = (page: Page, how: { held?: string[], fail?: boolean }) =>
   page.addInitScript(how => Object.assign(window, { specPictures: { ...(window as unknown as { specPictures?: object }).specPictures, ...how } }), how)
@@ -4669,6 +4669,10 @@ test('cut at gaps: each picture is read once through FKN with no credentials and
   const inits = await page.evaluate(() => (window as unknown as { specPictures: { asked: { headers: string[], credentials?: string, referrer?: string }[] } }).specPictures.asked)
   expect(inits.length, 'every read\'s request').toBeGreaterThanOrEqual(asked.length)
   expect(inits.filter(({ headers, credentials, referrer }) => headers.length || credentials || referrer), 'asked with nothing of the viewer\'s').toEqual([])
+  // the pictures the strip reads ahead drawn too, a screen over the page and three under it (src/components/reader/strip.ts),
+  // as they are by the next turn: the strip lets go of the bytes of those a turn took out of that window as it reads
+  // those the turn brought in, after the next frame, and quick turns on GitHub's runner counted 8 held for 3 drawn
+  await expect.poll(() => pageDrawn(page, 1, 3), 'the pictures read ahead drawn').toBe(true)
   expect(await liveObjectUrls(page), 'the drawn pictures\' alone').toBeLessThanOrEqual(await page.locator('ol.strip img').count() + 4)
   await modeFromAnotherTab(page, 'overlap')
   await expect.poll(() => liveObjectUrls(page), 'another mode lets them go').toBe(0)
