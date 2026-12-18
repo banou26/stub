@@ -107,16 +107,16 @@ const room = (width: number, height: number, text = 1) => [width / 10 / text - 0
 test('the month by the room of its days: beside the list on a wide tile, under it elsewhere, compact or roomy, the whole month or a week', () => {
   const layout = (width: number, height: number, weeks = 5, text = 1) => {
     const found = monthLayout(...room(width, height, text), weeks)
-    return found && { ...found, row: Math.round(found.row * 100) / 100, list: Math.round(found.list * 100) / 100 }
+    return found && { ...found, row: Math.round(found.row * 100) / 100, cell: Math.round(found.cell * 100) / 100, list: Math.round(found.list * 100) / 100 }
   }
-  expect(layout(2230, 546), 'the owner\'s 7 by 2 tile: two lines of titles a day').toEqual({ place: 'beside', shape: 'month', row: 8.36, density: 'roomy', lines: 2, list: 44 })
+  expect(layout(2230, 546), 'the owner\'s 7 by 2 tile: two lines of titles a day').toEqual({ place: 'beside', shape: 'month', row: 8.36, cell: 25.23, density: 'roomy', lines: 2, list: 44 })
   expect(layout(2230, 546, 6), 'a month of six weeks there: one line would show a count alone').toMatchObject({ shape: 'month', density: 'compact', row: 6.97 })
   expect(layout(2230, 546, 5, 1.5), 'at 150 percent').toMatchObject({ place: 'beside', shape: 'month', density: 'compact' })
   expect(layout(2230, 546, 5, 2), 'at 200 percent, the week of titles').toMatchObject({ place: 'beside', shape: 'week', density: 'roomy', lines: 5 })
   expect(layout(1400, 900)).toMatchObject({ place: 'beside', shape: 'month', density: 'roomy', lines: 5 })
   expect(layout(3526, 1162)).toMatchObject({ place: 'beside', shape: 'month', density: 'roomy', lines: 8, list: 44 })
   expect(layout(884, 548)).toMatchObject({ place: 'beside', shape: 'month', density: 'roomy', lines: 2 })
-  expect(layout(584, 548), 'a 2 by 2 tile, the list under').toEqual({ place: 'under', shape: 'month', row: 5.6, density: 'compact', lines: 0, list: 0 })
+  expect(layout(584, 548), 'a 2 by 2 tile, the list under').toEqual({ place: 'under', shape: 'month', row: 5.6, cell: 8.23, density: 'compact', lines: 0, list: 0 })
   expect(layout(358, 548, 6), 'a phone\'s two').toMatchObject({ place: 'under', shape: 'month', row: 4.93, density: 'compact' })
   expect(layout(584, 240), 'a 2 by 1 tile: a week beside the list').toMatchObject({ place: 'beside', shape: 'week', density: 'compact', list: 24 })
   // the grid of 10 rem squares (FKN-2350), its frames a little smaller than the tiles

@@ -110,17 +110,17 @@ const ROOMY = NUMBER + 3 * CHIP
 
 /** How a month is drawn, in rem: see monthLayout(). */
 export type MonthLayout = {
-  place: 'under' | 'beside', shape: 'month' | 'week', row: number, density: 'compact' | 'roomy', lines: number, list: number,
+  place: 'under' | 'beside', shape: 'month' | 'week', row: number, cell: number, density: 'compact' | 'roomy', lines: number, list: number,
 }
 
 /**
  * How a month of `weeks` weeks and the chosen day's list share a room of `width` by `height` rem, or undefined where not
  * even one week of 4.4 rem days fits with two releases of the list under it. The list goes beside the month (`list` rem
  * wide) in a wide room and under it elsewhere. The whole month is drawn where each of its weeks gets 4.4 rem, else the
- * week of the chosen day (`shape`). A day is compact, a number and the marks under it, or roomy where it is 7 rem
- * across and has room for two lines of chips under its number, `lines` of them: with one, a day of two releases would
- * show their count alone. Weeks fill the room beside the list (`row` rem each); under it a compact week is at most 5.6
- * rem tall and a roomy one has at most three lines, and the list has the rest.
+ * week of the chosen day (`shape`). A day is `cell` rem across: compact, a number and the marks under it, or roomy where
+ * it is 7 rem across and has room for two lines of chips under its number, `lines` of them: with one, a day of two
+ * releases would show their count alone. Weeks fill the room beside the list (`row` rem each); under it a compact week
+ * is at most 5.6 rem tall and a roomy one has at most three lines, and the list has the rest.
  */
 export const monthLayout = (width: number, height: number, weeks: number): MonthLayout | undefined => {
   const beside = width >= 7 * DAY + SEPARATE + BESIDE && width >= height * WIDE
@@ -134,7 +134,7 @@ export const monthLayout = (width: number, height: number, weeks: number): Month
   const density = cell >= CHIP_WIDTH && fill >= NUMBER + 2 * CHIP - 0.01 ? 'roomy' : 'compact'
   const row = beside ? fill : Math.min(fill, density === 'compact' ? COMPACT : ROOMY)
   const lines = density === 'roomy' ? Math.floor((row - NUMBER) / CHIP + 1e-9) : 0
-  return { place: beside ? 'beside' : 'under', shape: rows === weeks ? 'month' : 'week', row, density, lines, list }
+  return { place: beside ? 'beside' : 'under', shape: rows === weeks ? 'month' : 'week', row, cell, density, lines, list }
 }
 
 /** What a frame keeps from the month's room: its padding net of the month's own, the bar and the month's name. */

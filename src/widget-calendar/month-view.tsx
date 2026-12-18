@@ -16,7 +16,7 @@ import { hueOf } from './palette'
 import { episodeText, Notes, rowsStyle } from './rows'
 
 /** What Month draws until its room is measured, and where its room is smaller than the frame promised: one compact week. */
-const SMALLEST: MonthLayout = { place: 'under', shape: 'week', row: 4.4, density: 'compact', lines: 0, list: 0 }
+const SMALLEST: MonthLayout = { place: 'under', shape: 'week', row: 4.4, cell: 4.4, density: 'compact', lines: 0, list: 0 }
 
 /** Which month Month draws, by a day in it, and the day the person chose, if any: in memory only. */
 export type MonthState = { anchor: number, picked?: number }
@@ -282,7 +282,7 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
         <MonthGrid
           weeks={drawn} start={start} end={end} releases={releases} now={now} chosen={chosen} focus={tab}
           density={layout.density} lines={layout.lines} row={layout.row} weekend={weekend} labelledBy="month-title" busy={!settled}
-          short={layout.density === 'roomy'}
+          short={layout.cell >= 7}
           choose={day => { setFocus(day); show({ anchor: day, picked: day }) }}
           step={(key, day, rightToLeft) => moveDay(key, day, { start, end, rightToLeft, first, travel: true })}
           focusOn={day => {
