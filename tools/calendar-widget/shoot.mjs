@@ -3,13 +3,14 @@
 //
 //   node tools/calendar-widget/shoot.mjs <build dir> <out dir> <jobs.json>
 //
-// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, press?, language? }: `data` names
+// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, press?, language?, at? }: `data` names
 // what AniList answers (few, usual, season, partial, refused, next, long), `theme` FKN's Appearance, `system` the computer's own
 // scheme (the theme by default), set by Chrome's own flag and never by Playwright's emulation, which decides a framed
 // page's scheme in Chromium; `fkn2356` gives the frame FKN's sandbox page as FKN-2356 makes it, `width` and `height`
 // the frame's CSS size, `prefs` the widget's saved settings, `text` a larger text factor, `open` opens the settings
-// first, `press` presses those buttons first. Each picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which
-// controls are under 44 px, whether the list opens at the line at the time now, the lowest text contrast, the scheme
+// first, `press` presses those buttons first, `at` the time now on 18 December in Tokyo (noon by default). Each
+// picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which controls
+// are under 44 px, whether the list opens at the line at the time now, the lowest text contrast, the scheme
 // the frame's script reads and the colour on screen 2 px in from the frame's top left corner.
 //
 // The stand-in follows fkn-client: the tokens of ui/src/tokens.ts, the tile of web/src/router/pages/home-widget.tsx
@@ -249,11 +250,15 @@ const measure = tile => {
     const box = agenda.getBoundingClientRect()
     const start = box.top + agenda.clientTop
     const end = start + agenda.clientHeight
-    const first = [...agenda.querySelectorAll('h3, .event, .none, .note, .next')].find(row => row.getBoundingClientRect().bottom > start + 1)
+    // the day's line stuck at the top, and what shows first under it
+    const stuck = [...agenda.querySelectorAll('h3')].find(line => Math.abs(line.getBoundingClientRect().top - start) <= 1)
+    const under = stuck ? stuck.getBoundingClientRect().bottom : start
+    const first = [...agenda.querySelectorAll('h3, .event, .none, .note, .next')].find(row => row !== stuck && row.getBoundingClientRect().bottom > under + 1)
     const cut = [...agenda.querySelectorAll('.event')].find(row => row.getBoundingClientRect().bottom > end + 0.5)
     const shown = cut && Math.round((end - cut.getBoundingClientRect().top) / cut.getBoundingClientRect().height * 100) / 100
+    const said = row => row && `${row.tagName.toLowerCase()} ${(row.querySelector('.title') ?? row).textContent.trim().slice(0, 30)}`
     return {
-      opens: first && `${first.tagName.toLowerCase()} ${(first.querySelector('.title') ?? first).textContent.trim().slice(0, 30)}`,
+      opens: stuck ? `${said(stuck)} over ${said(first)}` : said(first),
       goesOn: agenda.scrollHeight - agenda.scrollTop - agenda.clientHeight < 1 ? 'ends' : shown ?? 'no release cut',
       head: Math.round(q('main .month-view .head').getBoundingClientRect().height),
     }
@@ -285,7 +290,7 @@ const shoot = async job => {
     viewport: { width: job.width + 2 + PAD * 2, height: job.height + 2 + PAD * 2 + HEAD }, reducedMotion: 'reduce',
   })
   const page = await context.newPage()
-  await page.clock.setFixedTime(NOW)
+  await page.clock.setFixedTime(job.at ? Date.parse(`2026-12-18T${job.at}:00+09:00`) : NOW)
   await page.addInitScript(prepare, { faces: FACES, app: APP, prefs: job.prefs ? JSON.stringify(job.prefs) : null, text: job.text ?? 0, language: job.language ?? null })
   const world = WORLDS[job.data]
   await page.route('**/*', route => {

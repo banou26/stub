@@ -27,6 +27,9 @@ const month = [
     .flatMap(([name, width, height]) => both(name, width, height, 'season')),
   // a short tile on today: its list opens on the first release still to come
   ...both('month-short', 640, 360, 'season'),
+  // the evening, today's first releases out: the list opens on the next one, under today's line stuck at its top
+  ...both('month-phone-evening', 358, 548, 'season', { at: '22:00' }),
+  ...both('month-owner-evening', 2230, 546, 'season', { at: '22:00' }),
   ...both('month-owner-empty', 2230, 546, 'next'),
   ...both('month-2x2-refused', 584, 548, 'refused'),
   ...both('month-2x2-settings', 584, 548, 'season', { open: true }),
