@@ -520,7 +520,10 @@ const fOnThePage = async (page: Page, path: string, gone: string, button: Locato
   await expect(button).toBeAttached({ timeout: 30_000 })
   await page.evaluate(() => { document.body.prepend(Object.assign(document.createElement('input'), { type: 'text', className: 'search' })) })
   const search = page.locator('input.search')
-  await search.focus()
+  // clicked into, as a person types in it: until a click, Playwright's keys in Firefox can reach a page whose tab Firefox
+  // does not count as focused, though the page reads hasFocus() as true, and its fullscreen is then refused as "not in
+  // the currently focused tab" (Firefox 151 and 157, about half the runs, 2026-12-18)
+  await search.click()
   await page.keyboard.press('f')
   await expect(search).toHaveValue('f')
   await search.blur()
