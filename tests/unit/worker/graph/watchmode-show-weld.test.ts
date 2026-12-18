@@ -5,17 +5,19 @@
 import { afterAll, beforeAll, expect, test } from 'vite-plus/test'
 
 import * as tvmaze from '../../../../src/sources/tvmaze/extractor'
+import { makeMedia, makeMovieEpisode, sameAs } from '../../../../src/sources/utils'
 import * as watchmode from '../../../../src/sources/watchmode/extractor'
 import { startGraph } from '../../../../src/worker/graph'
 import { closeGraph } from '../../../../src/worker/graph/engine'
 import { ingestAnswers } from '../../../../src/worker/graph/ingest'
-import { resolveMedia } from '../../../../src/worker/graph/read'
+import { episodesOf, resolveMedia } from '../../../../src/worker/graph/read'
 import { resetPassState, runPlugins } from '../../../../src/worker/graph/plugins/runner'
 import { DEFAULT_PLUGINS } from '../../../../src/worker/graph/scheduler'
 import TVMAZE from '../../../fixtures/tvmaze/search-breaking-bad.json'
 import TVMAZE_TLOU from '../../../fixtures/tvmaze/search-the-last-of-us.json'
 import WATCHMODE from '../../../fixtures/watchmode/search-breaking-bad.json'
 import WATCHMODE_TLOU from '../../../fixtures/watchmode/search-the-last-of-us.json'
+import INCEPTION_DETAILS from '../../sources/watchmode/__fixtures__/title-details-01182444.json'
 import TLOU_DETAILS from '../../sources/watchmode/__fixtures__/title-details-01564613.json'
 import { answer } from './plugins/fixtures'
 
@@ -78,4 +80,43 @@ test('The Last of Us\'s own details, read after its search, leave every card as 
   expect(report.runs.filter(run => run.failed).map(run => `${run.id}: ${run.failed}`)).toEqual([])
   expect(await linked(), 'control: the details were taken in').toEqual(expect.arrayContaining(links))
   expect(await Promise.all(cards.map(members))).toEqual(before)
+})
+
+// Inception (2010) opened by its address where nobody searched for it: Netflix and JustWatch (0.2 each) build their rows
+// as their sources do, beside Watchmode's details, recorded 2026-10-13 before posters were read and given the poster the
+// 2026-12-18 answers name, 342 px wide. A film's one episode holds the watch page's picture.
+test('Inception opened by its address alone keeps the pictures and the names its episode had', async () => {
+  const netflixTitle = makeMedia({ origin: 'nf', id: '70131314', url: 'https://www.netflix.com/title/70131314' })
+  const netflix = makeMedia({
+    origin: 'nf', id: '70131314', url: netflixTitle.url, score: 0.2, type: 'MOVIE', categories: ['MOVIE'],
+    titles: [{ language: 'en', title: 'Inception, as Netflix names it', score: 0.2 }],
+    covers: [{ url: 'https://occ.nflxso.net/inception.jpg', score: 0.2 }],
+  })
+  netflix.episodes = [makeMovieEpisode(netflix, { url: 'https://www.netflix.com/watch/70131314', score: 0.2 })]
+  const justWatch = makeMedia({
+    origin: 'jw', id: '99001', url: 'https://www.justwatch.com/us/movie/inception', score: 0.2, type: 'MOVIE', categories: ['MOVIE'],
+    handles: [sameAs(netflixTitle)],
+    titles: [{ language: 'en', title: 'Inception, as JustWatch names it', score: 0.2 }],
+    covers: [{ url: 'https://images.justwatch.com/poster/1/s592/inception.jpg', score: 0.2 }],
+    startDate: '2010-07-16',
+  })
+  justWatch.episodes = [makeMovieEpisode(justWatch, { score: 0.2 })]
+  const poster = 'https://cdn.watchmode.com/posters/01182444_poster_w342.jpg'
+  const details = { result: { data: { json: { title: { ...INCEPTION_DETAILS.result.data.json.title, poster } } } } }
+  const context = { fetch: async () => ({ json: async () => [details] }) }
+  const { value } = await (watchmode.resolvers as any).Subscription.media.subscribe(undefined, { input: { uri: 'watchmode:01182444' } }, context).next()
+  expect([value.media.titles[0]?.title, value.media.covers[0]?.url], 'control: the answer names the film and its poster').toEqual(['Inception', poster])
+
+  await ingestAnswers(await Promise.all([netflix, justWatch, value.media].map(row => answer('media', JSON.parse(JSON.stringify(row))))))
+  resetPassState()
+  const report = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: true })
+  expect(report.runs.filter(run => run.failed).map(run => `${run.id}: ${run.failed}`)).toEqual([])
+
+  const page = await resolveMedia('nf:70131314') as unknown as { _id: string }
+  expect(await members('nf:70131314'), 'control: one card').toEqual(['jw:99001', 'nf:70131314', 'watchmode:01182444'])
+  const episodes = await episodesOf(page._id) as unknown as { thumbnails: { url: string }[], titles: { title: string }[] }[]
+  expect(episodes.map(episode => [episode.thumbnails.map(thumbnail => thumbnail.url), episode.titles.map(title => title.title)])).toEqual([[
+    ['https://images.justwatch.com/poster/1/s592/inception.jpg', 'https://occ.nflxso.net/inception.jpg'],
+    ['Inception, as JustWatch names it', 'Inception, as Netflix names it'],
+  ]])
 })

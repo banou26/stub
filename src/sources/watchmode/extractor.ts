@@ -220,13 +220,14 @@ const getMedia = async (id: string, ctx: ExtractorServerContext): Promise<GQLMed
     ),
     score: SCORE,
     ...kindOf(film),
-    ...described(title.title, title.year, title.poster),
   })
+  // made before the name and the poster are read: a film's one episode holds the watch page's picture, and this poster
+  // at this score would come before the picture a playing source gives it
   if (isMovie(media)) {
     media.episodes = [makeMovieEpisode(media)]
     media.episodeCount = 1
   }
-  return media
+  return { ...media, ...described(title.title, title.year, title.poster) }
 }
 
 // `type` is the API's `search_type` (api.watchmode.com/openapi.json): 2 is titles only, where 1 adds
