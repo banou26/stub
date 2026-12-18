@@ -155,7 +155,7 @@ const resize = (page: Page, width: number, height: number) => page.locator('ifra
  * What does not fit, measured in the frame: what scrolls sideways; controls and text cut by a box that clips them
  * (a scrolling list may scroll its own rows out of sight, and an ellipsis, on one line or after a clamped line, is a
  * shortening on purpose: an LTR title clamped in an RTL page reads wider than its box by its hidden rest); pressable
- * controls under 44 by 44 px; and whether the line at the time now and the next release are in the list's view.
+ * controls under 44 by 44 px; whether the list is at the line at the time now, and the next release in its view.
  */
 const fit = (frame: Frame) => frame.evaluate(() => {
   const name = (element: Element) => `${element.tagName.toLowerCase()}${typeof element.className === 'string' && element.className.trim() ? `.${element.className.trim().split(/\s+/).join('.')}` : ''}`
@@ -193,12 +193,16 @@ const fit = (frame: Frame) => frame.evaluate(() => {
     const { width, height } = control.getBoundingClientRect()
     return width < 44 || height < 44
   }).map(control => `${said(control)} ${Math.round(control.getBoundingClientRect().width)}x${Math.round(control.getBoundingClientRect().height)}`)
-  const list = document.querySelector('main .list')?.getBoundingClientRect()
+  const scroller = document.querySelector('main .list')
+  const list = scroller?.getBoundingClientRect()
   const inList = (selector: string) => {
     const box = document.querySelector(selector)?.getBoundingClientRect()
     return Boolean(list && box && box.top >= list.top - 1 && box.top < list.bottom - 8)
   }
-  return { sideways, cut, cutText, small, line: inList('main .now'), next: inList('main .ahead .item') }
+  // the list opens with the line at its top, unless it cannot scroll that far
+  const mark = document.querySelector('main .now')?.getBoundingClientRect()
+  const line = Boolean(scroller && list && mark && (Math.abs(mark.top - list.top) <= 1 || scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1))
+  return { sideways, cut, cutText, small, line, next: inList('main .ahead .item') }
 })
 
 /** The lowest contrast of any text the widget shows over the tile `ground`, measured on the computed colours. */

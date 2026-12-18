@@ -2,7 +2,7 @@ import type { RefObject } from 'preact'
 import type { Release } from '../router/calendar/model'
 
 import { css } from '@emotion/react'
-import { useLayoutEffect, useRef } from 'preact/hooks'
+import { useLayoutEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { dateOf } from '../router/calendar/model'
@@ -17,6 +17,8 @@ const FOOT = 0.8
 
 const style = css`
   padding-block-end: ${FOOT}rem;
+  /* the list keeps its own place at the line (List), which the browser's own anchoring would move */
+  overflow-anchor: none;
 
   .releases {
     display: grid;
@@ -25,6 +27,9 @@ const style = css`
   }
 
   .ahead { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+
+  /* at least the list's height from the line down, so the list can always open at the line */
+  .later { min-height: 100%; }
 
   .ahead[data-step='m'], .ahead[data-step='l'] {
     gap: 1.2rem;
@@ -72,11 +77,15 @@ const style = css`
   }
 `
 
+// lists the person scrolled or brought to a day: they stay where the person put them until the range changes
+const placed = new WeakSet<HTMLElement>()
+
 /**
  * Brings the list in `box` to `day`: its first release on that day or after it, else its last. Smoothly, unless the
  * person asks for reduced motion.
  */
 export const bringTo = (box: HTMLElement, day: number) => {
+  placed.add(box)
   const items = [...box.querySelectorAll<HTMLElement>('.releases [data-day]')]
   const target = items.find(item => item.dataset.day! >= dateOf(day)) ?? items.at(-1)
   if (!target) return
@@ -103,34 +112,43 @@ export const List = ({ box, start, end, releases, now, settled, incomplete, more
   const notes = notesOf({ count, settled, incomplete, more: Boolean(more), next })
   const size = sizeFor(width, height - (line ? LINE : 0) - (notes.more || notes.missing ? NOTES : 0) - FOOT, lead.length)
 
-  // where the list was put at the line, until the person scrolls it elsewhere
-  const anchored = useRef<number | undefined>(0)
-  useLayoutEffect(() => { anchored.current = 0 }, [start, end])
+  // at the line, again whenever what is above it changes size (a resize, a late answer, the font), until the person
+  // scrolls: a scroll event cannot tell the person's scroll from the browser's own
+  useLayoutEffect(() => { if (box.current) placed.delete(box.current) }, [start, end])
   useLayoutEffect(() => {
     const element = box.current
-    if (!element || anchored.current === undefined) return
-    const mark = element.querySelector<HTMLElement>('.now')
-    const top = mark ? mark.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop : 0
-    element.scrollTop = top
-    anchored.current = element.scrollTop
+    if (!element) return
+    const anchor = () => {
+      if (placed.has(element)) return
+      const mark = element.querySelector<HTMLElement>('.now')
+      element.scrollTop = mark ? mark.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop : 0
+    }
+    anchor()
+    const above = element.querySelector('.earlier')
+    if (!above) return
+    const observer = new ResizeObserver(anchor)
+    observer.observe(above)
+    return () => observer.disconnect()
   }, [start, end, line, earlier.length, width, height, size.step, size.columns])
-  const scrolled = () => {
-    const element = box.current
-    if (element && anchored.current !== undefined && Math.abs(element.scrollTop - anchored.current) > 2) anchored.current = undefined
-  }
+  const leave = () => { if (box.current) placed.add(box.current) }
 
   const drawn = <Notes notes={notes} now={now} more={more} retry={retry}/>
   return (
-    <div className="scroll list" ref={box} css={[rowsStyle, style]} tabIndex={count ? 0 : undefined} onScroll={scrolled} aria-busy={settled ? undefined : 'true'}>
+    <div
+      className="scroll list" ref={box} css={[rowsStyle, style]} tabIndex={count ? 0 : undefined} aria-busy={settled ? undefined : 'true'}
+      onWheel={leave} onTouchStart={leave} onPointerDown={leave} onKeyDown={leave}
+    >
       {count
         ? (
           <>
             {line && <ol className="releases earlier">{earlier.map(release => <Item key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now}/>)}</ol>}
-            {line && <div className="now" aria-hidden="true">{intl.formatTime(now, { timeStyle: 'short' })}</div>}
-            <ol className="releases ahead" data-step={size.step} style={{ '--columns': size.columns, '--cover': `${size.cover}rem` }}>
-              {lead.map(release => <Item key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now}/>)}
-            </ol>
-            {drawn}
+            <div className="later">
+              {line && <div className="now" aria-hidden="true">{intl.formatTime(now, { timeStyle: 'short' })}</div>}
+              <ol className="releases ahead" data-step={size.step} style={{ '--columns': size.columns, '--cover': `${size.cover}rem` }}>
+                {lead.map(release => <Item key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now}/>)}
+              </ol>
+              {drawn}
+            </div>
           </>
         )
         : <div className="empty">{drawn}</div>}
