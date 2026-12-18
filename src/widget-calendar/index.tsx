@@ -44,7 +44,7 @@ const Calendar = ({ retry }: { retry: () => void }) => {
   const value = useSetting(readPreferences, watchPreferences)
   const [editing, edit] = useState(false)
   const now = useNow()
-  const { asks, start, end, releases, settled, incomplete, more } = useReleases(value, now)
+  const { asks, start, end, releases, settled, incomplete, waiting, unread, more } = useReleases(value, now)
   const frame = useRemSize()
   // Rows or Calendar is offered only where the small month fits: elsewhere it would change nothing drawn
   const views = roomForMonth(frame.width, frame.height, weeksOf(start, end).length)
@@ -68,7 +68,7 @@ const Calendar = ({ retry }: { retry: () => void }) => {
               <Bar value={value} now={now} edit={edit} views={views}/>
               <div className="body">
                 {month && <MiniMonth start={start} end={end} releases={releases} now={now} pick={day => { if (list.current) bringTo(list.current, day) }}/>}
-                <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} more={more} retry={retry}/>
+                <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} waiting={waiting} unread={unread} more={more} retry={retry}/>
               </div>
             </>
           )}

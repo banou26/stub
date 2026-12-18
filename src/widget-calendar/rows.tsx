@@ -140,7 +140,8 @@ export const rowsStyle = css`
 
 /**
  * What follows the releases or stands in for them, as notesOf() decides: Loading, No releases and the next release
- * after the range, Show more, and the line saying some releases may be missing, with Retry when nothing came.
+ * after the range, Show more, and one line of what is known of the rest: the trackers still loading, each list that
+ * could not be read and that some releases may be missing, with Retry.
  */
 export const Notes = ({ notes, now, more, retry }: {
   notes: ReturnType<typeof notesOf>, now: number, more?: () => void, retry: () => void,
@@ -156,9 +157,13 @@ export const Notes = ({ notes, now, more, retry }: {
       {notes.none && <p className="none" role="status">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
       {notes.next && <div className="next">{label && <span className="label">{label}</span>}<ol><Item release={notes.next} now={now}/></ol></div>}
       {notes.more && more && <button className="more" type="button" onClick={more}>{intl.formatMessage({ id: 'Show more', defaultMessage: 'Show more' })}</button>}
-      {notes.missing && (
+      {(notes.waiting || notes.unread.length > 0 || notes.missing) && (
         <div className="note">
-          <span role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</span>
+          {notes.waiting && <span role="status">{intl.formatMessage({ id: 'Trackers loading', defaultMessage: 'Trackers loading' })}</span>}
+          {notes.unread.map(name => (
+            <span key={name} role="status">{intl.formatMessage({ id: 'Could not read the list on {name}', defaultMessage: 'Could not read the list on {name}' }, { name })}</span>
+          ))}
+          {notes.missing && <span role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</span>}
           {/* stub's pages' own Retry: the app's catalogues leave out Try again, a word of the picks widget alone */}
           {notes.retry && <button type="button" onClick={retry}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
         </div>

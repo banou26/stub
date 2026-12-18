@@ -25,6 +25,10 @@ type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
 type Media = NonNullable<WidgetListedReleasesSubscription['media']>
 type Work = { row: Row, book: boolean }
 
+/** The names of the trackers whose list could not be read or asked to be left alone for a while, each once. */
+export const unreadOf = (lists?: readonly { state: string, tracker: { name: string } }[] | null) =>
+  [...new Set((lists ?? []).filter(list => list.state === 'ERROR' || list.state === 'PAUSED').map(list => list.tracker.name))]
+
 /** Anime formats and catalogue addresses are never generic series, even when the tracker labels a run TV. */
 export const isAnime = (uri: string, type?: string | null) =>
   ['ANIME', 'OVA', 'ONA', 'TV_SHORT'].includes(type ?? '') || originsOfUri(uri).some(origin => origin === 'anidb' || ANIME_CATALOGUES.includes(origin))

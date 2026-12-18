@@ -99,9 +99,9 @@ export const bringTo = (box: HTMLElement, day: number) => {
  * the tile is resized until the person scrolls. The releases to come fill the list by their number (sizeFor). A range
  * with none says so in the middle of the list, with the next release after it.
  */
-export const List = ({ box, start, end, releases, now, settled, incomplete, more, retry }: {
+export const List = ({ box, start, end, releases, now, settled, incomplete, waiting, unread, more, retry }: {
   box: RefObject<HTMLDivElement | null>, start: number, end: number, releases: readonly Release[], now: number,
-  settled: boolean, incomplete: boolean, more?: () => void, retry: () => void,
+  settled: boolean, incomplete: boolean, waiting: boolean, unread: readonly string[], more?: () => void, retry: () => void,
 }) => {
   const intl = useIntl()
   const { width, height } = useRemSize(box)
@@ -109,8 +109,9 @@ export const List = ({ box, start, end, releases, now, settled, incomplete, more
   const lead = ahead.length ? ahead : earlier
   const line = earlier.length > 0 && ahead.length > 0
   const count = earlier.length + ahead.length
-  const notes = notesOf({ count, settled, incomplete, more: Boolean(more), next })
-  const size = sizeFor(width, height - (line ? LINE : 0) - (notes.more || notes.missing ? NOTES : 0) - FOOT, lead.length)
+  const notes = notesOf({ count, settled, incomplete, more: Boolean(more), next, waiting, unread })
+  const noted = notes.more || notes.missing || notes.waiting || notes.unread.length > 0
+  const size = sizeFor(width, height - (line ? LINE : 0) - (noted ? NOTES : 0) - FOOT, lead.length)
 
   // at the line, again whenever what is above it changes size (a resize, a late answer, the font), until the person
   // scrolls: a scroll event cannot tell the person's scroll from the browser's own

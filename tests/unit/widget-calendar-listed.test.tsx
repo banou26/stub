@@ -35,7 +35,8 @@ vi.mock('urql', () => ({
     if (name === 'ViewerLists') {
       const medium = variables?.medium ?? 'VIDEO'
       source.lists.add(medium)
-      return [{ data: { viewerLists: { rows: medium === 'BOOK' ? source.books : source.videos, lists: [{ state: source.state }] } } }]
+      const lists = [{ state: source.state, tracker: { name: 'AniList' } }, { state: 'LISTED', tracker: { name: 'Stub' } }]
+      return [{ data: { viewerLists: { rows: medium === 'BOOK' ? source.books : source.videos, lists } } }]
     }
     if (name !== 'WidgetListedReleases') throw new Error(name)
     const input = variables!.input!
@@ -223,4 +224,23 @@ test('a tracker can leave the book format unknown until a catalogue identifies a
   expect(calendar.releases.map(release => release.title)).toEqual([uri])
   show(['MANGA'])
   expect(calendar.releases).toEqual([])
+})
+
+test('a list still read after the wait says so, and a list not read is named once across books and videos', () => {
+  vi.useFakeTimers()
+  source.books = [row('anilist:1', 'MANGA')]
+  source.videos = [row('tvmaze:2', 'TV')]
+  source.state = 'LOADING'
+  show(['MANGA', 'SERIES'])
+  expect(calendar).toMatchObject({ settled: false, waiting: false, unread: [] })
+  act(() => { vi.advanceTimersByTime(5_000) })
+  expect(calendar, 'read on with what came').toMatchObject({ waiting: true, unread: [] })
+  for (const state of ['ERROR', 'PAUSED']) {
+    source.state = state
+    show(['MANGA', 'SERIES'])
+    expect(calendar, state).toMatchObject({ waiting: false, unread: ['AniList'] })
+  }
+  source.state = 'SIGNED_OUT'
+  show(['MANGA', 'SERIES'])
+  expect(calendar).toMatchObject({ waiting: false, unread: [] })
 })

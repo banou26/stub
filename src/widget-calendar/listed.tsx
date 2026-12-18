@@ -13,7 +13,7 @@ import { Medium } from '../generated/graphql'
 import { asksReading } from '../site'
 import { readDisabledSources, watchDisabledSources } from '../sources/disabled-sources'
 import { useSetting } from '../utils/use-setting'
-import { listedDates, listedWorks } from './listed-data'
+import { listedDates, listedWorks, unreadOf } from './listed-data'
 
 const LISTED_RELEASES = gql(`
   subscription WidgetListedReleases($input: MediaInput!) {
@@ -79,7 +79,9 @@ const useLists = (enabled: boolean, medium?: Medium) => {
   return {
     rows: settled ? lists?.rows : undefined,
     settled,
-    incomplete: enabled && settled && (loading || Boolean(error) || Boolean(lists?.lists.some(list => list.state === 'ERROR' || list.state === 'PAUSED'))),
+    waiting: enabled && loading && expired && !error,
+    unread: unreadOf(lists?.lists),
+    incomplete: enabled && Boolean(error),
   }
 }
 
@@ -99,10 +101,12 @@ const Ask = ({ uri, book, answer }: { uri: string, book: boolean, answer: (value
  * Dated chapters, episodes and films from My list in the window, and `next`, the first one after it. Render `asks`
  * alongside the widget to read the selected titles. Only catalogue addresses go to the worker. The viewer's statuses,
  * progress and date filtering stay here. Call `more` to include another page of titles after the current one has
- * finished.
+ * finished. `waiting` says a list is still read after the wait for it, and `unread` names the trackers whose list
+ * could not be read.
  */
 export const useListedReleases = (window: ListedWindow): {
-  releases: Release[], next?: Release, settled: boolean, incomplete: boolean, asks: ComponentChildren, more?: () => void
+  releases: Release[], next?: Release, settled: boolean, incomplete: boolean, waiting: boolean, unread: string[],
+  asks: ComponentChildren, more?: () => void,
 } => {
   const { categories, statuses, start, end } = window
   const intl = useIntl()
@@ -147,6 +151,8 @@ export const useListedReleases = (window: ListedWindow): {
   return {
     releases, next, asks, settled: ready && pending.length === 0,
     incomplete: incomplete || books.incomplete || videos.incomplete || works.some(work => answers.get(work.key)?.incomplete),
+    waiting: books.waiting || videos.waiting,
+    unread: [...new Set([...books.unread, ...videos.unread])],
     more: more && !pending.length ? () => setPage({ scope, limit: limit + PAGE }) : undefined,
   }
 }

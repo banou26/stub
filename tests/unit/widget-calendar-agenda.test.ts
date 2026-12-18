@@ -109,10 +109,27 @@ test('a release says its day as a person would: Today, Tomorrow and Yesterday, e
 test('the notes: Loading alone before anything is known, then one block for an empty range, the line after a partial answer', () => {
   const next = release('next', at(30))
   const notes = (count: number, settled: boolean, incomplete = false, more = false) => notesOf({ count, settled, incomplete, more, next })
-  expect(notes(0, false)).toEqual({ loading: true, none: false, next: undefined, more: false, missing: false, retry: false })
+  const quiet = { waiting: false, unread: [] }
+  expect(notes(0, false)).toEqual({ ...quiet, loading: true, none: false, next: undefined, more: false, missing: false, retry: false })
   expect(notes(0, false, true, true), 'nothing but Loading while unsettled').toMatchObject({ loading: true, missing: false, more: false })
-  expect(notes(0, true)).toEqual({ loading: false, none: true, next, more: false, missing: false, retry: false })
-  expect(notes(0, true, true), 'never the line alone').toEqual({ loading: false, none: true, next, more: false, missing: true, retry: true })
-  expect(notes(4, true, true), 'after the releases, with no Retry').toEqual({ loading: false, none: false, next: undefined, more: false, missing: true, retry: false })
+  expect(notes(0, true)).toEqual({ ...quiet, loading: false, none: true, next, more: false, missing: false, retry: false })
+  expect(notes(0, true, true), 'never the line alone').toEqual({ ...quiet, loading: false, none: true, next, more: false, missing: true, retry: true })
+  expect(notes(4, true, true), 'after the releases, with no Retry').toEqual({ ...quiet, loading: false, none: false, next: undefined, more: false, missing: true, retry: false })
   expect(notes(4, false, false, true)).toMatchObject({ loading: false, more: true })
+})
+
+test('the notes name what is known: a list still read stands in for No releases, and a list not read comes with Retry', () => {
+  const next = release('next', at(30))
+  const notes = (count: number, { settled = true, incomplete = false, waiting = false, unread = [] as string[] } = {}) =>
+    notesOf({ count, settled, incomplete, more: false, next, waiting, unread })
+  expect(notes(0, { settled: false, waiting: true, unread: ['AniList'] }), 'Loading alone before the wait is over')
+    .toEqual({ loading: true, waiting: false, none: false, next: undefined, more: false, unread: [], missing: false, retry: false })
+  expect(notes(0, { waiting: true }), 'a list still read: no No releases, no next release and no Retry')
+    .toEqual({ loading: false, waiting: true, none: false, next: undefined, more: false, unread: [], missing: false, retry: false })
+  expect(notes(3, { waiting: true })).toMatchObject({ waiting: true, none: false, retry: false })
+  expect(notes(0, { unread: ['AniList', 'Stub'] }), 'a list not read: named, with No releases and Retry')
+    .toEqual({ loading: false, waiting: false, none: true, next, more: false, unread: ['AniList', 'Stub'], missing: false, retry: true })
+  expect(notes(3, { unread: ['AniList'] }), 'after the releases, with no Retry').toMatchObject({ unread: ['AniList'], none: false, retry: false })
+  expect(notes(0, { waiting: true, unread: ['AniList'], incomplete: true }), 'each line beside the others')
+    .toMatchObject({ waiting: true, unread: ['AniList'], missing: true, none: false, retry: false })
 })

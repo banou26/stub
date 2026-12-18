@@ -101,20 +101,25 @@ export const dayName = (intl: IntlShape, day: number, now: number) => {
 }
 
 /**
- * What the list says besides its releases: Loading before anything is known; with none in the range, No releases and
- * the next release after it; Show more while more listed titles wait; and after a partial answer the line saying some
- * may be missing, with Retry when nothing came. The line is added to the rest, never in place of it.
+ * What the list says besides its releases: Loading before anything is known; while a list is still read after the
+ * wait for it, that the trackers are loading, in place of No releases; with none in the range, No releases and the next
+ * release after it; Show more while more listed titles wait; each tracker whose list could not be read, by name; and
+ * after a partial answer the line saying some may be missing. Retry comes with a list not read or a partial answer when
+ * nothing came. Each line is added to the rest, never in place of it.
  */
-export const notesOf = ({ count, settled, incomplete, more, next }: {
-  count: number, settled: boolean, incomplete: boolean, more: boolean, next?: Release,
+export const notesOf = ({ count, settled, incomplete, more, next, waiting = false, unread = [] }: {
+  count: number, settled: boolean, incomplete: boolean, more: boolean, next?: Release, waiting?: boolean, unread?: readonly string[],
 }) => {
   const loading = !count && !settled
+  const none = !count && !loading && !waiting
   return {
     loading,
-    none: !count && !loading,
-    next: !count && !loading ? next : undefined,
+    waiting: !loading && waiting,
+    none,
+    next: none ? next : undefined,
     more: !loading && more,
+    unread: loading ? [] : unread,
     missing: !loading && incomplete,
-    retry: !count && !loading && incomplete,
+    retry: none && (incomplete || unread.length > 0),
   }
 }
