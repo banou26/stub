@@ -29,8 +29,11 @@ const LONG = 'A Calendar Title Long Enough To Run Over Several Lines In The Narr
 const SAVED = { layout: 'calendar', categories: ['ANIME'], statuses: ['ALL'], range: 'month' }
 
 type Airing = { work: number, episode: number, at: number }
-/** What AniList answers: the season's works by title, every airing of them, and whether the schedule answers. */
-type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' }
+/**
+ * What AniList answers: the season's works by title, every airing of them, and whether the schedule answers, fails, or
+ * refuses its second page asking to wait no time; with `perPage`, the schedule comes in pages of that many.
+ */
+type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number }
 
 /** `count` releases still to come over the next six days, after two out earlier today, over at most 50 works. */
 const week = (count: number): World => {
@@ -67,22 +70,31 @@ test.afterAll(() => {
   for (const folder of [dir, light]) if (folder) rmSync(folder, { recursive: true, force: true })
 })
 
-/** Answers AniList from `world()`, counting each schedule window asked, and holds the season while `held()`. */
+/**
+ * Answers AniList from `world()`, counting each schedule window asked (and, in `windows.pages`, each page of it), and
+ * holds the season while `held()`.
+ */
 const serve = async (context: BrowserContext, world: () => World, { scheme = 'dark', build: folder = dir, held }: {
   scheme?: 'dark' | 'light', build?: string, held?: () => Promise<void>,
 } = {}) => {
-  const windows: number[][] = []
+  const windows: number[][] & { pages?: number[] } = []
+  const pages: number[] = windows.pages = []
   const anilist = async (route: Route) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, accept', 'access-control-allow-methods': 'POST, OPTIONS' }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers, body: '' })
     const { variables } = route.request().postDataJSON() as { variables: { season?: string, seasonYear?: number, page?: number, start?: number, end?: number } }
-    const { titles, airings, schedule } = world()
+    const { titles, airings, schedule, perPage = Infinity } = world()
     if (variables.start != null && variables.end != null) {
       windows.push([variables.start, variables.end])
+      const page = variables.page ?? 1
+      pages.push(page)
       if (schedule === 'fails') return route.fulfill({ status: 503, headers, body: '' })
+      // a Retry-After the page cannot read (CORS hides it unless exposed) waits a minute
+      if (schedule === 'refuses' && page === 2) return route.fulfill({ status: 429, headers: { ...headers, 'retry-after': '0', 'access-control-expose-headers': 'retry-after' }, body: '' })
       const airingSchedules = airings.filter(({ at }) => at / 1000 > variables.start! && at / 1000 < variables.end!)
         .map(({ work, episode, at }) => ({ mediaId: 990_001 + work, episode, airingAt: at / 1000, media: { idMal: null } }))
-      return route.fulfill({ headers, json: { data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules } } } })
+      const hasNextPage = page * perPage < airingSchedules.length
+      return route.fulfill({ headers, json: { data: { Page: { pageInfo: { hasNextPage }, airingSchedules: airingSchedules.slice((page - 1) * perPage, page * perPage) } } } })
     }
     await held?.()
     const media = titles.map((title, work) => {
@@ -118,9 +130,12 @@ const serve = async (context: BrowserContext, world: () => World, { scheme = 'da
   return windows
 }
 
-/** Opens Home with the widget's frame `width` by `height`, its saved settings, language and text size, and loads the widget. */
-const open = async (page: Page, { width, height, prefs, language, text = 1 }: {
-  width: number, height: number, prefs?: object, language?: string, text?: number,
+/**
+ * Opens Home with the widget's frame `width` by `height`, its saved settings, language and text size, makes `state` in
+ * the frame's document, and loads the widget.
+ */
+const open = async (page: Page, { width, height, prefs, language, text = 1, state }: {
+  width: number, height: number, prefs?: object, language?: string, text?: number, state?: (frame: Frame) => Promise<unknown>,
 }) => {
   await page.setViewportSize({ width: Math.max(1280, width + 64), height: Math.max(720, height + 64) })
   if (page.url() !== `${HOME}/`) {
@@ -140,6 +155,7 @@ const open = async (page: Page, { width, height, prefs, language, text = 1 }: {
   }, { key: KEY, prefs: prefs && JSON.stringify(prefs), language })
   // a person's larger text: the browser's default size times `text`, which the widget's root size follows
   if (text !== 1) await frame.addStyleTag({ content: `html { font-size: ${62.5 * text}% !important; }` })
+  await state?.(frame)
   await frame.addScriptTag({ type: 'module', url: `${APP}/build/widget-calendar.js` })
   await expect(frame.locator('main .bar, main .editor')).toBeVisible({ timeout: 30_000 })
   return frame
@@ -452,6 +468,77 @@ test('the states: Loading, an empty range with the next release, a partial answe
   await expect(frame.locator('main .note [role="status"]')).toHaveText('Some releases may be missing.', { timeout: 45_000 })
   await expect(items(frame)).toHaveCount(3)
   expect(await frame.locator('main .note').evaluate(note => note.previousElementSibling?.matches('ol.ahead')), 'after the releases').toBe(true)
+  await expect(frame.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+})
+
+test('a range AniList refused in part reads on by itself once AniList\'s wait is over, asking only for the pages it missed', async ({ page, context }) => {
+  await drawMontserrat(page)
+  let world: World = { ...week(8), schedule: 'refuses', perPage: 4 }
+  const windows = await serve(context, () => world)
+  const frame = await open(page, { width: 584, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days' } })
+  const line = frame.getByText('Some releases may be missing.')
+  await expect(line).toBeVisible({ timeout: 45_000 })
+  world = { ...world, schedule: 'answers' }
+  await expect(line, 'no reload, no press').toHaveCount(0, { timeout: 30_000 })
+  await expect(items(frame)).toHaveCount(10)
+  const pages = windows.pages!
+  expect([pages[0], pages.at(-1), pages.filter(number => number === 1).length], 'the first page once, the last at the end').toEqual([1, 3, 1])
+  expect(new Set(pages.slice(1, -1)), 'in between, only the refused page').toEqual(new Set([2]))
+})
+
+/** Holds stub's own list on the frame's origin: it waits on its device lock for as long as the document lives. */
+const held = (frame: Frame) => frame.evaluate(() => new Promise<void>(taken => {
+  void navigator.locks.request('stub:tracker-device', () => {
+    taken()
+    return new Promise(() => {})
+  })
+}))
+
+/** Makes stub's own list on the frame's origin a file this version cannot read. */
+const unreadable = (frame: Frame) => frame.evaluate(async () => {
+  const write = async (path: string, text: string) => {
+    let folder = await navigator.storage.getDirectory()
+    const names = path.split('/')
+    for (const name of names.slice(0, -1)) folder = await folder.getDirectoryHandle(name, { create: true })
+    const file = await (await folder.getFileHandle(names.at(-1)!, { create: true })).createWritable()
+    await file.write(text)
+    await file.close()
+  }
+  await write('tracking/v1/device.json', JSON.stringify({ id: 'spec-device', scope: 'device', uploaded: 0 }))
+  await write('tracking/v1/devices/spec-device.json', JSON.stringify({ version: 2, entries: [] }))
+})
+
+test('a list still read after the wait says Trackers loading, never No releases with a line that some may be missing', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3))
+  const mine = { ...SAVED, layout: 'rows', statuses: ['LISTED'] }
+  let frame = await open(page, { width: 2230, height: 546, prefs: mine, state: held })
+  const status = frame.locator('main [role="status"]')
+  await expect(status).toHaveText(['Loading'])
+  // the season settles at about 31 s here, every source but AniList being cut off
+  await expect(status, 'past the wait').toHaveText(['Trackers loading'], { timeout: 45_000 })
+  expect(await frame.locator('main .empty').evaluate(block => block.contains(document.querySelector('main [role="status"]'))), 'in the middle of the list').toBe(true)
+  await expect(frame.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+
+  frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, layout: 'rows' }, state: held })
+  await expect(frame.locator('main .note [role="status"]'), 'after the releases, with All').toHaveText(['Trackers loading'], { timeout: 45_000 })
+  await expect(items(frame)).toHaveCount(5)
+  await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
+})
+
+test('a list that could not be read is named with Retry, where it said No releases with no word of it', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3))
+  const mine = { ...SAVED, layout: 'rows', statuses: ['LISTED'] }
+  let frame = await open(page, { width: 2230, height: 546, prefs: mine, state: unreadable })
+  await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
+  const note = frame.locator('main .empty .note')
+  await expect(note.getByRole('status')).toHaveText(['Could not read the list on Stub'])
+  await expect(note.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+
+  frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, layout: 'rows' }, state: unreadable })
+  await expect(items(frame)).toHaveCount(5, { timeout: 30_000 })
+  await expect(frame.locator('main .note [role="status"]'), 'after the releases, with All').toHaveText(['Could not read the list on Stub'], { timeout: 45_000 })
   await expect(frame.getByRole('button', { name: 'Retry' })).toHaveCount(0)
 })
 
