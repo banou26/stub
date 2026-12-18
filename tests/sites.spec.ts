@@ -1086,6 +1086,14 @@ test('making the Czech header wider never takes away a button name that already 
   }
 })
 
+// The header fits its row to a new width in a ResizeObserver, and the wordmark takes its menu on a media query's change,
+// both in the first frame at that width, before it is painted. A read straight after setViewportSize came before that
+// frame in 37 to 40 reads of 40 (Chromium 148 and Google Chrome 158, Linux, 2026-12-18), so these read after it
+const resize = async (page: Page, width: number) => {
+  await page.setViewportSize({ width, height: 800 })
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
 // A wider font than any a viewer gets: the rig draws Montserrat (tests/montserrat.ts), and this spacing widens its words
 // past a fallback's, DejaVu Sans being the widest measured (the wordmark about 49 px at 360 against 46, 2026-11-01).
 const WIDER_FONT = 'header { letter-spacing: 0.06em } header .logo { letter-spacing: 0.12em !important }'
@@ -1097,7 +1105,7 @@ test('the header keeps its floors in a wider font, on every site', async ({ page
     await expect(searchField(page)).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
     for (const width of [1024, 1219, 1220, 1239, 1240, 1265, 1266, 1280, 1440]) {
-      await page.setViewportSize({ width, height: 800 })
+      await resize(page, width)
       const [start, search, actions] = await Promise.all([page.locator('header .start'), searchField(page), page.locator('header .actions')].map(async box => (await box.boundingBox())!))
       expect(search!.width, `${host} at ${width}: the search's floor`).toBeGreaterThanOrEqual(300)
       expect(start!.x + start!.width, `${host} at ${width}`).toBeLessThanOrEqual(search!.x)
@@ -1105,7 +1113,7 @@ test('the header keeps its floors in a wider font, on every site', async ({ page
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `${host} at ${width}: no sideways scroll`).toBeLessThanOrEqual(width)
     }
     for (const width of [360, 375, 379, 380, 381, 479]) {
-      await page.setViewportSize({ width, height: 800 })
+      await resize(page, width)
       await expect(searchButton(page), `${host} at ${width}`).toBeVisible()
       // polled, since the icon buttons ease to their phone size
       await expect.poll(async () => {
@@ -1131,7 +1139,7 @@ test('the header keeps its floors in every language, in a wider font, from 1024 
     await expect(page.locator('header form input:not([type="file"])')).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
     for (const width of [1024, 1219, 1220, 1239, 1240, 1265, 1266, 1359, 1360, 1379, 1380, 1439, 1440]) {
-      await page.setViewportSize({ width, height: 800 })
+      await resize(page, width)
       // the placeholder measured as the language test below measures one
       const row = await page.evaluate(() => {
         const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
@@ -1227,7 +1235,7 @@ test('the wordmark keeps its word above 768 px, then is its icon alone on mobile
     await expect(searchField(page), host).toBeVisible()
     await page.addStyleTag({ content: WIDER_FONT })
     for (const width of [769, 768, 480, 409, 390, 375, 374, 360, 350, 349, 320]) {
-      await page.setViewportSize({ width, height: 800 })
+      await resize(page, width)
       const where = `${host} at ${width}`
       const showsWord = width > 768
       await expect(wordmark(page).locator('svg'), where).toBeVisible()
