@@ -18,49 +18,6 @@ export const COLUMNS_FROM = 1140
 
 const timeOf = (intl: IntlShape, at: number) => intl.formatTime(at, { timeStyle: 'short' })
 
-const columnStyle = css`
-  .day {
-    padding: 0.8rem;
-    border-radius: 1.2rem;
-    background: rgb(22, 22, 24);
-  }
-
-  .day.today {
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
-  }
-
-  h2 {
-    padding: 0.6rem 0.8rem;
-    font-size: 1.5rem;
-  }
-
-  h2 .long { display: none; }
-  h2 .short { display: inline; }
-
-  ol { gap: 0.6rem; }
-
-  .card {
-    grid-template-areas: 'cover when' 'title title' 'episode episode';
-    align-items: center;
-    gap: 0.4rem 1rem;
-    padding: 0.6rem;
-    --cover: 3.2rem;
-  }
-
-  .title {
-    margin-block-start: 0.2rem;
-    font-size: 1.3rem;
-    -webkit-line-clamp: 3;
-  }
-
-  .episode { font-size: 1.2rem; }
-
-  .none {
-    padding: 0.8rem;
-    font-size: 1.3rem;
-  }
-`
-
 // One list of the days, each day's heading held at --calendar-sticky-top while its releases scroll. From COLUMNS_FROM px
 // of the view's own width the days stand side by side, each release its cover and time over its title; the columns
 // stretch to the longest day's, so every day's heading stays in sight while it scrolls. The view reads its own width,
@@ -253,33 +210,55 @@ const style = css`
     .week h2 { top: 0; }
   }
 
-  .days.columns {
-    display: grid;
-    grid-template-columns: repeat(var(--columns), minmax(min(75%, 16rem), 1fr));
-    gap: 0.8rem;
-    max-width: none;
-    max-height: calc(100vh - var(--calendar-sticky-top) - 0.8rem);
-    overflow: auto;
-    scroll-snap-type: x proximity;
-    scrollbar-width: thin;
-
-    .day { scroll-snap-align: start; }
-    h2 { top: 0; }
-  }
-
-  .days.rows { max-width: none; }
-
   @container calendar (min-width: ${COLUMNS_FROM}px) {
-    .days:not(.rows, .columns) {
+    .days {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 1.2rem;
       max-width: none;
-      ${columnStyle}
+
+      .day {
+        padding: 0.8rem;
+        border-radius: 1.2rem;
+        background: rgb(22, 22, 24);
+      }
+
+      .day.today {
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+      }
+
+      h2 {
+        padding: 0.6rem 0.8rem;
+        font-size: 1.5rem;
+      }
+
+      h2 .long { display: none; }
+      h2 .short { display: inline; }
+
+      ol { gap: 0.6rem; }
+
+      .card {
+        grid-template-areas: 'cover when' 'title title' 'episode episode';
+        align-items: center;
+        gap: 0.4rem 1rem;
+        padding: 0.6rem;
+        --cover: 3.2rem;
+      }
+
+      .title {
+        margin-block-start: 0.2rem;
+        font-size: 1.3rem;
+        -webkit-line-clamp: 3;
+      }
+
+      .episode { font-size: 1.2rem; }
+
+      .none {
+        padding: 0.8rem;
+        font-size: 1.3rem;
+      }
     }
   }
-
-  .days.columns { ${columnStyle} }
 `
 
 /** The line between what is out today and what is still to come: the time now, on a rule. A mark, not content. */
@@ -288,11 +267,11 @@ const Now = ({ now }: { now: number }) => {
   return <div className="now" aria-hidden="true">{timeOf(intl, now)}</div>
 }
 
-/** A release links to its preview on the page. The Home widget has no router and draws the same card as text. */
-const Card = ({ release, aired, readOnly }: { release: Release, aired: boolean, readOnly: boolean }) => {
+/** A release, which links to its preview on the page. */
+const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
   const intl = useIntl()
-  const content = (
-    <>
+  return (
+    <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">
       <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
         {release.listed ? <span className="mine" role="img" aria-label={intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })}><ListVideo size={14} aria-hidden="true"/></span> : undefined}
       </span>
@@ -306,11 +285,8 @@ const Card = ({ release, aired, readOnly }: { release: Release, aired: boolean, 
         : release.kind === 'chapter'
           ? intl.formatMessage({ id: 'Chapter {number}', defaultMessage: 'Chapter {number}' }, { number: release.episode })
           : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: release.episode }))}</span>
-    </>
+    </Link>
   )
-  return readOnly
-    ? <div className="card">{content}</div>
-    : <Link href={getRoutePath(Route.MEDIA, { uri: release.uri, name: release.title })} className="card">{content}</Link>
 }
 
 /**
@@ -320,8 +296,8 @@ const Card = ({ release, aired, readOnly }: { release: Release, aired: boolean, 
  * It shows what it is handed and lays itself out by its own width, so it draws the same wherever it is put; a page sets
  * --calendar-sticky-top to hold the headings under its own bar.
  */
-const View = ({ days, now, settled = true, incomplete, layout, readOnly = false }: {
-  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day' | 'rows' | 'columns', readOnly?: boolean
+const View = ({ days, now, settled = true, incomplete, layout }: {
+  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day'
 }) => {
   const intl = useIntl()
   const today = dayOf(now)
@@ -329,7 +305,7 @@ const View = ({ days, now, settled = true, incomplete, layout, readOnly = false 
   const first = days[0]?.day
   useLayoutEffect(() => {
     const row = box.current
-    if ((layout !== 'week' && layout !== 'columns') || !row || row.scrollWidth <= row.clientWidth) return
+    if (layout !== 'week' || !row || row.scrollWidth <= row.clientWidth) return
     const current = row.querySelector<HTMLElement>('.today') ?? row.firstElementChild
     if (!current) return
     const side = getComputedStyle(row).direction === 'rtl' ? 'right' : 'left'
@@ -337,13 +313,7 @@ const View = ({ days, now, settled = true, incomplete, layout, readOnly = false 
   }, [layout, first, today])
   return (
     <div css={style}>
-      <div
-        ref={box}
-        className={layout && layout !== 'day' ? `days ${layout}` : 'days'}
-        style={layout === 'columns' ? { '--columns': Math.min(7, days.length) } : undefined}
-        tabIndex={layout === 'columns' ? 0 : undefined}
-        aria-busy={settled ? undefined : 'true'}
-      >
+      <div ref={box} className={layout === 'week' ? 'days week' : 'days'} aria-busy={settled ? undefined : 'true'}>
         {days.map(({ day, releases }) => {
           const isToday = day === today
           // the rule goes before the first release still to come, or after the last one when none is
@@ -354,7 +324,7 @@ const View = ({ days, now, settled = true, incomplete, layout, readOnly = false 
               <h2 aria-current={isToday ? 'date' : undefined}>
                 <time dateTime={dateOf(day)}>
                   <span className="long">{intl.formatDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-                  <span className="short">{intl.formatDate(day, { weekday: 'short', day: 'numeric', month: days.length > 7 ? 'short' : undefined })}</span>
+                  <span className="short">{intl.formatDate(day, { weekday: 'short', day: 'numeric' })}</span>
                 </time>
               </h2>
               {
@@ -364,7 +334,7 @@ const View = ({ days, now, settled = true, incomplete, layout, readOnly = false 
                       {releases.map((release, index) => (
                         <li key={release.key ?? `${release.uri} ${release.episode}`}>
                           {index === ahead ? <Now now={now}/> : undefined}
-                          <Card release={release} readOnly={readOnly} aired={(layout === 'day' || layout === 'week') && release.at <= now}/>
+                          <Card release={release} aired={layout !== undefined && release.at <= now}/>
                           {index === last ? <Now now={now}/> : undefined}
                         </li>
                       ))}
