@@ -21,18 +21,22 @@ export type Window = { start: number, end: number }
 
 type Read = typeof readSchedule
 
+/** How long a window read whole is kept: stub's reader's own five minutes, so a delay announced later still shows. */
+const KEPT_MS = 5 * 60_000
+
 /**
- * `read`, keeping each window it read whole for as long as the widget is drawn: Month goes back to a month already read
- * with no request, where stub's reader keeps its last four windows for five minutes. A refused or cut read is not kept,
- * so it goes on through `read` from where it stopped.
+ * `read`, keeping every window it read whole for five minutes: Month goes back to any month it read in that time with
+ * no request, where stub's reader keeps only its last four windows. A refused or cut read is not kept, so it goes on
+ * through `read` from where it stopped.
  */
 export const remembered = (read: Read): Read => {
-  const kept: (Window & { entries: Scheduled[] })[] = []
+  let kept: (Window & { entries: Scheduled[], until: number })[] = []
   return async (start, end, signal) => {
+    kept = kept.filter(window => window.until > Date.now())
     const held = kept.find(window => window.start <= start && end <= window.end)
     if (held) return { entries: held.entries.filter(({ at }) => start <= at && at < end), incomplete: false }
     const answer = await read(start, end, signal)
-    if (!answer.incomplete) kept.push({ start, end, entries: answer.entries })
+    if (!answer.incomplete) kept.push({ start, end, entries: answer.entries, until: Date.now() + KEPT_MS })
     return answer
   }
 }

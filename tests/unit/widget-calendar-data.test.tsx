@@ -137,3 +137,23 @@ test('Month goes back to a month read whole with no request, and a refused or cu
   for (const _ of [1, 2, 3]) await kept(31 * day, 59 * day, signal)
   expect(read, 'the cut month read on, then kept').toHaveBeenCalledTimes(3)
 })
+
+test('a month read whole is kept five minutes, as stub\'s reader keeps it, so a delay announced later shows', async () => {
+  const day = 86_400_000
+  const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal) => ({ entries: [], incomplete: false }))
+  const kept = remembered(read)
+  const signal = new AbortController().signal
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(0)
+    await kept(0, 31 * day, signal)
+    vi.setSystemTime(5 * 60_000 - 1)
+    await kept(0, 7 * day, signal)
+    expect(read, 'within five minutes, a week of it asks nothing').toHaveBeenCalledTimes(1)
+    vi.setSystemTime(5 * 60_000)
+    await kept(0, 7 * day, signal)
+    expect(read, 'after them, asked again').toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
