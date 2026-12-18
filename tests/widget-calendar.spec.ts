@@ -934,6 +934,30 @@ test('Month goes to the month before and after and back to today, asking AniList
   expect([...windows].length, 'nothing asked again').toBe(6)
 })
 
+test('Month steps to a month of 13 pages right after one of 13, and once the minute lets it, reads on by itself to every release of it', async ({ page, context }) => {
+  await drawMontserrat(page)
+  const windows = await serve(context, () => ({ ...twoMonths(), perPage: 29 }))
+  const frame = await open(page, { width: 2230, height: 546, prefs: MONTH })
+  const grid = frame.locator('main .month-grid')
+  const status = frame.locator('main .day-list').getByRole('status')
+  const asked = windows.pages!
+  const pages = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
+  const releases = () => grid.locator('[data-day]').evaluateAll(days => days.reduce((sum, day) => sum + Number(day.getAttribute('aria-label')!.match(/^(\d+) releases?, /)?.[1] ?? 0), 0))
+  await expect(grid).not.toHaveAttribute('aria-busy', { timeout: 45_000 })
+  expect(asked, 'December in 13 pages').toEqual(pages(1, 13))
+  await expect.poll(releases).toBe(31 * 12)
+  await frame.getByRole('button', { name: 'Next month', exact: true }).click()
+  await expect(frame.getByRole('heading', { name: 'January 2027', exact: true, level: 2 })).toBeVisible()
+  await expect(status, 'cut at the 20th request of the minute').toHaveText(['Some releases may be missing.'], { timeout: 45_000 })
+  expect(asked.slice(13)).toEqual(pages(1, 7))
+  // a minute on as the widget's clock reads it, and the wait the cut read armed
+  await page.clock.setFixedTime(NOW + 61_000)
+  await page.clock.fastForward(61_000)
+  await expect(status, 'read on with no press').toHaveCount(0, { timeout: 30_000 })
+  expect(asked.slice(20), 'from the page it stopped at').toEqual(pages(8, 13))
+  await expect.poll(releases, 'every release of January').toBe(31 * 12)
+})
+
 test('Month left on today follows it past the month\'s last midnight, and a day the person chose stays, with its month', async ({ page, context }) => {
   await drawMontserrat(page)
   await serve(context, twoMonths)
