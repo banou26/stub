@@ -81,16 +81,18 @@ export const useCalendar = ({ offset, filter }: { offset: number, filter: Filter
   return { now, days: daysFrom(spanStart(now, offset), shown), steps: stepsOf(now, offset, shown, settled), listed, settled, asks }
 }
 
-const readSchedule = scheduleReader(browserFetch)
+/** The page's one reader of AniList's public schedule, which every read of it goes through. */
+export const readSchedule = scheduleReader(browserFetch)
 const disabled = () => readDisabledSources().includes('anilist')
 
 /**
  * The season and public broadcasts in the requested local date range. Stop both when anime is hidden. `again` asks
  * AniList again for what did not answer, and nothing else: the schedule where its read stopped short, and the season's
  * listing where it named nothing, or where `season` says it named none of the works the schedule airs. The listing's
- * subscription must be this hook's alone for that: urql never sends an operation another subscriber holds open.
+ * subscription must be this hook's alone for that: urql never sends an operation another subscriber holds open. `read`
+ * reads the schedule, readSchedule itself unless the caller keeps answers in front of it.
  */
-export const useAirings = (start: number, end: number, enabled = true) => {
+export const useAirings = (start: number, end: number, enabled = true, read = readSchedule) => {
   // A window of at most six weeks can touch two quarters, even in the same calendar week.
   const first = seasonAt(start)
   const last = seasonAt(end - 1)
@@ -110,7 +112,7 @@ export const useAirings = (start: number, end: number, enabled = true) => {
   useEffect(() => {
     if (off) return
     const controller = new AbortController()
-    void readSchedule(start, end, controller.signal).then(result => {
+    void read(start, end, controller.signal).then(result => {
       if (!controller.signal.aborted) setAnswer({ start, end, ...result })
     })
     return () => controller.abort()
