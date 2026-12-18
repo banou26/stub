@@ -196,6 +196,8 @@ test('Back pressed as the page draws the answer that grows its address returns t
 })
 
 const SEQUEL = 'ag:(anilist:900001)'
+// Spec Sequel's address once AnimeThemes has answered for it
+const SEQUEL_GROWN = 'ag:(anilist:900001,animethemes:900001)'
 
 test('on the page, a relation card and a series graph node open the work\'s page at its canonical address', async ({ page }) => {
   await page.goto(`${origin}/`)
@@ -213,8 +215,17 @@ test('on the page, a relation card and a series graph node open the work\'s page
 
   const relation = page.locator('[data-relations] a.relation-card')
   await expect(relation).toHaveAttribute('href', `/title/${SEQUEL}/spec-sequel`)
+  // the page grows the card's address in place once AnimeThemes answers, which can be before any read of it, so every
+  // address the page takes is kept, and read once it has grown
+  const addresses: string[] = []
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) addresses.push(frame.url()) })
+  const entries = await page.evaluate(() => history.length)
+  const [opened, grown] = [`${origin}/title/${SEQUEL}/spec-sequel`, `${origin}/title/${SEQUEL_GROWN}/spec-sequel`]
   await relation.click()
-  await expect(page).toHaveURL(`${origin}/title/${SEQUEL}/spec-sequel`)
+  await expect(page).toHaveURL(grown)
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', grown)
+  expect(addresses.slice(addresses.indexOf(opened)), 'the card\'s address, then the grown one').toEqual([opened, grown])
+  expect(await page.evaluate(() => history.length), 'one entry').toBe(entries + 1)
   await expect(heading(page)).toHaveText('Spec Sequel')
   await expect(modal(page)).toHaveCount(0)
 })
