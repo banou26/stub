@@ -62,7 +62,7 @@ test('Home uses Stub’s list and kept filter, including works outside the seaso
     Object.defineProperty(document, 'visibilityState', { configurable: true, value: show ? 'visible' : 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))
   }
-  const titles = () => [...document.querySelectorAll('main .card .title')].map(title => title.textContent)
+  const titles = () => [...document.querySelectorAll('main .item .title')].map(title => title.textContent)
   try {
     vi.stubGlobal('addEventListener', vi.fn())
     await act(async () => { await import('../../src/widget-calendar') })
@@ -73,7 +73,7 @@ test('Home uses Stub’s list and kept filter, including works outside the seaso
     act(() => setCalendarFilter('PLANNING'))
     expect(titles()).toEqual(['Listed'])
     act(() => visible(false))
-    expect(document.querySelector('.days')).toBeNull()
+    expect(document.querySelector('main .calendar'), 'nothing drawn while the tab is hidden').toBeNull()
     act(() => setCalendarFilter('ALL'))
     act(() => visible(true))
     expect(calls.trackerFocused).toHaveBeenCalledOnce()
@@ -90,8 +90,8 @@ test('Home uses Stub’s list and kept filter, including works outside the seaso
     expect(titles()).toEqual([])
     act(() => savePreferences({ categories: ['MANGA'], statuses: ['PLANNING'], range: 'days', layout: 'rows' }))
     expect(titles()).toEqual(['Listed manga'])
-    expect(document.querySelector('.episode')?.textContent).toBe('Chapter 5')
-    expect(document.querySelector('.when')).toBeNull()
+    expect(document.querySelector('.item .meta')?.textContent).toBe('Chapter 5')
+    expect(document.querySelector('.item .when')?.textContent, 'a chapter with only a date says its day and no time').toBe('Today')
     act(() => savePreferences())
     expect(titles()).toEqual(['Listed'])
   } finally {

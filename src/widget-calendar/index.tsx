@@ -1,17 +1,11 @@
 import { css, Global } from '@emotion/react'
 import { render } from 'preact'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { RawIntlProvider } from 'react-intl'
 import { Provider } from 'urql'
 
 import { baseText } from '../base-text'
 import { startLanguage } from '../i18n'
-import { layer } from '../layers'
-import { daysFrom, releasesOf } from '../router/calendar/model'
-import { useAirings } from '../router/calendar/releases'
-import { useListedStore } from '../router/home/new-episodes-row'
-import { tabOf } from '../router/list/model'
-import View from '../router/calendar/view'
 import { checkSettings } from '../settings-account'
 import { REFRESH_MS } from '../tracking/account-link'
 import { watchTrackerAccount } from '../tracking/account-watch'
@@ -19,114 +13,90 @@ import client from '../urql'
 import { useNow } from '../utils/use-now'
 import { useSetting } from '../utils/use-setting'
 import { trackerCheck, trackerFocused } from '../worker'
-import { Controls } from './controls'
-import { useListedReleases } from './listed'
-import { isAnime } from './listed-data'
-import { readPreferences, watchPreferences, windowOf } from './preferences'
+import { roomForMonth, weeksOf } from './agenda'
+import { Bar, Editor } from './controls'
+import { useReleases } from './data'
+import { useRemSize } from './frame'
+import { bringTo, List } from './list'
+import { MiniMonth } from './mini-month'
+import { readPreferences, watchPreferences } from './preferences'
+import { widgetScheme } from './scheme'
+import { surface } from './surface'
 
 const style = css`
-  html {
-    color-scheme: dark;
-    background: #0f0f0f;
-    font-size: 62.5%;
-  }
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 
-  body {
-    margin: 0;
-    font-size: 1.6rem;
-  }
-
-  main {
-    box-sizing: border-box;
-    height: 100vh;
-    overflow: auto;
-    padding: 0 0.8rem 0.8rem;
-    --calendar-sticky-top: 5.9rem;
-
-    &:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-  }
-
-  .tools { position: sticky; top: 0; z-index: ${layer.header}; }
-  .message {
-    margin: 0;
-    padding: 0.8rem;
-    color: #bbb;
-    font-size: 1.4rem;
-  }
-
-  .more {
-    background: #242426;
-    color: inherit;
-    padding: 0.8rem 1.2rem;
-    margin-block-end: 0.8rem;
-    font: inherit;
-    font-size: 1.4rem;
-    border: 0;
-    border-radius: 0.8rem;
-    cursor: pointer;
-  }
-
-  .title:dir(rtl) {
-    unicode-bidi: plaintext;
-    text-align: -webkit-match-parent;
-    text-align: match-parent;
+  .body {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    display: flex;
+    gap: 2.4rem;
   }
 `
 
-const animeRow = (row: { uri: string, type?: string | null }) => isAnime(row.uri, row.type)
-
-// Home supplies Open app. The widget's controls stay in its frame and release cards never navigate.
-const Calendar = () => {
+// Home supplies Open app. The widget's controls stay in its frame and its releases never navigate.
+const Calendar = ({ retry }: { retry: () => void }) => {
   const value = useSetting(readPreferences, watchPreferences)
   const [editing, edit] = useState(false)
   const now = useNow()
-  const { start, end } = windowOf(value.range, now)
-  const { categories, statuses, layout } = value
-  const anime = categories.includes('ANIME')
-  const airings = useAirings(start, end, anime)
-  const { rows, stored, asks, reading } = useListedStore(!anime, animeRow)
-  const listed = useListedReleases({ start, end, categories, statuses })
-  const broadcasts = anime ? releasesOf(airings.works, rows, stored, airings.schedule?.entries)
-    .filter(release => {
-      const status = tabOf(release.status)
-      return statuses.includes('ALL') || (release.listed && (statuses.includes('LISTED') || (status && statuses.includes(status))))
-    }) : []
-  const releases = [...broadcasts, ...listed.releases].sort((a, b) => a.at - b.at || a.title.localeCompare(b.title))
-  const days = daysFrom(start, releases, end)
-  const shown = layout === 'rows' ? days.filter(day => day.releases.length) : days
-  const settled = listed.settled && (!anime || (airings.settled && (!reading || airings.graceElapsed)))
-  const incomplete = listed.incomplete || (anime && (airings.incomplete || (reading && airings.graceElapsed)))
+  const { asks, start, end, releases, settled, incomplete, more } = useReleases(value, now)
+  const frame = useRemSize()
+  // Rows or Calendar is offered only where the small month fits: elsewhere it would change nothing drawn
+  const views = roomForMonth(frame.width, frame.height, weeksOf(start, end).length)
+  const month = views && value.layout === 'calendar' && releases.some(release => release.at >= start && release.at < end)
+  const list = useRef<HTMLDivElement>(null)
+  // keyboard focus stays in the widget as the settings open and close: on their first button, then back on Settings
+  const box = useRef<HTMLDivElement>(null)
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    if (opened.current) box.current?.querySelector('button')?.focus({ preventScroll: true })
+    opened.current = true
+  }, [editing])
   return (
     <>
       {asks}
-      {listed.asks}
-      <Controls value={value} now={now} editing={editing} edit={edit}/>
-      {!editing && <>
-        {incomplete && <p className="message" role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</p>}
-        {listed.more && <button className="more" type="button" onClick={listed.more}>{intl.formatMessage({ id: 'Show more', defaultMessage: 'Show more' })}</button>}
-        {shown.length > 0
-          ? <View days={shown} now={now} settled={settled} incomplete={incomplete} layout={layout === 'rows' ? 'rows' : 'columns'} readOnly/>
-          : !settled ? <p className="message" role="status">{intl.formatMessage({ id: 'Loading', defaultMessage: 'Loading' })}</p>
-            : !incomplete && !listed.more && <p className="message" role="status">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
-      </>}
+      <div className="calendar" ref={box} css={style}>
+        {editing
+          ? <Editor value={value} now={now} edit={edit} views={views}/>
+          : (
+            <>
+              <Bar value={value} now={now} edit={edit} views={views}/>
+              <div className="body">
+                {month && <MiniMonth start={start} end={end} releases={releases} now={now} pick={day => { if (list.current) bringTo(list.current, day) }}/>}
+                <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} more={more} retry={retry}/>
+              </div>
+            </>
+          )}
+      </div>
     </>
   )
+}
+
+/** Try again starts every lookup afresh: the season, the schedule, the lists and the listed titles. */
+const Widget = () => {
+  const [attempt, setAttempt] = useState(0)
+  return <Calendar key={attempt} retry={() => setAttempt(count => count + 1)}/>
 }
 
 watchTrackerAccount({ check: trackerCheck, focused: trackerFocused })
 watchTrackerAccount({ check: checkSettings, focused: checkSettings, intervalMs: REFRESH_MS })
 
+document.documentElement.style.colorScheme = widgetScheme()
 const intl = await startLanguage()
 const root = document.body.appendChild(document.createElement('main'))
 root.setAttribute('aria-label', intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' }))
-root.tabIndex = 0
 
 // A Home tab can stay open for days. Stop the season and list subscriptions and the clock while it is away.
 const draw = () => render(
   <RawIntlProvider value={intl}>
-    <Global styles={[baseText, style]}/>
+    <Global styles={[baseText, surface]}/>
     <Provider value={client}>
-      {document.visibilityState === 'hidden' ? null : <Calendar/>}
+      {document.visibilityState === 'hidden' ? null : <Widget/>}
     </Provider>
   </RawIntlProvider>,
   root,
