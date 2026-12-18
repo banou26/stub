@@ -199,36 +199,42 @@ const SEQUEL = 'ag:(anilist:900001)'
 // Spec Sequel's address once AnimeThemes has answered for it
 const SEQUEL_GROWN = 'ag:(anilist:900001,animethemes:900001)'
 
-test('on the page, a relation card and a series graph node open the work\'s page at its canonical address', async ({ page }) => {
-  await page.goto(`${origin}/`)
-  // the season's row, as openModal takes it: Popular shows draws its cards a few frames sooner, and its first is a
-  // JustWatch series, with no series graph
-  const card = page.locator('.home-row').first().locator('a[href^="/media/"]').first()
-  await expect(card).toBeVisible({ timeout: 30_000 })
-  const address = `${origin}${(await card.getAttribute('href'))!.replace('/media/', '/title/')}`
-  await page.goto(address)
+for (const [way, sequel] of [
+  ['a relation card', (page: Page) => page.locator('[data-relations] a.relation-card')],
+  ['a series graph node', async (page: Page) => {
+    await page.locator('[data-franchise-open]').click()
+    return page.locator('.work-node[title="Spec Sequel"]')
+  }],
+] as const) {
+  test(`on the page, ${way} opens the work's page at its canonical address`, async ({ page }) => {
+    await page.goto(`${origin}/`)
+    // the season's row, as openModal takes it: Popular shows draws its cards a few frames sooner, and its first is a
+    // JustWatch series, with no series graph
+    const card = page.locator('.home-row').first().locator('a[href^="/media/"]').first()
+    await expect(card).toBeVisible({ timeout: 30_000 })
+    const address = `${origin}${(await card.getAttribute('href'))!.replace('/media/', '/title/')}`
+    await page.goto(address)
+    await expect(page.locator('[data-franchise-open]'), `the series graph's button on ${address}`).toBeVisible({ timeout: 30_000 })
 
-  await expect(page.locator('[data-franchise-open]'), `the series graph's button on ${address}`).toBeVisible({ timeout: 30_000 })
-  await page.locator('[data-franchise-open]').click()
-  await expect(page.locator('.work-node[title="Spec Sequel"]')).toHaveAttribute('href', `/title/${SEQUEL}/spec-sequel`)
-  await page.keyboard.press('Escape')
-
-  const relation = page.locator('[data-relations] a.relation-card')
-  await expect(relation).toHaveAttribute('href', `/title/${SEQUEL}/spec-sequel`)
-  // the page grows the card's address in place once AnimeThemes answers, which can be before any read of it, so every
-  // address the page takes is kept, and read once it has grown
-  const addresses: string[] = []
-  page.on('framenavigated', frame => { if (frame === page.mainFrame()) addresses.push(frame.url()) })
-  const entries = await page.evaluate(() => history.length)
-  const [opened, grown] = [`${origin}/title/${SEQUEL}/spec-sequel`, `${origin}/title/${SEQUEL_GROWN}/spec-sequel`]
-  await relation.click()
-  await expect(page).toHaveURL(grown)
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', grown)
-  expect(addresses.slice(addresses.indexOf(opened)), 'the card\'s address, then the grown one').toEqual([opened, grown])
-  expect(await page.evaluate(() => history.length), 'one entry').toBe(entries + 1)
-  await expect(heading(page)).toHaveText('Spec Sequel')
-  await expect(modal(page)).toHaveCount(0)
-})
+    const link = await sequel(page)
+    await expect(link).toHaveAttribute('href', `/title/${SEQUEL}/spec-sequel`)
+    // the page grows the link's address in place once AnimeThemes answers, which can be before any read of it, so every
+    // address the page takes is kept, and read once it has grown
+    const addresses: string[] = []
+    page.on('framenavigated', frame => { if (frame === page.mainFrame()) addresses.push(frame.url()) })
+    const entries = await page.evaluate(() => history.length)
+    const [opened, grown] = [`${origin}/title/${SEQUEL}/spec-sequel`, `${origin}/title/${SEQUEL_GROWN}/spec-sequel`]
+    await link.click()
+    await expect(page).toHaveURL(grown)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', grown)
+    expect(addresses, 'the link\'s address').toContain(opened)
+    expect(addresses.slice(addresses.indexOf(opened)), 'the link\'s address, then the grown one').toEqual([opened, grown])
+    expect(await page.evaluate(() => history.length), 'one entry').toBe(entries + 1)
+    await expect(page.locator('[data-franchise]'), 'the series graph, closed').toHaveCount(0)
+    await expect(heading(page)).toHaveText('Spec Sequel')
+    await expect(modal(page)).toHaveCount(0)
+  })
+}
 
 test('STUB-389: relation graph edge labels stay clear of nodes and each other at 1440 px and stay readable at 390 px', async ({ page }) => {
   const measureGraph = () => page.evaluate(() => {
