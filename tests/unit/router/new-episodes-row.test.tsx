@@ -12,6 +12,7 @@ import { memoryLocation } from 'wouter/memory-location'
 
 const urql = vi.hoisted(() => ({
   lists: undefined as unknown,
+  error: undefined as unknown,
   media: {} as Record<string, unknown>,
   asked: [] as string[],
 }))
@@ -19,7 +20,7 @@ type Field = { name?: { value: string }, selectionSet: { selections: Field[] } }
 vi.mock('urql', () => ({
   useSubscription: ({ query, variables }: { query: { definitions: Field[] }, variables?: { input: { uri: string } } }) => {
     const operation = query.definitions[0]!
-    if (operation.name?.value === 'ViewerLists') return [{ data: urql.lists }]
+    if (operation.name?.value === 'ViewerLists') return [{ data: urql.lists, error: urql.error }]
     const uri = variables!.input.uri
     if (!urql.asked.includes(uri)) urql.asked.push(uri)
     // a field the query does not ask for never reaches the page, so a fixture naming one would answer what the worker does not
@@ -45,7 +46,7 @@ vi.mock('react-window', async () => {
 })
 
 const { MediaCategory } = await import('../../../src/generated/graphql')
-const { default: NewEpisodes } = await import('../../../src/router/home/new-episodes-row')
+const { default: NewEpisodes, useListedStore } = await import('../../../src/router/home/new-episodes-row')
 const { default: NewEpisodesPage } = await import('../../../src/router/continue')
 const { MOST } = await import('../../../src/router/home/new-episodes')
 
@@ -68,6 +69,7 @@ afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   urql.media = {}
   urql.asked.length = 0
+  urql.error = undefined
 })
 
 const show = (rows: unknown[] | undefined, page = false) => {
@@ -204,4 +206,23 @@ test('Home keeps Continue watching within the selected category', () => {
   const host = mount(withIntl(<Router hook={memoryLocation({ path: '/' }).hook}><NewEpisodes category={MediaCategory.Anime}/></Router>))
   hosts.push(host)
   expect(cards(host).map(card => card[1])).toEqual(['Cowboy Bebop'])
+})
+
+test('the listed store hands each list\'s state, the lists\' error and whether an asked work is still read, as reading always did', () => {
+  let store: ReturnType<typeof useListedStore> | undefined
+  const Read = () => {
+    store = useListedStore()
+    return <>{store.asks}</>
+  }
+  const lists = [
+    { _id: 'list:anilist', state: 'ERROR', tracker: { id: 'anilist', name: 'AniList' } },
+    { _id: 'list:stub', state: 'LOADING', tracker: { id: 'stub', name: 'Stub' } },
+  ]
+  urql.lists = { viewerLists: { _id: 'viewerLists', lists, rows: [row('stub:7', 'Frieren', null, 1, ago(DAY))] } }
+  hosts.push(mount(withIntl(<Read/>)))
+  expect(store).toMatchObject({ lists, error: undefined, asking: true, reading: true })
+  urql.lists = undefined
+  urql.error = new Error('the worker went away')
+  hosts.push(mount(withIntl(<Read/>)))
+  expect(store).toMatchObject({ lists: undefined, error: urql.error, asking: false, reading: true })
 })

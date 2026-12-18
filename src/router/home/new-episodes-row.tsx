@@ -164,23 +164,30 @@ const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, medi
  * The viewer's watched lists, and what stub's merged data said of each of their works the trackers leave unknown
  * (`askedOfStore`), by uri, with the asks of that data that fill it in, to render beside whatever reads them, and
  * whether the lists or those asks are still being read. Home's Continue watching and the release calendar read the
- * same, so neither asks what the other does not.
+ * same, so neither asks what the other does not. `lists` is each tracker's list and its state once the lists answered,
+ * `error` the lists' subscription error, and `asking` whether an asked work has not settled yet: a reader that must not
+ * wait forever builds its own deadline from them, where `reading` waits for every one.
  */
 export const useListedStore = (pause = false, include?: (row: { uri: string, type?: string | null }) => boolean) => {
   const now = new Date(useNow())
-  const [{ data }] = useSubscription({ query: VIEWER_LISTS, pause })
+  const [{ data, error }] = useSubscription({ query: VIEWER_LISTS, pause })
   const [stored, setStored] = useState<Record<string, Answer>>({})
   const listed = data?.viewerLists?.rows
   const rows = useMemo(() => pause || !listed ? [] : include ? listed.filter(include) : listed, [pause, listed, include])
   const asked = useMemo(() => askedOfStore(rows, now), [rows])
   // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
   const onAnswer = (uri: string, media: Answer) => setStored(held => ({ ...held, [uri]: { ...media, settled: media.settled || held[uri]?.settled } }))
+  const lists = data?.viewerLists?.lists
+  // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
+  const asking = asked.some(row => !stored[row.uri]?.settled)
   return {
     rows,
     stored,
     asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer}/>),
-    // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
-    reading: !data || Boolean(data.viewerLists?.lists.some(list => list.state === 'LOADING')) || asked.some(row => !stored[row.uri]?.settled),
+    lists,
+    error,
+    asking,
+    reading: !data || Boolean(lists?.some(list => list.state === 'LOADING')) || asking,
   }
 }
 
