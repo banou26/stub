@@ -102,7 +102,6 @@ const style = css`
   .chip, .more {
     flex: none;
     height: 1.8rem;
-    padding-inline: 0.5rem;
     font-size: 1.15rem;
     font-weight: 600;
     line-height: 1.8rem;
@@ -110,7 +109,9 @@ const style = css`
     overflow: hidden;
   }
 
-  .chip { border-radius: 0.4rem; background: var(--tint); color: var(--chip); }
+  .chip { padding-inline: 0.5rem; border-radius: 0.4rem; background: var(--tint); color: var(--chip); }
+  .last { display: flex; gap: 0.4rem; min-width: 0; }
+  .last .chip { flex: 1 1 auto; min-width: 0; }
   .more { color: var(--cal-dim); font-variant-numeric: tabular-nums; }
 
   &[data-density='roomy'] {
@@ -133,8 +134,8 @@ const style = css`
  * the weekday letters over seven columns, one hairline over each week, each day's number centred at the top of its
  * cell, and the days of `weeks` outside [start, end) not drawn. A weekend day's number is dim, today's in stub's
  * orange-red, and the chosen day's in a filled circle, the orange-red one when it is today. Under its number a day shows
- * one coloured mark a release (`compact` and `mini`), or `lines` lines of titles in their colour, the last one the count
- * of the rest when they do not all fit (`roomy`). Each day is named by its date and the number of its releases, today
+ * one coloured mark a release (`compact` and `mini`), or a title in its colour on each of up to `lines` lines, the count
+ * of the rest at the end of the last line when they do not all fit (`roomy`). Each day is named by its date and the number of its releases, today
  * is the current date and the chosen day is selected.
  *
  * `focus` is the Tab stop. A key `step` maps to a day moves `focus` there through `focusOn`, which may draw another
@@ -192,7 +193,7 @@ export const MonthGrid = ({ weeks, start, end, releases, now, chosen, focus, den
             const held = byDay.get(dateOf(day)) ?? []
             const count = held.length
             const date = intl.formatDate(day, { weekday: 'long', month: 'long', day: 'numeric', year: new Date(day).getFullYear() === thisYear ? undefined : 'numeric' })
-            const chips = count > lines ? lines - 1 : count
+            const shown = held.slice(0, lines)
             const weekday = new Date(day).getDay() || 7
             return (
               <div
@@ -209,10 +210,15 @@ export const MonthGrid = ({ weeks, start, end, releases, now, chosen, focus, den
                 {count > 0 && (density === 'roomy'
                   ? (
                     <span className="chips" aria-hidden="true">
-                      {held.slice(0, Math.max(chips, 0)).map(release => (
-                        <span key={release.key ?? `${release.uri} ${release.episode}`} className={`chip hue-${hueOf(release.uri)}`}>{release.title}</span>
-                      ))}
-                      {count > chips && <span className="more">{intl.formatNumber(count - Math.max(chips, 0), { signDisplay: 'always' })}</span>}
+                      {shown.map((release, index) => {
+                        const key = release.key ?? `${release.uri} ${release.episode}`
+                        const chip = <span key={key} className={`chip hue-${hueOf(release.uri)}`}>{release.title}</span>
+                        return index < shown.length - 1 || count === shown.length ? chip : (
+                          <span key={key} className="last">
+                            {chip}<span className="more">{intl.formatNumber(count - shown.length, { signDisplay: 'always' })}</span>
+                          </span>
+                        )
+                      })}
                     </span>
                   )
                   : (
