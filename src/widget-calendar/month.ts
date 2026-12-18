@@ -90,12 +90,13 @@ export const firstChoice = (start: number, end: number, now: number, releases: r
 const DAY = 4.4
 /** The weekday letters over the month. */
 const WEEKDAYS = 2.4
-/** A day's line of the list, and one of its releases, in rem. */
+/** A day's line of the list, and the room counted for one of its releases, in rem: a release with its cover is 6.2. */
 const LINE = 3
 const EVENT = 5.6
 /**
- * The list under the month: its day's line and two and a half releases where the room allows, and never less than the
- * line and one and a half, so a further release always shows that the list goes on.
+ * The list under the month: its day's line and the room of two and a half releases where the room allows, about two
+ * and a quarter with their covers, and never less than the line and the room of one and a half, about one and a third,
+ * so a further release always shows that the list goes on.
  */
 const UNDER = LINE + 2.5 * EVENT
 const UNDER_LEAST = LINE + 1.5 * EVENT
@@ -143,16 +144,16 @@ const arrange = (width: number, height: number, weeks: number, beside: boolean):
 }
 
 /**
- * How a month of `weeks` weeks and the chosen day's list share a room of `width` by `height` rem, or undefined where not
- * even one week of 4.4 rem days fits with a release and a half of the list under it. The list goes beside the month
- * (`list` rem wide) in a wide room and under it elsewhere, and under a week of marks wherever it fits there, as such a
- * week beside it leaves most of its room empty. Everything but the height of a week is decided for a month of six
- * weeks, so a month of four, five or six weeks is drawn alike in one room: the whole month where six weeks of 4.4 rem
- * fit, the list under it giving up room down to a release and a half first, else the week of the chosen day (`shape`);
- * each day `cell` rem across, compact (a number and the marks under it), or roomy where it is 7 rem across and six
- * weeks leave room for a line of chips under its number, `lines` of them. Weeks fill the room beside the list (`row`
- * rem each); under it a compact week is at most 5.6 rem tall and a roomy one has at most three lines, and the list has
- * the rest.
+ * How a month of `weeks` weeks and the chosen day's list share a room of `width` by `height` rem, or undefined where
+ * not even one week of 4.4 rem days fits with the room of a release and a half of the list under it. The list goes
+ * beside the month (`list` rem wide) in a wide room and under it elsewhere, and under a week of marks wherever it fits
+ * there, as such a week beside it leaves most of its room empty. Everything but the height of a week is decided for a
+ * month of six weeks, so a month of four, five or six weeks is drawn alike in one room: the whole month where six weeks
+ * of 4.4 rem fit, the list under it giving up room down to that of a release and a half first, else the week of the
+ * chosen day (`shape`); each day `cell` rem across, compact (a number and the marks under it), or roomy where it is 7
+ * rem across and six weeks leave room for a line of chips under its number, `lines` of them. Weeks fill the room beside
+ * the list (`row` rem each); under it a compact week is at most 5.6 rem tall and a roomy one has at most three lines,
+ * and the list has the rest.
  */
 export const monthLayout = (width: number, height: number, weeks: number): MonthLayout | undefined => {
   // a hundredth of a rem, past the float error of the sums here
