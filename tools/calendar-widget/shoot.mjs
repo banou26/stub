@@ -1,25 +1,27 @@
 // Photographs the built Home calendar (tools/calendar-widget/build.mjs) in a stand-in of FKN Home's tile, fed from
 // here: AniList's season and schedule and the covers are answered on the wire, so nothing made up is in the widget.
 //
-//   node tools/calendar-widget/shoot.mjs <build dir> <light build dir> <out dir> <jobs.json>
+//   node tools/calendar-widget/shoot.mjs <build dir> <out dir> <jobs.json>
 //
-// Each job is { name, data, theme, width, height, prefs?, system?, text?, open?, language? }: `data` names what AniList
-// answers (few, usual, season, partial, next), `theme` FKN's Appearance (a light job draws the light build, told Light
-// through the widget's one place), `system` the computer's own scheme (the theme by default), `width` and `height` the
-// frame's CSS size, `prefs` the widget's saved settings, `text` a larger text factor, `open` opens the settings first.
-// Each picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which
-// controls are under 44 px, whether the list opens at the line at the time now, and the lowest text contrast.
+// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, language? }: `data` names
+// what AniList answers (few, usual, season, partial, next), `theme` FKN's Appearance, `system` the computer's own
+// scheme (the theme by default), set by Chrome's own flag and never by Playwright's emulation, which decides a framed
+// page's scheme in Chromium; `fkn2356` gives the frame FKN's sandbox page as FKN-2356 makes it, `width` and `height`
+// the frame's CSS size, `prefs` the widget's saved settings, `text` a larger text factor, `open` opens the settings
+// first. Each picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which
+// controls are under 44 px, whether the list opens at the line at the time now, the lowest text contrast, the scheme
+// the frame's script reads and the colour on screen 2 px in from the frame's top left corner.
 //
-// The stand-in follows fkn-client origin/main: the tokens of ui/src/tokens.ts, the tile of
-// web/src/router/pages/home-widget.tsx (--f-bg-2 ground, 1px --f-border, 4px radius), the pane head of
+// The stand-in follows fkn-client: the tokens of ui/src/tokens.ts, the tile of web/src/router/pages/home-widget.tsx
+// (--f-bg-2 ground, 1px --f-border, 4px radius, the theme a keyword on the iframe), the pane head of
 // web/src/components/shelf-head.tsx, and the frame document of sandbox/src/packages/index.html.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 
-const [buildArg, lightArg, outArg, jobsArg] = process.argv.slice(2)
-if (!jobsArg) throw new Error('usage: node tools/calendar-widget/shoot.mjs <build dir> <light build dir> <out dir> <jobs.json>')
-const BUILDS = { dark: resolve(buildArg), light: resolve(lightArg) }
+const [buildArg, outArg, jobsArg] = process.argv.slice(2)
+if (!jobsArg) throw new Error('usage: node tools/calendar-widget/shoot.mjs <build dir> <out dir> <jobs.json>')
+const BUILD = resolve(buildArg)
 const OUT = resolve(outArg)
 const jobs = JSON.parse(readFileSync(jobsArg, 'utf8'))
 mkdirSync(OUT, { recursive: true })
@@ -37,7 +39,7 @@ const TOKENS = {
   dark: { bg: '#141619', bg2: '#23272c', border: '#2a2e34', strong: '#6d7682', ink: '#eceef1', dim: '#a8afb9' },
 }
 
-const SANDBOX = `<!DOCTYPE html>
+const sandbox = fkn2356 => `<!DOCTYPE html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -54,7 +56,16 @@ const SANDBOX = `<!DOCTYPE html>
         color: light-dark(#15181c, #eceef1);
         font: 500 15px/1.4 system-ui, -apple-system, sans-serif;
       }
-    </style>
+    </style>${fkn2356 ? `
+    <style>
+      html, body { background: transparent; }
+      @media (prefers-color-scheme: dark) { html, body { color-scheme: dark; } }
+      @media (prefers-color-scheme: light) { html, body { color-scheme: light; } }
+      html {
+        --fkn-surface: light-dark(#e4e7eb, #23272c); --fkn-ink: light-dark(#15181c, #eceef1); --fkn-ink-dim: light-dark(#4c5461, #a8afb9);
+        --fkn-border: light-dark(#dcdfe4, #2a2e34); --fkn-focus: light-dark(#2a5cab, #7fb0f0);
+      }
+    </style>` : ''}
   </head>
   <body><script type="module" src="/build/widget-calendar.js"></script></body>
 </html>`
@@ -74,7 +85,7 @@ const home = ({ theme, width, height }) => {
     .open { color: ${t.ink}; font-weight: 500; text-decoration: underline; text-decoration-color: ${t.strong}; text-underline-offset: 3px; }
     .tile { display: grid; place-items: center; overflow: hidden; width: ${width + 2}px; height: ${height + 2}px;
       border-radius: 4px; background: ${t.bg2}; border: 1px solid ${t.border}; }
-    iframe { width: 100%; height: 100%; border: 0; min-width: 0; min-height: 0; }
+    iframe { width: 100%; height: 100%; border: 0; min-width: 0; min-height: 0; color-scheme: ${theme}; }
   </style></head><body>
     <div class="head"><h2 class="title">Calendar</h2><span class="rule"></span><a class="open" href="#">Open app</a></div>
     <div class="tile"><iframe name="calendar" title="Calendar" sandbox="allow-scripts allow-same-origin" src="${APP}/"></iframe></div>
@@ -228,20 +239,26 @@ const measure = tile => {
     shape, line: line ? (top ? 'at the top' : list && line.top >= list.top - 1 && line.bottom <= list.bottom + 1 ? 'in view' : 'out of view') : 'none',
     sideways, cut, cutText: cutText.slice(0, 10), small: [...new Set(small)], lowest,
     notes: [...document.querySelectorAll('main [role=status]')].map(n => n.textContent.trim().slice(0, 60)),
-    font: getComputedStyle(document.documentElement).fontSize, scheme: getComputedStyle(document.documentElement).colorScheme,
+    font: getComputedStyle(document.documentElement).fontSize, dark: matchMedia('(prefers-color-scheme: dark)').matches,
+    ink: getComputedStyle(document.body).color, grounds: [document.documentElement, document.body].map(el => getComputedStyle(el).backgroundColor),
   }
 }
 
 const hex = color => [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16))
 
-const browser = await chromium.launch({
+// One Chromium for each computer setting. Chrome applies only the last --blink-settings, so the flag repeats Playwright's
+// own headless one (hover and pointer types) before the scheme.
+const browsers = {}
+const browserFor = system => browsers[system] ??= chromium.launch({
   headless: true, channel: 'chromium',
-  args: ['--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'],
+  args: ['--mute-audio', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+    `--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4,preferredColorScheme=${system === 'dark' ? 0 : 1}`],
 })
 const shoot = async job => {
   const system = job.system ?? job.theme
+  const browser = await browserFor(system)
   const context = await browser.newContext({
-    colorScheme: system, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'Asia/Tokyo',
+    colorScheme: null, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'Asia/Tokyo',
     viewport: { width: job.width + 2 + PAD * 2, height: job.height + 2 + PAD * 2 + HEAD }, reducedMotion: 'reduce',
   })
   const page = await context.newPage()
@@ -254,8 +271,8 @@ const shoot = async job => {
     if (url.origin === 'https://graphql.anilist.co') return anilist(route, world)
     if (url.origin === COVERS) return route.fulfill({ contentType: 'image/svg+xml', body: poster(Number(url.pathname.slice(1).split('.')[0])) })
     if (url.origin !== APP) return route.abort()
-    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: SANDBOX })
-    if (url.pathname.startsWith('/build/')) return route.fulfill({ path: join(BUILDS[job.theme], url.pathname.slice('/build/'.length)) })
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: sandbox(job.fkn2356) })
+    if (url.pathname.startsWith('/build/')) return route.fulfill({ path: join(BUILD, url.pathname.slice('/build/'.length)) })
     return route.abort()
   })
   let result = { name: job.name }
@@ -278,18 +295,26 @@ const shoot = async job => {
       image.src = url
       return image.decode().catch(() => {})
     })))
-    // a system scheme unlike the widget's gets an opaque canvas from the browser: white for a light frame, near black for a dark one
-    const own = job.theme
-    const ground = own === (job.homeTheme ?? job.theme) ? TOKENS[job.theme].bg2 : own === 'light' ? '#ffffff' : '#121212'
-    result = { ...job, ground, ...await frame.evaluate(measure, hex(ground)) }
-    await page.screenshot({ path: join(OUT, `${job.name}.png`) })
+    const ground = TOKENS[job.theme].bg2
+    const box = await page.locator('iframe').boundingBox()
+    const png = await page.screenshot({ path: join(OUT, `${job.name}.png`) })
+    // the screen's colour 2 px in from the frame's corner, where the widget draws nothing: the tile, or a backing
+    const corner = await page.evaluate(async ({ bytes, x, y }) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }))
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d')
+      canvas.drawImage(bitmap, 0, 0)
+      const [r, g, b] = canvas.getImageData(x, y, 1, 1).data
+      return `#${[r, g, b].map(value => value.toString(16).padStart(2, '0')).join('')}`
+    }, { bytes: [...png], x: Math.round((box.x + 2) * 2), y: Math.round((box.y + 2) * 2) })
+    result = { ...job, ground, corner, ...await frame.evaluate(measure, hex(ground)) }
   } catch (error) {
     result.error = String(error).split('\n')[0]
   }
   writeFileSync(join(OUT, `${job.name}.json`), JSON.stringify(result, null, 1))
   const flags = [result.error && `ERROR ${result.error}`, result.sideways?.length && `SIDEWAYS ${result.sideways.join(' ')}`,
     result.cut?.length && `CUT ${result.cut.join(' ')}`, result.cutText?.length && `TEXTCUT ${result.cutText.join(' | ')}`,
-    result.small?.length && `SMALL ${result.small.join(' ')}`, result.lowest && result.lowest.ratio < 4.5 && `CONTRAST ${JSON.stringify(result.lowest)}`].filter(Boolean)
+    result.small?.length && `SMALL ${result.small.join(' ')}`, result.lowest && result.lowest.ratio < 4.5 && `CONTRAST ${JSON.stringify(result.lowest)}`,
+    result.corner && result.corner !== result.ground && `BACKING ${result.corner}`, result.dark !== undefined && result.dark !== (job.theme === 'dark') && 'SCHEME'].filter(Boolean)
   console.log(job.name, result.shape ?? '', `line ${result.line}`, `lowest ${result.lowest?.ratio}`, flags.join(' | ') || 'ok')
   await context.close()
 }
@@ -300,5 +325,5 @@ try {
     for (let job = queue.shift(); job; job = queue.shift()) await shoot(job)
   }))
 } finally {
-  await browser.close()
+  for (const browser of Object.values(browsers)) await (await browser).close()
 }
