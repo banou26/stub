@@ -29,10 +29,10 @@ afterEach(() => {
   host = undefined
 })
 
-const read = (categories: Preferences['categories'] = ['ANIME']) => {
+const read = (categories: Preferences['categories'] = ['ANIME'], statuses: Preferences['statuses'] = ['LISTED']) => {
   let result: ReturnType<typeof useReleases> | undefined
   const Read = () => {
-    result = useReleases({ range: 'month', categories, statuses: ['LISTED'], layout: 'rows' }, Date.now())
+    result = useReleases({ range: 'month', categories, statuses, layout: 'rows' }, Date.now())
     return null
   }
   if (host) unmount(host)
@@ -65,6 +65,22 @@ test('the lists failing to answer at all end the wait at once, as a partial answ
   fake.store = store({ lists: undefined, error: new Error('the worker went away') })
   fake.airings = airings({ graceElapsed: false })
   expect(read()).toEqual({ settled: true, incomplete: true, waiting: false, unread: [] })
+})
+
+test('a season listing that names none of the works the schedule airs is a partial answer with All', () => {
+  fake.listed = listed()
+  fake.store = store()
+  const entries = [{ mediaId: 990_001, episode: 2, at: Date.now() + 3_600_000 }]
+  const work = (uri: string) => ({ uri, titles: [{ title: uri }], covers: [] })
+  fake.airings = airings({ works: [], schedule: { entries, incomplete: false } })
+  expect(read(['ANIME'], ['ALL']), 'AniList never answered the season').toEqual({ settled: true, incomplete: true, waiting: false, unread: [] })
+  fake.airings = airings({ works: [work('anilist:5')], schedule: { entries, incomplete: false } })
+  expect(read(['ANIME'], ['ALL']), 'AniList refused it, and stub\'s bundled season names other works').toEqual({ settled: true, incomplete: true, waiting: false, unread: [] })
+  expect(read(['ANIME'], ['LISTED']), 'My list places the schedule by the lists alone').toEqual({ settled: true, incomplete: false, waiting: false, unread: [] })
+  fake.airings = airings({ works: [work('anilist:5')], schedule: { entries: [], incomplete: false } })
+  expect(read(['ANIME'], ['ALL']), 'no airing in the range to leave out').toEqual({ settled: true, incomplete: false, waiting: false, unread: [] })
+  fake.airings = airings({ works: [work('anilist:5'), work('anilist:990001')], schedule: { entries, incomplete: false } })
+  expect(read(['ANIME'], ['ALL']), 'the season answered').toEqual({ settled: true, incomplete: false, waiting: false, unread: [] })
 })
 
 test('the books and videos lists still read after their own wait say so too', () => {

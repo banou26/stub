@@ -4,7 +4,7 @@ import { createIntl } from 'react-intl'
 import { afterEach, expect, test } from 'vite-plus/test'
 
 import { dateOf } from '../../src/router/calendar/model'
-import { agendaOf, dayName, moveDay, notesOf, roomForMonth, sizeFor, weeksOf } from '../../src/widget-calendar/agenda'
+import { agendaOf, airsAny, dayName, moveDay, notesOf, roomForMonth, sizeFor, weeksOf } from '../../src/widget-calendar/agenda'
 
 const zone = process.env.TZ
 afterEach(() => {
@@ -29,6 +29,17 @@ test('an empty range names the first release after it, and none when stub knows 
   const releases = [release('earlier', at(1)), release('later', at(30, 22)), release('latest', at(31, 1))]
   expect(agendaOf(at(16), at(23), releases, at(16, 18))).toEqual({ earlier: [], ahead: [], next: releases[1] })
   expect(agendaOf(at(16), at(23), releases.slice(0, 1), at(16, 18)).next).toBeUndefined()
+})
+
+test('an airing of the schedule is placed by a work of the season or of the lists on its AniList id or its MyAnimeList id', () => {
+  const schedule = [{ mediaId: 10, episode: 3, at: at(16, 21) }, { mediaId: 20, idMal: 77, episode: 7, at: at(17, 1) }]
+  const work = (uri: string) => ({ uri, titles: [{ title: uri }], covers: [] })
+  const row = (uri: string) => ({ uri, summary: { title: uri } })
+  expect(airsAny([work('anilist:10')], [], schedule)).toBe(true)
+  expect(airsAny([], [row('mal:77')], schedule), 'a list row named by its MyAnimeList id').toBe(true)
+  expect(airsAny([work('ag:(anilist:10,mal:5)')], [], schedule), 'a work of several catalogues').toBe(true)
+  expect(airsAny([work('anilist:30'), work('mal:20')], [row('anilist:77')], schedule), 'other works, and ids of the other catalogue').toBe(false)
+  expect(airsAny([], [], schedule)).toBe(false)
 })
 
 test('one size rule: a few releases are cards that fill the list, many are compact rows in as many 26 rem columns as fit', () => {

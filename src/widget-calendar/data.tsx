@@ -8,6 +8,7 @@ import { releasesOf } from '../router/calendar/model'
 import { useAirings } from '../router/calendar/releases'
 import { useListedStore } from '../router/home/new-episodes-row'
 import { tabOf } from '../router/list/model'
+import { airsAny } from './agenda'
 import { useListedReleases } from './listed'
 import { isAnime, unreadOf } from './listed-data'
 import { windowOf } from './preferences'
@@ -40,7 +41,9 @@ export const useReleases = ({ range, categories, statuses }: Preferences, now: n
   const loading = anime && !error && (!lists || lists.some(list => list.state === 'LOADING'))
   const reading = loading || (anime && asking)
   const settled = listed.settled && (!anime || (airings.settled && (!reading || airings.graceElapsed)))
-  const incomplete = listed.incomplete || (anime && (airings.incomplete || Boolean(error) || (asking && airings.graceElapsed)))
+  const entries = airings.schedule?.entries ?? []
+  const unplaced = anime && statuses.includes('ALL') && airings.settled && entries.length > 0 && !airsAny(airings.works, rows, entries)
+  const incomplete = listed.incomplete || (anime && (airings.incomplete || unplaced || Boolean(error) || (asking && airings.graceElapsed)))
   return {
     start, end, releases, settled, incomplete: Boolean(incomplete),
     waiting: listed.waiting || (loading && airings.graceElapsed),

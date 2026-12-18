@@ -31,9 +31,10 @@ const SAVED = { layout: 'calendar', categories: ['ANIME'], statuses: ['ALL'], ra
 type Airing = { work: number, episode: number, at: number }
 /**
  * What AniList answers: the season's works by title, every airing of them, and whether the schedule answers, fails, or
- * refuses its second page asking to wait no time; with `perPage`, the schedule comes in pages of that many.
+ * refuses its second page asking to wait no time; with `perPage`, the schedule comes in pages of that many. With
+ * `season: 'refuses'`, AniList refuses the season's listing, asking to wait no time.
  */
-type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number }
+type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number, season?: 'refuses' }
 
 /** `count` releases still to come over the next six days, after two out earlier today, over at most 50 works. */
 const week = (count: number): World => {
@@ -71,19 +72,19 @@ test.afterAll(() => {
 })
 
 /**
- * Answers AniList from `world()`, counting each schedule window asked (and, in `windows.pages`, each page of it), and
- * holds the season while `held()`.
+ * Answers AniList from `world()`, counting each schedule window asked (and, in `windows.pages`, each page of it, in
+ * `windows.seasons`, each ask of the season's listing), and holds the season while `held()`.
  */
 const serve = async (context: BrowserContext, world: () => World, { scheme = 'dark', build: folder = dir, held }: {
   scheme?: 'dark' | 'light', build?: string, held?: () => Promise<void>,
 } = {}) => {
-  const windows: number[][] & { pages?: number[] } = []
+  const windows: number[][] & { pages?: number[], seasons: number } = Object.assign([], { seasons: 0 })
   const pages: number[] = windows.pages = []
   const anilist = async (route: Route) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, accept', 'access-control-allow-methods': 'POST, OPTIONS' }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers, body: '' })
     const { variables } = route.request().postDataJSON() as { variables: { season?: string, seasonYear?: number, page?: number, start?: number, end?: number } }
-    const { titles, airings, schedule, perPage = Infinity } = world()
+    const { titles, airings, schedule, perPage = Infinity, season } = world()
     if (variables.start != null && variables.end != null) {
       windows.push([variables.start, variables.end])
       const page = variables.page ?? 1
@@ -96,7 +97,9 @@ const serve = async (context: BrowserContext, world: () => World, { scheme = 'da
       const hasNextPage = page * perPage < airingSchedules.length
       return route.fulfill({ headers, json: { data: { Page: { pageInfo: { hasNextPage }, airingSchedules: airingSchedules.slice((page - 1) * perPage, page * perPage) } } } })
     }
+    windows.seasons++
     await held?.()
+    if (season === 'refuses') return route.fulfill({ status: 429, headers: { ...headers, 'retry-after': '0', 'access-control-expose-headers': 'retry-after' }, body: '' })
     const media = titles.map((title, work) => {
       const next = airings.find(airing => airing.work === work && airing.at > NOW)
       return {
@@ -484,6 +487,16 @@ test('a range AniList refused in part reads on by itself once AniList\'s wait is
   const pages = windows.pages!
   expect([pages[0], pages.at(-1), pages.filter(number => number === 1).length], 'the first page once, the last at the end').toEqual([1, 3, 1])
   expect(new Set(pages.slice(1, -1)), 'in between, only the refused page').toEqual(new Set([2]))
+})
+
+test('a season listing AniList refused, with airings in the range, says some releases may be missing with Retry, never No releases alone', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => ({ ...week(3), season: 'refuses' }))
+  const frame = await open(page, { width: 584, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days' } })
+  await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
+  const note = frame.locator('main .empty .note')
+  await expect(note.getByRole('status')).toHaveText('Some releases may be missing.')
+  await expect(note.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
 })
 
 /** Holds stub's own list on the frame's origin: it waits on its device lock for as long as the document lives. */

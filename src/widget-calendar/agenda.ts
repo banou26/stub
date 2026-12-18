@@ -3,10 +3,12 @@
 // every rule is pinned under vitest.
 
 import type { IntlShape } from 'react-intl'
-import type { Release } from '../router/calendar/model'
+import type { ListedWork, Release, SeasonWork } from '../router/calendar/model'
+import type { Scheduled } from '../router/calendar/schedule'
 
 import { addDays, dayOf } from '../router/calendar/model'
 import { monday } from '../router/calendar/navigation'
+import { handleUrisOf } from '../utils/uri'
 
 /**
  * The releases of the range [start, end) around the time now, from `releases` soonest first: `earlier` already out,
@@ -19,6 +21,16 @@ export const agendaOf = (start: number, end: number, releases: readonly Release[
     ahead: shown.filter(release => release.at > now),
     next: shown.length ? undefined : releases.find(release => release.at >= end),
   }
+}
+
+/**
+ * Whether any airing of `schedule` is of a work of `season` or `rows`, matched on its AniList or MyAnimeList id as
+ * releasesOf() places it. None is when the season's listing came from stub's bundled data alone, or from nothing:
+ * AniList refused it or never answered, and every airing of a work off the lists is left out.
+ */
+export const airsAny = (season: readonly SeasonWork[], rows: readonly ListedWork[], schedule: readonly Scheduled[]) => {
+  const aired = new Set(schedule.flatMap(({ mediaId, idMal }) => [`anilist:${mediaId}`, ...idMal ? [`mal:${idMal}`] : []]))
+  return [...season, ...rows].some(({ uri }) => handleUrisOf(uri).some(handle => aired.has(handle)))
 }
 
 /** The narrowest column of compact rows and the gap between cards, in rem. */
