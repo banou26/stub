@@ -77,6 +77,8 @@ export const rowsStyle = css`
     color: #fff;
   }
 
+  .mine svg { width: 1.2rem; height: 1.2rem; }
+
   .text { min-width: 0; display: grid; gap: 0.1rem; }
 
   .title {

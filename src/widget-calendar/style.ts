@@ -49,7 +49,8 @@ export const barStyle = css`
     gap: 1rem;
   }
 
-  .settings svg { flex: none; }
+  /* icons in rem, so they grow with a person's text as the words beside them do */
+  .settings svg { flex: none; width: 1.8rem; height: 1.8rem; }
   .settings span { min-width: 0; }
 
   strong, small {
@@ -74,6 +75,7 @@ export const barStyle = css`
   }
 
   .views button { font-size: 1.3rem; font-weight: 500; padding-inline: 1rem; color: var(--cal-dim); }
+  .views svg { flex: none; width: 1.7rem; height: 1.7rem; }
   .views button[aria-pressed='true'] { background: var(--cal-sel); color: var(--cal-ink); font-weight: 600; }
 
   @container frame (max-width: 64rem) {
@@ -111,6 +113,7 @@ export const editorStyle = css`
 
   .actions button { padding-inline: 1.2rem; }
   .actions .cancel { padding: 0; }
+  .cancel svg { width: 1.8rem; height: 1.8rem; }
 
   .save {
     margin-inline-start: auto;
