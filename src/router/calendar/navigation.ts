@@ -38,7 +38,8 @@ export const viewSearch = (search: string, view: CalendarView, day?: number) => 
   return query ? `?${query}` : ''
 }
 
-const monday = (day: number) => addDays(day, -((new Date(day).getDay() + 6) % SPAN))
+/** The first instant of the Monday on or before `day`. */
+export const monday = (day: number) => addDays(day, -((new Date(day).getDay() + 6) % SPAN))
 
 /** Whole local weeks covering the selected week or month. The end is the first midnight after the last Sunday. */
 export const periodOf = (view: 'week' | 'month', selected: number) => {
