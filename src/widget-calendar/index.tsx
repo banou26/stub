@@ -32,6 +32,8 @@ import { MonthView } from './month-view'
 import { hueStyle } from './palette'
 import { LAYOUTS, readPreferences, watchPreferences, windowOf } from './preferences'
 import { surface } from './surface'
+import { useConnected } from './trackers'
+import { TRACKERS } from './trackers-data'
 
 const style = css`
   flex: 1;
@@ -63,7 +65,10 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
 }) => {
   const [editing, edit] = useState<false | Page>(false)
   const { start, end } = window
-  const { asks, releases, settled, incomplete, waiting, unread, more, again, listsFailed } = useReleases(value, window, airings)
+  const { asks, releases, settled, incomplete, waiting, unread, more, again, listsFailed, listed } = useReleases(value, window, airings)
+  // My list with no tracker connected and nothing in Stub's own list, all of it read: No releases leads to the trackers
+  const connected = useConnected()
+  const connect = value.statuses.includes('LISTED') && !listed && !listsFailed && !TRACKERS.some(connected) ? () => edit('trackers') : undefined
   const retry = () => {
     again()
     if (listsFailed) readLists()
@@ -93,7 +98,7 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
                 ? (
                   <MonthView
                     state={month} show={show} first={first} weekend={weekend} releases={releases} now={now} settled={settled}
-                    notes={notes} more={more} retry={retry}
+                    notes={notes} more={more} retry={retry} connect={connect}
                   />
                 )
                 : (
@@ -101,7 +106,7 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
                     {layout === 'calendar' && (
                       <MiniMonth start={start} end={end} releases={releases} now={now} first={first} weekend={weekend} pick={day => { if (list.current) bringTo(list.current, day) }}/>
                     )}
-                    <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} waiting={waiting} unread={unread} more={more} retry={retry}/>
+                    <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} waiting={waiting} unread={unread} more={more} retry={retry} connect={connect}/>
                   </div>
                 )}
             </>

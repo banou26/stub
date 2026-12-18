@@ -1595,6 +1595,30 @@ test('a tracker connected in the app while the Trackers page is open leaves Not 
   expect(await frame.evaluate(() => document.documentElement.dataset.opened), 'the same document').toBe('once')
 })
 
+test('My list with no tracker connected and nothing in Stub\'s list: No releases, Not connected and Trackers in Rows, Calendar and Month, opening the trackers on Settings; with a tracker connected, no Trackers', async ({ page, context }) => {
+  test.setTimeout(400_000)
+  await drawMontserrat(page)
+  await serve(context, () => week(3))
+  for (const layout of ['rows', 'calendar', 'month'] as const) {
+    const frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, layout, statuses: ['LISTED'], range: 'days' } })
+    const block = frame.locator(layout === 'month' ? 'main .day-list' : 'main .empty')
+    // the season settles at about 31 s here, every source but AniList being cut off
+    await expect(block.getByRole('status'), layout).toHaveText(['No releases', 'Not connected'], { timeout: 45_000 })
+    await block.getByRole('button', { name: 'Trackers', exact: true }).click()
+    await expect(frame.getByRole('button', { name: 'Settings', exact: true }), `${layout}: the trackers, on their way back`).toBeFocused()
+    await expect(frame.getByRole('heading', { name: 'Trackers', level: 2 })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(frame.locator('main .editor').getByRole('button', { name: 'Trackers', exact: true })).toBeFocused()
+  }
+  const frame = await open(page, {
+    width: 2230, height: 546, prefs: { ...SAVED, layout: 'rows', statuses: ['LISTED'], range: 'days' },
+    state: frame => frame.evaluate(() => localStorage.setItem('stub.sessions', JSON.stringify(['trakt']))),
+  })
+  await expect(frame.locator('main .empty .none'), 'a tracker connected, the range merely empty').toHaveText('No releases', { timeout: 60_000 })
+  await expect(frame.getByText('Not connected', { exact: true })).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Trackers', exact: true })).toHaveCount(0)
+})
+
 test('the Trackers page at every size: at 246 by 238 it scrolls in the panel with each control under its name at 100, 150 and 200 percent text, wide its rows flow in columns, nothing sideways or cut', async ({ page, context }) => {
   test.setTimeout(300_000)
   await drawMontserrat(page)

@@ -261,9 +261,9 @@ const place = (box: HTMLElement, ahead: boolean) => {
  * and the next release after it. It is a region named by the
  * chosen day, and alone scrolls; until the person scrolls it, it opens as place() says, today at what is still to come.
  */
-const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
+const Agenda = ({ day, end, releases, now, notes, more, retry, connect, cover, room }: {
   day: number, end: number, releases: readonly Release[], now: number, notes: Notes, more?: () => void, retry: () => void,
-  cover: boolean, room: string,
+  connect?: () => void, cover: boolean, room: string,
 }) => {
   const intl = useIntl()
   const today = dayOf(now)
@@ -312,7 +312,7 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
         <DayLine id="day-title" day={day} now={now}/>
         {own.length > 0 && rows(own)}
         {own.length === 0 && !quiet && <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
-        <Notes notes={notes} now={now} more={more} retry={retry} Row={EventRow}/>
+        <Notes notes={notes} now={now} more={more} retry={retry} connect={connect} Row={EventRow}/>
       </div>
       {later.map(([at, held]) => <div key={at} className="day"><DayLine day={at} now={now}/>{rows(held)}</div>)}
     </div>
@@ -325,11 +325,12 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
  * the whole month does not fit, the week of the chosen day, and the buttons go a week at a time (stepWeek). The month is
  * a grid a keyboard walks (MonthGrid): the arrows go on into the next month, Page Up and Page Down to the month before
  * and after. `releases` are those of the month and after it; `notes` says the notes of the list from a day to the
- * month's end (notesOf). With `cover`, the list's releases show their covers.
+ * month's end (notesOf). With `cover`, the list's releases show their covers; `connect` opens the trackers from under
+ * No releases.
  */
-export const MonthView = ({ state, show, first, weekend, releases, now, settled, notes, more, retry, cover = false }: {
+export const MonthView = ({ state, show, first, weekend, releases, now, settled, notes, more, retry, connect, cover = false }: {
   state: MonthState, show: (state: MonthState) => void, first: number, weekend: readonly number[], releases: readonly Release[],
-  now: number, settled: boolean, notes: (from: number) => Notes, more?: () => void, retry: () => void, cover?: boolean,
+  now: number, settled: boolean, notes: (from: number) => Notes, more?: () => void, retry: () => void, connect?: () => void, cover?: boolean,
 }) => {
   const intl = useIntl()
   const { start, end } = monthOf(state.anchor)
@@ -384,7 +385,7 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
           }}
         />
         <Agenda
-          day={chosen} end={end} releases={releases} now={now} notes={notes(chosen)} more={more} retry={retry} cover={cover}
+          day={chosen} end={end} releases={releases} now={now} notes={notes(chosen)} more={more} retry={retry} connect={connect} cover={cover}
           room={`${room.width} ${room.height}`}
         />
       </div>

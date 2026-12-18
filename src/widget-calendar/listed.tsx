@@ -102,11 +102,12 @@ const Ask = ({ uri, book, answer }: { uri: string, book: boolean, answer: (value
  * alongside the widget to read the selected titles. Only catalogue addresses go to the worker. The viewer's statuses,
  * progress and date filtering stay here. Call `more` to include another page of titles after the current one has
  * finished. `waiting` says a list is still read after the wait for it, `unread` names the trackers whose list could
- * not be read, and `failed` says a list or a title did not answer, which reading them afresh may change.
+ * not be read, and `failed` says a list or a title did not answer, which reading them afresh may change. `held` says
+ * the lists hold a title of the window's categories.
  */
 export const useListedReleases = (window: ListedWindow): {
   releases: Release[], next?: Release, settled: boolean, incomplete: boolean, failed: boolean, waiting: boolean, unread: string[],
-  asks: ComponentChildren, more?: () => void,
+  asks: ComponentChildren, more?: () => void, held: boolean,
 } => {
   const { categories, statuses, start, end } = window
   const intl = useIntl()
@@ -157,5 +158,6 @@ export const useListedReleases = (window: ListedWindow): {
     waiting: books.waiting || videos.waiting,
     unread,
     more: more && !pending.length ? () => setPage({ scope, limit: limit + PAGE }) : undefined,
+    held: works.length > 0,
   }
 }

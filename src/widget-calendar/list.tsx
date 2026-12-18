@@ -100,9 +100,11 @@ export const bringTo = (box: HTMLElement, day: number) => {
  * with none says so in the middle of the list, with the next release after it. The list is named by the bar's range
  * and filters (`#selection`), and is a Tab stop whenever it scrolls, as Safari scrolls by keys only a focused box.
  */
-export const List = ({ box, start, end, releases, now, settled, incomplete, waiting, unread, more, retry }: {
+export const List = ({ box, start, end, releases, now, settled, incomplete, waiting, unread, more, retry, connect }: {
   box: RefObject<HTMLDivElement | null>, start: number, end: number, releases: readonly Release[], now: number,
   settled: boolean, incomplete: boolean, waiting: boolean, unread: readonly string[], more?: () => void, retry: () => void,
+  /** Opens the trackers, offered under No releases (Notes). */
+  connect?: () => void,
 }) => {
   const intl = useIntl()
   const { width, height } = useRemSize(box)
@@ -136,7 +138,7 @@ export const List = ({ box, start, end, releases, now, settled, incomplete, wait
 
   const overflows = useOverflows(box, `${count > 0} ${line}`)
 
-  const drawn = <Notes notes={notes} now={now} more={more} retry={retry}/>
+  const drawn = <Notes notes={notes} now={now} more={more} retry={retry} connect={connect}/>
   return (
     <div
       className="scroll list" ref={box} css={[rowsStyle, style]} role="region" aria-labelledby="selection" tabIndex={overflows ? 0 : undefined}

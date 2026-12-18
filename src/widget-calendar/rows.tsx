@@ -143,10 +143,11 @@ export const rowsStyle = css`
  * What follows the releases or stands in for them, as notesOf() decides: Loading, No releases and the next release
  * after the range, Show more, and one line of what is known of the rest: the trackers still loading, each list that
  * could not be read and that some releases may be missing, with Retry. With No releases that line comes right under
- * it, so that a block taller than the list opens with the line and Retry in view and only the next release below.
+ * it, so that a block taller than the list opens with the line and Retry in view and only the next release below. With
+ * `connect`, No releases is followed by Not connected and Trackers, which calls it.
  */
-export const Notes = ({ notes, now, more, retry, Row = Item }: {
-  notes: ReturnType<typeof notesOf>, now: number, more?: () => void, retry: () => void,
+export const Notes = ({ notes, now, more, retry, connect, Row = Item }: {
+  notes: ReturnType<typeof notesOf>, now: number, more?: () => void, retry: () => void, connect?: () => void,
   /** How the next release after the range is drawn: as a release of the list by default. */
   Row?: ComponentType<{ release: Release, now: number }>,
 }) => {
@@ -170,6 +171,12 @@ export const Notes = ({ notes, now, more, retry, Row = Item }: {
   return (
     <>
       {notes.none && <p className="none" role="status">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
+      {notes.none && connect && (
+        <div className="note">
+          <span role="status">{intl.formatMessage({ id: 'Not connected', defaultMessage: 'Not connected' })}</span>
+          <button type="button" onClick={connect}>{intl.formatMessage({ id: 'Trackers', defaultMessage: 'Trackers' })}</button>
+        </div>
+      )}
       {notes.none && line}
       {notes.next && <div className="next">{label && <span className="label">{label}</span>}<ol><Row release={notes.next} now={now}/></ol></div>}
       {notes.more && more && <button className="more" type="button" onClick={more}>{intl.formatMessage({ id: 'Show more', defaultMessage: 'Show more' })}</button>}

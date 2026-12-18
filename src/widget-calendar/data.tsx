@@ -54,13 +54,14 @@ export type Airings = ReturnType<typeof useAirings>
  * Every release the saved filters show, soonest first: the window [start, end) and, where stub knows one, releases
  * after it, so that an empty window can name the next one, from `airings` (useRangeAirings) and the viewer's lists.
  * `settled` says every source answered or the wait for the lists is over, `incomplete` that one answered only in part,
- * `waiting` that a list is still read after that wait, and `unread` names the trackers whose list could not be read.
+ * `waiting` that a list is still read after that wait, `unread` names the trackers whose list could not be read, and
+ * `listed` says the viewer's lists hold a title of the chosen categories.
  * Render `asks` beside the widget: they read the listed titles. On Retry, call `again`, which asks AniList again for
  * what it did not answer, and draw the lists' readers afresh when `listsFailed`.
  */
 export const useReleases = ({ categories, statuses }: Preferences, { start, end }: Window, airings: Airings): {
   releases: Release[], settled: boolean, incomplete: boolean, waiting: boolean, unread: string[],
-  more?: () => void, asks: ComponentChildren, again: () => void, listsFailed: boolean,
+  more?: () => void, asks: ComponentChildren, again: () => void, listsFailed: boolean, listed: boolean,
 } => {
   const anime = categories.includes('ANIME')
   const { rows, stored, asks, lists, error, asking } = useListedStore(!anime, animeRow)
@@ -87,5 +88,6 @@ export const useReleases = ({ categories, statuses }: Preferences, { start, end 
     more: listed.more, asks: <>{asks}{listed.asks}</>,
     again: () => airings.again(unplaced),
     listsFailed: listed.failed || (anime && (Boolean(error) || unread.length > 0 || (asking && airings.graceElapsed))),
+    listed: (anime && rows.length > 0) || listed.held,
   }
 }
