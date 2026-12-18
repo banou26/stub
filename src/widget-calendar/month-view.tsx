@@ -91,7 +91,7 @@ const style = css`
     min-width: 0;
     display: flex;
     flex-direction: column;
-    border-block-start: 1px solid var(--cal-hair);
+    border-block-start: 1px solid var(--cal-line);
     padding-inline: 0.4rem;
   }
 
@@ -102,7 +102,7 @@ const style = css`
     margin-inline-start: 0.3rem;
     padding-inline: 1.2rem 0;
     border-block-start: 0;
-    border-inline-start: 1px solid var(--cal-hair);
+    border-inline-start: 1px solid var(--cal-line);
   }
 
   h3 {
@@ -130,7 +130,7 @@ const style = css`
     align-items: start;
     column-gap: 1.2rem;
     padding-block: 0.8rem;
-    border-block-start: 1px solid var(--cal-hair);
+    border-block-start: 1px solid var(--cal-line);
 
     &:first-child { border-block-start: 0; }
     &.covered { grid-template-columns: 0.4rem 3.2rem minmax(0, 1fr) auto; }

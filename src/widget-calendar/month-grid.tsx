@@ -60,7 +60,7 @@ const style = css`
     align-items: center;
     gap: 0.3rem;
     padding-block-start: 0.4rem;
-    border-block-start: 1px solid var(--cal-hair);
+    border-block-start: 1px solid var(--cal-line);
     overflow: hidden;
     cursor: pointer;
     outline-offset: -2px;

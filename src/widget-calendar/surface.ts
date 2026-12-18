@@ -16,7 +16,8 @@ export const surface = css`
     font-size: 62.5%;
     --cal-ink: var(--fkn-ink, light-dark(#15181c, #eceef1));
     --cal-dim: var(--fkn-ink-dim, light-dark(#4c5461, #a8afb9));
-    /* FKN's --f-track: chips, the switch and the scrollbar edged where FKN's border would vanish on the tile */
+    /* FKN's --f-track, 1.3 to 1 on the tile: the month's hairlines, chips, the switch and the scrollbar, edged where
+       FKN's border would vanish on the tile */
     --cal-line: light-dark(#c8ced6, #343a42);
     /* raised from the tile in both themes: FKN's --f-bg on the light tile, --f-sel on the dark one */
     --cal-well: light-dark(#f3f4f6, #2b3037);
@@ -30,9 +31,8 @@ export const surface = css`
     --cal-today: light-dark(#a93216, #ff7a5c);
     --cal-cover: light-dark(#c8ced6, #343a42);
     --cal-alert: light-dark(#7c580b, #f2c45a);
-    /* the tile under the widget, which a chosen day's number is drawn in, and the month's hairlines, faint on purpose */
+    /* the tile under the widget, which a chosen day's number is drawn in */
     --cal-ground: var(--fkn-surface, light-dark(#e4e7eb, #23272c));
-    --cal-hair: var(--fkn-border, light-dark(#dcdfe4, #2a2e34));
   }
 
   body {
