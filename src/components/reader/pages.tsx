@@ -422,6 +422,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     let rested = -Infinity
     let moved = 0
     let turned = false
+    let flipped = false
     let held = false
     const wheeled = (event: WheelEvent) => {
       const target = event.target
@@ -429,6 +430,7 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       if (event.timeStamp - rested > WHEEL_REST_MS) {
         moved = 0
         turned = false
+        flipped = false
         held = false
       }
       rested = event.timeStamp
@@ -440,11 +442,17 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       // browser has scrolled the window up into the strip, and a turn from there lands rows short of the last page
       // (measured in Chrome, 2026-12-14)
       if (event.deltaY < 0 && atEnd.current && !intoEnd()) event.preventDefault()
-      if (turned) return
+      // nor does the rest of a gesture that turned a page scroll: the window stops scrolling only once a frame has drawn
+      // the page turned back to from the end's, and with frames 50 to 100 ms apart a flick's next events came first and
+      // scrolled it 150 px off that page (Linux Chromium, measured 2026-12-18)
+      if (turned) {
+        if (flipped) event.preventDefault()
+        return
+      }
       moved += event.deltaY * (event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1)
       if (Math.abs(moved) < WHEEL_TURNS) return
       turned = true
-      if (moved > 0 || !intoEnd()) turning.current(moved > 0 ? 'next' : 'previous')
+      if (moved > 0 || !intoEnd()) flipped = turning.current(moved > 0 ? 'next' : 'previous')
     }
     // one finger at the page's own scale: a pinch, and a finger on a zoomed page, which pans it, turn nothing. And
     // whether it starts inside the end's page scrolled down, where a finger down the screen scrolls it back up and turns

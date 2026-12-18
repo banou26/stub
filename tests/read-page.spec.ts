@@ -3902,6 +3902,20 @@ const bars = (page: Page) => Promise.all([shown(topBar(page)), shown(bottomBar(p
 const SCREEN = 900
 const STEP = 792
 const LAST = 30 * 1280 - SCREEN
+/**
+ * A trackpad's flick at `x`, `y`, down for 1 and up for -1: wheel events 16 ms apart by the time each carries, as a
+ * trackpad stamps its own, all sent at once. page.mouse.wheel waits for the page to handle each event, and the browser
+ * stamps the next when it is sent, so on a busy runner they were 200 to 700 ms apart, each a gesture of its own (Linux
+ * Chromium, measured 2026-12-18).
+ */
+const trackpadFlick = async (page: Page, [x, y]: readonly [number, number], direction: 1 | -1) => {
+  const client = await page.context().newCDPSession(page)
+  const start = Date.now() / 1000
+  await Promise.all([4, 20, 60, 90, 70, 40, 25, 12, 6, 3, 2, 1, 1].map((step, index) => client.send('Input.dispatchMouseEvent', {
+    type: 'mouseWheel', x, y, deltaX: 0, deltaY: direction * step, timestamp: start + index * 0.016,
+  })))
+  await client.detach()
+}
 
 test('overlapping pages: the window no longer scrolls; a click on the end third turns to the next page, 88 percent of a screen down, on the start third back, the middle third shows or hides the bars', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: SCREEN })
@@ -5305,12 +5319,7 @@ test('a wheel up on the end\'s page, a notch or a trackpad\'s flick, turns back 
         await expect.poll(() => bars(page), why).toEqual([shownBars, shownBars])
         await page.waitForTimeout(300)
         if (how === 'notch') await page.mouse.wheel(0, -150)
-        else {
-          for (const step of [4, 20, 60, 90, 70, 40, 25, 12, 6, 3, 2, 1, 1]) {
-            await page.mouse.wheel(0, -step)
-            await page.waitForTimeout(16)
-          }
-        }
+        else await trackpadFlick(page, shownBars ? [x - 2, y - 2] : [x + 2, y + 2], -1)
         await page.waitForTimeout(400)
         await startsAt(page, last, `${why}: back on the last page`)
         expect((await inSight(page))[1], `${why}: the strip's end in sight`).toBeGreaterThanOrEqual(length - 1)
