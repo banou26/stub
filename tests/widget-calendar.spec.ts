@@ -630,13 +630,18 @@ const twoMonths = (): World => ({
   schedule: 'answers',
 })
 
-/** How Month looks in a frame: its shape, its head's height, whether the head is one line and its title whole. */
+/**
+ * How Month looks in a frame: its shape, the air between the bar's switch and the head's first button, the head's
+ * height, whether the head is one line and its title whole.
+ */
 const looks = (frame: Frame) => frame.evaluate(() => {
   const head = document.querySelector('main .month-view .head')!
   const middles = [...head.children].map(child => child.getBoundingClientRect()).map(box => box.top + box.height / 2)
   const title = head.querySelector('h2')!
   const body = document.querySelector<HTMLElement>('main .month-body')!
+  const views = document.querySelector('main .views')?.getBoundingClientRect()
   return {
+    air: views ? Math.round(head.querySelector('button')!.getBoundingClientRect().top - views.bottom) : undefined,
     shape: `${body.dataset.shape} ${body.dataset.place} ${document.querySelector<HTMLElement>('main .month-grid')!.dataset.density}`,
     head: Math.round(head.getBoundingClientRect().height),
     line: Math.max(...middles) - Math.min(...middles) <= 2,
@@ -675,6 +680,7 @@ test('Month draws January\'s six weeks as it draws December\'s five on each tile
     await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
     const december = await looks(frame)
     expect(december, where).toMatchObject({ head: 52, line: true, whole: true })
+    expect(december.air, `${where}: 0.8 rem under the switch`).toBeGreaterThanOrEqual(8)
     await expect.poll(() => listOpens(frame), `${where}: today's list opens on its first release still to come`).toBe('2026-12-16 to come')
     await expect.poll(() => listEnd(frame), where).toBe('through a release')
     const next = frame.locator('main .month-view .head button').last()

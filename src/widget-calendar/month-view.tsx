@@ -38,7 +38,7 @@ const style = css`
     align-items: center;
     gap: 0.2rem;
     height: 5.2rem;
-    padding-block: 0.6rem 0.2rem;
+    padding-block: 0.7rem 0.1rem;
     box-sizing: border-box;
   }
 
