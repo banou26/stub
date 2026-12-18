@@ -77,7 +77,7 @@ const Calendar = ({ retry }: { retry: () => void }) => {
   )
 }
 
-/** Try again starts every lookup afresh: the season, the schedule, the lists and the listed titles. */
+/** Retry starts every lookup afresh: the season, the schedule, the lists and the listed titles. */
 const Widget = () => {
   const [attempt, setAttempt] = useState(0)
   return <Calendar key={attempt} retry={() => setAttempt(count => count + 1)}/>

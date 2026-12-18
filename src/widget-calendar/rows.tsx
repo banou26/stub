@@ -140,7 +140,7 @@ export const rowsStyle = css`
 
 /**
  * What follows the releases or stands in for them, as notesOf() decides: Loading, No releases and the next release
- * after the range, Show more, and the line saying some releases may be missing, with Try again when nothing came.
+ * after the range, Show more, and the line saying some releases may be missing, with Retry when nothing came.
  */
 export const Notes = ({ notes, now, more, retry }: {
   notes: ReturnType<typeof notesOf>, now: number, more?: () => void, retry: () => void,
@@ -159,7 +159,8 @@ export const Notes = ({ notes, now, more, retry }: {
       {notes.missing && (
         <div className="note">
           <span role="status">{intl.formatMessage({ id: 'Some releases may be missing.', defaultMessage: 'Some releases may be missing.' })}</span>
-          {notes.retry && <button type="button" onClick={retry}>{intl.formatMessage({ id: 'Try again', defaultMessage: 'Try again' })}</button>}
+          {/* stub's pages' own Retry: the app's catalogues leave out Try again, a word of the picks widget alone */}
+          {notes.retry && <button type="button" onClick={retry}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
         </div>
       )}
     </>

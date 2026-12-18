@@ -394,7 +394,7 @@ test('with reduced motion a pressed day moves the list at once, and otherwise sm
   }
 })
 
-test('the states: Loading, an empty range with the next release, a partial answer with Try again, and the line after releases', async ({ page, context }) => {
+test('the states: Loading, an empty range with the next release, a partial answer with Retry, and the line after releases', async ({ page, context }) => {
   await drawMontserrat(page)
   let release = () => {}
   const waiting = new Promise<void>(resolve => { release = resolve })
@@ -426,13 +426,13 @@ test('the states: Loading, an empty range with the next release, a partial answe
   expect(await centred(frame, 'main .none')).toBe(true)
   await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
 
-  // nothing today and a partial answer: never the line alone, and Try again asks again for what was missing
+  // nothing today and a partial answer: never the line alone, and Retry asks again for what was missing
   world = { ...week(3), schedule: 'fails' }
   frame = await open(page, { width: 2230, height: 546, prefs: { ...SAVED, range: 'today' } })
   await expect(frame.locator('main .empty .none')).toHaveText('No releases', { timeout: 45_000 })
   const line = frame.locator('main .empty .note')
   await expect(line.getByRole('status')).toHaveText('Some releases may be missing.')
-  const again = line.getByRole('button', { name: 'Try again', exact: true })
+  const again = line.getByRole('button', { name: 'Retry', exact: true })
   const [said, button] = await Promise.all([line.getByRole('status').boundingBox(), again.boundingBox()])
   expect(Math.abs(said!.y + said!.height / 2 - (button!.y + button!.height / 2)), 'on one line').toBeLessThan(4)
   expect(await centred(frame, 'main .none')).toBe(true)
@@ -444,13 +444,13 @@ test('the states: Loading, an empty range with the next release, a partial answe
   expect(windows.length).toBeGreaterThan(asked)
   await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
 
-  // releases and a partial answer: the line after them, with no Try again
+  // releases and a partial answer: the line after them, with no Retry
   world = { ...week(3), schedule: 'fails' }
   frame = await open(page, { width: 584, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days' } })
   await expect(frame.locator('main .note [role="status"]')).toHaveText('Some releases may be missing.', { timeout: 45_000 })
   await expect(items(frame)).toHaveCount(3)
   expect(await frame.locator('main .note').evaluate(note => note.previousElementSibling?.matches('ol.ahead')), 'after the releases').toBe(true)
-  await expect(frame.getByRole('button', { name: 'Try again' })).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Retry' })).toHaveCount(0)
 })
 
 test('both schemes read at 4.5 to 1: FKN\'s default dark whatever the computer prefers, and Light as FKN will tell it', async ({ page, context, browser }) => {

@@ -103,7 +103,7 @@ export const dayName = (intl: IntlShape, day: number, now: number) => {
 /**
  * What the list says besides its releases: Loading before anything is known; with none in the range, No releases and
  * the next release after it; Show more while more listed titles wait; and after a partial answer the line saying some
- * may be missing, with Try again when nothing came. The line is added to the rest, never in place of it.
+ * may be missing, with Retry when nothing came. The line is added to the rest, never in place of it.
  */
 export const notesOf = ({ count, settled, incomplete, more, next }: {
   count: number, settled: boolean, incomplete: boolean, more: boolean, next?: Release,

@@ -113,6 +113,6 @@ test('the notes: Loading alone before anything is known, then one block for an e
   expect(notes(0, false, true, true), 'nothing but Loading while unsettled').toMatchObject({ loading: true, missing: false, more: false })
   expect(notes(0, true)).toEqual({ loading: false, none: true, next, more: false, missing: false, retry: false })
   expect(notes(0, true, true), 'never the line alone').toEqual({ loading: false, none: true, next, more: false, missing: true, retry: true })
-  expect(notes(4, true, true), 'after the releases, with no Try again').toEqual({ loading: false, none: false, next: undefined, more: false, missing: true, retry: false })
+  expect(notes(4, true, true), 'after the releases, with no Retry').toEqual({ loading: false, none: false, next: undefined, more: false, missing: true, retry: false })
   expect(notes(4, false, false, true)).toMatchObject({ loading: false, more: true })
 })
