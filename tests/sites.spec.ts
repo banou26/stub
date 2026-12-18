@@ -1148,7 +1148,8 @@ test('the header keeps its floors in every language, in a wider font, from 1024 
           overlaps: style.direction === 'rtl'
             ? start.left < search.right || search.left < actions.right
             : start.right > search.left || search.right > actions.left,
-          spare: input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - pen.measureText(input.placeholder).width,
+          spare: input.offsetWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+            - pen.measureText(input.placeholder).width,
           scroll: document.documentElement.scrollWidth,
         }
       })
@@ -1551,9 +1552,10 @@ test('below 480 px the search waits behind a button, and opens focused over the 
     await expect(searchField(page), `${width}`).toBeFocused()
     await expect(page.locator('header .actions'), `${width}: the buttons under the open field are hidden`).toBeHidden()
     expect((await searchField(page).boundingBox())!.width, `${width}: the field takes the row`).toBeGreaterThan(width - 120)
+    // measured as the language test below measures a placeholder's room
     const room = await searchField(page).evaluate(input => {
       const style = getComputedStyle(input)
-      return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+      return (input as HTMLInputElement).offsetWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
     })
     expect(room, `${width}: its text runs up to the close button`).toBeGreaterThanOrEqual(width - 98)
     await page.keyboard.press('Escape')
@@ -1588,7 +1590,8 @@ test('the anime site\'s My list link sits beside Settings from 630 px, and below
       const style = getComputedStyle(input)
       const pen = document.createElement('canvas').getContext('2d')!
       pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-      return input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - pen.measureText((input as HTMLInputElement).placeholder).width
+      return (input as HTMLInputElement).offsetWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
+        - pen.measureText((input as HTMLInputElement).placeholder).width
     })
     expect(spare, `${width}: the search field holds its placeholder`).toBeGreaterThanOrEqual(12)
     const settings = (await page.getByRole('link', { name: 'Settings' }).boundingBox())!
@@ -1686,10 +1689,12 @@ const drawnNow = (page: Page) => page.evaluate(({ text, labels }) => {
   }))
   const pen = document.createElement('canvas').getContext('2d')!
   outside.push(...labels.flatMap(selector => [...document.querySelectorAll(selector)].flatMap(input => {
-    if (!(input instanceof HTMLInputElement) || !input.placeholder || input.value || !input.clientWidth) return []
+    if (!(input instanceof HTMLInputElement) || !input.placeholder || input.value || !input.offsetWidth) return []
     const style = getComputedStyle(input)
     pen.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-    const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    // its content box, from offsetWidth: Google Chrome 158 leaves the padding out of an input's clientWidth, which
+    // Chromium 148 counts as CSSOM says (a 378 px field with 56 px of padding read 322 against 378, Linux, 2026-12-18)
+    const room = input.offsetWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth)
     return pen.measureText(input.placeholder).width > room + 0.5 ? [`${selector}'s placeholder: ${input.placeholder}`] : []
   })))
   const scrolled = ['html', 'header', '.chips', '.heading-row', '[role="listbox"] .options'].flatMap(selector =>
