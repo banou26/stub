@@ -560,11 +560,16 @@ const SourceCard = ({ card, on, shown, accounts, place, grab, brief, children }:
   )
 }
 
+// whether this page load brought a source's card into view already (SourcesSection)
+let brought = false
+
 /**
  * The viewer's country, then a card for every source stub ships with or the viewer added, each with its
  * switches and its sign-in, the ones Play tries first and in the order it tries them, then the built-in
  * ones the merge weighs in the order it weighs them, a player among them again as a brief card, then the
- * added packages and the two ways to add more.
+ * added packages and the two ways to add more. Opened at `?source=<origin>` (a Home widget's link to a
+ * tracker's sign-in), it brings that source's card into view with the focus on its name, once a page load;
+ * an origin with no card changes nothing, and the address stays as it is.
  */
 export const SourcesSection = (accounts: AccountsProps) => {
   const intl = useIntl()
@@ -587,6 +592,16 @@ export const SourcesSection = (accounts: AccountsProps) => {
   useEffect(() => watchDisabledSources(() => setDisabled(new Set(readDisabledSources()))), [])
   useEffect(() => watchPlayOrder(() => setKept(readPlayOrder())), [])
   useEffect(() => watchMergeOrder(() => setKeptMerge(readMergeOrder())), [])
+  const section = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (brought) return
+    brought = true
+    const origin = new URLSearchParams(globalThis.location?.search).get('source')
+    const card = [...section.current?.querySelectorAll<HTMLElement>('.card:not(.brief)') ?? []].find(each => each.dataset.source === origin)
+    if (!card) return
+    card.scrollIntoView({ block: 'center' })
+    card.querySelector('h4')?.focus({ preventScroll: true })
+  }, [])
 
   // every added video source is ranked; subtitle-only sources stay out of Play order in their own section below
   const added = addedCards(plugins, false)
@@ -660,7 +675,7 @@ export const SourcesSection = (accounts: AccountsProps) => {
 
   // Turn all on stays mounted when nothing is off, so no line comes or goes under the pointer and focus stays put
   return (
-    <div css={style}>
+    <div css={style} ref={section}>
       <div className="rows">
         <CountryRow/>
       </div>

@@ -215,6 +215,33 @@ test('a link or a reload on #playback lands on Playback, and the header link or 
   }
 })
 
+// a Home calendar's link to a tracker's sign-in (src/widget-calendar/trackers.tsx) opens /settings?source=<id>#sources
+test('a link to a source\'s card brings it into view with the focus on its name, once; another source or none leaves the page as before', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  for (const [source, name] of [['trakt', 'Trakt'], ['mal', 'MyAnimeList']] as const) {
+    await page.goto(`${origin}/settings?source=${source}#sources`)
+    const heading = panel(page).locator(`.card:not(.brief)[data-source="${source}"] h4`)
+    await expect(heading, source).toBeFocused()
+    await expect(heading).toHaveText(name)
+    await expect(heading).toBeInViewport({ ratio: 1 })
+    expect(await scrollY(page), `${source}: the page scrolled to it`).toBeGreaterThan(0)
+    expect((await heading.boundingBox())!.y, 'below the header').toBeGreaterThanOrEqual(await headerBottom(page))
+    await expect(page, 'the address as it came').toHaveURL(`${origin}/settings?source=${source}#sources`)
+  }
+  // once a page load: back on Sources from another category, the page opens at its top as it always did
+  await picks(page, 'Playback')
+  await picks(page, 'Sources')
+  await expect(page.locator('h4:focus')).toHaveCount(0)
+  for (const path of ['/settings?source=nothing#sources', '/settings#sources', '/settings']) {
+    await page.goto(`${origin}/legal`)
+    await page.goto(`${origin}${path}`)
+    await expect(panel(page).locator('[data-source="trakt"]'), path).toBeVisible()
+    expect(await scrollY(page), `${path}: at the top`).toBe(0)
+    expect(await page.evaluate(() => document.activeElement === document.body), `${path}: the focus where a load leaves it`).toBe(true)
+    await expect(page).toHaveURL(`${origin}${path}`)
+  }
+})
+
 test('on a phone the categories are a row above the panel, the page stays at the top, and never scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await seeded(page, '/settings#sources')
