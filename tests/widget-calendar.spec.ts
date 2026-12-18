@@ -540,6 +540,9 @@ const MONTH_SHAPES = Object.fromEntries(Object.entries({
 /** The frames of Home's grid of 10 rem squares (FKN-2350): each tile less 2 px, and a little smaller still. */
 const SQUARES = [[318, 318], [308, 320], [296, 296], [478, 318], [456, 296], [318, 638], [296, 616], [478, 638], [456, 616]] as const
 const monthDay = (frame: Frame, date: string) => frame.locator(`main .month-grid [data-day="${date}"]`)
+/** How many releases the days of Month's grid name, all told. */
+const monthReleases = (frame: Frame) => frame.locator('main .month-grid [data-day]')
+  .evaluateAll(days => days.reduce((sum, day) => sum + Number(day.getAttribute('aria-label')!.match(/^(\d+) releases?, /)?.[1] ?? 0), 0))
 /** The local midnights of December and January in Paris, as the schedule is asked for them. */
 const DECEMBER = [Date.UTC(2026, 10, 30, 23) / 1000 - 1, Date.UTC(2026, 11, 31, 23) / 1000]
 const JANUARY = [Date.UTC(2026, 11, 31, 23) / 1000 - 1, Date.UTC(2027, 0, 31, 23) / 1000]
@@ -942,10 +945,9 @@ test('Month steps to a month of 13 pages right after one of 13, and once the min
   const status = frame.locator('main .day-list').getByRole('status')
   const asked = windows.pages!
   const pages = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
-  const releases = () => grid.locator('[data-day]').evaluateAll(days => days.reduce((sum, day) => sum + Number(day.getAttribute('aria-label')!.match(/^(\d+) releases?, /)?.[1] ?? 0), 0))
   await expect(grid).not.toHaveAttribute('aria-busy', { timeout: 45_000 })
   expect(asked, 'December in 13 pages').toEqual(pages(1, 13))
-  await expect.poll(releases).toBe(31 * 12)
+  await expect.poll(() => monthReleases(frame)).toBe(31 * 12)
   await frame.getByRole('button', { name: 'Next month', exact: true }).click()
   await expect(frame.getByRole('heading', { name: 'January 2027', exact: true, level: 2 })).toBeVisible()
   await expect(status, 'cut at the 20th request of the minute').toHaveText(['Some releases may be missing.'], { timeout: 45_000 })
@@ -955,7 +957,7 @@ test('Month steps to a month of 13 pages right after one of 13, and once the min
   await page.clock.fastForward(61_000)
   await expect(status, 'read on with no press').toHaveCount(0, { timeout: 30_000 })
   expect(asked.slice(20), 'from the page it stopped at').toEqual(pages(8, 13))
-  await expect.poll(releases, 'every release of January').toBe(31 * 12)
+  await expect.poll(() => monthReleases(frame), 'every release of January').toBe(31 * 12)
 })
 
 test('Month left on today follows it past the month\'s last midnight, and a day the person chose stays, with its month', async ({ page, context }) => {
@@ -994,7 +996,7 @@ test('Month says what the list says, in the chosen day\'s list: Loading, a refus
   let release = () => {}
   const waiting = new Promise<void>(resolve => { release = resolve })
   let holding = true
-  let world: World = { ...week(8), schedule: 'refuses', perPage: 4 }
+  let world: World = { ...twoMonths(), schedule: 'refuses', perPage: 100 }
   await serve(context, () => world, { held: () => holding ? waiting : Promise.resolve() })
   let frame = await open(page, { width: 584, height: 548, prefs: MONTH })
   const list = () => frame.locator('main .day-list')
@@ -1006,6 +1008,7 @@ test('Month says what the list says, in the chosen day\'s list: Loading, a refus
   await expect(list().getByRole('button', { name: 'Retry' }), 'releases came: no Retry, as Rows').toHaveCount(0)
   world = { ...world, schedule: 'answers' }
   await expect(list().getByRole('status'), 'read on with no press once AniList\'s wait is over').toHaveCount(0, { timeout: 30_000 })
+  await expect.poll(() => monthReleases(frame), 'every release of the month, those of the refused pages among them').toBe(31 * 12)
   // the season settles at about 31 s here, every source but AniList being cut off
   await expect(frame.locator('main .month-grid')).not.toHaveAttribute('aria-busy', { timeout: 45_000 })
 
