@@ -38,7 +38,13 @@ test('a connected tracker stands where its list says: loading, signed out with L
     ['trakt', 'loading'],
     ['stub', 'account', THIS_DEVICE],
   ])
-  expect(rows.map(row => row.icon), 'each list\'s own mark').toEqual(['anilist', 'mal', 'simkl', 'trakt', 'stub'].map(id => `https://icons.test/${id}.png`))
+  expect(rows.map(row => row.icon), 'no list\'s mark from another site').toEqual([undefined, undefined, undefined, undefined, undefined])
+  const own = 'data:image/svg+xml,%3Csvg%2F%3E'
+  const marked = trackerRows({
+    lists: [list('trakt', 'LISTED'), list('stub', 'LISTED', THIS_DEVICE)].map(each => ({ ...each, tracker: { ...each.tracker, icon: own } })),
+    connected: connectedTo('trakt'), simkl: true, backend: 'cloud',
+  })
+  expect(marked.map(row => row.icon), 'a mark drawn with no request').toEqual([undefined, undefined, undefined, own, own])
   const other = trackerRows({
     lists: [list('anilist', 'LISTED'), list('mal', 'PAUSED'), list('trakt', 'LISTED', null, false)],
     connected: connectedTo('anilist', 'mal', 'trakt'), simkl: false, backend: 'extension',

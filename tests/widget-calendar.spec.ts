@@ -1510,6 +1510,8 @@ test('the settings end with Trackers, a page of the same panel: a keyboard opens
   await expect(trackers, `Tab reaches Trackers: ${stops.join(', ')}`).toBeFocused()
   expect(stops.slice(0, 3), 'after the actions and the fields').toEqual(['Reset', 'Save', 'Rows'])
   expect(await editor.evaluate(panel => [...panel.querySelectorAll('button:not(:disabled), input, a[href]')].at(-1)!.textContent), 'the last stop').toBe('Trackers')
+  const away: string[] = []
+  page.on('request', request => { if (new URL(request.url()).origin !== APP) away.push(request.url()) })
   await page.keyboard.press('Enter')
   const back = frame.getByRole('button', { name: 'Settings', exact: true })
   await expect(back, 'the page opens on its way back').toBeFocused()
@@ -1518,6 +1520,9 @@ test('the settings end with Trackers, a page of the same panel: a keyboard opens
   await expect(frame.locator('main .tracker .state')).toHaveText(['Not connected', 'Not connected', 'Not connected', 'Not connected', 'This device'], { timeout: 30_000 })
   await expect(editor.locator('a'), 'no control where Home opens no link').toHaveCount(0)
   expect(await ring(frame), 'its ring whole').toEqual({ visible: true, cut: [] })
+  const marks = await editor.locator('.tracker img').evaluateAll(marks => marks.map(mark => mark.getAttribute('src')!.slice(0, 5)))
+  expect([...new Set(marks)], 'marks drawn from data alone, Stub\'s among them').toEqual(['data:'])
+  expect(away, 'nothing asked of another site because the page opened, a tracker\'s icon on its own site among it').toEqual([])
   await page.keyboard.press('Escape')
   await expect(trackers, 'Escape goes back to the settings, on Trackers').toBeFocused()
   await expect(editor.getByRole('button', { name: 'Manga', exact: true }), 'the draft kept').toHaveAttribute('aria-pressed', 'true')

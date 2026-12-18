@@ -31,7 +31,8 @@ export type TrackerControl = 'sign-in' | 'connect' | 'log-in'
 export type TrackerRow = {
   id: TrackerId | 'stub'
   name: string
-  icon?: string | null
+  /** The list's icon where it is a data: address, drawn with no request; else none, and the row draws a letter. */
+  icon?: string
   state: TrackerState
   account?: Said
   control?: TrackerControl
@@ -57,7 +58,10 @@ export const trackerRows = ({ lists, connected, simkl, asks = () => true, backen
   const listOf = (id: string) => lists?.find(list => list.tracker.id === id)
   const row = (id: TrackerId | 'stub'): TrackerRow => {
     const list = listOf(id)
-    const named = { id, name: list?.tracker.name || NAMES[id], icon: list?.tracker.icon }
+    // AniList's, MyAnimeList's and Simkl's icons are on their own sites: a request to each, made only because the
+    // page opened
+    const icon = list?.tracker.icon?.startsWith('data:') ? list.tracker.icon : undefined
+    const named = { id, name: list?.tracker.name || NAMES[id], icon }
     if (id !== 'stub' && !connected(id)) {
       return { ...named, state: 'not-connected', control: backend === 'cloud' ? 'sign-in' : backend === 'extension' ? 'connect' : undefined }
     }
