@@ -186,7 +186,8 @@ const unseen = `
 /** The reading page's look, which a book's own address (./book.tsx) draws its waiting box and its line in too. */
 export const style = css`
   --top: 6.4rem;
-  --bottom: 7.6rem;
+  --bar: 7.6rem;
+  --bottom: var(--bar);
   min-height: 100vh;
   padding-top: var(--top);
   color: #fff;
@@ -280,7 +281,7 @@ export const style = css`
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       height: auto;
-      min-height: var(--bottom);
+      min-height: var(--bar);
     }
 
     .step {
@@ -842,7 +843,7 @@ export const style = css`
   }
 
   @media (max-width: ${PHONE}px) {
-    --bottom: 6.8rem;
+    --bar: 6.8rem;
 
     & > .bar > div {
       gap: 0.8rem;
@@ -1661,6 +1662,20 @@ const Chapter = () => {
       </div>
     )
     : undefined
+  // --bottom is the bottom bar's own height while it is drawn, which a step's name on a third line grows past --bar, so
+  // what it places follows: the Chapters panel, the strip's end and a page's pictures
+  const withBottom = Boolean(tools && !side)
+  useLayoutEffect(() => {
+    const reader = root.current
+    const row = reader?.querySelector<HTMLElement>(':scope > .bar.bottom > div')
+    if (!reader || !row) return
+    const sized = new ResizeObserver(([entry]) => reader.style.setProperty('--bottom', `${entry!.borderBoxSize[0]!.blockSize}px`))
+    sized.observe(row)
+    return () => {
+      sized.disconnect()
+      reader.style.removeProperty('--bottom')
+    }
+  }, [withBottom])
 
   return (
     <div
@@ -1678,7 +1693,7 @@ const Chapter = () => {
       // a touch or a pen leaves where the mouse is unknown, so its scroll down hides the bars as it did
       onPointerDown={event => { if (event.pointerType !== 'mouse') overPicture.current = undefined }}
       className={[
-        lit && 'lit', tools && !side && 'with-bottom', side && 'with-side', paged && 'paged', page !== undefined && 'one-each',
+        lit && 'lit', withBottom && 'with-bottom', side && 'with-side', paged && 'paged', page !== undefined && 'one-each',
         !side && !bars && !panel && shown?.kind === 'pictures' && 'bars-gone',
       ].filter(Boolean).join(' ') || undefined}
       style={chapterWidth ? { '--column': `${column}px`, '--spread': lit ? String(windowWidth / column) : undefined } : undefined}
@@ -1772,7 +1787,7 @@ const Chapter = () => {
         />
       )}
       {
-        tools && !side
+        withBottom
           ? (
             // keyed, as the strip giving way to its waiting box took the bar's place, with the control the focus was on
             <div key="bottom" className="bar bottom">

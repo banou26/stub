@@ -1879,6 +1879,13 @@ test('at 769 px a step whose name takes three lines in a wider font grows the ba
     expect([box.y >= bounds.y, box.y + box.height <= bounds.y + bounds.height], 'inside the bar').toEqual([true, true])
   }
   expect(await overflowX(page)).toBe(0)
+  // what the bar's height places follows it: the strip's end leaves it room, and the Chapters panel ends at it
+  const row = (await bar.locator(':scope > div').boundingBox())!
+  await expect.poll(() => page.locator('div.with-bottom').evaluate(reader => Number.parseFloat(getComputedStyle(reader).paddingBottom)), 'room at the strip\'s end')
+    .toBeCloseTo(row.height, 0)
+  await bar.locator('.tools > .chapters').click()
+  const sheet = (await page.getByRole('dialog').boundingBox())!
+  expect(sheet.y + sheet.height, 'the Chapters panel down to the bar, not over it').toBeCloseTo(row.y, 0)
 })
 
 for (const language of ['ru', 'pl', 'el']) {
