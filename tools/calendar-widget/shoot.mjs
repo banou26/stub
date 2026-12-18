@@ -241,8 +241,23 @@ const measure = tile => {
   const list = scroller?.getBoundingClientRect()
   const line = q('main .now')?.getBoundingClientRect()
   const top = line && list && (Math.abs(line.top - list.top) <= 1 || scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1)
+  // Month's list: what it opens on, and how much of the release its end cuts shows, or that it ends there
+  const agenda = q('main .day-list')
+  const month = agenda && (() => {
+    const box = agenda.getBoundingClientRect()
+    const start = box.top + agenda.clientTop
+    const end = start + agenda.clientHeight
+    const first = [...agenda.querySelectorAll('h3, .event, .none, .note, .next')].find(row => row.getBoundingClientRect().bottom > start + 1)
+    const cut = [...agenda.querySelectorAll('.event')].find(row => row.getBoundingClientRect().bottom > end + 0.5)
+    const shown = cut && Math.round((end - cut.getBoundingClientRect().top) / cut.getBoundingClientRect().height * 100) / 100
+    return {
+      opens: first && `${first.tagName.toLowerCase()} ${(first.querySelector('.title') ?? first).textContent.trim().slice(0, 30)}`,
+      goesOn: agenda.scrollHeight - agenda.scrollTop - agenda.clientHeight < 1 ? 'ends' : shown ?? 'no release cut',
+      head: Math.round(q('main .month-view .head').getBoundingClientRect().height),
+    }
+  })()
   return {
-    shape, line: line ? (top ? 'at the top' : list && line.top >= list.top - 1 && line.bottom <= list.bottom + 1 ? 'in view' : 'out of view') : 'none',
+    shape, ...month, line: line ? (top ? 'at the top' : list && line.top >= list.top - 1 && line.bottom <= list.bottom + 1 ? 'in view' : 'out of view') : 'none',
     sideways, cut, cutText: cutText.slice(0, 10), small: [...new Set(small)], lowest,
     notes: [...document.querySelectorAll('main [role=status]')].map(n => n.textContent.trim().slice(0, 60)),
     font: getComputedStyle(document.documentElement).fontSize, dark: matchMedia('(prefers-color-scheme: dark)').matches,
@@ -330,7 +345,8 @@ const shoot = async job => {
     result.cut?.length && `CUT ${result.cut.join(' ')}`, result.cutText?.length && `TEXTCUT ${result.cutText.join(' | ')}`,
     result.small?.length && `SMALL ${result.small.join(' ')}`, result.lowest && result.lowest.ratio < 4.5 && `CONTRAST ${JSON.stringify(result.lowest)}`,
     result.corner && result.corner !== result.ground && `BACKING ${result.corner}`, result.dark !== undefined && result.dark !== (job.theme === 'dark') && 'SCHEME'].filter(Boolean)
-  console.log(job.name, result.shape ?? '', `line ${result.line}`, `lowest ${result.lowest?.ratio}`, flags.join(' | ') || 'ok')
+  const month = result.opens ? ` opens "${result.opens}" goes on ${result.goesOn} head ${result.head}` : ''
+  console.log(job.name, result.shape ?? '', `line ${result.line}${month}`, `lowest ${result.lowest?.ratio}`, flags.join(' | ') || 'ok')
   await context.close()
 }
 // CONCURRENCY pages at once (2 by default), each in its own context.

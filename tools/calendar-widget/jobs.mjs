@@ -1,4 +1,5 @@
-// Writes the picture jobs for shoot.mjs: node tools/calendar-widget/jobs.mjs <jobs.json> [month]
+// Writes the picture jobs for shoot.mjs: node tools/calendar-widget/jobs.mjs <jobs.json> [month | covers]
+// (covers: Month's list with its covers, for a build whose MonthView is given `cover`)
 import { writeFileSync } from 'node:fs'
 
 // The owner's tile is the screenshot's at its 1.5 device px per CSS px: a 7 by 2 tile, its frame 2230 by 546. The
@@ -18,20 +19,28 @@ const both = (name, width, height, data, extra = {}) => ['dark', 'light'].map(th
 const month = [
   ...[['month-owner', 2230, 546], ['month-2x2', 584, 548], ['month-phone', 358, 548], ['month-large', 1400, 900]].flatMap(([name, width, height]) =>
     ['few', 'season'].flatMap(data => both(name, width, height, data))),
-  ...[['month-1x2', 284, 548], ['month-2x1', 584, 240], ['month-1x1', 284, 240], ['month-square', 318, 318], ['month-square', 296, 296],
-    ['month-wide', 478, 318], ['month-tall', 318, 638], ['month-tall', 296, 616], ['month-big', 478, 638]].flatMap(([name, width, height]) => both(name, width, height, 'season')),
+  // January 2027, six weeks, away from today's month: drawn as December is, the first day with a release chosen, and Today
+  ...[['month-owner-january', 2230, 546], ['month-2x2-january', 584, 548], ['month-phone-january', 358, 548], ['month-big-january', 478, 638]]
+    .flatMap(([name, width, height]) => both(name, width, height, 'season', { press: ['Next month'] })),
+  ...[['month-1x2', 284, 548], ['month-2x1', 584, 240], ['month-1x1', 284, 240], ['month-square', 318, 318], ['month-square', 308, 318],
+    ['month-square', 296, 296], ['month-wide', 478, 318], ['month-tall', 318, 638], ['month-tall', 296, 616], ['month-big', 478, 638]]
+    .flatMap(([name, width, height]) => both(name, width, height, 'season')),
+  // a short tile on today: its list opens on the first release still to come
+  ...both('month-short', 640, 360, 'season'),
   ...both('month-owner-empty', 2230, 546, 'next'),
-  // January, away from today's month: the first day with a release chosen in the ink circle, and Today
-  ...both('month-owner-january', 2230, 546, 'season', { press: ['Next month'] }),
   ...both('month-2x2-refused', 584, 548, 'refused'),
   ...both('month-2x2-settings', 584, 548, 'season', { open: true }),
   ...both('month-owner-rtl', 2230, 546, 'season', { language: 'ar' }),
+  ...both('month-2x2-rtl', 584, 548, 'season', { language: 'ar' }),
   ...both('month-owner-200', 2230, 546, 'season', { text: 2 }),
+  ...both('month-2x2-150', 584, 548, 'season', { text: 1.5 }),
   ...[['calendar-owner', 2230, 546], ['calendar-2x2', 584, 548], ['calendar-3x2', 884, 548]].flatMap(([name, width, height]) =>
     ['dark', 'light'].map(theme => job(name, width, height, 'season', theme))),
 ]
 
-writeFileSync(process.argv[2], JSON.stringify(process.argv[3] === 'month' ? month : [
+const covers = [...both('month-2x2-covers', 584, 548, 'season'), ...both('month-owner-covers', 2230, 546, 'few')]
+
+writeFileSync(process.argv[2], JSON.stringify(process.argv[3] === 'month' ? month : process.argv[3] === 'covers' ? covers : [
   ...[['01-owner', 2230, 546], ['02-2x2', 584, 548], ['03-phone2', 358, 548]].flatMap(([name, width, height]) =>
     ['few', 'season'].flatMap(data => ['dark', 'light'].map(theme => job(name, width, height, data, theme)))),
   // December holds no release, the next one is in January: the empty range with the small month
