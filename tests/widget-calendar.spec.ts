@@ -64,7 +64,8 @@ let dir: string
 // No colorScheme emulation: in Chromium it decides a framed page's scheme, where a person's frame takes it from the
 // iframe element (Chromium 151, 2026-12-18). Home's theme is the stand-in's, and the computer's is a launch flag.
 test.use({ timezoneId: 'Europe/Paris', colorScheme: null })
-test.describe.configure({ timeout: 240_000 })
+// In parallel: its tests share only the build, and one after another they took a worker of GitHub's runner 17 minutes.
+test.describe.configure({ mode: 'parallel', timeout: 240_000 })
 
 test.beforeAll(async () => {
   test.setTimeout(240_000)
@@ -1580,8 +1581,10 @@ test('the settings end with Trackers, a page of the same panel: a keyboard opens
   await expect(trackers, `Tab reaches Trackers: ${stops.join(', ')}`).toBeFocused()
   expect(stops.slice(0, 3), 'after the actions and the fields').toEqual(['Reset', 'Save', 'Rows'])
   expect(await editor.evaluate(panel => [...panel.querySelectorAll('button:not(:disabled), input, a[href]')].at(-1)!.textContent), 'the last stop').toBe('Trackers')
+  // what the page itself could ask of another site is a picture, a tracker's icon; the calendar behind it goes on
+  // reading its own releases, which a slow machine has not finished when the page opens
   const away: string[] = []
-  page.on('request', request => { if (new URL(request.url()).origin !== APP) away.push(request.url()) })
+  page.on('request', request => { if (request.resourceType() === 'image' && new URL(request.url()).origin !== APP) away.push(request.url()) })
   await page.keyboard.press('Enter')
   const back = frame.getByRole('button', { name: 'Settings', exact: true })
   await expect(back, 'the page opens on its way back').toBeFocused()
@@ -1592,7 +1595,7 @@ test('the settings end with Trackers, a page of the same panel: a keyboard opens
   expect(await ring(frame), 'its ring whole').toEqual({ visible: true, cut: [] })
   const marks = await editor.locator('.tracker img').evaluateAll(marks => marks.map(mark => mark.getAttribute('src')!.slice(0, 5)))
   expect([...new Set(marks)], 'marks drawn from data alone, Stub\'s among them').toEqual(['data:'])
-  expect(away, 'nothing asked of another site because the page opened, a tracker\'s icon on its own site among it').toEqual([])
+  expect(away, 'no picture asked of another site because the page opened, a tracker\'s icon on its own site').toEqual([])
   await page.keyboard.press('Escape')
   await expect(trackers, 'Escape goes back to the settings, on Trackers').toBeFocused()
   await expect(editor.getByRole('button', { name: 'Manga', exact: true }), 'the draft kept').toHaveAttribute('aria-pressed', 'true')
