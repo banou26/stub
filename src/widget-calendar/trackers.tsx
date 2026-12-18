@@ -79,7 +79,6 @@ const stateWords = (intl: IntlShape, row: TrackerRow) => {
 
 const controlWords = (intl: IntlShape, control: NonNullable<TrackerRow['control']>) =>
   control === 'connect' ? intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })
-  : control === 'log-in' ? intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })
   : intl.formatMessage({ id: 'Sign in', defaultMessage: 'Sign in' })
 
 /**

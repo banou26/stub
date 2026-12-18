@@ -26,14 +26,14 @@ test('a tracker not connected on this device says so whatever its list answers, 
   }
 })
 
-test('a connected tracker stands where its list says: loading, signed out with Log in, unread, signed in, or its account, and only signed out has a control', () => {
+test('a connected tracker stands where its list says: loading, signed out with the app card\'s Sign in on the cloud and none with the extension, unread, signed in, or its account', () => {
   const rows = trackerRows({
     lists: [list('anilist', 'LISTED', 'Hoshino Mira'), list('mal', 'SIGNED_OUT'), list('simkl', 'ERROR'), list('trakt', 'LOADING'), list('stub', 'LISTED', THIS_DEVICE)],
     connected: connectedTo('anilist', 'mal', 'simkl', 'trakt'), simkl: true, backend: 'cloud',
   })
   expect(shape(rows)).toEqual([
     ['anilist', 'account', 'Hoshino Mira'],
-    ['mal', 'signed-out', 'log-in'],
+    ['mal', 'signed-out', 'sign-in'],
     ['simkl', 'unread'],
     ['trakt', 'loading'],
     ['stub', 'account', THIS_DEVICE],
@@ -49,9 +49,11 @@ test('a connected tracker stands where its list says: loading, signed out with L
     lists: [list('anilist', 'LISTED'), list('mal', 'PAUSED'), list('trakt', 'LISTED', null, false)],
     connected: connectedTo('anilist', 'mal', 'trakt'), simkl: false, backend: 'extension',
   })
-  expect(shape(other), 'no account named, a pause, and a list that says nobody is signed in').toEqual([
-    ['anilist', 'signed-in'], ['mal', 'unread'], ['trakt', 'signed-out', 'log-in'], ['stub', 'loading'],
+  expect(shape(other), 'no account named, a pause, and a list that says nobody is signed in, whose card with the extension only links to the site').toEqual([
+    ['anilist', 'signed-in'], ['mal', 'unread'], ['trakt', 'signed-out'], ['stub', 'loading'],
   ])
+  const unknown = trackerRows({ lists: [list('mal', 'SIGNED_OUT')], connected: connectedTo('mal'), simkl: true }).find(row => row.id === 'mal')
+  expect([unknown!.state, unknown!.control], 'before the backend is known').toEqual(['signed-out', undefined])
 })
 
 test('before the lists answer, a connected tracker and Stub are loading, by their own names, and Stub never has a control', () => {

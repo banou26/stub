@@ -25,8 +25,8 @@ export type TrackerList = {
  */
 export type TrackerState = 'not-connected' | 'loading' | 'signed-out' | 'unread' | 'signed-in' | 'account'
 
-/** What a row's control does in the app, by the app's own word for it: Sign in, Connect or Log in. */
-export type TrackerControl = 'sign-in' | 'connect' | 'log-in'
+/** What a row's control does in the app, by the app's own word for it: Sign in or Connect. */
+export type TrackerControl = 'sign-in' | 'connect'
 
 export type TrackerRow = {
   id: TrackerId | 'stub'
@@ -48,8 +48,9 @@ const stateOf = (list: TrackerList | undefined): TrackerState =>
  * The page's rows: AniList, MyAnimeList, Simkl while its source is on (`simkl`), Trakt, each where the site `asks` it,
  * then Stub's own list. A tracker is not connected until `connected` says so, whatever its list answers; a connected
  * one stands where its list in `lists` says. The control follows the app's card: a tracker not connected offers Sign in
- * on the cloud and Connect with the extension, none until the `backend` is known; one signed out offers Log in; one
- * signed in, loading or unread offers none, and Stub's row never does, since signing out stays in the app.
+ * on the cloud and Connect with the extension, none until the `backend` is known; one signed out offers Sign in on the
+ * cloud and none with the extension, whose card only links to the site; one signed in, loading or unread offers none,
+ * and Stub's row never does, since signing out stays in the app.
  */
 export const trackerRows = ({ lists, connected, simkl, asks = () => true, backend }: {
   lists?: readonly TrackerList[] | null, connected: (id: TrackerId) => boolean, simkl: boolean, asks?: (id: TrackerId) => boolean,
@@ -69,7 +70,7 @@ export const trackerRows = ({ lists, connected, simkl, asks = () => true, backen
     return {
       ...named, state,
       ...state === 'account' ? { account: list!.tracker.account! } : {},
-      ...state === 'signed-out' && id !== 'stub' ? { control: 'log-in' as const } : {},
+      ...state === 'signed-out' && id !== 'stub' && backend === 'cloud' ? { control: 'sign-in' as const } : {},
     }
   }
   return [...TRACKERS.filter(id => asks(id) && (id !== 'simkl' || simkl)).map(row), row('stub')]

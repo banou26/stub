@@ -1584,7 +1584,7 @@ for (const opens of [undefined, ['window']] as const) {
   })
 }
 
-test('a tracker connected in the app while the Trackers page is open leaves Not connected and its Sign in, and comes back when disconnected, with no reload', async ({ page, context }) => {
+test('a tracker connected in the app while the Trackers page is open leaves Not connected, and comes back to it with its Sign in when disconnected, with no reload', async ({ page, context }) => {
   await drawMontserrat(page)
   await serve(context, () => week(3), { fkn: { opens: ['link'] } })
   const frame = await open(page, { width: 584, height: 548, at: FKN_HOME })
@@ -1600,10 +1600,10 @@ test('a tracker connected in the app while the Trackers page is open leaves Not 
   }), `${APP}/`)
   const app = page.frame({ name: 'app' })!
   await app.evaluate(() => localStorage.setItem('stub.sessions', JSON.stringify(['anilist'])))
-  // read on a session FKN does not give here: signed out, offering the app card's Log in, or loading, or not read
-  await expect(anilist.locator('.state')).toHaveText(/^(Signed out|Trackers loading|Could not read the list on AniList)$/)
-  await expect(anilist.getByRole('link', { name: 'Sign in AniList' }), 'no Sign in once connected').toHaveCount(0)
-  if (await anilist.locator('.state').textContent() === 'Signed out') await expect(anilist.getByRole('link')).toHaveAccessibleName('Log in AniList')
+  // read on a session FKN does not give here: signed out, offering the app card's Sign in on the cloud, or loading, or
+  // not read, offering none
+  const said = () => anilist.evaluate(row => `${row.querySelector('.state')!.textContent}: ${row.querySelector('a')?.textContent ?? 'none'}`)
+  await expect.poll(said).toMatch(/^(Signed out: Sign in|Trackers loading: none|Could not read the list on AniList: none)$/)
   await expect(trackerRow(frame, 'mal').locator('.state')).toHaveText('Not connected')
   await app.evaluate(() => localStorage.setItem('stub.sessions', '[]'))
   await expect(anilist.locator('.state')).toHaveText('Not connected')
