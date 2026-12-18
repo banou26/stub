@@ -3,12 +3,12 @@
 //
 //   node tools/calendar-widget/shoot.mjs <build dir> <out dir> <jobs.json>
 //
-// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, language? }: `data` names
-// what AniList answers (few, usual, season, partial, next), `theme` FKN's Appearance, `system` the computer's own
+// Each job is { name, data, theme, width, height, prefs?, system?, fkn2356?, text?, open?, press?, language? }: `data` names
+// what AniList answers (few, usual, season, partial, refused, next), `theme` FKN's Appearance, `system` the computer's own
 // scheme (the theme by default), set by Chrome's own flag and never by Playwright's emulation, which decides a framed
 // page's scheme in Chromium; `fkn2356` gives the frame FKN's sandbox page as FKN-2356 makes it, `width` and `height`
 // the frame's CSS size, `prefs` the widget's saved settings, `text` a larger text factor, `open` opens the settings
-// first. Each picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which
+// first, `press` presses those buttons first. Each picture is taken at deviceScaleFactor 2, and beside it a .json file says what scrolls, what is cut, which
 // controls are under 44 px, whether the list opens at the line at the time now, the lowest text contrast, the scheme
 // the frame's script reads and the colour on screen 2 px in from the frame's top left corner.
 //
@@ -139,6 +139,8 @@ const WORLDS = {
   usual: { works: 12, airings: Array.from({ length: 12 }, (_, work) => weekly(work, 3 + work)).flat() },
   season: { works: 90, airings: Array.from({ length: 90 }, (_, work) => weekly(work, 2 + (work % 20))).flat() },
   partial: { works: 0, airings: [], fails: true },
+  // AniList refuses the schedule for an hour: the season's next episodes alone, and the line that some may be missing
+  refused: { works: 12, airings: Array.from({ length: 12 }, (_, work) => weekly(work, 3 + work)).flat(), refuses: true },
   next: { works: 1, airings: [{ work: 0, episode: 1, at: tokyo(12, 6, 22) }] },
 }
 
@@ -148,6 +150,7 @@ const anilist = (route, world) => {
   const { variables } = route.request().postDataJSON()
   if (variables.start != null && variables.end != null) {
     if (world.fails) return route.fulfill({ status: 503, headers, body: '' })
+    if (world.refuses) return route.fulfill({ status: 429, headers: { ...headers, 'retry-after': '3600', 'access-control-expose-headers': 'retry-after' }, body: '' })
     const airingSchedules = world.airings.filter(({ at }) => at / 1000 > variables.start && at / 1000 < variables.end)
       .map(({ work, episode, at }) => ({ mediaId: 990_001 + work, episode, airingAt: at / 1000, media: { idMal: null } }))
     return route.fulfill({ headers, json: { data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules } } } })
@@ -206,14 +209,15 @@ const measure = tile => {
     }
     return r.right > innerWidth + 1 || r.left < -1 || r.bottom > innerHeight + 1 ? 'frame' : null
   }
-  const leaves = all.filter(el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
+  // a chip of the month is clipped at its day's edge on purpose, as a phone's calendar does: the day's name counts it
+  const leaves = all.filter(el => !el.matches('.chip') && [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()))
   const text = el => (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 28)
   const cutText = [
     ...leaves.filter(cutBy).map(el => `${name(el)} "${text(el)}" by ${cutBy(el)}`),
     ...leaves.filter(el => /(hidden|clip)/.test(getComputedStyle(el).overflowX) && getComputedStyle(el).textOverflow !== 'ellipsis' && getComputedStyle(el).webkitLineClamp === 'none' && el.scrollWidth > el.clientWidth + 1)
       .map(el => `${name(el)} "${text(el)}" ${el.scrollWidth}>${el.clientWidth}`),
   ]
-  const controls = [...document.querySelectorAll('main button, main input')].filter(visible)
+  const controls = [...document.querySelectorAll('main button, main input, main [role=gridcell][tabindex]')].filter(visible)
   const cut = controls.filter(cutBy).map(c => `${name(c)} "${text(c)}" by ${cutBy(c)}`)
   const small = controls.filter(c => !c.disabled).filter(c => { const r = c.getBoundingClientRect(); return r.width < 44 || r.height < 44 })
     .map(c => `${name(c)} ${Math.round(c.getBoundingClientRect().width)}x${Math.round(c.getBoundingClientRect().height)}`)
@@ -229,7 +233,9 @@ const measure = tile => {
   const lowest = contrast.reduce((l, c) => (!l || c.ratio < l.ratio ? c : l), undefined)
   const q = sel => document.querySelector(sel)
   const ahead = q('main .ahead')
-  const shape = [q('main .editor') && 'settings', q('main .mini') && 'month', q('main .views') && 'switch',
+  const grid = q('main .month-view .month-body')
+  const shape = [q('main .editor') && 'settings', q('main .mini') && 'mini', grid && `${grid.dataset.shape}-${grid.dataset.place}-${q('main .month-grid').dataset.density}`,
+    q('main .views') && `switch${document.querySelectorAll('main .views button').length}`,
     ahead && `${ahead.dataset.step}x${getComputedStyle(ahead).gridTemplateColumns.split(' ').length}`, q('main .empty') && 'empty'].filter(Boolean).join('+')
   const scroller = q('main .list')
   const list = scroller?.getBoundingClientRect()
@@ -280,8 +286,17 @@ const shoot = async job => {
     await page.goto(HOME)
     const frame = page.frame({ name: 'calendar' })
     await frame.waitForSelector('main .bar', { timeout: 30_000 })
-    // the releases, or the settled note of an empty range
-    await frame.waitForSelector(job.data === 'partial' || job.data === 'next' ? 'main .empty .none' : 'main .item', { timeout: 60_000 })
+    // the releases, or the settled note of an empty range or day
+    await frame.waitForSelector(job.data === 'partial' || job.data === 'next' ? 'main .empty .none, main .day-list .none'
+      : job.data === 'refused' ? 'main [role=status]' : 'main .item, main .event, main .day-list .none', { timeout: 60_000 })
+    // a state is photographed once every answer is in, which the season gives after the worker's 30 s for the sources cut off
+    if (['partial', 'next', 'refused'].includes(job.data)) await frame.waitForFunction(() => !document.querySelector('main [aria-busy=true]'), undefined, { timeout: 60_000 })
+    // `press`: the buttons pressed first, by name, as Next month is to draw a month away from today's
+    for (const name of job.press ?? []) {
+      await frame.getByRole('button', { name, exact: true }).click()
+      await frame.waitForFunction(() => !document.querySelector('main [aria-busy=true]'), undefined, { timeout: 60_000 })
+    }
+    if (job.press) await page.mouse.move(0, 0)
     if (job.open) {
       await frame.locator('main .settings').click()
       await frame.waitForSelector('main .editor')

@@ -1,4 +1,4 @@
-// Writes the picture jobs for shoot.mjs: node tools/calendar-widget/jobs.mjs <jobs.json>
+// Writes the picture jobs for shoot.mjs: node tools/calendar-widget/jobs.mjs <jobs.json> [month]
 import { writeFileSync } from 'node:fs'
 
 // The owner's tile is the screenshot's at its 1.5 device px per CSS px: a 7 by 2 tile, its frame 2230 by 546. The
@@ -10,7 +10,28 @@ const job = (name, width, height, data, theme, extra = {}) => ({
   name: `${name}_${width}x${height}_${data}_${theme}-home_${OTHER[theme]}-computer`, width, height, data, theme, system: OTHER[theme], prefs: MONTH, ...extra,
 })
 
-writeFileSync(process.argv[2], JSON.stringify([
+// View Month, saved over the 7 days of Rows: each size class of today's Home and of its grid of 10 rem squares
+// (FKN-2350, each tile less 2 px, and less still where that draws otherwise), the states, the settings, the small
+// month of View Calendar, right to left and at 200 percent text.
+const VIEW = { ...MONTH, layout: 'month', range: 'days' }
+const both = (name, width, height, data, extra = {}) => ['dark', 'light'].map(theme => job(name, width, height, data, theme, { prefs: VIEW, ...extra }))
+const month = [
+  ...[['month-owner', 2230, 546], ['month-2x2', 584, 548], ['month-phone', 358, 548], ['month-large', 1400, 900]].flatMap(([name, width, height]) =>
+    ['few', 'season'].flatMap(data => both(name, width, height, data))),
+  ...[['month-1x2', 284, 548], ['month-2x1', 584, 240], ['month-1x1', 284, 240], ['month-square', 318, 318], ['month-square', 296, 296],
+    ['month-wide', 478, 318], ['month-tall', 318, 638], ['month-tall', 296, 616], ['month-big', 478, 638]].flatMap(([name, width, height]) => both(name, width, height, 'season')),
+  ...both('month-owner-empty', 2230, 546, 'next'),
+  // January, away from today's month: the first day with a release chosen in the ink circle, and Today
+  ...both('month-owner-january', 2230, 546, 'season', { press: ['Next month'] }),
+  ...both('month-2x2-refused', 584, 548, 'refused'),
+  ...both('month-2x2-settings', 584, 548, 'season', { open: true }),
+  ...both('month-owner-rtl', 2230, 546, 'season', { language: 'ar' }),
+  ...both('month-owner-200', 2230, 546, 'season', { text: 2 }),
+  ...[['calendar-owner', 2230, 546], ['calendar-2x2', 584, 548], ['calendar-3x2', 884, 548]].flatMap(([name, width, height]) =>
+    ['dark', 'light'].map(theme => job(name, width, height, 'season', theme))),
+]
+
+writeFileSync(process.argv[2], JSON.stringify(process.argv[3] === 'month' ? month : [
   ...[['01-owner', 2230, 546], ['02-2x2', 584, 548], ['03-phone2', 358, 548]].flatMap(([name, width, height]) =>
     ['few', 'season'].flatMap(data => ['dark', 'light'].map(theme => job(name, width, height, data, theme)))),
   // December holds no release, the next one is in January: the empty range with the small month
