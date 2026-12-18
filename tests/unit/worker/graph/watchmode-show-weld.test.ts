@@ -53,6 +53,13 @@ const members = async (uri: string) => {
   return page?.handles.filter(handle => handle.relation === 'SAME_AS').map(handle => handle.node.uri).sort()
 }
 
+type Named = { title: string, score: number }
+type Drawn = { url: string, score: number }
+const card = async (uri: string) => {
+  const page = await resolveMedia(uri) as unknown as { titles: Named[], covers: Drawn[], startDate?: string | null }
+  return { members: await members(uri), titles: page.titles, covers: page.covers, startDate: page.startDate }
+}
+
 test('each Watchmode show is one card with the TVmaze show of the same IMDb id', async () => {
   expect(await members('tvmaze:169')).toEqual(['imdb:tt0903747', 'tmdb:1396', 'tvmaze:169', 'watchmode:03173903'])
   expect(await members('tvmaze:27845')).toEqual(['imdb:tt2387761', 'tmdb:337563', 'tvmaze:27845', 'watchmode:03317920'])
@@ -65,7 +72,9 @@ test('The Last of Us, a show whose Watchmode id starts 01, is one card with TVma
 // the details the page asks once opened name the show, its year and its links, beside the search hit's same name and year
 test('The Last of Us\'s own details, read after its search, leave every card as it was', async () => {
   const cards = ['tvmaze:169', 'tvmaze:27845', 'tvmaze:46562']
-  const before = await Promise.all(cards.map(members))
+  const before = await Promise.all(cards.map(card))
+  expect(before.map(each => [each.titles.length > 0, each.covers.length > 0, Boolean(each.startDate)]), 'control: every field compared is there')
+    .toEqual(cards.map(() => [true, true, true]))
   const context = { fetch: async () => ({ json: async () => [TLOU_DETAILS] }) }
   const { value } = await (watchmode.resolvers as any).Subscription.media.subscribe(undefined, { input: { uri: 'watchmode:01564613' } }, context).next()
   expect([value.media.titles.map((title: { title: string }) => title.title), value.media.startDate], 'control: the answer names the show').toEqual([['The Last of Us'], '2023'])
@@ -79,13 +88,14 @@ test('The Last of Us\'s own details, read after its search, leave every card as 
   const report = await runPlugins(DEFAULT_PLUGINS, { reason: 'manual' }, { audit: true })
   expect(report.runs.filter(run => run.failed).map(run => `${run.id}: ${run.failed}`)).toEqual([])
   expect(await linked(), 'control: the details were taken in').toEqual(expect.arrayContaining(links))
-  expect(await Promise.all(cards.map(members))).toEqual(before)
+  expect(await Promise.all(cards.map(card))).toEqual(before)
 })
 
 // Inception (2010) opened by its address where nobody searched for it: Netflix and JustWatch (0.2 each) build their rows
 // as their sources do, beside Watchmode's details, recorded 2026-10-13 before posters were read and given the poster the
-// 2026-12-18 answers name, 342 px wide. A film's one episode holds the watch page's picture.
-test('Inception opened by its address alone keeps the pictures and the names its episode had', async () => {
+// 2026-12-18 answers name, 342 px wide. Watchmode's name and poster lead at its 0.25, as its search hit's do once seen, so
+// an address opens as a search shows it. A film's one episode holds the watch page's picture.
+test('Inception opened by its address alone leads with Watchmode\'s name and poster, and its episode keeps its pictures', async () => {
   const netflixTitle = makeMedia({ origin: 'nf', id: '70131314', url: 'https://www.netflix.com/title/70131314' })
   const netflix = makeMedia({
     origin: 'nf', id: '70131314', url: netflixTitle.url, score: 0.2, type: 'MOVIE', categories: ['MOVIE'],
@@ -113,7 +123,17 @@ test('Inception opened by its address alone keeps the pictures and the names its
   expect(report.runs.filter(run => run.failed).map(run => `${run.id}: ${run.failed}`)).toEqual([])
 
   const page = await resolveMedia('nf:70131314') as unknown as { _id: string }
-  expect(await members('nf:70131314'), 'control: one card').toEqual(['jw:99001', 'nf:70131314', 'watchmode:01182444'])
+  const film = await card('nf:70131314')
+  expect(film.members, 'control: one card').toEqual(['jw:99001', 'nf:70131314', 'watchmode:01182444'])
+  expect([
+    film.titles.map(({ title, score }) => `${title} ${score}`),
+    film.covers.map(({ url, score }) => `${url} ${score}`),
+    film.startDate,
+  ]).toEqual([
+    ['Inception 0.25', 'Inception, as JustWatch names it 0.2', 'Inception, as Netflix names it 0.2'],
+    [`${poster} 0.25`, 'https://images.justwatch.com/poster/1/s592/inception.jpg 0.2', 'https://occ.nflxso.net/inception.jpg 0.2'],
+    '2010-07-16',
+  ])
   const episodes = await episodesOf(page._id) as unknown as { thumbnails: { url: string }[], titles: { title: string }[] }[]
   expect(episodes.map(episode => [episode.thumbnails.map(thumbnail => thumbnail.url), episode.titles.map(title => title.title)])).toEqual([[
     ['https://images.justwatch.com/poster/1/s592/inception.jpg', 'https://occ.nflxso.net/inception.jpg'],
