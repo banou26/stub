@@ -50,9 +50,10 @@ const Calendar = ({ value, now, airings, readLists }: { value: Preferences, now:
     if (listsFailed) readLists()
   }
   const frame = useRemSize()
-  // Rows or Calendar is offered only where the small month fits: elsewhere it would change nothing drawn
+  // Rows or Calendar is offered only where the small month fits, and the month is drawn wherever Calendar is chosen
+  // there, a range with no release included: so the choice always changes what is drawn
   const views = roomForMonth(frame.width, frame.height, weeksOf(start, end).length)
-  const month = views && value.layout === 'calendar' && releases.some(release => release.at >= start && release.at < end)
+  const month = views && value.layout === 'calendar'
   const list = useRef<HTMLDivElement>(null)
   // keyboard focus stays in the widget as the settings open and close: on their first button, then back on Settings
   const box = useRef<HTMLDivElement>(null)

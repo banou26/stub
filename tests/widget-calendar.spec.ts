@@ -530,7 +530,10 @@ test('the states: Loading, an empty range with the next release, a partial answe
   const [said, button] = await Promise.all([line.getByRole('status').boundingBox(), again.boundingBox()])
   expect(Math.abs(said!.y + said!.height / 2 - (button!.y + button!.height / 2)), 'on one line').toBeLessThan(4)
   expect(await centred(frame, 'main .none')).toBe(true)
-  await expect(frame.locator('main .mini'), 'no month for an empty range').toHaveCount(0)
+  // the switch is offered where the month fits, so Calendar draws the month for an empty range too
+  await expect(frame.getByRole('group', { name: 'View' })).toBeVisible()
+  await expect(frame.locator('main .mini'), 'the month for an empty range').toBeVisible()
+  await expect(frame.locator('main .mini [data-day="2026-12-16"]'), 'today, with no count').toHaveAccessibleName('Wednesday, December 16, 2026')
   const [asked, seasons] = [windows.length, windows.seasons]
   world = week(3)
   await again.click()
