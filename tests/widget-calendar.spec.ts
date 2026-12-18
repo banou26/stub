@@ -650,39 +650,69 @@ const looks = (frame: Frame) => frame.evaluate(() => {
 })
 
 /**
- * Where Month's list ends: 'ends' with nothing below, else whether its end runs through a line of a release's text, as
- * a person needs to see that more follows, or along the edge between two lines.
+ * Where Month's list ends: 'ends' with nothing below, else whether its end runs through a line of a release's text in
+ * view under the day's line stuck at its top, as a person needs to see that more follows, or along the edge between two
+ * lines. With `whole`, also how many releases are whole under the stuck line, and how much of the next shows.
  */
-const listEnd = (frame: Frame) => frame.locator('main .day-list').evaluate(list => {
-  const end = list.getBoundingClientRect().top + list.clientTop + list.clientHeight
-  if (list.scrollHeight - list.scrollTop - list.clientHeight < 1) return 'ends'
+const listEnd = (frame: Frame, whole = false) => frame.locator('main .day-list').evaluate((list, whole) => {
+  const top = list.getBoundingClientRect().top + list.clientTop
+  const end = top + list.clientHeight
+  const stuck = [...list.querySelectorAll('h3')].find(line => Math.abs(line.getBoundingClientRect().top - top) <= 1)
+  const under = stuck ? stuck.getBoundingClientRect().bottom : top
+  const rows = [...list.querySelectorAll('.event')].map(row => row.getBoundingClientRect()).filter(row => row.bottom > under + 1 && row.top < end - 1)
+  const counted = whole ? `, ${rows.filter(row => row.top >= under - 2 && row.bottom <= end + 1).length} whole and ${rows.some(row => row.bottom > end + 1) ? 'part of the next' : 'no part'}` : ''
+  if (list.scrollHeight - list.scrollTop - list.clientHeight < 1) return `ends${counted}`
   const through = [...list.querySelectorAll('.event .title, .event .meta')].some(text => {
     const { top, bottom } = text.getBoundingClientRect()
-    return end > top + 2 && end < bottom - 2
+    return top >= under && end > top + 2 && end < bottom - 2
   })
-  return through ? 'through a release' : 'on an edge'
-})
+  return `${through ? 'through a release' : 'on an edge'}${counted}`
+}, whole)
 
-/** What Month's list shows first: a release by its day and whether it is out, or a day's line. */
+/**
+ * What Month's list shows first: the day's line stuck at its top over what is right under it, a release by its day and
+ * whether it is out, or a day's line; 'hides part of' where the stuck line covers the top of the release under it.
+ */
 const listOpens = (frame: Frame) => frame.locator('main .day-list').evaluate(list => {
   const top = list.getBoundingClientRect().top + list.clientTop
-  const first = [...list.querySelectorAll<HTMLElement>('h3, .event')].find(row => row.getBoundingClientRect().bottom > top + 1)!
-  return first.matches('.event') ? `${first.dataset.day} ${first.hasAttribute('data-out') ? 'out' : 'to come'}` : first.textContent
+  const stuck = [...list.querySelectorAll<HTMLElement>('h3')].find(line => Math.abs(line.getBoundingClientRect().top - top) <= 1)
+  const under = stuck ? stuck.getBoundingClientRect().bottom : top
+  const first = [...list.querySelectorAll<HTMLElement>('h3, .event')].find(row => row !== stuck && row.getBoundingClientRect().bottom > under + 1)!
+  const said = first.matches('.event') ? `${first.dataset.day} ${first.hasAttribute('data-out') ? 'out' : 'to come'}` : first.textContent
+  if (!stuck) return said
+  // a release's hairline may sit under the line; scroll offsets snap to the device's pixels, so a pixel more may too
+  return `${stuck.textContent} ${first.getBoundingClientRect().top + first.clientTop >= under - 1 ? 'over' : 'hides part of'} ${said}`
 })
+
+/** The tiles whose list under the month is the shortest: a day's line and about a release and a half. */
+const SHORT = ['358x548', '584x548', '478x318', '640x360']
 
 test('Month draws January\'s six weeks as it draws December\'s five on each tile, its head on one line with Today, and a list that shows it goes on', async ({ page, context }) => {
   test.setTimeout(360_000)
   await drawMontserrat(page)
   await serve(context, twoMonths)
-  for (const [width, height] of [[358, 548], [584, 548], [2230, 546], [478, 638], [318, 318], [308, 320], [640, 360], [1400, 900]] as const) {
+  for (const [width, height] of [[358, 548], [584, 548], [2230, 546], [478, 638], [318, 318], [308, 320], [640, 360], [478, 318], [1400, 900]] as const) {
     const where = `${width}x${height}`
     const frame = await open(page, { width, height, prefs: MONTH })
     await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
     const december = await looks(frame)
     expect(december, where).toMatchObject({ head: 52, line: true, whole: true })
     expect(december.air, `${where}: 0.8 rem under the switch`).toBeGreaterThanOrEqual(8)
-    await expect.poll(() => listOpens(frame), `${where}: today's list opens on its first release still to come`).toBe('2026-12-16 to come')
+    await expect.poll(() => listOpens(frame), `${where}: today's list opens on its first release still to come, right under today's line`)
+      .toBe('Today Wed, Dec 16 over 2026-12-16 to come')
     await expect.poll(() => listEnd(frame), where).toBe('through a release')
+    // the shortest lists keep a whole release and a part of the next under the stuck line
+    if (SHORT.includes(where)) await expect.poll(() => listEnd(frame, true), where).toMatch(/^through a release, [1-9]\d* whole and part of the next$/)
+    if (where === '584x548') {
+      // scrolled by the person, a later day's line takes the place of the one before, on the tile's own ground
+      await frame.locator('main .day-list').evaluate(list => {
+        list.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
+        const day = list.querySelector('h3[data-day="2026-12-20"]')!.parentElement!
+        list.scrollTop += day.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop + 100
+      })
+      await expect.poll(() => listOpens(frame), where).toBe('Sun, Dec 20 hides part of 2026-12-20 to come')
+      await expect(frame.locator('main .day-list h3[data-day="2026-12-20"]')).toHaveCSS('background-color', rgb(THEMES.dark.tile))
+    }
     const next = frame.locator('main .month-view .head button').last()
     const january = frame.getByRole('heading', { name: 'January 2027', level: 2 })
     for (let step = 0; step < 6 && !await january.isVisible(); step++) await next.click()
@@ -744,7 +774,7 @@ test('Month\'s list runs from the chosen day to the month\'s end: a quiet month 
   world = { ...world, airings: [{ work: 0, episode: 3, at: paris(16, 9) }, { work: 1, episode: 6, at: paris(16, 12) }, ...world.airings, ...Array.from({ length: 6 }, (_, index) => ({ work: 2, episode: 3 + index, at: paris(17, 8 + index) }))] }
   const frame = await open(page, { width: 318, height: 318, prefs: MONTH })
   await expect(frame.locator('main .day-list .event').first()).toBeAttached({ timeout: 30_000 })
-  await expect.poll(() => listOpens(frame)).toBe('Tomorrow Thu, Dec 17')
+  await expect.poll(() => listOpens(frame)).toBe('Tomorrow Thu, Dec 17 over 2026-12-17 to come')
   await expect.poll(() => listEnd(frame)).toBe('through a release')
   await monthDay(frame, '2026-12-16').focus()
   await page.keyboard.press('Tab')

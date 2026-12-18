@@ -4,7 +4,6 @@ import type { MonthLayout } from './month'
 
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, ListVideo } from 'lucide-react'
-import { Fragment } from 'preact'
 import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
@@ -93,34 +92,45 @@ const style = css`
   .beside > .month-grid { flex: 1; }
 
   .day-list {
-    border-block-start: 1px solid var(--cal-line);
+    --edge: 1px;
+    border-block-start: var(--edge) solid var(--cal-line);
     padding-inline: 0.8rem;
   }
 
   .beside .day-list {
+    --edge: 0px;
     flex: none;
     width: var(--list);
     box-sizing: border-box;
     padding-inline: 0 0.8rem;
-    border-block-start: 0;
   }
 
+  /* each day's line stays at the top on the tile's own ground while its releases scroll under it, until the next
+     day's pushes it out: each day is a box of its own. A z-index keeps it over a release's cover, which is positioned */
   h3 {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: 0 0.8rem;
     margin: 0;
     padding-block: 0.8rem 0.4rem;
+    background: var(--cal-ground);
     font-size: 1.4rem;
     font-weight: 700;
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
 
+  /* the list's own ring is drawn over its outer 2 px (surface.ts), and a stuck line paints over a ring: it sticks
+     under the ring while the list has the focus */
+  .day-list:focus-visible h3 { inset-block-start: calc(2px - var(--edge)); }
+
   h3 .date { font-size: 1.3rem; font-weight: 500; color: var(--cal-dim); }
   h3.today .name { color: var(--cal-today); }
-  .line { border-block-start: 1px solid var(--cal-line); }
+  .day + .day { border-block-start: 1px solid var(--cal-line); }
 
   .events { margin: 0; padding: 0; list-style: none; }
 
@@ -155,7 +165,7 @@ const style = css`
     white-space: nowrap;
   }
 
-  .day-list > .none { font-size: 1.3rem; font-weight: 500; color: var(--cal-dim); padding-block: 0.8rem; }
+  .day > .none { font-size: 1.3rem; font-weight: 500; color: var(--cal-dim); padding-block: 0.8rem; }
 `
 
 /**
@@ -202,33 +212,43 @@ const DayLine = ({ day, now, id }: { day: number, now: number, id?: string }) =>
   const name = dayName(intl, day, now)
   const date = intl.formatDate(day, { weekday: 'short', day: 'numeric', month: 'short', year: new Date(day).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' })
   return (
-    <h3 id={id} className={[!id && 'line', day === dayOf(now) && 'today'].filter(Boolean).join(' ') || undefined} data-day={dateOf(day)}>
+    <h3 id={id} className={day === dayOf(now) ? 'today' : undefined} data-day={dateOf(day)}>
       <span className="name">{name}</span>{name !== date && <>{' '}<span className="date">{date}</span></>}
     </h3>
   )
 }
 
+/** How far down from `top` the day's line stuck at the top of a list reaches, 0 with none there. */
+const stuckUnder = (box: HTMLElement, top: number) => Math.max(0, ...[...box.querySelectorAll('h3')].map(line => {
+  const { top: from, bottom } = line.getBoundingClientRect()
+  return from <= top + 1 ? bottom - top : 0
+}))
+
 /**
- * Opens the list `box` at its top, or with `ahead` on the first release of its first day still to come, else at its
- * next day's line. Then, where the list goes on below, it ends through a line of a release's title or of what it is,
- * so a person sees that more follows: an end in the air between two lines, or between two releases, shortens the list
- * to the middle of the line above it.
+ * Opens the list `box` at its top, or with `ahead` on the first release of its first day still to come, right under
+ * that day's line stuck at the top, else at its next day's line. Then, where the list goes on below, it ends through a
+ * line of a release's title or of what it is, so a person sees that more follows: an end in the air between two lines,
+ * or between two releases, shortens the list to the middle of the line above it. Only lines in view under the stuck
+ * line count.
  */
 const place = (box: HTMLElement, ahead: boolean) => {
   box.style.maxBlockSize = ''
   const own = box.querySelector('#day-title + .events')
-  const target = ahead && own ? own.querySelector<HTMLElement>(':scope > :not([data-out])') ?? box.querySelector<HTMLElement>('.line') : undefined
+  const first = ahead && own ? own.querySelector<HTMLElement>(':scope > :not([data-out])') : undefined
+  const target = first ?? (ahead && own ? box.querySelector<HTMLElement>('.day + .day') : undefined)
   const outer = box.getBoundingClientRect()
   const top = outer.top + box.clientTop
-  box.scrollTop = target ? target.getBoundingClientRect().top - top + box.scrollTop + target.clientTop : 0
+  const line = first ? box.querySelector<HTMLElement>('#day-title')!.getBoundingClientRect().height : 0
+  box.scrollTop = target ? target.getBoundingClientRect().top - top + box.scrollTop + target.clientTop - line : 0
   if (box.scrollHeight - box.scrollTop - box.clientHeight < 1) return
   const end = top + box.clientHeight
+  const shown = top + stuckUnder(box, top)
   // each line of text of the releases in view, a title of two lines as two
   const lines = [...box.querySelectorAll<HTMLElement>('.event .title, .event .meta')].flatMap(text => {
     const { top: from, height } = text.getBoundingClientRect()
     const count = Math.max(1, Math.round(height / (parseFloat(getComputedStyle(text).lineHeight) || height)))
     return Array.from({ length: count }, (_, index) => ({ from: from + index * height / count, height: height / count }))
-  }).filter(({ from }) => from >= top)
+  }).filter(({ from }) => from >= shown)
   if (lines.some(({ from, height }) => end > from + height * 0.3 && end < from + height * 0.7)) return
   const above = lines.findLast(({ from, height }) => from + height / 2 <= end)
   if (above) box.style.maxBlockSize = `${above.from + above.height / 2 - outer.top}px`
@@ -236,8 +256,9 @@ const place = (box: HTMLElement, ahead: boolean) => {
 
 /**
  * The list under or beside the month, from the chosen day to the month's end: the chosen day's line and its releases,
- * else No releases, then the notes of those days (Notes), then each later day with a release under its own line. A
- * month with none from the chosen day on says No releases and the next release after it. It is a region named by the
+ * else No releases, then the notes of those days (Notes), then each later day with a release under its own line, which
+ * stays at the top while the day's releases scroll under it. A month with none from the chosen day on says No releases
+ * and the next release after it. It is a region named by the
  * chosen day, and alone scrolls; until the person scrolls it, it opens as place() says, today at what is still to come.
  */
 const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
@@ -264,6 +285,9 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
     const element = box.current
     if (!element) return
     const settle = () => {
+      // a control the focus moves to scrolls into view under the tallest day's line, its ring whole
+      const line = Math.max(0, ...[...element.querySelectorAll('h3')].map(each => each.getBoundingClientRect().height))
+      element.style.scrollPaddingBlockStart = `calc(${line}px + 0.6rem)`
       if (moved.current) element.style.maxBlockSize = ''
       else place(element, day === today)
     }
@@ -284,11 +308,13 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
       className="day-list scroll" css={rowsStyle} ref={box} role="region" aria-labelledby="day-title" tabIndex={overflows ? 0 : undefined}
       aria-busy={notes.loading ? 'true' : undefined} onWheel={leave} onTouchStart={leave} onPointerDown={leave} onKeyDown={leave}
     >
-      <DayLine id="day-title" day={day} now={now}/>
-      {own.length > 0 && rows(own)}
-      {own.length === 0 && !quiet && <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
-      <Notes notes={notes} now={now} more={more} retry={retry} Row={EventRow}/>
-      {later.map(([at, held]) => <Fragment key={at}><DayLine day={at} now={now}/>{rows(held)}</Fragment>)}
+      <div className="day">
+        <DayLine id="day-title" day={day} now={now}/>
+        {own.length > 0 && rows(own)}
+        {own.length === 0 && !quiet && <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
+        <Notes notes={notes} now={now} more={more} retry={retry} Row={EventRow}/>
+      </div>
+      {later.map(([at, held]) => <div key={at} className="day"><DayLine day={at} now={now}/>{rows(held)}</div>)}
     </div>
   )
 }

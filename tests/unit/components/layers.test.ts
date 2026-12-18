@@ -109,6 +109,10 @@ const LOCAL: Record<string, { values: number[], why: string }> = {
     values: [1],
     why: "a day's heading, held at the top while its releases scroll under it, over their covers, which are positioned to hold the On my list mark",
   },
+  'src/widget-calendar/month-view.tsx': {
+    values: [1],
+    why: "a day's line of Month's list, held at the top while its releases scroll under it, over their covers, which are positioned to hold the On my list mark",
+  },
   'src/router/read/panel.tsx': {
     values: [2],
     why: "inside the reader's chapter panel: its heading, kept at its top, over the rows' icons at 1 scrolling under it",
