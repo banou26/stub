@@ -136,14 +136,13 @@ const style = css`
 
   .event {
     display: grid;
-    grid-template-columns: 0.4rem minmax(0, 1fr) auto;
+    grid-template-columns: 0.4rem 3.2rem minmax(0, 1fr) auto;
     align-items: start;
     column-gap: 1.2rem;
     padding-block: 0.8rem;
     border-block-start: 1px solid var(--cal-line);
 
     &:first-child { border-block-start: 0; }
-    &.covered { grid-template-columns: 0.4rem 3.2rem minmax(0, 1fr) auto; }
   }
 
   .stripe { align-self: stretch; min-height: 3.2rem; border-radius: 0.2rem; background: var(--mark); }
@@ -152,8 +151,6 @@ const style = css`
   /* one line under the month, with an ellipsis, which a right to left page keeps where a line clamp drops it */
   .event .title { display: block; white-space: nowrap; text-overflow: ellipsis; }
   .beside .event .title { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; }
-  .event .meta { display: flex; align-items: center; gap: 0.4rem; }
-  .event .meta svg { flex: none; width: 1.2rem; height: 1.2rem; }
 
   .event .when {
     display: grid;
@@ -169,11 +166,11 @@ const style = css`
 `
 
 /**
- * A release of the list: a stripe in its title's colour, its title and what it is, and at the end its time and, once
- * out, Aired, as a release of the list says it. A release of another day than `day` (the next one after an empty month)
- * says its day over its time. With `cover`, its cover between the stripe and the title.
+ * A release of the list: a stripe in its title's colour, its cover with the list's mark when it is on the viewer's
+ * list, its title and what it is, and at the end its time and, once out, Aired, as a release of the list says it. A
+ * release of another day than `day` (the next one after an empty month) says its day over its time.
  */
-export const EventRow = ({ release, now, day, cover = false }: { release: Release, now: number, day?: number, cover?: boolean }) => {
+export const EventRow = ({ release, now, day }: { release: Release, now: number, day?: number }) => {
   const intl = useIntl()
   const at = dayOf(release.at)
   const time = release.dateOnly ? undefined : intl.formatTime(release.at, { timeStyle: 'short' })
@@ -184,16 +181,14 @@ export const EventRow = ({ release, now, day, cover = false }: { release: Releas
   const [first, second] = day === undefined || at !== day ? [dayName(intl, at, now), time] : [time, aired]
   const mine = release.listed && intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })
   return (
-    <li className={`event hue-${hueOf(release.uri)}${cover ? ' covered' : ''}`} data-day={dateOf(at)} data-out={out ? '' : undefined}>
+    <li className={`event hue-${hueOf(release.uri)}`} data-day={dateOf(at)} data-out={out ? '' : undefined}>
       <span className="stripe" aria-hidden="true"/>
-      {cover && (
-        <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
-          {mine && <span className="mine" role="img" aria-label={mine}><ListVideo size={12} aria-hidden="true"/></span>}
-        </span>
-      )}
+      <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
+        {mine && <span className="mine" role="img" aria-label={mine}><ListVideo size={12} aria-hidden="true"/></span>}
+      </span>
       <span className="text">
         <span className="title">{release.title}</span>
-        <span className="meta">{episodeText(intl, release)}{mine && !cover && <ListVideo role="img" aria-label={mine}/>}</span>
+        <span className="meta">{episodeText(intl, release)}</span>
       </span>
       <span className="when">
         {first && <time dateTime={release.dateOnly ? dateOf(at) : new Date(release.at).toISOString()}>{first}</time>}
@@ -261,9 +256,9 @@ const place = (box: HTMLElement, ahead: boolean) => {
  * and the next release after it. It is a region named by the
  * chosen day, and alone scrolls; until the person scrolls it, it opens as place() says, today at what is still to come.
  */
-const Agenda = ({ day, end, releases, now, notes, more, retry, connect, cover, room }: {
+const Agenda = ({ day, end, releases, now, notes, more, retry, connect, room }: {
   day: number, end: number, releases: readonly Release[], now: number, notes: Notes, more?: () => void, retry: () => void,
-  connect?: () => void, cover: boolean, room: string,
+  connect?: () => void, room: string,
 }) => {
   const intl = useIntl()
   const today = dayOf(now)
@@ -295,11 +290,11 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, connect, cover, r
     const observer = new ResizeObserver(settle)
     for (const child of element.children) observer.observe(child)
     return () => observer.disconnect()
-  }, [drawn, today, room, cover])
+  }, [drawn, today, room])
   const leave = () => { moved.current = true }
   const rows = (held: readonly Release[]) => (
     <ol className="events">
-      {held.map(release => <EventRow key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now} day={dayOf(release.at)} cover={cover}/>)}
+      {held.map(release => <EventRow key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now} day={dayOf(release.at)}/>)}
     </ol>
   )
   const quiet = notes.loading || notes.none || notes.waiting
@@ -325,12 +320,11 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, connect, cover, r
  * the whole month does not fit, the week of the chosen day, and the buttons go a week at a time (stepWeek). The month is
  * a grid a keyboard walks (MonthGrid): the arrows go on into the next month, Page Up and Page Down to the month before
  * and after. `releases` are those of the month and after it; `notes` says the notes of the list from a day to the
- * month's end (notesOf). With `cover`, the list's releases show their covers; `connect` opens the trackers from under
- * No releases.
+ * month's end (notesOf); `connect` opens the trackers from under No releases.
  */
-export const MonthView = ({ state, show, first, weekend, releases, now, settled, notes, more, retry, connect, cover = false }: {
+export const MonthView = ({ state, show, first, weekend, releases, now, settled, notes, more, retry, connect }: {
   state: MonthState, show: (state: MonthState) => void, first: number, weekend: readonly number[], releases: readonly Release[],
-  now: number, settled: boolean, notes: (from: number) => Notes, more?: () => void, retry: () => void, connect?: () => void, cover?: boolean,
+  now: number, settled: boolean, notes: (from: number) => Notes, more?: () => void, retry: () => void, connect?: () => void,
 }) => {
   const intl = useIntl()
   const { start, end } = monthOf(state.anchor)
@@ -385,7 +379,7 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
           }}
         />
         <Agenda
-          day={chosen} end={end} releases={releases} now={now} notes={notes(chosen)} more={more} retry={retry} connect={connect} cover={cover}
+          day={chosen} end={end} releases={releases} now={now} notes={notes(chosen)} more={more} retry={retry} connect={connect}
           room={`${room.width} ${room.height}`}
         />
       </div>

@@ -1,6 +1,5 @@
-// Writes the picture jobs for shoot.mjs: node tools/calendar-widget/jobs.mjs <jobs.json> [month | covers | trackers | reached]
-// (covers: Month's list with its covers, for a build whose MonthView is given `cover`; trackers: for a build of
-// build.mjs --lists)
+// Writes the picture jobs for shoot.mjs: node tools/calendar-widget/jobs.mjs <jobs.json> [month | trackers | reached]
+// (trackers: for a build of build.mjs --lists)
 import { writeFileSync } from 'node:fs'
 
 // The owner's tile is the screenshot's at its 1.5 device px per CSS px: a 7 by 2 tile, its frame 2230 by 546. The
@@ -45,8 +44,6 @@ const month = [
     ['dark', 'light'].map(theme => job(name, width, height, 'season', theme))),
 ]
 
-const covers = [...both('month-2x2-covers', 584, 548, 'season'), ...both('month-owner-covers', 2230, 546, 'few')]
-
 // The settings' Trackers page in a build of build.mjs --lists (./lists.ts), AniList and MyAnimeList connected: with the
 // controls where Home opens a link (-link) and without, in each size class, right to left and at 200 percent text
 const PAGE = { trackers: true, sessions: ['anilist', 'mal'] }
@@ -67,7 +64,7 @@ const reached = [
   ...both('trackers-empty-month', 584, 548, 'season', { prefs: { ...VIEW, ...MINE } }),
   ...both('trackers-empty-owner-month', 2230, 546, 'season', { prefs: { ...VIEW, ...MINE } }),
 ]
-const named = { month, covers, trackers, reached }
+const named = { month, trackers, reached }
 
 writeFileSync(process.argv[2], JSON.stringify(named[process.argv[3]] ?? [
   ...[['01-owner', 2230, 546], ['02-2x2', 584, 548], ['03-phone2', 358, 548]].flatMap(([name, width, height]) =>

@@ -18,6 +18,7 @@ const HOME = 'https://home.example.test'
 const FKN_HOME = 'https://fkn.app'
 const OSRA = `${FKN_HOME}/spec-osra.js`
 const APP = 'https://calendar.example.test'
+const COVERS = 'https://covers.example.test'
 const KEY = 'stub.calendar.widget'
 /** Home's frames, each its tile less 2 px: the smallest, 1 by 1, a phone's, 2 by 1, 1 by 2, a phone's two, 2 by 2, 3 by 2, the owner's 7 by 2 and the largest. */
 const FRAMES = [[246, 238], [284, 240], [358, 240], [584, 240], [284, 548], [358, 548], [584, 548], [884, 548], [2230, 546], [3526, 1162]] as const
@@ -38,9 +39,10 @@ type Airing = { work: number, episode: number, at: number }
 /**
  * What AniList answers: the season's works by title, every airing of them, and whether the schedule answers, fails, or
  * refuses its second page asking to wait no time; with `perPage`, the schedule comes in pages of that many. With
- * `season: 'refuses'`, AniList refuses the season's listing, asking to wait no time.
+ * `season: 'refuses'`, AniList refuses the season's listing, asking to wait no time. With `covers`, each work has a
+ * cover at COVERS, which answers a picture.
  */
-type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number, season?: 'refuses' }
+type World = { titles: string[], airings: Airing[], schedule: 'answers' | 'fails' | 'refuses', perPage?: number, season?: 'refuses', covers?: boolean }
 
 /** `count` releases still to come over the next six days, after two out earlier today, over at most 50 works. */
 const week = (count: number): World => {
@@ -136,7 +138,7 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type, accept', 'access-control-allow-methods': 'POST, OPTIONS' }
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers, body: '' })
     const { variables } = route.request().postDataJSON() as { variables: { season?: string, seasonYear?: number, page?: number, start?: number, end?: number } }
-    const { titles, airings, schedule, perPage = Infinity, season } = world()
+    const { titles, airings, schedule, perPage = Infinity, season, covers } = world()
     if (variables.start != null && variables.end != null) {
       windows.push([variables.start, variables.end])
       const page = variables.page ?? 1
@@ -157,6 +159,7 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
       return {
         id: 990_001 + work, type: 'ANIME', format: 'TV', status: 'RELEASING', episodes: 24, isAdult: false, popularity: 100_000 - work,
         title: { english: title }, season: variables.season, seasonYear: variables.seasonYear,
+        ...covers ? { coverImage: { extraLarge: `${COVERS}/${work}.svg` } } : {},
         ...next ? { nextAiringEpisode: { episode: next.episode, airingAt: next.at / 1000 } } : {},
       }
     })
@@ -167,6 +170,7 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
     const { origin, pathname } = new URL(route.request().url())
     if (origin === 'https://graphql.anilist.co') return anilist(route)
     if (origin === HOME) return route.fulfill({ contentType: 'text/html', body: home(theme) })
+    if (origin === COVERS) return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5 7"><rect width="5" height="7" fill="#46a"/></svg>' })
     if (fkn && route.request().url() === OSRA) return route.fulfill({ path: join(ROOT, 'node_modules', 'osra', 'build', 'index.js'), contentType: 'text/javascript' })
     if (fkn && origin === FKN_HOME && pathname === '/') return route.fulfill({ contentType: 'text/html', body: home(theme) + broker(fkn.opens) })
     if (origin !== APP) return route.abort()
@@ -613,9 +617,9 @@ test('Month is a grid a keyboard walks: one Tab stop at today, arrows, Home and 
   await expect(frame.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0)
 })
 
-test('a press on a day of Month chooses it and its list starts there, that day\'s releases by their time and then each later day\'s under its line; a press on a release goes nowhere', async ({ page, context }) => {
+test('a press on a day of Month chooses it and its list starts there, that day\'s releases by their time, each with its cover, and then each later day\'s under its line; a press on a release goes nowhere', async ({ page, context }) => {
   await drawMontserrat(page)
-  await serve(context, () => week(40))
+  await serve(context, () => ({ ...week(40), covers: true }))
   for (const [width, height] of [[2230, 546], [584, 548]] as const) {
     const frame = await open(page, { width, height, prefs: MONTH })
     await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
@@ -638,6 +642,13 @@ test('a press on a day of Month chooses it and its list starts there, that day\'
     await expect(list.getByRole('heading'), 'each day under its own line').toHaveText([...new Set(days)].map(date => new RegExp(`Dec ${Number(date.slice(8))}$`)))
     const times = await list.locator('.event time').evaluateAll(times => times.map(time => time.getAttribute('datetime')!))
     expect(times, 'by their time').toEqual([...times].sort())
+    const covers = await list.locator('.event').evaluateAll(rows => rows.map(row => {
+      const box = (part: string) => row.querySelector(part)!.getBoundingClientRect()
+      const cover = box('.cover')
+      const size = `${Math.round(cover.width)} by ${Math.round(cover.height * 10) / 10}`
+      return `${size}, ${box('.stripe').right <= cover.left && cover.right <= box('.text').left ? 'between' : 'not between'}, ${getComputedStyle(row.querySelector('.cover')!).backgroundImage}`
+    }))
+    for (const cover of covers) expect(cover, `${width}x${height}: a release's cover between its stripe and its title`).toMatch(/^32 by 44\.8, between, url\("https:\/\/covers\.example\.test\/\d+\.svg"\)$/)
     await expect(list.locator('.event .when').first(), 'a time to come, and no Aired').not.toContainText('Aired')
     await list.locator('.event').first().click()
     expect(frame.url(), 'a release goes nowhere').toBe(`${APP}/`)
