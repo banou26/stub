@@ -17,8 +17,12 @@ export type WidgetStatus = typeof STATUSES[number]
 /** Presets follow the local date. Both ends of a custom range are inclusive. */
 export type Range = 'today' | 'days' | 'week' | 'month' | { from: string, to: string }
 
+/** Rows, the list beside a small month (Calendar), and the month itself (Month), which draws a month whatever the range. */
+export const LAYOUTS = ['rows', 'calendar', 'month'] as const
+export type Layout = typeof LAYOUTS[number]
+
 export type Preferences = {
-  layout: 'rows' | 'calendar'
+  layout: Layout
   categories: readonly WidgetCategory[]
   statuses: readonly WidgetStatus[]
   range: Range
@@ -58,15 +62,22 @@ const defaults = (): Preferences => ({
   layout: 'rows', categories: ['ANIME'], statuses: [readCalendarFilter()], range: 'days',
 })
 
-/** A bad or newer setting must not issue an unbounded schedule request. */
+/**
+ * A bad or newer setting must not issue an unbounded schedule request. A view this build does not know, saved by a
+ * newer one, draws Rows and keeps the rest; 0.0.145 and the builds before Month read a saved Month as no setting at
+ * all, and draw the defaults until the person saves.
+ */
 export const readPreferences = (): Preferences => {
   try {
     const { categories, statuses, layout, range } = JSON.parse(settings.getItem(WIDGET_CALENDAR_KEY) ?? '{}') as Preferences
     const selected = CATEGORIES.filter(value => Array.isArray(categories) && categories.includes(value))
     const tabs = STATUSES.filter(value => Array.isArray(statuses) && statuses.includes(value))
-    if (selected.length && tabs.length && (layout === 'rows' || layout === 'calendar') &&
+    if (selected.length && tabs.length &&
       (range === 'days' || range === 'week' || range === 'today' || range === 'month' || validCustom(range))) {
-      return { layout, categories: selected, statuses: tabs[0] === 'ALL' || tabs[0] === 'LISTED' ? [tabs[0]] : tabs, range }
+      return {
+        layout: LAYOUTS.includes(layout) ? layout : 'rows',
+        categories: selected, statuses: tabs[0] === 'ALL' || tabs[0] === 'LISTED' ? [tabs[0]] : tabs, range,
+      }
     }
   } catch {}
   return defaults()

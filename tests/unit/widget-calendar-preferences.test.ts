@@ -43,3 +43,15 @@ test('the widget has a separate synced preference, validates older settings and 
     expect(readPreferences()).toEqual({ statuses: ['ALL'], categories: ['ANIME'], layout: 'rows', range: 'days' })
   }
 })
+
+test('Month is kept as saved, and a view a newer build saved draws Rows and keeps every other choice', () => {
+  let text = ''
+  vi.stubGlobal('localStorage', { getItem: (key: string) => key === WIDGET_CALENDAR_KEY ? text : null })
+  const saved = { statuses: ['WATCHING'], categories: ['ANIME'], range: 'days', layout: 'month' }
+  text = JSON.stringify(saved)
+  expect(readPreferences()).toEqual(saved)
+  for (const layout of ['agenda', 3, null, undefined]) {
+    text = JSON.stringify({ ...saved, layout })
+    expect(readPreferences(), String(layout)).toEqual({ ...saved, layout: 'rows' })
+  }
+})
