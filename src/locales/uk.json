@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} людина стежить за вами.} few {{count} людини стежать за вами.} many {{count} людей стежать за вами.} other {{count} людини стежать за вами.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {готові: {count}} few {готові: {count}} many {готові: {count}} other {готові: {count}}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} реліз на {name}} few {{count} релізи на {name}} many {{count} релізів на {name}} other {{count} релізу на {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} реліз, {date}} few {{count} релізи, {date}} many {{count} релізів, {date}} other {{count} релізу, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} джерело} few {{count} джерела} many {{count} джерел} other {{count} джерела}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {недоступно: {count}} few {недоступно: {count}} many {недоступно: {count}} other {недоступно: {count}}}",
   "{count} ep": "{count} сер.",

@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} persoon volgt je.} other {{count} personen volgen je.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {{count} klaar} other {{count} klaar}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} release op {name}} other {{count} releases op {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} bron} other {{count} bronnen}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {{count} niet beschikbaar} other {{count} niet beschikbaar}}",
   "{count} ep": "{count} afl.",

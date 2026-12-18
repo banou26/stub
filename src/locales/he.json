@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {אדם אחד עוקב אחריכם.} two {שני אנשים עוקבים אחריכם.} other {{count} אנשים עוקבים אחריכם.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {מוכנים: {count}} two {מוכנים: {count}} other {מוכנים: {count}}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {גרסה אחת ב-{name}} two {שתי גרסאות ב-{name}} other {{count} גרסאות ב-{name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {עדכון אחד, {date}} two {שני עדכונים, {date}} other {{count} עדכונים, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {מקור אחד} two {שני מקורות} other {{count} מקורות}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {לא זמינים: {count}} two {לא זמינים: {count}} other {לא זמינים: {count}}}",
   "{count} ep": "פרקים: {count}",

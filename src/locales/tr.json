@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} kişi sizi takip ediyor.} other {{count} kişi sizi takip ediyor.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {{count} kişi hazır} other {{count} kişi hazır}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{name} üzerinde {count} sürüm} other {{name} üzerinde {count} sürüm}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} yayın, {date}} other {{count} yayın, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} kaynak} other {{count} kaynak}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {{count} kullanılamıyor} other {{count} kullanılamıyor}}",
   "{count} ep": "{count} bölüm",

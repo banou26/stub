@@ -52,10 +52,10 @@ const style = css`
 `
 
 /**
- * The range's whole Monday weeks as a small calendar of 44 px days beside the list, with one Tab stop: arrow keys,
- * Home and End move between the days of the range (moveDay), and pressing a day brings the list to it (`pick`). A day
- * holding releases has a dot under its date and says how many; today is outlined. Days outside the range are dim and
- * cannot be pressed.
+ * The range's whole Monday weeks as a small calendar of 44 px days beside the list, a group named Calendar with one
+ * Tab stop: arrow keys, Home and End move between the days of the range (moveDay), and pressing a day brings the list
+ * to it (`pick`). A day holding releases has a dot under its date and says how many before its date; today is
+ * outlined. Days outside the range are dim and cannot be pressed.
  */
 export const MiniMonth = ({ start, end, releases, now, pick }: {
   start: number, end: number, releases: readonly Release[], now: number, pick: (day: number) => void,
@@ -79,22 +79,23 @@ export const MiniMonth = ({ start, end, releases, now, pick }: {
     choose(target)
   }
   const weeks = weeksOf(start, end)
+  const thisYear = new Date(now).getFullYear()
   return (
-    <div className="mini" css={style} ref={box} onKeyDown={move}>
+    <div className="mini" css={style} ref={box} onKeyDown={move} role="group" aria-label={intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })}>
       {weeks[0]!.map(day => <span key={day} className="weekday" aria-hidden="true">{intl.formatDate(day, { weekday: 'narrow' })}</span>)}
       {weeks.flat().map(day => {
         const out = day < start || day >= end
         const next = addDays(day, 1)
         const count = out ? 0 : releases.filter(release => release.at >= day && release.at < next).length
-        const name = intl.formatDate(day, { dateStyle: 'full' })
+        const date = intl.formatDate(day, { weekday: 'long', month: 'long', day: 'numeric', year: new Date(day).getFullYear() === thisYear ? undefined : 'numeric' })
         return (
           <button
             key={day} type="button" data-day={dateOf(day)} className={['day', day === today && 'today', count && 'held'].filter(Boolean).join(' ')}
             aria-current={day === today ? 'date' : undefined} disabled={out} tabIndex={day === current ? 0 : -1}
             aria-label={count ? intl.formatMessage({
-              id: '{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}',
-              defaultMessage: '{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}',
-            }, { count, name }) : name}
+              id: '{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}',
+              defaultMessage: '{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}',
+            }, { count, date }) : intl.formatDate(day, { dateStyle: 'full' })}
             onClick={() => { choose(day); pick(day) }}
           >
             <span aria-hidden="true">{intl.formatNumber(new Date(day).getDate())}</span>

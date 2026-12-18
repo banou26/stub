@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {Sleduje vás {count} osoba.} few {Sledují vás {count} osoby.} other {Sleduje vás {count} osob.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {připraveno: {count}} few {připraveno: {count}} other {připraveno: {count}}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} vydání na {name}} few {{count} vydání na {name}} other {{count} vydání na {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} premiéra, {date}} few {{count} premiéry, {date}} other {{count} premiér, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} zdroj} few {{count} zdroje} other {{count} zdrojů}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {nedostupné: {count}} few {nedostupné: {count}} other {nedostupné: {count}}}",
   "{count} ep": "{count} d.",

@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} άτομο σας ακολουθεί.} other {{count} άτομα σας ακολουθούν.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {έτοιμοι: {count}} other {έτοιμοι: {count}}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} έκδοση στο {name}} other {{count} εκδόσεις στο {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} κυκλοφορία, {date}} other {{count} κυκλοφορίες, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} πηγή} other {{count} πηγές}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {{count} μη διαθέσιμη} other {{count} μη διαθέσιμες}}",
   "{count} ep": "{count} επ.",

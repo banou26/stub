@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, other {{count} orang mengikuti Anda.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, other {{count} siap}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, other {{count} rilis di {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, other {{count} rilis, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, other {{count} sumber}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, other {{count} tidak tersedia}}",
   "{count} ep": "{count} ep",

@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, zero {لا يتابعك أحد.} one {شخص واحد يتابعك.} two {شخصان يتابعانك.} few {{count} أشخاص يتابعونك.} many {{count} شخصًا يتابعونك.} other {{count} شخص يتابعونك.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, zero {جاهز: {count}} one {جاهز: {count}} two {جاهز: {count}} few {جاهز: {count}} many {جاهز: {count}} other {جاهز: {count}}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, zero {{count} إصدار على {name}} one {إصدار واحد على {name}} two {إصداران على {name}} few {{count} إصدارات على {name}} many {{count} إصدارًا على {name}} other {{count} إصدار على {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, zero {{count} إصدار، {date}} one {إصدار واحد، {date}} two {إصداران، {date}} few {{count} إصدارات، {date}} many {{count} إصدارًا، {date}} other {{count} إصدار، {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, zero {{count} مصدر} one {مصدر واحد} two {مصدران} few {{count} مصادر} many {{count} مصدرًا} other {{count} مصدر}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, zero {غير متاح: {count}} one {غير متاح: {count}} two {غير متاح: {count}} few {غير متاح: {count}} many {غير متاح: {count}} other {غير متاح: {count}}}",
   "{count} ep": "الحلقات: {count}",

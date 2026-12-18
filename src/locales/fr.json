@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} personne vous suit.} other {{count} personnes vous suivent.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {{count} prêt} other {{count} prêts}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} version sur {name}} other {{count} versions sur {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} sortie, {date}} other {{count} sorties, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} source} other {{count} sources}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {{count} indisponible} other {{count} indisponibles}}",
   "{count} ep": "{count} ép.",

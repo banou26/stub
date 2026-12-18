@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} व्यक्ति आपके साथ चल रहा है।} other {{count} लोग आपके साथ चल रहे हैं।}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {{count} तैयार} other {{count} तैयार}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{name} पर {count} रिलीज़} other {{name} पर {count} रिलीज़}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} रिलीज़, {date}} other {{count} रिलीज़, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} सोर्स} other {{count} सोर्स}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {{count} उपलब्ध नहीं} other {{count} उपलब्ध नहीं}}",
   "{count} ep": "{count} एपि.",

@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, other {有{count}人正在跟随你。}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, other {{count}人已就绪}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, other {{name} 上的{count}个版本}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, other {{count}个更新，{date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, other {{count}个来源}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, other {{count}个不可用}}",
   "{count} ep": "{count}集",

@@ -363,7 +363,8 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
   await expect(day('2026-12-16')).toHaveAttribute('aria-current', 'date')
   await expect(day('2026-11-30'), 'a day outside the month').toBeDisabled()
   await expect(day('2026-12-30'), 'no release that day').toHaveAccessibleName('Wednesday, December 30, 2026')
-  await expect(day('2026-12-18')).toHaveAccessibleName(/^\d+ releases on Friday, December 18, 2026$/)
+  await expect(day('2026-12-18')).toHaveAccessibleName(/^\d+ releases, Friday, December 18$/)
+  await expect(frame.getByRole('group', { name: 'Calendar', exact: true }).getByRole('button'), 'the month\'s days, in a group').toHaveCount(35)
   expect(await month.locator('button[tabindex="0"]').count(), 'one Tab stop').toBe(1)
   expect(await frame.evaluate(() => getComputedStyle(document.querySelector('main .mini')!).getPropertyValue('direction')), 'left to right').toBe('ltr')
   const [monthBox, listBox] = await Promise.all([month.boundingBox(), frame.locator('main .list').boundingBox()])
@@ -409,6 +410,23 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
   await frame.getByRole('button', { name: 'Calendar', exact: true }).click()
   await expect(month).toBeVisible()
   expect(windows.length, 'Rows or Calendar draws the same releases, asking nothing again').toBe(asked)
+})
+
+test('a day of the small month says how many releases before its date, in the viewer\'s language, and a day with none its date alone', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3))
+  for (const [language, names] of [
+    ['en', ['2 releases, Wednesday, December 16', '1 release, Friday, December 18', 'Thursday, December 17, 2026']],
+    ['fr', ['2 sorties, mercredi 16 décembre', '1 sortie, vendredi 18 décembre', 'jeudi 17 décembre 2026']],
+  ] as const) {
+    const frame = await open(page, { width: 2230, height: 546, prefs: SAVED, language })
+    const month = frame.locator('main .mini')
+    await expect(month).toBeVisible({ timeout: 30_000 })
+    await expect(items(frame)).toHaveCount(5, { timeout: 30_000 })
+    for (const [date, name] of [['16', names[0]], ['18', names[1]], ['17', names[2]]] as const) {
+      await expect(month.locator(`[data-day="2026-12-${date}"]`), language).toHaveAccessibleName(name)
+    }
+  }
 })
 
 test('right to left in Arabic: the month at the start side, its arrows mirrored, nothing sideways', async ({ page, context }) => {

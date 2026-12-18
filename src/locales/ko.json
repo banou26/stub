@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, other {{count}명이 나를 따라 시청 중이에요.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, other {준비됨 {count}명}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, other {{name}의 릴리스 {count}개}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, other {공개 일정 {count}건, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, other {소스 {count}개}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, other {{count}개 사용 불가}}",
   "{count} ep": "{count}화",

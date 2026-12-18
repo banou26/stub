@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} người đang theo bạn.} other {{count} người đang theo bạn.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {{count} sẵn sàng} other {{count} sẵn sàng}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} bản phát hành trên {name}} other {{count} bản phát hành trên {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} bản phát hành, {date}} other {{count} bản phát hành, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} nguồn} other {{count} nguồn}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {{count} không khả dụng} other {{count} không khả dụng}}",
   "{count} ep": "{count} tập",

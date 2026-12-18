@@ -773,6 +773,7 @@
   "{count, plural, one {{count} person is following you.} other {{count} people are following you.}}": "{count, plural, one {{count} persoană vă urmărește.} few {{count} persoane vă urmăresc.} other {{count} de persoane vă urmăresc.}}",
   "{count, plural, one {{count} ready} other {{count} ready}}#followers ready to play": "{count, plural, one {pregătiți: {count}} few {pregătiți: {count}} other {pregătiți: {count}}}",
   "{count, plural, one {{count} release on {name}} other {{count} releases on {name}}}": "{count, plural, one {{count} versiune pe {name}} few {{count} versiuni pe {name}} other {{count} de versiuni pe {name}}}",
+  "{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}": "{count, plural, one {{count} lansare, {date}} few {{count} lansări, {date}} other {{count} de lansări, {date}}}",
   "{count, plural, one {{count} source} other {{count} sources}}": "{count, plural, one {{count} sursă} few {{count} surse} other {{count} de surse}}",
   "{count, plural, one {{count} unavailable} other {{count} unavailable}}": "{count, plural, one {indisponibile: {count}} few {indisponibile: {count}} other {indisponibile: {count}}}",
   "{count} ep": "{count} ep.",
