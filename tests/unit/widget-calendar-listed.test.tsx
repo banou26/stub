@@ -12,6 +12,8 @@ const source = vi.hoisted(() => ({
   videos: [] as unknown[],
   media: new Map<string, unknown>(),
   lists: new Set<string>(),
+  // each list subscription by its exact variables, as urql keys it: { medium: 'VIDEO' } and none are two operations
+  keys: new Set<string>(),
   asked: new Map<string, Input>(),
   disabled: [] as string[],
   changed: () => {},
@@ -35,6 +37,7 @@ vi.mock('urql', () => ({
     if (name === 'ViewerLists') {
       const medium = variables?.medium ?? 'VIDEO'
       source.lists.add(medium)
+      source.keys.add(JSON.stringify(variables ?? null))
       const lists = [{ state: source.state, tracker: { name: 'AniList' } }, { state: 'LISTED', tracker: { name: 'Stub' } }]
       return [{ data: { viewerLists: { rows: medium === 'BOOK' ? source.books : source.videos, lists } } }]
     }
@@ -45,7 +48,12 @@ vi.mock('urql', () => ({
   },
 }))
 
+// what Home's row draws with, which loading useListedStore takes along: none of it is drawn here
+vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null }))
+vi.mock('react-window', () => ({ useGridCallbackRef: () => [null, () => {}], Grid: () => null }))
+
 const { useListedReleases } = await import('../../src/widget-calendar/listed')
+const { useListedStore } = await import('../../src/router/home/new-episodes-row')
 
 const row = (uri: string, type: string, status: string | null = 'WATCHING', countryOfOrigin?: string) => ({
   uri, type, countryOfOrigin, summary: { status, title: uri, progress: 100 },
@@ -77,6 +85,7 @@ afterEach(() => {
   host = undefined
   source.asked.clear()
   source.lists.clear()
+  source.keys.clear()
   source.media.clear()
   source.books = []
   source.videos = []
@@ -245,13 +254,19 @@ test('a list still read after the wait says so, and a list not read is named onc
   expect(calendar).toMatchObject({ waiting: false, unread: [] })
 })
 
-test('the Trackers page reads the lists the calendar already reads: the reading lists for manga or webtoons alone, the watched lists with series or films', async () => {
+test('the Trackers page reads the lists the calendar already reads: the watched lists for anime, the reading lists for manga or webtoons alone, the watched lists with series or films', async () => {
   const { useTrackerLists } = await import('../../src/widget-calendar/tracker-lists')
   const { booksAlone } = await import('../../src/widget-calendar/trackers-data')
-  for (const categories of [['MANGA'], ['WEBTOONS', 'MANGA'], ['SERIES'], ['MOVIE', 'MANGA']] as const) {
+  for (const categories of [['ANIME'], ['MANGA'], ['WEBTOONS', 'MANGA'], ['SERIES'], ['MOVIE', 'MANGA'], ['ANIME', 'MANGA']] as const) {
+    // the calendar's lists, as useReleases reads them: Anime's through useListedStore, the rest through useListedReleases
+    const Calendar = () => {
+      useListedStore(!(categories as readonly string[]).includes('ANIME'))
+      return null
+    }
     show(categories)
-    const read = [...source.lists]
-    source.lists.clear()
+    const calendar = mount(<Calendar/>)
+    const read = [...source.keys]
+    source.keys.clear()
     const Page = () => {
       useTrackerLists(booksAlone(categories))
       return null
@@ -259,8 +274,9 @@ test('the Trackers page reads the lists the calendar already reads: the reading 
     const page = mount(<Page/>)
     const named = categories.join(' ')
     expect(read.length, named).toBeGreaterThan(0)
-    expect(read, `${named}: no list of its own`).toEqual(expect.arrayContaining([...source.lists]))
+    expect(read, `${named}: no list of its own`).toEqual(expect.arrayContaining([...source.keys]))
     unmount(page)
-    source.lists.clear()
+    unmount(calendar)
+    source.keys.clear()
   }
 })
