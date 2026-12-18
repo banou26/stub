@@ -136,7 +136,7 @@ const style = css`
     &.covered { grid-template-columns: 0.4rem 3.2rem minmax(0, 1fr) auto; }
   }
 
-  .bar { align-self: stretch; min-height: 3.2rem; border-radius: 0.2rem; background: var(--mark); }
+  .stripe { align-self: stretch; min-height: 3.2rem; border-radius: 0.2rem; background: var(--mark); }
   .event .cover { width: 3.2rem; }
   .event .text { gap: 0.2rem; }
   .event .title { -webkit-line-clamp: 1; }
@@ -159,9 +159,9 @@ const style = css`
 `
 
 /**
- * A release of the chosen day's list: a bar in its title's colour, its title and what it is, and at the end its time
+ * A release of the chosen day's list: a stripe in its title's colour, its title and what it is, and at the end its time
  * and, once out, Aired, as a release of the list says it. A release of another day than `day` (the next one after an
- * empty month) says its day over its time. With `cover`, its cover between the bar and the title.
+ * empty month) says its day over its time. With `cover`, its cover between the stripe and the title.
  */
 export const EventRow = ({ release, now, day, cover = false }: { release: Release, now: number, day?: number, cover?: boolean }) => {
   const intl = useIntl()
@@ -174,7 +174,7 @@ export const EventRow = ({ release, now, day, cover = false }: { release: Releas
   const mine = release.listed && intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })
   return (
     <li className={`event hue-${hueOf(release.uri)}${cover ? ' covered' : ''}`} data-day={dateOf(at)}>
-      <span className="bar" aria-hidden="true"/>
+      <span className="stripe" aria-hidden="true"/>
       {cover && (
         <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
           {mine && <span className="mine" role="img" aria-label={mine}><ListVideo size={12} aria-hidden="true"/></span>}

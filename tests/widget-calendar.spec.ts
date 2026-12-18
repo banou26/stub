@@ -182,7 +182,7 @@ const open = async (page: Page, { width, height, prefs, language, text = 1, stat
   if (text !== 1) await frame.addStyleTag({ content: `html { font-size: ${62.5 * text}% !important; }` })
   await state?.(frame)
   await frame.addScriptTag({ type: 'module', url: `${APP}/build/widget-calendar.js` })
-  await expect(frame.locator('main .bar, main .editor')).toBeVisible({ timeout: 30_000 })
+  await expect(frame.locator('main .calendar > .bar, main .editor')).toBeVisible({ timeout: 30_000 })
   return frame
 }
 
@@ -812,7 +812,7 @@ const marks = (frame: Frame, ground: string) => frame.evaluate(tile => {
   const circle = all('main .chosen .number')[0]
   return {
     pills: least(all('main .pill').map(style => ratio(rgb(style.backgroundColor), base))),
-    bars: least(all('main .event .bar').map(style => ratio(rgb(style.backgroundColor), base))),
+    bars: least(all('main .event .stripe').map(style => ratio(rgb(style.backgroundColor), base))),
     chips: least(all('main .chip').map(style => ratio(rgb(style.color), rgb(style.backgroundColor)))),
     circle: circle && { ring: ratio(rgb(circle.backgroundColor), base), number: ratio(rgb(circle.color), rgb(circle.backgroundColor)) },
   }
