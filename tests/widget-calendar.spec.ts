@@ -934,6 +934,37 @@ test('Month goes to the month before and after and back to today, asking AniList
   expect([...windows].length, 'nothing asked again').toBe(6)
 })
 
+test('Month left on today follows it past the month\'s last midnight, and a day the person chose stays, with its month', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, twoMonths)
+  /** 23:59:20 on 31 December in Paris. */
+  const late = Date.UTC(2026, 11, 31, 22, 59, 20)
+  const midnight = async () => {
+    await page.clock.setFixedTime(late + 45_000)
+    // the half minute at which the widget reads the clock
+    await page.clock.fastForward(30_000)
+  }
+  const today = (frame: Frame) => frame.getByRole('button', { name: 'Today', exact: true })
+  let frame = await open(page, { width: 2230, height: 546, prefs: MONTH, state: () => page.clock.setFixedTime(late) })
+  await expect(frame.getByRole('region', { name: 'Today Thu, Dec 31', exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(frame.getByRole('heading', { name: 'December', exact: true, level: 2 })).toBeVisible()
+  await midnight()
+  await expect(frame.getByRole('heading', { name: 'January', exact: true, level: 2 }), 'the new month, of the new year').toBeVisible()
+  await expect(monthDay(frame, '2027-01-01'), 'today chosen').toHaveAttribute('aria-selected', 'true')
+  await expect(frame.getByRole('region', { name: 'Today Fri, Jan 1', exact: true })).toBeVisible()
+  await expect(today(frame), 'no way back to the month drawn').toHaveCount(0)
+
+  frame = await open(page, { width: 2230, height: 546, prefs: MONTH, state: () => page.clock.setFixedTime(late) })
+  await expect(frame.getByRole('region', { name: 'Today Thu, Dec 31', exact: true })).toBeVisible({ timeout: 30_000 })
+  await monthDay(frame, '2026-12-30').click()
+  await midnight()
+  await expect(frame.getByRole('heading', { name: 'December 2026', exact: true, level: 2 }), 'the month of the day chosen').toBeVisible()
+  await expect(monthDay(frame, '2026-12-30')).toHaveAttribute('aria-selected', 'true')
+  await expect(today(frame)).toBeVisible()
+  await today(frame).click()
+  await expect(frame.getByRole('region', { name: 'Today Fri, Jan 1', exact: true }), 'and Today goes to the new one').toBeVisible()
+})
+
 test('Month says what the list says, in the chosen day\'s list: Loading, a refused month read on by itself, an empty month with the next release, and the settings open', async ({ page, context }) => {
   await drawMontserrat(page)
   let release = () => {}

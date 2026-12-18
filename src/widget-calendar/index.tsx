@@ -12,7 +12,6 @@ import { Provider } from 'urql'
 
 import { baseText } from '../base-text'
 import { startLanguage } from '../i18n'
-import { dayOf } from '../router/calendar/model'
 import { readSchedule } from '../router/calendar/releases'
 import { checkSettings } from '../settings-account'
 import { REFRESH_MS } from '../tracking/account-link'
@@ -129,11 +128,11 @@ const Widget = () => {
   const now = useNow()
   const frame = useRemSize()
   const { first, weekend } = useMemo(() => weekOf(locale), [locale])
-  const [month, show] = useState<MonthState>(() => ({ anchor: dayOf(now) }))
+  const [month, show] = useState<MonthState>({})
   const range = windowOf(value.range, now)
   const views = viewsIn(frame, weeksOf(range.start, range.end, first).length)
   const layout = views.includes(value.layout) ? value.layout : 'rows'
-  const window = layout === 'month' ? monthOf(month.anchor) : range
+  const window = layout === 'month' ? monthOf(month.anchor ?? now) : range
   const read = useMemo(() => remembered(readSchedule), [])
   const airings = useRangeAirings(window, value, frame.measured, read)
   const [lists, setLists] = useState(0)

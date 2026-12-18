@@ -18,8 +18,11 @@ import { episodeText, Notes, rowsStyle } from './rows'
 /** What Month draws until its room is measured, and where its room is smaller than the frame promised: one compact week. */
 const SMALLEST: MonthLayout = { place: 'under', shape: 'week', row: 4.4, cell: 4.4, density: 'compact', lines: 0, list: 0 }
 
-/** Which month Month draws, by a day in it, and the day the person chose, if any: in memory only. */
-export type MonthState = { anchor: number, picked?: number }
+/**
+ * Which month Month draws, by a day in it, today's until the person goes to another or chooses a day, so that it follows
+ * today past midnight; and the day the person chose, if any: in memory only.
+ */
+export type MonthState = { anchor?: number, picked?: number }
 
 type Notes = ReturnType<typeof notesOf>
 
@@ -315,8 +318,9 @@ const Agenda = ({ day, end, releases, now, notes, more, retry, connect, room }: 
 }
 
 /**
- * Month: the month of `state.anchor` under its name, with the buttons to the month before and after, and Today away from
- * today's month, and the list from the chosen day (Agenda) beside or under it as monthLayout() measures the room. Where
+ * Month: the month of `state.anchor`, else today's, under its name, with the buttons to the month before and after,
+ * and Today away from today's month, and the list from the chosen day (Agenda) beside or under it as monthLayout()
+ * measures the room. Where
  * the whole month does not fit, the week of the chosen day, and the buttons go a week at a time (stepWeek). The month is
  * a grid a keyboard walks (MonthGrid): the arrows go on into the next month, Page Up and Page Down to the month before
  * and after. `releases` are those of the month and after it; `notes` says the notes of the list from a day to the
@@ -327,7 +331,7 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
   now: number, settled: boolean, notes: (from: number) => Notes, more?: () => void, retry: () => void, connect?: () => void,
 }) => {
   const intl = useIntl()
-  const { start, end } = monthOf(state.anchor)
+  const { start, end } = monthOf(state.anchor ?? now)
   const today = dayOf(now)
   const body = useRef<HTMLDivElement>(null)
   const room = useRemSize(body)
@@ -356,7 +360,7 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
       <div className="head">
         <h2 id="month-title">{monthTitle(intl, start, end, now)}</h2>
         {away && (
-          <button type="button" className="today" onClick={() => { setFocus(undefined); show({ anchor: today }) }}>
+          <button type="button" className="today" onClick={() => { setFocus(undefined); show({}) }}>
             {intl.formatMessage({ id: 'Today', defaultMessage: 'Today' })}
           </button>
         )}
