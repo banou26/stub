@@ -195,8 +195,9 @@ const resize = (page: Page, width: number, height: number) => page.locator('ifra
 /**
  * What does not fit, measured in the frame: what scrolls sideways; controls and text cut by a box that clips them
  * (a scrolling list may scroll its own rows out of sight, and an ellipsis, on one line or after a clamped line, is a
- * shortening on purpose: an LTR title clamped in an RTL page reads wider than its box by its hidden rest); pressable
- * controls under 44 by 44 px; whether the list is at the line at the time now, and the next release in its view.
+ * shortening on purpose: an LTR title clamped in an RTL page reads wider than its box by its hidden rest, and a chip of
+ * the month is clipped at its day's edge as a phone's calendar does); pressable controls and days under 44 by 44 px;
+ * whether the list is at the line at the time now, and the next release in its view.
  */
 const fit = (frame: Frame) => frame.evaluate(() => {
   const name = (element: Element) => `${element.tagName.toLowerCase()}${typeof element.className === 'string' && element.className.trim() ? `.${element.className.trim().split(/\s+/).join('.')}` : ''}`
@@ -219,7 +220,7 @@ const fit = (frame: Frame) => frame.evaluate(() => {
     }
     return box.left < -1 || box.right > innerWidth + 1 || box.bottom > innerHeight + 1 ? 'the frame' : undefined
   }
-  const texts = all.filter(element => [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
+  const texts = all.filter(element => !element.matches('.chip') && [...element.childNodes].some(node => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
   const said = (element: Element) => `${name(element)} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 30)}"`
   const cutText = [
     ...texts.filter(cutBy).map(element => `${said(element)} by ${cutBy(element)}`),
@@ -228,7 +229,7 @@ const fit = (frame: Frame) => frame.evaluate(() => {
       return /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && style.webkitLineClamp === 'none' && element.scrollWidth > element.clientWidth + 1
     }).map(element => `${said(element)} inside itself, ${element.scrollWidth} px in ${element.clientWidth}`),
   ]
-  const controls = [...document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('main button, main input')].filter(shown)
+  const controls = [...document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('main button, main input, main [role="gridcell"][tabindex]')].filter(shown)
   const cut = controls.filter(cutBy).map(element => `${said(element)} by ${cutBy(element)}`)
   const small = controls.filter(control => !control.disabled).filter(control => {
     const { width, height } = control.getBoundingClientRect()
@@ -301,6 +302,8 @@ const ring = (frame: Frame) => frame.evaluate(() => {
 })
 
 const items = (frame: Frame) => frame.locator('main .item .title')
+/** The names of the views the bar's switch offers, none without one. */
+const switched = (frame: Frame) => frame.locator('main .views button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')))
 const widgetFrame = (page: Page) => page.frame({ name: 'calendar' })!
 
 test('every frame of Home, at 100 and 200 percent text: nothing sideways, nothing cut, 44 px targets, the line at the time now and the next release in view at open', async ({ page, context }) => {
@@ -361,49 +364,54 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
   await expect(month).toBeVisible({ timeout: 30_000 })
   await expect(frame.getByRole('button', { name: 'Calendar', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(day('2026-12-16')).toHaveAttribute('aria-current', 'date')
-  await expect(day('2026-11-30'), 'a day outside the month').toBeDisabled()
+  await expect(day('2026-12-16'), 'today, chosen at first').toHaveAttribute('aria-selected', 'true')
+  await expect(day('2026-11-30'), 'a day of the month before is not drawn').toHaveCount(0)
   await expect(day('2026-12-30'), 'no release that day').toHaveAccessibleName('Wednesday, December 30, 2026')
   await expect(day('2026-12-18')).toHaveAccessibleName(/^\d+ releases, Friday, December 18$/)
-  await expect(frame.getByRole('group', { name: 'Calendar', exact: true }).getByRole('button'), 'the month\'s days, in a group').toHaveCount(35)
-  expect(await month.locator('button[tabindex="0"]').count(), 'one Tab stop').toBe(1)
+  const grid = frame.getByRole('grid', { name: 'December', exact: true })
+  await expect(grid.getByRole('row'), 'five Sunday weeks in American English').toHaveCount(5)
+  await expect(grid.locator('[data-day]'), 'the month\'s days').toHaveCount(31)
+  expect(await month.locator('[tabindex="0"]').count(), 'one Tab stop').toBe(1)
   expect(await frame.evaluate(() => getComputedStyle(document.querySelector('main .mini')!).getPropertyValue('direction')), 'left to right').toBe('ltr')
   const [monthBox, listBox] = await Promise.all([month.boundingBox(), frame.locator('main .list').boundingBox()])
   expect(monthBox!.x, 'at the start side of the list').toBeLessThan(listBox!.x)
 
   await frame.getByRole('button', { name: 'Settings', exact: true }).focus()
-  for (const _ of [0, 1, 2]) await page.keyboard.press('Tab')
-  await expect(day('2026-12-16'), 'Tab reaches the month at today').toBeFocused()
-  const moves = [['ArrowRight', '17'], ['ArrowDown', '24'], ['Home', '21'], ['End', '27'], ['ArrowUp', '20'], ['ArrowLeft', '19']] as const
+  for (const _ of [0, 1, 2, 3]) await page.keyboard.press('Tab')
+  await expect(day('2026-12-16'), 'Tab reaches the month at today, past Rows, Calendar and Month').toBeFocused()
+  const moves = [['ArrowRight', '17'], ['ArrowDown', '24'], ['Home', '20'], ['End', '26'], ['ArrowUp', '19'], ['ArrowLeft', '18']] as const
   for (const [key, date] of moves) {
     await page.keyboard.press(key)
     await expect(day(`2026-12-${date}`), key).toBeFocused()
   }
+  await expect(day('2026-12-16'), 'the arrows move the focus, not the choice').toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Enter')
+  await expect(day('2026-12-18')).toHaveAttribute('aria-selected', 'true')
   await expect.poll(() => frame.locator('main .list').evaluate(list => {
-    const first = [...list.querySelectorAll<HTMLElement>('.releases [data-day]')].find(item => item.dataset.day! >= '2026-12-19')!
+    const first = [...list.querySelectorAll<HTMLElement>('.releases [data-day]')].find(item => item.dataset.day! >= '2026-12-18')!
     return [first.dataset.day, Math.abs(Math.round(first.getBoundingClientRect().top - list.getBoundingClientRect().top))]
-  }), 'Enter brings the list to the day').toEqual(['2026-12-19', 0])
+  }), 'Enter brings the list to the day').toEqual(['2026-12-18', 0])
   await page.keyboard.press('Tab')
   await expect(frame.getByRole('region', { name: /^This month\s*Anime · All$/ }), 'the next Tab stop is the list, named by its range, which scrolls by keys').toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(day('2026-12-19'), 'back on the day last chosen').toBeFocused()
+  await expect(day('2026-12-18'), 'back on the day last chosen').toBeFocused()
 
-  // where the month cannot fit, neither does the choice: the bar and the settings both leave it out, and it stays saved
+  // where the small month cannot fit, the bar leaves Calendar out, the settings always offer it, and it stays saved
   for (const [width, height] of [[584, 548], [884, 240]] as const) {
     await resize(page, width, height)
     await expect(month, `${width}x${height}`).toHaveCount(0)
-    await expect(frame.getByRole('group', { name: 'View' })).toHaveCount(0)
+    await expect.poll(() => switched(frame), 'Rows and Month draw apart there').toEqual(['Rows', 'Month'])
     await frame.getByRole('button', { name: 'Settings', exact: true }).click()
     await expect(frame.locator('main .editor')).toBeVisible()
-    await expect(frame.locator('main .editor legend')).toHaveText(['Category', 'Status', 'Date range'])
+    await expect(frame.locator('main .editor legend')).toHaveText(['View', 'Category', 'Status', 'Date range'])
+    await expect(frame.locator('main .editor fieldset').first().getByRole('button')).toHaveText(['Rows', 'Calendar', 'Month'])
     await page.keyboard.press('Escape')
   }
   expect(JSON.parse((await frame.evaluate(key => localStorage.getItem(key), KEY))!)).toEqual(SAVED)
   await resize(page, 884, 548)
-  await expect(frame.getByRole('group', { name: 'View' })).toBeVisible()
+  await expect.poll(() => switched(frame)).toEqual(['Rows', 'Calendar', 'Month'])
   const asked = windows.length
   await frame.getByRole('button', { name: 'Settings', exact: true }).click()
-  await expect(frame.locator('main .editor legend')).toHaveText(['Category', 'Status', 'Date range', 'View'])
   await frame.locator('main .editor').getByRole('button', { name: 'Rows', exact: true }).click()
   await frame.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(month).toHaveCount(0)
@@ -471,6 +479,393 @@ test('with reduced motion a pressed day moves the list at once, and otherwise sm
       return Math.abs(Math.round(first.getBoundingClientRect().top - list.getBoundingClientRect().top))
     }), `${motion}: the list ends at the day`).toBe(0)
   }
+})
+
+/** Month, saved by a person who keeps the 7 days of Rows as the range. */
+const MONTH = { ...SAVED, layout: 'month', range: 'days' }
+/**
+ * How Month draws in each frame at 100, 125, 150 and 200 percent text, as monthLayout() in src/widget-calendar/month.ts
+ * measures it for December 2026 in Sunday weeks: the whole month or the chosen day's week, the list beside or under it,
+ * and its days compact (marks) or roomy (titles); rows where not a week fits, from 316 px across.
+ */
+const MONTH_SHAPES = Object.fromEntries(Object.entries({
+  '246x238': ['rows', 'rows', 'rows', 'rows'],
+  '284x240': ['rows', 'rows', 'rows', 'rows'],
+  '358x240': ['rows', 'rows', 'rows', 'rows'],
+  '584x240': ['week beside compact', 'rows', 'rows', 'rows'],
+  '284x548': ['rows', 'rows', 'rows', 'rows'],
+  '358x548': ['month under compact', 'rows', 'rows', 'rows'],
+  '584x548': ['month under compact', 'week under compact', 'week under compact', 'rows'],
+  '884x548': ['month beside roomy', 'month beside compact', 'month beside compact', 'rows'],
+  '2230x546': ['month beside roomy', 'month beside compact', 'month beside compact', 'week beside roomy'],
+  '3526x1162': ['month beside roomy', 'month beside roomy', 'month beside roomy', 'month beside roomy'],
+  '318x318': ['week under compact', 'rows', 'rows', 'rows'],
+  '296x296': ['rows', 'rows', 'rows', 'rows'],
+  '478x318': ['week under compact', 'rows', 'rows', 'rows'],
+  '456x296': ['week under compact', 'rows', 'rows', 'rows'],
+  '318x638': ['month under compact', 'rows', 'rows', 'rows'],
+  '296x616': ['rows', 'rows', 'rows', 'rows'],
+  '478x638': ['month under compact', 'month under compact', 'week under compact', 'rows'],
+  '456x616': ['month under compact', 'month under compact', 'rows', 'rows'],
+  '1400x900': ['month beside roomy', 'month beside roomy', 'month beside roomy', 'month beside compact'],
+}).flatMap(([frame, shapes]) => shapes.map((shape, index) => [`${frame} at ${[100, 125, 150, 200][index]}%`, shape])))
+/** The frames of Home's grid of 10 rem squares (FKN-2350): each tile less 2 px, and a little smaller still. */
+const SQUARES = [[318, 318], [296, 296], [478, 318], [456, 296], [318, 638], [296, 616], [478, 638], [456, 616]] as const
+const monthDay = (frame: Frame, date: string) => frame.locator(`main .month-grid [data-day="${date}"]`)
+/** The local midnights of December and January in Paris, as the schedule is asked for them. */
+const DECEMBER = [Date.UTC(2026, 10, 30, 23) / 1000 - 1, Date.UTC(2026, 11, 31, 23) / 1000]
+const JANUARY = [Date.UTC(2026, 11, 31, 23) / 1000 - 1, Date.UTC(2027, 0, 31, 23) / 1000]
+
+/** How Month is drawn: the whole month or a week, beside or under the list, compact or roomy; rows where it drew Rows. */
+const shapeOf = (frame: Frame) => frame.evaluate(() => {
+  const body = document.querySelector<HTMLElement>('main .month-body')
+  const grid = document.querySelector<HTMLElement>('main .month-grid')
+  return body && grid ? `${body.dataset.shape} ${body.dataset.place} ${grid.dataset.density}` : document.querySelector('main .list') ? 'rows' : 'nothing'
+})
+
+test('Month in every frame of Home, today\'s and the grid of 10 rem squares, at 100, 125, 150 and 200 percent text: nothing sideways, nothing cut, 44 px days, Rows where not a week fits', async ({ page, context }) => {
+  test.setTimeout(900_000)
+  await drawMontserrat(page)
+  await serve(context, () => week(40))
+  const drawn: Record<string, string> = {}
+  for (const text of [1, 1.25, 1.5, 2]) {
+    for (const [width, height] of [...FRAMES, ...SQUARES, [1400, 900]] as const) {
+      const where = `${width}x${height} at ${text * 100}%`
+      const frame = await open(page, { width, height, text, prefs: MONTH })
+      await expect(frame.locator('main .event, main .item').first(), where).toBeVisible({ timeout: 30_000 })
+      await expect.poll(() => fit(frame), { message: where }).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+      drawn[where] = await shapeOf(frame)
+    }
+  }
+  expect(drawn).toEqual(MONTH_SHAPES)
+})
+
+test('Month is a grid a keyboard walks: one Tab stop at today, arrows, Home and End, Enter and Space to choose, Page Down and Page Up to the month after and before', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(40))
+  const frame = await open(page, { width: 2230, height: 546, prefs: MONTH })
+  const day = (date: string) => monthDay(frame, date)
+  await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
+  await expect(frame.getByRole('heading', { name: 'December', level: 2 })).toBeVisible()
+  const grid = frame.getByRole('grid', { name: 'December', exact: true })
+  await expect(grid.locator('[data-day]'), 'the month\'s days, and no day of the months around it').toHaveCount(31)
+  await expect(day('2026-12-16')).toHaveAttribute('aria-current', 'date')
+  await expect(day('2026-12-16'), 'today, chosen at first').toHaveAttribute('aria-selected', 'true')
+  await expect(day('2026-12-18')).toHaveAccessibleName(/^\d+ releases, Friday, December 18$/)
+  expect(await grid.locator('[tabindex="0"]').count(), 'one Tab stop').toBe(1)
+  await expect(frame.getByRole('button', { name: 'Today', exact: true }), 'no way back to a month already drawn').toHaveCount(0)
+
+  await frame.getByRole('button', { name: 'Settings', exact: true }).focus()
+  for (const _ of [0, 1, 2, 3, 4, 5]) await page.keyboard.press('Tab')
+  await expect(day('2026-12-16'), 'past the three views and the months before and after').toBeFocused()
+  expect(await ring(frame), 'its ring whole').toEqual({ visible: true, cut: [] })
+  for (const [key, date] of [['ArrowRight', '17'], ['ArrowDown', '24'], ['Home', '20'], ['End', '26'], ['ArrowUp', '19'], ['ArrowLeft', '18']] as const) {
+    await page.keyboard.press(key)
+    await expect(day(`2026-12-${date}`), key).toBeFocused()
+  }
+  await expect(day('2026-12-16'), 'the arrows move the focus, not the choice').toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(day('2026-12-18')).toHaveAttribute('aria-selected', 'true')
+  await expect(frame.getByRole('region', { name: 'Fri, Dec 18', exact: true }), 'the list, named by its day').toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press(' ')
+  await expect(day('2026-12-19')).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('PageDown')
+  await expect(frame.getByRole('grid', { name: 'January 2027', exact: true })).toBeVisible()
+  await expect(day('2027-01-19'), 'the same date a month on').toBeFocused()
+  await expect(frame.getByRole('button', { name: 'Today', exact: true })).toBeVisible()
+  await page.keyboard.press('PageUp')
+  await expect(day('2026-12-19')).toBeFocused()
+  await expect(day('2026-12-19'), 'the day chosen in December is still chosen').toHaveAttribute('aria-selected', 'true')
+  for (const key of ['ArrowDown', 'ArrowRight', 'End']) await page.keyboard.press(key)
+  await expect(day('2026-12-31'), 'End stops at the month\'s last day').toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(day('2027-01-01'), 'the arrows go on into the month after').toBeFocused()
+  await expect(frame.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await expect(day('2026-12-31')).toBeFocused()
+  await expect(frame.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0)
+})
+
+test('a press on a day of Month chooses it and its list follows, the releases of that day by their time; a press on a release goes nowhere', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(40))
+  for (const [width, height] of [[2230, 546], [584, 548]] as const) {
+    const frame = await open(page, { width, height, prefs: MONTH })
+    await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
+    await expect(frame.getByRole('region', { name: 'Today Wed, Dec 16', exact: true }), 'today\'s list').toBeVisible()
+    expect(await frame.evaluate(() => {
+      const grid = document.querySelector('main .month-grid')!.getBoundingClientRect()
+      const list = document.querySelector('main .day-list')!.getBoundingClientRect()
+      return Math.round(document.querySelector('main .month-body.under') ? list.top - grid.bottom : list.left - grid.right)
+    }), `${width}x${height}: the list right after the month`).toBeLessThanOrEqual(3)
+    const day = monthDay(frame, '2026-12-20')
+    await day.click()
+    await expect(day).toHaveAttribute('aria-selected', 'true')
+    await expect(monthDay(frame, '2026-12-16')).toHaveAttribute('aria-selected', 'false')
+    const count = Number((await day.getAttribute('aria-label'))!.match(/^(\d+) releases?, /)![1])
+    const list = frame.getByRole('region', { name: 'Sun, Dec 20', exact: true })
+    await expect(list.locator('.event'), `${width}x${height}`).toHaveCount(count)
+    expect(await list.locator('.event').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.day)), 'that day\'s').toEqual(Array(count).fill('2026-12-20'))
+    const times = await list.locator('.event time').evaluateAll(times => times.map(time => time.getAttribute('datetime')!))
+    expect(times, 'by their time').toEqual([...times].sort())
+    await expect(list.locator('.event .when').first(), 'a time to come, and no Aired').not.toContainText('Aired')
+    await list.locator('.event').first().click()
+    expect(frame.url(), 'a release goes nowhere').toBe(`${APP}/`)
+    await expect(day).toHaveAttribute('aria-selected', 'true')
+  }
+})
+
+test('the three views round trip through the settings and the bar, the range hides while Month is chosen and keeps its value, and a view too large for the tile stays chosen', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(12))
+  const frame = await open(page, { width: 884, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days' } })
+  const saved = () => frame.evaluate(key => JSON.parse(localStorage.getItem(key)!), KEY)
+  const settings = frame.getByRole('button', { name: 'Settings', exact: true })
+  const save = frame.getByRole('button', { name: 'Save', exact: true })
+  const editor = frame.locator('main .editor')
+  const view = (name: string) => editor.locator('fieldset').first().getByRole('button', { name, exact: true })
+  const bar = (name: string) => frame.locator('main .views').getByRole('button', { name, exact: true })
+  await expect(items(frame).first()).toBeVisible({ timeout: 30_000 })
+  expect(await switched(frame)).toEqual(['Rows', 'Calendar', 'Month'])
+  await bar('Month').click()
+  await expect(frame.locator('main .month-view')).toBeVisible()
+  expect(await saved()).toEqual({ ...SAVED, layout: 'month', range: 'days' })
+  await expect(bar('Month')).toHaveAttribute('aria-pressed', 'true')
+  await expect(frame.locator('main .settings strong'), 'the filters, as a month has no range').toHaveText('Anime · All')
+
+  await settings.click()
+  await expect(editor.locator('legend'), 'no range while Month is chosen').toHaveText(['View', 'Category', 'Status'])
+  await expect(view('Month')).toHaveAttribute('aria-pressed', 'true')
+  await view('Rows').click()
+  await expect(editor.locator('legend')).toHaveText(['View', 'Category', 'Status', 'Date range'])
+  await expect(editor.getByRole('button', { name: '7 days', exact: true }), 'the range kept').toHaveAttribute('aria-pressed', 'true')
+  await editor.getByRole('button', { name: 'Custom', exact: true }).click()
+  await editor.getByLabel('End date').fill('2026-12-01')
+  await expect(save, 'a range that ends before it starts').toBeDisabled()
+  await view('Month').click()
+  await expect(editor.locator('legend')).toHaveText(['View', 'Category', 'Status'])
+  await expect(save, 'the hidden range stops nothing').toBeEnabled()
+  await save.click()
+  expect(await saved(), 'and is not saved half typed').toEqual({ ...SAVED, layout: 'month', range: 'days' })
+
+  await bar('Calendar').click()
+  await expect(frame.locator('main .mini')).toBeVisible()
+  await settings.click()
+  await view('Month').click()
+  await save.click()
+  await expect(frame.locator('main .month-view')).toBeVisible()
+  await bar('Rows').click()
+  await expect(frame.locator('main .list')).toBeVisible()
+  expect(await saved()).toEqual({ ...SAVED, layout: 'rows', range: 'days' })
+
+  // the settings offer all three at any size, and keep the choice the tile cannot draw
+  await resize(page, 284, 548)
+  await expect.poll(() => switched(frame), 'Rows alone draws here').toEqual([])
+  await settings.click()
+  await expect(editor.locator('fieldset').first().getByRole('button')).toHaveText(['Rows', 'Calendar', 'Month'])
+  await view('Month').click()
+  await save.click()
+  expect((await saved()).layout).toBe('month')
+  await expect(frame.locator('main .list'), 'Rows, where not a week fits').toBeVisible()
+  await resize(page, 584, 548)
+  await expect(frame.locator('main .month-view')).toBeVisible()
+  await expect.poll(() => switched(frame)).toEqual(['Rows', 'Month'])
+  await expect(bar('Month')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('Month goes to the month before and after and back to today, asking AniList once for each month, and a week at a time where a week alone fits', async ({ page, context }) => {
+  await drawMontserrat(page)
+  const world: World = {
+    titles: ['Calendar show 0', 'Calendar show 1', 'Calendar show 2'],
+    airings: [{ work: 0, episode: 5, at: paris(20, 21) }, { work: 1, episode: 3, at: Date.UTC(2027, 0, 8, 20) }, { work: 2, episode: 9, at: Date.UTC(2027, 0, 15, 12) }],
+    schedule: 'answers',
+  }
+  const windows = await serve(context, () => world)
+  const frame = await open(page, { width: 2230, height: 546, prefs: MONTH })
+  const day = (date: string) => monthDay(frame, date)
+  const today = frame.getByRole('button', { name: 'Today', exact: true })
+  await expect(day('2026-12-20')).toHaveAccessibleName('1 release, Sunday, December 20', { timeout: 30_000 })
+  expect([...windows], 'the month drawn, never the range Rows would draw').toEqual([DECEMBER])
+  await frame.getByRole('button', { name: 'Next month', exact: true }).click()
+  await expect(frame.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible()
+  await expect(day('2027-01-08')).toHaveAccessibleName('1 release, Friday, January 8, 2027')
+  await expect(day('2027-01-08'), 'the first day with a release, away from today\'s month').toHaveAttribute('aria-selected', 'true')
+  await expect(today).toBeVisible()
+  const seasons = windows.seasons
+  await frame.getByRole('button', { name: 'Previous month', exact: true }).click()
+  await expect(day('2026-12-16')).toHaveAttribute('aria-selected', 'true')
+  await expect(today).toHaveCount(0)
+  await frame.getByRole('button', { name: 'Next month', exact: true }).click()
+  await expect(day('2027-01-15')).toHaveAccessibleName('1 release, Friday, January 15, 2027')
+  await today.click()
+  await expect(frame.getByRole('heading', { name: 'December', level: 2 })).toBeVisible()
+  await expect(day('2026-12-16')).toBeVisible()
+  expect([...windows], 'each month asked once').toEqual([DECEMBER, JANUARY])
+  expect(windows.seasons, 'nor its season\'s listing').toBe(seasons)
+  // past the four months stub's reader keeps, and back: never asked again while the widget is drawn
+  for (const name of ['January 2027', 'February 2027', 'March 2027', 'April 2027', 'May 2027']) {
+    await frame.getByRole('button', { name: 'Next month', exact: true }).click()
+    await expect(frame.getByRole('heading', { name, level: 2 })).toBeVisible()
+    await expect(frame.locator('main .month-grid')).not.toHaveAttribute('aria-busy', { timeout: 45_000 })
+  }
+  await today.click()
+  await expect(day('2026-12-20')).toHaveAccessibleName('1 release, Sunday, December 20')
+  await frame.getByRole('button', { name: 'Next month', exact: true }).click()
+  await expect(day('2027-01-08')).toHaveAccessibleName('1 release, Friday, January 8, 2027')
+  expect([...windows].length, 'six months, each asked once').toBe(6)
+  await today.click()
+
+  // a 2 by 1 tile draws the week of the chosen day, and steps through each week of a month as the month draws it
+  await resize(page, 584, 240)
+  const drawn = () => frame.locator('main .month-grid [data-day]').evaluateAll(days => days.map(day => (day as HTMLElement).dataset.day!.slice(5)))
+  await expect.poll(drawn).toEqual(['12-13', '12-14', '12-15', '12-16', '12-17', '12-18', '12-19'])
+  const next = frame.getByRole('button', { name: 'Next week', exact: true })
+  await next.click()
+  await expect.poll(drawn).toEqual(['12-20', '12-21', '12-22', '12-23', '12-24', '12-25', '12-26'])
+  await expect(today).toBeVisible()
+  await next.click()
+  await expect.poll(drawn).toEqual(['12-27', '12-28', '12-29', '12-30', '12-31'])
+  await next.click()
+  await expect.poll(drawn, 'the same week, with January\'s days').toEqual(['01-01', '01-02'])
+  await expect(frame.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible()
+  await frame.getByRole('button', { name: 'Previous week', exact: true }).click()
+  await expect.poll(drawn).toEqual(['12-27', '12-28', '12-29', '12-30', '12-31'])
+  await today.click()
+  await expect.poll(drawn).toEqual(['12-13', '12-14', '12-15', '12-16', '12-17', '12-18', '12-19'])
+  await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+  expect([...windows].length, 'nothing asked again').toBe(6)
+})
+
+test('Month says what the list says, in the chosen day\'s list: Loading, a refused month read on by itself, an empty month with the next release, and the settings open', async ({ page, context }) => {
+  await drawMontserrat(page)
+  let release = () => {}
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  let holding = true
+  let world: World = { ...week(8), schedule: 'refuses', perPage: 4 }
+  await serve(context, () => world, { held: () => holding ? waiting : Promise.resolve() })
+  let frame = await open(page, { width: 584, height: 548, prefs: MONTH })
+  const list = () => frame.locator('main .day-list')
+  await expect(list().getByRole('status')).toHaveText(['Loading'])
+  await expect(frame.locator('main .month-grid'), 'the month drawn while it loads').toHaveAttribute('aria-busy', 'true')
+  holding = false
+  release()
+  await expect(list().getByRole('status'), 'the month AniList refused in part').toHaveText(['Some releases may be missing.'], { timeout: 45_000 })
+  await expect(list().getByRole('button', { name: 'Retry' }), 'releases came: no Retry, as Rows').toHaveCount(0)
+  world = { ...world, schedule: 'answers' }
+  await expect(list().getByRole('status'), 'read on with no press once AniList\'s wait is over').toHaveCount(0, { timeout: 30_000 })
+  // the season settles at about 31 s here, every source but AniList being cut off
+  await expect(frame.locator('main .month-grid')).not.toHaveAttribute('aria-busy', { timeout: 45_000 })
+
+  // a month with no release: No releases and the next one after it; with a partial answer the line and Retry too
+  world = { ...week(3), airings: [{ work: 0, episode: 4, at: Date.UTC(2027, 0, 6, 20) }] }
+  frame = await open(page, { width: 584, height: 548, prefs: MONTH })
+  await expect(list().locator('.none')).toHaveText('No releases', { timeout: 45_000 })
+  await expect(list().locator('.next .label')).toHaveText('Next episode')
+  await expect(list().locator('.next .title')).toHaveText(LONG)
+  await expect(list().locator('.next .when time'), 'its day over its time').toHaveText('Wed, Jan 6, 2027')
+  await expect(frame.getByText('Some releases may be missing.')).toHaveCount(0)
+  world = { ...world, schedule: 'fails' }
+  frame = await open(page, { width: 2230, height: 546, prefs: MONTH })
+  await expect(list().getByRole('status')).toHaveText(['No releases', 'Some releases may be missing.'], { timeout: 45_000 })
+  await expect(list().getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+  await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+
+  await frame.getByRole('button', { name: 'Settings', exact: true }).click()
+  await expect(frame.locator('main .editor legend')).toHaveText(['View', 'Category', 'Status'])
+  await expect(frame.locator('main .month-view')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(frame.locator('main .month-view')).toBeVisible()
+})
+
+test('Month names the trackers still loading and a list it could not read, with Retry, in the chosen day\'s list', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3))
+  const mine = { ...MONTH, statuses: ['LISTED'] }
+  let frame = await open(page, { width: 2230, height: 546, prefs: mine, state: held })
+  // the season settles at about 31 s here, every source but AniList being cut off
+  await expect(frame.locator('main .day-list').getByRole('status'), 'past the wait').toHaveText(['Trackers loading'], { timeout: 45_000 })
+  await expect(frame.getByRole('button', { name: 'Retry' })).toHaveCount(0)
+  frame = await open(page, { width: 2230, height: 546, prefs: mine, state: unreadable })
+  const note = frame.locator('main .day-list .note')
+  await expect(note.getByRole('status')).toHaveText(['Could not read the list on Stub'], { timeout: 45_000 })
+  await expect(note.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
+})
+
+/**
+ * The month's marks measured on the tile `ground`: each pill and bar against it, each chip's title against its tint,
+ * and the chosen day's circle against the tile and its number against the circle.
+ */
+const marks = (frame: Frame, ground: string) => frame.evaluate(tile => {
+  const rgb = (text: string) => text.match(/rgba?\(([^)]+)\)/)![1]!.split(/[\s,/]+/).filter(Boolean).slice(0, 3).map(Number)
+  const luminance = (color: number[]) => {
+    const [r, g, b] = color.map(value => value / 255 <= 0.04045 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+  }
+  const ratio = (a: number[], b: number[]) => {
+    const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x)
+    return Math.round((high! + 0.05) / (low! + 0.05) * 100) / 100
+  }
+  const base = [1, 3, 5].map(index => parseInt(tile.slice(index, index + 2), 16))
+  const all = (selector: string) => [...document.querySelectorAll(selector)].map(element => getComputedStyle(element))
+  const least = (values: number[]) => values.length ? Math.min(...values) : undefined
+  const circle = all('main .chosen .number')[0]
+  return {
+    pills: least(all('main .pill').map(style => ratio(rgb(style.backgroundColor), base))),
+    bars: least(all('main .event .bar').map(style => ratio(rgb(style.backgroundColor), base))),
+    chips: least(all('main .chip').map(style => ratio(rgb(style.color), rgb(style.backgroundColor)))),
+    circle: circle && { ring: ratio(rgb(circle.backgroundColor), base), number: ratio(rgb(circle.color), rgb(circle.backgroundColor)) },
+  }
+}, ground)
+
+for (const [theme, computer] of [['dark', 'light'], ['light', 'dark']] as const) {
+  test(`Month in a ${theme} Home on a computer set to ${computer}: pills, bars and the chosen circle 3 to 1 on the tile, chips and every text 4.5 to 1`, async ({ launchOptions }) => {
+    const browser = await computerSet(launchOptions, computer)
+    try {
+      const { context, page } = await homePage(browser)
+      await serve(context, () => week(40), { theme })
+      for (const [width, height] of [[2230, 546], [584, 548]] as const) {
+        const frame = await open(page, { width, height, prefs: MONTH })
+        await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 45_000 })
+        await expect.poll(() => drawn(page, frame), { message: `${width}x${height}` }).toEqual(drawnIn(theme))
+        const found = [await marks(frame, THEMES[theme].tile)]
+        await monthDay(frame, '2026-12-20').click()
+        found.push(await marks(frame, THEMES[theme].tile))
+        for (const [index, { pills, bars, chips, circle }] of found.entries()) {
+          const where = `${width}x${height}, ${index ? 'an ink circle' : 'today\'s circle'}: ${JSON.stringify(found[index])}`
+          for (const mark of [pills, bars].filter(value => value !== undefined)) expect(mark, where).toBeGreaterThanOrEqual(3)
+          if (chips !== undefined) expect(chips, where).toBeGreaterThanOrEqual(4.5)
+          expect(circle!.ring, where).toBeGreaterThanOrEqual(3)
+          expect(circle!.number, where).toBeGreaterThanOrEqual(4.5)
+        }
+        expect(found.some(({ pills }) => pills !== undefined) || found.some(({ chips }) => chips !== undefined), 'marks measured').toBe(true)
+        const lowest = await contrast(frame, THEMES[theme].tile)
+        expect(lowest[0]!.ratio, `${width}x${height}: ${JSON.stringify(lowest.slice(0, 3))}`).toBeGreaterThanOrEqual(4.5)
+      }
+    } finally {
+      await browser.close()
+    }
+  })
+}
+
+test('Month right to left in Arabic: its first weekday at the right, the list at the left, its arrows and chevrons mirrored, nothing sideways', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(12))
+  const frame = await open(page, { width: 2230, height: 546, prefs: MONTH, language: 'ar' })
+  await expect(frame.locator('html')).toHaveAttribute('dir', 'rtl')
+  await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
+  const [grid, list] = await Promise.all([frame.locator('main .month-grid').boundingBox(), frame.locator('main .day-list').boundingBox()])
+  expect(list!.x, 'the list at the inline end, the left').toBeLessThan(grid!.x)
+  const columns = await frame.locator('main .weekday').evaluateAll(days => days.map(day => day.getBoundingClientRect().x))
+  expect(columns, 'the week runs from the right').toEqual([...columns].sort((a, b) => b - a))
+  await monthDay(frame, '2026-12-16').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(monthDay(frame, '2026-12-15'), 'right goes back a day').toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await expect(monthDay(frame, '2026-12-17')).toBeFocused()
+  expect(await frame.locator('main .month-view .head svg').first().evaluate(icon => getComputedStyle(icon).transform), 'the month before points right').toBe('matrix(-1, 0, 0, 1, 0, 0)')
+  await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
 })
 
 test('the states: Loading, an empty range with the next release, a partial answer with Retry, and the line after releases', async ({ page, context }) => {
