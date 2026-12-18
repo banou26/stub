@@ -75,8 +75,8 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
     if (opened.current) box.current?.querySelector('button')?.focus({ preventScroll: true })
     opened.current = true
   }, [editing])
-  const notes = () => {
-    const { earlier, ahead, next } = agendaOf(start, end, releases, now)
+  const notes = (from: number) => {
+    const { earlier, ahead, next } = agendaOf(from, end, releases, now)
     return notesOf({ count: earlier.length + ahead.length, settled, incomplete, more: Boolean(more), next, waiting, unread })
   }
   return (
@@ -92,7 +92,7 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
                 ? (
                   <MonthView
                     state={month} show={show} first={first} weekend={weekend} releases={releases} now={now} settled={settled}
-                    notes={notes()} more={more} retry={retry}
+                    notes={notes} more={more} retry={retry}
                   />
                 )
                 : (

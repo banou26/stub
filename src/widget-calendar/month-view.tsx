@@ -4,7 +4,8 @@ import type { MonthLayout } from './month'
 
 import { css } from '@emotion/react'
 import { ChevronLeft, ChevronRight, ListVideo } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { Fragment } from 'preact'
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { addDays, dateOf, dayOf } from '../router/calendar/model'
@@ -20,6 +21,8 @@ const SMALLEST: MonthLayout = { place: 'under', shape: 'week', row: 4.4, cell: 4
 
 /** Which month Month draws, by a day in it, and the day the person chose, if any: in memory only. */
 export type MonthState = { anchor: number, picked?: number }
+
+type Notes = ReturnType<typeof notesOf>
 
 const style = css`
   flex: 1;
@@ -90,11 +93,6 @@ const style = css`
   .beside > .month-grid { flex: 1; }
 
   .day-list {
-    flex: 1;
-    min-height: 0;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
     border-block-start: 1px solid var(--cal-line);
     padding-inline: 0.8rem;
   }
@@ -108,7 +106,6 @@ const style = css`
   }
 
   h3 {
-    flex: none;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
@@ -123,6 +120,7 @@ const style = css`
 
   h3 .date { font-size: 1.3rem; font-weight: 500; color: var(--cal-dim); }
   h3.today .name { color: var(--cal-today); }
+  .line { border-block-start: 1px solid var(--cal-line); }
 
   .events { margin: 0; padding: 0; list-style: none; }
 
@@ -141,8 +139,9 @@ const style = css`
   .stripe { align-self: stretch; min-height: 3.2rem; border-radius: 0.2rem; background: var(--mark); }
   .event .cover { width: 3.2rem; }
   .event .text { gap: 0.2rem; }
-  .event .title { -webkit-line-clamp: 1; }
-  .beside .event .title { -webkit-line-clamp: 2; }
+  /* one line under the month, with an ellipsis, which a right to left page keeps where a line clamp drops it */
+  .event .title { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  .beside .event .title { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; }
   .event .meta { display: flex; align-items: center; gap: 0.4rem; }
   .event .meta svg { flex: none; width: 1.2rem; height: 1.2rem; }
 
@@ -156,26 +155,26 @@ const style = css`
     white-space: nowrap;
   }
 
-  .scroll { scroll-padding-block: 0.4rem; }
-  .scroll > .none { font-size: 1.3rem; font-weight: 500; color: var(--cal-dim); padding-block: 0.8rem; }
+  .day-list > .none { font-size: 1.3rem; font-weight: 500; color: var(--cal-dim); padding-block: 0.8rem; }
 `
 
 /**
- * A release of the chosen day's list: a stripe in its title's colour, its title and what it is, and at the end its time
- * and, once out, Aired, as a release of the list says it. A release of another day than `day` (the next one after an
- * empty month) says its day over its time. With `cover`, its cover between the stripe and the title.
+ * A release of the list: a stripe in its title's colour, its title and what it is, and at the end its time and, once
+ * out, Aired, as a release of the list says it. A release of another day than `day` (the next one after an empty month)
+ * says its day over its time. With `cover`, its cover between the stripe and the title.
  */
 export const EventRow = ({ release, now, day, cover = false }: { release: Release, now: number, day?: number, cover?: boolean }) => {
   const intl = useIntl()
   const at = dayOf(release.at)
   const time = release.dateOnly ? undefined : intl.formatTime(release.at, { timeStyle: 'short' })
-  const aired = release.at <= now && release.kind !== 'chapter'
+  const out = release.at <= now
+  const aired = out && release.kind !== 'chapter'
     ? intl.formatMessage({ id: 'Aired#an episode already out', defaultMessage: 'Aired', description: 'an episode already out' })
     : undefined
   const [first, second] = day === undefined || at !== day ? [dayName(intl, at, now), time] : [time, aired]
   const mine = release.listed && intl.formatMessage({ id: 'On my list', defaultMessage: 'On my list' })
   return (
-    <li className={`event hue-${hueOf(release.uri)}${cover ? ' covered' : ''}`} data-day={dateOf(at)}>
+    <li className={`event hue-${hueOf(release.uri)}${cover ? ' covered' : ''}`} data-day={dateOf(at)} data-out={out ? '' : undefined}>
       <span className="stripe" aria-hidden="true"/>
       {cover && (
         <span className="cover" style={release.cover ? { backgroundImage: `url(${JSON.stringify(release.cover)})` } : undefined}>
@@ -195,49 +194,116 @@ export const EventRow = ({ release, now, day, cover = false }: { release: Releas
 }
 
 /**
- * The chosen day's list, named by its day: Today in stub's orange-red and its date, then its releases, else No
- * releases, and the notes of the month (Notes): Loading, the lists still loading or not read, the line that some may be
- * missing with Retry, and for a month with none, No releases and the next release after it. It alone scrolls.
+ * A day's line in the list: its name in stub's words and, where that is not its date, its date; today's in orange-red.
+ * With `id` it is the chosen day's, which names the list, else a later day's.
  */
-const DayList = ({ day, releases, now, notes, more, retry, cover }: {
-  day: number, releases: readonly Release[], now: number, notes: ReturnType<typeof notesOf>, more?: () => void, retry: () => void, cover: boolean,
-}) => {
+const DayLine = ({ day, now, id }: { day: number, now: number, id?: string }) => {
   const intl = useIntl()
   const name = dayName(intl, day, now)
   const date = intl.formatDate(day, { weekday: 'short', day: 'numeric', month: 'short', year: new Date(day).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' })
+  return (
+    <h3 id={id} className={[!id && 'line', day === dayOf(now) && 'today'].filter(Boolean).join(' ') || undefined} data-day={dateOf(day)}>
+      <span className="name">{name}</span>{name !== date && <>{' '}<span className="date">{date}</span></>}
+    </h3>
+  )
+}
+
+/**
+ * Opens the list `box` at its top, or with `ahead` on the first release of its first day still to come, else at its
+ * next day's line. Then, where the list goes on below, it ends through a line of a release's title or of what it is,
+ * so a person sees that more follows: an end in the air between two lines, or between two releases, shortens the list
+ * to the middle of the line above it.
+ */
+const place = (box: HTMLElement, ahead: boolean) => {
+  box.style.maxBlockSize = ''
+  const own = box.querySelector('#day-title + .events')
+  const target = ahead && own ? own.querySelector<HTMLElement>(':scope > :not([data-out])') ?? box.querySelector<HTMLElement>('.line') : undefined
+  const outer = box.getBoundingClientRect()
+  const top = outer.top + box.clientTop
+  box.scrollTop = target ? target.getBoundingClientRect().top - top + box.scrollTop + target.clientTop : 0
+  if (box.scrollHeight - box.scrollTop - box.clientHeight < 1) return
+  const end = top + box.clientHeight
+  // each line of text of the releases in view, a title of two lines as two
+  const lines = [...box.querySelectorAll<HTMLElement>('.event .title, .event .meta')].flatMap(text => {
+    const { top: from, height } = text.getBoundingClientRect()
+    const count = Math.max(1, Math.round(height / (parseFloat(getComputedStyle(text).lineHeight) || height)))
+    return Array.from({ length: count }, (_, index) => ({ from: from + index * height / count, height: height / count }))
+  }).filter(({ from }) => from >= top)
+  if (lines.some(({ from, height }) => end > from + height * 0.3 && end < from + height * 0.7)) return
+  const above = lines.findLast(({ from, height }) => from + height / 2 <= end)
+  if (above) box.style.maxBlockSize = `${above.from + above.height / 2 - outer.top}px`
+}
+
+/**
+ * The list under or beside the month, from the chosen day to the month's end: the chosen day's line and its releases,
+ * else No releases, then the notes of those days (Notes), then each later day with a release under its own line. A
+ * month with none from the chosen day on says No releases and the next release after it. It is a region named by the
+ * chosen day, and alone scrolls; until the person scrolls it, it opens as place() says, today at what is still to come.
+ */
+const Agenda = ({ day, end, releases, now, notes, more, retry, cover, room }: {
+  day: number, end: number, releases: readonly Release[], now: number, notes: Notes, more?: () => void, retry: () => void,
+  cover: boolean, room: string,
+}) => {
+  const intl = useIntl()
+  const today = dayOf(now)
+  const { own, later } = useMemo(() => {
+    const held = new Map<number, Release[]>()
+    for (const release of releases) {
+      if (release.at < day || release.at >= end) continue
+      const at = dayOf(release.at)
+      held.set(at, [...held.get(at) ?? [], release])
+    }
+    return { own: held.get(day) ?? [], later: [...held].filter(([at]) => at !== day) }
+  }, [releases, day, end])
   const box = useRef<HTMLDivElement>(null)
-  const overflows = useOverflows(box, `${day} ${releases.length} ${JSON.stringify(notes)}`)
-  useLayoutEffect(() => { if (box.current) box.current.scrollTop = 0 }, [day])
+  const drawn = `${day} ${own.length} ${later.map(([, held]) => held.length).join(' ')} ${JSON.stringify(notes)}`
+  const overflows = useOverflows(box, drawn)
+  const moved = useRef(false)
+  useLayoutEffect(() => { moved.current = false }, [day])
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const settle = () => {
+      if (moved.current) element.style.maxBlockSize = ''
+      else place(element, day === today)
+    }
+    settle()
+    const observer = new ResizeObserver(settle)
+    for (const child of element.children) observer.observe(child)
+    return () => observer.disconnect()
+  }, [drawn, today, room, cover])
+  const leave = () => { moved.current = true }
+  const rows = (held: readonly Release[]) => (
+    <ol className="events">
+      {held.map(release => <EventRow key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now} day={dayOf(release.at)} cover={cover}/>)}
+    </ol>
+  )
   const quiet = notes.loading || notes.none || notes.waiting
   return (
-    <section className="day-list" aria-labelledby="day-title">
-      <h3 id="day-title" className={day === dayOf(now) ? 'today' : undefined}>
-        <span className="name">{name}</span>{name !== date && <>{' '}<span className="date">{date}</span></>}
-      </h3>
-      <div className="scroll" css={rowsStyle} ref={box} tabIndex={overflows ? 0 : undefined} aria-busy={notes.loading ? 'true' : undefined}>
-        {releases.length > 0 && (
-          <ol className="events">
-            {releases.map(release => <EventRow key={release.key ?? `${release.uri} ${release.episode}`} release={release} now={now} day={day} cover={cover}/>)}
-          </ol>
-        )}
-        {releases.length === 0 && !quiet && <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
-        <Notes notes={notes} now={now} more={more} retry={retry} Row={EventRow}/>
-      </div>
-    </section>
+    <div
+      className="day-list scroll" css={rowsStyle} ref={box} role="region" aria-labelledby="day-title" tabIndex={overflows ? 0 : undefined}
+      aria-busy={notes.loading ? 'true' : undefined} onWheel={leave} onTouchStart={leave} onPointerDown={leave} onKeyDown={leave}
+    >
+      <DayLine id="day-title" day={day} now={now}/>
+      {own.length > 0 && rows(own)}
+      {own.length === 0 && !quiet && <p className="none">{intl.formatMessage({ id: 'No releases', defaultMessage: 'No releases' })}</p>}
+      <Notes notes={notes} now={now} more={more} retry={retry} Row={EventRow}/>
+      {later.map(([at, held]) => <Fragment key={at}><DayLine day={at} now={now}/>{rows(held)}</Fragment>)}
+    </div>
   )
 }
 
 /**
  * Month: the month of `state.anchor` under its name, with the buttons to the month before and after, and Today away from
- * today's month, and the chosen day's list beside or under it as monthLayout() measures the room. Where the whole month
- * does not fit, the week of the chosen day, and the buttons go a week at a time (stepWeek). The month is a grid a
- * keyboard walks (MonthGrid): the arrows go on into the next month, Page Up and Page Down to the month before and after.
- * `releases` are those of the month and after it; `notes` its notes (notesOf). With `cover`, the list's releases show
- * their covers.
+ * today's month, and the list from the chosen day (Agenda) beside or under it as monthLayout() measures the room. Where
+ * the whole month does not fit, the week of the chosen day, and the buttons go a week at a time (stepWeek). The month is
+ * a grid a keyboard walks (MonthGrid): the arrows go on into the next month, Page Up and Page Down to the month before
+ * and after. `releases` are those of the month and after it; `notes` says the notes of the list from a day to the
+ * month's end (notesOf). With `cover`, the list's releases show their covers.
  */
 export const MonthView = ({ state, show, first, weekend, releases, now, settled, notes, more, retry, cover = false }: {
   state: MonthState, show: (state: MonthState) => void, first: number, weekend: readonly number[], releases: readonly Release[],
-  now: number, settled: boolean, notes: ReturnType<typeof notesOf>, more?: () => void, retry: () => void, cover?: boolean,
+  now: number, settled: boolean, notes: (from: number) => Notes, more?: () => void, retry: () => void, cover?: boolean,
 }) => {
   const intl = useIntl()
   const { start, end } = monthOf(state.anchor)
@@ -264,7 +330,6 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
   const words = layout.shape === 'month'
     ? [intl.formatMessage({ id: 'Previous month', defaultMessage: 'Previous month' }), intl.formatMessage({ id: 'Next month', defaultMessage: 'Next month' })]
     : [intl.formatMessage({ id: 'Previous week', defaultMessage: 'Previous week' }), intl.formatMessage({ id: 'Next week', defaultMessage: 'Next week' })]
-  const next = addDays(chosen, 1)
   return (
     <div className="month-view" css={style}>
       <div className="head">
@@ -292,9 +357,9 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
             if (!inMonth(day)) show({ anchor: day, picked: state.picked })
           }}
         />
-        <DayList
-          day={chosen} releases={releases.filter(release => release.at >= chosen && release.at < next)} now={now}
-          notes={notes} more={more} retry={retry} cover={cover}
+        <Agenda
+          day={chosen} end={end} releases={releases} now={now} notes={notes(chosen)} more={more} retry={retry} cover={cover}
+          room={`${room.width} ${room.height}`}
         />
       </div>
     </div>

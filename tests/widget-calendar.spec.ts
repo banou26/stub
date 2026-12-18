@@ -591,7 +591,7 @@ test('Month is a grid a keyboard walks: one Tab stop at today, arrows, Home and 
   await expect(frame.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0)
 })
 
-test('a press on a day of Month chooses it and its list follows, the releases of that day by their time; a press on a release goes nowhere', async ({ page, context }) => {
+test('a press on a day of Month chooses it and its list starts there, that day\'s releases by their time and then each later day\'s under its line; a press on a release goes nowhere', async ({ page, context }) => {
   await drawMontserrat(page)
   await serve(context, () => week(40))
   for (const [width, height] of [[2230, 546], [584, 548]] as const) {
@@ -602,15 +602,18 @@ test('a press on a day of Month chooses it and its list follows, the releases of
       const grid = document.querySelector('main .month-grid')!.getBoundingClientRect()
       const list = document.querySelector('main .day-list')!.getBoundingClientRect()
       return Math.round(document.querySelector('main .month-body.under') ? list.top - grid.bottom : list.left - grid.right)
-    }), `${width}x${height}: the list right after the month`).toBeLessThanOrEqual(3)
+    }), `${width}x${height}: the list right after the month, or 24 px of air beside it`).toBeLessThanOrEqual(width > 1000 ? 25 : 1)
     const day = monthDay(frame, '2026-12-20')
     await day.click()
     await expect(day).toHaveAttribute('aria-selected', 'true')
     await expect(monthDay(frame, '2026-12-16')).toHaveAttribute('aria-selected', 'false')
     const count = Number((await day.getAttribute('aria-label'))!.match(/^(\d+) releases?, /)![1])
     const list = frame.getByRole('region', { name: 'Sun, Dec 20', exact: true })
-    await expect(list.locator('.event'), `${width}x${height}`).toHaveCount(count)
-    expect(await list.locator('.event').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.day)), 'that day\'s').toEqual(Array(count).fill('2026-12-20'))
+    const days = await list.locator('.event').evaluateAll(rows => rows.map(row => (row as HTMLElement).dataset.day))
+    expect(days.slice(0, count), `${width}x${height}: that day's first`).toEqual(Array(count).fill('2026-12-20'))
+    expect(days, 'then the later days of the month, in order').toEqual([...days].sort())
+    expect(days.at(-1)! > '2026-12-20' && days.at(-1)! <= '2026-12-31').toBe(true)
+    await expect(list.getByRole('heading'), 'each day under its own line').toHaveText([...new Set(days)].map(date => new RegExp(`Dec ${Number(date!.slice(8))}$`)))
     const times = await list.locator('.event time').evaluateAll(times => times.map(time => time.getAttribute('datetime')!))
     expect(times, 'by their time').toEqual([...times].sort())
     await expect(list.locator('.event .when').first(), 'a time to come, and no Aired').not.toContainText('Aired')
