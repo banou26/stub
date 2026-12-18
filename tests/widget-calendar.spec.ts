@@ -1679,8 +1679,9 @@ test('a tracker connected in the app while the Trackers page is open leaves Not 
   }), `${APP}/`)
   const app = page.frame({ name: 'app' })!
   await app.evaluate(() => localStorage.setItem('stub.sessions', JSON.stringify(['anilist'])))
-  // read on a session FKN does not give here: signed out, offering the app card's Sign in on the cloud, or loading, or
-  // not read, offering none
+  // read on a session FKN does not give here: signed out, offering the app card's Sign in, or loading, or not read,
+  // offering none. No extension shows itself here, so this is the cloud's Sign in (as above); that the extension offers
+  // none to a signed out row is the unit test's (tests/unit/widget-calendar-trackers.test.ts)
   const said = () => anilist.evaluate(row => `${row.querySelector('.state')!.textContent}: ${row.querySelector('a')?.textContent ?? 'none'}`)
   await expect.poll(said).toMatch(/^(Signed out: Sign in|Trackers loading: none|Could not read the list on AniList: none)$/)
   await expect(trackerRow(frame, 'mal').locator('.state')).toHaveText('Not connected')
