@@ -57,7 +57,8 @@ show its availability without a link that launches playback elsewhere. User-inst
     settings. **Reset** returns to seven days of anime with the full calendar's list filter. Where
     the tile has room, **Calendar** adds a small month beside the list and **Rows** leaves it out.
     **Month** draws a whole month, or one week where a month does not fit, with each show in a colour of
-    its own and the chosen day's releases beside or under it; its arrows go a month or a week at a time.
+    its own and, beside or under it, the releases from the chosen day to the month's end; its arrows go a
+    month or a week at a time.
     Today, 7 days, This week and This month follow local time. Custom dates include both ends and
     can span up to six weeks.
     Anime uses the public schedule and My list. Manga, webtoons, series and movies use dated
