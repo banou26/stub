@@ -101,6 +101,7 @@ export const useAirings = (start: number, end: number, enabled = true) => {
   const disabledHere = useSetting(disabled, watchDisabledSources)
   const off = !enabled || disabledHere
   const [answer, setAnswer] = useState<Schedule & { start: number, end: number }>()
+  const [again, readAgain] = useState(0)
   useEffect(() => {
     if (off) return
     const controller = new AbortController()
@@ -108,9 +109,15 @@ export const useAirings = (start: number, end: number, enabled = true) => {
       if (!controller.signal.aborted) setAnswer({ start, end, ...result })
     })
     return () => controller.abort()
-  }, [start, end, off])
+  }, [start, end, off, again])
 
   const schedule = !off && answer?.start === start && answer.end === end ? answer : undefined
+  // a read AniList refused goes on by itself once its wait is over, at least a second later
+  useEffect(() => {
+    if (schedule?.retryAt === undefined) return
+    const timer = setTimeout(() => readAgain(count => count + 1), Math.max(schedule.retryAt - Date.now(), 1_000))
+    return () => clearTimeout(timer)
+  }, [schedule])
   const settled = initial.settled && (!crosses || final.settled) && (off || schedule !== undefined)
   const missing = !initial.season?.mediaPage || (crosses && !final.season?.mediaPage)
   const incomplete = off || Boolean(schedule?.incomplete) || (settled && missing)
