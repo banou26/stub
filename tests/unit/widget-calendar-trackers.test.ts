@@ -1,0 +1,63 @@
+import type { TrackerId, TrackerList } from '../../src/widget-calendar/trackers-data'
+
+import { expect, test } from 'vite-plus/test'
+
+import { trackerRows } from '../../src/widget-calendar/trackers-data'
+
+const THIS_DEVICE = { message: 'This device' }
+const list = (id: string, state: string, account: unknown = null, signedIn = state !== 'SIGNED_OUT'): TrackerList =>
+  ({ state, tracker: { id, name: { anilist: 'AniList', mal: 'MyAnimeList', simkl: 'Simkl', trakt: 'Trakt', stub: 'Stub' }[id]!, icon: `https://icons.test/${id}.png`, signedIn, account: account as never } })
+const connectedTo = (...ids: TrackerId[]) => (id: TrackerId) => ids.includes(id)
+const shape = (rows: ReturnType<typeof trackerRows>) => rows.map(({ id, state, control, account }) => [id, state, control, account].filter(value => value !== undefined))
+
+test('the rows are AniList, MyAnimeList, Simkl, Trakt and Stub, Simkl only while its source is on, and a tracker the site does not ask is left out', () => {
+  const lists = [list('stub', 'LISTED', THIS_DEVICE)]
+  expect(trackerRows({ lists, connected: connectedTo(), simkl: true, backend: 'cloud' }).map(row => row.id)).toEqual(['anilist', 'mal', 'simkl', 'trakt', 'stub'])
+  expect(trackerRows({ lists, connected: connectedTo(), simkl: false, backend: 'cloud' }).map(row => row.id)).toEqual(['anilist', 'mal', 'trakt', 'stub'])
+  expect(trackerRows({ lists, connected: connectedTo(), simkl: true, asks: id => id !== 'anilist' && id !== 'mal', backend: 'cloud' }).map(row => row.id),
+    'a site of films and series asks no anime catalogue').toEqual(['simkl', 'trakt', 'stub'])
+})
+
+test('a tracker not connected on this device says so whatever its list answers, and offers Sign in on the cloud, Connect with the extension, nothing before the backend is known', () => {
+  const lists = [list('anilist', 'LISTED', 'Someone'), list('mal', 'SIGNED_OUT'), list('stub', 'LISTED', THIS_DEVICE)]
+  for (const [backend, control] of [['cloud', 'sign-in'], ['extension', 'connect'], [undefined, undefined]] as const) {
+    const [anilist, mal] = trackerRows({ lists, connected: connectedTo(), simkl: true, backend })
+    expect([anilist!.state, anilist!.control, mal!.state, mal!.control], String(backend)).toEqual(['not-connected', control, 'not-connected', control])
+  }
+})
+
+test('a connected tracker stands where its list says: loading, signed out with Log in, unread, signed in, or its account, and only signed out has a control', () => {
+  const rows = trackerRows({
+    lists: [list('anilist', 'LISTED', 'Hoshino Mira'), list('mal', 'SIGNED_OUT'), list('simkl', 'ERROR'), list('trakt', 'LOADING'), list('stub', 'LISTED', THIS_DEVICE)],
+    connected: connectedTo('anilist', 'mal', 'simkl', 'trakt'), simkl: true, backend: 'cloud',
+  })
+  expect(shape(rows)).toEqual([
+    ['anilist', 'account', 'Hoshino Mira'],
+    ['mal', 'signed-out', 'log-in'],
+    ['simkl', 'unread'],
+    ['trakt', 'loading'],
+    ['stub', 'account', THIS_DEVICE],
+  ])
+  expect(rows.map(row => row.icon), 'each list\'s own mark').toEqual(['anilist', 'mal', 'simkl', 'trakt', 'stub'].map(id => `https://icons.test/${id}.png`))
+  const other = trackerRows({
+    lists: [list('anilist', 'LISTED'), list('mal', 'PAUSED'), list('trakt', 'LISTED', null, false)],
+    connected: connectedTo('anilist', 'mal', 'trakt'), simkl: false, backend: 'extension',
+  })
+  expect(shape(other), 'no account named, a pause, and a list that says nobody is signed in').toEqual([
+    ['anilist', 'signed-in'], ['mal', 'unread'], ['trakt', 'signed-out', 'log-in'], ['stub', 'loading'],
+  ])
+})
+
+test('before the lists answer, a connected tracker and Stub are loading, by their own names, and Stub never has a control', () => {
+  const rows = trackerRows({ lists: undefined, connected: connectedTo('trakt'), simkl: true, backend: 'cloud' })
+  expect(rows.map(({ name, state, control }) => [name, state, control])).toEqual([
+    ['AniList', 'not-connected', 'sign-in'], ['MyAnimeList', 'not-connected', 'sign-in'], ['Simkl', 'not-connected', 'sign-in'],
+    ['Trakt', 'loading', undefined], ['Stub', 'loading', undefined],
+  ])
+  for (const state of ['SIGNED_OUT', 'ERROR', 'LISTED']) {
+    const stub = trackerRows({ lists: [list('stub', state, { message: 'FKN account' })], connected: connectedTo(), simkl: true, backend: 'cloud' }).at(-1)!
+    expect(stub.control, state).toBeUndefined()
+  }
+  expect(trackerRows({ lists: [list('stub', 'LISTED', { message: 'FKN account' })], connected: connectedTo(), simkl: true, backend: 'cloud' }).at(-1))
+    .toMatchObject({ state: 'account', account: { message: 'FKN account' } })
+})

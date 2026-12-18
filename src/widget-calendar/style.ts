@@ -187,4 +187,126 @@ export const editorStyle = css`
   .dates label { display: grid; gap: 0.5rem; min-width: 0; color: var(--cal-dim); }
   input { padding-inline: 1rem; background: var(--cal-well); color: var(--cal-ink); border-color: var(--cal-line); min-width: 0; max-width: 100%; }
   [role='alert'] { color: var(--cal-alert); }
+
+  /* the last of the fields, a row of its own that leads to the trackers, its chevron pointing on in either direction */
+  .to-page {
+    justify-content: space-between;
+    width: calc(100% - 0.8rem);
+    margin: 0.4rem 0.4rem 0.8rem;
+    padding-inline: 1.3rem 0.9rem;
+    border-color: var(--cal-line);
+    border-radius: 1.2rem;
+    font-size: 1.4rem;
+    text-align: start;
+  }
+
+  .to-page svg, .back svg { flex: none; width: 1.8rem; height: 1.8rem; }
+  .to-page svg { color: var(--cal-dim); }
+  .to-page svg:dir(rtl), .back svg:dir(rtl) { transform: scaleX(-1); }
+
+  /* the trackers' page: the way back and the page's name over its rows, as Month's head is over the month */
+  .page-head {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    padding-block: 0.4rem 0.8rem;
+    border-block-end: 1px solid var(--cal-line);
+  }
+
+  .back { padding-inline: 0.4rem 1.2rem; gap: 0.2rem; color: var(--cal-dim); }
+
+  .page-head h2 {
+    margin: 0;
+    padding-inline: 0.4rem;
+    font-size: clamp(1.6rem, 6cqi, 2.4rem);
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  /* the rows flow in columns of at least 26 rem, as the release list's do */
+  .trackers {
+    margin: 0;
+    padding: 0.4rem 0.4rem 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+    column-gap: 2.4rem;
+  }
+
+  .tracker { container: tracker / inline-size; min-width: 0; }
+
+  .tracker .row {
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    min-height: 4.4rem;
+    padding-block: 0.8rem;
+  }
+
+  /* the control at the row's end, or under the name where both do not fit on one line: in English where the row is
+     narrower than about 26 rem, in each language by its own words */
+  .rest {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1.2rem;
+  }
+
+  .mark { flex: none; display: flex; width: 2.8rem; height: 2.8rem; }
+
+  .mark img, .mark .letter {
+    width: 100%;
+    height: 100%;
+    border-radius: 0.7rem;
+    object-fit: cover;
+  }
+
+  .mark .letter {
+    display: grid;
+    place-items: center;
+    background: var(--cal-well);
+    border: 1px solid var(--cal-line);
+    box-sizing: border-box;
+    font-size: 1.3rem;
+    font-weight: 700;
+  }
+
+  /* each line at the start, a name right to left too, which its own bdi sets left to right */
+  .who { flex: 1 1 auto; display: grid; justify-items: start; gap: 0.1rem; min-width: 0; }
+  .name { font-size: 1.4rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+  .state { font-size: 1.2rem; font-weight: 500; line-height: 1.4; color: var(--cal-dim); overflow-wrap: anywhere; }
+
+  .open {
+    flex: none;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    min-width: 4.4rem;
+    min-height: 4.4rem;
+    box-sizing: border-box;
+    padding-inline: 1.2rem;
+    border: 1px solid var(--cal-line);
+    border-radius: 0.8rem;
+    color: var(--cal-ink);
+    font-size: 1.3rem;
+    font-weight: 600;
+    text-decoration: none;
+    overflow-wrap: break-word;
+
+    &:hover { background: var(--cal-hover); }
+  }
+
+  .open svg { flex: none; width: 1.4rem; height: 1.4rem; color: var(--cal-dim); }
+
+  /* the smallest rows, at the largest text, leave the mark out so the control keeps its words whole */
+  @container tracker (max-width: 16rem) {
+    .mark { display: none; }
+  }
 `

@@ -1,3 +1,4 @@
+import type { Page } from './controls'
 import type { Airings, Window } from './data'
 import type { RemSize } from './frame'
 import type { MonthState } from './month-view'
@@ -60,7 +61,7 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
   value: Preferences, now: number, frame: RemSize, views: readonly Layout[], layout: Layout, window: Window,
   month: MonthState, show: (state: MonthState) => void, first: number, weekend: readonly number[], airings: Airings, readLists: () => void,
 }) => {
-  const [editing, edit] = useState(false)
+  const [editing, edit] = useState<false | Page>(false)
   const { start, end } = window
   const { asks, releases, settled, incomplete, waiting, unread, more, again, listsFailed } = useReleases(value, window, airings)
   const retry = () => {
@@ -84,7 +85,7 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
       {asks}
       <div className="calendar" ref={box} css={style}>
         {editing
-          ? <Editor value={value} now={now} edit={edit}/>
+          ? <Editor value={value} now={now} edit={edit} page={editing}/>
           : (
             <>
               <Bar value={value} now={now} edit={edit} views={switchFits(frame.width, views.length) ? views : []} drawn={layout}/>

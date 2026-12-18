@@ -14,6 +14,9 @@ import { drawMontserrat } from './montserrat'
 
 const ROOT = join(import.meta.dirname, '..')
 const HOME = 'https://home.example.test'
+/** FKN's Home at its own address, where a widget's @fkn/lib reaches the broker of the page that frames it. */
+const FKN_HOME = 'https://fkn.app'
+const OSRA = `${FKN_HOME}/spec-osra.js`
 const APP = 'https://calendar.example.test'
 const KEY = 'stub.calendar.widget'
 /** Home's frames, each its tile less 2 px: the smallest, 1 by 1, a phone's, 2 by 1, 1 by 2, a phone's two, 2 by 2, 3 by 2, the owner's 7 by 2 and the largest. */
@@ -95,6 +98,22 @@ const homeTheme = (page: Page, theme: Theme) => page.evaluate(name => { document
  * `light dark` on html and body, and with `fkn2356` what FKN-2356 adds to a frame Home marks: no ground, the root's
  * scheme its own prefers-color-scheme, and the five colours FKN gives a Home widget.
  */
+/**
+ * FKN's broker as @fkn/lib's handshake with its parent meets it: it takes the port, says so, and answers on it
+ * shell.widget() alone, with `opens` where given (FKN-2362), so every other call of the widget's to FKN fails.
+ */
+const broker = (opens?: readonly string[]) => `<script>
+  addEventListener('message', ({ data, ports: [port] }) => {
+    if (data?.type !== 'fkn-api-port' || !port) return
+    import(${JSON.stringify(OSRA)}).then(({ expose }) => {
+      const widget = async () => (${JSON.stringify({ id: 'calendar', size: '2x2', ...opens ? { opens } : {} })})
+      for (const key of ['fkn-api', 'fkn-api-window']) expose({ shell: { widget } }, { transport: { receive: port, emit: port }, key })
+      port.start()
+      port.postMessage({ type: 'fkn-api-port-ack' })
+    })
+  })
+</script>`
+
 const sandbox = (fkn2356: boolean) => `<!doctype html><style>html, body { margin: 0; height: 100%; color-scheme: light dark; background: light-dark(#f3f4f6, #141619); color: light-dark(#15181c, #eceef1); font: 500 15px/1.4 system-ui, sans-serif; }</style>${fkn2356 ? `<style>
   html, body { background: transparent; }
   @media (prefers-color-scheme: dark) { html, body { color-scheme: dark; } }
@@ -105,10 +124,11 @@ const sandbox = (fkn2356: boolean) => `<!doctype html><style>html, body { margin
 /**
  * Answers AniList from `world()`, counting each schedule window asked (and, in `windows.pages`, each page of it, in
  * `windows.seasons`, each ask of the season's listing), and holds the season while `held()`. Home opens in `theme`, and
- * the frame's page is FKN's sandbox page as it is, or with `fkn2356` as FKN-2356 makes it.
+ * the frame's page is FKN's sandbox page as it is, or with `fkn2356` as FKN-2356 makes it. With `fkn`, Home is also
+ * served at FKN_HOME with its broker (broker()), `fkn.opens` the widget's info's.
  */
-const serve = async (context: BrowserContext, world: () => World, { theme = 'dark', fkn2356 = false, held }: {
-  theme?: Theme, fkn2356?: boolean, held?: () => Promise<void>,
+const serve = async (context: BrowserContext, world: () => World, { theme = 'dark', fkn2356 = false, held, fkn }: {
+  theme?: Theme, fkn2356?: boolean, held?: () => Promise<void>, fkn?: { opens?: readonly string[] },
 } = {}) => {
   const windows: number[][] & { pages?: number[], seasons: number } = Object.assign([], { seasons: 0 })
   const pages: number[] = windows.pages = []
@@ -147,6 +167,8 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
     const { origin, pathname } = new URL(route.request().url())
     if (origin === 'https://graphql.anilist.co') return anilist(route)
     if (origin === HOME) return route.fulfill({ contentType: 'text/html', body: home(theme) })
+    if (fkn && route.request().url() === OSRA) return route.fulfill({ path: join(ROOT, 'node_modules', 'osra', 'build', 'index.js'), contentType: 'text/javascript' })
+    if (fkn && origin === FKN_HOME && pathname === '/') return route.fulfill({ contentType: 'text/html', body: home(theme) + broker(fkn.opens) })
     if (origin !== APP) return route.abort()
     if (pathname === '/') return route.fulfill({ contentType: 'text/html', body: sandbox(fkn2356) })
     if (pathname.startsWith('/build/')) return route.fulfill({ path: join(dir, pathname.slice('/build/'.length)) })
@@ -156,16 +178,16 @@ const serve = async (context: BrowserContext, world: () => World, { theme = 'dar
 }
 
 /**
- * Opens Home with the widget's frame `width` by `height`, its saved settings, language and text size, makes `state` in
- * the frame's document, and loads the widget.
+ * Opens Home (`at` HOME, or FKN_HOME) with the widget's frame `width` by `height`, its saved settings, language and text
+ * size, makes `state` in the frame's document, and loads the widget.
  */
-const open = async (page: Page, { width, height, prefs, language, text = 1, state }: {
-  width: number, height: number, prefs?: object, language?: string, text?: number, state?: (frame: Frame) => Promise<unknown>,
+const open = async (page: Page, { width, height, prefs, language, text = 1, state, at = HOME }: {
+  width: number, height: number, prefs?: object, language?: string, text?: number, state?: (frame: Frame) => Promise<unknown>, at?: string,
 }) => {
   await page.setViewportSize({ width: Math.max(1280, width + 64), height: Math.max(720, height + 64) })
-  if (page.url() !== `${HOME}/`) {
+  if (page.url() !== `${at}/`) {
     await page.clock.setFixedTime(NOW)
-    await page.goto(HOME)
+    await page.goto(at)
   }
   await page.locator('iframe').evaluate((element, [w, h]) => {
     element.style.width = `${w}px`
@@ -229,7 +251,7 @@ const fit = (frame: Frame) => frame.evaluate(() => {
       return /hidden|clip/.test(style.overflowX) && style.textOverflow !== 'ellipsis' && style.webkitLineClamp === 'none' && element.scrollWidth > element.clientWidth + 1
     }).map(element => `${said(element)} inside itself, ${element.scrollWidth} px in ${element.clientWidth}`),
   ]
-  const controls = [...document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('main button, main input, main [role="gridcell"][tabindex]')].filter(shown)
+  const controls = [...document.querySelectorAll<HTMLButtonElement | HTMLInputElement>('main button, main input, main a[href], main [role="gridcell"][tabindex]')].filter(shown)
   const cut = controls.filter(cutBy).map(element => `${said(element)} by ${cutBy(element)}`)
   const small = controls.filter(control => !control.disabled).filter(control => {
     const { width, height } = control.getBoundingClientRect()
@@ -1445,3 +1467,195 @@ test('the settings keep every choice of 0.0.145, fit the smallest frame with Can
   await expect(items(opened)).toHaveCount(9)
   await expect(opened.locator('a, header, #stub-root')).toHaveCount(0)
 })
+
+const trackerRow = (frame: Frame, id: string) => frame.locator(`main .tracker[data-tracker="${id}"]`)
+/** Opens the settings and their Trackers page with a press on each. */
+const openTrackers = async (frame: Frame) => {
+  await frame.getByRole('button', { name: 'Settings', exact: true }).click()
+  await frame.getByRole('button', { name: 'Trackers', exact: true }).click()
+  await expect(frame.getByRole('heading', { name: 'Trackers', level: 2 })).toBeVisible()
+}
+const TRACKER_NAMES = [['anilist', 'AniList'], ['mal', 'MyAnimeList'], ['simkl', 'Simkl'], ['trakt', 'Trakt']] as const
+
+test('the settings end with Trackers, a page of the same panel: a keyboard opens it on Settings, and Escape or Settings goes back to Trackers with the draft kept', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3))
+  const frame = await open(page, { width: 584, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days' } })
+  await expect(items(frame).first()).toBeVisible({ timeout: 30_000 })
+  const settings = frame.getByRole('button', { name: 'Settings', exact: true })
+  const editor = frame.locator('main .editor')
+  const trackers = editor.getByRole('button', { name: 'Trackers', exact: true })
+  await settings.focus()
+  await page.keyboard.press('Enter')
+  const cancel = frame.getByRole('button', { name: 'Cancel', exact: true })
+  await expect(cancel).toBeFocused()
+  await editor.getByRole('button', { name: 'Manga', exact: true }).click()
+  await cancel.focus()
+  const stops: string[] = []
+  for (let step = 0; step < 30 && !await trackers.evaluate(button => button === document.activeElement); step++) {
+    await page.keyboard.press('Tab')
+    stops.push(await frame.evaluate(() => document.activeElement!.getAttribute('aria-label') ?? document.activeElement!.textContent!))
+  }
+  await expect(trackers, `Tab reaches Trackers: ${stops.join(', ')}`).toBeFocused()
+  expect(stops.slice(0, 3), 'after the actions and the fields').toEqual(['Reset', 'Save', 'Rows'])
+  expect(await editor.evaluate(panel => [...panel.querySelectorAll('button:not(:disabled), input, a[href]')].at(-1)!.textContent), 'the last stop').toBe('Trackers')
+  await page.keyboard.press('Enter')
+  const back = frame.getByRole('button', { name: 'Settings', exact: true })
+  await expect(back, 'the page opens on its way back').toBeFocused()
+  await expect(frame.getByRole('heading', { name: 'Trackers', level: 2 })).toBeVisible()
+  await expect(frame.getByRole('list', { name: 'Trackers' }).locator('.name')).toHaveText(['AniList', 'MyAnimeList', 'Simkl', 'Trakt', 'Stub'])
+  await expect(frame.locator('main .tracker .state')).toHaveText(['Not connected', 'Not connected', 'Not connected', 'Not connected', 'This device'], { timeout: 30_000 })
+  await expect(editor.locator('a'), 'no control where Home opens no link').toHaveCount(0)
+  expect(await ring(frame), 'its ring whole').toEqual({ visible: true, cut: [] })
+  await page.keyboard.press('Escape')
+  await expect(trackers, 'Escape goes back to the settings, on Trackers').toBeFocused()
+  await expect(editor.getByRole('button', { name: 'Manga', exact: true }), 'the draft kept').toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Enter')
+  await expect(back).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(trackers, 'Settings goes back too').toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(editor, 'from the settings, Escape closes them').toHaveCount(0)
+  await expect(settings).toBeFocused()
+  expect(await frame.evaluate(key => JSON.parse(localStorage.getItem(key)!).categories, KEY), 'the draft was never saved').toEqual(['ANIME'])
+})
+
+test('where Home opens a link, each tracker not connected has the app card\'s Sign in: a real link to its card in the app\'s Settings, in a new tab, named with the tracker, a Tab stop of 44 px, and no sign-in is called', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3), { fkn: { opens: ['link'] } })
+  const windows: string[] = []
+  page.on('request', request => { if (/attach-window/.test(request.url())) windows.push(request.url()) })
+  const frame = await open(page, { width: 584, height: 548, at: FKN_HOME, state: frame => frame.evaluate(() => {
+    const opened: string[] = []
+    Object.assign(window, { opened })
+    window.open = (url?: string | URL) => { opened.push(String(url)); return null }
+  }) })
+  await openTrackers(frame)
+  const links = frame.locator('main .tracker a')
+  await expect(links).toHaveCount(4, { timeout: 30_000 })
+  for (const [index, [id, name]] of TRACKER_NAMES.entries()) {
+    const link = links.nth(index)
+    await expect(link, name).toHaveAccessibleName(`Sign in ${name}`)
+    await expect(link).toHaveAttribute('href', `/settings?source=${id}#sources`)
+    await expect(link).toHaveAttribute('target', '_blank')
+    expect(await link.evaluate(anchor => (anchor as HTMLAnchorElement).href), 'on the widget\'s own origin').toBe(`${APP}/settings?source=${id}#sources`)
+  }
+  await expect(trackerRow(frame, 'stub').locator('a'), 'Stub\'s row has none').toHaveCount(0)
+  await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+  await frame.getByRole('button', { name: 'Settings', exact: true }).focus()
+  for (const [index] of TRACKER_NAMES.entries()) {
+    await page.keyboard.press('Tab')
+    await expect(links.nth(index), 'Tab reaches each control in turn').toBeFocused()
+    expect(await ring(frame)).toEqual({ visible: true, cut: [] })
+  }
+  for (const [index] of TRACKER_NAMES.entries()) await links.nth(index).click()
+  expect(frame.url(), 'never the widget\'s own frame').toBe(`${APP}/`)
+  await expect(frame.getByRole('heading', { name: 'Trackers', level: 2 })).toBeVisible()
+  expect(await frame.evaluate(() => (window as unknown as { opened: string[] }).opened), 'no window opened').toEqual([])
+  expect(windows, 'no sign-in window asked of FKN').toEqual([])
+})
+
+for (const opens of [undefined, ['window']] as const) {
+  test(`where Home opens no link (opens ${JSON.stringify(opens)}), the Trackers page draws no control`, async ({ page, context }) => {
+    await drawMontserrat(page)
+    await serve(context, () => week(3), { fkn: { opens } })
+    const frame = await open(page, { width: 584, height: 548, at: FKN_HOME })
+    await openTrackers(frame)
+    await expect(frame.locator('main .tracker .state')).toHaveText(['Not connected', 'Not connected', 'Not connected', 'Not connected', 'This device'], { timeout: 30_000 })
+    // past FKN's answer and the backend's
+    await frame.waitForTimeout(1500)
+    await expect(frame.locator('main .editor a')).toHaveCount(0)
+  })
+}
+
+test('a tracker connected in the app while the Trackers page is open leaves Not connected and its Sign in, and comes back when disconnected, with no reload', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3), { fkn: { opens: ['link'] } })
+  const frame = await open(page, { width: 584, height: 548, at: FKN_HOME })
+  await frame.evaluate(() => { document.documentElement.dataset.opened = 'once' })
+  await openTrackers(frame)
+  const anilist = trackerRow(frame, 'anilist')
+  await expect(anilist.locator('.state')).toHaveText('Not connected', { timeout: 30_000 })
+  await expect(anilist.getByRole('link', { name: 'Sign in AniList' })).toBeVisible()
+  // the app, in another frame of Home on the widget's origin, as fkn.app/app frames it
+  await page.evaluate(src => new Promise(loaded => {
+    const app = Object.assign(document.createElement('iframe'), { name: 'app', src, onload: loaded })
+    document.body.append(app)
+  }), `${APP}/`)
+  const app = page.frame({ name: 'app' })!
+  await app.evaluate(() => localStorage.setItem('stub.sessions', JSON.stringify(['anilist'])))
+  // read on a session FKN does not give here: signed out, offering the app card's Log in, or loading, or not read
+  await expect(anilist.locator('.state')).toHaveText(/^(Signed out|Trackers loading|Could not read the list on AniList)$/)
+  await expect(anilist.getByRole('link', { name: 'Sign in AniList' }), 'no Sign in once connected').toHaveCount(0)
+  if (await anilist.locator('.state').textContent() === 'Signed out') await expect(anilist.getByRole('link')).toHaveAccessibleName('Log in AniList')
+  await expect(trackerRow(frame, 'mal').locator('.state')).toHaveText('Not connected')
+  await app.evaluate(() => localStorage.setItem('stub.sessions', '[]'))
+  await expect(anilist.locator('.state')).toHaveText('Not connected')
+  await expect(anilist.getByRole('link', { name: 'Sign in AniList' })).toBeVisible()
+  expect(await frame.evaluate(() => document.documentElement.dataset.opened), 'the same document').toBe('once')
+})
+
+test('the Trackers page at every size: at 246 by 238 it scrolls in the panel with each control under its name at 100, 150 and 200 percent text, wide its rows flow in columns, nothing sideways or cut', async ({ page, context }) => {
+  test.setTimeout(300_000)
+  await drawMontserrat(page)
+  await serve(context, () => week(3), { fkn: { opens: ['link'] } })
+  for (const [width, height, text] of [[246, 238, 1], [246, 238, 1.5], [246, 238, 2], [358, 548, 1.25], [584, 548, 1], [2230, 546, 1], [3526, 1162, 2]] as const) {
+    const where = `${width}x${height} at ${text * 100}%`
+    const frame = await open(page, { width, height, text, at: FKN_HOME })
+    await openTrackers(frame)
+    const back = frame.getByRole('button', { name: 'Settings', exact: true })
+    await expect(back, `${where}: the page opens at its top, where the way back is`).toBeInViewport({ ratio: 1 })
+    await expect(frame.locator('main .tracker a'), where).toHaveCount(4, { timeout: 30_000 })
+    await expect.poll(() => fit(frame), { message: where }).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+    const drawn = await frame.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      // the page's rows scroll, or in a frame too short for both the whole panel does
+      const scrolls = ['main .editor .fields', 'main .editor'].some(selector => {
+        const box = document.querySelector(selector)!
+        return box.scrollHeight > box.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(box).overflowY)
+      })
+      const tops = [...document.querySelectorAll('main .tracker')].map(row => Math.round(row.getBoundingClientRect().top))
+      return { under: box('main .tracker[data-tracker="anilist"] a').top >= box('main .tracker[data-tracker="anilist"] .name').bottom, scrolls, columns: new Set(tops).size < tops.length }
+    })
+    if (width === 246) expect(drawn, where).toEqual({ under: true, scrolls: true, columns: false })
+    if (width === 2230) expect(drawn, where).toEqual({ under: false, scrolls: false, columns: true })
+    await back.click()
+    await expect(frame.locator('main .to-page'), `${where}: back on Trackers, in view`).toBeInViewport({ ratio: 1 })
+  }
+})
+
+test('the Trackers page right to left in Arabic: its chevrons turn, the names stand apart, nothing sideways', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3), { fkn: { opens: ['link'] } })
+  const frame = await open(page, { width: 584, height: 548, language: 'ar', at: FKN_HOME })
+  await expect(frame.locator('html')).toHaveAttribute('dir', 'rtl')
+  await frame.locator('main .settings').click()
+  const to = frame.locator('main .to-page')
+  expect(await to.locator('svg').evaluate(icon => getComputedStyle(icon).transform), 'Trackers points left').toBe('matrix(-1, 0, 0, 1, 0, 0)')
+  await to.click()
+  expect(await frame.locator('main .back svg').evaluate(icon => getComputedStyle(icon).transform), 'the way back points right').toBe('matrix(-1, 0, 0, 1, 0, 0)')
+  await expect(frame.locator('main .tracker a')).toHaveCount(4, { timeout: 30_000 })
+  expect(await frame.locator('main .tracker .name').evaluateAll(names => names.map(name => name.tagName))).toEqual(Array(5).fill('BDI'))
+  const [back, heading] = await Promise.all([frame.locator('main .back').boundingBox(), frame.locator('main .page-head h2').boundingBox()])
+  expect(back!.x + back!.width, 'the way back at the right').toBeGreaterThan(heading!.x + heading!.width - 2)
+  await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+})
+
+for (const [theme, computer] of [['dark', 'light'], ['light', 'dark']] as const) {
+  test(`the Trackers page in a ${theme} Home on a computer set to ${computer}: every text 4.5 to 1, its controls among them`, async ({ launchOptions }) => {
+    const browser = await computerSet(launchOptions, computer)
+    try {
+      const { context, page } = await homePage(browser)
+      await serve(context, () => week(3), { theme, fkn: { opens: ['link'] } })
+      const frame = await open(page, { width: 584, height: 548, at: FKN_HOME })
+      await openTrackers(frame)
+      await expect(frame.locator('main .tracker a')).toHaveCount(4, { timeout: 30_000 })
+      await expect(frame.locator('main .tracker .state').last()).toHaveText('This device', { timeout: 30_000 })
+      const lowest = await contrast(frame, THEMES[theme].tile)
+      expect(lowest[0]!.ratio, JSON.stringify(lowest.slice(0, 3))).toBeGreaterThanOrEqual(4.5)
+      expect(lowest.map(({ text }) => text), 'the controls measured').toContain('Sign in')
+    } finally {
+      await browser.close()
+    }
+  })
+}

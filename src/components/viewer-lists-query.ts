@@ -1,8 +1,9 @@
 import { gql } from '../generated'
 
 /**
- * Every tracker's whole list, joined one row per work: what the My list page and home's new episodes read. The
- * watched lists unless `medium` names BOOK, the reading lists, which only My list and home's Continue reading ask.
+ * Every tracker's whole list, joined one row per work: what the My list page, home's new episodes and the Home
+ * calendar read, with where the viewer stands on each tracker, which the calendar's Trackers page shows. The watched
+ * lists unless `medium` names BOOK, the reading lists, which only My list and home's Continue reading ask.
  */
 export const VIEWER_LISTS = gql(`
   subscription ViewerLists($medium: Medium) {
@@ -11,7 +12,7 @@ export const VIEWER_LISTS = gql(`
       lists {
         _id
         state
-        tracker { id name }
+        tracker { id name icon signedIn account }
       }
       rows {
         _id
