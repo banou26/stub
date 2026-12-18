@@ -119,7 +119,8 @@ export const useAirings = (start: number, end: number, enabled = true, read = re
   }, [start, end, off, reads])
 
   const schedule = !off && answer?.start === start && answer.end === end ? answer : undefined
-  // a read AniList refused goes on by itself once its wait is over, at least a second later
+  // a read AniList refused, or one that used up its share of the minute, goes on by itself once its wait is over, at
+  // least a second later
   useEffect(() => {
     if (schedule?.retryAt === undefined) return
     const timer = setTimeout(() => readAgain(count => count + 1), Math.max(schedule.retryAt - Date.now(), 1_000))

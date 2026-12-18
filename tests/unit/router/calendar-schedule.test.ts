@@ -148,11 +148,34 @@ test('a read stopped by its share of the minute goes on after it, keeping every 
     return page([row(start + number * 60_000, number)], number < 25)
   })
   const read = scheduleReader(ask)
-  expect((await read(start, end, stop())).entries).toHaveLength(20)
+  const cut = await read(start, end, stop())
+  expect([cut.entries.length, cut.retryAt], 'when the minute lets it go on').toEqual([20, Date.now() + 60_000])
   vi.advanceTimersByTime(60_000)
   const all = await read(start, end, stop())
   expect([all.incomplete, all.entries.map(entry => entry.episode)]).toEqual([false, Array.from({ length: 25 }, (_, index) => index + 1)])
   expect(ask).toHaveBeenCalledTimes(25)
+})
+
+test('a month read right after another stops at the share the first left, says when the minute lets it go on, and then reads on from its cut page', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const ask = vi.fn<FetchLike>(async (_url, init) => {
+    const { page: number, start: from } = JSON.parse(init?.body as string).variables as { page: number, start: number }
+    return page([row((from + 1) * 1_000 + number * 60_000, number)], number < 13)
+  })
+  const read = scheduleReader(ask)
+  const later = end + 7 * 86_400_000
+  expect((await read(start, end, stop())).incomplete, 'the first month, 13 pages').toBe(false)
+  vi.advanceTimersByTime(5_000)
+  const cut = await read(end, later, stop())
+  expect([cut.incomplete, cut.entries.length, cut.retryAt], 'the next, cut at the 20th request of the minute').toEqual([true, 7, start + 60_000])
+  vi.advanceTimersByTime(cut.retryAt! - Date.now() - 1)
+  expect(await read(end, later, stop()), 'a moment early: nothing asked').toEqual(cut)
+  vi.advanceTimersByTime(1)
+  const all = await read(end, later, stop())
+  expect([all.incomplete, all.entries.map(entry => entry.episode)]).toEqual([false, Array.from({ length: 13 }, (_, index) => index + 1)])
+  const pages = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
+  expect(ask.mock.calls.map(([, init]) => pageOf(init)), 'each page asked once').toEqual([...pages(1, 13), ...pages(1, 7), ...pages(8, 13)])
 })
 
 test('a schedule that claims more pages forever stops within its share of the minute', async () => {

@@ -2,7 +2,10 @@ import type { FetchLike } from '../../worker/backoff'
 
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
-/** `retryAt`, only when AniList refused the read: the time from which a read of the same dates goes on. */
+/**
+ * `retryAt`, only when AniList refused the read or the read used up its share of the minute: the time from which a
+ * read of the same dates goes on.
+ */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 
 type Airing = { mediaId: number, media?: { idMal?: number | null } | null, episode: number, airingAt: number }
@@ -66,14 +69,16 @@ export const scheduleReader = (fetch: FetchLike) => {
     const stop = AbortSignal.any([signal, AbortSignal.timeout(30_000)])
     let incomplete = false
     let refused = false
+    let full = false
     let page = first
     // the dates of the pages read whole, which a read cut at `page` keeps
     let whole = entries.length
-    for (; page < first + REQUESTS_PER_MINUTE; page++) {
+    for (; ; page++) {
       const now = Date.now()
       requests = requests.filter(at => now - at < MINUTE)
       refused = now < resume
-      if (stop.aborted || refused || requests.length >= REQUESTS_PER_MINUTE) break
+      full = page >= first + REQUESTS_PER_MINUTE || requests.length >= REQUESTS_PER_MINUTE
+      if (stop.aborted || refused || full) break
       requests.push(now)
       try {
         const response = await fetch('https://graphql.anilist.co/', {
@@ -120,6 +125,9 @@ export const scheduleReader = (fetch: FetchLike) => {
     }
     // an unreadable row would be skipped for good, so such a read is never carried on
     cut = incomplete ? undefined : { start, end, page, entries: entries.slice(0, whole), until: Date.now() + 5 * MINUTE }
-    return { entries, incomplete: true, ...refused ? { retryAt: resume } : {} }
+    // a read stopped by its own share goes on once the oldest request leaves the minute: the minute then holds its 20
+    // requests, or this read's own, all made within its 30 s
+    const wait = refused ? resume : full ? requests[0]! + MINUTE : undefined
+    return { entries, incomplete: true, ...wait === undefined ? {} : { retryAt: wait } }
   }
 }
