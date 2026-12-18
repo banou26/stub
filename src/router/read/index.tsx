@@ -953,6 +953,13 @@ export const style = css`
       }
     }
 
+    /* a phone's bar draws none of these, which the scripts drop only when the first frame at the new width runs their
+       listeners: a layout read before then found them on a second line, the bar 113 or 117 px tall instead of 69
+       (Chromium, measured 2026-12-18) */
+    .bottom .tools > :is(.width, .full, .light, .display) {
+      display: none;
+    }
+
     .step .label {
       font-size: 1.4rem;
     }
