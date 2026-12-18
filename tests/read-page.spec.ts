@@ -1799,6 +1799,13 @@ test('right to left, the sidebar is at the strip\'s right, its icon turned, its 
   expect(await overflowX(page)).toBe(0)
 })
 
+/** How many lines `element`'s text is drawn on. */
+const lines = (element: Locator) => element.evaluate(element => {
+  const range = document.createRange()
+  range.selectNodeContents(element)
+  return new Set([...range.getClientRects()].map(line => Math.round(line.top))).size
+})
+
 // At the first desktop width a narrow strip leaves room for both Comments and Ambient mode.
 // In Greek, Previous used to wrap to four lines and extend beyond both edges of the bar.
 test('at 769 px a narrow strip leaves both steps and every tool inside the bar in Greek', async ({ page }) => {
@@ -1820,8 +1827,33 @@ test('at 769 px a narrow strip leaves both steps and every tool inside the bar i
     expect(box.y).toBeGreaterThanOrEqual(bounds.y)
     expect(box.y + box.height).toBeLessThanOrEqual(bounds.y + bounds.height)
   }
+  // the bar grows for a third line, which the wider fallback the runner draws Greek in takes, and no more
+  for (const label of await bar.locator('a.step .label').all()) expect(await lines(label), 'a step\'s name on three lines at most').toBeLessThanOrEqual(3)
   expect(await overflowX(page)).toBe(0)
 })
+
+for (const language of ['en', 'ru', 'pl']) {
+  test(`at 769 px in ${language}, which Montserrat draws, a narrow strip's bar keeps its height and holds both steps and every tool`, async ({ page }) => {
+    await page.setViewportSize({ width: 769, height: 700 })
+    await page.addInitScript(language => {
+      localStorage.setItem('stub.language', language)
+      localStorage.setItem('stub.reader.width', 'narrow')
+    }, language)
+    await madeChapter312(page)
+    await openChapter(page, EN_312, 30)
+    const bar = bottomBar(page)
+    await expect(bar.locator('a.step.next')).toHaveAttribute('href', `/read/${BOOK}/${EN_313}`, { timeout: 30_000 })
+    await expect(bar.locator('.discuss')).toBeVisible()
+    await expect(bar.getByRole('switch')).toBeVisible()
+    const bounds = (await bar.boundingBox())!
+    expect([bounds.y, bounds.height], 'the bar at its own height, 76 px under its border').toEqual([623, 77])
+    for (const control of await bar.locator('a, button').all()) {
+      const box = (await control.boundingBox())!
+      expect([box.y >= bounds.y, box.y + box.height <= bounds.y + bounds.height], 'inside the bar').toEqual([true, true])
+    }
+    expect(await overflowX(page)).toBe(0)
+  })
+}
 
 // A step's name long enough takes a third line at 769 px: a long name in Montserrat, such as the pseudo-language's, or
 // Greek, which Montserrat has no glyph for, in DejaVu Sans on GitHub's runner, whose wider letters put Previous's step
