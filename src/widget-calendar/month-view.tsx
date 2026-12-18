@@ -19,8 +19,8 @@ import { episodeText, Notes, rowsStyle } from './rows'
 const SMALLEST: MonthLayout = { place: 'under', shape: 'week', row: 4.4, cell: 4.4, density: 'compact', lines: 0, list: 0 }
 
 /**
- * Which month Month draws, by a day in it, today's until the person goes to another or chooses a day, so that it follows
- * today past midnight; and the day the person chose, if any: in memory only.
+ * Which month Month draws, by a day in it, today's until the person goes to another, walks its grid or chooses a day, so
+ * that it follows today past midnight; and the day the person chose, if any: in memory only.
  */
 export type MonthState = { anchor?: number, picked?: number }
 
@@ -379,7 +379,8 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
           step={(key, day, rightToLeft) => moveDay(key, day, { start, end, rightToLeft, first, travel: true })}
           focusOn={day => {
             setFocus(day)
-            if (!inMonth(day)) show({ anchor: day, picked: state.picked })
+            // a walk of the grid is a move too: the month walked stays past midnight, with the day the focus is on
+            if (!inMonth(day) || state.anchor === undefined) show({ anchor: inMonth(day) ? start : day, picked: state.picked })
           }}
         />
         <Agenda

@@ -960,13 +960,13 @@ test('Month steps to a month of 13 pages right after one of 13, and once the min
   await expect.poll(() => monthReleases(frame), 'every release of January').toBe(31 * 12)
 })
 
-test('Month left on today follows it past the month\'s last midnight, and a day the person chose stays, with its month', async ({ page, context }) => {
+test('Month left on today follows it past the month\'s last midnight, also after Today, and a day the person chose or walked to stays, with its month', async ({ page, context }) => {
   await drawMontserrat(page)
   await serve(context, twoMonths)
   /** 23:59:20 on 31 December in Paris. */
   const late = Date.UTC(2026, 11, 31, 22, 59, 20)
-  const midnight = async () => {
-    await page.clock.setFixedTime(late + 45_000)
+  const midnight = async (before = late) => {
+    await page.clock.setFixedTime(before + 45_000)
     // the half minute at which the widget reads the clock
     await page.clock.fastForward(30_000)
   }
@@ -989,6 +989,18 @@ test('Month left on today follows it past the month\'s last midnight, and a day 
   await expect(today(frame)).toBeVisible()
   await today(frame).click()
   await expect(frame.getByRole('region', { name: 'Today Fri, Jan 1', exact: true }), 'and Today goes to the new one').toBeVisible()
+  // 23:59:20 on 31 January in Paris
+  await midnight(Date.UTC(2027, 0, 31, 22, 59, 20))
+  await expect(frame.getByRole('heading', { name: 'February', exact: true, level: 2 }), 'after Today, the month follows today again').toBeVisible()
+
+  frame = await open(page, { width: 2230, height: 546, prefs: MONTH, state: () => page.clock.setFixedTime(late) })
+  await expect(frame.getByRole('region', { name: 'Today Thu, Dec 31', exact: true })).toBeVisible({ timeout: 30_000 })
+  await monthDay(frame, '2026-12-31').focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(monthDay(frame, '2026-12-30')).toBeFocused()
+  await midnight()
+  await expect(frame.getByRole('heading', { name: 'December 2026', exact: true, level: 2 }), 'the month walked by keyboard').toBeVisible()
+  await expect(monthDay(frame, '2026-12-30'), 'and the day the focus is on').toBeFocused()
 })
 
 test('Month says what the list says, in the chosen day\'s list: Loading, a refused month read on by itself, an empty month with the next release, and the settings open', async ({ page, context }) => {
