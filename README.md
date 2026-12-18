@@ -50,11 +50,14 @@ show its availability without a link that launches playback elsewhere. User-inst
   page (`embed.html`, `src/embed.tsx`).
 - **Widgets** ship in this package, under `fkn.widgets` in `package.json`. Each frame loads one entry.
   - The npm keyword `fkn-widget` advertises Calendar for FKN Home. Home loads
-    `build/widget-calendar.js` from `src/widget-calendar`. Select the date or sliders to combine
-    categories and list statuses. **Save** keeps these choices in Stub's settings. **Reset** returns
-    to seven days of anime with the full calendar's list filter. Switch between **Rows** and
-    **Calendar** for a compact agenda or day columns. Today, 7 days, This week and This month follow
-    local time. Custom dates include both ends and can span up to six weeks.
+    `build/widget-calendar.js` from `src/widget-calendar`. It sits on the tile's own surface in FKN's
+    dark theme and lists the releases of the chosen dates in time order, opening at the next one: a
+    few fill the tile as large cards, many become compact rows in as many columns as fit. Select the
+    range or sliders to combine categories and list statuses. **Save** keeps these choices in Stub's
+    settings. **Reset** returns to seven days of anime with the full calendar's list filter. Where
+    the tile has room, **Calendar** adds a small month beside the list and **Rows** leaves it out.
+    Today, 7 days, This week and This month follow local time. Custom dates include both ends and
+    can span up to six weeks.
     Anime uses the public schedule and My list. Manga, webtoons, series and movies use dated
     entries for titles on My list. **Show more** checks another eight listed titles at a time.
     Use Home's Open app link to browse Stub.
