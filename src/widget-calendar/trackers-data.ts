@@ -10,8 +10,14 @@ export const TRACKERS = ['anilist', 'mal', 'simkl', 'trakt'] as const
 export type TrackerId = typeof TRACKERS[number]
 
 /**
- * Whether a calendar of `categories` shows books alone, and so reads only the reading lists, in which Simkl answers for
- * no viewer: its row is left out then.
+ * The trackers that keep books, the ones whose definition's `media` holds BOOK. Written out here so the widget's bundle
+ * takes no tracker module; a unit test holds it to the definitions.
+ */
+export const BOOK_TRACKERS: readonly TrackerId[] = ['anilist', 'mal']
+
+/**
+ * Whether a calendar of `categories` shows books alone, and so reads only the reading lists, which only BOOK_TRACKERS
+ * and Stub answer: every other tracker's row is left out then.
  */
 export const booksAlone = (categories: readonly string[]) => categories.every(category => category === 'MANGA' || category === 'WEBTOONS')
 
@@ -51,16 +57,16 @@ const stateOf = (list: TrackerList | undefined): TrackerState =>
   : list.tracker.account ? 'account' : 'signed-in'
 
 /**
- * The page's rows: AniList, MyAnimeList, Simkl where `simkl` keeps it, Trakt, each where the site `asks` it,
- * then Stub's own list. A tracker is not connected until `connected` says so, whatever its list answers; a connected
- * one stands where its list in `lists` says. The control follows the app's card: a tracker not connected offers Sign in
- * on the cloud and Connect with the extension, none until the `backend` is known; one signed out offers Sign in on the
- * cloud and none with the extension, whose card only links to the site; one signed in, loading or unread offers none,
- * and Stub's row never does, since signing out stays in the app.
+ * The page's rows: AniList, MyAnimeList, Simkl where `simkl` keeps it, Trakt, each where the site `asks` it and, for a
+ * calendar of `books` alone, only BOOK_TRACKERS; then Stub's own list. A tracker is not connected until `connected` says
+ * so, whatever its list answers; a connected one stands where its list in `lists` says. The control follows the app's
+ * card: a tracker not connected offers Sign in on the cloud and Connect with the extension, none until the `backend` is
+ * known; one signed out offers Sign in on the cloud and none with the extension, whose card only links to the site; one
+ * signed in, loading or unread offers none, and Stub's row never does, since signing out stays in the app.
  */
-export const trackerRows = ({ lists, connected, simkl, asks = () => true, backend }: {
-  lists?: readonly TrackerList[] | null, connected: (id: TrackerId) => boolean, simkl: boolean, asks?: (id: TrackerId) => boolean,
-  backend?: FknBackend,
+export const trackerRows = ({ lists, connected, simkl, books = false, asks = () => true, backend }: {
+  lists?: readonly TrackerList[] | null, connected: (id: TrackerId) => boolean, simkl: boolean, books?: boolean,
+  asks?: (id: TrackerId) => boolean, backend?: FknBackend,
 }): TrackerRow[] => {
   const listOf = (id: string) => lists?.find(list => list.tracker.id === id)
   const row = (id: TrackerId | 'stub'): TrackerRow => {
@@ -79,5 +85,6 @@ export const trackerRows = ({ lists, connected, simkl, asks = () => true, backen
       ...state === 'signed-out' && id !== 'stub' && backend === 'cloud' ? { control: 'sign-in' as const } : {},
     }
   }
-  return [...TRACKERS.filter(id => asks(id) && (id !== 'simkl' || simkl)).map(row), row('stub')]
+  const shown = (id: TrackerId) => asks(id) && (id !== 'simkl' || simkl) && (!books || BOOK_TRACKERS.includes(id))
+  return [...TRACKERS.filter(shown).map(row), row('stub')]
 }

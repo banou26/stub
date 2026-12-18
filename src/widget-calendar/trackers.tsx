@@ -64,7 +64,7 @@ const useTrackerRows = (categories: readonly string[], found?: FknBackend) => {
   const lists = useTrackerLists(books)
   const connected = useConnected()
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
-  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl') && !books, asks: siteAsks, backend: found })
+  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl'), books, asks: siteAsks, backend: found })
 }
 
 const stateWords = (intl: IntlShape, row: TrackerRow) => {

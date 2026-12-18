@@ -1594,13 +1594,13 @@ test('the settings end with Trackers, a page of the same panel: a keyboard opens
   expect(await frame.evaluate(key => JSON.parse(localStorage.getItem(key)!).categories, KEY), 'the draft was never saved').toEqual(['ANIME'])
 })
 
-test('a calendar of manga alone: its Trackers page has no row for Simkl, which lists no books', async ({ page, context }) => {
+test('a calendar of manga alone: its Trackers page has a row only for the trackers that keep books, not Simkl nor Trakt', async ({ page, context }) => {
   await drawMontserrat(page)
   await serve(context, () => week(3))
   const frame = await open(page, { width: 584, height: 548, prefs: { ...SAVED, layout: 'rows', range: 'days', categories: ['MANGA'] } })
   await openTrackers(frame)
-  await expect(frame.getByRole('list', { name: 'Trackers' }).locator('.name')).toHaveText(['AniList', 'MyAnimeList', 'Trakt', 'Stub'])
-  await expect(frame.locator('main .tracker .state')).toHaveText(['Not connected', 'Not connected', 'Not connected', 'This device'], { timeout: 30_000 })
+  await expect(frame.getByRole('list', { name: 'Trackers' }).locator('.name')).toHaveText(['AniList', 'MyAnimeList', 'Stub'])
+  await expect(frame.locator('main .tracker .state')).toHaveText(['Not connected', 'Not connected', 'This device'], { timeout: 30_000 })
 })
 
 test('where Home opens a link, each tracker not connected has the app card\'s Sign in: a real link to its card in the app\'s Settings, in a new tab, named with the tracker, a Tab stop of 44 px, and no sign-in is called', async ({ page, context }) => {

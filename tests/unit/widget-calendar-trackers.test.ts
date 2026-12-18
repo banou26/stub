@@ -2,7 +2,8 @@ import type { TrackerId, TrackerList } from '../../src/widget-calendar/trackers-
 
 import { expect, test } from 'vite-plus/test'
 
-import { booksAlone, trackerRows } from '../../src/widget-calendar/trackers-data'
+import * as definitions from '../../src/sources/trackers'
+import { BOOK_TRACKERS, TRACKERS, booksAlone, trackerRows } from '../../src/widget-calendar/trackers-data'
 
 const THIS_DEVICE = { message: 'This device' }
 const list = (id: string, state: string, account: unknown = null, signedIn = state !== 'SIGNED_OUT'): TrackerList =>
@@ -72,4 +73,22 @@ test('before the lists answer, a connected tracker and Stub are loading, by thei
 
 test('a calendar of manga or webtoons alone reads the reading lists, and one of anime, series or films with them the watched lists', () => {
   expect([['MANGA'], ['WEBTOONS', 'MANGA'], ['MANGA', 'ANIME'], ['SERIES'], ['MOVIE', 'WEBTOONS'], ['ANIME']].map(booksAlone)).toEqual([true, true, false, false, false, false])
+})
+
+// the reading lists as app-resolvers answers them: only the trackers that keep books, then Stub
+test('for books alone, only the trackers that keep books have a row, so a connected Trakt is never left loading', () => {
+  const lists = [list('anilist', 'LISTED'), list('mal', 'LISTED'), list('stub', 'LISTED', THIS_DEVICE)]
+  const rows = trackerRows({ lists, connected: connectedTo('anilist', 'simkl', 'trakt'), simkl: true, books: true, backend: 'cloud' })
+  expect(shape(rows)).toEqual([['anilist', 'signed-in'], ['mal', 'not-connected', 'sign-in'], ['stub', 'account', THIS_DEVICE]])
+  expect(trackerRows({ lists, connected: connectedTo('trakt'), simkl: true, books: false, backend: 'cloud' }).map(row => row.id), 'the watched lists keep them')
+    .toEqual(['anilist', 'mal', 'simkl', 'trakt', 'stub'])
+})
+
+test('the trackers that keep books are those whose definition keeps BOOK', () => {
+  const keeps = Object.values(definitions)
+    .filter(definition => (TRACKERS as readonly string[]).includes(definition.origin))
+    .filter(definition => ((definition as { media?: readonly string[] }).media ?? ['VIDEO']).includes('BOOK'))
+    .map(definition => definition.origin)
+  expect(Object.values(definitions).map(definition => definition.origin), 'every tracker of the page has a definition').toEqual(expect.arrayContaining([...TRACKERS]))
+  expect([...BOOK_TRACKERS].sort()).toEqual(keeps.sort())
 })
