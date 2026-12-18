@@ -623,6 +623,129 @@ test('a press on a day of Month chooses it and its list starts there, that day\'
   }
 })
 
+/** Twelve shows a day from the first of December to the last of January, hourly from 9:00 in Paris, ten of today's out. */
+const twoMonths = (): World => ({
+  titles: Array.from({ length: 12 }, (_, index) => `Calendar show ${index}`),
+  airings: Array.from({ length: 62 * 12 }, (_, index) => ({ work: index % 12, episode: 1 + Math.floor(index / 12), at: Date.UTC(2026, 11, 1 + Math.floor(index / 12), 8 + index % 12) })),
+  schedule: 'answers',
+})
+
+/** How Month looks in a frame: its shape, its head's height, whether the head is one line and its title whole. */
+const looks = (frame: Frame) => frame.evaluate(() => {
+  const head = document.querySelector('main .month-view .head')!
+  const middles = [...head.children].map(child => child.getBoundingClientRect()).map(box => box.top + box.height / 2)
+  const title = head.querySelector('h2')!
+  const body = document.querySelector<HTMLElement>('main .month-body')!
+  return {
+    shape: `${body.dataset.shape} ${body.dataset.place} ${document.querySelector<HTMLElement>('main .month-grid')!.dataset.density}`,
+    head: Math.round(head.getBoundingClientRect().height),
+    line: Math.max(...middles) - Math.min(...middles) <= 2,
+    whole: title.scrollWidth <= title.clientWidth,
+  }
+})
+
+/**
+ * Where Month's list ends: 'ends' with nothing below, else whether its end runs through a line of a release's text, as
+ * a person needs to see that more follows, or along the edge between two lines.
+ */
+const listEnd = (frame: Frame) => frame.locator('main .day-list').evaluate(list => {
+  const end = list.getBoundingClientRect().top + list.clientTop + list.clientHeight
+  if (list.scrollHeight - list.scrollTop - list.clientHeight < 1) return 'ends'
+  const through = [...list.querySelectorAll('.event .title, .event .meta')].some(text => {
+    const { top, bottom } = text.getBoundingClientRect()
+    return end > top + 2 && end < bottom - 2
+  })
+  return through ? 'through a release' : 'on an edge'
+})
+
+/** What Month's list shows first: a release by its day and whether it is out, or a day's line. */
+const listOpens = (frame: Frame) => frame.locator('main .day-list').evaluate(list => {
+  const top = list.getBoundingClientRect().top + list.clientTop
+  const first = [...list.querySelectorAll<HTMLElement>('h3, .event')].find(row => row.getBoundingClientRect().bottom > top + 1)!
+  return first.matches('.event') ? `${first.dataset.day} ${first.hasAttribute('data-out') ? 'out' : 'to come'}` : first.textContent
+})
+
+test('Month draws January\'s six weeks as it draws December\'s five on each tile, its head on one line with Today, and a list that shows it goes on', async ({ page, context }) => {
+  test.setTimeout(360_000)
+  await drawMontserrat(page)
+  await serve(context, twoMonths)
+  for (const [width, height] of [[358, 548], [584, 548], [2230, 546], [478, 638], [318, 318], [308, 320], [640, 360], [1400, 900]] as const) {
+    const where = `${width}x${height}`
+    const frame = await open(page, { width, height, prefs: MONTH })
+    await expect(frame.locator('main .event').first()).toBeVisible({ timeout: 30_000 })
+    const december = await looks(frame)
+    expect(december, where).toMatchObject({ head: 52, line: true, whole: true })
+    await expect.poll(() => listOpens(frame), `${where}: today's list opens on its first release still to come`).toBe('2026-12-16 to come')
+    await expect.poll(() => listEnd(frame), where).toBe('through a release')
+    const next = frame.locator('main .month-view .head button').last()
+    const january = frame.getByRole('heading', { name: 'January 2027', level: 2 })
+    for (let step = 0; step < 6 && !await january.isVisible(); step++) await next.click()
+    await expect(january).toBeVisible()
+    await expect(frame.getByRole('button', { name: 'Today', exact: true }), where).toBeVisible()
+    await expect(frame.locator('main .day-list .event').first()).toBeVisible()
+    expect(await looks(frame), `${where}: January as December, Today beside the title`).toEqual(december)
+    await expect.poll(() => listEnd(frame), `${where} in January`).toBe('through a release')
+    await expect.poll(() => fit(frame), { message: where }).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+  }
+
+  // a hairline over each week, at most four marks a day, and the weekend dim
+  const frame = await open(page, { width: 584, height: 548, prefs: MONTH })
+  await expect(frame.locator('main .pill').first()).toBeVisible({ timeout: 30_000 })
+  const drawn = await frame.evaluate(() => {
+    const days = [...document.querySelectorAll<HTMLElement>('main .month-grid .day:not(.absent)')]
+    const line = (element: Element) => {
+      const style = getComputedStyle(element)
+      return `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`
+    }
+    const number = (day: Element) => getComputedStyle(day.querySelector('.number')!).color
+    return {
+      weeks: line(days[0]!), list: line(document.querySelector('main .day-list')!),
+      marks: Math.max(...days.map(day => day.querySelectorAll('.pill').length)),
+      most: Math.max(...days.map(day => Number(day.getAttribute('aria-label')!.match(/^(\d+) /)?.[1] ?? 0))),
+      weekday: number(days.find(day => !day.matches('.weekend, .today, .chosen'))!),
+      weekend: number(days.find(day => day.matches('.weekend') && !day.matches('.today, .chosen'))!),
+    }
+  })
+  expect(drawn).toMatchObject({ weeks: '1px solid rgb(52, 58, 66)', list: '1px solid rgb(52, 58, 66)', marks: 4, weekday: DRAWN.dark.ink, weekend: rgb('#a8afb9') })
+  expect(drawn.most, 'a day of more than four releases').toBeGreaterThan(4)
+})
+
+test('Month\'s list runs from the chosen day to the month\'s end: a quiet month shows each release under its day, today opens on the next day once all of it is out, and the list is a region named by its day', async ({ page, context }) => {
+  await drawMontserrat(page)
+  let world: World = {
+    titles: ['Calendar show 0', 'Calendar show 1', 'Calendar show 2', 'Calendar show 3'],
+    airings: [{ work: 0, episode: 4, at: paris(21, 23, 30) }, { work: 1, episode: 7, at: paris(25, 0) }, { work: 2, episode: 2, at: paris(28, 1) }, { work: 3, episode: 1, at: Date.UTC(2027, 0, 6, 20) }],
+    schedule: 'answers',
+  }
+  await serve(context, () => world)
+  for (const [width, height] of [[2230, 546], [584, 548], [358, 548]] as const) {
+    const frame = await open(page, { width, height, prefs: MONTH })
+    const list = frame.getByRole('region', { name: 'Today Wed, Dec 16', exact: true })
+    await expect(list.getByRole('heading'), `${width}x${height}: today, then each day with a release`).toHaveText(['Today Wed, Dec 16', 'Mon, Dec 21', 'Fri, Dec 25', 'Mon, Dec 28'], { timeout: 30_000 })
+    await expect(list.locator('.none'), 'today has none').toHaveText('No releases')
+    await expect(list.locator('.event .title')).toHaveText(['Calendar show 0', 'Calendar show 1', 'Calendar show 2'])
+    await expect(list.locator('h3').nth(1), 'the next one in view at once').toBeInViewport()
+  }
+  await monthDay(widgetFrame(page), '2026-12-26').click()
+  const later = widgetFrame(page).getByRole('region', { name: 'Sat, Dec 26', exact: true })
+  await expect(later.getByRole('heading'), 'a press starts the list at its day').toHaveText(['Sat, Dec 26', 'Mon, Dec 28'])
+  await monthDay(widgetFrame(page), '2026-12-29').click()
+  const last = widgetFrame(page).getByRole('region', { name: 'Tue, Dec 29', exact: true })
+  await expect(last.getByRole('status'), 'nothing to the month\'s end: the next release after it').toHaveText(['No releases'], { timeout: 45_000 })
+  await expect(last.locator('.next .label')).toHaveText('Next episode')
+
+  // all of today out: the list opens on the next day's line, today's a scroll up
+  world = { ...world, airings: [{ work: 0, episode: 3, at: paris(16, 9) }, { work: 1, episode: 6, at: paris(16, 12) }, ...world.airings, ...Array.from({ length: 6 }, (_, index) => ({ work: 2, episode: 3 + index, at: paris(17, 8 + index) }))] }
+  const frame = await open(page, { width: 318, height: 318, prefs: MONTH })
+  await expect(frame.locator('main .day-list .event').first()).toBeAttached({ timeout: 30_000 })
+  await expect.poll(() => listOpens(frame)).toBe('Tomorrow Thu, Dec 17')
+  await expect.poll(() => listEnd(frame)).toBe('through a release')
+  await monthDay(frame, '2026-12-16').focus()
+  await page.keyboard.press('Tab')
+  await expect(frame.getByRole('region', { name: 'Today Wed, Dec 16', exact: true }), 'the next Tab stop is the list, named by its day').toBeFocused()
+  expect(await ring(frame)).toEqual({ visible: true, cut: [] })
+})
+
 test('the three views round trip through the settings and the bar, the range hides while Month is chosen and keeps its value, and a view too large for the tile stays chosen', async ({ page, context }) => {
   await drawMontserrat(page)
   await serve(context, () => week(12))
