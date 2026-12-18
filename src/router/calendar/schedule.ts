@@ -2,7 +2,8 @@ import type { FetchLike } from '../../worker/backoff'
 
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
-export type Schedule = { entries: Scheduled[], incomplete: boolean }
+/** `retryAt`, only when AniList refused the read: the time from which a read of the same dates goes on. */
+export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 
 type Airing = { mediaId: number, media?: { idMal?: number | null } | null, episode: number, airingAt: number }
 type Answer = {
@@ -27,6 +28,8 @@ const REQUESTS_PER_MINUTE = 20
 const MINUTE = 60_000
 const EMPTY: Schedule = { entries: [], incomplete: true }
 type Window = { start: number, end: number, until: number, entries: Scheduled[] }
+/** A read that stopped before its last page: the dates of its whole pages, and the page it stopped at. */
+type Cut = Window & { page: number }
 
 /** How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute. */
 const retryAt = (response: Response) => {
@@ -40,10 +43,12 @@ const retryAt = (response: Response) => {
 /**
  * Reads the schedule of [start, end) one page at a time. Keeps the last four complete windows in memory for five
  * minutes, so returning to a month or looking at a week inside it costs no request. No work ids leave the device.
- * A refusal, timeout or unreadable page leaves the dates already read usable, marked incomplete and never cached.
+ * A refusal, timeout or unreadable page leaves the dates already read usable, marked incomplete and never cached; the
+ * next read of the same dates within five minutes goes on from the page that was not read.
  */
 export const scheduleReader = (fetch: FetchLike) => {
   let windows: Window[] = []
+  let cut: Cut | undefined
   let requests: number[] = []
   let resume = 0
   return async (start: number, end: number, signal: AbortSignal): Promise<Schedule> => {
@@ -51,17 +56,24 @@ export const scheduleReader = (fetch: FetchLike) => {
     windows = windows.filter(window => window.until > Date.now())
     const held = windows.find(window => window.start <= start && end <= window.end)
     if (held) return { entries: held.entries.filter(({ at }) => start <= at && at < end), incomplete: false }
-    const entries: Scheduled[] = []
     // AniList's seconds comparisons are both strict. Include exactly midnight, even across a clock change.
     const lower = Math.floor(start / 1_000) - 1
     const upper = Math.ceil(end / 1_000)
     if (!(lower < upper && lower >= -2_147_483_648 && upper <= 2_147_483_647)) return EMPTY
+    const kept = cut && cut.start === start && cut.end === end && cut.until > Date.now() ? cut : undefined
+    const entries = [...kept?.entries ?? []]
+    const first = kept?.page ?? 1
     const stop = AbortSignal.any([signal, AbortSignal.timeout(30_000)])
     let incomplete = false
-    for (let page = 1; page <= REQUESTS_PER_MINUTE; page++) {
+    let refused = false
+    let page = first
+    // the dates of the pages read whole, which a read cut at `page` keeps
+    let whole = entries.length
+    for (; page < first + REQUESTS_PER_MINUTE; page++) {
       const now = Date.now()
       requests = requests.filter(at => now - at < MINUTE)
-      if (stop.aborted || now < resume || requests.length >= REQUESTS_PER_MINUTE) break
+      refused = now < resume
+      if (stop.aborted || refused || requests.length >= REQUESTS_PER_MINUTE) break
       requests.push(now)
       try {
         const response = await fetch('https://graphql.anilist.co/', {
@@ -73,12 +85,14 @@ export const scheduleReader = (fetch: FetchLike) => {
           signal: stop,
         })
         if (!response.ok) {
-          if (response.status === 429) resume = retryAt(response)
+          refused = response.status === 429
+          if (refused) resume = retryAt(response)
           void response.body?.cancel().catch(() => {})
           break
         }
         const answer = await response.json() as Answer
-        if (answer.errors?.some(error => error.status === 429)) resume = retryAt(response)
+        refused = Boolean(answer.errors?.some(error => error.status === 429))
+        if (refused) resume = retryAt(response)
         const result = answer.data?.Page
         if (stop.aborted || !Array.isArray(result?.airingSchedules)) break
         for (const row of result.airingSchedules) {
@@ -95,13 +109,17 @@ export const scheduleReader = (fetch: FetchLike) => {
         if (answer.errors?.length || typeof more !== 'boolean') break
         if (!more) {
           if (!incomplete) windows = [{ start, end, entries, until: Date.now() + 5 * MINUTE }, ...windows.slice(0, 3)]
+          if (kept) cut = undefined
           return { entries, incomplete }
         }
+        whole = entries.length
         if (!result.airingSchedules.length) break
       } catch {
         break
       }
     }
-    return { entries, incomplete: true }
+    // an unreadable row would be skipped for good, so such a read is never carried on
+    cut = incomplete ? undefined : { start, end, page, entries: entries.slice(0, whole), until: Date.now() + 5 * MINUTE }
+    return { entries, incomplete: true, ...refused ? { retryAt: resume } : {} }
   }
 }

@@ -1,3 +1,5 @@
+import type { FetchLike } from '../../../src/worker/backoff'
+
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { scheduleReader } from '../../../src/router/calendar/schedule'
@@ -44,15 +46,35 @@ test('a complete month answers a week inside it, expires, and holds nothing from
   expect(ask).toHaveBeenCalledTimes(3)
 })
 
-test('a lost page keeps the earlier dates and the next read tries again', async () => {
-  const ask = vi.fn(async () => page([row(start)]))
+const pageOf = (init?: { body?: unknown }) => JSON.parse(init?.body as string).variables.page as number
+
+test('a lost page keeps the earlier dates and the next read goes on from that page', async () => {
+  const ask = vi.fn<FetchLike>(async () => page([row(end - 1_000, 12)]))
     .mockResolvedValueOnce(page([row(start)], true))
     .mockRejectedValueOnce(new Error('offline'))
   const read = scheduleReader(ask)
   const partial = await read(start, end, stop())
   expect(partial).toEqual({ entries: [{ mediaId: 123, idMal: 88, episode: 11, at: start }], incomplete: true })
-  expect(await read(start, end, stop())).toEqual({ ...partial, incomplete: false })
-  expect(ask).toHaveBeenCalledTimes(3)
+  expect(await read(start, end, stop())).toEqual({ entries: [...partial.entries, { mediaId: 123, idMal: 88, episode: 12, at: end - 1_000 }], incomplete: false })
+  expect(ask.mock.calls.map(([, init]) => pageOf(init)), 'the page read once is not asked again').toEqual([1, 2, 2])
+})
+
+test('a page with errors is asked again rather than kept, and a cut read starts over after five minutes', async () => {
+  vi.useFakeTimers()
+  const broken = Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [row(end - 1_000, 12)] } }, errors: [{ status: 500 }] })
+  const ask = vi.fn<FetchLike>(async () => page([row(end - 1_000, 12)]))
+    .mockResolvedValueOnce(page([row(start)], true))
+    .mockResolvedValueOnce(broken)
+    .mockResolvedValueOnce(page([row(start)], true))
+    .mockRejectedValueOnce(new Error('offline'))
+  const read = scheduleReader(ask)
+  const first = { mediaId: 123, idMal: 88, episode: 11, at: start }
+  expect(await read(start, end, stop()), 'the dates of the page with errors are shown').toEqual({ entries: [first, { ...first, episode: 12, at: end - 1_000 }], incomplete: true })
+  expect(await read(start, end, stop()), 'but not kept for the next read').toEqual({ entries: [first, first], incomplete: true })
+  expect(ask.mock.calls.map(([, init]) => pageOf(init))).toEqual([1, 2, 2, 3])
+  vi.advanceTimersByTime(5 * 60_000)
+  expect(await read(start, end, stop())).toEqual({ entries: [{ mediaId: 123, idMal: 88, episode: 12, at: end - 1_000 }], incomplete: false })
+  expect(pageOf(ask.mock.calls.at(-1)![1])).toBe(1)
 })
 
 test('a refusal, malformed page or partial GraphQL answer is distinct from a complete, empty week', async () => {
@@ -95,6 +117,42 @@ test('a 429 pauses other dates too, even when the wait is longer than a minute o
     expect((await read(start, end, stop())).incomplete).toBe(false)
     expect(ask).toHaveBeenCalledTimes(2)
   }
+})
+
+test('a refused read says when AniList lets it go on, and then goes on from the refused page', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const refused = () => new Response(null, { status: 429, headers: { 'retry-after': '60' } })
+  const ask = vi.fn<FetchLike>(async () => page([row(end - 1_000, 12)]))
+    .mockResolvedValueOnce(page([row(start)], true))
+    .mockResolvedValueOnce(refused())
+  const read = scheduleReader(ask)
+  const cut = { entries: [{ mediaId: 123, idMal: 88, episode: 11, at: start }], incomplete: true, retryAt: start + 60_000 }
+  expect(await read(start, end, stop())).toEqual(cut)
+  vi.advanceTimersByTime(59_999)
+  expect(await read(start, end, stop()), 'still waiting: nothing asked').toEqual(cut)
+  expect(ask).toHaveBeenCalledTimes(2)
+  vi.advanceTimersByTime(1)
+  expect(await read(start, end, stop())).toStrictEqual({ entries: [...cut.entries, { mediaId: 123, idMal: 88, episode: 12, at: end - 1_000 }], incomplete: false })
+  expect(ask.mock.calls.map(([, init]) => pageOf(init))).toEqual([1, 2, 2])
+
+  const said = scheduleReader(async () => Response.json({ data: null, errors: [{ status: 429 }] }, { headers: { 'retry-after': '30' } }))
+  expect(await said(start, end, stop()), 'a refusal in the answer, as AniList also words one').toEqual({ entries: [], incomplete: true, retryAt: Date.now() + 30_000 })
+  expect(await scheduleReader(async () => new Response(null, { status: 503 }))(start, end, stop()), 'any other failure names no time').toStrictEqual({ entries: [], incomplete: true })
+})
+
+test('a read stopped by its share of the minute goes on after it, keeping every page it read', async () => {
+  vi.useFakeTimers()
+  const ask = vi.fn<FetchLike>(async (_url, init) => {
+    const number = pageOf(init)
+    return page([row(start + number * 60_000, number)], number < 25)
+  })
+  const read = scheduleReader(ask)
+  expect((await read(start, end, stop())).entries).toHaveLength(20)
+  vi.advanceTimersByTime(60_000)
+  const all = await read(start, end, stop())
+  expect([all.incomplete, all.entries.map(entry => entry.episode)]).toEqual([false, Array.from({ length: 25 }, (_, index) => index + 1)])
+  expect(ask).toHaveBeenCalledTimes(25)
 })
 
 test('a schedule that claims more pages forever stops within its share of the minute', async () => {
