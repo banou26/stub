@@ -485,8 +485,8 @@ test('with reduced motion a pressed day moves the list at once, and otherwise sm
 const MONTH = { ...SAVED, layout: 'month', range: 'days' }
 /**
  * How Month draws in each frame at 100, 125, 150 and 200 percent text, as monthLayout() in src/widget-calendar/month.ts
- * measures it for December 2026 in Sunday weeks: the whole month or the chosen day's week, the list beside or under it,
- * and its days compact (marks) or roomy (titles); rows where not a week fits, from 316 px across.
+ * measures it for any month: the whole month or the chosen day's week, the list beside or under it, and its days
+ * compact (marks) or roomy (titles); rows where not a week fits, from 308 px across.
  */
 const MONTH_SHAPES = Object.fromEntries(Object.entries({
   '246x238': ['rows', 'rows', 'rows', 'rows'],
@@ -496,21 +496,23 @@ const MONTH_SHAPES = Object.fromEntries(Object.entries({
   '284x548': ['rows', 'rows', 'rows', 'rows'],
   '358x548': ['month under compact', 'rows', 'rows', 'rows'],
   '584x548': ['month under compact', 'week under compact', 'week under compact', 'rows'],
-  '884x548': ['month beside roomy', 'month beside compact', 'month beside compact', 'rows'],
-  '2230x546': ['month beside roomy', 'month beside compact', 'month beside compact', 'week beside roomy'],
+  '884x548': ['month beside compact', 'month beside compact', 'week under compact', 'rows'],
+  '2230x546': ['month beside roomy', 'month beside compact', 'week beside roomy', 'week beside roomy'],
   '3526x1162': ['month beside roomy', 'month beside roomy', 'month beside roomy', 'month beside roomy'],
   '318x318': ['week under compact', 'rows', 'rows', 'rows'],
+  '308x320': ['week under compact', 'rows', 'rows', 'rows'],
   '296x296': ['rows', 'rows', 'rows', 'rows'],
   '478x318': ['week under compact', 'rows', 'rows', 'rows'],
   '456x296': ['week under compact', 'rows', 'rows', 'rows'],
   '318x638': ['month under compact', 'rows', 'rows', 'rows'],
   '296x616': ['rows', 'rows', 'rows', 'rows'],
   '478x638': ['month under compact', 'month under compact', 'week under compact', 'rows'],
-  '456x616': ['month under compact', 'month under compact', 'rows', 'rows'],
-  '1400x900': ['month beside roomy', 'month beside roomy', 'month beside roomy', 'month beside compact'],
+  '456x616': ['month under compact', 'week under compact', 'rows', 'rows'],
+  '640x360': ['week under compact', 'rows', 'rows', 'rows'],
+  '1400x900': ['month beside roomy', 'month beside roomy', 'month beside compact', 'month beside compact'],
 }).flatMap(([frame, shapes]) => shapes.map((shape, index) => [`${frame} at ${[100, 125, 150, 200][index]}%`, shape])))
 /** The frames of Home's grid of 10 rem squares (FKN-2350): each tile less 2 px, and a little smaller still. */
-const SQUARES = [[318, 318], [296, 296], [478, 318], [456, 296], [318, 638], [296, 616], [478, 638], [456, 616]] as const
+const SQUARES = [[318, 318], [308, 320], [296, 296], [478, 318], [456, 296], [318, 638], [296, 616], [478, 638], [456, 616]] as const
 const monthDay = (frame: Frame, date: string) => frame.locator(`main .month-grid [data-day="${date}"]`)
 /** The local midnights of December and January in Paris, as the schedule is asked for them. */
 const DECEMBER = [Date.UTC(2026, 10, 30, 23) / 1000 - 1, Date.UTC(2026, 11, 31, 23) / 1000]
@@ -529,7 +531,7 @@ test('Month in every frame of Home, today\'s and the grid of 10 rem squares, at 
   await serve(context, () => week(40))
   const drawn: Record<string, string> = {}
   for (const text of [1, 1.25, 1.5, 2]) {
-    for (const [width, height] of [...FRAMES, ...SQUARES, [1400, 900]] as const) {
+    for (const [width, height] of [...FRAMES, ...SQUARES, [640, 360], [1400, 900]] as const) {
       const where = `${width}x${height} at ${text * 100}%`
       const frame = await open(page, { width, height, text, prefs: MONTH })
       await expect(frame.locator('main .event, main .item').first(), where).toBeVisible({ timeout: 30_000 })
@@ -573,7 +575,7 @@ test('Month is a grid a keyboard walks: one Tab stop at today, arrows, Home and 
   await page.keyboard.press('PageDown')
   await expect(frame.getByRole('grid', { name: 'January 2027', exact: true })).toBeVisible()
   await expect(day('2027-01-19'), 'the same date a month on').toBeFocused()
-  await expect(frame.locator('main .month-grid').evaluate(grid => (grid as HTMLElement).dataset.density), 'six weeks: compact days').resolves.toBe('compact')
+  await expect(frame.locator('main .month-grid').evaluate(grid => (grid as HTMLElement).dataset.density), 'six weeks, drawn as December is').resolves.toBe('roomy')
   await expect(frame.locator('main .weekday').first(), 'still a weekday\'s short name over a wide column').toHaveText('Sun')
   await expect(frame.getByRole('button', { name: 'Today', exact: true })).toBeVisible()
   await page.keyboard.press('PageUp')

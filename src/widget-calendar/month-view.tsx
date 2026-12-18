@@ -28,25 +28,29 @@ const style = css`
   display: flex;
   flex-direction: column;
 
+  /* one line at every width, its buttons at the end and 0.8 rem under the bar's switch */
   .head {
     flex: none;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0 0.2rem;
-    min-height: 4.8rem;
-    padding-block-end: 0.4rem;
+    gap: 0.2rem;
+    height: 5.2rem;
+    padding-block: 0.6rem 0.2rem;
     box-sizing: border-box;
   }
 
   h2 {
-    margin: 0;
-    margin-inline-end: 0.8rem;
+    flex: 1 1 auto;
     min-width: 0;
-    font-size: 2.4rem;
+    margin: 0;
+    margin-inline-end: 0.6rem;
+    /* "January 2027" whole beside Today and the chevrons from a frame of 308 px */
+    font-size: clamp(1.6rem, 6cqi, 2.4rem);
     font-weight: 700;
     line-height: 1.2;
-    overflow-wrap: anywhere;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .head button {
@@ -57,7 +61,7 @@ const style = css`
     min-width: 4.4rem;
     min-height: 4.4rem;
     padding: 0;
-    border: 1px solid transparent;
+    border: 0;
     border-radius: 0.8rem;
     background: transparent;
     color: inherit;
@@ -69,20 +73,20 @@ const style = css`
 
   .head svg { width: 2rem; height: 2rem; }
   .head svg:dir(rtl) { transform: scaleX(-1); }
-  .head .today { margin-inline-start: 0.6rem; padding-inline: 1.4rem; border-color: var(--cal-line); font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }
+  .head .today { padding-inline: 0.8rem; color: var(--cal-today); font-size: 1.4rem; font-weight: 600; white-space: nowrap; }
 
-  /* the month reaches 0.4 rem into the frame's padding, so seven 44 px days fit a frame of 316 px */
+  /* the month spans the frame's whole width, so seven 44 px days fit a frame of 308 px */
   .month-body {
     flex: 1;
     min-height: 0;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    margin-inline: -0.4rem;
+    margin-inline: -0.8rem;
   }
 
   .month-body > .month-grid { flex: none; }
-  .beside { flex-direction: row; }
+  .beside { flex-direction: row; gap: 2.4rem; }
   .beside > .month-grid { flex: 1; }
 
   .day-list {
@@ -92,17 +96,15 @@ const style = css`
     display: flex;
     flex-direction: column;
     border-block-start: 1px solid var(--cal-line);
-    padding-inline: 0.4rem;
+    padding-inline: 0.8rem;
   }
 
   .beside .day-list {
     flex: none;
     width: var(--list);
     box-sizing: border-box;
-    margin-inline-start: 0.3rem;
-    padding-inline: 1.2rem 0;
+    padding-inline: 0 0.8rem;
     border-block-start: 0;
-    border-inline-start: 1px solid var(--cal-line);
   }
 
   h3 {
@@ -267,16 +269,16 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
     <div className="month-view" css={style}>
       <div className="head">
         <h2 id="month-title">{monthTitle(intl, start, end, now)}</h2>
-        {([[false, ChevronLeft], [true, ChevronRight]] as const).map(([forward, Icon]) => (
-          <button key={String(forward)} type="button" aria-label={words[Number(forward)]} title={words[Number(forward)]} onClick={() => travel(forward)}>
-            <Icon aria-hidden="true"/>
-          </button>
-        ))}
         {away && (
           <button type="button" className="today" onClick={() => { setFocus(undefined); show({ anchor: today }) }}>
             {intl.formatMessage({ id: 'Today', defaultMessage: 'Today' })}
           </button>
         )}
+        {([[false, ChevronLeft], [true, ChevronRight]] as const).map(([forward, Icon]) => (
+          <button key={String(forward)} type="button" aria-label={words[Number(forward)]} title={words[Number(forward)]} onClick={() => travel(forward)}>
+            <Icon aria-hidden="true"/>
+          </button>
+        ))}
       </div>
       <div className={`month-body ${layout.place}`} ref={body} data-shape={layout.shape} data-place={layout.place} style={{ '--list': `${layout.list}rem` }}>
         <MonthGrid
