@@ -11,10 +11,11 @@ import { act } from 'preact/test-utils'
 import { viewerIn } from '../sources/justwatch/viewer'
 
 const fkn = vi.hoisted(() => ({ backend: 'cloud' as FknBackend }))
-// as the worker answers: the origins asked for among the ones it knows, and no other
+// The origins asked for among the ones the worker knows, and one more: an answer held from the last ask can name an
+// origin this episode has no row of, which must draw no source.
 vi.mock('urql', () => ({
   useSubscription: ({ variables }: { variables: { input: { ids: string[] } } }) => [{
-    data: { originPage: { nodes: ['extsrc', 'catalogue', 'amazon'].filter(id => variables.input.ids.includes(id)).map(id => ({ id, name: id, icon: null, color: null })) } },
+    data: { originPage: { nodes: ['extsrc', 'catalogue', 'amazon', 'held'].filter(id => id === 'held' || variables.input.ids.includes(id)).map(id => ({ id, name: id, icon: null, color: null })) } },
     operation: { variables },
   }],
 }))
@@ -28,12 +29,16 @@ vi.mock('../../../src/utils/fkn-backend', () => ({ detectBackend: async () => fk
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null }))
 
 const { useWatchSources } = await import('../../../src/router/home/media-details')
+const { setSourceEnabled } = await import('../../../src/sources/disabled-sources')
 
 const release = (id: string) => ({ relation: 'SAME_AS', node: { uri: `extsrc:${id}`, origin: 'extsrc', url: `plugin-stream://${id}` } })
 const episode = { uri: 'ag:(anilist:1-1,extsrc:b,extsrc:a)', handles: [release('b'), release('a')] } as unknown as DetailsEpisode
 
 const hosts: HTMLElement[] = []
-afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
+afterEach(() => {
+  while (hosts.length) unmount(hosts.pop()!)
+  vi.unstubAllGlobals()
+})
 
 test('a registered player with several releases links to its first release', () => {
   let sources: WatchSource[] = []
@@ -59,6 +64,26 @@ test('a registered player with one release and no address links to that release'
   ])
   expect(answer?.ids, 'the origins the links beside the sources leave out').toEqual(['extsrc'])
   expect(answer?.answered).toBe(true)
+})
+
+test('a player the viewer turned off is no source with one release and no address', () => {
+  // the setting is kept in this browser's storage, which the test runner has none of
+  const kept = new Map<string, string>()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => { kept.set(key, value) },
+    removeItem: (key: string) => { kept.delete(key) },
+  })
+  setSourceEnabled('extsrc', false)
+  const file = { uri: 'ag:(anilist:1-1,extsrc:a)', handles: [{ relation: 'SAME_AS', node: { uri: 'extsrc:a', origin: 'extsrc', url: null } }] } as unknown as DetailsEpisode
+  let answer: ReturnType<typeof useWatchSources> | undefined
+  const Probe = () => {
+    answer = useWatchSources(file, 'ag:(anilist:1)')
+    return null
+  }
+  hosts.push(mount(<Probe/>))
+  expect(answer?.sources).toEqual([])
+  expect(answer?.ids, 'its icon stays in the row of links').toEqual([])
 })
 
 test('an added source with no player is no source with one row and no address', () => {

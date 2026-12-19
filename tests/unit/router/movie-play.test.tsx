@@ -118,6 +118,23 @@ test('the tracking shares Play\'s row, and the row under the date of a film not 
   expect(classes(ahead)).toEqual(['tracking-compact'])
 })
 
+// a file on the viewer's own server is one row with no address, as Jellyfin files a film: only its source plays it
+test('a film whose only release is a player\'s one row with no address draws that source and Play', () => {
+  origin = 'extsrc'
+  const release = 'extsrc:omdb-tt1.e1.0123456789abcdef0123456789abcdef'
+  const own = {
+    uri: `ag:(${release})`,
+    handles: [{ relation: 'SAME_AS', node: { uri: release, origin: 'extsrc', url: null } }],
+  } as unknown as DetailsEpisode
+  const host = render(own)
+  const button = host.querySelector('a.source')
+  expect(button?.getAttribute('href')).toBe(`/watch/ag:(anilist:9)/ag:(${release})/${release}`)
+  expect(button?.querySelector('.how')?.textContent).toBe('Plays here')
+  expect(button?.querySelector('.count'), 'one release, no count').toBeNull()
+  expect(host.querySelector('a.play')?.getAttribute('href')).toBe(`/watch/ag:(anilist:9)/ag:(${release})`)
+  expect(host.querySelector('.none')).toBeNull()
+})
+
 // a browser cannot open a custom non-HTTP scheme, and the watch page plays a source plugin's release itself
 test('a lone release a browser cannot open plays on the watch page, so Play shows', () => {
   origin = 'extsrc'
