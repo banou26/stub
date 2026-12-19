@@ -232,21 +232,22 @@ const HOUR = 3_600_000
 
 /**
  * Reads [from, to) as useAirings does for an hour: shown once, then again by the timer at retryAt, at least a second
- * later, until a read names no retryAt. Each page takes 400 ms. Returns the last answer, and each page asked with its time.
+ * later, until a read names no retryAt. Each page takes 400 ms, on both clocks. Returns the last answer, and each page
+ * asked with its time.
  */
 const driven = async (answer: (page: number, from: number) => Response) => {
   const asked: { page: number, from: number, at: number }[] = []
   const read = scheduleReader(async (_url, init) => {
     const { page: number, start: from } = JSON.parse(init?.body as string).variables as { page: number, start: number }
     asked.push({ page: number, from: (from + 1) * 1_000, at: Date.now() })
-    vi.setSystemTime(Date.now() + 400)
+    vi.advanceTimersByTime(400)
     return answer(number, (from + 1) * 1_000)
   })
   const hour = Date.now() + HOUR
   const drive = async (from: number, to: number) => {
     let last = await read(from, to, stop())
     while (last.retryAt !== undefined && Date.now() < hour) {
-      vi.setSystemTime(Date.now() + Math.max(last.retryAt - Date.now(), 1_000))
+      vi.advanceTimersByTime(Math.max(last.retryAt - Date.now(), 1_000))
       last = await read(from, to, stop(), { automatic: true })
     }
     return last
@@ -315,11 +316,67 @@ test('dates AniList fails every time are asked again a minute after each failure
   expect(asked).toHaveLength(62)
 })
 
+/** A reader on clocks the test moves: `mono` stands for performance.now(), `wall` for the device's clock. */
+const clocked = (fetch: FetchLike) => {
+  const clock = { mono: 0, wall: start }
+  return { clock, read: scheduleReader(fetch, { now: () => clock.mono, wall: () => clock.wall }) }
+}
+// how far each clock moved between two reads, and whether what the first read kept is still fresh
+const moved: [string, number, number, boolean][] = [
+  ['2 s on both clocks', 2_000, 2_000, true],
+  ['the clock set on 61 s', 2_000, 61_000, true],
+  ['the clock set back 1 s', 2_000, -1_000, false],
+  ['the clock set on 2 h', 2_000, 2 * 3_600_000, false],
+  ['ten real days after the clock went back 30 days', 10 * 86_400_000, -20 * 86_400_000, false],
+  ['six minutes on, with the clock set back six minutes', 360_000, 0, false],
+  ['a sleep of ten minutes the monotonic clock stood still in', 2_000, 600_000, false],
+]
+
+test('a cut read is kept only while both clocks say it is fresh, and is read again from page 1 once they do not', async () => {
+  for (const [said, mono, wall, fresh] of moved) {
+    let refuse = true
+    const ask = vi.fn<FetchLike>(async (_url, init) => refuse && pageOf(init) === 2
+      ? new Response(null, { status: 429, headers: { 'retry-after': '1' } })
+      : page([row(start + pageOf(init) * 60_000, pageOf(init))], pageOf(init) < 2))
+    const { clock, read } = clocked(ask)
+    expect((await read(start, end, stop())).retryAt, said).toBe(start + 1_000)
+    refuse = false
+    clock.mono += mono
+    clock.wall += wall
+    const again = await read(start, end, stop())
+    expect([ask.mock.calls.slice(2).map(([, init]) => pageOf(init)), again.incomplete], said).toEqual([fresh ? [2] : [1, 2], false])
+  }
+})
+
+test('a whole window is kept only while both clocks say it is fresh', async () => {
+  for (const [said, mono, wall, fresh] of moved) {
+    const ask = vi.fn<FetchLike>(async () => page([row(start)]))
+    const { clock, read } = clocked(ask)
+    await read(start, end, stop())
+    clock.mono += mono
+    clock.wall += wall
+    expect(await read(start, end, stop()), said).toEqual({ entries: [{ mediaId: 123, idMal: 88, episode: 11, at: start }], incomplete: false })
+    expect(ask, said).toHaveBeenCalledTimes(fresh ? 1 : 2)
+  }
+})
+
+test('a retryAt is the device\'s time as the read returns and the wait left, whatever the clock did while the request was in flight', async () => {
+  for (const by of [-30 * 86_400_000, -2 * 3_600_000, -1_000, 1_000, 2 * 3_600_000]) {
+    const { clock, read } = clocked(async () => {
+      clock.mono += 400
+      clock.wall += 400 + by
+      return new Response(null, { status: 429, headers: { 'retry-after': '60' } })
+    })
+    expect((await read(start, end, stop())).retryAt, `the clock set by ${by} ms`).toBe(clock.wall + 60_000)
+  }
+})
+
 // THE CONTRACT, over a table of fake AniLists. In each run a person shows a range of dates, and the range is then read
 // again as useAirings reads it: by its timer, at retryAt and at least a second later, marked automatic, and at once when
 // the delay overflows a timer. Each page takes 400 ms unless said, and the reader's 30 s timeout runs on the same fake
 // clock. A run ends once no read is due, or after 3000 reads or ten fake days. Every line of the contract that applies
-// to a row is a test of its own, so a failure names the behaviour and the line it broke.
+// to a row is a test of its own, so a failure names the behaviour and the line it broke. The reader's monotonic clock is
+// real time while the page runs, and C1 counts in it; the device's clock is what a row sets.
 
 const DAY = 86_400_000
 const WEEK = 7 * DAY
@@ -335,8 +392,11 @@ type Behaviour = {
   fails?: (page: number, n: number) => number | 'throw' | undefined
   /** The page of range 0 or 1 whose row cannot be read. */
   unreadable?: { range: number, page: number }
-  /** A person shows a second range once the first stops ('after'), or `at` ms after the first and then every `every` ms for a day. */
-  second?: 'after' | { at: number, every?: number }
+  /**
+   * A person shows a second range once the first stops ('after'), or `at` ms after the first and then every `every` ms,
+   * for a day or until `until` ms after the first.
+   */
+  second?: 'after' | { at: number, every?: number, until?: number }
   /** A person presses Retry at once where a range stops short with no retryAt, once for each range. */
   press?: true
   /** C4 applies: AniList answers every page in the end. */
@@ -345,8 +405,15 @@ type Behaviour = {
   slow?: number
   /** How long a laptop sleeps past each timer's time before the timer's read. */
   sleeps?: number
-  /** The device's clock is set `by` ms on, back when negative, once `at` ms have passed. Timers keep their real time. */
-  clock?: { at: number, by: number }
+  /** The monotonic clock stands still while the laptop sleeps, as it does outside Windows. */
+  stands?: true
+  /**
+   * The device's clock is set `by` ms on, back when negative, once `at` real ms have passed, for each move in turn. Timers
+   * keep their real time.
+   */
+  clock?: { at: number, by: number } | { at: number, by: number }[]
+  /** The device's clock is set `by` ms on while the nth request of the run is in flight. */
+  inFlight?: { request: number, by: number }
 }
 
 const always = <T>(wait: T) => () => wait
@@ -359,6 +426,10 @@ const once = <T>(k: number, wait: T) => {
     return wait
   }
 }
+
+// the device's clock set on or back by these, written as a row's name says them
+const MOVES = [[1_000, '1 s'], [59_000, '59 s'], [61_000, '61 s'], [2 * HOUR, '2 h'], [2 * DAY, '2 days'], [30 * DAY, '30 days']] as const
+const set = (by: number, said: string) => `${by < 0 ? 'back' : 'on'} ${said}`
 
 const behaviours: Behaviour[] = [
   { name: 'always one more page', pages: Infinity, press: true },
@@ -400,10 +471,29 @@ const behaviours: Behaviour[] = [
     const fourth = once(4, 503)
     return (page: number, n: number) => n > 13 ? fourth(page) : undefined
   })(), honest: true },
+  ...MOVES.flatMap(([by, said]) => [-by, by].map(by => ({
+    name: `refuses page 20 once, Retry-After 60, the clock set ${set(by, said)} while that request is in flight`,
+    pages: 30, refuses: once(20, '60'), inFlight: { request: 20, by }, honest: true as const,
+  }))),
+  ...[-2 * HOUR, -30 * DAY, 2 * HOUR].map(by => ({
+    name: `a slow source, 2.4 s a page, the clock set ${set(by, by === -30 * DAY ? '30 days' : '2 h')} while the request its own 30 s cut is in flight`,
+    pages: 13, slow: 2_400, inFlight: { request: 13, by }, honest: true as const,
+  })),
+  ...MOVES.map(([by, said]) => ({
+    name: `two ranges of 20 pages, the clock set back ${said} once the first fills the minute and on again 11 s later, the second shown between and after`,
+    pages: 20, clock: [{ at: 9_000, by: -by }, { at: 20_000, by }], second: { at: 10_000, every: 11_000, until: 22_000 }, honest: true as const,
+  })),
+  ...MOVES.flatMap(([by, said]) => [-by, by].map(by => ({
+    name: `two ranges of 20 pages, the clock set ${set(by, said)} once the first fills the minute, the second shown 1 s later`,
+    pages: 20, clock: { at: 9_000, by }, second: { at: 10_000 }, honest: true as const,
+  }))),
+  { name: 'refuses always, Retry-After 60, and the laptop sleeps 6 minutes before each timer read, the monotonic clock standing still', pages: 13, refuses: always('60'), sleeps: 360_000, stands: true, press: true },
+  { name: 'refuses page 3 once, Retry-After 60, and the laptop sleeps 4 minutes before each timer read, the monotonic clock standing still', pages: 13, refuses: once(3, '60'), sleeps: 240_000, stands: true, honest: true },
+  { name: 'one range of 70 pages, the laptop sleeping 4 minutes before each timer read, the monotonic clock standing still', pages: 70, sleeps: 240_000, stands: true, honest: true },
 ]
 
 type Asked = { range: number, page: number, at: number, automatic: boolean, answered: boolean }
-type Read = { range: number, at: number, automatic: boolean, sent: number, answer: Schedule, ahead?: number }
+type Read = { range: number, at: number, automatic: boolean, sent: number, answer: Schedule, ahead?: number, done: number }
 
 const simulate = async (behaviour: Behaviour) => {
   vi.useFakeTimers()
@@ -411,8 +501,14 @@ const simulate = async (behaviour: Behaviour) => {
   const ranges = [[start, start + WEEK], [start + WEEK, start + 2 * WEEK]] as const
   const asked: Asked[] = []
   let automatic = false
-  // how far the clock was set on, so that Date.now() - moved is the real time every check counts in
+  // how far the clock was set on, so that Date.now() - moved is the real time, and how long the monotonic clock stood
+  // still, so that Date.now() - moved - stood is the monotonic time every check counts in
   let moved = 0
+  let stood = 0
+  // the index in `asked` of the first request after each clock move that leaves nothing the reader kept fresh: a clock
+  // set back, or on past the longest anything is kept (an hour's wait and five minutes)
+  const drops: number[] = []
+  const stale = (by: number) => by < 0 || by > HOUR + 5 * 60_000
   // the reader's own timeout, on the fake clock: reads come one at a time, so the last one made is the read's
   let timeout = { at: Infinity, controller: new AbortController() }
   const timeouts = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
@@ -425,46 +521,61 @@ const simulate = async (behaviour: Behaviour) => {
     const range = ranges.findIndex(([at]) => at === from)
     const wait = behaviour.refuses?.(number, asked.length + 1)
     const failure = behaviour.fails?.(number, asked.length + 1)
-    const request = { range, page: number, at: Date.now() - moved, automatic, answered: false }
+    const request = { range, page: number, at: Date.now() - moved - stood, automatic, answered: false }
     asked.push(request)
     const done = Date.now() + (behaviour.slow ?? 400)
+    const inFlight = () => {
+      if (behaviour.inFlight?.request !== asked.length) return
+      const { by } = behaviour.inFlight
+      vi.setSystemTime(Date.now() + by)
+      moved += by
+      timeout.at += by
+      for (const each of due) each.at += by
+      if (stale(by)) drops.push(asked.length - 1)
+    }
     if (done >= timeout.at) {
       vi.setSystemTime(timeout.at)
+      inFlight()
       timeout.controller.abort(new DOMException('The operation timed out.', 'TimeoutError'))
       throw init?.signal?.reason
     }
     vi.setSystemTime(done)
+    inFlight()
     request.answered = wait === undefined && failure === undefined
     if (wait !== undefined) return new Response(null, { status: 429, headers: { 'retry-after': wait } })
     if (failure === 'throw') throw new TypeError('Failed to fetch')
     if (failure !== undefined) return new Response(null, { status: failure })
     const lost = behaviour.unreadable?.range === range && behaviour.unreadable.page === number
     return page([row(from + number * 60_000, lost ? 0 : number)], number < behaviour.pages)
-  })
+  }, { now: () => Date.now() - moved - stood, wall: () => Date.now() })
   const reads: Read[] = []
   let due = [{ at: start, range: 0, automatic: false }]
   const { second } = behaviour
   if (typeof second === 'object') {
-    for (let at = start + second.at; at < start + DAY; at += second.every ?? DAY) due.push({ at, range: 1, automatic: false })
+    for (let at = start + second.at; at < start + (second.until ?? DAY); at += second.every ?? DAY) due.push({ at, range: 1, automatic: false })
   }
   const pressed = new Set<number>()
-  const { clock } = behaviour
+  const moves = [behaviour.clock ?? []].flat()
   while (due.length && reads.length < 3_000 && Date.now() - moved < start + 10 * DAY) {
     due.sort((a, b) => a.at - b.at)
     const next = due.shift()!
     // a person showing a range again replaces its timer, as useAirings does
     if (!next.automatic) due = due.filter(each => each.range !== next.range || !each.automatic)
-    if (clock && !moved && next.at - start >= clock.at) {
-      vi.setSystemTime(Math.max(Date.now(), start + clock.at) + clock.by)
-      moved = clock.by
-      for (const each of [next, ...due]) each.at += clock.by
+    while (moves.length && next.at - moved - start >= moves[0]!.at) {
+      const { at, by } = moves.shift()!
+      vi.setSystemTime(Math.max(Date.now(), start + moved + at) + by)
+      moved += by
+      for (const each of [next, ...due]) each.at += by
+      if (stale(by)) drops.push(asked.length)
     }
-    vi.setSystemTime(Math.max(Date.now(), next.at) + (next.automatic ? behaviour.sleeps ?? 0 : 0))
+    const sleep = next.automatic ? behaviour.sleeps ?? 0 : 0
+    vi.setSystemTime(Math.max(Date.now(), next.at) + sleep)
+    if (behaviour.stands) stood += sleep
     automatic = next.automatic
     const at = Date.now() - moved
     const before = asked.length
     const answer = await read(...ranges[next.range]!, stop(), next.automatic ? { automatic: true } : undefined)
-    reads.push({ ...next, at, sent: asked.length - before, answer, ahead: answer.retryAt === undefined ? undefined : answer.retryAt - Date.now() })
+    reads.push({ ...next, at, sent: asked.length - before, answer, ahead: answer.retryAt === undefined ? undefined : answer.retryAt - Date.now(), done: Date.now() - moved })
     if (answer.retryAt !== undefined) {
       // a timer's delay past 2^31 - 1 ms overflows: browsers run it at once, Node in 1 ms
       const delay = Math.max(answer.retryAt - Date.now(), 1_000)
@@ -478,7 +589,7 @@ const simulate = async (behaviour: Behaviour) => {
   }
   vi.useRealTimers()
   timeouts.mockRestore()
-  return { asked, reads, ended: due.length === 0 }
+  return { asked, reads, ended: due.length === 0, drops }
 }
 
 type Run = Awaited<ReturnType<typeof simulate>>
@@ -498,11 +609,15 @@ const timedRequests = ({ reads }: Run) => [0, 1].map(range => {
   return most
 })
 
-/** Each request a timer's read sent for a page AniList had answered since a person's read last asked page 1. */
-const askedAgain = ({ asked }: Run) => {
+/**
+ * Each request a timer's read sent for a page AniList had answered since a person's read last asked page 1, or since a
+ * clock move left nothing the reader kept fresh: what it kept is fresh only while both clocks say so.
+ */
+const askedAgain = ({ asked, drops }: Run) => {
   const held = new Set<string>()
   const again: string[] = []
-  for (const { range, page, automatic, answered } of asked) {
+  for (const [index, { range, page, automatic, answered }] of asked.entries()) {
+    if (drops.includes(index)) held.clear()
     if (!automatic && page === 1) for (const key of held) if (key.startsWith(`${range}:`)) held.delete(key)
     if (automatic && held.has(`${range}:${page}`)) again.push(`range ${range} page ${page}`)
     if (answered) held.add(`${range}:${page}`)
@@ -555,7 +670,8 @@ describe.each(behaviours)('AniList $name', behaviour => {
   test('C5: a read a person starts sends requests now, or names a retryAt after which the next read sends some', () => {
     const stranded = run.reads.flatMap((read, index) => {
       if (read.automatic || read.sent > 0 || !read.answer.incomplete) return []
-      const next = run.reads.slice(index + 1).find(each => each.range === read.range)
+      // the next read of the range after its retryAt, or one before it that sends some
+      const next = run.reads.slice(index + 1).find(each => each.range === read.range && (each.sent > 0 || each.at >= read.done + (read.ahead ?? 0)))
       return read.answer.retryAt !== undefined && next && next.sent > 0 ? [] : [`range ${read.range} at ${(read.at - start) / 1_000} s`]
     })
     expect(stranded, numbers(run)).toEqual([])

@@ -215,9 +215,34 @@ test('the timer\'s reads at retryAt are marked automatic, and the reads of a ran
   }
 })
 
+test('the timer reads on within an hour, even where a retryAt is further ahead by the time it is set, as after a clock set back', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  try {
+    const marks: (boolean | undefined)[] = []
+    const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal, options?: ReadOptions) => {
+      marks.push(options?.automatic)
+      return { entries: [], incomplete: true, retryAt: Date.now() + 2 * 86_400_000 }
+    })
+    const Airings = ({ start }: { start: number }) => {
+      useAirings(start, addDays(start, 7), true, read)
+      return null
+    }
+    host = mount(<Airings start={new Date(2026, 3, 13).getTime()}/>)
+    await tick(0)
+    await tick(3_600_000 - 1)
+    expect(marks, 'not yet').toEqual([false])
+    await tick(1)
+    expect(marks, 'read on at the hour').toEqual([false, true])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('on the site\'s page, a month with an unreadable row read right after another reads on by itself to its last page, and still says releases may be missing', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  // past the minute of the requests the tests before made
+  // the reader's monotonic clock runs with the fake one, past the minute of the requests the tests before made
+  const monotonic = vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
   vi.setSystemTime(Date.now() + 120_000)
   const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
   try {
@@ -247,12 +272,14 @@ test('on the site\'s page, a month with an unreadable row read right after anoth
     expect(titles(), 'every release but the unreadable one').toEqual(thirteen.filter(number => number !== 2).map(number => `Page ${number}`))
   } finally {
     vi.useRealTimers()
+    monotonic.mockRestore()
   }
 })
 
 test('on the site\'s page, a week AniList failed on with a 503 reads on by itself a minute later, from the page that failed', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-  // past the minute of the requests the tests before made
+  // the reader's monotonic clock runs with the fake one, past the minute of the requests the tests before made
+  const monotonic = vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
   vi.setSystemTime(Date.now() + 600_000)
   const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
   try {
@@ -276,12 +303,14 @@ test('on the site\'s page, a week AniList failed on with a 503 reads on by itsel
     expect(fake.fetch.mock.calls.map(([, init]) => JSON.parse(init!.body as string).variables.page)).toEqual([1, 2, 2])
   } finally {
     vi.useRealTimers()
+    monotonic.mockRestore()
   }
 })
 
 // last in this file: the refusal it fakes pauses the module's one schedule reader
 test('a range AniList refused in part reads on by itself once AniList\'s wait is over, from the refused page', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const monotonic = vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
   vi.setSystemTime(Date.now() + 86_400_000)
   const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
   try {
@@ -306,5 +335,6 @@ test('a range AniList refused in part reads on by itself once AniList\'s wait is
     expect(fake.fetch.mock.calls.map(([, init]) => JSON.parse(init!.body as string).variables.page)).toEqual([1, 2, 2])
   } finally {
     vi.useRealTimers()
+    monotonic.mockRestore()
   }
 })

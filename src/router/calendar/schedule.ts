@@ -5,12 +5,35 @@ export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: 
 /**
  * `retryAt`, only when the read stopped short for AniList's refusal, for a failed request, for its share of the minute or
  * for its own 30 s, and the timer's reads of its dates have sent fewer than MOST_REQUESTS requests since anything else
- * read them: the time, at most an hour ahead, from which a read of the same dates sends again, from the page it stopped
- * at. A failed request (a network error, a status neither ok nor 429) waits a minute, as a refusal that names no time.
+ * read them: the device's time, at most an hour ahead as the read returns, from which a read of the same dates sends
+ * again, from the page it stopped at. A failed request (a network error, a status neither ok nor 429) waits a minute, as a refusal that names no time.
  */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 /** `automatic`: a timer started the read, at a retryAt, rather than a person or a view showing the dates. */
 export type ReadOptions = { automatic?: boolean }
+
+/**
+ * The two clocks a reader counts in. `now`, a monotonic time in ms that a person cannot set, times the requests and every
+ * wait. `wall`, the device's clock, is what a retryAt is given in, and what kept dates are also checked against.
+ */
+export type Clock = { now(): number, wall(): number }
+// performance.now() stops while the system sleeps in Chromium, Firefox and Safari on macOS, Linux, Android and iOS, and
+// runs on only on Windows, though the High Resolution Time spec asks it to run on (MDN's performance.now(), "Ticking
+// during sleep"; crbug.com/1206450, bugzil.la/1709767, webkit.org/b/225610, w3c/hr-time#115). Both are safe here: a clock
+// that stood still only waits longer, and what is kept is dropped by the device's clock, which a sleep moves on.
+export const deviceClock: Clock = { now: () => performance.now(), wall: () => Date.now() }
+/** When something was kept, on both clocks. */
+export type Stamp = { now: number, wall: number }
+export const stamp = (clock: Clock): Stamp => ({ now: clock.now(), wall: clock.wall() })
+/**
+ * Whether what was kept at `at` is still fresh for `ms`: both clocks have moved on less than `ms` since, and the device's
+ * clock is not before it. So a clock set back, a clock set on past `ms`, and a sleep past `ms` that the monotonic clock
+ * stood still in each drop it.
+ */
+export const fresh = (at: Stamp, ms: number, clock: Clock) => {
+  const wall = clock.wall() - at.wall
+  return clock.now() - at.now < ms && wall >= 0 && wall < ms
+}
 
 type Airing = { mediaId: number, media?: { idMal?: number | null } | null, episode: number, airingAt: number }
 type Answer = {
@@ -39,24 +62,23 @@ const MOST_REQUESTS = 60
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const EMPTY: Schedule = { entries: [], incomplete: true }
-type Window = { start: number, end: number, until: number, entries: Scheduled[] }
+type Window = { start: number, end: number, at: Stamp, entries: Scheduled[] }
 /**
  * A range of dates read in part: `page`, the first page not read whole, the dates of the pages before it, and whether one
- * of their rows was unreadable. Kept five minutes past the read, and past its retryAt.
+ * of their rows was unreadable. Kept `ms`, five minutes past the read, and past its retryAt.
  */
-type Cut = { page: number, entries: Scheduled[], unreadable: boolean, until: number }
+type Cut = { page: number, entries: Scheduled[], unreadable: boolean, at: Stamp, ms: number }
 
 /**
- * How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute. None costs more
- * than an hour, so the timer's MOST_REQUESTS requests for a range end within about 60 hours, a clock set back during the
- * wait holds the reading back an hour at most, and the timer that reads on stays far below its 2^31 - 1 ms limit.
+ * How long AniList asks us to wait after a refusal, a date read on the device's clock. An absent or unreadable
+ * Retry-After costs a minute. None costs more than an hour, so the timer's MOST_REQUESTS requests for a range end within
+ * about 60 hours, and the timer that reads on stays far below its 2^31 - 1 ms limit.
  */
-const retryAt = (response: Response) => {
+const waitOf = (response: Response, wall: number) => {
   const value = response.headers.get('retry-after')
-  const now = Date.now()
-  if (value && /^\d+$/.test(value)) return Math.min(now + Number(value) * 1_000, now + HOUR)
+  if (value && /^\d+$/.test(value)) return Math.min(Number(value) * 1_000, HOUR)
   const date = Date.parse(value ?? '')
-  return date > now ? Math.min(date, now + HOUR) : now + MINUTE
+  return date > wall ? Math.min(date - wall, HOUR) : MINUTE
 }
 
 /**
@@ -67,16 +89,17 @@ const retryAt = (response: Response) => {
  * not read.
  * A row it cannot read costs that row alone: the read goes on to the last page and ends incomplete.
  */
-export const scheduleReader = (fetch: FetchLike) => {
+export const scheduleReader = (fetch: FetchLike, clock: Clock = deviceClock) => {
   let windows: Window[] = []
   const cuts = new Map<string, Cut>()
   // for each range of dates, the requests the timer's reads sent since anything else read it
   const timed = new Map<string, number>()
+  // on the monotonic clock: when each request of the last minute went, and when AniList lets the next one go
   let requests: number[] = []
   let resume = 0
   return async (start: number, end: number, signal: AbortSignal, { automatic = false }: ReadOptions = {}): Promise<Schedule> => {
     if (signal.aborted || !(start < end)) return EMPTY
-    windows = windows.filter(window => window.until > Date.now())
+    windows = windows.filter(window => fresh(window.at, 5 * MINUTE, clock))
     const held = windows.find(window => window.start <= start && end <= window.end)
     if (held) return { entries: held.entries.filter(({ at }) => start <= at && at < end), incomplete: false }
     // AniList's seconds comparisons are both strict. Include exactly midnight, even across a clock change.
@@ -85,7 +108,7 @@ export const scheduleReader = (fetch: FetchLike) => {
     if (!(lower < upper && lower >= -2_147_483_648 && upper <= 2_147_483_647)) return EMPTY
     const range = `${start}:${end}`
     if (!automatic) timed.delete(range)
-    for (const [key, cut] of cuts) if (cut.until <= Date.now()) cuts.delete(key)
+    for (const [key, cut] of cuts) if (!fresh(cut.at, cut.ms, clock)) cuts.delete(key)
     const kept = cuts.get(range)
     const entries = [...kept?.entries ?? []]
     let unreadable = kept?.unreadable ?? false
@@ -101,10 +124,8 @@ export const scheduleReader = (fetch: FetchLike) => {
     // the dates of the pages read whole, which a read cut at `page` keeps
     let whole = entries.length
     for (; ; page++) {
-      const now = Date.now()
-      // a clock set back leaves these times ahead of it: count the requests from now, and wait an hour from now at most
-      requests = requests.map(at => Math.min(at, now)).filter(at => now - at < MINUTE)
-      resume = Math.min(resume, now + HOUR)
+      const now = clock.now()
+      requests = requests.filter(at => now - at < MINUTE)
       refused = now < resume
       full = page >= first + REQUESTS_PER_MINUTE || requests.length >= REQUESTS_PER_MINUTE
       if (stop.aborted || refused || full || spent()) break
@@ -121,14 +142,14 @@ export const scheduleReader = (fetch: FetchLike) => {
         })
         if (!response.ok) {
           refused = response.status === 429
-          if (refused) resume = retryAt(response)
-          else failed = Date.now() + MINUTE
+          if (refused) resume = clock.now() + waitOf(response, clock.wall())
+          else failed = clock.now() + MINUTE
           void response.body?.cancel().catch(() => {})
           break
         }
         const answer = await response.json() as Answer
         refused = Boolean(answer.errors?.some(error => error.status === 429))
-        if (refused) resume = retryAt(response)
+        if (refused) resume = clock.now() + waitOf(response, clock.wall())
         const result = answer.data?.Page
         if (stop.aborted || !Array.isArray(result?.airingSchedules)) break
         let lost = false
@@ -147,27 +168,30 @@ export const scheduleReader = (fetch: FetchLike) => {
         unreadable ||= lost
         if (!more) {
           cuts.delete(range)
-          if (!unreadable) windows = [{ start, end, entries, until: Date.now() + 5 * MINUTE }, ...windows.slice(0, 3)]
+          if (!unreadable) windows = [{ start, end, entries, at: stamp(clock) }, ...windows.slice(0, 3)]
           return { entries, incomplete: unreadable }
         }
         whole = entries.length
         if (!result.airingSchedules.length) break
         // a read of the same dates started while this one is in flight, as the timer's when it aborts a person's, goes on
         // from here
-        cuts.set(range, { page: page + 1, entries: entries.slice(), unreadable, until: Date.now() + 5 * MINUTE })
+        cuts.set(range, { page: page + 1, entries: entries.slice(), unreadable, at: stamp(clock), ms: 5 * MINUTE })
       } catch (error) {
         // a body that is not JSON is the source's content, as a malformed page
-        if (!stop.aborted && !(error instanceof SyntaxError)) failed = Date.now() + MINUTE
+        if (!stop.aborted && !(error instanceof SyntaxError)) failed = clock.now() + MINUTE
         break
       }
     }
     // a read stopped by AniList's wait, by its share, by its own 30 s or by a failure goes on once all let a request go: a
-    // full share is the minute's 20 requests, or this read's own, all made within its 30 s
+    // full share is the minute's 20 requests, or this read's own, all made within its 30 s. The wait left is taken as the
+    // read returns and given in the device's time, so a clock moved while a request was in flight cannot stretch it.
     const timedOut = stop.aborted && !signal.aborted
-    const wait = (refused || full || timedOut || failed > 0) && !spent()
-      ? Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0, timedOut ? Date.now() : 0, failed)
+    const now = clock.now()
+    const left = (refused || full || timedOut || failed > 0) && !spent()
+      ? Math.min(Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0, failed, now) - now, HOUR)
       : undefined
-    cuts.set(range, { page, entries: entries.slice(0, whole), unreadable, until: Math.max(Date.now(), wait ?? 0) + 5 * MINUTE })
-    return { entries, incomplete: true, ...wait === undefined ? {} : { retryAt: wait } }
+    const at = stamp(clock)
+    cuts.set(range, { page, entries: entries.slice(0, whole), unreadable, at, ms: (left ?? 0) + 5 * MINUTE })
+    return { entries, incomplete: true, ...left === undefined ? {} : { retryAt: at.wall + left } }
   }
 }

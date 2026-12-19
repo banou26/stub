@@ -125,14 +125,15 @@ export const useAirings = (start: number, end: number, enabled = true, read = re
   }, [start, end, off, reads])
 
   const schedule = !off && answer?.start === start && answer.end === end ? answer : undefined
-  // a read AniList refused, or one that used up its share of the minute, goes on by itself once its wait is over, at
-  // least a second later
+  // a read AniList refused or failed, or one that used up its share of the minute, goes on by itself once its wait is
+  // over, at least a second later. A retryAt is at most an hour ahead as the read returns: the hour bounds the delay
+  // again, so a clock set back before this runs cannot stretch it.
   useEffect(() => {
     if (schedule?.retryAt === undefined) return
     const timer = setTimeout(() => {
       timed.current = true
       readAgain(count => count + 1)
-    }, Math.max(schedule.retryAt - Date.now(), 1_000))
+    }, Math.min(Math.max(schedule.retryAt - Date.now(), 1_000), 3_600_000))
     return () => clearTimeout(timer)
   }, [schedule])
   const settled = initial.settled && (!crosses || final.settled) && (off || schedule !== undefined)

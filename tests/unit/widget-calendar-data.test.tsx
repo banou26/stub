@@ -159,6 +159,28 @@ test('a month read whole is kept five minutes, as stub\'s reader keeps it, so a 
   }
 })
 
+test('a month read whole is kept only while both clocks say it is fresh: a clock set back or on past five minutes, or a sleep the monotonic clock stood still in, asks again', async () => {
+  const day = 86_400_000
+  for (const [said, mono, wall, fresh] of [
+    ['four minutes on both clocks', 240_000, 240_000, true],
+    ['the clock set on 61 s', 1_000, 61_000, true],
+    ['the clock set back 1 s', 1_000, -1_000, false],
+    ['the clock set on 2 h', 1_000, 7_200_000, false],
+    ['ten real days after the clock went back 30 days', 10 * day, -20 * day, false],
+    ['a sleep of ten minutes the monotonic clock stood still in', 1_000, 600_000, false],
+  ] as const) {
+    const clock = { mono: 0, wall: 0 }
+    const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal) => ({ entries: [], incomplete: false }))
+    const kept = remembered(read, { now: () => clock.mono, wall: () => clock.wall })
+    const signal = new AbortController().signal
+    await kept(0, 31 * day, signal)
+    clock.mono += mono
+    clock.wall += wall
+    await kept(0, 7 * day, signal)
+    expect(read, said).toHaveBeenCalledTimes(fresh ? 1 : 2)
+  }
+})
+
 test('a read the timer starts reaches stub\'s reader marked as the timer\'s, and a person\'s unmarked', async () => {
   const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal, _options?: ReadOptions) => ({ entries: [], incomplete: true }))
   const kept = remembered(read)
