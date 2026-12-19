@@ -3,9 +3,10 @@ import type { FetchLike } from '../../worker/backoff'
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
 /**
- * `retryAt`, only when the read stopped short for AniList's refusal, for its share of the minute or for its own 30 s, and
- * the timer's reads of its dates have sent fewer than MOST_REQUESTS requests since anything else read them: the time,
- * at most an hour ahead, from which a read of the same dates sends again, from the page it stopped at.
+ * `retryAt`, only when the read stopped short for AniList's refusal, for a failed request, for its share of the minute or
+ * for its own 30 s, and the timer's reads of its dates have sent fewer than MOST_REQUESTS requests since anything else
+ * read them: the time, at most an hour ahead, from which a read of the same dates sends again, from the page it stopped
+ * at. A failed request (a network error, a status neither ok nor 429) waits a minute, as a refusal that names no time.
  */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 /** `automatic`: a timer started the read, at a retryAt, rather than a person or a view showing the dates. */
@@ -61,8 +62,9 @@ const retryAt = (response: Response) => {
 /**
  * Reads the schedule of [start, end) one page at a time. Keeps the last four complete windows in memory for five
  * minutes, so returning to a month or looking at a week inside it costs no request. No work ids leave the device.
- * A refusal, timeout or unreadable page leaves the dates already read usable, marked incomplete and never cached; a
- * read of the same dates within five minutes, or five minutes past its retryAt, goes on from the page that was not read.
+ * A refusal, failure, timeout or unreadable page leaves the dates already read usable, marked incomplete and never
+ * cached; a read of the same dates within five minutes, or five minutes past its retryAt, goes on from the page that was
+ * not read.
  * A row it cannot read costs that row alone: the read goes on to the last page and ends incomplete.
  */
 export const scheduleReader = (fetch: FetchLike) => {
@@ -92,6 +94,9 @@ export const scheduleReader = (fetch: FetchLike) => {
     const spent = () => automatic && (timed.get(range) ?? 0) >= MOST_REQUESTS
     let refused = false
     let full = false
+    // when a failed request (a network error, or a status neither ok nor 429) lets this read go on, as a refusal that names
+    // no time: for this range alone, so a person's read of it, as Retry, asks at once
+    let failed = 0
     let page = first
     // the dates of the pages read whole, which a read cut at `page` keeps
     let whole = entries.length
@@ -117,6 +122,7 @@ export const scheduleReader = (fetch: FetchLike) => {
         if (!response.ok) {
           refused = response.status === 429
           if (refused) resume = retryAt(response)
+          else failed = Date.now() + MINUTE
           void response.body?.cancel().catch(() => {})
           break
         }
@@ -149,15 +155,17 @@ export const scheduleReader = (fetch: FetchLike) => {
         // a read of the same dates started while this one is in flight, as the timer's when it aborts a person's, goes on
         // from here
         cuts.set(range, { page: page + 1, entries: entries.slice(), unreadable, until: Date.now() + 5 * MINUTE })
-      } catch {
+      } catch (error) {
+        // a body that is not JSON is the source's content, as a malformed page
+        if (!stop.aborted && !(error instanceof SyntaxError)) failed = Date.now() + MINUTE
         break
       }
     }
-    // a read stopped by AniList's wait, by its share or by its own 30 s goes on once both let a request go: a full share
-    // is the minute's 20 requests, or this read's own, all made within its 30 s
+    // a read stopped by AniList's wait, by its share, by its own 30 s or by a failure goes on once all let a request go: a
+    // full share is the minute's 20 requests, or this read's own, all made within its 30 s
     const timedOut = stop.aborted && !signal.aborted
-    const wait = (refused || full || timedOut) && !spent()
-      ? Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0, timedOut ? Date.now() : 0)
+    const wait = (refused || full || timedOut || failed > 0) && !spent()
+      ? Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0, timedOut ? Date.now() : 0, failed)
       : undefined
     cuts.set(range, { page, entries: entries.slice(0, whole), unreadable, until: Math.max(Date.now(), wait ?? 0) + 5 * MINUTE })
     return { entries, incomplete: true, ...wait === undefined ? {} : { retryAt: wait } }

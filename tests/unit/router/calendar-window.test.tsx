@@ -250,6 +250,35 @@ test('on the site\'s page, a month with an unreadable row read right after anoth
   }
 })
 
+test('on the site\'s page, a week AniList failed on with a 503 reads on by itself a minute later, from the page that failed', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  // past the minute of the requests the tests before made
+  vi.setSystemTime(Date.now() + 600_000)
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  try {
+    const start = new Date(2026, 5, 1).getTime()
+    const airing = (mediaId: number, at: number) => ({ mediaId, episode: 1, airingAt: at / 1_000 })
+    fake.season = [10, 20].map(id => ({ uri: `anilist:${id}`, covers: [], titles: [{ title: `On page ${id / 10}` }] }))
+    fake.fetch
+      .mockResolvedValueOnce(Response.json({ data: { Page: { pageInfo: { hasNextPage: true }, airingSchedules: [airing(10, start)] } } }))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [airing(20, start + 60_000)] } } }))
+    show(start, 7, 'ALL')
+    await tick(0)
+    expect(result).toMatchObject({ settled: true, incomplete: true })
+    expect(titles()).toEqual(['On page 1'])
+    await tick(59_000)
+    expect(fake.fetch, 'nothing asked within the minute').toHaveBeenCalledTimes(2)
+    await tick(1_000)
+    await tick(0)
+    expect(result).toMatchObject({ settled: true, incomplete: false })
+    expect(titles()).toEqual(['On page 1', 'On page 2'])
+    expect(fake.fetch.mock.calls.map(([, init]) => JSON.parse(init!.body as string).variables.page)).toEqual([1, 2, 2])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 // last in this file: the refusal it fakes pauses the module's one schedule reader
 test('a range AniList refused in part reads on by itself once AniList\'s wait is over, from the refused page', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })

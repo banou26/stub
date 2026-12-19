@@ -49,15 +49,20 @@ test('a complete month answers a week inside it, expires, and holds nothing from
 
 const pageOf = (init?: { body?: unknown }) => JSON.parse(init?.body as string).variables.page as number
 
-test('a lost page keeps the earlier dates and the next read goes on from that page', async () => {
+test('a lost page keeps the earlier dates, names a retryAt a minute later as a refusal that names no time, and the next read goes on from that page', async () => {
+  vi.useFakeTimers()
   const ask = vi.fn<FetchLike>(async () => page([row(end - 1_000, 12)]))
     .mockResolvedValueOnce(page([row(start)], true))
-    .mockRejectedValueOnce(new Error('offline'))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const read = scheduleReader(ask)
   const partial = await read(start, end, stop())
-  expect(partial).toEqual({ entries: [{ mediaId: 123, idMal: 88, episode: 11, at: start }], incomplete: true })
-  expect(await read(start, end, stop())).toEqual({ entries: [...partial.entries, { mediaId: 123, idMal: 88, episode: 12, at: end - 1_000 }], incomplete: false })
-  expect(ask.mock.calls.map(([, init]) => pageOf(init)), 'the page read once is not asked again').toEqual([1, 2, 2])
+  expect(partial).toEqual({ entries: [{ mediaId: 123, idMal: 88, episode: 11, at: start }], incomplete: true, retryAt: Date.now() + 60_000 })
+  vi.advanceTimersByTime(1_000)
+  expect(await read(start, end, stop()), 'a person\'s read within the minute, as Retry, asks at once').toEqual({ ...partial, retryAt: Date.now() + 60_000 })
+  vi.advanceTimersByTime(60_000)
+  expect(await read(start, end, stop(), { automatic: true }), 'the timer\'s at retryAt').toStrictEqual({ entries: [...partial.entries, { mediaId: 123, idMal: 88, episode: 12, at: end - 1_000 }], incomplete: false })
+  expect(ask.mock.calls.map(([, init]) => pageOf(init)), 'the page read once is not asked again').toEqual([1, 2, 2, 2])
 })
 
 test('a page with errors is asked again rather than kept, and a cut read starts over after five minutes', async () => {
@@ -67,7 +72,7 @@ test('a page with errors is asked again rather than kept, and a cut read starts 
     .mockResolvedValueOnce(page([row(start)], true))
     .mockResolvedValueOnce(broken)
     .mockResolvedValueOnce(page([row(start)], true))
-    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(new Response('unreadable'))
   const read = scheduleReader(ask)
   const first = { mediaId: 123, idMal: 88, episode: 11, at: start }
   expect(await read(start, end, stop()), 'the dates of the page with errors are shown').toEqual({ entries: [first, { ...first, episode: 12, at: end - 1_000 }], incomplete: true })
@@ -78,9 +83,9 @@ test('a page with errors is asked again rather than kept, and a cut read starts 
   expect(pageOf(ask.mock.calls.at(-1)![1])).toBe(1)
 })
 
-test('a refusal, malformed page or partial GraphQL answer is distinct from a complete, empty week', async () => {
+test('a malformed page or partial GraphQL answer is distinct from a complete, empty week', async () => {
   for (const failure of [
-    new Response(null, { status: 503 }), new Response('unreadable'), Response.json({ data: null }),
+    new Response('unreadable'), Response.json({ data: null }),
     Response.json({ data: { Page: { airingSchedules: [] } } }),
     Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [] } }, errors: [{ status: 500 }] }),
     page([null, row(start, -1), { ...row(start), airingAt: 'unknown' }]), page([], true),
@@ -139,7 +144,16 @@ test('a refused read says when AniList lets it go on, and then goes on from the 
 
   const said = scheduleReader(async () => Response.json({ data: null, errors: [{ status: 429 }] }, { headers: { 'retry-after': '30' } }))
   expect(await said(start, end, stop()), 'a refusal in the answer, as AniList also words one').toEqual({ entries: [], incomplete: true, retryAt: Date.now() + 30_000 })
-  expect(await scheduleReader(async () => new Response(null, { status: 503 }))(start, end, stop()), 'any other failure names no time').toStrictEqual({ entries: [], incomplete: true })
+  for (const failed of [async () => new Response(null, { status: 503 }), async () => new Response(null, { status: 404 }), async () => { throw new TypeError('Failed to fetch') }]) {
+    expect(await scheduleReader(failed)(start, end, stop()), 'a 503, a 404 or a network error: a minute, as a refusal that names no time')
+      .toStrictEqual({ entries: [], incomplete: true, retryAt: Date.now() + 60_000 })
+  }
+  const caller = new AbortController()
+  const aborted = scheduleReader(async () => {
+    caller.abort()
+    throw new DOMException('The operation was aborted.', 'AbortError')
+  })
+  expect(await aborted(start, end, caller.signal), 'a read its caller stopped names no time').toStrictEqual({ entries: [], incomplete: true })
 })
 
 test('a read stopped by its share of the minute goes on after it, keeping every page it read', async () => {
@@ -279,6 +293,28 @@ test('a month with an unreadable row, stopped by its share right after another, 
   expect(asked.filter(each => each.from === end)).toHaveLength(26)
 })
 
+test('dates AniList fails every time are asked again a minute after each failure, by the timer 60 times at most, and at once by a person', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const asked: number[] = []
+  const read = scheduleReader(async () => {
+    asked.push(Date.now())
+    vi.advanceTimersByTime(400)
+    return new Response(null, { status: 503 })
+  })
+  let last = await read(start, end, stop())
+  const waits: number[] = []
+  while (last.retryAt !== undefined && waits.length < 100) {
+    waits.push(last.retryAt - Date.now())
+    vi.advanceTimersByTime(last.retryAt - Date.now())
+    last = await read(start, end, stop(), { automatic: true })
+  }
+  expect([asked.length, waits.length, new Set(waits)], 'the person\'s request and the timer\'s 60, each a minute after the last failed').toEqual([61, 60, new Set([60_000])])
+  expect(last).toStrictEqual({ entries: [], incomplete: true })
+  expect(await read(start, end, stop()), 'a person reading them again asks at once').toStrictEqual({ entries: [], incomplete: true, retryAt: Date.now() + 60_000 })
+  expect(asked).toHaveLength(62)
+})
+
 // THE CONTRACT, over a table of fake AniLists. In each run a person shows a range of dates, and the range is then read
 // again as useAirings reads it: by its timer, at retryAt and at least a second later, marked automatic, and at once when
 // the delay overflows a timer. Each page takes 400 ms unless said, and the reader's 30 s timeout runs on the same fake
@@ -295,6 +331,8 @@ type Behaviour = {
   pages: number
   /** The Retry-After AniList refuses the nth request of the run with, which asks for `page`, or undefined to answer it. */
   refuses?: (page: number, n: number) => string | undefined
+  /** The status the nth request fails with, or 'throw' for a network error, or undefined to answer it. */
+  fails?: (page: number, n: number) => number | 'throw' | undefined
   /** The page of range 0 or 1 whose row cannot be read. */
   unreadable?: { range: number, page: number }
   /** A person shows a second range once the first stops ('after'), or `at` ms after the first and then every `every` ms for a day. */
@@ -311,9 +349,9 @@ type Behaviour = {
   clock?: { at: number, by: number }
 }
 
-const always = (wait: string) => () => wait
+const always = <T>(wait: T) => () => wait
 const everyTime = (k: number, wait: string) => (page: number) => page === k ? wait : undefined
-const once = (k: number, wait: string) => {
+const once = <T>(k: number, wait: T) => {
   let done = false
   return (page: number) => {
     if (page !== k || done) return undefined
@@ -349,6 +387,19 @@ const behaviours: Behaviour[] = [
   { name: 'refuses page 3 once, Retry-After 60, and the clock goes back 2 days 5 s in', pages: 13, refuses: once(3, '60'), clock: { at: 5_000, by: -2 * DAY }, honest: true },
   { name: 'one range of 30 pages, the clock going back 30 days once the minute is full', pages: 30, clock: { at: 9_000, by: -30 * DAY }, honest: true },
   { name: 'refuses always, Retry-After 3600, and the clock goes back 30 days 5 s in', pages: 13, refuses: always('3600'), clock: { at: 5_000, by: -30 * DAY }, press: true },
+  { name: 'a 503 on page 5 once', pages: 13, fails: once(5, 503), honest: true },
+  { name: 'a network error on page 5 once', pages: 13, fails: once(5, 'throw' as const), honest: true },
+  { name: 'a 404 on page 5 once', pages: 13, fails: once(5, 404), honest: true },
+  { name: 'a 503 every time', pages: 13, fails: always(503), press: true },
+  { name: 'a network error every time', pages: 13, fails: always('throw' as const), press: true },
+  { name: 'a 503 for one request in three', pages: 13, fails: (_page, n) => n % 3 === 0 ? 503 : undefined, honest: true },
+  { name: 'an unreadable row on page 2 and a 503 on page 3 once', pages: 13, unreadable: { range: 0, page: 2 }, fails: once(3, 503), honest: true },
+  { name: 'one range of 30 pages and a 503 on page 25 once, during the timer\'s read', pages: 30, fails: once(25, 503), honest: true },
+  { name: 'refuses page 3 once, Retry-After 60, then a network error on page 4 once', pages: 13, refuses: once(3, '60'), fails: once(4, 'throw' as const), honest: true },
+  { name: 'two ranges of 13 pages, one right after the other, the second with a 503 on page 4 once', pages: 13, second: 'after', fails: (() => {
+    const fourth = once(4, 503)
+    return (page: number, n: number) => n > 13 ? fourth(page) : undefined
+  })(), honest: true },
 ]
 
 type Asked = { range: number, page: number, at: number, automatic: boolean, answered: boolean }
@@ -373,6 +424,7 @@ const simulate = async (behaviour: Behaviour) => {
     const from = (lower + 1) * 1_000
     const range = ranges.findIndex(([at]) => at === from)
     const wait = behaviour.refuses?.(number, asked.length + 1)
+    const failure = behaviour.fails?.(number, asked.length + 1)
     const request = { range, page: number, at: Date.now() - moved, automatic, answered: false }
     asked.push(request)
     const done = Date.now() + (behaviour.slow ?? 400)
@@ -382,8 +434,10 @@ const simulate = async (behaviour: Behaviour) => {
       throw init?.signal?.reason
     }
     vi.setSystemTime(done)
-    request.answered = wait === undefined
+    request.answered = wait === undefined && failure === undefined
     if (wait !== undefined) return new Response(null, { status: 429, headers: { 'retry-after': wait } })
+    if (failure === 'throw') throw new TypeError('Failed to fetch')
+    if (failure !== undefined) return new Response(null, { status: failure })
     const lost = behaviour.unreadable?.range === range && behaviour.unreadable.page === number
     return page([row(from + number * 60_000, lost ? 0 : number)], number < behaviour.pages)
   })
