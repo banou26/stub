@@ -167,8 +167,10 @@ test('a month read whole is kept only while both clocks say it is fresh: a clock
     ['four minutes on both clocks', 240_000, 240_000, true],
     ['the clock set on 61 s', 1_000, 61_000, true],
     ['the clock set back 1 s', 1_000, -1_000, false],
+    ['the clock set back 1 s, 5 s after', 5_000, 4_000, true],
     ['the clock set on 2 h', 1_000, 7_200_000, false],
     ['ten real days after the clock went back 30 days', 10 * day, -20 * day, false],
+    ['six minutes on, with the clock set back six minutes', 360_000, 0, false],
     ['a sleep of ten minutes the monotonic clock stood still in', 1_000, 600_000, false],
   ] as const) {
     const clock = { mono: 0, wall: 0 }

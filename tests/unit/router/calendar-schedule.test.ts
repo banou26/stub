@@ -327,6 +327,7 @@ const moved: [string, number, number, boolean][] = [
   ['2 s on both clocks', 2_000, 2_000, true],
   ['the clock set on 61 s', 2_000, 61_000, true],
   ['the clock set back 1 s', 2_000, -1_000, false],
+  ['the clock set back 1 s, 5 s after', 5_000, 4_000, true],
   ['the clock set on 2 h', 2_000, 2 * 3_600_000, false],
   ['ten real days after the clock went back 30 days', 10 * 86_400_000, -20 * 86_400_000, false],
   ['six minutes on, with the clock set back six minutes', 360_000, 0, false],
@@ -458,6 +459,7 @@ const behaviours: Behaviour[] = [
   { name: 'refuses page 3 once, Retry-After 60, and the clock goes back 30 days 5 s in', pages: 13, refuses: once(3, '60'), clock: { at: 5_000, by: -30 * DAY }, honest: true },
   { name: 'refuses page 3 once, Retry-After 60, and the clock goes back 2 days 5 s in', pages: 13, refuses: once(3, '60'), clock: { at: 5_000, by: -2 * DAY }, honest: true },
   { name: 'one range of 30 pages, the clock going back 30 days once the minute is full', pages: 30, clock: { at: 9_000, by: -30 * DAY }, honest: true },
+  { name: 'one range of 30 pages, the clock going back 1 s 2 s after the minute is full', pages: 30, clock: { at: 10_000, by: -1_000 }, honest: true },
   { name: 'refuses always, Retry-After 3600, and the clock goes back 30 days 5 s in', pages: 13, refuses: always('3600'), clock: { at: 5_000, by: -30 * DAY }, press: true },
   { name: 'a 503 on page 5 once', pages: 13, fails: once(5, 503), honest: true },
   { name: 'a network error on page 5 once', pages: 13, fails: once(5, 'throw' as const), honest: true },
@@ -506,10 +508,17 @@ const simulate = async (behaviour: Behaviour) => {
   // still, so that Date.now() - moved - stood is the monotonic time every check counts in
   let moved = 0
   let stood = 0
-  // the index in `asked` of the first request after each clock move that leaves nothing the reader kept fresh: a clock
-  // set back, or on past the longest anything is kept (an hour's wait and five minutes)
-  const drops: number[] = []
-  const stale = (by: number) => by < 0 || by > HOUR + 5 * 60_000
+  // the device's time as the reader last kept something of each range, and the index in `asked` of the first request
+  // after each clock move that leaves nothing it kept of a range fresh: a clock set back further than the time since it
+  // kept it, or set on past the longest anything is kept (an hour's wait and five minutes). The range of a read in
+  // flight is kept again as that read returns.
+  const kept = [-Infinity, -Infinity]
+  const drops: { index: number, range: number }[] = []
+  const drop = (index: number, at: number, by: number, busy?: number) => {
+    for (const range of [0, 1]) {
+      if (range !== busy && (by < 0 ? at - kept[range]! < -by : by > HOUR + 5 * 60_000)) drops.push({ index, range })
+    }
+  }
   // the reader's own timeout, on the fake clock: reads come one at a time, so the last one made is the read's
   let timeout = { at: Infinity, controller: new AbortController() }
   const timeouts = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
@@ -528,11 +537,11 @@ const simulate = async (behaviour: Behaviour) => {
     const inFlight = () => {
       if (behaviour.inFlight?.request !== asked.length) return
       const { by } = behaviour.inFlight
+      drop(asked.length - 1, Date.now(), by, range)
       vi.setSystemTime(Date.now() + by)
       moved += by
       timeout.at += by
       for (const each of due) each.at += by
-      if (stale(by)) drops.push(asked.length - 1)
     }
     if (done >= timeout.at) {
       vi.setSystemTime(timeout.at)
@@ -564,10 +573,11 @@ const simulate = async (behaviour: Behaviour) => {
     if (!next.automatic) due = due.filter(each => each.range !== next.range || !each.automatic)
     while (moves.length && next.at - moved - start >= moves[0]!.at) {
       const { at, by } = moves.shift()!
-      vi.setSystemTime(Math.max(Date.now(), start + moved + at) + by)
+      const was = Math.max(Date.now(), start + moved + at)
+      drop(asked.length, was, by)
+      vi.setSystemTime(was + by)
       moved += by
       for (const each of [next, ...due]) each.at += by
-      if (stale(by)) drops.push(asked.length)
     }
     const sleep = next.automatic ? behaviour.sleeps ?? 0 : 0
     vi.setSystemTime(Math.max(Date.now(), next.at) + sleep)
@@ -576,6 +586,8 @@ const simulate = async (behaviour: Behaviour) => {
     const at = Date.now() - moved
     const before = asked.length
     const answer = await read(...ranges[next.range]!, stop(), next.automatic ? { automatic: true } : undefined)
+    // every read keeps its range as it returns, but one a whole window it held answered
+    if (answer.incomplete || asked.length > before) kept[next.range] = Date.now()
     reads.push({ ...next, at, sent: asked.length - before, answer, ahead: answer.retryAt === undefined ? undefined : answer.retryAt - Date.now(), done: Date.now() - moved })
     if (answer.retryAt !== undefined) {
       // a timer's delay past 2^31 - 1 ms overflows: browsers run it at once, Node in 1 ms
@@ -617,9 +629,10 @@ const timedRequests = ({ reads }: Run) => [0, 1].map(range => {
 const askedAgain = ({ asked, drops }: Run) => {
   const held = new Set<string>()
   const again: string[] = []
+  const forget = (range: number) => { for (const key of held) if (key.startsWith(`${range}:`)) held.delete(key) }
   for (const [index, { range, page, automatic, answered }] of asked.entries()) {
-    if (drops.includes(index)) held.clear()
-    if (!automatic && page === 1) for (const key of held) if (key.startsWith(`${range}:`)) held.delete(key)
+    for (const drop of drops) if (drop.index === index) forget(drop.range)
+    if (!automatic && page === 1) forget(range)
     if (automatic && held.has(`${range}:${page}`)) again.push(`range ${range} page ${page}`)
     if (answered) held.add(`${range}:${page}`)
   }

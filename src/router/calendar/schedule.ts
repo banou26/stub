@@ -19,9 +19,10 @@ export type ReadOptions = { automatic?: boolean }
  */
 export type Clock = { now(): number, wall(): number }
 // performance.now() stops while the system sleeps in Chromium, Firefox and Safari on macOS, Linux, Android and iOS, and
-// runs on only on Windows, though the High Resolution Time spec asks it to run on (MDN's performance.now(), "Ticking
-// during sleep"; crbug.com/1206450, bugzil.la/1709767, webkit.org/b/225610, w3c/hr-time#115). Both are safe here: a clock
-// that stood still only waits longer, and what is kept is dropped by the device's clock, which a sleep moves on.
+// runs on only on Windows (MDN's performance.now(), "Ticking during sleep"; crbug.com/1206450, bugzil.la/1709767,
+// webkit.org/b/225610). MDN reads the High Resolution Time spec as asking it to run on; the spec says nothing of sleep
+// (w3c/hr-time#115 is open). Both are safe here: a clock that stood still only waits longer, and what is kept is dropped
+// by the device's clock, which a sleep moves on.
 export const deviceClock: Clock = { now: () => performance.now(), wall: () => Date.now() }
 /** When something was kept, on both clocks. */
 export type Stamp = { now: number, wall: number }
@@ -89,8 +90,8 @@ const waitOf = (response: Response, wall: number) => {
  * Reads the schedule of [start, end) one page at a time. Keeps the last four complete windows in memory for five
  * minutes, so returning to a month or looking at a week inside it costs no request. No work ids leave the device.
  * A refusal, failure, timeout or unreadable page leaves the dates already read usable, marked incomplete and never
- * cached; a read of the same dates within five minutes, or five minutes past its retryAt, goes on from the page that was
- * not read.
+ * cached; a read of the same dates within five minutes, or five minutes past its retryAt, while both clocks say it is
+ * fresh, goes on from the page that was not read.
  * A row it cannot read costs that row alone: the read goes on to the last page and ends incomplete.
  */
 export const scheduleReader = (fetch: FetchLike, clock: Clock = deviceClock) => {
