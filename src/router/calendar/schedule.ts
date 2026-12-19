@@ -33,6 +33,7 @@ const QUERY = `query CalendarAirings($page: Int!, $start: Int!, $end: Int!) {
 const REQUESTS_PER_MINUTE = 20
 // The most requests, refused ones among them, the timer's reads of one range of dates send until something else reads
 // it. A month is about 13 pages: this leaves room for refusals, and reads at most 80 pages with the read that showed it.
+// A read cut by its own 30 s loses the request in flight, so 70 pages at 2.5 s each end short of the last one.
 const MOST_REQUESTS = 60
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -45,8 +46,9 @@ type Window = { start: number, end: number, until: number, entries: Scheduled[] 
 type Cut = { page: number, entries: Scheduled[], unreadable: boolean, until: number }
 
 /**
- * How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute, and none costs
- * more than an hour: a longer one would overflow the timer that reads on (2^31 - 1 ms) and make it run at once.
+ * How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute. None costs more
+ * than an hour, so the timer's MOST_REQUESTS requests for a range end within about 60 hours, a clock set back during the
+ * wait holds the reading back an hour at most, and the timer that reads on stays far below its 2^31 - 1 ms limit.
  */
 const retryAt = (response: Response) => {
   const value = response.headers.get('retry-after')
@@ -95,7 +97,9 @@ export const scheduleReader = (fetch: FetchLike) => {
     let whole = entries.length
     for (; ; page++) {
       const now = Date.now()
-      requests = requests.filter(at => now - at < MINUTE)
+      // a clock set back leaves these times ahead of it: count the requests from now, and wait an hour from now at most
+      requests = requests.map(at => Math.min(at, now)).filter(at => now - at < MINUTE)
+      resume = Math.min(resume, now + HOUR)
       refused = now < resume
       full = page >= first + REQUESTS_PER_MINUTE || requests.length >= REQUESTS_PER_MINUTE
       if (stop.aborted || refused || full || spent()) break

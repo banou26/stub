@@ -307,6 +307,8 @@ type Behaviour = {
   slow?: number
   /** How long a laptop sleeps past each timer's time before the timer's read. */
   sleeps?: number
+  /** The device's clock is set `by` ms on, back when negative, once `at` ms have passed. Timers keep their real time. */
+  clock?: { at: number, by: number }
 }
 
 const always = (wait: string) => () => wait
@@ -343,10 +345,14 @@ const behaviours: Behaviour[] = [
   { name: 'refuses always, Retry-After 60, and the laptop sleeps 6 minutes before each timer read', pages: 13, refuses: always('60'), sleeps: 360_000, press: true },
   { name: 'a slow source, 2.4 s a page', pages: 13, slow: 2_400, honest: true },
   { name: 'one range of 70 pages at 2 s a page', pages: 70, slow: 2_000, honest: true },
+  { name: 'refuses page 3 once, Retry-After 60, and the clock goes back 30 days 5 s in', pages: 13, refuses: once(3, '60'), clock: { at: 5_000, by: -30 * DAY }, honest: true },
+  { name: 'refuses page 3 once, Retry-After 60, and the clock goes back 2 days 5 s in', pages: 13, refuses: once(3, '60'), clock: { at: 5_000, by: -2 * DAY }, honest: true },
+  { name: 'one range of 30 pages, the clock going back 30 days once the minute is full', pages: 30, clock: { at: 9_000, by: -30 * DAY }, honest: true },
+  { name: 'refuses always, Retry-After 3600, and the clock goes back 30 days 5 s in', pages: 13, refuses: always('3600'), clock: { at: 5_000, by: -30 * DAY }, press: true },
 ]
 
 type Asked = { range: number, page: number, at: number, automatic: boolean, answered: boolean }
-type Read = { range: number, at: number, automatic: boolean, sent: number, answer: Schedule }
+type Read = { range: number, at: number, automatic: boolean, sent: number, answer: Schedule, ahead?: number }
 
 const simulate = async (behaviour: Behaviour) => {
   vi.useFakeTimers()
@@ -354,6 +360,8 @@ const simulate = async (behaviour: Behaviour) => {
   const ranges = [[start, start + WEEK], [start + WEEK, start + 2 * WEEK]] as const
   const asked: Asked[] = []
   let automatic = false
+  // how far the clock was set on, so that Date.now() - moved is the real time every check counts in
+  let moved = 0
   // the reader's own timeout, on the fake clock: reads come one at a time, so the last one made is the read's
   let timeout = { at: Infinity, controller: new AbortController() }
   const timeouts = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
@@ -365,7 +373,7 @@ const simulate = async (behaviour: Behaviour) => {
     const from = (lower + 1) * 1_000
     const range = ranges.findIndex(([at]) => at === from)
     const wait = behaviour.refuses?.(number, asked.length + 1)
-    const request = { range, page: number, at: Date.now(), automatic, answered: false }
+    const request = { range, page: number, at: Date.now() - moved, automatic, answered: false }
     asked.push(request)
     const done = Date.now() + (behaviour.slow ?? 400)
     if (done >= timeout.at) {
@@ -386,17 +394,23 @@ const simulate = async (behaviour: Behaviour) => {
     for (let at = start + second.at; at < start + DAY; at += second.every ?? DAY) due.push({ at, range: 1, automatic: false })
   }
   const pressed = new Set<number>()
-  while (due.length && reads.length < 3_000 && Date.now() < start + 10 * DAY) {
+  const { clock } = behaviour
+  while (due.length && reads.length < 3_000 && Date.now() - moved < start + 10 * DAY) {
     due.sort((a, b) => a.at - b.at)
     const next = due.shift()!
     // a person showing a range again replaces its timer, as useAirings does
     if (!next.automatic) due = due.filter(each => each.range !== next.range || !each.automatic)
+    if (clock && !moved && next.at - start >= clock.at) {
+      vi.setSystemTime(Math.max(Date.now(), start + clock.at) + clock.by)
+      moved = clock.by
+      for (const each of [next, ...due]) each.at += clock.by
+    }
     vi.setSystemTime(Math.max(Date.now(), next.at) + (next.automatic ? behaviour.sleeps ?? 0 : 0))
     automatic = next.automatic
-    const at = Date.now()
+    const at = Date.now() - moved
     const before = asked.length
     const answer = await read(...ranges[next.range]!, stop(), next.automatic ? { automatic: true } : undefined)
-    reads.push({ ...next, at, sent: asked.length - before, answer })
+    reads.push({ ...next, at, sent: asked.length - before, answer, ahead: answer.retryAt === undefined ? undefined : answer.retryAt - Date.now() })
     if (answer.retryAt !== undefined) {
       // a timer's delay past 2^31 - 1 ms overflows: browsers run it at once, Node in 1 ms
       const delay = Math.max(answer.retryAt - Date.now(), 1_000)
@@ -478,6 +492,11 @@ describe.each(behaviours)('AniList $name', behaviour => {
       expect(last, numbers(run)).toEqual(whole)
     })
   }
+
+  test('a retryAt is at most an hour ahead, as Schedule says, even after the clock is set back', () => {
+    const far = run.reads.filter(read => read.ahead! > HOUR).map(read => `range ${read.range} at ${(read.at - start) / 1_000} s: ${read.ahead! / 1_000} s ahead`)
+    expect(far.slice(0, 3), `${far.length} reads; ${numbers(run)}`).toEqual([])
+  })
 
   test('C5: a read a person starts sends requests now, or names a retryAt after which the next read sends some', () => {
     const stranded = run.reads.flatMap((read, index) => {
