@@ -3990,6 +3990,18 @@ const phasedFlick = async (page: Page, [x, y]: readonly [number, number], down: 
   await client.send('Input.synthesizeScrollGesture', { x, y, xDistance: 0, yDistance: -down, speed: 2_000, gestureSourceType: 'mouse' })
   await client.detach()
 }
+/**
+ * A mouse wheel's `count` notches down at `x`, `y`, stamped `apart` ms after the one before, each sent once the one
+ * before was handled, so none is merged.
+ */
+const notches = async (page: Page, [x, y]: readonly [number, number], count: number, apart: number) => {
+  const client = await page.context().newCDPSession(page)
+  const start = Date.now() / 1000
+  for (let index = 0; index < count; index++) {
+    await client.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: 100, timestamp: start + index * apart / 1000 })
+  }
+  await client.detach()
+}
 
 test('overlapping pages: the window no longer scrolls; a click on the end third turns to the next page, 88 percent of a screen down, on the start third back, the middle third shows or hides the bars', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: SCREEN })
@@ -4110,6 +4122,24 @@ test('in a short window a trackpad\'s flick forward from the last page turns to 
   await expect.poll(() => pageStart(page), 'the control: a flick on the end\'s page scrolls it').toBeGreaterThan(length + 100)
 })
 
+test('in a short window a mouse wheel spun forward from the last page turns to the end\'s page and scrolls none of it; a notch after a rest does', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 450 })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+  await page.mouse.move(360, 225)
+  await page.keyboard.press('End')
+  await expect.poll(() => pageStart(page), 'the last page').toBeLessThan(length - 1)
+  await page.waitForTimeout(300)
+  await notches(page, [360, 225], 3, 60)
+  await page.waitForTimeout(400)
+  await startsAt(page, length, 'one page: the end\'s, at its top')
+  await notches(page, [360, 225], 1, 0)
+  await startsAt(page, length + 100, 'the control: a notch after a rest scrolls it')
+})
+
 test('on a page a pinch zoomed, a trackpad\'s flick pans the view and turns no page', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: SCREEN })
   await keepMode(page, 'overlap')
@@ -4126,7 +4156,7 @@ test('on a page a pinch zoomed, a trackpad\'s flick pans the view and turns no p
   for (const down of [300, -300]) {
     const [, from] = await view()
     // Chromium multiplies where a gesture is by the zoom it last knew of: the screen's middle at 2, and over the strip
-    // at 1, before it knows (at 720 by 450 it refused 5 runs of 10 as out of the screen, measured 2026-12-19)
+    // at 1, before it knows (at the point 720, 450 it refused 5 runs of 10 as out of the screen, measured 2026-12-19)
     await phasedFlick(page, [360, 225], down)
     await expect.poll(async () => Math.sign(down) * ((await view())[1] - from), `${down}: the view panned`).toBeGreaterThan(100)
     await page.waitForTimeout(400)
