@@ -39,8 +39,12 @@ test('the footer links Legal and Privacy, names its version and commit, and link
 test('a description taller than its clamp reads Expand, and Collapse once open', async () => {
   const host = show(h(Collapsible, { collapsedHeight: 200, children: h('p', null, 'A long description.') }))
   Object.defineProperty(host.querySelector('.clip > div')!, 'offsetHeight', { value: 1000 })
-  // the observer reports the first size a turn later (./dom)
-  await act(() => new Promise(resolve => setTimeout(resolve, 10)))
+  // the observer reports the first size a turn later (./dom) and the box measures a frame after that: two timers, which
+  // a machine that ran none for 10 ms let a fixed wait of 10 ms end between (the lead's gate, 2026-12-19)
+  await vi.waitFor(async () => {
+    await act(() => new Promise(resolve => setTimeout(resolve, 5)))
+    expect(host.querySelector('button'), 'the toggle is drawn').not.toBeNull()
+  })
   const toggle = host.querySelector('button')!
   expect(toggle.textContent).toBe('Expand')
   act(() => { toggle.click() })
