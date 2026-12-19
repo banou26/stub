@@ -4160,7 +4160,9 @@ test('on a page a pinch zoomed, a trackpad\'s flick pans the view and turns no p
     await phasedFlick(page, [360, 225], down)
     await expect.poll(async () => Math.sign(down) * ((await view())[1] - from), `${down}: the view panned`).toBeGreaterThan(100)
     await page.waitForTimeout(400)
-    await startsAt(page, -64 + STEP, `${down}: no page turned`)
+    // a zoomed view rounds the strip's place by a pixel or two a pan (2 px on GitHub's Linux runner, 2026-12-19), where
+    // a turn moves it a whole page
+    expect(Math.abs(await pageStart(page) - (-64 + STEP)), `${down}: no page turned`).toBeLessThan(STEP / 4)
   }
 })
 
