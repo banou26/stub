@@ -3,9 +3,9 @@ import type { FetchLike } from '../../worker/backoff'
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
 /**
- * `retryAt`, only when the read stopped short for AniList's refusal or for its share of the minute, and the timer's reads
- * of its dates have sent fewer than MOST_REQUESTS requests since anything else read them: the time from which a read of
- * the same dates sends again, from the page it stopped at.
+ * `retryAt`, only when the read stopped short for AniList's refusal, for its share of the minute or for its own 30 s, and
+ * the timer's reads of its dates have sent fewer than MOST_REQUESTS requests since anything else read them: the time,
+ * at most an hour ahead, from which a read of the same dates sends again, from the page it stopped at.
  */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 /** `automatic`: a timer started the read, at a retryAt, rather than a person or a view showing the dates. */
@@ -32,9 +32,10 @@ const QUERY = `query CalendarAirings($page: Int!, $start: Int!, $end: Int!) {
 // 2026 took 9 pages. A month grid can include the tail of the previous month and the start of the next one.
 const REQUESTS_PER_MINUTE = 20
 // The most requests, refused ones among them, the timer's reads of one range of dates send until something else reads
-// it. A month is about 13 pages: this leaves room for refusals, and reads 80 pages with the 20 of the read that showed it.
+// it. A month is about 13 pages: this leaves room for refusals, and reads at most 80 pages with the read that showed it.
 const MOST_REQUESTS = 60
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const EMPTY: Schedule = { entries: [], incomplete: true }
 type Window = { start: number, end: number, until: number, entries: Scheduled[] }
 /**
@@ -43,21 +44,24 @@ type Window = { start: number, end: number, until: number, entries: Scheduled[] 
  */
 type Cut = { page: number, entries: Scheduled[], unreadable: boolean, until: number }
 
-/** How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute. */
+/**
+ * How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute, and none costs
+ * more than an hour: a longer one would overflow the timer that reads on (2^31 - 1 ms) and make it run at once.
+ */
 const retryAt = (response: Response) => {
   const value = response.headers.get('retry-after')
   const now = Date.now()
-  if (value && /^\d+$/.test(value)) return now + Number(value) * 1_000
+  if (value && /^\d+$/.test(value)) return Math.min(now + Number(value) * 1_000, now + HOUR)
   const date = Date.parse(value ?? '')
-  return date > now ? date : now + MINUTE
+  return date > now ? Math.min(date, now + HOUR) : now + MINUTE
 }
 
 /**
  * Reads the schedule of [start, end) one page at a time. Keeps the last four complete windows in memory for five
  * minutes, so returning to a month or looking at a week inside it costs no request. No work ids leave the device.
- * A refusal, timeout or unreadable page leaves the dates already read usable, marked incomplete and never cached; the
- * next read of the same dates goes on from the page that was not read. A row it cannot read costs that row alone: the
- * read goes on to the last page and ends incomplete.
+ * A refusal, timeout or unreadable page leaves the dates already read usable, marked incomplete and never cached; a
+ * read of the same dates within five minutes, or five minutes past its retryAt, goes on from the page that was not read.
+ * A row it cannot read costs that row alone: the read goes on to the last page and ends incomplete.
  */
 export const scheduleReader = (fetch: FetchLike) => {
   let windows: Window[] = []
@@ -138,14 +142,18 @@ export const scheduleReader = (fetch: FetchLike) => {
         }
         whole = entries.length
         if (!result.airingSchedules.length) break
+        // a read of the same dates started while this one is in flight, as the timer's when it aborts a person's, goes on
+        // from here
+        cuts.set(range, { page: page + 1, entries: entries.slice(), unreadable, until: Date.now() + 5 * MINUTE })
       } catch {
         break
       }
     }
-    // a read stopped by AniList's wait or by its share goes on once both let a request go: the minute then holds its 20
-    // requests, or this read's own, all made within its 30 s
-    const wait = (refused || full) && !spent()
-      ? Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0)
+    // a read stopped by AniList's wait, by its share or by its own 30 s goes on once both let a request go: a full share
+    // is the minute's 20 requests, or this read's own, all made within its 30 s
+    const timedOut = stop.aborted && !signal.aborted
+    const wait = (refused || full || timedOut) && !spent()
+      ? Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0, timedOut ? Date.now() : 0)
       : undefined
     cuts.set(range, { page, entries: entries.slice(0, whole), unreadable, until: Math.max(Date.now(), wait ?? 0) + 5 * MINUTE })
     return { entries, incomplete: true, ...wait === undefined ? {} : { retryAt: wait } }

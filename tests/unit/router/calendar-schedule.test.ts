@@ -192,6 +192,28 @@ test('a schedule that claims more pages forever stops within its share of the mi
   expect(count).toBe(26)
 })
 
+test('a timer\'s read started while a person\'s read of the same dates is in flight goes on from the newest page read whole', async () => {
+  const answers: ((response: Response) => void)[] = []
+  const read = scheduleReader((_url, init) => new Promise((resolve, reject) => {
+    answers.push(resolve)
+    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true })
+  }))
+  const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
+  const person = new AbortController()
+  void read(start, end, person.signal)
+  await asked(1)
+  answers[0]!(page([row(start + 60_000, 1)], true))
+  await asked(2)
+  answers[1]!(page([row(start + 120_000, 2)], true))
+  await asked(3)
+  // useAirings aborts the person's read as its timer starts its own
+  person.abort()
+  const timer = read(start, end, stop(), { automatic: true })
+  await asked(4)
+  answers[3]!(page([row(start + 180_000, 3)]))
+  expect(await timer).toEqual({ entries: [1, 2, 3].map(episode => ({ mediaId: 123, idMal: 88, episode, at: start + episode * 60_000 })), incomplete: false })
+})
+
 const HOUR = 3_600_000
 
 /**
@@ -258,8 +280,9 @@ test('a month with an unreadable row, stopped by its share right after another, 
 })
 
 // THE CONTRACT, over a table of fake AniLists. In each run a person shows a range of dates, and the range is then read
-// again as useAirings reads it: by its timer, at retryAt and at least a second later, marked automatic. Each page takes
-// 400 ms. A run ends once no read is due, or after 3000 reads or ten fake days. Every line of the contract that applies
+// again as useAirings reads it: by its timer, at retryAt and at least a second later, marked automatic, and at once when
+// the delay overflows a timer. Each page takes 400 ms unless said, and the reader's 30 s timeout runs on the same fake
+// clock. A run ends once no read is due, or after 3000 reads or ten fake days. Every line of the contract that applies
 // to a row is a test of its own, so a failure names the behaviour and the line it broke.
 
 const DAY = 86_400_000
@@ -280,6 +303,10 @@ type Behaviour = {
   press?: true
   /** C4 applies: AniList answers every page in the end. */
   honest?: true
+  /** How long each page takes, 400 ms unless said. The reader's own 30 s timeout runs on the same fake clock. */
+  slow?: number
+  /** How long a laptop sleeps past each timer's time before the timer's read. */
+  sleeps?: number
 }
 
 const always = (wait: string) => () => wait
@@ -295,9 +322,11 @@ const once = (k: number, wait: string) => {
 
 const behaviours: Behaviour[] = [
   { name: 'always one more page', pages: Infinity, press: true },
-  ...['0', '60', '299', '300', '600', '3600', 'soon (unreadable)'].map(wait => ({
+  ...['0', '60', '299', '300', '600', '3600', '2592000', 'soon (unreadable)'].map(wait => ({
     name: `refuses always, Retry-After ${wait}`, pages: 13, refuses: always(wait.split(' ')[0]!), press: true as const,
   })),
+  { name: 'refuses always, Retry-After of 400 digits', pages: 13, refuses: always('9'.repeat(400)), press: true },
+  { name: 'refuses always, Retry-After the last day of 9999', pages: 13, refuses: always('Fri, 31 Dec 9999 23:59:59 GMT'), press: true },
   { name: 'refuses page 13 once, Retry-After 600', pages: 13, refuses: once(13, '600'), honest: true },
   { name: 'refuses page 2 once, Retry-After 3600', pages: 13, refuses: once(2, '3600'), honest: true },
   { name: 'refuses page 13 every time, Retry-After 600', pages: 13, refuses: everyTime(13, '600'), press: true },
@@ -310,6 +339,10 @@ const behaviours: Behaviour[] = [
   { name: 'a second range shown while the first waits on a refusal of page 2, Retry-After 600', pages: 13, refuses: once(2, '600'), second: { at: 60_000 }, honest: true },
   { name: 'refuses page 20 once, Retry-After 5, the minute full, and a second range shown during the wait', pages: 30, refuses: once(20, '5'), second: { at: 9_000 }, honest: true },
   { name: 'always one more page, while a person shows a second range every ten minutes for a day', pages: Infinity, second: { at: 60_000, every: 600_000 } },
+  { name: 'always one more page, refuses one request in seven, Retry-After 1', pages: Infinity, refuses: (_page, n) => n % 7 === 0 ? '1' : undefined, press: true },
+  { name: 'refuses always, Retry-After 60, and the laptop sleeps 6 minutes before each timer read', pages: 13, refuses: always('60'), sleeps: 360_000, press: true },
+  { name: 'a slow source, 2.4 s a page', pages: 13, slow: 2_400, honest: true },
+  { name: 'one range of 70 pages at 2 s a page', pages: 70, slow: 2_000, honest: true },
 ]
 
 type Asked = { range: number, page: number, at: number, automatic: boolean, answered: boolean }
@@ -321,13 +354,27 @@ const simulate = async (behaviour: Behaviour) => {
   const ranges = [[start, start + WEEK], [start + WEEK, start + 2 * WEEK]] as const
   const asked: Asked[] = []
   let automatic = false
+  // the reader's own timeout, on the fake clock: reads come one at a time, so the last one made is the read's
+  let timeout = { at: Infinity, controller: new AbortController() }
+  const timeouts = vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    timeout = { at: Date.now() + ms, controller: new AbortController() }
+    return timeout.controller.signal
+  })
   const read = scheduleReader(async (_url, init) => {
     const { page: number, start: lower } = JSON.parse(init?.body as string).variables as { page: number, start: number }
     const from = (lower + 1) * 1_000
     const range = ranges.findIndex(([at]) => at === from)
     const wait = behaviour.refuses?.(number, asked.length + 1)
-    asked.push({ range, page: number, at: Date.now(), automatic, answered: wait === undefined })
-    vi.setSystemTime(Date.now() + 400)
+    const request = { range, page: number, at: Date.now(), automatic, answered: false }
+    asked.push(request)
+    const done = Date.now() + (behaviour.slow ?? 400)
+    if (done >= timeout.at) {
+      vi.setSystemTime(timeout.at)
+      timeout.controller.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+      throw init?.signal?.reason
+    }
+    vi.setSystemTime(done)
+    request.answered = wait === undefined
     if (wait !== undefined) return new Response(null, { status: 429, headers: { 'retry-after': wait } })
     const lost = behaviour.unreadable?.range === range && behaviour.unreadable.page === number
     return page([row(from + number * 60_000, lost ? 0 : number)], number < behaviour.pages)
@@ -344,14 +391,16 @@ const simulate = async (behaviour: Behaviour) => {
     const next = due.shift()!
     // a person showing a range again replaces its timer, as useAirings does
     if (!next.automatic) due = due.filter(each => each.range !== next.range || !each.automatic)
-    vi.setSystemTime(Math.max(Date.now(), next.at))
+    vi.setSystemTime(Math.max(Date.now(), next.at) + (next.automatic ? behaviour.sleeps ?? 0 : 0))
     automatic = next.automatic
     const at = Date.now()
     const before = asked.length
     const answer = await read(...ranges[next.range]!, stop(), next.automatic ? { automatic: true } : undefined)
     reads.push({ ...next, at, sent: asked.length - before, answer })
     if (answer.retryAt !== undefined) {
-      due.push({ at: Math.max(answer.retryAt, Date.now() + 1_000), range: next.range, automatic: true })
+      // a timer's delay past 2^31 - 1 ms overflows: browsers run it at once, Node in 1 ms
+      const delay = Math.max(answer.retryAt - Date.now(), 1_000)
+      due.push({ at: Date.now() + (delay > 2 ** 31 - 1 ? 1 : delay), range: next.range, automatic: true })
     } else if (next.range === 0 && second === 'after' && !reads.some(each => each.range === 1)) {
       due.push({ at: Date.now() + 5_000, range: 1, automatic: false })
     } else if (behaviour.press && answer.incomplete && !pressed.has(next.range)) {
@@ -360,6 +409,7 @@ const simulate = async (behaviour: Behaviour) => {
     }
   }
   vi.useRealTimers()
+  timeouts.mockRestore()
   return { asked, reads, ended: due.length === 0 }
 }
 
