@@ -442,14 +442,17 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       if (held) return
       // at the end's page's top a wheel up turns back and scrolls nothing: a passive listener's event comes after the
       // browser has scrolled the window up into the strip, and a turn from there lands rows short of the last page
-      // (measured in Chrome, 2026-12-14). Off the end's page every event is cancelled, though the window does not scroll
-      // there: Chromium sends the rest of a phased gesture as not cancelable when its first event was not cancelled, and
-      // a flick forward from the last page then scrolled 232 to 272 px into the end's page after the turn (a window 720
-      // by 450, Chromium's synthesized gesture, measured 2026-12-19)
+      // (measured in Chrome, 2026-12-14). Off the end's page every event that reaches here is cancelled, as Chromium
+      // sends the rest of a phased gesture as not cancelable when its first event was not cancelled: a flick forward from
+      // the last page then scrolled 232 to 272 px into the end's page after the turn (a window 720 by 450, Chromium's
+      // synthesized gesture, measured 2026-12-19). That also keeps the rest of a turn back from the end's page from
+      // scrolling the window off the page turned to before a render marks it no longer the end's (150 px, Linux
+      // Chromium, measured 2026-12-18)
       if (!atEnd.current || (event.deltaY < 0 && !intoEnd())) event.preventDefault()
-      // nor does the rest of a gesture that turned a page scroll: the window stops scrolling only once a frame has drawn
-      // the page turned to, and with frames 50 to 100 ms apart a flick's next events came first and scrolled it 150 px
-      // off the page turned back to from the end's (Linux Chromium, measured 2026-12-18)
+      // and the rest of a gesture that turned to the end's page scrolls none of it: the window scrolls from the render
+      // that marks the page the end's, and the rest went on into it 264 to 269 px (the same window and gesture, measured
+      // 2026-12-19) where only the line above cancelled. Nothing in a wheel event tells a mouse from a trackpad, so a
+      // notch less than WHEEL_REST_MS after such a turn is taken as that gesture's and scrolls nothing either
       if (turned) {
         if (flipped) event.preventDefault()
         return
