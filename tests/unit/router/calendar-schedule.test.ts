@@ -94,7 +94,9 @@ test('a malformed page or partial GraphQL answer is distinct from a complete, em
     const read = scheduleReader(async () => failure)
     expect(await read(start, end, stop())).toEqual({ entries: [], incomplete: true })
   }
-  expect(await scheduleReader(async () => page([]))(start, end, stop())).toEqual({ entries: [], incomplete: false })
+  for (const empty of [page([]), Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [] } }, errors: null })]) {
+    expect(await scheduleReader(async () => empty)(start, end, stop())).toEqual({ entries: [], incomplete: false })
+  }
 })
 
 test('a stopped read goes no further, even if the transport resolves after cancellation', async () => {
@@ -145,8 +147,17 @@ test('a refused read says when AniList lets it go on, and then goes on from the 
 
   const said = scheduleReader(async () => Response.json({ data: null, errors: [{ status: 429 }] }, { headers: { 'retry-after': '30' } }))
   expect(await said(start, end, stop()), 'a refusal in the answer, as AniList also words one').toEqual({ entries: [], incomplete: true, retryAt: Date.now() + 30_000 })
-  for (const failed of [async () => new Response(null, { status: 503 }), async () => new Response(null, { status: 404 }), async () => { throw new TypeError('Failed to fetch') }]) {
-    expect(await scheduleReader(failed)(start, end, stop()), 'a 503, a 404 or a network error: a minute, as a refusal that names no time')
+  // a 200 whose connection drops after half its body
+  const dropped = async () => {
+    let sent = false
+    return new Response(new ReadableStream({ pull: controller => {
+      if (sent) controller.error(new TypeError('network error'))
+      else controller.enqueue(new TextEncoder().encode('{"da'))
+      sent = true
+    } }))
+  }
+  for (const failed of [async () => new Response(null, { status: 503 }), async () => new Response(null, { status: 404 }), async () => { throw new TypeError('Failed to fetch') }, dropped]) {
+    expect(await scheduleReader(failed)(start, end, stop()), 'a 503, a 404, a network error or one while the body is read: a minute, as a refusal that names no time')
       .toStrictEqual({ entries: [], incomplete: true, retryAt: Date.now() + 60_000 })
   }
   const caller = new AbortController()
@@ -469,6 +480,7 @@ const behaviours: Behaviour[] = [
   { name: 'a 503 for one request in three', pages: 13, fails: (_page, n) => n % 3 === 0 ? 503 : undefined, honest: true },
   { name: 'an unreadable row on page 2 and a 503 on page 3 once', pages: 13, unreadable: { range: 0, page: 2 }, fails: once(3, 503), honest: true },
   { name: 'one range of 30 pages and a 503 on page 25 once, during the timer\'s read', pages: 30, fails: once(25, 503), honest: true },
+  { name: 'one range of 30 pages, a 503 on page 10 once, and a second range shown 1 s after the read it cut returns', pages: 30, fails: once(10, 503), second: { at: 5_000 }, honest: true },
   { name: 'refuses page 3 once, Retry-After 60, then a network error on page 4 once', pages: 13, refuses: once(3, '60'), fails: once(4, 'throw' as const), honest: true },
   { name: 'two ranges of 13 pages, one right after the other, the second with a 503 on page 4 once', pages: 13, second: 'after', fails: (() => {
     const fourth = once(4, 503)
