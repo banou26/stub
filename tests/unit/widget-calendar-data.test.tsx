@@ -3,6 +3,7 @@ import { mount, unmount } from './components/dom'
 import type { ReadOptions } from '../../src/router/calendar/schedule'
 import type { Airings } from '../../src/widget-calendar/data'
 import type { Preferences } from '../../src/widget-calendar/preferences'
+import type { FetchLike } from '../../src/worker/backoff'
 
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
@@ -19,6 +20,7 @@ vi.mock('../../src/router/home/new-episodes-row', () => ({ useListedStore: () =>
 vi.mock('../../src/widget-calendar/listed', () => ({ useListedReleases: () => fake.listed }))
 
 const { remembered, useReleases } = await import('../../src/widget-calendar/data')
+const { scheduleReader } = await import('../../src/router/calendar/schedule')
 const { windowOf } = await import('../../src/widget-calendar/preferences')
 
 const list = (name: string, state: string) => ({ _id: `list:${name}`, state, tracker: { id: name.toLowerCase(), name } })
@@ -179,6 +181,22 @@ test('a month read whole is kept only while both clocks say it is fresh: a clock
     await kept(0, 7 * day, signal)
     expect(read, said).toHaveBeenCalledTimes(fresh ? 1 : 2)
   }
+})
+
+test('a month AniList failed on with a 503 fills in by itself through stub\'s reader, from the page that failed, and is then kept', async () => {
+  const clock = { mono: 0, wall: 0 }
+  const day = 86_400_000
+  const page = (number: number) => Response.json({ data: { Page: { pageInfo: { hasNextPage: number < 2 }, airingSchedules: [{ mediaId: number, episode: 1, airingAt: number * day / 1_000 }] } } })
+  const answers = [page(1), new Response(null, { status: 503 }), page(2)]
+  const ask = vi.fn<FetchLike>(async () => answers.shift()!)
+  const kept = remembered(scheduleReader(ask, { now: () => clock.mono, wall: () => clock.wall }), { now: () => clock.mono, wall: () => clock.wall })
+  const signal = new AbortController().signal
+  const cut = await kept(0, 31 * day, signal)
+  expect(cut, 'the first page, and when the timer reads on').toEqual({ entries: [{ mediaId: 1, episode: 1, at: day }], incomplete: true, retryAt: 60_000 })
+  clock.mono = clock.wall = 60_000
+  expect(await kept(0, 31 * day, signal, { automatic: true }), 'the timer\'s read fills it in').toEqual({ entries: [1, 2].map(number => ({ mediaId: number, episode: 1, at: number * day })), incomplete: false })
+  await kept(0, 7 * day, signal)
+  expect(ask.mock.calls.map(([, init]) => JSON.parse(init!.body as string).variables.page), 'the page that failed asked again, then nothing').toEqual([1, 2, 2])
 })
 
 test('a read the timer starts reaches stub\'s reader marked as the timer\'s, and a person\'s unmarked', async () => {

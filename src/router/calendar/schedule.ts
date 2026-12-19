@@ -6,7 +6,8 @@ export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: 
  * `retryAt`, only when the read stopped short for AniList's refusal, for a failed request, for its share of the minute or
  * for its own 30 s, and the timer's reads of its dates have sent fewer than MOST_REQUESTS requests since anything else
  * read them: the device's time, at most an hour ahead as the read returns, from which a read of the same dates sends
- * again, from the page it stopped at. A failed request (a network error, a status neither ok nor 429) waits a minute, as a refusal that names no time.
+ * again, from the page it stopped at. A failed request (a network error, a status neither ok nor 429) waits a minute
+ * for this range's timer alone: unlike a refusal, it holds neither other dates nor a person's read of these.
  */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
 /** `automatic`: a timer started the read, at a retryAt, rather than a person or a view showing the dates. */
@@ -38,8 +39,11 @@ export const fresh = (at: Stamp, ms: number, clock: Clock) => {
 type Airing = { mediaId: number, media?: { idMal?: number | null } | null, episode: number, airingAt: number }
 type Answer = {
   data?: { Page?: { pageInfo?: { hasNextPage?: boolean }, airingSchedules?: (Airing | null)[] } | null } | null
-  errors?: { status?: number }[]
+  errors?: { status?: number }[] | null
 }
+const isObject = (value: unknown): value is object => typeof value === 'object' && value !== null
+const isAnswer = (value: unknown): value is Answer => isObject(value) &&
+  (!('errors' in value) || value.errors == null || Array.isArray(value.errors) && value.errors.every(isObject))
 
 // Public date bounds alone. AniList's Page has 50 entries at most. Its total and lastPage were 5000 and 100
 // even for a week with 110 airings (2026-12-14), so follow hasNextPage. The id breaks ties at the page boundary.
@@ -131,8 +135,10 @@ export const scheduleReader = (fetch: FetchLike, clock: Clock = deviceClock) => 
       if (stop.aborted || refused || full || spent()) break
       requests.push(now)
       if (automatic) timed.set(range, (timed.get(range) ?? 0) + 1)
+      let response: Response
+      let answer: unknown
       try {
-        const response = await fetch('https://graphql.anilist.co/', {
+        response = await fetch('https://graphql.anilist.co/', {
           method: 'POST',
           headers: { 'content-type': 'application/json', accept: 'application/json' },
           credentials: 'omit',
@@ -140,47 +146,48 @@ export const scheduleReader = (fetch: FetchLike, clock: Clock = deviceClock) => 
           body: JSON.stringify({ query: QUERY, variables: { page, start: lower, end: upper } }),
           signal: stop,
         })
-        if (!response.ok) {
-          refused = response.status === 429
-          if (refused) resume = clock.now() + waitOf(response, clock.wall())
-          else failed = clock.now() + MINUTE
-          void response.body?.cancel().catch(() => {})
-          break
-        }
-        const answer = await response.json() as Answer
-        refused = Boolean(answer.errors?.some(error => error.status === 429))
-        if (refused) resume = clock.now() + waitOf(response, clock.wall())
-        const result = answer.data?.Page
-        if (stop.aborted || !Array.isArray(result?.airingSchedules)) break
-        let lost = false
-        for (const row of result.airingSchedules) {
-          if (!row || !Number.isInteger(row.mediaId) || row.mediaId <= 0 || !Number.isInteger(row.episode) ||
-            row.episode <= 0 || !Number.isInteger(row.airingAt)) {
-            lost = true
-            continue
-          }
-          const { mediaId, episode, airingAt, media } = row
-          const at = airingAt * 1_000
-          if (start <= at && at < end) entries.push({ mediaId, episode, at, ...media?.idMal ? { idMal: media.idMal } : {} })
-        }
-        const more = result.pageInfo?.hasNextPage
-        if (answer.errors?.length || typeof more !== 'boolean') break
-        unreadable ||= lost
-        if (!more) {
-          cuts.delete(range)
-          if (!unreadable) windows = [{ start, end, entries, at: stamp(clock) }, ...windows.slice(0, 3)]
-          return { entries, incomplete: unreadable }
-        }
-        whole = entries.length
-        if (!result.airingSchedules.length) break
-        // a read of the same dates started while this one is in flight, as the timer's when it aborts a person's, goes on
-        // from here
-        cuts.set(range, { page: page + 1, entries: entries.slice(), unreadable, at: stamp(clock), ms: 5 * MINUTE })
+        if (response.ok) answer = await response.json()
       } catch (error) {
-        // a body that is not JSON is the source's content, as a malformed page
+        // only the transport fails here: a body that is not JSON is the source's content, as a malformed page
         if (!stop.aborted && !(error instanceof SyntaxError)) failed = clock.now() + MINUTE
         break
       }
+      if (!response.ok) {
+        refused = response.status === 429
+        if (refused) resume = clock.now() + waitOf(response, clock.wall())
+        else failed = clock.now() + MINUTE
+        void response.body?.cancel().catch(() => {})
+        break
+      }
+      if (!isAnswer(answer)) break
+      refused = Boolean(answer.errors?.some(error => error.status === 429))
+      if (refused) resume = clock.now() + waitOf(response, clock.wall())
+      const result = answer.data?.Page
+      if (stop.aborted || !Array.isArray(result?.airingSchedules)) break
+      let lost = false
+      for (const row of result.airingSchedules) {
+        if (!row || !Number.isInteger(row.mediaId) || row.mediaId <= 0 || !Number.isInteger(row.episode) ||
+          row.episode <= 0 || !Number.isInteger(row.airingAt)) {
+          lost = true
+          continue
+        }
+        const { mediaId, episode, airingAt, media } = row
+        const at = airingAt * 1_000
+        if (start <= at && at < end) entries.push({ mediaId, episode, at, ...media?.idMal ? { idMal: media.idMal } : {} })
+      }
+      const more = result.pageInfo?.hasNextPage
+      if (answer.errors?.length || typeof more !== 'boolean') break
+      unreadable ||= lost
+      if (!more) {
+        cuts.delete(range)
+        if (!unreadable) windows = [{ start, end, entries, at: stamp(clock) }, ...windows.slice(0, 3)]
+        return { entries, incomplete: unreadable }
+      }
+      whole = entries.length
+      if (!result.airingSchedules.length) break
+      // a read of the same dates started while this one is in flight, as the timer's when it aborts a person's, goes on
+      // from here
+      cuts.set(range, { page: page + 1, entries: entries.slice(), unreadable, at: stamp(clock), ms: 5 * MINUTE })
     }
     // a read stopped by AniList's wait, by its share, by its own 30 s or by a failure goes on once all let a request go: a
     // full share is the minute's 20 requests, or this read's own, all made within its 30 s. The wait left is taken as the

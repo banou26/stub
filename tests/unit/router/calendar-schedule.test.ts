@@ -89,6 +89,7 @@ test('a malformed page or partial GraphQL answer is distinct from a complete, em
     Response.json({ data: { Page: { airingSchedules: [] } } }),
     Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [] } }, errors: [{ status: 500 }] }),
     page([null, row(start, -1), { ...row(start), airingAt: 'unknown' }]), page([], true),
+    Response.json(null), Response.json({ errors: 5 }), Response.json({ errors: [null], data: null }),
   ]) {
     const read = scheduleReader(async () => failure)
     expect(await read(start, end, stop())).toEqual({ entries: [], incomplete: true })
