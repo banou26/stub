@@ -1,5 +1,6 @@
 import { mount, unmount } from './components/dom'
 
+import type { ReadOptions } from '../../src/router/calendar/schedule'
 import type { Airings } from '../../src/widget-calendar/data'
 import type { Preferences } from '../../src/widget-calendar/preferences'
 
@@ -156,4 +157,13 @@ test('a month read whole is kept five minutes, as stub\'s reader keeps it, so a 
   } finally {
     vi.useRealTimers()
   }
+})
+
+test('a read the timer starts reaches stub\'s reader marked as the timer\'s, and a person\'s unmarked', async () => {
+  const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal, _options?: ReadOptions) => ({ entries: [], incomplete: true }))
+  const kept = remembered(read)
+  const signal = new AbortController().signal
+  await kept(0, 86_400_000, signal, { automatic: true })
+  await kept(0, 86_400_000, signal)
+  expect(read.mock.calls.map(call => call[3])).toEqual([{ automatic: true }, undefined])
 })

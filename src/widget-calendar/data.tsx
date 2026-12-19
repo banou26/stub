@@ -27,15 +27,15 @@ const KEPT_MS = 5 * 60_000
 /**
  * `read`, keeping every window it read whole for five minutes: Month goes back to any month it read in that time with
  * no request, where stub's reader keeps only its last four windows. A refused or cut read is not kept, so it goes on
- * through `read` from where it stopped.
+ * through `read` from where it stopped, with the options the caller passed.
  */
 export const remembered = (read: Read): Read => {
   let kept: (Window & { entries: Scheduled[], until: number })[] = []
-  return async (start, end, signal) => {
+  return async (start, end, signal, options) => {
     kept = kept.filter(window => window.until > Date.now())
     const held = kept.find(window => window.start <= start && end <= window.end)
     if (held) return { entries: held.entries.filter(({ at }) => start <= at && at < end), incomplete: false }
-    const answer = await read(start, end, signal)
+    const answer = await read(start, end, signal, options)
     if (!answer.incomplete) kept.push({ start, end, entries: answer.entries, until: Date.now() + KEPT_MS })
     return answer
   }

@@ -2,6 +2,7 @@
 import { mount, unmount } from '../components/dom'
 
 import type { Filter } from '../../../src/router/calendar/model'
+import type { ReadOptions } from '../../../src/router/calendar/schedule'
 
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { render } from 'preact'
@@ -180,6 +181,73 @@ test('again asks AniList only for what did not answer: the schedule where its re
   expect(fake.fetch, 'a whole schedule is not read again').toHaveBeenCalledTimes(2)
   act(() => airings.again(true))
   expect(fake.asked, 'the season named none of the works aired').toEqual(['2026-SPRING'])
+})
+
+test('the timer\'s reads at retryAt are marked automatic, and the reads of a range shown or a Retry pressed are not', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  try {
+    const marks: (boolean | undefined)[] = []
+    const read = vi.fn(async (_start: number, _end: number, _signal: AbortSignal, options?: ReadOptions) => {
+      marks.push(options?.automatic)
+      return { entries: [], incomplete: true, retryAt: Date.now() + 60_000 }
+    })
+    let airings: ReturnType<typeof useAirings>
+    const Airings = ({ start }: { start: number }) => {
+      airings = useAirings(start, addDays(start, 7), true, read)
+      return null
+    }
+    const start = new Date(2026, 3, 13).getTime()
+    host = mount(<Airings start={start}/>)
+    await tick(0)
+    expect(marks, 'the range shown').toEqual([false])
+    await tick(60_000)
+    expect(marks, 'read on at retryAt').toEqual([false, true])
+    act(() => airings.again())
+    await tick(0)
+    expect(marks, 'Retry').toEqual([false, true, false])
+    await tick(60_000)
+    act(() => render(<Airings start={addDays(start, 7)}/>, host!))
+    await tick(0)
+    expect(marks, 'read on, then the next week shown').toEqual([false, true, false, true, false])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('on the site\'s page, a month with an unreadable row read right after another reads on by itself to its last page, and still says releases may be missing', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  // past the minute of the requests the tests before made
+  vi.setSystemTime(Date.now() + 120_000)
+  const tick = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  try {
+    const first = new Date(2025, 8, 29).getTime()
+    const second = new Date(2025, 9, 27).getTime()
+    fake.season = Array.from({ length: 13 }, (_, index) => ({ uri: `anilist:${index + 1}`, covers: [], titles: [{ title: `Page ${index + 1}` }] }))
+    const asked: { from: number, page: number }[] = []
+    fake.fetch.mockImplementation(async (_url, init) => {
+      const { page, start } = JSON.parse(init!.body as string).variables as { page: number, start: number }
+      const from = (start + 1) * 1_000
+      asked.push({ from, page })
+      const episode = from === second && page === 2 ? 0 : 1
+      return Response.json({ data: { Page: { pageInfo: { hasNextPage: page < 13 }, airingSchedules: [{ mediaId: page, episode, airingAt: from / 1_000 + page * 3_600 }] } } })
+    })
+    const pages = (from: number) => asked.filter(each => each.from === from).map(each => each.page)
+    const thirteen = Array.from({ length: 13 }, (_, index) => index + 1)
+    show(first, 42, 'ALL')
+    await tick(0)
+    expect([result.incomplete, pages(first)], 'the first month, whole').toEqual([false, thirteen])
+    show(second, 42, 'ALL')
+    await tick(0)
+    expect([result.incomplete, pages(second)], 'cut at the 20th request of the minute').toEqual([true, thirteen.slice(0, 7)])
+    await tick(60_000)
+    await tick(0)
+    expect(pages(second), 'read on with no press, each page once').toEqual(thirteen)
+    expect(result).toMatchObject({ settled: true, incomplete: true })
+    expect(titles(), 'every release but the unreadable one').toEqual(thirteen.filter(number => number !== 2).map(number => `Page ${number}`))
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 // last in this file: the refusal it fakes pauses the module's one schedule reader

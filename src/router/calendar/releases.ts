@@ -90,7 +90,8 @@ const disabled = () => readDisabledSources().includes('anilist')
  * AniList again for what did not answer, and nothing else: the schedule where its read stopped short, and the season's
  * listing where it named nothing, or where `season` says it named none of the works the schedule airs. The listing's
  * subscription must be this hook's alone for that: urql never sends an operation another subscriber holds open. `read`
- * reads the schedule, readSchedule itself unless the caller keeps answers in front of it.
+ * reads the schedule, readSchedule itself unless the caller keeps answers in front of it, and is told `automatic` when
+ * the timer reads on at the schedule's retryAt.
  */
 export const useAirings = (start: number, end: number, enabled = true, read = readSchedule) => {
   // A window of at most six weeks can touch two quarters, even in the same calendar week.
@@ -109,10 +110,15 @@ export const useAirings = (start: number, end: number, enabled = true, read = re
   const off = !enabled || disabledHere
   const [answer, setAnswer] = useState<Schedule & { start: number, end: number }>()
   const [reads, readAgain] = useState(0)
+  // whether the read the next run of the effect makes is the timer's. Preact runs a pending effect before it renders
+  // again, so a range shown or a Retry pressed after the timer is never taken for it.
+  const timed = useRef(false)
   useEffect(() => {
+    const automatic = timed.current
+    timed.current = false
     if (off) return
     const controller = new AbortController()
-    void read(start, end, controller.signal).then(result => {
+    void read(start, end, controller.signal, { automatic }).then(result => {
       if (!controller.signal.aborted) setAnswer({ start, end, ...result })
     })
     return () => controller.abort()
@@ -123,7 +129,10 @@ export const useAirings = (start: number, end: number, enabled = true, read = re
   // least a second later
   useEffect(() => {
     if (schedule?.retryAt === undefined) return
-    const timer = setTimeout(() => readAgain(count => count + 1), Math.max(schedule.retryAt - Date.now(), 1_000))
+    const timer = setTimeout(() => {
+      timed.current = true
+      readAgain(count => count + 1)
+    }, Math.max(schedule.retryAt - Date.now(), 1_000))
     return () => clearTimeout(timer)
   }, [schedule])
   const settled = initial.settled && (!crosses || final.settled) && (off || schedule !== undefined)

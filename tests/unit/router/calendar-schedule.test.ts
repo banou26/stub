@@ -1,6 +1,7 @@
+import type { Schedule } from '../../../src/router/calendar/schedule'
 import type { FetchLike } from '../../../src/worker/backoff'
 
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vite-plus/test'
 
 import { scheduleReader } from '../../../src/router/calendar/schedule'
 
@@ -194,8 +195,8 @@ test('a schedule that claims more pages forever stops within its share of the mi
 const HOUR = 3_600_000
 
 /**
- * Reads [from, to) as useAirings does for an hour: again at retryAt, at least a second later, until a read names no
- * retryAt. Each page takes 400 ms. Returns the last answer, and each page asked with its time.
+ * Reads [from, to) as useAirings does for an hour: shown once, then again by the timer at retryAt, at least a second
+ * later, until a read names no retryAt. Each page takes 400 ms. Returns the last answer, and each page asked with its time.
  */
 const driven = async (answer: (page: number, from: number) => Response) => {
   const asked: { page: number, from: number, at: number }[] = []
@@ -210,7 +211,7 @@ const driven = async (answer: (page: number, from: number) => Response) => {
     let last = await read(from, to, stop())
     while (last.retryAt !== undefined && Date.now() < hour) {
       vi.setSystemTime(Date.now() + Math.max(last.retryAt - Date.now(), 1_000))
-      last = await read(from, to, stop())
+      last = await read(from, to, stop(), { automatic: true })
     }
     return last
   }
@@ -218,14 +219,14 @@ const driven = async (answer: (page: number, from: number) => Response) => {
   return { drive, asked, mostInAMinute }
 }
 
-test('dates that AniList answers with more pages forever are read on by themselves for 60 pages at most, then wait for a person', async () => {
+test('dates that AniList answers with more pages forever are read on by the timer for 60 requests at most, then wait for a person', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(start)
   const { drive, asked, mostInAMinute } = await driven(number => page([row(start + number * 1_000, number)], true))
   const last = await drive(start, end)
-  expect([asked.length, last.incomplete, last.retryAt], 'in an hour').toEqual([60, true, undefined])
+  expect([asked.length, last.incomplete, last.retryAt], 'in an hour: the 20 of the read that showed them, then the timer\'s 60').toEqual([80, true, undefined])
   expect(mostInAMinute(), 'never more than 20 in a minute').toBe(20)
-  expect(asked.map(({ page }) => page), 'each page once').toEqual(Array.from({ length: 60 }, (_, index) => index + 1))
+  expect(asked.map(({ page }) => page), 'each page once').toEqual(Array.from({ length: 80 }, (_, index) => index + 1))
 })
 
 test('two months of 13 pages read one right after the other are both read whole by themselves, each page once', async () => {
@@ -240,7 +241,7 @@ test('two months of 13 pages read one right after the other are both read whole 
   expect(mostInAMinute()).toBe(20)
 })
 
-test('a month with an unreadable row, stopped by its share right after another, asks no page twice by itself', async () => {
+test('a month with an unreadable row, stopped by its share right after another, reads on by itself to its last page, each page once', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(start)
   const later = end + 7 * 86_400_000
@@ -248,6 +249,192 @@ test('a month with an unreadable row, stopped by its share right after another, 
     page([row(from + number * 60_000, from === end && number === 2 ? 0 : number)], number < 13))
   expect((await drive(start, end)).incomplete).toBe(false)
   const month = await drive(end, later)
-  expect([month.incomplete, month.retryAt]).toEqual([true, undefined])
-  expect(asked.filter(each => each.from === end).map(each => each.page), 'pages 1 to 7, the share the first month left').toEqual([1, 2, 3, 4, 5, 6, 7])
+  const thirteen = Array.from({ length: 13 }, (_, index) => index + 1)
+  expect([month.incomplete, month.retryAt, month.entries.map(entry => entry.episode)], 'every row but the unreadable one, still incomplete')
+    .toEqual([true, undefined, thirteen.filter(number => number !== 2)])
+  expect(asked.filter(each => each.from === end).map(each => each.page), 'pages 1 to 7, the share the first month left, then 8 to 13').toEqual(thirteen)
+  expect((await drive(end, later)).entries, 'never kept as whole: shown again, it is read again').toHaveLength(12)
+  expect(asked.filter(each => each.from === end)).toHaveLength(26)
+})
+
+// THE CONTRACT, over a table of fake AniLists. In each run a person shows a range of dates, and the range is then read
+// again as useAirings reads it: by its timer, at retryAt and at least a second later, marked automatic. Each page takes
+// 400 ms. A run ends once no read is due, or after 3000 reads or ten fake days. Every line of the contract that applies
+// to a row is a test of its own, so a failure names the behaviour and the line it broke.
+
+const DAY = 86_400_000
+const WEEK = 7 * DAY
+const MOST_REQUESTS = 60
+
+type Behaviour = {
+  name: string
+  /** The pages each range of dates holds, one airing on each. Infinity: AniList always says there is one more. */
+  pages: number
+  /** The Retry-After AniList refuses the nth request of the run with, which asks for `page`, or undefined to answer it. */
+  refuses?: (page: number, n: number) => string | undefined
+  /** The page of range 0 or 1 whose row cannot be read. */
+  unreadable?: { range: number, page: number }
+  /** A person shows a second range once the first stops ('after'), or `at` ms after the first and then every `every` ms for a day. */
+  second?: 'after' | { at: number, every?: number }
+  /** A person presses Retry at once where a range stops short with no retryAt, once for each range. */
+  press?: true
+  /** C4 applies: AniList answers every page in the end. */
+  honest?: true
+}
+
+const always = (wait: string) => () => wait
+const everyTime = (k: number, wait: string) => (page: number) => page === k ? wait : undefined
+const once = (k: number, wait: string) => {
+  let done = false
+  return (page: number) => {
+    if (page !== k || done) return undefined
+    done = true
+    return wait
+  }
+}
+
+const behaviours: Behaviour[] = [
+  { name: 'always one more page', pages: Infinity, press: true },
+  ...['0', '60', '299', '300', '600', '3600', 'soon (unreadable)'].map(wait => ({
+    name: `refuses always, Retry-After ${wait}`, pages: 13, refuses: always(wait.split(' ')[0]!), press: true as const,
+  })),
+  { name: 'refuses page 13 once, Retry-After 600', pages: 13, refuses: once(13, '600'), honest: true },
+  { name: 'refuses page 2 once, Retry-After 3600', pages: 13, refuses: once(2, '3600'), honest: true },
+  { name: 'refuses page 13 every time, Retry-After 600', pages: 13, refuses: everyTime(13, '600'), press: true },
+  { name: 'refuses page 20 every time, Retry-After 300', pages: 30, refuses: everyTime(20, '300'), press: true },
+  { name: 'refuses one request in four, Retry-After 60', pages: 13, refuses: (_page, n) => n % 4 === 0 ? '60' : undefined, honest: true },
+  { name: 'an unreadable row on page 2', pages: 13, unreadable: { range: 0, page: 2 }, honest: true },
+  { name: 'two ranges of 13 pages, one right after the other', pages: 13, second: 'after', honest: true },
+  { name: 'two ranges of 13 pages, one right after the other, the second with an unreadable row on page 2', pages: 13, second: 'after', unreadable: { range: 1, page: 2 }, honest: true },
+  { name: 'one range of 70 pages', pages: 70, honest: true },
+  { name: 'a second range shown while the first waits on a refusal of page 2, Retry-After 600', pages: 13, refuses: once(2, '600'), second: { at: 60_000 }, honest: true },
+  { name: 'refuses page 20 once, Retry-After 5, the minute full, and a second range shown during the wait', pages: 30, refuses: once(20, '5'), second: { at: 9_000 }, honest: true },
+  { name: 'always one more page, while a person shows a second range every ten minutes for a day', pages: Infinity, second: { at: 60_000, every: 600_000 } },
+]
+
+type Asked = { range: number, page: number, at: number, automatic: boolean, answered: boolean }
+type Read = { range: number, at: number, automatic: boolean, sent: number, answer: Schedule }
+
+const simulate = async (behaviour: Behaviour) => {
+  vi.useFakeTimers()
+  vi.setSystemTime(start)
+  const ranges = [[start, start + WEEK], [start + WEEK, start + 2 * WEEK]] as const
+  const asked: Asked[] = []
+  let automatic = false
+  const read = scheduleReader(async (_url, init) => {
+    const { page: number, start: lower } = JSON.parse(init?.body as string).variables as { page: number, start: number }
+    const from = (lower + 1) * 1_000
+    const range = ranges.findIndex(([at]) => at === from)
+    const wait = behaviour.refuses?.(number, asked.length + 1)
+    asked.push({ range, page: number, at: Date.now(), automatic, answered: wait === undefined })
+    vi.setSystemTime(Date.now() + 400)
+    if (wait !== undefined) return new Response(null, { status: 429, headers: { 'retry-after': wait } })
+    const lost = behaviour.unreadable?.range === range && behaviour.unreadable.page === number
+    return page([row(from + number * 60_000, lost ? 0 : number)], number < behaviour.pages)
+  })
+  const reads: Read[] = []
+  let due = [{ at: start, range: 0, automatic: false }]
+  const { second } = behaviour
+  if (typeof second === 'object') {
+    for (let at = start + second.at; at < start + DAY; at += second.every ?? DAY) due.push({ at, range: 1, automatic: false })
+  }
+  const pressed = new Set<number>()
+  while (due.length && reads.length < 3_000 && Date.now() < start + 10 * DAY) {
+    due.sort((a, b) => a.at - b.at)
+    const next = due.shift()!
+    // a person showing a range again replaces its timer, as useAirings does
+    if (!next.automatic) due = due.filter(each => each.range !== next.range || !each.automatic)
+    vi.setSystemTime(Math.max(Date.now(), next.at))
+    automatic = next.automatic
+    const at = Date.now()
+    const before = asked.length
+    const answer = await read(...ranges[next.range]!, stop(), next.automatic ? { automatic: true } : undefined)
+    reads.push({ ...next, at, sent: asked.length - before, answer })
+    if (answer.retryAt !== undefined) {
+      due.push({ at: Math.max(answer.retryAt, Date.now() + 1_000), range: next.range, automatic: true })
+    } else if (next.range === 0 && second === 'after' && !reads.some(each => each.range === 1)) {
+      due.push({ at: Date.now() + 5_000, range: 1, automatic: false })
+    } else if (behaviour.press && answer.incomplete && !pressed.has(next.range)) {
+      pressed.add(next.range)
+      due.push({ at: Date.now(), range: next.range, automatic: false })
+    }
+  }
+  vi.useRealTimers()
+  return { asked, reads, ended: due.length === 0 }
+}
+
+type Run = Awaited<ReturnType<typeof simulate>>
+
+/** The numbers a failure shows: requests on the first day and in all, and how often page 1 of the first range was asked. */
+const numbers = ({ asked }: Run) => `${asked.filter(({ at }) => at < start + DAY).length} requests on the first day, ` +
+  `${asked.length} in all, page 1 of the first range asked ${asked.filter(each => each.range === 0 && each.page === 1).length} times`
+
+/** For each range, the most requests the timer's reads sent between two reads of it by a person. */
+const timedRequests = ({ reads }: Run) => [0, 1].map(range => {
+  let most = 0
+  let count = 0
+  for (const read of reads.filter(each => each.range === range)) {
+    count = read.automatic ? count + read.sent : 0
+    most = Math.max(most, count)
+  }
+  return most
+})
+
+/** Each request a timer's read sent for a page AniList had answered since a person's read last asked page 1. */
+const askedAgain = ({ asked }: Run) => {
+  const held = new Set<string>()
+  const again: string[] = []
+  for (const { range, page, automatic, answered } of asked) {
+    if (!automatic && page === 1) for (const key of held) if (key.startsWith(`${range}:`)) held.delete(key)
+    if (automatic && held.has(`${range}:${page}`)) again.push(`range ${range} page ${page}`)
+    if (answered) held.add(`${range}:${page}`)
+  }
+  return again
+}
+
+describe.each(behaviours)('AniList $name', behaviour => {
+  let run: Run
+  beforeAll(async () => { run = await simulate(behaviour) })
+
+  test('C1: one reader never sends more than 20 requests in any 60 s', () => {
+    const most = Math.max(0, ...run.asked.map(({ at }) => run.asked.filter(other => at <= other.at && other.at < at + 60_000).length))
+    expect(most, numbers(run)).toBeLessThanOrEqual(20)
+  })
+
+  test(`C2: the timer's reads of one range send at most ${MOST_REQUESTS} requests until a person reads it, then name no retryAt`, () => {
+    expect(timedRequests(run).every(most => most <= MOST_REQUESTS), `the timer's requests of each range: ${timedRequests(run).join(' and ')}; ${numbers(run)}`).toBe(true)
+    expect(run.ended, `the reading stops by itself, whatever the wait: ${numbers(run)}`).toBe(true)
+  })
+
+  test('C3: by itself the reader asks no page it holds again, and holds it past its own retryAt', () => {
+    const again = askedAgain(run)
+    expect(again.slice(0, 3), `${again.length} pages asked again; ${numbers(run)}`).toEqual([])
+  })
+
+  if (behaviour.honest) {
+    test('C4: every readable row of every page is in the last answer of each range, with nobody pressing anything', () => {
+      const shown = behaviour.second ? [0, 1] : [0]
+      const last = shown.map(range => {
+        const { entries, incomplete, retryAt } = run.reads.filter(read => read.range === range).at(-1)!.answer
+        return { range, episodes: entries.map(entry => entry.episode), incomplete, retryAt }
+      })
+      const whole = shown.map(range => ({
+        range,
+        episodes: Array.from({ length: behaviour.pages }, (_, index) => index + 1)
+          .filter(page => !(behaviour.unreadable?.range === range && behaviour.unreadable.page === page)),
+        incomplete: behaviour.unreadable?.range === range,
+        retryAt: undefined,
+      }))
+      expect(last, numbers(run)).toEqual(whole)
+    })
+  }
+
+  test('C5: a read a person starts sends requests now, or names a retryAt after which the next read sends some', () => {
+    const stranded = run.reads.flatMap((read, index) => {
+      if (read.automatic || read.sent > 0 || !read.answer.incomplete) return []
+      const next = run.reads.slice(index + 1).find(each => each.range === read.range)
+      return read.answer.retryAt !== undefined && next && next.sent > 0 ? [] : [`range ${read.range} at ${(read.at - start) / 1_000} s`]
+    })
+    expect(stranded, numbers(run)).toEqual([])
+  })
 })

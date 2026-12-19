@@ -3,10 +3,13 @@ import type { FetchLike } from '../../worker/backoff'
 /** One public airing, with its time in milliseconds and no reference to anyone's list. */
 export type Scheduled = { mediaId: number, idMal?: number, episode: number, at: number }
 /**
- * `retryAt`, only when AniList refused the read or the read used up its share of the minute, read no unreadable row,
- * and its dates have asked fewer than MOST_PAGES pages in all: the time from which a read of the same dates goes on.
+ * `retryAt`, only when the read stopped short for AniList's refusal or for its share of the minute, and the timer's reads
+ * of its dates have sent fewer than MOST_REQUESTS requests since anything else read them: the time from which a read of
+ * the same dates sends again, from the page it stopped at.
  */
 export type Schedule = { entries: Scheduled[], incomplete: boolean, retryAt?: number }
+/** `automatic`: a timer started the read, at a retryAt, rather than a person or a view showing the dates. */
+export type ReadOptions = { automatic?: boolean }
 
 type Airing = { mediaId: number, media?: { idMal?: number | null } | null, episode: number, airingAt: number }
 type Answer = {
@@ -28,16 +31,17 @@ const QUERY = `query CalendarAirings($page: Int!, $start: Int!, $end: Int!) {
 // Leave room in AniList's 30 requests a minute for the season's three pages and the rest of the site. December
 // 2026 took 9 pages. A month grid can include the tail of the previous month and the start of the next one.
 const REQUESTS_PER_MINUTE = 20
-// A month is about 13 pages, so dates that asked this many are being answered more pages than they hold.
-const MOST_PAGES = 60
+// The most requests, refused ones among them, the timer's reads of one range of dates send until something else reads
+// it. A month is about 13 pages: this leaves room for refusals, and reads 80 pages with the 20 of the read that showed it.
+const MOST_REQUESTS = 60
 const MINUTE = 60_000
 const EMPTY: Schedule = { entries: [], incomplete: true }
 type Window = { start: number, end: number, until: number, entries: Scheduled[] }
 /**
- * A read that stopped before its last page: the dates of its whole pages, the page it stopped at, and how many pages its
- * dates asked in all.
+ * A range of dates read in part: `page`, the first page not read whole, the dates of the pages before it, and whether one
+ * of their rows was unreadable. Kept five minutes past the read, and past its retryAt.
  */
-type Cut = Window & { page: number, asked: number }
+type Cut = { page: number, entries: Scheduled[], unreadable: boolean, until: number }
 
 /** How long AniList asks us to wait after a refusal. An absent or unreadable Retry-After costs a minute. */
 const retryAt = (response: Response) => {
@@ -52,14 +56,17 @@ const retryAt = (response: Response) => {
  * Reads the schedule of [start, end) one page at a time. Keeps the last four complete windows in memory for five
  * minutes, so returning to a month or looking at a week inside it costs no request. No work ids leave the device.
  * A refusal, timeout or unreadable page leaves the dates already read usable, marked incomplete and never cached; the
- * next read of the same dates within five minutes goes on from the page that was not read.
+ * next read of the same dates goes on from the page that was not read. A row it cannot read costs that row alone: the
+ * read goes on to the last page and ends incomplete.
  */
 export const scheduleReader = (fetch: FetchLike) => {
   let windows: Window[] = []
-  let cut: Cut | undefined
+  const cuts = new Map<string, Cut>()
+  // for each range of dates, the requests the timer's reads sent since anything else read it
+  const timed = new Map<string, number>()
   let requests: number[] = []
   let resume = 0
-  return async (start: number, end: number, signal: AbortSignal): Promise<Schedule> => {
+  return async (start: number, end: number, signal: AbortSignal, { automatic = false }: ReadOptions = {}): Promise<Schedule> => {
     if (signal.aborted || !(start < end)) return EMPTY
     windows = windows.filter(window => window.until > Date.now())
     const held = windows.find(window => window.start <= start && end <= window.end)
@@ -68,15 +75,18 @@ export const scheduleReader = (fetch: FetchLike) => {
     const lower = Math.floor(start / 1_000) - 1
     const upper = Math.ceil(end / 1_000)
     if (!(lower < upper && lower >= -2_147_483_648 && upper <= 2_147_483_647)) return EMPTY
-    const kept = cut && cut.start === start && cut.end === end && cut.until > Date.now() ? cut : undefined
+    const range = `${start}:${end}`
+    if (!automatic) timed.delete(range)
+    for (const [key, cut] of cuts) if (cut.until <= Date.now()) cuts.delete(key)
+    const kept = cuts.get(range)
     const entries = [...kept?.entries ?? []]
+    let unreadable = kept?.unreadable ?? false
     const first = kept?.page ?? 1
     const stop = AbortSignal.any([signal, AbortSignal.timeout(30_000)])
-    let incomplete = false
+    const spent = () => automatic && (timed.get(range) ?? 0) >= MOST_REQUESTS
     let refused = false
     let full = false
     let page = first
-    let asked = kept?.asked ?? 0
     // the dates of the pages read whole, which a read cut at `page` keeps
     let whole = entries.length
     for (; ; page++) {
@@ -84,9 +94,9 @@ export const scheduleReader = (fetch: FetchLike) => {
       requests = requests.filter(at => now - at < MINUTE)
       refused = now < resume
       full = page >= first + REQUESTS_PER_MINUTE || requests.length >= REQUESTS_PER_MINUTE
-      if (stop.aborted || refused || full) break
+      if (stop.aborted || refused || full || spent()) break
       requests.push(now)
-      asked++
+      if (automatic) timed.set(range, (timed.get(range) ?? 0) + 1)
       try {
         const response = await fetch('https://graphql.anilist.co/', {
           method: 'POST',
@@ -107,10 +117,11 @@ export const scheduleReader = (fetch: FetchLike) => {
         if (refused) resume = retryAt(response)
         const result = answer.data?.Page
         if (stop.aborted || !Array.isArray(result?.airingSchedules)) break
+        let lost = false
         for (const row of result.airingSchedules) {
           if (!row || !Number.isInteger(row.mediaId) || row.mediaId <= 0 || !Number.isInteger(row.episode) ||
             row.episode <= 0 || !Number.isInteger(row.airingAt)) {
-            incomplete = true
+            lost = true
             continue
           }
           const { mediaId, episode, airingAt, media } = row
@@ -119,10 +130,11 @@ export const scheduleReader = (fetch: FetchLike) => {
         }
         const more = result.pageInfo?.hasNextPage
         if (answer.errors?.length || typeof more !== 'boolean') break
+        unreadable ||= lost
         if (!more) {
-          if (!incomplete) windows = [{ start, end, entries, until: Date.now() + 5 * MINUTE }, ...windows.slice(0, 3)]
-          if (kept) cut = undefined
-          return { entries, incomplete }
+          cuts.delete(range)
+          if (!unreadable) windows = [{ start, end, entries, until: Date.now() + 5 * MINUTE }, ...windows.slice(0, 3)]
+          return { entries, incomplete: unreadable }
         }
         whole = entries.length
         if (!result.airingSchedules.length) break
@@ -130,11 +142,12 @@ export const scheduleReader = (fetch: FetchLike) => {
         break
       }
     }
-    // an unreadable row would be skipped for good, so such a read is never carried on
-    cut = incomplete ? undefined : { start, end, page, asked, entries: entries.slice(0, whole), until: Date.now() + 5 * MINUTE }
-    // a read stopped by its own share goes on once the oldest request leaves the minute: the minute then holds its 20
-    // requests, or this read's own, all made within its 30 s. With no cut kept, it would start again at page 1.
-    const wait = incomplete || asked >= MOST_PAGES ? undefined : refused ? resume : full ? requests[0]! + MINUTE : undefined
+    // a read stopped by AniList's wait or by its share goes on once both let a request go: the minute then holds its 20
+    // requests, or this read's own, all made within its 30 s
+    const wait = (refused || full) && !spent()
+      ? Math.max(resume, requests.length >= REQUESTS_PER_MINUTE ? requests[0]! + MINUTE : 0)
+      : undefined
+    cuts.set(range, { page, entries: entries.slice(0, whole), unreadable, until: Math.max(Date.now(), wait ?? 0) + 5 * MINUTE })
     return { entries, incomplete: true, ...wait === undefined ? {} : { retryAt: wait } }
   }
 }
