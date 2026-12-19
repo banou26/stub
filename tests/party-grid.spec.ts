@@ -83,6 +83,27 @@ for (const mode of ['embed', 'plugin']) {
     await toggle.click()
     await expect(group).toBeVisible()
   })
+
+  // The FKN extension's permission sheet in the player's frame keeps Allow not ready while any box of this page lies
+  // over that frame, an empty one too (measured 2026-12-19), and a player has no duration as it mounts
+  test(`in a party of two, no box of the positions lies over the ${mode} player before it has a duration`, async ({ page }) => {
+    await page.setViewportSize({ width: 780, height: 520 })
+    await page.goto(`${ORIGIN}${WATCH}#${mode}-late`)
+    const marks = page.locator('[data-party-positions]')
+    const group = marks.getByRole('button', { name: /Alexandra 1:02:05/ })
+    const frames = () => page.evaluate(() => (window as unknown as { specFrames: (number | null)[] }).specFrames)
+    // a second and a half of frames with the positions in the page, so their own ticks have run
+    await expect.poll(async () => (await frames()).filter(area => area !== null).length, { timeout: 10_000 }).toBeGreaterThan(90)
+    const drawn = (await frames()).filter(Boolean)
+    expect([drawn.length, [...new Set(drawn)]], 'the frames that drew a box of the positions, and its areas in px²').toEqual([0, []])
+    await page.evaluate(() => (window as unknown as { specDuration: (seconds: number) => void }).specDuration(7200))
+    await expect(group).toBeVisible()
+    await expect(group).toHaveText('A')
+    const target = (await page.frameLocator('iframe').getByRole('button', { name: 'Seek' }).boundingBox())!
+    const marker = (await group.boundingBox())!
+    expect(marker.y + marker.height, 'above the seek target').toBeLessThan(target.y)
+    expect(marker.x + marker.width / 2, 'at the peer\'s time on the seek bar').toBeCloseTo(target.x + 3725 / 7200 * target.width, 0)
+  })
 }
 
 test('the host\'s grid keeps every control in view beside a follower\'s name and time', async ({ page }) => {

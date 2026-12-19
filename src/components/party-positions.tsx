@@ -75,8 +75,15 @@ const colour = (id: string) => colours[Array.from(id).reduce((seed, c) => (seed 
 
 // The outer page owns every name. Measure only Stub's own same-origin player.
 // Source plugins supply playback time and duration, never frame DOM access.
-const align = (rail: HTMLDivElement, embed?: HTMLIFrameElement) => {
-  if (!embed) return
+// With no marker the rail is out of the layout over any player, from its first render: the FKN extension's permission
+// sheet in the player's frame keeps Allow not ready while any box of this page lies over that frame, an empty
+// transparent one with pointer-events none too (measured 2026-12-19), and a player has no duration, so no marker, as
+// it mounts. The render sets `hidden` as the rail empties or fills, and align() keeps it set while empty.
+const align = (rail: HTMLDivElement, empty: boolean, embed?: HTMLIFrameElement) => {
+  if (empty || !embed) {
+    rail.hidden = empty
+    return
+  }
   const slider = embed.contentDocument?.querySelector<HTMLElement>('.control-bar .progress-bar, .media-time-controls .media-slider')
   const bar = slider?.closest<HTMLElement>('.control-bar, .media-controls')
   if (!slider || !bar || bar.style.opacity === '0' || bar.matches('.media-controls:not([data-visible])') ||
@@ -129,12 +136,16 @@ const Positions = ({ link, embed, path, owner, members }: Props & { path: string
     setNow(at)
   })
 
+  const duration = link.duration?.() ?? 0
+  const positions = partyMarkers(heard, path, duration, now).filter(marker => peerIds.includes(marker.id))
+  const empty = !positions.length
+
   useLayoutEffect(() => {
     const node = row.current!
     let last = 0
     const draw = () => {
       if (document.hidden) return
-      align(node, embed)
+      align(node, empty, embed)
       setWidth(node.clientWidth)
       const at = Date.now()
       if (at - last >= 1000) {
@@ -157,12 +168,10 @@ const Positions = ({ link, embed, path, owner, members }: Props & { path: string
       window.removeEventListener('resize', draw)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [embed])
+  }, [embed, empty])
 
-  const duration = link.duration?.() ?? 0
-  const positions = partyMarkers(heard, path, duration, now).filter(marker => peerIds.includes(marker.id))
   return (
-    <div ref={row} css={rail} dir="ltr" data-party-positions>
+    <div ref={row} css={rail} dir="ltr" hidden={empty} data-party-positions>
       {groupMarkers(positions, duration, width).map(group => {
         const labels = group.members.map(({ id, time }) => ({
           id, name: memberLabel(intl, { from: id, self: false, name: party.nameOf(id) }, owner), time: clockText(time, intl.locale),

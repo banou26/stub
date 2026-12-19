@@ -8,13 +8,20 @@ import { follower, party } from './party-grid-party'
 
 // The page tests/party-grid.spec.ts drives: the header's party button of a host on a watch page, with
 // a follower whose name is as long as a name can be, one with a short name, and one that said nothing.
+// A hash such as #embed-late is a party of two instead, the short name alone, over a player that knows
+// no duration until the spec calls specDuration.
 await party.create()
 const path = location.pathname
-follower('f1', { t: 'name', name: 'W'.repeat(32) }, { t: 'status', s: 'ready', path, time: 3725, rate: 0 })
+const [mode, late] = location.hash.slice(1).split('-')
+if (!late) follower('f1', { t: 'name', name: 'W'.repeat(32) }, { t: 'status', s: 'ready', path, time: 3725, rate: 0 })
 follower('f2', { t: 'name', name: 'Alexandra' }, { t: 'status', s: 'loading', path, time: 3725, rate: 0 })
-follower('f3')
+if (!late) follower('f3')
 
-const mode = location.hash.slice(1)
+let duration = late ? 0 : 7200
+// the area of the positions' box at each frame from before they are drawn, null while they are not in the page
+const frames: (number | null)[] = []
+Object.assign(window, { specFrames: frames, specDuration: (seconds: number) => { duration = seconds } })
+
 const stage = document.createElement('div')
 stage.style.cssText = 'position:relative;height:360px;width:100%;margin-top:60px'
 const embed = document.createElement('iframe')
@@ -30,5 +37,11 @@ if (mode === 'embed' || mode === 'plugin') {
   await party.roster()
   const marks = stage.appendChild(document.createElement('div'))
   marks.style.cssText = 'position:absolute;inset:0;pointer-events:none'
-  render(<RawIntlProvider value={intl}><PartyPositions link={{ duration: () => 7200 }} embed={mode === 'embed' ? embed : undefined}/></RawIntlProvider>, marks)
+  const sample = () => {
+    const box = marks.querySelector('[data-party-positions]')?.getBoundingClientRect()
+    frames.push(box ? box.width * box.height : null)
+    requestAnimationFrame(sample)
+  }
+  requestAnimationFrame(sample)
+  render(<RawIntlProvider value={intl}><PartyPositions link={{ duration: () => duration }} embed={mode === 'embed' ? embed : undefined}/></RawIntlProvider>, marks)
 }
