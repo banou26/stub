@@ -3971,8 +3971,7 @@ const LAST = 30 * 1280 - SCREEN
  *
  * Each event still goes in as one of its own: every one can be cancelled, and Chromium merges the 13 into 7 or 8
  * (measured 2026-12-18). A trackpad's own gesture has phases, and when its first event was not cancelled Chromium sends
- * the rest as not cancelable. So this shows the turn back from the end's page as a trackpad makes it, its first event
- * cancelled, but not a flick forward into the end's page, whose rest a trackpad still scrolls.
+ * the rest as not cancelable, which `phasedFlick` shows.
  */
 const trackpadFlick = async (page: Page, [x, y]: readonly [number, number], direction: 1 | -1) => {
   const client = await page.context().newCDPSession(page)
@@ -3980,6 +3979,15 @@ const trackpadFlick = async (page: Page, [x, y]: readonly [number, number], dire
   await Promise.all([4, 20, 60, 90, 70, 40, 25, 12, 6, 3, 2, 1, 1].map((step, index) => client.send('Input.dispatchMouseEvent', {
     type: 'mouseWheel', x, y, deltaX: 0, deltaY: direction * step, timestamp: start + index * 0.016,
   })))
+  await client.detach()
+}
+/**
+ * A trackpad's flick as Chromium makes one, in phases: `down` px at `x`, `y`, at 2,000 px a second, up where it is less
+ * than 0. Only its first event can be cancelled where that one is not (measured 2026-12-19).
+ */
+const phasedFlick = async (page: Page, [x, y]: readonly [number, number], down: number) => {
+  const client = await page.context().newCDPSession(page)
+  await client.send('Input.synthesizeScrollGesture', { x, y, xDistance: 0, yDistance: -down, speed: 2_000, gestureSourceType: 'mouse' })
   await client.detach()
 }
 
@@ -4082,6 +4090,48 @@ test('overlapping pages: a wheel turns one page a gesture, down the next and up 
   await startsAt(page, -64 + STEP, 'up, the page before')
   await page.mouse.wheel(0, 100)
   await startsAt(page, -64 + 2 * STEP, 'a mouse wheel\'s notch')
+})
+
+test('in a short window a trackpad\'s flick forward from the last page turns to the end\'s page and scrolls none of it; the next flick does', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 450 })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await rowsAnswered(page, 'webtoon:en.2154-313')
+  const length = await strip(page).evaluate(strip => strip.getBoundingClientRect().height)
+  await page.mouse.move(360, 225)
+  await page.keyboard.press('End')
+  await expect.poll(() => pageStart(page), 'the last page').toBeLessThan(length - 1)
+  await page.waitForTimeout(300)
+  await phasedFlick(page, [360, 225], 300)
+  await page.waitForTimeout(400)
+  await startsAt(page, length, 'one page: the end\'s, at its top')
+  await phasedFlick(page, [360, 225], 300)
+  await expect.poll(() => pageStart(page), 'the control: a flick on the end\'s page scrolls it').toBeGreaterThan(length + 100)
+})
+
+test('on a page a pinch zoomed, a trackpad\'s flick pans the view and turns no page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: SCREEN })
+  await keepMode(page, 'overlap')
+  await madeChapter312(page)
+  await openChapter(page, EN_312, 30)
+  await page.mouse.move(720, 450)
+  await page.keyboard.press('PageDown')
+  await startsAt(page, -64 + STEP)
+  const client = await page.context().newCDPSession(page)
+  await client.send('Input.synthesizePinchGesture', { x: 720, y: 450, scaleFactor: 2, gestureSourceType: 'mouse' })
+  await client.detach()
+  const view = () => page.evaluate(() => [visualViewport!.scale, visualViewport!.offsetTop] as const)
+  await expect.poll(async () => (await view())[0], 'the control: zoomed').toBeGreaterThan(1.5)
+  for (const down of [300, -300]) {
+    const [, from] = await view()
+    // Chromium multiplies where a gesture is by the zoom it last knew of: the screen's middle at 2, and over the strip
+    // at 1, before it knows (at 720 by 450 it refused 5 runs of 10 as out of the screen, measured 2026-12-19)
+    await phasedFlick(page, [360, 225], down)
+    await expect.poll(async () => Math.sign(down) * ((await view())[1] - from), `${down}: the view panned`).toBeGreaterThan(100)
+    await page.waitForTimeout(400)
+    await startsAt(page, -64 + STEP, `${down}: no page turned`)
+  }
 })
 
 test('right to left, the thirds and the arrows mirror: the left third and the left arrow turn to the next page, and the left arrow past the end opens the next chapter', async ({ page }) => {

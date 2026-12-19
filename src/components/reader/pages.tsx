@@ -201,10 +201,10 @@ const cutOf = (element: HTMLOListElement, edges: readonly number[], from: number
  * click or a tap on the window's end third turns to the next page, on its start third to the one before, mirrored right
  * to left; on the middle third it calls `onTap`; a drag, a click with a key held, and one that closes an open menu or
  * leaves a field turn nothing. The keys `turnOf` names turn them, and so do the wheel, over the bars and the sidebar
- * too, and a swipe up or down, one page a gesture, and two buttons a keyboard reaches, hidden until focused. A turn
- * past either end turns nothing, so the arrows open the chapter beside (`stepOf`). `onTurned` is told each turn, by a
- * key or not, not a jump to the first or last page. Nothing is turned while `paused`, and the keys that would turn a
- * page open no chapter then.
+ * too, and a swipe up or down, one page a gesture and none on a page a pinch zoomed, and two buttons a keyboard
+ * reaches, hidden until focused. A turn past either end turns nothing, so the arrows open the chapter beside
+ * (`stepOf`). `onTurned` is told each turn, by a key or not, not a jump to the first or last page. Nothing is turned
+ * while `paused`, and the keys that would turn a page open no chapter then.
  */
 export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, area, room, onTurned, onTap }: {
   mode: PageMode
@@ -426,7 +426,9 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
     let held = false
     const wheeled = (event: WheelEvent) => {
       const target = event.target
-      if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || !(target instanceof Element)) return
+      // a pinch comes as a wheel with Ctrl; on a page a pinch zoomed the wheel pans the view and turns nothing, as a
+      // finger there does
+      if (event.ctrlKey || (visualViewport?.scale ?? 1) >= 1.01 || Math.abs(event.deltaY) <= Math.abs(event.deltaX) || !(target instanceof Element)) return
       if (event.timeStamp - rested > WHEEL_REST_MS) {
         moved = 0
         turned = false
@@ -440,15 +442,14 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       if (held) return
       // at the end's page's top a wheel up turns back and scrolls nothing: a passive listener's event comes after the
       // browser has scrolled the window up into the strip, and a turn from there lands rows short of the last page
-      // (measured in Chrome, 2026-12-14)
-      if (event.deltaY < 0 && atEnd.current && !intoEnd()) event.preventDefault()
-      // nor does the rest of a gesture that turned a page scroll, where the browser lets it be cancelled: the window
-      // stops scrolling only once a frame has drawn the page turned back to from the end's, and with frames 50 to 100
-      // ms apart a flick's next events came first and scrolled it 150 px off that page (Linux Chromium, measured
-      // 2026-12-18). That holds for the turn back from the end's page, whose first event is cancelled above. Any other
-      // trackpad gesture's first event is not, and Chromium then sends its rest as not cancelable: a flick forward from
-      // the last page still scrolls 285 to 404 px into the end's page (Chromium's synthesized gesture, measured
-      // 2026-12-18)
+      // (measured in Chrome, 2026-12-14). Off the end's page every event is cancelled, though the window does not scroll
+      // there: Chromium sends the rest of a phased gesture as not cancelable when its first event was not cancelled, and
+      // a flick forward from the last page then scrolled 232 to 272 px into the end's page after the turn (a window 720
+      // by 450, Chromium's synthesized gesture, measured 2026-12-19)
+      if (!atEnd.current || (event.deltaY < 0 && !intoEnd())) event.preventDefault()
+      // nor does the rest of a gesture that turned a page scroll: the window stops scrolling only once a frame has drawn
+      // the page turned to, and with frames 50 to 100 ms apart a flick's next events came first and scrolled it 150 px
+      // off the page turned back to from the end's (Linux Chromium, measured 2026-12-18)
       if (turned) {
         if (flipped) event.preventDefault()
         return
