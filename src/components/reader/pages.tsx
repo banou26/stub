@@ -451,8 +451,10 @@ export const Pages = ({ mode, pictures, heights, page, inset, paused, strip, are
       if (!atEnd.current || (event.deltaY < 0 && !intoEnd())) event.preventDefault()
       // and the rest of a gesture that turned to the end's page scrolls none of it: the window scrolls from the render
       // that marks the page the end's, and the rest went on into it 264 to 269 px (the same window and gesture, measured
-      // 2026-12-19) where only the line above cancelled. Nothing in a wheel event tells a mouse from a trackpad, so a
-      // notch less than WHEEL_REST_MS after such a turn is taken as that gesture's and scrolls nothing either
+      // 2026-12-19) where only the line above cancelled. Nothing in a wheel event tells a mouse from a trackpad, so
+      // every notch less than WHEEL_REST_MS after the event before it, from the turn on, is taken as that gesture's:
+      // a wheel kept spinning scrolls nothing until it has rested that long (ten notches 150 ms apart: one turn and
+      // 0 px, measured 2026-12-19)
       if (turned) {
         if (flipped) event.preventDefault()
         return
