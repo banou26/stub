@@ -333,18 +333,23 @@ export const MediaPlay = ({ media, fallback = null }: { media: DetailsMedia | nu
 type Origin = GetMediaOriginsSubscription['originPage']['nodes'][number] & { pluginPlayer: boolean }
 type Offer = { relation: string, node: { origin: string, url?: string | null } }
 
-const useOrigins = (ids: string[] | undefined) => {
+/** The added sources as they stand, and the origins among them that play their own releases here: connected, with a player, not turned off. */
+const useAdded = () => {
+  const plugins = usePluginStatuses()
+  const disabled = useSetting(readDisabledSources, watchDisabledSources)
+  const players: ReadonlySet<string> = new Set(plugins.flatMap(plugin => plugin.state === 'connected'
+    ? plugin.sources?.filter(source => source.hasPlayer && !disabled.includes(source.origin)).map(source => source.origin) ?? []
+    : []))
+  return { plugins, players }
+}
+
+const useOrigins = (ids: string[] | undefined, { plugins, players }: ReturnType<typeof useAdded>) => {
   const [{ data, operation }] = useSubscription({
     query: GET_MEDIA_ORIGINS,
     variables: { input: { ids: ids ?? [], filters: [OriginFilter.IsNotApiOnly] } },
     pause: !ids
   })
   const asked = operation?.variables.input.ids
-  const plugins = usePluginStatuses()
-  const disabled = useSetting(readDisabledSources, watchDisabledSources)
-  const players = new Set(plugins.flatMap(plugin => plugin.state === 'connected'
-    ? plugin.sources?.filter(source => source.hasPlayer && !disabled.includes(source.origin)).map(source => source.origin) ?? []
-    : []))
   const origins = (data?.originPage?.nodes ?? []).map(origin => ({ ...origin, pluginPlayer: players.has(origin.id) }))
   return { origins, plugins, answered: !ids || ids.every(id => asked?.includes(id)) }
 }
@@ -354,9 +359,15 @@ const watchLinks = (offers: readonly Offer[]) =>
 
 /**
  * The origins `useWatchSources` draws its sources from, known in the same render as the media, while the sources
- * themselves wait on their own query.
+ * themselves wait on their own query. An origin counts with a handle that names a page, or with several handles, as a
+ * catalogue's lone row with no address plays nowhere. An added source that plays its own releases (`players`) counts
+ * with one row and no address too: a file on the viewer's own server is one row, and its address stays in the source.
  */
-export const watchOriginIds = (episode: DetailsEpisode | undefined, offers: readonly Offer[] = []): string[] => {
+export const watchOriginIds = (
+  episode: DetailsEpisode | undefined,
+  offers: readonly Offer[] = [],
+  players: ReadonlySet<string> = new Set()
+): string[] => {
   if (!episode) return []
   const byOrigin = new Map<string, number>()
   const withUrl = new Set<string>()
@@ -366,7 +377,7 @@ export const watchOriginIds = (episode: DetailsEpisode | undefined, offers: read
     if (handle.node.url) withUrl.add(handle.node.origin)
   }
   const episodeSources = [...byOrigin.entries()]
-    .filter(([origin, count]) => count > 1 || withUrl.has(origin))
+    .filter(([origin, count]) => count > 1 || withUrl.has(origin) || players.has(origin))
     .map(([origin]) => origin)
   return [...new Set([...episodeSources, ...watchLinks(offers).map(handle => handle.node.origin)])]
 }
@@ -375,17 +386,20 @@ export const watchOriginIds = (episode: DetailsEpisode | undefined, offers: read
  * Sites that can play an episode here, followed by availability information.
  * `offers` are media-level handles for a streaming site the episode itself does not name,
  * which is where a film's offers live. Until `answered`, a source just named waits on its origin's own
- * answer, a worker round trip after the media's, and is missing from `sources`.
+ * answer, a worker round trip after the media's, and is missing from `sources`. `ids` are the origins the sources
+ * are drawn from (`watchOriginIds`), for the row of links that must not repeat them.
  */
 export const useWatchSources = (
   episode: DetailsEpisode | undefined,
   mediaUri: string,
   offers: readonly Offer[] = []
-): { sources: WatchSource[], answered: boolean } => {
-  const { origins, plugins, answered } = useOrigins(episode ? watchOriginIds(episode, offers) : undefined)
+): { sources: WatchSource[], answered: boolean, ids: string[] } => {
+  const added = useAdded()
+  const ids = watchOriginIds(episode, offers, added.players)
+  const { origins, plugins, answered } = useOrigins(episode ? ids : undefined, added)
   // as the watch page's cards read it: what stub knows of the site, else what its added source declared
   const accessOf = (origin: string) => sourceAccess(origin, declaredAccess(plugins, origin))
-  return { sources: episode ? watchSources(episode, mediaUri, origins, watchLinks(offers), accessOf) : [], answered }
+  return { sources: episode ? watchSources(episode, mediaUri, origins, watchLinks(offers), accessOf) : [], answered, ids }
 }
 
 /**
@@ -1051,7 +1065,8 @@ export const Episodes = ({ media, tracked, current, mediaUri = media.uri, source
     media.airingSchedule?.filter(({ airingAt }) => Date.parse(airingAt) > now).map(({ episodeNumber, airingAt }) => [episodeNumber, airingAt])
   )
   // one query for every page's rows, so a page drawn later starts with its sources' icons too
-  const { origins, answered } = useOrigins([...new Set(media.episodes.flatMap(episodeOriginIds))])
+  const added = useAdded()
+  const { origins, answered } = useOrigins([...new Set(media.episodes.flatMap(episodeOriginIds))], added)
   // held like `settled` itself: a source joining later names an origin that waits on its own answer, a round trip
   const clear = useRef(false)
   if (settled && answered) clear.current = true

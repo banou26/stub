@@ -33,7 +33,7 @@ import { isMovieMedia } from './movie'
 import MoviePlay, { FilmSources } from './movie-play'
 import { BrowseSources } from './browse-sources'
 import { Chapters, ReadOn, useChapterList } from './chapters'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources, watchOriginIds } from './media-details'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources } from './media-details'
 import { bookLine, filmLine, seriesLine, sideFacts } from './preview-facts'
 import NotFound from '../not-found'
 import { getRoutePath, movedAddress, Route } from '../path'
@@ -920,7 +920,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   useEffect(() => showBox(PREVIEW, scroller), [])
   const isMovie = Boolean(data?.media && isMovieMedia(data.media))
   const film = isMovie ? data?.media?.episodes.at(0) : undefined
-  const { sources, answered } = useWatchSources(film, media?.uri ?? '', media?.handles)
+  const { sources, answered, ids: watched } = useWatchSources(film, media?.uri ?? '', media?.handles)
   const settled = useSettledOnce(uri, current?.settled && answered)
   const movie = isMovie && data?.media
     ? { episode: film, mediaUri: data.media.uri, sources, settled, startDate: data.media.startDate, status: data.media.status }
@@ -1018,7 +1018,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       {/* 7.5's trace, behind `?trace=1`: nothing at all without the flag. The uri is the
           address the store has grown to, which is the one the graph knows this work by. */}
       <TraceLink uri={media?.uri}/>
-      <SourceLinks book={book} uri={data?.media?.uri} handles={media?.handles} links={reading?.icons.filter(link => !link.reads) ?? data?.media?.streamingLinks} except={watchOriginIds(film, media?.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
+      <SourceLinks book={book} uri={data?.media?.uri} handles={media?.handles} links={reading?.icons.filter(link => !link.reads) ?? data?.media?.streamingLinks} except={watched} taken={reading?.reader ? [reading.reader.url] : []}/>
       <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
       <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
       {current && settled && !book && <BrowseSources key={uri} media={current}/>}

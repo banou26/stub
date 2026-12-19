@@ -1078,6 +1078,23 @@ describe('the streaming links after the source icons', () => {
     await act(() => new Promise(resolve => setTimeout(resolve, 10)))
     expect([...host.querySelectorAll('.origin')].map(el => el.getAttribute('title'))).toEqual(['AniList'])
   })
+
+  test('watchOriginIds counts one row with no address only from a source that plays its own releases', () => {
+    const film = {
+      uri: 'ag:(omdb:tt1-1,own:a)',
+      handles: [
+        { relation: 'SAME_AS', node: { uri: 'own:a', origin: 'own', url: null } },
+        { relation: 'SAME_AS', node: { uri: 'lone:a', origin: 'lone', url: null } },
+        { relation: 'PART_OF', node: { uri: 'part:a', origin: 'part', url: null } },
+        { relation: 'SAME_AS', node: { uri: 'tmdb:50-1', origin: 'tmdb', url: null } },
+      ],
+    } as unknown as DetailsEpisode
+    expect(watchOriginIds(film)).toEqual([])
+    expect(watchOriginIds(film, [], new Set(['own']))).toEqual(['own'])
+    // a row of another episode, and a catalogue that streams nothing, stay out whatever plays them
+    expect(watchOriginIds(film, [], new Set(['own', 'part', 'tmdb']))).toEqual(['own'])
+    expect(watchOriginIds(undefined, [], new Set(['own']))).toEqual([])
+  })
 })
 
 describe('in German', () => {

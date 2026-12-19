@@ -11,12 +11,16 @@ import { act } from 'preact/test-utils'
 import { viewerIn } from '../sources/justwatch/viewer'
 
 const fkn = vi.hoisted(() => ({ backend: 'cloud' as FknBackend }))
+// as the worker answers: the origins asked for among the ones it knows, and no other
 vi.mock('urql', () => ({
-  useSubscription: () => [{ data: { originPage: { nodes: ['extsrc', 'amazon'].map(id => ({ id, name: id, icon: null, color: null })) } } }],
+  useSubscription: ({ variables }: { variables: { input: { ids: string[] } } }) => [{
+    data: { originPage: { nodes: ['extsrc', 'catalogue', 'amazon'].filter(id => variables.input.ids.includes(id)).map(id => ({ id, name: id, icon: null, color: null })) } },
+    operation: { variables },
+  }],
 }))
 vi.mock('../../../src/worker', () => ({}))
 vi.mock('../../../src/plugins', () => ({
-  pluginStatuses: () => [{ uri: 'npm:spec', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource', hasPlayer: true }] }],
+  pluginStatuses: () => [{ uri: 'npm:spec', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource', hasPlayer: true }, { origin: 'catalogue', name: 'Catalogue' }] }],
   onPluginsChange: () => () => {},
 }))
 vi.mock('../../../src/utils/fkn-backend', () => ({ detectBackend: async () => fkn.backend }))
@@ -39,6 +43,34 @@ test('a registered player with several releases links to its first release', () 
   }
   hosts.push(mount(<Probe/>))
   expect(sources.map(({ id, href }) => ({ id, href }))).toEqual([{ id: 'extsrc', href: '/watch/ag:(anilist:1)/ag:(anilist:1-1)/extsrc:b' }])
+})
+
+// A file on the viewer's own server is one row, and its address never leaves the source that plays it.
+test('a registered player with one release and no address links to that release', () => {
+  const file = { uri: 'ag:(anilist:1-1,extsrc:a)', handles: [{ relation: 'SAME_AS', node: { uri: 'extsrc:a', origin: 'extsrc', url: null } }] } as unknown as DetailsEpisode
+  let answer: ReturnType<typeof useWatchSources> | undefined
+  const Probe = () => {
+    answer = useWatchSources(file, 'ag:(anilist:1)')
+    return null
+  }
+  hosts.push(mount(<Probe/>))
+  expect(answer?.sources.map(({ id, href, external, releases }) => ({ id, href, external, releases }))).toEqual([
+    { id: 'extsrc', href: '/watch/ag:(anilist:1)/ag:(anilist:1-1)/extsrc:a', external: false, releases: undefined },
+  ])
+  expect(answer?.ids, 'the origins the links beside the sources leave out').toEqual(['extsrc'])
+  expect(answer?.answered).toBe(true)
+})
+
+test('an added source with no player is no source with one row and no address', () => {
+  const row = { uri: 'ag:(anilist:1-1,catalogue:a)', handles: [{ relation: 'SAME_AS', node: { uri: 'catalogue:a', origin: 'catalogue', url: null } }] } as unknown as DetailsEpisode
+  let answer: ReturnType<typeof useWatchSources> | undefined
+  const Probe = () => {
+    answer = useWatchSources(row, 'ag:(anilist:1)')
+    return null
+  }
+  hosts.push(mount(<Probe/>))
+  expect(answer?.sources).toEqual([])
+  expect(answer?.ids).toEqual([])
 })
 
 test('a Prime Video episode outside Japan links to the watch page with or without the extension', async () => {

@@ -22,7 +22,7 @@ import Placeholder, { PlaceholderLines } from '../../components/placeholder'
 import ShareButton from '../../components/share-button'
 import SourceSelector from '../../components/source-selector'
 import { Chapters, ReadOn, useChapterList } from '../home/chapters'
-import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources, watchOriginIds } from '../home/media-details'
+import { Episodes, EpisodesPlaceholder, GET_MEDIA_DETAILS, MediaPlay, SourceLinks, useAskedAddress, useSettledOnce, useTracking, useWatchSources } from '../home/media-details'
 import { currentMedia, notKept, pageMedium } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import { filmRelease } from '../home/episodes'
@@ -767,7 +767,7 @@ const TitlePage = () => {
   const description = media?.descriptions.map(({ description }) => description).sort((a, b) => b.length - a.length).at(0)
   const isMovie = Boolean(media && isMovieMedia(media))
   const film = isMovie ? media!.episodes.at(0) : undefined
-  const { sources, answered } = useWatchSources(film, media?.uri ?? '', media?.handles)
+  const { sources, answered, ids: watched } = useWatchSources(film, media?.uri ?? '', media?.handles)
   const settled = useSettledOnce(uri, current?.settled && answered)
   // the anime catalogues name the second title and the facts every anime has, AniList alone names relations, and
   // AniList joins an anime work's sources whichever catalogue the address names
@@ -880,7 +880,7 @@ const TitlePage = () => {
                       ? <Link className="icon" href={getRoutePath(Route.MEDIA, { uri: media.uri, name: title?.title })} aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></Link>
                       : undefined
                   }
-                  <SourceLinks book={book} uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={watchOriginIds(film, media.handles)} taken={reading?.reader ? [reading.reader.url] : []}/>
+                  <SourceLinks book={book} uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={watched} taken={reading?.reader ? [reading.reader.url] : []}/>
                 </div>
               )
               : <div className="buttons"><Placeholder className="play-pending"/></div>
