@@ -196,6 +196,8 @@ export const widgetThemeOf = (theme: Theme, accent: Accent | null): WidgetTheme 
       text: t.text,
       muted: t.muted,
       line: t.border,
+      control: THEME_CONTROLS[theme],
+      accentText: accent === null ? t.accentText : accentOn(theme, accent).text,
       accent: accent === null ? t.accent : accentOn(theme, accent).accent,
     },
   }

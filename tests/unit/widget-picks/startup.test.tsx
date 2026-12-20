@@ -38,9 +38,9 @@ test('a slow worker cannot hold up Social and only the latest shelf connects aft
     let tell!: (context: WidgetContext & { editing?: boolean }) => void
     const theme: WidgetContext['theme'] = {
       name: 'steel', mode: 'dark', accent: 'theme',
-      colors: { bg: '#111111', panel: '#222222', raised: '#333333', text: '#ffffff', muted: '#eeeeee', line: '#777777', accent: '#ffaaff' },
+      colors: { bg: '#111111', panel: '#222222', raised: '#333333', text: '#ffffff', muted: '#eeeeee', line: '#777777', accent: '#ffaaff', control: '#777d87', accentText: '#111111' },
     }
-    const show = (id: number) => act(() => tell({ name: 'Shelf', theme, data: { v: 2, picks: [`ag:(example:${id})`] } }))
+    const show = (id: number) => act(() => tell({ name: 'Shelf', editing: false, theme, data: { v: 2, picks: [`ag:(example:${id})`] } }))
     vi.useFakeTimers()
     const start = () => boot.register.mock.calls[0]![0]({
       watch: async fn => { tell = fn }, resize: async h => h, save: async () => false, open: async () => false, closed: new Promise(() => {}),
