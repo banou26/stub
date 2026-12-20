@@ -6,9 +6,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { NAME_LIST } from '../i18n'
 import { onPluginsChange, pluginStatuses, type PluginStatus } from '../plugins'
 
-/** What a package is called: the sources it registered, or its address until it has connected. */
+/** Use the package address for large families. Settings lists each individual source separately. */
 export const pluginName = (intl: IntlShape, { uri, sources = [] }: Pick<PluginStatus, 'uri' | 'sources'>): string =>
-  sources.length ? intl.formatList(sources.map(source => source.name), NAME_LIST) : uri.replace(/^npm:/, '')
+  sources.length > 5 ? uri.replace(/^(?:npm|https):/, '')
+    : sources.length ? intl.formatList(sources.map(source => source.name), NAME_LIST) : uri.replace(/^npm:/, '')
 
 /** What the added source answering for `origin` declared playing it needs: nothing, for an origin no connected source answers for. */
 export const declaredAccess = (plugins: readonly PluginStatus[], origin: string): SourceAccess =>

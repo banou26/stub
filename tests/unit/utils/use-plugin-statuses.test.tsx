@@ -3,6 +3,7 @@ import { mount, unmount } from '../components/dom'
 
 import { expect, test, vi } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
+import { intl } from '../../../src/i18n'
 
 const plugins = vi.hoisted(() => ({ statuses: [] as object[], listeners: new Set<() => void>() }))
 vi.mock('../../../src/plugins', () => ({
@@ -13,7 +14,14 @@ vi.mock('../../../src/plugins', () => ({
   },
 }))
 
-const { declaredAccess, usePluginStatuses } = await import('../../../src/utils/use-plugin-statuses')
+const { declaredAccess, pluginName, usePluginStatuses } = await import('../../../src/utils/use-plugin-statuses')
+
+test('a large source family uses its package address in notices and Settings instead of listing dozens of names', () => {
+  const sources = Array.from({ length: 59 }, (_, i) => ({ origin: 'reader' + i, name: 'Publisher ' + i }))
+  expect(pluginName(intl, { uri: 'https:readers.example', sources })).toBe('readers.example')
+  expect(pluginName(intl, { uri: 'npm:@example/readers', sources })).toBe('@example/readers')
+  expect(pluginName(intl, { uri: 'npm:@example/readers', sources: sources.slice(0, 1) })).toBe('Publisher 0')
+})
 
 const States = () => <p>{usePluginStatuses().map(status => (status as { state: string }).state).join()}</p>
 
