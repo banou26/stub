@@ -52,6 +52,19 @@ export type TrackPick = {
 /** What playing a source's entries needs: nothing, an account with the source's site, or a paid plan there. */
 export type SourceAccess = 'none' | 'account' | 'paid'
 
+/** A chapter key is `origin:id`, with a 1 to 512 character URL-safe id (letters, digits, dot, dash, underscore or tilde).
+ * Give a number only for a known chapter, including zero or a fraction. Unnumbered entries stay separate.
+ * `language` is a BCP 47 tag and `releaseDate` is an ISO date. Publisher URLs stay inside the package.
+ */
+export type PluginChapter = {
+  uri: string
+  number?: number
+  title?: string
+  language?: string
+  releaseDate?: string
+  access?: SourceAccess
+}
+
 /** What a source says of the viewer's account with its site: signed in, signed out, or signed in with no plan. */
 export type SourceAccount = 'signed-in' | 'signed-out' | 'no-plan'
 
@@ -197,6 +210,10 @@ export type StubSource<TResolvers = Record<string, unknown>> = {
   /** Origins whose ids this source can be asked with when a media gains handles after subscribe time. */
   supportedUris?: readonly string[]
   resolvers?: TResolvers
+  /** List this book's chapters on the catalogue connection. Only a source with both reader hooks participates. */
+  chapters?: (book: { uri: string, languages: ViewerLanguages }) => Promise<PluginChapter[]>
+  /** Open a listed chapter in a fresh mounted package. Recheck membership with bookUri before opening the publisher. */
+  read?: (chapter: { uri: string, bookUri: string, languages: ViewerLanguages }) => Promise<boolean>
   /** Search for external subtitles matching the current episode/film or explicit viewer `query`. */
   findSubtitles?: (context: SubtitleQueryContext) => Promise<PluginSubtitleTrack[]>
   /** Lazy-load subtitle file text for a `PluginSubtitleTrack` id when neither `content` nor `url` was returned upfront. */

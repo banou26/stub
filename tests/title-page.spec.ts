@@ -63,6 +63,9 @@ const test = base.extend<object, { app: void }>({
         name: 'spec-fake-plugins',
         enforce: 'pre',
         resolveId: (source, importer) => {
+          if (source === '@fkn/lib' && importer === join(ROOT, 'src', 'router', 'read', 'plugin-reader.tsx')) {
+            return join(ROOT, 'tests', 'chapter-packages.ts')
+          }
           const path = importer && resolve(dirname(importer), source)
           return path === plugins ? join(ROOT, 'tests', 'fake-plugins.ts')
             : path === fetch ? join(ROOT, 'tests', 'fake-fetch.ts')
@@ -3185,6 +3188,36 @@ const SOLO_LEVELING = 'ag:(anilist:105398)'
 const MUSHOKU_NOVEL = 'ag:(anilist:85470)'
 const LOOK_BACK = 'ag:(anilist:136807)'
 const siteOrigin = (site: string) => origin.replace('127.0.0.1', `${site}.localhost`)
+
+test('an added reader lists chapters on a book with no built-in reader and opens only a listed key in its mounted frame', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.addInitScript(() => localStorage.setItem('stub-enabled-plugins', JSON.stringify(['npm:@spec/reader'])))
+  const uri = 'ag:(anilist:900180)'
+  for (const route of ['media', 'title']) {
+    await page.goto(`${origin}/${route}/${uri}`)
+    const rows = page.locator('[data-chapters] li.chapter')
+    await expect(rows).toHaveCount(3, { timeout: 15_000 })
+    await expect(rows.locator('.title')).toHaveText(['Finale', 'Opening', 'Additional notes'])
+    await expect(rows.first().locator('.platform')).toHaveAttribute('title', 'Read on Spec Books, Premium')
+    await expect(page.locator('iframe[title="Spec Books"]')).toHaveCount(0)
+    await expect(page.locator('a.play.read')).toHaveAttribute('title', 'Read on Spec Books')
+  }
+  await page.locator('a.play.read').click()
+  const chapter = page.frameLocator('iframe[title="Spec Books"]').locator('p')
+  await expect(chapter).toHaveText('specbooks:a', { timeout: 15_000 })
+  await expect(page.getByRole('link', { name: /Next chapter/ })).toBeVisible()
+  await page.getByRole('link', { name: /Next chapter/ }).click()
+  await expect(chapter).toHaveText('specbooks:b')
+  await page.reload()
+  await expect(chapter).toHaveText('specbooks:b', { timeout: 15_000 })
+  await page.goto(`${origin}/read/${uri}/specbooks:absent`)
+  await expect(page.getByText('Could not load this chapter')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('iframe[title="Spec Books"]')).toHaveCount(0)
+  await page.evaluate(() => localStorage.setItem('stub.sources.disabled', JSON.stringify(['specbooks'])))
+  await page.goto(`${origin}/read/${uri}/specbooks:a`)
+  await expect(page.getByText('Could not load this chapter')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('iframe[title="Spec Books"]')).toHaveCount(0)
+})
 
 test('MyAnimeList alone supplies a prequel and a source novel in the preview and title graph', async ({ page }) => {
   const anime = siteOrigin('anime')

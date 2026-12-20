@@ -744,7 +744,7 @@ const TitlePage = () => {
   const recommendations = media?.recommendations?.filter(({ node }) => novel || bookCategoryOf(node.type) !== UNLISTED_CATEGORY)
   const counted = useTracking(media?.uri, media?.categories)
   const tracked = counted?.summary
-  const { rows: chapters, settled: listed } = useChapterList(asked, tracked, !!media && book)
+  const { rows: chapters, settled: listed, reader: addedReader } = useChapterList(asked, tracked, !!media && book)
 
   // a layout effect, run as the answer is drawn: a plain one waits a frame, and a Back taken in that frame renders this
   // page again before the router moves on, which runs the waiting effect first, and it would grow the address over the
@@ -780,6 +780,7 @@ const TitlePage = () => {
     : titleFacts(media ?? {}, { locale: intl.locale }, anime && !settled, upcoming)
   const chips = media ? book ? bookChips(media) : titleChips(media) : []
   const reading = book ? readOn(media?.streamingLinks ?? [], intl.locale) : undefined
+  const reader = reading?.reader ?? addedReader
   const ratings = ratingChips(media ?? {})
   const season = media ? seasonLabel(media.season, media.seasonYear) : undefined
 
@@ -873,7 +874,7 @@ const TitlePage = () => {
             media
               ? (
                 <div className="buttons">
-                  {reading ? reading.reader && <ReadOn link={reading.reader} links={media.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/> : <MediaPlay media={media}/>}
+                  {reading ? reader && <ReadOn link={reader} links={media.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/> : <MediaPlay media={media}/>}
                   <ShareButton className="icon" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title?.title })} title={title?.title}/>
                   {
                     trailer

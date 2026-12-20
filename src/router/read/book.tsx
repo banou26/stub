@@ -29,6 +29,7 @@ import { readOn, readTarget } from '../title/facts'
 import Read, { ADDRESSES, ChaptersButton, PLACE, ReaderFullscreen, Step, style } from './index'
 import { ChapterPanel } from './panel'
 import { Publisher, publisherChapter } from './publisher'
+import { PluginReader } from './plugin-reader'
 import { publisherSteps } from './publisher-steps'
 import { continueFromIndex } from './naver-index'
 import { COUNT_WAIT_MS } from './resolve'
@@ -114,7 +115,7 @@ const Book = ({ retry }: { retry: () => void }) => {
   const bookTitle = book?.titles.at(0)?.title
   useDocumentTitle(bookTitle)
   const tracking = useTracking(book?.uri, book?.categories)
-  const { rows, settled } = useChapterList(asked, tracking?.summary, true)
+  const { rows, settled, connecting } = useChapterList(asked, tracking?.summary, true)
   const [late, setLate] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), COUNT_WAIT_MS)
@@ -166,10 +167,12 @@ const Book = ({ retry }: { retry: () => void }) => {
     ? { url: `${MANGA_PLUS}/titles/${title}`, title, selected, name: 'MANGA Plus' }
     : undefined
   const publication = framed || publisher || plus
-  const resolved = selected ? Boolean(publication || settled) : opened === null
-  const index = publication === plus ? (issues?.title === title ? issues : undefined)
+  const plugin = selected && rows?.flatMap(row => row.platforms).find(item => item.uri === selected)?.reader
+  const provider = plugin || publication
+  const resolved = selected ? Boolean(provider || (settled && (!connecting || late))) : opened === null
+  const index = plus && publication === plus ? (issues?.title === title ? issues : undefined)
     : chapter && rows ? { uri: chapter, rows } : undefined
-  const steps = resolved && publication && !failed && index && publisherSteps(index.rows, index.uri)
+  const steps = resolved && provider && !failed && index && publisherSteps(index.rows, index.uri)
 
   return (
     <div css={style} className={steps ? 'publisher-reader' : undefined}>
@@ -177,7 +180,7 @@ const Book = ({ retry }: { retry: () => void }) => {
         <h1>
           <span className="chapter">
             {steps && <span className="number">{chapterName(intl, steps.row).label}</span>}
-            {publication && <span dir="auto">{publication.name}</span>}
+            {provider && <span dir="auto">{provider.name}</span>}
           </span>
           {
             // named by the book's title alone, so drawn once that is known
@@ -193,6 +196,8 @@ const Book = ({ retry }: { retry: () => void }) => {
       </ReaderHeader>
       {
         !resolved ? <div className="waiting" aria-busy="true"/>
+          : plugin && selected && !failed
+            ? <PluginReader key={plugin.pluginUri} reader={plugin} uri={selected} failed={() => setFailed(true)}/>
           : publication && !failed
             ? <Publisher key={publication.url} publication={publication} summary={tracking?.summary} onIssue={setIssues} failed={() => setFailed(true)}/>
             : (
@@ -219,7 +224,7 @@ const ReadBook = () => {
   const [tries, setTries] = useState(0)
   const publisher = new URLSearchParams(useSearch()).get('viewer') === 'publisher'
   const chapter = decodeRouteUri(chapterUri)
-  if (chapter && !publisher && !chapter.startsWith('mangaplus:') && !READING_SITES.some(site => site.family === 'gigaviewer' && chapter.startsWith(site.origin + ':'))) return <Read/>
+  if (chapter && !publisher && READING_SITES.some(site => site.reads && chapter.startsWith(site.origin + ':'))) return <Read/>
   return asksReading()
     ? <Book key={`${bookUri}/${chapterUri ?? ''}/${tries}`} retry={() => setTries(tries => tries + 1)}/>
     : <Redirect to={getRoutePath(Route.TITLE, { uri: bookUri })} replace/>

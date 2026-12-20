@@ -1,8 +1,8 @@
-// A book's chapter list as its page draws it, from the slots the engine joined. No imports, so every rule is tested
-// alone.
+import type { ChapterList, ChapterReader } from './plugin-chapters'
 
 /** One platform's row of a chapter, as the list's query answers a slot's handle. */
 export type UnitNode = {
+  reader?: ChapterReader
   uri?: string | null
   origin: string
   url?: string | null
@@ -31,10 +31,10 @@ const ACCESSES = ['NONE', 'ACCOUNT', 'PAID'] as const
 type ChapterAccess = typeof ACCESSES[number]
 
 /**
- * A platform's page for a chapter, the platform's own uri and title for that chapter, whether it is in one of the viewer's
- * languages, and what reading it there needs.
+ * A chapter on one platform. A built-in supplies the page URL and an added reader supplies a package identity.
+ * In either case, only the chapter uri goes into the /read route.
  */
-export type ChapterPlatform = { origin: string, uri?: string, title?: string, url: string, language?: string, own: boolean, access: ChapterAccess }
+export type ChapterPlatform = { origin: string, uri?: string, title?: string, url?: string, language?: string, own: boolean, access: ChapterAccess, reader?: ChapterReader }
 
 /**
  * A row of the list. `platforms` come in the editions' order, each language's from the most open (`chapterRows`), and
@@ -61,7 +61,8 @@ const rowOf = (slot: UnitSlot, nodes: readonly UnitNode[], own: readonly string[
   title: nodes.find(node => node.titles?.length)?.titles?.[0]?.title,
   date: nodes.find(node => node.releaseDate)?.releaseDate ?? undefined,
   platforms: nodes.map(node => ({
-    origin: node.origin, uri: node.uri ?? undefined, title: node.titles?.[0]?.title, url: node.url!, language: node.language ?? undefined,
+    origin: node.origin, uri: node.uri ?? undefined, title: node.titles?.[0]?.title, url: node.url ?? undefined, language: node.language ?? undefined,
+    ...node.reader ? { reader: node.reader } : {},
     own: own.includes(node.language ?? ''), access: accessOf(node),
   })),
   pictures: nodes.flatMap(node => node.thumbnails?.map(({ url }) => url) ?? []),
@@ -125,17 +126,35 @@ export const newestFirst = (rows: readonly ChapterRow[]): ChapterRow[] => {
  * and takes its title and date from, the first. A numbered chapter's row carries every edition that has its number. A
  * row that joins no other edition, a special, comes from the book's first edition alone, so the editions never repeat
  * one special. And where any edition numbers its list by its platform's own count, numbers join nothing, so every row
- * comes from that first edition: two editions never list one chapter twice.
+ * comes from that first edition. Added readers join on a published number only. Their unnumbered chapters
+ * remain separate, as do their numbered chapters when the built-in rows use local sequences.
  */
-export const chapterRows = (slots: readonly UnitSlot[], languages: readonly string[], progress = 0): ChapterRow[] => {
+export const chapterRows = (slots: readonly UnitSlot[], languages: readonly string[], progress = 0, lists: readonly ChapterList[] = []): ChapterRow[] => {
   const own = spokenLanguages(languages)
   const ordered = editionOrder(own)
   const first = ordered(slots.flatMap(nodesOf))[0]
   const joins = !slots.some(slot => slot.unitSequence)
-  const rows = newestFirst(slots.flatMap(slot => {
-    const nodes = openFirst(ordered(nodesOf(slot).filter(node => (joins && slot.unitNumber != null) || (node.origin === first?.origin && node.language === first.language))))
-    return nodes.length ? [rowOf(slot, nodes, own)] : []
-  }))
+  const groups = slots.flatMap(slot => {
+    const nodes = nodesOf(slot).filter(node => (joins && slot.unitNumber != null) || (node.origin === first?.origin && node.language === first.language))
+    return nodes.length ? [{ slot, nodes }] : []
+  })
+  if (lists.length) {
+    // A publisher's sequence is local. Never join by it, by title or by an absent number.
+    const byNumber = new Map<number, UnitNode[]>()
+    if (joins) for (const { slot, nodes } of groups) if (slot.unitNumber != null) byNumber.set(slot.unitNumber, nodes)
+    for (const { reader, chapters } of lists) {
+      for (const { uri, number, title, language, access, releaseDate } of chapters) {
+        let nodes = number === undefined ? undefined : byNumber.get(number)
+        if (!nodes) {
+          nodes = []
+          groups.push({ slot: { uri, unitNumber: number }, nodes })
+          if (number !== undefined) byNumber.set(number, nodes)
+        }
+        nodes.push({ reader, uri, origin: reader.origin, language, access: access?.toUpperCase(), releaseDate, titles: title ? [{ title }] : [] })
+      }
+    }
+  }
+  const rows = newestFirst(groups.map(({ slot, nodes }) => rowOf(slot, openFirst(ordered(nodes)), own)))
   const firstRead = progress > 0 ? rows.findIndex(row => row.number !== undefined && row.number <= progress) : -1
   return firstRead < 0 ? rows : rows.map((row, index) => index >= firstRead ? { ...row, read: true } : row)
 }

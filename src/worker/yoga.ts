@@ -9,7 +9,7 @@ import { expose } from 'osra'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { resolvers } from './resolvers'
-import { openRemoteSettings, closeRemoteSettings, configureRemoteExtractor, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
+import { openRemoteSettings, closeRemoteSettings, configureRemoteExtractor, fetchRemoteChapters, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
 import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
@@ -92,6 +92,7 @@ export const osraResolvers = {
   traceGraph: (uri: string) => traceGraph(uri),
   // and the one row the bundle deliberately leaves out, on demand: an `Answer`'s raw bytes.
   traceAnswer: (seq: number) => traceAnswer(seq),
+  fetchRemoteChapters,
   remotePicker: (origin: string) => remotePicker(origin),
   remotePlayer: (origin: string) => remotePlayer(origin),
   remoteAccount: (origin: string) => remoteAccount(origin),

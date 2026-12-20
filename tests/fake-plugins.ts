@@ -40,6 +40,7 @@ export const SPEC_PLUGINS: Record<string, Omit<PluginStatus, 'uri'>> = {
   [ACCOUNT_RELEASES]: { state: 'connecting' },
   [CONFIGURED_SOURCE]: { state: 'connecting' },
   [PANEL_SOURCE]: { state: 'connecting' },
+  'npm:@spec/reader': { state: 'connecting' },
 }
 
 const row = (origin: string, id: string, fields: object = {}) => ({
@@ -112,6 +113,22 @@ export const showPluginSettings = (uri: string, element: HTMLElement, finish: (f
 }
 
 const REGISTERED: Record<string, object> = {
+  'npm:@spec/reader': {
+    sources: [{
+      origin: 'specbooks', originUrl: 'https://specbooks.test', name: 'Spec Books', isApiOnly: false,
+      chapters: async ({ uri, languages }: { uri: string, languages: { language: string } }) => {
+        if (!uri.includes('anilist:900180') || !languages.language.startsWith('en')) return []
+        return [
+          { uri: 'specbooks:a', number: 1, title: 'Opening', language: 'en' },
+          { uri: 'specbooks:b', number: 2, title: 'Finale', language: 'en', access: 'paid' },
+          { uri: 'specbooks:c', title: 'Additional notes', language: 'en' },
+          { uri: 'specbooks:../outside', title: 'Invalid path' },
+          { uri: 'other:1', title: 'Unrelated' },
+        ]
+      },
+      read: async () => { throw new Error('Reading belongs to the mounted package') },
+    }],
+  },
   [PANEL_SOURCE]: releasing('spec-panel', 'Spec Panel', {
     openSettings: () => new Promise<'changed' | 'cancelled'>(resolve => {
       if (!slot) return resolve('cancelled')

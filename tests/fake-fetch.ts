@@ -334,7 +334,10 @@ const SPEC_SHELF = { data: { Media: {
 } } }
 // Look Back, read without its credits, with Chainsaw Man's, so its page settles as the others' do
 const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSAW_MAN.data.Media.characters, staff: CHAINSAW_MAN.data.Media.staff } } }
-const BOOK_PAGES = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, LOOK_BACK, SOLO_LEVELING]
+const SPEC_PLUGIN_BOOK = { data: { Media: {
+  ...CHAINSAW_MAN.data.Media, id: 900180, idMal: null, title: { english: 'Spec Plugin Book' }, externalLinks: [],
+} } }
+const BOOK_PAGES = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, SPEC_PLUGIN_BOOK, LOOK_BACK, SOLO_LEVELING]
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
 const ADAPTED = { id: 900150, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Adapted' } }
 const ADAPTED_RELATIONS = [

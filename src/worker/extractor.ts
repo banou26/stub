@@ -35,6 +35,7 @@ import {
   readCatalogActionResult,
   readCatalogItems,
   readPluginPayload,
+  readPluginChapters,
   readPluginSettings,
   readPluginSources,
   readPluginSubtitles,
@@ -677,6 +678,28 @@ export const runRemoteCatalogAction = async (
 // looking at. All the app needs from the worker is which package to mount.
 const players = new Map<string, string>()
 
+const readers = new Map<string, { pluginUri: string, list: NonNullable<StubSource['chapters']> }>()
+// Leave time for a catalogue lookup followed by a publisher request, including the two port round trips.
+const CHAPTER_WAIT_MS = 22_000
+
+/** A late or disconnected reader cannot answer for its replacement or hold up the chapter list. */
+export const fetchRemoteChapters = async (pluginUri: string, origin: string, uri: string) => {
+  const reader = readers.get(origin)
+  if (!reader || reader.pluginUri !== pluginUri || disabledOrigins().has(origin)) return []
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const answer = await Promise.race([
+      reader.list({ uri, languages: heldViewerLanguages() }),
+      new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), CHAPTER_WAIT_MS) }),
+    ])
+    return readers.get(origin) === reader && !disabledOrigins().has(origin) ? readPluginChapters(origin, answer) : []
+  } catch {
+    return []
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export const remotePlayer = (origin: string): { pluginUri: string } | null => {
   const pluginUri = players.get(origin)
   return pluginUri ? { pluginUri } : null
@@ -896,6 +919,9 @@ export const registerRemoteExtractor = async (
       }
       const hasPlayer = typeof (source as { play?: unknown }).play === 'function'
       if (hasPlayer) players.set(meta.origin, pluginUri)
+      // MANGA Plus uses a built-in chapter namespace without an extractor of its own.
+      const hasReader = meta.origin !== 'mangaplus' && typeof source.chapters === 'function' && typeof source.read === 'function'
+      if (hasReader) readers.set(meta.origin, { pluginUri, list: source.chapters as NonNullable<StubSource['chapters']> })
       const account = (source as { account?: unknown }).account
       if (meta.access !== 'none' && typeof account === 'function') accounts.set(meta.origin, { pluginUri, ask: account as () => Promise<unknown> })
       const { check, checkDone } = source as { check?: unknown, checkDone?: unknown }
@@ -923,6 +949,7 @@ export const registerRemoteExtractor = async (
         ...(select ? { hasSubtitlePicker: true as const } : {}),
         ...(typeof describe === 'function' ? { hasCatalog: true as const } : {}),
         ...(hasPlayer ? { hasPlayer: true as const } : {}),
+        ...(hasReader ? { hasReader: true as const } : {}),
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
@@ -963,6 +990,9 @@ export const unregisterRemoteExtractor = (pluginUri: string) => {
   }
   for (const [origin, uri] of players) {
     if (uri === pluginUri) players.delete(origin)
+  }
+  for (const [origin, reader] of readers) {
+    if (reader.pluginUri === pluginUri) readers.delete(origin)
   }
   for (const [origin, account] of accounts) {
     if (account.pluginUri === pluginUri) accounts.delete(origin)

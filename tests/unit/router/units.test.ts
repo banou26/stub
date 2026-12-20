@@ -31,6 +31,32 @@ const OMNISCIENT = [
 ]
 const labels = (rows: { number?: number, title?: string }[]) => rows.map(row => row.number ?? row.title)
 
+test('added readers join by chapter number and keep specials separate without supplying a publisher URL', () => {
+  const reader = { pluginUri: 'npm:read', bookUri: 'ag:(anilist:10)', name: 'Spec Reader', origin: 'spec' }
+  const rows = chapterRows([slot(0, node('webtoon', 'fr', 'zero', 'Zéro', '2024-02-12'))], ['en-US'], 1, [
+    { reader, chapters: [
+      { uri: 'spec:0', number: 0, language: 'en', title: 'Zero' },
+      { uri: 'spec:bonus1', title: 'Bonus' }, { uri: 'spec:bonus2', title: 'Bonus' },
+      { uri: 'spec:4', number: 4, access: 'paid' }, { uri: 'spec:1.5', number: 1.5, language: 'en', access: 'account' },
+    ] },
+  ])
+  expect(labels(rows)).toEqual([4, 1.5, 0, 'Bonus', 'Bonus'])
+  expect(rows.map(row => row.key)).toEqual(['spec:4', 'spec:1.5', 'slot:0', 'spec:bonus1', 'spec:bonus2'])
+  expect(rows[0]!.platforms[0]!.access).toBe('PAID')
+  expect(rows[1]!.platforms[0]!.access).toBe('ACCOUNT')
+  expect(rows[2]!.platforms.map(platform => platform.origin)).toEqual(['spec', 'webtoon'])
+  expect(rows[2]!.platforms[0]!.url).toBeUndefined()
+  expect(rows[2]!.platforms[0]!.reader).toBe(reader)
+  expect(readTarget(rows, { progress: 1 }).chapter?.key).toBe('spec:1.5')
+})
+
+test('a publisher sequence and a source with the same displayed chapter number stay separate', () => {
+  const reader = { pluginUri: 'npm:read', bookUri: 'ag:(anilist:10)', name: 'Spec Reader', origin: 'spec' }
+  const sequence = { ...slot(1, node('naver', 'ko', 'first', 'A', '2024-02-12')), unitSequence: true }
+  const rows = chapterRows([sequence], ['en-US'], 0, [{ reader, chapters: [{ uri: 'spec:1', number: 1, language: 'en' }] }])
+  expect(rows.map(row => row.platforms.map(platform => platform.origin))).toEqual([['naver'], ['spec']])
+})
+
 test('newest first, a special just above the newest chapter dated on or before it', () => {
   expect(labels(chapterRows(OMNISCIENT, ['en']))).toEqual([313, 312, 'Season 1 Afterword', 311, 1, 0])
 })

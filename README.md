@@ -131,6 +131,19 @@ To share multiple sources, put their addresses in one comma-separated list, for 
 `?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin`. Stub also reads older links
 with repeated `plugins` or `plugin` parameters.
 
+A source can add manga and webtoon chapters with two optional `stub-source@1` hooks.
+`chapters({ uri, languages })` receives the book's aggregate URI on the catalogue connection.
+Return a list of `PluginChapter` entries. Each entry has a stable `origin:id` key. Include a
+chapter number only when the publisher supplies one. Stub combines matching numbers across
+editions and keeps unnumbered entries separate. The reader accepts up to 5,000 entries per
+source and waits up to 22 seconds for its list. Other sources can appear while it loads.
+
+Opening a listed chapter mounts a fresh copy of the package and calls
+`read({ uri, bookUri, languages })` on the corresponding source. Check the key against that
+book, open the publisher inside the package, and resolve `true` when its reader is ready.
+Keep publisher addresses and account data inside the package. Stub supplies the chapter
+list and navigation. Neither hook is required for video sources.
+
 ## Privacy
 
 stub has no accounts and no server of its own, and runs no analytics. What it fetched stays in the

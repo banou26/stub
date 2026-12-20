@@ -49,7 +49,8 @@ export const publisherChapter = (uri: string, rows: readonly ChapterRow[], disab
   return { name: site.name, url: edition.url, style: edition.access === 'NONE' ? GIGA_STYLE : undefined }
 }
 
-const stage = css`
+/** The publisher or an installed reader fills the area between Stub's chapter controls. */
+export const stage = css`
   position: fixed;
   inset: calc(var(--fkn-inset-top, 0px) + var(--top)) 0 0;
   .publisher-reader & { bottom: calc(var(--bottom) + env(safe-area-inset-bottom, 0px)); }

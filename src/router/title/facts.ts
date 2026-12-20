@@ -290,12 +290,12 @@ export const readRow = (rows: readonly ChapterRow[], summary: Tracked): { label:
 
 /**
  * The big button's label and the chapter it opens (`readRow`), on the platform its row opens, the first. No chapter
- * where `readRow` names none, or where its row opens it in none of the viewer's languages or at no http or https address.
+ * where `readRow` names none, or where the edition in the viewer's language has neither a reader package nor a web page.
  */
 export const readTarget = (rows: readonly ChapterRow[], summary: Tracked): { label: ReadLabel, chapter?: ChapterRow } => {
   const { label, row } = readRow(rows, summary)
   const platform = row?.platforms[0]
-  return { label, chapter: platform?.own && safeHttpUrl(platform.url) ? row : undefined }
+  return { label, chapter: platform?.own && (platform.reader || safeHttpUrl(platform.url)) ? row : undefined }
 }
 
 /**

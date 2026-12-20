@@ -10,6 +10,7 @@ import type {
   CatalogMetric,
   CatalogQueryContext,
   CatalogTone,
+  PluginChapter,
   PluginSettingField,
   PluginSettingKind,
   PluginValues,
@@ -35,6 +36,8 @@ export type PluginSourceInput = {
   subtitlesOnly?: unknown
   access?: unknown
   supportedUris?: unknown
+  chapters?: unknown
+  read?: unknown
   resolvers?: unknown
 }
 
@@ -61,6 +64,32 @@ export type RegisteredSource = Pick<PluginSourceMeta, 'origin' | 'name' | 'icon'
   hasSubtitlePicker?: true
   hasCatalog?: true
   hasPlayer?: true
+  hasReader?: true
+}
+
+/** Keep a chapter in its source's namespace and a single /read path segment. Copy data fields only. */
+export const readPluginChapters = (origin: string, answer: unknown): PluginChapter[] => {
+  if (!Array.isArray(answer)) return []
+  const seen = new Set<string>()
+  const chapters: PluginChapter[] = []
+  for (const entry of answer.slice(0, 5_000)) {
+    if (!isObject(entry)) continue
+    const { uri, number, title, language, releaseDate, access } = entry
+    if (typeof uri !== 'string' || !uri.startsWith(origin + ':') || seen.has(uri) ||
+      !/^[a-zA-Z0-9._~-]{1,512}$/.test(uri.slice(origin.length + 1))) continue
+    if (number != null && (typeof number !== 'number' || !Number.isFinite(number) || number < 0)) continue
+    if (access != null && access !== 'account' && access !== 'paid' && access !== 'none') continue
+    seen.add(uri)
+    chapters.push({
+      uri,
+      ...typeof number === 'number' ? { number } : {},
+      ...typeof title === 'string' && title.trim() ? { title: title.trim().slice(0, 512) } : {},
+      ...typeof language === 'string' && /^[a-z]{2,3}(-[a-z0-9]{1,8})*$/i.test(language) ? { language: language.split('-')[0]!.toLowerCase() } : {},
+      ...typeof releaseDate === 'string' && releaseDate.length <= 40 && Number.isFinite(Date.parse(releaseDate)) ? { releaseDate } : {},
+      ...access ? { access } : {},
+    })
+  }
+  return chapters
 }
 
 // the single-source shape stays supported: it is what the example plugin and every plugin written before this sends

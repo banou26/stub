@@ -1,6 +1,24 @@
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-import { ACCOUNT_WAIT_MS, askAccount, readPluginPayload, readPluginSources } from '../../../src/worker/plugin-sources'
+import { ACCOUNT_WAIT_MS, askAccount, readPluginChapters, readPluginPayload, readPluginSources } from '../../../src/worker/plugin-sources'
+
+test('reader answers stay in one source and route segment, and only chapter metadata crosses', () => {
+  const entries = [
+    { uri: 'book:zero', title: ' Chapter 0 ', number: 0, language: 'EN-us', releaseDate: '2026-07-11', access: 'account', url: 'https://unrelated.test', reader: {} },
+    { uri: 'book:en.s-02~half', number: 2.5, access: 'paid' },
+    { uri: 'book:special', number: null, title: 'Extra', language: 'not a tag', releaseDate: 'bad' },
+    { uri: 'book:zero', title: 'Duplicate' }, { uri: 'other:1' }, { uri: 'book:' }, { uri: 'book:a/b' },
+    { uri: 'book:j?x' }, { uri: 'book:a:b' }, { uri: 'book:+b#c' }, { uri: 'book:%2F' }, { uri: 'book:a,b' },
+    { uri: 'book:' + 'x'.repeat(513) }, { uri: 'book:bad', number: -1 }, { uri: 'book:bad', number: Infinity },
+    { uri: 'book:bad', number: '4' }, { uri: 'book:bad', access: 'unknown' }, undefined,
+  ]
+  expect(readPluginChapters('book', entries)).toEqual([
+    { uri: 'book:zero', number: 0, title: 'Chapter 0', language: 'en', releaseDate: '2026-07-11', access: 'account' },
+    { uri: 'book:en.s-02~half', number: 2.5, access: 'paid' },
+    { uri: 'book:special', title: 'Extra' },
+  ])
+  expect(readPluginChapters('book', { entries })).toEqual([])
+})
 
 const source = (origin: string, name?: string) => ({
   origin,

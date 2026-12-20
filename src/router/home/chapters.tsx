@@ -7,7 +7,7 @@ import { defineMessages, useIntl, type IntlShape } from 'react-intl'
 import { useSubscription } from 'urql'
 
 import { gql } from '../../generated'
-import { EpisodeUnit } from '../../generated/graphql'
+import { EpisodeUnit, MediaCategory } from '../../generated/graphql'
 import OriginIcon from '../../components/origin-icon'
 import Paged from '../../components/paged'
 import { SourceLink } from '../../components/source-selector'
@@ -27,12 +27,14 @@ import { readTarget, type Tracked } from '../title/facts'
 import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle, useSettledOnce } from './media-details'
 import { chapterAt, chapterRows, onceEach, type ChapterPlatform, type ChapterRow } from './units'
+import { usePluginChapters } from './plugin-chapters'
 
 const GET_MEDIA_UNITS = gql(`
   subscription GetMediaUnits($input: MediaInput!) {
     media(input: $input) {
       _id
       uri
+      categories
       settled
       episodes {
         _id
@@ -415,14 +417,14 @@ const Chapter = ({ book, row, view, hidden, newTab, current }: { book?: string, 
         <span className="title" dir="auto">{title}</span>
         <span className="platforms">
           {onceEach(row.platforms.filter(platform => !hidden.has(platform.origin))).map(platform => {
-            const name = SITES.get(platform.origin)?.name ?? platform.origin
+            const name = platform.reader?.name ?? SITES.get(platform.origin)?.name ?? platform.origin
             const on = platform.own || !platform.language
               ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
               : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
             const tip = withNeeds(intl, on, platform)
             return (
-              <SourceLink className="platform" {...opening(book, platform)} openInNewTab={newTab} title={tip} aria-label={tip} key={platform.url}>
-                <OriginIcon icon={SITES.get(platform.origin)?.icon} name={name}/>
+              <SourceLink className="platform" {...opening(book, platform)} openInNewTab={newTab} title={tip} aria-label={tip} key={platform.uri ?? platform.url}>
+                <OriginIcon icon={platform.reader?.icon ?? SITES.get(platform.origin)?.icon} name={name}/>
                 {platform.access === 'NONE' ? undefined : <span className="lock" aria-hidden="true"><Lock size={10} strokeWidth={3}/></span>}
                 {platform.own || !platform.language ? undefined : <span className="language" aria-hidden="true">{platform.language.toUpperCase()}</span>}
               </SourceLink>
@@ -446,15 +448,17 @@ export const useChapterRows = (input: { uri?: string, slug?: string }, tracked: 
   useChapterList(input, tracked, book).rows
 
 /** `useChapterRows`' rows, and whether every platform asked for them has answered since they were asked (`useSettledOnce`). */
-export const useChapterList = (input: { uri?: string, slug?: string }, tracked: Tracked, book: boolean): { rows?: ChapterRow[], settled: boolean } => {
+export const useChapterList = (input: { uri?: string, slug?: string }, tracked: Tracked, book: boolean) => {
   const intl = useIntl()
   const asked = book && asksReading()
   const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !asked || !input.uri })
   const media = currentMedia(result, input.uri)
-  const settled = useSettledOnce(input.uri, media?.settled)
+  const { lists, loading, connecting } = usePluginChapters(asked && media?.categories?.includes(MediaCategory.Manga) ? media.uri : undefined)
+  const settled = useSettledOnce(input.uri, media?.settled) && !loading
   if (!asked) return { settled }
   const episodes = media?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
-  return { rows: chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0), settled }
+  const reader = lists.find(list => list.chapters.length)?.reader
+  return { rows: chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0, lists), settled, reader, connecting }
 }
 
 /**
@@ -466,7 +470,7 @@ export const useChapterList = (input: { uri?: string, slug?: string }, tracked: 
 export const useBookChapter = ({ rows, ...given }: { rows?: readonly ChapterRow[], settled: boolean, links: readonly { url: string }[] | null | undefined, tracking: Counted | undefined, late: boolean }) => {
   const intl = useIntl()
   const kept = usePositions(READER_POSITIONS_KEY)
-  return rows && resolveBook({ ...given, rows, kept, languages: [intl.locale, ...navigator.languages], opens: inReader })
+  return rows && resolveBook({ ...given, rows, kept, languages: [intl.locale, ...navigator.languages], opens: platform => !!platform.reader || inReader(platform) })
 }
 
 /**
@@ -551,7 +555,7 @@ const READ_LABELS = defineMessages({
 
 /** The book address resolves progress even when the viewer presses Read before the list or trackers settle. */
 export const ReadOn = ({ link, links, book, chapters, settled = false, tracking }: {
-  link: { site: string, url: string }
+  link: { site: string, url: string } | { name: string }
   links?: readonly { url: string }[] | null
   book?: string
   chapters?: readonly ChapterRow[]
@@ -568,9 +572,9 @@ export const ReadOn = ({ link, links, book, chapters, settled = false, tracking 
   const publisher = platform && !inReader(platform) && settled && tracking && !tracking.answers.some(answer => answer.state === 'LOADING')
   const uri = named && !named.end ? named.uri : publisher ? platform.uri : undefined
   const href = uri ? getRoutePath(Route.READ, { bookUri: book, chapterUri: uri }) : getRoutePath(Route.READ_BOOK, { bookUri: book })
-  const name = platform ? SITES.get(platform.origin)?.name ?? platform.origin : link.site
+  const name = platform ? platform.reader?.name ?? SITES.get(platform.origin)?.name ?? platform.origin : 'site' in link ? link.site : link.name
   const title = withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)
-  const edition = !uri && mangaPlusTitle(link.url)
+  const edition = !uri && 'url' in link && mangaPlusTitle(link.url)
   const resumed = edition && kept.some(([key]) => key.startsWith(issueKey(edition, '')))
   const text = intl.formatMessage(READ_LABELS[resumed && label === 'Read' ? 'Continue' : label])
   const content = <><BookOpen size={20} aria-hidden="true"/>{text}</>

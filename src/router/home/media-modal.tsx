@@ -927,7 +927,8 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     : undefined
   const counted = useTracking(data?.media?.uri, data?.media?.categories)
   const tracked = counted?.summary
-  const { rows: chapters, settled: listed } = useChapterList(asked, tracked, !!data?.media && book)
+  const { rows: chapters, settled: listed, reader: addedReader } = useChapterList(asked, tracked, !!data?.media && book)
+  const reader = reading?.reader ?? addedReader
   // drawn as HTML as it comes: the worker answers the HTML form sanitized (src/worker/resolvers/utils.ts)
   const description = useMemo(
     () =>
@@ -1048,7 +1049,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
     <ModalBackdrop data-party-scroll css={style} focusKey={uri} labelledBy={title ? headingId : undefined} label={fallbackLabel} onClose={() => onOpenChange(false)}>
       {closeButton}
       {/* until the details say it is a film, the preview draws a series' */}
-      <div className={movie || reading?.reader ? 'hero film' : 'hero'}>
+      <div className={movie || reader ? 'hero film' : 'hero'}>
         <div className="trailer" style={!selectedTrailer?.url && headerUrl ? { backgroundImage: `url(${headerUrl})` } : {}}>
           {
             selectedTrailer?.url
@@ -1099,7 +1100,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
             {heading}
           </div>
           {movie ? <MoviePlay {...movie}>{tracking}</MoviePlay> : undefined}
-          {reading?.reader ? <div className="movie"><div className="actions"><ReadOn link={reading.reader} links={data?.media?.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/></div></div> : undefined}
+          {reader ? <div className="movie"><div className="actions"><ReadOn link={reader} links={data?.media?.streamingLinks} book={novel ? undefined : uri} chapters={novel ? undefined : chapters} settled={listed} tracking={counted}/></div></div> : undefined}
         </div>
       </div>
       <div className="content">
