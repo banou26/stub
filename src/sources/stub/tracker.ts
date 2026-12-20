@@ -3,6 +3,7 @@
 // (tracking/account-link.ts). It answers only about itself, like every provider, and is written to only
 // when the viewer names it.
 
+import type { ImportedActivity } from '../../tracking/import-history'
 import type { Journal } from '../../tracking/journal'
 
 import { accountLink, journalStoreOver, type AccountLink, type TrackerDisk } from '../../tracking/account-link'
@@ -46,3 +47,19 @@ export const resolvers = stubTrackerResolvers(
   // read from the disk at each answer, which is where a sign out or an account switch lands first
   () => open().then(({ disk }) => disk.session()).then(session => session.scope)
 )
+
+/** The current list's device changes on sign-in and sign-out. A pending import or clear belongs to that list only. */
+export const trackingDevice = async () => {
+  const { journal, link } = await open()
+  await link.check()
+  if (link.status().locked) throw new Error('Tracker locked')
+  await journal.reload()
+  return journal.device
+}
+
+/** Clear dated history without sending changes to any external tracker. */
+export const clearTrackingHistory = async (device: string) => (await open()).journal.clearHistory(device)
+
+/** Save a viewer-requested read of third-party activity into the local Stub journal. */
+export const importTrackingHistory = async (device: string, records: ImportedActivity[]) =>
+  (await open()).journal.importHistory(device, records)

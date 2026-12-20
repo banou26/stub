@@ -345,7 +345,7 @@ export const accountLink = ({
         break
       }
     }
-    journal.absorb(session.id, [...others.values()].map(({ file }) => file))
+    if (journal.absorb(session.id, [...others.values()].map(({ file }) => file))) await journal.applyHistoryClear()
     return refusal
   }
 
@@ -445,7 +445,8 @@ export const accountLink = ({
       if (session.scope !== 'account') return forPage.formatMessage({ id: 'Sign in to an FKN account first', defaultMessage: 'Sign in to an FKN account first' })
       const held = await readHeld()
       if (held.entries.length) {
-        await journal.mergeIn(held)
+        // A clear on the signed-out list applied to its own events. Only the remaining activity joins the account.
+        await journal.mergeIn({ ...held, history: held.history && { events: held.history.events } })
         await clearHeld()
       }
       await report(session, {})

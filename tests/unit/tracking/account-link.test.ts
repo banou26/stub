@@ -49,6 +49,28 @@ const valuesOf = (found: ReturnType<Awaited<ReturnType<typeof device>>['journal'
   found.state === 'LISTED' ? found.values : found.state
 
 describe('two devices on one account', () => {
+  test('clearing history on one device also clears the offline copy on a second device when it syncs', async () => {
+    const world = fknWorld()
+    const phone = await device(world, { account: 'alice' })
+    const laptop = await device(world, { account: 'alice' })
+    await phone.link.check()
+    await laptop.link.check()
+    await laptop.journal.save(FRIEREN, { status: 'WATCHING', progress: 2 })
+    await laptop.link.idle()
+    clock += REFRESH_MS
+    await phone.link.focused()
+    expect(phone.journal.history()).toHaveLength(1)
+    await phone.journal.clearHistory()
+    await phone.link.idle()
+    clock += REFRESH_MS
+    await laptop.link.focused()
+    await laptop.link.idle()
+    const offline = await laptop.tab()
+    expect(offline.journal.history()).toEqual([])
+    expect(valuesOf(offline.journal.find(FRIEREN))).toMatchObject({ status: 'WATCHING', progress: 2 })
+    expect(JSON.parse((await laptop.disk.read(deviceFile(laptop.journal.device)))!).history.events).toEqual([])
+  })
+
   test('converge: each reads what the other wrote, and per field the later write wins', async () => {
     const world = fknWorld()
     const phone = await device(world, { account: 'alice' })
@@ -451,6 +473,26 @@ describe('signing out', () => {
 })
 
 describe('a list kept while signed out', () => {
+  test('adding this list after clearing its local history cannot erase account history', async () => {
+    const world = fknWorld()
+    const other = await device(world, { account: 'alice' })
+    await other.link.check()
+    await other.journal.save(FRIEREN, { progress: 4 })
+    await other.link.idle()
+    clock += 1_000
+    const shared = await device(world)
+    await shared.journal.save(DUNGEON, { progress: 9 })
+    await shared.journal.clearHistory()
+    shared.browser.account.signIn('alice')
+    await shared.link.check()
+    await shared.link.idle()
+    expect(shared.journal.history()).toHaveLength(1)
+    expect(await shared.link.addHeld()).toBeUndefined()
+    await shared.link.idle()
+    expect(shared.journal.history().map(event => event.changes)).toEqual([{ progress: 4 }])
+    expect(valuesOf(shared.journal.find(DUNGEON))).toEqual({ progress: 9 })
+  })
+
   test('is never uploaded, and reaches an account only when the viewer adds it', async () => {
     const world = fknWorld()
     const shared = await device(world)

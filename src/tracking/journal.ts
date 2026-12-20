@@ -3,10 +3,12 @@
 // can be pinned under vitest.
 
 import type { FuzzyDate, ListEntryInput, ListStatus, MediaType, Medium } from '../generated/schema/types.generated'
+import type { ImportedActivity } from './import-history'
 import type { Said } from '../i18n/said'
 
 import { forPage } from '../i18n/said'
 import { BOOK_CATEGORY_OF, mediumOf } from '../worker/graph/plugins/origins'
+import { mergeHistory, readHistory, recordChange, type Activity, type History } from './history'
 import { entryMatches, newEntryIdentity, originOf, OTHER_MEDIUM, type EntryIdentity, type MediaIdentity } from './identity'
 
 /**
@@ -73,6 +75,7 @@ export type JournalFile = {
   /** the highest stamp this file has seen, which is what the next write ticks from */
   clock: number
   entries: JournalEntry[]
+  history?: History
 }
 
 const liveField = (entry: JournalEntry, field: Field) => {
@@ -145,7 +148,8 @@ export const mergeFiles = (own: JournalFile, other: JournalFile): JournalFile =>
     byId.set(entry.id, mine ? mergeEntries(mine, entry) : entry)
   }
   const entries = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id))
-  return { version: 1, device: own.device, clock: Math.max(own.clock, other.clock, highestStamp(entries)), entries }
+  const history = mergeHistory(own.history, other.history)
+  return { version: 1, device: own.device, clock: Math.max(own.clock, other.clock, highestStamp(entries)), entries, ...history && { history } }
 }
 
 /**
@@ -225,7 +229,8 @@ export const parseJournal = (text: string | undefined, device: string): JournalF
   if (parsed?.version !== 1 || !Array.isArray(parsed.entries)) throw new Error('The tracking file on this device is in a format this version cannot read')
   const entries = parsed.entries.filter((entry): entry is JournalEntry =>
     typeof entry?.id === 'string' && Array.isArray(entry.ids) && typeof entry.fields === 'object' && entry.fields !== null)
-  return { version: 1, device, clock: Number(parsed.clock) || 0, entries }
+  const history = readHistory(parsed.history)
+  return { version: 1, device, clock: Number(parsed.clock) || 0, entries, ...history && { history } }
 }
 
 /** How many entries of a file are on the list, which is what a viewer is told a file holds. */
@@ -301,7 +306,10 @@ export const journalOver = (
       const list = others.reduce(mergeFiles, merged)
       // ticked from every stamp the list holds, so a write lands after what another device wrote
       const at = tick(list.clock, now())
-      const { file: next, result } = change({ ...merged, clock: at }, { at, by: device }, list)
+      const cleared = list.history?.cleared
+      const own = { ...merged, clock: at }
+      if (cleared) own.history = mergeHistory(merged.history, { events: [], cleared })
+      const { file: next, result } = change(own, { at, by: device }, list)
       await store.write(JSON.stringify(next))
       file = next
       view = undefined
@@ -326,6 +334,47 @@ export const journalOver = (
     /** Every entry of the list: this device's file merged with the other devices'. */
     listEntries: () => viewOf().entries,
     find,
+    /** Saved tracking changes, including titles removed from the list. */
+    history: () => (viewOf().history?.events ?? []).filter(event => Object.keys(event.changes).length),
+    /** Import only dated events matched to a single Stub entry. This never creates, edits or restores a list entry. */
+    importHistory: (expectedDevice: string, records: readonly ImportedActivity[]) => commit((own, stamp, list) => {
+      if (expectedDevice !== own.device) throw new Error('The tracking account changed')
+      const seen = new Set(list.history?.events.map(event => event.sourceId))
+      const matches = new Map<string, string | null>()
+      for (const entry of list.entries) {
+        const { values } = liveValues(entry)
+        if (!isListed(values)) continue
+        const medium = entryMedium(entry, values)
+        for (const uri of entry.ids) {
+          const key = medium + ':' + uri
+          matches.set(key, matches.has(key) ? null : entry.id)
+        }
+      }
+      const added: Activity[] = []
+      for (const record of records) {
+        const entry = matches.get(record.medium + ':' + record.uri)
+        if (!entry || seen.has(record.id) || !Number.isSafeInteger(record.at) || record.at <= 0 || record.at > stamp.at) continue
+        seen.add(record.id)
+        added.push({ entry, sourceId: record.id, at: record.at, stamp, before: {}, changes: record.changes })
+      }
+      const history = mergeHistory(own.history, { events: added })
+      return { file: { ...own, history }, result: added.length }
+    }),
+    /** Forget activity on this list without changing entries or writing to another tracker. */
+    clearHistory: (expectedDevice = device) => commit((own, stamp) => {
+      if (expectedDevice !== own.device) throw new Error('The tracking account changed')
+      return { file: { ...own, history: { events: [], cleared: stamp.at } }, result: undefined }
+    }),
+    /** Persist a clear from another device even if this device never makes another list edit. */
+    applyHistoryClear: async () => {
+      const cleared = viewOf().history?.cleared
+      if (!cleared || cleared <= (file.history?.cleared ?? 0)) return
+      const expected = device
+      await commit(own => {
+        if (own.device !== expected) throw new Error('The tracking account changed')
+        return { file: { ...own, history: mergeHistory(own.history, { events: [], cleared }) }, result: undefined }
+      })
+    },
     /** Write `patch` to the entry this media is tracked under, creating it when there is none. */
     save: (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>, patch: Patch) =>
       commit((own, stamp, list) => {
@@ -353,7 +402,8 @@ export const journalOver = (
           })
         const rewritten = [written, ...marked]
         const entries = [...own.entries.filter(entry => !rewritten.some(({ id }) => id === entry.id)), ...rewritten]
-        return { file: { ...own, entries }, result: written }
+        const history = recordChange(own.history, base.id, combine(found).values, patch, stamp, target?.deleted)
+        return { file: { ...own, entries, ...history && { history } }, result: written }
       }),
     /** Tombstone every entry this media is tracked under, on whichever device it was made. */
     remove: (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>) =>

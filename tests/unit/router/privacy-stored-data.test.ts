@@ -91,6 +91,8 @@ describe('what stub keeps per viewer', () => {
   test('lists the stores kept outside web storage too: the list, the sign-ins, the account', () => {
     expect(STORED.map(item => item.id)).toEqual(expect.arrayContaining(['stub-list', 'site-sign-ins', 'fkn-account', 'fetched']))
     expect(byId('stub-list').where).toContain('this device')
+    expect(byId('stub-list').what).toContain('Stub keeps dated progress, status, rewatch and rating changes. You can import dated AniList activity for matching Stub entries. Import never changes your lists or sends history back.')
+    expect(byId('stub-list').lasts).toContain('History stays until you clear it in Settings under Tracking. Other devices apply the change when they sync.')
     expect(byId('site-sign-ins').what).toContain('fallback copy of the access token stub keeps there while signed in')
   })
 

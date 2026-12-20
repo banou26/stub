@@ -237,7 +237,10 @@ describe('a video entry', () => {
     await journal.save(writable('ag:(anilist:2)'), patch({ status: 'PLANNING' }))
     await journal.remove(writable('ag:(anilist:2)'))
 
-    expect(store.text()).toBe('{"version":1,"device":"device-a","clock":4000,"entries":[{"id":"video-1","ids":["anilist:1"],"fields":{"score":{"value":80,"stamp":{"at":1000,"by":"device-a"}},"title":{"value":"Frieren","stamp":{"at":2000,"by":"device-a"}},"cover":{"value":"frieren.jpg","stamp":{"at":2000,"by":"device-a"}},"episodeCount":{"value":28,"stamp":{"at":2000,"by":"device-a"}},"type":{"value":"TV","stamp":{"at":2000,"by":"device-a"}},"status":{"value":"WATCHING","stamp":{"at":2000,"by":"device-a"}},"progress":{"value":3,"stamp":{"at":2000,"by":"device-a"}},"rewatchCount":{"value":null,"stamp":{"at":2000,"by":"device-a"}}}},{"id":"video-2","ids":["anilist:2"],"fields":{"status":{"value":"PLANNING","stamp":{"at":3000,"by":"device-a"}},"title":{"value":"Frieren","stamp":{"at":3000,"by":"device-a"}},"cover":{"value":"frieren.jpg","stamp":{"at":3000,"by":"device-a"}},"episodeCount":{"value":28,"stamp":{"at":3000,"by":"device-a"}},"type":{"value":"TV","stamp":{"at":3000,"by":"device-a"}}},"deleted":{"at":4000,"by":"device-a"}}]}')
+    const { history, ...legacy } = JSON.parse(store.text()!)
+    expect(history.events).toHaveLength(2)
+    expect(old.parseJournal(store.text(), 'device-a')).toEqual(legacy)
+    expect(JSON.stringify(legacy)).toBe('{"version":1,"device":"device-a","clock":4000,"entries":[{"id":"video-1","ids":["anilist:1"],"fields":{"score":{"value":80,"stamp":{"at":1000,"by":"device-a"}},"title":{"value":"Frieren","stamp":{"at":2000,"by":"device-a"}},"cover":{"value":"frieren.jpg","stamp":{"at":2000,"by":"device-a"}},"episodeCount":{"value":28,"stamp":{"at":2000,"by":"device-a"}},"type":{"value":"TV","stamp":{"at":2000,"by":"device-a"}},"status":{"value":"WATCHING","stamp":{"at":2000,"by":"device-a"}},"progress":{"value":3,"stamp":{"at":2000,"by":"device-a"}},"rewatchCount":{"value":null,"stamp":{"at":2000,"by":"device-a"}}}},{"id":"video-2","ids":["anilist:2"],"fields":{"status":{"value":"PLANNING","stamp":{"at":3000,"by":"device-a"}},"title":{"value":"Frieren","stamp":{"at":3000,"by":"device-a"}},"cover":{"value":"frieren.jpg","stamp":{"at":3000,"by":"device-a"}},"episodeCount":{"value":28,"stamp":{"at":3000,"by":"device-a"}},"type":{"value":"TV","stamp":{"at":3000,"by":"device-a"}}},"deleted":{"at":4000,"by":"device-a"}}]}')
   })
 })
 
@@ -495,7 +498,9 @@ describe('this version against files stub 0.0.111 and 0.0.109 wrote', () => {
 
   // the same JSON, not the same bytes: this merge keeps fields in the order first written, theirs in FIELDS order
   test('writes the same video entry as they do', async () => {
-    expect(JSON.parse((await run({ openJournal, patchFrom }))!)).toEqual(JSON.parse((await run(old, oldWritable))!))
+    const { history, ...legacy } = JSON.parse((await run({ openJournal, patchFrom }))!)
+    expect(history.events.length).toBeGreaterThan(0)
+    expect(legacy).toEqual(JSON.parse((await run(old, oldWritable))!))
   })
 
   test('reads their file as they do and writes it back keeping their entries byte for byte', async () => {
