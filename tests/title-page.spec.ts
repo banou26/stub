@@ -3186,6 +3186,25 @@ const MUSHOKU_NOVEL = 'ag:(anilist:85470)'
 const LOOK_BACK = 'ag:(anilist:136807)'
 const siteOrigin = (site: string) => origin.replace('127.0.0.1', `${site}.localhost`)
 
+test('MyAnimeList alone supplies a prequel and a source novel in the preview and title graph', async ({ page }) => {
+  const anime = siteOrigin('anime')
+  await page.route(url => url.href.startsWith(anime), route => route.continue())
+  await page.addInitScript(() => localStorage.setItem('stub.sources.disabled', JSON.stringify(['anilist'])))
+  const uri = 'ag:(anilist:195448,anizip:19436,kitsu:50013,mal:61968,offline:mal-61968)'
+  for (const route of ['media', 'title']) {
+    await page.goto(`${anime}/${route}/${uri}`)
+    const cards = page.locator('[data-relations] a.relation-card')
+    await expect(cards.filter({ hasText: 'Prequel' })).toHaveAttribute('href', /ag:\(mal:57864\)/, { timeout: 15_000 })
+    await expect(cards.filter({ hasText: 'Light Novel' })).toHaveAttribute('href', /ag:\(malmanga:93097\)/)
+    await page.locator('[data-franchise-open]').click()
+    const graph = page.locator('[data-franchise]')
+    await expect(graph.locator('.work-node')).toHaveCount(2)
+    await expect(graph.locator('.work-node[title="Monogatari Series: Off & Monster Season"]')).toBeVisible()
+    await graph.getByRole('checkbox', { name: 'Light Novel', exact: true }).check()
+    await expect(graph.locator('.work-node')).toHaveCount(3)
+  }
+})
+
 const chipTexts = (page: Page) => page.locator('.heading > .chips > .chip').allTextContents()
 const factLines = (page: Page) => page.locator('.facts > div:not(.pills)').evaluateAll(lines =>
   lines.map(line => `${line.querySelector('dt')?.textContent}: ${line.querySelector('dd')?.textContent}`))

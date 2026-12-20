@@ -1090,3 +1090,27 @@ test('the streaming links are every member\'s, JustWatch\'s then AniList\'s then
     'https://jw.471256-500395.example/', 'https://anilist.191656.example/', 'https://mal.61578.example/', 'https://kitsu.49877.example/',
   ])
 })
+
+test('the direct MyAnimeList graph fills a gap but leaves a fuller AniList graph and its cards together', () => {
+  const graph = (origin: string) => ({ nodes: [1, 2].map(id => ({ uri: `${origin}:${id}` })), edges: [{ from: `${origin}:1`, to: `${origin}:2`, relation: 'SEQUEL' }] })
+  const member = (origin: string, score: number) => ({
+    uri: `${origin}:1`, origin, id: '1', score, owned: true, raw: { franchise: graph(origin) }, fieldSeq: {},
+  })
+  const mal = member('mal', 0.9)
+  const anilist = member('anilist', 0.8)
+  for (const members of [[mal], [mal, anilist], [anilist, mal]]) {
+    const result = aggregateFields({
+      cluster: {
+        id: 'cl:mal:1', aggUri: 'ag:(anilist:1,mal:1)', scope: 'RUN', runLength: null, runLengthTier: null,
+        runLengthWitnesses: 0, runLengthFrom: [], anomalies: [],
+      },
+      members, related: [], locationOrigin: '',
+      relations: members.map(({ origin, uri }) => ({
+        fromUri: uri, toUri: `${origin}:2`, claimer: origin, relation: 'SEQUEL', format: 'TV', node: {},
+      })),
+    })
+    const chosen = members.includes(anilist) ? 'anilist' : 'mal'
+    expect(result.franchise).toEqual(graph(chosen))
+    expect(result.relations).toMatchObject([{ claimer: chosen, node: { uri: `${chosen}:2` } }])
+  }
+})

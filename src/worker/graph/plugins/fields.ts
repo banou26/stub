@@ -616,9 +616,11 @@ export const aggregateFields = (options: {
     provenance.push({ field: 'characters', uris, rule: 'merged' }, { field: 'staff', uris, rule: 'merged' })
   }
 
-  // the first supplier's WHOLE graph, never spliced: a franchise is one source's account of a series
-  // and two of them spliced carry edges between nodes only one of them has (`aggregate.ts:348-350`)
-  const franchiseFrom = owned.find(member => member.raw.franchise !== null && member.raw.franchise !== undefined)
+  // Keep each graph whole. MAL only names direct neighbours, so use it as a fallback for the graph and cards.
+  const story = owned.length > 1 && owned.some(member => member.origin === 'mal')
+    ? [...owned].sort((a, b) => Number(a.origin === 'mal') - Number(b.origin === 'mal'))
+    : owned
+  const franchiseFrom = story.find(member => member.raw.franchise !== null && member.raw.franchise !== undefined)
   row.franchise = franchiseFrom ? franchiseFrom.raw.franchise : null
   if (franchiseFrom) provenance.push({ field: 'franchise', uri: franchiseFrom.uri, rule: 'first-supplier' })
 
@@ -648,7 +650,7 @@ export const aggregateFields = (options: {
   // with self-edges pointing back inside this cluster dropped.
   const inside = new Set(members.map(member => member.uri))
   const seenRelation = new Set<string>()
-  const relationClaimer = owned.find(member => options.relations.some(edge => edge.claimer === member.origin))?.origin
+  const relationClaimer = story.find(member => options.relations.some(edge => edge.claimer === member.origin))?.origin
   const claimedRelations = relationClaimer
     ? options.relations.filter(edge => edge.claimer === relationClaimer)
     : options.relations

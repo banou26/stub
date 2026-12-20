@@ -481,3 +481,45 @@ test('nothing this source does asks anything but myanimelist.net', async () => {
   expect(urls).toHaveLength(4)
   for (const url of urls) expect(url).toMatch(/^https:\/\/myanimelist\.net\//)
 })
+
+test('a MyAnimeList page alone supplies relation cards and a story graph without more requests', async () => {
+  const { media, urls } = await mediaFor('ag:(anilist:195448,anizip:19436,kitsu:50013,mal:61968,offline:mal-61968)', () => html(fixture('mal-anime-61968.html')))
+  expect(urls).toEqual(['https://myanimelist.net/anime/61968'])
+  expect(media.handles).toEqual([])
+  expect(media.relations).toMatchObject([
+    { relation: 'PREQUEL', format: 'ONA', node: {
+      uri: 'mal:57864', titles: [{ title: 'Monogatari Series: Off & Monster Season' }],
+      covers: [{ url: 'https://cdn.myanimelist.net/images/anime/1142/146776l.webp' }],
+    } },
+    { relation: 'SOURCE', format: 'NOVEL', node: { uri: 'malmanga:93097', url: 'https://myanimelist.net/manga/93097' } },
+  ])
+  expect(media.franchise.nodes).toMatchObject([
+    { uri: 'mal:61968', format: 'SPECIAL' }, { uri: 'mal:57864', format: 'ONA' }, { uri: 'malmanga:93097', format: 'NOVEL' },
+  ])
+  expect(media.franchise.edges).toEqual([
+    { from: 'mal:61968', to: 'mal:57864', relation: 'PREQUEL' },
+    { from: 'mal:61968', to: 'malmanga:93097', relation: 'SOURCE' },
+  ])
+})
+
+test('the additional MAL table includes collapsed entries, with one node per work and no unrelated graph edges', async () => {
+  const link = (path: string, kind: string) => `<li class=" hide-entry"><a href="https://myanimelist.net/${path}/_">Example</a> (${kind})</li>`
+  const row = (name: string, links: string) => `<tr class=""><td>${name}:</td><td><ul class="entries">${links}</ul></td></tr>`
+  const table = (rows: string) => `<table class="entries-table">${rows}</table>`
+  const page = fixture('mal-anime-61968.html') + table(
+    row('Prequel', link('anime/57864', 'ONA')) +
+    row('Side Story', link('anime/12', 'TV Special') + link('anime/13', 'Movie') + link('anime/61968', 'TV')) +
+    row('Summary', link('anime/13', 'Movie')) +
+    row('Character', link('anime/14', 'TV')) +
+    row('Other', link('manga/12', 'One-shot')) +
+    row('Sequel', link('anime/wrong', 'TV') + link('manga/11', 'Unknown')),
+  ) + '<h2>Recommendations</h2>' + table(row('Sequel', link('anime/88', 'TV')))
+  const { media } = await mediaFor('mal:61968', () => html(page))
+  expect(media.relations.map(({ relation, format, node }: any) => [relation, format, node.uri])).toEqual([
+    ['PREQUEL', 'ONA', 'mal:57864'], ['SOURCE', 'NOVEL', 'malmanga:93097'],
+    ['SIDE_STORY', 'SPECIAL', 'mal:12'], ['SIDE_STORY', 'MOVIE', 'mal:13'], ['SUMMARY', 'MOVIE', 'mal:13'],
+    ['CHARACTER', 'TV', 'mal:14'], ['OTHER', 'ONE_SHOT', 'malmanga:12'],
+  ])
+  expect(media.franchise.nodes.map(({ uri }: any) => uri)).toEqual(['mal:61968', 'mal:57864', 'malmanga:93097', 'mal:12', 'mal:13'])
+  expect(media.franchise.edges).toHaveLength(5)
+})

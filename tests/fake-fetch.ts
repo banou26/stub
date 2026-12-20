@@ -15,6 +15,7 @@ import SQUID_GAME_SEASONS from './fixtures/tmdb/seasons-squid-game.html?raw'
 import FRIEREN_SHOW from './fixtures/tmdb/show-frieren.html?raw'
 import SQUID_GAME_SHOW from './fixtures/tmdb/show-squid-game.html?raw'
 import BEBOP_MAL from './unit/sources/jikan/__fixtures__/mal-anime-1.html?raw'
+import MONOGATARI_MAL from './unit/sources/jikan/__fixtures__/mal-anime-61968.html?raw'
 import WATCHMODE_BREAKING_BAD from './unit/sources/watchmode/__fixtures__/quick-search-breaking-bad.json'
 import WATCHMODE_COBOL_JOB from './unit/sources/watchmode/__fixtures__/title-details-01670721.json'
 import CHAINSAW_MAN from './unit/sources/anilist/__fixtures__/anilist-manga-105778.json'
@@ -451,6 +452,7 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
     return Response.json(variables?.id === SEQUEL.id ? SEQUEL_THEMES : FRIEREN_THEMES)
   }
   if (input === 'https://myanimelist.net/anime/1') return new Response(BEBOP_MAL)
+  if (input === 'https://myanimelist.net/anime/61968') return new Response(MONOGATARI_MAL)
   if (input === 'https://myanimelist.net/anime/1/_/characters') return new Response(BEBOP_MAL_CREDITS)
   if (input === `https://myanimelist.net/anime/${YEAR_FILM.idMal}`) return new Response(YEAR_FILM_MAL)
   if (input === `https://myanimelist.net/anime/${MERGE.idMal}`) return new Response(MERGE_MAL)

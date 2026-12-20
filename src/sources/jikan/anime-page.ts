@@ -1,3 +1,5 @@
+import type { MediaRelation } from '../../generated/schema/types.generated'
+
 import { decodeEntities } from '../entities'
 import { WATCHABLE, extractRealUrl } from '../justwatch/id'
 import { malLargeImage } from '../mal-image'
@@ -35,7 +37,18 @@ export type MalAnime = {
   /** The AniDB link the page lists under its resources. */
   anidb?: string
   streamingLinks: MalStreamingLink[]
+  relations: MalRelation[]
   recommendations: MalRecommendation[]
+}
+
+/** A direct link from Related Entries. MAL uses separate id spaces for anime and books. */
+type MalRelation = {
+  relation: MediaRelation
+  format: string
+  origin: 'mal' | 'malmanga'
+  id: string
+  title: string
+  cover?: string
 }
 
 /** A show the page's users recommend beside this one, with how many of them did. */
@@ -105,6 +118,63 @@ const recommendationsOf = (html: string, id: string): MalRecommendation[] =>
 const row = (html: string, label: string) =>
   text(one(html, new RegExp(`<span class="dark_text">${label}:</span>([\\s\\S]*?)</div>`)))
 
+const RELATIONS = new Map<string, MediaRelation>([
+  ['prequel', 'PREQUEL'], ['sequel', 'SEQUEL'], ['parent story', 'PARENT'], ['side story', 'SIDE_STORY'],
+  ['spin-off', 'SPIN_OFF'], ['alternative version', 'ALTERNATIVE'], ['alternative setting', 'ALTERNATIVE'],
+  ['summary', 'SUMMARY'], ['compilation', 'COMPILATION'], ['contains', 'CONTAINS'],
+  ['character', 'CHARACTER'], ['adaptation', 'ADAPTATION'], ['source', 'SOURCE'],
+])
+
+const bookFormat = (kind: string) => {
+  if (kind === 'light novel' || kind === 'novel') return 'NOVEL'
+  if (kind === 'manga' || kind === 'manhwa' || kind === 'manhua') return 'MANGA'
+  if (kind === 'one-shot') return 'ONE_SHOT'
+}
+
+// MAL places the first two entries in tiles and the rest in a table, including its collapsed rows.
+const relationsOf = (html: string, own: string): MalRelation[] => {
+  const heading = '<h2 id="related_entries">'
+  const at = html.indexOf(heading)
+  if (at < 0) return []
+  const section = html.slice(at + heading.length).split('<h2', 1)[0]!
+  const source = row(html, 'Source')?.toLowerCase()
+  const result: MalRelation[] = []
+  const seen = new Set<string>()
+  const add = (label: string, kind: string, link: string, cover?: string) => {
+    const match = /<a\b[^>]*\shref="(?:https:\/\/myanimelist\.net)?\/(anime|manga)\/([1-9]\d*)(?:\/[^"]*)?"[^>]*>([\s\S]*?)<\/a>/.exec(link)
+    const title = text(match?.[3])
+    if (!match || !title) return
+    const id = match[2]!
+    const book = match[1] === 'manga'
+    if (!book && id === own) return
+    const origin = book ? 'malmanga' : 'mal'
+    const format = book ? bookFormat(kind.toLowerCase()) : kind === 'TV Special' ? 'SPECIAL' : kind.toUpperCase()
+    if (!format) return
+    // MAL calls either direction Adaptation. Only the Source row identifies the original work.
+    const named = RELATIONS.get(label.toLowerCase()) ?? 'OTHER'
+    const relation = book && named === 'ADAPTATION' && source === kind.toLowerCase() ? 'SOURCE' : named
+    const key = `${origin}:${id}:${relation}`
+    if (seen.has(key)) return
+    seen.add(key)
+    result.push({ origin, id, title, format, relation, cover: cover && malLargeImage(decodeEntities(cover)) })
+  }
+  const [tiles, table] = section.split('<table class="entries-table">', 2)
+  for (const tile of tiles!.split('<div class="entry borderClass').slice(1)) {
+    const label = text(one(tile, /<div class="relation">([\s\S]*?)<\/div>/))?.match(/^(.+?)\s*\(([^()]+)\)$/)
+    const link = one(tile, /<div class="title">([\s\S]*?)<\/div>/)
+    if (label && link) add(label[1]!, label[2]!, link, one(tile, /data-src="(https:\/\/cdn\.myanimelist\.net\/[^"]+)"/))
+  }
+  for (const tr of table?.split('</table>', 1)[0]?.split('</tr>') ?? []) {
+    const label = text(one(tr, /<td\b[^>]*>([\s\S]*?)<\/td>/))?.replace(/:$/, '')
+    if (!label) continue
+    for (const item of tr.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)) {
+      const kind = one(item[1]!, /<\/a>\s*\(([^()]+)\)/)
+      if (kind) add(label, kind, item[1]!)
+    }
+  }
+  return result
+}
+
 // the only languages but English and Japanese the page titles a show in, under Alternative Titles
 const LANGUAGE_ROWS = { de: 'German', es: 'Spanish', fr: 'French' }
 
@@ -139,6 +209,7 @@ export const parseMalAnime = (html: string, id: string): MalAnime | undefined =>
     trailer: one(html, /video-promotion"><a[^>]*\/embed\/([\w-]{11})/),
     anidb: anidb && decodeEntities(anidb),
     streamingLinks: streamingLinksOf(html),
+    relations: relationsOf(html, id),
     recommendations: recommendationsOf(html, id),
   }
 }

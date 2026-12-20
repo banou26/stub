@@ -1,5 +1,5 @@
 import type { ExtractorServerContext } from '../../worker/extractor'
-import type { Media, Resolvers } from '../../generated/schema/types.generated'
+import type { Media, MediaFranchise, MediaFranchiseNode, Resolvers } from '../../generated/schema/types.generated'
 import { MediaStatus, MediaType } from '../../generated/graphql'
 import { extractAggregatedUriOrigin, isAggregatedUri, isUri } from '../../utils/uri'
 import { desc, makeMedia, sameAs } from '../utils'
@@ -12,6 +12,7 @@ import { percentScore } from '../average-score'
 import { withSeasonPopularity } from '../popularity'
 import { translatedTitle } from '../translations'
 import { bestLanguage } from '../../i18n/best-language'
+import { FRANCHISE_EDGES } from '../anilist/franchise'
 
 export const icon = 'https://cdn.myanimelist.net/images/favicon.ico'
 export const originUrl = 'https://myanimelist.net'
@@ -104,7 +105,7 @@ const translationOf = (page: MalAnime, language: string) => {
 const pageMedia = (id: string, page: MalAnime, language: string) => {
   const aniDBId = anidbIdFromUrl(page.anidb)
   const season = page.season ? lowerSeason(page.season) : undefined
-  return malMedia(id, page.type, {
+  const media = malMedia(id, page.type, {
     // both are SAME_AS: AniDB models one entry per RUN for anime, and anizip is keyed on the anidb id,
     // so neither names a container
     handles: aniDBId ? [
@@ -137,6 +138,16 @@ const pageMedia = (id: string, page: MalAnime, language: string) => {
       language: 'en',
     }] : [],
     streamingLinks: page.streamingLinks,
+    relations: page.relations.map(({ relation, format, origin, id, title, cover }) => ({
+      relation,
+      format,
+      node: makeMedia({
+        origin, id,
+        url: `https://myanimelist.net/${origin === 'mal' ? 'anime' : 'manga'}/${id}`,
+        titles: [{ language: 'jp-en', title, score: JAPANESE_TITLE_SCORE }],
+        covers: cover ? [{ language: 'en', url: cover, score: SCORE }] : [],
+      }),
+    })),
     recommendations: page.recommendations.map(pick => ({
       rating: pick.users,
       node: malMedia(pick.id, undefined, {
@@ -145,6 +156,23 @@ const pageMedia = (id: string, page: MalAnime, language: string) => {
       }),
     })),
   })
+  media.franchise = directFranchise(media)
+  return media
+}
+
+// Only the story links on this page belong to its graph. Do not fetch the linked titles or follow crossovers.
+const directFranchise = (media: Media): MediaFranchise | undefined => {
+  const nodes = new Map<string, MediaFranchiseNode>()
+  const edges: MediaFranchise['edges'] = []
+  const add = ({ uri, titles, covers, episodeCount, startDate, status }: Media, format?: string | null) =>
+    nodes.set(uri, { uri, titles, covers, format, episodeCount, startDate, status })
+  add(media, media.type)
+  for (const { relation, format, node } of media.relations) {
+    if (!FRANCHISE_EDGES.has(relation)) continue
+    add(node, format)
+    edges.push({ from: media.uri, to: node.uri, relation })
+  }
+  return edges.length ? { nodes: [...nodes.values()], edges } : undefined
 }
 
 // 1 MB for mal:1 and 10 MB for One Piece's 1481 characters, so only the title page asks it. Any slug
