@@ -86,29 +86,17 @@ const waitForContentScript = async <T,>(fn: () => Promise<T>, retries = 10, dela
   throw new Error('unreachable')
 }
 
-const checkIsLoggedIn = async (frame: Frame) => {
-  for (let i = 0; i < 50; i++) {
-    const hasLoginForm = await frame.locator('[data-uia="header"] a[href*="/login"]').exists()
-    if (hasLoginForm) return false
-    const hasPlayer = await frame.locator('.watch-video, [data-uia="video-canvas"]').exists()
-    if (hasPlayer) return true
-    await new Promise(r => setTimeout(r, 200))
-  }
-  return false
+// Netflix can leave its player and a stopped video mounted behind the error page.
+// Test the visible interruption before treating either one as proof of playback.
+const interruption = async (frame: Frame) => {
+  const errors = frame.locator('[data-uia="error-container"], [data-uia="nfp-error"], .nfp-fatal-error-view')
+  // A visibility check requires a matching element. Netflix also has an older error page
+  // with the session code but no player error container.
+  return (await errors.exists() && await errors.first().isVisible())
+    || await frame.locator('body').getByText('F7111-1957-205002').exists()
 }
 
-const waitForVideoElement = async (frame: Frame, isCancelled: () => boolean) => {
-  while (!isCancelled()) {
-    try {
-      if (await frame.locator('video').exists()) return await frame.locator('video').videoElement()
-    } catch (err) {
-      // terminal: the cloud path rejects videoElement, so surface it instead of polling forever
-      if ((err as Error | null)?.name === 'LocatorUnsupportedError') throw err
-    }
-    await new Promise(r => setTimeout(r, 200))
-  }
-  return null
-}
+const login = '[data-uia="header"] a[href*="/login"], [data-uia="login-field"], form[action*="/login"] input[type="password"]'
 
 const styles = css`
   position: relative;
@@ -128,6 +116,12 @@ const styles = css`
     /* Netflix's own chrome is hidden, so the iframe must not swallow taps -
        they belong to the skin's gesture layer stacked above it. */
     pointer-events: none;
+  }
+
+  /* Keep the attached frame in place so Netflix can finish its own Sign Out flow. */
+  &[data-netflix-error] {
+    .media-default-skin > :not(.nf-frame) { display: none !important; }
+    .nf-frame { pointer-events: auto; z-index: 30; }
   }
 
   .overlay {
@@ -167,6 +161,7 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
   const intl = useIntl()
   const [iframe, setIframe] = useState<HTMLIFrameElement | null>(null)
   const [frame, setFrame] = useState<Frame | null>(null)
+  const [interrupted, setInterrupted] = useState(false)
   const [loading, setLoading] = useState(true)
   const [loggedOut, setLoggedOut] = useState(false)
   const [error, setError] = useState<string>()
@@ -179,7 +174,7 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
     void (async () => {
       for (let attempt = 0; !cancelled; attempt++) {
         try {
-          // the browser's own cookies, which only the extension serves: the cloud render proxy cannot hand back a RemoteVideoElement
+          // The extension and Desktop can use native cookies. Cloud playback is unavailable.
           const f = await attachFrame({ iframe, domains: NETFLIX_DOMAINS, cookies: 'native' })
           if (cancelled) return
           setFrame(f)
@@ -208,25 +203,61 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
   useEffect(() => {
     if (!frame) return
     let cancelled = false
-    const isCancelled = () => cancelled
     setLoading(true)
     setError(undefined)
     setLoggedOut(false)
+    setInterrupted(false)
     setRemoteVideo(null)
     ;(async () => {
       await frame.goto(url, { waitUntil: 'load' })
       await waitForContentScript(() => frame.addStyleTag({ content: NETFLIX_OUTER_CSS }))
       if (cancelled) return
       setLoading(false)
-      const isLoggedIn = await checkIsLoggedIn(frame)
-      if (cancelled) return
-      if (!isLoggedIn) {
-        setLoggedOut(true)
-        return
+      let failures = 0
+      let waiting = 0
+      let playing = false
+      let native = false
+      while (!cancelled) {
+        try {
+          const failed = await interruption(frame)
+          if (cancelled) return
+          if (failed) {
+            if (!native) {
+              native = true
+              playing = false
+              setRemoteVideo(null)
+              setInterrupted(true)
+            }
+          } else if (!playing) {
+            const signedOut = await frame.locator(login).exists()
+            if (cancelled) return
+            if (signedOut) {
+              setInterrupted(false)
+              setLoggedOut(true)
+              return
+            }
+            if (await frame.locator('video').exists()) {
+              const video = await frame.locator('video').videoElement()
+              if (cancelled) return
+              native = false
+              playing = true
+              setInterrupted(false)
+              setRemoteVideo(video)
+            } else if (!native && ++waiting >= 50 && !await frame.locator('.watch-video, [data-uia="video-canvas"]').exists()) {
+              if (!cancelled) setLoggedOut(true)
+              return
+            }
+          }
+          failures = 0
+        } catch (error) {
+          // A redirect during Sign Out briefly removes the document. The same frame follows it.
+          if ((error as Error | null)?.name === 'LocatorUnsupportedError' || ++failures >= 10) {
+            if (playing || native) return
+            throw error
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, playing ? 5000 : native ? 500 : 200))
       }
-      const video = await waitForVideoElement(frame, isCancelled)
-      if (cancelled || !video) return
-      setRemoteVideo(video)
     })().catch(err => {
       if (cancelled) return
       console.error('Failed to load Netflix player', err)
@@ -263,7 +294,7 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
 
   // the iframe is always mounted inside the skin's Container so attachFrame has it from the start
   return (
-    <div css={styles}>
+    <div css={styles} data-netflix-error={interrupted || undefined}>
       <NetflixVideoJSPlayer remote={remoteVideo} frame={frame}>
         <iframe
           ref={setIframe}

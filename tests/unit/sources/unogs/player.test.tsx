@@ -84,7 +84,7 @@ describe('its words over the frame', () => {
 
   test('signed out, a line asking to sign in to Netflix and the button opening its login page', async () => {
     lib.extension = true
-    lib.attachFrame.mockResolvedValue({ goto: async () => {}, addStyleTag: async () => {}, locator: (selector: string) => ({ exists: async () => selector.includes('/login') }) })
+    lib.attachFrame.mockResolvedValue({ goto: async () => {}, addStyleTag: async () => {}, locator: (selector: string) => ({ getByText: () => ({ exists: async () => false }), exists: async () => selector.includes('/login') }) })
     const host = render()
     await vi.waitFor(() => expect(host.querySelector('.overlay button')?.textContent).toBe('Open Netflix Login Page'))
     expect(host.querySelector('.overlay')?.textContent).toBe('Sign in to Netflix to watch.Open Netflix Login Page')
@@ -94,11 +94,37 @@ describe('its words over the frame', () => {
     try {
       await startLanguage({ language: 'de', languages: ['de-DE'] })
       lib.extension = true
-      lib.attachFrame.mockResolvedValue({ goto: async () => {}, addStyleTag: async () => {}, locator: (selector: string) => ({ exists: async () => selector.includes('/login') }) })
+      lib.attachFrame.mockResolvedValue({ goto: async () => {}, addStyleTag: async () => {}, locator: (selector: string) => ({ getByText: () => ({ exists: async () => false }), exists: async () => selector.includes('/login') }) })
       const host = render()
       await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toBe('Melde dich bei Netflix an, um zu schauen.Anmeldeseite von Netflix öffnen'))
     } finally {
       await startLanguage({ language: 'en', languages: ['en-US'] })
     }
   })
+})
+
+test('a Netflix interruption takes clicks in the same frame and Sign Out returns to sign-in', async () => {
+  lib.extension = true
+  let state = 'error'
+  const goto = vi.fn(async () => {})
+  const videoElement = vi.fn()
+  lib.attachFrame.mockResolvedValue({
+    goto, addStyleTag: async () => {},
+    locator: (selector: string) => ({
+      getByText: (text: string) => ({ exists: async () => text.includes('F7111') && state === 'error' }),
+      exists: async () => selector.includes('/login') ? state === 'login' : selector.includes('watch-video'),
+      isVisible: async () => { throw new Error('No element matched') },
+      videoElement,
+    }),
+  })
+  const host = render()
+  const frame = host.querySelector('iframe')!
+  await vi.waitFor(() => expect(host.querySelector('[data-netflix-error] iframe')).toBe(frame))
+  expect(host.querySelector('.overlay')).toBeNull()
+  expect(videoElement).not.toHaveBeenCalled()
+  state = 'login'
+  await vi.waitFor(() => expect(host.querySelector('.overlay button')?.textContent).toBe('Open Netflix Login Page'), { timeout: 2500 })
+  expect(host.querySelector('[data-netflix-error]')).toBeNull()
+  expect(host.querySelector('iframe')).toBe(frame)
+  expect(goto).toHaveBeenCalledTimes(1)
 })

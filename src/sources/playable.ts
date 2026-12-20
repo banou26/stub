@@ -44,11 +44,11 @@ const SITE_ACCESS: Readonly<Record<string, SourceAccess>> = {
 export const sourceAccess = (origin: string, declared: SourceAccess): SourceAccess =>
   STREAMING_ORIGINS.has(origin) ? regionalServices.get(origin)?.account ? 'account' : 'none' : SITE_ACCESS[origin] ?? declared
 
-/** Origins whose player works only with the FKN browser extension: on the cloud the watch page asks for it instead of framing the player. */
+/** Origins that require the native backend (extension or Desktop) rather than cloud playback. */
 export const EXTENSION_ONLY_ORIGINS: ReadonlySet<string> = new Set(['nf'])
 
-// Only services that played a title on Desktop belong here. Login alone is insufficient.
-const DESKTOP_PLAYBACK: ReadonlySet<string> = new Set()
+// Netflix requires a native session. Prime Video's requirement still depends on the offer and region.
+const DESKTOP_PLAYBACK: ReadonlySet<string> = new Set(['nf'])
 
 /** What a playable offer requires, independent of the backend the viewer currently has. */
 export const playbackRequirement = (origin: string, url?: string | null): 'extension' | 'either' | undefined => {
