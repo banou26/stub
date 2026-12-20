@@ -891,6 +891,7 @@ export const registerRemoteExtractor = async (
         })
         registered.push({
           origin: meta.origin,
+          originUrl: meta.originUrl,
           name: meta.name,
           icon: meta.icon,
           isApiOnly: true,
@@ -943,6 +944,7 @@ export const registerRemoteExtractor = async (
       joinOpenFanouts(fanouts, entry)
       registered.push({
         origin: meta.origin,
+        originUrl: meta.originUrl,
         name: meta.name,
         icon: meta.icon,
         isApiOnly: meta.isApiOnly,

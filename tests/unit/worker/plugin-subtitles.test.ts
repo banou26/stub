@@ -93,6 +93,7 @@ test('registers subtitlesOnly plugins outside extractors, rejects missing subtit
   const registered = await registerRemoteExtractor(new MessageChannel().port1, PKG_SUBS)
   expect(registered.sources).toEqual([{
     origin: 'opensub-plugin',
+    originUrl: 'https://opensub-plugin.test',
     name: 'OpenSub Plugin',
     icon: null,
     isApiOnly: true,

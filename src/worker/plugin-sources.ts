@@ -60,7 +60,7 @@ export type PluginSourceMeta = {
 export type RejectedSource = { origin: string, reason: string }
 
 /** What the page learns of a source that registered: how Settings names and draws its card, and what Play weighs. */
-export type RegisteredSource = Pick<PluginSourceMeta, 'origin' | 'name' | 'icon' | 'isApiOnly' | 'access'> & {
+export type RegisteredSource = Pick<PluginSourceMeta, 'origin' | 'originUrl' | 'name' | 'icon' | 'isApiOnly' | 'access'> & {
   subtitlesOnly?: true
   hasSubtitles?: true
   hasSubtitlePicker?: true

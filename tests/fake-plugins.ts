@@ -22,10 +22,10 @@ export const SPEC_CONFIGURED_KEY = 'spec.configured'
 export const PANEL_SOURCE = 'npm:@spec/panel'
 
 export const SPEC_PLUGINS: Record<string, Omit<PluginStatus, 'uri'>> = {
-  'npm:@spec/anime-source': { state: 'connected', sources: [{ origin: 'spec-anime', name: 'Spec Anime' }] },
+  'npm:@spec/anime-source': { state: 'connected', sources: [{ origin: 'spec-anime', name: 'Spec Anime', originUrl: 'https://anime.example' }] },
   'npm:@spec/source-family': {
     state: 'connected',
-    sources: [{ origin: 'spec-a', name: 'Spec Releases' }, { origin: 'spec-b', name: 'Spec Batches' }, { origin: 'spec-c', name: 'Spec Archive' }],
+    sources: [{ origin: 'spec-a', name: 'Spec Releases', originUrl: 'https://releases.example/' }, { origin: 'spec-b', name: 'Spec Batches', originUrl: 'https://batches.example/archive/' }, { origin: 'spec-c', name: 'Spec Archive', originUrl: 'javascript:void(0)' }],
     rejected: [{ origin: 'spec-d', reason: 'declares no catalogue' }],
   },
   // the package tests/watch-stage.spec.ts mounts to play its staged releases

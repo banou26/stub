@@ -1758,3 +1758,33 @@ test.describe('in German, Japanese and the pseudo-language', () => {
     expect(englishIn(words, english()).length).toBeGreaterThan(60)
   })
 })
+
+test('source names link to each original site independently of the package and its switches', async ({ page, context }) => {
+  await withSources(page, SPEC_SOURCES)
+  const card = (id: string) => page.locator(`[data-source="${id}"]`).first()
+  for (const [id, href] of [
+    ['anilist', 'https://anilist.co/'],
+    ['spec-anime', 'https://anime.example/'],
+    ['spec-a', 'https://releases.example/'],
+    ['spec-b', 'https://batches.example/archive/'],
+  ]) {
+    const link = card(id!).locator('h4 a')
+    await expect(link).toHaveAttribute('href', href!)
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /noreferrer/)
+  }
+  await expect(card('spec-c').locator('h4')).toHaveText('Spec Archive')
+  await expect(card('spec-c').locator('h4 a')).toHaveCount(0)
+  await expect(card('spec-b').locator('.from')).toHaveText('npm:@spec/source-family')
+  await context.route('https://batches.example/archive/', route => route.fulfill({ contentType: 'text/html', body: '<title>Source site</title>' }))
+  const before = page.url()
+  const popup = page.waitForEvent('popup')
+  await card('spec-b').getByRole('link', { name: 'Spec Batches' }).click()
+  const opened = await popup
+  try {
+    await expect(opened).toHaveURL('https://batches.example/archive/')
+    expect(await opened.evaluate(() => [window.opener, document.referrer])).toEqual([null, ''])
+  } finally { await opened.close() }
+  await expect(page).toHaveURL(before)
+  await expect(card('spec-b').getByRole('switch', { name: 'Spec Batches source' })).toBeChecked()
+})

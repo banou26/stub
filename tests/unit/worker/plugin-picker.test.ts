@@ -18,7 +18,8 @@ afterEach(() => { unregisterRemoteExtractor(PACKAGE) })
 test('a source\'s picker is handed the release playing, and none with none playing', async () => {
   const selectRelease = vi.fn(async (_uris: string[], _options?: { playing?: string }) => 'spec-picker:1')
   port.payload = { sources: [{ origin: 'spec-picker', originUrl: 'https://spec-picker.test', name: 'Spec', isApiOnly: false, resolvers: {}, selectRelease }] }
-  await registerRemoteExtractor(new MessageChannel().port1, PACKAGE)
+  const registered = await registerRemoteExtractor(new MessageChannel().port1, PACKAGE)
+  expect(registered.sources[0]?.originUrl).toBe('https://spec-picker.test')
   expect(await selectRemoteRelease('spec-picker', URIS, 'spec-picker:2')).toBe('spec-picker:1')
   expect(selectRelease).toHaveBeenLastCalledWith(URIS, { playing: 'spec-picker:2' })
   await selectRemoteRelease('spec-picker', URIS)

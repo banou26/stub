@@ -19,6 +19,7 @@ import { readDisabledSources, setSourceEnabled, turnSourcesOn, watchDisabledSour
 import { mergeOrder, readMergeOrder, watchMergeOrder, writeMergeOrder } from '../../sources/merge-order'
 import { DEFAULT_PLAY_ORDER, moved, playOrder, readPlayOrder, watchPlayOrder, writePlayOrder } from '../../sources/play-order'
 import { siteAsks } from '../../site'
+import { safeHttpUrl } from '../../utils/url'
 import { typedPluginUri } from '../../utils/plugin-links'
 import { pluginName } from '../../utils/use-plugin-statuses'
 import { READING_ORIGINS } from '../../worker/graph/plugins/origins'
@@ -134,6 +135,9 @@ const style = css`
 
   .card .order button[aria-disabled='true'] { opacity: 0.35; cursor: default; }
   .card h4 { font-size: 1.5rem; font-weight: 600; overflow-wrap: anywhere; transition: color 0.15s; }
+  .card h4 a { color: inherit; text-decoration: none; }
+  .card h4 a:hover, .card h4 a:focus-visible { text-decoration: underline; text-underline-offset: 0.2em; }
+  .card h4 a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
   .card .from { font-size: 1.2rem; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .card.off h4 { color: rgba(255, 255, 255, 0.5); }
   .card.off .icon { opacity: 0.5; }
@@ -486,11 +490,20 @@ const siteOf = (url: string) => {
   return host.replace(/^www\./, '') + pathname.replace(/\/$/, '')
 }
 
+// A source can supply its own address. Never link to a package URI or a URL with embedded credentials.
+const website = (value?: string) => {
+  const href = safeHttpUrl(value)
+  if (!href) return
+  const { username, password } = new URL(href)
+  return username || password ? undefined : href
+}
+
 type Card = {
   origin: string
   name: string
   /** The site it reads, or the address of the package that added it. */
   from: string
+  website?: string
   icon?: string | null
   /** The origin its icon is drawn as, when stub draws one. */
   drawn?: string
@@ -501,13 +514,13 @@ type Card = {
 // every drawn icon on every site, not only the sources this site asks: Simkl and Watchmode mint `mal`, `anilist` and `cr` handles everywhere.
 // A reading platform's is drawn only in a book's chapter list, so only where the site asks it
 const BUILT_IN: Card[] = builtInSources
-  .map(source => ({ origin: source.origin, name: source.name, from: siteOf(source.url), icon: source.icon, drawn: drawnAs(source.origin), asked: siteAsks(source.origin) }))
+  .map(source => ({ origin: source.origin, name: source.name, from: siteOf(source.url), website: website(source.url), icon: source.icon, drawn: drawnAs(source.origin), asked: siteAsks(source.origin) }))
   .filter(card => card.asked || (card.drawn && !READING_ORIGINS.has(card.origin)))
 
 const addedCards = (plugins: readonly PluginStatus[], subtitlesOnly: boolean): Card[] => plugins.flatMap(plugin => plugin.state === 'connected'
   ? (plugin.sources ?? [])
       .filter(source => Boolean(source.subtitlesOnly) === subtitlesOnly)
-      .map(source => ({ origin: source.origin, name: source.name, from: plugin.uri, icon: source.icon, drawn: subtitlesOnly || source.isApiOnly ? undefined : source.origin, asked: true }))
+      .map(source => ({ origin: source.origin, name: source.name, from: plugin.uri, website: website(source.originUrl), icon: source.icon, drawn: subtitlesOnly || source.isApiOnly ? undefined : source.origin, asked: true }))
   : [])
 
 /**
@@ -526,7 +539,9 @@ const SourceCard = ({ card, on, shown, accounts, place, grab, brief, children }:
           {card.icon ? <OriginIcon icon={card.icon} name={card.name}/> : <span className="letter" aria-hidden="true">{card.name.charAt(0)}</span>}
         </span>
         <div className="title">
-          <h4 ref={heading} tabIndex={-1}>{card.name}</h4>
+          <h4 ref={heading} tabIndex={-1}>
+            {card.website ? <a href={card.website} target="_blank" rel="noopener noreferrer">{card.name}</a> : card.name}
+          </h4>
           <span className="from">{card.from}</span>
         </div>
         {children ? <div className="order">{children}</div> : undefined}
