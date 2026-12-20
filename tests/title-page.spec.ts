@@ -1927,6 +1927,15 @@ test('the preview\'s tracking starts its description\'s column level with the fa
 // seconds later with its TMDB id and seven services without in-app playback (tests/fake-fetch.ts)
 const FILM = 'ag:(anilist:900050)'
 const FILM_SOURCES = ['HIDIVE', 'Hoopla', 'Philo', 'Plex', 'Pluto TV', 'The Roku Channel', 'Tubi']
+// Four public offers in this fixture name the movie. The other three are availability only.
+const filmPlayers = async (row: Locator) => {
+  const links = row.locator('a[href]')
+  await expect(links).toHaveCount(4)
+  expect(await links.evaluateAll(anchors => anchors.map(a => a.getAttribute('href')!.split('/').at(-1)!).sort((a, b) => a.localeCompare(b)))).toEqual([
+    'hoopla:900050.tm900050', 'plex:900050.tm900050', 'pluto:900050.tm900050', 'tubi:900050.tm900050',
+  ])
+  await expect(row.locator('a:not([href^="/watch/"]), [target]')).toHaveCount(0)
+}
 const FILM_VIEWS = [
   { path: `/media/${FILM}`, row: '.modal .main > .sources', below: '.modal [data-relations]' },
   { path: `/title/${FILM}`, row: '.heading > .description ~ .watch', below: '.body > .actions' },
@@ -1969,8 +1978,8 @@ test('a film\'s page lists every place to watch it under its description as the 
     const buttons = page.locator(row).locator('.source')
     await expect(buttons, path).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await buttons.locator('.name').allTextContents()).sort(), path).toEqual(FILM_SOURCES)
-    await expect(page.locator(row).locator('a[href], [target]'), path).toHaveCount(0)
-    expect(await buttons.first().evaluate(look), path).toEqual({ icon: [32, 32], name: ['14.5px', '600'], markers: 0 })
+    await filmPlayers(page.locator(row))
+    expect(await buttons.first().evaluate(look), path).toEqual({ icon: [32, 32], name: ['14.5px', '600'], markers: 1 })
     await expect(page.locator(row).locator('.label'), `${path}: no label`).toHaveCount(0)
     const { lines, slack, roomLeft, inside } = await packing(buttons)
     expect(slack, `${path}: each as wide as what it holds`).toBe(0)
@@ -1993,7 +2002,7 @@ const cardLines = (cards: Locator) => cards.evaluateAll(cards => {
 // HOR-830: design 3's service cards atop the description, smaller (the owner, 2026-10-30: "change the sources row to be
 // the same as the 3: service cards please? but make them a bit smaller, not the same size as they are on the 3")
 // 769 px is the narrowest window with the facts beside the description, 768 the widest with them under it
-test('a film\'s preview draws every place to watch it under its description as cards naming each service, never fewer than two to a line, and with none in stub holds no Play', async ({ page }) => {
+test('a film\'s preview draws every place to watch it under its description as cards naming each service, never fewer than two to a line, and opens exact offers in Stub', async ({ page }) => {
   // four loads, each given the 30 s its wait for the cards allows: JustWatch alone holds each 5 s (tests/fake-fetch.ts),
   // so the four took 24.5 s here, and on half a CPU ran out of the default 30 for the whole test at 768 px (2026-11-02)
   test.setTimeout(120_000)
@@ -2004,13 +2013,14 @@ test('a film\'s preview draws every place to watch it under its description as c
     await expect(cards, `${width}`).toHaveCount(FILM_SOURCES.length, { timeout: 30_000 })
     expect((await cards.locator('.name').allTextContents()).sort()).toEqual(FILM_SOURCES)
     const card = (name: string) => cards.filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })
-    await expect(modal(page).locator('.sources a[href], .sources [target]')).toHaveCount(0)
-    await expect(card('Tubi').locator('.how')).toHaveText('tubitv.com')
-    await expect(cards.locator('.mark')).toHaveCount(0)
+    await filmPlayers(modal(page).locator('.main > .sources'))
+    await expect(card('Tubi').locator('.how')).toHaveText('Plays here')
+    await expect(card('The Roku Channel').locator('.how')).not.toHaveText('Plays here')
+    await expect(cards.locator('.mark')).toHaveCount(4)
     const sizes = await cards.evaluateAll(links => [...new Set(links.map(link => `${Math.round(link.getBoundingClientRect().width)}x${Math.round(link.getBoundingClientRect().height)}`))])
     expect(sizes, `${width}: one size`).toHaveLength(1)
     expect(await cardLines(cards), `${width}`).toEqual({ counts, inside: true })
-    await expect(modal(page).locator('.movie > .actions > .play, .movie > .actions > .play-pending'), `${width}: no Play, nor its place`).toHaveCount(0)
+    await expect(modal(page).locator('.movie > .actions > a.play')).toHaveAttribute('href', /^\/watch\//)
     expect(await overflowX(page)).toBe(0)
   }
 })
@@ -2040,8 +2050,7 @@ test('a film\'s preview holds three cards\' place while JustWatch has not answer
     const gap = await list.evaluate(list => parseFloat(getComputedStyle(list).rowGap))
     const grow = await height(list) - held.list
     expect(grow, `${width}`).toBe(Math.round(((await cardLines(cards)).counts.length - heldLines) * (card.height + gap)))
-    // none of Spec Film's services plays in stub, so Play's held place goes with them: over the trailer on a desktop, on
-    // its own line under the poster on a phone
+    // Play replaces the held place once a regional service names this exact film.
     const shift = await onPage(content) - held.content
     if (width === 1440) expect(shift, 'Play\'s place going over the trailer moves nothing under it').toBe(0)
     expect(await onPage(page.locator(description)), `${width}: the description, over the cards, keeps its place`).toBe(held.description + shift)
@@ -2111,7 +2120,8 @@ test('390 px wide, a film\'s button with a name longer than its row wraps the na
     await name.evaluate(name => { name.textContent = 'A Streaming Service With A Very Long Name, With Ads' })
     expect(await height(buttons.first()), `${path}: the name takes a second line`).toBeGreaterThan(tall)
     expect(await name.evaluate(name => name.scrollWidth <= name.clientWidth), `${path}: none of the name cut off`).toBe(true)
-    await expect(buttons.first().locator('.ext, .play')).toHaveCount(0)
+    await expect(buttons.first().locator('.ext')).toHaveCount(0)
+    await expect(buttons.first().locator('.play')).toHaveCount(1)
     expect((await packing(buttons)).inside, `${path}: none past the row's edge`).toBe(true)
     expect(await overflowX(page), `${path}: nothing runs past the page`).toBe(0)
   }
@@ -2236,11 +2246,12 @@ test.describe('a viewer in Japan', () => {
     await expect(button('Prime Video')).toHaveAttribute('href', /^\/watch\/.+\/amazon:amzn1\.dv\.gti\.900070$/)
     expect(await button('Prime Video').getAttribute('target')).toBeNull()
     await expect(button('Tubi')).toBeVisible()
-    await expect(button('Tubi')).not.toHaveAttribute('href')
+    await expect(button('Tubi')).toHaveAttribute('href', /\/tubi:900070\.tm900070$/)
+    await expect(button('Tubi')).not.toHaveAttribute('target')
     await expect(bar.locator('> a:not(.play), > img'), 'no source beside Play').toHaveCount(0)
     await expect(button('Prime Video').locator('.how')).toHaveText('Plays here')
 
-    await page.addInitScript(key => localStorage.setItem(key, '["amazon"]'), DISABLED_SOURCES_KEY)
+    await page.addInitScript(key => localStorage.setItem(key, '["amazon","tubi"]'), DISABLED_SOURCES_KEY)
     await page.goto(`${origin}/media/${PRIME_FILM}`)
     await expect(button('Prime Video')).toBeVisible({ timeout: 30_000 })
     await expect(button('Prime Video')).not.toHaveAttribute('href')
@@ -2265,12 +2276,13 @@ test.describe('a viewer in Japan', () => {
     const player = page.locator('.player-container')
     const cards = page.locator('.watch-info .list > *')
     await expect(player.locator('iframe'), 'Prime Video plays here for a viewer in Japan').toBeVisible({ timeout: 30_000 })
-    await expect(cards).toHaveCount(1, { timeout: 30_000 })
+    await expect(cards).toHaveCount(2, { timeout: 30_000 })
+    await expect(cards.filter({ hasText: 'Tubi' })).toHaveCount(1)
     const ratio = async () => { const { width, height } = await box(player); return width / height }
     expect(await ratio()).toBeCloseTo(16 / 9, 2)
 
-    // five more, as a title more sources list
-    await cards.first().evaluate(card => { for (let i = 0; i < 5; i++) card.parentElement!.append(card.cloneNode(true)) })
+    // Four more, as a title more sources list.
+    await cards.first().evaluate(card => { for (let i = 0; i < 4; i++) card.parentElement!.append(card.cloneNode(true)) })
     await expect(cards).toHaveCount(6)
     expect(await ratio(), 'the same player with six').toBeCloseTo(16 / 9, 2)
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight))
@@ -2288,10 +2300,11 @@ test.describe('a viewer in Japan', () => {
     expect(await overflowX(page)).toBe(0)
   })
 
-  // HOR-1014: Prime Video plays the film once the viewer signs in, and Tubi has no integrated player, so Play opens nothing and asks
+  // Disable the free Tubi edition to exercise the remaining Prime Video sign-in prompt.
   test('with nothing to play until the viewer signs in, the player\'s place asks, in the player\'s box on a wide window and grown to fit its rows on a phone', async ({ page }) => {
     // asked once every source has answered, the last on its 30 s bound
     test.setTimeout(120_000)
+    await page.addInitScript(key => localStorage.setItem(key, '["tubi"]'), DISABLED_SOURCES_KEY)
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1`)
     const prompt = page.locator('.player-container.no-source')
@@ -2322,6 +2335,13 @@ test.describe('a viewer in Japan', () => {
     }
   })
 
+  test('Play selects the built-in free Tubi edition before requesting a Prime sign-in', async ({ page }) => {
+    // The slowest fixture has a 30 second settlement deadline before Play can select.
+    test.setTimeout(90_000)
+    await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1`)
+    await expect(page).toHaveURL(/\/jw:900070-1\/tubi:900070\.tm900070$/, { timeout: 60_000 })
+  })
+
   // HOR-1033, the owner, 2026-10-26: "if we know that the user has previously logged into CR, then we should ask him to
   // re-log into his account, otherwise we wait for the free source"; Prime Video plays the film once the viewer signs
   // in, and an added source's release with nothing to fix
@@ -2331,6 +2351,7 @@ test.describe('a viewer in Japan', () => {
   ] as const) {
     test(`with a release that plays with nothing to fix, a viewer ${viewer}`, async ({ page }) => {
       test.setTimeout(120_000)
+      await page.addInitScript(key => localStorage.setItem(key, '["tubi"]'), DISABLED_SOURCES_KEY)
       await page.addInitScript(([plugin, list, key, before]) => {
         localStorage.setItem(list, JSON.stringify([plugin]))
         if (before) localStorage.setItem(key, JSON.stringify({ prime: { state: 'signed-out', checkedAt: Date.now(), signedInBefore: true } }))
@@ -3131,9 +3152,12 @@ const watchViews = async (page: Page) => {
   await read()
 
   await page.setViewportSize({ width: 1440, height: 900 })
+  // Leave only the signed-out service for the translated sign-in prompt.
+  await page.evaluate(key => localStorage.setItem(key, '["tubi"]'), DISABLED_SOURCES_KEY)
   await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1`)
   await expect(page.locator('.no-source > h2')).toBeVisible({ timeout: 60_000 })
   await read()
+  await page.evaluate(key => localStorage.removeItem(key), DISABLED_SOURCES_KEY)
   await page.evaluate(([key, plugin]) => localStorage.setItem(key!, JSON.stringify([plugin])), [ENABLED_PLUGINS_KEY, FREE_RELEASES])
   await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1/amazon:amzn1.dv.gti.900070`)
   await expect(page.locator('.watch-info .list button.source')).toBeVisible({ timeout: 60_000 })

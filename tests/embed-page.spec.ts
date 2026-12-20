@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { copyFileSync, createReadStream, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
-import { extname, join } from 'node:path'
+import { extname, join, posix } from 'node:path'
 
 import { packedPaths } from '../scripts/check-npm-entry.mjs'
 
@@ -162,9 +162,25 @@ test('the watch route frames the page beside whichever build runs it', async ({ 
     [...readFileSync(join(pkg, chunk), 'utf8').matchAll(FRAMED)].map(([, , path]) => ({ chunk, url: new URL(path!, `${origin}${PREFIX}${chunk}`).href })),
   )
 
-  // build/index.js is what fkn.app/app runs; the app build's chunk is what anime.fkn.app runs
-  expect(framed.map(({ chunk }) => chunk)).toContain('build/index.js')
-  expect(framed.some(({ chunk }) => chunk.startsWith('build/assets/'))).toBe(true)
+  // An entry may import its watch route in a shared chunk. Check reachability from both
+  // real entry points, never just the presence of embed.html somewhere in the build.
+  const reachesPlayer = (entry: string) => {
+    const seen = new Set<string>()
+    const visit = (file: string): boolean => {
+      if (seen.has(file) || !chunks.includes(file)) return false
+      seen.add(file)
+      if (framed.some(frame => frame.chunk === file)) return true
+      const code = readFileSync(join(pkg, file), 'utf8')
+      const imports = code.matchAll(/\b(?:from|import)\s*\(?\s*["'`](\.\.?\/[^"'`]+\.js)["'`]/g)
+      return [...imports].some(([, path]) => visit(posix.join(posix.dirname(file), path!)))
+    }
+    return visit(entry)
+  }
+  const web = readFileSync(join(pkg, 'build/index.html'), 'utf8').match(/<script[^>]+src="\/(assets\/[^"]+\.js)"/)?.[1]
+  expect(web).toBeTruthy()
+  expect(reachesPlayer('build/index.js')).toBe(true)
+  expect(reachesPlayer('build/' + web)).toBe(true)
+  expect(reachesPlayer('build/missing.js')).toBe(false)
   for (const { url } of framed) {
     expect(url).toBe(`${origin}${PREFIX}build/embed.html`)
     const response = await request.get(url)

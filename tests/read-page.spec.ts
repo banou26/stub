@@ -3706,7 +3706,8 @@ test.describe('two English sources', () => {
     await answerTapas(page, { [tapasAt(EPISODES[3])]: { status: 404 } })
     await page.goto(origin + both(copy(3)))
     await expect(page).toHaveURL(origin + both(episode(EPISODES[3])), { timeout: 30_000 })
-    await expect(line(page).getByRole('link', { name: 'Read on Tapas' })).toBeVisible()
+    // The address changes before Tapas answers. Wait for that second request as for the first.
+    await expect(line(page).getByRole('link', { name: 'Read on Tapas' })).toBeVisible({ timeout: 30_000 })
     expect(await readsOf(page, 3)).toHaveLength(1)
     expect(await episodeReads(page, EPISODES[3])).toHaveLength(1)
     expect((await relayed(page)).filter(url => url.startsWith(`${WEBTOON}/fr/`))).toEqual([])

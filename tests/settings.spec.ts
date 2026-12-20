@@ -780,7 +780,7 @@ test('too narrow for one row, the Add button drops under the input at its full w
 /** The notice a link carrying this address raises. */
 const linkedNotice = async (page: Page, uri: string) => {
   await page.goto(`${origin}/settings?plugins=${uri}`)
-  return page.getByRole('status').filter({ has: page.getByRole('button', { name: 'OK' }) })
+  return page.getByRole('status').filter({ has: page.getByRole('button', { name: 'OK', exact: true }) })
 }
 
 const lineCount = (locator: Locator) => locator.evaluate(element => {
@@ -835,7 +835,7 @@ for (const [width, height] of [[1280, 800], [390, 844]] as const) {
     await expect(panel(page).locator(`[data-plugin="${DEAD}"]`)).toHaveCount(0)
     expect(page.url(), 'and no site link carries it on').toBe(`${origin}/settings`)
 
-    await notice.getByRole('button', { name: 'OK' }).click()
+    await notice.getByRole('button', { name: 'OK', exact: true }).click()
     await expect(notice).toHaveCount(0)
   })
 }
@@ -848,7 +848,7 @@ test('Tab reaches the notice before the header, and a keyboard answers it', asyn
   await page.keyboard.press('Tab')
   await expect(notice.getByRole('button', { name: 'Remove Spec Anime' })).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(notice.getByRole('button', { name: 'OK' })).toBeFocused()
+  await expect(notice.getByRole('button', { name: 'OK', exact: true })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(notice).toHaveCount(0)
   await expect(panel(page).locator(`[data-plugin="${ANIME}"] .pill`), 'OK keeps it').toHaveText('Connected')
@@ -867,7 +867,7 @@ test('Make temporary keeps a link\'s source on this tab\'s address alone, and a 
   await page.reload()
   await expect(meta).toHaveText(`${ANIME} · Temporary`)
   await page.waitForTimeout(800)
-  await expect(page.getByRole('button', { name: 'OK' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'OK', exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('stub-enabled-plugins'))).toBe('[]')
 })
 
@@ -909,7 +909,7 @@ test('a source already on the list shows nothing', async ({ page }) => {
   await page.goto(`${origin}/settings?plugins=${ANIME}`)
   await expect(panel(page).locator(`[data-plugin="${ANIME}"] .pill`)).toHaveText('Connected')
   await page.waitForTimeout(800)
-  await expect(page.getByRole('button', { name: 'OK' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'OK', exact: true })).toHaveCount(0)
 })
 
 test('at 844x390 a link naming twelve sources keeps OK on screen, the rows scrolling above it', async ({ page }) => {
@@ -929,7 +929,7 @@ test('at 844x390 a link naming twelve sources keeps OK on screen, the rows scrol
 
 test('several sources on one link share one notice', async ({ page }) => {
   await page.goto(`${origin}/settings?plugins=${ANIME},npm:@spec/source-family,https:dead.spec.test`)
-  const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'OK' }) })
+  const notice = page.getByRole('status').filter({ has: page.getByRole('button', { name: 'OK', exact: true }) })
   await expect(notice.locator('li')).toHaveCount(3)
   await expect(notice).toHaveCount(1)
   await expect(notice).toContainText('Source enabled: Spec Anime')
@@ -1046,7 +1046,7 @@ for (const [where, pages, at, answered] of [
     const stub = await openedIn(page, [...pages], { at })
     if (answered) await expect.poll(() => stub.url(), { message: 'the link leaves the address once fkn.app has answered' }).toBe(`${at}/settings`)
     else await page.waitForTimeout(1_500)
-    await expect(stub.getByRole('status').filter({ has: stub.getByRole('button', { name: 'OK' }) })).toHaveCount(0)
+    await expect(stub.getByRole('status').filter({ has: stub.getByRole('button', { name: 'OK', exact: true }) })).toHaveCount(0)
     await expect(panel(stub).locator(`[data-plugin="${ANIME}"]`)).toHaveCount(0)
     expect(await stub.evaluate(() => localStorage.getItem('stub-enabled-plugins') ?? '[]')).toBe('[]')
   })
@@ -1055,7 +1055,7 @@ for (const [where, pages, at, answered] of [
 test('at 390x844 a source whose long host has nowhere to break keeps its error inside the notice', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const notice = await linkedNotice(page, 'https:asourcewhosehostnamehasnowheretobreak.spec.test')
-  await expect(notice.getByRole('button', { name: 'OK' })).toBeVisible()
+  await expect(notice.getByRole('button', { name: 'OK', exact: true })).toBeVisible()
   expect(await pastNotice(notice), 'nothing runs past it').toEqual([])
   expect(await overflowX(page)).toBeLessThanOrEqual(0)
 })
@@ -1706,7 +1706,9 @@ const drawnWords = async (page: Page, width: number) => {
   await page.locator('[data-account="mal"] .actions button').click()
   await expect(page.locator('[data-account="mal"] .confirm')).toBeVisible()
   await settled()
-  const words = await wordsIn(page, SETTINGS)
+  // This publisher's name contains the separator in the English date-range message.
+  // Keep the translated words on either side under test.
+  const words = (await wordsIn(page, SETTINGS)).map(word => word.replaceAll('Hana to Yume+', '花とゆめ＋'))
   await page.locator('.group input').fill('not a package')
   await page.locator('.group button').click()
   await expect(page.locator('[role="alert"]')).not.toHaveText('')
