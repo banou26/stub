@@ -1,7 +1,7 @@
 import type { AccountsProps } from './accounts'
 
 import { css } from '@emotion/react'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { siteAsks } from '../../site'
@@ -10,10 +10,19 @@ import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
 import { readAutoPause, setAutoPause, watchAutoPause } from '../../tracking/auto-pause-setting'
 import { useSetting } from '../../utils/use-setting'
 import { ConfirmAction } from './confirm'
+import { PauseReview } from './pause-review'
 import { Switch, switchesStyle } from './playback'
 
 const layout = css`
   margin-block-end: 1rem;
+  .automatic {
+    padding: 1.4rem 1.6rem;
+    background: rgba(255,255,255,.02);
+    border: 1px solid rgba(255,255,255,.1);
+    border-radius: .8rem;
+  }
+  .automatic label.switch { padding: 0; border: 0; background: none; margin-block-end: 1.2rem; }
+  .automatic button { min-height: 4rem; }
   .switch small { display: block; margin-block-start: .3rem; font-size: 1.2rem; font-weight: normal; opacity: .8; }
 `
 
@@ -29,6 +38,13 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
   const [canImport, setCanImport] = useState(() => importAllowed(sites))
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState<Action>()
+  const [review, setReview] = useState(false)
+  const check = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (!review && returnFocus.current) check.current?.focus()
+    returnFocus.current = false
+  }, [review])
   const [version, setVersion] = useState(0)
   const pending = useRef<{ action: Action, task: AbortController } | null>(null)
   const saved = intl.formatMessage({ id: 'Saved', defaultMessage: 'Saved' })
@@ -39,6 +55,7 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
     const cancel = () => {
       pending.current?.task.abort()
       pending.current = null
+      setReview(false)
       setBusy(undefined)
       setStatus('')
     }
@@ -109,10 +126,18 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
 
   return (
     <div css={[switchesStyle, layout]} data-setting="tracking-activity">
-      <Switch on={automatic} set={on => { void run(on ? 'enable' : 'disable') }} disabled={!!busy}>
-        <span>{intl.formatMessage({ id: 'Pause inactive titles after one month', defaultMessage: 'Pause inactive titles after one month' })}
-          <small>{['Stub', 'AniList', 'MyAnimeList'].join(' · ')}</small></span>
-      </Switch>
+      <div className="automatic">
+        <Switch on={automatic} set={on => { setReview(false); void run(on ? 'enable' : 'disable') }} disabled={!!busy}>
+          <span>{intl.formatMessage({ id: 'Pause inactive titles after one month', defaultMessage: 'Pause inactive titles after one month' })}
+            <small>{['Stub', 'AniList', 'MyAnimeList'].join(' · ')}</small></span>
+        </Switch>
+        {review
+          ? <PauseReview sites={sites} close={() => { returnFocus.current = true; setReview(false) }}/>
+          : <button type="button" className="secondary" disabled={!!busy} ref={check}
+            onClick={() => { setStatus(''); setReview(true) }}>
+            {intl.formatMessage({ id: 'Check now', defaultMessage: 'Check now' })}
+          </button>}
+      </div>
       <div className="actions">
         {canImport && <button type="button" disabled={!!busy} className="secondary" onClick={() => void run('import')}>
           {intl.formatMessage({ id: 'Import AniList history', defaultMessage: 'Import AniList history' })}

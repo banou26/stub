@@ -6,6 +6,7 @@ export const AUTO_PAUSE_MEDIA = gql(`
     media(input: $input) {
       _id
       uri
+      titles { title }
       settled
       type
       categories

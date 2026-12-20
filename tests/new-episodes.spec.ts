@@ -660,3 +660,58 @@ test('unfinished, unlisted videos keep their own bars and links through Home and
   await expect(page.getByText('Unlisted series', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Unlisted film', { exact: true })).toHaveCount(0)
 })
+
+test('Check now previews an old anime before changing the device list and works with automatic pause off', async ({ page }) => {
+  test.setTimeout(140_000)
+  await page.setViewportSize({ width: 320, height: 780 })
+  await page.route(origin + '/seed', route => route.fulfill({ contentType: 'text/html', body: '<body></body>' }))
+  await page.goto(origin + '/seed')
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const folder = await (await root.getDirectoryHandle('tracking', { create: true })).getDirectoryHandle('v1', { create: true })
+    const write = async (directory: FileSystemDirectoryHandle, name: string, data: unknown) => {
+      const out = await (await directory.getFileHandle(name, { create: true })).createWritable()
+      await out.write(JSON.stringify(data))
+      await out.close()
+    }
+    const device = 'preview-device'
+    const entry = (id: number, title: string, at: number) => {
+      const field = (value: string | number) => ({ value, stamp: { at, by: device } })
+      return { id: String(id), ids: ['anilist:' + id], fields: {
+        title: field(title), status: field('WATCHING'), progress: field(2), type: field('TV'),
+      } }
+    }
+    await write(folder, 'device.json', { id: device, scope: 'device', uploaded: 0 })
+    await write(await folder.getDirectoryHandle('devices', { create: true }), device + '.json', {
+      version: 1, device, clock: Date.now(), entries: [
+        entry(1, 'Cowboy Bebop', Date.now() - 45 * 86400_000),
+        entry(154587, 'Frieren', Date.now()),
+      ],
+    })
+  })
+  const status = () => page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory()
+    const folder = await (await (await root.getDirectoryHandle('tracking')).getDirectoryHandle('v1')).getDirectoryHandle('devices')
+    const data = JSON.parse(await (await (await folder.getFileHandle('preview-device.json')).getFile()).text())
+    return Object.fromEntries(data.entries.map((entry: { id: string, fields: { status: { value: string } } }) => [entry.id, entry.fields.status.value]))
+  })
+  await page.goto(origin + '/settings#tracking')
+  const check = page.getByRole('button', { name: 'Check now' })
+  const panel = page.locator('[data-pause-review]')
+  await check.click()
+  const title = panel.getByRole('listitem')
+  await expect(panel.getByRole('status')).toContainText('Titles to pause', { timeout: 60_000 })
+  await expect(title).toHaveCount(1)
+  await expect(title).toContainText('Cowboy Bebop')
+  await expect(title).toContainText('Watching → Paused')
+  await expect(title).toContainText('Stub')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+  expect(await status()).toEqual({ 1: 'WATCHING', 154587: 'WATCHING' })
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(check).toBeFocused()
+  await check.click()
+  await panel.getByRole('button', { name: 'Pause listed titles' }).click({ timeout: 60_000 })
+  await expect(panel.getByRole('status')).toHaveText('Done', { timeout: 50_000 })
+  expect(await status()).toEqual({ 1: 'PAUSED', 154587: 'WATCHING' })
+  await expect(page.getByRole('switch', { name: /Pause inactive/ })).not.toBeChecked()
+})

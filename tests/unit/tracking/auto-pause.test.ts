@@ -20,6 +20,7 @@ const row = (...answers: ReturnType<typeof answer>[]) => ({
 const target = row(answer('stub'))
 const state = { now, disabled: [], cards: [], points: [] }
 const media: Media = {
+  titles: [],
   _id: 'ag:(anilist:5)', uri: 'ag:(anilist:5,mal:71)', type: MediaType.Tv, categories: [MediaCategory.Anime, MediaCategory.Series],
   status: MediaStatus.Finished, settled: true, episodes: [], episodeCount: 12,
 }

@@ -4,16 +4,14 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { useLocation } from 'wouter'
 import { useMutation, useSubscription } from 'urql'
 
-import { ListStatus, Medium } from '../generated/graphql'
+import { Medium } from '../generated/graphql'
 import { listsBooks } from '../site'
 import { readDisabledSources } from '../sources/disabled-sources'
-import { pauseCandidates, pausesFor } from '../tracking/auto-pause'
+import { currentPauses, PAUSE_LOCK, PAUSE_TIMEOUT, pauseCandidates, pauseMediaInput, pauseSnapshot, pauseVariables } from '../tracking/auto-pause'
 import { readAutoPause, watchAutoPause } from '../tracking/auto-pause-setting'
 import { viewerPrefs } from '../tracking/compact-prefs'
 import { useNow } from '../utils/use-now'
 import { useSetting } from '../utils/use-setting'
-import { readWatchCards } from '../utils/watch-cards'
-import { readPositions, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../utils/watch-positions'
 import { AUTO_PAUSE_MEDIA } from './auto-pause-query'
 import { SAVE_LIST_ENTRY } from './media-tracking-query'
 import { VIEWER_LISTS } from './viewer-lists-query'
@@ -32,22 +30,16 @@ const watchVisibility = (listener: () => void) => {
     window.removeEventListener('offline', listener)
   }
 }
-const snapshot = () => ({
-  now: Date.now(), cards: readWatchCards(), disabled: [
-    ...readDisabledSources(),
-    ...Object.entries(viewerPrefs.read().targets).flatMap(([id, enabled]) => enabled ? [] : [id]),
-  ],
-})
 
 const Check = ({ job: { row, medium }, done }: { job: Job, done: () => void }) => {
   const [result] = useSubscription({
-    query: AUTO_PAUSE_MEDIA, variables: { input: { uri: row.uri, ...medium === Medium.Book ? { units: true } : {} } },
+    query: AUTO_PAUSE_MEDIA, variables: { input: pauseMediaInput(row.uri, medium) },
   })
   const [, save] = useMutation(SAVE_LIST_ENTRY)
   const active = useRef(true)
   const started = useRef(false)
   useEffect(() => {
-    const timer = setTimeout(() => { if (!started.current) done() }, 45_000)
+    const timer = setTimeout(() => { if (!started.current) done() }, PAUSE_TIMEOUT)
     return () => { active.current = false; clearTimeout(timer) }
   }, [])
   useEffect(() => {
@@ -57,15 +49,14 @@ const Check = ({ job: { row, medium }, done }: { job: Job, done: () => void }) =
     if (!media?.settled) return
     started.current = true
     const run = async () => {
-      const points = readPositions(medium === Medium.Book ? READER_POSITIONS_KEY : WATCH_POSITIONS_KEY)
-      for (const { tracker, guard } of pausesFor(row, medium, media, { ...snapshot(), points })) {
+      for (const target of currentPauses(row, medium, media)) {
         if (!active.current || !visible() || !readAutoPause()) return
-        if (readDisabledSources().includes(tracker) || viewerPrefs.read().targets[tracker] === false) continue
-        await save({ input: { uri: row.uri, medium, trackers: [tracker], entry: { status: ListStatus.Paused }, autoPause: guard } })
+        if (readDisabledSources().includes(target.tracker) || viewerPrefs.read().targets[target.tracker] === false) continue
+        await save(pauseVariables(row.uri, medium, target))
       }
     }
     const write = navigator.locks
-      ? navigator.locks.request('stub:auto-pause', { ifAvailable: true }, async lock => { if (lock) await run() })
+      ? navigator.locks.request(PAUSE_LOCK, { ifAvailable: true }, async lock => { if (lock) await run() })
       : run()
     void write.catch(() => {}).finally(() => { if (active.current) done() })
   }, [result])
@@ -74,7 +65,8 @@ const Check = ({ job: { row, medium }, done }: { job: Job, done: () => void }) =
 
 const Queue = () => {
   const [path] = useLocation()
-  const away = !useSetting(visible, watchVisibility) || /^\/(watch|read|party)(\/|$)/.test(path)
+  // Leave the viewer time to open the preview or turn automatic pausing off.
+  const away = !useSetting(visible, watchVisibility) || /^\/(watch|read|party|settings)(\/|$)/.test(path)
   const [{ data: video }] = useSubscription({ query: VIEWER_LISTS, pause: away })
   const [{ data: books }] = useSubscription({ query: VIEWER_LISTS, variables: { medium: Medium.Book }, pause: away || !listsBooks() })
   const [job, setJob] = useState<Job>()
@@ -87,7 +79,7 @@ const Queue = () => {
   useEffect(() => {
     if (away) { setJob(undefined); return }
     if (job || now < next.current || !readAutoPause()) return
-    const state = snapshot()
+    const state = pauseSnapshot()
     const pick = (lists: Lists, medium: Medium) => {
       if (!lists || lists.lists.some(list => list.state === 'LOADING')) return
       for (const row of lists.rows) {

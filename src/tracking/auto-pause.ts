@@ -2,13 +2,17 @@ import type { AutoPauseMediaSubscription, ViewerListsSubscription } from '../gen
 import type { KeptPosition } from '../utils/watch-positions'
 import type { WatchCard } from '../utils/watch-card-data'
 
+import { ListStatus, Medium as MediaKind } from '../generated/graphql'
 import { releasedAtOf } from '../router/home/episodes'
 import { namesSameWork } from '../router/home/modal-media'
 import { mediumOfCategories, siteLists } from '../site'
 import { issueKey, mangaPlusTitle } from '../sources/reading/manga-plus'
+import { readDisabledSources } from '../sources/disabled-sources'
+import { viewerPrefs } from './compact-prefs'
 import { monthAfter } from '../utils/month-after'
 import { isPartialDate, parseReleaseDate } from '../utils/release-date'
-import { lastPlayedAt } from '../utils/watch-cards'
+import { lastPlayedAt, readWatchCards } from '../utils/watch-cards'
+import { readPositions, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../utils/watch-positions'
 
 type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
 type Media = NonNullable<AutoPauseMediaSubscription['media']>
@@ -19,7 +23,29 @@ type Snapshot = {
   cards: readonly WatchCard[]
   points: readonly KeptPosition[]
 }
-const supported = new Set(['stub', 'anilist', 'mal'])
+export const PAUSE_LOCK = 'stub:auto-pause'
+export const PAUSE_TIMEOUT = 45_000
+export const pauseTrackers: ReadonlySet<string> = new Set(['stub', 'anilist', 'mal'])
+
+/** Manual checks and the background queue use the same preferences, positions and write guards. */
+export const pauseSnapshot = () => ({
+  now: Date.now(), cards: readWatchCards(), disabled: [
+    ...readDisabledSources(),
+    ...Object.entries(viewerPrefs.read().targets).flatMap(([id, enabled]) => enabled ? [] : [id]),
+  ],
+})
+
+export const pauseMediaInput = (uri: string, medium: MediaKind) =>
+  ({ uri, ...medium === MediaKind.Book ? { units: true } : {} })
+
+export const currentPauses = (row: Row, medium: MediaKind, media: Media) =>
+  pausesFor(row, medium, media, {
+    ...pauseSnapshot(), points: readPositions(medium === MediaKind.Book ? READER_POSITIONS_KEY : WATCH_POSITIONS_KEY),
+  })
+
+export const pauseVariables = (uri: string, medium: MediaKind, { tracker, guard }: ReturnType<typeof pausesFor>[number]) =>
+  ({ input: { uri, medium, trackers: [tracker], entry: { status: ListStatus.Paused }, autoPause: guard } })
+
 const finished = (status?: string | null) => status === 'FINISHED' || status === 'CANCELLED'
 const inactive = (at: number, now: number) => at > 0 && monthAfter(at) <= now
 
@@ -27,7 +53,7 @@ const inactive = (at: number, now: number) => at > 0 && monthAfter(at) <= now
 export const pauseCandidates = (row: Row, medium: Medium, state: Omit<Snapshot, 'points'>) => {
   if (row.type === 'MOVIE' || row.type === 'NOVEL' || row.mediaStatus === 'NOT_YET_RELEASED') return []
   const candidates = row.answers.flatMap(({ tracker, state: status, entry, episodeCount }) => {
-    if (!supported.has(tracker.id) || state.disabled.includes(tracker.id) || status !== 'LISTED' || !tracker.canWrite
+    if (!pauseTrackers.has(tracker.id) || state.disabled.includes(tracker.id) || status !== 'LISTED' || !tracker.canWrite
       || (tracker.statuses && !tracker.statuses.some(value => value === 'PAUSED'))
       || entry?.status !== 'WATCHING' || !entry.updatedAt || !inactive(Date.parse(entry.activityAt ?? entry.updatedAt), state.now)) return []
     return [{ tracker: tracker.id, count: entry.episodeCount ?? episodeCount, guard: {

@@ -8,7 +8,7 @@ const harness = vi.hoisted(() => ({
   on: false,
   targets: {} as Record<string, boolean>,
   change: (() => {}) as () => void,
-  path: '/settings',
+  path: '/',
   now: 0,
   videos: [] as unknown[],
   books: [] as unknown[],
@@ -60,7 +60,7 @@ afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
   harness.on = false
   harness.targets = {}
-  harness.path = '/settings'
+  harness.path = '/'
   harness.now = 0
   harness.queried.length = 0
   harness.videos = []
@@ -113,6 +113,9 @@ test('the current player, an offline tab and a disabled setting do no background
   const host = draw()
   expect(harness.queried).toEqual([])
   harness.path = '/read/anilist:2/ch:1'
+  await tick(host)
+  expect(harness.queried).toEqual([])
+  harness.path = '/settings'
   await tick(host)
   expect(harness.queried).toEqual([])
   harness.path = '/'

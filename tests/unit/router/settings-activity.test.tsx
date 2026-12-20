@@ -9,7 +9,10 @@ const testData = vi.hoisted(() => ({
   read: vi.fn(async (_sessions: object, _signal: AbortSignal): Promise<unknown[]> => []),
   save: vi.fn(async () => 1),
   clear: vi.fn(async () => {}),
+  subscription: vi.fn(),
+  mutation: vi.fn(),
 }))
+vi.mock('urql', () => ({ useClient: () => testData }))
 vi.mock('../../../src/worker', () => ({
   trackingDevice: async () => testData.device,
   importTrackingHistory: testData.save,
@@ -41,6 +44,8 @@ beforeEach(() => {
   testData.connected = true
   testData.device = 'device-a'
   vi.clearAllMocks()
+  testData.subscription.mockReset()
+  testData.mutation.mockReset()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => store.set(key, value),
@@ -53,6 +58,188 @@ afterEach(() => {
 })
 const open = async () => act(async () => { host = mount(withIntl(<ActivitySettings sites={sites}/>)) })
 const press = async (label: string) => act(async () => { button(host, label)!.click() })
+
+const inactive = (uri: string, title: string, trackers: string[]) => ({
+  uri, summary: { title }, type: 'TV',
+  answers: trackers.map(id => ({
+    tracker: { id, name: id === 'mal' ? 'MyAnimeList' : id === 'anilist' ? 'AniList' : 'Stub', canWrite: true },
+    state: 'LISTED', entry: { _id: id + uri, updatedAt: '2020-01-01T00:00:00Z', status: 'WATCHING', progress: 2 },
+  })),
+})
+const respond = (...answers: unknown[]) => ({
+  subscribe: (next: (answer: unknown) => void) => {
+    for (const result of answers) next(result)
+    return { unsubscribe: vi.fn() }
+  },
+})
+const lists = (rows: unknown[]) => respond({ data: { viewerLists: { rows, lists: [] } } })
+const media = (uri: string, changes = {}) => respond(
+  { data: { media: { uri, settled: false } } },
+  { data: { media: { uri, settled: true, status: 'FINISHED', categories: ['ANIME'], type: 'TV', episodes: [], ...changes } } },
+)
+
+test('Check now previews only eligible titles and trackers before a separate explicit pause', async () => {
+  const first = inactive('anilist:1', 'Frieren', ['stub', 'anilist', 'mal', 'simkl'])
+  const caughtUp = inactive('anilist:2', 'Waiting for episode 3', ['stub'])
+  const reading = inactive('anilist:3', 'Witch Hat Atelier', ['anilist'])
+  setSourceEnabled('mal', false)
+  testData.subscription.mockImplementation((_document, { medium, input }) => {
+    if (!input) return medium === 'BOOK' ? lists([reading]) : lists([first, caughtUp])
+    if (input.uri === caughtUp.uri) return media(input.uri, { status: 'RELEASING' })
+    if (input.uri === reading.uri) return media(input.uri, { type: 'MANGA', categories: ['MANGA'] })
+    return media(input.uri)
+  })
+  testData.mutation.mockImplementation((_document, { input }) => ({
+    toPromise: async () => ({ data: { saveListEntry: [{ tracker: input.trackers[0], outcome: 'SAVED' }] } }),
+  }))
+  await open()
+  expect(testData.subscription).not.toHaveBeenCalled()
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  const rows = [...host.querySelectorAll('li')].map(item => item.textContent)
+  expect(rows).toHaveLength(2)
+  expect(rows[0]).toMatch(/Frieren.*Watching.*Paused.*Stub.*AniList/)
+  expect(rows[0]).not.toMatch(/MyAnimeList|simkl/)
+  expect(rows[1]).toMatch(/Witch Hat Atelier.*Reading.*Paused.*AniList/)
+  expect(host.textContent).not.toContain('Waiting for episode 3')
+  expect(testData.mutation).not.toHaveBeenCalled()
+  expect(readAutoPause()).toBe(false)
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledTimes(3))
+  expect(testData.mutation.mock.calls.map(([, { input }]) => input)).toMatchObject([
+    { uri: first.uri, medium: 'VIDEO', trackers: ['stub'], entry: { status: 'PAUSED' }, autoPause: { id: 'stubanilist:1', progress: 2 } },
+    { uri: first.uri, trackers: ['anilist'] },
+    { uri: reading.uri, medium: 'BOOK', trackers: ['anilist'] },
+  ])
+  expect(readAutoPause()).toBe(false)
+})
+
+test('an empty check, a failed check and a canceled check are distinct and never edit a list', async () => {
+  testData.subscription.mockImplementation(() => lists([]))
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(host.textContent).toContain('No titles to pause'))
+  await press('Close')
+  testData.subscription.mockImplementation(() => respond({ error: new Error('offline') }))
+  await press('Check now')
+  await vi.waitFor(() => expect(host.textContent).toContain('Check incomplete'))
+  expect(host.textContent).not.toContain('No titles to pause')
+  await press('Close')
+  const unsubscribe = vi.fn()
+  testData.subscription.mockImplementation(() => ({ subscribe: () => ({ unsubscribe }) }))
+  await press('Check now')
+  await press('Cancel')
+  expect(unsubscribe).toHaveBeenCalled()
+  expect(button(host, 'Check now')).toBeTruthy()
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('a catalogue fallback without the requested ID is incomplete, not an empty list', async () => {
+  testData.subscription.mockImplementation((_query, { medium, input }) => input
+    ? media('ag:(offline:mal-1)', { status: null })
+    : lists(medium === 'BOOK' ? [] : [inactive('anilist:1', 'Cowboy Bebop', ['stub'])]))
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(host.textContent).toContain('Check incomplete'))
+  expect(button(host, 'Pause listed titles')).toBeFalsy()
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('a tracker or account switch invalidates the preview and a new playback protects the title at confirmation', async () => {
+  const uri = 'anilist:1'
+  testData.subscription.mockImplementation((_query, { medium, input }) => input
+    ? media(uri)
+    : lists(medium === 'BOOK' ? [] : [inactive(uri, 'Cowboy Bebop', ['stub', 'mal'])]))
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  await act(async () => testData.account({ switched: true }))
+  expect(button(host, 'Pause listed titles')).toBeFalsy()
+  await press('Check now')
+  await act(async () => setSourceEnabled('mal', false))
+  expect(button(host, 'Check now')).toBeTruthy()
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  store.set('stub.player.continue', JSON.stringify([{ uri, at: Date.now() }]))
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(host.textContent).toContain('Not saved.'))
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('an unavailable tracker after a successful pause preserves the first result', async () => {
+  const uri = 'anilist:1'
+  testData.subscription.mockImplementation((_query, { medium, input }) => input
+    ? media(uri)
+    : lists(medium === 'BOOK' ? [] : [inactive(uri, 'Cowboy Bebop', ['stub', 'mal'])]))
+  testData.mutation.mockReturnValueOnce({ toPromise: async () => ({ data: { saveListEntry: [{ tracker: 'stub', outcome: 'SAVED' }] } }) })
+    .mockReturnValueOnce({ toPromise: async () => { throw new Error('unavailable') } })
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(host.querySelector('li')?.textContent).toMatch(/Stub · Paused.*MyAnimeList · Not saved/))
+})
+
+test('the preview holds the automatic writer lock through review and releases it on close', async () => {
+  let held = false
+  const request = vi.fn(async (_name: string, _options: object, run: (lock: object) => Promise<void>) => {
+    held = true
+    try { await run({}) } finally { held = false }
+  })
+  vi.stubGlobal('navigator', { locks: { request } })
+  const uri = 'anilist:1'
+  testData.subscription.mockImplementation((_query, { medium, input }) => input
+    ? media(uri)
+    : lists(medium === 'BOOK' ? [] : [inactive(uri, 'Cowboy Bebop', ['stub'])]))
+  await open()
+  await act(async () => { await setAutoPause(true) })
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  expect(request.mock.calls[0]?.[0]).toBe('stub:auto-pause')
+  expect(held).toBe(true)
+  await press('Close')
+  expect(held).toBe(false)
+  expect(testData.mutation).not.toHaveBeenCalled()
+  expect(readAutoPause()).toBe(true)
+  await act(async () => { await setAutoPause(false) })
+})
+
+test('an unfinished scan shows matches as they arrive but cannot apply a partial scan', async () => {
+  const uri = 'anilist:1'
+  const rows = [inactive(uri, 'Cowboy Bebop', ['stub']), inactive('anilist:2', 'Later', ['stub'])]
+  const unsubscribe = vi.fn()
+  testData.subscription.mockImplementation((_query, { medium, input }) => {
+    if (!input) return lists(medium === 'BOOK' ? [] : rows)
+    return input.uri === uri ? media(uri) : { subscribe: () => ({ unsubscribe }) }
+  })
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(host.textContent).toContain('Cowboy Bebop'))
+  expect(host.textContent).toContain('2 / 2')
+  expect(button(host, 'Pause listed titles')).toBeFalsy()
+  await press('Cancel')
+  expect(unsubscribe).toHaveBeenCalledOnce()
+  expect(host.textContent).not.toContain('Cowboy Bebop')
+  expect(testData.mutation).not.toHaveBeenCalled()
+})
+
+test('a tracker change during confirmation stops the remaining writes, even on the same title', async () => {
+  const uri = 'anilist:1'
+  testData.subscription.mockImplementation((_query, { medium, input }) => input
+    ? media(uri)
+    : lists(medium === 'BOOK' ? [] : [inactive(uri, 'Cowboy Bebop', ['stub', 'mal'])]))
+  const pending = Promise.withResolvers<object>()
+  testData.mutation.mockReturnValue({ toPromise: () => pending.promise })
+  await open()
+  await press('Check now')
+  await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
+  await press('Pause listed titles')
+  await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledOnce())
+  await act(async () => testData.account({ switched: true }))
+  await act(async () => pending.resolve({ data: { saveListEntry: [{ tracker: 'stub', outcome: 'SAVED' }] } }))
+  expect(testData.mutation).toHaveBeenCalledOnce()
+  expect(button(host, 'Check now')).toBeTruthy()
+})
 
 test('automatic changes require opt-in and stop when the tracker moves', async () => {
   await open()
