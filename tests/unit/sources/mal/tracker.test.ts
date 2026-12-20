@@ -1140,3 +1140,41 @@ describe('a BOOK question', () => {
     expect(await listsAs(target, 'BOOK')).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:mal', state: 'PAUSED' }] })
   })
 })
+
+test('an automatic pause checks the live Watching list and refuses a deleted, edited or moved entry', async () => {
+  const row = { ...AIR_GEAR, anime_id: 857, status: 1, updated_at: 1_600_000_000, is_rewatching: 0, num_watched_episodes: 2 }
+  for (const change of ['removed', 'edited', 'completed', 'unchanged']) {
+    const { target, state, writes } = setup({ rows: [row] })
+    const entry = (await first(target, AIR)).entry
+    if (change === 'removed') state.rows.delete(857)
+    if (change === 'edited') state.rows.set(857, { ...row, num_watched_episodes: 3 })
+    if (change === 'completed') state.rows.set(857, { ...row, status: 2 })
+    const result = await yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, {
+      input: { uri: AIR, trackers: ['mal'], entry: { status: 'PAUSED' }, autoPause: {
+        id: entry._id, updatedAt: entry.updatedAt, progress: entry.progress,
+      } },
+    }).toPromise()
+    expect(result.data.saveListEntry[0].outcome).toBe(change === 'unchanged' ? 'SAVED' : 'REFUSED')
+    if (change === 'unchanged') expect(writes()[0]?.steps).toEqual([{ kind: 'edit', fields: { anime_id: 857, status: 3 } }])
+    else expect(writes()).toEqual([])
+  }
+})
+
+test('an automatic pause rechecks Watching after waiting for a previous save', async () => {
+  const row = { ...AIR_GEAR, anime_id: 857, status: 1, updated_at: 1_600_000_000, is_rewatching: 0, num_watched_episodes: 2 }
+  const { target, state, waits, holdNextWait, writes } = setup({ rows: [row, COWBOY_BEBOP] })
+  const entry = (await first(target, AIR)).entry
+  expect(await save(target, BEBOP, { score: 80 })).toMatchObject({ outcome: 'SAVED' })
+  const release = holdNextWait()
+  const pending = yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, {
+    input: { uri: AIR, trackers: ['mal'], entry: { status: 'PAUSED' }, autoPause: {
+      id: entry._id, updatedAt: entry.updatedAt, progress: entry.progress,
+    } },
+  }).toPromise()
+  try {
+    await vi.waitFor(() => expect(waits).toContain(WRITE_GAP_MS))
+    state.rows.set(857, { ...row, num_watched_episodes: 3 })
+  } finally { release() }
+  expect((await pending).data.saveListEntry[0].outcome).toBe('REFUSED')
+  expect(writes()).toHaveLength(1)
+})

@@ -1,12 +1,13 @@
 // The MyAnimeList tracker's resolvers over whatever session and clock they are handed, so a test serves
 // them over a fake MyAnimeList; ./tracker.ts hands them the worker's.
 
-import type { ListEntryInput, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { AutoPauseGuard, ListEntryInput, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { CatalogLookup, CatalogueTarget } from '../../tracking/identity'
 import type { PageApi, SiteSession } from '../../tracking/site-session'
 import type { MalListRequest, MalListStatus, MalPageApi, MalWrite } from './session-page'
 import type { SaveTurn } from './pacing'
 
+import { unchangedForPause } from '../../tracking/auto-pause-guard'
 import { forPage, type Said } from '../../i18n/said'
 import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../../tracking/collect'
@@ -386,18 +387,28 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     }
   }
 
-  const save = async (ctx: MalTrackerContext, medium: Medium, animeId: number, input: ListEntryInput, turn: SaveTurn): Promise<WriteOutcome[]> => {
+  const save = async (ctx: MalTrackerContext, medium: Medium, animeId: number, input: ListEntryInput, turn: SaveTurn, guard?: AutoPauseGuard | null): Promise<WriteOutcome[]> => {
     const until = pacer.pausedUntil()
     if (until) return outcome('FAILED', waitMessage(until))
     const found = await indexOf(ctx, medium, FRESH_FOR_WRITE_MS)
     if (found.kind !== 'data') return notReadable(found)
     const { user } = found.data
     let before = found.data.rows.get(animeId)
+    if (guard) {
+      // Progress can change during the gap between writes. Read the full Watching
+      // list after that wait, since recent changes can also omit an older removal.
+      await turn.ready()
+      const epoch = lists[medium].epoch
+      const current = await readWhole(ctx, medium, user, [1])
+      if (current.kind !== 'data') return notReadable(current)
+      before = current.data.find(item => item.animeId === animeId)
+      if (!before || epoch !== lists[medium].epoch || !unchangedForPause(guard, input, listEntryOf(user, before))) return outcome('REFUSED', null)
+    }
     const plan = planWrite(animeId, before, input, medium)
     if ('error' in plan) return outcome('REFUSED', plan.error)
     if ('noop' in plan) return outcome('SAVED', null, before ? listEntryOf(user, before) : null)
 
-    await turn.ready()
+    if (!guard) await turn.ready()
     const mine = ++lists[medium].epoch
     let sentAny = false
     let accepted = true
@@ -560,7 +571,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
     Mutation: {
       saveListEntry: async (
         _parent: unknown,
-        { input }: { input: { uri: string, entry: ListEntryInput, medium?: Medium | null } },
+        { input }: { input: { uri: string, autoPause?: AutoPauseGuard | null, entry: ListEntryInput, medium?: Medium | null } },
         ctx: MalTrackerContext,
       ): Promise<WriteOutcome[]> => {
         try {
@@ -569,7 +580,7 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
           const target = await targetOf(input.uri, medium, ctx)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => save(ctx, medium, target.id, input.entry, turn))
+          return await saves.run(turn => save(ctx, medium, target.id, input.entry, turn, input.autoPause))
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }

@@ -1,15 +1,16 @@
 // The stub tracker's resolvers over a journal it is handed, so a test can serve them over a journal
 // kept in memory. ./tracker.ts hands them this device's.
 
-import type { ListEntry, ListItem, Medium, MediaType, Resolvers, Tracker, TrackerAnswer, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { AutoPauseGuard, ListEntry, ListItem, Medium, MediaType, Resolvers, Tracker, TrackerAnswer, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { SessionScope } from '../../tracking/account-link'
 import type { Found, Journal, JournalEntry, Patch } from '../../tracking/journal'
 
+import { unchangedForPause } from '../../tracking/auto-pause-guard'
 import { forPage, type Said } from '../../i18n/said'
 import { answerId, changes, errorAnswer } from '../../tracking/collect'
 import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { catalogFor, entryMediaUri, identify, newEntryIdentity, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
-import { entryMedium, foundOf, liveValues, patchFrom } from '../../tracking/journal'
+import { compareStamps, entryMedium, foundOf, liveValues, patchFrom } from '../../tracking/journal'
 import { joinOnIds, ownList } from '../../tracking/lists'
 import { STUB_ICON } from './icon'
 
@@ -41,6 +42,18 @@ export const stubTrackerAt = (where: SessionScope): Tracker =>
 
 const iso = (at: number | undefined) => at ? new Date(at).toISOString() : null
 
+// The entry can span several devices. Score and cover edits change updatedAt without moving playback.
+const lastActivity = (entries: JournalEntry[]) => {
+  let newest = 0
+  for (const { fields, deleted } of entries) {
+    for (const key of ['status', 'progress', 'progressVolumes', 'rewatchCount'] as const) {
+      const stamp = fields[key]?.stamp
+      if (stamp && compareStamps(stamp, deleted) > 0) newest = Math.max(newest, stamp.at)
+    }
+  }
+  return iso(newest)
+}
+
 const listEntryOf = (entry: JournalEntry, values: Found & { state: 'LISTED' | 'NOT_LISTED' }): ListEntry => ({
   _id: `${STUB_TRACKER_ID}:${entry.id}`,
   tracker: STUB_TRACKER_ID,
@@ -53,6 +66,7 @@ const listEntryOf = (entry: JournalEntry, values: Found & { state: 'LISTED' | 'N
   rewatchCount: values.values.rewatchCount ?? null,
   progressVolumes: values.values.progressVolumes ?? null,
   updatedAt: iso(values.updatedAt),
+  activityAt: lastActivity(values.entries),
   url: null,
   title: values.values.title ?? null,
   cover: values.values.cover ?? null,
@@ -172,7 +186,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
   Mutation: {
     saveListEntry: async (
       _parent: unknown,
-      { input }: { input: { uri: string, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, countryOfOrigin?: string | null, volumeCount?: number | null, medium?: Medium | null } },
+      { input }: { input: { uri: string, autoPause?: AutoPauseGuard | null, entry: Parameters<typeof patchFrom>[0], title?: string | null, cover?: string | null, episodeCount?: number | null, type?: MediaType | null, countryOfOrigin?: string | null, volumeCount?: number | null, medium?: Medium | null } },
       ctx: StubTrackerContext
     ): Promise<WriteOutcome[]> => {
       try {
@@ -183,7 +197,10 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
         if ('error' in patch) return refused(patch.error)
         const journal = await open()
         if (input.medium === 'BOOK' ? !leavesBook(journal, identity as Writable, patch.patch) : patch.patch.bookType) return refused(NO_ID)
-        await journal.save(identity as Writable, patch.patch)
+        const guard = input.autoPause
+        await journal.save(identity as Writable, patch.patch, guard
+          ? found => unchangedForPause(guard, input.entry, answerFor(input.uri, found, stubTracker, input.medium).entry)
+          : undefined)
         const found = journal.find(identity)
         return [{ tracker: STUB_TRACKER_ID, outcome: 'SAVED', entry: answerFor(input.uri, found).entry ?? null, error: null }]
       } catch (error) {

@@ -30,6 +30,7 @@ import { OPEN_IN_NEW_TAB_KEY } from '../../../src/utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from '../../../src/utils/watch-source-view'
 import { CHAPTER_VIEW_KEY } from '../../../src/utils/chapter-view'
 import { READER_AMBIENT_KEY, READER_DISPLAY_KEY, READER_MODE_KEY, READER_WIDTH_KEY } from '../../../src/utils/reader-view'
+import { AUTO_PAUSE_KEY } from '../../../src/tracking/auto-pause-setting'
 import { CONTINUE_WATCHING_KEY, KEPT_WATCH_CARDS } from '../../../src/utils/watch-card-data'
 import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../../src/utils/watch-positions'
 import { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } from '../../../src/social/choices'
@@ -53,6 +54,7 @@ describe('what stub keeps per viewer', () => {
     expect(byId('connected-sites').keys).toEqual({ store: 'local', names: [CONNECTED_KEY, TRAKT_SESSION_GEN_KEY] })
     expect(byId('site-status').keys).toEqual({ store: 'local', names: [SITE_STATUS_KEY] })
     expect(byId('player').keys).toEqual({ store: 'local', names: [PLAYER_VOLUME_KEY] })
+    expect(byId('auto-pause').keys).toEqual({ store: 'local', names: [AUTO_PAUSE_KEY] })
     expect(byId('positions').keys).toEqual({ store: 'local', names: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, CONTINUE_WATCHING_KEY, ACCOUNT_POSITIONS_KEY] })
     expect(byId('party-name').keys).toEqual({ store: 'session', names: [PARTY_NAME_KEY] })
     expect(byId('party-invite').keys).toEqual({ store: 'session', names: [PARTY_SESSION_KEY] })

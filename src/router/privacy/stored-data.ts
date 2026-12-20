@@ -7,6 +7,7 @@ import { UPDATE_RELOADS_KEY } from '../../update/gate'
 import { ACCOUNT_PLUGINS_KEY, ACCOUNT_VALUES_KEY, ENABLED_PLUGINS_KEY, PLUGIN_VALUES_KEY, TAB_VALUES_KEY } from '../../plugin-list'
 import { ACCOUNT_SETTINGS_KEY } from '../../settings-store'
 import { SETTINGS_KEYS } from '../../settings-sync'
+import { AUTO_PAUSE_KEY } from '../../tracking/auto-pause-setting'
 import { CONTINUE_WATCHING_KEY, KEPT_WATCH_CARDS } from '../../utils/watch-card-data'
 import { CONNECTED_KEY } from '../../tracking/connections'
 import { SITE_STATUS_KEY } from '../../tracking/site-status'
@@ -61,6 +62,14 @@ export const STORED: readonly StoredItem[] = [
     where: `${LOCAL}, and your FKN account's storage while you are signed in, encrypted in this browser before it is stored`,
     lasts: `Until you change them. ${ACCOUNT_COPY}`,
     keys: { store: 'local', names: [...SETTINGS_KEYS, ACCOUNT_SETTINGS_KEY] },
+  },
+  {
+    id: 'auto-pause',
+    title: 'Automatic pause',
+    what: 'If you turn this on, Stub checks for new episodes and chapters and can pause inactive titles after one month on your Stub, AniList and MyAnimeList lists. It remembers which local tracker profile opted in.',
+    where: LOCAL,
+    lasts: 'Until you turn it off or clear this site’s data',
+    keys: { store: 'local', names: [AUTO_PAUSE_KEY] },
   },
   {
     id: 'connected-sites',

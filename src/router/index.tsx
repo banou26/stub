@@ -29,6 +29,7 @@ import ReadBook from './read/book'
 import Party from './party'
 import Debug from './debug'
 import NotFound from './not-found'
+import AutoPause from '../components/auto-pause'
 import PartySync from '../components/party-sync'
 import PartyCursor from '../components/party-cursor'
 import PartyChat from '../components/party-chat'
@@ -109,6 +110,7 @@ const RouterRoot = () => (
         <Pages/>
       </main>
       <Footer/>
+      <AutoPause/>
       <PartySync/>
       <PartyCursor/>
       <PartyChat/>

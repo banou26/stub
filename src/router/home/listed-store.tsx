@@ -35,10 +35,20 @@ const RELEASES = gql(`
 type Answer = NonNullable<NewEpisodesReleasesSubscription['media']>
 
 /** Asks stub's merged data what is out of one work, and hands each answer to `onAnswer`. */
-const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, media: Answer) => void }) => {
-  const [{ data }] = useSubscription({ query: RELEASES, variables: { input: { uri } } })
+const StoreAsk = ({ uri, onAnswer, skip }: {
+  uri: string, onAnswer: (uri: string, media: Answer) => void, skip?: (uri: string) => void
+}) => {
+  const [{ data, error }] = useSubscription({ query: RELEASES, variables: { input: { uri } } })
   const media = data?.media
-  useEffect(() => { if (media) onAnswer(uri, media) }, [media])
+  useEffect(() => {
+    if (media) onAnswer(uri, media)
+    else if (error || media === null) skip?.(uri)
+  }, [media, error])
+  useEffect(() => {
+    if (!skip) return
+    const timer = setTimeout(() => skip(uri), 45_000)
+    return () => clearTimeout(timer)
+  }, [uri, !!skip])
   return null
 }
 
@@ -50,13 +60,24 @@ const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, medi
  * `error` the lists' subscription error, and `asking` whether an asked work has not settled yet: a reader that must not
  * wait forever builds its own deadline from them, where `reading` waits for every one.
  */
-export const useListedStore = (pause = false, include?: (row: { uri: string, type?: string | null }) => boolean) => {
+export const useListedStore = (pause = false, include?: (row: { uri: string, type?: string | null }) => boolean, includeOlder = false) => {
   const now = new Date(useNow())
   const [{ data, error }] = useSubscription({ query: VIEWER_LISTS, pause })
   const [stored, setStored] = useState<Record<string, Answer>>({})
   const listed = data?.viewerLists?.rows
   const rows = useMemo(() => pause || !listed ? [] : include ? listed.filter(include) : listed, [pause, listed, include])
-  const asked = useMemo(() => askedOfStore(rows, now), [rows])
+  const recent = useMemo(() => askedOfStore(rows, now), [rows])
+  // With auto-pause on, Continue also shows older Watching titles. Look up missing
+  // release dates one at a time, without starting those requests for the calendar.
+  const [skipped, setSkipped] = useState(new Set<string>())
+  const skip = (uri: string) => setSkipped(previous => new Set(previous).add(uri))
+  const older = useMemo(() => {
+    if (!includeOlder) return []
+    const known = new Set(recent)
+    return askedOfStore(rows, now, true).filter(row => !known.has(row))
+  }, [rows, recent, includeOlder])
+  const next = older.find(row => !skipped.has(row.uri) && !stored[row.uri]?.settled)
+  const asked = next ? [...recent, next] : recent
   // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
   const onAnswer = (uri: string, media: Answer) => setStored(held => ({ ...held, [uri]: { ...media, settled: media.settled || held[uri]?.settled } }))
   const lists = data?.viewerLists?.lists
@@ -66,7 +87,7 @@ export const useListedStore = (pause = false, include?: (row: { uri: string, typ
   return {
     rows,
     stored,
-    asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer}/>),
+    asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer} skip={row === next ? skip : undefined}/>),
     lists,
     error,
     asking,

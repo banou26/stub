@@ -437,3 +437,37 @@ describe("the stub tracker's whole list", () => {
     expect(await asked('VIDEO')).toEqual([['Monster', 3]])
   })
 })
+
+test('a guarded pause only edits an unchanged Stub entry and never recreates a deleted one', async () => {
+  const uri = 'ag:(anilist:1)'
+  for (const change of ['removed', 'progress', 'unchanged']) {
+    const { target } = stubServer()
+    const before = (await save(target, uri, { status: 'WATCHING', progress: 2 })).data.saveListEntry[0].entry
+    if (change === 'removed') await yogaClient(target).mutation(DELETE_LIST_ENTRY_DOCUMENT, { input: { uri, trackers: ['stub'] } }).toPromise()
+    if (change === 'progress') await save(target, uri, { progress: 3 })
+    const result = await save(target, uri, { status: 'PAUSED' }, { autoPause: { id: before._id, updatedAt: before.updatedAt, progress: 2 } })
+    const shown = answerOf(await watch(target, uri).next())
+    expect(result.data.saveListEntry[0].outcome).toBe(change === 'unchanged' ? 'SAVED' : 'FAILED')
+    if (change === 'removed') expect(shown.state).toBe('NOT_LISTED')
+    else expect(shown.entry).toMatchObject(change === 'progress' ? { status: 'WATCHING', progress: 3 } : { status: 'PAUSED', progress: 2 })
+  }
+})
+
+test('a later score changes the concurrency guard, but only playback and status reset the inactivity clock', async () => {
+  const previous = now
+  try {
+    const { target } = stubServer()
+    const uri = 'ag:(anilist:1)'
+    const played = (await save(target, uri, { status: 'WATCHING', progress: 2 })).data.saveListEntry[0].entry
+    now = Date.now() - 60_000
+    const rated = (await save(target, uri, { score: 75 })).data.saveListEntry[0].entry
+    expect(rated.activityAt).toBe(played.updatedAt)
+    expect(rated.updatedAt).not.toBe(played.updatedAt)
+    const pause = (entry: { _id: string, updatedAt: string }) => save(target, uri, { status: 'PAUSED' },
+      { autoPause: { id: entry._id, updatedAt: entry.updatedAt, progress: 2 } })
+    expect((await pause(played)).data.saveListEntry[0].outcome).toBe('FAILED')
+    const paused = (await pause(rated)).data.saveListEntry[0]
+    expect(paused).toMatchObject({ outcome: 'SAVED', entry: { score: 75, progress: 2, status: 'PAUSED' } })
+    expect(paused.entry.activityAt).toBe(paused.entry.updatedAt)
+  } finally { now = previous }
+})

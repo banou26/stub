@@ -376,11 +376,12 @@ export const journalOver = (
       })
     },
     /** Write `patch` to the entry this media is tracked under, creating it when there is none. */
-    save: (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>, patch: Patch) =>
+    save: (identity: Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>, patch: Patch, guard?: (found: Found) => boolean) =>
       commit((own, stamp, list) => {
         // the entry written most recently takes the write, whichever device made it; the others still
         // read through `combine`, and every field this write sets is newer than anything they hold
         const found = newestFirst(list.entries.filter(matches(identity)))
+        if (guard && !guard(foundOf(found))) throw new Error('The list entry changed')
         const target = found[0]
         const base = target ? ownCopy(own, target) : { id: uuid(), ...newEntryIdentity(identity), fields: {} }
         const fields = { ...base.fields }

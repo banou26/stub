@@ -134,6 +134,7 @@ test('#tracking keeps the Home row optional and Social switches off without Soci
   const toggles = [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')]
   expect(toggles.map(input => [input.closest('label')?.textContent, isOn(input)])).toEqual([
     ['Show Coming up and For you on Home', false],
+    ['Pause inactive titles after one monthStub · AniList · MyAnimeList', false],
     ['Post to Social', false],
     ['Share live activity on Social', false],
   ])

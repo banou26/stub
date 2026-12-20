@@ -25,6 +25,7 @@ vi.mock('../../../src/tracking/fkn-cloud-live', () => ({
 }))
 
 const { setSourceEnabled } = await import('../../../src/sources/disabled-sources')
+const { readAutoPause, autoPauseAccountChanged, setAutoPause } = await import('../../../src/tracking/auto-pause-setting')
 const { ActivitySettings } = await import('../../../src/router/settings/activity')
 const sites = {
   isConnected: () => testData.connected,
@@ -52,6 +53,18 @@ afterEach(() => {
 })
 const open = async () => act(async () => { host = mount(withIntl(<ActivitySettings sites={sites}/>)) })
 const press = async (label: string) => act(async () => { button(host, label)!.click() })
+
+test('automatic changes require opt-in and stop when the tracker moves', async () => {
+  await open()
+  expect(readAutoPause()).toBe(false)
+  await act(async () => { await setAutoPause(true) })
+  expect(readAutoPause()).toBe(true)
+  testData.device = 'device-b'
+  await act(async () => { autoPauseAccountChanged() })
+  expect(readAutoPause()).toBe(false)
+  await act(async () => { await setAutoPause(false) })
+  expect(store.size).toBe(0)
+})
 
 test('import is explicit and clear needs confirmation, with no write to a remote tracker', async () => {
   await open()

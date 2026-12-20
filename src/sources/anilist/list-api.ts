@@ -193,17 +193,17 @@ const NOT_A_REWATCH_COUNT = forPage.formatMessage({ id: 'The rewatch count has t
  *   AniList, so a null one is left as it is.
  * - `private` is never sent, so an entry the viewer keeps private stays private.
  *
- * The mutation keys on `mediaId` alone, AniList numbering anime and manga in one space. `type` picks the
+ * `entryId` updates that list entry only. Otherwise the mutation uses the media ID. `type` picks the
  * fields the answer reads back, and only a MANGA save sends or checks `progressVolumes`, so an anime's save
  * is what it was before books whatever the entry names.
  */
-export const saveRequest = (mediaId: number, entry: ListEntryInput, type: AnilistType = 'ANIME'): { request: SessionRequest } | { error: Said } => {
+export const saveRequest = (mediaId: number, entry: ListEntryInput, type: AnilistType = 'ANIME', entryId?: number): { request: SessionRequest } | { error: Said } => {
   const book = type === 'MANGA'
   if (!isCount(entry.progress) || (book && !isCount(entry.progressVolumes))) return { error: NOT_A_PROGRESS }
   if (!isCount(entry.rewatchCount)) return { error: NOT_A_REWATCH_COUNT }
   if (entry.score != null && !(Number.isInteger(entry.score) && entry.score >= 0 && entry.score <= 100)) return { error: NOT_A_SCORE }
   const named = (field: keyof ListEntryInput) => field in entry && entry[field] !== undefined
-  const args: [name: string, type: string, value: unknown][] = [['mediaId', 'Int', mediaId]]
+  const args: [name: string, type: string, value: unknown][] = [entryId == null ? ['mediaId', 'Int', mediaId] : ['id', 'Int', entryId]]
   if (entry.status != null) args.push(['status', 'MediaListStatus', TO_ANILIST[entry.status]])
   if (named('progress')) args.push(['progress', 'Int', entry.progress ?? 0])
   if (book && named('progressVolumes')) args.push(['progressVolumes', 'Int', entry.progressVolumes ?? 0])

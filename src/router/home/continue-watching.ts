@@ -44,13 +44,13 @@ const listedShare = (work: ListRow, next: number, media: Answer | undefined, poi
  */
 export const continueWatching = (
   rows: readonly ListRow[], stored: Record<string, Answer>, cards: readonly WatchCard[], points: KeptPosition[],
-  now: Date, category: HomeTab, listsReady: boolean,
+  now: Date, category: HomeTab, listsReady: boolean, includeOlder = false,
 ): Episode[] => {
   const byId = new Map<string, ListRow>()
   for (const row of rows) for (const id of videoKeys(row.uri)) byId.set(id, row)
   const listed = new Map<string, Episode>()
   const unlisted: Episode[] = []
-  for (const episode of newEpisodes(rows, row => releasedOf(row, stored[row.uri], now), now)) {
+  for (const episode of newEpisodes(rows, row => releasedOf(row, stored[row.uri], now), now, includeOlder)) {
     const { work, next } = episode
     const media = stored[work.uri]
     if (fits(categoriesOf(work, media), category)) {

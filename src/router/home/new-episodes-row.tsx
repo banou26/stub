@@ -9,6 +9,8 @@ import { css } from '@emotion/react'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
+import { readAutoPause, watchAutoPause } from '../../tracking/auto-pause-setting'
+import { useSetting } from '../../utils/use-setting'
 import { usePositions } from '../../utils/watch-positions'
 import { useWatchCards } from '../../utils/watch-cards'
 import { WatchProgress } from '../../components/watch-progress'
@@ -93,11 +95,12 @@ const episodeStyle = css`
  */
 export const useNewEpisodes = (category: HomeTab = null) => {
   const now = new Date(useNow())
-  const { rows, stored, asks, reading, listsReady } = useListedStore()
+  const includeOlder = useSetting(readAutoPause, watchAutoPause)
+  const { rows, stored, asks, reading, listsReady } = useListedStore(false, undefined, includeOlder)
   const cards = useWatchCards()
   const points = usePositions()
   return {
-    episodes: continueWatching(rows, stored, cards, points, now, category, listsReady),
+    episodes: continueWatching(rows, stored, cards, points, now, category, listsReady, includeOlder),
     asks,
     reading,
     schedule: { rows, stored, reading, now: now.getTime() },

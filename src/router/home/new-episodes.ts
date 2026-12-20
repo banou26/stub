@@ -46,10 +46,10 @@ export const releasedByTrackers = (work: ListedWork, now: Date): Released | unde
 
 /**
  * The works whose episodes out stub's merged data is asked for: Watching, with nothing out by the trackers' word,
- * and airing by it or changed in the last RECENT_MS, the only ones the row could hold.
+ * and airing or changed in the last RECENT_MS unless auto-pause manages inactive titles.
  */
-export const askedOfStore = <W extends ListedWork>(works: readonly W[], now: Date): W[] =>
-  works.filter(work => isWatching(work) && !releasedByTrackers(work, now) && (airs(work) || isRecent(work, now)))
+export const askedOfStore = <W extends ListedWork>(works: readonly W[], now: Date, includeOlder = false): W[] =>
+  works.filter(work => isWatching(work) && !releasedByTrackers(work, now) && (includeOlder || airs(work) || isRecent(work, now)))
 
 /**
  * What stub's merged data says is out of a work, by the rule the title page dims unreleased episodes with, save that
@@ -88,13 +88,13 @@ export const releasedOf = (work: ListedWork, media: StoredWork | undefined, now:
 
 /**
  * The new episodes: Watching and Rewatching works with more episodes out than watched, that still air or changed in
- * the last RECENT_MS, the newest first (by the newest episode out when known, else the entry's last change). `next`
+ * the last RECENT_MS, also older ones with auto-pause on. Newest episode first, else latest list edit. `next`
  * is the episode to watch, `count` how many are out past the watched ones.
  */
-export const newEpisodes = <W extends ListedWork>(works: readonly W[], released: (work: W) => Released | undefined, now: Date) =>
+export const newEpisodes = <W extends ListedWork>(works: readonly W[], released: (work: W) => Released | undefined, now: Date, includeOlder = false) =>
   works
     .flatMap(work => {
-      const out = isWatching(work) && (airs(work) || isRecent(work, now)) ? released(work) : undefined
+      const out = isWatching(work) && (includeOlder || airs(work) || isRecent(work, now)) ? released(work) : undefined
       const progress = work.summary.progress ?? 0
       if (!out || out.count <= progress) return []
       return [{ work, next: progress + 1, count: out.count - progress, at: Date.parse(out.at ?? work.summary.updatedAt ?? '') || 0 }]

@@ -1,11 +1,12 @@
 // The AniList tracker's resolvers over whatever session and clock they are handed, so a test serves
 // them over recorded answers; ./tracker.ts hands them the worker's.
 
-import type { ListItem, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
+import type { AutoPauseGuard, ListItem, Medium, Resolvers, TrackerAnswer, TrackerState, Tracking, WriteOutcome } from '../../generated/schema/types.generated'
 import type { CatalogLookup, CatalogueTarget } from '../../tracking/identity'
 import type { PageApi, SiteSession, SiteSessionResult } from '../../tracking/site-session'
 import type { SessionPageApi, SessionRequest, SessionResponse } from './session-page'
 
+import { unchangedForPause } from '../../tracking/auto-pause-guard'
 import { forPage, saidOf, type Said } from '../../i18n/said'
 import { trackingId } from '../../tracking/aggregate'
 import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../../tracking/collect'
@@ -390,7 +391,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     Mutation: {
       saveListEntry: async (
         _parent: unknown,
-        { input }: { input: { uri: string, entry: Parameters<typeof saveRequest>[1], medium?: Medium | null } },
+        { input }: { input: { uri: string, autoPause?: AutoPauseGuard | null, entry: Parameters<typeof saveRequest>[1], medium?: Medium | null } },
         ctx: AnilistTrackerContext,
       ): Promise<WriteOutcome[]> => {
         try {
@@ -398,7 +399,21 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
           const type = anilistTypeOf(input.medium)
-          const built = saveRequest(target.id, input.entry, type)
+          // The list subscription can be several minutes old. Use the live entry ID, never
+          // an upsert by media ID, so even a deletion during this request cannot recreate it.
+          let existing: number | undefined
+          if (input.autoPause) {
+            if (pacer.pausedUntil()) return outcome('REFUSED', null)
+            const fresh = await ask<TrackingData>(ctx, { query: trackingQuery(type), variables: { mediaId: target.id } }, ctx.request.signal)
+            if (fresh.kind !== 'data') return notWritten(fresh)
+            const media = fresh.data.Media
+            const entry = media?.mediaListEntry
+            if (!fresh.data.Viewer || media?.id !== target.id || !entry || !Number.isSafeInteger(entry.id)
+              || !unchangedForPause(input.autoPause, input.entry, listEntryOf(media, entry)) || pacer.pausedUntil()) return outcome('REFUSED', null)
+            existing = entry.id
+            answeredAs(type, media)
+          }
+          const built = saveRequest(target.id, input.entry, type, existing)
           if ('error' in built) return outcome('REFUSED', built.error)
           // the mutation keys on the id alone, so a BOOK save at an anime's id would write the viewer's anime entry
           if (type === 'MANGA' && !mangas.has(target.id)) {

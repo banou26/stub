@@ -1284,6 +1284,30 @@ const tracking = async (page: Page, social: object | null = ALLOWED, seed: Recor
   await expect(page.locator('[data-setting="social"]')).toBeVisible()
 }
 
+test('automatic pause requires a local opt-in that survives reload and can be withdrawn', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 320, height: 800 })
+  await tracking(page, null)
+  const section = page.locator('[data-setting="tracking-activity"]')
+  const control = section.getByRole('switch', { name: /Pause inactive titles after one month/ })
+  const stored = () => page.evaluate(() => localStorage.getItem('stub.tracking.auto-pause'))
+  await expect(control).toBeVisible()
+  await expect(control).not.toBeChecked()
+  await expect(section).toContainText('Stub · AniList · MyAnimeList')
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  expect(await stored()).toBeNull()
+  await section.locator('label.switch').click()
+  await expect(section.getByRole('status')).toHaveText('Saved', { timeout: 30_000 })
+  await expect(control).toBeChecked()
+  expect(await stored()).toBeTruthy()
+  await page.reload()
+  await expect(control).toBeChecked({ timeout: 30_000 })
+  await section.locator('label.switch').click()
+  await expect(section.getByRole('status')).toHaveText('Saved')
+  await expect(control).not.toBeChecked()
+  expect(await stored()).toBeNull()
+})
+
 test('Stub history stays separate from Social, asks before clearing, and only offers an enabled AniList connection', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const section = page.locator('[data-setting="tracking-activity"]')

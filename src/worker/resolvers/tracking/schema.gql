@@ -114,6 +114,8 @@ type ListEntry {
   completedAt: FuzzyDate
   rewatchCount: Int
   updatedAt: Date
+  """Latest status or progress edit, when the tracker distinguishes it from a score or display update."""
+  activityAt: Date
   url: String
   title: String
   cover: String
@@ -184,7 +186,17 @@ input ListEntryInput {
   progressVolumes: Int
 }
 
+"""An existing Watching entry that may be paused only if it is still unchanged."""
+input AutoPauseGuard {
+  id: ID!
+  updatedAt: String!
+  progress: Int
+  progressVolumes: Int
+}
+
 input SaveListEntryInput {
+  """For automatic pauses only. Refuse a missing, changed or different account's entry."""
+  autoPause: AutoPauseGuard
   uri: ID!
   """
   The trackers this write goes to, and the only ones. No tracker is written to because it is

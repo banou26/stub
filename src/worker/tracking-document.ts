@@ -19,6 +19,7 @@ const ENTRY = `
   completedAt { year month day }
   rewatchCount
   updatedAt
+  activityAt
   url
   title
   cover

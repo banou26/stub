@@ -1254,3 +1254,21 @@ describe('a BOOK question', () => {
     expect((await listsAs(target, 'BOOK').next()).data.viewerLists).toMatchObject({ _id: 'book:viewerLists', lists: [{ _id: 'list:book:anilist', state: 'PAUSED' }] })
   })
 })
+
+test('an automatic pause reads the current entry, then edits its list ID only and never adds by media ID', async () => {
+  const before = { ...FRIEREN_ENTRY, updatedAt: 1_600_000_000 }
+  const autoPause = { id: 'anilist:' + before.id, updatedAt: new Date(before.updatedAt * 1000).toISOString(), progress: before.progress }
+  for (const entry of [null, { ...before, status: 'PAUSED' }, { ...before, id: 7 }, { ...before, progress: 18 }, before]) {
+    const { target, asked } = setup({
+      StubTracking: () => response({ data: { Viewer: VIEWER, Media: { ...FRIEREN, mediaListEntry: entry } } }),
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: { ...before, status: 'PAUSED', media: FRIEREN } } }),
+    })
+    const result = await yogaClient(target).mutation(SAVE_LIST_ENTRY_DOCUMENT, {
+      input: { uri: 'anilist:154587', trackers: ['anilist'], entry: { status: 'PAUSED' }, autoPause },
+    }).toPromise()
+    const accepted = entry === before
+    expect(result.data.saveListEntry[0].outcome).toBe(accepted ? 'SAVED' : 'REFUSED')
+    expect(asked.map(call => call.operation)).toEqual(accepted ? ['StubTracking', 'StubSaveListEntry'] : ['StubTracking'])
+    if (accepted) expect(asked[1]!.variables).toEqual({ id: before.id, status: 'PAUSED' })
+  }
+})

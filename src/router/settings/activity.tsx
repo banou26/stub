@@ -1,14 +1,23 @@
 import type { AccountsProps } from './accounts'
 
+import { css } from '@emotion/react'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { siteAsks } from '../../site'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { onTrackerAccountChange } from '../../tracking/fkn-cloud-live'
+import { readAutoPause, setAutoPause, watchAutoPause } from '../../tracking/auto-pause-setting'
+import { useSetting } from '../../utils/use-setting'
 import { ConfirmAction } from './confirm'
+import { Switch, switchesStyle } from './playback'
 
-type Action = 'clear' | 'import'
+const layout = css`
+  margin-block-end: 1rem;
+  .switch small { display: block; margin-block-start: .3rem; font-size: 1.2rem; font-weight: normal; opacity: .8; }
+`
+
+type Action = 'clear' | 'import' | 'enable' | 'disable'
 
 const importAllowed = (sites: AccountsProps['sites']) =>
   siteAsks('anilist') && sites.isConnected('anilist') && !readDisabledSources().includes('anilist')
@@ -16,6 +25,7 @@ const importAllowed = (sites: AccountsProps['sites']) =>
 /** Personal tracker controls stay available when Social is offline or has no profile. */
 export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
   const intl = useIntl()
+  const automatic = useSetting(readAutoPause, watchAutoPause)
   const [canImport, setCanImport] = useState(() => importAllowed(sites))
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState<Action>()
@@ -65,6 +75,11 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
     setBusy(action)
     setStatus('')
     try {
+      if (action === 'enable' || action === 'disable') {
+        await setAutoPause(action === 'enable')
+        if (!task.signal.aborted) setStatus(saved)
+        return
+      }
       const worker = await import('../../worker')
       const device = await worker.trackingDevice()
       task.signal.throwIfAborted()
@@ -93,12 +108,16 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
   }
 
   return (
-    <div className="row" data-setting="tracking-activity">
+    <div css={[switchesStyle, layout]} data-setting="tracking-activity">
+      <Switch on={automatic} set={on => { void run(on ? 'enable' : 'disable') }} disabled={!!busy}>
+        <span>{intl.formatMessage({ id: 'Pause inactive titles after one month', defaultMessage: 'Pause inactive titles after one month' })}
+          <small>{['Stub', 'AniList', 'MyAnimeList'].join(' · ')}</small></span>
+      </Switch>
       <div className="actions">
         {canImport && <button type="button" disabled={!!busy} className="secondary" onClick={() => void run('import')}>
           {intl.formatMessage({ id: 'Import AniList history', defaultMessage: 'Import AniList history' })}
         </button>}
-        {busy === 'import' ? <button type="button" className="secondary" disabled>{clear}</button>
+        {busy && busy !== 'clear' ? <button type="button" className="secondary" disabled>{clear}</button>
           : <ConfirmAction key={version} label={clear} confirmLabel={clear} busyLabel={saving}
             question={intl.formatMessage({ id: 'Clear Stub’s watch and reading history? Your lists stay unchanged.', defaultMessage: 'Clear Stub’s watch and reading history? Your lists stay unchanged.' })}
             onConfirm={() => run('clear')}/>}
