@@ -1192,7 +1192,22 @@ const Watch = () => {
     navigate(search ? `${target}?${search}` : target, { replace: true })
   }, [bareSeason, params.episodeUri, params.sourceUri, search, navigate])
   useAutoPick(bareSeason ? undefined : pick, { ...params, guest, cannotPlay, search }, navigate)
-  useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search))
+  const playingTitle = playing?.titles?.at(0)?.title
+  const playingNumber = playingEpisode?.episodeNumber ?? (singleFilm ? 1 : undefined)
+  useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search),
+    playing && playingTitle && playingEpisode?.uri && selectedSourceUri && playingNumber != null ? {
+      uri: playing.uri,
+      video: {
+        title: playingTitle,
+        cover: playing.covers?.at(0)?.url ?? undefined,
+        categories: playing.categories,
+        episode: playingNumber,
+        episodeUri: playingEpisode.uri,
+        source: selectedSourceUri,
+        runtime: playingEpisode.runtime ?? undefined,
+        episodeCount: playing.episodeCount ?? undefined,
+      },
+    } : undefined)
   useWatchLiveActivity(playbackLink, selectedSourceUri, {
     uri: playing?.uri,
     title: playing?.titles?.at(0)?.title,

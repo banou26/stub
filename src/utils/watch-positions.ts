@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { createSettings } from '../settings-store'
 import { WATCHED_AT } from '../tracking/watched'
+import { CONTINUE_WATCHING_KEY, mergeWatchCards, type WatchVideo } from './watch-card-data'
 
 /** Where the viewer stopped in each episode not finished, in localStorage: a list of `KeptPosition`, oldest first. */
 export const WATCH_POSITIONS_KEY = 'stub.player.positions'
@@ -78,7 +79,10 @@ export const mergePositions = (theirs: string | null, mine: string | null): stri
 
 /** The store of the points over `storage`, following the FKN account through src/settings-sync.ts's `positionsSync`. */
 export const positionsStore = (storage?: Parameters<typeof createSettings>[0]) =>
-  createSettings(storage, { accountKey: ACCOUNT_POSITIONS_KEY, merge: mergePositions })
+  createSettings(storage, {
+    accountKey: ACCOUNT_POSITIONS_KEY,
+    merge: (theirs, mine, key) => key === CONTINUE_WATCHING_KEY ? mergeWatchCards(theirs, mine) : mergePositions(theirs, mine),
+  })
 
 /** This browser's points, one store for every reader on the page. */
 export const positions = positionsStore()
@@ -134,16 +138,17 @@ export const usePositions = (key: PositionsKey = WATCH_POSITIONS_KEY): KeptPosit
  * it yet), and otherwise moved to the newest place. `duration` is undefined for a player that never
  * says its length. The same is kept under each of `also`, the episode's `episodeKeys`. All of it goes under the
  * store's `key`, the episodes' unless given. Merged into what is stored on each save, so two tabs do not undo each
- * other.
+ * other. When the watch page knows the title, also record the card for this exact point, or a finish mark.
  */
 export const savePosition = (
   uri: string,
   { time, duration, ended = false }: { time: number, duration?: number, ended?: boolean },
   also: readonly string[] = [],
   key: PositionsKey = WATCH_POSITIONS_KEY,
+  card?: { uri: string, video: WatchVideo },
 ) => {
   const finished = ended || (duration !== undefined && duration > 0 && time / duration >= WATCHED_AT)
-  if (!finished && (time < RESUME_FROM || duration === 0)) return
+  if (!finished && (!Number.isFinite(time) || time < RESUME_FROM || duration === 0)) return
   const before = finished ? readPositions(key) : []
   const at = Date.now()
   const kept = [uri, ...also]
@@ -153,5 +158,8 @@ export const savePosition = (
   if (!kept.length) return
   try {
     positions.setItem(key, JSON.stringify(kept))
+    if (key === WATCH_POSITIONS_KEY && card?.video.source === uri) {
+      positions.setItem(CONTINUE_WATCHING_KEY, JSON.stringify([{ uri: card.uri, at, video: finished ? undefined : card.video }]))
+    }
   } catch {}
 }

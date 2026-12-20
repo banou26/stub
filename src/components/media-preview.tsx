@@ -110,9 +110,10 @@ a {
  * A listing card's hover card: the title's trailer or its cover, its title, its count and kind, and its description. A
  * book plays no trailer and counts its chapters, a novel its volumes, once AniList counts them.
  */
-export const MediaPreview = ({ ref, media, ...rest }: HTMLAttributes<HTMLDivElement> & { ref: Ref<HTMLDivElement>, media: Pick<Media, '_id' | 'uri' | 'titles' | 'shortDescriptions' | 'trailers' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'> & CoverOwner & Kinded }) => {
+export const MediaPreview = ({ ref, media, destination, ...rest }: HTMLAttributes<HTMLDivElement> & { ref: Ref<HTMLDivElement>, destination?: string, media: Pick<Media, '_id' | 'uri' | 'titles' | 'shortDescriptions' | 'trailers' | 'covers' | 'episodeCount' | 'chapterCount' | 'volumeCount'> & CoverOwner & Kinded }) => {
   const intl = useIntl()
   const title = useMemo(() => media?.titles?.at(0)?.title, [media])
+  const to = destination ?? getRoutePath(Route.MEDIA, { uri: media.uri, name: title })
   const shortDescription = useMemo(() => media?.shortDescriptions?.at(0)?.shortDescription, [media])
   const cover = useCoverUrl(media?.covers, media)
   const book = Boolean(bookCategoryOf(media.type))
@@ -140,7 +141,7 @@ export const MediaPreview = ({ ref, media, ...rest }: HTMLAttributes<HTMLDivElem
               volume={0}
               url={selectedTrailer?.url}
               onError={onTrailerError}
-              redirectTo={getRoutePath(Route.MEDIA, { uri: media.uri, name: title })}
+              redirectTo={to}
               className="title-hovercard-player"
             />
           )
@@ -150,13 +151,13 @@ export const MediaPreview = ({ ref, media, ...rest }: HTMLAttributes<HTMLDivElem
                 <Link
                   className="trailer-fallback-cover"
                   style={{ backgroundImage: `url(${cover})` }}
-                  to={getRoutePath(Route.MEDIA, { uri: media.uri, name: title })}
+                  to={to}
                 />
               )
               : undefined
           )
       }
-      <Link to={getRoutePath(Route.MEDIA, { uri: media.uri, name: title })}>
+      <Link to={to}>
         <div className="content">
           <div className='title'>
             {title}

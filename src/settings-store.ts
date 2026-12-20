@@ -37,7 +37,7 @@ export const parseValues = (text: string): SettingValues => {
 export const createSettings = (storage: () => Raw = () => globalThis.localStorage, { accountKey = ACCOUNT_SETTINGS_KEY, merge }: {
   /** The localStorage key holding the account's copy. */
   accountKey?: string
-  merge?: (theirs: string | null, mine: string | null) => string
+  merge?: (theirs: string | null, mine: string | null, key: string) => string
 } = {}) => {
   const listeners = new Map<string, Set<() => void>>()
   const edits = new Map<string, string | null>()
@@ -59,8 +59,8 @@ export const createSettings = (storage: () => Raw = () => globalThis.localStorag
   }
   const tell = (key: string) => { for (const listener of listeners.get(key) ?? []) listener() }
   const put = (key: string, written: string | null) => {
-    const value = merge ? merge(getItem(key), written) : written
-    edits.set(key, merge ? merge(edits.get(key) ?? null, written) : written)
+    const value = merge ? merge(getItem(key), written, key) : written
+    edits.set(key, merge ? merge(edits.get(key) ?? null, written, key) : written)
     try {
       const theirs = copy()
       if (theirs) write(accountKey, JSON.stringify({ ...theirs, [key]: value }))

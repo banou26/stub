@@ -62,12 +62,16 @@ const CellComponent = (
 }
 
 /** The same poster, title link and hover preview for catalogue and list entries on Home. */
-export const HomeMediaCard = ({ media, style, card, detail }: {
+export const HomeMediaCard = ({ media, style, card, detail, episodeUri, progress }: {
   media: Parameters<typeof MediaPreview>[0]['media']
   style: React.CSSProperties
   card: RowCard
   detail?: React.ReactNode
+  episodeUri?: string
+  progress?: React.ReactNode
 }) => {
+  const destination = episodeUri ? getRoutePath(Route.WATCH, { mediaUri: media.uri, episodeUri })
+    : getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles?.at(0)?.title })
   const [open, onOpenChange] = useState(false)
   const { x, y, strategy, refs, context } = useFloating({
     open,
@@ -100,6 +104,7 @@ export const HomeMediaCard = ({ media, style, card, detail }: {
           <FloatingPortal>
             <MediaPreview
               media={media}
+              destination={destination}
               ref={refs.setFloating}
               style={{
                 ...styles,
@@ -115,7 +120,7 @@ export const HomeMediaCard = ({ media, style, card, detail }: {
       }
       <MediaTitle
         media={media}
-        to={getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles?.at(0)?.title })}
+        to={destination}
         standIn
         kind={detail}
         style={{
@@ -131,6 +136,7 @@ export const HomeMediaCard = ({ media, style, card, detail }: {
         {...getReferenceProps()}
       >
         <KindTag media={media}/>
+        {progress}
       </MediaTitle>
     </>
   )

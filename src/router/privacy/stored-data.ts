@@ -7,6 +7,7 @@ import { UPDATE_RELOADS_KEY } from '../../update/gate'
 import { ACCOUNT_PLUGINS_KEY, ACCOUNT_VALUES_KEY, ENABLED_PLUGINS_KEY, PLUGIN_VALUES_KEY, TAB_VALUES_KEY } from '../../plugin-list'
 import { ACCOUNT_SETTINGS_KEY } from '../../settings-store'
 import { SETTINGS_KEYS } from '../../settings-sync'
+import { CONTINUE_WATCHING_KEY, KEPT_WATCH_CARDS } from '../../utils/watch-card-data'
 import { CONNECTED_KEY } from '../../tracking/connections'
 import { SITE_STATUS_KEY } from '../../tracking/site-status'
 import { TRAKT_SESSION_GEN_KEY } from '../../sources/trakt/session'
@@ -141,10 +142,10 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'positions',
     title: 'Where you stopped',
-    what: `The point you stopped at in each episode you have not finished, with its length and when you stopped, and when you finished each episode you finished. Each is kept under the source it played on and under up to two catalogue ids of the episode (its AniZip, Kitsu or AniList id, for example), so another device finds it without that source: the ${KEPT_POSITIONS} newest points and the ${KEPT_POSITIONS} newest finished marks are kept, about ${KEPT_POSITIONS / 3} episodes each. The same is kept for each chapter you read in stub's reader, under that chapter's own address: how far down you stopped, or when you finished it. Chapters are kept apart from episodes: the ${KEPT_POSITIONS} newest points and the ${KEPT_POSITIONS} newest finished chapters. Signed in to FKN, they are your account's, so every stub site and device you sign in on resumes there. Those kept while signed out join the next FKN account signed in on this browser.`,
+    what: `The point you stopped at in each episode you have not finished, with its length and when you stopped, and when you finished each episode you finished. Each is kept under the source it played on and under up to two catalogue ids of the episode (its AniZip, Kitsu or AniList id, for example), so another device finds it without that source: the ${KEPT_POSITIONS} newest points and the ${KEPT_POSITIONS} newest finished marks are kept, about ${KEPT_POSITIONS / 3} episodes each. The same is kept for each chapter you read in stub's reader, under that chapter's own address: how far down you stopped, or when you finished it. Chapters are kept apart from episodes: the ${KEPT_POSITIONS} newest points and the ${KEPT_POSITIONS} newest finished chapters. Signed in to FKN, they are your account's, so every stub site and device you sign in on resumes there. Those kept while signed out join the next FKN account signed in on this browser. Continue watching also keeps title and episode addresses, source IDs, names, covers, formats and progress for up to ${KEPT_WATCH_CARDS} recent titles. A dated mark replaces the details when you finish or remove a title. Unlisted titles disappear from the row after one month without playback.`,
     where: `${LOCAL}, and your FKN account's storage while you are signed in, encrypted in this browser before it is stored`,
-    lasts: `Until ${KEPT_POSITIONS} newer entries replace them. ${ACCOUNT_COPY}`,
-    keys: { store: 'local', names: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, ACCOUNT_POSITIONS_KEY] },
+    lasts: `Playback positions stay until ${KEPT_POSITIONS} newer entries replace them. Continue watching keeps each card or its dated mark until ${KEPT_WATCH_CARDS} newer titles replace it. ${ACCOUNT_COPY}`,
+    keys: { store: 'local', names: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, CONTINUE_WATCHING_KEY, ACCOUNT_POSITIONS_KEY] },
   },
   {
     id: 'recommended',

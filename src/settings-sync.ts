@@ -25,6 +25,7 @@ import { OPEN_IN_NEW_TAB_KEY } from './utils/open-in-new-tab'
 import { WATCH_SOURCE_VIEW_KEY } from './utils/watch-source-view'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY } from './utils/track-languages'
 import { READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from './utils/watch-positions'
+import { CONTINUE_WATCHING_KEY } from './utils/watch-card-data'
 import { DISPLAY_MODE_KEY } from './router/search/display'
 import { WIDGET_CALENDAR_KEY } from './widget-calendar/preferences'
 import { HOME_DISCOVERY_KEY } from './router/home/discovery-setting'
@@ -91,7 +92,7 @@ export const settingsSync = ({ settings, cloud, onAccountChange, lock, path = SE
   const account = accountGeneration()
   const joined = (values: SettingValues, made: Iterable<[string, string | null]>) => {
     const next = { ...values }
-    for (const [key, value] of made) next[key] = merge ? merge(next[key] ?? null, value) : value
+    for (const [key, value] of made) next[key] = merge ? merge(next[key] ?? null, value, key) : value
     return next
   }
 
@@ -108,12 +109,12 @@ export const settingsSync = ({ settings, cloud, onAccountChange, lock, path = SE
       const read = await call(() => cloud.read(path))
       if (!('ok' in read) && !('missing' in read)) return
       const theirs = 'ok' in read ? parseValues(read.ok) : {}
-      if (merge) for (const [key, value] of edits) if (merge(theirs[key] ?? null, value) === theirs[key]) edits.delete(key)
+      if (merge) for (const [key, value] of edits) if (merge(theirs[key] ?? null, value, key) === theirs[key]) edits.delete(key)
       const own = new Map(keys.map(key => [key, raw(key)]))
       const made = new Map(edits)
       next = { ...theirs }
       for (const [key, value] of own) {
-        if (value !== null) next[key] = merge ? merge(theirs[key] ?? null, value) : LISTS.includes(key) ? union(theirs[key], value) : key in theirs ? theirs[key] ?? null : value
+        if (value !== null) next[key] = merge ? merge(theirs[key] ?? null, value, key) : LISTS.includes(key) ? union(theirs[key], value) : key in theirs ? theirs[key] ?? null : value
       }
       next = joined(next, [...made].filter(([key]) => keys.includes(key)))
       if (!same(next, theirs) && !('ok' in await call(() => cloud.write(path, JSON.stringify(next))))) return
@@ -162,7 +163,14 @@ export const settingsSync = ({ settings, cloud, onAccountChange, lock, path = SE
   void onAccountChange(change => {
     account.moved()
     // false: the same account, its connection renewed, so an edit made here is still its own
-    if (change?.switched !== false) edits.clear()
+    if (change?.switched !== false) {
+      edits.clear()
+      // The next account can be locked or offline. Its predecessor's resume cards must leave immediately.
+      if (path === POSITIONS_PATH && raw(accountKey) !== null) {
+        try { write(accountKey, null) } catch {}
+        for (const key of keys) tell(key)
+      }
+    }
     void start()
   })
 
@@ -180,4 +188,4 @@ export const settingsSync = ({ settings, cloud, onAccountChange, lock, path = SE
 
 /** `settingsSync` for the resume points of `positions` (src/utils/watch-positions.ts), at their pace. */
 export const positionsSync = (sync: Omit<Parameters<typeof settingsSync>[0], 'path' | 'keys' | 'paceMs'>) =>
-  settingsSync({ ...sync, path: POSITIONS_PATH, keys: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY], paceMs: POSITIONS_PACE_MS })
+  settingsSync({ ...sync, path: POSITIONS_PATH, keys: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, CONTINUE_WATCHING_KEY], paceMs: POSITIONS_PACE_MS })

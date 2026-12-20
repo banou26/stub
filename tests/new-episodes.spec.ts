@@ -605,3 +605,58 @@ test('For you opens on demand in Search and the optional Home row, with one requ
   await expect(row).toHaveCount(0)
   expect(requests).toEqual([[154587]])
 })
+
+test('unfinished, unlisted videos keep their own bars and links through Home and Continue without adding a list entry', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    if (location.pathname !== '/' || localStorage.getItem('stub.player.continue')) return
+    const now = Date.now()
+    const shows = [
+      { at: now, id: 12, title: 'Unlisted series', episode: 3 },
+      { at: now - 2000, id: 13, title: 'Unlisted film', episode: 1 },
+      { at: now - 33 * 86400_000, id: 14, title: 'Last month', episode: 8 },
+    ]
+    localStorage.setItem('stub.player.positions', JSON.stringify(shows.map(({ at, id }) => ['nf:' + id, 630, 1000, at])))
+    localStorage.setItem('stub.player.continue', JSON.stringify(shows.map(({ at, id, title, episode }) => ({
+      uri: `ag:(jw:${id})`, at,
+      video: { title, episode, episodeUri: `ag:(nf:${id})`, source: `nf:${id}`, categories: [id === 13 ? 'MOVIE' : 'SERIES'] },
+    })).reverse()))
+  })
+  await page.goto(origin + '/')
+  const row = page.locator('[data-continue-watching]')
+  const check = async (cards: Locator, home = false) => {
+    const link = (card: Locator) => home ? card.locator('a.link') : card
+    await expect(cards.locator('.title')).toHaveText(['Unlisted series', 'Unlisted film'], { timeout: 30_000 })
+    await expect(link(cards.first())).toHaveAttribute('href', '/watch/ag:(jw:12)/ag:(nf:12)')
+    await expect(link(cards.last())).toHaveAttribute('href', '/watch/ag:(jw:13)/ag:(nf:13)')
+    for (const card of await cards.all()) {
+      const progress = card.getByRole('progressbar', { name: 'Watched' })
+      await expect(progress).toHaveAttribute('aria-valuenow', '63')
+      const track = await box(card)
+      const bar = await box(progress)
+      expect(Math.abs(bar.width - track.width * 0.63)).toBeLessThan(2)
+      expect(Math.abs(bar.y + bar.height - track.y - track.height)).toBeLessThan(2)
+    }
+  }
+  await check(row.locator('.category-item'), true)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const poster = row.locator('.category-item').first()
+  await expect(poster).toHaveCSS('width', '250px')
+  await poster.hover()
+  const at = await box(poster)
+  await page.mouse.move(at.x + at.width / 2 + 10, at.y + at.height / 2 + 10, { steps: 4 })
+  const preview = page.locator('.title-hovercard')
+  await expect(preview.getByRole('link', { name: /Unlisted series/ })).toHaveAttribute('href', '/watch/ag:(jw:12)/ag:(nf:12)')
+  await page.mouse.move(0, 0)
+  await expect(preview).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await heading(page).click()
+  await expect(page).toHaveURL(origin + '/continue')
+  await check(page.locator('.grid a.card'))
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('stub.player.positions') ?? '[]').length)).toBe(3)
+  await page.goto(origin + '/list')
+  await expect(page.getByText('No results found.', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText('Unlisted series', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('Unlisted film', { exact: true })).toHaveCount(0)
+})

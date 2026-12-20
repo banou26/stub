@@ -9,8 +9,10 @@ import { css } from '@emotion/react'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
-import { ANIME_CATALOGUES, siteLists } from '../../site'
-import { originsOfUri } from '../../utils/uri'
+import { usePositions } from '../../utils/watch-positions'
+import { useWatchCards } from '../../utils/watch-cards'
+import { WatchProgress } from '../../components/watch-progress'
+import { continueWatching } from './continue-watching'
 import { getRoutePath, Route } from '../path'
 import KindTag, { kindOf } from '../../components/kind-tag'
 import { HomeMediaCard } from './media-section'
@@ -19,7 +21,7 @@ import RowTitle from './row-title'
 import CardRow from './card-row'
 import { DiscoveryRow } from './discovery-row'
 import { useListedStore } from './listed-store'
-import { MOST, newEpisodes, releasedOf } from './new-episodes'
+import { MOST } from './new-episodes'
 
 const cardStyle = css`
   position: relative;
@@ -89,11 +91,13 @@ const episodeStyle = css`
  * data said of its work, the asks of that data that fill them in, to render beside whatever draws them, and whether the
  * viewer's lists or those asks are still being read.
  */
-export const useNewEpisodes = () => {
+export const useNewEpisodes = (category: HomeTab = null) => {
   const now = new Date(useNow())
-  const { rows, stored, asks, reading } = useListedStore()
+  const { rows, stored, asks, reading, listsReady } = useListedStore()
+  const cards = useWatchCards()
+  const points = usePositions()
   return {
-    episodes: newEpisodes(rows, row => releasedOf(row, stored[row.uri], now), now).map(episode => ({ ...episode, stored: stored[episode.work.uri] })),
+    episodes: continueWatching(rows, stored, cards, points, now, category, listsReady),
     asks,
     reading,
     schedule: { rows, stored, reading, now: now.getTime() },
@@ -106,8 +110,10 @@ type NewEpisode = ReturnType<typeof useNewEpisodes>['episodes'][number]
  * A card of a work on the viewer's lists, which opens its preview: the cover, the title, `children` under it, and the
  * format its list names, else the one `stored` names.
  */
-export const ListedCard = ({ work, stored, style, children }: { work: NewEpisode['work'], stored?: Kinded, style?: CSSProperties, children: ComponentChildren }) => (
-  <Link to={getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })} css={cardStyle} className="card" style={style}>
+export const ListedCard = ({ work, stored, style, children, episodeUri, share }: {
+  work: NewEpisode['work'], stored?: Kinded, style?: CSSProperties, children: ComponentChildren, episodeUri?: string, share?: number
+}) => (
+  <Link to={episodeUri ? getRoutePath(Route.WATCH, { mediaUri: work.uri, episodeUri }) : getRoutePath(Route.MEDIA, { uri: work.uri, name: work.summary.title })} css={cardStyle} className="card" style={style}>
     {work.summary.cover ? <img src={work.summary.cover} alt="" loading="lazy"/> : undefined}
     <div className="about">
       <span className="title">{work.summary.title ?? work.uri}</span>
@@ -115,23 +121,25 @@ export const ListedCard = ({ work, stored, style, children }: { work: NewEpisode
     </div>
     {/* a device's own list names no format */}
     <KindTag media={work.type ? work : stored ?? work}/>
+    <WatchProgress share={share}/>
   </Link>
 )
 
-const EpisodeFacts = ({ next, count }: Pick<NewEpisode, 'next' | 'count'>) => {
+const EpisodeFacts = ({ work, next, count }: Pick<NewEpisode, 'work' | 'next' | 'count'>) => {
   const intl = useIntl()
+  if (work.type === 'MOVIE' && count == null) return <span>{intl.formatMessage({ id: 'Continue#resume watching', defaultMessage: 'Continue', description: 'resume watching' })}</span>
   return (
     <>
       <span>{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: next })}</span>
-      <span className="new">{intl.formatMessage({ id: '{count, plural, one {{count} new} other {{count} new}}#episodes out and not watched', defaultMessage: '{count, plural, one {{count} new} other {{count} new}}', description: 'episodes out and not watched' }, { count })}</span>
+      {count !== undefined && <span className="new">{intl.formatMessage({ id: '{count, plural, one {{count} new} other {{count} new}}#episodes out and not watched', defaultMessage: '{count, plural, one {{count} new} other {{count} new}}', description: 'episodes out and not watched' }, { count })}</span>}
     </>
   )
 }
 
 /** The full Continue watching page keeps its fluid grid of linked posters. */
-export const NewEpisodeCard = ({ episode: { work, next, count, stored } }: { episode: NewEpisode }) => (
-  <ListedCard work={work} stored={stored}>
-    <EpisodeFacts next={next} count={count}/>
+export const NewEpisodeCard = ({ episode: { work, next, count, stored, share, episodeUri } }: { episode: NewEpisode }) => (
+  <ListedCard work={work} stored={stored} share={share} episodeUri={episodeUri}>
+    <EpisodeFacts work={work} next={next} count={count}/>
   </ListedCard>
 )
 
@@ -149,6 +157,8 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
   return (
     <HomeMediaCard
       card={card}
+      episodeUri={episode.episodeUri}
+      progress={<WatchProgress share={episode.share}/>}
       style={style}
       media={{
         _id: work._id,
@@ -161,7 +171,7 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
         categories: kind ? [kind] : [],
         episodeCount: work.episodeCount ?? work.summary.episodeCount ?? stored?.episodeCount,
       }}
-      detail={<span css={episodeStyle} className="facts"><EpisodeFacts next={next} count={count}/></span>}
+      detail={<span css={episodeStyle} className="facts"><EpisodeFacts work={work} next={next} count={count}/></span>}
     />
   )
 }
@@ -169,14 +179,7 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
 /** Home's row of the newest MOST, under a heading that opens the page of all of them. Nothing at all while none. */
 const NewEpisodes = ({ category, season }: { category?: HomeTab, season?: readonly SeasonWork[] }) => {
   const intl = useIntl()
-  const { episodes: all, asks, schedule } = useNewEpisodes()
-  const episodes = all.filter(({ work, stored }) => {
-    const categories = stored?.categories?.length ? stored.categories : [
-      ...originsOfUri(work.uri).some(origin => ANIME_CATALOGUES.includes(origin)) ? ['ANIME'] : [],
-      ...work.type ? [work.type === 'MOVIE' ? 'MOVIE' : 'SERIES'] : [],
-    ]
-    return siteLists(categories) && (!category || categories.includes(category))
-  })
+  const { episodes, asks, schedule } = useNewEpisodes(category)
   return (
     <>
       {asks}

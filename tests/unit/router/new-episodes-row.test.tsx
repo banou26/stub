@@ -71,6 +71,7 @@ afterEach(() => {
   urql.media = {}
   urql.asked.length = 0
   urql.error = undefined
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -200,6 +201,80 @@ test('a card on the device\'s own list, which names no format, tags what stub\'s
   expect(Object.fromEntries(tags(host))).toStrictEqual({ 'Your Name': 'Movie', Frieren: 'Series', 'One Piece': 'Series', Unknown: undefined })
 })
 
+
+const seed = async (at: number, film = false) => {
+  const CONTINUE_WATCHING_KEY = 'stub.player.continue'
+  const { WATCH_POSITIONS_KEY } = await import('../../../src/utils/watch-positions')
+  const video = {
+    title: 'Interrupted', cover: 'https://covers.test/pic.jpg', episode: film ? 1 : 3,
+    episodeUri: 'ag:(nf:7,kitsu:42)', source: 'nf:7', categories: film ? ['MOVIE'] : ['ANIME', 'SERIES'],
+    episodeCount: film ? 1 : 12,
+  }
+  const saved = new Map([
+    [CONTINUE_WATCHING_KEY, JSON.stringify([{ uri: 'ag:(anilist:7,mal:99)', at, video }])],
+    [WATCH_POSITIONS_KEY, JSON.stringify([['nf:7', 630, 1000, at]])],
+  ])
+  vi.stubGlobal('Image', class {})
+  const write = vi.fn()
+  vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: write })
+  return { write, saved, WATCH_POSITIONS_KEY }
+}
+
+const bar = (host: HTMLElement) => host.querySelector<HTMLElement>('.card [role="progressbar"]')
+
+test('an unlisted card opens its saved episode on both surfaces and makes no tracker or catalogue request', async () => {
+  const { write } = await seed(Date.now() - DAY)
+  const listed = row('mal:2', 'From a tracker', 'FINISHED', 5, ago(3 * DAY))
+  for (const page of [false, true]) {
+    const host = show([listed], page)
+    expect(cards(host)).toEqual([
+      ['/watch/ag:(anilist:7,mal:99)/ag:(nf:7,kitsu:42)', 'Interrupted', 'Episode 3'],
+      ['/media/mal:2/from-a-tracker', 'From a tracker', 'Episode 67 new'],
+    ])
+    expect(bar(host)?.style.width).toBe('63%')
+    expect(bar(host)?.getAttribute('aria-valuenow')).toBe('63')
+    expect(host.querySelectorAll('.card .bar')).toHaveLength(1)
+  }
+  expect(urql.asked).toEqual([])
+  expect(write).not.toHaveBeenCalled()
+})
+
+test('a listed work gets a bar only on its next episode, with no duplicate after the tracker answers', async () => {
+  await seed(Date.now() - DAY)
+  expect(cards(show(undefined, true))).toEqual([])
+  const listed = row('mal:99', 'Listed', 'FINISHED', 2, ago(4 * DAY))
+  const host = show([listed])
+  expect(cards(host)).toEqual([['/media/mal:99/listed', 'Listed', 'Episode 310 new']])
+  expect(bar(host)?.style.width).toBe('63%')
+  expect(bar(show([row('mal:99', 'Later', 'FINISHED', 3, ago(DAY))]))).toBeNull()
+  expect(bar(show([row('mal:99', 'Split', 'FINISHED', 2, ago(DAY), 24)]))).toBeNull()
+  for (const status of ['PAUSED', 'DROPPED', 'PLANNING', 'COMPLETED']) {
+    expect(cards(show([{ ...listed, summary: { ...listed.summary, status } }]))).toEqual([])
+  }
+})
+
+test('a finished alternate source and an absent resume point both suppress an unlisted card', async () => {
+  const at = Date.now() - DAY
+  const { saved, WATCH_POSITIONS_KEY } = await seed(at)
+  expect(cards(show([]))).toHaveLength(1)
+  saved.set(WATCH_POSITIONS_KEY, JSON.stringify([['nf:7', 630, 1000, at], ['kitsu:42', at + 5]]))
+  expect(cards(show([]))).toEqual([])
+  saved.delete(WATCH_POSITIONS_KEY)
+  expect(cards(show([]))).toEqual([])
+})
+
+test('a film appears without an episode count and expires at one calendar month without changing storage', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const { write } = await seed(Date.parse('2028-01-31T16:25:00Z'), true)
+  vi.setSystemTime(Date.parse('2028-02-29T16:24:59Z'))
+  const current = show([])
+  expect(cards(current)[0]?.slice(1)).toEqual(['Interrupted', 'Continue'])
+  expect(bar(current)?.style.width).toBe('63%')
+  vi.setSystemTime(Date.parse('2028-02-29T16:25:00Z'))
+  expect(cards(show([]))).toEqual([])
+  expect(cards(show([], true))).toEqual([])
+  expect(write).not.toHaveBeenCalled()
+})
 
 test('Home keeps Continue watching within the selected category', () => {
   urql.lists = { viewerLists: { lists: [], rows: [

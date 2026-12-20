@@ -25,6 +25,7 @@ import { unlockTracker } from '../tracking/fkn-cloud-live'
 import { isSiteConnected, trackerSignIns } from '../tracking/site-sessions'
 import { recordTrackerAnswers, siteStatuses } from '../tracking/site-status'
 import { RESUME_FROM } from '../utils/watch-positions'
+import { hideOnRemoval } from '../utils/watch-cards'
 import { trackerCheck } from '../worker'
 import StubListNotice from './stub-list-notice'
 import TrackingCompact from './tracking-compact'
@@ -226,7 +227,9 @@ const WorkTracking = (
   }
 
   const onRemove = async (targets: string[]): Promise<TrackerOutcome[]> => {
+    const hide = !book && uri ? hideOnRemoval(uri) : undefined
     const result = await remove({ input: { uri: uri!, trackers: targets, ...book } })
+    if (result.data?.deleteListEntry?.some(entry => entry.outcome === 'SAVED' || entry.outcome === 'QUEUED')) hide?.()
     return result.data?.deleteListEntry ?? failed(result.error?.message)
   }
 

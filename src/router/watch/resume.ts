@@ -3,6 +3,7 @@ import type { ProgressLink } from '../../party/bridge'
 import { useEffect, useRef } from 'preact/hooks'
 
 import { episodeKeys, newestPosition, positions, readPositions, RESUME_FROM, savePosition, WATCH_POSITIONS_KEY, type PositionsKey } from '../../utils/watch-positions'
+import type { WatchVideo } from '../../utils/watch-cards'
 
 // the address key a scene search's link starts the player at, in whole seconds
 const START_PARAM = 't'
@@ -38,12 +39,13 @@ export const useResume = (
   uris: readonly string[],
   guest: boolean,
   start?: number,
-  key: PositionsKey = WATCH_POSITIONS_KEY,
+  target: PositionsKey | { uri: string, video: WatchVideo } = WATCH_POSITIONS_KEY,
   fromPlay = false,
 ) => {
+  const key = typeof target === 'string' ? target : WATCH_POSITIONS_KEY
   const onCopies = useRef<(() => void) | undefined>(undefined)
-  const latest = useRef({ uris, guest, start })
-  latest.current = { uris, guest, start }
+  const latest = useRef({ uris, guest, start, target })
+  latest.current = { uris, guest, start, target }
 
   useEffect(() => {
     if (!link || !sourceUri) return
@@ -79,7 +81,11 @@ export const useResume = (
       played ||= !state.paused
       // a player that did not move reports again on a party starting or ending and on a rate change,
       // and a new saved time there would put an older place over another device's newer one
-      if (played && (state.time !== last || ended)) savePosition(sourceUri, { time: state.time, duration, ended }, episodeKeys(uris, sourceUri), key)
+      if (played && (state.time !== last || ended)) {
+        const { target } = latest.current
+        savePosition(sourceUri, { time: state.time, duration, ended }, episodeKeys(uris, sourceUri), key,
+          typeof target === 'string' ? undefined : target)
+      }
       if (state.paused && !paused) positions.flush()
       last = state.time
       paused = state.paused

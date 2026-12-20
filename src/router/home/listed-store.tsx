@@ -1,5 +1,4 @@
-import type { Kinded } from '../../components/kind-tag'
-import type { StoredWork } from './new-episodes'
+import type { NewEpisodesReleasesSubscription } from '../../generated/graphql'
 
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useSubscription } from 'urql'
@@ -25,14 +24,15 @@ const RELEASES = gql(`
       episodes {
         _id
         episodeNumber
+        runtime
         releaseDate
-        handles { node { _id origin releaseDate } }
+        handles { relation node { _id uri origin releaseDate } }
       }
     }
   }
 `)
 
-type Answer = StoredWork & Kinded & { settled?: boolean | null }
+type Answer = NonNullable<NewEpisodesReleasesSubscription['media']>
 
 /** Asks stub's merged data what is out of one work, and hands each answer to `onAnswer`. */
 const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, media: Answer) => void }) => {
@@ -60,6 +60,7 @@ export const useListedStore = (pause = false, include?: (row: { uri: string, typ
   // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
   const onAnswer = (uri: string, media: Answer) => setStored(held => ({ ...held, [uri]: { ...media, settled: media.settled || held[uri]?.settled } }))
   const lists = data?.viewerLists?.lists
+  const listsReady = !!data && !lists?.some(list => list.state === 'LOADING')
   // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
   const asking = asked.some(row => !stored[row.uri]?.settled)
   return {
@@ -69,6 +70,7 @@ export const useListedStore = (pause = false, include?: (row: { uri: string, typ
     lists,
     error,
     asking,
-    reading: !data || Boolean(lists?.some(list => list.state === 'LOADING')) || asking,
+    listsReady,
+    reading: !listsReady || asking,
   }
 }

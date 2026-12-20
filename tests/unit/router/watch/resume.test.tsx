@@ -377,3 +377,20 @@ test('a chapter list answering during a scroll cannot pull the reader back, even
   await link.report({ time: 8 })
   expect(seeks(link)).toEqual([])
 })
+
+test('a playing video gets a card with the same time as its position and a finish leaves only a mark', async () => {
+  const { readWatchCards } = await import('../../../../src/utils/watch-cards')
+  const link = fakeLink(1000)
+  const video = { source: 'nf:1', title: 'One', categories: ['MOVIE'], episode: 1, episodeUri: 'ag:(nf:1)' }
+  const Playing = () => {
+    useResume(link, video.source, [video.source], false, undefined, { uri: 'ag:(jw:1)', video })
+    return null
+  }
+  hosts.push(mount(<Playing/>))
+  await link.report({ time: 29 })
+  expect(readWatchCards()).toEqual([])
+  await link.report({ time: 530 })
+  expect(readWatchCards()).toEqual([{ uri: 'ag:(jw:1)', at: kept()[0][3], video }])
+  await link.report({ time: 899 })
+  expect(readWatchCards()).toEqual([{ uri: 'ag:(jw:1)', at: kept()[0][1] }])
+})
