@@ -121,8 +121,20 @@ const connectPlugin = async (uri: string, attempt = 1): Promise<void> => {
     )
     // wire teardown BEFORE the worker handshake: a frame death mid-registration must still recover
     live.set(uri, closed)
-    void closed.then(() => {
+    void closed.then(async () => {
       if (live.get(uri) !== closed) return
+      const registered = statuses.get(uri)?.state === 'connected'
+      const sameAccount = sourceList.currentAccount()
+      // Closing a frame can also mean reload or a crash. Only remove a previously working
+      // source when the broker confirms its install disappeared in the same account.
+      const gone = registered && !temporary.has(uri) && await unheld(uri)
+      if (live.get(uri) !== closed) return
+      if (gone && sameAccount() && shown().includes(uri)) {
+        void sourceList.remove(uri)
+        disconnect(uri)
+        notify()
+        return
+      }
       live.delete(uri)
       connected.delete(uri)
       void unregisterRemoteSource(uri)

@@ -256,6 +256,23 @@ describe('the added sources on the FKN account', () => {
     expect(anime.changes, 'never handed back to be installed again').toEqual([{ before: [], after: [A, B] }])
   })
 
+  test('a queued removal never follows a different account onto this device', async () => {
+    const world = fknWorld()
+    holds(world, 'alice', [A, B])
+    holds(world, 'bob', [A, C])
+    const browser = world.browser({ account: 'alice' })
+    const anime = site(browser)
+    await anime.sync.check()
+    browser.state.reachable = false
+    await anime.sync.remove(A)
+    browser.account.signIn('bob')
+    browser.state.reachable = true
+    await anime.sync.check()
+    expect(anime.shown()).toEqual([A, C])
+    expect(listOf(world, 'bob')).toEqual([A, C])
+    expect(browser.state.writes).toEqual([])
+  })
+
   test('a source removed and added back before FKN answers stays on the account', async () => {
     const world = fknWorld()
     holds(world, 'alice', [A, B])

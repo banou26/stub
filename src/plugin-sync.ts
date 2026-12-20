@@ -163,6 +163,8 @@ export const sourceListSync = ({ cloud, onAccountChange, lock, storage, onList, 
     account.moved()
     // false: the same account, its connection renewed, so what is kept here is still its own
     if (change?.switched !== false) {
+      // An offline removal belongs only to the account which requested it.
+      drops.clear()
       saves = {}
       saveAccountValues(undefined, storage)
     }
@@ -170,6 +172,8 @@ export const sourceListSync = ({ cloud, onAccountChange, lock, storage, onList, 
   })
 
   return {
+    /** Capture a guard before asking the broker whether an installed source was removed. */
+    currentAccount: () => account.begin().current,
     /** Reads the account's list and brings this browser in line with it. */
     check: () => start(step),
     /** Shows `uri` at once, and adds it to the account's list once one can be written. */

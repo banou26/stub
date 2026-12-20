@@ -477,3 +477,51 @@ test('a change another tab of the site made to the list is followed at once', as
   await vi.waitFor(() => expect(fkn.uninstall).toHaveBeenCalledWith(two))
   expect(fkn.uninstall).not.toHaveBeenCalledWith(one)
 })
+
+test.each(['uninstalled', 'crashed', 'unknown', 'switched'])('FKN bar close after a working connection: %s', async cause => {
+  const worker = await import('../../src/worker')
+  const uri = 'npm:@spec/bar-' + cause
+  const other = 'npm:@spec/keep-' + cause
+  stored.clear()
+  const closed = Promise.withResolvers<void>()
+  const list = Promise.withResolvers<Held[]>()
+  const { undo } = answering()
+  const owner = 'bar-' + cause
+  account.world.storageOf(owner).set(SOURCES_PATH, { text: JSON.stringify([uri, other]), updatedAt: new Date(0).toISOString() })
+  fkn.connect.mockImplementation(async key => ({ port: {}, closed: key === uri ? closed.promise : new Promise(() => {}) }))
+  vi.mocked(worker.registerRemoteSource).mockResolvedValue({ ok: { sources: [], rejected: [], settings: [] } })
+  try {
+    account.browser.account.signIn(owner)
+    await checkSources()
+    await vi.waitFor(() => expect(pluginStatuses().find(p => p.uri === uri)?.state).toBe('connected'))
+    fkn.list.mockClear()
+    fkn.list.mockImplementationOnce(() => list.promise)
+    fkn.uninstall.mockClear()
+    closed.resolve()
+    await vi.waitFor(() => expect(fkn.list).toHaveBeenCalledTimes(1))
+    if (cause === 'switched') {
+      account.world.storageOf('bar-next').set(SOURCES_PATH, { text: JSON.stringify([uri, other]), updatedAt: new Date(0).toISOString() })
+      account.browser.account.signIn('bar-next')
+      await checkSources()
+    }
+    if (cause === 'unknown') list.reject(new Error('no broker'))
+    else list.resolve(cause === 'crashed' ? [{ uri }] : [])
+    if (cause === 'uninstalled') {
+      await vi.waitFor(() => expect(listOf(owner)).toEqual([other]))
+      expect(fkn.uninstall).not.toHaveBeenCalled()
+      await checkSources()
+      expect(enabledPluginUris()).toEqual([other])
+    } else {
+      await vi.waitFor(() => expect(pluginStatuses().find(p => p.uri === uri)?.retry).toBe(true))
+      expect(listOf(owner)).toEqual([uri, other])
+      if (cause === 'switched') expect(listOf('bar-next')).toEqual([uri, other])
+      expect(enabledPluginUris()).toEqual([uri, other])
+    }
+  } finally {
+    account.browser.account.signOut()
+    await checkSources()
+    undo()
+    fkn.connect.mockImplementation(() => new Promise(() => {}))
+    vi.mocked(worker.registerRemoteSource).mockReset()
+  }
+})
