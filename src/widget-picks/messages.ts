@@ -17,9 +17,6 @@ const OWN = defineMessages({
   none: { id: 'No picks yet.', defaultMessage: 'No picks yet.' },
   yourPicks: { id: 'Your picks', defaultMessage: 'Your picks' },
   done: { id: 'Done', defaultMessage: 'Done' },
-  saving: { id: 'Saving...', defaultMessage: 'Saving...' },
-  saved: { id: 'Saved', defaultMessage: 'Saved' },
-  notSaved: { id: 'Not saved.', defaultMessage: 'Not saved.' },
   tryAgain: { id: 'Try again', defaultMessage: 'Try again' },
   searchFailed: { id: 'Search did not answer.', defaultMessage: 'Search did not answer.' },
   searchRefused: { id: 'Search is not allowed here.', defaultMessage: 'Search is not allowed here.' },
@@ -33,6 +30,9 @@ const OWN = defineMessages({
 export const MESSAGES = {
   ...OWN,
   ...defineMessages({
+    saving: { id: 'Saving...', defaultMessage: 'Saving...' },
+    saved: { id: 'Saved', defaultMessage: 'Saved' },
+    notSaved: { id: 'Not saved.', defaultMessage: 'Not saved.' },
     loading: { id: 'Loading...', defaultMessage: 'Loading...' },
     cancel: { id: 'Cancel', defaultMessage: 'Cancel' },
     search: { id: 'Search', defaultMessage: 'Search' },
