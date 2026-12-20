@@ -46,7 +46,8 @@ vi.mock('react-window', async () => {
 })
 
 const { MediaCategory } = await import('../../../src/generated/graphql')
-const { default: NewEpisodes, useListedStore } = await import('../../../src/router/home/new-episodes-row')
+const { useListedStore } = await import('../../../src/router/home/listed-store')
+const { default: NewEpisodes } = await import('../../../src/router/home/new-episodes-row')
 const { default: NewEpisodesPage } = await import('../../../src/router/continue')
 const { MOST } = await import('../../../src/router/home/new-episodes')
 

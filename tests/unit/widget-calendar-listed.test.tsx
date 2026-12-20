@@ -48,12 +48,8 @@ vi.mock('urql', () => ({
   },
 }))
 
-// what Home's row draws with, which loading useListedStore takes along: none of it is drawn here
-vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null }))
-vi.mock('react-window', () => ({ useGridCallbackRef: () => [null, () => {}], Grid: () => null }))
-
 const { useListedReleases } = await import('../../src/widget-calendar/listed')
-const { useListedStore } = await import('../../src/router/home/new-episodes-row')
+const { useListedStore } = await import('../../src/router/home/listed-store')
 
 const row = (uri: string, type: string, status: string | null = 'WATCHING', countryOfOrigin?: string) => ({
   uri, type, countryOfOrigin, summary: { status, title: uri, progress: 100 },

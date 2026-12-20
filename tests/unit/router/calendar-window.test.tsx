@@ -43,7 +43,7 @@ vi.mock('urql', () => ({
     throw new Error(`unexpected query ${name}`)
   },
 }))
-vi.mock('../../../src/router/home/new-episodes-row', () => ({
+vi.mock('../../../src/router/home/listed-store', () => ({
   useListedStore: () => { throw new Error('a calendar window must never ask for individual titles') },
 }))
 

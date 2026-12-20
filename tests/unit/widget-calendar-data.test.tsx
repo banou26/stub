@@ -16,7 +16,7 @@ const fake = vi.hoisted(() => ({
   listed: {} as Record<string, unknown>,
 }))
 vi.mock('../../src/router/calendar/releases', () => ({ useAirings: () => fake.airings }))
-vi.mock('../../src/router/home/new-episodes-row', () => ({ useListedStore: () => fake.store }))
+vi.mock('../../src/router/home/listed-store', () => ({ useListedStore: () => fake.store }))
 vi.mock('../../src/widget-calendar/listed', () => ({ useListedReleases: () => fake.listed }))
 
 const { remembered, useReleases } = await import('../../src/widget-calendar/data')

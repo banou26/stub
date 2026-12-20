@@ -2,49 +2,22 @@ import type { ComponentChildren } from 'preact'
 import type { CSSProperties } from 'react'
 import type { HomeTab } from '../../components/category-tabs'
 import type { Kinded } from '../../components/kind-tag'
-import type { StoredWork } from './new-episodes'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
-import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
-import { useSubscription } from 'urql'
 import { Link } from 'wouter'
 
 import { ANIME_CATALOGUES, siteLists } from '../../site'
 import { originsOfUri } from '../../utils/uri'
-import { gql } from '../../generated'
 import { getRoutePath, Route } from '../path'
-import { VIEWER_LISTS } from '../../components/viewer-lists-query'
 import KindTag, { kindOf } from '../../components/kind-tag'
 import { HomeMediaCard } from './media-section'
 import { useNow } from '../../utils/use-now'
 import RowTitle from './row-title'
 import CardRow from './card-row'
-import { MOST, askedOfStore, newEpisodes, releasedOf } from './new-episodes'
-
-/** What stub's merged data says is out of one work: the fields `unreleasedEpisodes` reads. */
-const RELEASES = gql(`
-  subscription NewEpisodesReleases($input: MediaInput!) {
-    media(input: $input) {
-      _id
-      uri
-      status
-      settled
-      type
-      categories
-      handles { node { _id origin } }
-      episodeCount
-      nextAiringEpisode { episodeNumber airingAt }
-      episodes {
-        _id
-        episodeNumber
-        releaseDate
-        handles { node { _id origin releaseDate } }
-      }
-    }
-  }
-`)
+import { useListedStore } from './listed-store'
+import { MOST, newEpisodes, releasedOf } from './new-episodes'
 
 const cardStyle = css`
   position: relative;
@@ -108,47 +81,6 @@ const episodeStyle = css`
   gap: 0 0.8rem;
   .new { color: #8fd18f; }
 `
-
-type Answer = StoredWork & Kinded & { settled?: boolean | null }
-
-/** Asks stub's merged data what is out of one work, and hands each answer to `onAnswer`. */
-const StoreAsk = ({ uri, onAnswer }: { uri: string, onAnswer: (uri: string, media: Answer) => void }) => {
-  const [{ data }] = useSubscription({ query: RELEASES, variables: { input: { uri } } })
-  const media = data?.media
-  useEffect(() => { if (media) onAnswer(uri, media) }, [media])
-  return null
-}
-
-/**
- * The viewer's watched lists, and what stub's merged data said of each of their works the trackers leave unknown
- * (`askedOfStore`), by uri, with the asks of that data that fill it in, to render beside whatever reads them, and
- * whether the lists or those asks are still being read. Home's Continue watching and the release calendar read the
- * same, so neither asks what the other does not. `lists` is each tracker's list and its state once the lists answered,
- * `error` the lists' subscription error, and `asking` whether an asked work has not settled yet: a reader that must not
- * wait forever builds its own deadline from them, where `reading` waits for every one.
- */
-export const useListedStore = (pause = false, include?: (row: { uri: string, type?: string | null }) => boolean) => {
-  const now = new Date(useNow())
-  const [{ data, error }] = useSubscription({ query: VIEWER_LISTS, pause })
-  const [stored, setStored] = useState<Record<string, Answer>>({})
-  const listed = data?.viewerLists?.rows
-  const rows = useMemo(() => pause || !listed ? [] : include ? listed.filter(include) : listed, [pause, listed, include])
-  const asked = useMemo(() => askedOfStore(rows, now), [rows])
-  // settled once stays settled: a source joining later turns it false again (see useSettledOnce)
-  const onAnswer = (uri: string, media: Answer) => setStored(held => ({ ...held, [uri]: { ...media, settled: media.settled || held[uri]?.settled } }))
-  const lists = data?.viewerLists?.lists
-  // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
-  const asking = asked.some(row => !stored[row.uri]?.settled)
-  return {
-    rows,
-    stored,
-    asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer}/>),
-    lists,
-    error,
-    asking,
-    reading: !data || Boolean(lists?.some(list => list.state === 'LOADING')) || asking,
-  }
-}
 
 /**
  * Every new episode of the shows the viewer is watching, newest first (./new-episodes.ts), each with what stub's merged

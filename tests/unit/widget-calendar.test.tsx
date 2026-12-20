@@ -19,7 +19,9 @@ vi.mock('lucide-react', () => ({ ListVideo: () => null, SlidersHorizontal: () =>
 vi.mock('../../src/worker/browser-fetch', () => ({
   browserFetch: async () => Response.json({ data: { Page: { pageInfo: { hasNextPage: false }, airingSchedules: [] } } }),
 }))
-vi.mock('../../src/router/home/card-row', () => ({ default: () => null }))
+vi.mock('../../src/router/home/card-row', () => {
+  throw new Error('The calendar widget must load list data without importing Home cards')
+})
 vi.mock('urql', async importOriginal => {
   const { Provider } = await importOriginal<typeof import('urql')>()
   const nextAiringEpisode = { episodeNumber: 3, airingAt: new Date(Date.now() + 60_000).toISOString() }
