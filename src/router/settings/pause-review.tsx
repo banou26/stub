@@ -104,7 +104,9 @@ export const PauseReview = ({ sites, close }: Pick<AccountsProps, 'sites'> & { c
   const partial = intl.formatMessage({ id: 'Check incomplete', defaultMessage: 'Check incomplete' })
   const heading = checking ? intl.formatMessage({ id: 'Checking…', defaultMessage: 'Checking…' })
     : phase === 'saving' ? intl.formatMessage({ id: 'Saving...', defaultMessage: 'Saving...' })
-    : phase === 'done' ? intl.formatMessage({ id: 'Done', defaultMessage: 'Done' })
+    : phase === 'done' ? titles.every(title => title.targets.every(target => target.saved))
+      ? intl.formatMessage({ id: 'Saved', defaultMessage: 'Saved' })
+      : intl.formatMessage({ id: 'Status', defaultMessage: 'Status' })
     : ready ? intl.formatMessage({ id: 'Titles to pause', defaultMessage: 'Titles to pause' })
     : incomplete ? partial : intl.formatMessage({ id: 'No titles to pause', defaultMessage: 'No titles to pause' })
   return (

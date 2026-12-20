@@ -711,7 +711,7 @@ test('Check now previews an old anime before changing the device list and works 
   await expect(check).toBeFocused()
   await check.click()
   await panel.getByRole('button', { name: 'Pause listed titles' }).click({ timeout: 60_000 })
-  await expect(panel.getByRole('status')).toHaveText('Done', { timeout: 50_000 })
+  await expect(panel.getByRole('status')).toHaveText('Saved', { timeout: 50_000 })
   expect(await status()).toEqual({ 1: 'PAUSED', 154587: 'WATCHING' })
   await expect(page.getByRole('switch', { name: /Pause inactive/ })).not.toBeChecked()
 })

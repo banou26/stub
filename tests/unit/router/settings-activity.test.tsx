@@ -106,6 +106,7 @@ test('Check now previews only eligible titles and trackers before a separate exp
   expect(readAutoPause()).toBe(false)
   await press('Pause listed titles')
   await vi.waitFor(() => expect(testData.mutation).toHaveBeenCalledTimes(3))
+  expect(host.querySelector('[data-pause-review] [role=status]')?.textContent).toBe('Saved')
   expect(testData.mutation.mock.calls.map(([, { input }]) => input)).toMatchObject([
     { uri: first.uri, medium: 'VIDEO', trackers: ['stub'], entry: { status: 'PAUSED' }, autoPause: { id: 'stubanilist:1', progress: 2 } },
     { uri: first.uri, trackers: ['anilist'] },
@@ -178,6 +179,7 @@ test('an unavailable tracker after a successful pause preserves the first result
   await vi.waitFor(() => expect(button(host, 'Pause listed titles')).toBeTruthy())
   await press('Pause listed titles')
   await vi.waitFor(() => expect(host.querySelector('li')?.textContent).toMatch(/Stub · Paused.*MyAnimeList · Not saved/))
+  expect(host.querySelector('[data-pause-review] [role=status]')?.textContent).toBe('Status')
 })
 
 test('the preview holds the automatic writer lock through review and releases it on close', async () => {
