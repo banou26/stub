@@ -128,11 +128,12 @@ test('#playback shows Playback, autoplay on until turned off, and the audio and 
   expect(isOn((await open('#playback')).querySelector<HTMLInputElement>('input[role="switch"]')!), 'kept').toBe(false)
 })
 
-test('#tracking shows Tracking and its Social switches, off while Social is not installed', async () => {
+test('#tracking keeps the Home row optional and Social switches off without Social', async () => {
   const host = await open('#tracking')
   expect(shown(host)).toEqual({ panels: ['tracking'], heading: 'Tracking', current: ['Tracking'], accountRows: 0 })
   const toggles = [...host.querySelectorAll<HTMLInputElement>('input[role="switch"]')]
   expect(toggles.map(input => [input.closest('label')?.textContent, isOn(input)])).toEqual([
+    ['Show Coming up and For you on Home', false],
     ['Post to Social', false],
     ['Share live activity on Social', false],
   ])
