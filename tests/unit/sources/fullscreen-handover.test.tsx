@@ -20,7 +20,7 @@ vi.mock('@banou/media-player', () => ({
 }))
 
 const { default: CrunchyrollVideoJSPlayer } = await import('../../../src/sources/crunchyroll/cr-videojs-player')
-const { default: PrimeMediaPlayer } = await import('../../../src/sources/amazon/prime-media-player')
+const { default: HostedPlayer } = await import('../../../src/sources/hosted-player')
 
 const APP = 'https://anime.fkn.app'
 const posted: unknown[] = []
@@ -41,7 +41,7 @@ afterEach(() => {
 
 describe.each([
   ['Crunchyroll', () => <CrunchyrollVideoJSPlayer remote={null} frame={null}/>],
-  ['Prime Video', () => <PrimeMediaPlayer remote={null} frame={null} video={{ video: 'video' }}/>],
+  ['Prime Video', () => <HostedPlayer remote={null} frame={null} video={{ video: 'video' }}/>],
 ])('the %s player', (_, element) => {
   test('keeps its own fullscreen until the page says it keeps it, then follows the page and asks it', async () => {
     hosts.push(mount(withIntl(element())))

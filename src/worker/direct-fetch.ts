@@ -44,6 +44,8 @@ import type { FetchLike } from './backoff'
  * controls, and the point of the set is that it names what was measured.
  */
 export const DIRECT_FETCH_ORIGINS: ReadonlySet<string> = new Set([
+  'https://commons.wikimedia.org',
+  'https://www.wikidata.org',
   'https://api.ani.zip',
   'https://api.aniskip.com',
   'https://api.trace.moe',

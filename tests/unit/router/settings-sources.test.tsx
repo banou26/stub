@@ -2,6 +2,7 @@
 import { button, mount, unmount, withIntl } from '../components/dom'
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
+import { DEFAULT_PLAY_ORDER } from '../../../src/sources/play-order'
 import { render as renderTree } from 'preact'
 import { act } from 'preact/test-utils'
 
@@ -110,7 +111,7 @@ const flip = (input: HTMLInputElement, on: boolean) => act(() => {
 test('a card for every source stub ships with or an added package registered, those Play tries first, each on by default', () => {
   const { host } = render([CONNECTED, FAMILY, FAILED])
   const cards = [...host.querySelectorAll<HTMLElement>('[data-source]:not(.brief)')]
-  const players = ['cr', 'amazon', 'nf', 'one', 'a', 'b', 'c']
+  const players = [...DEFAULT_PLAY_ORDER, 'one', 'a', 'b', 'c']
   const merged = DEFAULT_MERGE_ORDER.filter(origin => !players.includes(origin))
   expect(cards.map(item => item.getAttribute('data-source'))).toEqual([...players, ...merged, ...builtInSources.map(source => source.origin).filter(origin => !players.includes(origin) && !merged.includes(origin))])
   expect([...host.querySelectorAll('.brief')].map(item => item.getAttribute('data-source')), 'a player the merge weighs is ranked there again').toEqual(['cr', 'nf'])

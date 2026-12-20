@@ -14,7 +14,9 @@ import { hasEvidence, pickSimilarSeason, type SeasonCandidate } from '../similar
 import { rankByTitle, searchQueries, yearAppearsInShow } from '../catalogue-gate'
 import { makeMedia, makeEpisode, makeMovieEpisode, isMovie, desc, img, getFirstTitle, mergeHandles, waitForMedia, partOf, sameAs, declaredEpisodeCount, tmdbLink } from '../utils'
 import { charactersByName, type SourceCredits } from '../credits'
-import { viewerCountry } from '../country'
+import { offerCountries, region } from './region'
+import { regionalReleases } from '../streaming/offers'
+import { services } from '../streaming/services'
 import { isViewersPrime } from '../amazon/session'
 import { askedLocale, withTranslation } from '../translation-requests'
 
@@ -38,37 +40,7 @@ const JW_IMAGE_BASE = 'https://images.justwatch.com'
 const COUNTRY = 'US'
 const LANGUAGE = 'en'
 
-// every country JustWatch keeps a catalogue for (content/locales/state, 2026-10-16); asked any other,
-// Vietnam or Puerto Rico, it answers no offers and no error, so those viewers are asked the US's
-const JUSTWATCH_COUNTRIES = new Set((
-  'AD AE AG AL AO AR AT AU AZ BA BB BE BF BG BH BM BO BR BS BY BZ CA CD CH CI CL CM CO CR CU CV CY CZ DE '
-  + 'DK DO DZ EC EE EG ES FI FJ FR GB GF GG GH GI GQ GR GT GY HK HN HR HU ID IE IL IN IQ IS IT JM JO JP KE '
-  + 'KR KW LB LC LI LT LU LV LY MA MC MD ME MG MK ML MT MU MW MX MY MZ NE NG NI NL NO NZ OM PA PE PF PG PH '
-  + 'PK PL PS PT PY QA RO RS RU SA SC SE SG SI SK SM SN SV TC TD TH TN TR TT TW TZ UA UG US UY VA VE XK YE '
-  + 'ZA ZM ZW'
-).split(' '))
-
-// A JustWatch offer is scoped to ONE country, so a single country is a single catalogue. Anime is
-// licensed per region and the Japanese catalogue is the one that carries it: measured 2026-09-09,
-// The Elusive Samurai is `cra itu cru amz` in US and `nfx amp dnp nfa aam dan pva amz hlu fuj` in JP,
-// and Mushoku Tensei has no US Netflix offer at all while JP names `nf:80987039`. So the viewer's
-// country is asked with Japan beside it, and a viewer in Japan gets the US beside theirs.
-//
-// The viewer's offers come first and the first offer per service wins, so the other country only ever
-// adds. A JP-only service mints nothing: `extractContentId` switches on the deep link's HOST and returns
-// undefined for one it does not know, so happyon.jp or abema.tv contribute no handle. Netflix is safe to
-// take from either because its host and title id are the same worldwide. Prime Video is not: its ids
-// differ by country (Saltburn is d6674b8e in the US, Canada and the UK, ed457f7e in Germany and France)
-// and an account plays its own country's catalogue alone, so a Prime offer off the viewer's own site is
-// dropped.
-const offerCountries = () => {
-  const viewer = viewerCountry()
-  const offerCountry = JUSTWATCH_COUNTRIES.has(viewer) ? viewer : 'US'
-  return { offerCountry, extraCountry: offerCountry === 'JP' ? 'US' : 'JP' }
-}
-
-/** The offer country, which also decides the country asked beside it. */
-export const region = () => offerCountries().offerCountry
+export { region }
 
 const offersOf = ({ offers, extraOffers }: { offers?: JWOffer[], extraOffers?: JWOffer[] }) =>
   [...offers ?? [], ...extraOffers ?? []].filter(offer =>
@@ -113,9 +85,11 @@ const OFFER = `
               icon(profile: S100)
             }`
 
+// Only the primary region can contribute free regional releases.
+const regionalPackages = [...PLAYBACK_PACKAGES, ...services.filter(service => service.episode).map(service => service.code)]
 const episodeOffers = (country: string) => `
                 country: ${country}, platform: WEB,
-                filter: { monetizationTypes: [FLATRATE_AND_BUY, FLATRATE, ADS, FREE], bestOnly: true, packages: ${JSON.stringify(PLAYBACK_PACKAGES)} }
+                filter: { monetizationTypes: [FLATRATE_AND_BUY, FLATRATE, ADS, FREE], bestOnly: true, packages: ${JSON.stringify(country === '$offerCountry' ? regionalPackages : PLAYBACK_PACKAGES)} }
               ) {
                 monetizationType
                 deeplinkURL(platform: WEB)${OFFER_FACTS}
@@ -415,7 +389,6 @@ const getNodeDetails = (nodeId: string, ctx: ExtractorServerContext, details?: b
 
 interface JWOffer {
   monetizationType: string
-  /** absent on an episode's offer, which asks only for the deep link */
   standardWebURL?: string | null
   deeplinkURL?: string | null
   /** `clearName` and `icon`, a path ending `.{format}`, absent on an episode's offer */
@@ -497,6 +470,7 @@ interface JWSeason {
 }
 
 interface JWEpisode {
+  id?: string
   objectId: number
   content: {
     title: string
@@ -814,7 +788,7 @@ const normalizeMedia = async (
     : opts.seasons ?? []
 
   const released = filteredSeasons.flatMap(season => (season.episodes ?? []).filter(ep => ep.content.isReleased))
-  const episodes = released.flatMap(ep => episodesOf(ep, toUri({ origin, id })))
+  const episodes = filteredSeasons.flatMap(s => seasonReleases(s, node.objectId, id))
 
   const offers = offersOf(node)
   const handles = await buildOffersAsHandles(
@@ -891,6 +865,8 @@ const normalizeMedia = async (
     media.episodes = [
       makeMovieEpisode(media, { score: SCORE }),
       ...playbackLinks(offers).map(link => makeMovieEpisode(media, { ...link, score: SCORE })),
+      ...regionalReleases(id, { id: node.id, objectId: node.objectId, content: { title }, offers: node.offers })
+        .map(link => makeMovieEpisode(media, { ...link, score: SCORE })),
     ]
     media.episodeCount = 1
   }
@@ -964,6 +940,19 @@ const episodesOf = (ep: JWEpisode, mediaUri: string): GQLEpisode[] => [
     episodeNumber: ep.content.episodeNumber,
   })),
 ]
+
+// Put each regional offer on its JustWatch season. This preserves release grouping even for a one-episode season.
+const seasonReleases = (season: JWSeason, show: number, id: string) => {
+  const mediaUri = toUri({ origin, id })
+  const episodes = (season.episodes ?? []).filter(ep => ep.content.isReleased)
+  return [
+    ...episodes.flatMap(ep => episodesOf(ep, mediaUri)),
+    ...regionalReleases(id, {
+      id: 'tss' + season.objectId, objectId: season.objectId, show: { objectId: show },
+      content: { seasonNumber: season.content.seasonNumber }, episodes,
+    }).map(link => makeEpisode({ ...link, mediaUri, score: SCORE })),
+  ]
+}
 
 // Which of the node's seasons the aggregated media is, through the shared picker, re-asked as the
 // cluster's evidence lands. The lone-season shortcut, the bare title ordinal and the unique count that
@@ -1320,9 +1309,7 @@ export const resolvers: Resolvers = {
       const seasons = seasonNumber != null
         ? node.seasons.filter(s => s.content.seasonNumber === seasonNumber)
         : node.seasons
-      return seasons.flatMap(s =>
-        (s.episodes ?? []).filter(ep => ep.content.isReleased).flatMap(ep => episodesOf(ep, parent.uri))
-      )
+      return seasons.flatMap(s => seasonReleases(s, node.objectId, parent.id))
     }
   }
 }

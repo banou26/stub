@@ -1,6 +1,8 @@
 import type { Resolvers, Media as GQLMedia } from '../../generated/schema/types.generated'
 
-export const icon = 'https://www.amcplus.com/favicon.ico'
+import { serviceLogo } from '../justwatch/logos'
+
+export const icon = serviceLogo('amcplus')
 export const originUrl = 'https://www.amcplus.com'
 export const categories = ['SERIES', 'MOVIE'] as const
 export const name = 'AMC+'

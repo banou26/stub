@@ -200,3 +200,70 @@ test('the player page satisfies tenant script-src CSP with zero inline scripts',
   expect(probe.executed).toBeUndefined()
   expect(probe.violations).toContainEqual({ directive: 'script-src-elem', blocked: 'inline' })
 })
+
+test('a built-in Commons film shows its picture and credits under the controls, and a failed stream leaves no video', async ({ page }) => {
+  // Generated locally with ffmpeg -f lavfi -i color=c=lime:s=64x36:r=4:d=8 -c:v libvpx-vp9 -threads 1 -pix_fmt yuv420p green.webm
+  const bytes = readFileSync(join(ROOT, 'tests', 'fixtures', 'streaming', 'green.webm'))
+  const name = 'Example.webm'
+  const file = 'https://upload.wikimedia.org/wikipedia/commons/a/ab/' + name
+  const sourceUri = 'wikicommons:tt1254207.40108642'
+  const url = 'https://commons.wikimedia.org/wiki/File:' + name
+  const params = new URLSearchParams({ mediaUri: 'omdb:tt1254207', episodeUri: sourceUri, sourceUri, url })
+  const errors: string[] = []
+  let broken = false
+  await page.setViewportSize({ width: 800, height: 450 })
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route(target => target.origin !== origin, route => {
+    const request = route.request()
+    const target = new URL(request.url())
+    const headers = { 'access-control-allow-origin': '*' }
+    if (target.hostname === 'www.wikidata.org') return route.fulfill({ headers, json: { claims: { P10: [{
+      rank: 'normal', mainsnak: { datavalue: { value: name } }, qualifiers: { P3831: [{ datavalue: { value: { id: 'Q89347362' } } }] },
+    }] } } })
+    if (target.hostname === 'commons.wikimedia.org') return route.fulfill({ headers, json: { query: { pages: [{
+      title: 'File:' + name, pageid: 40108642, videoinfo: [{
+        duration: 8, url: file, mime: 'video/webm', height: 36,
+        extmetadata: { License: { value: 'cc-zero' }, LicenseShortName: { value: 'CC0' }, Artist: { value: 'Studio' } },
+      }],
+    }] } } })
+    if (target.href !== file) return route.abort()
+    if (broken) return route.fulfill({ status: 404, body: '' })
+    const start = Number(/^bytes=(\d+)-/.exec(request.headers().range ?? '')?.[1] ?? 0)
+    return route.fulfill({
+      status: 206, contentType: 'video/webm', body: bytes.subarray(start),
+      headers: { ...headers, 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${bytes.length - 1}/${bytes.length}`, 'cache-control': 'no-store' },
+    })
+  })
+  await page.goto(`${origin}${PREFIX}build/embed.html?${params}`)
+  const video = page.locator('video')
+  await expect(video).toHaveJSProperty('videoWidth', 64)
+  await video.evaluate((item: HTMLVideoElement) => {
+    item.pause()
+    item.currentTime = 2
+  })
+  await page.waitForFunction(() => {
+    const item = document.querySelector('video')
+    return item?.paused && !item.seeking && Math.abs(item.currentTime - 2) < 0.1
+  })
+  await page.mouse.move(80, 40)
+  await expect(page.getByRole('link', { name: /Studio.*CC0/ })).toHaveAttribute('href', url)
+  await expect(page.getByRole('button', { name: /Play/ }).first()).toBeVisible()
+  // A playing video under an opaque black layer still sends perfectly good playback reports.
+  const pixel = await page.evaluate(async data => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + data
+    await image.decode()
+    const context = document.createElement('canvas').getContext('2d')!
+    context.drawImage(image, 400, 225, 1, 1, 0, 0, 1, 1)
+    return Array.from(context.getImageData(0, 0, 1, 1).data)
+  }, (await page.screenshot()).toString('base64'))
+  expect(pixel[1]!).toBeGreaterThan(170)
+  expect(pixel[0]!).toBeLessThan(50)
+  expect(pixel[2]!).toBeLessThan(50)
+
+  broken = true
+  await page.reload()
+  await expect(page.getByText('Failed to load player')).toBeVisible()
+  await expect(video).toHaveCount(0)
+  expect(errors).toEqual([])
+})

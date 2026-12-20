@@ -337,7 +337,11 @@ const LOOK_BACK = { data: { Media: { ...ONE_SHOT.data.Media, characters: CHAINSA
 const SPEC_PLUGIN_BOOK = { data: { Media: {
   ...CHAINSAW_MAN.data.Media, id: 900180, idMal: null, title: { english: 'Spec Plugin Book' }, externalLinks: [],
 } } }
-const BOOK_PAGES = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, SPEC_PLUGIN_BOOK, LOOK_BACK, SOLO_LEVELING]
+const SPEC_PUBLISHER_BOOK = { data: { Media: {
+  ...CHAINSAW_MAN.data.Media, id: 900181, idMal: null, title: { english: 'Spec Publisher Book' },
+  externalLinks: [{ site: 'Omoi', url: 'https://www.azuki.co/series/bird', language: 'English', type: 'STREAMING', isDisabled: false }],
+} } }
+const BOOK_PAGES = [...BOOKS, SPEC_LONG_READER, SPEC_TWO_READERS, SPEC_SHELF, SPEC_PLUGIN_BOOK, SPEC_PUBLISHER_BOOK, LOOK_BACK, SOLO_LEVELING]
 // a show adapted from Chainsaw Man's manga, with Mushoku Tensei's light novel beside it and Spec Sequel after it
 const ADAPTED = { id: 900150, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Adapted' } }
 const ADAPTED_RELATIONS = [
@@ -432,6 +436,15 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
   }
   if (input === 'https://api.simkl.com/anime/40002?extended=full') {
     return Response.json({ ids: { simkl: 40002, anilist: '900040', mal: '900040' }, title: 'Spec Rated' })
+  }
+  if (input === 'https://www.omoi.com/series/bird') {
+    return new Response(['ffc78700', 'abc78700'].map((prefix, index) =>
+      `<div class="m-chapter-row">
+         <a class="a-card-link" data-ga-item-id="chapter-${prefix}" href="/series/bird/read/${prefix}-79ec-45d8-834f-82a3d8cc1384">
+           <span class="m-chapter-row__title-cluster">Chapter ${index + 1}</span>
+         </a>
+         <span class="m-chapter-row__${index ? 'premium-badge' : 'free'}"></span>
+       </div>`).join(''))
   }
   if (typeof input === 'string' && READING_PAGES[input]) return new Response(READING_PAGES[input])
   const webtoon = typeof input === 'string' ? /^https:\/\/m\.webtoons\.com\/api\/v1\/webtoon\/(\d+)\/episodes\?pageSize=500$/.exec(input)?.[1] : undefined

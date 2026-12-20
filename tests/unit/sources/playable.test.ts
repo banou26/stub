@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 
 import { STREAMING_ORIGINS } from '../../../src/sources/justwatch/id'
 import { PLAYABLE_ORIGINS, canPlay, playerUrl, sourceAccess, playbackRequirement } from '../../../src/sources/playable'
+import { STREAMING_ORIGINS as regional, regionalServices } from '../../../src/sources/streaming/services'
 import { viewerIn } from './justwatch/viewer'
 
 const CR = 'https://www.crunchyroll.com/watch/GX1'
@@ -74,7 +75,9 @@ const registryOrigins = (source: string): string[] => {
 
 // MUTATED: drop 'nf' from PLAYABLE_ORIGINS and this names it; add 'tvdb' to it and this names that.
 test('the cheap list and the player registry name exactly the same origins', () => {
-  expect([...PLAYABLE_ORIGINS].sort()).toEqual(registryOrigins(registrySource).sort())
+  expect(registrySource).toContain('STREAMING_ORIGINS.has(origin) ? StreamingPlayer')
+  expect(regional.size).toBe(35)
+  expect([...PLAYABLE_ORIGINS].sort()).toEqual([...registryOrigins(registrySource), ...regional].sort())
 })
 
 // THE CONTROL, because the whole case rests on a regex over someone else's file: if the reader stops
@@ -87,6 +90,10 @@ test('the reader really does find the registry, and really does fail when it can
 
 test('a site stub knows needs what stub knows of it whatever is declared, and any other source what its added source declared', () => {
   for (const origin of PLAYABLE_ORIGINS) {
+    if (regional.has(origin)) {
+      expect(sourceAccess(origin, 'paid')).toBe(regionalServices.get(origin)?.account ? 'account' : 'none')
+      continue
+    }
     expect(sourceAccess(origin, 'none'), `${origin}, declared none`).toBe('paid')
     expect(sourceAccess(origin, 'account'), `${origin}, declared account`).toBe('paid')
   }

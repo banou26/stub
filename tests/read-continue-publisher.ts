@@ -1,5 +1,6 @@
 // Stand-in for the frame transport, scoped to the reader in read-continue.spec.ts.
 // The publisher lists chapters 1, 2 and 51. The missing third must never open 51.
+export const isExtensionExposed = () => false
 export const attachFrame = async ({ iframe, domains }: { iframe: HTMLIFrameElement, domains: string[] }) => {
   if (!localStorage.getItem('spec.publisher')) throw new Error('Permission declined')
   const host = 'https://mangaplus.shueisha.co.jp'
@@ -14,6 +15,10 @@ export const attachFrame = async ({ iframe, domains }: { iframe: HTMLIFrameEleme
         frame.viewer = url
         doc.body.innerHTML = '<div class="Viewer-module_viewerContainer_test"><div class="zao-surface">Page</div></div><p class="Viewer-module_pageNumber_test">1 / 59</p>'
           + '<button class="Viewer-module_leaveBtn_test">Leave</button><button>Privacy</button>'
+      }
+      else if (url.startsWith('https://www.omoi.com/series/bird/read/')) {
+        frame.viewer = url
+        doc.body.textContent = url.includes('/abc78700') ? 'Sign in with Premium' : 'Chapter one'
       }
       else if (url.startsWith('https://shonenjumpplus.com/episode/')) {
         frame.viewer = url

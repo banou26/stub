@@ -1,37 +1,39 @@
 import type { DelegatedTracks } from '@banou/media-player'
 import type { Frame, RemoteVideoElement } from '@fkn/lib'
 import type { ComponentChildren, FunctionComponent } from 'preact'
-import type { PageVideo } from '../frame-step-page'
+import type { PageVideo } from './frame-step-page'
 
 import { MediaPlayer } from '@banou/media-player'
 import { exposePlayer } from '@banou/media-player/remote'
 import { useEffect, useMemo } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
-import LeftToRight from '../../components/player/left-to-right'
-import { useHostEpisodeNavigation } from '../../embed-episode'
-import { useHostFullscreen } from '../../embed-fullscreen'
-import { tellAutoplay } from '../../embed-languages'
-import { useHostSourceSwitch } from '../../embed-source-switch'
-import { useHostSubtitleControls } from '../../embed-subtitles'
-import { readAutoplay, watchAutoplay } from '../../utils/autoplay'
-import { rememberPlayerVolume } from '../../utils/player-volume'
-import { useSetting } from '../../utils/use-setting'
-import { usePageFrameStep } from '../frame-steps'
+import LeftToRight from '../components/player/left-to-right'
+import { useHostEpisodeNavigation } from '../embed-episode'
+import { useHostFullscreen } from '../embed-fullscreen'
+import { tellAutoplay } from '../embed-languages'
+import { useHostSourceSwitch } from '../embed-source-switch'
+import { useHostSubtitleControls } from '../embed-subtitles'
+import { readAutoplay, watchAutoplay } from '../utils/autoplay'
+import { rememberPlayerVolume } from '../utils/player-volume'
+import { useSetting } from '../utils/use-setting'
+import { usePageFrameStep } from './frame-steps'
 
 type Props = {
   title?: string
   remote: RemoteVideoElement | null
   quality?: DelegatedTracks
   frame: Frame | null
-  /** How the page code finds `remote`'s element in Amazon's page. */
+  controls?: boolean
+  overlay?: ComponentChildren
+  /** The selector used by frame stepping after control of a provider's video passes to Stub. */
   video: PageVideo
   children?: ComponentChildren
 }
 
-// A seek is a plain `currentTime` write on the remote video: on Prime it seeks in about 0.2 s and
-// Amazon's own player follows (measured 2026-10-12), so no scrubber has to be driven.
-const PrimeMediaPlayer = ({ title, remote, quality, frame, video, children }: Props) => {
+/** Shared player for sources that can seek by setting currentTime directly. The same video backs the
+ * visible controls and the watch page's playback link. A provider can keep its UI until it hands off. */
+const HostedPlayer = ({ title, remote, quality, frame, video, controls, overlay, children }: Props) => {
   const { locale } = useIntl()
   const volume = useMemo(() => (remote ? rememberPlayerVolume(remote) : null), [remote])
   useEffect(() => volume?.hold(), [volume])
@@ -49,6 +51,8 @@ const PrimeMediaPlayer = ({ title, remote, quality, frame, video, children }: Pr
       <MediaPlayer
         media={volume?.media ?? null}
         title={title}
+        controls={controls}
+        overlay={overlay}
         externalSubtitles={externalSubtitles}
         browseSubtitles={browseSubtitles}
         externalSubtitleSelection={externalSubtitleSelection}
@@ -67,4 +71,4 @@ const PrimeMediaPlayer = ({ title, remote, quality, frame, video, children }: Pr
   )
 }
 
-export default PrimeMediaPlayer as FunctionComponent<Props>
+export default HostedPlayer as FunctionComponent<Props>

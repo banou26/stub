@@ -6,6 +6,7 @@ import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 
 import { STORED } from '../../../src/router/privacy/stored-data'
+import { providers } from '../../../src/sources/publishers/providers'
 import { READING_SITES } from '../../../src/sources/reading/sites'
 import { PICTURES } from '../../../src/sources/webtoon/extractor'
 import { PICTURES as NAVER_PICTURES } from '../../../src/sources/naver/extractor'
@@ -148,8 +149,8 @@ test('names every reading site a manga\'s or a webtoon\'s page asks for its chap
   const { host, text: page } = text()
   const intro = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('ask the reading sites its AniList entry links'))
   const items = [...intro?.nextElementSibling?.querySelectorAll('li') ?? []]
-  expect(items.map(item => item.querySelector('.host')!.textContent)).toEqual(READING_SITES.map(site => site.host))
-  expect(items.map(item => item.firstChild!.textContent!.trim())).toEqual(READING_SITES.map(site => site.name))
+  expect(items.map(item => item.querySelector('.host')!.textContent)).toEqual([...READING_SITES, ...providers].map(site => site.host))
+  expect(items.map(item => item.firstChild!.textContent!.trim())).toEqual([...READING_SITES, ...providers].map(site => site.name))
   expect(page).toContain('with nothing of yours in the request')
   for (const picture of [new URL(PICTURES).host, 'us-a.tapas.io', new URL(NAVER_PICTURES).host, 'cdn-scissors.gigaviewer.com']) expect(page, picture).toContain(picture)
 })

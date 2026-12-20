@@ -122,11 +122,14 @@ test('the details form goes out only when asked, and the modal and listing bodie
   const modal = await open(DUNE, 'jw:1133934')
   const page = await open(DUNE, 'jw:1133934', true)
   // Modal form includes `scoring` alongside base node fields so rating badges show immediately without details gating.
-  expect(sha256(modal.bodies[0]!), 'the modal body').toBe('bf7191df1ded6e18256e8a4492c5a71adfd0a5bfe07895d0f67a0254e9e38876')
+  // A larger episode window rejected both movies and shows at the API's complexity limit.
+  // Include regional packages on the primary country only, retaining the 50 episode window.
+  expect(JSON.parse(modal.bodies[0]!).query).toContain('episodes(limit: 50)')
+  expect(sha256(modal.bodies[0]!), 'the modal body').toBe('e5f3aa6384e58666ca4d4e3c2a43d8a1b018c1345c340164d7c9b607de747c09')
   expect(modal.media.ratings).toHaveLength(4)
   expect(page.bodies[0], 'the page body').toContain('scoring {')
   // STUB-374: `scoring` moved from `DETAILS` into `nodeQuery` so both modal and page ask it consistently.
-  expect(sha256(page.bodies[0]!), 'the page body').toBe('8a291d658d6b8cc6206f3c6b97aa3d616f04a50b4fd7d4161bb89966a643f5d5')
+  expect(sha256(page.bodies[0]!), 'the page body').toBe('1a9499d8f76f33df954ff9e4e952990e0c0a941f692db29caeff7931a4aa77a4')
   for (const language of ['en-US', 'en-GB', 'ja-JP', 'zh-Hans', 'zh-TW']) {
     expect((await open(DUNE, 'jw:1133934', undefined, language)).bodies, language).toEqual(modal.bodies)
     expect((await open(DUNE, 'jw:1133934', true, language)).bodies, language).toEqual(page.bodies)
@@ -197,4 +200,29 @@ test('a backdrop comes after any other source\'s banner', async () => {
   })
   expect((row.banners as { url: string }[])[0]!.url).toBe('netflix-banner')
   expect(row.banners).toHaveLength(6)
+})
+
+test('regional film and episode players come from the existing viewer-country request alone', async () => {
+  const offer = (code: string, link: string) => ({
+    monetizationType: 'ADS', package: { shortName: code }, standardWebURL: link, deeplinkURL: link,
+  })
+  const film = 'https://watch.plex.tv/movie/dune-part-two-2024'
+  const movie = { data: { node: { ...DUNE.data.node, offers: [offer('plx', film)],
+    extraOffers: [offer('tbv', 'https://tubitv.com/movies/1354')] } } }
+  const found = await open(movie, 'jw:1133934', true)
+  expect(found.bodies).toHaveLength(1)
+  expect(found.media.episodes.filter((ep: { origin: string }) => ['plex', 'tubi'].includes(ep.origin))).toMatchObject([
+    { uri: 'plex:1133934.tm1133934', episodeNumber: 1, url: film },
+  ])
+  const base = CHERNOBYL.data.node.seasons[0]!
+  const row = 'https://www.linetv.tw/drama/14720/eps/'
+  const episodes = base.episodes.map((episode, i) => ({
+    ...episode, offers: [offer('lin', row + (i + 1))], extraOffers: [],
+  }))
+  const show = { data: { node: { ...CHERNOBYL.data.node, seasons: [{ ...base, episodes }] } } }
+  const seen = await open(show, 'jw:88632-104891', true)
+  expect(seen.bodies).toHaveLength(1)
+  const streams = seen.media.episodes.filter((ep: { origin: string }) => ep.origin === 'stream-lin')
+  expect(streams).toHaveLength(episodes.length)
+  expect(streams[0]).toMatchObject({ uri: 'stream-lin:88632-104891.tse1736576', url: row + '1', mediaUri: 'jw:88632-104891' })
 })

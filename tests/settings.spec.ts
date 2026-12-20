@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { build } from 'vite-plus'
 
+import { STREAMING_ORIGINS } from '../src/sources/streaming/services'
 import { builtInSources } from '../src/sources/built-in'
 import { PLUGIN_VALUES_KEY } from '../src/plugin-list'
 import { shortenPath, SHORT_PATH } from '../src/utils/share-link'
@@ -16,6 +17,8 @@ import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUD
 import { expectNoSocialErrors } from './social-errors'
 
 const ALL = builtInSources.length
+const builtInOrder = ['Crunchyroll', 'Prime Video', 'Netflix',
+  ...[...STREAMING_ORIGINS].map(origin => builtInSources.find(s => s.origin === origin)!.name)]
 
 // The settings page as anime.fkn.app serves it: the app build, every path that is not a file answered
 // with index.html as Pages does, and every request that leaves this origin refused, so nothing reaches
@@ -341,36 +344,42 @@ test('Play order ranks the cards of stub\'s players and an added source, a moved
   await page.goto(`${origin}/settings#sources`)
   const rows = (on: Page) => on.locator('ol.play-order > li h4')
   const move = (name: string) => page.getByRole('button', { name, exact: true })
-  await expect(rows(page)).toHaveText(['Crunchyroll', 'Prime Video', 'Netflix', 'Spec Anime'])
-  await expect(page.locator('ol.play-order > li .place')).toHaveText(['1', '2', '3', '4'])
-  await expect(page.locator('ol.play-order').getByRole('button', { name: /^Move / }), 'only the sources Play tries can move').toHaveCount(8)
+  const order = [...builtInOrder, 'Spec Anime']
+  await expect(rows(page)).toHaveText(order)
+  await expect(page.locator('ol.play-order > li .place')).toHaveText(order.map((_, i) => String(i + 1)))
+  await expect(page.locator('ol.play-order').getByRole('button', { name: /^Move / }), 'only the sources Play tries can move').toHaveCount(order.length * 2)
   await expect(move('Move Crunchyroll up')).toHaveAttribute('aria-disabled', 'true')
   await expect(move('Move Spec Anime down')).toHaveAttribute('aria-disabled', 'true')
   await expect(move('Move Netflix down')).not.toHaveAttribute('aria-disabled')
 
   await move('Move Spec Anime up').focus()
-  for (const order of [['Crunchyroll', 'Prime Video', 'Spec Anime', 'Netflix'], ['Crunchyroll', 'Spec Anime', 'Prime Video', 'Netflix'], ['Spec Anime', 'Crunchyroll', 'Prime Video', 'Netflix']]) {
+  for (let step = 0; step < 3; step++) {
     await page.keyboard.press('Enter')
+    order.splice(order.indexOf('Spec Anime'), 1)
+    order.splice(order.length - 1 - step, 0, 'Spec Anime')
     await expect(rows(page)).toHaveText(order)
     await expect(move('Move Spec Anime up'), order.join()).toBeFocused()
   }
-  await expect(move('Move Spec Anime up')).toHaveAttribute('aria-disabled', 'true')
+  await move('Move Crunchyroll up').focus()
   await page.keyboard.press('Enter')
-  await expect(rows(page), 'an end button moves nothing').toHaveText(['Spec Anime', 'Crunchyroll', 'Prime Video', 'Netflix'])
+  await expect(rows(page), 'an end button moves nothing').toHaveText(order)
 
   await move('Move Crunchyroll down').click()
-  await expect(rows(page)).toHaveText(['Spec Anime', 'Prime Video', 'Crunchyroll', 'Netflix'])
+  order.splice(0, 2, 'Prime Video', 'Crunchyroll')
+  await expect(rows(page)).toHaveText(order)
   await expect(move('Move Crunchyroll down')).toBeFocused()
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('stub.sources.play-order')))!)).toEqual(['spec-anime', 'amazon', 'cr', 'nf'])
+  const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('stub.sources.play-order')))!)
+  expect(saved).toEqual(order.map(name => name === 'Spec Anime' ? 'spec-anime' : builtInSources.find(source => source.name === name)!.origin))
 
   const other = await context.newPage()
   await other.route(url => !url.href.startsWith(origin), route => route.abort())
   await other.goto(`${origin}/settings#sources`)
-  await expect(rows(other)).toHaveText(['Spec Anime', 'Prime Video', 'Crunchyroll', 'Netflix'])
+  await expect(rows(other)).toHaveText(order)
   await move('Move Netflix up').click()
-  await expect(rows(other), 'another tab follows').toHaveText(['Spec Anime', 'Prime Video', 'Netflix', 'Crunchyroll'])
+  order.splice(1, 2, 'Netflix', 'Crunchyroll')
+  await expect(rows(other), 'another tab follows').toHaveText(order)
   await page.reload()
-  await expect(rows(page), 'kept in this browser').toHaveText(['Spec Anime', 'Prime Video', 'Netflix', 'Crunchyroll'])
+  await expect(rows(page), 'kept in this browser').toHaveText(order)
 })
 
 const SPEC_SOURCES = ['npm:@spec/anime-source', 'npm:@spec/source-family', 'npm:@spec/slow-source', 'npm:@spec/broken-source'] as const
@@ -563,7 +572,7 @@ test('Merge order moves a card from the keyboard, keeps the focus on the button 
     await expect(up).toBeFocused()
   }
   await expect(page.locator('ol.merge-order > li.brief h4'), 'a player is ranked here too').toHaveText(['Crunchyroll', 'Netflix'])
-  await expect(page.locator('ol.play-order > li h4'), 'the play order stays').toHaveText(['Crunchyroll', 'Prime Video', 'Netflix'])
+  await expect(page.locator('ol.play-order > li h4'), 'the play order stays').toHaveText(builtInOrder)
   await page.reload()
   await expect(rows.first(), 'kept in this browser').toHaveText('AniList')
 })
@@ -590,14 +599,14 @@ const dragOnto = async (page: Page, from: Locator, onto: Locator) => {
   await page.mouse.down()
   await page.mouse.move(end.x, end.y, { steps: 10 })
 }
-// the window scrolled so Play order starts 100px down, both lists' first rows clear of the edges that scroll the page,
+// Keep the end of Play order and the start of Merge order in view together,
 // once Crunchyroll's card has its state: until then it is a line shorter, and the cards below it move when it comes
 const openRanked = async (page: Page) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await countOrderWrites(page)
   await page.goto(`${origin}/settings#sources`)
   await expect(page.locator('[data-account="crunchyroll"] .state')).toBeVisible()
-  await page.locator('ol.play-order').evaluate(list => window.scrollBy({ top: list.getBoundingClientRect().top - 100, behavior: 'instant' }))
+  await page.locator('ol.merge-order').evaluate(list => window.scrollBy({ top: list.getBoundingClientRect().top - 340, behavior: 'instant' }))
 }
 
 test('a card dragged by its grip onto another place in Merge order takes that place, from another column, with one write', async ({ page }) => {
@@ -620,7 +629,7 @@ test('a card dragged by its grip onto another place in Merge order takes that pl
   expect(await moving.evaluate(card => card.style.transform)).toBe('')
   expect(await orderWrites(page), 'one write, of the merge order').toEqual(['stub.sources.merge-order'])
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('stub.sources.merge-order')))!).slice(0, 4)).toEqual(['livechart', 'mal', 'anizip', 'anilist'])
-  await expect(page.locator('ol.play-order > li h4'), 'the play order stays').toHaveText(['Crunchyroll', 'Prime Video', 'Netflix'])
+  await expect(page.locator('ol.play-order > li h4'), 'the play order stays').toHaveText(builtInOrder)
   await page.reload()
   await expect(rows.first(), 'kept in this browser').toHaveText('LiveChart')
 })
@@ -637,13 +646,13 @@ test('Escape, a release over the other list and a plain click on a grip move not
   await expect(page.locator('[data-dragging], [data-over]'), 'Escape puts it back').toHaveCount(0)
   await page.mouse.up()
 
-  await dragOnto(page, grip(page, 'anizip'), page.locator('ol.play-order [data-source="nf"]'))
+  await dragOnto(page, grip(page, 'anizip'), page.locator('ol.play-order > li').last())
   await expect(page.locator('[data-over]'), 'a card of the other list is never marked').toHaveCount(0)
   await page.mouse.up()
 
   await grip(page, 'nf').first().click()
   await expect(merge).toHaveText(before)
-  await expect(play).toHaveText(['Crunchyroll', 'Prime Video', 'Netflix'])
+  await expect(play).toHaveText(builtInOrder)
   expect(await orderWrites(page)).toEqual([])
 })
 

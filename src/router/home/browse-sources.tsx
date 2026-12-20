@@ -7,7 +7,7 @@ import { useIntl } from 'react-intl'
 import { pluginAccounts } from '../../plugin-accounts'
 import { addPlugins } from '../../plugins'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
-import { canPlay, PLAYABLE_ORIGINS } from '../../sources/playable'
+import { canPlay, PLAYABLE_ORIGINS, sourceAccess } from '../../sources/playable'
 import { siteStatuses } from '../../tracking/site-status'
 import { useNow } from '../../utils/use-now'
 import { usePluginStatuses } from '../../utils/use-plugin-statuses'
@@ -16,7 +16,7 @@ import { foundSignedIn } from '../settings/accounts'
 import { unreleasedOf } from './episodes'
 import { isUpcoming } from './movie'
 
-const signedIn = () => [...PLAYABLE_ORIGINS].filter(origin => foundSignedIn(origin, siteStatuses))
+const signedIn = () => [...PLAYABLE_ORIGINS].filter(origin => sourceAccess(origin, 'none') === 'none' || foundSignedIn(origin, siteStatuses))
 const watchSignIns = (changed: () => void) => {
   const stops = (['crunchyroll', 'prime'] as const).map(site => siteStatuses.watch(site, changed))
   return () => { for (const stop of stops) stop() }

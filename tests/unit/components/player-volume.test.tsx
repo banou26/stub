@@ -37,7 +37,7 @@ vi.mock('@banou/media-player/remote', () => ({
 const { default: Player } = await import('../../../src/components/player')
 const { default: NetflixVideoJSPlayer } = await import('../../../src/sources/unogs/nf-videojs-player')
 const { default: CrunchyrollVideoJSPlayer } = await import('../../../src/sources/crunchyroll/cr-videojs-player')
-const { default: PrimeMediaPlayer } = await import('../../../src/sources/amazon/prime-media-player')
+const { default: HostedPlayer } = await import('../../../src/sources/hosted-player')
 
 const frame = { locator: () => ({ fill: async () => {} }) } as unknown as Frame
 
@@ -74,7 +74,7 @@ const PLAYERS: PlayerUnderTest[] = [
   },
   {
     name: '@banou/media-player (Prime Video)',
-    Component: props => <PrimeMediaPlayer {...props} video={{ video: '#dv-web-player video', index: 0 }} />,
+    Component: props => <HostedPlayer {...props} video={{ video: '#dv-web-player video', index: 0 }} />,
     muteControl: mediaPlayerMute,
     showsMuted: host => mediaPlayerMute(host)?.getAttribute('aria-pressed') === 'true',
   },

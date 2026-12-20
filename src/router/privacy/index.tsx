@@ -2,6 +2,7 @@ import { css } from '@emotion/react'
 import { Link } from 'wouter'
 
 import LegalDoc from '../../components/legal-doc'
+import { providers } from '../../sources/publishers/providers'
 import { READING_SITES } from '../../sources/reading/sites'
 import { STORED } from './stored-data'
 
@@ -166,7 +167,14 @@ const Privacy = () => (
       </li>
       <li>Trakt <span className="host">apiz.trakt.tv</span></li>
       <li>TVmaze <span className="host">api.tvmaze.com</span></li>
+      <li>Wikidata <span className="host">www.wikidata.org</span> for public film identifiers</li>
+      <li>Wikimedia Commons <span className="host">commons.wikimedia.org</span> for full film licences and credits. The video loads from upload.wikimedia.org.</li>
     </ul>
+    <p>
+      For regional videos,
+      Stub checks JustWatch for offers in your selected country. When you open a publisher’s reader or
+      player, the provider handles access and can receive your IP address and sign-in information.
+    </p>
     <p>
       Artwork loads from each service's own image servers,
       trailers from FTube (youtube.fkn.app) and fonts from Google Fonts (fonts.googleapis.com and
@@ -182,7 +190,7 @@ const Privacy = () => (
       Webtoon, cdn-scissors.gigaviewer.com for the others), which sees your IP address:
     </p>
     <ul css={hostsStyle}>
-      {READING_SITES.map(site => <li key={site.origin}>{site.name} <span className="host">{site.host}</span></li>)}
+      {[...READING_SITES, ...providers].map(site => <li key={site.origin}>{site.name} <span className="host">{site.host}</span></li>)}
     </ul>
     <p>
       A chapter opened in stub's reader is read from that site's chapter page the same way (www.webtoons.com for WEBTOON),

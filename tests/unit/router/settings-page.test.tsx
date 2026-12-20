@@ -1,6 +1,8 @@
 // FIRST: ./dom installs the document @emotion/react reads at module scope.
 import { mount, unmount, withIntl } from '../components/dom'
 
+import { STREAMING_ORIGINS } from '../../../src/sources/streaming/services'
+import { builtInSources } from '../../../src/sources/built-in'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { act } from 'preact/test-utils'
 
@@ -156,13 +158,14 @@ test('an open Playback follows autoplay turned off in another tab or on the FKN 
   expect(isOn(autoplay())).toBe(false)
 })
 
+const editions = [...STREAMING_ORIGINS].map(origin => builtInSources.find(s => s.origin === origin)!.name)
 const PLAY_ORDER_KEY = 'stub.sources.play-order'
 const playOrder = (host: HTMLElement) => [...host.querySelectorAll('ol.play-order > li')].map(card => card.querySelector('h4')?.textContent)
 const move = (host: HTMLElement, label: string) => host.querySelector<HTMLButtonElement>(`ol.play-order .order button[aria-label="${label}"]`)!
 
 // the owner, 2026-10-25 (HOR-1019): "we should be able to order the cards [...] and also probably have a ranking
 // for preferred playback (for sources that don't offer playback the element would be hidden of course)"
-test('Sources ranks the cards of stub\'s three players and every added source first, in the play order, numbered, the end buttons disabled', async () => {
+test('Sources ranks the cards of stub\'s players and every added source first, in the play order, numbered, the end buttons disabled', async () => {
   plugins.statuses = [
     { uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] },
     { uri: 'npm:@spec/slow-source', state: 'connecting' },
@@ -171,13 +174,14 @@ test('Sources ranks the cards of stub\'s three players and every added source fi
   expect([...host.querySelectorAll('h3.part')].map(heading => heading.textContent)).toEqual(['Play order', 'Merge order', 'Other sources', 'Added'])
   const cardHeadings = [...host.querySelectorAll('[data-source] h2, [data-source] h3, [data-source] h4')]
   expect(new Set(cardHeadings.map(heading => heading.tagName)), 'a card\'s name is a level under its group\'s').toEqual(new Set(['H4']))
-  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', 'ExtSource'])
-  expect([...host.querySelectorAll('ol.play-order > li .place')].map(place => place.textContent)).toEqual(['1', '2', '3', '4'])
+  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', ...editions, 'ExtSource'])
+  expect([...host.querySelectorAll('ol.play-order > li .place')].map(place => place.textContent)).toEqual(Array.from({ length: 4 + editions.length }, (_, i) => String(i + 1)))
   expect(host.querySelectorAll('ul.cards [aria-label^="Move "], ul.cards .place'), 'a source Play never tries has no place').toHaveLength(0)
   expect([...host.querySelectorAll('ol.play-order .order button')].map(button => [button.getAttribute('aria-label'), button.getAttribute('aria-disabled')])).toEqual([
     ['Move Crunchyroll up', 'true'], ['Move Crunchyroll down', null],
     ['Move Prime Video up', null], ['Move Prime Video down', null],
     ['Move Netflix up', null], ['Move Netflix down', null],
+    ...editions.flatMap(name => [['Move ' + name + ' up', null], ['Move ' + name + ' down', null]]),
     ['Move ExtSource up', null], ['Move ExtSource down', 'true'],
   ])
   await act(() => { move(host, 'Move Crunchyroll up').click() })
@@ -189,46 +193,46 @@ test('a move swaps the row with the one beside it and is kept, and a reopened pa
   plugins.statuses = [{ uri: 'https:stub.plugins.banou.dev', state: 'connected', sources: [{ origin: 'extsrc', name: 'ExtSource' }] }]
   const host = await open('#sources')
   await act(() => { move(host, 'Move ExtSource up').click() })
-  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'ExtSource', 'Netflix'])
+  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', ...editions.slice(0, -1), 'ExtSource', editions.at(-1)])
   await act(() => { move(host, 'Move Crunchyroll down').click() })
-  expect(playOrder(host)).toEqual(['Prime Video', 'Crunchyroll', 'ExtSource', 'Netflix'])
-  expect(JSON.parse(stored.get(PLAY_ORDER_KEY)!)).toEqual(['amazon', 'cr', 'extsrc', 'nf'])
+  expect(playOrder(host)).toEqual(['Prime Video', 'Crunchyroll', 'Netflix', ...editions.slice(0, -1), 'ExtSource', editions.at(-1)])
+  expect(JSON.parse(stored.get(PLAY_ORDER_KEY)!)).toEqual(['amazon', 'cr', 'nf', ...[...STREAMING_ORIGINS].slice(0, -1), 'extsrc', [...STREAMING_ORIGINS].at(-1)])
   expect(move(host, 'Move Prime Video up').getAttribute('aria-disabled')).toBe('true')
   expect(move(host, 'Move Crunchyroll up').getAttribute('aria-disabled')).toBeNull()
   unmount(hosts.pop()!)
-  expect(playOrder(await open('#sources')), 'kept').toEqual(['Prime Video', 'Crunchyroll', 'ExtSource', 'Netflix'])
+  expect(playOrder(await open('#sources')), 'kept').toEqual(['Prime Video', 'Crunchyroll', 'Netflix', ...editions.slice(0, -1), 'ExtSource', editions.at(-1)])
 })
 
 test('a source turned off keeps its card and its place, and another tab\'s order is followed', async () => {
   stored.set('stub.sources.disabled', JSON.stringify(['amazon']))
   const host = await open('#sources')
-  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix'])
+  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', ...editions])
   expect(host.querySelector('[data-source="amazon"]')!.classList.contains('off')).toBe(true)
   await act(() => { move(host, 'Move Netflix up').click() })
-  expect(playOrder(host)).toEqual(['Crunchyroll', 'Netflix', 'Prime Video'])
-  expect(JSON.parse(stored.get(PLAY_ORDER_KEY)!)).toEqual(['cr', 'nf', 'amazon'])
+  expect(playOrder(host)).toEqual(['Crunchyroll', 'Netflix', 'Prime Video', ...editions])
+  expect(JSON.parse(stored.get(PLAY_ORDER_KEY)!)).toEqual(['cr', 'nf', 'amazon', ...STREAMING_ORIGINS])
 
   await act(() => {
     stored.set(PLAY_ORDER_KEY, JSON.stringify(['amazon']))
     for (const listener of listeners.get('storage') ?? []) listener({ key: PLAY_ORDER_KEY })
   })
-  expect(playOrder(host)).toEqual(['Prime Video', 'Crunchyroll', 'Netflix'])
+  expect(playOrder(host)).toEqual(['Prime Video', 'Crunchyroll', 'Netflix', ...editions])
 })
 
 test('with the FKN account\'s settings in use, a move changes the account\'s order, and an open list follows the account', async () => {
   const account = (order: string[]) => stored.set('stub.settings.account', JSON.stringify({ [PLAY_ORDER_KEY]: JSON.stringify(order) }))
   account(['nf', 'cr', 'amazon'])
   const host = await open('#sources')
-  expect(playOrder(host)).toEqual(['Netflix', 'Crunchyroll', 'Prime Video'])
+  expect(playOrder(host)).toEqual(['Netflix', 'Crunchyroll', 'Prime Video', ...editions])
   await act(() => { move(host, 'Move Prime Video up').click() })
-  expect(JSON.parse(JSON.parse(stored.get('stub.settings.account')!)[PLAY_ORDER_KEY])).toEqual(['nf', 'amazon', 'cr'])
+  expect(JSON.parse(JSON.parse(stored.get('stub.settings.account')!)[PLAY_ORDER_KEY])).toEqual(['nf', 'amazon', 'cr', ...STREAMING_ORIGINS])
   expect(stored.has(PLAY_ORDER_KEY), 'not this browser\'s own').toBe(false)
 
   await act(() => {
     account(['amazon'])
     for (const listener of listeners.get('storage') ?? []) listener({ key: 'stub.settings.account' })
   })
-  expect(playOrder(host)).toEqual(['Prime Video', 'Crunchyroll', 'Netflix'])
+  expect(playOrder(host)).toEqual(['Prime Video', 'Crunchyroll', 'Netflix', ...editions])
 })
 
 const MERGE_ORDER_KEY = 'stub.sources.merge-order'
@@ -257,7 +261,7 @@ test('a merge move is kept as the whole order, leaves the play order, and anothe
   await act(() => { mergeMove(host, 'Move AniList up in the merge order').click() })
   expect(mergeOrder(host).slice(0, 3)).toEqual(['AniList', 'MyAnimeList', 'AniZip'])
   expect(JSON.parse(stored.get(MERGE_ORDER_KEY)!)).toEqual(['anilist', 'mal', 'anizip', 'livechart', 'cr', 'kitsu', 'omdb', 'simkl', 'tmdb', 'trakt', 'tvdb', 'tvmaze', 'watchmode', 'ann', 'appletv', 'jw', 'nf', 'offline', 'paramount'])
-  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix'])
+  expect(playOrder(host)).toEqual(['Crunchyroll', 'Prime Video', 'Netflix', ...editions])
   expect(stored.has(PLAY_ORDER_KEY)).toBe(false)
   unmount(hosts.pop()!)
   expect(mergeOrder(await open('#sources')).slice(0, 3), 'kept').toEqual(['AniList', 'MyAnimeList', 'AniZip'])

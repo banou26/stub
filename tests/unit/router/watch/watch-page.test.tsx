@@ -4512,8 +4512,8 @@ test('orders the watch page sources list by playback preference and keeps unrank
   const host = page()
   hosts.push(host)
   await settle()
-  expect(sourceOrder(host), 'default playback order places Crunchyroll, Netflix, ExtSource, then unranked in arrival order')
-    .toEqual(['cr', 'nf', 'extsrc', 'tubi', 'hulu'])
+  expect(sourceOrder(host), 'default playback order places built-in players ahead of added players and availability links')
+    .toEqual(['cr', 'nf', 'tubi', 'extsrc', 'hulu'])
 })
 
 test('orders the watch page sources list by a saved custom play order and reorders when it changes', async () => {

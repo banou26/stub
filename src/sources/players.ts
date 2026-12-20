@@ -10,6 +10,8 @@ import type { TrackLanguages } from '../utils/track-languages'
 
 import PrimeVideoPlayer from './amazon/player'
 import CrunchyrollPlayer from './crunchyroll/player'
+import StreamingPlayer from './streaming/player'
+import { STREAMING_ORIGINS } from './streaming/services'
 import NetflixPlayer from './unogs/player'
 
 export type PlayerProps = {
@@ -33,4 +35,5 @@ const players: Record<string, (props: PlayerProps) => any> = {
   amazon: PrimeVideoPlayer
 }
 
-export const getPlayer = (origin: string) => players[origin]
+/** Look up a built-in player only after its URL has passed playerUrl. */
+export const getPlayer = (origin: string) => STREAMING_ORIGINS.has(origin) ? StreamingPlayer : players[origin]

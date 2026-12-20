@@ -2,6 +2,9 @@
 // (and the wasm they pull in) are never bundled. tests/unit/sources/built-in.test.ts pins it to what
 // ./index.ts runs. `imdb` is left out: it answers nothing, and `omdb` is the source that reads IMDb.
 
+import { providers } from './publishers/providers'
+import { newSites } from './streaming/services'
+import { serviceLogo } from './justwatch/logos'
 import { READING_SITES } from './reading/sites'
 import { TRAKT_ICON } from './trakt/icon'
 
@@ -28,14 +31,14 @@ export const builtInSources: BuiltInSource[] = [
   { origin: 'hbo', name: 'Max', url: 'https://www.max.com', icon: 'https://www.max.com/favicon.ico' },
   { origin: 'fubo', name: 'Fubo', url: 'https://www.fubo.tv', icon: 'https://www.fubo.tv/favicon.ico' },
   { origin: 'hidive', name: 'HIDIVE', url: 'https://www.hidive.com', icon: 'https://static.diceplatform.com/prod/original/dce.hidive/settings/HIDIVE_Logo_iOS_1024x1024_281_29.Y3YMf.vMQ59.png' },
-  { origin: 'tubi', name: 'Tubi', url: 'https://tubitv.com', icon: 'https://corporate.tubitv.com/favicon.ico' },
+  { origin: 'tubi', name: 'Tubi', url: 'https://tubitv.com', icon: serviceLogo('tubi') },
   { origin: 'roku', name: 'The Roku Channel', url: 'https://therokuchannel.roku.com', icon: 'https://therokuchannel.roku.com/favicon.ico' },
   { origin: 'pluto', name: 'Pluto TV', url: 'https://pluto.tv', icon: 'https://pluto.tv/favicon.ico' },
   { origin: 'plex', name: 'Plex', url: 'https://watch.plex.tv', icon: 'https://watch.plex.tv/icons/favicon.ico' },
   { origin: 'hoopla', name: 'Hoopla', url: 'https://www.hoopladigital.com', icon: 'https://www.hoopladigital.com/images/h-favicon.png' },
   { origin: 'starz', name: 'Starz', url: 'https://www.starz.com', icon: 'https://www.starz.com/assets/starz/images/favicon.ico' },
-  { origin: 'amcplus', name: 'AMC+', url: 'https://www.amcplus.com', icon: 'https://www.amcplus.com/favicon.ico' },
-  { origin: 'philo', name: 'Philo', url: 'https://www.philo.com', icon: 'https://www.philo.com/favicon.ico' },
+  { origin: 'amcplus', name: 'AMC+', url: 'https://www.amcplus.com', icon: serviceLogo('amcplus') },
+  { origin: 'philo', name: 'Philo', url: 'https://www.philo.com', icon: serviceLogo('philo') },
   { origin: 'tmdb', name: 'TMDB', url: 'https://www.themoviedb.org', icon: 'https://www.themoviedb.org/favicon.ico' },
   { origin: 'tvmaze', name: 'TVmaze', url: 'https://www.tvmaze.com', icon: 'https://www.tvmaze.com/favicon.ico' },
   { origin: 'kitsu', name: 'Kitsu', url: 'https://kitsu.io', icon: 'https://kitsu.io/favicon.ico' },
@@ -49,6 +52,8 @@ export const builtInSources: BuiltInSource[] = [
   { origin: 'ann', name: 'Anime News Network', url: 'https://www.animenewsnetwork.com', icon: 'https://www.animenewsnetwork.com/favicon.ico' },
   { origin: 'watchmode', name: 'Watchmode', url: 'https://www.watchmode.com', icon: 'https://api.watchmode.com/favicon.ico' },
   ...READING_SITES.map(({ origin, name, host, linkHosts, icon }) => ({ origin, name, url: `https://${(linkHosts ?? [host])[0]}`, icon })),
+  ...providers.map(({ origin, name, host }) => ({ origin, name, url: 'https://' + host })),
+  ...newSites,
 ]
 
 // api only sources are never drawn; IMDb is drawn as the `imdb` origin, which answers nothing and has no row above

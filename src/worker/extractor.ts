@@ -533,8 +533,10 @@ export const makeExtractor = (
   }
 }
 
-// a lambda and never `.map(makeExtractor)`, which would hand the index over as the options
-export const extractors = sourceList.map(definition => makeExtractor(definition))
+// The graph seeds all origins. A provider listed by JustWatch or a page-side reader needs
+// its name reserved, but no GraphQL server and client of its own.
+const reservedOrigins = new Set(sourceList.map(source => source.origin))
+export const extractors = sourceList.filter(definition => definition.resolvers.Subscription).map(definition => makeExtractor(definition))
 
 // data fields materialize locally, resolver functions stay remote and execute inside the plugin's own sandbox frame
 
@@ -863,7 +865,7 @@ export const registerRemoteExtractor = async (
   const failed = [...rejected]
   for (const { meta, source } of sources) {
     try {
-      if (extractors.some(entry => entry.extractor.origin === meta.origin) || subtitleSources.has(meta.origin)) {
+      if (reservedOrigins.has(meta.origin) || extractors.some(entry => entry.extractor.origin === meta.origin) || subtitleSources.has(meta.origin)) {
         throw new Error(`origin '${meta.origin}' is already registered by another source`)
       }
       const { findSubtitles, loadSubtitle, selectSubtitle } = source as {

@@ -16,6 +16,7 @@
  * Every token here is the origin as the extractor stamps it, not the directory it lives in:
  * crunchyroll is `cr`, justwatch is `jw`, unogs is `nf`, jikan is `mal`.
  */
+import { providers } from '../../../sources/publishers/providers'
 import { READING_SITES } from '../../../sources/reading/sites'
 
 /**
@@ -86,7 +87,7 @@ export const NUMBER_SPACE_ORIGINS: Record<string, 'entry' | 'position'> = { aniz
 export const COERCING_ORIGINS = new Set(['kitsu'])
 
 /** The reading platforms' origins: an id of one names a book's edition, or one part of it, on that platform. */
-export const READING_ORIGINS = new Set(READING_SITES.map(site => site.origin))
+export const READING_ORIGINS = new Set([...READING_SITES, ...providers].map(site => site.origin))
 
 /**
  * What each first-party origin's OWN payload can name, as the origins of the ids it builds handles

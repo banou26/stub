@@ -17,6 +17,7 @@ import { pluginAccounts } from '../../plugin-accounts'
 import { builtInSources, NON_WATCH_ORIGINS } from '../../sources/built-in'
 import { crunchyrollEpisodeId, skipEventsToChapters, useSkipEvents } from '../../sources/crunchyroll/skip-events'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { regionalServices } from '../../sources/streaming/services'
 import { canPlay, EXTENSION_ONLY_ORIGINS, PLAYABLE_ORIGINS, playbackRequirement, sourceAccess } from '../../sources/playable'
 import { playOrder, readPlayOrder, watchPlayOrder } from '../../sources/play-order'
 import { useSetting } from '../../utils/use-setting'
@@ -824,7 +825,12 @@ const Watch = () => {
   const playerPermission = !viaPlugin && embedUrl && selected ? watchPlayerPermission(selected.origin, selected.url) : undefined
   const needsPlayerPermission = Boolean(connectedTrackers && embedUrl && playerPermission)
   const [permissionsReadyFor, setPermissionsReadyFor] = useState<string>()
-  const readyEmbedUrl = embedUrl && (!needsPlayerPermission || permissionsReadyFor === embedUrl) ? embedUrl : undefined
+  // A packaged app's frame policy is set when its document loads. Request only the chosen service
+  // before opening embed.html. Permission for a previous selection cannot start another player.
+  const service = selectedOrigin && embedUrl ? regionalServices.get(selectedOrigin) : undefined
+  const [allowed, setAllowed] = useState<string>()
+  const readyEmbedUrl = embedUrl && (!needsPlayerPermission || permissionsReadyFor === embedUrl)
+    && (!service || allowed === embedUrl) ? embedUrl : undefined
 
   useEffect(() => {
     const iframe = embedFrame.current
@@ -915,6 +921,16 @@ const Watch = () => {
   }, [pluginLink, params.episodeUri, selectedSourceUri])
 
   const [unplayable, setUnplayable] = useState<readonly string[]>([])
+  useEffect(() => {
+    if (!service || viaPlugin || !embedUrl || !selectedSourceUri) return
+    let active = true
+    void import('@fkn/lib').then(({ network }) => network.request([service.host])).catch(() => false).then(granted => {
+      if (!active) return
+      if (granted) setAllowed(embedUrl)
+      else setUnplayable(previous => [...previous, selectedSourceUri])
+    })
+    return () => { active = false }
+  }, [service, viaPlugin, embedUrl, selectedSourceUri])
   useEffect(() => {
     const iframe = embedFrame.current
     if (viaPlugin || !readyEmbedUrl || !iframe || !selectedSourceUri) return
@@ -1117,10 +1133,9 @@ const Watch = () => {
   // re-log into his account, otherwise we wait for the free source"; a stream that needs the extension asks for it
   const neverSignedIn = (handle: { origin: string, url?: string | null }) =>
     (neverSignedInTo(handle.origin, status) && !extensionOnly(handle)) || pluginAccounts.neverSignedIn(handle.origin, accessOf(handle.origin))
-  // stub's own players are all of paid sites, so one is free only once stub found the viewer signed in there; an
-  // added source is free when it needs no account, or said for this episode the viewer is signed in
+  // Built-in free editions and signed-in services can play without another sign-in.
   const free = (handle: { origin: string, url?: string | null }) => PLAYABLE_ORIGINS.has(handle.origin)
-    ? foundSignedIn(handle.origin, status) && !extensionOnly(handle)
+    ? (sourceAccess(handle.origin, 'none') === 'none' || foundSignedIn(handle.origin, status)) && !extensionOnly(handle)
     : accountKnown(handle.origin) && pluginAccounts.free(handle.origin, accessOf(handle.origin))
   const open = episodeHandles.filter(handle => !unplayable.includes(handle.uri))
   // Play's own pick of a site never signed in to gives way too, once a source plays with nothing to fix

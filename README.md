@@ -35,6 +35,13 @@ Keep catalogue lookups separate from playback. Stub can display metadata from an
 and availability. Only integrate actual media from licensed sites and distributors. If a service has no in-app player,
 show its availability without a link that launches playback elsewhere. User-installed plugins run separately.
 
+### Built-in publishers and streaming services
+
+Open a title to see the available editions. [Manga and webtoon publishers](docs/sources/reading.md),
+[regional streaming offers](docs/sources/streaming.md) and [public films](docs/sources/public-films.md)
+work without a plugin. Use **Settings > Sources** to turn individual sites off or change the play order.
+The selected country determines the regional catalogue. A provider can still require sign-in or payment.
+
 ## How it is built
 
 - **UI**: Preact, routed with wouter and styled with Emotion, in `src/router` and `src/components`.

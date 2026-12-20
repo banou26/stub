@@ -20,6 +20,8 @@ import type {
   SubtitleQueryContext,
 } from '../plugin-api'
 
+import { STREAMING_ORIGINS, services } from '../sources/streaming/services'
+import { providers } from '../sources/publishers/providers'
 import { normalizeSubtitleLanguage } from '../subtitles/languages'
 
 /** A short lowercase token. Origins name things across the store, the UI and the uri grammar. */
@@ -92,6 +94,10 @@ export const readPluginChapters = (origin: string, answer: unknown): PluginChapt
   return chapters
 }
 
+// Older releases of the official source package advertised these sites too. Do not mount
+// them a second time, including the five whose built-in availability cards already had IDs.
+const movedSites = new Set([...STREAMING_ORIGINS, ...services.map(service => 'stream-' + service.code), ...providers.map(site => site.origin)])
+
 // the single-source shape stays supported: it is what the example plugin and every plugin written before this sends
 /**
  * The sources a payload declares, each validated on its own.
@@ -120,6 +126,7 @@ export const readPluginSources = (
 
   for (const source of incoming) {
     const origin = typeof source.origin === 'string' ? source.origin : ''
+    if ((pluginUri === 'https:stub.plugins.banou.dev' || pluginUri === 'npm:@banou/stub-plugin') && movedSites.has(origin)) continue
     if (!PLUGIN_ORIGIN_TOKEN.test(origin)) {
       rejected.push({ origin: origin || '(none)', reason: 'origin must be a short lowercase token' })
       continue

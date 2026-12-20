@@ -471,7 +471,7 @@ test('every mount of the player sits in LeftToRight', () => {
   const mounts = walk(join(ROOT, 'src')).filter(file => /<MediaPlayer\b|<VideoSurface\b/.test(readFileSync(file, 'utf8')))
   expect(mounts.map(file => relative(ROOT, file))).toEqual(expect.arrayContaining([
     'src/components/player/index.tsx',
-    'src/sources/amazon/prime-media-player.tsx',
+    'src/sources/hosted-player.tsx',
     'src/sources/crunchyroll/cr-videojs-player.tsx',
   ]))
   expect(mounts.filter(file => !readFileSync(file, 'utf8').includes('<LeftToRight>')).map(file => relative(ROOT, file))).toEqual([])

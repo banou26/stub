@@ -23,9 +23,10 @@ import type { SourceAccess } from '../plugin-api'
 import type { FknBackend } from '../utils/fkn-backend'
 
 import { isViewersPrime, PRIME_DOMAINS, primePlaysOnCloud, primeSiteOf } from './amazon/session'
+import { regionalServices, STREAMING_ORIGINS, streamingUrl } from './streaming/services'
 import { readDisabledSources } from './disabled-sources'
 
-export const PLAYABLE_ORIGINS: ReadonlySet<string> = new Set(['cr', 'nf', 'amazon'])
+export const PLAYABLE_ORIGINS: ReadonlySet<string> = new Set(['cr', 'nf', 'amazon', ...STREAMING_ORIGINS])
 
 /**
  * What each streaming site stub knows by itself asks of its viewer. Playable and availability-only
@@ -41,7 +42,7 @@ const SITE_ACCESS: Readonly<Record<string, SourceAccess>> = {
 
 /** What playing an origin's entries needs: what stub knows of its site, else what its added source declared. */
 export const sourceAccess = (origin: string, declared: SourceAccess): SourceAccess =>
-  SITE_ACCESS[origin] ?? declared
+  STREAMING_ORIGINS.has(origin) ? regionalServices.get(origin)?.account ? 'account' : 'none' : SITE_ACCESS[origin] ?? declared
 
 /** Origins whose player works only with the FKN browser extension: on the cloud the watch page asks for it instead of framing the player. */
 export const EXTENSION_ONLY_ORIGINS: ReadonlySet<string> = new Set(['nf'])
@@ -74,7 +75,7 @@ export const playerUrl = (origin: string, url?: string | null): boolean => {
         && ((/^\/(watch|detail)\/?$/.test(pathname) && Boolean(searchParams.get('gti')))
           || /^\/(?:gp\/video\/)?detail\/[^/]+/.test(pathname))
     default:
-      return false
+      return streamingUrl(origin, address)
   }
 }
 

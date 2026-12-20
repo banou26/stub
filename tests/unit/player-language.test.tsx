@@ -18,13 +18,13 @@ vi.mock('@banou/media-player', () => ({
 vi.mock('@banou/media-player/remote', () => ({ exposePlayer: () => () => {} }))
 
 const { default: CrunchyrollVideoJSPlayer } = await import('../../src/sources/crunchyroll/cr-videojs-player')
-const { default: PrimeMediaPlayer } = await import('../../src/sources/amazon/prime-media-player')
+const { default: HostedPlayer } = await import('../../src/sources/hosted-player')
 
 afterAll(() => startLanguage({ language: 'en', languages: ['en-US'] }))
 
 test.each<[string, () => VNode]>([
   ['Crunchyroll', () => <CrunchyrollVideoJSPlayer remote={null} frame={null}/>],
-  ['Prime Video', () => <PrimeMediaPlayer remote={null} frame={null} video={{ video: 'video' }}/>],
+  ['Prime Video', () => <HostedPlayer remote={null} frame={null} video={{ video: 'video' }}/>],
 ])('the %s player is handed the page\'s language, as dates and numbers are written', async (_, element) => {
   const shownIn = async (language: string, languages: string[]) => {
     await startLanguage({ language, languages })

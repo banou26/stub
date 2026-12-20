@@ -191,3 +191,13 @@ describe('readPluginPayload', () => {
     expect(readPluginPayload('media', { media: null })).toEqual({ media: null })
   })
 })
+
+test('an old official plugin can coexist with built-in editions without registering duplicate sites', () => {
+  const family = { sources: ['omoi', 'stream-plx', 'stream-lin', 'nfb', 'wikicommons', 'another'].map(origin => source(origin)) }
+  for (const uri of ['https:stub.plugins.banou.dev', 'npm:@banou/stub-plugin']) {
+    const result = readPluginSources(family, uri)
+    expect(result.sources.map(item => item.meta.origin)).toEqual(['another'])
+    expect(result.rejected).toEqual([])
+  }
+  expect(readPluginSources(family, 'npm:example').sources).toHaveLength(6)
+})

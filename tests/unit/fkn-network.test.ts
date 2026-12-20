@@ -9,6 +9,7 @@ import { primeSignInUrl, primeSiteFor } from '../../src/sources/amazon/session'
 import { ANILIST_LOGIN_URL, ANILIST_SESSION_URL } from '../../src/sources/anilist/session'
 import { builtInSources } from '../../src/sources/built-in'
 import { MANGA_PLUS_HOSTS } from '../../src/sources/reading/manga-plus'
+import { providers } from '../../src/sources/publishers/providers'
 import { READING_SITES } from '../../src/sources/reading/sites'
 import { PICTURES } from '../../src/sources/webtoon/extractor'
 import { pages } from '../../src/sources/webtoon/pages'
@@ -53,6 +54,8 @@ test('every entry is a site fkn-sign accepts and keeps, none an FKN page and nei
 test('names every host stub asks from the browser, every source icon it draws and every sign-in page it opens', () => {
   const needed = [
     ...MANGA_PLUS_HOSTS,
+    ...providers.map(site => site.host),
+    'www.nfb.ca', 'www.onf.ca', 'upload.wikimedia.org',
     ...[...DIRECT_FETCH_ORIGINS].map(hostOf),
     ...builtInSources.flatMap(({ icon }) => icon && !icon.startsWith('data:') ? [hostOf(icon)] : []),
     hostOf(serviceLogo('nf')!),

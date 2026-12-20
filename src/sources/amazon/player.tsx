@@ -13,7 +13,7 @@ import { tellUnplayable } from '../../embed-unplayable'
 import { siteStatuses } from '../../tracking/site-status'
 import { attachCookies, detectBackend, type FknBackend } from '../../utils/fkn-backend'
 import { signInThroughWindow } from '../login-window'
-import PrimeMediaPlayer from './prime-media-player'
+import HostedPlayer from '../hosted-player'
 import { findPrimeVideo, pressPrimePlay, primeQuality, readPrimePage } from './prime-page'
 import { PRIME_DOMAINS, PRIME_PLAYER_REASON, PRIME_SIGN_IN_LINK, primeDomainsFor, primeSignedIn, primeSignInUrl, primeSiteOf } from './session'
 
@@ -387,7 +387,7 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
   return (
     <div css={styles}>
       {mode !== 'detecting' && (
-        <PrimeMediaPlayer title={title} remote={remoteVideo} quality={qualityTracks} frame={frame} video={{ video: VIDEOS, index: videoIndex }}>
+        <HostedPlayer title={title} remote={remoteVideo} quality={qualityTracks} frame={frame} video={{ video: VIDEOS, index: videoIndex }}>
           <iframe
             key={`${mode}-${attachKey}`}
             ref={setIframe}
@@ -395,7 +395,7 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
             referrerPolicy="no-referrer"
             allow="encrypted-media; autoplay; fullscreen;"
           />
-        </PrimeMediaPlayer>
+        </HostedPlayer>
       )}
       {overlay}
     </div>

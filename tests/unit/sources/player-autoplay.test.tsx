@@ -23,7 +23,7 @@ vi.mock('../../../src/embed-languages', () => ({
 }))
 
 const { default: CrunchyrollVideoJSPlayer } = await import('../../../src/sources/crunchyroll/cr-videojs-player')
-const { default: PrimeMediaPlayer } = await import('../../../src/sources/amazon/prime-media-player')
+const { default: HostedPlayer } = await import('../../../src/sources/hosted-player')
 const { AUTOPLAY_KEY, setAutoplay } = await import('../../../src/utils/autoplay')
 
 const stored = new Map<string, string>()
@@ -41,7 +41,7 @@ afterEach(() => { vi.unstubAllGlobals() })
 
 test.each([
   ['Crunchyroll', () => <CrunchyrollVideoJSPlayer remote={null} frame={null} />],
-  ['Prime Video', () => <PrimeMediaPlayer remote={null} frame={null} video={{} as PageVideo} />],
+  ['Prime Video', () => <HostedPlayer remote={null} frame={null} video={{} as PageVideo} />],
 ])('the %s player shows the setting, follows it, and tells the page a flip without keeping it', (_, element) => {
   stored.set(AUTOPLAY_KEY, 'off')
   const host = mount(withIntl(element()))

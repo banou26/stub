@@ -2,13 +2,14 @@
 // (src/settings-store.ts). Import free but for the settings store, so the privacy page and src/settings-sync.ts
 // can name its key without bundling anything else.
 
+import { STREAMING_ORIGINS } from './streaming/services'
 import { settings } from '../settings-store'
 
 /** The setting holding the viewer's play order, a JSON array of origins, best first. */
 export const PLAY_ORDER_KEY = 'stub.sources.play-order'
 
 /** stub's own players, in the order Play tries them until the viewer moves one. */
-export const DEFAULT_PLAY_ORDER: readonly string[] = ['cr', 'amazon', 'nf']
+export const DEFAULT_PLAY_ORDER: readonly string[] = ['cr', 'amazon', 'nf', ...STREAMING_ORIGINS]
 
 /** The kept order, or none when nothing is kept or storage cannot be read. */
 export const readPlayOrder = (): string[] => {

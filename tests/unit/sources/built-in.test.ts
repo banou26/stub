@@ -5,6 +5,8 @@ import { expect, test } from 'vite-plus/test'
 
 import { builtInSources, drawnAs, NON_WATCH_ORIGINS } from '../../../src/sources/built-in'
 import { STREAMING_ORIGINS } from '../../../src/sources/justwatch/id'
+import { providers } from '../../../src/sources/publishers/providers'
+import { newSites, STREAMING_ORIGINS as regional } from '../../../src/sources/streaming/services'
 import { sourceList } from '../../../src/sources/list'
 import { READING_ORIGINS } from '../../../src/worker/graph/plugins/origins'
 
@@ -13,9 +15,12 @@ test('names every source that answers, under its own origin, name, site and icon
     .filter(source => source.origin !== 'imdb')
     .map(source => ({ origin: source.origin, name: source.name, url: source.originUrl, icon: 'icon' in source ? source.icon : undefined }))
   expect(builtInSources).toEqual(answering)
-  expect(builtInSources).toHaveLength(49)
-  expect(builtInSources.filter(source => !source.icon).map(source => source.origin), 'the seven with no icon of their own, four sites AniList draws none for')
-    .toEqual(['anizip', 'livechart', 'offline', 'tonarinoyj', 'kuragebunch', 'magcomi', 'comictrail'])
+  expect(providers).toHaveLength(19)
+  expect(newSites).toHaveLength(30)
+  expect(builtInSources).toHaveLength(98)
+  expect(new Set(builtInSources.map(s => s.origin)).size).toBe(98)
+  expect(builtInSources.filter(source => !source.icon).map(source => source.origin), 'origins with no icon of their own')
+    .toEqual(['anizip', 'livechart', 'offline', 'tonarinoyj', 'kuragebunch', 'magcomi', 'comictrail', ...providers.map(p => p.origin), ...newSites.map(s => s.origin)])
 })
 
 test('lists IMDb once, as the source that reads it', () => {
@@ -42,7 +47,7 @@ test('every non-API-only source is a streaming origin, in NON_WATCH_ORIGINS, or 
   for (const source of sourceList) {
     if (source.isApiOnly) continue
     expect(
-      STREAMING_ORIGINS.has(source.origin) || NON_WATCH_ORIGINS.has(source.origin) || READING_ORIGINS.has(source.origin),
+      STREAMING_ORIGINS.has(source.origin) || regional.has(source.origin) || NON_WATCH_ORIGINS.has(source.origin) || READING_ORIGINS.has(source.origin),
       source.origin,
     ).toBe(true)
   }

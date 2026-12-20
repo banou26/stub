@@ -76,6 +76,8 @@ test('every host a browser cannot ask still goes through the relay', () => {
 
 test('the list is the hosts measured open, not a rule that grew', () => {
   expect([...DIRECT_FETCH_ORIGINS]).toEqual([
+    'https://commons.wikimedia.org',
+    'https://www.wikidata.org',
     'https://api.ani.zip',
     'https://api.aniskip.com',
     'https://api.trace.moe',

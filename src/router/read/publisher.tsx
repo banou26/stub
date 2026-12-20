@@ -3,7 +3,7 @@ import type { ChapterRow } from '../home/units'
 import type { Tracked } from '../title/facts'
 
 import { css } from '@emotion/react'
-import { attachFrame } from '@fkn/lib'
+import { attachFrame, isExtensionExposed } from '@fkn/lib'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
@@ -12,7 +12,7 @@ import { issueKey, listedIssues, MANGA_PLUS, MANGA_PLUS_HOSTS, PAGE_UNITS, viewe
 import { positions, readPositions, READER_POSITIONS_KEY, savePosition } from '../../utils/watch-positions'
 import { issueList, openIssue } from './publisher-steps'
 
-export type Publication = { name: string, url: string, title?: string, selected?: string, style?: string }
+export type Publication = { name: string, url: string, title?: string, selected?: string, style?: string, nativeSession?: boolean }
 
 // Keep the canvas, page-turn targets, login modals and any purchase screen in the
 // publisher document. Only an active reader can lose its duplicate controls.
@@ -42,6 +42,13 @@ const PLUS_STYLE = `
 export const publisherChapter = (uri: string, rows: readonly ChapterRow[], disabled: readonly string[]): Publication | undefined => {
   const edition = rows.flatMap(row => row.platforms).find(item => item.uri === uri)
   if (!edition || disabled.includes(edition.origin)) return
+  const publisher = edition.publisher
+  if (publisher) {
+    const page = edition.url && URL.parse(edition.url)
+    if (disabled.includes('anilist') || publisher.origin !== edition.origin || !uri.startsWith(publisher.origin + ':')
+      || !/^[0-9a-f]{64}$/.test(uri.slice(publisher.origin.length + 1)) || !page || !publisher.chapter(page)) return
+    return { name: publisher.name, url: page.href, nativeSession: true }
+  }
   const site = READING_SITES.find(site => site.origin === edition.origin)
   if (site?.family !== 'gigaviewer' || edition.language !== 'ja') return
   const [, origin, chapter] = /^([a-z0-9]+):ja\.e[1-9]\d*-([1-9]\d*)$/.exec(uri) ?? []
@@ -99,12 +106,13 @@ export const Publisher = ({ publication, summary, failed, onIssue }: {
   const intl = useIntl()
   const host = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
-  const { name, url, title, selected, style } = publication
+  const { name, url, title, selected, style, nativeSession } = publication
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     const iframe = document.createElement('iframe')
     iframe.title = name
+    if (nativeSession) iframe.referrerPolicy = 'no-referrer'
     iframe.allowFullscreen = true
     host.current!.appendChild(iframe)
     const close = () => {
@@ -119,7 +127,7 @@ export const Publisher = ({ publication, summary, failed, onIssue }: {
     }
     const open = async () => {
       const frame = await attachFrame({
-        iframe, cookies: 'persistent', domains: title ? MANGA_PLUS_HOSTS : [new URL(url).hostname],
+        iframe, cookies: nativeSession && isExtensionExposed() ? 'native' : 'persistent', domains: title ? MANGA_PLUS_HOSTS : [new URL(url).hostname],
         permissions: title ? [{ category: 'evaluation', reason: 'Open the selected chapter and remember the page you reached' }] : undefined,
         onClose: fail,
       })
@@ -161,7 +169,7 @@ export const Publisher = ({ publication, summary, failed, onIssue }: {
     }
     void open().catch(fail)
     return close
-  }, [url, title, selected, style])
+  }, [url, title, selected, style, nativeSession])
   return (
     <div css={stage}>
       <div ref={host} style={{ height: '100%' }}/>

@@ -1,3 +1,4 @@
+import { STREAMING_ORIGINS } from '../../../src/sources/streaming/services'
 // FIRST: ./dom installs the document @emotion/react reads at module scope.
 import { button, mount, unmount, withIntl } from '../components/dom'
 
@@ -44,7 +45,7 @@ test('a site that never asks the anime catalogues keeps a card for each icon it 
   expect(host.querySelector('[data-source="kitsu"]'), 'an anime catalogue stub never draws has no card').toBeNull()
   expect(labels('tvdb'), 'the control').toEqual(['Source', 'Icon'])
   expect([...host.querySelectorAll('[data-account]')].map(account => account.getAttribute('data-account'))).toEqual(['prime', 'netflix', 'simkl', 'trakt'])
-  expect([...host.querySelectorAll('ol.play-order > li')].map(card => card.getAttribute('data-source')), 'Crunchyroll is not ranked where it is not asked').toEqual(['amazon', 'nf'])
+  expect([...host.querySelectorAll('ol.play-order > li')].map(card => card.getAttribute('data-source')), 'Crunchyroll is not ranked where it is not asked').toEqual(['amazon', 'nf', ...STREAMING_ORIGINS])
 })
 
 // the reading platforms' icons are drawn only in a book's chapter list, which only stub.fkn.app asks them for
@@ -82,8 +83,8 @@ test('a move steps past a source this site does not rank, so the card always mov
   const host = mount(withIntl(<SourcesSection {...ACCOUNTS}/>))
   hosts.push(host)
   await act(() => { host.querySelector<HTMLButtonElement>('[aria-label="Move Netflix up"]')!.click() })
-  expect(JSON.parse(stored.get(PLAY_ORDER_KEY)!)).toEqual(['nf', 'amazon', 'cr'])
-  expect([...host.querySelectorAll('ol.play-order > li')].map(card => card.getAttribute('data-source'))).toEqual(['nf', 'amazon'])
+  expect(JSON.parse(stored.get(PLAY_ORDER_KEY)!)).toEqual(['nf', 'amazon', 'cr', ...STREAMING_ORIGINS])
+  expect([...host.querySelectorAll('ol.play-order > li')].map(card => card.getAttribute('data-source'))).toEqual(['nf', 'amazon', ...STREAMING_ORIGINS])
 })
 
 test('Merge order ranks the sources this site asks, and a move keeps where the anime catalogues rank for the other sites', async () => {

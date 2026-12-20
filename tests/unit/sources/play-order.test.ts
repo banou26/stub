@@ -1,3 +1,4 @@
+import { STREAMING_ORIGINS } from '../../../src/sources/streaming/services'
 // The order Play tries sources in, a setting that follows the FKN account: stub's players first until the
 // viewer moves one, added sources after them, and a value stub cannot read keeps nothing.
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
@@ -17,9 +18,9 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals() })
 
 test('sources the viewer never moved go after the ones they did, stub\'s players before added sources', () => {
-  expect(DEFAULT_PLAY_ORDER).toEqual(['cr', 'amazon', 'nf'])
-  expect(playOrder([], ['extsrc'])).toEqual(['cr', 'amazon', 'nf', 'extsrc'])
-  expect(playOrder(['extsrc', 'nf'], ['extsrc', 'other'])).toEqual(['extsrc', 'nf', 'cr', 'amazon', 'other'])
+  expect(DEFAULT_PLAY_ORDER).toEqual(['cr', 'amazon', 'nf', ...STREAMING_ORIGINS])
+  expect(playOrder([], ['extsrc'])).toEqual([...DEFAULT_PLAY_ORDER, 'extsrc'])
+  expect(playOrder(['extsrc', 'nf'], ['extsrc', 'other'])).toEqual(['extsrc', 'nf', 'cr', 'amazon', ...STREAMING_ORIGINS, 'other'])
 })
 
 test('a move swaps a source with its neighbour, and does nothing past either end', () => {

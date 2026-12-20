@@ -28,6 +28,7 @@ import { currentMedia } from './modal-media'
 import { JUMP_PAGES, jumpStyle, useSettledOnce } from './media-details'
 import { chapterAt, chapterRows, onceEach, type ChapterPlatform, type ChapterRow } from './units'
 import { usePluginChapters } from './plugin-chapters'
+import { usePublisherChapters } from './publisher-chapters'
 
 const GET_MEDIA_UNITS = gql(`
   subscription GetMediaUnits($input: MediaInput!) {
@@ -36,6 +37,18 @@ const GET_MEDIA_UNITS = gql(`
       uri
       categories
       settled
+      handles {
+        relation
+        node {
+          origin
+          id
+          type
+          streamingLinks {
+            url
+            reads
+          }
+        }
+      }
       episodes {
         _id
         uri
@@ -417,7 +430,7 @@ const Chapter = ({ book, row, view, hidden, newTab, current }: { book?: string, 
         <span className="title" dir="auto">{title}</span>
         <span className="platforms">
           {onceEach(row.platforms.filter(platform => !hidden.has(platform.origin))).map(platform => {
-            const name = platform.reader?.name ?? SITES.get(platform.origin)?.name ?? platform.origin
+            const name = platform.publisher?.name ?? platform.reader?.name ?? SITES.get(platform.origin)?.name ?? platform.origin
             const on = platform.own || !platform.language
               ? intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name })
               : intl.formatMessage({ id: 'Read on {name} in {language}', defaultMessage: 'Read on {name} in {language}' }, { name, language: languageName(intl, platform.language) })
@@ -453,12 +466,15 @@ export const useChapterList = (input: { uri?: string, slug?: string }, tracked: 
   const asked = book && asksReading()
   const [result] = useSubscription({ query: GET_MEDIA_UNITS, variables: { input: { ...input, uri: input.uri ?? '', units: true } }, pause: !asked || !input.uri })
   const media = currentMedia(result, input.uri)
-  const { lists, loading, connecting } = usePluginChapters(asked && media?.categories?.includes(MediaCategory.Manga) ? media.uri : undefined)
-  const settled = useSettledOnce(input.uri, media?.settled) && !loading
+  const manga = asked && media?.categories?.includes(MediaCategory.Manga) ? media : undefined
+  const publishers = usePublisherChapters(manga)
+  const { lists, loading, connecting } = usePluginChapters(manga?.uri)
+  const settled = useSettledOnce(input.uri, media?.settled) && !loading && !publishers.loading
   if (!asked) return { settled }
   const episodes = media?.episodes.filter(episode => episode.unit === EpisodeUnit.Chapter) ?? []
-  const reader = lists.find(list => list.chapters.length)?.reader
-  return { rows: chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0, lists), settled, reader, connecting }
+  const reader = publishers.lists.find(list => list.chapters.length)?.publisher ?? lists.find(list => list.chapters.length)?.reader
+  const rows = chapterRows(episodes, [intl.locale, ...navigator.languages], tracked?.progress ?? 0, [...publishers.lists, ...lists])
+  return { rows, settled, reader, connecting }
 }
 
 /**
@@ -470,7 +486,7 @@ export const useChapterList = (input: { uri?: string, slug?: string }, tracked: 
 export const useBookChapter = ({ rows, ...given }: { rows?: readonly ChapterRow[], settled: boolean, links: readonly { url: string }[] | null | undefined, tracking: Counted | undefined, late: boolean }) => {
   const intl = useIntl()
   const kept = usePositions(READER_POSITIONS_KEY)
-  return rows && resolveBook({ ...given, rows, kept, languages: [intl.locale, ...navigator.languages], opens: platform => !!platform.reader || inReader(platform) })
+  return rows && resolveBook({ ...given, rows, kept, languages: [intl.locale, ...navigator.languages], opens: platform => !!platform.publisher || !!platform.reader || inReader(platform) })
 }
 
 /**
@@ -572,7 +588,7 @@ export const ReadOn = ({ link, links, book, chapters, settled = false, tracking 
   const publisher = platform && !inReader(platform) && settled && tracking && !tracking.answers.some(answer => answer.state === 'LOADING')
   const uri = named && !named.end ? named.uri : publisher ? platform.uri : undefined
   const href = uri ? getRoutePath(Route.READ, { bookUri: book, chapterUri: uri }) : getRoutePath(Route.READ_BOOK, { bookUri: book })
-  const name = platform ? platform.reader?.name ?? SITES.get(platform.origin)?.name ?? platform.origin : 'site' in link ? link.site : link.name
+  const name = platform ? platform.publisher?.name ?? platform.reader?.name ?? SITES.get(platform.origin)?.name ?? platform.origin : 'site' in link ? link.site : link.name
   const title = withNeeds(intl, intl.formatMessage({ id: 'Read on {name}', defaultMessage: 'Read on {name}' }, { name }), platform)
   const edition = !uri && 'url' in link && mangaPlusTitle(link.url)
   const resumed = edition && kept.some(([key]) => key.startsWith(issueKey(edition, '')))

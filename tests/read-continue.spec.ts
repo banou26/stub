@@ -639,3 +639,31 @@ test.describe('two English sources', () => {
     })
   }
 })
+
+test('Omoi opens an existing chapter link without any plugin and keeps the publisher sign-in and the Stub chapter bar', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.addInitScript(() => localStorage.setItem('spec.publisher', 'on'))
+  const book = 'ag:(anilist:900181)'
+  const first = '/read/' + book + '/omoi:ec628fdbbacda8068c4c9ef60d93a5a921664509c67b1a837b2d32ef1e3bfa08'
+  const viewer = page.locator('iframe[title="Omoi"]')
+  const requests = () => page.evaluate(() => ((window as unknown as { specRelayed?: string[] }).specRelayed ?? [])
+    .filter(url => url.startsWith('https://www.omoi.com/')))
+  await page.goto(origin + '/title/' + book)
+  await expect(page.locator('[data-chapters] li.chapter')).toHaveCount(2, { timeout: 15_000 })
+  await expect(page.locator('[data-chapters] a.platform').first()).toHaveAttribute('title', 'Read on Omoi, Premium')
+  await expect(readButton(page)).toHaveAttribute('href', first)
+  expect(await requests()).toEqual(['https://www.omoi.com/series/bird'])
+  await expect(viewer).toHaveCount(0)
+  await readButton(page).click()
+  await expect(page).toHaveURL(origin + first)
+  await expect(viewer.contentFrame().getByText('Chapter one')).toBeVisible()
+  await page.locator('.bar.bottom .step.next').click()
+  await expect(viewer.contentFrame().getByText('Sign in with Premium')).toBeVisible()
+  await page.goto(origin + first)
+  await expect(viewer.contentFrame().getByText('Chapter one')).toBeVisible()
+  await page.evaluate(() => localStorage.setItem('stub.sources.disabled', JSON.stringify(['omoi'])))
+  await page.reload()
+  await expect(page.getByText('Could not load this chapter')).toBeVisible({ timeout: 15_000 })
+  expect(await requests()).toEqual([])
+  await expect(viewer).toHaveCount(0)
+})

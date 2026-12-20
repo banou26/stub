@@ -1,6 +1,8 @@
 import type { Resolvers, Media as GQLMedia } from '../../generated/schema/types.generated'
 
-export const icon = 'https://corporate.tubitv.com/favicon.ico'
+import { serviceLogo } from '../justwatch/logos'
+
+export const icon = serviceLogo('tubi')
 export const originUrl = 'https://tubitv.com'
 export const categories = ['SERIES', 'MOVIE'] as const
 export const name = 'Tubi'

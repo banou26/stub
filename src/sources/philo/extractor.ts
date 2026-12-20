@@ -1,6 +1,8 @@
 import type { Resolvers, Media as GQLMedia } from '../../generated/schema/types.generated'
 
-export const icon = 'https://www.philo.com/favicon.ico'
+import { serviceLogo } from '../justwatch/logos'
+
+export const icon = serviceLogo('philo')
 export const originUrl = 'https://www.philo.com'
 export const categories = ['SERIES', 'MOVIE'] as const
 export const name = 'Philo'
