@@ -70,6 +70,7 @@ afterEach(() => {
   urql.media = {}
   urql.asked.length = 0
   urql.error = undefined
+  vi.unstubAllGlobals()
 })
 
 const show = (rows: unknown[] | undefined, page = false) => {
@@ -80,8 +81,9 @@ const show = (rows: unknown[] | undefined, page = false) => {
   return host
 }
 
-const cards = (host: HTMLElement) => [...host.querySelectorAll('.card')].map(card => [card.getAttribute('href'), card.querySelector('.title')?.textContent, card.querySelector('.facts')?.textContent])
-const tags = (host: HTMLElement) => [...host.querySelectorAll('.card')].map(card => [card.querySelector('.title')?.textContent, card.querySelector('.kind-tag')?.textContent])
+const posters = (host: HTMLElement) => [...host.querySelectorAll('a.card:not(.link), .category-item')]
+const cards = (host: HTMLElement) => posters(host).map(card => [card.getAttribute('href') ?? card.querySelector('a.link')?.getAttribute('href'), card.querySelector('.title')?.textContent, card.querySelector('.facts')?.textContent])
+const tags = (host: HTMLElement) => posters(host).map(card => [card.querySelector('.title')?.textContent, card.querySelector('.kind-tag')?.textContent])
 
 test('is not drawn while nothing is new', () => {
   const host = show([row('mal:1', 'Cowboy Bebop', 'FINISHED', 12, ago(DAY))])
@@ -111,17 +113,17 @@ test("asks stub's merged data only about the show airing with no schedule, and d
 // 25 shows that ended, each changed a minute after the next and watched to episode 3 of 12
 const many = Array.from({ length: 25 }, (_, n) => row(`mal:${n}`, `Show ${n}`, 'FINISHED', 3, ago(n * 60_000)))
 
-test('Continue watching uses a short landscape card on Home and keeps its poster on the full page', () => {
-  vi.stubGlobal('innerWidth', 1440)
-  try {
-    const home = show(many)
-    const card = home.querySelector<HTMLElement>('.card')!
-    expect(parseFloat(card.style.width)).toBeGreaterThan(350)
-    expect(parseFloat(card.style.height)).toBeLessThanOrEqual(100)
-    expect(show(many, true).querySelector<HTMLElement>('.card')!.style.height).toBeFalsy()
-  } finally {
-    vi.unstubAllGlobals()
-  }
+test('Continue watching uses the catalogue poster and keeps the episode details and title link', () => {
+  vi.stubGlobal('Image', class {})
+  const cover = 'https://images.example/cover.jpg'
+  const home = show([{ ...many[0], summary: { ...many[0]!.summary, cover } }])
+  const card = home.querySelector<HTMLElement>('.category-item')!
+  expect(card).not.toBeNull()
+  expect(card.style.backgroundImage).toContain(cover)
+  expect([card.style.width, card.style.height]).toEqual(['250px', '350px'])
+  expect(card.querySelector('.information .title-text')?.getAttribute('href')).toBe('/media/mal:0/show-0')
+  expect(card.querySelector('.information .facts')?.textContent).toBe('Episode 49 new')
+  expect(show(many, true).querySelector<HTMLElement>('a.card')!.style.height).toBeFalsy()
 })
 
 test(`the row holds the newest ${MOST}, and its page every one, in the same order and the same cards`, () => {

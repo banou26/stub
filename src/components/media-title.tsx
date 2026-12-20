@@ -1,4 +1,4 @@
-import type { Media } from '../generated/graphql'
+import type { Media } from '../generated/schema/types.generated'
 import type { CoverOwner } from '../utils/use-cover-url'
 import type { Ref } from 'react'
 import type { Path } from 'wouter'
@@ -122,7 +122,7 @@ const style = css`
 `
 
 /** A cover card with its title over the picture, and `kind`, when given, as a line of its own under the title. */
-const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner, to: Path, ellipsis?: boolean, standIn?: boolean, kind?: string }) => {
+const MediaTitle = ({ media, to, ellipsis = true, standIn = false, kind, children, ...rest }: React.ButtonHTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement>, media: Pick<Media, 'titles' | 'covers'> & CoverOwner, to: Path, ellipsis?: boolean, standIn?: boolean, kind?: React.ReactNode }) => {
   const title = media.titles?.at(0)?.title
   const coverUrl = useCoverUrl(media.covers, media, { standIn, box: CARD_BOX })
 

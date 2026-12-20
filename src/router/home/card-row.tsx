@@ -3,7 +3,7 @@ import type { GridProps } from 'react-window'
 
 import { css } from '@emotion/react'
 import { Grid, useGridCallbackRef } from 'react-window'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'preact/compat'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/compat'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useIntl } from 'react-intl'
 
@@ -90,22 +90,6 @@ export const useRowCard = (): RowCard => {
   return phone ? PHONE_ROW_CARD : ROW_CARD
 }
 
-const onResize = (change: () => void) => {
-  globalThis.addEventListener?.('resize', change)
-  return () => globalThis.removeEventListener?.('resize', change)
-}
-const noResize = () => () => {}
-
-// The same gutters as rowStyle. Fit two cards on a phone and three on a wide screen,
-// limiting the width so the thumbnail stays useful on large monitors.
-const compactCard = (width: number): RowCard => {
-  const space = width - (width <= 768 ? 30 : 200)
-  return {
-    width: Math.max(140, Math.min(420, Math.floor((space + GAP) / (space < 840 ? 2 : 3)) - GAP)),
-    height: width <= 510 ? 100 : 88,
-  }
-}
-
 /** What a row draws in each cell: `style` places the cell, `card` is its size. */
 export type RowCellProps<P> = P & { style: CSSProperties, columnIndex: number, card: RowCard }
 
@@ -115,12 +99,10 @@ export type RowCellProps<P> = P & { style: CSSProperties, columnIndex: number, c
  * rows apart, so that Back draws each one again where the viewer left it.
  */
 export const CardRow = <P extends object>(
-  { name, count, cell, cellProps, compact }: { name: string, count: number, cell: (props: RowCellProps<P>) => JSX.Element | null, cellProps: P, compact?: boolean }
+  { name, count, cell, cellProps }: { name: string, count: number, cell: (props: RowCellProps<P>) => JSX.Element | null, cellProps: P }
 ) => {
   const intl = useIntl()
-  const poster = useRowCard()
-  const width = useSyncExternalStore(compact ? onResize : noResize, () => globalThis.innerWidth ?? 1024)
-  const card = useMemo(() => compact ? compactCard(width) : poster, [compact, width, poster])
+  const card = useRowCard()
   const [visibleStartIndex, setVisibleStartIndex] = useState(0)
   const [visibleEndIndex, setVisibleEndIndex] = useState(0)
   const [isDragging, setIsDragging] = useState(false)

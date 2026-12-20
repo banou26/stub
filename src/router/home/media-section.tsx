@@ -1,5 +1,5 @@
 import type { GetReleasingMediaPageSubscription } from '../../generated/graphql'
-import type { RowCellProps } from './card-row'
+import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
 import { useEffect, useState } from 'preact/compat'
@@ -58,8 +58,16 @@ const CellComponent = (
   { style, mediaNodes, columnIndex, card }: RowCellProps<{ mediaNodes: GetReleasingMediaPageSubscription['mediaPage']['nodes'] }>
 ) => {
   const media = mediaNodes[columnIndex]
-  if (!media) return null
+  return media ? <HomeMediaCard media={media} style={style} card={card}/> : null
+}
 
+/** The same poster, title link and hover preview for catalogue and list entries on Home. */
+export const HomeMediaCard = ({ media, style, card, detail }: {
+  media: Parameters<typeof MediaPreview>[0]['media']
+  style: React.CSSProperties
+  card: RowCard
+  detail?: React.ReactNode
+}) => {
   const [open, onOpenChange] = useState(false)
   const { x, y, strategy, refs, context } = useFloating({
     open,
@@ -109,6 +117,7 @@ const CellComponent = (
         media={media}
         to={getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles?.at(0)?.title })}
         standIn
+        kind={detail}
         style={{
           ...style,
           width: card.width,

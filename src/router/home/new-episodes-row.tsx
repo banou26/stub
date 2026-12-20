@@ -16,7 +16,8 @@ import { originsOfUri } from '../../utils/uri'
 import { gql } from '../../generated'
 import { getRoutePath, Route } from '../path'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
-import KindTag from '../../components/kind-tag'
+import KindTag, { kindOf } from '../../components/kind-tag'
+import { HomeMediaCard } from './media-section'
 import { useNow } from '../../utils/use-now'
 import RowTitle from './row-title'
 import CardRow from './card-row'
@@ -100,54 +101,12 @@ export const rowStyle = css`
   }
 `
 
-const compactStyle = css`
-  .card {
-    display: grid;
-    grid-template-columns: 31% minmax(0, 1fr);
-    background: #202020;
-    border-radius: 0.8rem;
-
-    img {
-      min-height: 0;
-    }
-    .about {
-      position: static;
-      grid-column: 2;
-      align-self: center;
-      padding: 0.4rem 1rem 0.8rem;
-      background: none;
-      text-shadow: none;
-    }
-    .kind-tag {
-      top: 0.5rem;
-      inset-inline-start: 0.5rem;
-      max-width: calc(31% - 1rem);
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .title {
-      font-size: 1.6rem;
-      line-height: 1.25;
-      overflow-wrap: anywhere;
-    }
-    .facts {
-      flex-wrap: wrap;
-      gap: 0 0.8rem;
-      line-height: 1.3;
-      font-size: 1.3rem;
-    }
-    @media (max-width: 510px) {
-      .about { padding-inline: 0.6rem; }
-      .title { font-size: 1.3rem; }
-      .facts { font-size: 1.2rem; }
-      .kind-tag {
-        font-size: 1rem;
-        padding: 0.2rem 0.3rem;
-        inset-inline-start: 0.2rem;
-        max-width: calc(31% - 0.4rem);
-      }
-    }
-  }
+const episodeStyle = css`
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0 0.8rem;
+  .new { color: #8fd18f; }
 `
 
 type Answer = StoredWork & Kinded & { settled?: boolean | null }
@@ -224,16 +183,22 @@ export const ListedCard = ({ work, stored, style, children }: { work: NewEpisode
   </Link>
 )
 
-/** One new episode's card, which opens its work: the cover, the title, the episode to watch next and how many are out. */
-export const NewEpisodeCard = ({ episode: { work, next, count, stored }, style }: { episode: NewEpisode, style?: CSSProperties }) => {
+const EpisodeFacts = ({ next, count }: Pick<NewEpisode, 'next' | 'count'>) => {
   const intl = useIntl()
   return (
-    <ListedCard work={work} stored={stored} style={style}>
+    <>
       <span>{intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: next })}</span>
       <span className="new">{intl.formatMessage({ id: '{count, plural, one {{count} new} other {{count} new}}#episodes out and not watched', defaultMessage: '{count, plural, one {{count} new} other {{count} new}}', description: 'episodes out and not watched' }, { count })}</span>
-    </ListedCard>
+    </>
   )
 }
+
+/** The full Continue watching page keeps its fluid grid of linked posters. */
+export const NewEpisodeCard = ({ episode: { work, next, count, stored } }: { episode: NewEpisode }) => (
+  <ListedCard work={work} stored={stored}>
+    <EpisodeFacts next={next} count={count}/>
+  </ListedCard>
+)
 
 /** A row cell's style for a card of the viewer's lists: the cell's place, the card's size and the row's gutter. */
 export const cellStyle = (style: CSSProperties, { width, height }: RowCard): CSSProperties =>
@@ -241,9 +206,29 @@ export const cellStyle = (style: CSSProperties, { width, height }: RowCard): CSS
 
 const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: NewEpisode[] }>) => {
   const episode = episodes[columnIndex]
-  return episode
-    ? <NewEpisodeCard episode={episode} style={cellStyle(style, card)}/>
-    : null
+  if (!episode) return null
+  const { work, stored, next, count } = episode
+  const { title, cover } = work.summary
+  // A tracker supplies a single title and cover. Reuse its summary without requesting every title page.
+  const kind = kindOf(work.type ? work : stored ?? work)
+  return (
+    <HomeMediaCard
+      card={card}
+      style={style}
+      media={{
+        _id: work._id,
+        uri: work.uri,
+        titles: [{ title: title ?? work.uri, language: 'und' }],
+        covers: cover ? [{ url: cover }] : [],
+        trailers: [],
+        shortDescriptions: [],
+        type: work.type ?? stored?.type,
+        categories: kind ? [kind] : [],
+        episodeCount: work.episodeCount ?? work.summary.episodeCount ?? stored?.episodeCount,
+      }}
+      detail={<span css={episodeStyle} className="facts"><EpisodeFacts next={next} count={count}/></span>}
+    />
+  )
 }
 
 /** Home's row of the newest MOST, under a heading that opens the page of all of them. Nothing at all while none. */
@@ -263,9 +248,9 @@ const NewEpisodes = ({ category }: { category?: HomeTab }) => {
       {
         episodes.length
           ? (
-            <section css={[rowStyle, compactStyle]} className='home-row' data-continue-watching>
+            <section css={rowStyle} className='home-row' data-continue-watching>
               <RowTitle title={intl.formatMessage({ id: 'Continue watching', defaultMessage: 'Continue watching' })} to={getRoutePath(Route.CONTINUE)}/>
-              <CardRow compact name='new-episodes' count={Math.min(episodes.length, MOST)} cell={Cell} cellProps={{ episodes }}/>
+              <CardRow name='new-episodes' count={Math.min(episodes.length, MOST)} cell={Cell} cellProps={{ episodes }}/>
             </section>
           )
           : undefined
