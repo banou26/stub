@@ -50,7 +50,7 @@ afterEach(() => {
 
 type Offers = Parameters<typeof useWatchSources>[2]
 
-test('a film names its extension requirement separately from Premium on the same card', () => {
+test('a Netflix film lists both native players separately from Premium on the same card', () => {
   origin = 'nf'
   const movie = {
     uri: 'ag:(nf:81)',
@@ -58,7 +58,7 @@ test('a film names its extension requirement separately from Premium on the same
   } as unknown as DetailsEpisode
   const host = render(movie)
   expect(host.querySelector('.under .access')?.textContent).toBe('Premium')
-  expect(host.querySelector('.under .playback-requirement')?.textContent).toBe('Extension')
+  expect(host.querySelector('.under .playback-requirement')?.textContent).toBe('Extension or Desktop')
 })
 
 // what the modal draws for a film under its title, the tracking it is handed beside Play, and its services

@@ -105,6 +105,8 @@ test('the page learns what a source asks for once it connected', async () => {
 
 test('a reconnect hands the values over again, as they are by then', async () => {
   const closes = connecting()
+  // The frame closed but the source remains installed, so Stub should reconnect.
+  fkn.list.mockResolvedValue([{ uri: SOURCE }])
   keep({ [SOURCE]: VALUES })
   await installPlugin(SOURCE)
   await vi.waitFor(() => expect(handed(SOURCE)).toHaveLength(1))

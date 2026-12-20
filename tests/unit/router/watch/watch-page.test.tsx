@@ -1316,7 +1316,7 @@ test('a source\'s card shows its own row\'s picture and stream, the episode\'s p
   expect(picture('cr')).toBe('https://img.example/cr.jpg')
   expect(card('cr').querySelector('.languages')?.textContent).toBe('AudioJapanese, English')
   expect(picture('nf'), 'Netflix has none of its own').toBe('https://img.example/episode.jpg')
-  expect([...card('nf').querySelectorAll('.qualities > *')].map(chip => chip.textContent)).toEqual(['Premium', 'Extension'])
+  expect([...card('nf').querySelectorAll('.qualities > *')].map(chip => chip.textContent)).toEqual(['Premium', 'Extension or Desktop'])
   expect(card('nf').querySelector('.count, .languages')).toBeNull()
   expect([...card('2 releases on extsrc').querySelectorAll('.qualities > *')].map(chip => chip.textContent)).toEqual(['1080p', 'HEVC'])
   expect(watchQuery, 'what each card reads off its own row').toMatch(/shortDescription\s*\}\s*thumbnails \{\s*url\s*\}\s*videoQualities\s*audioQualities\s*audioLanguages\s*subtitleLanguages/)
