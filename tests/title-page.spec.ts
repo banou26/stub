@@ -3224,7 +3224,7 @@ test('an added reader lists chapters on a book with no built-in reader and opens
     await expect(rows.locator('.title')).toHaveText(['Finale', 'Opening', 'Additional notes'])
     await expect(rows.first().locator('.platform')).toHaveAttribute('title', 'Read on Spec Books, Premium')
     await expect(page.locator('iframe[title="Spec Books"]')).toHaveCount(0)
-    await expect(page.locator('a.play.read')).toHaveAttribute('title', 'Read on Spec Books')
+    await expect(readButton(route === 'media' ? modal(page) : page)).toHaveAttribute('title', 'Read on Spec Books')
   }
   await page.locator('a.play.read').click()
   const chapter = page.frameLocator('iframe[title="Spec Books"]').locator('p')
