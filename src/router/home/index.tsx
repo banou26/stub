@@ -1,16 +1,15 @@
 import { css } from '@emotion/react'
 import { useSubscription } from 'urql'
-import { useState, useMemo, useRef } from 'preact/hooks'
+import { useEffect, useState, useMemo, useRef } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { gql } from '../../generated'
 import { BookShelf, MediaCategory, MediaSort, type MediaPageInput } from '../../generated/graphql'
 import HomeTheater from './theater'
-import { HomeCalendar } from './calendar'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
 import ContinueReading from './continue-reading-row'
-import Recommended from './recommended-row'
+import { forgetKept } from './recommended'
 import { useRoute } from 'wouter'
 import { getRouterRoutePath, Route } from '../path'
 import MediaModal from './media-modal'
@@ -182,6 +181,8 @@ export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
 
 const Index = () => {
   const intl = useIntl()
+  // Previous versions kept recommendation results and their list IDs on this device.
+  useEffect(forgetKept, [])
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
   const [category, setCategory] = useState<HomeTab>(null)
   const books = category === 'BOOKS'
@@ -216,10 +217,8 @@ const Index = () => {
           : undefined
       }
       {!books && <NewEpisodes category={category}/>}
-      {!books && category !== MediaCategory.Movie && <HomeCalendar season={nodes.season} series={shown.includes('shows') ? nodes.shows : []}/>}
       {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
       {listsBooks() && (!category || books) && <ContinueReading/>}
-      {(site === 'anime' || site === 'stub') && (!category || category === MediaCategory.Anime) && <Recommended/>}
       {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}
       {shown.includes('shows') && <MediaSection name='shows' title={intl.formatMessage({ id: 'Popular shows', defaultMessage: 'Popular shows' })} mediaNodes={nodes.shows}/>}
       {/* AniList alone lists books, so a books answer that failed or came back empty is no row at all, and a line alone on the Reads tab */}

@@ -149,9 +149,9 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'recommended',
     title: 'Recommended for you',
-    what: 'The shows AniList recommends beside the ones on your lists, and the AniList ids of the shows it was asked about.',
+    what: 'Recommendations saved by earlier versions of stub and the AniList ids used to find them.',
     where: LOCAL,
-    lasts: "Until home asks again, a day later or once those shows change, or you clear this site's data in your browser. Home removes it when no show on your lists is left to ask about, or when AniList is turned off",
+    lasts: "Until you open Home or clear this site's data in your browser",
     keys: { store: 'local', names: [RECOMMENDED_KEY] },
   },
   {

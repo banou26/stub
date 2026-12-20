@@ -12,11 +12,7 @@ import { READING_SITES } from '../src/sources/reading/sites'
 import { LANGUAGE_KEY } from './languages'
 import { workerFakes } from './worker-fakes'
 
-// HOR-1114 (home's New episodes row: a heading like Current season's, its own page, and a place under Current
-// season): home as stub.fkn.app serves it, built and served the way tests/title-page.spec.ts does, the viewer's
-// lists being the device's own, written through the title page's Quick tracking. HOR-1087 (home's Recommended for you):
-// the row under it, AniList's answer being the one its unit tests read.
-
+// Home as stub.fkn.app serves it, with the viewer's own list written through Quick tracking.
 const ROOT = join(import.meta.dirname, '..')
 const TYPES: Record<string, string> = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm',
@@ -143,7 +139,7 @@ test('a home category tab takes its full height the instant its styles arrive', 
   expect(heights.first, 'Current season must not move as the tabs fade in').toBe(heights.final)
 })
 
-test('compact Continue watching precedes the catalogue and its heading opens a page of full-size cards', async ({ page }) => {
+test('Continue watching matches the catalogue posters and Home skips recommendations even with a list', async ({ page }) => {
   test.setTimeout(600_000)
   const recommendedAsked: unknown[] = []
   await page.route('https://graphql.anilist.co/', route => {
@@ -182,9 +178,10 @@ test('compact Continue watching precedes the catalogue and its heading opens a p
 
   for (const [width, height] of VIEWPORTS) {
     await page.setViewportSize({ width, height })
+    await page.evaluate(() => localStorage.setItem('stub.recommended', JSON.stringify({ seeds: [1] })))
     await page.goto(`${origin}/`)
     await expect(heading(page)).toBeVisible({ timeout: 60_000 })
-    const row = page.locator('section', { has: heading(page) }).locator('a.card')
+    const row = page.locator('[data-continue-watching] .category-item')
     // a work of the season with nothing out yet has nothing new, so the row may hold fewer than were watched
     const count = await settledCount(row)
     expect(count, 'the control: enough of them to run past a 390 px screen').toBeGreaterThanOrEqual(3)
@@ -194,15 +191,14 @@ test('compact Continue watching precedes the catalogue and its heading opens a p
     expect(own.y, `${width}: the row precedes Current season`).toBeLessThan(theirs.y)
     expect([own.x, own.height], `${width}: the heading is Current season's size and place`).toEqual([theirs.x, theirs.height])
     expect(await painted(heading(page)), `${width}: nothing paints over the heading`).toBe('itself')
-    const recommended = page.locator('[data-recommendations] h2')
-    await expect(recommended).toHaveText('Recommended for you', { timeout: 30_000 })
-    const fonts = await Promise.all([recommended, heading(page)].map(title => title.evaluate(element => getComputedStyle(element).fontSize)))
-    expect([(await box(recommended)).x, fonts[0]], `${width}: Recommended for you is headed as New episodes is`).toEqual([own.x, fonts[1]])
-    expect((await box(recommended)).y, `${width}: Recommended for you sits under New episodes`).toBeGreaterThan((await box(heading(page))).y)
+    await expect(page.locator('.home-row [data-recommendations]')).toHaveCount(0)
+    expect(recommendedAsked, 'Home does not send the watched list to AniList').toEqual([])
+    expect(await page.evaluate(() => localStorage.getItem('stub.recommended'))).toBeNull()
     const seasonRow = page.locator('.home-row', { has: season(page) })
     const [ownCard, theirCard] = [await box(row.first()), await box(seasonRow.locator('.category-item').first())]
-    expect(ownCard.width, `${width}: a compact card fits more words`).toBeGreaterThan(theirCard.width)
-    expect(ownCard.height, `${width}: a compact card is less than half a poster tall`).toBeLessThan(theirCard.height / 2)
+    expect([ownCard.width, ownCard.height]).toEqual([theirCard.width, theirCard.height])
+    await expect(row.first().locator('.information .facts')).toHaveText(/Episode \d+.*new/)
+    await expect(row.first().locator('.title-text')).toHaveAttribute('href', (await row.first().locator('.link').getAttribute('href'))!)
     expect(theirCard.width, `${width}: the size of the catalogue cards`).toBe(width === 390 ? 150 : 250)
     // the device's own list names no format, stub's merged data does
     const tags = row.locator('.kind-tag')
@@ -225,6 +221,13 @@ test('compact Continue watching precedes the catalogue and its heading opens a p
       expect(await list.evaluate(element => element.scrollLeft), 'a drag scrolls the row, as it does Current season').toBeGreaterThan(100)
       await expect(page, 'a drag opens nothing').toHaveURL(`${origin}/`)
     } else {
+      // Floating UI starts its rest timer on movement within the card, after pointer entry.
+      await row.first().hover()
+      const at = await box(row.first())
+      await page.mouse.move(at.x + at.width / 2 + 10, at.y + at.height / 2 + 10, { steps: 4 })
+      await expect(page.locator('.title-hovercard .title')).toHaveText(await row.first().locator('.title-text').innerText())
+      await page.mouse.move(1, 1, { steps: 4 })
+      await expect(page.locator('.title-hovercard')).toHaveCount(0)
       await expect(page.locator('.home-row', { has: heading(page) }).locator('.scroll-button'), `${width}: the arrows`).toHaveCount(2)
     }
 
@@ -251,17 +254,13 @@ test('compact Continue watching precedes the catalogue and its heading opens a p
   })
   await expect(page.locator('.modal h2.title')).toHaveText(/\S/, { timeout: 30_000 })
 
-  // its picks are anime of every format, so it follows the tabs as Popular shows does
-  await page.goto(`${origin}/`)
-  const recommended = page.locator('[data-recommendations]')
-  await expect(recommended).toBeVisible({ timeout: 30_000 })
-  const asked = recommendedAsked.length
-  for (const [tab, shown] of [['Movies', false], ['Series', false], ['Anime', true], ['All', true]] as const) {
+  await page.goto(origin)
+  await expect(heading(page)).toBeVisible({ timeout: 30_000 })
+  for (const tab of ['Movies', 'Series', 'Anime', 'All']) {
     await page.locator('.category-bar').getByRole('button', { name: tab, exact: true }).click()
-    if (shown) await expect(recommended, `under ${tab}`).toBeVisible({ timeout: 30_000 })
-    else await expect(recommended, `under ${tab}`).toBeHidden()
+    await expect(page.locator('.home-row [data-recommendations]'), tab).toHaveCount(0)
   }
-  expect(recommendedAsked, 'the kept answer serves every tab').toHaveLength(asked)
+  expect(recommendedAsked).toEqual([])
 })
 
 // Continue reading, the owner's picks of 2026-12-11: stub.fkn.app's home draws every book being read under Continue
@@ -486,7 +485,6 @@ test('Continue reading holds at 1440, 390 and 360 px and in Arabic with nothing 
 
 test('Continue watching is as it was with Continue reading under it, which is not drawn while no book is being read', async ({ page }) => {
   test.setTimeout(600_000)
-  await page.route('https://graphql.anilist.co/', route => route.fulfill({ json: { data: { Page: { media: Object.values(RECOMMENDED) } } }, headers: { 'access-control-allow-origin': '*' } }))
   await page.goto(`${origin}/`)
   const seasonal = season(page).locator('xpath=..').locator('a[href^="/media/"]')
   await expect(seasonal.nth(WATCHED - 1)).toBeVisible({ timeout: 60_000 })
@@ -497,16 +495,14 @@ test('Continue watching is as it was with Continue reading under it, which is no
   await readOneShot(page, LOOK_BACK)
 
   const watching = homeRow(page, 'Continue watching')
-  const recommended = page.locator('.home-row', { has: page.locator('[data-recommendations]') })
   const look = async () => {
-    await expect(watching.locator('a.card').first()).toBeVisible({ timeout: 60_000 })
-    await settledCount(watching.locator('a.card'))
-    await expect(recommended.locator('h2')).toHaveText('Recommended for you', { timeout: 30_000 })
+    await expect(watching.locator('.category-item').first()).toBeVisible({ timeout: 60_000 })
+    await settledCount(watching.locator('.category-item'))
     return {
       heading: await watching.locator('h2.title').boundingBox(),
-      cards: await watching.locator('a.card').evaluateAll(cards => cards.map(card => {
+      cards: await watching.locator('.category-item').evaluateAll(cards => cards.map(card => {
         const { x, y, width, height } = card.getBoundingClientRect()
-        return [card.getAttribute('href'), card.textContent, Math.round(x), Math.round(y), Math.round(width), Math.round(height)]
+        return [card.querySelector('a.link')?.getAttribute('href'), card.textContent, Math.round(x), Math.round(y), Math.round(width), Math.round(height)]
       })),
     }
   }
@@ -527,7 +523,7 @@ test('Continue watching is as it was with Continue reading under it, which is no
     expect(await look(), `${width}: Continue watching as it was`).toEqual(before[width])
     expect((await box(watching)).y).toBeLessThan((await box(season(page))).y)
     expect((await box(season(page))).y).toBeLessThan((await box(reading(page))).y)
-    expect(await reading(page).evaluate(row => Boolean(row.nextElementSibling?.querySelector('[data-recommendations]'))), `${width}: Recommended for you under Continue reading`).toBe(true)
+    await expect(page.locator('.home-row [data-recommendations]')).toHaveCount(0)
     expect(await overflowX(page), `${width}: nothing scrolls sideways`).toBe(0)
   }
 })
