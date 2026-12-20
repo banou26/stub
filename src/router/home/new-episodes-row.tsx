@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import type { CSSProperties } from 'react'
+import type { SeasonWork } from '../calendar/model'
 import type { HomeTab } from '../../components/category-tabs'
 import type { Kinded } from '../../components/kind-tag'
 import type { RowCard, RowCellProps } from './card-row'
@@ -16,6 +17,7 @@ import { HomeMediaCard } from './media-section'
 import { useNow } from '../../utils/use-now'
 import RowTitle from './row-title'
 import CardRow from './card-row'
+import { DiscoveryRow } from './discovery-row'
 import { useListedStore } from './listed-store'
 import { MOST, newEpisodes, releasedOf } from './new-episodes'
 
@@ -94,6 +96,7 @@ export const useNewEpisodes = () => {
     episodes: newEpisodes(rows, row => releasedOf(row, stored[row.uri], now), now).map(episode => ({ ...episode, stored: stored[episode.work.uri] })),
     asks,
     reading,
+    schedule: { rows, stored, reading, now: now.getTime() },
   }
 }
 
@@ -164,9 +167,9 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
 }
 
 /** Home's row of the newest MOST, under a heading that opens the page of all of them. Nothing at all while none. */
-const NewEpisodes = ({ category }: { category?: HomeTab }) => {
+const NewEpisodes = ({ category, season }: { category?: HomeTab, season?: readonly SeasonWork[] }) => {
   const intl = useIntl()
-  const { episodes: all, asks } = useNewEpisodes()
+  const { episodes: all, asks, schedule } = useNewEpisodes()
   const episodes = all.filter(({ work, stored }) => {
     const categories = stored?.categories?.length ? stored.categories : [
       ...originsOfUri(work.uri).some(origin => ANIME_CATALOGUES.includes(origin)) ? ['ANIME'] : [],
@@ -187,6 +190,7 @@ const NewEpisodes = ({ category }: { category?: HomeTab }) => {
           )
           : undefined
       }
+      {season && <DiscoveryRow season={season} {...schedule}/>}
     </>
   )
 }

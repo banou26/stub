@@ -15,7 +15,7 @@ import { useNow } from '../../utils/use-now'
 import { useSetting } from '../../utils/use-setting'
 import { getRoutePath, Route } from '../path'
 import { readCalendarFilter, setCalendarFilter, watchCalendarFilter } from './filter'
-import { dayOf, FILTERS, spanStart, weekOf, weekSearch } from './model'
+import { dateOf, dayOf, FILTERS, spanStart, weekOf, weekSearch } from './model'
 import Month from './month'
 import { canSelect, periodOf, selectedDay, viewOf, viewSearch, VIEWS } from './navigation'
 import { useCalendar, useCalendarWindow } from './releases'
@@ -123,6 +123,44 @@ const style = css`
     min-height: 4.4rem;
   }
 
+  [data-calendar-dates] {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    max-width: 58rem;
+    border-block-end: 1px solid #ffffff26;
+    padding-bottom: 1rem;
+    margin-bottom: 1.6rem;
+
+    button {
+      display: grid;
+      justify-items: center;
+      gap: 0.6rem;
+      background: none;
+      border: 0;
+      color: #bbb;
+      cursor: pointer;
+      padding: 0.4rem 0;
+      font: inherit;
+      font-size: 1.3rem;
+      min-width: 0;
+      &:focus-visible { outline: 2px solid #fff; border-radius: 0.6rem; }
+      span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; white-space: nowrap; }
+      b {
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        width: min(3.6rem, 100%);
+        aspect-ratio: 1;
+        color: #fff;
+        font-size: 1.6rem;
+        font-weight: 600;
+      }
+      &:hover b { background: #ffffff1f; }
+      &[aria-current=date] b { box-shadow: inset 0 0 0 1px #ff7658; }
+      &[aria-pressed=true] b { background: #ff6949; color: #111; font-weight: 750; }
+    }
+  }
+
   .zone, .incomplete {
     margin: 1.2rem 0 2.4rem;
     font-size: 1.3rem;
@@ -162,6 +200,7 @@ const Step = ({ label, on, onStep, children }: { label?: string, on: boolean, on
 )
 
 type ControlsProps = {
+  children?: ComponentChildren
   now: number
   heading: number
   month?: boolean
@@ -171,7 +210,7 @@ type ControlsProps = {
   step: (direction: -1 | 0 | 1) => void
 }
 
-const Controls = ({ now, heading, month, filter, listed, steps, step }: ControlsProps) => {
+const Controls = ({ now, heading, month, filter, listed, steps, step, children }: ControlsProps) => {
   const intl = useIntl()
   const previous = month
     ? intl.formatMessage({ id: 'Previous month', defaultMessage: 'Previous month' })
@@ -189,6 +228,7 @@ const Controls = ({ now, heading, month, filter, listed, steps, step }: Controls
           <Step label={next} on={steps.next} onStep={() => step(1)}><ChevronRight size={20} aria-hidden="true"/></Step>
         </div>
       </div>
+      {children}
       {listed && (
         <div css={statusTabs} className="tabs">
           {FILTERS.map(value => (
@@ -203,13 +243,38 @@ const Controls = ({ now, heading, month, filter, listed, steps, step }: Controls
   )
 }
 
-const Rolling = ({ offset, filter, move }: { offset: number, filter: Filter, move: (offset: number) => void }) => {
+const Rolling = ({ offset, filter, search, change }: {
+  offset: number, filter: Filter, search: string, change: (query: string) => void
+}) => {
+  const intl = useIntl()
   const { now, days, steps, listed, settled, asks } = useCalendar({ offset, filter })
+  // A focused day belongs to this rolling span only. Selecting it again restores the whole span.
+  const params = new URLSearchParams(search)
+  const date = params.get('date')
+  const selected = days.find(day => dateOf(day.day) === date)
+  const move = (week: number, day?: number) => {
+    const next = new URLSearchParams(search)
+    if (day === undefined) next.delete('date')
+    else next.set('date', dateOf(day))
+    change(weekSearch(next.toString(), week))
+  }
   return (
     <>
       {asks}
-      <Controls now={now} heading={spanStart(now, offset)} filter={filter} listed={listed} steps={steps} step={direction => move(direction ? offset + direction : 0)}/>
-      <View days={days} now={now} settled={settled}/>
+      <Controls now={now} heading={selected?.day ?? spanStart(now, offset)} filter={filter} listed={listed}
+        steps={{ ...steps, today: steps.today || Boolean(selected) }} step={direction => move(direction ? offset + direction : 0)}>
+        <div data-calendar-dates>
+          {days.map(({ day }) => (
+            <button key={day} type="button" aria-label={intl.formatDate(day, { dateStyle: 'full' })}
+              aria-pressed={selected?.day === day} aria-current={day === dayOf(now) ? 'date' : undefined}
+              onClick={() => move(offset, day === selected?.day ? undefined : day)}>
+              <span>{intl.formatDate(day, { weekday: 'short' })}</span>
+              <b>{intl.formatDate(day, { day: 'numeric' })}</b>
+            </button>
+          ))}
+        </div>
+      </Controls>
+      <View days={selected ? [selected] : days} now={now} settled={settled} layout={selected ? 'agenda' : undefined}/>
     </>
   )
 }
@@ -251,7 +316,11 @@ const Page = () => {
   const now = useNow()
   const view = viewOf(search)
   const offset = weekOf(search)
-  const selected = view === 'days' ? spanStart(now, offset) : selectedDay(search, now)
+  // Week and Month should open on the date the viewer picked, including on a later rolling span.
+  const date = selectedDay(search, now)
+  const selected = view === 'days' && (date < spanStart(now, offset) || date >= spanStart(now, offset + 1))
+    ? spanStart(now, offset)
+    : date
   const show = (mode: CalendarView, day: number) => change(viewSearch(search, mode, day === dayOf(now) ? undefined : day))
   return (
     <div css={style}>
@@ -259,14 +328,17 @@ const Page = () => {
         <h1 className="heading">{intl.formatMessage({ id: 'Calendar', defaultMessage: 'Calendar' })}</h1>
         <div css={statusTabs} className="views" role="group" aria-label={intl.formatMessage({ id: 'View', defaultMessage: 'View' })}>
           {VIEWS.map(mode => (
-            <button key={mode} type="button" className="tab" aria-pressed={mode === view} onClick={() => mode !== view && show(mode, selected)}>
+            <button key={mode} type="button" className="tab" aria-pressed={mode === view} onClick={() => {
+              if (mode !== view) show(mode, selected)
+              else if (mode === 'days') change(weekSearch(viewSearch(search, 'days'), offset))
+            }}>
               {intl.formatMessage(VIEW_LABELS[mode])}
             </button>
           ))}
         </div>
       </div>
       {view === 'days'
-        ? <Rolling filter={filter} offset={offset} move={to => change(weekSearch(search, to))}/>
+        ? <Rolling filter={filter} offset={offset} search={search} change={change}/>
         : <Scheduled filter={filter} view={view} selected={selected} select={day => show(view, day)}/>}
     </div>
   )

@@ -1,89 +1,97 @@
 import type { Pick, Summed } from './recommended'
 
-import { css } from '@emotion/react'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
+import { Link } from 'wouter'
 
-import { Route } from '../path'
-import { MediaRecommendations } from '../../components/media-relations'
+import { getRoutePath, Route } from '../path'
+import MediaTitle from '../../components/media-title'
+import { kindLabel } from '../../components/kind-tag'
 import { VIEWER_LISTS } from '../../components/viewer-lists-query'
-import { franchiseDate } from '../../sources/anilist/franchise'
-import { readDisabledSources } from '../../sources/disabled-sources'
+import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
+import { useSetting } from '../../utils/use-setting'
 import { toAggregatedUri } from '../../utils/uri'
 import { browserFetch } from '../../worker/browser-fetch'
+import { joinFacts } from '../../i18n'
 import { askRecommended, forgetKept, keep, readKept, seedsOf, shownPicks } from './recommended'
 
-const rowStyle = css`
-  padding: 0 10rem;
-
-  /* as large as every other home row's heading (./row-title.tsx), over the title page's size */
-  & > .recommendations > h2 {
-    font-size: 4rem;
-  }
-
-  @media (max-width: 768px) {
-    padding: 0 1.5rem;
-
-    & > .recommendations > h2 {
-      font-size: 2.4rem;
-    }
-  }
-`
-
-/** A pick as the title page's Recommendations draw one, opening every id AniList gives it. */
 const cardOf = (pick: Pick) => {
   const uri = toAggregatedUri([`anilist:${pick.id}`, ...pick.idMal ? [`mal:${pick.idMal}` as const] : []])
   return {
-    node: {
-      _id: uri,
-      uri,
-      handles: [],
-      type: pick.format,
-      status: pick.status,
-      startDate: franchiseDate(pick.startDate),
-      titles: [pick.title?.english, pick.title?.romaji, pick.title?.native].flatMap(title => title ? [{ title }] : []),
-      covers: pick.coverImage?.large ? [{ url: pick.coverImage.large, color: pick.coverImage.color }] : [],
-    },
+    _id: uri,
+    uri,
+    type: pick.format,
+    titles: [{ title: pick.title?.english || pick.title?.romaji || pick.title?.native || uri, language: 'und' }],
+    covers: pick.coverImage?.large ? [{ url: pick.coverImage.large, color: pick.coverImage.color }] : [],
+    shortDescriptions: [],
+    trailers: [],
   }
 }
 
-/**
- * The row's cards, from the viewer's lists once every one is read: none, nothing asked and nothing kept while they name
- * no seed or AniList is turned off, the one ask of it that `askable` does not see.
- */
+const disabled = () => readDisabledSources().includes('anilist')
+
+/** Mounted only while For you is open. Keep a response tied to its own shows, even during account changes. */
 const useRecommended = () => {
-  const [{ data }] = useSubscription({ query: VIEWER_LISTS })
+  const off = useSetting(disabled, watchDisabledSources)
+  const [{ data, error }, reload] = useSubscription({ query: VIEWER_LISTS, pause: off })
   const lists = data?.viewerLists
   const works = lists && !lists.lists.some(list => list.state === 'LOADING') ? lists.rows : undefined
-  const seeds = useMemo(() => works && !readDisabledSources().includes('anilist') ? seedsOf(works) : [], [works])
-  const [picks, setPicks] = useState<Summed>()
+  const seeds = useMemo(() => works && !off ? seedsOf(works) : [], [works, off])
+  const key = seeds.join()
+  const [answer, setAnswer] = useState<{ key: string, picks?: Summed }>()
+  const [attempt, retry] = useState(0)
   useEffect(() => {
-    if (!works) return
-    if (!seeds.length) return forgetKept()
+    if (off || (works && !key)) {
+      setAnswer(undefined)
+      forgetKept()
+      return
+    }
+    if (!works || !key) return
     const kept = readKept(seeds, Date.now())
-    if (kept) return setPicks(kept)
-    let live = true
-    askRecommended(seeds, works, browserFetch).then(asked => {
-      keep(seeds, asked, Date.now())
-      if (live) setPicks(asked)
-    }, () => {})
-    return () => { live = false }
-  }, [works && seeds.join()])
-  return useMemo(() => seeds.length && picks && works ? shownPicks(picks, works).map(({ pick }) => cardOf(pick)) : [], [seeds, picks, works])
+    if (kept) return setAnswer({ key, picks: kept })
+    const controller = new AbortController()
+    setAnswer(undefined)
+    void askRecommended(seeds, works, browserFetch, controller.signal).then(picks => {
+      if (controller.signal.aborted) return
+      keep(seeds, picks, Date.now())
+      setAnswer({ key, picks })
+    }, () => {
+      if (!controller.signal.aborted) setAnswer({ key })
+    })
+    return () => controller.abort()
+  }, [key, off, Boolean(works), attempt])
+  const current = answer?.key === key ? answer : undefined
+  const cards = useMemo(() => current?.picks && works ? shownPicks(current.picks, works).map(({ pick }) => cardOf(pick)) : [], [current, works])
+  return {
+    cards, off,
+    failed: Boolean(error || (current && !current.picks)),
+    loading: !works || Boolean(key && !current),
+    again: () => error ? reload() : retry(value => value + 1),
+  }
 }
 
-/** Home's row of what AniList's users recommend beside the shows on the viewer's lists. Nothing at all while none. */
-const Recommended = () => {
+/** One set of picks for the optional poster row and the full Search grid. */
+const Recommended = ({ renderRow }: { renderRow?: (cards: ReturnType<typeof cardOf>[]) => JSX.Element }) => {
   const intl = useIntl()
-  const cards = useRecommended()
-  return cards.length
-    ? (
-      <div css={rowStyle} className="home-row">
-        <MediaRecommendations recommendations={cards} route={Route.MEDIA} heading={intl.formatMessage({ id: 'Recommended for you', defaultMessage: 'Recommended for you' })}/>
-      </div>
-    )
-    : null
+  const { cards, off, failed, loading, again } = useRecommended()
+  if (!cards.length) return (
+    <div className="status" role="status">
+      {off ? <Link to={getRoutePath(Route.SETTINGS) + '#sources'}>{joinFacts(['AniList', intl.formatMessage({ id: 'Sources', defaultMessage: 'Sources' })])}</Link>
+        : failed ? <button type="button" onClick={again}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>
+        : loading ? intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })
+        : intl.formatMessage({ id: 'No results found.', defaultMessage: 'No results found.' })}
+    </div>
+  )
+  if (renderRow) return renderRow(cards)
+  return (
+    <div className="grid">
+      {cards.map(media => (
+        <MediaTitle key={media.uri} media={media} kind={kindLabel(media)} ellipsis={false}
+          to={getRoutePath(Route.MEDIA, { uri: media.uri, name: media.titles[0]?.title })}/>
+      ))}
+    </div>
+  )
 }
 
 export default Recommended

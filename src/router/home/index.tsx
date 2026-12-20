@@ -9,6 +9,8 @@ import HomeTheater from './theater'
 import MediaSection from './media-section'
 import NewEpisodes from './new-episodes-row'
 import ContinueReading from './continue-reading-row'
+import { readHomeDiscovery, watchHomeDiscovery } from './discovery-setting'
+import { useSetting } from '../../utils/use-setting'
 import { forgetKept } from './recommended'
 import { useRoute } from 'wouter'
 import { getRouterRoutePath, Route } from '../path'
@@ -18,7 +20,7 @@ import { orderKeys, settledOrder } from '../../utils/settled-order'
 import { BOOK_FORMAT_OPTIONS, inReadingCategory, type ReadingCategory, searchPath } from '../search/params'
 import { CURRENT_SEASON, CURRENT_SEASON_INPUT } from './current-season'
 import { layer } from '../../layers'
-import { listsBooks, site, type Site } from '../../site'
+import { listsBooks, offersCalendar, site, type Site } from '../../site'
 
 const GET_RELEASING_MEDIA_PAGE = gql(`
   subscription GetReleasingMediaPage($input: MediaPageInput!, $shortDescriptionInput: MediaShortDescriptionInput!) {
@@ -181,11 +183,13 @@ export const ReadingHome = ({ section }: { section: ReadingCategory }) => {
 
 const Index = () => {
   const intl = useIntl()
-  // Previous versions kept recommendation results and their list IDs on this device.
+  // Clear the previous recommendations when returning to Home. Opening a preview keeps Home mounted.
   useEffect(forgetKept, [])
   const [matchMediaRoute] = useRoute(getRouterRoutePath(Route.MEDIA))
   const [category, setCategory] = useState<HomeTab>(null)
   const books = category === 'BOOKS'
+  const discovery = useSetting(readHomeDiscovery, watchHomeDiscovery)
+  const showDiscovery = discovery && offersCalendar() && (!category || category === MediaCategory.Anime)
   const nodes = {
     season: useRow({
       // THE SEASON, NAMED. This asked `status: RELEASING` until the search page arrived, and every
@@ -216,7 +220,9 @@ const Index = () => {
           )
           : undefined
       }
-      {!books && <NewEpisodes category={category}/>}
+      {!books && <NewEpisodes category={category} season={showDiscovery
+        ? shown.includes('shows') ? [...nodes.season, ...nodes.shows] : nodes.season
+        : undefined}/>}
       {shown.includes('season') && <MediaSection name='season' title={intl.formatMessage({ id: 'Current season', defaultMessage: 'Current season' })} titleTo={CURRENT_SEASON_SEARCH} mediaNodes={nodes.season}/>}
       {listsBooks() && (!category || books) && <ContinueReading/>}
       {shown.includes('movies') && <MediaSection name='movies' title={intl.formatMessage({ id: 'Popular movies', defaultMessage: 'Popular movies' })} mediaNodes={nodes.movies}/>}

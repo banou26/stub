@@ -210,8 +210,22 @@ const style = css`
     .week h2 { top: 0; }
   }
 
+  .days.agenda {
+    max-width: 68rem;
+    .card {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas: 'cover title when' 'cover episode when';
+      padding: 1.2rem 0;
+      border-radius: 0;
+      border-bottom: 1px solid #ffffff1a;
+    }
+    .when { align-self: center; font-weight: 500; }
+    .title { align-self: end; }
+    .episode { align-self: start; }
+  }
+
   @container calendar (min-width: ${COLUMNS_FROM}px) {
-    .days {
+    .days:not(.agenda) {
       display: grid;
       grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 1.2rem;
@@ -297,7 +311,7 @@ const Card = ({ release, aired }: { release: Release, aired: boolean }) => {
  * --calendar-sticky-top to hold the headings under its own bar.
  */
 const View = ({ days, now, settled = true, incomplete, layout }: {
-  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day'
+  days: readonly Day[], now: number, settled?: boolean, incomplete?: boolean, layout?: 'week' | 'day' | 'agenda'
 }) => {
   const intl = useIntl()
   const today = dayOf(now)
@@ -313,7 +327,7 @@ const View = ({ days, now, settled = true, incomplete, layout }: {
   }, [layout, first, today])
   return (
     <div css={style}>
-      <div ref={box} className={layout === 'week' ? 'days week' : 'days'} aria-busy={settled ? undefined : 'true'}>
+      <div ref={box} className={layout === 'week' ? 'days week' : layout === 'agenda' ? 'days agenda' : 'days'} aria-busy={settled ? undefined : 'true'}>
         {days.map(({ day, releases }) => {
           const isToday = day === today
           // the rule goes before the first release still to come, or after the last one when none is
@@ -334,7 +348,7 @@ const View = ({ days, now, settled = true, incomplete, layout }: {
                       {releases.map((release, index) => (
                         <li key={release.key ?? `${release.uri} ${release.episode}`}>
                           {index === ahead ? <Now now={now}/> : undefined}
-                          <Card release={release} aired={layout !== undefined && release.at <= now}/>
+                          <Card release={release} aired={(layout === 'day' || layout === 'week') && release.at <= now}/>
                           {index === last ? <Now now={now}/> : undefined}
                         </li>
                       ))}

@@ -56,7 +56,7 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'settings',
     title: 'Settings',
-    what: "Your choices in Settings and around stub: sources turned off, hidden icons, the country and the language you picked, autoplay, whether episodes open in a new tab, whether episode ratings are blurred, how watch sources and a manga's or a webtoon's chapters are shown, how you scroll or turn pages, the reader's width, whether its controls are in a sidebar and whether ambient mode is on, the search layout, what the release calendar shows, the Home widget’s layout, filters and date range, the trackers you chose not to save to and whether you expanded them, the play order, the merge order, the audio and subtitle languages you picked in Settings or last picked in a player, whether subtitles always show, and the categories Post to Social posts and the genres and tags it never posts. Signed in to FKN, they are your account's, so every stub site and device you sign in on gets them. What you set while signed out joins the next FKN account signed in on this browser, unless that account already set it.",
+    what: "Your choices in Settings and around stub: sources turned off, hidden icons, the country and the language you picked, autoplay, whether episodes open in a new tab, whether episode ratings are blurred, how watch sources and a manga's or a webtoon's chapters are shown, how you scroll or turn pages, the reader's width, whether its controls are in a sidebar and whether ambient mode is on, the search layout, what the release calendar shows, whether Coming up and For you appear on Home, the Home widget’s layout, filters and date range, the trackers you chose not to save to and whether you expanded them, the play order, the merge order, the audio and subtitle languages you picked in Settings or last picked in a player, whether subtitles always show, and the categories Post to Social posts and the genres and tags it never posts. Signed in to FKN, they are your account's, so every stub site and device you sign in on gets them. What you set while signed out joins the next FKN account signed in on this browser, unless that account already set it.",
     where: `${LOCAL}, and your FKN account's storage while you are signed in, encrypted in this browser before it is stored`,
     lasts: `Until you change them. ${ACCOUNT_COPY}`,
     keys: { store: 'local', names: [...SETTINGS_KEYS, ACCOUNT_SETTINGS_KEY] },
@@ -149,9 +149,9 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'recommended',
     title: 'Recommended for you',
-    what: 'Recommendations saved by earlier versions of stub and the AniList ids used to find them.',
+    what: 'Recommendations from For you and the AniList IDs used to find them.',
     where: LOCAL,
-    lasts: "Until you open Home or clear this site's data in your browser",
+    lasts: "Home clears the saved answer when it opens. For you reuses it for up to a day for the same shows, then replaces it on the next successful request. You can also clear this site's data in your browser",
     keys: { store: 'local', names: [RECOMMENDED_KEY] },
   },
   {

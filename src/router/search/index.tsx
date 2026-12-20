@@ -28,7 +28,10 @@ import Placeholder from '../../components/placeholder'
 import DisplayModeToggle from '../../components/display-mode-toggle'
 import FilterSelect, { chipsStyle, FilterChip, FilterField } from '../../components/filter-select'
 import { readDisplayMode, writeDisplayMode, type DisplayMode } from './display'
-import { site } from '../../site'
+import { offersCalendar, site } from '../../site'
+import { DiscoveryTabs } from '../home/discovery-tabs'
+import { DiscoverySwitch } from '../home/discovery-switch'
+import Recommended from '../home/recommended-row'
 import { genreKey } from '../../sources/justwatch/genres'
 
 const LIVE_ACTION_SITE = site === 'movie' || site === 'series'
@@ -104,6 +107,15 @@ const spin = keyframes`
 const style = css`
   padding: calc(var(--stub-header-height) + 3rem) 3rem 4rem;
   min-height: 100vh;
+
+  [data-for-you] {
+    .status { padding-block: 1rem; }
+    .status button, .status a {
+      cursor: pointer; color: #fff; background: none; border: 0; font: inherit;
+      text-decoration: underline; text-underline-offset: 0.25em;
+    }
+    [data-setting] { margin-bottom: 2rem; }
+  }
 
   .heading-row {
     display: flex;
@@ -345,7 +357,17 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const liveAction = site === 'movie' || site === 'series'
   const scene = sceneOf(search)
   const sceneAnswer = useScene(scene)
-  const asked = !scene && namesAQuery(filters)
+  const tabs = offersCalendar() && !scene
+  const personal = tabs && new URLSearchParams(search).get('view') === 'for-you'
+  const choose = (value: boolean) => {
+    if (personal === value) return
+    // Keep the viewer's original query and filters for Browse and for Back from a preview.
+    const params = new URLSearchParams(search)
+    if (value) params.set('view', 'for-you')
+    else params.delete('view')
+    navigate(getRoutePath(Route.SEARCH) + (params.size ? `?${params}` : ''), { replace: true })
+  }
+  const asked = !personal && !scene && namesAQuery(filters)
   const sceneEngines = sceneAnswer?.engines ?? (liveAction ? ['saucenao'] : ['trace.moe'])
 
   const { searchPicture, unreadable } = usePictureSearch()
@@ -384,7 +406,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
   const [{ data }] = useSubscription({
     query: SEARCH_MEDIA_PAGE,
     variables: { input, shortDescriptionInput: { count: 1 } },
-    pause: Boolean(scene) || !namesAQuery(fetched),
+    pause: personal || Boolean(scene) || !namesAQuery(fetched),
   })
 
   // Read from storage once rather than kept in the url: see ./display.ts for why a layout is not part
@@ -518,7 +540,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
     <div css={style}>
       <div className="heading-row">
         <div className="heading-group">
-          <h1 className="heading">{scene ? intl.formatMessage({ id: 'Scene search', defaultMessage: 'Scene search' }) : searchHeading(filters)}</h1>
+          <h1 className="heading">{scene ? intl.formatMessage({ id: 'Scene search', defaultMessage: 'Scene search' }) : personal ? intl.formatMessage({ id: 'Search', defaultMessage: 'Search' }) : searchHeading(filters)}</h1>
           {searching && (
             <span className="searching" role="status" aria-live="polite">
               <LoaderCircle size={16} aria-hidden="true"/>
@@ -526,7 +548,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
             </span>
           )}
         </div>
-        <DisplayModeToggle mode={displayMode} onChange={pickDisplayMode}/>
+        {!personal && <DisplayModeToggle mode={displayMode} onChange={pickDisplayMode}/>}
       </div>
       {
         scene
@@ -557,6 +579,7 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
           : undefined
       }
 
+      {tabs && <DiscoveryTabs personal={personal} choose={choose}/>}
       <div className="filters">
         <FilterField label={intl.formatMessage({ id: 'Search', defaultMessage: 'Search' })}>
           <div className="text-field">
@@ -576,72 +599,74 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
             <PictureButton onPicture={searchPicture} size={17}/>
           </div>
         </FilterField>
-        <FilterSelect
-          label={LIVE_ACTION_SITE ? intl.formatMessage({ id: 'Genres', defaultMessage: 'Genres' }) : intl.formatMessage({ id: 'Genres & Tags', defaultMessage: 'Genres & Tags' })}
-          options={[...genreOptions, ...tagOptions]}
-          selected={labels}
-          onChange={setLabels}
-          multiple
-          searchable={
-            LIVE_ACTION_SITE
-              ? intl.formatMessage({ id: 'Filter genres', defaultMessage: 'Filter genres' })
-              : intl.formatMessage({ id: 'Filter genres & tags', defaultMessage: 'Filter genres & tags' })
-          }
-          allowCustom={!LIVE_ACTION_SITE}
-        />
-        <FilterSelect
-          label={intl.formatMessage({ id: 'Year', defaultMessage: 'Year' })}
-          options={YEAR_OPTIONS}
-          selected={filters.year ? [String(filters.year)] : []}
-          onChange={picked => setFilters({ year: picked.length ? Number(picked[0]) : null })}
-          searchable={intl.formatMessage({ id: 'Filter year', defaultMessage: 'Filter year' })}
-        />
-        {LIVE_ACTION_SITE ? undefined : (
-          <>
-            {books ? undefined : (
-              <FilterSelect
-                label={intl.formatMessage({ id: 'Season#broadcast season', defaultMessage: 'Season', description: 'broadcast season' })}
-                options={choices(SEASON_OPTIONS)}
-                selected={filters.season ? [filters.season] : []}
-                onChange={picked => setFilters({ season: (picked[0] as SearchFilters['season']) ?? null })}
-              />
-            )}
-            {reading?.value !== 'WEBTOONS' && (
-              <FilterSelect
-                label={intl.formatMessage({ id: 'Format', defaultMessage: 'Format' })}
-                options={choices(reading ? BOOK_FORMAT_OPTIONS : FORMATS)}
-                selected={filters.formats}
-                onChange={picked => {
-                  const formats = pickFormats(filters.formats, picked as SearchFilters['formats'])
-                  setFilters({ formats, ...readsBooks(formats) ? { season: null } : {} })
-                }}
-                multiple
-              />
-            )}
-            <FilterSelect
-              label={books ? intl.formatMessage({ id: 'Status', defaultMessage: 'Status' }) : intl.formatMessage({ id: 'Airing Status', defaultMessage: 'Airing Status' })}
-              options={choices(statuses)}
-              selected={filters.status ? [filters.status] : []}
-              onChange={picked => setFilters({ status: (picked[0] as SearchFilters['status']) ?? null })}
-            />
-          </>
-        )}
-        {site === 'stub' ? (
+        {!personal && <>
           <FilterSelect
-            label={intl.formatMessage({ id: 'Category', defaultMessage: 'Category' })}
-            options={choices(CATEGORY_OPTIONS)}
-            selected={filters.category ? [filters.category] : []}
-            onChange={picked => {
-              const category = (picked[0] as SearchFilters['category']) ?? null
-              const toBooks = readingCategory(category)
-              const clearFormats = category && (category === 'WEBTOONS' || Boolean(toBooks) !== books)
-              setFilters({ category, ...toBooks ? { season: null } : {}, ...clearFormats ? { formats: [] } : {} })
-            }}
+            label={LIVE_ACTION_SITE ? intl.formatMessage({ id: 'Genres', defaultMessage: 'Genres' }) : intl.formatMessage({ id: 'Genres & Tags', defaultMessage: 'Genres & Tags' })}
+            options={[...genreOptions, ...tagOptions]}
+            selected={labels}
+            onChange={setLabels}
+            multiple
+            searchable={
+              LIVE_ACTION_SITE
+                ? intl.formatMessage({ id: 'Filter genres', defaultMessage: 'Filter genres' })
+                : intl.formatMessage({ id: 'Filter genres & tags', defaultMessage: 'Filter genres & tags' })
+            }
+            allowCustom={!LIVE_ACTION_SITE}
           />
-        ) : undefined}
+          <FilterSelect
+            label={intl.formatMessage({ id: 'Year', defaultMessage: 'Year' })}
+            options={YEAR_OPTIONS}
+            selected={filters.year ? [String(filters.year)] : []}
+            onChange={picked => setFilters({ year: picked.length ? Number(picked[0]) : null })}
+            searchable={intl.formatMessage({ id: 'Filter year', defaultMessage: 'Filter year' })}
+          />
+          {LIVE_ACTION_SITE ? undefined : (
+            <>
+              {books ? undefined : (
+                <FilterSelect
+                  label={intl.formatMessage({ id: 'Season#broadcast season', defaultMessage: 'Season', description: 'broadcast season' })}
+                  options={choices(SEASON_OPTIONS)}
+                  selected={filters.season ? [filters.season] : []}
+                  onChange={picked => setFilters({ season: (picked[0] as SearchFilters['season']) ?? null })}
+                />
+              )}
+              {reading?.value !== 'WEBTOONS' && (
+                <FilterSelect
+                  label={intl.formatMessage({ id: 'Format', defaultMessage: 'Format' })}
+                  options={choices(reading ? BOOK_FORMAT_OPTIONS : FORMATS)}
+                  selected={filters.formats}
+                  onChange={picked => {
+                    const formats = pickFormats(filters.formats, picked as SearchFilters['formats'])
+                    setFilters({ formats, ...readsBooks(formats) ? { season: null } : {} })
+                  }}
+                  multiple
+                />
+              )}
+              <FilterSelect
+                label={books ? intl.formatMessage({ id: 'Status', defaultMessage: 'Status' }) : intl.formatMessage({ id: 'Airing Status', defaultMessage: 'Airing Status' })}
+                options={choices(statuses)}
+                selected={filters.status ? [filters.status] : []}
+                onChange={picked => setFilters({ status: (picked[0] as SearchFilters['status']) ?? null })}
+              />
+            </>
+          )}
+          {site === 'stub' ? (
+            <FilterSelect
+              label={intl.formatMessage({ id: 'Category', defaultMessage: 'Category' })}
+              options={choices(CATEGORY_OPTIONS)}
+              selected={filters.category ? [filters.category] : []}
+              onChange={picked => {
+                const category = (picked[0] as SearchFilters['category']) ?? null
+                const toBooks = readingCategory(category)
+                const clearFormats = category && (category === 'WEBTOONS' || Boolean(toBooks) !== books)
+                setFilters({ category, ...toBooks ? { season: null } : {}, ...clearFormats ? { formats: [] } : {} })
+              }}
+            />
+          ) : undefined}
+        </>}
       </div>
 
-      <div className="chips" css={chipsStyle}>
+      {!personal && <div className="chips" css={chipsStyle}>
         {chips.map(chip => <FilterChip key={chip.key} label={chip.label} onRemove={() => setFilters(chip.clear)}/>)}
         {chips.length > 1 && (
           <button
@@ -652,10 +677,15 @@ const Search = ({ covered = false }: { covered?: boolean }) => {
             {intl.formatMessage({ id: 'Clear filters', defaultMessage: 'Clear filters' })}
           </button>
         )}
-      </div>
+      </div>}
 
       {
-        unreadable
+        personal ? (
+          <section data-for-you>
+            <DiscoverySwitch/>
+            <Recommended/>
+          </section>
+        ) : unreadable
           ? <div className="status">{intl.formatMessage({ id: 'This picture could not be read.', defaultMessage: 'This picture could not be read.' })}</div>
           : scene
             ? !sceneAnswer

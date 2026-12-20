@@ -65,21 +65,21 @@ const show = async (rows: unknown[], state = 'LISTED') => {
   return host
 }
 
-const cards = (host: HTMLElement) => [...host.querySelectorAll('a.relation-card')].map(card => [card.getAttribute('href'), card.querySelector('.title')?.textContent])
+const cards = (host: HTMLElement) => [...host.querySelectorAll('.category-item')].map(card => [card.querySelector('.link')?.getAttribute('href'), card.querySelector('.title')?.textContent])
 
-test('draws nothing, and asks nothing, for a viewer whose lists name no show, or while they are read', async () => {
-  expect((await show([])).innerHTML).toBe('')
-  expect((await show([row('anilist:1', 'PLANNING', 'Planned')])).innerHTML).toBe('')
-  expect((await show([FRIEREN], 'LOADING')).innerHTML).toBe('')
+test('no seeds or a list still loading show a status without sending any requests', async () => {
+  expect((await show([])).textContent).toBe('No results found.')
+  expect((await show([row('anilist:1', 'PLANNING', 'Planned')])).textContent).toBe('No results found.')
+  expect((await show([FRIEREN], 'LOADING')).textContent).toBe('Loading...')
   expect(anilist.asked).toEqual([])
 })
 
-test("draws AniList's picks for the shows on the lists under its heading, each opening every id AniList gives it", async () => {
+test("draws AniList's picks for the shows on the lists in the grid, each opening every id AniList gives it", async () => {
   const host = await show([FRIEREN, VIOLET, MUSHOKU])
   expect(anilist.asked.map(({ ids }) => ids)).toEqual([[21827, 108465, 154587]])
-  expect(host.querySelector('[data-recommendations] h2')?.textContent).toBe('Recommended for you')
-  expect(host.querySelectorAll('a.relation-card')).toHaveLength(3)
-  expect(cards(host)).toEqual([
+  expect(host.querySelector('.grid')).not.toBeNull()
+  expect(host.querySelectorAll('.category-item')).toHaveLength(SHOWN)
+  expect(cards(host).slice(0, 3)).toEqual([
     ['/media/ag:(anilist:20954,mal:28851)/a-silent-voice', 'A Silent Voice'],
     ['/media/ag:(anilist:153518,mal:52701)/delicious-in-dungeon', 'Delicious in Dungeon'],
     ['/media/ag:(anilist:128546,mal:46095)/vivy-fluorite-eyes-song', 'Vivy -Fluorite Eye\'s Song-'],
@@ -102,8 +102,8 @@ test('asks nothing and draws nothing while AniList is turned off in Settings', a
   expect(anilist.asked, 'the control: the same lists are asked about with it on').toHaveLength(1)
   storage.setItem(DISABLED_SOURCES_KEY, JSON.stringify(['anilist']))
   expect(readDisabledSources(), 'the control: the setting reads as Settings wrote it').toEqual(['anilist'])
-  expect((await show([FRIEREN, VIOLET])).innerHTML, 'with an answer kept').toBe('')
-  expect((await show([FRIEREN, MUSHOKU])).innerHTML, 'with none kept for these').toBe('')
+  expect(cards(await show([FRIEREN, VIOLET])), 'with an answer kept').toEqual([])
+  expect(cards(await show([FRIEREN, MUSHOKU])), 'with none kept for these').toEqual([])
   expect(anilist.asked, 'nothing asked').toHaveLength(1)
 })
 
@@ -134,15 +134,38 @@ test('removes the kept answer once AniList is turned off', async () => {
 
 test('keeps nothing of a 200 holding no seed, so the next load asks again', async () => {
   fake.fetch = (async () => Response.json({ data: { Page: null }, errors: [{ message: 'Internal Server Error', status: 500 }] })) as typeof fetch
-  expect((await show([FRIEREN])).innerHTML).toBe('')
+  expect((await show([FRIEREN])).textContent).toBe('Retry')
   expect(storage.store.has(RECOMMENDED_KEY)).toBe(false)
   fake.fetch = anilist.fetch as unknown as typeof fetch
-  expect(cards(await show([FRIEREN]))).toHaveLength(3)
+  expect(cards(await show([FRIEREN]))).toHaveLength(SHOWN)
 })
 
-test('draws nothing when AniList refuses', async () => {
+test('offers Retry when AniList refuses', async () => {
   anilist = fakeAnilist({ status: 429 })
   fake.fetch = anilist.fetch as unknown as typeof fetch
-  expect((await show([FRIEREN])).innerHTML).toBe('')
+  expect((await show([FRIEREN])).textContent).toBe('Retry')
   expect(storage.store.has(RECOMMENDED_KEY)).toBe(false)
+})
+
+test('changing lists cancels a stale request and a late reply never replaces the new picks', async () => {
+  const late = Promise.withResolvers<Response>()
+  let previous: AbortSignal | null | undefined
+  fake.fetch = (async (url, init) => {
+    previous = init?.signal
+    return late.promise
+  }) as typeof fetch
+  const host = await show([FRIEREN])
+  expect(host.textContent).toBe('Loading...')
+  fake.fetch = anilist.fetch as unknown as typeof fetch
+  await act(async () => { fake.emit(listsOf([VIOLET], 'LISTED')) })
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  expect(previous?.aborted).toBe(true)
+  const fromViolet = cards(host)
+  expect(fromViolet.length).toBeGreaterThan(0)
+  await act(async () => {
+    late.resolve(Response.json({ data: { Page: { media: [{ id: 154587 }] } } }))
+    await new Promise(resolve => setTimeout(resolve, 0))
+  })
+  expect(cards(host)).toEqual(fromViolet)
+  expect(JSON.parse(storage.store.get(RECOMMENDED_KEY)!).seeds).toEqual([21827])
 })

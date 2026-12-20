@@ -146,7 +146,10 @@ const Privacy = () => (
       of them sees your IP address:
     </p>
     <ul css={hostsStyle}>
-      <li>AniList <span className="host">graphql.anilist.co</span></li>
+      <li>
+        AniList <span className="host">graphql.anilist.co</span>. When you open For you, stub can send AniList
+        the IDs of up to 50 shows on your lists to get recommendations.
+      </li>
       <li>Anime News Network <span className="host">cdn.animenewsnetwork.com</span></li>
       <li>AnimeThemes <span className="host">graphql.animethemes.moe</span></li>
       <li>
