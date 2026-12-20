@@ -48,6 +48,29 @@ const style = css`
     display: flex;
     gap: 2.4rem;
   }
+
+  /* The shortest Home pane can leave only 80 px below its heading. Keep
+     Settings beside the list so the next title is visible before scrolling. */
+  @container frame (max-height: 14rem) and (max-height: 216px) {
+    &:has(> .bar) { flex-direction: row; gap: 0.4rem; }
+    .bar { min-height: 0; }
+    .bar .settings {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      justify-content: center;
+    }
+    .bar #selection { display: none; }
+    .body .now { font-size: 0; padding-block: 2px; }
+    .body .item { --cover-width: 3.2rem; padding-block: 2px; column-gap: .6rem; }
+    .body .text { align-self: start; }
+    .body .title { grid-row: 1; -webkit-line-clamp: 1; }
+  }
+
+  @container frame (max-height: 9rem) and (max-width: 25rem) {
+    .body .item { --cover-width: 0px; column-gap: 0; }
+    .body .cover { visibility: hidden; }
+  }
 `
 
 /**

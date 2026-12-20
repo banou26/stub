@@ -161,7 +161,7 @@
         "id": "calendar",
         "title": "Calendar",
         "entry": "build/widget-calendar.js",
-        "sizes": ["1x1", "2x1", "1x2", "2x2"]
+        "sizes": ["30x30", "60x30", "30x60", "60x60", "1x1"]
       }
     ],
     "background": "store/background.webp",

@@ -1,7 +1,7 @@
 import type { Browser, BrowserContext, Frame, LaunchOptions, Page, Route } from '@playwright/test'
 
 import { chromium, expect, test, webkit } from '@playwright/test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { build } from 'vite-plus'
@@ -538,7 +538,7 @@ const MONTH_SHAPES = Object.fromEntries(Object.entries({
   '640x360': ['week under compact', 'rows', 'rows', 'rows'],
   '1400x900': ['month beside roomy', 'month beside roomy', 'month beside compact', 'month beside compact'],
 }).flatMap(([frame, shapes]) => shapes.map((shape, index) => [`${frame} at ${[100, 125, 150, 200][index]}%`, shape])))
-/** The frames of Home's grid of 10 rem squares (FKN-2350): each tile less 2 px, and a little smaller still. */
+/** Additional intermediate frames and a tighter fit around the month breakpoints. */
 const SQUARES = [[318, 318], [308, 320], [296, 296], [478, 318], [456, 296], [318, 638], [296, 616], [478, 638], [456, 616]] as const
 const monthDay = (frame: Frame, date: string) => frame.locator(`main .month-grid [data-day="${date}"]`)
 /** How many releases the days of Month's grid name, all told. */
@@ -555,7 +555,64 @@ const shapeOf = (frame: Frame) => frame.evaluate(() => {
   return body && grid ? `${body.dataset.shape} ${body.dataset.place} ${grid.dataset.density}` : document.querySelector('main .list') ? 'rows' : 'nothing'
 })
 
-test('Month in every frame of Home, today\'s and the grid of 10 rem squares, at 100, 125, 150 and 200 percent text: nothing sideways, nothing cut, 44 px days, Rows where not a week fits', async ({ page, context }) => {
+test('Home resizes the same Calendar through its suggested sizes, a custom size and a phone width', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  await drawMontserrat(page)
+  await serve(context, () => week(8))
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
+  const sizes: string[] = manifest.fkn.widgets.find((entry: { id: string }) => entry.id === 'calendar').sizes
+  const frame = await open(page, { width: 282, height: 242, prefs: MONTH })
+  const original = await frame.locator('main').elementHandle()
+  const layouts: Record<string, string> = {
+    '30x30': 'rows', '60x30': 'week beside compact', '30x60': 'rows',
+    '60x60': 'month under compact', '85x51': 'month beside compact', '30x15': 'rows',
+  }
+  // A step is 1 rem (10 px here). Home reserves 16 px per axis, a 1 px
+  // border on each side and a 28 px heading with 12 px below it.
+  for (const size of [...sizes.filter(size => size !== '1x1'), '85x51', '30x15', '60x60']) {
+    const [columns, rows] = size.split('x').map(Number)
+    const width = columns! * 10 - 18
+    const height = rows! * 10 - 58
+    await resize(page, width, height)
+    await expect.poll(() => frame.evaluate(() => [innerWidth, innerHeight])).toEqual([width, height])
+    await expect(frame.locator('main .event, main .item').first()).toBeVisible({ timeout: 30_000 })
+    await expect.poll(() => fit(frame), { message: size }).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+    await expect.poll(() => shapeOf(frame), { message: size }).toBe(layouts[size])
+  }
+  // Home stacks the pane on a phone and increases the heading by 12 px.
+  await resize(page, 282, 530)
+  await expect.poll(() => shapeOf(frame)).toBe('rows')
+  await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+  expect(await original!.evaluate(element => element === document.querySelector('main'))).toBe(true)
+  expect(await frame.evaluate(key => JSON.parse(localStorage.getItem(key)!).layout, KEY)).toBe('month')
+})
+
+test('the shortest Home pane leaves space to read the next release and open Settings, even with larger text', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  await drawMontserrat(page)
+  await serve(context, () => week(8))
+  for (const text of [1, 2]) {
+    const frame = await open(page, { width: 282, height: 92, text, prefs: MONTH })
+    const settings = frame.getByRole('button', { name: 'Settings', exact: true })
+    const title = frame.locator('.ahead .title').first()
+    await expect(title).toBeAttached({ timeout: 30_000 })
+    for (const [width, height] of [[282, 92], [246, 80], [582, 92]] as const) {
+      await resize(page, width, height)
+      await expect.poll(() => title.evaluate(node => {
+        const box = node.getBoundingClientRect()
+        const list = node.closest('.list')!.getBoundingClientRect()
+        return box.top >= list.top - 1 && box.top + parseFloat(getComputedStyle(node).lineHeight) <= list.bottom + 1
+      }), { message: `${width}x${height} at ${text * 100}% shows the next title` }).toBe(true)
+      await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+    }
+    await settings.click()
+    await expect(frame.locator('.editor')).toBeVisible()
+    await frame.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(settings).toBeFocused()
+  }
+})
+
+test('Month in a range of frames at 100, 125, 150 and 200 percent text: nothing sideways, nothing cut, 44 px days, Rows where not a week fits', async ({ page, context }) => {
   test.setTimeout(900_000)
   await drawMontserrat(page)
   await serve(context, () => week(40))

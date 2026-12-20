@@ -43,7 +43,8 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     // Social supplies the host for picks. Only the calendar can run directly on Home.
     widgets: [
       { id: 'picks', title: 'Media picks', entry: 'build/widget-picks.js', protocol: 'social-widget@1' },
-      { id: 'calendar', title: 'Calendar', entry: 'build/widget-calendar.js', sizes: ['1x1', '2x1', '1x2', '2x2'] },
+      // Home puts the default first. Older hosts need one of the original shortcuts.
+      { id: 'calendar', title: 'Calendar', entry: 'build/widget-calendar.js', sizes: ['30x30', '60x30', '30x60', '60x60', '1x1'] },
     ],
     background: expect.any(String),
     cover: expect.any(String),
