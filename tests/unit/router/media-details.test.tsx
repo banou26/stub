@@ -912,7 +912,6 @@ describe('the streaming links after the source icons', () => {
     const host = mount(
       <Provider value={answering()}>
         <SourceLinks
-          book
           uri="ag:(anilist:105778,malmanga:116778)"
           handles={[MANGA, { relation: 'SAME_AS', node: { origin: 'malmanga', url: 'https://myanimelist.net/manga/116778' } }]}
           links={[{ site: 'MANGA Plus', url: 'https://mangaplus.shueisha.co.jp/titles/200098' }, { site: 'VIZ', url: 'https://www.viz.com/chainsaw-man' }]}
@@ -935,7 +934,7 @@ describe('the streaming links after the source icons', () => {
       { site: 'VIZ', url: 'https://www.viz.com/chainsaw-man' },
     ]
     const drawFor = async (uri: string, handles: typeof MANGA[]) => {
-      const host = mount(<Provider value={answering()}><SourceLinks book uri={uri} handles={handles} links={links}/></Provider>)
+      const host = mount(<Provider value={answering()}><SourceLinks uri={uri} handles={handles} links={links}/></Provider>)
       hosts.push(host)
       return drawnIn(host)
     }
@@ -944,6 +943,24 @@ describe('the streaming links after the source icons', () => {
       'AniList https://anilist.co/manga/105778', 'Shonen Jump Plus https://shonenjumpplus.com/episode/10834108156650024834', 'VIZ https://www.viz.com/chainsaw-man',
     ])
     expect(await drawFor('ag:(anilist:105778,jumpplus:ja.e10834108156650024834,malmanga:116778)', [MANGA, MAL, JUMPPLUS])).toEqual(before)
+  })
+
+  test('an icon prefers the title, then its series or regional listing, then the source website', async () => {
+    const series = { relation: 'PART_OF', node: { origin: 'nf', url: 'https://www.netflix.com/title/2' } }
+    const invalid = { relation: 'SAME_AS', node: { origin: 'nf', url: 'plugin-stream://internal' } }
+    expect(await draw([series, invalid, NETFLIX], [])).toContain('Netflix https://www.netflix.com/title/82616221')
+    expect(await draw([series, invalid], [])).toContain('Netflix https://www.netflix.com/title/2')
+    expect(await draw([invalid], [{ site: 'Netflix', url: 'https://www.netflix.com/title/1' }]))
+      .toEqual(['AniList https://anilist.co/', 'Netflix https://www.netflix.com/title/1'])
+    expect(await draw([invalid], [])).toEqual(['AniList https://anilist.co/', 'Netflix https://www.netflix.com/'])
+  })
+
+  test('an unsafe link cannot displace a safe icon or become a destination', async () => {
+    const poisoned = { relation: 'SAME_AS', node: { origin: 'nf', url: 'https://user:password@example.org/media' } }
+    expect(await draw([ANILIST, poisoned], [
+      { site: 'Bad', url: 'javascript:alert(1)' }, { site: 'Also bad', url: 'https://user@video.example/' },
+      { site: 'Good', url: 'https://video.example/show' },
+    ])).toEqual(['AniList https://anilist.co/anime/191656', 'Netflix https://www.netflix.com/', 'Good https://video.example/show'])
   })
 
   // as JustWatch, AniList and MyAnimeList name Even the Student Council Has Its Holes! for a viewer in Japan, with a
@@ -960,10 +977,10 @@ describe('the streaming links after the source icons', () => {
       { site: 'Bahamut Anime Crazy', url: 'https://ani.gamer.com.tw/' },
     ])).toEqual([
       'AniList https://anilist.co/anime/191656',
-      'Netflix',
-      'Hulu',
-      'OceanVeil',
-      'Bahamut Anime Crazy',
+      'Netflix https://www.netflix.com/title/82616221',
+      'Hulu https://www.hulu.jp/watch/100276501',
+      'OceanVeil https://oceanveil.net/anime_titles/542',
+      'Bahamut Anime Crazy https://ani.gamer.com.tw/',
     ])
   })
 
@@ -982,9 +999,9 @@ describe('the streaming links after the source icons', () => {
       { site: 'iQ', url: 'https://www.iq.com/album/1' },
     ])).toEqual([
       'AniList https://anilist.co/anime/191656',
-      'Prime Video',
-      'HBO Max',
-      'iQ',
+      'Prime Video https://watch.amazon.com/detail?gti=amzn1.dv.gti.1',
+      'HBO Max https://play.hbomax.com/show/1',
+      'iQ https://www.iq.com/album/1',
     ])
   })
 
@@ -1013,11 +1030,11 @@ describe('the streaming links after the source icons', () => {
     }
     const host = mount(<Provider value={holding}><Named/></Provider>)
     hosts.push(host)
-    expect(await drawnIn(host), 'the control: no Netflix icon, so the link').toEqual(['AniList https://anilist.co/anime/191656', 'Netflix'])
+    expect(await drawnIn(host), 'the control: no Netflix icon, so the link').toEqual(['AniList https://anilist.co/anime/191656', 'Netflix https://www.netflix.com/title/1'])
     act(() => name([ANILIST, NETFLIX]))
     expect(await drawnIn(host), 'while Netflix is asked about').toEqual(['AniList https://anilist.co/anime/191656'])
     act(() => { for (const answer of held) answer() })
-    expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/anime/191656', 'Netflix'])
+    expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/anime/191656', 'Netflix https://www.netflix.com/title/82616221'])
   })
 
   // A worker can answer before a source has said who it is, then again once it has: a plugin's row lands with the ingest's
@@ -1042,23 +1059,23 @@ describe('the streaming links after the source icons', () => {
     hosts.push(host)
     expect(await drawnIn(host), 'before the sources have answered').toEqual([])
     act(() => { for (const answer of later) answer() })
-    expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/anime/191656', 'Netflix', 'iQ'])
+    expect(await drawnIn(host)).toEqual(['AniList https://anilist.co/anime/191656', 'Netflix https://www.netflix.com/title/82616221', 'iQ https://www.iq.com/album/1'])
   })
 
   test('none is on the site of a source whose icon the viewer hid', async () => {
     const links = [{ site: 'Netflix', url: 'https://www.netflix.com/title/1' }, { site: 'iQ', url: 'https://www.iq.com/album/28ki6pjn6a1' }]
     expect(await draw([ANILIST], links), 'the control: shown while no Netflix icon stands for it').toEqual([
-      'AniList https://anilist.co/anime/191656', 'Netflix', 'iQ',
+      'AniList https://anilist.co/anime/191656', 'Netflix https://www.netflix.com/title/1', 'iQ https://www.iq.com/album/28ki6pjn6a1',
     ])
     setIconShown('nf', false)
-    expect(await draw([ANILIST], links)).toEqual(['AniList https://anilist.co/anime/191656', 'iQ'])
+    expect(await draw([ANILIST], links)).toEqual(['AniList https://anilist.co/anime/191656', 'iQ https://www.iq.com/album/28ki6pjn6a1'])
   })
 
   // the rows are asked unfiltered, so the links can wait for every one
   test('an API-only source has no icon', async () => {
     const kitsu = { relation: 'SAME_AS', node: { origin: 'kitsu', url: 'https://kitsu.io/anime/1' } }
     expect(await draw([ANILIST, kitsu], [{ site: 'iQ', url: 'https://www.iq.com/album/1' }])).toEqual([
-      'AniList https://anilist.co/anime/191656', 'iQ',
+      'AniList https://anilist.co/anime/191656', 'iQ https://www.iq.com/album/1',
     ])
   })
 

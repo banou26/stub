@@ -9,3 +9,11 @@ export const safeHttpUrl = (value: string | null | undefined): string | undefine
     return undefined
   }
 }
+
+// A source can supply its own address. Never link to a package URI or a URL with embedded credentials.
+export const sourceWebsite = (value?: string | null) => {
+  const href = safeHttpUrl(value)
+  if (!href) return
+  const { username, password } = new URL(href)
+  return username || password ? undefined : href
+}

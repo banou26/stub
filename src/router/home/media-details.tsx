@@ -34,7 +34,7 @@ import { releaseDateAttribute, releaseDateDisplay } from '../../utils/release-da
 import { formatCountdown } from '../../utils/countdown'
 import { readBlurEpisodeScores, watchBlurEpisodeScores } from '../../utils/blur-episode-scores'
 import { readOpenInNewTab, watchOpenInNewTab } from '../../utils/open-in-new-tab'
-import { safeHttpUrl } from '../../utils/url'
+import { safeHttpUrl, sourceWebsite } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
 import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
@@ -483,33 +483,24 @@ const hostOf = (url: string | null | undefined) => {
 // watch.amazon.com (2026-10-30)
 const sameSite = (host: string, other: string) => host === other || host.endsWith(`.${other}`) || other.endsWith(`.${host}`)
 
-/**
- * The streaming links to draw: the viewer's country's and those naming none, one per site, and none on a site of
- * `taken`, the addresses of the sources and of their handles, drawn or hidden.
- */
-const linksToDraw = (links: readonly StreamingLink[], taken: readonly (string | null | undefined)[]) => {
+/** Only usable listings for the viewer's country can supply a destination or reserve a site. */
+const listingsForViewer = (links: readonly StreamingLink[]) => {
   const country = viewerCountry()
-  const seen = taken.flatMap(url => hostOf(url) ?? [])
   return links.flatMap(link => {
-    const host = hostOf(link.url)
-    if (!host || seen.some(site => sameSite(site, host)) || (link.country && link.country !== country)) return []
-    seen.push(host)
-    return [{ ...link, host }]
+    if (link.country && link.country !== country) return []
+    const url = sourceWebsite(link.url)
+    const host = hostOf(url)
+    return url && host ? [{ ...link, url, host }] : []
   })
 }
 
-/**
- * Source icons except those in `except` and sites already drawn in `taken`.
- * Video providers only indicate availability. Metadata references and the book's
- * information links remain navigable.
- */
+/** Source icons except those in `except` and sites already drawn in `taken`. */
 export const SourceLinks = (
-  { uri, handles: named, links, except = [], taken = [], book = false }:
+  { uri, handles: named, links, except = [], taken = [] }:
   {
     uri: string | undefined
     handles: readonly { relation: string, node: { origin: string, url?: string | null } }[] | undefined
     links?: readonly StreamingLink[] | null
-    book?: boolean
     except?: readonly string[]
     taken?: readonly string[]
   }
@@ -550,52 +541,41 @@ export const SourceLinks = (
   const drawnFor = useRef<readonly string[]>([])
   if (ready) drawnFor.current = originIds
   const drawn = answered && (ready || (drawnFor.current.length > 0 && drawnFor.current.every(id => originIds.includes(id))))
+  const listings = listingsForViewer(links ?? [])
+  // Hidden sources still reserve their sites so a separate listing cannot bring the icon back.
+  const seen = [...answered?.map(origin => origin.url) ?? [], ...handles?.map(handle => handle.node.url) ?? [], ...taken]
+    .flatMap(url => hostOf(sourceWebsite(url)) ?? [])
   return (
     <span className="origins">
-      {
-        answered
-          ?.map(origin => {
-            // BOTH RELATIONS, deliberately. This row wants a url and an origin and nothing else: no
-            // sameness is assumed and nothing is merged across it. A PART_OF handle is exactly as
-            // good here as a SAME_AS one, which is why IMDb can render as a link rather than the dead
-            // grey icon in the branch below.
-            // SAME_AS FIRST, then anything. `handles` is ordered by score, which says nothing about
-            // relation, so a plain `find` could hand the Crunchyroll icon a PART_OF `cr:<seriesId>`
-            // while the SAME_AS `cr:<seriesId>-<seasonId>` for this very cour sat later in the list.
-            const forOrigin = handles?.filter(handle => handle.node.origin === origin.id && handle.node.url) ?? []
-            const link = (forOrigin.find(handle => handle.relation === 'SAME_AS') ?? forOrigin.at(0))?.node.url
-            if (!origin.icon || origin.isApiOnly || hidden.has(origin.id) || except.includes(origin.id)) return undefined
-            return (
-              link && NON_WATCH_ORIGINS.has(origin.id) && safeHttpUrl(link)
-                ? (
-                  <a className="origin" href={link} target="_blank" rel="noreferrer" title={origin.name} key={origin.id}>
-                    <OriginIcon icon={origin.icon} name={origin.name ?? origin.id}/>
-                  </a>
-                )
-                : (
-                  <div className="origin" title={origin.name} key={origin.id}>
-                    <OriginIcon icon={origin.icon} name={origin.name ?? origin.id}/>
-                  </div>
-                )
-            )
+      {answered?.map(origin => {
+        if (!origin.icon || origin.isApiOnly || hidden.has(origin.id) || except.includes(origin.id)) return
+        // A season's own page beats the whole series, regardless of the scores ordering the handles.
+        const pages = handles?.filter(handle => handle.node.origin === origin.id)
+          .flatMap(handle => {
+            const url = sourceWebsite(handle.node.url)
+            return url ? [{ url, relation: handle.relation }] : []
           })
-          .filter(Boolean)
-      }
-      {
-        drawn && linksToDraw(links ?? [], [...answered.map(origin => origin.url), ...handles?.map(handle => handle.node.url) ?? [], ...taken]).map(link => (
-          book && safeHttpUrl(link.url)
-            ? (
-              <a className="origin" href={link.url} target="_blank" rel="noreferrer" title={link.site} key={link.host}>
-                <OriginIcon icon={link.icon} name={link.site}/>
-              </a>
-            )
-            : (
-              <span className="origin" title={link.site} key={link.host}>
-                <OriginIcon icon={link.icon} name={link.site}/>
-              </span>
-            )
-        ))
-      }
+        const site = sourceWebsite(origin.url)
+        const host = hostOf(site)
+        const href = pages?.find(page => page.relation === 'SAME_AS')?.url ?? pages?.[0]?.url
+          ?? (host && listings.find(link => sameSite(link.host, host))?.url) ?? site
+        if (!href) return
+        const name = origin.name ?? origin.id
+        return (
+          <a className="origin" href={href} target="_blank" rel="noopener noreferrer" title={name} aria-label={name} key={origin.id}>
+            <OriginIcon icon={origin.icon} name={name}/>
+          </a>
+        )
+      })}
+      {drawn && listings.map(link => {
+        if (seen.some(site => sameSite(site, link.host))) return
+        seen.push(link.host)
+        return (
+          <a className="origin" href={link.url} target="_blank" rel="noopener noreferrer" title={link.site} aria-label={link.site} key={link.host}>
+            <OriginIcon icon={link.icon} name={link.site}/>
+          </a>
+        )
+      })}
     </span>
   )
 }

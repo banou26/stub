@@ -2208,7 +2208,10 @@ test('the places AniList says a title streams are icons after its sources\', on 
     expect(titles, `${path}: the control: the sources' icons are drawn`).toContain('AniList')
     expect(titles, path).not.toContain('Official Site')
     await expect(page.locator(STREAMING_LINKS)).toHaveCount(2)
-    expect(await page.locator(STREAMING_LINKS).evaluateAll(items => items.every(item => !item.hasAttribute('href') && !item.hasAttribute('target')))).toBe(true)
+    expect(await page.locator(STREAMING_LINKS).evaluateAll(items => items.map(item => item.getAttribute('href')))).toEqual([
+      'https://www.bilibili.tv/en/media/900040', 'https://www.iq.com/album/spec-rated',
+    ])
+    expect(await sites.evaluateAll(items => items.every(item => item.matches('a[href][target="_blank"][rel~="noreferrer"]')))).toBe(true)
   }
 })
 
