@@ -28,6 +28,7 @@ const PAGE = '<!doctype html><html style="font-size: 62.5%"><meta name="viewport
 const EMBED = readFileSync(join(ROOT, 'embed.html'), 'utf8').replace('/src/embed.tsx', '/embed.js')
 const framePage = (script: string) => `<!doctype html><html><body style="margin: 0"><script type="module" src="/${script}"></script>`
 const PLUGIN_PLAYER = join(ROOT, 'src', 'components', 'plugin-player.tsx')
+const SOURCE_CHECK = join(ROOT, 'src', 'sources', 'source-check.ts')
 
 let dir: string
 
@@ -48,7 +49,7 @@ test.beforeAll(async () => {
     plugins: [{
       name: 'watch-stage-fakes',
       enforce: 'pre',
-      resolveId: (source, importer) => importer === PLUGIN_PLAYER && source === '@fkn/lib'
+      resolveId: (source, importer) => (importer === PLUGIN_PLAYER || importer === SOURCE_CHECK) && source === '@fkn/lib'
         ? join(ROOT, 'tests', 'watch-stage-packages.ts')
         : importer ? swaps[resolve(dirname(importer), source)] : undefined,
     }],
@@ -98,6 +99,32 @@ const serve = async (page: Page) => {
   await page.addInitScript(([origin, uri]) => {
     if (location.origin === origin) localStorage.setItem('stub-enabled-plugins', JSON.stringify([uri]))
   }, [ORIGIN, STAGE_PLUGIN])
+}
+
+for (const [width, outcome] of [[320, 'dismissed'], [1280, 'passed']] as const) {
+  test(`source verification opens inline and ends as ${outcome} at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 })
+    await holdTheShow(page)
+    await page.addInitScript(() => { sessionStorage.setItem('stage.check', 'pending') })
+    await page.goto(`${ORIGIN}${pluginWatchPath(1)}`)
+    await expect(page.locator('.watch-container > .watch-info')).toBeVisible()
+    await page.evaluate(() => (window as unknown as { releaseMedia: () => void }).releaseMedia())
+    const check = page.locator('[data-check="spec-plugin"]')
+    const iframe = check.locator('iframe')
+    await expect(iframe.contentFrame().locator('body')).toHaveText('Spec Source')
+    const box = (await iframe.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    expect(box.height).toBeGreaterThanOrEqual(280)
+    await expect(check.getByRole('button', { name: 'Verify' })).toHaveCount(0)
+    expect(page.context().pages()).toHaveLength(1)
+    await expect(page.locator('.stage .player-container iframe')).toBeAttached()
+    if (outcome === 'dismissed') await check.getByRole('button', { name: 'Close' }).click()
+    else await iframe.contentFrame().locator('body').evaluate(body => { body.id = 'results' })
+    await expect(check).toHaveCount(0)
+    expect(await page.evaluate(() => sessionStorage.getItem('stage.outcome'))).toBe(JSON.stringify([PLUGIN_SOURCE_ORIGIN, 7, outcome]))
+    await expect(page.locator('.stage .player-container iframe')).toBeAttached()
+  })
 }
 
 test('touch-scrolling the subtitles keeps the menu open until playback is idle again', async ({ browser }) => {

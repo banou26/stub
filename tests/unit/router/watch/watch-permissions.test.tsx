@@ -50,7 +50,7 @@ vi.mock('../../../../src/worker', () => ({
   remotePlayer: async (id: string) => id === 'extsrc' ? { pluginUri: 'https:stub.plugins.banou.dev' } : null,
   remoteAccount: async () => undefined,
   remoteCheck: async () => undefined,
-  searchAgain: async () => {},
+  finishSourceCheck: async () => {},
   fetchRemoteCatalogItems: async () => [],
   runRemoteCatalogAction: async () => null,
   findRemoteSubtitles: async () => [],

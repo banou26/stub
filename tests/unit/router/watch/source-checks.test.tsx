@@ -1,157 +1,192 @@
-// FIRST: ../../components/dom installs the document @emotion/react reads at module scope.
+// Install the document before Emotion reads it.
 import { button, mount, unmount, withIntl } from '../../components/dom'
-
-import type { WindowFrame } from '@fkn/lib'
 
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { render as draw } from 'preact'
 import { act } from 'preact/test-utils'
 
-// the real window helper, with only FKN's window opener and the extension's exposure replaced
+const account = vi.hoisted(() => ({ change: (_: { switched: boolean }) => {} }))
+vi.mock('@fkn/lib/account', () => ({ onChange: async (listen: typeof account.change) => {
+  account.change = listen
+  return () => { account.change = () => {} }
+} }))
 const attach = vi.hoisted(() => vi.fn())
-const extension = vi.hoisted(() => ({ exposed: true }))
 vi.mock('@fkn/lib', async importOriginal => ({
   ...await importOriginal<typeof import('@fkn/lib')>(),
   attachFrame: attach,
-  isExtensionExposed: () => extension.exposed,
 }))
-// each source's `check` as the worker answers it, read through the worker's own reader, and every search asked again
-const worker = vi.hoisted(() => ({ checks: {} as Record<string, () => Promise<unknown>>, asked: [] as string[], searched: [] as string[] }))
-vi.mock('../../../../src/worker', async () => {
-  const { askCheck } = await import('../../../../src/worker/plugin-sources')
-  return {
-    remoteCheck: async (origin: string) => {
-      worker.asked.push(origin)
-      const check = worker.checks[origin]
-      return check ? askCheck(check, 'https://mixsrc.example') : undefined
-    },
-    searchAgain: async (origin: string) => { worker.searched.push(origin) },
-  }
-})
+const worker = vi.hoisted(() => ({ remoteCheck: vi.fn(), finishSourceCheck: vi.fn() }))
+vi.mock('../../../../src/worker', () => worker)
 
-const { FrameWindowBlockedError } = await import('@fkn/lib')
 const { default: SourceChecks } = await import('../../../../src/router/watch/source-checks')
-
-const CHECK = { url: 'https://mixsrc.example/browse/?imdb_id=tt1375666', passed: 'table.search-table' }
+const CHECK = { id: 1, url: 'https://mixsrc.example/browse/?imdb_id=tt1375666', passed: 'table.search-table' }
 const MIXSRC = { origin: 'mixsrc', name: 'mixsrc.example', icon: null }
 const FILMSRC = { origin: 'filmsrc', name: 'FilmSource', icon: null }
+const go = vi.fn()
+const exists = vi.fn()
+const locator = vi.fn(() => ({ exists }))
+const frame = { goto: go, locator }
 
-const flush = () => act(async () => { for (let turn = 0; turn < 10; turn++) await new Promise(resolve => setTimeout(resolve)) })
-
-// a window as the lib hands one over: `passed` says whether the page shows what the source said it shows once the check
-// is passed, and `end` closes it as the viewer would
-const fakeWindow = () => {
-  const state = { passed: false }
-  let end!: () => void
-  const closed = new Promise<void>(resolve => { end = resolve })
-  const close = vi.fn(async () => end())
-  const goto = vi.fn(async () => {})
-  const locator = vi.fn((selector: string) => ({ exists: async () => selector === CHECK.passed && state.passed }))
-  return { login: { backend: () => 'cloud' as const, closed, close, goto, on: vi.fn(), locator } as unknown as WindowFrame, state, end, close, goto }
+let host: HTMLElement
+const flush = async (ms = 0) => {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+}
+const render = async (sources = [MIXSRC], settled = true, episode = 1) => {
+  const tree = withIntl(<SourceChecks key={episode} sources={sources} settled={() => settled}/>)
+  act(() => { draw(tree, host) })
+  await flush()
 }
 
-const hosts: HTMLElement[] = []
 beforeEach(() => {
-  attach.mockReset()
-  extension.exposed = true
-  worker.checks = {}
-  worker.asked = []
-  worker.searched = []
+  vi.useFakeTimers()
+  vi.resetAllMocks()
+  worker.remoteCheck.mockResolvedValue(CHECK)
+  worker.finishSourceCheck.mockResolvedValue(undefined)
+  attach.mockResolvedValue(frame)
+  go.mockResolvedValue(undefined)
+  exists.mockResolvedValue(false)
+  host = mount(null)
 })
-afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
-
-const render = (sources = [MIXSRC, FILMSRC]) => {
-  const host = mount(withIntl(<SourceChecks sources={sources}/>))
-  hosts.push(host)
-  return host
-}
-
-test('a check a source reports, once its search settled, raises a prompt naming the source', async () => {
-  worker.checks.mixsrc = async () => CHECK
-  const host = render()
-  await flush()
-  expect(worker.asked).toEqual(['mixsrc', 'filmsrc'])
-  expect([...host.querySelectorAll('li')].map(item => item.textContent)).toEqual(['mmixsrc.exampleVerify'])
-  expect(button(host, 'Verify')).toBeDefined()
+afterEach(() => {
+  unmount(host)
+  vi.useRealTimers()
 })
 
-// the watch page hands over a source once its search has settled, and again once it settles anew
-test('a source is asked as it is handed over, and again each time it comes back', async () => {
-  worker.checks.mixsrc = async () => CHECK
-  const host = render([])
-  await flush()
-  expect(worker.asked).toEqual([])
-  for (const sources of [[MIXSRC], [], [MIXSRC]]) {
-    act(() => { draw(withIntl(<SourceChecks sources={sources}/>), host) })
-    await flush()
-  }
-  expect(worker.asked).toEqual(['mixsrc', 'mixsrc'])
-  expect(button(host, 'Verify')).toBeDefined()
-})
-
-test("the prompt's button opens the check's page in a window on stub's cloud jar, before anything is awaited", async () => {
-  worker.checks.mixsrc = async () => CHECK
-  const host = render()
-  await flush()
-  attach.mockReturnValue(new Promise(() => {}))
-  button(host, 'Verify')!.click()
+test('opens the check inline on the shared session after the search settles, even across later lookups', async () => {
+  await render([MIXSRC], false)
+  expect(worker.remoteCheck).not.toHaveBeenCalled()
+  await render()
+  const iframe = host.querySelector('iframe')
+  expect(iframe?.title).toContain(MIXSRC.name)
+  expect(button(host, 'Verify')).toBeUndefined()
+  expect(attach).toHaveBeenCalledWith({ iframe, domains: ['mixsrc.example'], cookies: 'persistent', onClose: expect.any(Function) })
+  expect(go).toHaveBeenCalledWith(CHECK.url, expect.objectContaining({ waitUntil: 'commit' }))
+  await render([MIXSRC, FILMSRC], false)
+  await render([MIXSRC, FILMSRC])
+  expect(host.querySelector('iframe')).toBe(iframe)
   expect(attach).toHaveBeenCalledTimes(1)
-  // with the extension installed too, the plugin's frames reading stub's cloud jar
-  expect(attach).toHaveBeenCalledWith({ window: {}, domains: ['mixsrc.example'], cookies: 'persistent' })
-  await flush()
-  expect(button(host, 'Verify')!.disabled).toBe(true)
+  expect(worker.finishSourceCheck).not.toHaveBeenCalled()
 })
 
-test('a check off the source\'s site raises no prompt, so nothing can open it', async () => {
-  worker.checks.mixsrc = async () => ({ url: 'https://accounts.example.com/signin', passed: 'body' })
-  const host = render()
+test('only the success selector resumes the search once, including after a redirect', async () => {
+  exists.mockRejectedValueOnce(new Error('loading')).mockResolvedValueOnce(false).mockResolvedValue(true)
+  await render()
+  await flush(1000)
+  expect(worker.finishSourceCheck).not.toHaveBeenCalled()
+  await flush(1000)
+  expect(locator).toHaveBeenCalledWith(CHECK.passed)
+  expect(host.querySelector('iframe')).toBeNull()
+  await render([MIXSRC], false)
+  await render()
+  await flush(3000)
+  expect(attach).toHaveBeenCalledTimes(1)
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'passed')
+})
+
+test('Close dismisses a pending read without retrying it, even if the source settles again', async () => {
+  const pending = Promise.withResolvers<boolean>()
+  exists.mockReturnValueOnce(pending.promise)
+  await render()
+  expect(exists).toHaveBeenCalledOnce()
+  button(host, 'Close')!.click()
+  pending.resolve(true)
   await flush()
-  expect(host.querySelector('li')).toBeNull()
+  await render([MIXSRC], false)
+  await render()
+  await flush(3000)
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed')
+  expect(attach).toHaveBeenCalledTimes(1)
+  await render([MIXSRC], true, 2)
+  expect(attach).toHaveBeenCalledTimes(2)
+})
+
+test('a disabled or disconnected source drops its late answer and pending attachment', async () => {
+  const pending = Promise.withResolvers<typeof CHECK>()
+  worker.remoteCheck.mockReturnValueOnce(pending.promise)
+  await render()
+  await render([])
+  pending.resolve(CHECK)
+  await flush()
+  expect(attach).not.toHaveBeenCalled()
+  const attaching = Promise.withResolvers<typeof frame>()
+  attach.mockReturnValueOnce(attaching.promise)
+  await render()
+  expect(attach).toHaveBeenCalledOnce()
+  await render([])
+  attaching.resolve(frame)
+  await flush()
+  expect(go).not.toHaveBeenCalled()
+  expect(worker.finishSourceCheck).not.toHaveBeenCalled()
+})
+
+test('unmount cancels a navigation before it can read the next page', async () => {
+  const loading = Promise.withResolvers<void>()
+  go.mockReturnValueOnce(loading.promise)
+  await render()
+  expect(go).toHaveBeenCalledOnce()
+  act(() => { draw(null, host) })
+  loading.resolve()
+  await flush(3000)
+  expect(exists).not.toHaveBeenCalled()
+  expect(worker.finishSourceCheck).not.toHaveBeenCalled()
+})
+
+test('a second source waits its turn and cannot be completed by the previous frame', async () => {
+  worker.remoteCheck.mockResolvedValueOnce(CHECK).mockResolvedValueOnce({ ...CHECK, id: 2, url: 'https://film.example/check' })
+  await render([MIXSRC, FILMSRC])
+  expect(host.querySelectorAll('iframe')).toHaveLength(1)
+  const first = host.querySelector('iframe')
+  const close = attach.mock.calls[0]![0].onClose
+  button(host, 'Close')!.click()
+  await flush()
+  close()
+  await flush()
+  expect(host.querySelector('iframe')).not.toBe(first)
+  expect(host.querySelector('iframe')?.title).toContain(FILMSRC.name)
+  expect(host.textContent).toContain('film.example')
+  exists.mockResolvedValue(true)
+  await flush(1000)
+  expect(worker.finishSourceCheck.mock.calls).toEqual([['mixsrc', 1, 'dismissed'], ['filmsrc', 2, 'passed']])
+})
+
+test('an attachment failure or a lost broker leaves Close and an explicit Retry', async () => {
+  attach.mockRejectedValueOnce(new Error('refused'))
+  await render()
+  await flush(3000)
+  expect(attach).toHaveBeenCalledOnce()
+  expect(host.querySelector('iframe')).toBeNull()
+  button(host, 'Retry')!.click()
+  await flush()
+  expect(go).toHaveBeenCalledOnce()
+  attach.mock.calls[1]![0].onClose()
+  await flush()
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(button(host, 'Retry')).toBeDefined()
+  button(host, 'Close')!.click()
+  await flush()
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed')
+})
+
+test('empty and rejected answers never open a frame', async () => {
+  worker.remoteCheck.mockRejectedValueOnce(new Error('gone')).mockResolvedValueOnce(undefined)
+  await render([MIXSRC, FILMSRC])
   expect(attach).not.toHaveBeenCalled()
 })
 
-test('the window closes once the page is past the check, and the source is searched again', async () => {
-  worker.checks.mixsrc = async () => CHECK
-  const host = render()
+test('changing accounts drops the previous viewer’s checks, renewing the same session keeps them', async () => {
+  const pending = Promise.withResolvers<boolean>()
+  exists.mockReturnValueOnce(pending.promise)
+  await render([MIXSRC, FILMSRC])
+  account.change({ switched: false })
   await flush()
-  const window = fakeWindow()
-  attach.mockResolvedValue(window.login)
-  button(host, 'Verify')!.click()
+  expect(host.querySelector('iframe')).toBeTruthy()
+  account.change({ switched: true })
   await flush()
-  expect(window.goto).toHaveBeenCalledWith(CHECK.url, expect.objectContaining({ waitUntil: 'commit' }))
-  expect(worker.searched).toEqual([])
-  // the search after it reads the page: the source reports no check any more
-  worker.checks.mixsrc = async () => null
-  window.state.passed = true
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)) })
+  pending.resolve(true)
   await flush()
-  expect(window.close).toHaveBeenCalled()
-  expect(worker.searched).toEqual(['mixsrc'])
-  expect(host.querySelector('li')).toBeNull()
-})
-
-test('a window the viewer closes searches the source again too, and a check it meets again comes back', async () => {
-  worker.checks.mixsrc = async () => CHECK
-  const host = render()
-  await flush()
-  const window = fakeWindow()
-  attach.mockResolvedValue(window.login)
-  button(host, 'Verify')!.click()
-  await flush()
-  window.end()
-  await flush()
-  expect(worker.searched).toEqual(['mixsrc'])
-  expect(worker.asked.filter(origin => origin === 'mixsrc')).toHaveLength(2)
-  expect(button(host, 'Verify')!.disabled).toBe(false)
-})
-
-test('a window the browser would not open searches nothing again', async () => {
-  worker.checks.mixsrc = async () => CHECK
-  const host = render()
-  await flush()
-  attach.mockRejectedValue(new FrameWindowBlockedError())
-  button(host, 'Verify')!.click()
-  await flush()
-  expect(worker.searched).toEqual([])
-  expect(button(host, 'Verify')!.disabled).toBe(false)
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(worker.finishSourceCheck).not.toHaveBeenCalled()
+  expect(attach).toHaveBeenCalledOnce()
 })

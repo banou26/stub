@@ -9,8 +9,12 @@ export const trackerCheck = async () => {}
 export const selectRemoteRelease = async () => null
 export const fetchRemoteCatalogItems = async () => []
 export const runRemoteCatalogAction = async () => null
-export const remoteCheck = async () => null
-export const searchAgain = async () => {}
+export const remoteCheck = async (origin: string) => origin === PLUGIN_SOURCE_ORIGIN && sessionStorage.getItem('stage.check')
+  ? { url: 'https://sources.spec.test/check', passed: '#results', id: 7 }
+  : null
+export const finishSourceCheck = async (origin: string, id: number, outcome: string) => {
+  sessionStorage.setItem('stage.outcome', JSON.stringify([origin, id, outcome]))
+}
 export const findRemoteSubtitles = async () => []
 export const loadRemoteSubtitle = async () => ''
 export const selectRemoteSubtitle = async () => []

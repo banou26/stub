@@ -18,3 +18,14 @@ export const packages = {
     return { remote, frame: iframe, closed: closed.promise, unmount: () => { port1.close(); closed.resolve() } }
   },
 }
+
+/** A local document whose result marker only appears when the fixture publishes it. */
+export const attachFrame = async ({ iframe }: { iframe: HTMLIFrameElement }) => ({
+  goto: async (url: string) => {
+    if (url !== 'https://sources.spec.test/check') throw new Error('Unexpected check URL')
+    iframe.srcdoc = '<!doctype html><body>Spec Source</body>'
+  },
+  locator: (selector: string) => ({ exists: async () => !!iframe.contentDocument?.querySelector(selector) }),
+})
+
+export { isLocatorInvalid, isPermissionDenied, isTerminalError } from '@fkn/lib'

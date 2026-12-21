@@ -1568,7 +1568,11 @@ const Watch = () => {
 
       <div className={media && (!film || comments.state.available) ? 'watch-body with-episodes' : 'watch-body'}>
         <div className="watch-info sources">
-          <SourceChecks sources={addedSources.filter(({ origin }) => ways.settled(origin))}/>
+          <SourceChecks
+            key={`${params.mediaUri}\0${params.episodeUri}`}
+            sources={addedSources.filter(({ origin }) => !disabledSources.includes(origin))}
+            settled={ways.settled}
+          />
           <SourceBrowser
             sources={sources}
             catalogItems={catalogItems}

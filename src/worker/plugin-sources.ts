@@ -179,7 +179,9 @@ const onSite = (url: string, originUrl: string) => {
   try {
     const page = new URL(url)
     const site = new URL(originUrl)
-    return page.protocol === site.protocol && (page.hostname === site.hostname || page.hostname.endsWith(`.${site.hostname}`))
+    return (page.protocol === 'https:' || page.protocol === 'http:') && !page.username && !page.password
+      && page.protocol === site.protocol && page.port === site.port
+      && (page.hostname === site.hostname || page.hostname.endsWith(`.${site.hostname}`))
   } catch {
     return false
   }
@@ -189,13 +191,13 @@ const onSite = (url: string, originUrl: string) => {
 export const askCheck = (check: () => Promise<unknown>, originUrl: string): Promise<SourceCheck | undefined> =>
   Promise.race([
     Promise.resolve().then(check).then(answer => {
-      if (!isObject(answer) || typeof answer.url !== 'string' || typeof answer.passed !== 'string' || !answer.passed) return undefined
+      if (!isObject(answer) || typeof answer.url !== 'string' || typeof answer.passed !== 'string' || !answer.passed.trim()) return undefined
       return onSite(answer.url, originUrl) ? { url: answer.url, passed: answer.passed } : undefined
     }, () => undefined),
     new Promise<undefined>(resolve => setTimeout(resolve, CHECK_WAIT_MS)),
   ])
 
-/** Tells a source the viewer's window for its check is done, waiting CHECK_WAIT_MS at most, a rejection included. */
+/** Tells a source the viewer finished or dismissed its check, waiting CHECK_WAIT_MS at most, a rejection included. */
 export const tellCheckDone = (done: () => Promise<unknown>): Promise<void> =>
   Promise.race([
     Promise.resolve().then(done).then(() => {}, () => {}),

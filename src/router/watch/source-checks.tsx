@@ -1,35 +1,30 @@
-import type { SourceCheck } from '../../plugin-api'
-
 import { css } from '@emotion/react'
-import { useEffect, useState } from 'preact/hooks'
+import { onChange } from '@fkn/lib/account'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import OriginIcon from '../../components/origin-icon'
-import { passSourceCheck } from '../../sources/source-check'
-import { remoteCheck, searchAgain } from '../../worker'
+import { watchSourceCheck } from '../../sources/source-check'
+import { finishSourceCheck, remoteCheck } from '../../worker'
 
 const style = css`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
   margin-bottom: 1.6rem;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: rgb(28, 28, 30);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 
-  li {
+  header {
     display: flex;
     align-items: center;
-    gap: 1.1rem;
-    min-width: 17rem;
-    padding-block: 0.8rem;
-    padding-inline: 1.1rem 0.8rem;
-    background: rgb(28, 28, 30);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 1rem;
+    flex-wrap: wrap;
+    gap: 0.8rem;
+    padding: 0.8rem 1.1rem;
   }
 
   .icon {
     display: grid;
     place-items: center;
-    flex-shrink: 0;
     width: 3.2rem;
     height: 3.2rem;
     border-radius: 0.7rem;
@@ -44,76 +39,107 @@ const style = css`
 
   .name {
     flex: 1;
+    min-width: 6rem;
+    overflow-wrap: anywhere;
     font-size: 1.45rem;
     font-weight: 600;
+
+    small { display: block; font-weight: 400; color: #ccc; }
   }
 
   button {
-    padding: 0.6rem 1.4rem;
+    padding: 0.8rem 1.2rem;
     border: none;
     border-radius: 0.6rem;
-    background: #fff;
-    color: #000;
+    background: rgba(255, 255, 255, 0.1);
+    color: inherit;
     font-family: inherit;
     font-size: 1.3rem;
     font-weight: 600;
     cursor: pointer;
 
-    &:disabled { opacity: 0.6; cursor: default; }
+    &:hover { background: rgba(255, 255, 255, 0.18); }
+  }
+
+  iframe {
+    display: block;
+    width: 100%;
+    height: clamp(280px, 48vh, 480px);
+    border: 0;
   }
 `
 
 type Source = { origin: string, name: string, icon?: string | null }
+type Check = NonNullable<Awaited<ReturnType<typeof remoteCheck>>>
 
-/**
- * A prompt for each of `sources` whose site asks the viewer to pass a check: the source's name and one button. Hand it
- * the sources whose search has settled, since each is asked as it joins. The button opens the check in a window, and
- * once that window is done, passed or closed, the source is searched again and asked again.
- */
-const SourceChecks = ({ sources }: { sources: readonly Source[] }) => {
+const InlineCheck = ({ source, check, finish }: {
+  source: Source
+  check: Check
+  finish: (outcome: 'passed' | 'dismissed') => void
+}) => {
   const intl = useIntl()
-  const [checks, setChecks] = useState<Record<string, SourceCheck>>({})
-  const [open, setOpen] = useState<string>()
-  const ask = (origin: string) => remoteCheck(origin).catch(() => undefined).then(check => {
-    setChecks(current => {
-      const next = { ...current }
-      if (check) next[origin] = check
-      else delete next[origin]
-      return next
-    })
-  })
-  const origins = sources.map(({ origin }) => origin).join(',')
+  const iframe = useRef<HTMLIFrameElement>(null)
+  const [failed, setFailed] = useState(false)
+  const { origin, name, icon } = source
+  const host = new URL(check.url).host
   useEffect(() => {
-    if (origins) for (const origin of origins.split(',')) void ask(origin)
-  }, [origins])
+    if (failed) return
+    return watchSourceCheck(iframe.current!, check, () => finish('passed'), () => setFailed(true))
+  }, [check, failed])
 
-  const pass = (origin: string, check: SourceCheck) => {
-    const passing = passSourceCheck(check)
-    setOpen(origin)
-    void passing.catch(() => undefined).then(async outcome => {
-      if (outcome === 'authed' || outcome === 'closed') {
-        await searchAgain(origin).catch(() => {})
-        await ask(origin)
-      }
-      setOpen(undefined)
-    })
-  }
-
-  const shown = sources.filter(({ origin }) => checks[origin])
-  if (!shown.length) return null
   return (
-    <ul css={style}>
-      {shown.map(({ origin, name, icon }) => (
-        <li key={origin} data-check={origin}>
-          <span className="icon"><OriginIcon icon={icon} name={name}/></span>
-          <span className="name" id={`check-${origin}`}>{name}</span>
-          <button type="button" aria-describedby={`check-${origin}`} disabled={open === origin} onClick={() => pass(origin, checks[origin]!)}>
-            {intl.formatMessage({ id: 'Verify', defaultMessage: 'Verify' })}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <section css={style} data-check={origin} aria-labelledby={`check-${origin}`}>
+      <header>
+        <span className="icon"><OriginIcon icon={icon} name={name}/></span>
+        <span className="name" id={`check-${origin}`}>{name}{host !== name && <small dir="ltr">{host}</small>}</span>
+        {failed && <button type="button" onClick={() => setFailed(false)}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
+        <button type="button" onClick={() => finish('dismissed')}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
+      </header>
+      {!failed && <iframe ref={iframe} title={`${intl.formatMessage({ id: 'Verify', defaultMessage: 'Verify' })} · ${name}`}/>}
+    </section>
   )
+}
+
+/** Show one requested check at a time. A new watch request remounts this queue. */
+const SourceChecks = ({ sources, settled }: { sources: readonly Source[], settled: (origin: string) => boolean }) => {
+  const [queue, setQueue] = useState<{ origin: string, check: Check }[]>([])
+  const handled = useRef(new Set<string>())
+  const expired = useRef(false)
+  useEffect(() => {
+    const stop = onChange(change => {
+      if (change?.switched === false) return
+      expired.current = true
+      setQueue([])
+    }).catch(() => undefined)
+    return () => { void stop.then(off => off?.()) }
+  }, [])
+  const enabled = sources.map(source => source.origin)
+  const ready = enabled.filter(settled)
+  useEffect(() => {
+    if (expired.current) return
+    let cancelled = false
+    // Another package joining can temporarily unsettle every source. Keep the visible frame and its session.
+    setQueue(current => current.filter(item => enabled.includes(item.origin)))
+    for (const origin of ready) {
+      if (handled.current.has(origin) || queue.some(item => item.origin === origin)) continue
+      void remoteCheck(origin).then(check => {
+        if (!cancelled && !expired.current && check) setQueue(current => [...current, { origin, check }])
+      }).catch(() => {})
+    }
+    return () => { cancelled = true }
+  }, [enabled.join(','), ready.join(',')])
+
+  const active = queue[0]
+  const source = sources.find(item => item.origin === active?.origin)
+  if (!active || !source) return null
+  const { origin, check } = active
+  const finish = (outcome: 'passed' | 'dismissed') => {
+    if (expired.current || handled.current.has(origin)) return
+    handled.current.add(origin)
+    setQueue(current => current.filter(item => item.origin !== origin))
+    void finishSourceCheck(origin, check.id, outcome).catch(() => {})
+  }
+  return <InlineCheck key={origin} source={source} check={check} finish={finish}/>
 }
 
 export default SourceChecks

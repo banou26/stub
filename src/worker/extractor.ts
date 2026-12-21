@@ -717,22 +717,26 @@ export const remoteAccount = async (origin: string): Promise<SourceAccount | und
   return entry ? askAccount(entry.ask) : undefined
 }
 
-// what a source's site asks the viewer to pass, asked on this connection as `account` is
-const checks = new Map<string, { pluginUri: string, originUrl: string, ask: () => Promise<unknown>, done?: () => Promise<unknown> }>()
+// A completion can arrive after the plugin reconnects under the same origin, or twice while checkDone is pending.
+let nextCheckId = 0
+const checks = new Map<string, { id: number, pluginUri: string, originUrl: string, ask: () => Promise<unknown>, done?: () => Promise<unknown> }>()
 
-/** The source's `check` answer, bounded by CHECK_WAIT_MS; undefined for none, for one off its site, and for a source that serves no `check`. */
-export const remoteCheck = async (origin: string): Promise<SourceCheck | undefined> => {
+/** Only offer a validated check from the still-enabled connection that answered it. */
+export const remoteCheck = async (origin: string): Promise<(SourceCheck & { id: number }) | undefined> => {
   const entry = checks.get(origin)
-  return entry ? askCheck(entry.ask, entry.originUrl) : undefined
+  if (!entry || disabledOrigins().has(origin)) return
+  const { id } = entry
+  const check = await askCheck(entry.ask, entry.originUrl)
+  if (check && checks.get(origin)?.id === id && !disabledOrigins().has(origin)) return { ...check, id }
 }
 
-/**
- * Tells the source the viewer's window for its check is done, then asks it its question again in every open fan-out
- * that asked it, resolving once those answers end.
- */
-export const searchAgain = async (origin: string): Promise<void> => {
-  const done = checks.get(origin)?.done
-  if (done) await tellCheckDone(done)
+/** Release the source's pending check once. Only success resumes the open searches that asked it. */
+export const finishSourceCheck = async (origin: string, id: number, outcome: 'passed' | 'dismissed'): Promise<void> => {
+  const check = checks.get(origin)
+  if (!check || check.id !== id || disabledOrigins().has(origin)) return
+  check.id = ++nextCheckId
+  if (check.done) await tellCheckDone(check.done)
+  if (outcome !== 'passed' || checks.get(origin) !== check) return
   const entry = askable(extractors).find(({ extractor }) => extractor.origin === origin)
   if (entry) await Promise.all([...fanouts].map(fanout => rejoinFanout(fanout, entry)))
 }
@@ -765,7 +769,7 @@ export const openRemoteSettings = async (uri: string, id: string): Promise<'chan
     const result = await Promise.race([panel.open(), cancelled])
     if (panel.pending !== opening || panels.get(uri) !== panel) return 'cancelled'
     if (result !== 'changed') return result === 'cancelled' ? result : 'failed'
-    // As in searchAgain, only re-ask fan-outs that actually queried this source. A settings
+    // As in finishSourceCheck, only re-ask fan-outs that actually queried this source. A settings
     // change is not the completion of a site's verification, so never call checkDone here.
     for (const entry of askable(extractors)) {
       if (entry.pluginUri !== uri) continue
@@ -929,7 +933,7 @@ export const registerRemoteExtractor = async (
       if (meta.access !== 'none' && typeof account === 'function') accounts.set(meta.origin, { pluginUri, ask: account as () => Promise<unknown> })
       const { check, checkDone } = source as { check?: unknown, checkDone?: unknown }
       if (typeof check === 'function') {
-        checks.set(meta.origin, { pluginUri, originUrl: meta.originUrl, ask: check as () => Promise<unknown>, ...typeof checkDone === 'function' ? { done: checkDone as () => Promise<unknown> } : {} })
+        checks.set(meta.origin, { id: ++nextCheckId, pluginUri, originUrl: meta.originUrl, ask: check as () => Promise<unknown>, ...typeof checkDone === 'function' ? { done: checkDone as () => Promise<unknown> } : {} })
       }
       if (find || select) {
         subtitleSources.set(meta.origin, {

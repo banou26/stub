@@ -59,7 +59,7 @@ export const selectRemoteRelease = async () => null
 export const fetchRemoteCatalogItems = async () => []
 export const runRemoteCatalogAction = async () => null
 export const remoteCheck = async () => null
-export const searchAgain = async () => {}
+export const finishSourceCheck = async () => {}
 
 export const findRemoteSubtitles = async (context: SubtitleQueryContext): Promise<NormalizedPluginSubtitle[]> => {
   if (!enabled().includes('npm:@spec/subtitles-only') || disabled().includes(PLUGIN_ORIGIN)) return []

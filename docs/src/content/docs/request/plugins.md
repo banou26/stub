@@ -586,23 +586,22 @@ check?: () => Promise<{ url: string, passed: string } | null>
 checkDone?: () => Promise<void>
 ```
 
-- **Asked after a search of the source settles**, as `account` is asked: the watch page asks each added source
-  once an answer that settled came after its package connected (`ways.settled`, so a source that connects late is
-  asked once its own search has ended), through the worker, on the connection the source registered over, and waits
-  `CHECK_WAIT_MS = 3_000` at most (`src/worker/plugin-sources.ts`). A late answer, a rejection, a malformed one
-  and **a `url` that is not on the host of `originUrl` or one below it, with its scheme**, are no answer, so a
-  plugin can send the viewer's click only to its own site.
-- **The prompt** (`src/router/watch/source-checks.tsx`) is the source's name and one button, above the source
-  list. Its click opens `url` as its first statement through `signInThroughWindow` with `cookies: 'persistent'`,
-  so the window runs on stub's cloud jar even with the FKN extension installed: inside stub, a plugin's own
-  frames share that jar (measured for HOR-1212), so the passed check reaches them. Stub polls
-  `exists(passed)`, a read with no card, and closes the window once it matches, which commits the jar.
-- **Then the source is told and searched again** (`searchAgain` in `src/worker/extractor.ts`): `checkDone` first,
-  waited for `CHECK_WAIT_MS` at most, so a source that keeps off its site while a check is pending goes back to it;
-  then it is asked its question again in every open fan-out that asked it, in place of its last ask
-  (`rejoinFanout`), and asked `check` once that answer ends. A window the viewer closes does the same, since a
-  window commits each change as it comes.
-- **The answer stays in the page's memory**, and the source never waits on, clicks or retries the check itself.
+The watch page calls `check` after an enabled source's search settles. Return `null` when there is
+nothing for the viewer to do. A check needs a nonempty CSS selector and an HTTP or HTTPS URL on
+the source's own host or a subdomain, with the same scheme and port as `originUrl` and no embedded
+credentials. The worker ignores invalid answers and answers taking over three seconds.
+
+Stub opens the site's check automatically above the source list, one source at a time. The viewer
+interacts with the site directly. The frame uses `cookies: 'persistent'` to share the plugin's cloud
+session, even when the FKN extension is installed. Stub only checks whether `passed` exists. Choose
+a selector that appears on the results page only after verification.
+
+- When the selector appears, Stub removes the frame, calls `checkDone`, then repeats the open
+  searches that asked this source. It waits up to three seconds for `checkDone`.
+- **Close** removes the frame and calls `checkDone` without repeating the search. Use this callback
+  to clear pending state, never as proof that the viewer passed.
+- If the frame cannot open, the viewer can retry or close it. An already completed or dismissed
+  source stays closed for the current episode.
 
 ## What a plugin asks the viewer for
 

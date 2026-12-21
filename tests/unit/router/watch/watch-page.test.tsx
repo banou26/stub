@@ -81,6 +81,7 @@ vi.mock('wouter', async importOriginal => ({ ...await importOriginal(), useParam
 // the worker's answer to which origins play their own releases, held until `held` settles; and each added source's
 // `account`, by origin, asked as the worker asks it, with every origin the page asked about, or with the worker
 // unreachable while `down`; and each added source's `check`, with every origin the page asked it of
+vi.mock('../../../../src/sources/source-check', () => ({ watchSourceCheck: vi.fn() }))
 const lookups = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, account: {} as Record<string, () => Promise<unknown>>, asked: [] as string[], down: false, check: {} as Record<string, () => Promise<unknown>>, checked: [] as string[] }))
 const findSubtitles = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
 vi.mock('../../../../src/worker', async () => {
@@ -101,7 +102,7 @@ vi.mock('../../../../src/worker', async () => {
       lookups.checked.push(id)
       return await lookups.check[id]?.() ?? undefined
     },
-    searchAgain: async () => {},
+    finishSourceCheck: async () => {},
     fetchRemoteCatalogItems: async () => [],
     runRemoteCatalogAction: async () => null,
     findRemoteSubtitles: findSubtitles,
@@ -3711,11 +3712,21 @@ test("a source connecting after a settled answer is asked its check once an answ
   await pluginsChange({ uri: MIXSRC_PACKAGE, state: 'connected', sources: [{ origin: 'mixsrc', name: 'mixsrc.example' }] })
   expect(lookups.checked, 'its search is still out').toEqual([])
 
-  lookups.check.mixsrc = async () => ({ url: 'https://mixsrc.example/browse/?imdb_id=tt1375666', passed: 'table.search-table' })
+  lookups.check.mixsrc = async () => ({ id: 1, url: 'https://mixsrc.example/browse/?imdb_id=tt1375666', passed: 'table.search-table' })
   media = { ...single }
   await rerender()
   expect(lookups.checked).toEqual(['mixsrc'])
-  expect(host.querySelector('[data-check="mixsrc"]')?.textContent).toMatch(/mixsrc\.exampleVerify$/)
+  expect(host.querySelector('[data-check="mixsrc"] iframe')?.getAttribute('title')).toContain('mixsrc.example')
+})
+
+test('a disabled source is never asked for verification', async () => {
+  vi.useFakeTimers()
+  stored.set('stub.sources.disabled', JSON.stringify(['extsrc']))
+  const { rerender } = live()
+  await settle()
+  media = { ...single }
+  await rerender()
+  expect(lookups.checked).not.toContain('extsrc')
 })
 
 test('a ranked added source turned off does not hold Play, connecting or connected', async () => {

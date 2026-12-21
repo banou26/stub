@@ -9,7 +9,7 @@ import { expose } from 'osra'
 
 import { typeDefs } from '../generated/schema/typeDefs.generated'
 import { resolvers } from './resolvers'
-import { openRemoteSettings, closeRemoteSettings, configureRemoteExtractor, fetchRemoteChapters, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, searchAgain, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
+import { openRemoteSettings, closeRemoteSettings, configureRemoteExtractor, fetchRemoteChapters, fetchRemoteCatalogItems, findRemoteSubtitles, loadRemoteSubtitle, registerRemoteExtractor, unregisterRemoteExtractor, remoteAccount, remoteCheck, remotePicker, remotePlayer, runRemoteCatalogAction, finishSourceCheck, selectRemoteRelease, selectRemoteSubtitle } from './extractor'
 import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
@@ -97,7 +97,7 @@ export const osraResolvers = {
   remotePlayer: (origin: string) => remotePlayer(origin),
   remoteAccount: (origin: string) => remoteAccount(origin),
   remoteCheck: (origin: string) => remoteCheck(origin),
-  searchAgain: (origin: string) => searchAgain(origin),
+  finishSourceCheck,
   selectRemoteRelease: (origin: string, uris: string[], playing?: string) => selectRemoteRelease(origin, uris, playing),
   fetchRemoteCatalogItems: (origin: string, uris: string[], context?: CatalogQueryContext) => fetchRemoteCatalogItems(origin, uris, context),
   runRemoteCatalogAction: (origin: string, uri: string, actionId: string) => runRemoteCatalogAction(origin, uri, actionId),
