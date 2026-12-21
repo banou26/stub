@@ -220,7 +220,7 @@
   },
   "dependencies": {
     "@banou/fkn-3p-auth": "^0.1.1",
-    "@banou/media-player": "^0.10.83",
+    "@banou/media-player": "^0.10.85",
     "@banou/ponyfill": "^0.0.19",
     "@banou/social": "^0.1.4",
     "@emotion/react": "^11.14.0",
