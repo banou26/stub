@@ -43,6 +43,8 @@ export type WatchingMeta = {
   thumbnail?: string | null
   pausedLabel: string
   buttonLabel: string
+  /** Used only while this playback has an automatic party invitation. */
+  joinLabel?: string
 }
 
 /** What the viewer is doing: watching a video, or reading a chapter, which is shared with no playback. */
@@ -105,15 +107,14 @@ export const watchingActivityOf = (
     if (code && origin.length + SHORT_PATH.length + code.length <= max) return origin + SHORT_PATH + code
     return input.uri ? titleLink(input.uri, title, origin, max) : undefined
   }
-  const fieldUrl = activityUrl(MAX_FIELD_LINK)
-  const pageUrl = activityUrl(MAX_LINK)
-  // Only the action is an invitation. Never put the room key in a query, a shortened path or an image link.
-  let buttonUrl = pageUrl
-  if (input.discordParty && watch && invite) {
-    const link = partyLink(origin, invite)
-    const withSources = writePluginUris(link, readPluginUris(watch), origin)
-    buttonUrl = httpsLink(withSources, MAX_LINK) ?? httpsLink(link, MAX_LINK) ?? pageUrl
-  }
+  // All clickable parts of the activity lead to the same room. Drop optional
+  // sources before dropping a short field. Never truncate or shorten an invite,
+  // or send its fragment to the artwork host.
+  const bare = input.discordParty && watch && invite ? httpsLink(partyLink(origin, invite), MAX_LINK) : undefined
+  const join = bare && watch ? httpsLink(writePluginUris(bare, readPluginUris(watch), origin), MAX_LINK) ?? bare : undefined
+  const fieldUrl = join && bare ? httpsLink(join, MAX_FIELD_LINK) ?? httpsLink(bare, MAX_FIELD_LINK) : activityUrl(MAX_FIELD_LINK)
+  const pageUrl = join ?? activityUrl(MAX_LINK)
+  const buttonLabel = join && input.joinLabel?.trim() ? input.joinLabel : input.buttonLabel
   const image = [input.cover, input.thumbnail].map(url => url ? httpsLink(url, MAX_LINK) : undefined).find(Boolean)
 
   return {
@@ -124,7 +125,7 @@ export const watchingActivityOf = (
     ...(detail && watch && fieldUrl ? { detailLink: fieldUrl } : {}),
     ...(image ? { image, imageText: title, ...(fieldUrl ? { imageLink: fieldUrl } : {}) } : {}),
     ...(pageUrl ? { link: pageUrl } : {}),
-    ...(buttonUrl && input.buttonLabel.trim() ? { buttons: [{ label: input.buttonLabel, url: buttonUrl }] } : {}),
+    ...(pageUrl && buttonLabel.trim() ? { buttons: [{ label: buttonLabel, url: pageUrl }] } : {}),
     ...(playback ? { playback } : {}),
     discord: { applicationId: STUB_DISCORD_APPLICATION_ID, name: 'Stub', show: 'title' },
   }

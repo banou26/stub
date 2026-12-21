@@ -54,5 +54,5 @@ export const useWatchLiveActivity = (
 
   useLayoutEffect(() => {
     sessionRef.current?.updateMeta(meta)
-  }, [link, sourceUri, kind, shared, discordParty, title.watchPath, title.uri, title.title, title.episodeName, title.singleFilm, title.cover, title.thumbnail, title.pausedLabel, title.buttonLabel])
+  }, [link, sourceUri, kind, shared, discordParty, title.watchPath, title.uri, title.title, title.episodeName, title.singleFilm, title.cover, title.thumbnail, title.pausedLabel, title.buttonLabel, title.joinLabel])
 }

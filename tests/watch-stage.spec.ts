@@ -275,7 +275,7 @@ const prepared = async (page: Page) => await pluginFrame(page)?.evaluate(() => (
 const playerSays = (page: Page, type: string) => pluginPlayer(page)!.evaluate(([type, origin]) => { parent.postMessage({ type }, origin!) }, [type, PLUGIN_ORIGIN])
 const NEXT_RELEASE = { uri: `${PLUGIN_SOURCE_ORIGIN}:2`, url: 'plugin-stream://stage2' }
 
-test('Watch on Stub joins the host from a second tab and follows the playing episode', async ({ context, page }) => {
+test('Discord activity links join the host from a second tab and follow the playing episode', async ({ context, page }) => {
   test.setTimeout(60_000)
   await serve(page)
   await page.addInitScript(origin => {
@@ -294,13 +294,21 @@ test('Watch on Stub joins the host from a second tab and follows the playing epi
   await playerSays(page, 'play')
   await expect(page.locator('body')).toHaveAttribute('data-party', 'host')
   await expect.poll(() => buttonUrl(page)).toMatch(/^https:\/\/stage\.test\/party\?plugins=npm:@spec\/stage-player#/)
+  const card = await page.evaluate(() => {
+    const entries = (window as unknown as { specActivities: import('@banou/social').LiveActivity[] }).specActivities
+    return entries.at(-1)!
+  })
+  expect(card.buttons?.[0]?.label).toBe('Join watch party')
+  expect(card.titleLink).toBe(card.buttons?.[0]?.url)
+  expect(card.link).toBe(card.titleLink)
+  expect(card.link).not.toContain('private')
   const notice = page.locator('.stage [role="status"].party-arrival')
   await expect(notice).toBeEmpty()
   const guest = await context.newPage()
   await serve(guest)
   await page.bringToFront()
   await page.locator('.stage').evaluate(element => element.requestFullscreen())
-  await guest.goto((await buttonUrl(page))!)
+  await guest.goto(card.titleLink!)
   await expect(guest.locator('body')).toHaveAttribute('data-party', 'guest')
   await expect(notice).toHaveText('Someone joined your watch party')
   await expect(notice).toBeVisible()

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { createPartyStore, PARTY_SESSION_KEY, type Room } from '../../../src/party/store'
 import { inviteFromHash } from '../../../src/party/invite'
 import { decodePartyMessage } from '../../../src/party/protocol'
-import { createLiveActivitySession, PAUSED_FOR_MS, type WatchingKind } from '../../../src/social/live-activity'
+import { createLiveActivitySession, PAUSED_FOR_MS, watchingActivityOf, type WatchingKind } from '../../../src/social/live-activity'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
 import { ALLOWED, fakeLive } from './fake-live'
 
@@ -12,7 +12,7 @@ const path = '/watch/ag:(anilist:1)/ag:(anilist:1-2)/cr:episode'
 const watchPath = path + '?plugins=https:source.example,npm:@spec/films'
 const meta = {
   watchPath, title: 'A show', episodeName: 'Episode 2', cover: 'https://image.example/show.jpg',
-  buttonLabel: 'Watch on Stub', pausedLabel: 'Paused', discordParty: true,
+  buttonLabel: 'Watch on Stub', joinLabel: 'Join watch party', pausedLabel: 'Paused', discordParty: true,
 }
 const playing = { time: 32, paused: false, rate: 1 }
 const denied = { ready: true as const, activity: false, posts: [], asked: [] }
@@ -32,7 +32,7 @@ const setup = (kind: WatchingKind = 'watching') => {
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers() })
 
-test('an eligible play hosts once and only the action carries the join key, in the fragment', async () => {
+test('an eligible play hosts once and every Discord destination joins the same room', async () => {
   const { rooms, storage, session, button, party, activity, source } = setup()
   session.updateMeta(meta)
   session.report({ ...playing, paused: true })
@@ -48,9 +48,12 @@ test('an eligible play hosts once and only the action carries the join key, in t
   expect(url.origin + url.pathname + url.search).toBe(origin + '/party?plugins=https:source.example,npm:@spec/films')
   expect(inviteFromHash(url.hash, url.origin)).toBe(INVITE)
   const card = activity()!
-  expect([card.link, card.titleLink, card.detailLink, card.imageLink]).toEqual(Array(4).fill(origin + watchPath))
-  const { buttons: _, ...rest } = card
-  expect(JSON.stringify(rest)).not.toContain(source.room.key)
+  expect([card.link, card.titleLink, card.detailLink, card.imageLink]).toEqual(Array(4).fill(url.href))
+  expect(card.buttons?.[0]?.label).toBe('Join watch party')
+  expect(card.image).toBe(meta.cover)
+  for (const [name, field] of Object.entries(card)) {
+    if (!['buttons', 'link', 'titleLink', 'detailLink', 'imageLink'].includes(name)) expect(JSON.stringify(field)).not.toContain(source.room.key)
+  }
   source.emit({ type: 'joined', member: { id: 'friend' } } as never)
   expect(decodePartyMessage(source.sent.at(-1)!)).toMatchObject({ t: 'state', path })
   session.report({ ...playing, ended: true })
@@ -126,7 +129,7 @@ test('a private host or guest stays in their own party with no invitation in the
 })
 
 test('End party restores the watch action even when paused, with no automatic restart on resume', async () => {
-  const { rooms, party, session, button } = setup()
+  const { rooms, party, session, button, activity } = setup()
   session.updateMeta(meta)
   session.report(playing)
   await flush()
@@ -134,6 +137,10 @@ test('End party restores the watch action even when paused, with no automatic re
   session.report({ ...playing, paused: true })
   await party.leave()
   expect(button()).toBe(origin + watchPath)
+  expect(activity()).toMatchObject({
+    link: origin + watchPath, titleLink: origin + watchPath, detailLink: origin + watchPath, imageLink: origin + watchPath,
+    buttons: [{ label: meta.buttonLabel, url: origin + watchPath }],
+  })
   party.dismiss()
   await vi.advanceTimersByTimeAsync(PAUSED_FOR_MS)
   expect(button()).toBeUndefined()
@@ -206,4 +213,36 @@ test('losing the room removes its action without waiting for a new report', asyn
   await flush()
   expect(button()).toBe(origin + watchPath)
   session.dispose()
+})
+
+test('long invites use the complete fragment within each field budget without shortening the key', () => {
+  const watchPath = path + '?plugins=npm:' + 'a'.repeat(200) + '&private=hidden#other'
+  const card = watchingActivityOf({ ...meta, ...playing, watchPath }, origin, 'watching', INVITE)!
+  expect(card.link).toBe(card.buttons?.[0]?.url)
+  expect(card.link!.length).toBeGreaterThan(256)
+  expect(card.link).toContain('?plugins=')
+  for (const href of [card.titleLink, card.detailLink, card.imageLink]) {
+    expect(href!.length).toBeLessThanOrEqual(256)
+    const url = new URL(href!)
+    expect(url.pathname).toBe('/party')
+    expect(url.search).toBe('')
+    expect(inviteFromHash(url.hash, origin)).toBe(INVITE)
+  }
+  expect(JSON.stringify(card)).not.toContain('hidden')
+  const long = INVITE.replace(origin, 'https://' + 'a'.repeat(170) + '.example')
+  const wide = watchingActivityOf({ ...meta, ...playing }, origin, 'watching', long)!
+  expect(inviteFromHash(new URL(wide.link!).hash, origin)).toBe(long)
+  expect([wide.titleLink, wide.detailLink, wide.imageLink]).toEqual([undefined, undefined, undefined])
+})
+
+test('disabled sharing, reading and missing invitations keep ordinary links and labels', () => {
+  const input = { ...meta, ...playing, uri: 'ag:(anilist:1)' }
+  for (const card of [
+    watchingActivityOf({ ...input, discordParty: false }, origin, 'watching', INVITE),
+    watchingActivityOf(input, origin, 'watching'),
+    watchingActivityOf(input, origin, 'reading', INVITE),
+  ]) {
+    expect(card?.buttons?.[0]?.label).toBe(meta.buttonLabel)
+    expect(JSON.stringify(card)).not.toContain('/party')
+  }
 })

@@ -1219,6 +1219,7 @@ const Watch = () => {
     thumbnail: playingEpisode?.thumbnails?.at(0)?.url,
     pausedLabel: intl.formatMessage({ id: 'Paused#live activity', defaultMessage: 'Paused', description: 'live activity' }),
     buttonLabel: intl.formatMessage({ id: 'Watch on Stub', defaultMessage: 'Watch on Stub' }),
+    joinLabel: intl.formatMessage({ id: 'Join watch party', defaultMessage: 'Join watch party' }),
     categories: playing?.categories,
     type: playing?.type,
     labels: labelsOf(playing),
