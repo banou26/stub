@@ -8,6 +8,7 @@ import { exposePlayer } from '@banou/media-player/remote'
 import { useEffect, useMemo } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { usePlayerAudio } from '../components/player/music-sample'
 import LeftToRight from '../components/player/left-to-right'
 import { useHostEpisodeNavigation } from '../embed-episode'
 import { useHostFullscreen } from '../embed-fullscreen'
@@ -38,6 +39,7 @@ const HostedPlayer = ({ title, remote, quality, frame, video, controls, overlay,
   const volume = useMemo(() => (remote ? rememberPlayerVolume(remote) : null), [remote])
   useEffect(() => volume?.hold(), [volume])
   useEffect(() => (volume ? exposePlayer(volume.served(volume.media)) : undefined), [volume])
+  usePlayerAudio(frame, remote, video)
   const stepFrame = usePageFrameStep(frame, remote, video)
   const fullscreen = useHostFullscreen()
   const episodeNavigation = useHostEpisodeNavigation()

@@ -55,7 +55,10 @@ const subtitles = {
 const Player = () => (
   <CrunchyrollVideoJSPlayer
     remote={remote}
-    frame={{} as Frame}
+    frame={{ requestPermissions: async ([request]: { category: string }[]) => {
+      document.documentElement.dataset.requested = request!.category
+      return [{ allow: false }]
+    } } as unknown as Frame}
     title="Spec Stage"
     chapters={useCrunchyrollChapters('https://www.crunchyroll.com/watch/GSTAGE1', remote)}
   />

@@ -346,7 +346,7 @@ vi.mock('../../../../src/embed-subtitles', () => ({
 }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['ArrowLeft', 'Captions', 'Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'ChevronsLeft', 'ChevronsRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Copy', 'Download', 'ExternalLink', 'Frown', 'Info', 'LayoutGrid', 'List', 'LoaderCircle', 'Meh', 'Minus', 'Play', 'Plus', 'Search', 'Share2', 'SlidersHorizontal', 'Smile', 'Sparkles', 'Star', 'X'].map(name => [name, () => null])))
+  ['ArrowLeft', 'Captions', 'Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'ChevronsLeft', 'ChevronsRight', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Copy', 'Download', 'ExternalLink', 'Frown', 'Info', 'LayoutGrid', 'List', 'LoaderCircle', 'Meh', 'Minus', 'Music', 'Play', 'Plus', 'Search', 'Share2', 'SlidersHorizontal', 'Smile', 'Sparkles', 'Star', 'X'].map(name => [name, () => null])))
 vi.stubGlobal('__STUB_EMBED_PAGE__', '/embed.html')
 // the page's own address, which live activity links to
 vi.stubGlobal('location', { origin: 'https://stub.fkn.app', hostname: 'stub.fkn.app' })

@@ -248,6 +248,13 @@ const Privacy = () => (
       Only the country is sent, never the time zone.
     </p>
     <p>
+      When you choose to identify music, Stub passes up to eight seconds of player audio to Magni.
+      If you choose to share tab audio, the sample includes other sounds playing in that tab.
+      Stub never opens your microphone. Magni sends an audio fingerprint to Shazam and keeps successful matches
+      in <a href="https://magni.fkn.app/#history" target="_blank" rel="noopener noreferrer">Magni history</a>,
+      which can sync to your FKN account. Stub keeps the result only for the current playback.
+    </p>
+    <p>
       Sources you add in <Link to="/settings#sources">Settings</Link>, or that a link adds, are told the language you
       picked there, or else your browser's, and the audio and subtitle languages you picked there or last picked in a player, so they can offer releases in
       them. A source also receives what you enter for it there, such as an access key, and its own code decides where

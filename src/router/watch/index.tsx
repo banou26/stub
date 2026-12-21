@@ -40,6 +40,7 @@ import { labelsOf } from '../../social/choices'
 import MediaSeasons, { firstSeasonRedirect } from '../../components/media-seasons'
 import { attachPlaybackBridge, type PlaybackLink } from '../../party/bridge'
 import { useParty } from '../../party/use-party'
+import { MusicControl } from './music'
 import { serveEmbedEpisodeNavigation } from '../../embed-episode'
 import { serveEmbedExternalSubtitles } from '../../embed-subtitles'
 import { serveEmbedSourceSwitch } from '../../embed-source-switch'
@@ -1482,8 +1483,11 @@ const Watch = () => {
                       `}
                     />
                   )}
-                {playbackLink && !quickSwitcherOpen && !subtitleBrowserOpen && !stagePicker && (
-                  <PartyPositions link={playbackLink} embed={viaPlugin ? undefined : embedFrame.current ?? undefined}/>
+                {!quickSwitcherOpen && !subtitleBrowserOpen && !stagePicker && (
+                  <>
+                    {playbackLink && <PartyPositions link={playbackLink} embed={viaPlugin ? undefined : embedFrame.current ?? undefined}/>}
+                    <MusicControl key={JSON.stringify([params.episodeUri, selectedSourceUri, viaPlugin])} embed={viaPlugin ? undefined : embedFrame.current}/>
+                  </>
                 )}
                 {party.status === 'active' && party.role === 'host' && <PartyArrival id={party.arrival}/>}
                 <UpNext link={playbackLink} next={upNext} chapters={viaPlugin ? fallback : (hasEnding(chapters) || !fallback.length ? chapters : fallback)} stage={stage} episode={params.episodeUri} release={nextRelease} onAdvance={() => { autoAdvanced.current = true; autoplayTarget.current = next?.episode.uri }}/>

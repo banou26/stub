@@ -26,7 +26,7 @@ const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', 
 // unpkg for the release's fkn.json, and without it a signed package runs unchecked on every device
 // that holds no list for Stub
 // it also names stub's own address, the sites it reaches and its store images, which the api's claim reader ignores
-// (it reads `app` and `signed` only), and the one plugin stub mounts without the viewer adding it, the trailer player,
+// (it reads `app` and `signed` only), and the trailer player and music recognizer,
 // so that fkn.app can ask for the app and its plugin on one arrival card (FKN-1923) and not on two
 test('package.json claims the signed Stub app and names its address, sites, plugin, widgets and store images', () => {
   expect(pkg.name).toBe('@banou/stub')
@@ -40,7 +40,7 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     url: 'https://stub.fkn.app/',
     sources: ['npm:@banou/stub', 'https:stub.fkn.app', 'https:anime.fkn.app'],
     network: expect.any(Array),
-    plugins: ['npm:@banou/ftube'],
+    plugins: ['npm:@banou/ftube', 'https:magni.fkn.app'],
     // Social supplies the host for picks. Only the calendar can run directly on Home.
     widgets: [
       { id: 'picks', title: 'Media picks', entry: 'build/widget-picks.js', protocol: 'social-widget@1' },

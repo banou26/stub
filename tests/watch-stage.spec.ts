@@ -50,11 +50,13 @@ test.beforeAll(async () => {
       name: 'watch-stage-fakes',
       enforce: 'pre',
       load: id => id === join(ROOT, 'src/party/index.ts') ? `export * from ${JSON.stringify(join(ROOT, 'tests/watch-stage-party.ts'))}` : undefined,
-      resolveId: (source, importer) => source === '@fkn/lib/packages' && importer?.includes('/@banou/social/')
-        ? join(ROOT, 'tests', 'fake-social.ts')
-        : (importer === PLUGIN_PLAYER || importer === SOURCE_CHECK) && source === '@fkn/lib'
-          ? join(ROOT, 'tests', 'watch-stage-packages.ts')
-          : importer ? swaps[resolve(dirname(importer), source)] : undefined,
+      resolveId: (source, importer) => source === '@fkn/lib/packages' && importer === join(ROOT, 'src/router/watch/identify.ts')
+        ? join(ROOT, 'tests/watch-stage-music.ts')
+        : source === '@fkn/lib/packages' && importer?.includes('/@banou/social/')
+          ? join(ROOT, 'tests', 'fake-social.ts')
+          : (importer === PLUGIN_PLAYER || importer === SOURCE_CHECK) && source === '@fkn/lib'
+            ? join(ROOT, 'tests', 'watch-stage-packages.ts')
+            : importer ? swaps[resolve(dirname(importer), source)] : undefined,
     }],
     // the app's two entries, named alike so they replace its index.html and embed.html
     build: {
@@ -694,3 +696,87 @@ for (const [journey, run] of [['', fullscreenAcrossEpisodes], [' for a plugin tw
     }
   })
 }
+
+test('music identification is manual, keeps the result on the player and releases the tab on cancel and episode change', async ({ page }) => {
+  test.setTimeout(50_000)
+  await serve(page)
+  await page.setViewportSize({ width: 360, height: 760 })
+  await page.addInitScript(() => {
+    if (window.top !== window) return
+    // The tab picker is the only browser permission replaced. Record an oscillator disconnected from the speakers.
+    let handle: string | undefined
+    Object.defineProperty(navigator.mediaDevices, 'setCaptureHandleConfig', { value: (config: { handle?: string }) => { handle = config.handle } })
+    Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: async () => {
+      const context = new AudioContext()
+      await context.resume()
+      const sound = context.createOscillator()
+      const node = context.createMediaStreamDestination()
+      sound.connect(node)
+      sound.start()
+      const picture = document.createElement('canvas').captureStream().getVideoTracks()[0]!
+      Object.defineProperty(picture, 'getSettings', { value: () => ({ displaySurface: 'browser' }) })
+      Object.defineProperty(picture, 'getCaptureHandle', { value: () => ({ handle }) })
+      const track = node.stream.getAudioTracks()[0]!
+      const root = document.documentElement
+      root.dataset.musicRequests = String(Number(root.dataset.musicRequests ?? 0) + 1)
+      const stopped = track.stop.bind(track)
+      track.stop = () => {
+        if (track.readyState === 'ended') return
+        stopped()
+        sound.stop()
+        void context.close()
+        root.dataset.musicStopped = root.dataset.musicRequests!
+      }
+      return new MediaStream([picture, track])
+    } })
+  })
+  await page.goto(ORIGIN + pluginWatchPath(1))
+  await expect.poll(() => !!pluginPlayer(page)).toBe(true)
+  const html = page.locator('html')
+  const control = page.locator('.stage [data-music]')
+  const trigger = control.getByRole('button', { name: 'Identify music' })
+  await trigger.click()
+  await expect(control).toContainText('Shazam')
+  await expect(html).not.toHaveAttribute('data-music-requests', /.+/)
+  const share = control.getByRole('button', { name: 'Share tab audio' })
+  await share.click()
+  await expect(control).toContainText('Listening')
+  await expect(html).toHaveAttribute('data-music-requests', '1')
+  await control.getByRole('button', { name: 'Cancel' }).click()
+  await expect(html).toHaveAttribute('data-music-stopped', '1')
+  await expect(html).not.toHaveAttribute('data-music-connected', 'yes')
+  await share.click()
+  await expect(control.getByRole('link', { name: 'Shazam' })).toHaveAttribute('href', 'https://www.shazam.com/track/123', { timeout: 18_000 })
+  await expect(html).toHaveAttribute('data-music-stopped', '2')
+  await expect(html).toHaveAttribute('data-music-closed', 'yes')
+  const player = await page.locator('.stage .player-container').boundingBox()
+  const panel = await control.locator('.music-panel').boundingBox()
+  expect(panel!.x).toBeGreaterThanOrEqual(player!.x)
+  expect(panel!.x + panel!.width).toBeLessThanOrEqual(player!.x + player!.width + 1)
+  expect(panel!.y + panel!.height).toBeLessThanOrEqual(player!.y + player!.height + 1)
+  await page.keyboard.press('Escape')
+  const song = control.getByRole('button', { name: 'Test tune · Test artist' })
+  await expect(song).toBeFocused()
+  await song.click()
+  await share.click()
+  await expect(html).toHaveAttribute('data-music-requests', '3')
+  await page.evaluate(path => history.pushState(null, '', path), pluginWatchPath(2))
+  await expect(html).toHaveAttribute('data-music-stopped', '3')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(song).toHaveCount(0)
+})
+
+test('the built-in player asks only its own frame for a sample and honours a refusal in fullscreen', async ({ page }) => {
+  await serve(page)
+  await page.goto(ORIGIN + stageWatchPath(1))
+  const frame = page.frameLocator('.stage iframe')
+  await frame.locator('button.full-screen').click()
+  await expect.poll(() => fullscreenElement(page)).toBe('stage')
+  const control = page.locator('.stage [data-music]')
+  await control.getByRole('button', { name: 'Identify music' }).click()
+  await control.getByRole('button', { name: 'Listen', exact: true }).click()
+  await expect(frame.locator('html')).toHaveAttribute('data-requested', 'evaluation')
+  await expect(page.locator('html')).not.toHaveAttribute('data-music-connected', 'yes')
+  await expect(control.getByRole('button', { name: 'Listen', exact: true })).toBeVisible()
+  expect(await fullscreenElement(page)).toBe('stage')
+})

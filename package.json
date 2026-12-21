@@ -149,7 +149,8 @@
       "youngchampion.jp"
     ],
     "plugins": [
-      "npm:@banou/ftube"
+      "npm:@banou/ftube",
+      "https:magni.fkn.app"
     ],
     "widgets": [
       {

@@ -7,6 +7,7 @@ import { exposePlayer } from '@banou/media-player/remote'
 import { useEffect, useMemo } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { usePlayerAudio } from '../../components/player/music-sample'
 import LeftToRight from '../../components/player/left-to-right'
 import { useHostEpisodeNavigation } from '../../embed-episode'
 import { useHostFullscreen } from '../../embed-fullscreen'
@@ -53,6 +54,7 @@ const CrunchyrollVideoJSPlayer = ({ title, remote, frame, subtitles, audioTracks
   // sync reads and moves the player through it, and a document nobody frames serves nobody
   useEffect(() => (volume && media && expose ? exposePlayer(volume.served(media)) : undefined), [volume, media, expose])
   // on the element itself, never through `media`: the scrubber it seeks would round a step to its 0.25 s
+  usePlayerAudio(frame, remote, PAGE_VIDEO)
   const stepFrame = usePageFrameStep(frame, remote, PAGE_VIDEO)
   const fullscreen = useHostFullscreen()
   const episodeNavigation = useHostEpisodeNavigation()
