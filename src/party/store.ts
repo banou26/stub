@@ -26,7 +26,7 @@ export type PartyEndReason = rooms.RoomEnd['reason'] | 'host-left'
 export type PartyState =
   | { status: 'idle' }
   | { status: 'joining', invite: string }
-  | { status: 'active', role: PartyRole, invite: string, members: number, self: string, owner: string, automatic?: true }
+  | { status: 'active', role: PartyRole, invite: string, members: number, self: string, owner: string, automatic?: true, arrival?: string }
   | { status: 'ended', reason: PartyEndReason }
   | { status: 'failed', code: rooms.RoomsErrorCode | 'unknown' }
 
@@ -227,6 +227,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
   const messageListeners = new Set<(message: PartyMessage, meta: PartyMessageMeta) => void>()
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let introductions: ReturnType<typeof setInterval> | undefined
+  let arrivalTimer: ReturnType<typeof setTimeout> | undefined
   // the latest of each kind the host said, so a guest can be brought back without asking the host
   const heard = new Map<PartyMessage['t'], PartyMessage>()
   const names = new Map<string, string>()
@@ -395,6 +396,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     room = undefined
     if (heartbeat) clearInterval(heartbeat)
     heartbeat = undefined
+    clearTimeout(arrivalTimer)
     if (introductions) clearInterval(introductions)
     introductions = undefined
     if (clockTimer) clearInterval(clockTimer)
@@ -441,6 +443,14 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
       },
     })
     presence?.on(notifyPresence)
+
+    // The broker can announce the same member again after permissions change. Only a leave
+    // makes the same member a new arrival, and the room's initial roster is not an arrival.
+    const present = new Set<string>()
+    const clearArrival = () => {
+      clearTimeout(arrivalTimer)
+      if (room === joined && state.status === 'active' && state.arrival) setState({ ...state, arrival: undefined })
+    }
 
     const unsubscribe = await joined.on(event => {
       if (room !== joined) return
@@ -493,7 +503,10 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
             if (role === 'host' && message.c === 'audio') choose('audio', message.audio)
           }
           if (message.t === 'social') return
-          if (message.t === 'name') names.set(from, message.name)
+          if (message.t === 'name') {
+            names.set(from, message.name)
+            if (state.status === 'active' && state.arrival === from) setState({ ...state })
+          }
           if (message.t === 'status' && role === 'host' && !self) {
             const { t: _, ...told } = message
             statuses.set(from, { status: told, at: Date.now() })
@@ -510,7 +523,16 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
           // What a joiner needs is where the party is NOW, so it is built from the latest report
           // rather than from the last thing that happened to be sent. And everyone with a name says
           // it again, since a joiner heard none of the introductions.
-          if (role === 'host') send(whereWeAre())
+          if (role === 'host') {
+            send(whereWeAre())
+            const id = event.member.id
+            if (state.status === 'active' && id !== joined.self.id && !present.has(id)) {
+              present.add(id)
+              clearTimeout(arrivalTimer)
+              arrivalTimer = setTimeout(clearArrival, 5000)
+              setState({ ...state, arrival: id })
+            }
+          }
           if (ownName) send({ t: 'name', name: ownName })
           void memberCount(joined)
           return
@@ -525,6 +547,8 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
           // A kick or a block arrives as `left` too, and a member who is gone needs no grants. A denial
           // stays: the same tab comes back with the same id after the seat hold, and "everyone except
           // Sam" must not lift because Sam's connection dropped.
+          present.delete(event.id)
+          if (state.status === 'active' && state.arrival === event.id) clearArrival()
           statuses.delete(event.id)
           const entry = issued?.by[event.id]
           if (role === 'host' && issued && entry && !Object.values(entry).includes(false)) {

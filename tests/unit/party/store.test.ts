@@ -1027,3 +1027,47 @@ describe('Social room presence', () => {
     expect(social.made.map(({ room, ended }) => [room, ended])).toEqual([[roomA.room, true], [roomB.room, false]])
   })
 })
+
+describe('guest arrival notifications', () => {
+  const member = (id: string) => ({ id, permissions: { send: true, receive: true, remove: false, block: false }, maxMessageBytes: 262144 })
+  afterEach(() => vi.useRealTimers())
+
+  test('the host sees only new guests, with five seconds for the latest arrival', async () => {
+    vi.useFakeTimers()
+    const fake = fakeRoom({ self: 'me', owner: 'me' })
+    const party = createPartyStore(api(fake.room), memoryStorage())
+    const join = (id: string) => fake.emit({ type: 'joined', member: member(id) })
+    const arrival = () => {
+      const state = party.getState()
+      return state.status === 'active' ? state.arrival : undefined
+    }
+    await party.create()
+    join('me')
+    expect(arrival()).toBeUndefined()
+    join('sam')
+    expect(arrival()).toBe('sam')
+    await vi.advanceTimersByTimeAsync(4000)
+    join('lee')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(arrival()).toBe('lee')
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(arrival()).toBeUndefined()
+    join('lee')
+    expect(arrival()).toBeUndefined()
+    fake.emit({ type: 'left', id: 'lee', reason: 'left' })
+    join('lee')
+    expect(arrival()).toBe('lee')
+    fake.emit({ type: 'left', id: 'lee', reason: 'left' })
+    expect(arrival()).toBeUndefined()
+    await party.leave()
+  })
+
+  test('a guest does not get the host’s notifications', async () => {
+    const fake = fakeRoom({ self: 'me', owner: 'host' })
+    const party = createPartyStore(api(fake.room), memoryStorage())
+    await party.join(INVITE)
+    fake.emit({ type: 'joined', member: member('sam') })
+    expect(party.getState()).not.toHaveProperty('arrival')
+    await party.leave()
+  })
+})
