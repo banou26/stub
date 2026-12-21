@@ -74,6 +74,13 @@ const Privacy = () => (
       yet.
     </p>
 
+    <p>
+      Rewind summarizes dated changes in your Stub history on this device. It uses artwork already
+      available here and does not request a fresh history from another tracker. Your year, selections
+      and totals stay private, including during a watch party. Clear history removes the dated records
+      without removing your list entries.
+    </p>
+
     <h2>Browsing interfaces</h2>
     <p>
       When you preview or use an interface in <Link to="/settings#appearance">Appearance</Link>, it can see

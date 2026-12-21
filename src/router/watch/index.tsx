@@ -1557,6 +1557,7 @@ const Watch = () => {
                   title={mediaTitle}
                   cover={media?.covers?.at(0)?.url}
                   episodeCount={media?.episodeCount}
+                  type={currentMedia(watchMedia, params.mediaUri)?.type}
                   movie={film}
                   notice={false}
                   link={playbackLink}

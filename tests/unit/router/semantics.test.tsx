@@ -28,6 +28,7 @@ vi.mock('../../../src/router/search', () => ({ default: () => null }))
 vi.mock('../../../src/router/legal', () => ({ default: () => null }))
 vi.mock('../../../src/router/privacy', () => ({ default: () => null }))
 vi.mock('../../../src/router/settings', () => ({ default: () => null }))
+vi.mock('../../../src/router/rewind', () => ({ default: () => <div>Rewind</div> }))
 vi.mock('../../../src/router/list', () => ({ default: () => null }))
 vi.mock('../../../src/router/continue', () => ({ default: () => null }))
 vi.mock('../../../src/router/calendar', () => ({ default: () => null }))
@@ -37,8 +38,8 @@ vi.mock('../../../src/router/read/book', () => ({ default: () => null }))
 vi.mock('../../../src/router/party', () => ({ default: () => null }))
 vi.mock('../../../src/router/debug', () => ({ default: () => null }))
 vi.mock('../../../src/router/not-found', () => ({ default: () => null }))
-vi.mock('../../../src/components/party-sync', () => ({ default: () => null }))
-vi.mock('../../../src/components/party-cursor', () => ({ default: () => null }))
+vi.mock('../../../src/components/party-sync', () => ({ default: () => <div data-party-page/> }))
+vi.mock('../../../src/components/party-cursor', () => ({ default: () => <div data-party-pointer/> }))
 vi.mock('../../../src/components/party-chat', () => ({ default: () => null }))
 vi.mock('../../../src/components/scroll-reset', () => ({ default: () => null }))
 
@@ -72,7 +73,7 @@ test('RowTitle renders an h2 heading whether linked or plain', () => {
   expect(h2Plain.textContent).toBe('Popular')
 })
 
-test.each([['/', 'Home page'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']])('RouterRoot wraps %s in a main landmark', (path, content) => {
+test.each([['/', 'Home page'], ['/rewind', 'Rewind'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']])('RouterRoot wraps %s in a main landmark', (path, content) => {
   page.path = path
   // Interface previews use browser history alongside the mocked page route.
   vi.stubGlobal('location', new URL(path, 'https://stub.fkn.app'))
@@ -85,4 +86,5 @@ test.each([['/', 'Home page'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']])(
   const main = host.querySelector('main.content')!
   expect(main).not.toBeNull()
   expect(main.textContent).toBe(content)
+  expect(host.querySelectorAll('[data-party-page], [data-party-pointer]')).toHaveLength(path === '/rewind' ? 0 : 2)
 })

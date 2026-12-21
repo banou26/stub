@@ -11,6 +11,9 @@ rooms for watch parties, so stub has no server of its own.
 
 ## Features
 
+- **My list > Rewind** opens your private year of watching and reading. Select a month or title to
+  inspect its dated records. Episodes, films, chapters and repeats are counted separately. Progress
+  jumps remain single updates. Old entries without dates cannot be assigned to a year.
 - **One page per title.** AniList, MyAnimeList, Kitsu, LiveChart, TMDB, TVmaze, IMDb, Trakt, Simkl,
   TheTVDB and more are merged into one page: episodes, trailers, scores, related titles and every
   place to watch it.

@@ -14,7 +14,7 @@ import { setDisabledOrigins } from './disabled-origins'
 import { holdPickedCountry } from '../sources/country'
 import { holdViewerLanguages } from '../viewer-languages'
 import { startGraph, exportAnswers, exportAsks, graphCounts, setMergeOrder, traceAnswer, traceGraph } from './graph'
-import { stubTrackerLink, trackingDevice, clearTrackingHistory, importTrackingHistory } from '../sources/stub/tracker'
+import { stubTrackerLink, trackingDevice, openRewind, clearTrackingHistory, importTrackingHistory } from '../sources/stub/tracker'
 import { fetchImdbTitleCredits } from '../sources/omdb/extractor'
 import { fetchPerson, fetchPersonCreditsPage, type PersonCursors } from '../person'
 import { searchScene } from '../scene/search'
@@ -108,6 +108,7 @@ export const osraResolvers = {
   // unlocking the list checks which FKN account is signed in, and the page coming back into view reads
   // the other devices' files (tracking/account-link.ts). An account change the worker hears itself.
   trackingDevice,
+  openRewind,
   clearTrackingHistory,
   importTrackingHistory,
   trackerCheck: () => stubTrackerLink().then(link => link.check()),

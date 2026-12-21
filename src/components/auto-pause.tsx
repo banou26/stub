@@ -66,7 +66,7 @@ const Check = ({ job: { row, medium }, done }: { job: Job, done: () => void }) =
 const Queue = () => {
   const [path] = useLocation()
   // Leave the viewer time to open the preview or turn automatic pausing off.
-  const away = !useSetting(visible, watchVisibility) || /^\/(watch|read|party|settings)(\/|$)/.test(path)
+  const away = !useSetting(visible, watchVisibility) || /^\/(watch|read|party|settings|rewind)(\/|$)/i.test(path)
   const [{ data: video }] = useSubscription({ query: VIEWER_LISTS, pause: away })
   const [{ data: books }] = useSubscription({ query: VIEWER_LISTS, variables: { medium: Medium.Book }, pause: away || !listsBooks() })
   const [job, setJob] = useState<Job>()

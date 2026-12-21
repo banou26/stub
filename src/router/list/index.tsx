@@ -4,7 +4,7 @@ import type { Fields, TrackerOutcome } from '../../tracking/compact'
 import type { ListedRow, Shown, Sort } from './model'
 
 import { css } from '@emotion/react'
-import { Check, Plus, Search as SearchIcon, Star } from 'lucide-react'
+import { Check, Plus, Rewind, Search as SearchIcon, Star } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { defineMessages, useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
@@ -12,6 +12,7 @@ import { Link, useLocation, useRouter } from 'wouter'
 
 import { Medium } from '../../generated/graphql'
 import { getRoutePath, Route } from '../path'
+import { rememberCovers } from '../rewind/cached-cover'
 import DisplayModeToggle, { segmented } from '../../components/display-mode-toggle'
 import FilterSelect, { FilterField } from '../../components/filter-select'
 import { listedFormat } from '../../components/listed-media'
@@ -72,9 +73,26 @@ const style = css`
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
     gap: 1.4rem 1.6rem;
-    max-width: 64rem;
+    max-width: 84rem;
     margin-bottom: 2rem;
   }
+
+  .rewind {
+    display: inline-flex;
+    gap: .8rem;
+    align-items: center;
+    align-self: end;
+    justify-self: start;
+    min-height: 4.2rem;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: #eee;
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+  .rewind svg { flex-shrink: 0; color: #ff805c; }
+  .rewind:hover { text-decoration: underline; }
+  .rewind:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 
   .text-field {
     display: flex;
@@ -313,8 +331,8 @@ const byFields = (patches: Record<string, Fields>) => {
 const Item = ({ row }: { row: Row }) => {
   const intl = useIntl()
   const counted = countOfRow(row)
-  const book = row.book ? { type: row.type, countryOfOrigin: row.countryOfOrigin, volumeCount: row.volumeCount, medium: Medium.Book } : {}
-  const save = useSaveEntry({ uri: row.uri, title: row.summary.title, cover: row.summary.cover, episodeCount: row.episodeCount, ...book })
+  const book = row.book ? { countryOfOrigin: row.countryOfOrigin, volumeCount: row.volumeCount, medium: Medium.Book } : {}
+  const save = useSaveEntry({ uri: row.uri, title: row.summary.title, cover: row.summary.cover, episodeCount: row.episodeCount, type: row.type, ...book })
   const own = counted.value
   // the + shows from the click, until the lists hold it or a tracker did not take it
   const [pending, setPending] = useState<number>()
@@ -490,6 +508,11 @@ const List = () => {
           selected={[sort]}
           onChange={([picked]) => change({ sort: (picked as Sort | undefined) ?? 'updated' })}
         />
+        <Link to={getRoutePath(Route.REWIND)} state={{ fromStubList: true }} className="rewind"
+          onClick={event => rememberCovers(event.currentTarget.closest('main'))}>
+          <Rewind aria-hidden="true" size={19} fill="currentColor"/>
+          {intl.formatMessage({ id: 'Rewind', defaultMessage: 'Rewind' })}
+        </Link>
       </div>
       {unread.map(list => (
         <div key={list._id} className="unread">

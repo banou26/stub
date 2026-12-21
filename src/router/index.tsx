@@ -1,7 +1,7 @@
 import type { RouteParams } from './path'
 
 import { css } from '@emotion/react'
-import { Redirect, Router, Switch, Route as WRoute, useParams } from 'wouter'
+import { Redirect, Router, Switch, Route as WRoute, useParams, useRoute } from 'wouter'
 import { useEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
@@ -24,6 +24,7 @@ import Legal from './legal'
 import Privacy from './privacy'
 import Settings from './settings'
 import List from './list'
+import RewindPage from './rewind'
 import Continue from './continue'
 import Calendar from './calendar'
 import Watch from './watch'
@@ -76,6 +77,7 @@ const Pages = () => {
           <WRoute path={getRouterRoutePath(Route.PRIVACY)} component={Privacy}/>
           <WRoute path={getRouterRoutePath(Route.SETTINGS)} component={Settings}/>
           <WRoute path={getRouterRoutePath(Route.LIST)} component={List}/>
+          <WRoute path={getRouterRoutePath(Route.REWIND)} component={RewindPage}/>
           <WRoute path={getRouterRoutePath(Route.CONTINUE)} component={Continue}/>
           <WRoute path={getRouterRoutePath(Route.CALENDAR)} component={Calendar}/>
           <WRoute path={getRouterRoutePath(Route.WATCH)} component={Watch}/>
@@ -116,14 +118,20 @@ const Browsing = () => {
   )
 }
 
+// A room stays on the previous page while the host looks at personal history.
+// Keep both the address and interactions with the chart out of party messages.
+const PartyNavigation = () => {
+  const [privateYear] = useRoute(getRouterRoutePath(Route.REWIND))
+  return privateYear ? null : <><PartySync/><PartyCursor/></>
+}
+
 const RouterRoot = () => (
   <Router hook={useAppLocation} hrefs={pluginHref}>
     <div css={shellStyle}>
       {/* first in stub's page, so Tab reaches it before the header: it stays until answered, and paints where it is fixed */}
       <PluginNotice/>
       <Browsing/>
-      <PartySync/>
-      <PartyCursor/>
+      <PartyNavigation/>
       <PartyChat/>
       <ScrollReset/>
     </div>

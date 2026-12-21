@@ -21,6 +21,7 @@ export const isApiOnly = true
 export const scoreScale = stubTracker.scoreScale
 export const media = ['VIDEO', 'BOOK'] as const
 
+const HISTORY_CHANNEL = 'stub:tracking-history'
 const deps = { now: Date.now, uuid: () => crypto.randomUUID() }
 
 // one link step at a time across every tab of the origin, or two tabs could start two devices at once
@@ -60,8 +61,30 @@ export const trackingDevice = async (options?: { accountOnly: boolean }) => {
 }
 
 /** Clear dated history without sending changes to any external tracker. */
-export const clearTrackingHistory = async (device: string) => (await open()).journal.clearHistory(device)
+export const clearTrackingHistory = async (device: string) => {
+  await (await open()).journal.clearHistory(device)
+  if (typeof BroadcastChannel === 'function') {
+    const channel = new BroadcastChannel(HISTORY_CHANNEL)
+    channel.postMessage(null)
+    channel.close()
+  }
+}
 
 /** Save a viewer-requested read of third-party activity into the local Stub journal. */
 export const importTrackingHistory = async (device: string, records: ImportedActivity[]) =>
   (await open()).journal.importHistory(device, records)
+
+/** A private worker connection for one Rewind page. The only cross-tab signal is invalidation. */
+export const openRewind = async (invalidate: () => Promise<void>) => {
+  const [{ journal, disk, link }, { rewindSession }] = await Promise.all([open(), import('../../tracking/rewind-session')])
+  const view = rewindSession({ journal, disk, link, cloud: trackerCloud }, () => { void invalidate().catch(() => {}) })
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(HISTORY_CHANNEL) : undefined
+  if (channel) channel.onmessage = view.changed
+  const stop = await onTrackerAccountChange(view.changed).catch(() => undefined)
+  return {
+    // Serialize with normal tracking checks to avoid reading a session mid-switch.
+    read: (year?: number) => linkLock(() => view.read(year)),
+    current: view.current,
+    close() { view.close(); channel?.close(); stop?.() },
+  }
+}

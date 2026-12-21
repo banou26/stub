@@ -116,7 +116,7 @@ afterEach(() => {
 })
 // `work` is what the page asks its details on, `address` the page's own, `uri` the media its details
 // answered with; `address` is `work` unless given
-type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book>, labels?: { genres: string[], tags: string[], adult: boolean }, movie?: boolean }
+type Shown = { work: string | undefined, address?: string, uri: string | undefined, categories?: string[], held?: boolean, book?: Partial<Book>, labels?: { genres: string[], tags: string[], adult: boolean }, movie?: boolean, type?: MediaType }
 // `show` is the page moving on, or the worker answering, and the row drawn again
 // with the trackers expanded, so the chips these tests read are drawn
 const expandedStore = () => {
@@ -127,9 +127,9 @@ const expandedStore = () => {
 const render = (initial: Shown = { work: 'media:1', uri: 'media:1' }, store = expandedStore()) => {
   let shownBy: (next: Shown) => void = () => {}
   const Harness = () => {
-    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book, labels, movie }, setShown] = useState(initial)
+    const [{ work, address = work, uri, categories = ['ANIME', 'SERIES'], held, book, labels, movie, type }, setShown] = useState(initial)
     shownBy = setShown
-    return <MediaTracking work={work} address={address} uri={uri} categories={categories} labels={labels} held={held} title="A show" episodeCount={movie ? 1 : 12} movie={movie} prefsStore={store} {...book}/>
+    return <MediaTracking work={work} address={address} uri={uri} categories={categories} labels={labels} held={held} title="A show" episodeCount={movie ? 1 : 12} movie={movie} type={type} prefsStore={store} {...book}/>
   }
   const host = mount(withIntl(<Harness/>))
   hosts.push(host)
@@ -152,6 +152,14 @@ describe('the media tracking', () => {
     const { host } = render(undefined, createCompactPrefs(storage))
     expect([...host.querySelectorAll('section')].map(section => section.classList.contains('tracking-compact'))).toEqual([true])
     expect(host.querySelector('#tracking-advanced, .tracking')).toBeNull()
+  })
+
+  test('a saved episode retains its known series format for dated activity', async () => {
+    vi.useFakeTimers()
+    const { host } = render({ work: 'media:1', uri: 'media:1', type: MediaType.Tv })
+    await act(async () => { host.querySelector<HTMLButtonElement>('[aria-label="One episode more"]')!.click() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(sent[0]?.input.type).toBe('TV')
   })
 
   test('a + saves to one tracker with only the fields it changed', async () => {

@@ -13,6 +13,7 @@ export enum Route {
   PRIVACY = 'PRIVACY',
   SETTINGS = 'SETTINGS',
   LIST = 'LIST',
+  REWIND = 'REWIND',
   CONTINUE = 'CONTINUE',
   CALENDAR = 'CALENDAR',
   WATCH = 'WATCH',
@@ -59,6 +60,7 @@ const ROUTES = {
   [Route.PRIVACY]: () => '/privacy',
   [Route.SETTINGS]: () => '/settings',
   [Route.LIST]: () => '/list',
+  [Route.REWIND]: () => '/rewind',
   [Route.CONTINUE]: () => '/continue',
   // what comes out when: the current season's next episodes and the viewer's lists', by day
   [Route.CALENDAR]: () => '/calendar',
@@ -91,6 +93,7 @@ const RouterRoutes = {
   [Route.PRIVACY]: '/privacy',
   [Route.SETTINGS]: '/settings',
   [Route.LIST]: '/list',
+  [Route.REWIND]: '/rewind',
   [Route.CONTINUE]: '/continue',
   [Route.CALENDAR]: '/calendar',
   [Route.WATCH]: '/watch/:mediaUri/:episodeUri/:sourceUri?',

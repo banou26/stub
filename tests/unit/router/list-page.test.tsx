@@ -42,7 +42,7 @@ vi.mock('urql', async () => {
   }
 })
 vi.mock('lucide-react', () => Object.fromEntries(
-  ['Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'Grid2x2', 'Grid3x2', 'LayoutList', 'Plus', 'Search', 'Star'].map(name => [name, () => null]),
+  ['Check', 'ChevronDown', 'ChevronLeft', 'ChevronRight', 'Grid2x2', 'Grid3x2', 'LayoutList', 'Plus', 'Rewind', 'Search', 'Star'].map(name => [name, () => null]),
 ))
 
 const { default: List } = await import('../../../src/router/list')
@@ -296,4 +296,9 @@ test('a Korean or Chinese comic reads Webtoon on its card, as on its page, and i
   click(item(host, 'Omniscient Reader').querySelector('.more'))
   await settle()
   expect(urql.saves, 'and no chapter count, still coming out, never 0').toEqual([{ trackers: ['stub'], entry: { progress: 13 }, medium: 'BOOK', type: 'MANGA', episodeCount: null, countryOfOrigin: 'KR' }])
+})
+
+test('the private year is reachable from My list without putting dates in the address', () => {
+  const host = show()
+  expect(host.querySelector('a[href="/rewind"]')?.textContent).toContain('Rewind')
 })

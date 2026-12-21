@@ -5115,3 +5115,63 @@ test('a film opens Trakt comments in place with no episode list or request befor
   await expect(page.locator('[data-watch-comments]')).toBeHidden()
   expect(reads).toEqual(['/search/tmdb/900050', '/movies/91/comments/newest'])
 })
+
+test('Rewind reads only saved records, uses a local month, and clears across tabs without removing the list', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const stub = siteOrigin('stub')
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await page.goto(`${stub}/list?export=query`)
+  await page.waitForFunction(() => typeof window.__stubGraphQL === 'function')
+  await page.evaluate(async () => {
+    for (const [index, type] of ['TV', 'MOVIE', 'MANGA'].entries()) {
+      const input = {
+        uri: `anilist:${7_850_000 + index}`, trackers: ['stub'], type, medium: index === 2 ? 'BOOK' : 'VIDEO',
+        title: ['Test show', 'Test film', 'Test book'][index], episodeCount: index === 1 ? 1 : 12,
+        cover: `https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/rewind-${index}.png`,
+        entry: { status: index === 1 ? 'COMPLETED' : 'WATCHING', progress: 1 },
+      }
+      const answer = await window.__stubGraphQL!(
+        'mutation Seed($input: SaveListEntryInput!) { saveListEntry(input: $input) { outcome } }', { input },
+      ) as { last?: { data?: { saveListEntry: { outcome: string }[] } } }
+      if (answer.last?.data?.saveListEntry[0]?.outcome !== 'SAVED') throw new Error(JSON.stringify(answer))
+    }
+  })
+  await page.goto(`${stub}/list`)
+  await expect(page.locator('.item .title').filter({ hasText: 'Test show' })).toBeVisible({ timeout: 30_000 })
+  const requested: string[] = []
+  page.on('request', request => {
+    const { hostname } = new URL(request.url())
+    if (/anilist|myanimelist|trakt|simkl/.test(hostname)) requested.push(hostname)
+  })
+  await page.getByRole('link', { name: 'Rewind' }).press('Enter')
+  await expect(page).toHaveURL(`${stub}/rewind`)
+  await expect(page.getByRole('heading', { name: 'Rewind', exact: true })).toBeVisible()
+  const chart = page.locator('.months')
+  await expect(chart.getByRole('button')).toHaveCount(12, { timeout: 15_000 })
+  await chart.getByRole('button', { name: /1 episode$/ }).press('Enter')
+  const show = page.locator('.titles button').filter({ hasText: 'Test show' })
+  await show.press('Enter')
+  const detail = page.getByRole('dialog')
+  await expect(detail).toContainText('Episode 1')
+  await expect(detail.getByRole('link')).toHaveAttribute('href', /\/title\/ag:\(anilist:7850000\)/)
+  await page.keyboard.press('Escape')
+  await expect(show).toBeFocused()
+  await page.locator('.filters button').filter({ hasText: 'Films' }).click()
+  await expect(page.locator('.titles')).toContainText('Test film')
+  await page.locator('.filters button').filter({ hasText: 'Chapters' }).click()
+  await expect(page.locator('.titles')).toContainText('Test book')
+  await page.setViewportSize({ width: 320, height: 640 })
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  expect(requested).toEqual([])
+  const settings = await context.newPage()
+  await settings.route(url => !url.href.startsWith(stub), route => route.abort())
+  await settings.goto(`${stub}/settings#tracking`)
+  const clear = settings.getByRole('button', { name: 'Clear history', exact: true })
+  await clear.click()
+  await clear.click()
+  await expect(page.getByText(/No saved activity for/)).toBeVisible({ timeout: 20_000 })
+  await settings.close()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page).toHaveURL(`${stub}/list`)
+  await expect(page.locator('.item .title').filter({ hasText: 'Test show' })).toBeVisible()
+})

@@ -115,6 +115,9 @@ test('the current player, an offline tab and a disabled setting do no background
   harness.path = '/read/anilist:2/ch:1'
   await tick(host)
   expect(harness.queried).toEqual([])
+  harness.path = '/rewind'
+  await tick(host)
+  expect(harness.queried).toEqual([])
   harness.path = '/settings'
   await tick(host)
   expect(harness.queried).toEqual([])
