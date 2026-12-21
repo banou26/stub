@@ -177,6 +177,30 @@ export const monthFits = (width: number, height: number) => monthLayout(width, h
  */
 export const roomForMonth = (width: number, height: number, weeks: number) => width >= 62 && height >= 11.4 + weeks * DAY
 
+/** The Calendar view keeps one week together, even when its first day differs from the locale's.
+ * Keep longer ranges aligned to the local week, with the list beside them or below on tall tiles.
+ * Sizes are in rem. Reserve the bar, month heading, weekday line, gap and one release below. */
+export const rangeGrid = (width: number, height: number, start: number, end: number, first: number) => {
+  const short = end <= addDays(start, 7)
+  const lead = short ? new Date(start).getDay() || 7 : first
+  const weeks = weeksOf(start, end, lead)
+  if (short) weeks[0] = weeks[0]!.filter(day => day < end)
+  const columns = weeks[0]!.length
+  const across = width - 1.6
+  const header = 5.6 + 3.6 + 2
+  const above = height - header - .8 - 7.6
+  const fitsAbove = across >= DAY * columns - .01 && above >= DAY * weeks.length - .01
+  const fitsBeside = roomForMonth(width, height, weeks.length)
+  if (!fitsAbove && !fitsBeside) return
+  const stacked = fitsAbove && (short || !fitsBeside)
+  const gridWidth = stacked ? across : Math.max(7 * DAY, Math.min(70, across * .36))
+  const heightPerWeek = (stacked ? above : height - 11.4) / weeks.length
+  const row = Math.max(DAY, Math.min(heightPerWeek, stacked ? 6 : 7.2))
+  const cell = gridWidth / columns
+  const weekday: 'long' | 'short' | 'narrow' = cell >= 16 ? 'long' : cell >= 7 ? 'short' : 'narrow'
+  return { first: lead, weeks, stacked, width: gridWidth, row, weekday }
+}
+
 /**
  * Whether the bar holds the switch of `count` views, each a 44 px segment, beside the settings button and 10 rem of its
  * words; else the views are chosen in the settings alone.

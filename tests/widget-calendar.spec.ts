@@ -424,7 +424,7 @@ test('the small month: where it fits beside the list, a saved Calendar of 0.0.14
   await expect(day('2026-12-18'), 'back on the day last chosen').toBeFocused()
 
   // where the small month cannot fit, the bar leaves Calendar out, the settings always offer it, and it stays saved
-  for (const [width, height] of [[584, 548], [884, 240]] as const) {
+  for (const [width, height] of [[584, 350], [884, 240]] as const) {
     await resize(page, width, height)
     await expect(month, `${width}x${height}`).toHaveCount(0)
     await expect.poll(() => switched(frame), 'Rows and Month draw apart there').toEqual(['Rows', 'Month'])
@@ -942,7 +942,7 @@ test('the three views round trip through the settings and the bar, the range hid
   await expect(frame.locator('main .list'), 'Rows, where not a week fits').toBeVisible()
   await resize(page, 584, 548)
   await expect(frame.locator('main .month-view')).toBeVisible()
-  await expect.poll(() => switched(frame)).toEqual(['Rows', 'Month'])
+  await expect.poll(() => switched(frame)).toEqual(['Rows', 'Calendar', 'Month'])
   await expect(bar('Month')).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -1851,3 +1851,74 @@ for (const [theme, computer] of [['dark', 'light'], ['light', 'dark']] as const)
     }
   })
 }
+
+test('Calendar lays out this week across the Home tile, even when the locale starts its weeks on Sunday', async ({ page, context }) => {
+  await drawMontserrat(page)
+  const windows = await serve(context, () => week(8), { theme: 'dark' })
+  const prefs = { ...SAVED, range: 'week' }
+  const frame = await open(page, { width: 2224, height: 344, prefs })
+  const grid = frame.locator('main .mini .month-grid')
+  const days = grid.locator('[data-day]')
+  const list = frame.locator('main .list')
+  await expect(days).toHaveCount(7)
+  await expect(grid.getByRole('row')).toHaveCount(1)
+  await expect(days.first()).toHaveAttribute('data-day', '2026-12-14')
+  await expect(days.last()).toHaveAttribute('data-day', '2026-12-20')
+  await expect(grid.locator('.weekday').first()).toHaveText('Monday')
+  await expect(items(frame).first()).toBeVisible({ timeout: 30_000 })
+  const asked = windows.length
+  const geometry = async () => {
+    const g = (await grid.boundingBox())!
+    const l = (await list.boundingBox())!
+    return g.width >= l.width - 1 && g.y + g.height <= l.y + 1 && l.height >= 65
+  }
+  await expect.poll(geometry).toBe(true)
+  await resize(page, 584, 240)
+  await expect.poll(() => frame.evaluate(() => {
+    const list = document.querySelector('main .list')!.getBoundingClientRect()
+    const next = document.querySelector('main .ahead .item')!.getBoundingClientRect()
+    return next.top >= list.top - 1 && next.bottom <= list.bottom + 1
+  }), 'even with the current time above it, the next release fits').toBe(true)
+  const today = grid.locator('[aria-current="date"]')
+  await today.focus()
+  await page.keyboard.press('End')
+  await expect(days.last()).toBeFocused()
+  await page.keyboard.press('Home')
+  await expect(days.first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(days.first()).toHaveAttribute('aria-selected', 'true')
+  for (const [width, height] of [[884, 548], [584, 240], [358, 548], [324, 340], [2224, 344]] as const) {
+    await resize(page, width, height)
+    await expect.poll(geometry, { message: width + 'x' + height }).toBe(true)
+    await expect.poll(() => fit(frame)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+    await expect(days.first()).toHaveAttribute('aria-selected', 'true')
+  }
+  expect(windows.length).toBe(asked)
+  await resize(page, 284, 240)
+  await expect(grid).toHaveCount(0)
+  await expect(list).toBeVisible()
+  await resize(page, 2224, 344)
+  await expect(days).toHaveCount(7)
+  expect(await frame.evaluate(key => JSON.parse(localStorage.getItem(key)!), KEY)).toEqual(prefs)
+})
+
+test('a wide, empty My list keeps its message below the dates and a narrow RTL week keeps all seven days', async ({ page, context }) => {
+  await drawMontserrat(page)
+  await serve(context, () => week(3), { theme: 'dark' })
+  const prefs = { ...SAVED, range: 'week', statuses: ['LISTED'] }
+  const frame = await open(page, { width: 2224, height: 344, prefs,
+    state: frame => frame.evaluate(() => localStorage.setItem('stub.sessions', '["trakt"]')) })
+  await expect(frame.locator('.empty .none')).toHaveText('No releases', { timeout: 60_000 })
+  const box = (await frame.locator('.empty .none').boundingBox())!
+  const grid = (await frame.locator('.mini .month-grid').boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(grid.y + grid.height)
+  expect(Math.abs(box.x + box.width / 2 - (grid.x + grid.width / 2))).toBeLessThan(12)
+  const rtl = await open(page, { width: 680, height: 570, prefs, language: 'ar', text: 2 })
+  const days = rtl.locator('.mini .day[data-day]')
+  await expect(days).toHaveCount(7)
+  expect((await days.first().boundingBox())!.x).toBeGreaterThan((await days.last().boundingBox())!.x)
+  await days.first().focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(days.nth(1)).toBeFocused()
+  await expect.poll(() => fit(rtl)).toMatchObject({ sideways: [], cut: [], cutText: [], small: [] })
+})

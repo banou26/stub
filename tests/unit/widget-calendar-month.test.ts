@@ -3,7 +3,7 @@ import type { Release } from '../../src/router/calendar/model'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { dateOf } from '../../src/router/calendar/model'
-import { firstChoice, monthFits, monthLayout, monthOf, moveDay, roomForMonth, stepWeek, switchFits, weekOf, weeksOf, weekStart } from '../../src/widget-calendar/month'
+import { firstChoice, monthFits, monthLayout, monthOf, moveDay, rangeGrid, roomForMonth, stepWeek, switchFits, weekOf, weeksOf, weekStart } from '../../src/widget-calendar/month'
 
 const zone = process.env.TZ
 afterEach(() => {
@@ -193,4 +193,31 @@ test('the small month fits beside the list from 62 rem across when every week of
   expect(switchFits(30.5, 3)).toBe(false)
   expect(switchFits(26, 2)).toBe(true)
   expect(switchFits(25.9, 2)).toBe(false)
+})
+
+test('the range rows keep just the requested dates, including seven local days over DST and a year boundary', () => {
+  process.env.TZ = 'Europe/Paris'
+  const march = rangeGrid(222.4, 34.4, at(2, 23), at(2, 30), 7)!
+  expect(march.weeks.map(dates)).toEqual([[23, 24, 25, 26, 27, 28, 29]])
+  expect(march.first).toBe(1)
+  expect(march.stacked).toBe(true)
+  const october = rangeGrid(60, 30, at(9, 22), at(9, 29), 1)!
+  expect(october.weeks.map(dates)).toEqual([[22, 23, 24, 25, 26, 27, 28]])
+  const december = rangeGrid(36, 28, at(11, 30), at(12, 2), 6)!
+  expect(december.weeks.map(dates)).toEqual([[30, 31, 1]])
+  expect(moveDay('End', at(11, 30), { start: at(11, 30), end: at(12, 2), first: december.first })).toBe(at(12, 1))
+})
+
+test('a compact calendar keeps the list readable above or beside it, and leaves tiny panes to Rows', () => {
+  const week = (width: number, height: number) => rangeGrid(width, height, at(11, 14), at(11, 21), 7)
+  expect(week(32.4, 24)).toMatchObject({ stacked: true, row: 4.4 })
+  expect(week(32.3, 24)).toBeUndefined()
+  expect(week(45, 23.9)).toBeUndefined()
+  const month = (width: number, height: number) => rangeGrid(width, height, at(11, 1), at(12, 1), 7)
+  expect(month(58.4, 54.8)).toMatchObject({ stacked: true })
+  expect(month(58.4, 35)).toBeUndefined()
+  const wide = month(222.4, 54.6)!
+  expect(wide.stacked).toBe(false)
+  expect(wide.width).toBeGreaterThan(month(88.4, 54.6)!.width)
+  expect(wide.weeks[0]!.map(day => new Date(day).getDay())).toEqual([0, 1, 2, 3, 4, 5, 6])
 })

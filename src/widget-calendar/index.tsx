@@ -26,7 +26,7 @@ import { remembered, useRangeAirings, useReleases } from './data'
 import { useRemSize } from './frame'
 import { bringTo, List } from './list'
 import { MiniMonth } from './mini-month'
-import { monthFits, monthOf, roomForMonth, switchFits, weekOf, weeksOf } from './month'
+import { monthFits, monthOf, rangeGrid, switchFits, weekOf } from './month'
 import { MonthView } from './month-view'
 import { hueStyle } from './palette'
 import { LAYOUTS, readPreferences, watchPreferences, windowOf } from './preferences'
@@ -47,6 +47,12 @@ const style = css`
     min-width: 0;
     display: flex;
     gap: 2.4rem;
+
+    &[data-stacked] {
+      flex-direction: column;
+      gap: .8rem;
+      .empty { justify-items: center; }
+    }
   }
 
   /* The shortest Home pane can leave only 80 px below its heading. Keep
@@ -74,15 +80,15 @@ const style = css`
 `
 
 /**
- * The views that draw something of their own in `frame`: Rows always, Calendar where the small month of the range's
- * `weeks` fits beside the list, Month where at least a week of it fits. Elsewhere each draws Rows, and is not offered.
+ * Rows always fits. Calendar needs room for its date range and the list. Month needs at least one week.
  */
-const viewsIn = (frame: RemSize, weeks: number): Layout[] => LAYOUTS.filter(layout => layout === 'rows'
-  || (layout === 'calendar' ? roomForMonth(frame.width, frame.height, weeks) : monthFits(frame.width, frame.height)))
+const viewsIn = (frame: RemSize, grid: ReturnType<typeof rangeGrid>): Layout[] => LAYOUTS.filter(layout => layout === 'rows'
+  || (layout === 'calendar' ? grid : monthFits(frame.width, frame.height)))
 
 // Home supplies Open app. The widget's controls stay in its frame and its releases never navigate.
-const Calendar = ({ value, now, frame, views, layout, window, month, show, first, weekend, airings, readLists }: {
+const Calendar = ({ value, now, frame, views, layout, window, month, show, first, weekend, airings, readLists, grid }: {
   value: Preferences, now: number, frame: RemSize, views: readonly Layout[], layout: Layout, window: Window,
+  grid: ReturnType<typeof rangeGrid>,
   month: MonthState, show: (state: MonthState) => void, first: number, weekend: readonly number[], airings: Airings, readLists: () => void,
 }) => {
   const [editing, edit] = useState<false | Page>(false)
@@ -124,9 +130,9 @@ const Calendar = ({ value, now, frame, views, layout, window, month, show, first
                   />
                 )
                 : (
-                  <div className="body">
-                    {layout === 'calendar' && (
-                      <MiniMonth start={start} end={end} releases={releases} now={now} first={first} weekend={weekend} pick={day => { if (list.current) bringTo(list.current, day) }}/>
+                  <div className="body" data-stacked={layout === 'calendar' && grid?.stacked ? true : undefined}>
+                    {layout === 'calendar' && grid && (
+                      <MiniMonth start={start} end={end} releases={releases} now={now} grid={grid} weekend={weekend} pick={day => { if (list.current) bringTo(list.current, day) }}/>
                     )}
                     <List box={list} start={start} end={end} releases={releases} now={now} settled={settled} incomplete={incomplete} waiting={waiting} unread={unread} more={more} retry={retry} connect={connect}/>
                   </div>
@@ -153,7 +159,8 @@ const Widget = () => {
   const { first, weekend } = useMemo(() => weekOf(locale), [locale])
   const [month, show] = useState<MonthState>({})
   const range = windowOf(value.range, now)
-  const views = viewsIn(frame, weeksOf(range.start, range.end, first).length)
+  const grid = rangeGrid(frame.width, frame.height, range.start, range.end, first)
+  const views = viewsIn(frame, grid)
   const layout = views.includes(value.layout) ? value.layout : 'rows'
   const window = layout === 'month' ? monthOf(month.anchor ?? now) : range
   const read = useMemo(() => remembered(readSchedule), [])
@@ -162,7 +169,7 @@ const Widget = () => {
   if (!frame.measured) return null
   return (
     <Calendar
-      key={lists} value={value} now={now} frame={frame} views={views} layout={layout} window={window} month={month} show={show}
+      key={lists} grid={grid} value={value} now={now} frame={frame} views={views} layout={layout} window={window} month={month} show={show}
       first={first} weekend={weekend} airings={airings} readLists={() => setLists(count => count + 1)}
     />
   )

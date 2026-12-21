@@ -33,7 +33,7 @@ const style = css`
 
   .weekdays, .week {
     display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--days), minmax(0, 1fr));
   }
 
   .weekdays { flex: none; height: 2.4rem; align-items: start; }
@@ -131,7 +131,7 @@ const style = css`
 
 /**
  * A month, or the weeks of a range, as a grid a keyboard walks with one Tab stop, in the manner of a phone's calendar:
- * the weekday letters over seven columns, one hairline over each week, each day's number centred at the top of its
+ * the weekday names over the dates, one hairline over each week, each day's number centred at the top of its
  * cell, and the days of `weeks` outside [start, end) not drawn. A weekend day's number is dim, today's in stub's
  * orange-red, and the chosen day's in a filled circle, the orange-red one when it is today. Under its number a day shows
  * one coloured mark a release (`compact` and `mini`), or a title in its colour on each of up to `lines` lines, the count
@@ -141,9 +141,9 @@ const style = css`
  * `focus` is the Tab stop. A key `step` maps to a day moves `focus` there through `focusOn`, which may draw another
  * month first; Enter, Space and a press choose a day.
  */
-export const MonthGrid = ({ weeks, start, end, releases, now, chosen, focus, density, lines = 0, weekend, short = false, row, labelledBy, busy, choose, step, focusOn }: {
+export const MonthGrid = ({ weeks, start, end, releases, now, chosen, focus, density, lines = 0, weekend, weekday = 'narrow', row, labelledBy, busy, choose, step, focusOn }: {
   weeks: readonly (readonly number[])[], start: number, end: number, releases: readonly Release[], now: number,
-  chosen: number, focus: number, density: Density, lines?: number, weekend: readonly number[], short?: boolean, row: number,
+  chosen: number, focus: number, density: Density, lines?: number, weekend: readonly number[], weekday?: 'long' | 'short' | 'narrow', row: number,
   labelledBy: string, busy?: boolean, choose: (day: number) => void,
   step: (key: string, day: number, rightToLeft: boolean) => number | undefined, focusOn: (day: number) => void,
 }) => {
@@ -181,10 +181,10 @@ export const MonthGrid = ({ weeks, start, end, releases, now, chosen, focus, den
   return (
     <div
       className="month-grid" css={style} ref={grid} role="grid" aria-labelledby={labelledBy} aria-busy={busy ? 'true' : undefined}
-      data-density={density} style={{ '--row': `${row}rem` }} onKeyDown={keys}
+      data-density={density} style={{ '--row': `${row}rem`, '--days': weeks[0]!.length }} onKeyDown={keys}
     >
       <div className="weekdays" aria-hidden="true">
-        {weeks[0]!.map(day => <span key={day} className="weekday">{intl.formatDate(day, { weekday: short ? 'short' : 'narrow' })}</span>)}
+        {weeks[0]!.map(day => <span key={day} className="weekday">{intl.formatDate(day, { weekday })}</span>)}
       </div>
       {weeks.map(week => (
         <div key={week[0]} className="week" role="row">
@@ -194,16 +194,17 @@ export const MonthGrid = ({ weeks, start, end, releases, now, chosen, focus, den
             const count = held.length
             const date = intl.formatDate(day, { weekday: 'long', month: 'long', day: 'numeric', year: new Date(day).getFullYear() === thisYear ? undefined : 'numeric' })
             const shown = held.slice(0, lines)
-            const weekday = new Date(day).getDay() || 7
+            const dayNumber = new Date(day).getDay() || 7
             return (
               <div
                 key={day} role="gridcell" data-day={dateOf(day)} tabIndex={day === focus ? 0 : -1}
-                className={['day', weekend.includes(weekday) && 'weekend', day === today && 'today', day === chosen && 'chosen'].filter(Boolean).join(' ')}
+                className={['day', weekend.includes(dayNumber) && 'weekend', day === today && 'today', day === chosen && 'chosen'].filter(Boolean).join(' ')}
                 aria-selected={day === chosen} aria-current={day === today ? 'date' : undefined}
                 aria-label={count ? intl.formatMessage({
                   id: '{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}',
                   defaultMessage: '{count, plural, one {{count} release, {date}} other {{count} releases, {date}}}',
                 }, { count, date }) : intl.formatDate(day, { dateStyle: 'full' })}
+                onFocus={() => { if (day !== focus) focusOn(day) }}
                 onClick={() => choose(day)}
               >
                 <span className="number" aria-hidden="true">{intl.formatNumber(new Date(day).getDate())}</span>

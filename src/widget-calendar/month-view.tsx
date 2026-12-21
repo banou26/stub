@@ -374,7 +374,7 @@ export const MonthView = ({ state, show, first, weekend, releases, now, settled,
         <MonthGrid
           weeks={drawn} start={start} end={end} releases={releases} now={now} chosen={chosen} focus={tab}
           density={layout.density} lines={layout.lines} row={layout.row} weekend={weekend} labelledBy="month-title" busy={!settled}
-          short={layout.cell >= 7}
+          weekday={layout.cell >= 7 ? 'short' : 'narrow'}
           choose={day => { setFocus(day); show({ anchor: day, picked: day }) }}
           step={(key, day, rightToLeft) => moveDay(key, day, { start, end, rightToLeft, first, travel: true })}
           focusOn={day => {
