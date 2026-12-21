@@ -16,7 +16,7 @@ import { workerFakes } from './worker-fakes'
 // Stub's own update, end to end: the real app, built as tests/sites.spec.ts builds it (with
 // tests/party-grid-party.ts in place of the party module, so a party starts without FKN), served the
 // way Pages serves it (`max-age=0, must-revalidate`, etags and 304s, any missing path answering the
-// app's html). A deploy is the server's `/` naming a renamed stylesheet and a marker, which is how a
+// app's html). A deploy is the server's `/` naming a renamed entry script and a marker, which is how a
 // page tells one build from the next. Every catalogue and the pseudo-language are offered (tests/languages.ts), and a
 // browser in English gets English.
 
@@ -36,7 +36,7 @@ let dir: string
 let server: Server
 let port: string
 let index: string
-let stylesheet: string
+let entryScript: string
 /** The build `/` serves, 0 being the one built. */
 let deployed = 0
 /** The html of the same code built at another commit, which `/` serves as build SAME_CODE. */
@@ -44,13 +44,13 @@ let sameCode: string
 const SAME_CODE = -1
 let asked: { path: string, dest?: string, status: number }[] = []
 
-/** Build `n`: the built html, its stylesheet renamed and its number in a meta tag. */
+/** Build `n`: the built html, its entry script renamed and its number in a meta tag. */
 const html = (n: number) => {
   if (n === SAME_CODE) return sameCode
   const page = index.replace('<head>', `<head><meta name="stub-build" content="${n}">`)
-  return n === 0 ? page : page.replace(stylesheet, renamed(n))
+  return n === 0 ? page : page.replace(entryScript, renamed(n))
 }
-const renamed = (n: number) => stylesheet.replace(/\.css$/, `.v${n}.css`)
+const renamed = (n: number) => entryScript.replace(/\.js$/, `.v${n}.js`)
 
 test.beforeAll(async () => {
   test.setTimeout(300_000)
@@ -88,11 +88,11 @@ test.beforeAll(async () => {
     if (commit === undefined) delete process.env.CF_PAGES_COMMIT_SHA
     else process.env.CF_PAGES_COMMIT_SHA = commit
   }
-  stylesheet = index.match(/\/assets\/main-[\w-]{8}\.css/)![0]
+  entryScript = index.match(/<script\b[^>]*\bsrc="(\/assets\/main-[\w-]+\.js)"/)![1]!
 
   server = createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url ?? '/', 'http://app').pathname)
-    const file = join(dir, path.replace(/\.v\d+\.css$/, '.css'))
+    const file = join(dir, path.replace(/\.v\d+\.js$/, '.js'))
     const isFile = path !== '/index.html' && !relative(dir, file).startsWith('..') && existsSync(file) && statSync(file).isFile()
     const body = isFile ? readFileSync(file) : Buffer.from(html(deployed))
     const etag = `"${createHash('md5').update(body).digest('hex')}"`
@@ -140,7 +140,7 @@ const loads = () => asked.filter(({ dest }) => dest === 'document').length
 const updating = async (page: Page) => JSON.parse(await page.evaluate(() => sessionStorage.getItem('spec-updating')) ?? 'null')
 /** What the page does when its tab comes back into view: checks for a deploy. */
 const look = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-/** Waits until the page has downloaded build `n`'s new stylesheet, the last step of a check that found it. */
+/** Waits until the page has downloaded build `n`'s new entry script, the last step of a check that found it. */
 const downloaded = (n: number) => expect.poll(() => asked.some(({ path, dest }) => path === renamed(n) && dest === 'empty')).toBe(true)
 /** No reload, a few seconds after the check found the build. */
 const holds = async (page: Page, n: number) => {
@@ -176,7 +176,7 @@ test('a page left open finds the new build, shows Updating Stub over everything 
   const before = asked.slice(0, reload)
   const after = asked.slice(reload)
   expect(before.filter(({ path }) => path === renamed(1)), 'downloaded before the reload').toEqual([{ path: renamed(1), dest: 'empty', status: 200 }])
-  expect(after.filter(({ path }) => path === renamed(1)), 'and revalidated by it').toEqual([{ path: renamed(1), dest: 'style', status: 304 }])
+  expect(after.filter(({ path }) => path === renamed(1)), 'and revalidated by it').toEqual([{ path: renamed(1), dest: 'script', status: 304 }])
 })
 
 const commitOf = (page: string) => page.match(/name="stub-commit" content="(\w+)"/)?.[1]
