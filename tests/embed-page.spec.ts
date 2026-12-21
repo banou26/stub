@@ -283,3 +283,25 @@ test('a built-in Commons film shows its picture and credits under the controls, 
   await expect(video).toHaveCount(0)
   expect(errors).toEqual([])
 })
+
+test('only the packaged player and graph views load their respective styles', async ({ page }) => {
+  const skin = '.media-sr-only'
+  const flow = '.react-flow__renderer'
+  for (const entry of ['index.js', 'widget-calendar.js', 'widget-picks.js']) {
+    const script = readFileSync(join(pkg, 'build', entry), 'utf8')
+    expect(script.includes(skin), entry + ' contains the player skin').toBe(false)
+    expect(script.includes(flow), entry + ' contains the graph stylesheet').toBe(false)
+  }
+  // A package mounts by its script alone. Check the graph's shared dependency
+  // under a prefix too, where an absolute URL or an omitted file would fail.
+  await page.route(url => !url.href.startsWith(origin), route => route.abort())
+  await page.route(origin + '/debug/trace', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<!doctype html><body><script type="module" src="${PREFIX}build/index.js"></script>`,
+  }))
+  await page.goto(origin + '/debug/trace')
+  await expect(page.locator('[data-debug-trace] h1')).toHaveText('Graph trace', { timeout: 20_000 })
+  const rules = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).map(rule => rule.cssText).join('\n'))
+  expect(rules.includes(flow)).toBe(true)
+  expect(rules.includes(skin)).toBe(false)
+})

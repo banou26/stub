@@ -2,6 +2,7 @@ import type { RouteParams } from './path'
 
 import { css } from '@emotion/react'
 import { Redirect, Router, Switch, Route as WRoute, useParams, useRoute } from 'wouter'
+import { lazy, Suspense } from 'preact/compat'
 import { useEffect } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
@@ -30,13 +31,16 @@ import Calendar from './calendar'
 import Watch from './watch'
 import ReadBook from './read/book'
 import Party from './party'
-import Debug from './debug'
 import NotFound from './not-found'
 import AutoPause from '../components/auto-pause'
 import PartySync from '../components/party-sync'
 import PartyCursor from '../components/party-cursor'
 import PartyChat from '../components/party-chat'
 import ScrollReset from '../components/scroll-reset'
+import Loading from '../components/loading'
+
+// The trace inspector shares the relation graph renderer. Neither is needed for browsing.
+const Debug = lazy(() => import('./debug'))
 
 /**
  * `/search/<term>`, the search route until the filters moved into the query string.
@@ -84,7 +88,9 @@ const Pages = () => {
           <WRoute path={getRouterRoutePath(Route.READ)} component={ReadBook}/>
           <WRoute path={getRouterRoutePath(Route.READ_BOOK)} component={ReadBook}/>
           <WRoute path={getRouterRoutePath(Route.PARTY)} component={Party}/>
-          <WRoute path={getRouterRoutePath(Route.DEBUG_TRACE)}><Debug/></WRoute>
+          <WRoute path={getRouterRoutePath(Route.DEBUG_TRACE)}>
+            <Suspense fallback={<Loading/>}><Debug/></Suspense>
+          </WRoute>
           <WRoute path={getRouterRoutePath(Route.LOGIN_CALLBACK)} component={LoginCallback}/>
           <WRoute component={NotFound}/>
         </Switch>

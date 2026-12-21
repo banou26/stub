@@ -3,7 +3,7 @@ import type { Frame, Locator, Page } from '@playwright/test'
 import type { ExpiredTrackers, SimklFixture } from './title-page-sessions'
 
 import { chromium, expect, firefox, test as base } from '@playwright/test'
-import { createReadStream, existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, relative, resolve } from 'node:path'
@@ -41,6 +41,7 @@ const TYPES: Record<string, string> = {
   '.ico': 'image/x-icon', '.svg': 'image/svg+xml',
 }
 let origin: string
+let dir: string
 
 // In one worker the file took 26 minutes on CI, so its tests run in parallel, each worker building once. The build is
 // a worker fixture and not a beforeAll: Playwright deals a parallel file with a beforeAll out in one block of tests a
@@ -48,7 +49,7 @@ let origin: string
 const test = base.extend<object, { app: void }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright refuses a fixture whose first parameter is not an object pattern
   app: [async ({}, use) => {
-    const dir = mkdtempSync(join(tmpdir(), 'stub-title-'))
+    dir = mkdtempSync(join(tmpdir(), 'stub-title-'))
     const plugins = join(ROOT, 'src', 'plugins')
     const fetch = join(ROOT, 'src', 'utils', 'fetch')
     const sessions = join(ROOT, 'src', 'tracking', 'session-frames')
@@ -5274,4 +5275,32 @@ test('episode icons fit the available row, expand independently and keep every s
   await icons.last().click()
   await expect.poll(() => watchSegments(page.url())[2]).toBe(watchSegments(destination!)[2])
   expect(errors).toEqual([])
+})
+
+test('the relation graph is fetched only on demand and can close while its code is in flight', async ({ page }) => {
+  const assets = join(dir, 'assets')
+  const chunks = readdirSync(assets).filter(name => name.endsWith('.js') &&
+    readFileSync(join(assets, name), 'utf8').includes('react-flow__renderer'))
+  expect(chunks, 'the production graph renderer is present').toHaveLength(1)
+  const url = origin + '/assets/' + chunks[0]
+  const asked: string[] = []
+  page.on('request', request => { if (request.url() === url) asked.push(url) })
+  await page.goto(`${origin}/title/ag:(anilist:900020)`)
+  const open = page.locator('[data-franchise-open]')
+  await expect(open).toBeVisible({ timeout: 30_000 })
+  expect(asked, 'a title can be read without loading its graph').toHaveLength(0)
+  const held = Promise.withResolvers<void>()
+  await page.route(url, async route => { await held.promise; await route.continue() })
+  try {
+    await open.click()
+    await expect.poll(() => asked.length).toBe(1)
+    await page.locator('[data-franchise] .close').click()
+    await expect(page.locator('[data-franchise]')).toHaveCount(0)
+  } finally {
+    held.resolve()
+  }
+  await open.click()
+  await expect(page.locator('[data-franchise] .work-node').first()).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('[data-franchise] .react-flow__renderer')).toHaveCSS('position', 'absolute')
+  expect(asked).toHaveLength(1)
 })

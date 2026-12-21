@@ -49,6 +49,9 @@ export default defineConfig(env => {
       ...app.build,
       // the app build ran first and owns build/; this one lands index.js next to its index.html
       emptyOutDir: false,
+      // Retain each stylesheet's importing chunks so the player and graphs can
+      // carry their own styles without adding either to both Home widgets.
+      cssCodeSplit: true,
       lib: {
         entry: { index: 'src/index.tsx', embed: 'embed.html', 'widget-calendar': 'src/widget-calendar/index.tsx', 'widget-picks': 'src/widget-picks/index.ts' },
         formats: ['es'],
@@ -103,23 +106,20 @@ export default defineConfig(env => {
           // after every other plugin, because vite emits the css assets from its own generateBundle
           order: 'post',
           handler(_options, bundle) {
-            // The app build links its stylesheet from index.html. A lib build has no html to link it
-            // from and emits it as an asset nothing loads, so the module has to carry it: measured on
-            // 0.0.19, 36,709 bytes of @videojs/react skin that the entry never asked for.
-            const sheets = Object.values(bundle).filter(output => output.type === 'asset' && output.fileName.endsWith('.css'))
-            if (!sheets.length) return
-
-            const entries = Object.values(bundle).filter(output => output.type === 'chunk' && output.isEntry)
-            if (!entries.length) throw new Error('the lib build emitted css but no entry chunk to carry it')
-
-            const text = sheets.map(sheet => (sheet.type === 'asset' ? String(sheet.source) : '')).join('\n')
-            for (const sheet of sheets) delete bundle[sheet.fileName]
-
-            // prepended so the sheet is in the document before the entry's own render, and before
-            // emotion's runtime styles, which is the order index.html gives it
-            for (const entry of entries) {
-              if (entry.type === 'chunk') entry.code = `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(text)}; document.head.appendChild(s) })();\n${entry.code}`
+            // A package entry is loaded as a module, without a document to link CSS.
+            // Attach styles to the chunks that import them, including lazy ones.
+            const used = new Set<string>()
+            for (const chunk of Object.values(bundle)) {
+              if (chunk.type !== 'chunk' || !chunk.viteMetadata?.importedCss.size) continue
+              const text = [...chunk.viteMetadata.importedCss].map(name => {
+                const sheet = bundle[name]
+                if (sheet?.type !== 'asset') throw new Error(`Missing package stylesheet ${name}`)
+                used.add(name)
+                return sheet.source
+              }).join('\n')
+              chunk.code = `(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(text)}; document.head.appendChild(s) })();\n${chunk.code}`
             }
+            for (const name of used) delete bundle[name]
 
             // the player page's own link to the sheet deleted above
             const page = bundle['embed.html']

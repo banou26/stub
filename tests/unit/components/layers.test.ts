@@ -121,7 +121,7 @@ const LOCAL: Record<string, { values: number[], why: string }> = {
     values: [1, 2],
     why: "inside the preview's trailer: its controls, and the poster, title and a film's Play over the picture's fade (1), and the preview's Close button over the hero (2); inside a service's card: its logo and mark over its picture's fade (1)",
   },
-  'src/components/media-franchise.tsx': {
+  'src/components/franchise-graph.tsx': {
     values: [1],
     why: "the kind filter over the graph canvas and the edge label layer over work nodes, inside the dialog's own sheet",
   },
