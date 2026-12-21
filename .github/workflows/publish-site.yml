@@ -1,0 +1,48 @@
+name: Publish signed website package
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Both hosts serve one index. Finish uploading the previous run before reading it.
+concurrency:
+  group: stub-site-package
+  cancel-in-progress: false
+
+jobs:
+  website:
+    if: github.repository == 'banou26/stub' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci
+      - name: Build with a website version in this runner only
+        run: |
+          node scripts/site-release.mjs prepare
+          npm run build
+      - name: Fetch Stub's public key list
+        run: |
+          set -o pipefail
+          curl -fsS https://api.fkn.app/v1/apps/fkn:app:173elff365hgaijng4mufbd4zo6lypfskb3zdd5jkpgd4hj4ovjjq/keys | jq -e .list > "$RUNNER_TEMP/fkn-keys.json"
+      - name: Sign the archive
+        env:
+          FKN_RELEASE_KEY: ${{ secrets.FKN_RELEASE_KEY }}
+        run: node_modules/.bin/fkn-sign release . --list "$RUNNER_TEMP/fkn-keys.json" --out "$RUNNER_TEMP/stub.zip"
+      - name: Verify the complete download
+        run: node_modules/.bin/fkn-sign verify "$RUNNER_TEMP/stub.zip" --list "$RUNNER_TEMP/fkn-keys.json"
+      - name: Upload the archive before updating the index
+        env:
+          STUB_SOURCES_ACCOUNT_ID: ${{ secrets.STUB_SOURCES_ACCOUNT_ID }}
+          STUB_SOURCES_ACCESS_KEY_ID: ${{ secrets.STUB_SOURCES_ACCESS_KEY_ID }}
+          STUB_SOURCES_SECRET_ACCESS_KEY: ${{ secrets.STUB_SOURCES_SECRET_ACCESS_KEY }}
+        run: node scripts/site-release.mjs publish "$RUNNER_TEMP/stub.zip"

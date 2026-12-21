@@ -735,8 +735,51 @@ test('nothing from the request reaches the copy, the object or its key', async (
   for (const value of [...Object.values(requester), 'requester', 'NZ', 'mi-NZ', '203.0.113', '198.51.100', '192.0.2']) expect(stored).not.toContain(value)
 })
 
-test('the Function runs on title, media, watch and reader addresses and short links alone, so assets and the home never invoke it', () => {
-  expect(JSON.parse(readFileSync(resolve(ROOT, 'public/_routes.json'), 'utf8'))).toEqual({ version: 1, include: ['/title/*', '/media/*', '/watch/*', '/read/*', '/s/*'], exclude: [] })
+const indexPath = '/.well-known/fkn-package.json'
+const archivePath = '/packages/stub-0.0.146-site.1.zip'
+
+test('Pages routes the package index and archives to the Function and keeps other assets static', () => {
+  expect(JSON.parse(readFileSync(resolve(ROOT, 'public/_routes.json'), 'utf8'))).toEqual({
+    version: 1, include: ['/title/*', '/media/*', '/watch/*', '/read/*', '/s/*', indexPath, '/packages/*'], exclude: [],
+  })
+})
+
+test('both update hosts serve identical public package files without a redirect or a link preview', async () => {
+  for (const host of ['stub.fkn.app', 'anime.fkn.app']) {
+    for (const [path, key, type] of [
+      [indexPath, 'public/stub/fkn-package.json', 'application/json'],
+      [archivePath, 'public/stub/stub-0.0.146-site.1.zip', 'application/zip'],
+    ] as const) {
+      const get = vi.fn(async () => ({ body: new Response('fixture').body!, size: 7 }))
+      const env = { STUB_SOURCES: { ...bucket().env.STUB_SOURCES, get } }
+      const { html, response, next } = await call('https://' + host + path + '?x=ignored', DISCORD, 'GET', env)
+      expect(get).toHaveBeenCalledExactlyOnceWith(key)
+      expect(next).not.toHaveBeenCalled()
+      expect(html).toBe('fixture')
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toContain(type)
+      expect(response.headers.get('access-control-allow-origin')).toBe('*')
+      expect(response.headers.get('cache-control')).toContain(path === indexPath ? 'no-cache' : 'immutable')
+      const head = await call('https://' + host + path, DISCORD, 'HEAD', env)
+      expect(head.html).toBe('')
+      expect(head.response.headers.get('content-length')).toBe('7')
+    }
+  }
+})
+
+test('no private bucket key or unrelated host is addressable through the package routes', async () => {
+  const get = vi.fn(async () => null)
+  const env = { STUB_SOURCES: { ...bucket().env.STUB_SOURCES, get } }
+  for (const path of ['/packages/manifest.json', '/packages/%2e%2e%2fmanifest.json', '/packages/inbox/a', '/packages/stub-0.0.146-site.1.zip/other', '/packages/stub-0.0.146-site.1.zip%00']) {
+    expect((await call('https://stub.fkn.app' + path, DISCORD, 'GET', env)).response.status).toBe(404)
+  }
+  expect((await call('https://movies.fkn.app' + indexPath, DISCORD, 'GET', env)).response.status).toBe(404)
+  expect((await call('https://stub.fkn.app' + indexPath, DISCORD, 'POST', env)).response.status).toBe(405)
+  expect(get).not.toHaveBeenCalled()
+  expect((await call('https://anime.fkn.app' + archivePath, DISCORD, 'GET', env)).response.status).toBe(404)
+  expect((await call('https://stub.fkn.app' + indexPath)).response.status).toBe(503)
+  get.mockRejectedValueOnce(new Error('unreachable'))
+  expect((await call('https://stub.fkn.app' + indexPath, DISCORD, 'GET', env)).response.status).toBe(503)
 })
 
 const BOOK_URI = 'ag:(anilist:119257,webtoon:en.2154)'

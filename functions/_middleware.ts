@@ -10,12 +10,43 @@ import frizbee from '../functions-lib/frizbee_wasm_bg.wasm'
 import sacha from '../functions-lib/sacha_bg.wasm'
 
 /** As much of an R2 bucket binding as the Function uses. */
-type Bucket = { put: (key: string, value: ArrayBuffer, options: { httpMetadata: { contentType: string } }) => Promise<unknown> }
+type Bucket = {
+  put: (key: string, value: ArrayBuffer, options: { httpMetadata: { contentType: string } }) => Promise<unknown>
+  get?: (key: string) => Promise<{ body: ReadableStream<Uint8Array>, size: number } | null>
+}
 
 /** `STUB_SOURCES`, bound on the Pages project, is the private source store's bucket; unbound, nothing is kept there. */
 type Env = { STUB_SOURCES?: Bucket }
 
 type Context = { request: Request, next: () => Promise<Response>, waitUntil: (promise: Promise<unknown>) => void, env: Env }
+
+const PACKAGE_INDEX = '/.well-known/fkn-package.json'
+
+// The same bucket holds private source history. Only the fixed index and a single versioned
+// filename can select a key, and both live under a separate public prefix.
+const sitePackage = async (url: URL, method: string, bucket?: Bucket) => {
+  const headers = new Headers({ 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+  const empty = (status: number) => new Response(null, { status, headers })
+  const index = url.pathname === PACKAGE_INDEX
+  const file = index ? 'fkn-package.json' : /^\/packages\/(stub-\d+\.\d+\.\d+-site\.\d+\.zip)$/.exec(url.pathname)?.[1]
+  if (!file || (url.hostname !== 'stub.fkn.app' && url.hostname !== 'anime.fkn.app')) return empty(404)
+  if (method !== 'GET' && method !== 'HEAD') {
+    headers.set('Allow', 'GET, HEAD')
+    return empty(405)
+  }
+  if (!bucket?.get) return empty(503)
+  try {
+    const object = await bucket.get(`public/stub/${file}`)
+    if (!object) return empty(404)
+    headers.set('Content-Type', index ? 'application/json' : 'application/zip')
+    headers.set('Content-Length', String(object.size))
+    headers.set('Cache-Control', index ? 'no-cache' : 'public, max-age=31536000, immutable')
+    if (method === 'HEAD') await object.body.cancel()
+    return new Response(method === 'HEAD' ? null : object.body, { headers })
+  } catch {
+    return empty(503)
+  }
+}
 
 const CRAWLER = /googlebot|bingbot|discordbot|slackbot|telegrambot|twitterbot|facebookexternalhit|whatsapp|linkedinbot|redditbot|mastodon|skypeuripreview|microsoftpreview|embedly|vkshare|pinterestbot|pinterest\/0\./i
 const TITLE_PATH = /^\/(?:title|media|watch|read)\/([^/]+)/
@@ -158,6 +189,7 @@ const withPreview = async (page: Response, url: URL, address: URL, site: Site, p
 export const onRequest = async ({ request, next, waitUntil, env }: Context) => {
   const started = Date.now()
   const url = new URL(request.url)
+  if (url.pathname === PACKAGE_INDEX || url.pathname.startsWith('/packages/')) return sitePackage(url, request.method, env.STUB_SOURCES)
   // a short link gets its address's card, kept under the same key
   const short = url.pathname.startsWith(SHORT_PATH) ? expandPath(url.pathname.slice(SHORT_PATH.length)) : undefined
   const address = short ? new URL(short, url) : url

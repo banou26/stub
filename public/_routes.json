@@ -1,1 +1,1 @@
-{"version":1,"include":["/title/*","/media/*","/watch/*","/read/*","/s/*"],"exclude":[]}
+{"version":1,"include":["/title/*","/media/*","/watch/*","/read/*","/s/*","/.well-known/fkn-package.json","/packages/*"],"exclude":[]}

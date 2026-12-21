@@ -113,6 +113,18 @@ The Playwright specs run against a test server on port 7357, which `playwright.c
 A push to `main` publishes to npm when `package.json` names a version the registry does not have yet
 (`.github/workflows/publish-lib.yml`).
 
+### Signed website releases
+
+To update Home between npm releases, run **Publish signed website package** on the tested
+`main` revision. It builds with a temporary version such as `0.0.146-site.1` in the runner,
+leaving `0.0.145` on npm. The next regular `0.0.146` takes precedence.
+
+The job uses the existing release key, verifies the archive and uploads it before changing
+the default package index. Both `stub.fkn.app` and `anime.fkn.app` serve the same
+`/.well-known/fkn-package.json` and versioned `/packages/stub-<version>.zip` downloads.
+Check both downloads with `fkn-sign verify`. Start a new run for changed files so people
+who pinned an earlier release can still download it.
+
 ### The docs site
 
 ```sh
