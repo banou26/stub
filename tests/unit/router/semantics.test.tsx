@@ -46,7 +46,10 @@ const { default: RowTitle } = await import('../../../src/router/home/row-title')
 const { default: RouterRoot } = await import('../../../src/router')
 
 const hosts: HTMLElement[] = []
-afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
+afterEach(() => {
+  while (hosts.length) unmount(hosts.pop()!)
+  vi.unstubAllGlobals()
+})
 
 test('RowTitle renders an h2 heading whether linked or plain', () => {
   const { hook } = memoryLocation({ path: '/' })
@@ -71,6 +74,11 @@ test('RowTitle renders an h2 heading whether linked or plain', () => {
 
 test.each([['/', 'Home page'], ['/manga', 'MANGA'], ['/webtoons', 'WEBTOONS']])('RouterRoot wraps %s in a main landmark', (path, content) => {
   page.path = path
+  // Interface previews use browser history alongside the mocked page route.
+  vi.stubGlobal('location', new URL(path, 'https://stub.fkn.app'))
+  vi.stubGlobal('history', { state: null })
+  vi.stubGlobal('addEventListener', window.addEventListener.bind(window))
+  vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
   const host = mount(withIntl(<RouterRoot/>))
   hosts.push(host)
 
