@@ -10,7 +10,7 @@ import { act } from 'preact/test-utils'
 vi.mock('lucide-react', () => Object.fromEntries(
   ['Check', 'ChevronDown', 'ExternalLink', 'Grid2x2', 'Grid3x2', 'LayoutList', 'LogOut', 'Search'].map(name => [name, () => null]),
 ))
-vi.mock('@fkn/lib/react', () => ({ ConnectButton: () => null }))
+vi.mock('@fkn/lib/react', () => ({ ConnectButton: ({ style }: { style: preact.JSX.IntrinsicElements['iframe']['style'] }) => <iframe style={style}/> }))
 const account = vi.hoisted(() => ({ info: { name: 'Ana', premium: true } as { name: string, premium: boolean } | null, logout: () => new Promise<void>(() => {}) }))
 vi.mock('../../../src/utils/use-account', () => ({ useAccount: () => ({ info: account.info, ready: true, logout: account.logout }) }))
 
@@ -113,4 +113,12 @@ describe('in German, from its catalogue', () => {
     expect([host.querySelector('[role="group"]')?.getAttribute('aria-label'), ...[...host.querySelectorAll('button')].map(button => button.title)])
       .toEqual(['Ergebnisansicht', 'Cover', 'Karten', 'Liste'])
   })
+})
+
+test('the sign-in frame clips its light corners against the dark header', () => {
+  const before = account.info
+  try {
+    account.info = null
+    expect(show(<AccountWidget/>).querySelector('iframe')?.style.borderRadius).toBe('999px')
+  } finally { account.info = before }
 })

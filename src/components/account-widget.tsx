@@ -195,7 +195,8 @@ export const AccountWidget = () => {
 
   if (!ready) return <div css={placeholderStyle}/>
 
-  if (!info) return <ConnectButton style={{ flex: 'none', width: CONNECT_WIDTH, height: CONNECT_HEIGHT }}/>
+  // Clip the embedded page's rectangular background to its pill in either theme.
+  if (!info) return <ConnectButton style={{ flex: 'none', width: CONNECT_WIDTH, height: CONNECT_HEIGHT, borderRadius: '999px' }}/>
   const name = info.name || intl.formatMessage({ id: 'Account', defaultMessage: 'Account' })
 
   return (
