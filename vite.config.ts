@@ -75,6 +75,11 @@ export default defineConfig(() => ({
     outDir: 'build',
     rollupOptions: {
       input: { main: resolve(__dirname, 'index.html') },
+      // The website and its lazy views share many small imports. Leave the
+      // independent package entries out of this group so widgets stay small.
+      output: {
+        codeSplitting: { groups: [{ name: 'common', minShareCount: 3, includeDependenciesRecursively: false }] },
+      },
     },
   },
   worker: {
