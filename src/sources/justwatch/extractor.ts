@@ -6,6 +6,7 @@ import { slugOf } from '../../utils/slug'
 import { resolveEpisodeToSeriesId } from '../crunchyroll/extractor'
 import { crunchyrollId } from '../crunchyroll/season-id'
 import { PACKAGE_ORIGIN_MAP, WATCHABLE, extractContentId, extractRealUrl, jwId, providerContentId, showRequiresSeason, splitJwId } from './id'
+import { categoriesOf } from './categories'
 import { JUSTWATCH_GENRES, genreKey } from './genres'
 import { policyFor, UNKNOWN_POLICY, type RequestPolicy } from '../../worker/request-context'
 import { isOnlySeasonLabel, parseSeasonNumber, seasonScopedId, splitSeasonScopedId } from '../season'
@@ -525,21 +526,6 @@ const ratingsOf = (scoring: JWSearchNode['content']['scoring']): MediaRating[] =
     { source: 'Rotten Tomatoes', value: scoring?.tomatoMeter, scale: 100 },
     { source: 'JustWatch', value: scoring?.jwRating == null ? null : Math.round(scoring.jwRating * 100), scale: 100 },
   ].filter((rating): rating is MediaRating => rating.value != null)
-
-// `ani` is any animation, so the production countries say anime, and only when ALL of them are in the
-// set: US shows animated in Korea (Avatar: The Last Airbender, KR, MY, SG, US) and Golden Axe (JP, US)
-// are not anime. Co-produced anime such as Lazarus (JP, US) is lost here and kept by TVmaze and AniList.
-const ANIME_COUNTRIES = ['JP', 'CN', 'KR']
-
-const isAnime = ({ content }: JWSearchNode) =>
-  Boolean(content.genres?.some(genre => genre.shortName === 'ani')
-    && content.productionCountries?.length
-    && content.productionCountries.every(country => ANIME_COUNTRIES.includes(country)))
-
-const categoriesOf = (node: JWSearchNode): MediaCategory[] => {
-  const format = node.objectType === 'MOVIE' ? 'MOVIE' : 'SERIES'
-  return isAnime(node) ? ['ANIME', format] : [format]
-}
 
 // `eur`, Made in Europe, is a region and not a genre
 const genresOf = (node: JWSearchNode) =>

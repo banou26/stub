@@ -137,6 +137,22 @@ npm run build
 `npm run check` builds the site and checks every diagram in a real browser. `docs/README.md` covers
 what it needs and how to write a page.
 
+## Writing a browsing interface
+
+Open **Settings > Appearance** to try [Paper](examples/interface/README.md) or choose a separate
+FKN plugin. Preview lets you browse without changing the default. Back to Stub closes it. A signed-in
+viewer can make Paper or a permanently installed, versioned package the default on this device and
+site. Use Stub resets the choice. A new package version needs another preview and confirmation.
+
+An interface controls home, search, title pages and episode or chapter lists. Stub keeps its bar,
+permission prompts, player and reader. The viewer confirms each handoff. The interface can see
+text typed into it and public catalogue data. Its connection has no access to tracker sessions,
+private sources, saved lists, history, media streams, arbitrary requests or the worker.
+
+Use the [typed interface contract](src/plugin-sdk.ts) and the [example entry](examples/interface/index.ts)
+to implement `stub-ui@1`. The two plugin protocols are independent. A package offering both should
+register one `onConnect` provider that dispatches by protocol and keeps each connection separate.
+
 ## Writing a source
 
 A source you add is an npm package that FKN runs isolated from stub and connects to it.

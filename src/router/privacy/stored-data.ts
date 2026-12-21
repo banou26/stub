@@ -7,6 +7,7 @@ import { UPDATE_RELOADS_KEY } from '../../update/gate'
 import { ACCOUNT_PLUGINS_KEY, ACCOUNT_VALUES_KEY, ENABLED_PLUGINS_KEY, PLUGIN_VALUES_KEY, TAB_VALUES_KEY } from '../../plugin-list'
 import { ACCOUNT_SETTINGS_KEY } from '../../settings-store'
 import { SETTINGS_KEYS } from '../../settings-sync'
+import { CANDIDATE_KEY, INTERFACE_KEY } from '../../interfaces/choice'
 import { AUTO_PAUSE_KEY } from '../../tracking/auto-pause-setting'
 import { CONTINUE_WATCHING_KEY, KEPT_WATCH_CARDS } from '../../utils/watch-card-data'
 import { CONNECTED_KEY } from '../../tracking/connections'
@@ -62,6 +63,22 @@ export const STORED: readonly StoredItem[] = [
     where: `${LOCAL}, and your FKN account's storage while you are signed in, encrypted in this browser before it is stored`,
     lasts: `Until you change them. ${ACCOUNT_COPY}`,
     keys: { store: 'local', names: [...SETTINGS_KEYS, ACCOUNT_SETTINGS_KEY] },
+  },
+  {
+    id: 'interface-candidate',
+    title: 'Interface preview',
+    what: 'The address of the last interface you chose to preview, so you can find it after a reload.',
+    where: SESSION,
+    lasts: 'Until you choose another interface, change accounts or close the tab',
+    keys: { store: 'session', names: [CANDIDATE_KEY] },
+  },
+  {
+    id: 'interface',
+    title: 'Browsing interface',
+    what: 'If you make an interface your default, Stub stores the package name, address and version with an identifier for your local tracker profile.',
+    where: LOCAL,
+    lasts: 'Until you choose another default, select Use Stub or clear this site’s data',
+    keys: { store: 'local', names: [INTERFACE_KEY] },
   },
   {
     id: 'auto-pause',

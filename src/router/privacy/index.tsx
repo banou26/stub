@@ -40,7 +40,7 @@ const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`
 const Privacy = () => (
   <LegalDoc>
     <h1>Privacy</h1>
-    <div className="updated">Last updated 15 December 2026</div>
+    <div className="updated">Last updated 21 December 2026</div>
 
     <p>
       stub is an independent, non-commercial personal project. In short: it has no accounts and no server
@@ -72,6 +72,15 @@ const Privacy = () => (
       device. Removing an entry keeps a record that it was removed, with the entry's title and last
       values, so that every device using the list removes it too. There is no way to clear these records
       yet.
+    </p>
+
+    <h2>Browsing interfaces</h2>
+    <p>
+      When you preview or use an interface in <Link to="/settings#appearance">Appearance</Link>, it can see
+      what you type and select there. Stub gives it public catalogue details, cover addresses and episode
+      or chapter lists. It cannot use this connection to read your history, private libraries or sign-ins.
+      A package you install runs its own code and can keep or send what it sees using its own permissions.
+      Back to Stub closes it. Use Stub resets your default and leaves the package installed.
     </p>
 
     <h2>Sign-ins to other sites</h2>

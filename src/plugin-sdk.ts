@@ -303,3 +303,32 @@ export const defineStubSource = <TResolvers = Record<string, unknown>>(source: S
 
 /** Identity helper giving plugin packages typed `StubPlugin` authoring with zero runtime overhead. */
 export const defineStubPlugin = <TResolvers = Record<string, unknown>>(plugin: StubPlugin<TResolvers>): StubPlugin<TResolvers> => plugin
+
+/** An installed browsing interface. A source connection never receives this API. */
+export const STUB_UI_PROTOCOL = 'stub-ui@1'
+
+/** These references live only for the current frame. They are not provider IDs or paths. */
+export type UiScreen = { kind: 'home' } | { kind: 'search', text: string } | { kind: 'title', ref: string }
+export type UiCard = { ref: string, title: string, format: 'series' | 'film' | 'book', year?: number, art?: string }
+export type UiPart = { ref: string, kind: 'episode' | 'chapter', number: number, season?: number, title?: string }
+export type UiResult =
+  | { tag: 'results', cards: UiCard[], next?: string, settled: boolean }
+  | { tag: 'title', card: UiCard, synopsis?: string, parts: UiPart[], next?: string, settled: boolean }
+  | { tag: 'cancelled' | 'denied' | 'unavailable' }
+
+/** Provided by Stub to a mounted UI only. All calls and referenced items are checked by the host. */
+export type UiHost = {
+  /** Receive a page of public results. Request the next page using its cursor and the same screen. */
+  browse: (request: { id: string, screen: UiScreen, cursor?: string }, receive: (page: UiResult) => Promise<void>) => Promise<void>
+  cancel: (id: string) => Promise<void>
+  /** Ask Stub to display a screen in this interface. Save the outgoing scroll offset for Back. */
+  navigate: (screen: UiScreen, scrollTop?: number) => Promise<boolean>
+  /** Request the native title, player or reader. Stub asks the viewer before leaving the interface. */
+  requestOpen: (ref: string, scrollTop?: number) => Promise<'opened' | 'declined' | 'stale'>
+}
+
+/** Returned by the plugin's onConnect provider. Only display after the host has checked describe(). */
+export type UiSurface = {
+  describe: () => Promise<{ protocol: typeof STUB_UI_PROTOCOL, screens: UiScreen['kind'][] }>
+  display: (screen: UiScreen, scrollTop: number) => Promise<void>
+}

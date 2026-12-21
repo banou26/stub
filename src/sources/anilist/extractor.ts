@@ -10,7 +10,7 @@ import { desc, img, makeEpisode, makeMedia, makeMovieEpisode, normalizePage } fr
 import { MEDIA_SEASONS, MediaSeasonName } from '../season'
 import { createAnilistFrontendSession } from './frontend'
 import { FRANCHISE_EDGES, foldFranchises, franchiseDate, publishedDate, recommendedPicks } from './franchise'
-import { ANILIST_KINDS, type AnilistType } from './kinds'
+import { ANILIST_KINDS, scheduledEpisodes, type AnilistType } from './kinds'
 import { languageCode, type SourceCredits, type SourcePerson } from '../credits'
 import { readingHandles } from '../reading/links'
 import { BOOK_CATEGORIES, BOOK_CATEGORY_OF, bookCategoryOf } from '../../worker/graph/plugins/origins'
@@ -463,16 +463,7 @@ const fallbackEpisodes = (media: Media, normalized: GQLMedia, startDate: string 
     }, { url: undefined, releaseDate: startDate })]
   }
   if (media.episodes != null && media.episodes > 1) {
-    const byNumber = new Map<number, number>()
-    for (const edge of media.airingSchedule?.edges ?? []) {
-      const ep = edge?.node?.episode
-      const at = edge?.node?.airingAt
-      if (ep != null && Number.isInteger(ep) && ep >= 1 && ep <= media.episodes && typeof at === 'number' && !byNumber.has(ep)) {
-        byNumber.set(ep, at)
-      }
-    }
-    return [...byNumber.entries()]
-      .sort((a, b) => a[0] - b[0])
+    return scheduledEpisodes(media.episodes, media.airingSchedule)
       .map(([episodeNumber, airingAt]) => makeEpisode({
         origin,
         id: `${media.id}-${episodeNumber}`,

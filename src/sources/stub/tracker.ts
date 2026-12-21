@@ -49,10 +49,12 @@ export const resolvers = stubTrackerResolvers(
 )
 
 /** The current list's device changes on sign-in and sign-out. A pending import or clear belongs to that list only. */
-export const trackingDevice = async () => {
+export const trackingDevice = async (options?: { accountOnly: boolean }) => {
   const { journal, link } = await open()
   await link.check()
   if (link.status().locked) throw new Error('Tracker locked')
+  const { signedIn, where, error } = link.status()
+  if (options?.accountOnly && (!signedIn || where !== 'account' || error)) throw new Error('No verified account')
   await journal.reload()
   return journal.device
 }

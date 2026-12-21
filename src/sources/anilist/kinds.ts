@@ -1,5 +1,7 @@
+import type { Media } from './types'
+
 // What AniList's own `type` decides about a media, for every module that reads AniList: the list tracker and the
-// metadata extractor. Import free, so each of them, and vitest, loads it as it is.
+// metadata extractor. No runtime imports.
 
 /**
  * AniList's two media types. Each names stub's medium for it, the MyAnimeList origin its `idMal` lives in (MyAnimeList
@@ -15,3 +17,17 @@ export type AnilistType = keyof typeof ANILIST_KINDS
 
 /** The AniList type a question about `medium` asks for: MANGA for a book, ANIME for a video or no medium. */
 export const anilistTypeOf = (medium?: 'VIDEO' | 'BOOK' | null): AnilistType => medium === 'BOOK' ? 'MANGA' : 'ANIME'
+
+/** Numbered episodes with a real schedule row, the only ones Stub mints multi-episode AniList IDs for. */
+export const scheduledEpisodes = (episodes: number, airingSchedule: Media['airingSchedule']) => {
+  const byNumber = new Map<number, number>()
+  for (const edge of airingSchedule?.edges ?? []) {
+    const ep = edge?.node?.episode
+    const at = edge?.node?.airingAt
+    if (ep != null && Number.isInteger(ep) && ep >= 1 && ep <= episodes && typeof at === 'number' && !byNumber.has(ep)) {
+      byNumber.set(ep, at)
+    }
+  }
+  return [...byNumber.entries()]
+    .sort((a, b) => a[0] - b[0])
+}

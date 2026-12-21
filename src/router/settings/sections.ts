@@ -4,6 +4,7 @@ const TITLES = defineMessages({
   sources: { id: 'Sources', defaultMessage: 'Sources' },
   tracking: { id: 'Tracking', defaultMessage: 'Tracking' },
   playback: { id: 'Playback', defaultMessage: 'Playback' },
+  appearance: { id: 'Appearance', defaultMessage: 'Appearance' },
   language: { id: 'Language', defaultMessage: 'Language' },
 })
 
@@ -12,6 +13,7 @@ export const SETTINGS_SECTIONS = [
   { id: 'sources', title: TITLES.sources },
   { id: 'tracking', title: TITLES.tracking },
   { id: 'playback', title: TITLES.playback },
+  { id: 'appearance', title: TITLES.appearance },
   { id: 'language', title: TITLES.language },
 ] as const
 

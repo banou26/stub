@@ -30,17 +30,18 @@ const accessOf = (row: Row): EpisodeAccess => row.free ? 'NONE' : row.must_pay ?
 // A series' id and kind never change. A slug Tapas does not have answers 404, and so does one it refuses the country
 // asked from ("Sorry, this content is not available in your country.", from Japan, 2026-12-11): both settle with no
 // unit, as a series that is not a comic does, so a novel is never listed.
-const seriesOf = keptForTab(async (slug, ctx) => {
+const lookupSeries = async (slug: string, ctx: Pick<ExtractorServerContext, 'fetch'>) => {
   const response = await fetchListed(ctx, `${originUrl}/series/${slug}`)
   if (!response) return undefined
   const page = await response.text()
   const [series, kind] = [SERIES_ID, KIND].map(pattern => pattern.exec(page)?.[1])
   if (!series || !kind) throw new Error(`${origin} series ${slug} names no id or no kind`)
   return kind === 'COMICS' ? series : undefined
-})
+}
+const seriesOf = keptForTab(lookupSeries)
 
 // Two windows of 20 rows, the newest and the first: a series page and 2 lists, however long. 21 answered 500 (2026-12-08).
-const listOf = (series: string, ctx: ExtractorServerContext) => readWindows(
+const listOf = (series: string, ctx: Pick<ExtractorServerContext, 'fetch'>) => readWindows(
   ctx,
   ['NEWEST', 'OLDEST'].map(sort => `${originUrl}/series/${series}/episodes?page=1&sort=${sort}&max_limit=20`),
   (answer: { data: { episodes: Row[] } }) => answer.data.episodes,
@@ -66,9 +67,17 @@ const unitsOf = (id: string, rows: Row[]) => {
 }
 
 // an id is the slug of its link with each `-` turned to `_` (src/sources/reading/links.ts)
+const slugOf = (id: string) => id.slice(languageOf(id).length + 1).replaceAll('_', '-')
+
+/** Read one edition independently of the tab's remembered series and the reader's session. */
+export const publicUnits = async (id: string, ctx: Pick<ExtractorServerContext, 'fetch'>) => {
+  const series = await lookupSeries(slugOf(id), ctx)
+  return series ? unitsOf(id, await listOf(series, ctx)) : []
+}
+
 export const resolvers = readingResolvers(origin, (ids, ctx) => answerSeries(
   origin,
   ids,
-  id => seriesOf(id.slice(languageOf(id).length + 1).replaceAll('_', '-'), ctx),
+  id => seriesOf(slugOf(id), ctx),
   async (id, series) => unitsOf(id, await listOf(series, ctx)),
 ))

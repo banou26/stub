@@ -1,20 +1,18 @@
-// The settings page shows one category at a time, Sources, Tracking, Playback or Language, picked by the URL's
-// fragment so a link or a reload lands on it.
 import { expect, test } from 'vite-plus/test'
 
 import { intl } from '../../../src/i18n'
 import { SETTINGS_SECTIONS, sectionFromHash } from '../../../src/router/settings/sections'
 
-// STUB-58 (publish what you watch to your Social profile) brought Tracking back, holding its switch
-test('four categories, Sources, Tracking, Playback then Language, each with an id a link can name', () => {
-  expect(SETTINGS_SECTIONS.map(section => intl.formatMessage(section.title))).toEqual(['Sources', 'Tracking', 'Playback', 'Language'])
-  expect(SETTINGS_SECTIONS.map(section => section.id)).toEqual(['sources', 'tracking', 'playback', 'language'])
+test('each category has a name and a stable fragment in navigation order', () => {
+  expect(SETTINGS_SECTIONS.map(section => intl.formatMessage(section.title))).toEqual(['Sources', 'Tracking', 'Playback', 'Appearance', 'Language'])
+  expect(SETTINGS_SECTIONS.map(section => section.id)).toEqual(['sources', 'tracking', 'playback', 'appearance', 'language'])
 })
 
 test('a fragment picks its category, spelled as location.hash spells it', () => {
   expect(sectionFromHash('#sources')).toBe('sources')
   expect(sectionFromHash('#tracking')).toBe('tracking')
   expect(sectionFromHash('#playback')).toBe('playback')
+  expect(sectionFromHash('#appearance')).toBe('appearance')
   expect(sectionFromHash('#language')).toBe('language')
 })
 

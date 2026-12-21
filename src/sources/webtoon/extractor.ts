@@ -26,7 +26,7 @@ type WebtoonEpisode = { episodeNo: number, episodeTitle: string, exposureDateMil
 // An unknown title answers 200 with `{ result: null, success: false }`, not a 404 (measured 2026-12-08)
 type WebtoonList = { result: { episodeList: WebtoonEpisode[], nextCursor: number } | null }
 
-const listOf = async (titleNo: string, ctx: ExtractorServerContext) => {
+const listOf = async (titleNo: string, ctx: Pick<ExtractorServerContext, 'fetch'>) => {
   const rows: WebtoonEpisode[] = []
   let cursor = ''
   for (let page = 0; page < PAGES; page++) {
@@ -40,7 +40,8 @@ const listOf = async (titleNo: string, ctx: ExtractorServerContext) => {
   return rows
 }
 
-const unitsOf = async (id: string, ctx: ExtractorServerContext) => {
+/** The public chapter list for one edition, using only its publisher's catalogue. */
+export const unitsOf = async (id: string, ctx: Pick<ExtractorServerContext, 'fetch'>) => {
   const language = languageOf(id)
   const rows = await listOf(id.slice(language.length + 1), ctx)
   const numbers = numberUnits(rows.map(row => ({ title: row.episodeTitle, sequence: row.episodeNo })))

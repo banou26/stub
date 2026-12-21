@@ -84,7 +84,7 @@ test.beforeEach(async ({ page }) => {
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
 })
 
-const CATEGORIES = ['Sources', 'Tracking', 'Playback', 'Language']
+const CATEGORIES = ['Sources', 'Tracking', 'Playback', 'Appearance', 'Language']
 const HOUR = 3_600_000
 
 // what stub keeps in this browser, the API keys an older stub kept, and one key that belongs to nobody
@@ -115,7 +115,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 const headerBottom = (page: Page) => page.locator('header').first().evaluate(header => header.getBoundingClientRect().bottom)
 
 // the owner, 2026-10-25 (HOR-1019): "I think we can completely remove that Accounts category and also merge it with the Sources category"
-test('the page lists its four categories and shows Sources alone, its cards holding the sign-ins, without the FKN row or Data', async ({ page }) => {
+test('the page lists every category and shows Sources alone, its cards holding the sign-ins, without the FKN row or Data', async ({ page }) => {
   await page.goto(`${origin}/settings`)
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible()
   await expect(categories(page).getByRole('link')).toHaveText(CATEGORIES)
@@ -126,7 +126,7 @@ test('the page lists its four categories and shows Sources alone, its cards hold
   // Simkl also has its own account control.
   await expect(page.locator('[data-source] [data-account]'), 'the header shows the FKN account, so this page does not').toHaveCount(8)
   await expect(page.locator('[data-account="fkn"]')).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: /^(Accounts|Data|Tracking|Playback)$/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: /^(Accounts|Data|Tracking|Playback|Appearance|Language)$/ })).toHaveCount(0)
 })
 
 /** Clicks a category, and checks it alone is shown, marked, below the header, with the page still at the top. */
@@ -252,7 +252,7 @@ test('on a phone the categories are a row above the panel, the page stays at the
   expect(nav!.y + nav!.height).toBeLessThanOrEqual((await panel(page).boundingBox())!.y)
   for (const link of await categories(page).getByRole('link').all()) await expect(link).toBeInViewport()
   expect(await scrollY(page), 'a load on a category does not scroll to it').toBe(0)
-  for (const title of ['Playback', 'Sources']) {
+  for (const title of ['Playback', 'Appearance', 'Sources']) {
     await picks(page, title)
     expect(await overflowX(page), title).toBeLessThanOrEqual(0)
   }
@@ -1827,4 +1827,80 @@ test('source names link to each original site independently of the package and i
   } finally { await opened.close() }
   await expect(page).toHaveURL(before)
   await expect(card('spec-b').getByRole('switch', { name: 'Spec Batches source' })).toBeChecked()
+})
+
+test('Paper previews public titles in isolation and asks Stub before opening an episode', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 })
+  await page.route('https://graphql.anilist.co/**', route => {
+    const media = {
+      id: 154587, format: 'TV', type: 'ANIME', isAdult: false, status: 'FINISHED', episodes: 28,
+      title: { english: 'Frieren' }, airingSchedule: { edges: [{ node: { episode: 1, airingAt: 1 } }] },
+    }
+    const data = route.request().postData()?.includes('PublicTitle') ? { Media: media }
+      : { anime: { media: [media] }, books: { media: [] } }
+    return route.fulfill({ json: { data }, headers: { 'access-control-allow-origin': '*' } })
+  })
+  await page.addInitScript(() => {
+    if (window === parent) localStorage.setItem('stub.sources.disabled', '["jw","anizip"]')
+  })
+  await page.goto(`${origin}/settings#appearance`)
+  const preview = page.getByRole('button', { name: 'Preview', exact: true })
+  await expect(preview).toBeVisible()
+  await expect(page.locator('iframe[title="Paper"]')).toHaveCount(0)
+  await preview.press('Enter')
+  const back = page.getByRole('button', { name: 'Back to Stub' })
+  await expect(back).toBeVisible()
+  const frame = page.locator('iframe[title="Paper"]')
+  await expect(frame).toHaveAttribute('sandbox', 'allow-same-origin')
+  const paper = frame.contentFrame()
+  await expect(paper.getByText('Frieren', { exact: true })).toBeVisible({ timeout: 15000 })
+  await expect(paper.locator('script')).toHaveCount(0)
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  await paper.getByRole('button', { name: 'Search', exact: true }).click()
+  await paper.getByRole('searchbox').fill('Frieren')
+  await paper.getByRole('searchbox').press('Enter')
+  await expect(paper.getByRole('heading', { name: 'Results for Frieren' })).toBeVisible()
+  await paper.getByRole('button', { name: /Frieren/ }).click()
+  const title = paper.getByRole('heading', { name: 'Frieren', exact: true })
+  await expect(title).toBeVisible()
+  await expect(page).toHaveURL(/\/title\/ag:\(anilist:154587\)/)
+  await page.goBack()
+  await expect(paper.getByRole('searchbox')).toHaveValue('Frieren')
+  await page.goForward()
+  await expect(title).toBeVisible()
+  const play = paper.getByRole('button', { name: 'Play episode 1', exact: true })
+  await play.click()
+  const dialog = page.getByRole('dialog', { name: 'Frieren' })
+  await expect(dialog).toContainText('Episode 1')
+  await dialog.getByText('Cancel').click()
+  await expect(title).toBeVisible()
+  await play.click()
+  await dialog.getByText('Play').click()
+  await expect(page).toHaveURL(/\/watch\/ag:\(anilist:154587\)\/ag:\(anilist:154587-1\)/)
+  await expect(frame).toHaveCount(0)
+  await page.goBack()
+  await expect(title).toBeVisible()
+  await back.press('Enter')
+  await expect(preview).toBeFocused()
+  await expect(frame).toHaveCount(0)
+  expect((await readLocal(page))['stub.interface']).toBeUndefined()
+})
+
+test('a source change revokes Paper and leaves a usable retry and exit on a narrow RTL page', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 610 })
+  await page.goto(`${origin}/settings#appearance`)
+  await page.evaluate(() => {
+    document.documentElement.dir = 'rtl'
+    localStorage.setItem('stub.sources.disabled', '["anilist","jw"]')
+  })
+  await page.locator('[data-preview-paper]').click()
+  const frame = page.locator('iframe[title="Paper"]')
+  await expect(frame).toBeVisible()
+  await page.evaluate(() => dispatchEvent(new StorageEvent('storage', { key: 'stub.sources.disabled', storageArea: localStorage })))
+  await expect(frame).toHaveCount(0)
+  await page.getByRole('button', { name: 'Retry' }).click()
+  await expect(frame).toBeVisible()
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  await page.getByRole('button', { name: 'Back to Stub' }).click()
+  await expect(page.locator('[data-preview-paper]')).toBeVisible()
 })

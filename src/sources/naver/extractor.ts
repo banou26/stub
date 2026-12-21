@@ -42,7 +42,7 @@ const rowsOf = ({ dailyPass, chargeFolderArticleList, articleList }: List) => [
 ]
 
 // Two windows of 20 rows, the newest and the first: 2 requests, however long the list
-const listOf = (titleId: string, ctx: ExtractorServerContext) => readWindows(
+const listOf = (titleId: string, ctx: Pick<ExtractorServerContext, 'fetch'>) => readWindows(
   ctx,
   ['DESC', 'ASC'].map(sort => `${originUrl}/api/article/list?titleId=${titleId}&page=1&sort=${sort}`),
   rowsOf,
@@ -70,9 +70,14 @@ const unitsOf = (id: string, titleId: string, rows: ReturnType<typeof rowsOf>) =
   })
 }
 
+/** The public chapter list for one edition, without a reader session. */
+export const publicUnits = async (id: string, ctx: Pick<ExtractorServerContext, 'fetch'>, titleId = id.slice(languageOf(id).length + 1)) => {
+  return unitsOf(id, titleId, await listOf(titleId, ctx))
+}
+
 export const resolvers = readingResolvers(origin, (ids, ctx) => answerSeries(
   origin,
   ids,
   async id => id.slice(languageOf(id).length + 1),
-  async (id, titleId) => unitsOf(id, titleId, await listOf(titleId, ctx)),
+  (id, titleId) => publicUnits(id, ctx, titleId),
 ))

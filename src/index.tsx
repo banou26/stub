@@ -18,6 +18,7 @@ import './plugin-url.ts'
 import './answers-export.ts'
 import { forgetApiKeys } from './utils/forget-api-keys'
 import { watchTrackerAccount } from './tracking/account-watch'
+import { resetInterfaces } from './interfaces/navigation'
 import { autoPauseAccountChanged } from './tracking/auto-pause-setting'
 import { onTrackerAccountChange } from './tracking/fkn-cloud-live'
 import { trackerCheck, trackerFocused } from './worker'
@@ -25,7 +26,12 @@ import { baseText } from './base-text'
 
 forgetApiKeys()
 watchTrackerAccount({ check: trackerCheck, focused: trackerFocused })
-void onTrackerAccountChange(change => { if (change?.switched !== false) autoPauseAccountChanged() }).catch(() => {})
+void onTrackerAccountChange(change => {
+  if (change?.switched !== false) {
+    resetInterfaces()
+    autoPauseAccountChanged()
+  }
+}).catch(() => {})
 watchAccountFiles(checkSources)
 
 const style = css`

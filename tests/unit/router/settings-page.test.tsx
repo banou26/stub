@@ -91,7 +91,9 @@ const shown = (host: HTMLElement) => ({
 
 test('lists every category as a link whose fragment picks it', async () => {
   const host = await open()
-  expect([...host.querySelectorAll('nav a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([['Sources', '#sources'], ['Tracking', '#tracking'], ['Playback', '#playback'], ['Language', '#language']])
+  expect([...host.querySelectorAll('nav a')].map(link => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['Sources', '#sources'], ['Tracking', '#tracking'], ['Playback', '#playback'], ['Appearance', '#appearance'], ['Language', '#language'],
+  ])
 })
 
 test('names the page and its list of categories', async () => {

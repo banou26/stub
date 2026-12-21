@@ -9,6 +9,8 @@ import { getRouterRoutePath, Route } from './path'
 import { useAppLocation, usePageLocation, usePageSearch, usePageUnder } from './page-under'
 import { legacySearchTerm, READING_CATEGORIES, searchPath } from './search/params'
 import { pluginHref } from '../plugin-url'
+import { useInterfaceEntry } from '../interfaces/navigation'
+import { InterfaceBrowser } from '../interfaces/browser'
 import Header from '../components/header'
 import Footer from '../components/footer'
 import PluginNotice from '../components/plugin-notice'
@@ -100,17 +102,26 @@ const shellStyle = css`
   }
 `
 
-const RouterRoot = () => (
-  <Router hook={useAppLocation} hrefs={pluginHref}>
-    <div css={shellStyle}>
-      {/* first in stub's page, so Tab reaches it before the header: it stays until answered, and paints where it is fixed */}
-      <PluginNotice/>
+const Browsing = () => {
+  const entry = useInterfaceEntry()
+  return entry ? <InterfaceBrowser key={entry.visit.id} entry={entry}/> : (
+    <>
       <Header/>
       <main className="content">
         <Pages/>
       </main>
       <Footer/>
       <AutoPause/>
+    </>
+  )
+}
+
+const RouterRoot = () => (
+  <Router hook={useAppLocation} hrefs={pluginHref}>
+    <div css={shellStyle}>
+      {/* first in stub's page, so Tab reaches it before the header: it stays until answered, and paints where it is fixed */}
+      <PluginNotice/>
+      <Browsing/>
       <PartySync/>
       <PartyCursor/>
       <PartyChat/>

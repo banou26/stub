@@ -102,7 +102,7 @@ export const idsOf = (uri: string, origin: string) =>
  * Any other failure throws, so a list is answered whole or not at all. Every viewer sends the same request, with no
  * header of its own, so all of them share the relay's cached answer.
  */
-export const fetchListed = async (ctx: ExtractorServerContext, url: string) => {
+export const fetchListed = async (ctx: Pick<ExtractorServerContext, 'fetch'>, url: string) => {
   const response = await ctx.fetch(url)
   if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`HTTP ${response.status} for ${url}`)
@@ -116,7 +116,7 @@ export const fetchListed = async (ctx: ExtractorServerContext, url: string) => {
  * leave a gap. Any other failure throws, as `fetchListed`.
  */
 export const readWindows = async <Answer, Row>(
-  ctx: ExtractorServerContext,
+  ctx: Pick<ExtractorServerContext, 'fetch'>,
   urls: readonly string[],
   rowsOf: (answer: Answer) => Row[],
   keyOf: (row: Row) => unknown,
