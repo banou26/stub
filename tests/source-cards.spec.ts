@@ -38,6 +38,7 @@ const NO_PLUGINS = `
   export const enablePlugin = async uri => ({ uri, connected: Promise.resolve() })
   export const installPlugin = async () => null
   export const addedByLink = () => {}
+  export const repairLinkedSource = () => {}
   export const disablePlugin = async () => {}
   export const makeTemporary = async () => {}
   export const showTemporary = () => {}
