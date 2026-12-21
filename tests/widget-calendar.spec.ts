@@ -555,6 +555,18 @@ const shapeOf = (frame: Frame) => frame.evaluate(() => {
   return body && grid ? `${body.dataset.shape} ${body.dataset.place} ${grid.dataset.density}` : document.querySelector('main .list') ? 'rows' : 'nothing'
 })
 
+test('Month follows the root text size settling without a one-pixel resize of the Home tile', async ({ page, context }) => {
+  await serve(context, () => week(8))
+  const frame = await open(page, { width: 522, height: 342, prefs: MONTH, text: 1.6 })
+  await expect.poll(() => shapeOf(frame)).toBe('rows')
+  await frame.addStyleTag({ content: 'html { font-size: 62.5% !important; }' })
+  await expect(frame.locator('main .month-grid [data-day]')).toHaveCount(7, { timeout: 3000 })
+  expect(await frame.evaluate(() => [innerWidth, innerHeight])).toEqual([522, 342])
+  await frame.addStyleTag({ content: 'html { font-size: 100% !important; }' })
+  await expect.poll(() => shapeOf(frame)).toBe('rows')
+  expect(await frame.evaluate(key => JSON.parse(localStorage.getItem(key)!).layout, KEY)).toBe('month')
+})
+
 test('Home resizes the same Calendar through its suggested sizes, a custom size and a phone width', async ({ page, context }) => {
   test.setTimeout(90_000)
   await drawMontserrat(page)

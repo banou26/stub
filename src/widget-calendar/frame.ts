@@ -27,10 +27,19 @@ export const useRemSize = (box?: RefObject<HTMLElement | null>): RemSize => {
       const next = { width: (element.clientWidth || 0) / rem, height: (element.clientHeight || 0) / rem, measured: true }
       setSize(held => same(held, next) ? held : next)
     }
+    // Home can apply the root font after the first measurement without resizing the tile.
+    // Observe one rem as well as the pixel box so late styles and text zoom update the layout.
+    const unit = document.createElement('div')
+    unit.style.cssText = 'position:fixed;inset:0 auto auto 0;width:1rem;height:1px;visibility:hidden;pointer-events:none'
+    document.body.appendChild(unit)
     const observer = new ResizeObserver(read)
     observer.observe(element)
+    observer.observe(unit)
     read()
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      unit.remove()
+    }
   }, [box])
   return size
 }
