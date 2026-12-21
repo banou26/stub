@@ -76,6 +76,7 @@ test('the player page loads from under a prefix, with every file it names', asyn
   // the player's skin, which the page's module carries
   const rules = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).map(rule => rule.cssText).join('\n'))
   expect(rules).toContain('.media-sr-only')
+  expect(rules).not.toContain('.react-flow__renderer')
 })
 
 for (const [locale, language] of [['de-DE', 'de'], ['es-MX', 'es-419']] as const) {
@@ -287,21 +288,26 @@ test('a built-in Commons film shows its picture and credits under the controls, 
 test('only the packaged player and graph views load their respective styles', async ({ page }) => {
   const skin = '.media-sr-only'
   const flow = '.react-flow__renderer'
-  for (const entry of ['index.js', 'widget-calendar.js', 'widget-picks.js']) {
-    const script = readFileSync(join(pkg, 'build', entry), 'utf8')
-    expect(script.includes(skin), entry + ' contains the player skin').toBe(false)
-    expect(script.includes(flow), entry + ' contains the graph stylesheet').toBe(false)
-  }
-  // A package mounts by its script alone. Check the graph's shared dependency
-  // under a prefix too, where an absolute URL or an omitted file would fail.
   await page.route(url => !url.href.startsWith(origin), route => route.abort())
-  await page.route(origin + '/debug/trace', route => route.fulfill({
-    contentType: 'text/html',
-    body: `<!doctype html><body><script type="module" src="${PREFIX}build/index.js"></script>`,
-  }))
-  await page.goto(origin + '/debug/trace')
-  await expect(page.locator('[data-debug-trace] h1')).toHaveText('Graph trace', { timeout: 20_000 })
-  const rules = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).map(rule => rule.cssText).join('\n'))
-  expect(rules.includes(flow)).toBe(true)
-  expect(rules.includes(skin)).toBe(false)
+  // The entry itself can be a one-line import. Check the actual styles installed
+  // by its dependencies when FKN mounts the package without any HTML of its own.
+  for (const [path, entry] of [
+    ['/', 'index.js'], ['/calendar-widget', 'widget-calendar.js'], ['/picks-widget', 'widget-picks.js'],
+    ['/debug/trace', 'index.js'],
+  ] as const) {
+    await page.route(origin + path, route => route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><body><script type="module">
+        await import("${PREFIX}build/${entry}")
+        document.documentElement.dataset.loaded = "yes"
+      </script>`,
+    }))
+    await page.goto(origin + path)
+    await expect(page.locator('html')).toHaveAttribute('data-loaded', 'yes', { timeout: 15_000 })
+    const debug = path === '/debug/trace'
+    if (debug) await expect(page.locator('[data-debug-trace] h1')).toHaveText('Graph trace')
+    const rules = await page.evaluate(() => [...document.styleSheets].flatMap(sheet => [...sheet.cssRules]).map(rule => rule.cssText).join('\n'))
+    expect(rules.includes(flow), path + ' graph styles').toBe(debug)
+    expect(rules.includes(skin), path + ' player styles').toBe(false)
+  }
 })
