@@ -88,14 +88,14 @@ const InlineCheck = ({ source, check, finish }: {
   }, [check, failed])
 
   return (
-    <section css={style} data-check={origin} aria-labelledby={`check-${origin}`}>
+    <section css={style} data-check={origin} aria-label={intl.formatMessage({ id: 'Verify', defaultMessage: 'Verify' })}>
       <header>
         <span className="icon"><OriginIcon icon={icon} name={name}/></span>
         <span className="name" id={`check-${origin}`}>{name}{host !== name && <small dir="ltr">{host}</small>}</span>
         {failed && <button type="button" onClick={() => setFailed(false)}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
-        <button type="button" onClick={() => finish('dismissed')}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
+        <button type="button" aria-describedby={`check-${origin}`} onClick={() => finish('dismissed')}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
       </header>
-      {!failed && <iframe ref={iframe} title={`${intl.formatMessage({ id: 'Verify', defaultMessage: 'Verify' })} · ${name}`}/>}
+      {!failed && <iframe ref={iframe} title={name}/>}
     </section>
   )
 }
