@@ -47,7 +47,6 @@ export default function RewindPage() {
     let calendar = zone()
     const reset = () => {
       generation++
-      covers.clear()
       setPage({ state: 'loading' })
     }
     const load = async (year?: number) => {
@@ -60,10 +59,14 @@ export default function RewindPage() {
         if (answer.state === 'ready') {
           if (!await connection.current(answer.revision) || !active()) return
           selected = answer.data.year
-        }
+          if (answer.data.firstAt == null) covers.clear()
+        } else if (answer.state !== 'stale') covers.clear()
         if (answer.state !== 'stale') setPage(answer)
       } catch {
-        if (active()) setPage({ state: 'unavailable' })
+        if (active()) {
+          covers.clear()
+          setPage({ state: 'unavailable' })
+        }
       }
     }
     select.current = year => { void load(year) }
@@ -73,9 +76,14 @@ export default function RewindPage() {
       reset()
       void load(selected)
     }
-    const account = onTrackerAccountChange(() => {
+    const account = onTrackerAccountChange(change => {
       if (!mounted) return
-      selected = undefined
+      // A refresh of the same journal may finish after navigating from My list.
+      // Drop decoded artwork only on a switch, failed read, lock or clear.
+      if (change?.switched !== false) {
+        covers.clear()
+        selected = undefined
+      }
       refresh()
     }).catch(() => undefined)
     const start = async () => {

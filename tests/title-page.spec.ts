@@ -5120,6 +5120,10 @@ test('Rewind reads only saved records, uses a local month, and clears across tab
   test.setTimeout(90_000)
   const stub = siteOrigin('stub')
   await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await page.route('https://s4.anilist.co/**/rewind-0.png', route => route.fulfill({
+    contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0HsAAAAASUVORK5CYII=', 'base64'),
+  }))
   await page.goto(`${stub}/list?export=query`)
   await page.waitForFunction(() => typeof window.__stubGraphQL === 'function')
   await page.evaluate(async () => {
@@ -5138,6 +5142,7 @@ test('Rewind reads only saved records, uses a local month, and clears across tab
   })
   await page.goto(`${stub}/list`)
   await expect(page.locator('.item .title').filter({ hasText: 'Test show' })).toBeVisible({ timeout: 30_000 })
+  await page.locator('.item .cover img[src$="rewind-0.png"]').evaluate(img => (img as HTMLImageElement).decode())
   const requested: string[] = []
   page.on('request', request => {
     const { hostname } = new URL(request.url())
@@ -5148,6 +5153,7 @@ test('Rewind reads only saved records, uses a local month, and clears across tab
   await expect(page.getByRole('heading', { name: 'Rewind', exact: true })).toBeVisible()
   const chart = page.locator('.months')
   await expect(chart.getByRole('button')).toHaveCount(12, { timeout: 15_000 })
+  await expect(page.locator('.titles canvas.cover')).toBeVisible()
   await chart.getByRole('button', { name: /1 episode$/ }).press('Enter')
   const show = page.locator('.titles button').filter({ hasText: 'Test show' })
   await show.press('Enter')

@@ -33,10 +33,9 @@ export const style = css`
     border-radius: 1.2rem 1.2rem 0 0;
     overflow: hidden;
   }
-  .art, .hero::before { position: absolute; inset: 0; z-index: -1; }
-  .hero::before {
+  .art, .art::after { position: absolute; inset: 0; }
+  .art::after {
     content: '';
-    z-index: 0;
     pointer-events: none;
     background: linear-gradient(to var(--inline-end, right), #0f0f0ff2, #0f0f0f80 50%, #16161622),
       linear-gradient(#0f0f0f4d 35%, #0f0f0f);
