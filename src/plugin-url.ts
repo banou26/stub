@@ -50,7 +50,11 @@ if (!(INSTALLED in globalThis)) {
   onInvitesChange(sync)
   const navigation = globalThis.performance?.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined
   const uris = readPluginUris(location.href)
-  const add = () => addInvites(uris, { install: navigation?.type !== 'back_forward' })
+  const add = () => addInvites(uris, {
+    install: navigation?.type !== 'back_forward',
+    // A reload can carry an old mirror of the list from before an uninstall.
+    ...(navigation?.type === 'navigate' && { direct: true }),
+  })
   // Whoever frames stub or opens a window at its address writes that address, so a link adds sources only where the
   // person opened it: as the top page of one of stub's own sites, or in stub's own fkn.app/app/ tab, which only
   // fkn.app can tell from a frame another app sent to stub's copy there. addInvites holds its links before its first

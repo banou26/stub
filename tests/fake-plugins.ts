@@ -169,6 +169,9 @@ const holdForTab = (uris: string[]) => sessionStorage.setItem(SPEC_TEMPORARY_KEY
 // what this page shows of them, as src/plugins.ts keeps it
 const temporary = new Set<string>()
 
+// These fixtures already connect every saved source and have no separate FKN installation.
+export const repairLinkedSource = (_uri: string) => {}
+
 export const enabledPluginUris = (): string[] => [...new Set([...loadEnabled(), ...temporary])]
 
 export const pluginStatuses = (): PluginStatus[] => enabledPluginUris().map(uri => ({

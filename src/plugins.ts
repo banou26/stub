@@ -6,7 +6,7 @@ import { packages } from '@fkn/lib'
 import { closeRemoteSettings, configureRemoteSource, openRemoteSettings, registerRemoteSource, remoteAccount, unregisterRemoteSource } from './worker'
 import { pluginAccounts } from './plugin-accounts'
 import { STUB_SOURCE_PROTOCOL, type PluginSettingField } from './plugin-api'
-import { ACCOUNT_PLUGINS_KEY, editedValues, ENABLED_PLUGINS_KEY, loadEnabled, loadPluginValues, savePluginValues, saveTabValues, type PluginEdits } from './plugin-list'
+import { ACCOUNT_PLUGINS_KEY, editedValues, ENABLED_PLUGINS_KEY, loadDevice, loadEnabled, loadPluginValues, savePluginValues, saveTabValues, type PluginEdits } from './plugin-list'
 import { sourceListSync } from './plugin-sync'
 import { onTrackerAccountChange, trackerCloud, unlockTracker } from './tracking/fkn-cloud-live'
 import { comparablePluginUri } from './utils/plugin-links'
@@ -77,8 +77,10 @@ const unheld = async (uri: string): Promise<boolean> => {
 }
 
 const setStatus = (uri: string, status: Omit<PluginStatus, 'uri'>) => {
-  statuses.set(uri, { uri, ...status })
+  const row = { uri, ...status }
+  statuses.set(uri, row)
   notify()
+  return row
 }
 
 const CONNECT_TIMEOUT_MS = 45_000
@@ -88,6 +90,17 @@ const withDeadline = <T>(promise: Promise<T>, message: string): Promise<T> =>
     promise,
     new Promise<never>((_, reject) => setTimeout(() => reject(new Error(message)), CONNECT_TIMEOUT_MS)),
   ])
+
+// A saved source is already connecting when the initial URL is read. Only a
+// trusted fresh link can authorize a repair, and only for that exact attempt.
+// A retry, later frame closure or deliberate removal cannot reuse this grant.
+const linkedStarts = new WeakMap<PluginStatus, () => boolean>()
+
+/** Remember a source explicitly named on arrival without delaying healthy connections. */
+export const repairLinkedSource = (uri: string) => {
+  const status = statuses.get(uri)
+  if (status?.state === 'connecting' && !status.retry && !temporary.has(uri)) linkedStarts.set(status, sourceList.currentAccount())
+}
 
 const connected = new Set<string>()
 // the connection each source is on, so the close of one it has left tears nothing down
@@ -112,13 +125,14 @@ const scheduleReconnect = (uri: string, attempt: number) => {
 const connectPlugin = async (uri: string, attempt = 1): Promise<void> => {
   if (connected.has(uri)) return
   connected.add(uri)
-  setStatus(uri, attempt > 1 ? { state: 'connecting', retry: true } : { state: 'connecting' })
+  const opening = setStatus(uri, attempt > 1 ? { state: 'connecting', retry: true } : { state: 'connecting' })
   try {
     // `connected` is claimed before the attempt succeeds, so an attempt that never settles holds the slot forever
     const { port, closed } = await withDeadline<{ port: MessagePort, closed: Promise<void> }>(
       packages.connect(uri, { protocol: STUB_SOURCE_PROTOCOL, raw: true }),
       `connecting to '${uri}' timed out`,
     )
+    if (statuses.get(uri) !== opening) { port.close(); return }
     // wire teardown BEFORE the worker handshake: a frame death mid-registration must still recover
     live.set(uri, closed)
     void closed.then(async () => {
@@ -146,6 +160,7 @@ const connectPlugin = async (uri: string, attempt = 1): Promise<void> => {
       closed.then(() => ({ error: 'the plugin closed while connecting' as string })),
     ]), `'${uri}' did not finish connecting`)
     if ('error' in result) throw new Error(result.error)
+    if (statuses.get(uri) !== opening) return
     setStatus(uri, {
       state: 'connected', sources: result.ok.sources, rejected: result.ok.rejected, settings: result.ok.settings,
       ...result.ok.hasSettingsPanel === true ? { hasSettingsPanel: true as const } : {},
@@ -154,9 +169,34 @@ const connectPlugin = async (uri: string, attempt = 1): Promise<void> => {
     handed.set(uri, JSON.stringify(values))
     followValues()
   } catch (error) {
+    // Keep the connection slot while the broker confirms absence. A saved
+    // address can outlive the installation in a different storage partition.
+    const missing = await unheld(uri)
+    if (statuses.get(uri) !== opening) throw error
+    const sameAccount = linkedStarts.get(opening)
+    if (missing && sameAccount?.() && (error as { code?: string } | null)?.code === 'not-installed' && shown().includes(uri)) {
+      // Use the saved address, never a different version supplied by the link.
+      const installing = packages.install(uri, { noConfirm: true }).then(record => {
+        // Remove can finish before this install. Release its late result only
+        // while the same account still has the source removed.
+        if (record && sameAccount() && !shown().includes(uri)) void packages.uninstall(record.uri).catch(() => {})
+        return record
+      })
+      const restored = await withDeadline(installing, 'Source install timed out').catch(() => null)
+      if (statuses.get(uri) !== opening) return
+      if (sameAccount() && shown().includes(uri)) {
+        connected.delete(uri)
+        if (restored && !restored.temporary && comparablePluginUri(restored.uri) === comparablePluginUri(uri)) {
+          return connectPlugin(uri, attempt + 1)
+        }
+        // Keep the source's settings if the install failed. Only an explicit
+        // Retry should start another installation from this page.
+        setStatus(uri, { state: 'error' })
+        throw error
+      }
+    }
     console.warn(`Plugin '${uri}' failed to connect:`, error)
-    // the slot stays claimed while FKN is asked, so nothing reconnects meanwhile
-    if (await unheld(uri)) {
+    if (missing) {
       dropTemporary(uri)
       await sourceList.forget(uri)
     }
@@ -257,10 +297,20 @@ const sourceList = sourceListSync({
   onValues: followValues,
   unlock: unlockTracker,
   keep: account => {
+    // A prior account's mirror may disappear while the link is opening. Keep
+    // only the requested address for this tab, with no previous account values.
+    const device = loadDevice()
+    const arriving = account.filter(uri => {
+      const opening = statuses.get(uri)
+      return !device.includes(uri) && opening && linkedStarts.get(opening)?.()
+    })
     const linked = account.filter(uri => fromLinks.has(uri))
-    if (!temporaryInstalls) return linked
+    if (!temporaryInstalls) {
+      for (const uri of arriving) void holdForTab(uri)
+      return linked
+    }
     // FKN ends at a sign out what it held for this tab while signed in, so those go back in too
-    for (const uri of new Set([...linked, ...temporary])) void holdForTab(uri)
+    for (const uri of new Set([...arriving, ...linked, ...temporary])) void holdForTab(uri)
     return []
   },
 })

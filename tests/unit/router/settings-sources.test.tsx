@@ -636,3 +636,13 @@ test('Settings opens the connected package once, keeps the ordinary form, and cl
   expect(row(own.uri).querySelector('[role="dialog"]')).toBeNull()
   expect(calls.configurePlugin).not.toHaveBeenCalled()
 })
+
+test('retry a failed source without removing its data or making a temporary package permanent', async () => {
+  const tab: PluginStatus = { ...FAILED, uri: 'npm:@spec/temporary', temporary: true }
+  const { row } = render([FAILED, CONNECTED, tab])
+  expect(button(row(CONNECTED.uri), 'Retry')).toBeUndefined()
+  expect(button(row(tab.uri), 'Retry')).toBeUndefined()
+  await act(async () => { button(row(FAILED.uri), 'Retry')!.click() })
+  expect(calls.installPlugin).toHaveBeenCalledExactlyOnceWith(FAILED.uri)
+  expect(calls.disablePlugin).not.toHaveBeenCalled()
+})

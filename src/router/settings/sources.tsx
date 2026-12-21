@@ -442,6 +442,12 @@ const PluginForm = ({ uri, name, fields }: { uri: string, name: string, fields: 
 
 const PluginRow = ({ plugin, onRemove }: { plugin: PluginStatus, onRemove: () => void }) => {
   const intl = useIntl()
+  const [retrying, setRetrying] = useState(false)
+  const retry = async () => {
+    setRetrying(true)
+    try { await installPlugin(plugin.uri) } catch { /* keep the existing error and Retry available */ }
+    finally { setRetrying(false) }
+  }
   const sources = plugin.sources ?? []
   const name = pluginName(intl, plugin)
   const temporary = plugin.temporary ? intl.formatMessage({ id: 'Temporary', defaultMessage: 'Temporary' }) : undefined
@@ -472,7 +478,14 @@ const PluginRow = ({ plugin, onRemove }: { plugin: PluginStatus, onRemove: () =>
           : temporary && <span className="meta">{temporary}</span>}
       </div>
       <span className="pill" data-state={plugin.state}><span className="dot" aria-hidden="true"/>{intl.formatMessage(STATE_LABEL[plugin.state])}</span>
-      {plugin.state === 'connected' && plugin.hasSettingsPanel ? (
+      {plugin.state === 'error' && !plugin.temporary ? (
+        <div className="plugin-actions">
+          <button type="button" className="secondary small" disabled={retrying} onClick={() => void retry()}>
+            {intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}
+          </button>
+          {remove}
+        </div>
+      ) : plugin.state === 'connected' && plugin.hasSettingsPanel ? (
         <div className="plugin-actions">
           <PluginPanel uri={plugin.uri} name={name}/>
           {remove}

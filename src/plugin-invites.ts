@@ -1,5 +1,5 @@
 import { comparablePluginUri } from './utils/plugin-links'
-import { addedByLink, disablePlugin, enabledPluginUris, enablePlugin, installedPlugins, installPlugin, makeTemporary, showTemporary, supportsTemporary } from './plugins'
+import { addedByLink, disablePlugin, enabledPluginUris, enablePlugin, installedPlugins, installPlugin, makeTemporary, repairLinkedSource, showTemporary, supportsTemporary } from './plugins'
 
 export type AddedInvite = {
   /** The source's id on the list, or the link's address when it could not be added. */
@@ -75,8 +75,13 @@ const add = async (uri: string, installed: Awaited<ReturnType<typeof installedPl
  * it is waited for: with no broker an install would not answer either. A list that fails adds nothing and
  * leaves the link on the url for the next load. With `install` false only what FKN already holds is shown.
  */
-export const addInvites = async (uris: string[], { install = true } = {}): Promise<void> => {
-  const fresh = uris.filter(uri => !listedAs(uri))
+export const addInvites = async (uris: string[], { install = true, direct = false } = {}): Promise<void> => {
+  const fresh: string[] = []
+  for (const uri of uris) {
+    const listed = listedAs(uri)
+    if (!listed) fresh.push(uri)
+    else if (direct && install) repairLinkedSource(listed)
+  }
   if (!fresh.length) return
   for (const uri of fresh) held.add(uri)
   const installed = await installedPlugins().catch(() => undefined)
