@@ -86,7 +86,6 @@ describe('the in-place signature', () => {
 
 test('the website job is manual on main, uses the same signer and publishes only after verification', () => {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
-  expect(pkg.fkn.sources).toEqual(['npm:@banou/stub', 'https:stub.fkn.app', 'https:anime.fkn.app'])
   expect(pkg.devDependencies['@fkn/sign']).toBe('0.0.21')
   const site = readFileSync('.github/workflows/publish-site.yml', 'utf8')
   expect(site).toContain('workflow_dispatch:')

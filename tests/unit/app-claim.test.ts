@@ -38,6 +38,7 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     app: APP,
     signed: true,
     url: 'https://stub.fkn.app/',
+    sources: ['npm:@banou/stub', 'https:stub.fkn.app', 'https:anime.fkn.app'],
     network: expect.any(Array),
     plugins: ['npm:@banou/ftube'],
     // Social supplies the host for picks. Only the calendar can run directly on Home.
