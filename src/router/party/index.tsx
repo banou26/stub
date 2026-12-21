@@ -12,6 +12,7 @@ import { inviteFromHash } from '../../party/invite'
 import { displayName } from '../../party/protocol'
 import { useParty, usePartyMessages, usePartyPresence } from '../../party/use-party'
 import PartyAvatar from '../../components/party-avatar'
+import PartyFriends from '../../components/party-friends'
 import { getRoutePath, Route } from '../path'
 import { readPluginUris, writePluginUris } from '../../utils/plugin-links'
 
@@ -276,6 +277,7 @@ const Party = () => {
 
           <div className="section">
             <div className="label">{intl.formatMessage({ id: 'In the party ({count})', defaultMessage: 'In the party ({count})' }, { count: members.length })}</div>
+            <PartyFriends/>
             {members.map(member => {
               const person = party.personOf(member.id)
               const atName = person ? `@${person.name}` : undefined

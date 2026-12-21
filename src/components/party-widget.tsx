@@ -20,6 +20,7 @@ import { shownStatus } from '../party/status'
 import { useParty, usePartyMessages, usePartyPresence } from '../party/use-party'
 import { layer } from '../layers'
 import PartyAvatar from './party-avatar'
+import PartyFriends from './party-friends'
 import PartyGrants, { CONTROL_LABEL, StatusIcon } from './party-grants'
 import PartyTracks from './party-tracks'
 import { switchStyle } from './switch-style'
@@ -371,6 +372,7 @@ const PartyWidget = () => {
                     }
                   </div>
                   {renderAvatars()}
+                  <PartyFriends/>
                   {standing.length > 0 && (
                     <div className="tally">
                       {FOLLOWER_STATES.map(s => {
@@ -413,6 +415,7 @@ const PartyWidget = () => {
                     {intl.formatMessage({ id: '{count, plural, one {{count} in the party.} other {{count} in the party.}}', defaultMessage: '{count, plural, one {{count} in the party.} other {{count} in the party.}}' }, { count: state.members })}
                   </div>
                   {renderAvatars()}
+                  <PartyFriends/>
                   <label className="follow">
                     {intl.formatMessage({ id: 'Follow playback', defaultMessage: 'Follow playback' })}
                     <input type="checkbox" role="switch" css={switchStyle} checked={party.following()} onChange={event => party.setFollowing(event.currentTarget.checked)}/>

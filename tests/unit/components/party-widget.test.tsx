@@ -15,6 +15,13 @@ import { inviteFromHash } from '../../../src/party/invite'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
 import { fakePresence } from '../party/fake-presence'
 
+const socialAccess = vi.hoisted(() => ({
+  onAccess: vi.fn((_listener: (value: unknown) => void) => () => {}),
+  ask: vi.fn(),
+  setup: vi.fn(),
+}))
+vi.mock('../../../src/social', () => ({ social: socialAccess }))
+
 // the REAL store, over a fake room each test builds, behind the module every component imports
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
@@ -339,4 +346,26 @@ test('a temporary host can moderate guests without leaving the watch page', asyn
   expect(fake.room.block).toHaveBeenCalledWith('ann')
   expect(location.history).toEqual([HOST_PAGE])
   act(stop)
+})
+
+test('the guest menu offers friends, reopens a pending request and leaves playback grants alone', async () => {
+  const ready = { ready: true, posts: [], activity: false, asked: [], friends: false }
+  let update: (answer: unknown) => void = () => {}
+  socialAccess.onAccess.mockImplementationOnce(listener => { update = listener; listener(ready); return () => {} })
+  socialAccess.ask.mockResolvedValueOnce(ready)
+  socialAccess.setup.mockResolvedValueOnce(ready)
+  const room = await following(HOST_PAGE, { all: [], by: {} })
+  const prompt = () => document.body.querySelector<HTMLButtonElement>('[data-party-friends]')
+  expect(prompt()?.textContent).toBe('Show friends from Social')
+  expect(socialAccess.ask).not.toHaveBeenCalled()
+  await act(async () => { prompt()!.click() })
+  expect(socialAccess.ask).toHaveBeenCalledWith({ friends: true })
+  expect(prompt()?.disabled).toBe(false)
+  act(() => { update({ ...ready, asked: ['friends'] }) })
+  await act(async () => { prompt()!.click() })
+  expect(socialAccess.setup).toHaveBeenCalledWith('apps')
+  expect(socialAccess.ask).toHaveBeenCalledTimes(1)
+  expect(room.asks()).toEqual([])
+  act(() => { update({ ...ready, friends: true }) })
+  expect(prompt()).toBeNull()
 })

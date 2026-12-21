@@ -64,6 +64,7 @@ test('says what Post to Social and watch party connections share', () => {
   expect(page).toContain('The button, title, episode and cover on Discord link to the party.')
   expect(page).toContain('Anyone with that link can join and follow your playback.')
   expect(page).toContain('silently connects to Social in the background and shares your verified Social profile, display name and avatar with other signed-in party participants.')
+  expect(page).toContain('If you choose Show friends from Social and allow it in Social, Stub can also recognize your friends in the room')
   expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).toContain('/settings#tracking')
 })
 

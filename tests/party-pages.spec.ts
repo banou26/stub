@@ -36,6 +36,11 @@ test.beforeAll(async () => {
       offerEveryLanguage(),
       preact({ jsxImportSource: '@emotion/react' }),
       { name: 'party-on-the-page', load: id => id === party ? `export * from ${JSON.stringify(join(ROOT, 'tests/party-grid-party.ts'))}` : undefined },
+      {
+        name: 'party-social',
+        enforce: 'pre',
+        resolveId: (source, importer) => source === '@fkn/lib/packages' && importer?.includes('/@banou/social/') ? join(ROOT, 'tests', 'party-social.ts') : undefined,
+      },
     ],
     build: { outDir: dir, rollupOptions: { input: join(ROOT, 'tests/party-pages.tsx'), output: { entryFileNames: 'page.js' } } },
   })
@@ -50,6 +55,27 @@ test.beforeEach(async ({ page }) => {
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
     return pathname === WATCH ? route.fulfill({ contentType: 'text/html', body: PAGE }) : route.fulfill({ path: join(dir, pathname) })
+  })
+})
+
+test('a Social friend becomes visible in an open room only after approval', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('spec.social', JSON.stringify({
+    ready: true, activity: false, posts: [], asked: [], friends: false,
+  })))
+  await page.goto(`${ORIGIN}${WATCH}?${VIEWS.host}&friends`)
+  const member = page.locator('[data-member="ann"]')
+  const button = page.getByRole('button', { name: 'Show friends from Social' })
+  await expect(button).toBeVisible()
+  await expect(member.locator('img, .friend')).toHaveCount(0)
+  await expect(member).toContainText('Alexandra')
+  await button.click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { specPopups: string[] }).specPopups)).toEqual(['/embed/apps'])
+  await expect(button).toHaveCount(0)
+  await expect(member.locator('.name')).toHaveText('Lex')
+  await expect(member.locator('.friend')).toHaveText('friend')
+  await expect(member.locator('img')).toHaveJSProperty('naturalWidth', 8)
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('spec.social')!))).toMatchObject({
+    friends: true, activity: false, posts: [],
   })
 })
 

@@ -140,7 +140,8 @@ const Privacy = () => (
     <p>
       If you are signed in to Social when you join or host a watch party, stub silently connects to Social in
       the background and shares your verified Social profile, display name and avatar with other signed-in party
-      participants.
+      participants. If you choose Show friends from Social and allow it in Social, Stub can also
+      recognize your friends in the room and show the names and pictures you see for them in Social.
     </p>
 
     <p>

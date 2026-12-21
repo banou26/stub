@@ -1,6 +1,7 @@
 import type { rooms } from '@fkn/lib'
 import type { PartyMessage } from '../src/party/protocol'
 
+import { social } from '@banou/social'
 import { encodePartyMessage } from '../src/party/protocol'
 import { createPartyStore } from '../src/party/store'
 
@@ -41,7 +42,7 @@ const join = async () => {
   return room
 }
 
-export const party = createPartyStore({ available: async () => true, create: async () => room, join })
+export const party = createPartyStore({ available: async () => true, create: async () => room, join }, undefined, query.has('friends') ? social : undefined)
 export { partyLink } from '../src/party/invite'
 
 const tell = (event: rooms.RoomEvent) => { for (const listener of listeners) listener(event) }

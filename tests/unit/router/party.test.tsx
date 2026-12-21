@@ -13,6 +13,13 @@ import { inviteFromHash } from '../../../src/party/invite'
 import { fakePresence } from '../party/fake-presence'
 import { api, fakeRoom, INVITE, memoryStorage } from '../party/fake-room'
 
+const access = vi.hoisted(() => ({
+  onAccess: vi.fn((_listener: (value: unknown) => void) => () => {}),
+  ask: vi.fn(),
+  setup: vi.fn(),
+}))
+vi.mock('../../../src/social', () => ({ social: access }))
+
 // the REAL store, over a fake room each test builds, behind the module the page imports
 const current = vi.hoisted(() => ({ store: undefined as unknown as PartyStore }))
 // lucide-react is CommonJS and requires react under node; no behaviour here
@@ -192,4 +199,45 @@ describe('the party page\'s invite link', () => {
     const host = await page('', store => store.join(INVITE))
     expect(host.querySelectorAll<HTMLInputElement>('.field input')[1]!.value).toBe(`https://stub.test/party#${INVITE}`)
   })
+})
+
+test('friends are requested only on a click, and the open roster follows grants and removal', async () => {
+  const sent = { ready: true, posts: [], activity: false, asked: [], friends: false }
+  const reply = Promise.withResolvers<void>()
+  const off = vi.fn()
+  let update: (answer: unknown) => void = () => {}
+  access.onAccess.mockImplementationOnce(listener => { update = listener; listener(sent); return off })
+  access.ask.mockReturnValueOnce(reply.promise)
+  const room = fakeRoom({ self: 'host', owner: 'host', members: ['host', 'guest'] })
+  const presence = fakePresence()
+  current.store = createPartyStore(api(room.room), memoryStorage(), presence.social)
+  const host = await page('', store => store.create())
+  const button = () => host.querySelector<HTMLButtonElement>('[data-party-friends]')
+  const row = () => host.querySelector('[data-member="guest"]')!
+  expect(button()?.textContent).toBe('Show friends from Social')
+  expect(access.ask).not.toHaveBeenCalled()
+  act(() => { button()!.click() })
+  expect(access.ask).toHaveBeenCalledWith({ friends: true })
+  expect(button()?.disabled).toBe(true)
+  expect(row().querySelector('.friend')).toBeNull()
+  await act(async () => {
+    update({ ...sent, friends: true })
+    presence.prove('guest', { displayName: 'Kai', friend: true, picture: 'data:image/png;base64,AAAA' })
+    reply.resolve()
+  })
+  await settle()
+  expect(button()).toBeNull()
+  expect(row().querySelector('.friend')?.textContent).toBe('friend')
+  expect(row().querySelector('.name')?.textContent).toBe('Kai')
+  expect(row().querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AAAA')
+  await act(async () => { update(sent); presence.prove('guest', null) })
+  await settle()
+  expect(button()?.disabled).toBe(false)
+  expect(row().querySelector('.friend, img')).toBeNull()
+  expect(row().textContent).not.toContain('Kai')
+  act(() => { update({ ready: false, reason: 'signed-out' }) })
+  expect(button()).toBeNull()
+  expect(access.ask).toHaveBeenCalledTimes(1)
+  unmount(hosts.pop()!)
+  expect(off).toHaveBeenCalledTimes(1)
 })
