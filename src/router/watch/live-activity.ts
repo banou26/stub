@@ -31,7 +31,7 @@ export const useWatchLiveActivity = (
 
   useEffect(() => {
     sessionRef.current?.updateMeta(meta)
-  }, [shared, title.uri, title.title, title.episodeName, title.singleFilm, title.cover, title.thumbnail, title.pausedLabel, title.buttonLabel])
+  }, [shared, title.watchPath, title.uri, title.title, title.episodeName, title.singleFilm, title.cover, title.thumbnail, title.pausedLabel, title.buttonLabel])
 
   useEffect(() => {
     if (!link || !sourceUri) return

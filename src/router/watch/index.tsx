@@ -1209,6 +1209,7 @@ const Watch = () => {
       },
     } : undefined)
   useWatchLiveActivity(playbackLink, selectedSourceUri, {
+    watchPath: `${getRoutePath(Route.WATCH, params)}?${search}`,
     uri: playing?.uri,
     title: playing?.titles?.at(0)?.title,
     episodeName: playingEpisode ? entryLabel(playing, playingEpisode) : undefined,

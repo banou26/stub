@@ -1,6 +1,8 @@
 import type { Access, LiveActivity, Social } from '@banou/social'
 
 import { nudgeOf } from '../party/playback'
+import { readPluginUris, writePluginUris } from '../utils/plugin-links'
+import { SHORT_PATH, shortenPath } from '../utils/share-link'
 import { httpsLink, titleLink } from './activity'
 
 /** Stub's application on the Discord Developer Portal, the one Discord shows the activity as. */
@@ -28,6 +30,8 @@ const MAX_LINK = 512
 
 /** Metadata describing the work and episode being watched. */
 export type WatchingMeta = {
+  /** The current watch route. Only the source list travels with it. */
+  watchPath?: string
   uri?: string | null
   title?: string | null
   episodeName?: string | null
@@ -54,6 +58,21 @@ const rateOf = ({ rate }: WatchingPlayback) => Number.isFinite(rate) && rate > 0
 const timeOf = ({ time }: WatchingPlayback) => Number.isFinite(time) && time >= 0 ? time : 0
 const known = (duration: number | undefined) => duration !== undefined && Number.isFinite(duration) && duration > 0 ? duration : undefined
 
+// Share package addresses only. A pasted server URL can contain credentials or a query.
+const packageAddress = (uri: string) =>
+  /^npm:(?:@[\w.-]+\/)?[\w.-]+(?:@[\w.+-]+)?$/.test(uri) ||
+  /^https:[\w.-]+(?::\d+)?(?:@[\w-]+)?$/.test(uri) ||
+  /^https-pkg:[\w.-]+(?::\d+)?\/[\w.-]+(?:@[\w.+-]+)?$/.test(uri)
+
+// Keep the episode and source IDs intact. Party fragments and unrelated query fields are private.
+const watchAddress = (path: string | undefined, origin: string) => {
+  if (!path?.startsWith('/watch/')) return
+  const url = URL.parse(path, origin)
+  if (url?.protocol !== 'https:' || !/^\/watch\/[^/]+\/[^/]+\/[^/]+$/.test(url.pathname)) return
+  const plugins = readPluginUris(url.href).filter(packageAddress)
+  return writePluginUris(url.pathname, plugins, origin)
+}
+
 /**
  * Builds a `@banou/social` `LiveActivity` of `kind` for the video being watched, or the chapter being read, or
  * `undefined` when no title is known yet, shown on Discord as Stub's own application, with canonical `https://` links.
@@ -75,9 +94,15 @@ export const watchingActivityOf = (
     ? paused && { position: 0, paused }
     : { position: timeOf(input), ...duration ? { duration } : {}, rate: rateOf(input), ...paused ? { paused } : {} }
 
-  const titleUrl = (max: number) => input.uri ? titleLink(input.uri, title, origin, max) : undefined
-  const fieldUrl = titleUrl(MAX_FIELD_LINK)
-  const pageUrl = titleUrl(MAX_LINK)
+  const watch = kind === 'watching' ? watchAddress(input.watchPath, origin) : undefined
+  const code = watch && watch.length > MAX_FIELD_LINK ? shortenPath(watch.slice(origin.length)) : undefined
+  const activityUrl = (max: number) => {
+    if (watch && watch.length <= max) return watch
+    if (code && origin.length + SHORT_PATH.length + code.length <= max) return origin + SHORT_PATH + code
+    return input.uri ? titleLink(input.uri, title, origin, max) : undefined
+  }
+  const fieldUrl = activityUrl(MAX_FIELD_LINK)
+  const pageUrl = activityUrl(MAX_LINK)
   const image = [input.cover, input.thumbnail].map(url => url ? httpsLink(url, MAX_LINK) : undefined).find(Boolean)
 
   return {
@@ -85,6 +110,7 @@ export const watchingActivityOf = (
     title,
     ...(detail ? { detail } : {}),
     ...(fieldUrl ? { titleLink: fieldUrl } : {}),
+    ...(detail && watch && fieldUrl ? { detailLink: fieldUrl } : {}),
     ...(image ? { image, imageText: title, ...(fieldUrl ? { imageLink: fieldUrl } : {}) } : {}),
     ...(pageUrl ? { link: pageUrl } : {}),
     ...(pageUrl && input.buttonLabel.trim() ? { buttons: [{ label: input.buttonLabel, url: pageUrl }] } : {}),

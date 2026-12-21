@@ -59,7 +59,7 @@ test('the Social shelf keeps the selection without a separate copy of the artwor
 test('says what Post to Social and watch party connections share', () => {
   const { host, text: page } = text()
   expect(page).toContain('stub posts to your Social page each time a save in a title\'s tracking row starts it, raises its episode count or completes it: the title, its cover, the episode and a link to its page on stub.')
-  expect(page).toContain('If you turn on Share live activity on Social in Settings, under Tracking, and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it: the title, the episode, its picture, your playback progress and a link to its page on stub.')
+  expect(page).toContain('If you turn on Share live activity on Social in Settings, under Tracking, and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it: the title, the episode, its picture, your playback progress and a link to the watch page. The link includes the selected source and the plugin addresses in your URL.')
   expect(page).toContain('A title your choices keep out is not shared, as it would not be posted, and a change to them applies at once.')
   expect(page).toContain('silently connects to Social in the background and shares your verified Social profile, display name and avatar with other signed-in party participants.')
   expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).toContain('/settings#tracking')
@@ -68,7 +68,7 @@ test('says what Post to Social and watch party connections share', () => {
 // the owner's words of 2026-12-12, right after what a video shares; src/router/read/live-activity.ts keeps them
 test("says a chapter read in stub's reader is shared the same way, from the first scroll, and never where you are in it", () => {
   const { text: page } = text()
-  expect(page).toContain("a link to its page on stub. A chapter you read in stub's reader is shared the same way, from your first scroll in it until two minutes pass without one, then as paused for two more minutes: the book, the chapter's number, the book's cover and a link to its page on stub, and never where you are in the chapter. A title your choices")
+  expect(page).toContain("the plugin addresses in your URL. A chapter you read in stub's reader is shared the same way, from your first scroll in it until two minutes pass without one, then as paused for two more minutes: the book, the chapter's number, the book's cover and a link to its page on stub, and never where you are in the chapter. A title your choices")
 })
 
 // the owner's answer of 2026-12-09: Light Novels left the switches, and a novel is never posted

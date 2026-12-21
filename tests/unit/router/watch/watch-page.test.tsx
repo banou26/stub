@@ -2791,6 +2791,21 @@ test('before every source answered, a save hands the poster no labels, so with a
   expect(isPosted(readSocialChoices(), 'watched', saved), 'none held, every video switch on').toBe(true)
 })
 
+test('live activity follows the current watch address, including a change to just the plugin list', async () => {
+  search = 'plugins=https:spec.test&plugins=npm:@spec/source&t=50'
+  const { rerender } = await atTheEnd()
+  Object.assign(media, { titles: [{ title: 'A show' }], settled: true })
+  rerender()
+  await report({ paused: false, time: 10 })
+  await settle()
+  const path = 'https://stub.fkn.app' + watchPath(2, 'cr:GX2')
+  expect(shares.sets.at(-1)?.link).toBe(path + '?plugins=https:spec.test,npm:@spec/source')
+  search = 'plugins=https:spec.test'
+  rerender()
+  await settle()
+  expect(shares.sets.at(-1)?.buttons?.[0]?.url).toBe(path + '?plugins=https:spec.test')
+})
+
 test("live activity shares a title as Post to Social would post its watch, by the media's own labels", async () => {
   const settled = { titles: [{ title: 'A show' }], genres: ['Action'], tags: ['Gore'], spoilerTags: ['Twist'], isAdult: false, settled: true }
   const adult = { ...settled, isAdult: true }

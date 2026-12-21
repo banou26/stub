@@ -10,6 +10,7 @@ import {
   watchingActivityOf,
   type WatchingMeta,
 } from '../../../src/social/live-activity'
+import { expandPath } from '../../../src/utils/share-link'
 import { ALLOWED, fakeLive } from './fake-live'
 
 const ORIGIN = 'https://stub.fkn.app'
@@ -51,6 +52,42 @@ describe('watchingActivityOf', () => {
       playback: { position: 120, duration: 1440, rate: 2 },
       discord: DISCORD,
     })
+  })
+
+  test('all live video links open the episode, selected source and plugin list', () => {
+    const watchPath = '/watch/ag:(anilist:212888,anizip:20077,kitsu:50743,mal:64340,offline:mal-64340)/ag:(anizip:20077-12,kitsu:403772)/extsrc:2197009?plugins=https:stub.plugins.banou.dev,npm:@banou/stub-jellyfin'
+    const origin = 'https://anime.fkn.app'
+    const meta = { ...BASE_META, watchPath, paused: false, time: 10, rate: 1 }
+    const activity = watchingActivityOf(meta, origin)!
+    for (const link of [activity.link, activity.titleLink, activity.detailLink, activity.imageLink, activity.buttons?.[0]?.url]) {
+      expect(link).toBe(origin + watchPath)
+    }
+    expect(watchingActivityOf(meta, ORIGIN, 'reading')?.link).toBe(PAGE)
+    expect(watchingActivityOf(meta, 'http://localhost:4560')?.link).toBeUndefined()
+  })
+
+  test('a long watch link still opens the full address within each Discord field limit', () => {
+    const segment = (n: number) => Array.from({ length: n }, (_, i) => `anilist:${12340 + i}`).join(',')
+    for (const count of [19, 40]) {
+      const watchPath = `/watch/ag:(${segment(count)})/ag:(mal:21-12)/cr:123?plugins=https:stub.plugins.banou.dev`
+      const meta = { ...BASE_META, watchPath, paused: false, time: 10, rate: 1 }
+      const activity = watchingActivityOf(meta, ORIGIN)!
+      for (const [link, max] of [[activity.titleLink, 256], [activity.buttons?.[0]?.url, 512]] as const) {
+        expect(link!.length).toBeLessThanOrEqual(max)
+        if ((ORIGIN + watchPath).length <= max) expect(link).toBe(ORIGIN + watchPath)
+        else expect(expandPath(link!.slice(ORIGIN.length + 3))).toBe(watchPath)
+      }
+    }
+  })
+
+  test('only a watch route can replace a title link, with no party fragment or unrelated query fields', () => {
+    const meta = { ...BASE_META, paused: false, time: 10, rate: 1 }
+    for (const watchPath of ['https://example.test/other', '//example.test/watch/a/b/c', '/watch/../settings']) {
+      expect(watchingActivityOf({ ...meta, watchPath }, ORIGIN)?.link).toBe(PAGE)
+    }
+    const path = '/watch/ag:(anilist:21)/ag:(anilist:21-2)/cr:GX2'
+    const watchPath = path + '?plugins=npm:@spec/source&token=private&plugins=https:spec.test,https://user:secret@private.test#room-key'
+    expect(watchingActivityOf({ ...meta, watchPath }, ORIGIN)?.link).toBe(ORIGIN + path + '?plugins=https:spec.test,npm:@spec/source')
   })
 
   test('omits episode detail for a single film, and paused carries the word for it, which Social shows after the detail', () => {
