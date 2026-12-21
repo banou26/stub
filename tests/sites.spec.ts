@@ -785,14 +785,16 @@ test('a Popular row draws nothing while JustWatch is off, rather than the store\
 // through the page; the fake answers The Boys as JustWatch did for the countries asked
 test.describe('in Toronto', () => {
   test.use({ timezoneId: 'America/Toronto' })
-  const primeOffer = async (page: Page, country: string) => {
+  const primeOffer = async (page: Page, country: 'CA' | 'GB') => {
     await page.goto(at('127.0.0.1', '/title/jw:78125-104253'))
     const badge = page.locator('.origins .origin[title="Prime Video"]')
     await expect(badge).toBeVisible()
-    await expect(badge).not.toHaveAttribute('href')
+    const host = country === 'CA' ? 'app.primevideo.com' : 'watch.amazon.co.uk'
+    await expect(badge).toHaveAttribute('href', `https://${host}/detail?gti=amzn1.dv.gti.9ab600aa-6625-b547-cfc0-190e3ad8a27d`)
+    await expect(badge).toHaveAttribute('target', '_blank')
     expect(await page.evaluate(() => (globalThis as { specPrimeCountry?: string }).specPrimeCountry)).toBe(country)
     await expect(page.locator('.episode .src').first()).toHaveAttribute('href', /^\/watch\/.+\/amazon:amzn1\.dv\.gti\./)
-    await expect(page.locator('a[href*="primevideo.com"], a[href*="amazon.co.uk"]')).toHaveCount(0)
+    await expect(page.locator('.episode a[href*="primevideo.com"], .episode a[href*="amazon.co.uk"]')).toHaveCount(0)
   }
 
   test('Prime Video uses Canada by default and plays inside Stub', async ({ page }) => primeOffer(page, 'CA'))
