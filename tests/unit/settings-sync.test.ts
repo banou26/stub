@@ -21,7 +21,7 @@ import { COUNTRY_KEY as COUNTRY, readPickedCountry } from '../../src/sources/cou
 import { CARRIED_LANGUAGE_KEY, LANGUAGE_KEY as LANGUAGE, pickLanguage, readPickedLanguage, resumeLanguagePick } from '../../src/i18n/languages'
 import { DISPLAY_MODE_KEY, readDisplayMode } from '../../src/router/search/display'
 import { COMPACT_PREFS_KEY, viewerPrefs } from '../../src/tracking/compact-prefs'
-import { SOCIAL_CATEGORIES_KEY as POSTED, SOCIAL_NEVER_KEY as NEVER } from '../../src/social/choices'
+import { SOCIAL_CATEGORIES_KEY as POSTED, SOCIAL_NEVER_KEY as NEVER, DISCORD_PARTY_KEY } from '../../src/social/choices'
 import { READER_AMBIENT_KEY as READER_AMBIENT, READER_DISPLAY_KEY as READER_DISPLAY, READER_MODE_KEY as READER_MODE, READER_WIDTH_KEY as READER_WIDTH } from '../../src/utils/reader-view'
 import { fknTrackerCloud } from '../../src/tracking/fkn-cloud'
 import { fknWorld, mutex } from './tracking/fkn-fake'
@@ -428,7 +428,8 @@ describe('settings on the FKN account', () => {
     await anime.sync.check()
     await anime.set(POSTED, '{"series":false,"manga":true}')
     await anime.set(NEVER, '["Gore","18+"]')
-    const choices = { [POSTED]: '{"series":false,"manga":true}', [NEVER]: '["Gore","18+"]' }
+    await anime.set(DISCORD_PARTY_KEY, 'on')
+    const choices = { [DISCORD_PARTY_KEY]: 'on', [POSTED]: '{"series":false,"manga":true}', [NEVER]: '["Gore","18+"]' }
     expect(fileOf(world, 'alice')).toEqual(choices)
 
     const older = tab(world.browser({ account: 'alice' }), undefined, undefined, KEYS_0_0_119)

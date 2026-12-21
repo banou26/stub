@@ -487,6 +487,26 @@ describe('Share live activity on Social', () => {
     }
   }
 
+  test('Discord party invites are a separate opt-in after Social permits live activity', async () => {
+    social.installed = true
+    const { host } = await render()
+    const toggle = () => host.querySelector<HTMLInputElement>('[data-setting="discord-party"] input[role="switch"]')
+    expect(toggle()).toBeNull()
+    social.access = { ...NOTHING, activity: true }
+    social.tell()
+    await settle()
+    expect(toggle()?.hasAttribute('checked')).toBe(false)
+    await act(() => {
+      Object.assign(toggle()!, { checked: true })
+      toggle()!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(stored.get('stub.social.discord-party')).toBe('on')
+    expect(social.asks).toEqual([])
+    await liveElements(host).press(false)
+    expect(toggle()).toBeNull()
+    expect(stored.has('stub.social.discord-party')).toBe(false)
+  })
+
   test('shown off when not installed, installs Social and opens it on the ask only when pressed on, and stops when turned off', async () => {
     const { host } = await render()
     const live = liveElements(host)

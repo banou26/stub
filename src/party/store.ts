@@ -26,7 +26,7 @@ export type PartyEndReason = rooms.RoomEnd['reason'] | 'host-left'
 export type PartyState =
   | { status: 'idle' }
   | { status: 'joining', invite: string }
-  | { status: 'active', role: PartyRole, invite: string, members: number, self: string, owner: string }
+  | { status: 'active', role: PartyRole, invite: string, members: number, self: string, owner: string, automatic?: true }
   | { status: 'ended', reason: PartyEndReason }
   | { status: 'failed', code: rooms.RoomsErrorCode | 'unknown' }
 
@@ -67,6 +67,8 @@ export type PartyStore = {
    */
   onMessage: (listener: (message: PartyMessage, meta: PartyMessageMeta) => void) => () => void
   create: () => Promise<void>
+  /** Host for one shared video only if idle. The disposer cancels a pending start or ends only this room. */
+  hostActivity: (path: string, changed: (invite?: string) => void) => () => void
   join: (invite: string) => Promise<void>
   leave: () => Promise<void>
   /** Rejoin whatever this tab was in before a reload, inside the api's hold. Silent when there was nothing. */
@@ -417,7 +419,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     }
   }
 
-  const attach = async (joined: Room) => {
+  const attach = async (joined: Room, automatic = false) => {
     room = joined
     const role = roleIn(joined)
     names.clear()
@@ -428,8 +430,8 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     showPositions = true
     chosen = {}
     partyTracks = {}
-    setState({ status: 'active', role, invite: joined.invite, members: 1, self: joined.self.id, owner: joined.owner })
-    remember(joined.invite)
+    setState({ status: 'active', role, invite: joined.invite, members: 1, self: joined.self.id, owner: joined.owner, ...automatic && { automatic: true as const } })
+    if (!automatic) remember(joined.invite)
     // Social hears the room's members and its own frames itself, carried in the party's messages
     presence = social?.presence(joined, {
       wrap: frame => encodePartyMessage({ t: 'social', p: frame }),
@@ -440,7 +442,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     })
     presence?.on(notifyPresence)
 
-    unlisten = await joined.on(event => {
+    const unsubscribe = await joined.on(event => {
       if (room !== joined) return
       switch (event.type) {
         case 'message': {
@@ -535,7 +537,8 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
         }
       }
     })
-    if (room !== joined) { unlisten(); unlisten = undefined; return }
+    if (room !== joined) return unsubscribe()
+    unlisten = unsubscribe
 
     if (role === 'host') heartbeat = setInterval(() => send(whereWeAre()), STATE_HEARTBEAT_MS)
     if (role === 'guest') {
@@ -553,6 +556,42 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
       forget()
       setState({ status: 'ended', reason })
     })
+  }
+
+  const hostActivity: PartyStore['hostActivity'] = (path, changed) => {
+    if (state.status !== 'idle' || !isWatchPath(path)) return () => {}
+    const idle = state
+    let cancelled = false
+    let owned: Room | undefined
+    const ended = () => {
+      if (room === owned) return
+      stateListeners.delete(ended)
+      changed(undefined)
+    }
+    const stop = () => {
+      cancelled = true
+      stateListeners.delete(ended)
+      if (!owned || room !== owned) return
+      detach()
+      setState({ status: 'idle' })
+      void owned.leave().catch(() => {})
+    }
+    const start = async () => {
+      const created = await api.create()
+      // A person joining or starting another room while create was pending always wins.
+      if (cancelled || state !== idle || roleIn(created) !== 'host') return created.leave()
+      owned = created
+      heard.clear()
+      snapshot.path = path
+      snapshot.y = 0
+      snapshot.playback = undefined
+      await attach(created, true)
+      if (cancelled || room !== created) return
+      stateListeners.add(ended)
+      changed(created.invite)
+    }
+    void start().catch(stop)
+    return stop
   }
 
   const may = (control: Control) => state.status === 'active' && (state.role === 'host' || allowed(grants, state.self, control))
@@ -592,6 +631,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     // Everyone may send, because everyone may talk. What keeps steering the host's is the class check
     // on receipt above, and what keeps a room civil is the host's `kick` and `ban`.
     create: () => open(undefined, () => api.create()),
+    hostActivity,
     join: invite => open(invite, () => api.join(invite)),
     resume: async () => {
       const invite = remembered()

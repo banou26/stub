@@ -49,9 +49,12 @@ test.beforeAll(async () => {
     plugins: [{
       name: 'watch-stage-fakes',
       enforce: 'pre',
-      resolveId: (source, importer) => (importer === PLUGIN_PLAYER || importer === SOURCE_CHECK) && source === '@fkn/lib'
-        ? join(ROOT, 'tests', 'watch-stage-packages.ts')
-        : importer ? swaps[resolve(dirname(importer), source)] : undefined,
+      load: id => id === join(ROOT, 'src/party/index.ts') ? `export * from ${JSON.stringify(join(ROOT, 'tests/watch-stage-party.ts'))}` : undefined,
+      resolveId: (source, importer) => source === '@fkn/lib/packages' && importer?.includes('/@banou/social/')
+        ? join(ROOT, 'tests', 'fake-social.ts')
+        : (importer === PLUGIN_PLAYER || importer === SOURCE_CHECK) && source === '@fkn/lib'
+          ? join(ROOT, 'tests', 'watch-stage-packages.ts')
+          : importer ? swaps[resolve(dirname(importer), source)] : undefined,
     }],
     // the app's two entries, named alike so they replace its index.html and embed.html
     build: {
@@ -78,7 +81,7 @@ const serve = async (page: Page) => {
   await page.route('**/*', route => route.abort())
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
-    return pathname.startsWith('/watch/') ? route.fulfill({ contentType: 'text/html', body: PAGE })
+    return pathname.startsWith('/watch/') || pathname === '/party' ? route.fulfill({ contentType: 'text/html', body: PAGE })
       : pathname === '/embed.html' ? route.fulfill({ contentType: 'text/html', body: EMBED })
       : route.fulfill({ path: join(dir, pathname) })
   })
@@ -271,6 +274,38 @@ const prepared = async (page: Page) => await pluginFrame(page)?.evaluate(() => (
 // what the player tells the package, as its own document would
 const playerSays = (page: Page, type: string) => pluginPlayer(page)!.evaluate(([type, origin]) => { parent.postMessage({ type }, origin!) }, [type, PLUGIN_ORIGIN])
 const NEXT_RELEASE = { uri: `${PLUGIN_SOURCE_ORIGIN}:2`, url: 'plugin-stream://stage2' }
+
+test('Watch on Stub joins the host from a second tab and follows the playing episode', async ({ context, page }) => {
+  test.setTimeout(60_000)
+  await serve(page)
+  await page.addInitScript(origin => {
+    if (location.origin !== origin) return
+    localStorage.setItem('stub.social.discord-party', 'on')
+    localStorage.setItem('spec.social', JSON.stringify({ ready: true, activity: true, posts: [], asked: [] }))
+  }, ORIGIN)
+  const buttonUrl = (tab: Page) => tab.evaluate(() => {
+    const entries = (window as unknown as { specActivities?: ({ buttons: { url: string }[] } | null)[] }).specActivities
+    return entries?.at(-1)?.buttons[0]?.url
+  })
+  const path = pluginWatchPath(1)
+  await page.goto(ORIGIN + path + '?plugins=' + STAGE_PLUGIN + '&private=hidden')
+  await expect.poll(() => !!pluginPlayer(page)).toBe(true)
+  expect(await buttonUrl(page)).toBeUndefined()
+  await playerSays(page, 'play')
+  await expect(page.locator('body')).toHaveAttribute('data-party', 'host')
+  await expect.poll(() => buttonUrl(page)).toMatch(/^https:\/\/stage\.test\/party\?plugins=npm:@spec\/stage-player#/)
+  const guest = await context.newPage()
+  await serve(guest)
+  await guest.goto((await buttonUrl(page))!)
+  await expect(guest.locator('body')).toHaveAttribute('data-party', 'guest')
+  await expect(guest).toHaveURL(ORIGIN + path, { timeout: 15_000 })
+  await expect.poll(() => !!pluginPlayer(guest)).toBe(true)
+  await playerSays(guest, 'play')
+  await expect.poll(() => buttonUrl(guest)).toBe(ORIGIN + path)
+  await playerSays(page, 'end')
+  await expect(guest.locator('body')).toHaveAttribute('data-party', 'ended')
+  await expect.poll(() => buttonUrl(page)).toBeUndefined()
+})
 
 // APP-1353: the next episode's release, prepared ahead over the real connection to the package. Each episode runs 40 s,
 // so stub asks at 32 s, by its own clock once the player said 31.5 s, and once for that release.

@@ -8,7 +8,7 @@ import { PARTY_PATH } from '../party/invite'
 import { isWatchPath } from '../party/protocol'
 import { getRoutePath, getRouterRoutePath, Route } from '../router/path'
 import { useParty, usePartyMessages } from '../party/use-party'
-import { withoutPluginUris } from '../utils/plugin-links'
+import { partyPath } from '../party/path'
 
 // Where the host is, followed. Mounted once at the router root, so it outlives every page: a party
 // is joined on one page and continues on the next.
@@ -38,7 +38,7 @@ const PartySync = () => {
   const state = useParty()
   const [location, navigate] = useLocation()
   const search = useSearch()
-  const path = withoutPluginUris(search ? `${location}?${search}` : location)
+  const path = partyPath(state, location, search)
   const role = state.status === 'active' ? state.role : undefined
 
   // The host: every move goes out, and the latest is what a joiner is told. Except the party's own
@@ -50,7 +50,7 @@ const PartySync = () => {
   // carrying the finished query, would be refused.
   const [chapter] = useRoute(getRouterRoutePath(Route.READ))
   const [book] = useRoute(getRouterRoutePath(Route.READ_BOOK))
-  const atTheDoor = location === PARTY_PATH || chapter || book
+  const atTheDoor = location === PARTY_PATH || chapter || book || (state.status === 'active' && state.automatic && !isWatchPath(location))
   const searching = location === getRoutePath(Route.SEARCH)
   // A watch page's scroll stays the host's: below the player are the sources, and a guest dragged down
   // to them would lose the video the party is watching, so a joiner lands on the player.

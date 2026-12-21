@@ -117,6 +117,11 @@ const Privacy = () => (
       Discord there. It clears when playback ends or you leave the page, and turning the switch off stops sharing.
     </p>
     <p>
+      If you turn on automatic watch parties in Tracking, Stub creates a party when you play a video
+      shared through live activity. The Watch on Stub button on Discord includes the party invite.
+      Anyone with that link can join and follow your playback. Stub keeps parties you start yourself private.
+    </p>
+    <p>
       If you are signed in to Social when you join or host a watch party, stub silently connects to Social in
       the background and shares your verified Social profile, display name and avatar with other signed-in party
       participants.

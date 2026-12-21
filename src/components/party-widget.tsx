@@ -23,7 +23,9 @@ import PartyAvatar from './party-avatar'
 import PartyGrants, { CONTROL_LABEL, StatusIcon } from './party-grants'
 import PartyTracks from './party-tracks'
 import { switchStyle } from './switch-style'
-import { readPluginUris, withoutPluginUris, writePluginUris } from '../utils/plugin-links'
+import { memberLabel } from './party-chat'
+import { partyPath } from '../party/path'
+import { readPluginUris, writePluginUris } from '../utils/plugin-links'
 
 const buttonStyle = css`
   display: flex;
@@ -183,6 +185,11 @@ const menuStyle = css`
     cursor: pointer;
   }
 
+  details { margin-top: 1rem; max-height: 14rem; overflow-y: auto; }
+  summary { cursor: pointer; padding-block: 0.6rem; }
+  .guest { display: flex; align-items: center; gap: 0.6rem; margin-block: 0.4rem; }
+  .guest > bdi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
   .actions {
     display: flex;
     gap: 0.6rem;
@@ -248,7 +255,7 @@ const PartyWidget = () => {
   const [roster, setRoster] = useState<PartyMember[]>([])
   const [page, navigate] = useLocation()
   const search = useSearch()
-  const here = withoutPluginUris(search ? `${page}?${search}` : page)
+  const here = partyPath(state, page, search)
   // Play for everyone and the host's count read the store, which moves on these and re-renders nothing
   const [, heard] = useState(0)
   usePartyMessages(message => { if (message.t === 'nav' || message.t === 'state' || message.t === 'status' || message.t === 'name') heard(n => n + 1) })
@@ -381,8 +388,20 @@ const PartyWidget = () => {
                   <PartyGrants page={watching}/>
                   {positions}
                   <PartyTracks/>
+                  {state.automatic && roster.length > 1 && (
+                    <details>
+                      <summary>{intl.formatMessage({ id: 'In the party ({count})', defaultMessage: 'In the party ({count})' }, { count: roster.length })}</summary>
+                      {roster.filter(member => !member.self).map(member => (
+                        <div className="guest" key={member.id} role="group" aria-labelledby={`guest-${member.id}`}>
+                          <bdi id={`guest-${member.id}`}>{memberLabel(intl, { from: member.id, name: member.name, self: false }, state.owner)}</bdi>
+                          <button type="button" onClick={() => { void party.kick(member.id) }}>{intl.formatMessage({ id: 'Kick', defaultMessage: 'Kick' })}</button>
+                          <button type="button" onClick={() => { void party.ban(member.id) }}>{intl.formatMessage({ id: 'Ban', defaultMessage: 'Ban' })}</button>
+                        </div>
+                      ))}
+                    </details>
+                  )}
                   <div className="actions">
-                    <button type="button" className="primary" onClick={toParty}><Users size={14}/> {toPartyLabel}</button>
+                    {!state.automatic && <button type="button" className="primary" onClick={toParty}><Users size={14}/> {toPartyLabel}</button>}
                     <button type="button" onClick={() => { void party.leave(); setOpen(false) }}><LogOut size={14}/> {intl.formatMessage({ id: 'End party', defaultMessage: 'End party' })}</button>
                   </div>
                 </>

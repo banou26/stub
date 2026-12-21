@@ -12,9 +12,7 @@ import { toHostTime, toLocalTime } from '../party/clock'
 import { HAVE_FUTURE_DATA, readiness, STATUS_CHECK_MS } from '../party/status'
 import { nextMine, trackToSelect } from '../party/tracks'
 import { useParty, usePartyMessages } from '../party/use-party'
-import { withoutPluginUris } from '../utils/plugin-links'
-
-const here = () => withoutPluginUris(location.pathname + location.search)
+import { partyPath } from '../party/path'
 
 /**
  * The watch page's half of playback sync, over whichever player the page has up.
@@ -45,6 +43,7 @@ const byPerson = () => navigator.userActivation?.isActive ?? true
 
 const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, tracks?: TracksLink }) => {
   const state = useParty()
+  const here = () => partyPath(state, location.pathname, location.search)
   const role = state.status === 'active' ? state.role : undefined
   const following = party.following()
   // where the host was when it last said, on this clock, so a re-apply later is moved forward by the

@@ -7,7 +7,7 @@ import { useIntl } from 'react-intl'
 import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-select'
 import { site } from '../../site'
 import { social } from '../../social'
-import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readSocialChoices, setNeverPosted, setPosted, watchSocialChoices, type PostCategory } from '../../social/choices'
+import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readDiscordParty, readSocialChoices, setDiscordParty, setNeverPosted, setPosted, watchDiscordParty, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
 import { Switch, switchesStyle } from './playback'
@@ -32,6 +32,7 @@ export const TrackingSection = () => {
   const [access, setAccess] = useState<Access>()
   const [pressed, setPressed] = useState<boolean>()
   const [livePressed, setLivePressed] = useState<boolean>()
+  const discordParty = useSetting(readDiscordParty, watchDiscordParty)
   const { posted, never } = useSetting(readSocialChoices, watchSocialChoices)
 
   useEffect(() => social.onAccess(setAccess), [])
@@ -49,6 +50,7 @@ export const TrackingSection = () => {
   }
 
   const pressLive = (on: boolean) => {
+    if (!on && discordParty) setDiscordParty(false)
     const answered = on ? social.ask({ activity: true }) : social.stop('activity')
     setLivePressed(on)
     void answered.then(() => setLivePressed(undefined))
@@ -123,6 +125,13 @@ export const TrackingSection = () => {
         </Switch>
         {liveAsked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
       </div>
+      {liveOn && ready?.activity && (
+        <div data-setting="discord-party" css={css`margin-inline-start: 2.4rem;`}>
+          <Switch on={discordParty} set={setDiscordParty}>
+            {intl.formatMessage({ id: 'Start watch parties and share invites on Discord', defaultMessage: 'Start watch parties and share invites on Discord' })}
+          </Switch>
+        </div>
+      )}
       {on || liveOn ? (
         <div className="row" data-setting="social-never">
           <FilterSelect

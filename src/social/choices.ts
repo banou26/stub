@@ -168,3 +168,20 @@ export const watchSocialChoices = (listener: () => void): () => void => {
   const stops = [settings.watch(SOCIAL_CATEGORIES_KEY, listener), settings.watch(SOCIAL_NEVER_KEY, listener)]
   return () => { for (const stop of stops) stop() }
 }
+
+/** Opt in to creating a temporary party for each video shared through live activity. */
+export const DISCORD_PARTY_KEY = 'stub.social.discord-party'
+
+/** Only an explicit yes allows new rooms. */
+export const readDiscordParty = () => settings.getItem(DISCORD_PARTY_KEY) === 'on'
+
+/** Keep the preference with the other Social choices, never a room invite. */
+export const setDiscordParty = (on: boolean) => {
+  try {
+    if (on) settings.setItem(DISCORD_PARTY_KEY, 'on')
+    else settings.removeItem(DISCORD_PARTY_KEY)
+  } catch {}
+}
+
+/** Follow edits here, in another tab or on the same account. */
+export const watchDiscordParty = (listener: () => void) => settings.watch(DISCORD_PARTY_KEY, listener)

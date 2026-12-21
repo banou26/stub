@@ -9,7 +9,7 @@ import { party } from '../party'
 import { groupMarkers, hostPosition, partyMarkers } from '../party/positions'
 import { clockText } from '../party/protocol'
 import { useParty, usePartyMessages } from '../party/use-party'
-import { withoutPluginUris } from '../utils/plugin-links'
+import { partyPath } from '../party/path'
 import { memberLabel } from './party-chat'
 
 const rail = css`
@@ -200,6 +200,6 @@ export const PartyPositions = ({ link, embed }: Props) => {
   const state = useParty()
   const shared = state.status === 'active' && state.members > 1
   if (!shared || !party.showPositions()) return null
-  const path = withoutPluginUris(location.pathname + location.search)
+  const path = partyPath(state, location.pathname, location.search)
   return <Positions key={path} path={path} link={link} embed={embed} owner={state.owner} members={state.members}/>
 }

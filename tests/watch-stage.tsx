@@ -8,6 +8,8 @@ import { Route, Router } from 'wouter'
 
 import { intl } from '../src/i18n'
 import Watch from '../src/router/watch'
+import Party from '../src/router/party'
+import PartySync from '../src/components/party-sync'
 import { getRouterRoutePath, Route as Routes } from '../src/router/path'
 import { CHAPTERLESS_ON_CRUNCHYROLL, CHAPTERLESS_PLUGIN, STAGE_MEDIA, PLUGIN_SOURCE_MEDIA, PLUGIN_SOURCE_ORIGIN, stageEpisode, pluginEpisode } from './watch-stage-media'
 
@@ -75,6 +77,8 @@ render(
   <RawIntlProvider value={intl}>
     <Provider value={client}>
       <Router>
+        <PartySync/>
+        <Route path={getRouterRoutePath(Routes.PARTY)} component={Party}/>
         <Route path={getRouterRoutePath(Routes.WATCH)} component={Watch}/>
       </Router>
     </Provider>

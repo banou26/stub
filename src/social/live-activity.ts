@@ -1,5 +1,7 @@
 import type { Access, LiveActivity, Social } from '@banou/social'
+import type { PartyStore } from '../party/store'
 
+import { partyLink } from '../party/invite'
 import { nudgeOf } from '../party/playback'
 import { readPluginUris, writePluginUris } from '../utils/plugin-links'
 import { SHORT_PATH, shortenPath } from '../utils/share-link'
@@ -32,6 +34,7 @@ const MAX_LINK = 512
 export type WatchingMeta = {
   /** The current watch route. Only the source list travels with it. */
   watchPath?: string
+  discordParty?: boolean
   uri?: string | null
   title?: string | null
   episodeName?: string | null
@@ -83,6 +86,7 @@ export const watchingActivityOf = (
   input: WatchingMeta & WatchingPlayback,
   origin: string,
   kind: WatchingKind = 'watching',
+  invite?: string,
 ): LiveActivity | undefined => {
   const title = input.title?.trim()
   if (!title) return undefined
@@ -103,6 +107,13 @@ export const watchingActivityOf = (
   }
   const fieldUrl = activityUrl(MAX_FIELD_LINK)
   const pageUrl = activityUrl(MAX_LINK)
+  // Only the action is an invitation. Never put the room key in a query, a shortened path or an image link.
+  let buttonUrl = pageUrl
+  if (input.discordParty && watch && invite) {
+    const link = partyLink(origin, invite)
+    const withSources = writePluginUris(link, readPluginUris(watch), origin)
+    buttonUrl = httpsLink(withSources, MAX_LINK) ?? httpsLink(link, MAX_LINK) ?? pageUrl
+  }
   const image = [input.cover, input.thumbnail].map(url => url ? httpsLink(url, MAX_LINK) : undefined).find(Boolean)
 
   return {
@@ -113,7 +124,7 @@ export const watchingActivityOf = (
     ...(detail && watch && fieldUrl ? { detailLink: fieldUrl } : {}),
     ...(image ? { image, imageText: title, ...(fieldUrl ? { imageLink: fieldUrl } : {}) } : {}),
     ...(pageUrl ? { link: pageUrl } : {}),
-    ...(pageUrl && input.buttonLabel.trim() ? { buttons: [{ label: input.buttonLabel, url: pageUrl }] } : {}),
+    ...(buttonUrl && input.buttonLabel.trim() ? { buttons: [{ label: input.buttonLabel, url: buttonUrl }] } : {}),
     ...(playback ? { playback } : {}),
     discord: { applicationId: STUB_DISCORD_APPLICATION_ID, name: 'Stub', show: 'title' },
   }
@@ -132,7 +143,7 @@ export const watchingActivityOf = (
  */
 export const createLiveActivitySession = (
   calls: Pick<Social, 'activity' | 'onAccess' | 'access'>,
-  { origin, now = Date.now, kind = 'watching' }: { origin: () => string, now?: () => number, kind?: WatchingKind },
+  { origin, now = Date.now, kind = 'watching', party }: { origin: () => string, now?: () => number, kind?: WatchingKind, party?: Pick<PartyStore, 'hostActivity'> },
 ) => {
   const live = calls.activity()
   let disposed = false
@@ -148,10 +159,24 @@ export const createLiveActivitySession = (
   let readAt = 0
   let heard = 0
 
-  const hide = () => {
+  let invite: string | undefined
+  let stopParty: (() => void) | undefined
+  const release = () => {
+    invite = undefined
+    stopParty?.()
+    stopParty = undefined
+  }
+
+  // A pause may outlast its public activity. Guests stay connected while the player is open.
+  const hideActivity = () => {
     clearTimeout(pause)
     if (shows !== 'nothing') live.set(null)
     shows = 'nothing'
+  }
+
+  const hide = () => {
+    release()
+    hideActivity()
   }
 
   const hear = (next: Access) => {
@@ -167,7 +192,7 @@ export const createLiveActivitySession = (
     void calls.access().then(next => { if (heard === before) hear(next) })
   }
 
-  const show = () => {
+  const show = (refreshButton = false) => {
     if (disposed) return
     if (!meta || !last) return hide()
     if (!unlisten) {
@@ -175,15 +200,31 @@ export const createLiveActivitySession = (
       unlisten = calls.onAccess(hear)
     }
     if (!access?.ready || !access.activity) return hide()
-    if (last.paused && (pauseShown || (kind === 'reading' && shows !== 'playing'))) return
+    const site = origin()
+    const watch = kind === 'watching' && meta.discordParty && meta.title?.trim() && meta.buttonLabel.trim()
+      ? watchAddress(meta.watchPath, site) : undefined
+    if (!watch && stopParty) {
+      refreshButton = !!invite
+      release()
+    }
+    if (last.paused && pauseShown && !(refreshButton && shows === 'paused')) return
+    if (last.paused && kind === 'reading' && shows !== 'playing') return
+    // Keep the disposer after End party or a failed start. A player reports often and must not reopen the room.
+    if (watch && !last.paused && !stopParty && party) {
+      stopParty = party.hostActivity(new URL(watch).pathname, next => {
+        invite = next
+        show(true)
+      })
+    }
     const time = last.paused ? last.time : last.time + (now() - last.at) / 1000 * last.rate
-    const activity = watchingActivityOf({ ...meta, ...last, time }, origin(), kind)
+    const activity = watchingActivityOf({ ...meta, ...last, time }, site, kind, invite)
     if (!activity) return hide()
-    clearTimeout(pause)
     live.set(activity)
+    if (last.paused && pauseShown) return
+    clearTimeout(pause)
     shows = last.paused ? 'paused' : 'playing'
     pauseShown = last.paused
-    if (last.paused) pause = setTimeout(hide, PAUSED_FOR_MS)
+    if (last.paused) pause = setTimeout(hideActivity, PAUSED_FOR_MS)
   }
 
   return {
@@ -209,6 +250,7 @@ export const createLiveActivitySession = (
     dispose: () => {
       if (disposed) return
       disposed = true
+      release()
       clearTimeout(pause)
       unlisten?.()
       live.end()

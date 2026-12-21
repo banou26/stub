@@ -1554,6 +1554,19 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
   })
 }
 
+test('Discord party invites require live activity access, persist on reload, and turn off with sharing', async ({ page }) => {
+  const toggle = page.getByRole('switch', { name: 'Start watch parties and share invites on Discord' })
+  await tracking(page, { ...ALLOWED, activity: true })
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await page.reload()
+  await expect(toggle).toBeChecked()
+  expect(await popups(page)).toEqual([])
+  await shareLiveActivity(page).click()
+  await expect(toggle).toHaveCount(0)
+  expect((await readLocal(page))['stub.social.discord-party']).toBeUndefined()
+})
+
 test('Share live activity on Social, pressed, is asked with a line to Social until allowed there, apart from Post to Social, in WCAG AA contrast', async ({ page }) => {
   const liveLine = page.locator('[data-setting="social-live"] .line')
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
@@ -1616,6 +1629,9 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       const label = page.locator('[data-setting="social-live"] label.switch')
       await expect(label).toHaveText(words['Share live activity on Social']!)
       await expect(page.locator('[data-setting="social-live"]').getByRole('switch')).toBeChecked()
+      const party = page.locator('[data-setting="discord-party"]')
+      await expect(party.locator('label')).toHaveText(words['Start watch parties and share invites on Discord']!)
+      expect(await pastEdges(page, '[data-setting="discord-party"]', '[data-section]')).toEqual([])
       expect(await overflowX(page), `${width} px`).toBeLessThanOrEqual(0)
       expect(await pastEdges(page, '[data-setting="social-live"]', '[data-section]'), `${width} px`).toEqual([])
     }

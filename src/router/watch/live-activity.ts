@@ -2,11 +2,12 @@ import type { PlaybackLink } from '../../party/bridge'
 import type { PostedTitle } from '../../social/choices'
 import type { WatchingKind, WatchingMeta } from '../../social/live-activity'
 
-import { useEffect, useRef } from 'preact/hooks'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 
+import { party } from '../../party'
 import { social } from '../../social'
 import { activityOrigin } from '../../social/activity'
-import { isPosted, readSocialChoices, watchSocialChoices } from '../../social/choices'
+import { isPosted, readDiscordParty, readSocialChoices, watchDiscordParty, watchSocialChoices } from '../../social/choices'
 import { createLiveActivitySession } from '../../social/live-activity'
 import { useSetting } from '../../utils/use-setting'
 
@@ -24,20 +25,15 @@ export const useWatchLiveActivity = (
   kind: WatchingKind = 'watching',
 ) => {
   const shared = isPosted(useSetting(readSocialChoices, watchSocialChoices), kind === 'reading' ? 'read' : 'watched', title)
-  const meta = shared ? title : undefined
-  const latestMeta = useRef(meta)
-  latestMeta.current = meta
+  const discordParty = useSetting(readDiscordParty, watchDiscordParty)
+  const meta = shared ? { ...title, discordParty } : undefined
   const sessionRef = useRef<ReturnType<typeof createLiveActivitySession>>(undefined)
 
-  useEffect(() => {
-    sessionRef.current?.updateMeta(meta)
-  }, [shared, title.watchPath, title.uri, title.title, title.episodeName, title.singleFilm, title.cover, title.thumbnail, title.pausedLabel, title.buttonLabel])
-
-  useEffect(() => {
+  // Release the room before the router's party sync can announce the page after this video.
+  useLayoutEffect(() => {
     if (!link || !sourceUri) return
-    const session = createLiveActivitySession(social, { origin: () => activityOrigin(), kind })
+    const session = createLiveActivitySession(social, { origin: () => activityOrigin(), kind, party })
     sessionRef.current = session
-    session.updateMeta(latestMeta.current)
 
     const stop = link.onReport(state => {
       session.report({
@@ -55,4 +51,8 @@ export const useWatchLiveActivity = (
       if (sessionRef.current === session) sessionRef.current = undefined
     }
   }, [link, sourceUri, kind])
+
+  useLayoutEffect(() => {
+    sessionRef.current?.updateMeta(meta)
+  }, [link, sourceUri, kind, shared, discordParty, title.watchPath, title.uri, title.title, title.episodeName, title.singleFilm, title.cover, title.thumbnail, title.pausedLabel, title.buttonLabel])
 }
