@@ -113,6 +113,9 @@ export const showPluginSettings = (uri: string, element: HTMLElement, finish: (f
 }
 
 const REGISTERED: Record<string, object> = {
+  'npm:@spec/many-sources': {
+    sources: Array.from({ length: 11 }, (_, i) => releasing('spec-row-' + i, 'Studio ' + (i + 1))),
+  },
   'npm:@spec/reader': {
     sources: [{
       origin: 'specbooks', originUrl: 'https://specbooks.test', name: 'Spec Books', isApiOnly: false,

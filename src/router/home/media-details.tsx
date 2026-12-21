@@ -677,6 +677,8 @@ const episodesStyle = css`
     }
 
     .content {
+      min-width: 0;
+      flex: 1;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -687,8 +689,9 @@ const episodesStyle = css`
         flex-shrink: 0;
 
         & > .title {
-         font-size: 2rem;
-         font-weight: bold;
+          min-width: 0;
+          font-size: 2rem;
+          font-weight: bold;
         }
         & > .origins {
           position: relative;
@@ -696,6 +699,18 @@ const episodesStyle = css`
           display: flex;
           align-items: center;
           margin-inline-start: 1rem;
+          flex: none;
+          max-width: calc(100% - 1rem);
+        }
+
+        &:has([data-many]) > .title {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        &:has(.more-sources) > .origins {
+          max-width: calc(100% - min(9rem, 30%));
         }
       }
 
@@ -714,9 +729,6 @@ const episodesStyle = css`
     }
 
     .side {
-      /* auto rather than a grown .content: the row's other children keep the widths they had, and
-         the date sits against the end however long the title and description turn out */
-      margin-inline-start: auto;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -783,6 +795,13 @@ const episodesStyle = css`
     }
   }
 
+  /* Keep the normal row height until extra lines of sources need more room. */
+  .episode:has(.more-sources) {
+    height: auto;
+    min-height: 10rem;
+    padding-block: 0.8rem;
+  }
+
   & > .empty {
     padding: 3rem 0;
     color: rgba(255, 255, 255, 0.6);
@@ -790,7 +809,6 @@ const episodesStyle = css`
     text-align: center;
   }
 
-  /* not a width in %: on a wide screen the row's content column shrinks to what is in it */
   .episode.placeholder .title-pending {
     width: 20rem;
     height: 2rem;
@@ -804,6 +822,8 @@ const episodesStyle = css`
       /* one height whatever has arrived, since a row's icons and description land after its title */
       height: 12.5rem;
       padding: 0.8rem 0;
+
+      &:has(.src:nth-child(5)) { height: auto; min-height: 12.5rem; }
 
       .number {
         grid-row: span 2;
@@ -829,7 +849,8 @@ const episodesStyle = css`
             overflow: hidden;
             text-overflow: ellipsis;
           }
-          & > .origins {
+          & > .origins, &:has(.more-sources) > .origins {
+            max-width: 100%;
             min-height: 2.8rem;
             margin-inline-start: 0;
           }
@@ -845,7 +866,6 @@ const episodesStyle = css`
         align-items: center;
         flex-wrap: wrap;
         gap: 0.8rem;
-        margin-inline-start: 0;
         padding-block: 0.4rem 0;
         padding-inline: 0 1rem;
       }
@@ -907,7 +927,7 @@ const Episode = (
       </div>
       <div className="content">
         <div className="header">
-          <div className="title">{episode.titles?.at(0)?.title ?? (unreleased ? intl.formatMessage({ id: 'Unreleased episode', defaultMessage: 'Unreleased episode' }) : intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number: index + 1 }))}</div>
+          <div className="title" title={episodeTitle}>{episodeTitle}</div>
           <span className="origins">
             <SourceSelector compact openInNewTab={openInNewTab} sources={sources} />
             {loading ? <Loading/> : undefined}

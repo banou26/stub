@@ -276,6 +276,20 @@ describe('the bar on an episode\'s thumbnail', () => {
   })
 })
 
+test('an unreleased episode keeps its full title when known, falling back only for an unnamed episode', () => {
+  const airing = {
+    ...media,
+    status: 'RELEASING',
+    episodes: media.episodes.slice(0, 2).map((episode, index) => ({
+      ...episode, releaseDate: '2099-01-01', titles: index ? [] : [{ title: 'A very long title for an upcoming episode' }],
+    })),
+  } as DetailsMedia
+  const host = mount(list({ media: airing }))
+  hosts.push(host)
+  expect([...host.querySelectorAll('.episode.unreleased .title')].map(node => node.textContent))
+    .toEqual(['A very long title for an upcoming episode', 'Unreleased episode'])
+})
+
 test('a later page keeps its own release dates, episode links and source pickers', async () => {
   // an airing show, 1 to 19 out and 20 to 26 not, and no titles, so each row falls back to its number
   const airing = {

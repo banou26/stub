@@ -88,10 +88,21 @@ test('a film\'s buttons are the watch page\'s, with no label', () => {
   expect(film.querySelector('.label')).toBeNull()
 })
 
-test('a film\'s buttons name every source, where the compact row stops at five', () => {
+test('a film names every source, and a compact row can reveal and fold its remaining sources', () => {
   const six = ['Netflix', 'Hulu', 'Tubi', 'Plex', 'Hoopla', 'HIDIVE'].map((name, index) =>
     ({ id: name.toLowerCase(), name, href: `https://${name.toLowerCase()}.example/${index}`, external: true, active: false }))
-  expect(selector({ sources: six, compact: true }).host.querySelectorAll('.src'), 'the control: compact draws five').toHaveLength(5)
+  const { host, click, location } = selector({ sources: six, compact: true })
+  expect(host.querySelectorAll('.src')).toHaveLength(5)
+  const toggle = host.querySelector('button')!
+  expect(toggle?.textContent).toBe('+1 source')
+  expect(toggle.getAttribute('aria-expanded')).toBe('false')
+  click('button')
+  expect(toggle.getAttribute('aria-expanded')).toBe('true')
+  expect([...host.querySelectorAll('.src')].map(node => node.getAttribute('title'))).toEqual(six.map(source => source.name))
+  expect(host.querySelectorAll('a')).toHaveLength(0)
+  click('button')
+  expect(host.querySelectorAll('.src')).toHaveLength(5)
+  expect(location.history).toEqual(['/watch/m/e/cr:1'])
   expect(names(selector({ sources: six, film: true }).host)).toEqual(six.map(source => source.name))
 })
 
@@ -249,6 +260,22 @@ describe('a hidden source icon', () => {
     vi.stubGlobal('removeEventListener', window.removeEventListener.bind(window))
   })
   afterEach(() => { vi.unstubAllGlobals() })
+
+  test('hidden icons are excluded from the overflow count, and expanded links retain new-tab behavior', () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({
+      id: 'src' + i, name: 'Source ' + i, href: '/watch/m/e/src' + i, active: false, external: false,
+    }))
+    setIconShown('src0', false)
+    const { host, click } = selector({ sources: many, compact: true, openInNewTab: true })
+    expect(host.querySelector('button')?.textContent).toBe('+6 sources')
+    click('button')
+    expect(host.querySelectorAll('a')).toHaveLength(11)
+    expect(host.querySelector('a[href$="src0"]')).toBeNull()
+    expect(host.querySelector('a[href$="src11"]')?.getAttribute('target')).toBe('_blank')
+    act(() => { for (let i = 1; i <= 6; i++) setIconShown('src' + i, false) })
+    expect(host.querySelectorAll('.src')).toHaveLength(5)
+    expect(host.querySelector('button')).toBeNull()
+  })
 
   test('leaves the compact row on screen, from this tab or another, and stays in the full list', () => {
     const compact = selector({ compact: true }).host

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import type { SourceAccess } from '../plugin-api'
 
 import { css } from '@emotion/react'
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useRouter, Link } from 'wouter'
 
@@ -454,7 +454,55 @@ export const style = css`
 const compactStyle = css`
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 0.7rem;
+
+  .src, .more-sources { flex: none; }
+
+  .more-sources {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.8rem;
+    max-width: 100%;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid #ffffff30;
+    border-radius: 0.6rem;
+    background: #ffffff0d;
+    font: inherit;
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: #fff;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  .more-sources:hover { background: #ffffff21; }
+  .more-sources:focus-visible, .src:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+
+  .more-sources[aria-expanded=true] {
+    width: 2.8rem;
+    padding: 0;
+    &::before {
+      content: '';
+      width: .75rem;
+      height: .75rem;
+      border-block-start: 2px solid currentColor;
+      border-inline-start: 2px solid currentColor;
+      transform: translateY(.2rem) rotate(45deg);
+    }
+    &:dir(rtl)::before { transform: translateY(.2rem) rotate(-45deg); }
+  }
+
+  @media (max-width: 768px) {
+    &:has(.src:nth-child(5)) {
+      gap: .4rem;
+      .src .icon, .more-sources[aria-expanded=true] { width: 2.4rem; height: 2.4rem; }
+      .src .icon img { padding: .2rem; }
+      .more-sources { min-height: 2.4rem; font-size: 1.2rem; padding-inline: .5rem; }
+    }
+  }
 
   .src {
     --brand: ${FALLBACK_COLOR};
@@ -596,8 +644,118 @@ export const SourceLink = (
     ? <RouteLink {...props} href={href} newTab={openInNewTab}/>
     : <span {...props}/>
 
+const FOLDED_ICONS = 5
+
+/** Measure the entire set against the uncut title, independently of which icons are currently rendered. */
+const CompactSources = ({ sources, openInNewTab }: { sources: WatchSource[], openInNewTab: boolean }) => {
+  const intl = useIntl()
+  const strip = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const focusNew = useRef(false)
+  const [fits, setFits] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const count = sources.length
+  const many = count > FOLDED_ICONS
+
+  useLayoutEffect(() => {
+    const icons = strip.current
+    const origins = icons?.parentElement
+    const header = origins?.closest('.episode .header')
+    const title = header?.querySelector<HTMLElement>('.title')
+    if (!many || !icons || !origins) {
+      setExpanded(false)
+      return
+    }
+    const measure = () => {
+      // A settings change can replace the first link without changing the count.
+      const first = icons.firstElementChild
+      if (!first) return
+      const style = getComputedStyle(origins)
+      const gap = parseFloat(getComputedStyle(icons).columnGap) || 0
+      const width = first.getBoundingClientRect().width * count + gap * (count - 1)
+      // On phones the title has a line of its own. Keep the loading mark's
+      // reserved space in either layout, even after the mark disappears.
+      const beside = header && getComputedStyle(header).flexWrap === 'nowrap'
+      const room = (header ?? origins).getBoundingClientRect().width
+        - (beside && title ? title.scrollWidth : 0)
+        - (parseFloat(style.marginInlineStart) || 0) - (parseFloat(style.paddingInlineEnd) || 0)
+      const all = width > 0 && width <= room
+      setFits(all)
+      if (all) setExpanded(false)
+    }
+    measure()
+    let frame = 0
+    const resize = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(measure)
+    })
+    resize.observe(header ?? origins)
+    resize.observe(icons)
+    if (title) resize.observe(title)
+    document.fonts?.addEventListener('loadingdone', measure)
+    return () => {
+      resize.disconnect()
+      cancelAnimationFrame(frame)
+      document.fonts?.removeEventListener('loadingdone', measure)
+    }
+  }, [count, intl.locale])
+
+  // The control comes after the icons, so keyboard users would otherwise
+  // Tab past the sources they just revealed.
+  useLayoutEffect(() => {
+    if (!expanded || !focusNew.current) return
+    focusNew.current = false
+    strip.current?.querySelector<HTMLElement>(`a.src:nth-child(n+${FOLDED_ICONS + 1})`)?.focus()
+  }, [expanded])
+
+  const overflow = many && !fits
+  const label = intl.formatMessage({ id: 'Show less', defaultMessage: 'Show less' })
+  const more = overflow && !expanded && '+' + intl.formatMessage(
+    { id: '{count, plural, one {{count} source} other {{count} sources}}', defaultMessage: '{count, plural, one {{count} source} other {{count} sources}}' },
+    { count: count - FOLDED_ICONS },
+  )
+  const visible = overflow && !expanded ? sources.slice(0, FOLDED_ICONS) : sources
+  return (
+    <div css={compactStyle} ref={strip} data-many={many || undefined} onKeyDown={event => {
+      if (expanded && event.key === 'Escape') {
+        event.stopPropagation()
+        setExpanded(false)
+        toggle.current?.focus()
+      }
+    }}>
+      {visible.map(source => {
+        const name = source.external ? source.name : intl.formatMessage({ id: 'Watch on {name}', defaultMessage: 'Watch on {name}' }, { name: source.name })
+        return (
+          <SourceLink
+            key={source.id}
+            className="src"
+            style={{ '--brand': brandColor(source) }}
+            href={source.href}
+            external={source.external}
+            openInNewTab={openInNewTab}
+            title={name}
+            aria-label={name}
+          >
+            <SourceIcon source={source} />
+          </SourceLink>
+        )
+      })}
+      {overflow && (
+        <button ref={toggle} type="button" className="more-sources" dir="auto" aria-expanded={expanded}
+          aria-label={expanded ? label : undefined} title={expanded ? label : undefined}
+          onClick={event => {
+            focusNew.current = !expanded && event.detail === 0
+            setExpanded(!expanded)
+          }}>
+          {more}
+        </button>
+      )}
+    </div>
+  )
+}
+
 /**
- * Where an episode plays or can be watched. `compact` draws up to five icons. `film` draws a film's buttons on its own
+ * Where an episode plays or can be watched. `compact` folds only when short on space. `film` draws a film's buttons on its own
  * page: no label, every playable source a link (one with several releases opens the watch page), and a placeholder while
  * `pending`. Both leave out a source whose icon is hidden in Settings.
  */
@@ -608,29 +766,11 @@ export const SourceSelector = (
   const intl = useIntl()
   const [picking, setPicking] = useState<WatchSource | null>(null)
   const hidden = useHiddenIcons()
-  const shown = film ? sources.filter(source => !hidden.has(source.id)) : sources
+  const shown = film || compact ? sources.filter(source => !hidden.has(source.id)) : sources
 
   if (!shown.length && !(film && pending)) return null
 
-  if (compact) {
-    return (
-      <div css={compactStyle}>
-        {sources.filter(source => !hidden.has(source.id)).slice(0, 5).map(source => (
-          <SourceLink
-            key={source.id}
-            className="src"
-            style={{ '--brand': brandColor(source) }}
-            href={source.href}
-            external={source.external}
-            openInNewTab={openInNewTab}
-            title={source.external ? source.name : intl.formatMessage({ id: 'Watch on {name}', defaultMessage: 'Watch on {name}' }, { name: source.name })}
-          >
-            <SourceIcon source={source} />
-          </SourceLink>
-        ))}
-      </div>
-    )
-  }
+  if (compact) return <CompactSources sources={shown} openInNewTab={openInNewTab}/>
 
   return (
     <div css={style} className={film ? 'watch film' : 'watch'}>

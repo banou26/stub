@@ -215,13 +215,12 @@ test('a media\'s rows read its status, its schedule and, for a row with no date,
 // their wiring is read off the source
 const modal = readFileSync(fileURLToPath(new URL('../../../src/router/home/media-details.tsx', import.meta.url)), 'utf-8')
 
-test('the rows ask the schedule and dim an unreleased row, keeping a known title', () => {
+test('the rows ask the schedule and dim an unreleased row', () => {
   expect(modal).toMatch(/nextAiringEpisode \{\s*episodeNumber\s*airingAt\s*\}/)
   expect(modal).toMatch(/airingSchedule \{\s*episodeNumber\s*airingAt\s*\}/)
   expect(modal, 'the rows read the shared rule').toContain('unreleasedEpisodes(media, new Date(now))')
   expect(modal, 'the next episode takes AniList\'s time while that decides it').toContain('airingAt ?? scheduled ?? releasedAtOf(episode)')
   expect(modal).toContain('airingAt={scheduledAt(episode, media.nextAiringEpisode) ?? (index === next ? scheduled ?? timedAt(episode) : undefined)}')
-  expect(modal, 'a known title is drawn as it was').toContain('<div className="title">{episode.titles?.at(0)?.title ?? (unreleased ? intl.formatMessage({ id: \'Unreleased episode\'')
   expect(modal).toContain('<div className={unreleased ? \'episode unreleased\' : \'episode\'}>')
   expect(modal).toMatch(/&\.unreleased \{\s*opacity: 0\.45;/)
 })
