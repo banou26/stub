@@ -298,7 +298,7 @@ test('Discord activity links join the host from a second tab and follow the play
     const entries = (window as unknown as { specActivities: import('@banou/social').LiveActivity[] }).specActivities
     return entries.at(-1)!
   })
-  expect(card.buttons?.[0]?.label).toBe('Join watch party')
+  expect(card.buttons?.[0]?.label).toBe('Join watch together')
   expect(card.titleLink).toBe(card.buttons?.[0]?.url)
   expect(card.link).toBe(card.titleLink)
   expect(card.link).not.toContain('private')

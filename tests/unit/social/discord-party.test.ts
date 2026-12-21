@@ -12,7 +12,7 @@ const path = '/watch/ag:(anilist:1)/ag:(anilist:1-2)/cr:episode'
 const watchPath = path + '?plugins=https:source.example,npm:@spec/films'
 const meta = {
   watchPath, title: 'A show', episodeName: 'Episode 2', cover: 'https://image.example/show.jpg',
-  buttonLabel: 'Watch on Stub', joinLabel: 'Join watch party', pausedLabel: 'Paused', discordParty: true,
+  buttonLabel: 'Watch on Stub', joinLabel: 'Join watch together', pausedLabel: 'Paused', discordParty: true,
 }
 const playing = { time: 32, paused: false, rate: 1 }
 const denied = { ready: true as const, activity: false, posts: [], asked: [] }
@@ -49,7 +49,7 @@ test('an eligible play hosts once and every Discord destination joins the same r
   expect(inviteFromHash(url.hash, url.origin)).toBe(INVITE)
   const card = activity()!
   expect([card.link, card.titleLink, card.detailLink, card.imageLink]).toEqual(Array(4).fill(url.href))
-  expect(card.buttons?.[0]?.label).toBe('Join watch party')
+  expect(card.buttons?.[0]?.label).toBe('Join watch together')
   expect(card.image).toBe(meta.cover)
   for (const [name, field] of Object.entries(card)) {
     if (!['buttons', 'link', 'titleLink', 'detailLink', 'imageLink'].includes(name)) expect(JSON.stringify(field)).not.toContain(source.room.key)
