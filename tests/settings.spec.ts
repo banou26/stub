@@ -1259,7 +1259,7 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
   expect(await scrollY(page)).toBe(0)
 })
 
-// Social answers as tests/fake-social.ts keeps it. The category switches sit under Post to Social.
+// Social answers as tests/fake-social.ts keeps it. The category switches sit under Post to FKN Social.
 // The tag picker is shared with live activity, and the choices follow the account (src/social/choices.ts).
 const NOTHING = { ready: true, posts: [], activity: false, asked: [] }
 const ALLOWED = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
@@ -1331,15 +1331,15 @@ test('Stub history stays separate from Social, asks before clearing, and only of
   await expect(clear).toBeVisible()
 })
 
-const postToSocial = (page: Page) => page.getByRole('switch', { name: 'Post to Social', exact: true })
-const shareLiveActivity = (page: Page) => page.getByRole('switch', { name: 'Share live activity on Social', exact: true })
+const postToSocial = (page: Page) => page.getByRole('switch', { name: 'Post to FKN Social', exact: true })
+const shareLiveActivity = (page: Page) => page.getByRole('switch', { name: 'Share live activity on Discord', exact: true })
 const posts = (page: Page) => page.locator('[data-setting="social"] .posts')
 const neverRow = (page: Page) => page.locator('[data-setting="social-never"]')
 const picker = (page: Page) => neverRow(page).locator('.control')
 const chips = (page: Page) => neverRow(page).locator('.chip')
 /** Where Social's popup was opened since the page loaded, by path (tests/fake-social.ts). */
 const popups = (page: Page) => page.evaluate(() => (window as unknown as { specPopups?: string[] }).specPopups ?? [])
-/** Each switch under Post to Social, by its label, and whether it is on. */
+/** Each switch under Post to FKN Social, by its label, and whether it is on. */
 const postSwitches = (page: Page) => posts(page).getByRole('switch').evaluateAll(inputs => inputs.map(input => [input.closest('label')!.textContent, (input as HTMLInputElement).checked]))
 
 /** The two sharing groups, the indented post categories, and their shared tag picker. */
@@ -1376,7 +1376,7 @@ const contrasts = (page: Page, selector: string) => page.locator(selector).evalu
 }))
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-  test(`at ${width} px Post to Social holds five indented switches and the shared tags follow live activity`, async ({ page }) => {
+  test(`at ${width} px Post to FKN Social holds five indented switches and the shared tags follow live activity`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await tracking(page)
     for (const text of ['label.switch', '.label', '.control .value']) {
@@ -1391,7 +1391,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     expect(rows, 'five category switches').toHaveLength(5)
     for (const [at, row] of rows.entries()) {
       expect(row.left - master.left, `row ${at}: indented`).toBeCloseTo(24, 0)
-      expect(row.right, `row ${at}: to Post to Social's right edge`).toBeCloseTo(master.right, 0)
+      expect(row.right, `row ${at}: to Post to FKN Social's right edge`).toBeCloseTo(master.right, 0)
       expect(row.top - (rows[at - 1] ?? master).bottom, `row ${at}: under the one before`).toBeCloseTo(10, 0)
     }
     expect(tags.left).toBeCloseTo(master.left, 0)
@@ -1429,7 +1429,7 @@ test('the shared tag picker stays available until both sharing switches are off'
   await expect(chips(page)).toHaveText(['18+'])
 })
 
-test('each switch under Post to Social is kept across a reload', async ({ page }) => {
+test('each switch under Post to FKN Social is kept across a reload', async ({ page }) => {
   await tracking(page)
   for (const name of ['Series', 'Manga', 'Webtoons']) await posts(page).getByRole('switch', { name, exact: true }).click()
   const switched = [['Anime', true], ['Series', false], ['Movies', true], ['Manga', true], ['Webtoons', true]]
@@ -1458,7 +1458,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await expect(line).toHaveText('Allow reading posts on Social.')
     const { master, rows, live } = await socialRows(page)
     expect(rows, 'five category switches and the line').toHaveLength(6)
-    expect(rows[5]!.right, 'inside Post to Social').toBeLessThanOrEqual(master.right + 0.5)
+    expect(rows[5]!.right, 'inside Post to FKN Social').toBeLessThanOrEqual(master.right + 0.5)
     expect(rows[5]!.top, 'under the last switch').toBeGreaterThanOrEqual(rows[4]!.bottom)
     expect(live.top, 'the line stays above live activity').toBeGreaterThanOrEqual(rows[5]!.bottom)
     for (const ratio of await contrasts(page, '[data-setting="social"] .posts .link')) expect(ratio, 'WCAG AA').toBeGreaterThanOrEqual(4.5)
@@ -1514,7 +1514,7 @@ test('Tab goes through post categories, live activity, the shared picker and eac
       return outlineStyle !== 'none' && parseFloat(outlineWidth) > 0 ? name! : `${name} with no ring`
     }))
   }
-  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity on Social', 'Never post titles tagged', 'Remove Gore', 'Remove Nudity'])
+  expect(reached).toEqual([...POST_CATEGORIES, 'Share live activity on Discord', 'Never post titles tagged', 'Remove Gore', 'Remove Nudity'])
 })
 
 test('with motion reduced, the picker turns its arrow and its border at once', async ({ page }) => {
@@ -1541,7 +1541,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       expect(tags.right).toBeCloseTo(master.right, 0)
       for (const [at, row] of rows.entries()) {
         expect(dir === 'rtl' ? master.right - row.right : row.left - master.left, `${width} px, row ${at}: indented from the start`).toBeCloseTo(24, 0)
-        expect(dir === 'rtl' ? row.left : row.right, `${width} px, row ${at}: to the end of Post to Social`).toBeCloseTo(dir === 'rtl' ? master.left : master.right, 0)
+        expect(dir === 'rtl' ? row.left : row.right, `${width} px, row ${at}: to the end of Post to FKN Social`).toBeCloseTo(dir === 'rtl' ? master.left : master.right, 0)
       }
       await neverRow(page).getByRole('button', { name: /Gore/ }).click()
       await expect(chips(page)).toHaveCount(1)
@@ -1553,6 +1553,35 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
     }
   })
 }
+
+test('Discord shows expiry and recovers without changing the Social posts or party switch', async ({ page }) => {
+  const access = { ...ALLOWED, activity: true, integrations: { discord: 'expired' } }
+  const connection = page.locator('[data-discord-state]')
+  const invite = page.getByRole('switch', { name: 'Start watch parties and share invites on Discord' })
+  await tracking(page, access, { 'stub.social.discord-party': 'on' })
+  await expect(postToSocial(page)).toBeChecked()
+  await expect(shareLiveActivity(page)).toBeChecked()
+  await expect(invite).toBeChecked()
+  await expect(connection.getByRole('status')).toHaveText('Discord sign-in expired')
+  expect(await popups(page)).toEqual([])
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await overflowX(page)).toBeLessThanOrEqual(0)
+    expect(await pastEdges(page, '[data-discord-state] > *', '[data-discord-state]')).toEqual([])
+    for (const ratio of await contrasts(page, '[data-discord-state] > *')) expect(ratio).toBeGreaterThanOrEqual(4.5)
+  }
+  await connection.getByRole('button', { name: 'Reconnect' }).click()
+  expect(await popups(page)).toEqual(['/embed/integrations/discord'])
+  await expect(connection.getByRole('status')).toHaveText('Discord sign-in expired')
+  await page.evaluate(next => localStorage.setItem('spec.social', JSON.stringify(next)), { ...access, integrations: { discord: 'connected' } })
+  await expect(connection.getByRole('status')).toHaveText('Connected')
+  await expect(connection.getByRole('button', { name: 'Discord settings' })).toBeVisible()
+  await expect(postToSocial(page)).toBeChecked()
+  await expect(invite).toBeChecked()
+  await shareLiveActivity(page).click()
+  await expect(connection).toHaveCount(0)
+  await expect(postToSocial(page)).toBeChecked()
+})
 
 test('Discord party invites require live activity access, persist on reload, and turn off with sharing', async ({ page }) => {
   const toggle = page.getByRole('switch', { name: 'Start watch parties and share invites on Discord' })
@@ -1567,7 +1596,7 @@ test('Discord party invites require live activity access, persist on reload, and
   expect((await readLocal(page))['stub.social.discord-party']).toBeUndefined()
 })
 
-test('Share live activity on Social, pressed, is asked with a line to Social until allowed there, apart from Post to Social, in WCAG AA contrast', async ({ page }) => {
+test('Share live activity on Discord, pressed, is asked with a line to Social until allowed there, apart from Post to FKN Social, in WCAG AA contrast', async ({ page }) => {
   const liveLine = page.locator('[data-setting="social-live"] .line')
   for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
@@ -1620,14 +1649,18 @@ test('with Tracking open, Social set up and allowing stub turns both switches on
 })
 
 for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
-  test(`${language}: Share live activity on Social reads in it without overflowing at 1440 and 390 px`, async ({ page }) => {
+  test(`${language}: Share live activity on Discord reads in it without overflowing at 1440 and 390 px`, async ({ page }) => {
     const words = catalogues()[language]!
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await tracking(page, { ...ALLOWED, activity: true }, { [LANGUAGE_KEY]: language })
+      await tracking(page, { ...ALLOWED, activity: true, integrations: { discord: 'expired' } }, { [LANGUAGE_KEY]: language })
       expect(await page.locator('html').evaluate(html => getComputedStyle(html).direction)).toBe(dir)
       const label = page.locator('[data-setting="social-live"] label.switch')
-      await expect(label).toHaveText(words['Share live activity on Social']!)
+      await expect(label).toHaveText(words['Share live activity on Discord']!)
+      await expect(page.locator('[data-setting="social"] > label.switch')).toHaveText(words['Post to FKN Social']!)
+      await expect(page.locator('[data-discord-state] [role="status"]')).toHaveText(words['Discord sign-in expired']!)
+      await expect(page.locator('[data-discord-state] button')).toHaveText(words.Reconnect!)
+      expect(await pastEdges(page, '[data-discord-state] > *', '[data-discord-state]')).toEqual([])
       await expect(page.locator('[data-setting="social-live"]').getByRole('switch')).toBeChecked()
       const party = page.locator('[data-setting="discord-party"]')
       await expect(party.locator('label')).toHaveText(words['Start watch parties and share invites on Discord']!)

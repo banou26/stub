@@ -106,7 +106,7 @@ const Privacy = () => (
 
     <h2>Social</h2>
     <p>
-      If you turn on Post to Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
+      If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
       it on Social, stub posts to your Social page each time a save in a title's tracking row starts it, raises
       its episode count or completes it: the title, its cover, the episode and a link to its page on stub. A manga or a
       webtoon is posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no
@@ -122,7 +122,7 @@ const Privacy = () => (
       from the next post.
     </p>
     <p>
-      If you turn on Share live activity on Social in <Link to="/settings#tracking">Settings, under Tracking</Link>,
+      If you turn on Share live activity on Discord in <Link to="/settings#tracking">Settings, under Tracking</Link>,
       and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it:
       the title, the episode, its picture, your playback progress and a link to the watch page. The link includes
       the selected source and the plugin addresses in your URL. A chapter you read in

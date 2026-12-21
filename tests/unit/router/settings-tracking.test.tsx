@@ -99,7 +99,7 @@ const { setSite } = await import('../../../src/site')
 const NOTHING: Access = { ready: true, posts: [], activity: false, asked: [] }
 const VIDEOS: Access = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 
-// the settings that follow the account, where the switches under Post to Social and the picks are kept
+// the settings that follow the account, where the switches under Post to FKN Social and the picks are kept
 const stored = new Map<string, string>()
 const opened = vi.fn((_url: string) => null)
 beforeEach(() => {
@@ -155,7 +155,7 @@ const render = async () => {
 // Mutation: wait for anything before asking, and the browser opens no popup outside the click.
 test('shown, it reads off and installs nothing; only a press installs Social and opens it on the ask for the three kinds, in the click', async () => {
   const { toggle, on, line } = await render()
-  expect(toggle.closest('label')!.textContent).toBe('Post to Social')
+  expect(toggle.closest('label')!.textContent).toBe('Post to FKN Social')
   expect([on(), line()]).toEqual([false, []])
   await shown()
   expect([social.installs, social.asks, popups()]).toEqual([0, [], []])
@@ -235,7 +235,7 @@ describe('post categories and shared exclusions', () => {
   const picker = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('[data-setting="social-never"] .control')!
   const chips = (host: HTMLElement) => [...host.querySelectorAll('[data-setting="social-never"] .chip')].map(chip => [chip.textContent, chip.getAttribute('aria-label')])
 
-  test('categories show under Post to Social only when on or asked, in order with their defaults', async () => {
+  test('categories show under Post to FKN Social only when on or asked, in order with their defaults', async () => {
     social.installed = true
     for (const access of [NOTHING, { ready: false, reason: 'unavailable' }, { ready: false, reason: 'locked' }] as Access[]) {
       social.access = access
@@ -381,7 +381,7 @@ describe('post categories and shared exclusions', () => {
     expect([on(), lines()]).toEqual([false, [['P', 'Social is not available right now. Try again later.']]])
   })
 
-  test("Post to Social turned on with a book's switch already on asks for reads with the rest, in one card", async () => {
+  test("Post to FKN Social turned on with a book's switch already on asks for reads with the rest, in one card", async () => {
     stored.set(SOCIAL_CATEGORIES_KEY, JSON.stringify({ manga: true }))
     const { host, press } = await render()
     await press(true)
@@ -469,7 +469,7 @@ describe('post categories and shared exclusions', () => {
   })
 })
 
-describe('Share live activity on Social', () => {
+describe('Share live activity on Discord', () => {
   const liveElements = (host: HTMLElement) => {
     const group = host.querySelector('[data-setting="social-live"]')!
     const toggle = group.querySelector<HTMLInputElement>('input[role="switch"]')!
@@ -510,7 +510,7 @@ describe('Share live activity on Social', () => {
   test('shown off when not installed, installs Social and opens it on the ask only when pressed on, and stops when turned off', async () => {
     const { host } = await render()
     const live = liveElements(host)
-    expect(live.toggle.closest('label')!.textContent).toBe('Share live activity on Social')
+    expect(live.toggle.closest('label')!.textContent).toBe('Share live activity on Discord')
     expect([live.on(), live.line(), social.installs, social.asks]).toEqual([false, [], 0, []])
 
     act(() => {
@@ -552,7 +552,7 @@ describe('Share live activity on Social', () => {
     expect([on(), live.on(), social.reads]).toEqual([false, false, 1])
   })
 
-  test("its own ask reads its own line, apart from Post to Social's", async () => {
+  test("its own ask reads its own line, apart from Post to FKN Social's", async () => {
     social.installed = true
     social.access = { ...VIDEOS, asked: ['activity'] } as Access
     const { host, on, line } = await render()
@@ -560,8 +560,8 @@ describe('Share live activity on Social', () => {
     expect([on(), live.on(), live.line(), line().length]).toEqual([true, true, [['BUTTON', 'Allow it on Social.']], 1])
   })
 
-  // Social not ready is the account's, whatever was asked: it reads once, under Post to Social
-  test('Social not ready reads once, under Post to Social, and each switch asked keeps its own line', async () => {
+  // Social not ready is the account's, whatever was asked: it reads once, under Post to FKN Social
+  test('Social not ready reads once, under Post to FKN Social, and each switch asked keeps its own line', async () => {
     social.installed = true
     for (const reason of ['setup', 'locked', 'signed-out', 'unavailable'] as const) {
       social.access = { ready: false, reason }
@@ -572,5 +572,79 @@ describe('Share live activity on Social', () => {
     social.access = { ...NOTHING, asked: ['posts', 'activity'] }
     const { host, line } = await render()
     expect([line().length, liveElements(host).line()]).toEqual([2, [['BUTTON', 'Allow it on Social.']]])
+  })
+})
+
+describe('Discord connection in Tracking', () => {
+  const share = (discord: string, activity = true): Access => ({
+    ...VIDEOS, activity, integrations: { discord },
+  } as Ready)
+
+  test('an expired connection opens the repair screen in the click and a fresh grant clears the warning', async () => {
+    social.installed = true
+    social.access = share('expired')
+    const { host, on } = await render()
+    const row = () => host.querySelector<HTMLElement>('[data-discord-state]')
+    expect(on()).toBe(true)
+    expect(row()?.querySelector('[role="status"]')?.textContent).toBe('Discord sign-in expired')
+    const repair = row()!.querySelector('button')!
+    expect(repair.textContent).toBe('Reconnect')
+    expect(popups()).toEqual([])
+    act(() => { repair.click() })
+    expect(popups()).toEqual(['/embed/integrations/discord'])
+    await settle()
+    expect(row()?.dataset.discordState).toBe('expired')
+    social.access = share('connected')
+    social.tell()
+    await settle()
+    expect(row()?.dataset.discordState).toBe('connected')
+    expect(row()?.textContent).not.toContain('expired')
+    expect(row()?.querySelector('button')?.textContent).toBe('Discord settings')
+    expect([social.asks, social.stops]).toEqual([[], []])
+  })
+
+  test('paused and disconnected have distinct controls and do not change posting permissions', async () => {
+    social.installed = true
+    social.access = share('paused')
+    const { host, on } = await render()
+    const row = () => host.querySelector<HTMLElement>('[data-discord-state]')!
+    expect(row()?.querySelector('[role="status"]')?.textContent).toBe('Paused')
+    act(() => row().querySelector('button')!.click())
+    expect(popups()).toEqual(['/embed/integrations'])
+    await settle()
+    social.access = share('disconnected')
+    social.tell()
+    await settle()
+    expect(row().querySelector('button')?.textContent).toBe('Connect')
+    act(() => row().querySelector('button')!.click())
+    expect(popups()).toEqual(['/embed/integrations', '/embed/integrations/discord'])
+    await settle()
+    expect(on()).toBe(true)
+    expect([social.asks, social.stops]).toEqual([[], []])
+  })
+
+  test('never assumes an expired connection before Social grants live activity or knows the state', async () => {
+    social.installed = true
+    social.access = share('expired', false)
+    const { host } = await render()
+    const row = () => host.querySelector('[data-discord-state]')
+    expect(row()).toBeNull()
+    for (const access of [{ ...VIDEOS, activity: true }, share('new-state'), { ready: false, reason: 'locked' }] as Access[]) {
+      social.access = access
+      social.tell()
+      await settle()
+      expect(row()).toBeNull()
+    }
+    expect(popups()).toEqual([])
+  })
+
+  test('uses the dedicated Discord shortcut when the Social client has it', async () => {
+    const { openDiscord } = await import('../../../src/social/discord')
+    const reconnect = vi.fn(async () => NOTHING)
+    const setup = vi.fn(async () => NOTHING)
+    const closed = openDiscord({ reconnect, setup }, 'expired')
+    expect(reconnect).toHaveBeenCalledWith('discord')
+    expect(setup).not.toHaveBeenCalled()
+    await closed
   })
 })

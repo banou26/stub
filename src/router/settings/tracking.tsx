@@ -7,6 +7,7 @@ import { useIntl } from 'react-intl'
 import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-select'
 import { site } from '../../site'
 import { social } from '../../social'
+import { discordState, openDiscord } from '../../social/discord'
 import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readDiscordParty, readSocialChoices, setDiscordParty, setNeverPosted, setPosted, watchDiscordParty, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
@@ -21,10 +22,48 @@ const style = css`
   /* a press that opens Social reads as the link it was */
   button.link { border: none; border-radius: 0; background: none; color: #f47521; font-weight: inherit; line-height: inherit; text-align: start; }
   button.link:hover { color: #ff8a3d; }
+  .discord {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 1rem;
+    padding-inline: 1.6rem;
+    color: rgba(255, 255, 255, 0.74);
+    font-size: 1.4rem;
+  }
+  .discord[data-discord-state="expired"] { color: #ffbc85; }
+  .discord button.link { min-height: 3.2rem; padding: 0; font: inherit; font-weight: 600; cursor: pointer; }
+  .discord button.link:disabled { opacity: 0.7; cursor: wait; }
 `
 
+const DiscordConnection = ({ access }: { access: Access }) => {
+  const intl = useIntl()
+  const [busy, setBusy] = useState(false)
+  const state = discordState(access)
+  if (!state) return null
+  const status = state === 'expired' ? intl.formatMessage({ id: 'Discord sign-in expired', defaultMessage: 'Discord sign-in expired' })
+    : state === 'disconnected' ? intl.formatMessage({ id: 'Not connected', defaultMessage: 'Not connected' })
+    : state === 'paused' ? intl.formatMessage({ id: 'Paused#live activity', defaultMessage: 'Paused', description: 'live activity' })
+    : intl.formatMessage({ id: 'Connected#Discord account status', defaultMessage: 'Connected', description: 'Discord account status' })
+  const action = state === 'expired' ? intl.formatMessage({ id: 'Reconnect', defaultMessage: 'Reconnect' })
+    : state === 'disconnected' ? intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })
+    : intl.formatMessage({ id: 'Discord settings', defaultMessage: 'Discord settings' })
+
+  const open = () => {
+    setBusy(true)
+    void openDiscord(social, state).then(() => setBusy(false))
+  }
+  return (
+    <div className="discord" data-discord-state={state}>
+      <span role="status">{status}</span>
+      <button type="button" className="link" disabled={busy} onClick={open}>{action}</button>
+    </div>
+  )
+}
+
 /**
- * Social answers both switches together. Post categories sit under Post to Social, and the tag picker applies to
+ * Social answers both switches together. Post categories sit under Post to FKN Social, and the tag picker applies to
  * posts and live activity. Only a press asks for access, in the click so Social can open its popup.
  */
 export const TrackingSection = () => {
@@ -97,7 +136,7 @@ export const TrackingSection = () => {
     <div css={[switchesStyle, style]}>
       <div className="group" data-setting="social">
         <Switch on={on} set={press} disabled={pressed !== undefined}>
-          {intl.formatMessage({ id: 'Post to Social', defaultMessage: 'Post to Social' })}
+          {intl.formatMessage({ id: 'Post to FKN Social', defaultMessage: 'Post to FKN Social' })}
         </Switch>
         {asked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
         {reason === 'setup' ? (
@@ -121,9 +160,10 @@ export const TrackingSection = () => {
       </div>
       <div className="group" data-setting="social-live">
         <Switch on={liveOn} set={pressLive} disabled={livePressed !== undefined}>
-          {intl.formatMessage({ id: 'Share live activity on Social', defaultMessage: 'Share live activity on Social' })}
+          {intl.formatMessage({ id: 'Share live activity on Discord', defaultMessage: 'Share live activity on Discord' })}
         </Switch>
         {liveAsked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
+        {liveOn && <DiscordConnection access={access}/>}
       </div>
       {liveOn && ready?.activity && (
         <div data-setting="discord-party" css={css`margin-inline-start: 2.4rem;`}>

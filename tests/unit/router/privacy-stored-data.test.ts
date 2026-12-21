@@ -114,8 +114,8 @@ describe('what stub keeps per viewer', () => {
     expect(byId('settings').what).toContain('the audio and subtitle languages you picked in Settings or last picked in a player, whether subtitles always show')
   })
 
-  test('names what Post to Social posts among the settings that follow the account', () => {
-    expect(byId('settings').what).toContain('and the categories Post to Social posts and the genres and tags it never posts.')
+  test('names what Post to FKN Social posts among the settings that follow the account', () => {
+    expect(byId('settings').what).toContain('and the categories Post to FKN Social posts and the genres and tags it never posts.')
   })
 
   // HOR-1026 (stub in the viewer's language): the Language setting follows the account as the country does

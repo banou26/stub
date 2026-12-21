@@ -56,10 +56,10 @@ test('the Social shelf keeps the selection without a separate copy of the artwor
 })
 
 // STUB-58 (publish what you watch to your Social profile)
-test('says what Post to Social and watch party connections share', () => {
+test('says what Post to FKN Social and watch party connections share', () => {
   const { host, text: page } = text()
   expect(page).toContain('stub posts to your Social page each time a save in a title\'s tracking row starts it, raises its episode count or completes it: the title, its cover, the episode and a link to its page on stub.')
-  expect(page).toContain('If you turn on Share live activity on Social in Settings, under Tracking, and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it: the title, the episode, its picture, your playback progress and a link to the watch page. The link includes the selected source and the plugin addresses in your URL.')
+  expect(page).toContain('If you turn on Share live activity on Discord in Settings, under Tracking, and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it: the title, the episode, its picture, your playback progress and a link to the watch page. The link includes the selected source and the plugin addresses in your URL.')
   expect(page).toContain('A title your choices keep out is not shared, as it would not be posted, and a change to them applies at once.')
   expect(page).toContain('The button, title, episode and cover on Discord link to the party.')
   expect(page).toContain('Anyone with that link can join and follow your playback.')
@@ -75,12 +75,12 @@ test("says a chapter read in stub's reader is shared the same way, from the firs
 })
 
 // the owner's answer of 2026-12-09: Light Novels left the switches, and a novel is never posted
-test("says which titles Post to Social posts: a manga's or a webtoon's start, reads and end, no novel, the categories, and the genres and tags kept out", () => {
+test("says which titles Post to FKN Social posts: a manga's or a webtoon's start, reads and end, no novel, the categories, and the genres and tags kept out", () => {
   const { host, text: page } = text()
   expect(page).toContain('A manga or a webtoon is posted when you pick Reading, once when a raise of its chapters or volumes puts it on your lists from no status, with no chapter or volume in the post, and when it is completed; any other raise of a chapter or a volume is posted with its number once you have allowed reading posts on Social, the latest one alone when you raise several within half an hour. A novel or a light novel is never posted.')
   expect(page).toContain('You choose the categories posted, Anime, Series and Movies until you change them, and Manga and Webtoons once you turn them on, and the genres and tags whose titles are never posted, where 18+ stands for every title AniList marks adult.')
   expect(page).toContain('While a category of its kind, videos or reads, is off, or you keep any genre or tag out, a save made before a title\'s details are known is not posted, and while you keep any out, an anime, a manga or a webtoon is posted only once AniList has answered for it.')
-  const posts = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('If you turn on Post to Social'))?.textContent
+  const posts = [...host.querySelectorAll('p')].find(p => p.textContent!.includes('If you turn on Post to FKN Social'))?.textContent
   expect(posts, 'the control: the paragraph').toContain('videos or reads')
   expect(posts, 'no book named in what it posts, since the owner\'s word there is reads').not.toMatch(/\bbooks?\b/i)
   expect(page).toContain('Turning the switch off stops new posts, and a change applies from the next post.')
