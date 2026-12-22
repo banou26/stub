@@ -3,6 +3,7 @@ import { button, mount, unmount, withIntl } from '../components/dom'
 
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { createRef } from 'preact'
+import { useState } from 'preact/hooks'
 import { act } from 'preact/test-utils'
 
 const { ConfirmAction } = await import('../../../src/router/settings/confirm')
@@ -86,6 +87,32 @@ test('a confirm hands focus to the row, while the button is still there too', as
     await act(async () => { button(host, 'Yes, clear')!.click() })
     await flush()
     expect(button(host, 'Clear'), 'the question closed').toBeTruthy()
+    expect(last()).toBe(home.current)
+  } finally {
+    focus.mockRestore()
+  }
+})
+
+test('a sign-out that replaces its own button returns focus to the surviving heading', async () => {
+  const { focus, last } = focused()
+  const home = createRef<HTMLHeadingElement>()
+  const Row = () => {
+    const [connected, setConnected] = useState(true)
+    return (
+      <div>
+        <h3 ref={home} tabIndex={-1}>AniList</h3>
+        {connected
+          ? <ConfirmAction label="Sign out" confirmLabel="Yes" busyLabel="..." question="Sure?" onConfirm={() => setConnected(false)} home={home}/>
+          : <button>Sign in</button>}
+      </div>
+    )
+  }
+  try {
+    const host = mount(withIntl(<Row/>))
+    hosts.push(host)
+    await act(async () => { button(host, 'Sign out')!.click() })
+    await act(async () => { button(host, 'Yes')!.click() })
+    expect(button(host, 'Sign in')).toBeTruthy()
     expect(last()).toBe(home.current)
   } finally {
     focus.mockRestore()

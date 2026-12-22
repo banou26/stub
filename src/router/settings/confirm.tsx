@@ -1,6 +1,6 @@
 import type { RefObject } from 'preact'
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 /**
@@ -41,7 +41,8 @@ export const ConfirmAction = ({ label, name = label, confirmLabel, busyLabel, qu
     return !active || active === document.body || Boolean(group.current?.contains(active))
   }
 
-  useEffect(() => () => {
+  // An account change can remove the whole question. Check who held focus before its ref is cleared.
+  useLayoutEffect(() => () => {
     mounted.current = false
     if (group.current && holdsFocus()) home?.current?.focus()
   }, [])
