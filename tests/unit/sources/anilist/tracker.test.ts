@@ -330,9 +330,37 @@ describe('what the AniList tracker answers', () => {
     changed()
     expect(answerOf(await tracking.next())).toMatchObject({ state: 'LISTED', tracker: { account: 'viewer' } })
   })
+
+  test('a late title answer cannot restore the previous viewer or their progress', async () => {
+    const pending = Promise.withResolvers<SessionResponse>()
+    const { target, script, changed, operations } = setup({ StubTracking: () => pending.promise })
+    const tracking = watch(target, 'anilist:154587')
+    await vi.waitFor(() => expect(operations()).toEqual(['StubTracking']))
+    script.StubTracking = () => 'not-connected'
+    changed()
+    pending.resolve(response(LISTED_BODY))
+    expect(answerOf(await tracking.next())).toMatchObject({
+      state: 'SIGNED_OUT', tracker: { account: null, signedIn: false, canWrite: false }, entry: null,
+    })
+    expect(operations()).toEqual(['StubTracking', 'StubTracking'])
+  })
 })
 
 describe('what the AniList tracker writes', () => {
+  test('only the lookup can be repeated if an attached page changes during an edit', async () => {
+    const { target, session, operations } = setup({
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: FRIEREN_ENTRY } }),
+      StubListEntryId: () => response({ data: { Media: { id: 154587, mediaListEntry: { id: FRIEREN_ENTRY.id } } } }),
+      StubDeleteListEntry: () => response({ data: { DeleteMediaListEntry: { deleted: true } } }),
+    })
+    await save(target, 'anilist:154587', { progress: 1 })
+    await remove(target, 'anilist:154587')
+    expect(operations()).toEqual(['StubSaveListEntry', 'StubListEntryId', 'StubDeleteListEntry'])
+    expect(session.call).toHaveBeenNthCalledWith(1, 'graphql', expect.anything(), { once: true })
+    expect(session.call).not.toHaveBeenNthCalledWith(2, 'graphql', expect.anything(), { once: true })
+    expect(session.call).toHaveBeenNthCalledWith(3, 'graphql', expect.anything(), { once: true })
+  })
+
   test('a save goes as SaveMediaListEntry, mapped, and the open answer reads again', async () => {
     const saved = { ...FRIEREN_ENTRY, status: 'COMPLETED', progress: 28, scoreRaw: 90, media: FRIEREN }
     const { target, asked, operations } = setup({
@@ -355,6 +383,51 @@ describe('what the AniList tracker writes', () => {
     const { target } = setup({ StubSaveListEntry: () => response(SIGNED_OUT_BODY, 401) })
     expect((await save(target, 'ag:(anilist:154587)', { progress: 1 })).data.saveListEntry)
       .toMatchObject([{ outcome: 'REFUSED', error: inEnglish('Sign in to AniList to save to it') }])
+  })
+
+  test('a save waiting for the catalogue cannot run on the next session', async () => {
+    const lookup = Promise.withResolvers<typeof catalog>()
+    const catalogue = vi.fn(() => lookup.promise)
+    const { target, changed, operations } = setup({
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: FRIEREN_ENTRY } }),
+    }, { catalogue })
+    const saving = save(target, 'mal:52991', { progress: 1 })
+    await vi.waitFor(() => expect(catalogue).toHaveBeenCalledOnce())
+    changed()
+    lookup.resolve(catalog)
+    expect((await saving).data.saveListEntry).toMatchObject([{ outcome: 'REFUSED' }])
+    expect(operations()).toEqual([])
+  })
+
+  test('a save waiting for AniList’s rate limit stays with the session that queued it', async () => {
+    const { target, changed, waits, release, operations } = setup({
+      StubTracking: () => response(LISTED_BODY, 200, { remaining: 1 }),
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: FRIEREN_ENTRY } }),
+    }, { holdWaits: true })
+    const open = watch(target, 'anilist:154587')
+    expect(answerOf(await open.next()).state).toBe('LISTED')
+    open.close()
+    const saving = save(target, 'anilist:154587', { progress: 1 })
+    await vi.waitFor(() => expect(waits).toHaveLength(1))
+    changed()
+    release()
+    expect((await saving).data.saveListEntry).toMatchObject([{ outcome: 'REFUSED' }])
+    expect(operations()).toEqual(['StubTracking'])
+    expect((await save(target, 'anilist:154587', { progress: 2 })).data.saveListEntry).toMatchObject([{ outcome: 'SAVED' }])
+  })
+
+  test('a delete never carries an entry id from a previous viewer into a new session', async () => {
+    const lookup = Promise.withResolvers<SessionResponse>()
+    const { target, changed, operations } = setup({
+      StubListEntryId: () => lookup.promise,
+      StubDeleteListEntry: () => response({ data: { DeleteMediaListEntry: { deleted: true } } }),
+    })
+    const removing = remove(target, 'anilist:154587')
+    await vi.waitFor(() => expect(operations()).toEqual(['StubListEntryId']))
+    changed()
+    lookup.resolve(response({ data: { Media: { id: 154587, mediaListEntry: { id: 398761234 } } } }))
+    expect((await removing).data.deleteListEntry).toMatchObject([{ outcome: 'REFUSED' }])
+    expect(operations()).toEqual(['StubListEntryId'])
   })
 
   test("a delete looks the entry's own id up and deletes that", async () => {
@@ -656,6 +729,82 @@ describe('the whole list', () => {
   }
   const listOf = (result: any) => result.data.viewerLists.lists[0]
   const VIEWER_BODY = { data: { Viewer: VIEWER } }
+
+  test('a new Calendar read cannot inherit the previous viewer when AniList is unavailable', async () => {
+    const { target, script, changed } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([AIRING_LIST_ENTRY])),
+    }, { holdWaits: true })
+    const first = lists(target)
+    expect(listOf(await first.next()).tracker.account).toBe('viewer')
+    first.close()
+    changed()
+    script.StubViewer = () => response(null, 503)
+    expect(listOf(await lists(target).next())).toMatchObject({
+      state: 'ERROR', items: [], tracker: { account: null, signedIn: false, canWrite: false },
+    })
+  })
+
+  test('a changed session drops the old list and name before a slow or failed viewer read', async () => {
+    const { target, script, changed } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([AIRING_LIST_ENTRY])),
+    }, { holdWaits: true })
+    const list = lists(target)
+    expect(listOf(await list.next()).tracker.account).toBe('viewer')
+    const pending = Promise.withResolvers<SessionResponse>()
+    script.StubViewer = () => pending.promise
+    changed()
+    const empty = { items: [], tracker: { account: null, signedIn: false, canWrite: false } }
+    try {
+      expect(listOf(await list.next(800))).toMatchObject({ ...empty, state: 'LOADING' })
+    } finally {
+      pending.resolve(response(null, 503))
+    }
+    expect(listOf(await list.next())).toMatchObject({ ...empty, state: 'ERROR' })
+  })
+
+  test('a late list chunk cannot appear or request the old viewer’s next chunk after switching', async () => {
+    const pending = Promise.withResolvers<SessionResponse>()
+    const { target, script, changed, operations, asked } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => pending.promise,
+    })
+    const list = lists(target)
+    await vi.waitFor(() => expect(operations()).toEqual(['StubViewer', 'StubList']))
+    script.StubViewer = () => response({ data: { Viewer: { ...VIEWER, id: 778, name: 'next' } } })
+    script.StubList = () => response(listBody([FINISHED_LIST_ENTRY]))
+    changed()
+    pending.resolve(response(listBody([AIRING_LIST_ENTRY], true)))
+    const shown = listOf(await list.next())
+    expect(shown).toMatchObject({ state: 'LISTED', tracker: { account: 'next' } })
+    expect(shown.items.map((item: any) => item.entry.mediaUri)).toEqual(['anilist:159559'])
+    expect(asked.filter(item => item.operation === 'StubList').map(item => item.variables.userId)).toEqual([VIEWER.id, 778])
+  })
+
+  test('a visible list clears even while a refresh for the old viewer is still unanswered', async () => {
+    const pending = Promise.withResolvers<SessionResponse>()
+    const { target, script, changed, operations } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([AIRING_LIST_ENTRY])),
+      StubSaveListEntry: () => response({ data: { SaveMediaListEntry: AIRING_LIST_ENTRY } }),
+    })
+    const list = lists(target)
+    expect(listOf(await list.next()).tracker.account).toBe('viewer')
+    script.StubList = () => pending.promise
+    await save(target, 'anilist:212888', { progress: 6 })
+    await vi.waitFor(() => expect(operations().filter(name => name === 'StubList')).toHaveLength(2))
+    script.StubViewer = () => 'not-connected'
+    changed()
+    try {
+      expect(listOf(await list.next(800))).toMatchObject({
+        state: 'LOADING', items: [], tracker: { account: null, signedIn: false },
+      })
+    } finally {
+      pending.resolve(response(listBody([AIRING_LIST_ENTRY])))
+    }
+    expect(listOf(await list.next())).toMatchObject({ state: 'SIGNED_OUT', items: [], tracker: { account: null } })
+  })
 
   test("is the viewer's whole list in one read after the viewer, each item with its media's airing status, format and schedule", async () => {
     const { target, asked } = setup({ StubViewer: () => response(VIEWER_BODY), StubList: () => response(listBody([AIRING_LIST_ENTRY, FINISHED_LIST_ENTRY])) })

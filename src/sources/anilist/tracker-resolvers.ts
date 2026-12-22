@@ -89,6 +89,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
   // the ids AniList answered as a manga: an id never changes type, so nothing clears it
   const mangas = new Set<number>()
   let watching = false
+  let generation = 0
 
   const forget = () => {
     remembered.clear()
@@ -116,11 +117,29 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     : target.kind === 'ambiguous' ? forPage.formatMessage({ id: 'This media names {candidates}, and AniList cannot tell which one is meant', defaultMessage: 'This media names {candidates}, and AniList cannot tell which one is meant' }, { candidates: { list: target.candidates, join: 'and' } })
     : undefined
 
-  const send = async <T>(ctx: AnilistTrackerContext, request: SessionRequest, signal?: AbortSignal): Promise<Answered<T>> => {
+  // Snapshot the session before any lookup or queue wait. The worker and its rate
+  // limit outlive the viewer, but their pending calls and cached answers cannot.
+  const begin = (ctx: AnilistTrackerContext) => {
+    const page = ctx.session<SessionPageApi>(ANILIST_TRACKER_ID)
+    if (!watching) {
+      watching = true
+      page.onChange(() => {
+        generation++
+        viewer = undefined
+        forget()
+        lapsedAt = undefined
+      })
+    }
+    const started = generation
+    return { page, signal: ctx.request.signal, current: () => started === generation }
+  }
+  type Session = ReturnType<typeof begin>
+
+  const send = async <T>(ctx: Session, request: SessionRequest, once: boolean): Promise<Answered<T>> => {
     const result = await pacer.run<SiteSessionResult<SessionResponse>>(
-      () => ctx.session<SessionPageApi>(ANILIST_TRACKER_ID).call('graphql', request),
+      async () => ctx.current() ? ctx.page.call('graphql', request, once ? { once } : undefined) : { kind: 'not-connected' },
       result => result.kind === 'response' ? result.response : undefined,
-      signal,
+      once ? undefined : ctx.signal,
     )
     return result.kind === 'not-connected' ? { kind: 'signed-out' } : readResponse<T>(result.response.status, result.response.body as never)
   }
@@ -139,7 +158,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
    * refuses too means the viewer's own session lapsed (AniList keeps one 12 hours): they are signed out to
    * stub, whose sign in opens anilist.co itself, where AniList can renew it.
    */
-  const ask = async <T>(ctx: AnilistTrackerContext, request: SessionRequest, signal?: AbortSignal): Promise<Read<T>> => {
+  const ask = async <T>(ctx: Session, request: SessionRequest, { once = false } = {}): Promise<Read<T>> => {
     const settle = (read: Read<T>): Read<T> => {
       if (read.kind === 'signed-out') {
         viewer = undefined
@@ -148,8 +167,10 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       return read
     }
     for (;;) {
+      if (!ctx.current()) return { kind: 'signed-out' }
       const sentAt = reattached
-      const answered = await send<T>(ctx, request, signal)
+      const answered = await send<T>(ctx, request, once)
+      if (!ctx.current()) return { kind: 'signed-out' }
       if (answered.kind !== 'session-lost') {
         if (answered.kind === 'data' || answered.kind === 'signed-out') lapsedAt = undefined
         return settle(answered)
@@ -161,7 +182,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       }
       lapsedAt ??= reattached
       if (reattached > lapsedAt) return settle({ kind: 'signed-out' })
-      renewal = ctx.session(ANILIST_TRACKER_ID).reattach().catch(() => {}).finally(() => {
+      renewal = ctx.page.reattach().catch(() => {}).finally(() => {
         reattached++
         renewal = undefined
       })
@@ -169,26 +190,17 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     }
   }
 
-  // one watch for the whole tracker, since what it remembers outlives every subscription
-  const watchSession = (ctx: AnilistTrackerContext) => {
-    if (watching) return
-    watching = true
-    ctx.session(ANILIST_TRACKER_ID).onChange(() => {
-      forget()
-      lapsedAt = undefined
-    })
-  }
-
   // forgetting before the write is queued is enough, whatever it answers: the pacer sends every read
   // asked after it once it has settled
-  const write = <T>(ctx: AnilistTrackerContext, type: AnilistType, request: SessionRequest): Promise<Read<T>> => {
+  const write = <T>(ctx: Session, type: AnilistType, request: SessionRequest): Promise<Read<T>> => {
     forgetType(type)
-    return ask<T>(ctx, request)
+    return ask<T>(ctx, request, { once: true })
   }
 
-  const trackingRead = async (ctx: AnilistTrackerContext, type: AnilistType, mediaId: number): Promise<Read<TrackingData>> => {
+  const trackingRead = async (ctx: Session, type: AnilistType, mediaId: number): Promise<Read<TrackingData>> => {
     const key = `${type}:${mediaId}` as const
     for (;;) {
+      if (!ctx.current()) return { kind: 'signed-out' }
       const held = remembered.get(key)
       if (!held || (held.at !== undefined && now() - held.at >= READ_MEMORY_MS)) break
       try {
@@ -198,7 +210,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         // reads again, and the others wait on that read
       }
     }
-    const mine: Remembered = { read: ask<TrackingData>(ctx, { query: trackingQuery(type), variables: { mediaId } }, ctx.request.signal) }
+    const mine: Remembered = { read: ask<TrackingData>(ctx, { query: trackingQuery(type), variables: { mediaId } }) }
     remembered.set(key, mine)
     const drop = () => { if (remembered.get(key) === mine) remembered.delete(key) }
     mine.read.then(result => {
@@ -213,7 +225,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       ? forPage.formatMessage({ id: 'AniList has no manga {id}', defaultMessage: 'AniList has no manga {id}' }, { id })
       : forPage.formatMessage({ id: 'AniList has no anime {id}', defaultMessage: 'AniList has no anime {id}' }, { id })
 
-  const read = async (ctx: AnilistTrackerContext, uri: string, medium: Medium | null | undefined, mediaId: number): Promise<TrackerAnswer> => {
+  const read = async (ctx: Session, uri: string, medium: Medium | null | undefined, mediaId: number): Promise<TrackerAnswer> => {
     const type = anilistTypeOf(medium)
     let result: Read<TrackingData>
     try {
@@ -221,7 +233,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     } catch (error) {
       return failedReadAnswer(uri, anilistTracker(viewer), error, medium)
     }
-    if (result.kind === 'signed-out') return answer(uri, medium, 'SIGNED_OUT')
+    if (!ctx.current() || result.kind === 'signed-out') return answer(uri, medium, 'SIGNED_OUT')
     if (result.kind === 'rate-limited') return answer(uri, medium, 'PAUSED', { error: waitMessage(pacer.pausedUntil()) })
     if (result.kind === 'error') return errorAnswer(uri, anilistTracker(viewer), result.noMedia ? notFound(type, mediaId) : result.message, medium)
     viewer = result.data.Viewer ?? undefined
@@ -234,8 +246,9 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     return answer(uri, medium, 'LISTED', { episodeCount, entry: listEntryOf(media, media.mediaListEntry) })
   }
 
-  const readWholeList = async (ctx: AnilistTrackerContext, type: AnilistType): Promise<Read<ListItem[]>> => {
-    const who = await ask<ViewerData>(ctx, { query: VIEWER_QUERY }, ctx.request.signal)
+  const readWholeList = async (ctx: Session, type: AnilistType): Promise<Read<ListItem[]>> => {
+    const who = await ask<ViewerData>(ctx, { query: VIEWER_QUERY })
+    if (!ctx.current()) return { kind: 'signed-out' }
     if (who.kind !== 'data') return who
     const found = who.data.Viewer
     if (!found) return { kind: 'signed-out' }
@@ -243,7 +256,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     // by entry id: a custom list holds entries its status list holds too
     const items = new Map<number, ListItem>()
     for (let chunk = 1; chunk <= MAX_CHUNKS; chunk++) {
-      const page = await ask<ListData>(ctx, { query: listQuery(type), variables: { userId: found.id, chunk, perChunk: PER_CHUNK } }, ctx.request.signal)
+      const page = await ask<ListData>(ctx, { query: listQuery(type), variables: { userId: found.id, chunk, perChunk: PER_CHUNK } })
       if (page.kind !== 'data') return page
       const collection = page.data.MediaListCollection
       for (const list of collection?.lists ?? []) {
@@ -259,8 +272,9 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
   }
 
   // one read of the whole list at a time, kept as `trackingRead` keeps one media's
-  const listRead = async (ctx: AnilistTrackerContext, type: AnilistType): Promise<Read<ListItem[]>> => {
+  const listRead = async (ctx: Session, type: AnilistType): Promise<Read<ListItem[]>> => {
     for (;;) {
+      if (!ctx.current()) return { kind: 'signed-out' }
       const held = listed.get(type)
       if (!held || (held.at !== undefined && now() - held.at >= LIST_MEMORY_MS)) break
       try {
@@ -276,17 +290,63 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     return await mine.read
   }
 
-  const readList = async (ctx: AnilistTrackerContext, medium?: Medium | null) => {
-    let result: Read<ListItem[]>
+  const readList = async (session: Session, type: AnilistType) => {
+    const empty = (state: TrackerState) => ({
+      tracker: anilistTracker(state === 'SIGNED_OUT' ? undefined : viewer),
+      state, items: [] as ListItem[],
+    })
     try {
-      result = await listRead(ctx, anilistTypeOf(medium))
+      const result = await listRead(session, type)
+      if (result.kind === 'signed-out') return empty('SIGNED_OUT')
+      if (result.kind === 'rate-limited') return empty('PAUSED')
+      if (result.kind === 'error') return empty('ERROR')
+      return { tracker: anilistTracker(viewer), state: 'LISTED' as const, items: result.data }
     } catch {
-      return ownList(anilistTracker(viewer), 'ERROR', [], medium)
+      return empty('ERROR')
     }
-    if (result.kind === 'signed-out') return ownList(anilistTracker(undefined), 'SIGNED_OUT', [], medium)
-    if (result.kind === 'rate-limited') return ownList(anilistTracker(viewer), 'PAUSED', [], medium)
-    if (result.kind === 'error') return ownList(anilistTracker(viewer), 'ERROR', [], medium)
-    return ownList(anilistTracker(viewer), 'LISTED', result.data, medium)
+  }
+
+  // An open title and the whole list follow the same session. Clear what was visible
+  // before waiting for the next viewer, even when the site has asked us to pause.
+  async function* observe<T extends Pick<TrackerAnswer, 'state' | 'tracker'>>(
+    ctx: AnilistTrackerContext, type: AnilistType,
+    load: (session: Session) => Promise<T>,
+    pending: (state: 'LOADING' | 'PAUSED', until?: number) => T,
+  ) {
+    let session = begin(ctx)
+    let retire: (() => void) | undefined
+    const wakes = changes(listener => {
+      const stop = session.page.onChange(() => { retire?.(); listener() })
+      written[type].add(listener)
+      return () => { stop(); written[type].delete(listener) }
+    }, { signal: ctx.request.signal })
+    const next = rereads(wakes, wait)
+    let last: T | undefined
+    try {
+      while (!ctx.request.signal.aborted) {
+        if (!session.current()) {
+          session = begin(ctx)
+          if (last?.tracker.signedIn) yield pending('LOADING')
+          last = undefined
+        }
+        const until = pacer.pausedUntil()
+        if (until && last?.state !== 'PAUSED') yield pending('PAUSED', until)
+        const switched = new Promise<void>(resolve => { retire = resolve })
+        const result = await Promise.race([load(session), switched])
+        retire = undefined
+        if (!result || !session.current()) {
+          if (!await next(false)) return
+          continue
+        }
+        last = result
+        // The queue waits for a known rate limit. Otherwise use the ordinary retry delay.
+        const retry = last.state === 'PAUSED' && pacer.pausedUntil() !== undefined
+        yield result
+        if (!retry && !await next(last.state === 'PAUSED' || last.state === 'ERROR')) return
+      }
+    } finally {
+      await wakes.return?.()
+    }
   }
 
   const notWritten = (result: Exclude<Read<unknown>, { kind: 'data' }>): WriteOutcome[] =>
@@ -295,7 +355,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     : outcome('FAILED', result.message)
 
   /** The media's entry id, which a delete takes, asked as `type`: the answer also says whether AniList holds that id as `type`. */
-  const entryOf = async (ctx: AnilistTrackerContext, type: AnilistType, mediaId: number): Promise<Read<EntryIdData>> => {
+  const entryOf = async (ctx: Session, type: AnilistType, mediaId: number): Promise<Read<EntryIdData>> => {
     const found = await ask<EntryIdData>(ctx, { query: entryIdQuery(type), variables: { mediaId } })
     if (found.kind === 'data') answeredAs(type, found.data.Media)
     return found
@@ -325,66 +385,23 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
             yield trackingOf(uri, answer(uri, medium, 'AMBIGUOUS', { candidates: target.candidates }), medium)
             return
           }
-          watchSession(ctx)
-          const session = ctx.session(ANILIST_TRACKER_ID)
-          const type = anilistTypeOf(medium)
-          // a sign in, or a write of its type through this tracker, and the answer is read again
-          const wakes = changes(listener => {
-            const stop = session.onChange(listener)
-            written[type].add(listener)
-            return () => { stop(); written[type].delete(listener) }
-          }, { signal: ctx.request.signal })
-          const next = rereads(wakes, wait)
-          let last: TrackerAnswer | undefined
-          try {
-            for (;;) {
-              // said before the pacer holds the read back, so a paused tracker is not a silent one
-              const until = pacer.pausedUntil()
-              if (until && last?.state !== 'PAUSED') {
-                last = answer(uri, medium, 'PAUSED', { error: waitMessage(until) })
-                yield trackingOf(uri, last, medium)
-              }
-              last = await read(ctx, uri, medium, target.id)
-              // asked again once the pause is over, which the pacer waits out. With no pause set nothing
-              // would hold the next read back, so it waits like a failed read.
-              const retry = last.state === 'PAUSED' && pacer.pausedUntil() !== undefined
-              yield trackingOf(uri, last, medium)
-              if (retry) continue
-              if (!await next(last.state === 'PAUSED' || last.state === 'ERROR')) return
-            }
-          } finally {
-            await wakes.return?.()
-          }
-        }
+          const answers = observe(
+            ctx, anilistTypeOf(medium),
+            session => read(session, uri, medium, target.id),
+            (state, until) => answer(uri, medium, state, state === 'PAUSED' ? { error: waitMessage(until) } : {}),
+          )
+          for await (const found of answers) yield trackingOf(uri, found, medium)
+        },
       },
-      // read and read again exactly as `tracking` is
       viewerLists: {
         subscribe: async function* (_parent: unknown, { medium }: { medium?: Medium | null }, ctx: AnilistTrackerContext) {
-          watchSession(ctx)
-          const session = ctx.session(ANILIST_TRACKER_ID)
           const type = anilistTypeOf(medium)
-          const wakes = changes(listener => {
-            const stop = session.onChange(listener)
-            written[type].add(listener)
-            return () => { stop(); written[type].delete(listener) }
-          }, { signal: ctx.request.signal })
-          const next = rereads(wakes, wait)
-          let last: TrackerState | undefined
-          try {
-            for (;;) {
-              if (pacer.pausedUntil() && last !== 'PAUSED') {
-                last = 'PAUSED'
-                yield ownList(anilistTracker(viewer), 'PAUSED', [], medium)
-              }
-              const list = await readList(ctx, medium)
-              last = list.viewerLists.lists[0]!.state
-              yield list
-              if (last === 'PAUSED' && pacer.pausedUntil() !== undefined) continue
-              if (!await next(last === 'PAUSED' || last === 'ERROR')) return
-            }
-          } finally {
-            await wakes.return?.()
-          }
+          const lists = observe(
+            ctx, type,
+            session => readList(session, type),
+            state => ({ tracker: anilistTracker(viewer), state, items: [] }),
+          )
+          for await (const list of lists) yield ownList(list.tracker, list.state, list.items, medium)
         },
       },
     },
@@ -395,7 +412,9 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
         ctx: AnilistTrackerContext,
       ): Promise<WriteOutcome[]> => {
         try {
+          const session = begin(ctx)
           const target = await targetOf(input.uri, ctx, input.medium)
+          if (!session.current()) return outcome('REFUSED', SIGN_IN)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
           const type = anilistTypeOf(input.medium)
@@ -404,7 +423,7 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           let existing: number | undefined
           if (input.autoPause) {
             if (pacer.pausedUntil()) return outcome('REFUSED', null)
-            const fresh = await ask<TrackingData>(ctx, { query: trackingQuery(type), variables: { mediaId: target.id } }, ctx.request.signal)
+            const fresh = await ask<TrackingData>(session, { query: trackingQuery(type), variables: { mediaId: target.id } })
             if (fresh.kind !== 'data') return notWritten(fresh)
             const media = fresh.data.Media
             const entry = media?.mediaListEntry
@@ -417,11 +436,11 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
           if ('error' in built) return outcome('REFUSED', built.error)
           // the mutation keys on the id alone, so a BOOK save at an anime's id would write the viewer's anime entry
           if (type === 'MANGA' && !mangas.has(target.id)) {
-            const found = await entryOf(ctx, type, target.id)
+            const found = await entryOf(session, type, target.id)
             if (holdsNone(found)) return outcome('REFUSED', notFound(type, target.id))
             if (found.kind !== 'data') return notWritten(found)
           }
-          const result = await write<SaveData>(ctx, type, built.request)
+          const result = await write<SaveData>(session, type, built.request)
           if (result.kind !== 'data') return notWritten(result)
           const saved = result.data.SaveMediaListEntry
           if (!saved) return outcome('FAILED', forPage.formatMessage({ id: 'AniList answered the save with no entry', defaultMessage: 'AniList answered the save with no entry' }))
@@ -433,17 +452,19 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       },
       deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: AnilistTrackerContext): Promise<WriteOutcome[]> => {
         try {
+          const session = begin(ctx)
           const target = await targetOf(input.uri, ctx, input.medium)
+          if (!session.current()) return outcome('REFUSED', SIGN_IN)
           const why = refusalOf(target)
           if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
           const type = anilistTypeOf(input.medium)
-          const found = await entryOf(ctx, type, target.id)
+          const found = await entryOf(session, type, target.id)
           if (type === 'MANGA' && holdsNone(found)) return outcome('REFUSED', notFound(type, target.id))
           if (found.kind !== 'data') return notWritten(found)
           const id = found.data.Media?.mediaListEntry?.id
           // nothing listed is what a delete asks for
           if (id == null) return outcome('SAVED', null)
-          const deleted = await write<DeleteData>(ctx, type, { query: DELETE_MUTATION, variables: { id } })
+          const deleted = await write<DeleteData>(session, type, { query: DELETE_MUTATION, variables: { id } })
           if (deleted.kind !== 'data') return notWritten(deleted)
           if (!deleted.data.DeleteMediaListEntry?.deleted) return outcome('FAILED', forPage.formatMessage({ id: 'AniList did not delete the entry', defaultMessage: 'AniList did not delete the entry' }))
           changed(type)

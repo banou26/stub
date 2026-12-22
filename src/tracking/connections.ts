@@ -109,17 +109,26 @@ export const siteSessionResolvers = (
 ): SiteSessionResolvers => ({
   call: async (site, method, arg, options) => {
     if (off(site) || !connections.isConnected(site)) return { kind: 'not-connected' }
+    // Attaching a frame can wait for permission. A different person may be
+    // connected by the time it answers, even if the site is connected again.
+    let changed = false
+    const stop = frames.watch(site, () => { changed = true })
     const called = (api: PageApi) => {
+      if (changed) return Promise.resolve(undefined)
       const run = api[method]
       if (typeof run !== 'function') throw new Error(`The ${site} page serves no ${method}`)
       return run(arg as never)
     }
     try {
       const own = await inPage(site)
-      return { kind: 'response', response: await (own ? called(own) : frames.use(site, called, options)) }
+      if (changed) return { kind: 'not-connected' }
+      const response = await (own ? called(own) : frames.use(site, called, options))
+      return changed ? { kind: 'not-connected' } : { kind: 'response', response }
     } catch (error) {
       if (isRefused(error)) return { kind: 'not-connected' }
       throw error
+    } finally {
+      stop()
     }
   },
   watch: (site, listener) => { frames.watch(site, () => { listener() }) },

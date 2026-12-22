@@ -45,6 +45,17 @@ test('a wake cuts the retry wait short, and the end of the wakes ends the loop',
   expect(await ended).toBe(false)
 })
 
+test('a sign-out during a timed retry is still delivered when that read finishes', async () => {
+  const { wakes, wake, end } = wakeable()
+  const next = rereads(wakes, async () => {})
+  expect(await next(true)).toBe(true)
+  wake()
+  const delivered = next(false)
+  end()
+  expect(await delivered).toBe(true)
+  expect(await next(false)).toBe(false)
+})
+
 test('a read that got no answer says so on the chip, and its error goes to the console with the tracker name alone', () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const error = new TypeError('NetworkError when attempting to fetch resource.')

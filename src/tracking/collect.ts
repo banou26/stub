@@ -90,15 +90,21 @@ export const RETRY_MAX_MS = 30 * 60_000
  */
 export const rereads = (wakes: AsyncIterator<void>, wait: (ms: number) => Promise<void>) => {
   let delay = RETRY_MS
+  // A timer cannot cancel the iterator's next read. Keep it for a session change
+  // that happens while the tracker is retrying.
+  let pending: Promise<IteratorResult<void>> | undefined
   return async (failed: boolean): Promise<boolean> => {
-    const woken = wakes.next()
+    const woken = pending ??= wakes.next()
     if (!failed) {
       delay = RETRY_MS
+      pending = undefined
       return !(await woken).done
     }
-    const retry = wait(delay).then(() => ({ done: false }))
+    const retry = wait(delay)
     delay = Math.min(delay * 2, RETRY_MAX_MS)
-    return !(await Promise.race([woken, retry])).done
+    const result = await Promise.race([woken, retry])
+    if (result) pending = undefined
+    return !result?.done
   }
 }
 

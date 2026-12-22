@@ -43,6 +43,28 @@ const fakeFrames = (pages: Record<string, PageApi> = { anilist: { graphql: async
 const REFUSALS = ['LocatorDeniedError', 'PermissionDeniedError']
 
 describe('the sessions the worker reaches', () => {
+  test('a pending call cannot reach the replacement session while its frame is attaching', async () => {
+    const { frames, use } = fakeFrames()
+    const connections = pageConnections()
+    connections.connect('anilist')
+    const stop = vi.fn()
+    let switched!: () => void
+    vi.mocked(frames.watch).mockImplementation((_site, change) => { switched = change; return stop })
+    const graphql = vi.fn(async () => RESPONSE)
+    const attaching = Promise.withResolvers<void>()
+    use.mockImplementationOnce(async (_site, call) => {
+      await attaching.promise
+      return call({ graphql })
+    })
+    const call = siteSessionResolvers(frames, connections).call('anilist', 'graphql', {}, { once: true })
+    await vi.waitFor(() => expect(use).toHaveBeenCalledOnce())
+    switched?.()
+    attaching.resolve()
+    expect(await call).toEqual({ kind: 'not-connected' })
+    expect(graphql).not.toHaveBeenCalled()
+    expect(stop).toHaveBeenCalledOnce()
+  })
+
   test('answer not-connected, and attach nothing, until the viewer connected the site here', async () => {
     const { frames, use } = fakeFrames()
     const connections = pageConnections()
