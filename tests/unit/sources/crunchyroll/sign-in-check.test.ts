@@ -64,7 +64,7 @@ const fakeFrame = (answer: { status: number, body: unknown }) => {
 
 test('the plan check returns only an advisory flag, and unreadable membership leaves the original result alone', async () => {
   for (const [benefits, expected] of [
-    [['cr_premium'], true], [['other'], false], [[], false], [undefined, false],
+    [['cr_premium'], true], [['other'], undefined], [[], false], [undefined, undefined],
     ['cr_premium', undefined], [[null], undefined],
   ] as const) {
     const claims = { account_id: 'test', benefits }
@@ -82,7 +82,7 @@ test('the plan check returns only an advisory flag, and unreadable membership le
 })
 
 test('a plan from a different account or an unrecognized response cannot change the source order', async () => {
-  for (const claims of [{ account_id: 'other', benefits: [] }, { benefits: 'unknown' }, {}, null]) {
+  for (const claims of [{ account_id: 'other', benefits: [] }, { benefits: [] }, { benefits: 'unknown' }, {}, null]) {
     const send = async () => ({ status: 200, ok: true, json: async () => ({
       account_id: 'test', access_token: `test.${btoa(JSON.stringify(claims))}.fixture`,
     }) })

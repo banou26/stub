@@ -72,10 +72,10 @@ export const askForToken = async <Read = never>(
         const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), c => c.charCodeAt(0))))
         const benefits: unknown = claims?.benefits
         const sameAccount = claims?.account_id === grant.account_id
-        if ((sameAccount || claims?.account_id === undefined) && Array.isArray(benefits) && benefits.every(item => typeof item === 'string')) {
-          answer.hasPlan = benefits.includes('cr_premium')
-        } else if (benefits === undefined && sameAccount) {
-          answer.hasPlan = false
+        if (sameAccount && Array.isArray(benefits)) {
+          // A new plan name or a missing field must never block a paying viewer.
+          if (!benefits.length) answer.hasPlan = false
+          else if (benefits.includes('cr_premium')) answer.hasPlan = true
         }
       }
     } catch { /* Unrecognized replies leave the source order unchanged. */ }
