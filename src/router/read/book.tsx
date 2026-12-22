@@ -2,7 +2,7 @@ import type { RouteParams } from '../path'
 import type { ChapterRow } from '../home/units'
 
 import { ArrowLeft, RotateCw } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useSubscription } from 'urql'
 import { Link, Redirect, useLocation, useParams, useSearch } from 'wouter'
@@ -47,8 +47,11 @@ const ChapterBar = ({ book, index, steps }: {
   const [open, setOpen] = useState(false)
   const tools = useRef<HTMLDivElement>(null)
   const wasOpen = useRef(false)
-  useLayoutEffect(() => {
-    if (!open && wasOpen.current) tools.current?.querySelector<HTMLButtonElement>('button.chapters')?.focus({ preventScroll: true })
+  // The sheet releases the inert toolbar in passive cleanup.
+  useEffect(() => {
+    if (!open && wasOpen.current && document.activeElement === document.body) {
+      tools.current?.querySelector<HTMLButtonElement>('button.chapters')?.focus({ preventScroll: true })
+    }
     wasOpen.current = open
   }, [open])
   const link = (step: typeof steps.next) => step?.platform.uri

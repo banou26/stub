@@ -5703,4 +5703,10 @@ test('on a phone comments load at the chapter end, leave the reading count alone
   await page.keyboard.press('Escape')
   await expect(move).toBeFocused()
   expect(await overflowX(page)).toBe(0)
+
+  await openComments(page).press('Enter')
+  const close = discussion(page).getByRole('button', { name: 'Close' })
+  await expect(close).toBeFocused()
+  await close.press('Enter')
+  await expect(openComments(page)).toBeFocused()
 })

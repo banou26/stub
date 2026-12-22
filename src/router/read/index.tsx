@@ -1230,12 +1230,21 @@ const Chapter = () => {
     overPicture.current = over
     setBars(!over)
   }
-  // A phone keeps the page inert until its sheet closes. Return focus to the control that opened it.
+  const panelOpener = useRef<string | undefined>(undefined)
   const closePanel = () => {
+    panelOpener.current = openPanel === 'comments'
+      ? inlineFocus.current ? '[data-discussion] .location' : ':is(.side, .bar) .discuss'
+      : ':is(.side, .bar) .chapters'
+    inlineFocus.current = false
     setPanel(undefined)
     setBars(true)
-    refocus.current = openPanel === 'comments' ? '.discuss' : '.chapters'
   }
+  // FloatingFocusManager removes inert in passive cleanup, after the layout effects.
+  useEffect(() => {
+    if (openPanel || !panelOpener.current) return
+    if (document.activeElement === document.body) root.current?.querySelector<HTMLElement>(panelOpener.current)?.focus({ preventScroll: true })
+    panelOpener.current = undefined
+  }, [openPanel])
   const moved = (where: Place) => {
     const { top, progress, by } = where
     link?.place(where)
@@ -1285,9 +1294,7 @@ const Chapter = () => {
   useEffect(() => () => showReaderSidebar(false), [])
   // The control of the bars or the sidebar, by its tag and classes, that gets the focus after a draw left it on the body:
   // the one that had it as the controls moved between them, or one a press names. Width, Reading and the display button
-  // are named because a pick in a menu has the focus in the menu, and a click focuses no button in Safari; Chapters
-  // because a phone's sheet keeps it inert until it is gone. Set in the commit that draws, so a later draw cannot drop the
-  // name.
+  // are named because a pick in a menu has the focus in the menu, and a click focuses no button in Safari.
   const refocus = useRef<string | undefined>(undefined)
   const placed = useRef(side)
   if (placed.current !== side) {
@@ -1296,10 +1303,7 @@ const Chapter = () => {
     if (focused?.closest('.side, .bar') && root.current?.contains(focused)) refocus.current ??= [focused.localName, ...focused.classList].join('.')
   }
   useLayoutEffect(() => {
-    if (refocus.current === '.discuss' && inlineFocus.current) {
-      root.current?.querySelector<HTMLElement>('[data-discussion] .location')?.focus({ preventScroll: true })
-      inlineFocus.current = false
-    } else if (refocus.current && document.activeElement === document.body) {
+    if (refocus.current && document.activeElement === document.body) {
       root.current?.querySelector<HTMLElement>(`:is(.side, .bar) ${refocus.current}`)?.focus({ preventScroll: true })
     }
     refocus.current = undefined
