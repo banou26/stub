@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 
 import { identify, MAGNI, resultOf, sampleOf } from '../../../../src/router/watch/identify'
-import { tabAudio } from '../../../../src/components/player/music-sample'
+import { recordAudio, tabAudio } from '../../../../src/components/player/music-sample'
 
 const broker = vi.hoisted(() => ({ connect: vi.fn(), install: vi.fn() }))
 vi.mock('@fkn/lib/packages', () => broker)
@@ -28,6 +28,23 @@ beforeEach(() => {
   })
 })
 afterEach(() => { vi.unstubAllGlobals() })
+
+test('a player with only legacy Firefox capture keeps its sound and sends nothing', async () => {
+  const mozCaptureStream = vi.fn(() => { throw Error('player silenced') })
+  const video = { volume: 1, paused: false, mozCaptureStream }
+  vi.stubGlobal('document', { querySelectorAll: () => [video] })
+  const sample = () => recordAudio({ video: 'video', cancel: 'cancel' })
+  await expect(identify(sample, new AbortController().signal, vi.fn())).resolves.toBe('no-audio')
+  expect(mozCaptureStream).not.toHaveBeenCalled()
+  expect(broker.connect).not.toHaveBeenCalled()
+})
+
+test('the standard capture method is called on the playing video', async () => {
+  const video = { volume: 1, paused: false, captureStream: vi.fn(() => { throw Error('standard capture') }) }
+  vi.stubGlobal('document', { querySelectorAll: () => [video] })
+  await expect(recordAudio({ video: 'video', cancel: 'cancel' })).rejects.toThrow('standard capture')
+  expect(video.captureStream.mock.contexts).toEqual([video])
+})
 
 test('one scan sends only up to eight seconds of mono audio and disconnects', async () => {
   const searching = vi.fn()

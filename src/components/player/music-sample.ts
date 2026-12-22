@@ -15,15 +15,15 @@ export const playerAudio = (iframe?: HTMLIFrameElement | null) =>
 export const recordAudio = async ({ video, index = 0, stream, cancel }: {
   video?: string, index?: number, stream?: MediaStream, cancel: string
 }): Promise<ArrayBuffer> => {
-  type Player = HTMLVideoElement & { captureStream?: () => MediaStream, mozCaptureStream?: () => MediaStream }
+  type Player = HTMLVideoElement & { captureStream?: () => MediaStream }
   const elements = video ? [...document.querySelectorAll<Player>(video)] : []
   // Reuse the exact video followed by the player's frame-step controls, even after a site inserts an ad.
   const element = elements.find(item => Symbol.for('stub.frames') in item) ?? elements[index]
   if (!stream) {
     if (!element || element.paused || element.ended || element.mediaKeys || element.muted || !element.volume) throw Error('no-audio')
-    const capture = element.captureStream ?? element.mozCaptureStream
-    if (!capture) throw Error('unsupported')
-    stream = capture.call(element)
+    // Legacy Firefox capture can permanently silence the playing video.
+    if (!element.captureStream) throw Error('unsupported')
+    stream = element.captureStream()
   }
   let recorder: MediaRecorder | undefined
   let timer: number | undefined
