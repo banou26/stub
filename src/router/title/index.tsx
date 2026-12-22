@@ -15,6 +15,7 @@ import MediaCategories, { categoriesStyle } from '../../components/media-categor
 import { StarScore, starScoreStyle } from '../../components/media-score'
 import MediaSeasons, { firstSeasonRedirect } from '../../components/media-seasons'
 import MediaTracking from '../../components/media-tracking'
+import { MediaFriends } from '../../components/media-friends'
 import { labelsOf } from '../../social/choices'
 import { NAME_LIST } from '../../i18n'
 import Paged from '../../components/paged'
@@ -907,6 +908,7 @@ const TitlePage = () => {
             : undefined
         }
         <div key={uri} className="main">
+          {current?.uri && <MediaFriends uri={current.uri} medium={book ? 'BOOK' : 'VIDEO'} view="title"/>}
           <MediaRelations
             relations={media?.relations ?? []}
             action={<MediaFranchise franchise={media?.franchise} currentUris={currentUris} route={Route.TITLE}/>}

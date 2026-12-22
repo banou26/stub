@@ -17,6 +17,7 @@ import YoutubeMinimalPlayer from './yt-minimal-player'
 import { useCoverUrl } from '../utils/use-cover-url'
 import TextEllipsis from '../components/text-ellipsis'
 import ShareButton from './share-button'
+import { MediaFriends } from './media-friends'
 import KindTag, { type Kinded } from './kind-tag'
 
 const style = css`
@@ -180,6 +181,7 @@ export const MediaPreview = ({ ref, media, destination, ...rest }: HTMLAttribute
           <TextEllipsis className="description">
             {shortDescription}
           </TextEllipsis>
+          <MediaFriends uri={media.uri} medium={book ? 'BOOK' : 'VIDEO'} view="preview"/>
         </div>
       </Link>
       <ShareButton className="share" path={getRoutePath(Route.TITLE, { uri: media.uri, name: title })} title={title}/>

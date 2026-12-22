@@ -8,6 +8,7 @@ import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-se
 import { site } from '../../site'
 import { social } from '../../social'
 import { discordState, openDiscord } from '../../social/discord'
+import { allowedHosts, FRIEND_TRACKER_HOSTS, friendClient } from '../../social/friend-access'
 import { ADULT, ADULT_WORD, kindsAsked, pickKey, POST_CATEGORIES, readDiscordParty, readSocialChoices, setDiscordParty, setNeverPosted, setPosted, watchDiscordParty, watchSocialChoices, type PostCategory } from '../../social/choices'
 import { useSetting } from '../../utils/use-setting'
 import { genreLabel, SITE_GENRES } from '../search/params'
@@ -87,6 +88,7 @@ export const TrackingSection = () => {
   const [access, setAccess] = useState<Access>()
   const [pressed, setPressed] = useState<boolean>()
   const [livePressed, setLivePressed] = useState<boolean>()
+  const [friendsPressed, setFriendsPressed] = useState<boolean>()
   const discordParty = useSetting(readDiscordParty, watchDiscordParty)
   const { posted, never } = useSetting(readSocialChoices, watchSocialChoices)
 
@@ -112,6 +114,16 @@ export const TrackingSection = () => {
   }
 
   const ready = access.ready ? access : undefined
+  const friends = friendClient(social)
+  const granted = allowedHosts(access).length > 0
+  const waiting = !granted && ready?.asked.some((name: string) => name === 'friendLinks')
+  const pressFriends = (on: boolean) => {
+    if (!friends || friendsPressed !== undefined) return
+    const answer = on ? friends.ask({ friendLinks: FRIEND_TRACKER_HOSTS }) : friends.stop('friendLinks')
+    setFriendsPressed(on)
+    const done = () => setFriendsPressed(undefined)
+    void answer.then(done, done)
+  }
   // Social shows the viewer its card again on every ask, so stub asks for the kinds it lacks on two presses only: the
   // one that turns on a category posting a new kind, and the line's below
   const askMore = (kinds = kindsAsked(readSocialChoices())) => {
@@ -200,6 +212,14 @@ export const TrackingSection = () => {
           <Switch on={discordParty} set={setDiscordParty}>
             {intl.formatMessage({ id: 'Start watch parties and share invites in your live activity', defaultMessage: 'Start watch parties and share invites in your live activity' })}
           </Switch>
+        </div>
+      )}
+      {friends && (
+        <div className="group" data-setting="friend-lists">
+          <Switch on={friendsPressed ?? (granted || !!waiting)} set={pressFriends} disabled={friendsPressed !== undefined}>
+            {intl.formatMessage({ id: 'Show friends’ activity on titles', defaultMessage: 'Show friends’ activity on titles' })}
+          </Switch>
+          {waiting && <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button>}
         </div>
       )}
       {on || liveOn ? (

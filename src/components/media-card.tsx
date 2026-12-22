@@ -15,6 +15,8 @@ import { useCoverUrl } from '../utils/use-cover-url'
 import { useNow } from '../utils/use-now'
 import KindTag, { kindLabel } from './kind-tag'
 import MediaCategories, { categoriesStyle } from './media-categories'
+import { MediaFriends } from './media-friends'
+import { bookCategoryOf } from '../worker/graph/plugins/origins'
 import { StarScore, starScoreStyle } from './media-score'
 import { CARD_BOX } from './media-title'
 
@@ -114,6 +116,7 @@ const style = css`
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
+  .detail:has([data-friends]) .description { -webkit-line-clamp: 3; }
 
   /* one row, two pills too wide for it each cut short, where a second row would fall past the card's bottom */
   .chips {
@@ -130,6 +133,7 @@ const style = css`
     .detail { padding: 1rem; gap: 0.5rem; }
     .airing-value { font-size: 1.5rem; }
     .description { -webkit-line-clamp: 3; }
+    .detail:has([data-friends]) .description { -webkit-line-clamp: 2; }
     .chips { display: none; }
   }
 `
@@ -182,6 +186,7 @@ const MediaCard = ({ media, to }: { media: ListedMedia, to: Path }) => {
         </div>
         {meta && <div className="meta">{meta}</div>}
         <div className="description" dir="auto">{media.shortDescriptions?.at(0)?.shortDescription}</div>
+        <MediaFriends uri={media.uri} medium={bookCategoryOf(media.type) ? 'BOOK' : 'VIDEO'} view="card"/>
         <MediaCategories genres={media.genres?.slice(0, 2)}/>
       </div>
     </Link>

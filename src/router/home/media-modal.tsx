@@ -10,6 +10,7 @@ import { Link, Redirect, useLocation, useParams } from 'wouter'
 
 import { MediaDescriptionContentType } from '../../generated/graphql'
 import YoutubeMinimalPlayer from '../../components/yt-minimal-player'
+import { MediaFriends } from '../../components/media-friends'
 import { LucidePause, LucidePlay, X } from 'lucide-react'
 import VolumeControl from '../../components/volume-control'
 import Collapsible from '../../components/collapsible'
@@ -1116,6 +1117,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
                 )
                 : settled ? undefined : <PlaceholderLines count={5} className="description pending"/>
             }
+            {current?.uri && <MediaFriends uri={current.uri} medium={book ? 'BOOK' : 'VIDEO'} view="title"/>}
             {movie ? <FilmSources {...movie}/> : undefined}
           </div>
           <aside ref={side} className="side">

@@ -156,6 +156,13 @@ const Privacy = () => (
 
     <h2>Social</h2>
     <p>
+      If you turn on Show friends’ activity on titles and allow access in Social, Stub reads the AniList
+      and Trakt links your friends make visible to you. It asks those sites for the public lists by
+      profile name, without sending your sign-in. Stub uses the results to show who watched or read each title.
+      The matches stay in memory and clear when you leave the page, turn the setting off or change accounts.
+      This does not share your own list.
+    </p>
+    <p>
       If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow
       it on Social, stub posts to your Social page each time a save in a title's tracking row starts it, raises
       its episode count or completes it: the title, its cover, the episode and a link to its page on stub. A manga or a

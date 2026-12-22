@@ -1,0 +1,186 @@
+import type { Medium } from '../generated/schema/types.generated'
+
+import { identify } from '../tracking/identity'
+import { TRAKT_API, TRAKT_HEADERS } from '../sources/trakt/api'
+
+type Service = 'anilist' | 'trakt'
+type Section = 'anime' | 'manga' | 'movies' | 'shows'
+
+/** The links Social returns for one friend of the current viewer. */
+export type FriendLists = {
+  name: string
+  displayName: string
+  links: readonly string[]
+}
+
+/** One result per friend. A Trakt show only establishes that some episodes of the series were watched. */
+export type FriendMatch = Pick<FriendLists, 'name' | 'displayName'> & {
+  status: 'series' | 'current' | 'finished'
+  sources: Service[]
+}
+
+type Profile = { service: Service, user: string, sections: Section[] }
+type Read = (url: string, init: RequestInit) => Promise<Response>
+type Entries = Map<string, FriendMatch['status']>
+
+/** Parse only public profile and list addresses. A profile cannot choose the URL we fetch. */
+export const trackerProfile = (link: string): Profile | undefined => {
+  if (!URL.canParse(link)) return
+  const url = new URL(link)
+  if (url.protocol !== 'https:' || url.username || url.password || url.port) return
+  const host = url.hostname.replace(/^www\./, '')
+  const match = /^\/([a-z]+)\/([a-z0-9_-]{1,64})(?:\/(animelist|mangalist))?\/?$/i.exec(url.pathname)
+  if (!match) return
+  const prefix = match[1]!.toLowerCase(), user = match[2]!, which = match[3]?.toLowerCase()
+  const both: Section[] = ['anime', 'manga']
+  if (host === 'anilist.co' && prefix === 'user') {
+    return { service: 'anilist', user, sections: !which ? both : [which === 'animelist' ? 'anime' : 'manga'] }
+  }
+  if (which) return
+  if ((host === 'trakt.tv' || host === 'app.trakt.tv') && prefix === 'users' && user.toLowerCase() !== 'me') {
+    return { service: 'trakt', user, sections: ['movies', 'shows'] }
+  }
+}
+
+const QUERY = `query FriendList($name: String!, $type: MediaType!, $chunk: Int!) {
+  MediaListCollection(userName: $name, type: $type, chunk: $chunk, perChunk: 500, status_in: [CURRENT, COMPLETED, REPEATING]) {
+    hasNextChunk
+    lists { entries { mediaId status media { idMal } } }
+  }
+}`
+const number = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+
+const readList = async (profile: Profile, section: Section, direct: Read, signal: AbortSignal, limited: Set<Service>) => {
+  const entries: Entries = new Map()
+  const { user, service } = profile
+  const book = section === 'manga'
+  const mal = book ? 'malmanga' : 'mal'
+  const options = { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal } as const
+  for (let page = 1; ; page++) {
+    signal.throwIfAborted()
+    if (limited.has(service)) return
+    const response = service === 'anilist'
+      ? await direct('https://graphql.anilist.co', {
+        ...options, method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: QUERY, variables: { name: user, type: book ? 'MANGA' : 'ANIME', chunk: page } }),
+      })
+      : await direct(`${TRAKT_API}/users/${user}/watched/${section}?page=${page}&limit=100`, { ...options, headers: TRAKT_HEADERS })
+    if (!response.ok || response.status === 202) {
+      if (response.status === 429 || response.status === 202) limited.add(service)
+      await response.body?.cancel()
+      return
+    }
+    const body = await response.json()
+    if (service === 'anilist') {
+      const list = body?.data?.MediaListCollection
+      if (body?.errors?.length || !Array.isArray(list?.lists)) return
+      const size = entries.size
+      for (const group of list.lists) for (const row of group.entries ?? []) {
+        if (!number(row.mediaId) || !['CURRENT', 'COMPLETED', 'REPEATING'].includes(row.status)) continue
+        const state = row.status === 'CURRENT' ? 'current' : 'finished'
+        entries.set(`anilist:${row.mediaId}`, state)
+        if (number(row.media?.idMal)) entries.set(`${mal}:${row.media.idMal}`, state)
+      }
+      if (!list.hasNextChunk || size === entries.size) break
+    } else {
+      if (!Array.isArray(body)) return
+      const size = entries.size
+      for (const row of body) {
+        if (!number(row?.plays)) continue
+        if (section === 'movies') {
+          const ids = row.movie?.ids
+          if (number(ids?.tmdb)) entries.set(`tmdb:movie-${ids.tmdb}`, 'finished')
+          if (/^tt\d+$/.test(ids?.imdb)) entries.set(`omdb:${ids.imdb}`, 'finished')
+        } else {
+          const ids = row.show?.ids
+          if (number(ids?.tmdb)) entries.set(`series:tmdb:${ids.tmdb}`, 'series')
+          if (ids?.slug && /^[a-z\d-]+$/.test(ids.slug)) entries.set(`trakt:${ids.slug}`, 'series')
+        }
+      }
+      const pages = Number(response.headers.get('x-pagination-page-count'))
+      if (!pages || page >= pages || size === entries.size) break
+    }
+  }
+  return entries
+}
+
+const handles = (uri: string, medium: Medium) => {
+  try {
+    const identity = identify(uri, undefined, medium)
+    return identity.kind === 'catalogue' ? [...identity.ids, ...identity.keys]
+      : identity.kind === 'keys' ? [...identity.keys] : []
+  } catch {
+    return []
+  }
+}
+
+type Hits = Map<string, FriendMatch>
+const merge = (hits: Hits, friend: FriendMatch) => {
+  const hit = hits.get(friend.name)
+  if (!hit) {
+    hits.set(friend.name, { ...friend, sources: [...friend.sources] })
+    return
+  }
+  if (friend.status === 'finished' || hit.status === 'series') hit.status = friend.status
+  for (const source of friend.sources) if (!hit.sources.includes(source)) hit.sources.push(source)
+}
+
+/**
+ * Read public lists once for a collection of cards. A revoked grant, changed roster or account
+ * must abort this scope before another read. No tracker login is sent.
+ */
+export const readFriendLists = async (
+  people: readonly FriendLists[], sections: readonly Section[],
+  { direct, signal }: { direct: Read, signal: AbortSignal },
+) => {
+  const index = new Map<string, Hits>()
+  const key = (medium: Medium, id: string) => `${medium}/${id}`
+  const add = (person: FriendLists, medium: Medium, id: string, status: FriendMatch['status'], source: Service) => {
+    const at = key(medium, id)
+    const hits = index.get(at) ?? new Map<string, FriendMatch>()
+    merge(hits, { name: person.name, displayName: person.displayName, status, sources: [source] })
+    index.set(at, hits)
+  }
+  const jobs = new Map<string, { profile: Profile, section: Section, viewers: FriendLists[] }>()
+  for (const person of people) {
+    for (const link of person.links) {
+      const profile = trackerProfile(link)
+      if (!profile) continue
+      for (const section of profile.sections) {
+        if (!sections.includes(section)) continue
+        const id = `${profile.service}/${profile.user.toLowerCase()}/${section}`
+        const job = jobs.get(id) ?? { profile, section, viewers: [] }
+        if (!job.viewers.includes(person)) job.viewers.push(person)
+        jobs.set(id, job)
+      }
+    }
+  }
+  const queue = jobs.values()
+  const limited = new Set<Service>()
+  const read = async () => {
+    for (const { profile, section, viewers } of queue) {
+      if (signal.aborted) return
+      const lifetime = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
+      const result = await readList(profile, section, direct, lifetime, limited).catch(() => undefined)
+      if (!result || lifetime.aborted) continue
+      for (const viewer of viewers) for (const [id, status] of result) {
+        add(viewer, section === 'manga' ? 'BOOK' : 'VIDEO', id, status, profile.service)
+      }
+    }
+  }
+  await Promise.all([read(), read()])
+  jobs.clear()
+  if (signal.aborted) index.clear()
+  else signal.addEventListener('abort', () => index.clear(), { once: true })
+
+  return (uri: string, medium: Medium): FriendMatch[] => {
+    const found = new Map<string, FriendMatch>()
+    for (const id of handles(uri, medium)) {
+      const season = /^tmdb:(\d+)-s\d+$/.exec(id)
+      for (const alias of season ? [id, `series:tmdb:${season[1]}`] : [id]) {
+        for (const hit of index.get(key(medium, alias))?.values() ?? []) merge(found, hit)
+      }
+    }
+    return [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+}
