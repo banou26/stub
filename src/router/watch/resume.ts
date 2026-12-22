@@ -1,6 +1,6 @@
 import type { ProgressLink } from '../../party/bridge'
 
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 
 import { episodeKeys, newestPosition, positions, readPositions, RESUME_FROM, savePosition, WATCH_POSITIONS_KEY, type PositionsKey } from '../../utils/watch-positions'
 import type { WatchVideo } from '../../utils/watch-cards'
@@ -47,7 +47,9 @@ export const useResume = (
   const latest = useRef({ uris, guest, start, target })
   latest.current = { uris, guest, start, target }
 
-  useEffect(() => {
+  // A final frame message can arrive after the route changes but before passive
+  // cleanup. Retire the old writer before the next screen can clear or resume a point.
+  useLayoutEffect(() => {
     if (!link || !sourceUri) return
     let asked = false
     let last: number | undefined

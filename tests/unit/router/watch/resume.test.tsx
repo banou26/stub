@@ -88,6 +88,32 @@ const keep = (...points: [string, number, number][]) => stored.set(WATCH_POSITIO
 const kept = () => JSON.parse(stored.get(WATCH_POSITIONS_KEY) ?? 'null')
 const seeks = (link: ReturnType<typeof fakeLink>) => link.seek.mock.calls.flat()
 
+test('an outgoing player cannot restore a cleared point after the watch page leaves', async () => {
+  const previous = page()
+  await previous.report({ time: 360 })
+  expect(kept()[0][1]).toBe(360)
+  await act(async () => {
+    render(null, hosts[0]!)
+    stored.delete(WATCH_POSITIONS_KEY)
+    // A last message from a frame before the next paint.
+    await previous.report({ time: 361 })
+  })
+  expect(kept()).toBeNull()
+})
+
+test('a report during a player switch cannot give the next episode the old episode’s position', async () => {
+  keep(['anilist:55-2', 140, 1400])
+  const previous = page()
+  const next = fakeLink(1400)
+  await act(async () => {
+    render(<Resume uri="nf:2" uris={['nf:2', 'anilist:55-2']} link={next} guest={false}/>, hosts[0]!)
+    await previous.report({ time: 420 })
+  })
+  await next.report({ time: 0 })
+  expect(seeks(next)).toEqual([140])
+  expect(kept()).toEqual([['anilist:55-2', 140, 1400]])
+})
+
 test('the first report with a length, 2 s in, seeks once to the point kept', async () => {
   keep(['nf:1', 600, 1400])
   const link = page()
