@@ -1,7 +1,7 @@
 import type { Frame, RemoteVideoElement } from '@fkn/lib'
 import type { PageVideo } from '../../sources/frame-step-page'
 
-import { useEffect } from 'preact/hooks'
+import { useLayoutEffect } from 'preact/hooks'
 
 export type Listen = (signal: AbortSignal) => Promise<ArrayBuffer>
 const listen = Symbol.for('stub.player.listen')
@@ -61,11 +61,11 @@ export const recordAudio = async ({ video, index = 0, stream, cancel }: {
 
 /** The embed knows which video its controls operate. Do not scan the page for other playing elements. */
 export const usePlayerAudio = (frame: Frame | null, remote: RemoteVideoElement | null, { video, index }: PageVideo) => {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!remote) return
     const lifetime = new AbortController()
     const doc = document as PlayerDocument
-    doc[listen] = async caller => {
+    const sample: Listen = async caller => {
       const signal = AbortSignal.any([caller, lifetime.signal])
       signal.throwIfAborted()
       if (frame) {
@@ -88,9 +88,10 @@ export const usePlayerAudio = (frame: Frame | null, remote: RemoteVideoElement |
         signal.removeEventListener('abort', stop)
       }
     }
+    doc[listen] = sample
     return () => {
       lifetime.abort()
-      delete doc[listen]
+      if (doc[listen] === sample) delete doc[listen]
     }
   }, [frame, remote, video, index])
 }
