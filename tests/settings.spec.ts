@@ -1557,7 +1557,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
 test('Discord shows expiry and recovers without changing the Social posts or party switch', async ({ page }) => {
   const access = { ...ALLOWED, activity: true, integrations: { discord: 'expired' } }
   const connection = page.locator('[data-discord-state]')
-  const invite = page.getByRole('switch', { name: 'Start watch parties and share invites on Discord' })
+  const invite = page.getByRole('switch', { name: 'Start watch parties and share invites in your live activity' })
   await tracking(page, access, { 'stub.social.discord-party': 'on' })
   await expect(postToSocial(page)).toBeChecked()
   await expect(shareLiveActivity(page)).toBeChecked()
@@ -1583,8 +1583,8 @@ test('Discord shows expiry and recovers without changing the Social posts or par
   await expect(postToSocial(page)).toBeChecked()
 })
 
-test('Discord party invites require live activity access, persist on reload, and turn off with sharing', async ({ page }) => {
-  const toggle = page.getByRole('switch', { name: 'Start watch parties and share invites on Discord' })
+test('Party invites require live activity access, persist on reload, and turn off with sharing', async ({ page }) => {
+  const toggle = page.getByRole('switch', { name: 'Start watch parties and share invites in your live activity' })
   await tracking(page, { ...ALLOWED, activity: true })
   await expect(toggle).not.toBeChecked()
   await toggle.click()
@@ -1663,7 +1663,7 @@ for (const [language, dir] of [['ar', 'rtl'], ['de', 'ltr']] as const) {
       expect(await pastEdges(page, '[data-discord-state] > *', '[data-discord-state]')).toEqual([])
       await expect(page.locator('[data-setting="social-live"]').getByRole('switch')).toBeChecked()
       const party = page.locator('[data-setting="discord-party"]')
-      await expect(party.locator('label')).toHaveText(words['Start watch parties and share invites on Discord']!)
+      await expect(party.locator('label')).toHaveText(words['Start watch parties and share invites in your live activity']!)
       expect(await pastEdges(page, '[data-setting="discord-party"]', '[data-section]')).toEqual([])
       expect(await overflowX(page), `${width} px`).toBeLessThanOrEqual(0)
       expect(await pastEdges(page, '[data-setting="social-live"]', '[data-section]'), `${width} px`).toEqual([])

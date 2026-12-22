@@ -487,7 +487,7 @@ describe('Share live activity on Discord', () => {
     }
   }
 
-  test('Discord party invites are a separate opt-in after Social permits live activity', async () => {
+  test('party invites are a separate opt-in after Social permits live activity', async () => {
     social.installed = true
     const { host } = await render()
     const toggle = () => host.querySelector<HTMLInputElement>('[data-setting="discord-party"] input[role="switch"]')
@@ -496,6 +496,7 @@ describe('Share live activity on Discord', () => {
     social.tell()
     await settle()
     expect(toggle()?.hasAttribute('checked')).toBe(false)
+    expect(toggle()?.closest('label')?.textContent).toBe('Start watch parties and share invites in your live activity')
     await act(() => {
       Object.assign(toggle()!, { checked: true })
       toggle()!.dispatchEvent(new Event('change', { bubbles: true }))

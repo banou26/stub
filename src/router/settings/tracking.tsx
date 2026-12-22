@@ -168,7 +168,7 @@ export const TrackingSection = () => {
       {liveOn && ready?.activity && (
         <div data-setting="discord-party" css={css`margin-inline-start: 2.4rem;`}>
           <Switch on={discordParty} set={setDiscordParty}>
-            {intl.formatMessage({ id: 'Start watch parties and share invites on Discord', defaultMessage: 'Start watch parties and share invites on Discord' })}
+            {intl.formatMessage({ id: 'Start watch parties and share invites in your live activity', defaultMessage: 'Start watch parties and share invites in your live activity' })}
           </Switch>
         </div>
       )}

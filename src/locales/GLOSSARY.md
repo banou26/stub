@@ -580,6 +580,8 @@ word a viewer types for adult content (`Erwachsene`, `アダルト`, `成人`).
 | `ro` | Manga | Webtoonuri | Nu publicați niciodată titluri cu aceste etichete | Niciunul | 18+ | Pentru adulți |
 | `hu` | Mangák | Webtoonok | Soha ne tedd közzé az ilyen címkéjű címeket | Nincs | 18+ | Felnőtt |
 
+`Start watch parties and share invites in your live activity` is a separate, optional switch. An invitation goes wherever Social shows the live activity, including to friends if the viewer enabled that in Social. Keep the action label `Join watch together`.
+
 `Share live activity on Discord` is the Tracking toggle below Post to FKN Social. `Watch on Stub` and `Read on Stub` stay within 32 characters for Discord Rich Presence buttons, and `Paused#live activity` uses each language's video playback pause word rather than its anime list status (`Paused#list status`).
 
 | | Share live activity on Discord | Watch on Stub | Read on Stub | Paused (live activity) |

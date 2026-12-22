@@ -130,11 +130,14 @@ const Privacy = () => (
       paused for two more minutes: the book, the chapter's number, the book's cover and a link to its page on stub, and
       never where you are in the chapter. A title your choices keep out is not shared, as it would
       not be posted, and a change to them applies at once. Social can show that activity on Discord if you connected
-      Discord there. It clears when playback ends or you leave the page, and turning the switch off stops sharing.
+      Discord there. If you turn on Share live activity with friends in Social, your Social friends can see this
+      activity even when Discord is paused or disconnected. It clears when playback ends or you leave the page,
+      and turning the switch off stops sharing.
     </p>
     <p>
       If you turn on automatic watch parties in Tracking, Stub creates a party when you play a video
-      shared through live activity. The button, title, episode and cover on Discord link to the party.
+      shared through live activity. The invitation can appear on Discord and on the live activity card your
+      friends see in Social. The Join watch together button opens the party.
       Anyone with that link can join and follow your playback. Stub keeps parties you start yourself private.
     </p>
     <p>
