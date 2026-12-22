@@ -66,8 +66,8 @@ const Shelf = ({ mount, titles }: { mount: Widget, titles: RecentTitle[] }) => {
             <a href={title.link} rel="noreferrer" title={title.title}
               onClick={event => { event.preventDefault(); void mount.open(title.link).catch(() => {}) }}>
               <span className="art">
-                {title.image && <img alt="" decoding="async" crossOrigin="anonymous" referrerPolicy="no-referrer"
-                  key={title.image} src={title.image} onError={event => { event.currentTarget.hidden = true }}/>}
+                {title.image && <img key={title.image} referrerPolicy="no-referrer" crossOrigin="anonymous"
+                  alt="" decoding="async" src={title.image} onError={event => { event.currentTarget.hidden = true }}/>}
               </span>
               <b dir="auto">{title.title}</b>
               <span className="detail" dir="auto">{title.completed ? t(MESSAGES.completed) : title.detail}</span>
