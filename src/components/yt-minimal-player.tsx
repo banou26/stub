@@ -29,12 +29,7 @@ import { youtubeVideoId } from './youtube-url'
 
 const FTUBE_ORIGIN = 'https://youtube.fkn.app'
 const FTUBE_PACKAGE = 'npm:@banou/ftube'
-/**
- * The FTube release a mounted trailer plays on. FKN keeps the version an app installed until the app installs another
- * and has no update of its own, so a later FTube reaches a viewer inside fkn.app only when this moves.
- */
-const FTUBE_VERSION = '0.0.78'
-/** The contract FTube serves a page that mounts it, from its 0.0.78 on. */
+/** The contract shared by installation and every mounted player. */
 const FTUBE_PROTOCOL = 'ftube-embed@1'
 /**
  * How long a mounted trailer has to say it is ready, from the moment it is asked for: twice the framed embed's, since
@@ -121,16 +116,20 @@ const mountedOptions = (id: string): FtubePayload['initial'] => ({
 })
 
 let installed: Promise<void> | undefined
-/**
- * FKN mounts only a package this app installed (`packages.mount` rejects `not-installed`). Asked once a page. FKN
- * keeps the install and asks the viewer nothing: it shows its "Package installed" notice when the version held is not
- * `FTUBE_VERSION`, so once a device for each version, and never for the version it already holds. (Asking for its
- * `latest` instead shows the notice on every call, measured 2026-12-08.)
- */
-const ftubeInstalled = (): Promise<void> => installed ??= (async () => {
-  if ((await packages.list()).some(({ uri, version }) => uri === FTUBE_PACKAGE && version === FTUBE_VERSION)) return
-  if (!await packages.install(FTUBE_PACKAGE, { noConfirm: true, version: FTUBE_VERSION })) throw new Error(`FKN did not install '${FTUBE_PACKAGE}'`)
-})().catch(error => {
+/** Share one install per page. Each mount can take a newer signed release with the same trailer API. */
+const ftubeInstalled = (): Promise<void> => installed ??= packages.install(FTUBE_PACKAGE, {
+  noConfirm: true,
+  protocol: FTUBE_PROTOCOL,
+}).then(held => {
+  if (held?.protocol !== FTUBE_PROTOCOL) throw new Error('FKN did not install a compatible trailer player')
+}, async error => {
+  // A page opened before protocol installs can finish using Stub's previous pin. A
+  // refusal on a current broker must never select an older player.
+  if (error?.code === 'unsupported' && (await packages.list()).some(
+    ({ uri, version }) => uri === FTUBE_PACKAGE && version === '0.0.78',
+  )) return
+  throw error
+}).catch(error => {
   installed = undefined
   throw error
 })

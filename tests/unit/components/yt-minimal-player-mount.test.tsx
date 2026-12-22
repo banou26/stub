@@ -5,11 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 
-// The trailer player inside fkn.app (APP-1350), against a fake FKN. There a framed youtube.fkn.app asks the viewer to
-// let it "connect to any device on the internet" (APP-1285), so FTube is mounted as a package instead: FKN refuses to
-// mount what the app has not installed (`not-installed`, measured 2026-12-08), hands back the connection the commands
-// go over, and FTube reports through the callbacks of the payload it was handed. FKN keeps the version an app
-// installed, shows its notice when another is installed, and none for the one it holds (measured the same day).
+// A mount receives its own connection. Later mounts can select a newer compatible
+// release, but the first one keeps its player, commands and callbacks.
+type Held = { version: string, protocol?: string }
 
 type Payload = {
   initial: Record<string, unknown>
@@ -19,6 +17,7 @@ type Payload = {
 }
 type Mount = {
   uri: string
+  version: string
   iframe: HTMLIFrameElement
   protocol: string
   payload: Payload
@@ -33,30 +32,37 @@ type Mount = {
 }
 
 const fkn = vi.hoisted(() => ({
-  /** what FKN holds for this app: a version for each package */
-  held: new Map<string, string>(),
+  held: new Map<string, Held>(),
   declines: false,
-  /** FKN never answers its list, as a broker that is gone does */
+  refusal: '',
+  mismatch: false,
+  current: '0.0.87',
+  notices: 0,
   hangs: false,
   installs: [] as [string, unknown][],
   mounts: [] as Mount[],
 }))
 
 vi.mock('@fkn/lib/packages', () => ({
-  list: () => fkn.hangs ? new Promise(() => {}) : Promise.resolve([...fkn.held].map(([uri, version]) => ({ uri, version }))),
-  install: async (uri: string, options: { version: string }) => {
+  list: async () => [...fkn.held].map(([uri, record]) => ({ uri, ...record })),
+  install: async (uri: string, options: { version?: string, protocol?: string }) => {
     fkn.installs.push([uri, options])
+    if (fkn.hangs) return new Promise(() => {})
+    if (fkn.refusal) throw Object.assign(new Error('Installation refused'), { code: fkn.refusal })
     if (fkn.declines) return null
-    fkn.held.set(uri, options.version)
-    return { uri, version: options.version }
+    const record = { version: options.version ?? fkn.current, protocol: fkn.mismatch ? 'another@1' : options.protocol }
+    if (!fkn.held.has(uri) || fkn.held.get(uri)?.protocol !== record.protocol) fkn.notices++
+    fkn.held.set(uri, record)
+    return { uri, ...record }
   },
   mount: (uri: string, { iframe, protocol, payload }: { iframe: HTMLIFrameElement, protocol: string, payload: Payload }) => {
-    if (!fkn.held.has(uri)) return Promise.reject(Object.assign(new Error(`packages.mount: '${uri}' is not installed by this app`), { code: 'not-installed' }))
+    const held = fkn.held.get(uri)
+    if (!held) return Promise.reject(Object.assign(new Error(`packages.mount: '${uri}' is not installed by this app`), { code: 'not-installed' }))
     let answer!: (mounted: unknown) => void
     let reject!: (error: Error) => void
     let closed!: () => void
     const entry: Mount = {
-      uri, iframe, protocol, payload, calls: [], unmounted: false,
+      uri, version: held.protocol ? fkn.current : held.version, iframe, protocol, payload, calls: [], unmounted: false,
       connect: () => act(async () => { answer(mounted) }),
       refuse: error => act(async () => { reject(error) }),
       close: () => act(async () => { closed() }),
@@ -77,9 +83,8 @@ vi.mock('../../../src/utils/fkn-sandbox', () => ({ inFknSandbox: () => true }))
 const { default: YoutubeMinimalPlayer } = await import('../../../src/components/yt-minimal-player')
 
 const FTUBE = 'npm:@banou/ftube'
-// the release the player mounts: a move of it is a move here too
-const VERSION = '0.0.78'
-const INSTALL = [FTUBE, { noConfirm: true, version: VERSION }]
+const PROTOCOL = 'ftube-embed@1'
+const INSTALL = [FTUBE, { noConfirm: true, protocol: PROTOCOL }]
 const TRAILER = 'https://www.youtube.com/watch?v=phKPnPXm74c'
 const OTHER = 'https://youtu.be/iiuRyNg3giw'
 
@@ -87,7 +92,11 @@ const hosts: HTMLElement[] = []
 
 beforeEach(() => {
   vi.useFakeTimers()
-  fkn.held = new Map([[FTUBE, VERSION]])
+  fkn.current = '0.0.87'
+  fkn.held = new Map([[FTUBE, { version: fkn.current, protocol: PROTOCOL }]])
+  fkn.refusal = ''
+  fkn.mismatch = false
+  fkn.notices = 0
   fkn.declines = false
   fkn.hangs = false
   fkn.installs = []
@@ -124,17 +133,19 @@ const elapse = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
 // trailer ask again, which is how a test starts from a page that has not asked yet
 const forget = async () => {
   const held = new Map(fkn.held)
+  fkn.declines = true
   fkn.held.clear()
   const { host } = await player({ url: TRAILER, onError: () => {} })
   hosts.splice(hosts.indexOf(host), 1)
   act(() => { unmount(host) })
   fkn.held = held
+  fkn.declines = false
+  fkn.notices = 0
   fkn.installs = []
   fkn.mounts = []
 }
 
-// FIRST of the file: every test after it runs in a page that has already asked FKN what it holds
-test('a device that has never played a trailer installs FTube first, at the version stub names, with FKN\'s notice and no question: asked again after a refusal, and once it took never again', async () => {
+test('a clean profile installs FTube by contract, retries a refusal and installs only once per page', async () => {
   fkn.held.clear()
   fkn.declines = true
   const onError = vi.fn()
@@ -150,24 +161,59 @@ test('a device that has never played a trailer installs FTube first, at the vers
   expect(fkn.mounts.map(entry => entry.payload.initial.videoId)).toEqual(['iiuRyNg3giw'])
 
   await player({ url: TRAILER, onError })
-  expect(fkn.installs, 'held now: a later trailer installs nothing').toHaveLength(2)
+  expect(fkn.installs, 'a later trailer shares the install').toHaveLength(2)
+  expect(fkn.notices).toBe(1)
   expect(fkn.mounts.map(entry => entry.payload.initial.videoId)).toEqual(['iiuRyNg3giw', 'phKPnPXm74c'])
   expect(onError).toHaveBeenCalledTimes(1)
 })
 
-// FKN keeps the version an app installed and has no update of its own: without this, a viewer inside fkn.app stays on
-// the FTube of their first trailer for good
-test('a device that holds another FTube release is moved to the one stub names, and one that holds it installs nothing', async () => {
+test('a previous pin becomes a protocol install, then new mounts update without replacing a running trailer', async () => {
   await forget()
-  fkn.held.set(FTUBE, '0.0.70')
-  await player({ url: TRAILER, onError: () => {} })
+  fkn.held.set(FTUBE, { version: '0.0.78' })
+  const first = await player({ url: TRAILER })
   expect(fkn.installs).toEqual([INSTALL])
-  expect(fkn.mounts).toHaveLength(1)
-
+  const running = fkn.mounts[0]!
+  await running.connect()
+  ready(running)
+  expect(running.version).toBe('0.0.87')
+  fkn.current = '0.0.88'
+  await player({ url: OTHER })
+  expect(fkn.mounts[1]?.version).toBe('0.0.88')
+  expect(running.version).toBe('0.0.87')
+  expect(running.iframe).toBe(first.frame())
+  expect(running.unmounted).toBe(false)
+  expect(fkn.installs).toEqual([INSTALL])
+  expect(fkn.notices).toBe(1)
   await forget()
-  await player({ url: TRAILER, onError: () => {} })
-  expect(fkn.installs, 'FKN shows its notice for a version it does not hold, so none is asked for here').toEqual([])
-  expect(fkn.mounts).toHaveLength(1)
+  await player({ url: TRAILER })
+  expect(fkn.notices).toBe(0)
+})
+
+test.each(['unavailable', 'invalid', 'mismatch'])('an incompatible or refused install (%s) cannot mount a different release', async failure => {
+  await forget()
+  fkn.held.set(FTUBE, { version: '0.0.78' })
+  if (failure === 'mismatch') fkn.mismatch = true
+  else fkn.refusal = failure
+  const failed = vi.fn()
+  await player({ url: TRAILER, onError: failed })
+  expect(fkn.installs).toEqual([INSTALL])
+  expect(failed).toHaveBeenCalledOnce()
+  expect(fkn.mounts).toHaveLength(0)
+})
+
+test('an older FKN can keep using a known installed player but cannot install an unqualified latest', async () => {
+  await forget()
+  fkn.refusal = 'unsupported'
+  fkn.held.clear()
+  const failed = vi.fn()
+  await player({ url: TRAILER, onError: failed })
+  expect(failed).toHaveBeenCalledOnce()
+  expect(fkn.mounts).toHaveLength(0)
+  fkn.held.set(FTUBE, { version: '0.0.78' })
+  await player({ url: OTHER, onError: failed })
+  expect(failed).toHaveBeenCalledOnce()
+  expect(fkn.mounts[0]?.version).toBe('0.0.78')
+  expect(fkn.installs).toEqual([INSTALL, INSTALL])
 })
 
 test('inside fkn.app FTube is mounted as a package into a frame with no address of its own, and shown once it says it is ready', async () => {
@@ -377,7 +423,7 @@ test('an FTube that connects and then says nothing is an error 20 s after it was
   expect(quiet).not.toHaveBeenCalled()
 })
 
-// FKN answers a list with no deadline: without a clock of the page's own, no trailer of the page would ever be
+// FKN answers an install with no deadline: without a clock of the page's own, no trailer of the page would ever be
 // reported, and the picture that stands in for a failed trailer would never show
 test('an FKN that never answers is an error after 20 s too, and the next trailer asks it again', async () => {
   await forget()
