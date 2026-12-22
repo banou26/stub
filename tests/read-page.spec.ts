@@ -2548,7 +2548,12 @@ test('WEBTOON turned off and on again in another tab sends no card and keeps not
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await seedSocial(page)
+  // Resume one percent before the test scroll. Rendering 64 pictures on the way here can exhaust the test on a busy runner.
+  await page.addInitScript(chapter => {
+    if (window === window.top) localStorage.setItem('stub.reader.positions', JSON.stringify([[chapter, 430, 1000, Date.now()]]))
+  }, EN_313)
   await openChapter(page, EN_313, 146)
+  await expect(place(page)).toHaveText('43%')
   await rowsAnswered(page, EN_312)
   await readOn(page, 44)
   // 443.7 thousandths by picture: three tenths of a thousandth of 146 pictures, about 56 px of a 1280 px one, above 444

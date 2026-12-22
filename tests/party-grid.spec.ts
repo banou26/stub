@@ -53,7 +53,8 @@ for (const mode of ['embed', 'plugin']) {
     await page.goto(`${ORIGIN}${WATCH}#${mode}`)
     const marks = page.locator('[data-party-positions]')
     const group = marks.getByRole('button', { name: /Alexandra 1:02:05/ })
-    const seek = page.frameLocator('iframe').getByRole('button', { name: 'Seek' })
+    const player = page.getByTitle('Party player', { exact: true }).contentFrame()
+    const seek = player.getByRole('button', { name: 'Seek' })
     await expect(group).toHaveText('W+1')
     await expect(marks.locator('button')).toHaveCount(1)
     await group.hover()
@@ -64,16 +65,16 @@ for (const mode of ['embed', 'plugin']) {
     const marker = (await group.boundingBox())!
     expect(marker.y + marker.height).toBeLessThan(target.y)
     await seek.click()
-    await expect(page.frameLocator('iframe').getByRole('button', { name: 'Scrubbed' })).toBeVisible()
+    await expect(player.getByRole('button', { name: 'Scrubbed' })).toBeVisible()
     await group.click()
     await page.mouse.move(1, 1)
     await expect(marks.locator('.positions-tip')).toBeVisible()
     await group.press('Escape')
     await expect(marks.locator('.positions-tip')).toBeHidden()
     if (mode === 'embed') {
-      await page.frameLocator('iframe').locator('.control-bar').evaluate(el => { (el as HTMLElement).style.opacity = '0' })
+      await player.locator('.control-bar').evaluate(el => { (el as HTMLElement).style.opacity = '0' })
       await expect(group).toBeHidden()
-      await page.frameLocator('iframe').locator('.control-bar').evaluate(el => { (el as HTMLElement).style.opacity = '1' })
+      await player.locator('.control-bar').evaluate(el => { (el as HTMLElement).style.opacity = '1' })
       await expect(group).toBeVisible()
     }
     await page.getByRole('button', { name: /Hosting/ }).click()
@@ -99,7 +100,7 @@ for (const mode of ['embed', 'plugin']) {
     await page.evaluate(() => (window as unknown as { specDuration: (seconds: number) => void }).specDuration(7200))
     await expect(group).toBeVisible()
     await expect(group).toHaveText('A')
-    const target = (await page.frameLocator('iframe').getByRole('button', { name: 'Seek' }).boundingBox())!
+    const target = (await page.getByTitle('Party player', { exact: true }).contentFrame().getByRole('button', { name: 'Seek' }).boundingBox())!
     const marker = (await group.boundingBox())!
     expect(marker.y + marker.height, 'above the seek target').toBeLessThan(target.y)
     expect(marker.x + marker.width / 2, 'at the peer\'s time on the seek bar').toBeCloseTo(target.x + 3725 / 7200 * target.width, 0)

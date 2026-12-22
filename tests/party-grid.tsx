@@ -25,6 +25,7 @@ Object.assign(window, { specFrames: frames, specDuration: (seconds: number) => {
 const stage = document.createElement('div')
 stage.style.cssText = 'position:relative;height:360px;width:100%;margin-top:60px'
 const embed = document.createElement('iframe')
+embed.title = 'Party player'
 embed.style.cssText = 'height:100%;width:100%;border:none'
 embed.srcdoc = `<style>body{margin:0}.control-bar{position:absolute;bottom:56px;left:16px;right:16px}
   .progress-bar{height:4px;background:#555}.padding{position:absolute;bottom:-6px;width:100%;height:20px}</style>
