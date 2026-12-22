@@ -3649,6 +3649,9 @@ test.describe('two English sources', () => {
       await expect(page.getByRole('menuitemradio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
       await expect(page.getByRole('menuitemradio', { name: 'French' })).toHaveAttribute('aria-checked', 'false')
       await page.keyboard.press('Escape')
+      // Cross the read-ahead threshold with a normal scroll, without animating all 31 pictures first.
+      await readTo(page, 84)
+      expect(await readsOf(page, 4), 'the next copy is not requested before 85 percent').toEqual([])
       await readOn(page, 86)
       await expect.poll(() => readsOf(page, 4)).toHaveLength(1)
       expect(await episodeReads(page, EPISODES[4]), 'no prefetch of a paid episode').toEqual([])
