@@ -58,6 +58,43 @@ test.beforeEach(async ({ page }) => {
   })
 })
 
+test('replacing all 200 messages in a busy watch party releases the previous rows', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.clock.install()
+  await page.goto(`${ORIGIN}${WATCH}?${VIEWS.host}`)
+  await page.locator('button.toggle').click()
+  const lines = page.locator('.lines .line')
+  await expect(lines.first()).toBeVisible()
+  const devtools = await page.context().newCDPSession(page)
+  await devtools.send('Performance.enable')
+  const samples: { nodes: number, visible: number, bytes: number }[] = []
+  try {
+    for (let round = 0; round < 6; round++) {
+      // Give nested controls their own render between replacements. The visible count
+      // cannot detect an earlier tree held in memory by one of those controls.
+      await page.clock.fastForward(30_000)
+      for (let batch = 0; batch < 8; batch++) {
+        await page.evaluate(offset => {
+          const room = window as unknown as { specChat: (first: number, count: number) => void }
+          room.specChat(offset, 25)
+        }, round * 200 + batch * 25)
+        await page.clock.runFor(40)
+      }
+      await expect(lines).toHaveCount(200)
+      await expect(lines.last()).toContainText('Message ' + (round * 200 + 199))
+      const visible = await page.locator('*').count()
+      await devtools.send('HeapProfiler.collectGarbage')
+      const { metrics } = await devtools.send('Performance.getMetrics')
+      const value = (name: string) => metrics.find(metric => metric.name === name)!.value
+      samples.push({ visible, nodes: value('Nodes'), bytes: value('JSHeapUsedSize') })
+    }
+    console.log('Party chat after collection', JSON.stringify(samples))
+    expect(samples.at(-1)!.nodes).toBeLessThan(samples[1]!.nodes * 1.5)
+  } finally {
+    await devtools.detach()
+  }
+})
+
 test('a Social friend becomes visible in an open room only after approval', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('spec.social', JSON.stringify({
     ready: true, activity: false, posts: [], asked: [], friends: false,

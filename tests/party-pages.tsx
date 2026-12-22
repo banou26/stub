@@ -31,6 +31,11 @@ const here = location.pathname
 
 if (view === 'host') {
   await party.create()
+  Object.assign(window, {
+    specChat: (start: number, count: number) => {
+      for (let i = start; i < start + count; i++) says('ann', { t: 'chat', text: 'Message ' + i })
+    },
+  })
   party.setGrants({ all: EVERY, by: { ann: { rate: false } } })
   // the host judges an ask by the grants of its own state as the room hands it back
   await new Promise(resolve => setTimeout(resolve, 0))
