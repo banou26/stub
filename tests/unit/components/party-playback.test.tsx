@@ -93,6 +93,16 @@ const follow = async (grants: { all: Grants['all'], by?: Grants['by'] }, tracks?
   return { fake, player }
 }
 
+test('after reconnecting, the follower waits for fresh playback instead of applying an old clock', async () => {
+  const { fake, player } = await follow({ all: [] })
+  await act(async () => { fake.emit({ type: 'rejoined', seq: 0 }) })
+  expect(current.store.hostPath()).toBeUndefined()
+  player.report(paused(35))
+  expect(player.link.apply).not.toHaveBeenCalled()
+  say(fake, 'host', { t: 'state', path: PATH, y: 0, s: { ...playing(37), at: Date.now() } })
+  expect(player.link.apply).toHaveBeenCalledWith(expect.objectContaining({ time: 37 }), expect.any(Boolean))
+})
+
 describe('a follower', () => {
   test('a granted pause asks the host once, and is left alone', async () => {
     const { fake, player } = await follow({ all: ['play'] })

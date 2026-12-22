@@ -1,6 +1,6 @@
 import type { rooms } from '@fkn/lib'
 import type { EmbedTracks, TrackKind } from '../embed-tracks'
-import type { Person, Presence, Social } from '../social'
+import type { Person, Social } from '../social'
 import type { Ask, Control, Grants, PartyMessage, PlaybackState } from './protocol'
 import { localTrack, type MyTrack } from './tracks'
 import { trackLanguage } from '../utils/track-language'
@@ -9,7 +9,9 @@ import type { FollowerStatus } from './status'
 import { allowed, decodePartyMessage, encodePartyMessage, isHostOnly, isWatchPath, NO_GRANTS, TRACK_CONTROL } from './protocol'
 import { advance } from './playback'
 import { statusMoved, statusTime } from './status'
-import { bestSample, clockSample, MAX_USABLE_RTT_MS, type ClockSample } from './clock'
+import type { ClockSample } from './clock'
+import { createParty, defineFeature, type FeatureMessageMeta } from '@banou/watch-together'
+import { partyRooms, partySocial, STUB_FEATURE } from './rooms'
 
 // The party's state machine, over a room it is handed rather than one it imports: @fkn/lib cannot
 // load under vitest, and the machine is where the bugs would live (who may speak, who is ignored,
@@ -19,6 +21,7 @@ import { bestSample, clockSample, MAX_USABLE_RTT_MS, type ClockSample } from './
 export type RoomsApi = Pick<typeof rooms, 'available' | 'create' | 'join'>
 export type Room = rooms.Room
 
+/** The playback role. The original owner retains moderation when someone else leads. */
 export type PartyRole = 'host' | 'guest'
 
 /** Why a party stopped. The room's own reasons, plus the one only this store can see. */
@@ -27,7 +30,14 @@ export type PartyEndReason = rooms.RoomEnd['reason'] | 'host-left'
 export type PartyState =
   | { status: 'idle' }
   | { status: 'joining', invite: string }
-  | { status: 'active', role: PartyRole, invite: string, members: number, self: string, owner: string, automatic?: true, arrival?: string }
+  | {
+    status: 'active', role: PartyRole, invite: string, members: number, self: string, owner: string,
+    /** Present while someone other than the party's owner leads playback. */
+    leader?: string
+    /** A new stream of reports, also when the same leader reconnects. */
+    revision?: number
+    automatic?: true, arrival?: string
+  }
   | { status: 'ended', reason: PartyEndReason }
   | { status: 'failed', code: rooms.RoomsErrorCode | 'unknown' }
 
@@ -59,7 +69,7 @@ export type PartyStore = {
   getState: () => PartyState
   subscribe: (listener: (state: PartyState) => void) => () => void
   /**
-   * What the room said, decoded and vetted: a host-only message only ever from the owner, and never
+   * What the room said, decoded and vetted: a host-only message only ever from the current leader, and never
    * the host's own echo of one; anyone's chat and name, echoes included, so a line renders once, in
    * the order the api gave it.
    *
@@ -68,6 +78,8 @@ export type PartyStore = {
    */
   onMessage: (listener: (message: PartyMessage, meta: PartyMessageMeta) => void) => () => void
   create: () => Promise<void>
+  transferLeader: (member: string) => Promise<void>
+  reclaimLeader: () => Promise<void>
   /** Host for one shared video only if idle. The disposer cancels a pending start or ends only this room. */
   hostActivity: (path: string, changed: (invite?: string) => void) => () => void
   join: (invite: string) => Promise<void>
@@ -109,11 +121,11 @@ export type PartyStore = {
   setGrants: (grants: Grants) => void
   /**
    * Whether this member may use a control: always for the host; for a follower, by the grants in
-   * force, which are the owner's last `state` in room order. The host judges an ask by them too,
+   * force, which are the leader's last `state` in room order. The host judges an ask by them too,
    * through its own echo, so every member judges it alike.
    */
   may: (control: Control) => boolean
-  /** The party's track of a kind, by the owner's last `state` like the grants: undefined sets none, null is off. */
+  /** The party's track of a kind, by the leader's last `state` like the grants: undefined sets none, null is off. */
   partyTrack: (kind: TrackKind) => string | null | undefined
   /** The host sets the party's track; a follower granted its control asks the host for it. */
   setPartyTrack: (kind: TrackKind, id: string | null) => void
@@ -164,6 +176,7 @@ export type PartyStore = {
 
 export const PARTY_SESSION_KEY = 'stub-party-invite'
 export const PARTY_NAME_KEY = 'stub-party-name'
+export const PARTY_OWNER_KEY = 'stub-party-invite:owner'
 /** How much chat a tab keeps. The room keeps none: a joiner sees what is said from then on. */
 export const CHAT_KEEP = 200
 
@@ -214,112 +227,63 @@ const defaultStorage = (): StorageLike | undefined => {
   try { return globalThis.sessionStorage } catch { return undefined }
 }
 
-const isRoomsError = (error: unknown): error is rooms.RoomsError =>
-  error instanceof Error && typeof (error as { code?: unknown }).code === 'string'
-
 export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined = defaultStorage(), social?: SocialPresenceApi): PartyStore => {
   let state: PartyState = { status: 'idle' }
-  let room: Room | undefined
-  let unlisten: (() => void) | undefined
-  let presence: Presence | undefined
-  const presenceListeners = new Set<() => void>()
   const snapshot: PartySnapshot = { path: '/', y: 0 }
   const stateListeners = new Set<(state: PartyState) => void>()
   const messageListeners = new Set<(message: PartyMessage, meta: PartyMessageMeta) => void>()
-  let heartbeat: ReturnType<typeof setInterval> | undefined
-  let introductions: ReturnType<typeof setInterval> | undefined
-  let arrivalTimer: ReturnType<typeof setTimeout> | undefined
-  // the latest of each kind the host said, so a guest can be brought back without asking the host
   const heard = new Map<PartyMessage['t'], PartyMessage>()
-  const names = new Map<string, string>()
   const lines: PartyChatLine[] = []
+  const statuses = new Map<string, HeardStatus>()
   let issued: Grants | undefined
-  let grants: Grants = NO_GRANTS
+  let grants = NO_GRANTS
   let following = true
   let showPositions = true
-  // the host's choice of the party's tracks, and the choice in force as every member heard it
   type Tracks = Pick<Extract<PartyMessage, { t: 'state' }>, 'sub' | 'subLang' | 'audio' | 'audioLang'>
   let chosen: Tracks = {}
   let partyTracks: Tracks = {}
   let mine = FOLLOW_PARTY
   let playerTracks: EmbedTracks | undefined
-  // What the host's clock reads relative to this one, and the round being collected. A guest that has
-  // measured nothing keeps `undefined`, which every reader treats as no offset: the behaviour there
-  // is exactly what it was before any of this existed.
-  let clock: ClockSample | undefined
-  let collecting: ClockSample[] | undefined
-  let clockTimer: ReturnType<typeof setInterval> | undefined
-  const pings = new Map<number, number>()
-  let nonce = 1
-  // a guest's own status as last set and as last sent, both with when; a host's, everyone else's
   let status: HeardStatus | undefined
   let told: HeardStatus | undefined
   let statusTimer: ReturnType<typeof setTimeout> | undefined
-  let statusBeat: ReturnType<typeof setInterval> | undefined
-  const statuses = new Map<string, HeardStatus>()
-  let ownName: string | undefined = (() => { try { return storage?.getItem(PARTY_NAME_KEY) ?? undefined } catch { return undefined } })()
+  let beat: ReturnType<typeof setInterval> | undefined
+  let greet: ReturnType<typeof setTimeout> | undefined
+  let arrivalTimer: ReturnType<typeof setTimeout> | undefined
+  let automatic: { changed: (invite?: string) => void, shared: boolean, stopping: boolean } | undefined
+  let revision = 0
+
+  // An automatic invitation is for this player alone. Only manual parties
+  // resume across a reload. The member's chosen name applies to both.
+  const core = createParty({
+    rooms: partyRooms(api),
+    social: social && partySocial(social),
+    storage: storage ? {
+      getItem: key => storage.getItem(key),
+      setItem: (key, value) => {
+        if (key === PARTY_NAME_KEY) storage.setItem(PARTY_NAME_KEY, value)
+        else if (!automatic && key === PARTY_SESSION_KEY) storage.setItem(PARTY_SESSION_KEY, value)
+        else if (!automatic && key === PARTY_OWNER_KEY) storage.setItem(PARTY_OWNER_KEY, value)
+      },
+      removeItem: key => { if (!automatic || key === PARTY_NAME_KEY) storage.removeItem(key) },
+    } : null,
+    sessionKey: PARTY_SESSION_KEY,
+    nameKey: PARTY_NAME_KEY,
+    onOwnerLeave: 'end',
+    clock: { samples: CLOCK_SAMPLES, spacingMs: CLOCK_SPACING_MS, intervalMs: CLOCK_INTERVAL_MS },
+  })
 
   const setState = (next: PartyState) => {
     state = next
     for (const listener of stateListeners) listener(state)
   }
-
-  const remember = (invite: string) => { try { storage?.setItem(PARTY_SESSION_KEY, invite) } catch {} }
-  const forget = () => { try { storage?.removeItem(PARTY_SESSION_KEY) } catch {} }
-  const remembered = (): string | undefined => { try { return storage?.getItem(PARTY_SESSION_KEY) ?? undefined } catch { return undefined } }
-
-  const roleIn = (joined: Room): PartyRole => joined.owner === joined.self.id ? 'host' : 'guest'
-
   const tell = (message: PartyMessage, meta: PartyMessageMeta) => { for (const listener of messageListeners) listener(message, meta) }
-  const notifyPresence = () => { for (const listener of presenceListeners) listener() }
-  const personOf = (id: string): Person | undefined => presence?.of(id).person ?? undefined
-  const nameOf = (id: string): string | undefined => personOf(id)?.displayName || names.get(id)
+  const { nameOf, personOf } = core
 
-  const memberCount = async (joined: Room) => {
-    const members = await joined.members().catch(() => undefined)
-    if (room !== joined || state.status !== 'active') return
-    if (members) setState({ ...state, members: members.length })
-  }
-
-  // Sending is fire and forget: a refusal on one message is not the party's business. `rate-limited`
-  // is the host scrubbing faster than the room admits, and the next heartbeat carries the position
-  // anyway; `closed` is answered through `room.closed` below.
   const send = (message: PartyMessage) => {
-    if (!room || state.status !== 'active') return
-    if (isHostOnly(message) && state.role !== 'host') return
-    room.send(encodePartyMessage(message)).catch(() => {})
-  }
-
-  /**
-   * One round of round trips, as a guest.
-   *
-   * Each ping is stamped and remembered under a nonce, since every member hears every reply and a
-   * guest must only believe the one answering its own question. The round's fastest sample replaces
-   * the standing one when it closes, rather than the fastest ever seen: a sample kept forever would
-   * be a measurement of a network moment years of drift could never dislodge.
-   */
-  const measureClock = () => {
-    if (!room || state.status !== 'active' || state.role !== 'guest') return
-    const joined = room
-    const round: ClockSample[] = []
-    collecting = round
-    for (let index = 0; index < CLOCK_SAMPLES; index++) {
-      setTimeout(() => {
-        if (collecting !== round || room !== joined) return
-        const at = Date.now()
-        const n = nonce++
-        pings.set(n, at)
-        // a question nobody answered must not sit in the map for the life of the party
-        setTimeout(() => pings.delete(n), MAX_USABLE_RTT_MS)
-        send({ t: 'ping', n, at })
-      }, index * CLOCK_SPACING_MS)
-    }
-    setTimeout(() => {
-      if (collecting !== round || room !== joined) return
-      collecting = undefined
-      const best = bestSample(round)
-      if (best) clock = best
-    }, CLOCK_SAMPLES * CLOCK_SPACING_MS + MAX_USABLE_RTT_MS)
+    if (state.status !== 'active' || (isHostOnly(message) && !core.isLeader())) return
+    if (message.t === 'name') return core.setName(message.name)
+    broadcast(encodePartyMessage(message))
   }
 
   // The playback is moved to NOW before it goes out. The player reported it some seconds ago and a
@@ -393,279 +357,196 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     return order.indexOf('scroll') > order.indexOf('state') ? { ...state, y: scroll.y } : state
   }
 
-  const detach = () => {
-    unlisten?.()
-    unlisten = undefined
-    room = undefined
-    if (heartbeat) clearInterval(heartbeat)
-    heartbeat = undefined
+  const clearArrival = () => {
     clearTimeout(arrivalTimer)
-    if (introductions) clearInterval(introductions)
-    introductions = undefined
-    if (clockTimer) clearInterval(clockTimer)
-    clockTimer = undefined
-    clearTimeout(statusTimer)
-    statusTimer = undefined
-    clearInterval(statusBeat)
-    statusBeat = undefined
-    status = undefined
-    told = undefined
-    statuses.clear()
-    // a fresh party is a fresh clock: the next host is another machine
-    collecting = undefined
-    clock = undefined
-    pings.clear()
-    mine = FOLLOW_PARTY
-    const ending = presence
-    presence = undefined
-    if (ending) {
-      ending.end()
-      notifyPresence()
-    }
+    if (state.status === 'active' && state.arrival) setState({ ...state, arrival: undefined })
   }
 
-  const attach = async (joined: Room, automatic = false) => {
-    room = joined
-    const role = roleIn(joined)
-    names.clear()
-    lines.length = 0
-    issued = undefined
+  const clearReports = () => {
+    clearTimeout(statusTimer)
+    clearTimeout(greet)
+    statusTimer = greet = undefined
+    status = told = undefined
+    statuses.clear()
+    heard.clear()
     grants = NO_GRANTS
-    following = true
-    showPositions = true
-    chosen = {}
     partyTracks = {}
-    setState({ status: 'active', role, invite: joined.invite, members: 1, self: joined.self.id, owner: joined.owner, ...automatic && { automatic: true as const } })
-    if (!automatic) remember(joined.invite)
-    // Social hears the room's members and its own frames itself, carried in the party's messages
-    presence = social?.presence(joined, {
-      wrap: frame => encodePartyMessage({ t: 'social', p: frame }),
-      unwrap: text => {
-        const message = decodePartyMessage(text)
-        return message?.t === 'social' ? message.p : null
-      },
-    })
-    presence?.on(notifyPresence)
+  }
 
-    // The broker can announce the same member again after permissions change. Only a leave
-    // makes the same member a new arrival, and the room's initial roster is not an arrival.
-    const present = new Set<string>()
-    const clearArrival = () => {
-      clearTimeout(arrivalTimer)
-      if (room === joined && state.status === 'active' && state.arrival) setState({ ...state, arrival: undefined })
+  // Chat and granted playback requests share a timeline in Stub. A restarted
+  // room counts from one again, while the open chat keeps its earlier lines.
+  const receive = (message: PartyMessage, { from, self, seq, at }: FeatureMessageMeta) => {
+    if (message.t === 'name' || message.t === 'social' || message.t === 'ping' || message.t === 'pong') return
+    if (isHostOnly(message)) {
+      if (from !== core.leaderId()) return
+      if (message.t === 'state') hear(message)
+      if (self) return
+      heard.delete(message.t)
+      heard.set(message.t, message)
     }
+    if (message.t === 'ask') {
+      if (!allowed(grants, from, message.c)) return
+      const last = lines.at(-1)
+      if (last?.from === from && last.ask?.c === message.c) lines.pop()
+      if (core.isLeader() && message.c === 'subs') choose('subtitles', message.sub, message.subLang)
+      if (core.isLeader() && message.c === 'audio') choose('audio', message.audio, message.audioLang)
+    }
+    if (message.t === 'status' && core.isLeader() && !self) {
+      const { t: _, ...update } = message
+      statuses.set(from, { status: update, at: Date.now() })
+    }
+    if (message.t === 'chat' || message.t === 'ask') {
+      const said = message.t === 'chat' ? { text: message.text } : { ask: message }
+      const next = Math.max(seq, (lines.at(-1)?.seq ?? -1) + 1)
+      lines.push({ seq: next, from, name: nameOf(from), at, self, ...said })
+      if (lines.length > CHAT_KEEP) lines.shift()
+    }
+    tell(message, { replayed: false, from, self })
+  }
 
-    const unsubscribe = await joined.on(event => {
-      if (room !== joined) return
-      switch (event.type) {
-        case 'message': {
-          const message = decodePartyMessage(event.message.text)
-          if (!message) return
-          const from = event.message.from
-          const self = from === joined.self.id
-          // The clock exchange is plumbing: it answers or it is answered, and nothing above the
-          // store ever sees it. Handled before the steering branch so a pong is not filed as the
-          // last thing the host said and replayed to a listener years of milliseconds later.
-          if (message.t === 'ping') {
-            if (role === 'host' && !self) send({ t: 'pong', n: message.n, at: message.at, host: Date.now() })
-            return
-          }
-          if (message.t === 'pong') {
-            if (role !== 'guest' || from !== joined.owner) return
-            const sent = pings.get(message.n)
-            // the echoed stamp must be the one that went out under that nonce, or it is not our trip
-            if (sent === undefined || sent !== message.at) return
-            pings.delete(message.n)
-            const sample = clockSample(sent, message.host, Date.now())
-            if (sample.rtt > MAX_USABLE_RTT_MS) return
-            collecting?.push(sample)
-            // the first answer beats no answer: a guest should not watch a whole round go by on the
-            // old assumption when it already has something measured
-            if (!clock) clock = sample
-            return
-          }
-          // Steering is the owner's, and the api hands a sender its own message back with the same
-          // seq: the host must not follow itself, and nobody follows anyone but the host, whatever
-          // the room let through.
-          if (isHostOnly(message)) {
-            if (from !== joined.owner) return
-            if (message.t === 'state') hear(message)
-            if (role === 'host') return
-            heard.delete(message.t)
-            heard.set(message.t, message)
-            tell(message, { replayed: false, from, self })
-            return
-          }
-          if (message.t === 'ask') {
-            if (!allowed(grants, from, message.c)) return
-            // the same member using the same control again replaces its line, so a scrub reads as one
-            const last = lines.at(-1)
-            if (last?.from === from && last.ask?.c === message.c) lines.pop()
-            // here rather than on the watch page, so the party's track is set from any page
-            if (role === 'host' && message.c === 'subs') choose('subtitles', message.sub, message.subLang)
-            if (role === 'host' && message.c === 'audio') choose('audio', message.audio, message.audioLang)
-          }
-          if (message.t === 'social') return
-          if (message.t === 'name') {
-            names.set(from, message.name)
-            if (state.status === 'active' && state.arrival === from) setState({ ...state })
-          }
-          if (message.t === 'status' && role === 'host' && !self) {
-            const { t: _, ...told } = message
-            statuses.set(from, { status: told, at: Date.now() })
-          }
-          if (message.t === 'chat' || message.t === 'ask') {
-            const said = message.t === 'chat' ? { text: message.text } : { ask: message }
-            lines.push({ seq: event.message.seq, from, name: names.get(from), at: event.message.at, self, ...said })
-            if (lines.length > CHAT_KEEP) lines.splice(0, lines.length - CHAT_KEEP)
-          }
-          tell(message, { replayed: false, from, self })
-          return
+  const remind = () => {
+    greet ??= setTimeout(() => {
+      greet = undefined
+      if (core.isLeader()) send(whereWeAre())
+    }, 100)
+  }
+
+  const { api: broadcast } = core.use(defineFeature(STUB_FEATURE, feature => {
+    feature.onMessage((value, meta) => {
+      if (value === null && !meta.self && core.isLeader()) return remind()
+      const message = typeof value === 'string' && decodePartyMessage(value)
+      if (message) receive(message, meta)
+    }, { ignoreReplayed: true })
+
+    let first = true
+    feature.onActive(() => {
+      first = true
+      lines.length = 0
+      issued = undefined
+      chosen = {}
+      beat = setInterval(() => {
+        if (core.isLeader()) send(whereWeAre())
+        else if (isWatchPath(hostPath())) sayStatus(true)
+      }, STATE_HEARTBEAT_MS)
+    })
+    feature.onEnd(() => {
+      clearInterval(beat)
+      clearTimeout(arrivalTimer)
+      clearReports()
+      mine = FOLLOW_PARTY
+      following = showPositions = true
+      snapshot.playback = undefined
+    })
+    feature.onLeaderChange(({ reason }) => {
+      const initial = first
+      first = false
+      if (!initial) {
+        // A handoff changes whose controls and clock apply. Reconnecting to the
+        // same leader also makes a playback report from before the break stale.
+        clearReports()
+        snapshot.playback = undefined
+        if (reason !== 'init') {
+          issued = undefined
+          chosen = {}
         }
-        case 'joined': {
-          // What a joiner needs is where the party is NOW, so it is built from the latest report
-          // rather than from the last thing that happened to be sent. And everyone with a name says
-          // it again, since a joiner heard none of the introductions.
-          if (role === 'host') {
-            send(whereWeAre())
-            const id = event.member.id
-            if (state.status === 'active' && id !== joined.self.id && !present.has(id)) {
-              present.add(id)
-              clearTimeout(arrivalTimer)
-              arrivalTimer = setTimeout(clearArrival, 5000)
-              setState({ ...state, arrival: id })
-            }
-          }
-          if (ownName) send({ t: 'name', name: ownName })
-          void memberCount(joined)
-          return
-        }
-        case 'left': {
-          // A room outlives its owner, a party does not: nobody else can ever send, so a room whose
-          // host is gone is a room where nothing will ever happen again.
-          if (role === 'guest' && event.id === joined.owner) {
-            void end('host-left')
-            return
-          }
-          // A kick or a block arrives as `left` too, and a member who is gone needs no grants. A denial
-          // stays: the same tab comes back with the same id after the seat hold, and "everyone except
-          // Sam" must not lift because Sam's connection dropped.
-          present.delete(event.id)
-          if (state.status === 'active' && state.arrival === event.id) clearArrival()
-          statuses.delete(event.id)
-          const entry = issued?.by[event.id]
-          if (role === 'host' && issued && entry && !Object.values(entry).includes(false)) {
-            issued = { ...issued, by: Object.fromEntries(Object.entries(issued.by).filter(([id]) => id !== event.id)) }
-            send(whereWeAre())
-            setState({ ...state })
-          }
-          void memberCount(joined)
-          return
-        }
+        if (state.status === 'active') setState({ ...state, revision: ++revision })
+        if (core.isLeader()) remind()
+        else feature.send(null)
+      }
+      if (!core.isLeader()) status = { status: { s: 'away' }, at: Date.now() }
+    })
+    feature.onMemberJoin(() => {
+      if (!core.isLeader()) return
+      if (state.status === 'active' && state.members > 5) remind()
+      else send(whereWeAre())
+    })
+    feature.onMemberLeave(id => {
+      if (state.status === 'active' && state.arrival === id) clearArrival()
+      statuses.delete(id)
+      // A denial applies again if the member returns.
+      const entry = issued?.by[id]
+      if (core.isLeader() && issued && entry && !Object.values(entry).includes(false)) {
+        issued = { ...issued, by: Object.fromEntries(Object.entries(issued.by).filter(([key]) => key !== id)) }
+        send(whereWeAre())
+        setState({ ...state })
       }
     })
-    if (room !== joined) return unsubscribe()
-    unlisten = unsubscribe
+    return feature.send
+  }))
 
-    if (role === 'host') heartbeat = setInterval(() => send(whereWeAre()), STATE_HEARTBEAT_MS)
-    if (role === 'guest') {
-      measureClock()
-      clockTimer = setInterval(measureClock, CLOCK_INTERVAL_MS)
-      status = { status: { s: 'away' }, at: Date.now() }
-      statusBeat = setInterval(() => { if (isWatchPath(hostPath())) sayStatus(true) }, STATUS_HEARTBEAT_MS)
-    }
-    introductions = setInterval(() => { if (ownName) send({ t: 'name', name: ownName }) }, NAME_HEARTBEAT_MS)
-    if (ownName) send({ t: 'name', name: ownName })
-    void memberCount(joined)
-    void joined.closed.then(({ reason }) => {
-      if (room !== joined) return
-      detach()
-      forget()
-      setState({ status: 'ended', reason })
-    })
+  const finishActivity = () => {
+    const previous = automatic
+    automatic = undefined
+    if (previous?.shared && !previous.stopping) previous.changed()
   }
+
+  let previousMembers: readonly string[] = []
+  core.subscribe(next => {
+    if (next.status === 'joining') {
+      previousMembers = []
+      revision = 0
+      if (!automatic) setState(next)
+      return
+    }
+    if (next.status !== 'active') {
+      const quiet = automatic && (automatic.stopping || !automatic.shared)
+      finishActivity()
+      if (quiet || next.status === 'idle') setState({ status: 'idle' })
+      else if (next.status === 'ended') setState({ status: 'ended', reason: next.reason === 'owner-left' ? 'host-left' : next.reason })
+      else setState({ status: 'failed', code: next.code as rooms.RoomsErrorCode })
+      return
+    }
+
+    const arriving = next.isOwner && previousMembers.length > 0
+      ? next.members.find(id => id !== next.self && !previousMembers.includes(id)) : undefined
+    previousMembers = next.members
+    if (arriving) {
+      clearTimeout(arrivalTimer)
+      arrivalTimer = setTimeout(clearArrival, 5_000)
+    }
+    const arrival = arriving ?? (state.status === 'active' ? state.arrival : undefined)
+    setState({
+      status: 'active', role: next.isLeader ? 'host' : 'guest', invite: next.invite, members: next.members.length,
+      self: next.self, owner: next.owner,
+      ...next.leader !== next.owner ? { leader: next.leader } : {},
+      ...revision ? { revision } : {},
+      ...automatic ? { automatic: true } : {},
+      ...arrival ? { arrival } : {},
+    })
+    if (automatic && !automatic.shared && next.isOwner) {
+      automatic.shared = true
+      automatic.changed(next.invite)
+    }
+  })
 
   const hostActivity: PartyStore['hostActivity'] = (path, changed) => {
-    if (state.status !== 'idle' || !isWatchPath(path)) return () => {}
-    const idle = state
-    let cancelled = false
-    let owned: Room | undefined
-    const ended = () => {
-      if (room === owned) return
-      stateListeners.delete(ended)
-      changed(undefined)
-    }
-    const stop = () => {
-      cancelled = true
-      stateListeners.delete(ended)
-      if (!owned || room !== owned) return
-      detach()
-      setState({ status: 'idle' })
-      void owned.leave().catch(() => {})
-    }
-    const start = async () => {
-      const created = await api.create()
-      // A person joining or starting another room while create was pending always wins.
-      if (cancelled || state !== idle || roleIn(created) !== 'host') return created.leave()
-      owned = created
-      heard.clear()
-      snapshot.path = path
-      snapshot.y = 0
-      snapshot.playback = undefined
-      await attach(created, true)
-      if (cancelled || room !== created) return
-      stateListeners.add(ended)
-      changed(created.invite)
-    }
-    void start().catch(stop)
-    return stop
-  }
-
-  const may = (control: Control) => state.status === 'active' && (state.role === 'host' || allowed(grants, state.self, control))
-
-  const end = async (reason: PartyEndReason) => {
-    const leaving = room
-    detach()
-    forget()
-    setState({ status: 'ended', reason })
-    await leaving?.leave().catch(() => {})
-  }
-
-  const fail = (error: unknown, resuming: boolean) => {
-    forget()
-    // A resume that finds no room is a party that ended while the tab was closed, and there is
-    // nothing to announce on a page that never showed one.
-    if (resuming) { setState({ status: 'idle' }); return }
-    setState({ status: 'failed', code: isRoomsError(error) ? error.code : 'unknown' })
-  }
-
-  const open = async (invite: string | undefined, start: () => Promise<Room>, resuming = false) => {
-    if (room) await end('left')
-    heard.clear()
-    setState({ status: 'joining', invite: invite ?? '' })
-    try {
-      const joined = await start()
-      await attach(joined)
-    } catch (error) {
-      fail(error, resuming)
+    if (state.status !== 'idle' || automatic || !isWatchPath(path)) return () => {}
+    const request = { changed, shared: false, stopping: false }
+    automatic = request
+    snapshot.path = path
+    snapshot.y = 0
+    snapshot.playback = undefined
+    void core.create()
+    return () => {
+      if (automatic !== request) return
+      request.stopping = true
+      void core.leave()
     }
   }
+
+  const may = (control: Control) => state.status === 'active' && (core.isLeader() || allowed(grants, state.self, control))
 
   return {
     getState: () => state,
     subscribe: listener => { stateListeners.add(listener); return () => { stateListeners.delete(listener) } },
     onMessage: listener => { messageListeners.add(listener); return () => { messageListeners.delete(listener) } },
-    // Everyone may send, because everyone may talk. What keeps steering the host's is the class check
-    // on receipt above, and what keeps a room civil is the host's `kick` and `ban`.
-    create: () => open(undefined, () => api.create()),
+    create: () => { finishActivity(); return core.create() },
     hostActivity,
-    join: invite => open(invite, () => api.join(invite)),
-    resume: async () => {
-      const invite = remembered()
-      if (!invite || room) return
-      await open(invite, () => api.join(invite), true)
-    },
-    leave: async () => { if (room) await end('left') },
+    join: invite => { finishActivity(); return core.join(invite) },
+    resume: core.resume,
+    leave: core.leave,
+    transferLeader: core.transferLeader,
+    reclaimLeader: core.reclaimLeader,
     send,
     setLocation: (path, y) => { snapshot.path = path; snapshot.y = y },
     setPlayback: playback => { snapshot.playback = playback; snapshot.playbackAt = Date.now() },
@@ -693,7 +574,7 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     playerTracks: () => playerTracks,
     setPlayerTracks: tracks => { playerTracks = tracks; setState({ ...state }) },
     invite: () => state.status === 'active' ? state.invite : undefined,
-    hostClock: () => clock,
+    hostClock: core.leaderClock,
     hostPath,
     following: () => following,
     setFollowing: on => { following = on; setState({ ...state }) },
@@ -704,36 +585,24 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
       // or a playback after it lands on the page it was meant for.
       for (const kind of ['state', 'nav', 'scroll', 'playback'] as const) {
         const message = kind === 'state' ? freshestState() : heard.get(kind)
-        if (message && room) tell(message, { replayed: true, from: room.owner, self: false })
+        const from = core.leaderId()
+        if (message && from) tell(message, { replayed: true, from, self: false })
       }
       if (!following) { following = true; setState({ ...state }) }
     },
     nameOf,
     personOf,
-    onPresence: listener => { presenceListeners.add(listener); return () => { presenceListeners.delete(listener) } },
-    roster: async () => {
-      if (!room) return []
-      const current = room
-      const members = await current.members().catch(() => [])
-      return members.map(member => ({
-        id: member.id,
-        name: nameOf(member.id),
-        host: member.id === current.owner,
-        self: member.id === current.self.id,
-      }))
-    },
+    onPresence: core.onPresence,
+    roster: async () => core.roster().map(({ id, name, owner, self }) => ({ id, name, host: owner, self }))
+      .sort((a, b) => Number(b.host) - Number(a.host) || Number(b.self) - Number(a.self)),
     chat: () => lines.map(line => {
       const name = nameOf(line.from) ?? line.name
       return name === line.name ? line : { ...line, name }
     }),
-    setName: name => {
-      ownName = name
-      try { if (name) storage?.setItem(PARTY_NAME_KEY, name); else storage?.removeItem(PARTY_NAME_KEY) } catch {}
-      if (name) send({ t: 'name', name })
-    },
-    name: () => ownName,
-    kick: async id => { if (room && state.status === 'active' && state.role === 'host') await room.remove(id) },
-    ban: async id => { if (room && state.status === 'active' && state.role === 'host') await room.block(id) },
+    setName: core.setName,
+    name: core.name,
+    kick: async id => { if (core.isOwner()) await core.kick(id) },
+    ban: async id => { if (core.isOwner()) await core.ban(id) },
     playing: () => Boolean(snapshot.playback && !snapshot.playback.paused),
     setStatus: next => {
       if (state.status !== 'active' || state.role !== 'guest') return
@@ -741,6 +610,6 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
       sayStatus(false)
     },
     statuses: () => statuses,
-    dismiss: () => { if (state.status === 'ended' || state.status === 'failed') setState({ status: 'idle' }) },
+    dismiss: core.dismiss,
   }
 }

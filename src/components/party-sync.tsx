@@ -167,7 +167,8 @@ const PartySync = () => {
   // actually goes somewhere, which arrives as a `nav` and is always followed.
   const synced = useRef(false)
   const invite = state.status === 'active' ? state.invite : undefined
-  useEffect(() => { synced.current = false }, [invite])
+  const leader = state.status === 'active' ? state.leader ?? state.owner : undefined
+  useEffect(() => { synced.current = false }, [invite, leader])
 
   const land = (to: string, y: number) => {
     synced.current = true

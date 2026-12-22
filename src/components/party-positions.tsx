@@ -201,5 +201,5 @@ export const PartyPositions = ({ link, embed }: Props) => {
   const shared = state.status === 'active' && state.members > 1
   if (!shared || !party.showPositions()) return null
   const path = partyPath(state, location.pathname, location.search)
-  return <Positions key={path} path={path} link={link} embed={embed} owner={state.owner} members={state.members}/>
+  return <Positions key={`${path}:${state.revision ?? 0}`} path={path} link={link} embed={embed} owner={state.leader ?? state.owner} members={state.members}/>
 }

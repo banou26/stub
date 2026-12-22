@@ -13,6 +13,7 @@ import { displayName } from '../../party/protocol'
 import { useParty, usePartyMessages, usePartyPresence } from '../../party/use-party'
 import PartyAvatar from '../../components/party-avatar'
 import PartyFriends from '../../components/party-friends'
+import PartyLead from '../../components/party-lead'
 import { getRoutePath, Route } from '../path'
 import { readPluginUris, writePluginUris } from '../../utils/plugin-links'
 
@@ -53,6 +54,7 @@ const style = css`
 
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 1rem;
     padding: 0.8rem 1rem;
@@ -127,6 +129,9 @@ const style = css`
     cursor: pointer;
   }
 
+  .row .lead { color: #a5efbf; }
+  .row .action { max-width: 100%; overflow-wrap: anywhere; }
+  .action:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .action:hover { border-color: rgba(255, 255, 255, 0.4); color: #fff; }
   .action.danger:hover { border-color: #f87171; color: #f87171; }
 
@@ -205,7 +210,7 @@ const Party = () => {
 
   // only the host's sources are the party's: a guest's own would offer a friend sources the host does not play
   const link = !active ? undefined
-    : state.role === 'host' ? writePluginUris(partyLink(location.origin, state.invite), readPluginUris(location.href), location.href)
+    : state.self === state.owner ? writePluginUris(partyLink(location.origin, state.invite), readPluginUris(location.href), location.href)
     : partyLink(location.origin, state.invite)
   const copy = async () => {
     if (!link) return
@@ -244,6 +249,8 @@ const Party = () => {
             : state.status === 'ended' ? ended
             : broke
           )
+          : active && state.leader && state.role === 'host' ? intl.formatMessage({ id: 'Leading', defaultMessage: 'Leading' })
+          : active && state.leader ? intl.formatMessage({ id: 'Following {name}', defaultMessage: 'Following {name}' }, { name: party.nameOf(state.leader) ?? state.leader })
           : active && state.role === 'guest' && invite ? intl.formatMessage({ id: 'You are in. Waiting for the host…', defaultMessage: 'You are in. Waiting for the host…' })
           : active && state.role === 'guest'
             ? intl.formatMessage(
@@ -299,7 +306,8 @@ const Party = () => {
                   {person?.friend && <span className="badge friend">{intl.formatMessage({ id: 'friend#a party member who is your Social friend', defaultMessage: 'friend', description: 'a party member who is your Social friend' })}</span>}
                   {member.host && <span className="badge">{intl.formatMessage({ id: 'host#the party\'s host', defaultMessage: 'host', description: 'the party\'s host' })}</span>}
                   {member.self && <span className="badge you">{intl.formatMessage({ id: 'you#the viewer, among the party', defaultMessage: 'you', description: 'the viewer, among the party' })}</span>}
-                  {state.role === 'host' && !member.self && (
+                  <PartyLead state={state} member={member}/>
+                  {state.self === state.owner && !member.self && (
                     <>
                       <button type="button" className="action danger" onClick={() => { void party.kick(member.id) }}><UserX size={14}/> {intl.formatMessage({ id: 'Kick', defaultMessage: 'Kick' })}</button>
                       <button type="button" className="action danger" onClick={() => { void party.ban(member.id) }}><Ban size={14}/> {intl.formatMessage({ id: 'Ban', defaultMessage: 'Ban' })}</button>
@@ -312,7 +320,7 @@ const Party = () => {
 
           <div className="section">
             <button type="button" className="action" onClick={() => { void party.leave() }}>
-              <LogOut size={14}/> {state.role === 'host' ? intl.formatMessage({ id: 'End party', defaultMessage: 'End party' }) : intl.formatMessage({ id: 'Leave party', defaultMessage: 'Leave party' })}
+              <LogOut size={14}/> {state.self === state.owner ? intl.formatMessage({ id: 'End party', defaultMessage: 'End party' }) : intl.formatMessage({ id: 'Leave party', defaultMessage: 'Leave party' })}
             </button>
           </div>
         </>

@@ -21,6 +21,7 @@ import { useParty, usePartyMessages, usePartyPresence } from '../party/use-party
 import { layer } from '../layers'
 import PartyAvatar from './party-avatar'
 import PartyFriends from './party-friends'
+import PartyLead from './party-lead'
 import PartyGrants, { CONTROL_LABEL, StatusIcon } from './party-grants'
 import PartyTracks from './party-tracks'
 import { switchStyle } from './switch-style'
@@ -87,7 +88,10 @@ const buttonStyle = css`
 `
 
 const menuStyle = css`
-  width: 30rem;
+  width: min(30rem, calc(100vw - 1.6rem));
+  max-height: calc(100dvh - 1.6rem);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 1.2rem;
   border-radius: 0.8rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -188,11 +192,14 @@ const menuStyle = css`
 
   details { margin-top: 1rem; max-height: 14rem; overflow-y: auto; }
   summary { cursor: pointer; padding-block: 0.6rem; }
-  .guest { display: flex; align-items: center; gap: 0.6rem; margin-block: 0.4rem; }
-  .guest > bdi { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .guest { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-block: 0.4rem; }
+  .guest > bdi { flex: 1 1 7rem; min-width: 0; overflow-wrap: anywhere; }
 
+  .guest .lead { color: #a5efbf; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.6rem;
     margin-top: 1rem;
   }
@@ -335,8 +342,31 @@ const PartyWidget = () => {
     ? [...party.statuses().values()].map(({ status, at }) => shownStatus(status, now - at, watching).s)
     : []
   const playHere = can.includes('go') && isWatchPath(here) && here !== party.hostPath()
+  const owner = live && state.self === state.owner
+  const leading = intl.formatMessage({ id: 'Leading', defaultMessage: 'Leading' })
+  const leadership = live && (owner || state.role === 'host') && roster.length > 1 && (
+    <details>
+      <summary>{intl.formatMessage({ id: 'In the party ({count})', defaultMessage: 'In the party ({count})' }, { count: roster.length })}</summary>
+      {roster.filter(member => !member.self || (owner && state.leader)).map(member => (
+        <div className="guest" key={member.id} role="group" aria-labelledby={`guest-${member.id}`}>
+          <bdi id={`guest-${member.id}`}>{memberLabel(intl, { from: member.id, name: member.name, self: member.self }, state.owner)}</bdi>
+          <PartyLead state={state} member={member}/>
+          {owner && !member.self && (
+            <>
+              <button type="button" onClick={() => { void party.kick(member.id) }}>{intl.formatMessage({ id: 'Kick', defaultMessage: 'Kick' })}</button>
+              <button type="button" onClick={() => { void party.ban(member.id) }}>{intl.formatMessage({ id: 'Ban', defaultMessage: 'Ban' })}</button>
+            </>
+          )}
+        </div>
+      ))}
+    </details>
+  )
+  const leaveLabel = owner
+    ? intl.formatMessage({ id: 'End party', defaultMessage: 'End party' })
+    : intl.formatMessage({ id: 'Leave#the party', defaultMessage: 'Leave', description: 'the party' })
   const label =
     state.status === 'joining' ? intl.formatMessage({ id: 'Joining…', defaultMessage: 'Joining…' })
+    : live && !owner && state.role === 'host' ? leading
     : state.status === 'active' ? (state.role === 'host' ? intl.formatMessage({ id: 'Hosting', defaultMessage: 'Hosting' }) : intl.formatMessage({ id: 'Following#following the host', defaultMessage: 'Following', description: 'following the host' }))
     : state.status === 'ended' ? intl.formatMessage({ id: 'Party over', defaultMessage: 'Party over' })
     : intl.formatMessage({ id: 'Party failed', defaultMessage: 'Party failed' })
@@ -363,7 +393,7 @@ const PartyWidget = () => {
               {state.status === 'joining' && <div className="title">{intl.formatMessage({ id: 'Joining the party…', defaultMessage: 'Joining the party…' })}</div>}
               {state.status === 'active' && state.role === 'host' && (
                 <>
-                  <div className="title">{intl.formatMessage({ id: 'You are hosting', defaultMessage: 'You are hosting' })}</div>
+                  <div className="title">{owner ? intl.formatMessage({ id: 'You are hosting', defaultMessage: 'You are hosting' }) : leading}</div>
                   <div className="hint">
                     {
                       state.members === 1
@@ -390,32 +420,24 @@ const PartyWidget = () => {
                   <PartyGrants page={watching}/>
                   {positions}
                   <PartyTracks/>
-                  {state.automatic && roster.length > 1 && (
-                    <details>
-                      <summary>{intl.formatMessage({ id: 'In the party ({count})', defaultMessage: 'In the party ({count})' }, { count: roster.length })}</summary>
-                      {roster.filter(member => !member.self).map(member => (
-                        <div className="guest" key={member.id} role="group" aria-labelledby={`guest-${member.id}`}>
-                          <bdi id={`guest-${member.id}`}>{memberLabel(intl, { from: member.id, name: member.name, self: false }, state.owner)}</bdi>
-                          <button type="button" onClick={() => { void party.kick(member.id) }}>{intl.formatMessage({ id: 'Kick', defaultMessage: 'Kick' })}</button>
-                          <button type="button" onClick={() => { void party.ban(member.id) }}>{intl.formatMessage({ id: 'Ban', defaultMessage: 'Ban' })}</button>
-                        </div>
-                      ))}
-                    </details>
-                  )}
+                  {leadership}
                   <div className="actions">
                     {!state.automatic && <button type="button" className="primary" onClick={toParty}><Users size={14}/> {toPartyLabel}</button>}
-                    <button type="button" onClick={() => { void party.leave(); setOpen(false) }}><LogOut size={14}/> {intl.formatMessage({ id: 'End party', defaultMessage: 'End party' })}</button>
+                    <button type="button" onClick={() => { void party.leave(); setOpen(false) }}><LogOut size={14}/> {leaveLabel}</button>
                   </div>
                 </>
               )}
               {state.status === 'active' && state.role === 'guest' && (
                 <>
-                  <div className="title">{intl.formatMessage({ id: 'You are following the host', defaultMessage: 'You are following the host' })}</div>
+                  <div className="title">{state.leader
+                    ? intl.formatMessage({ id: 'Following {name}', defaultMessage: 'Following {name}' }, { name: party.nameOf(state.leader) ?? state.leader })
+                    : intl.formatMessage({ id: 'You are following the host', defaultMessage: 'You are following the host' })}</div>
                   <div className="hint">
                     {intl.formatMessage({ id: '{count, plural, one {{count} in the party.} other {{count} in the party.}}', defaultMessage: '{count, plural, one {{count} in the party.} other {{count} in the party.}}' }, { count: state.members })}
                   </div>
                   {renderAvatars()}
                   <PartyFriends/>
+                  {leadership}
                   <label className="follow">
                     {intl.formatMessage({ id: 'Follow playback', defaultMessage: 'Follow playback' })}
                     <input type="checkbox" role="switch" css={switchStyle} checked={party.following()} onChange={event => party.setFollowing(event.currentTarget.checked)}/>
@@ -437,8 +459,8 @@ const PartyWidget = () => {
                   )}
                   <div className="actions">
                     <button type="button" className="primary" onClick={() => { party.replay(); setOpen(false) }}>{intl.formatMessage({ id: 'Catch up', defaultMessage: 'Catch up' })}</button>
-                    <button type="button" onClick={toParty}><Users size={14}/> {toPartyLabel}</button>
-                    <button type="button" onClick={() => { void party.leave(); setOpen(false) }}><LogOut size={14}/> {intl.formatMessage({ id: 'Leave#the party', defaultMessage: 'Leave', description: 'the party' })}</button>
+                    {!state.automatic && <button type="button" onClick={toParty}><Users size={14}/> {toPartyLabel}</button>}
+                    <button type="button" onClick={() => { void party.leave(); setOpen(false) }}><LogOut size={14}/> {leaveLabel}</button>
                   </div>
                 </>
               )}

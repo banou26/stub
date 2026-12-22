@@ -115,8 +115,44 @@ describe('the party page\'s English', () => {
     expect([name!.getAttribute('placeholder'), name!.getAttribute('aria-label'), link!.getAttribute('aria-label')]).toEqual(['What the party should call you', 'Your name', 'Invite link'])
     expect([...host.querySelectorAll('.field button')].map(button => button.textContent)).toEqual([' Save', ' Copy'])
     expect([...host.querySelectorAll('.row .badge')].map(badge => badge.textContent)).toEqual(['host', 'you'])
-    expect([...host.querySelectorAll('.row')].at(-1)?.textContent).toBe('Annann Kick Ban')
+    expect([...host.querySelectorAll('.row')].at(-1)?.textContent).toBe('AnnannMake leader Kick Ban')
     expect(host.querySelector('.section:last-child button')?.textContent).toBe(' End party')
+  })
+
+  test('the owner can pass and reclaim playback without giving up moderation', async () => {
+    const fake = room('host', ['host', 'ann'])
+    const host = await page('', store => store.create())
+    const row = (id: string) => host.querySelector<HTMLElement>(`[data-member="${id}"]`)!
+    const control = (id: string) => row(id).querySelector<HTMLButtonElement>('button.lead')
+    const deliver = (seq: number) => {
+      const text = fake.sent.findLast(value => JSON.parse(value).t === 'leader')!
+      act(() => fake.emit({ type: 'message', message: { envelope: null, seq, from: 'host', at: seq, text }, replayed: false }))
+    }
+    expect(control('ann')?.textContent).toBe('Make leader')
+    await act(async () => { control('ann')!.click() })
+    expect(status(host)).toBe('You are hosting.')
+    deliver(1)
+    expect(status(host)).toBe('Following ann')
+    expect(row('ann').textContent).toContain('Leading')
+    expect(row('ann').querySelectorAll('button.danger')).toHaveLength(2)
+    expect(control('host')?.textContent).toBe('Take back control')
+    expect(host.querySelector('.section:last-child button')?.textContent).toContain('End party')
+    await act(async () => { control('host')!.click() })
+    deliver(2)
+    expect(status(host)).toBe('You are hosting.')
+    expect(control('host')).toBeNull()
+  })
+
+  test('a guest leading playback can pass the lead but cannot remove anyone or end the party', async () => {
+    const fake = room('ann', ['host', 'ann', 'eve'])
+    const host = await page('', store => store.join(INVITE))
+    expect(host.querySelector('button.lead')).toBeNull()
+    const text = JSON.stringify({ wt: 1, t: 'leader', to: 'ann' })
+    act(() => fake.emit({ type: 'message', message: { envelope: null, seq: 1, from: 'host', at: 1, text }, replayed: false }))
+    expect(status(host)).toBe('Leading')
+    expect(host.querySelector('[data-member="eve"] button.lead')?.textContent).toBe('Make leader')
+    expect(host.querySelector('button.danger')).toBeNull()
+    expect(host.querySelector('.section:last-child button')?.textContent).toContain('Leave party')
   })
 
   // Mutation: read the friend mark from anything but Social's own word, and a friend under a new key shows as one.

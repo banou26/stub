@@ -76,7 +76,7 @@ const reading = view === 'reading' ? memoryLocation({ path: '/title/ag:(anilist:
 if (reading) {
   await party.create()
   Object.assign(window, {
-    specSent: () => sent.map(decodePartyMessage),
+    specSent: () => sent.map(decodePartyMessage).filter(Boolean),
     // resolved once the page has drawn the address and run its effects, which Preact runs after a frame
     specGo: async (path: string) => {
       reading.navigate(path)

@@ -20,7 +20,7 @@ import { DISABLED_SOURCES_KEY } from '../../../src/sources/disabled-sources'
 import { HIDDEN_ICONS_KEY } from '../../../src/sources/hidden-icons'
 import { MERGE_ORDER_KEY } from '../../../src/sources/merge-order'
 import { PLAY_ORDER_KEY } from '../../../src/sources/play-order'
-import { PARTY_NAME_KEY, PARTY_SESSION_KEY } from '../../../src/party/store'
+import { PARTY_NAME_KEY, PARTY_OWNER_KEY, PARTY_SESSION_KEY } from '../../../src/party/store'
 import { UPDATE_RELOADS_KEY } from '../../../src/update/gate'
 import { PLAYER_VOLUME_KEY } from '../../../src/utils/player-volume'
 import { ALWAYS_SUBTITLES_KEY, AUDIO_LANGUAGE_KEY, SUBTITLE_LANGUAGE_KEY } from '../../../src/utils/track-languages'
@@ -57,7 +57,8 @@ describe('what stub keeps per viewer', () => {
     expect(byId('auto-pause').keys).toEqual({ store: 'local', names: [AUTO_PAUSE_KEY] })
     expect(byId('positions').keys).toEqual({ store: 'local', names: [WATCH_POSITIONS_KEY, READER_POSITIONS_KEY, CONTINUE_WATCHING_KEY, ACCOUNT_POSITIONS_KEY] })
     expect(byId('party-name').keys).toEqual({ store: 'session', names: [PARTY_NAME_KEY] })
-    expect(byId('party-invite').keys).toEqual({ store: 'session', names: [PARTY_SESSION_KEY] })
+    expect(byId('party-invite').keys).toEqual({ store: 'session', names: [PARTY_SESSION_KEY, PARTY_OWNER_KEY] })
+    expect(byId('party-invite').what).toContain('Automatic invitations stay in memory only')
     expect(byId('update-reloads').keys).toEqual({ store: 'session', names: [UPDATE_RELOADS_KEY] })
     expect(byId('language-carried').keys).toEqual({ store: 'session', names: [CARRIED_LANGUAGE_KEY] })
   })

@@ -45,6 +45,7 @@ const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, track
   const state = useParty()
   const here = () => partyPath(state, location.pathname, location.search)
   const role = state.status === 'active' ? state.role : undefined
+  const revision = state.status === 'active' ? state.revision : undefined
   const following = party.following()
   // where the host was when it last said, on this clock, so a re-apply later is moved forward by the
   // time that passed rather than seeking the player back to a stale second
@@ -67,7 +68,7 @@ const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, track
   // exact: where the host is at once, as on following again and on Catch up, rather than kept with the host
   const apply = (target: PlaybackState, exact = false) => {
     // read live: the report listener and the hold timer hold an older render
-    if (!link || !party.following() || busy()) return
+    if (!link || !party.following() || busy() || party.hostPath() !== here()) return
     const now = Date.now()
     const local = last.current && advance(last.current, last.current.at, now)
     // what a link with `apply` alone does with the state, by the same tolerance
@@ -120,7 +121,7 @@ const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, track
       }
       const heard = wanted.current
       // off the host's page the player is its own, and at the end the browser paused it, not a person
-      if (!heard || link.ended?.() || !party.following() || busy()) return
+      if (!heard || party.hostPath() !== here() || link.ended?.() || !party.following() || busy()) return
       const now = Date.now()
       const holding = now < holdUntil.current
       const target = advance(heard, heard.at, now)
@@ -141,7 +142,7 @@ const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, track
       holdUntil.current = 0
       if (role === 'host') party.setPlayback(undefined)
     }
-  }, [role, link])
+  }, [role, revision, link])
 
   useEffect(() => { if (following) reapply(true) }, [following])
 
@@ -170,7 +171,7 @@ const PartyPlayback = ({ link, tracks }: { link: PlaybackLink | undefined, track
     void check()
     const timer = setInterval(() => { void check() }, STATUS_CHECK_MS)
     return () => { live = false; clearInterval(timer) }
-  }, [role, link])
+  }, [role, revision, link])
   useEffect(() => () => { if (role === 'guest') party.setStatus({ s: 'away' }) }, [role])
 
   const followTracks = () => {

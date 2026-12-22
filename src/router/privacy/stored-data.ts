@@ -2,7 +2,7 @@
 // from the modules that write or list them, so the list cannot drift from what is written.
 
 import { CARRIED_LANGUAGE_KEY } from '../../i18n/languages'
-import { PARTY_NAME_KEY, PARTY_SESSION_KEY } from '../../party/store'
+import { PARTY_NAME_KEY, PARTY_OWNER_KEY, PARTY_SESSION_KEY } from '../../party/store'
 import { UPDATE_RELOADS_KEY } from '../../update/gate'
 import { ACCOUNT_PLUGINS_KEY, ACCOUNT_VALUES_KEY, ENABLED_PLUGINS_KEY, PLUGIN_VALUES_KEY, TAB_VALUES_KEY } from '../../plugin-list'
 import { ACCOUNT_SETTINGS_KEY } from '../../settings-store'
@@ -115,10 +115,10 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'party-invite',
     title: 'Party you are in',
-    what: 'The watch party this tab is in, so a reload rejoins it.',
+    what: 'The invitation and the host’s member ID for a party you started or joined yourself. They let this tab rejoin the same host after a reload. Automatic invitations stay in memory only.',
     where: SESSION,
     lasts: 'Until you leave the party or close the tab',
-    keys: { store: 'session', names: [PARTY_SESSION_KEY] },
+    keys: { store: 'session', names: [PARTY_SESSION_KEY, PARTY_OWNER_KEY] },
   },
   {
     id: 'update-reloads',

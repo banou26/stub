@@ -12,7 +12,7 @@ const enter = (self: string) => {
   return {
     invite,
     owner: 'host',
-    self: { id: self },
+    self: { id: self, maxMessageBytes: 262_144, permissions: { send: true, receive: true, remove: false, block: false } },
     members: async () => [{ id: self }],
     on: async (listener: (event: unknown) => void) => {
       channel.onmessage = event => listener(event.data)

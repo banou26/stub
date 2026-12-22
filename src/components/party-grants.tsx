@@ -153,7 +153,7 @@ const PartyGrants = ({ page }: { page?: string }) => {
               )
             })}
           </tr>
-          {members.filter(member => !member.host).map(member => {
+          {members.filter(member => member.id !== (state.leader ?? state.owner)).map(member => {
             const label = memberLabel(intl, { from: member.id, name: member.name, self: member.self }, state.owner)
             const heard = page ? party.statuses().get(member.id) : undefined
             const shown = page && heard ? shownStatus(heard.status, Date.now() - heard.at, page) : undefined

@@ -24,7 +24,7 @@ let close: (end: rooms.RoomEnd) => void
 const room = {
   invite: 'Qm9yZWQtYnV0LWhhcHB5LWV2ZXJ5LWRheS1vay1va2F.https://anime.fkn.app/1b4e28ba2fa111d2883f0016d3cc',
   owner: HOST,
-  self: { id: self },
+  self: { id: self, maxMessageBytes: 262_144, permissions: { send: true, receive: true, remove: false, block: false } },
   members: async () => members,
   on: async (listener: (event: rooms.RoomEvent) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
   // the api hands a sender its own message back

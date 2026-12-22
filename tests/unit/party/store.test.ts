@@ -5,12 +5,13 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { api, fakeRoom, INVITE, memoryStorage } from './fake-room'
 import { fakePresence } from './fake-presence'
-import { CLOCK_SAMPLES, CLOCK_SPACING_MS, createPartyStore, NAME_HEARTBEAT_MS, PARTY_NAME_KEY, PARTY_SESSION_KEY, STATE_HEARTBEAT_MS, STATUS_GAP_MS, STATUS_HEARTBEAT_MS, type PartyState } from '../../../src/party/store'
+import { CLOCK_SAMPLES, CLOCK_SPACING_MS, createPartyStore, NAME_HEARTBEAT_MS, PARTY_NAME_KEY, PARTY_OWNER_KEY, PARTY_SESSION_KEY, STATE_HEARTBEAT_MS, STATUS_GAP_MS, STATUS_HEARTBEAT_MS, type PartyState } from '../../../src/party/store'
 import { decodePartyMessage, encodePartyMessage } from '../../../src/party/protocol'
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0))
 
-const lastSent = (sent: string[]) => decodePartyMessage(sent.at(-1)!)
+// The leadership heartbeat shares the wire with Stub's playback reports.
+const lastSent = (sent: string[]) => sent.map(decodePartyMessage).findLast(message => message !== undefined)
 
 describe('hosting', () => {
   test('creating makes this app the host and remembers the invite', async () => {
@@ -90,14 +91,14 @@ describe('hosting', () => {
     expect(fake.sent).toHaveLength(0)
 
     await vi.advanceTimersByTimeAsync(STATE_HEARTBEAT_MS)
-    expect(fake.sent).toHaveLength(1)
+    expect(fake.sent.map(text => JSON.parse(text).t)).toEqual(['state', 'leader.sync'])
     expect(lastSent(fake.sent)).toEqual({ t: 'state', path: '/search?q=a', y: 0.5 })
     await vi.advanceTimersByTimeAsync(STATE_HEARTBEAT_MS)
-    expect(fake.sent).toHaveLength(2)
+    expect(fake.sent.map(text => JSON.parse(text).t)).toEqual(['state', 'leader.sync', 'state', 'leader.sync'])
 
     await party.leave()
     await vi.advanceTimersByTimeAsync(STATE_HEARTBEAT_MS * 3)
-    expect(fake.sent).toHaveLength(2)
+    expect(fake.sent.map(text => JSON.parse(text).t)).toEqual(['state', 'leader.sync', 'state', 'leader.sync'])
     // the timer itself, not just its silence: `send` refuses after the room is gone, so a leaked
     // interval sends nothing and would pass the count above while ticking for the life of the tab
     expect(vi.getTimerCount()).toBe(0)
@@ -729,7 +730,7 @@ describe('grants', () => {
     expect(party.chat()).toEqual([])
   })
 
-  test('nothing of it is stored: the tab keeps its invite and its name, no more', async () => {
+  test('grants stay in memory while the tab keeps its invite, host and name', async () => {
     const storage = memoryStorage()
     const fake = fakeRoom({ self: 'me', owner: 'me', members: ['me', 'g1'] })
     const party = createPartyStore(api(fake.room), storage)
@@ -738,7 +739,7 @@ describe('grants', () => {
     party.setGrants({ all: ['play'], by: { g1: { play: false } } })
     say(fake, 1, 'me', lastSent(fake.sent)!)
     say(fake, 2, 'g1', ask)
-    expect([...storage.store.keys()].sort()).toEqual([PARTY_NAME_KEY, PARTY_SESSION_KEY].sort())
+    expect([...storage.store.keys()].sort()).toEqual([PARTY_NAME_KEY, PARTY_OWNER_KEY, PARTY_SESSION_KEY].sort())
   })
 })
 
@@ -952,7 +953,7 @@ describe('a follower\'s status', () => {
     say(fake, 2, 'g2', { t: 'status', s: 'away' })
     expect(party.statuses().get('g1')).toEqual({ status: READY, at: NOW + STATUS_HEARTBEAT_MS })
     expect(party.statuses().get('g2')).toEqual({ status: { s: 'away' }, at: NOW + STATUS_HEARTBEAT_MS })
-    expect([...storage.store.keys()]).toEqual([PARTY_SESSION_KEY])
+    expect([...storage.store.keys()]).toEqual([PARTY_SESSION_KEY, PARTY_OWNER_KEY])
 
     fake.emit({ type: 'left', id: 'g1', reason: 'left' })
     expect([...party.statuses().keys()]).toEqual(['g2'])
@@ -986,6 +987,8 @@ describe('Social room presence', () => {
     party.onPresence(onPresence)
     await party.join(INVITE)
     expect(social.made.map(({ room, ended }) => [room, ended])).toEqual([[fake.room, false]])
+    expect(onPresence, 'the initial presence is ready').toHaveBeenCalledOnce()
+    onPresence.mockClear()
 
     const wire = social.made[0]!.wire!
     expect(decodePartyMessage(wire.wrap('{"t":"social.hello","out":1}'))).toEqual({ t: 'social', p: '{"t":"social.hello","out":1}' })
