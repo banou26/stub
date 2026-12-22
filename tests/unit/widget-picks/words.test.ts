@@ -15,6 +15,7 @@ const ROOT = join(import.meta.dirname, '..', '..', '..')
 
 // the words the widget brought to stub's catalogues; every other one it shows is a message stub's own pages show
 const NEW = [
+  'Watched and read lately', 'No recent activity',
   'Pick media', 'Title or Stub link', 'Edit picks', 'No picks yet.', 'Your picks', 'Done', 'Try again',
   'Search is not allowed here.', 'Added', 'Full', 'Clear search', 'Add {name}',
 ]

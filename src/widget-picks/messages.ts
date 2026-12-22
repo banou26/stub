@@ -11,6 +11,8 @@ const defineMessages = <T extends Record<string, Message>>(messages: T) => messa
 
 // the words only the widget shows, which stub's pages never do
 const OWN = defineMessages({
+  recently: { id: 'Watched and read lately', defaultMessage: 'Watched and read lately' },
+  noRecent: { id: 'No recent activity', defaultMessage: 'No recent activity' },
   pickMedia: { id: 'Pick media', defaultMessage: 'Pick media' },
   searchTitle: { id: 'Title or Stub link', defaultMessage: 'Title or Stub link' },
   editPicks: { id: 'Edit picks', defaultMessage: 'Edit picks' },
@@ -29,6 +31,10 @@ const OWN = defineMessages({
 export const MESSAGES = {
   ...OWN,
   ...defineMessages({
+    all: { id: 'All#category', defaultMessage: 'All', description: 'category' },
+    watched: { id: 'Watched#marked as seen', defaultMessage: 'Watched', description: 'marked as seen' },
+    read: { id: 'Read#marked as read', defaultMessage: 'Read', description: 'marked as read' },
+    completed: { id: 'Completed#list status, watched or read', defaultMessage: 'Completed', description: 'list status, watched or read' },
     saving: { id: 'Saving...', defaultMessage: 'Saving...' },
     saved: { id: 'Saved', defaultMessage: 'Saved' },
     notSaved: { id: 'Not saved.', defaultMessage: 'Not saved.' },

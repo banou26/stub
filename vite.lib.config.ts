@@ -53,9 +53,14 @@ export default defineConfig(env => {
       // carry their own styles without adding either to both Home widgets.
       cssCodeSplit: true,
       lib: {
-        entry: { index: 'src/index.tsx', embed: 'embed.html', 'widget-calendar': 'src/widget-calendar/index.tsx', 'widget-picks': 'src/widget-picks/index.ts' },
+        entry: {
+          index: 'src/index.tsx', embed: 'embed.html',
+          'widget-calendar': 'src/widget-calendar/index.tsx',
+          'widget-picks': 'src/widget-picks/index.ts',
+          'widget-recent': 'src/widget-recent/index.ts',
+        },
         formats: ['es'],
-        // Main and both widgets have fixed addresses in package.json. The player page links its own script.
+        // Main and the widgets have fixed addresses in package.json. The player page links its own script.
         fileName: (_format, name) => name === 'embed' ? `assets/lib-${name}-[hash].js` : `${name}.js`,
       },
       // NOT a spread of the app's rollupOptions: its `input` names index.html, and vite lets

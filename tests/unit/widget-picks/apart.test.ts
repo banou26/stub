@@ -6,6 +6,7 @@ import { expect, test } from 'vite-plus/test'
 // The app and both widget entries can share the catalogue without booting one another.
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const WIDGET = join(ROOT, 'src', 'widget-picks')
+const RECENT = join(ROOT, 'src', 'widget-recent')
 
 const sources = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry =>
   entry.isDirectory() ? (entry.name === 'generated' ? [] : sources(join(directory, entry.name)))
@@ -17,9 +18,15 @@ const importsOf = (code: string) => [...code.matchAll(/(?:\bfrom\s*|\bimport\s*\
 
 test('no page of stub imports the widget', () => {
   const found = sources(join(ROOT, 'src'))
-    .filter(file => !file.startsWith(WIDGET))
-    .filter(file => importsOf(readFileSync(file, 'utf8')).some(specifier => specifier.includes('widget-picks')))
+    .filter(file => !file.startsWith(WIDGET) && !file.startsWith(RECENT))
+    .filter(file => importsOf(readFileSync(file, 'utf8')).some(specifier => /widget-(picks|recent)/.test(specifier)))
   expect(found.map(file => relative(ROOT, file))).toEqual([])
+})
+
+test('recent titles never consult the viewer’s tracker or save a profile history', () => {
+  const code = sources(RECENT).map(file => readFileSync(file, 'utf8')).join('\n')
+  expect(code).toContain('mount.watch(')
+  expect(code).not.toMatch(/\bfetch\(|localStorage|sessionStorage|indexedDB|mount\.save\(|\.\/urql|\.\/tracking\//)
 })
 
 test('the widget searches and reads through Stub, with no provider client or private store of its own', () => {

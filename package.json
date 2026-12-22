@@ -160,6 +160,12 @@
         "protocol": "social-widget@1"
       },
       {
+        "id": "recent",
+        "title": "Watched and read lately",
+        "entry": "build/widget-recent.js",
+        "protocol": "social-widget@1"
+      },
+      {
         "id": "calendar",
         "title": "Calendar",
         "entry": "build/widget-calendar.js",
