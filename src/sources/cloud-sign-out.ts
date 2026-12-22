@@ -1,6 +1,6 @@
 import type { AttachFrameOptions, Frame } from '@fkn/lib'
 
-import { signOutFromCloud } from '@banou/fkn-3p-auth'
+import { clearThirdPartyCookies } from '@banou/fkn-3p-auth'
 import { attachFrame, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied } from '@fkn/lib'
 
 import { mountHiddenFrame } from '../utils/hidden-frame'
@@ -20,7 +20,7 @@ export const clearCloudCookies = (
   domains: string[],
   { attach = attachFrame, mount = () => mountHiddenFrame('Sign out') }: { attach?: Attach, mount?: () => { iframe: HTMLIFrameElement, remove: () => void } } = {},
 ): Promise<void> =>
-  signOutFromCloud({
+  clearThirdPartyCookies({
     client: { attachFrame: attach as typeof attachFrame, isLocatorInvalid, isLocatorUnsupported, isPermissionDenied },
     domains,
     mountHiddenFrame: () => mount(),

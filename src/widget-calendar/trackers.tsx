@@ -39,11 +39,10 @@ export const useConnected = (): (id: TrackerId) => boolean => {
   return id => sites.includes(id)
 }
 
-// Home opens a link of the widget's to its own app only where shell.widget()'s `opens` holds 'link' (FKN-2362). The
-// field is typed from @fkn/lib 0.9.103, not published yet, hence the cast. Asked once, when first needed.
+// Older Home versions do not advertise support for opening links into Stub.
 let opens: Promise<boolean> | undefined
 const opensLink = () => opens ??= shell.widget()
-  .then(info => Boolean((info as { opens?: readonly string[] } | null)?.opens?.includes('link')), () => false)
+  .then(info => Boolean(info?.opens?.includes('link')), () => false)
 
 let backend: Promise<FknBackend> | undefined
 
