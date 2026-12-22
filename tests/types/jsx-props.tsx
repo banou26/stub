@@ -1,11 +1,16 @@
 // Compiled by `npm run type-check`, never run: each `@ts-expect-error` becomes an error itself once JSX props
 // stop being checked, which src/types/jsx.d.ts is for.
 import { css } from '@emotion/react'
+import type { FunctionComponent } from 'preact'
 
 const Labelled = ({ label }: { label: string }) => <span>{label}</span>
 const Styled = ({ className }: { className?: string }) => <span className={className}/>
+const Title: FunctionComponent<{ name: string }> = ({ name }) => <b>{name}</b>
 
 export const checked = [
+  <Title name="Stub"/>,
+  // @ts-expect-error the component's own props remain checked under Emotion
+  <Title name={3}/>,
   // @ts-expect-error a prop of the wrong type
   <Labelled label={1}/>,
   // @ts-expect-error a required prop left out
