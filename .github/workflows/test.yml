@@ -14,8 +14,7 @@ jobs:
     name: type-check and unit tests
     # not latest: ubuntu-latest is moving to 26.04, where Playwright 1.58 installed no browsers (2026-11-17)
     runs-on: ubuntu-24.04
-    # about twice what the job takes
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,12 +25,6 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-
-      # src/generated is gitignored, so a checkout carries none of it and both halves of the suite
-      # need it before they can even import: src/sources/offline/normalize.ts takes MediaType as a
-      # VALUE from src/generated/graphql, and without this step vitest fails that file at import with
-      # "Cannot find module '../../generated/graphql'". The codegen reads local .gql files only.
-      - run: npm run gql-generate
 
       # The manami release the anime data is built from is fetched fresh on every build, and
       # scripts/build-anime-data.mjs deliberately REFUSES rather than emitting a thinner artifact when
@@ -49,14 +42,12 @@ jobs:
           key: stub-anime-data-${{ github.run_id }}
           restore-keys: stub-anime-data-
 
-      # Emits src/generated/anime-index.ts, anime-seasons.ts and the history's shards, which type-check needs:
-      # src/sources/offline/extractor.ts imports the first two, so tsc reports TS2307 on them otherwise. The
-      # history is read from the offline-history release, with the same cache fallback as the dump.
-      - run: npm run data:build
-      # after data:build: lint type-checks the tree as tsc does and needs the same generated files. vp lint exits 1
-      # on an error and 0 on warnings alone, so only an error fails the run
+      # The build generates the GraphQL types and catalogue needed by lint, tsc and the tests.
+      # It also checks every app and widget entry against the npm dry pack.
+      - run: npm run build
       - run: npm run lint
       - run: npm run type-check
+      - run: npm run i18n:check
       - run: npm run test:unit
 
   browser:
@@ -81,7 +72,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      # the same anime data as the job above, for the same reasons; data:build generates the graphql types first
+      # Browser tests build their own fixtures. They need only the generated catalogue and GraphQL types.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |

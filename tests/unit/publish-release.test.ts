@@ -4,6 +4,18 @@ import { describe, expect, test } from 'vite-plus/test'
 
 const workflow = readFileSync(fileURLToPath(new URL('../../.github/workflows/publish-lib.yml', import.meta.url)), 'utf-8')
 
+test('the pull request checks the installable build and translations once, without publishing', () => {
+  const ci = readFileSync('.github/workflows/test.yml', 'utf8')
+  const check = ci.split('\n  check:\n')[1]!.split('\n  browser:\n')[0]!
+  const scripts = [...check.matchAll(/^\s*- run: npm run (\S+)/gm)].map(match => match[1])
+  expect(scripts).toEqual(expect.arrayContaining(['build', 'lint', 'type-check', 'i18n:check', 'test:unit']))
+  expect(scripts.filter(step => step === 'build' || step === 'data:build' || step === 'gql-generate')).toEqual(['build'])
+  const { build } = JSON.parse(readFileSync('package.json', 'utf8')).scripts
+  expect(build).toContain('npm run data:build')
+  expect(build).toContain('node scripts/check-npm-entry.mjs')
+  expect(ci).not.toMatch(/\bnpm publish\b|environment: release|secrets\./)
+})
+
 // without its comments, which describe the retry window and the timeout in prose
 const steps = workflow
   .split('\n')
