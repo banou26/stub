@@ -37,8 +37,10 @@ export default defineConfig({
   plugins: lazyPlugins(() => [
     {
       name: 'custom-index-html',
-      transformIndexHtml() {
-        return `
+      // Replace the app entry before Vite preloads it. This server only runs the browser tests.
+      transformIndexHtml: {
+        order: 'pre',
+        handler: () => `
           <!DOCTYPE html>
           <html lang="en">
             <head>
@@ -50,7 +52,7 @@ export default defineConfig({
               <script type="module" src="./tests/_tests_.ts"></script>
             </body>
           </html>
-        `
+        `,
       },
     },
   ]),
