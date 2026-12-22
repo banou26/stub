@@ -1,8 +1,18 @@
 import { describe, expect, test } from 'vite-plus/test'
 
-import { nextMine, trackToSelect } from '../../../src/party/tracks'
+import { localTrack, nextMine, trackToSelect } from '../../../src/party/tracks'
 
 const player = (selected: string | null, busy = false) => ({ ids: ['English', 'Spanish', 'Japanese'], selected, busy })
+
+test('translated tracks can follow an older sender, and exact labels outrank language hints', () => {
+  const local = { ids: ['Englisch', '日本語'], selected: null }
+  expect(localTrack('Japanese', undefined, local)).toBe('日本語')
+  expect(localTrack('Anglais', undefined, local)).toBe('Englisch')
+  expect(localTrack('Englisch', 'ja', local)).toBe('Englisch')
+  expect(localTrack(null, 'ja', local)).toBeNull()
+  expect(localTrack('Japanese', 'ja', { ids: ['日本語', 'Japonais'], selected: null })).toBe('Japanese')
+  expect(localTrack('es-ES', 'es-ES', { ids: ['es-419'], selected: null })).toBe('es-ES')
+})
 
 describe('trackToSelect', () => {
   test('follows the party', () => {

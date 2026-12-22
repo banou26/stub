@@ -1,5 +1,6 @@
 import type { Frame, RemoteVideoElement } from '@fkn/lib'
 
+import { trackLanguage } from '../../utils/track-language'
 import { pickTrackOption, pressTrackButton, readTrackMenuOptions, seekTimeline } from './cr-page'
 
 const TRACK_BUTTON_SELECTOR = '[data-testid="track-selection-button"]'
@@ -84,6 +85,17 @@ const checkCancelled = (isCancelled: () => boolean) => {
 
 export const normalizeCrunchyrollLabel = (label: string) => label.replace(/\s+/g, ' ').trim()
 
+// The subtitles menu puts Off first. Only infer it when all the other rows
+// name languages, so an unfamiliar track in a mixed menu stays selectable.
+const offOption = (options: readonly CrunchyrollRawTrackOption[]) => {
+  const named = options.find(option => OFF_LABEL.test(option.label))
+  if (named) return named
+  const [first, ...rest] = options
+  if (!first?.label || first.disabled || !rest.length || trackLanguage(first.label)) return
+  if (/\b(auto|signs?|songs?|forced|cc|sdh|commentary|unknown)\b/i.test(first.label)) return
+  return rest.every(option => trackLanguage(option.label)) ? first : undefined
+}
+
 export const normalizeCrunchyrollTrackSelection = (
   kind: CrunchyrollTrackKind,
   rawOptions: readonly CrunchyrollRawTrackOption[],
@@ -98,7 +110,7 @@ export const normalizeCrunchyrollTrackSelection = (
   // Crunchyroll checks a quality only when the viewer's profile answered before the stream loaded; otherwise none is checked until a pick
   if (!selected && kind !== 'quality') return undefined
 
-  const off = kind === 'subtitles' ? unique.find(option => OFF_LABEL.test(option.label)) : undefined
+  const off = kind === 'subtitles' ? offOption(unique) : undefined
   const options = unique
     .filter(option => option !== off)
     .map(option => ({
@@ -192,7 +204,8 @@ const findOptionIndex = async (
   isCancelled: () => boolean,
 ) => {
   const options = await readRawOptions(frame, kind, isCancelled)
-  return options.find(option => id === null ? OFF_LABEL.test(option.label) : option.id === id)?.index ?? -1
+  if (id === null) return kind === 'subtitles' ? offOption(options)?.index ?? -1 : -1
+  return options.find(option => option.id === id)?.index ?? -1
 }
 
 const waitForTrackSelection = async (
@@ -205,8 +218,9 @@ const waitForTrackSelection = async (
   while (Date.now() < deadline) {
     checkCancelled(isCancelled)
     await openMenu(frame, MENUS[kind], isCancelled)
-    const selected = (await readRawOptions(frame, kind, isCancelled)).find(option => option.selected)
-    if (selected && (id === null ? OFF_LABEL.test(selected.label) : selected.id === id)) return
+    const options = await readRawOptions(frame, kind, isCancelled)
+    const selected = options.find(option => option.selected)
+    if (selected && (id === null ? selected === offOption(options) : selected.id === id)) return
     await sleep(POLL_INTERVAL)
   }
   throw new Error(`Crunchyroll did not apply the ${kind} option`)

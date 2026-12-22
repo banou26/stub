@@ -181,6 +181,7 @@ describe('the party\'s tracks', () => {
   test('sub and audio ride a state, null apart from absent', () => {
     for (const message of [
       { t: 'state', path: '/watch/a/b', y: 0, sub: 'English', audio: 'Japanese' },
+      { t: 'state', path: '/', y: 0, sub: 'Español', subLang: 'es-419', audio: '日本語', audioLang: 'ja' },
       { t: 'state', path: '/watch/a/b', y: 0, sub: null },
       { t: 'state', path: '/watch/a/b', y: 0, audio: 'English#2' },
       { t: 'state', path: '/watch/a/b', y: 0 },
@@ -190,11 +191,22 @@ describe('the party\'s tracks', () => {
   test('a subtitles or audio ask round-trips, and talks rather than steers', () => {
     for (const message of [
       { t: 'ask', c: 'subs', sub: 'English' },
+      { t: 'ask', c: 'subs', sub: 'Français', subLang: 'fr' },
+      { t: 'ask', c: 'audio', audio: '日本語', audioLang: 'ja' },
       { t: 'ask', c: 'subs', sub: null },
       { t: 'ask', c: 'audio', audio: 'Japanese' },
     ] satisfies PartyMessage[]) {
       expect(decodePartyMessage(encodePartyMessage(message))).toEqual(message)
       expect(isHostOnly(message)).toBe(false)
+    }
+  })
+
+  test('a language hint alone cannot set a track, override Off or carry arbitrary text', () => {
+    const state = { t: 'state', path: '/', y: 0 }
+    expect(wire({ ...state, subLang: 'de', audioLang: 'ja' })).toEqual(state)
+    expect(wire({ t: 'ask', c: 'subs', sub: null, subLang: 'en' })).toEqual({ t: 'ask', c: 'subs', sub: null })
+    for (const tag of [42, 'en-US extra', 'arbitrary', ['en'], {}, 'fr?']) {
+      expect(wire({ ...state, audio: 'English', audioLang: tag })).toEqual({ ...state, audio: 'English' })
     }
   })
 

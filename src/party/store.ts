@@ -2,7 +2,8 @@ import type { rooms } from '@fkn/lib'
 import type { EmbedTracks, TrackKind } from '../embed-tracks'
 import type { Person, Presence, Social } from '../social'
 import type { Ask, Control, Grants, PartyMessage, PlaybackState } from './protocol'
-import type { MyTrack } from './tracks'
+import { localTrack, type MyTrack } from './tracks'
+import { trackLanguage } from '../utils/track-language'
 import type { FollowerStatus } from './status'
 
 import { allowed, decodePartyMessage, encodePartyMessage, isHostOnly, isWatchPath, NO_GRANTS, TRACK_CONTROL } from './protocol'
@@ -237,8 +238,9 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
   let following = true
   let showPositions = true
   // the host's choice of the party's tracks, and the choice in force as every member heard it
-  let chosen: Partial<Record<TrackKind, string | null>> = {}
-  let partyTracks: Partial<Record<TrackKind, string | null>> = {}
+  type Tracks = Pick<Extract<PartyMessage, { t: 'state' }>, 'sub' | 'subLang' | 'audio' | 'audioLang'>
+  let chosen: Tracks = {}
+  let partyTracks: Tracks = {}
   let mine = FOLLOW_PARTY
   let playerTracks: EmbedTracks | undefined
   // What the host's clock reads relative to this one, and the round being collected. A guest that has
@@ -329,20 +331,21 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
     y: snapshot.y,
     ...snapshot.playback ? { s: advance(snapshot.playback, snapshot.playbackAt ?? Date.now(), Date.now()) } : {},
     ...issued ? { grants: issued } : {},
-    ...chosen.subtitles !== undefined ? { sub: chosen.subtitles } : {},
-    ...chosen.audio !== undefined ? { audio: chosen.audio } : {},
+    ...chosen,
   })
 
-  const hear = ({ grants: next = NO_GRANTS, sub, audio }: Extract<PartyMessage, { t: 'state' }>) => {
-    const tracks = { subtitles: sub, audio }
+  const hear = ({ grants: next = NO_GRANTS, sub, subLang, audio, audioLang }: Extract<PartyMessage, { t: 'state' }>) => {
+    const tracks = { sub, subLang, audio, audioLang }
     if (JSON.stringify([next, tracks]) === JSON.stringify([grants, partyTracks])) return
     grants = next
     partyTracks = tracks
     if (state.status === 'active') setState({ ...state })
   }
 
-  const choose = (kind: TrackKind, id: string | null) => {
-    chosen = { ...chosen, [kind]: id }
+  const choose = (kind: TrackKind, id: string | null, language?: string) => {
+    const tag = id === null ? undefined : language ?? trackLanguage(id)
+    if (kind === 'subtitles') chosen = { ...chosen, sub: id, subLang: tag }
+    else chosen = { ...chosen, audio: id, audioLang: tag }
     send(whereWeAre())
   }
 
@@ -499,8 +502,8 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
             const last = lines.at(-1)
             if (last?.from === from && last.ask?.c === message.c) lines.pop()
             // here rather than on the watch page, so the party's track is set from any page
-            if (role === 'host' && message.c === 'subs') choose('subtitles', message.sub)
-            if (role === 'host' && message.c === 'audio') choose('audio', message.audio)
+            if (role === 'host' && message.c === 'subs') choose('subtitles', message.sub, message.subLang)
+            if (role === 'host' && message.c === 'audio') choose('audio', message.audio, message.audioLang)
           }
           if (message.t === 'social') return
           if (message.t === 'name') {
@@ -674,11 +677,16 @@ export const createPartyStore = (api: RoomsApi, storage: StorageLike | undefined
       setState({ ...state })
     },
     may,
-    partyTrack: kind => partyTracks[kind],
+    partyTrack: kind => kind === 'subtitles'
+      ? localTrack(partyTracks.sub, partyTracks.subLang, playerTracks?.subtitles)
+      : localTrack(partyTracks.audio, partyTracks.audioLang, playerTracks?.audio),
     setPartyTrack: (kind, id) => {
       if (state.status !== 'active') return
       if (state.role === 'host') choose(kind, id)
-      else if (may(TRACK_CONTROL[kind])) send(kind === 'subtitles' ? { t: 'ask', c: 'subs', sub: id } : { t: 'ask', c: 'audio', audio: id })
+      else if (may(TRACK_CONTROL[kind])) {
+        const tag = id === null ? undefined : trackLanguage(id)
+        send(kind === 'subtitles' ? { t: 'ask', c: 'subs', sub: id, subLang: tag } : { t: 'ask', c: 'audio', audio: id, audioLang: tag })
+      }
     },
     mine: kind => mine[kind],
     setMine: (kind, next) => { mine = { ...mine, [kind]: next }; setState({ ...state }) },

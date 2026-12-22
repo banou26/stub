@@ -79,7 +79,7 @@ describe('the party\'s tracks in the widget', () => {
     const granted = await render('me', [{ t: 'state', path: '/', y: 0, sub: 'Spanish', grants: { all: ['subs'], by: {} } }])
     expect(granted.select('Party audio')).toBeUndefined()
     granted.pick('Party subtitles', 'English')
-    expect(granted.sent().at(-1)).toEqual({ t: 'ask', c: 'subs', sub: 'English' })
+    expect(granted.sent().at(-1)).toEqual({ t: 'ask', c: 'subs', sub: 'English', subLang: 'en' })
   })
 
   test('a choice this player does not have is still listed', async () => {

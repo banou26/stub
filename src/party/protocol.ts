@@ -65,11 +65,11 @@ export type PartyMessage =
   | { t: 'scroll', y: number }
   | { t: 'cursor', x: number, y: number }
   | { t: 'playback', s: PlaybackState }
-  | { t: 'state', path: string, y: number, s?: PlaybackState, grants?: Grants, sub?: string | null, audio?: string | null }
+  | { t: 'state', path: string, y: number, s?: PlaybackState, grants?: Grants, sub?: string | null, subLang?: string, audio?: string | null, audioLang?: string }
   | { t: 'ask', c: PlayerControl, path: string, s: PlaybackState }
   | { t: 'ask', c: 'go', path: string }
-  | { t: 'ask', c: 'subs', sub: string | null }
-  | { t: 'ask', c: 'audio', audio: string | null }
+  | { t: 'ask', c: 'subs', sub: string | null, subLang?: string }
+  | { t: 'ask', c: 'audio', audio: string | null, audioLang?: string }
   | { t: 'chat', text: string }
   | { t: 'name', name: string }
   | { t: 'social', p: string }
@@ -160,7 +160,9 @@ export const decodePartyMessage = (text: string): PartyMessage | undefined => {
         ...value.s ? { s: value.s } : {},
         ...grants ? { grants } : {},
         ...sub !== undefined ? { sub } : {},
+        ...sub && isTrackTag(value.subLang) ? { subLang: value.subLang } : {},
         ...audio !== undefined ? { audio } : {},
+        ...audio && isTrackTag(value.audioLang) ? { audioLang: value.audioLang } : {},
       }
     }
     case 'status': {
@@ -178,11 +180,11 @@ export const decodePartyMessage = (text: string): PartyMessage | undefined => {
       if (value.c === 'go') return isWatchPath(value.path) ? { t: 'ask', c: 'go', path: value.path } : undefined
       if (value.c === 'subs') {
         const sub = trackId(value.sub)
-        return sub === undefined ? undefined : { t: 'ask', c: 'subs', sub }
+        return sub === undefined ? undefined : { t: 'ask', c: 'subs', sub, ...sub && isTrackTag(value.subLang) ? { subLang: value.subLang } : {} }
       }
       if (value.c === 'audio') {
         const audio = trackId(value.audio)
-        return audio === undefined ? undefined : { t: 'ask', c: 'audio', audio }
+        return audio === undefined ? undefined : { t: 'ask', c: 'audio', audio, ...audio && isTrackTag(value.audioLang) ? { audioLang: value.audioLang } : {} }
       }
       return isControl(value.c) && isAppPath(value.path) && isPlaybackState(value.s)
         ? { t: 'ask', c: value.c as PlayerControl, path: value.path, s: value.s }
@@ -217,6 +219,10 @@ const decodeGrants = (value: unknown): Grants | undefined => {
 }
 
 const MAX_GRANTED = 100
+
+// Optional hints keep older players on the original id, including a null selection for Off.
+const isTrackTag = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z]{2,3}(?:-[A-Z][a-z]{3})?(?:-[A-Z]{2}|-\d{3})?$/.test(value)
 
 /** A track id as the wire carries it: 1 to 64 characters once its spaces are collapsed, or null for off. Anything else is nothing. */
 const trackId = (value: unknown): string | null | undefined => {

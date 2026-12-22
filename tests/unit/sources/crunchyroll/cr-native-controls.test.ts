@@ -2,7 +2,7 @@ import type { Frame, RemoteVideoElement } from '@fkn/lib'
 
 import { describe, expect, test, vi } from 'vite-plus/test'
 
-import { discoverCrunchyrollTracks, selectCrunchyrollTrack } from '../../../../src/sources/crunchyroll/cr-native-controls'
+import { discoverCrunchyrollTracks, normalizeCrunchyrollTrackSelection, selectCrunchyrollTrack } from '../../../../src/sources/crunchyroll/cr-native-controls'
 import { pickTrackOption, pressTrackButton, readTrackMenuOptions, seekTimeline } from '../../../../src/sources/crunchyroll/cr-page'
 import { pageRealm } from './page-realm'
 
@@ -60,7 +60,7 @@ const makeRemote = () => {
  * one, a track option checks itself and reloads the stream from the start, a quality option checks
  * itself and leaves the stream playing, and the scrubber's input moves the video.
  */
-const crunchyroll = (remote: ReturnType<typeof makeRemote>, { menuOpen }: { menuOpen: boolean }) => {
+const crunchyroll = (remote: ReturnType<typeof makeRemote>, { menuOpen, reloadTracks = true }: { menuOpen: boolean, reloadTracks?: boolean }) => {
   const realm = pageRealm(`<!doctype html><html><body><div class="video-player-wrapper">
     <button data-testid="track-selection-button"></button>
     ${TRACK_MENU}
@@ -87,7 +87,7 @@ const crunchyroll = (remote: ReturnType<typeof makeRemote>, { menuOpen }: { menu
       }
     }
   }
-  wireOptions(trackMenu, true)
+  wireOptions(trackMenu, reloadTracks)
   wireOptions(settingsMenu, false)
   const closeSettings = () => {
     gear.setAttribute('aria-expanded', 'false')
@@ -241,4 +241,31 @@ describe('Crunchyroll track controls', () => {
     expect(ran()).toContain(pickTrackOption)
     expect(ran()).toContain(seekTimeline)
   })
+})
+
+test.each([true, false])('the French subtitles menu discovers and picks Off, keeping the position with reload=%s', async reloadTracks => {
+  const remote = makeRemote()
+  const { frame, trackMenu, ran } = crunchyroll(remote, { menuOpen: true, reloadTracks })
+  const rows = trackMenu.querySelectorAll('[role="menu"]')[1]!.querySelectorAll('[role="menuitemradio"]')
+  rows[0]!.setAttribute('aria-label', 'Désactivé')
+  rows[1]!.setAttribute('aria-label', 'Anglais')
+  rows[2]!.setAttribute('aria-label', 'Allemand')
+  const read = await discoverCrunchyrollTracks(frame)
+  expect(read.subtitles).toMatchObject({ offLabel: 'Désactivé', selectedId: 'Anglais' })
+  expect(read.subtitles?.options.map(option => option.label)).toEqual(['Anglais', 'Allemand'])
+  const next = await selectCrunchyrollTrack(frame, remote as unknown as RemoteVideoElement, 'subtitles', null)
+  expect(next.subtitles?.selectedId).toBeNull()
+  expect(rows[0]!.getAttribute('aria-checked')).toBe('true')
+  if (reloadTracks) expect(ran()).toContain(seekTimeline)
+  else expect(ran()).not.toContain(seekTimeline)
+  expect(remote.currentTime).toBe(612)
+})
+
+test('a special subtitle track or an ambiguous menu is not the Off control', () => {
+  for (const labels of [['Signs & Songs', 'English'], ['Auto', 'Japanese'], ['Option A', 'Option B', 'English']]) {
+    const options = labels.map((label, index) => ({ id: label, label, index, selected: !index, disabled: false }))
+    const menu = normalizeCrunchyrollTrackSelection('subtitles', options)
+    expect(menu?.offLabel).toBeUndefined()
+    expect(menu?.selectedId).toBe(labels[0])
+  }
 })

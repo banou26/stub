@@ -769,6 +769,35 @@ describe('the party\'s tracks', () => {
     return { fake, party }
   }
 
+  test('a party matches translated menu names without replacing an exact track or guessing a regional edition', async () => {
+    const { fake, party } = await hosting()
+    party.setPlayerTracks({
+      busy: false,
+      subtitles: { ids: ['Anglais', 'Français'], selected: null },
+      audio: { ids: ['Japonais', 'Anglais'], selected: 'Anglais' },
+    })
+    party.setPartyTrack('audio', 'Japonais')
+    expect(lastSent(fake.sent)).toMatchObject({ audio: 'Japonais', audioLang: 'ja' })
+    say(fake, 2, 'me', lastSent(fake.sent)!)
+    expect(party.partyTrack('audio')).toBe('Japonais')
+    say(fake, 3, 'ann', { t: 'ask', c: 'subs', sub: 'English', subLang: 'en' })
+    const echoed = lastSent(fake.sent)!
+    expect(echoed).toMatchObject({ sub: 'English', subLang: 'en', audio: 'Japonais', audioLang: 'ja' })
+    say(fake, 4, 'me', echoed)
+    expect(party.partyTrack('subtitles')).toBe('Anglais')
+    party.setPlayerTracks({
+      busy: false, subtitles: { ids: ['English', 'Anglais'], selected: null },
+      audio: { ids: ['Japanese', 'English'], selected: 'English' },
+    })
+    expect(party.partyTrack('audio')).toBe('Japanese')
+    expect(party.partyTrack('subtitles')).toBe('English')
+    party.setPlayerTracks({ busy: false, subtitles: { ids: ['en-GB', 'en-US'], selected: null } })
+    expect(party.partyTrack('subtitles')).toBe('English')
+    party.setPartyTrack('subtitles', null)
+    expect(lastSent(fake.sent)).not.toHaveProperty('subLang')
+    await party.leave()
+  })
+
   test('the host sets them on every state, and learns them from its own echo like everyone', async () => {
     vi.useFakeTimers()
     const { fake, party } = await hosting()
@@ -810,7 +839,7 @@ describe('the party\'s tracks', () => {
     expect(lastSent(fake.sent)).toEqual({ t: 'ask', c: 'subs', sub: null })
     say(fake, 3, 'host', { t: 'state', path: '/', y: 0, grants: { all: ['audio'], by: {} } })
     party.setPartyTrack('audio', 'English')
-    expect(lastSent(fake.sent)).toEqual({ t: 'ask', c: 'audio', audio: 'English' })
+    expect(lastSent(fake.sent)).toEqual({ t: 'ask', c: 'audio', audio: 'English', audioLang: 'en' })
   })
 
   test('a host\'s next party starts with no tracks set', async () => {

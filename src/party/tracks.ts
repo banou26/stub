@@ -1,5 +1,16 @@
 import type { EmbedTracks, TrackList } from '../embed-tracks'
 
+import { trackLanguage } from '../utils/track-language'
+
+/** Prefer the exact edition, then a unique local label for the same language and region. */
+export const localTrack = (id: string | null | undefined, tag: string | undefined, local?: TrackList) => {
+  if (!id || !local || local.ids.includes(id)) return id
+  const language = tag ?? trackLanguage(id)
+  if (!language) return id
+  const matches = local.ids.filter(other => trackLanguage(other) === language)
+  return matches.length === 1 ? matches[0] : id
+}
+
 /** A member's own choice of one kind of track: `'party'` follows the party's, a track id, or null for off. */
 export type MyTrack = string | null
 
