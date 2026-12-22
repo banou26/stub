@@ -8,6 +8,7 @@ import { useRouter, Link } from 'wouter'
 
 import { NAME_LIST } from '../i18n'
 import { languageName } from '../sources/catalog'
+import { siteStatuses } from '../tracking/site-status'
 import { useHiddenIcons } from '../sources/hidden-icons'
 import { nextThumbnail } from '../utils/thumbnails'
 import Placeholder from './placeholder'
@@ -572,8 +573,15 @@ const Languages = ({ label, tags }: { label: string, tags?: readonly string[] | 
 export const MARKS = { play: '▶', picker: '›', open: '▾', closed: '▸' } as const
 
 /** What playing a source needs, as a tag on its card: Premium for a paid plan, which says its account too, Account for a login alone, nothing otherwise. */
-export const AccessTag = ({ access }: { access?: SourceAccess }) => {
+export const AccessTag = ({ access, origin }: { access?: SourceAccess, origin?: string }) => {
   const intl = useIntl()
+  const [, changed] = useState(0)
+  useLayoutEffect(() => {
+    if (origin === 'cr' && access === 'paid') return siteStatuses.watch('crunchyroll', () => changed(value => value + 1))
+  }, [origin, access])
+  if (access === 'paid' && origin === 'cr' && siteStatuses.read('crunchyroll')?.noPlan) {
+    return <span className="access">{intl.formatMessage({ id: 'No plan#source access', defaultMessage: 'No plan', description: 'source access' })}</span>
+  }
   if (access === 'paid') return <span className="access">{intl.formatMessage({ id: 'Premium#source access', defaultMessage: 'Premium', description: 'source access' })}</span>
   if (access === 'account') return <span className="access">{intl.formatMessage({ id: 'Account#source access', defaultMessage: 'Account', description: 'source access' })}</span>
   return null

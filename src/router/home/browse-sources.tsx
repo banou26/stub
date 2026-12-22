@@ -12,11 +12,12 @@ import { siteStatuses } from '../../tracking/site-status'
 import { useNow } from '../../utils/use-now'
 import { usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
-import { foundSignedIn } from '../settings/accounts'
+import { foundSignedIn, missingPlan } from '../settings/accounts'
 import { unreleasedOf } from './episodes'
 import { isUpcoming } from './movie'
 
-const signedIn = () => [...PLAYABLE_ORIGINS].filter(origin => sourceAccess(origin, 'none') === 'none' || foundSignedIn(origin, siteStatuses))
+const signedIn = () => [...PLAYABLE_ORIGINS].filter(origin =>
+  sourceAccess(origin, 'none') === 'none' || (foundSignedIn(origin, siteStatuses) && !missingPlan(origin, siteStatuses)))
 const watchSignIns = (changed: () => void) => {
   const stops = (['crunchyroll', 'prime'] as const).map(site => siteStatuses.watch(site, changed))
   return () => { for (const stop of stops) stop() }

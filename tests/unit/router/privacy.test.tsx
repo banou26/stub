@@ -142,6 +142,12 @@ test('names Prime Video among the sign-ins FKN keeps on the cloud, and among the
   expect(STORED.find(item => item.id === 'site-status')?.what).toContain('Prime Video')
 })
 
+test('explains when the Crunchyroll plan is checked and that it stays in this tab', () => {
+  const { text: page } = text()
+  expect(page).toContain('checks your sign-in, reads your watch history or updates it, Crunchyroll can also say whether you have Premium')
+  expect(page).toContain('in this tab to prefer a source you can play. It does not save your plan.')
+})
+
 // HOR-1033: Play asks a viewer signed in to a site here before to sign in again, so that mark is kept
 test('says the sign-in states keep whether you were signed in to each site before', () => {
   const item = STORED.find(each => each.id === 'site-status')

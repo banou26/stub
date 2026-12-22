@@ -22,7 +22,7 @@ export const TOKEN_URL = `${CRUNCHYROLL_BASE_URL}/auth/v1/token`
 export type TokenRequest = { url: string, authorization: string, deviceType: string }
 
 /** What the token call answered, with any token taken out: it never leaves the page that asked. */
-export type TokenAnswer = { status: number, body: unknown }
+export type TokenAnswer = { status: number, body: unknown, hasPlan?: boolean }
 
 /** What a granted token call answers, for code that runs in the page that asked. */
 export type TokenGrant = { access_token: string, account_id: string }
@@ -59,8 +59,28 @@ export const askForToken = async <Read = never>(
     body: new URLSearchParams({ grant_type: 'etp_rt_cookie', device_id: deviceId, device_type: deviceType }).toString(),
   })
   const body: unknown = await response.json().catch(() => null)
-  if (!response.ok || !withToken) return { status: response.status, body: response.ok ? null : body }
-  return { status: response.status, body: null, read: await withToken(body as TokenGrant) }
+  if (!response.ok) return { status: response.status, body }
+  const grant = body as TokenGrant
+  const answer: TokenAnswer = { status: response.status, body: null }
+  // Advisory only. The service still decides playback. Read the account's details here so
+  // neither the grant nor the list of benefits has to cross the frame boundary.
+  if (typeof grant?.account_id === 'string' && grant.account_id && typeof grant.access_token === 'string') {
+    try {
+      const parts = grant.access_token.split('.')
+      if (parts.length === 3 && parts.every(Boolean)) {
+        const payload = parts[1]!.replaceAll('-', '+').replaceAll('_', '/')
+        const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), c => c.charCodeAt(0))))
+        const benefits: unknown = claims?.benefits
+        const sameAccount = claims?.account_id === grant.account_id
+        if ((sameAccount || claims?.account_id === undefined) && Array.isArray(benefits) && benefits.every(item => typeof item === 'string')) {
+          answer.hasPlan = benefits.includes('cr_premium')
+        } else if (benefits === undefined && sameAccount) {
+          answer.hasPlan = false
+        }
+      }
+    } catch { /* Unrecognized replies leave the source order unchanged. */ }
+  }
+  return withToken ? { ...answer, read: await withToken(grant) } : answer
 }
 
 /** Crunchyroll answering `status` where stub expected another, in the viewer's words. */
@@ -77,6 +97,10 @@ export const crunchyrollSignInState = ({ status, body }: TokenAnswer): SiteState
   if (status === 400 && missesRefreshCookie(body)) return 'signed-out'
   throw answeredError(status)
 }
+
+/** A logged-in account without a subscription still works for tracking. */
+const playbackState = (answer: TokenAnswer) =>
+  answer.status === 200 && answer.hasPlan === false ? 'no-plan' : crunchyrollSignInState(answer)
 
 type Attach = (options: Pick<AttachFrameOptions, 'iframe' | 'blank' | 'cookies' | 'permissions'>) => Promise<Pick<Frame, 'evaluate'>>
 
@@ -100,8 +124,8 @@ export const EVALUATION_REASON = 'Check whether you are signed in to crunchyroll
 export const checkCrunchyroll = async (
   backend: FknBackend,
   { attach, mount, fetch, settle }: CheckDeps,
-): Promise<SiteState> => {
-  if (backend === 'extension') return crunchyrollSignInState(await askForToken(TOKEN_REQUEST, fetch))
+): Promise<SiteState | 'no-plan'> => {
+  if (backend === 'extension') return playbackState(await askForToken(TOKEN_REQUEST, fetch))
   const answer = await verifyHiddenSession({
     client: {
       attachFrame: attach as FknClient['attachFrame'],
@@ -117,5 +141,5 @@ export const checkCrunchyroll = async (
     ...(settle ? { settle: () => settle() } : { postProbeSettleMs: 2_000 }),
     mountHiddenFrame: () => mount(),
   })
-  return crunchyrollSignInState(answer)
+  return playbackState(answer)
 }

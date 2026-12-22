@@ -171,7 +171,19 @@ export const sessionResolvers: SiteSessionResolvers = {
   // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
   call: async (site, method, arg, options) => {
     if (site === 'simkl' && turnedOff(site)) return { kind: 'response', response: { kind: 'disabled' } }
+    const checkPlan = site === CRUNCHYROLL_TRACKER_ID && (method === 'watched' || method === 'save')
+    const previous = checkPlan ? siteStatuses.read('crunchyroll')?.checkedAt : undefined
     const result = await resolvers.call(site, method, arg, options)
+    if (checkPlan && result.kind === 'response') {
+      const answer = result.response as { status?: number, hasPlan?: boolean } | null
+      if (answer?.status === 200 && typeof answer.hasPlan === 'boolean') {
+        const { hasPlan, ...response } = answer
+        if (connections.isConnected(site) && siteStatuses.read('crunchyroll')?.checkedAt === previous) {
+          siteStatuses.record('crunchyroll', hasPlan ? 'signed-in' : 'no-plan')
+        }
+        return { kind: 'response', response }
+      }
+    }
     if (site === 'tapas' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'tapas', result.response)
     if (site === 'simkl' && method === 'whoami' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'simkl', result.response)
     return result

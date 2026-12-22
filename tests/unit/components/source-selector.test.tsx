@@ -9,13 +9,29 @@ import { memoryLocation } from 'wouter/memory-location'
 vi.mock('../../../src/worker', () => ({ selectRemoteRelease: vi.fn(() => new Promise(() => {})) }))
 vi.mock('@fkn/lib', async original => ({ ...await original<object>(), packages: { show: vi.fn(async () => ({ hide: () => {} })), hide: vi.fn(async () => {}) } }))
 
-const { default: SourceSelector, SourceLink } = await import('../../../src/components/source-selector')
+const { default: SourceSelector, SourceLink, AccessTag } = await import('../../../src/components/source-selector')
 const { selectRemoteRelease } = await import('../../../src/worker')
 const { HIDDEN_ICONS_KEY, setIconShown } = await import('../../../src/sources/hidden-icons')
 const { startLanguage } = await import('../../../src/i18n')
 
 const hosts: HTMLElement[] = []
 afterEach(() => { while (hosts.length) unmount(hosts.pop()!) })
+
+test('only the paid source with a confirmed missing subscription says No plan, and the badge follows sign-in', async () => {
+  const { siteStatuses } = await import('../../../src/tracking/site-status')
+  const host = mount(withIntl(<>
+    <AccessTag origin="cr" access="paid"/>
+    <AccessTag origin="amazon" access="paid"/>
+    <AccessTag origin="cr" access="account"/>
+  </>))
+  hosts.push(host)
+  const labels = () => [...host.querySelectorAll('.access')].map(el => el.textContent)
+  expect(labels()).toEqual(['Premium', 'Premium', 'Account'])
+  act(() => siteStatuses.record('crunchyroll', 'no-plan'))
+  expect(labels()).toEqual(['No plan', 'Premium', 'Account'])
+  act(() => siteStatuses.record('crunchyroll', 'signed-in'))
+  expect(labels()).toEqual(['Premium', 'Premium', 'Account'])
+})
 
 const release = (uri: string) => ({ uri, label: uri, href: `/watch/m/e/${uri}`, external: false, active: false })
 const sources = [

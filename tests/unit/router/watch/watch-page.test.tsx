@@ -158,7 +158,10 @@ vi.mock('../../../../src/utils/fkn-backend', () => ({
   canAddExtension: () => detecting.addable,
 }))
 vi.mock('../../../../src/tracking/site-status', () => ({
-  siteStatuses: { read: (site: string) => statuses[site] && { state: statuses[site] } },
+  siteStatuses: {
+    read: (site: 'crunchyroll' | 'prime') => wiring.status.read(site),
+    watch: (site: 'crunchyroll' | 'prime', changed: () => void) => wiring.status.watch(site, changed),
+  },
   recordTrackerAnswers: () => {},
 }))
 vi.mock('../../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
@@ -4254,6 +4257,57 @@ test('a Crunchyroll signed in to before stays Play\'s pick when its player finds
     params = { ...params, sourceUri: undefined }
     while (hosts.length) unmount(hosts.pop()!)
   }
+})
+
+test('a known missing plan gives Play to the free release without asking a signed-in viewer to log in again', async () => {
+  crAndRelease()
+  wiring.record('crunchyroll', 'no-plan')
+  live()
+  await settle()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(toWatch('extsrc:a'), { replace: true })
+  expect(wiring.crunchyroll.signIn).not.toHaveBeenCalled()
+})
+
+test('a tracking-only Crunchyroll account is never a playback fallback when it is the sole source', async () => {
+  crAndRelease()
+  origins = ['cr']
+  plugins.statuses = []
+  Object.assign(episode, { handles: [allHandles[0]] })
+  wiring.record('crunchyroll', 'no-plan')
+  const { host } = live()
+  await settle()
+  expect(navigate).not.toHaveBeenCalled()
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(host.querySelector('a[href$="/cr:GX1"]')).toBeNull()
+  expect(wiring.crunchyroll.signIn).not.toHaveBeenCalled()
+  expect(signInRows(host)).toEqual([])
+  act(() => wiring.record('crunchyroll', 'signed-in'))
+  await settle()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(toWatch('cr:GX1'), { replace: true })
+})
+
+test('a link naming Crunchyroll keeps the episode but picks another release without a plan', async () => {
+  crAndRelease()
+  params = { ...params, sourceUri: 'cr:GX1' }
+  wiring.record('crunchyroll', 'no-plan')
+  const { host } = live()
+  await settle()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(toWatch('extsrc:a'), { replace: true })
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(wiring.crunchyroll.signIn).not.toHaveBeenCalled()
+})
+
+test('a missing plan learned after the player opened drops that player and offers another source', async () => {
+  crAndRelease()
+  params = { ...params, sourceUri: 'cr:GX1' }
+  wiring.record('crunchyroll', 'signed-in')
+  const { host } = live()
+  await settle()
+  expect(host.querySelector('iframe')).not.toBeNull()
+  act(() => wiring.record('crunchyroll', 'no-plan'))
+  await settle()
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(navigate).toHaveBeenCalledExactlyOnceWith(toWatch('extsrc:a'), { replace: true })
 })
 
 // the owner, 2026-10-26: "otherwise we wait for the free source"; on the cloud, the one backend with a sign out in

@@ -151,6 +151,12 @@ export const foundSignedIn = (origin: string, status: Pick<AccountsProps['status
   return Boolean(entry && status.read(entry.site)?.state === 'signed-in')
 }
 
+/** A signed-in viewer may still need a plan. Unknown plans do not demote a source. */
+export const missingPlan = (origin: string, status: Pick<AccountsProps['status'], 'read'>): boolean => {
+  const entry = STREAMING_SITES.find(each => each.origin === origin)
+  return Boolean(entry && status.read(entry.site)?.noPlan)
+}
+
 /** Whether the source's site is one whose sign-in stub learns, and stub has not found the viewer signed in to it on this browser since their last sign out in stub. */
 export const neverSignedIn = (origin: string, status: Pick<AccountsProps['status'], 'read'>): boolean => {
   const entry = STREAMING_SITES.find(each => each.origin === origin)

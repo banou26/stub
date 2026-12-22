@@ -939,7 +939,7 @@ export const SourceBrowser = ({
               const premium = source.access === 'paid' ? ' premium' : ''
               const card = variant === 'inline' && detailed(source)
               const tag = source.requirement || source.access === 'paid' || source.access === 'account'
-                ? <><AccessTag access={source.access}/><PlaybackTag requirement={source.requirement}/></> : undefined
+                ? <><AccessTag access={source.access} origin={source.id}/><PlaybackTag requirement={source.requirement}/></> : undefined
               if (hasMultiple) {
                 const ownedLegacy = Boolean(source.picker && !source.hasCatalog)
                 const head = (

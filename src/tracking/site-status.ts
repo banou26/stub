@@ -16,11 +16,11 @@ export type SiteState = 'signed-in' | 'signed-out'
  * viewer signed in to the site before on this browser, since their last sign out in stub. Never an account
  * name: that stays with the site.
  */
-export type SiteStatus = { state: SiteState, checkedAt: number, signedInBefore?: true }
+export type SiteStatus = { state: SiteState, checkedAt: number, signedInBefore?: true, noPlan?: true }
 
 export type SiteStatuses = {
   read: (site: StatusSite) => SiteStatus | undefined
-  record: (site: StatusSite, state: SiteState, now?: number) => void
+  record: (site: StatusSite, state: SiteState | 'no-plan', now?: number) => void
   /** Records a sign out the viewer made in stub: signed out, with no mark of a sign in before, so Play counts the site as never signed in to. */
   recordSignOut: (site: StatusSite, now?: number) => void
   /** Called after every `record` and `recordSignOut` of the site on this page, and after every change to it `heard` is told of. */
@@ -49,6 +49,8 @@ const entries = (raw: () => string | null): Record<string, unknown> => {
  */
 export const createSiteStatuses = (storage: () => Pick<Storage, 'getItem' | 'setItem'>): SiteStatuses => {
   const unsaved = new Map<StatusSite, SiteStatus>()
+  // Only in this document, and only for the very sign-in check that answered it.
+  const noPlan = new Map<StatusSite, number>()
   const listeners = new Map<StatusSite, Set<() => void>>()
   const stored = () => entries(() => storage().getItem(SITE_STATUS_KEY))
   const tell = (site: string) => { for (const listener of listeners.get(site as StatusSite) ?? []) listener() }
@@ -65,17 +67,26 @@ export const createSiteStatuses = (storage: () => Pick<Storage, 'getItem' | 'set
     read: site => {
       const status = unsaved.get(site) ?? stored()[site]
       if (!isStatus(status)) return undefined
+      if (status.state === 'signed-in' && noPlan.get(site) === status.checkedAt) {
+        return { state: status.state, checkedAt: status.checkedAt, noPlan: true }
+      }
       return status.state === 'signed-out' && status.signedInBefore === true
         ? { state: status.state, checkedAt: status.checkedAt, signedInBefore: true }
         : { state: status.state, checkedAt: status.checkedAt }
     },
-    record: (site, state, now = Date.now()) => {
+    record: (site, result, now = Date.now()) => {
       const last = statuses.read(site)
+      const state = result === 'no-plan' ? 'signed-in' : result
+      if (result === 'no-plan') noPlan.set(site, now)
+      else noPlan.delete(site)
       write(site, state === 'signed-out' && (last?.state === 'signed-in' || last?.signedInBefore)
         ? { state, checkedAt: now, signedInBefore: true }
         : { state, checkedAt: now })
     },
-    recordSignOut: (site, now = Date.now()) => write(site, { state: 'signed-out', checkedAt: now }),
+    recordSignOut: (site, now = Date.now()) => {
+      noPlan.delete(site)
+      write(site, { state: 'signed-out', checkedAt: now })
+    },
     watch: (site, listener) => {
       let set = listeners.get(site)
       if (!set) listeners.set(site, set = new Set())
@@ -86,7 +97,10 @@ export const createSiteStatuses = (storage: () => Pick<Storage, 'getItem' | 'set
       const before = entries(() => oldValue)
       const after = entries(() => newValue)
       for (const site of new Set([...Object.keys(before), ...Object.keys(after)])) {
-        if (JSON.stringify(before[site]) !== JSON.stringify(after[site])) tell(site)
+        if (JSON.stringify(before[site]) !== JSON.stringify(after[site])) {
+          noPlan.delete(site as StatusSite)
+          tell(site)
+        }
       }
     },
   }
@@ -109,7 +123,7 @@ export const FRESH_MS = 60_000
  */
 export const createRefresh = (
   statuses: Pick<SiteStatuses, 'read' | 'record'>,
-  ask: (site: StatusSite, backend: FknBackend) => Promise<SiteState>,
+  ask: (site: StatusSite, backend: FknBackend) => Promise<SiteState | 'no-plan'>,
   now = Date.now,
 ) => {
   // when each site was last asked on this page, Infinity while it is being asked

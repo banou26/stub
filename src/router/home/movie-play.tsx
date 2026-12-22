@@ -85,7 +85,7 @@ const Service = ({ source, pictures }: { source: WatchSource, pictures?: readonl
         </span>
         {/* what playing it needs, under the name as on the watch page's cards, then where it plays */}
         <span className="under">
-          <AccessTag access={source.access}/>
+          <AccessTag access={source.access} origin={source.id}/>
           {source.requirement
             ? <PlaybackTag requirement={source.requirement}/>
             : <span className="how">{source.external ? hostOf(source.href) : intl.formatMessage({ id: 'Plays here', defaultMessage: 'Plays here' })}</span>}

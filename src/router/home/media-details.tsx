@@ -38,6 +38,7 @@ import { safeHttpUrl, sourceWebsite } from '../../utils/url'
 import { useNow } from '../../utils/use-now'
 import { declaredAccess, usePluginStatuses } from '../../utils/use-plugin-statuses'
 import { useSetting } from '../../utils/use-setting'
+import { siteStatuses } from '../../tracking/site-status'
 import { canPlay, playbackRequirement, sourceAccess } from '../../sources/playable'
 import { readDisabledSources, watchDisabledSources } from '../../sources/disabled-sources'
 import { useHiddenIcons } from '../../sources/hidden-icons'
@@ -330,7 +331,7 @@ export const MediaPlay = ({ media, fallback = null }: { media: DetailsMedia | nu
     : fallback
 }
 
-type Origin = GetMediaOriginsSubscription['originPage']['nodes'][number] & { pluginPlayer: boolean }
+type Origin = GetMediaOriginsSubscription['originPage']['nodes'][number] & { pluginPlayer: boolean, trackingOnly: boolean }
 type Offer = { relation: string, node: { origin: string, url?: string | null } }
 
 /** The added sources as they stand, and the origins among them that play their own releases here: connected, with a player, not turned off. */
@@ -350,7 +351,10 @@ const useOrigins = (ids: string[] | undefined, { plugins, players }: ReturnType<
     pause: !ids
   })
   const asked = operation?.variables.input.ids
-  const origins = (data?.originPage?.nodes ?? []).map(origin => ({ ...origin, pluginPlayer: players.has(origin.id) }))
+  const noPlan = useSetting(() => siteStatuses.read('crunchyroll')?.noPlan, changed => siteStatuses.watch('crunchyroll', changed))
+  const origins = (data?.originPage?.nodes ?? []).map(origin => ({
+    ...origin, pluginPlayer: players.has(origin.id), trackingOnly: origin.id === 'cr' && !!noPlan,
+  }))
   return { origins, plugins, answered: !ids || ids.every(id => asked?.includes(id)) }
 }
 
@@ -452,7 +456,7 @@ const watchSources = (
         ? getRoutePath(Route.WATCH, { mediaUri, episodeUri: episode.uri, sourceUri })
         : undefined
       // A catalogue URL alone says nothing about the plugin's ability to play it.
-      const inApp = playable || origin.pluginPlayer
+      const inApp = !origin.trackingOnly && (playable || origin.pluginPlayer)
       return {
         id: origin.id,
         name: origin.name ?? origin.id,
@@ -463,7 +467,7 @@ const watchSources = (
           : safeHttpUrl(handle?.url ?? links.find(link => link.node.origin === origin.id)?.node.url),
         external: !inApp,
         active: false,
-        releases: handles.length > 1
+        releases: !origin.trackingOnly && handles.length > 1
           ? handles.map(node => ({ uri: node.uri, label: node.titles?.at(0)?.title ?? node.uri, external: false, active: false }))
           : undefined,
         access: accessOf?.(origin.id),

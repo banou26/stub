@@ -10,6 +10,20 @@ const memory = (initial: Record<string, string> = {}) => {
   return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) }, values }
 }
 
+test('a no-plan answer keeps the account signed in without storing the plan on disk', () => {
+  const storage = memory()
+  const statuses = createSiteStatuses(() => storage)
+  statuses.record('crunchyroll', 'no-plan', 10)
+  expect(statuses.read('crunchyroll')).toEqual({ state: 'signed-in', checkedAt: 10, noPlan: true })
+  expect(JSON.parse(storage.getItem(SITE_STATUS_KEY)!)).toEqual({ crunchyroll: { state: 'signed-in', checkedAt: 10 } })
+  expect(createSiteStatuses(() => storage).read('crunchyroll')).toEqual({ state: 'signed-in', checkedAt: 10 })
+  statuses.record('crunchyroll', 'signed-in', 11)
+  expect(statuses.read('crunchyroll')?.noPlan).toBeUndefined()
+  statuses.record('crunchyroll', 'no-plan', 12)
+  statuses.recordSignOut('crunchyroll', 13)
+  expect(statuses.read('crunchyroll')).toEqual({ state: 'signed-out', checkedAt: 13 })
+})
+
 test('records a state with its time, per site, and reads it back', () => {
   const storage = memory()
   const statuses = createSiteStatuses(() => storage)

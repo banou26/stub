@@ -61,7 +61,7 @@ import { currentMedia, notKept } from '../home/modal-media'
 import { isMovieMedia } from '../home/movie'
 import NotFound from '../not-found'
 import { getRoutePath, Route } from '../path'
-import { foundSignedIn, neverSignedIn as neverSignedInTo, offersSignIn } from '../settings/accounts'
+import { foundSignedIn, missingPlan, neverSignedIn as neverSignedInTo, offersSignIn } from '../settings/accounts'
 import { crunchyroll, prime, sites, status } from '../settings/wiring'
 import { evaluationPermissionBatch, hasConnectedSites, watchPlayerPermission } from '../../tracking/permission-batch'
 import { bestSource, playPick, useAutoPick, type Ways } from './auto-pick'
@@ -658,7 +658,9 @@ const Watch = () => {
     [media?.episodes, params.episodeUri, params.sourceUri]
   )
 
-  const selectedSourceUri = params.sourceUri
+  const trackingOnly = missingPlan('cr', status)
+  // Keep the episode from a saved link. An account without Premium cannot play any of its releases.
+  const selectedSourceUri = trackingOnly && params.sourceUri?.startsWith('cr:') ? undefined : params.sourceUri
   // Handed out on its own source only: on the render naming the next one, the last player is still up
   // until its effect closes it, and a link tells each new listener where its player is.
   const playbackLink = playback?.sourceUri === selectedSourceUri ? playback?.link : undefined
@@ -951,7 +953,7 @@ const Watch = () => {
         const handles = episodeHandles.filter(h => h.origin === origin.id)
         const selfPlaying = Boolean(players && Object.hasOwn(players, origin.id))
         const releases = handles.map(handle => {
-          const playable = selfPlaying || canPlay(origin.id, handle.url, 'extension')
+          const playable = !(trackingOnly && origin.id === 'cr') && (selfPlaying || canPlay(origin.id, handle.url, 'extension'))
           return {
             uri: handle.uri,
             label:
@@ -982,7 +984,7 @@ const Watch = () => {
           href: releases[0]?.href,
           external: releases[0]?.external ?? true,
           active: releases.some(release => release.active),
-          releases: releases.length > 1 ? releases : undefined,
+          releases: releases.length > 1 && !(trackingOnly && origin.id === 'cr') ? releases : undefined,
           picker: Object.hasOwn(pickers, origin.id) ? { pluginUri: pickers[origin.id]! } : undefined,
           hasCatalog: addedSources.some(addedSource => addedSource.origin === origin.id && addedSource.hasCatalog) ? true as const : undefined,
           thumbnails: [...shown?.thumbnails ?? [], ...episode?.thumbnails ?? []],
@@ -996,7 +998,7 @@ const Watch = () => {
       }).filter(source => source.href || source.releases)
         .sort((a, b) => rank(a.id) - rank(b.id))
     },
-    [originData, episodeHandles, episode?.thumbnails, params.mediaUri, params.episodeUri, selectedSourceUri, pickers, players, orderedOrigins, addedSources]
+    [originData, episodeHandles, episode?.thumbnails, params.mediaUri, params.episodeUri, selectedSourceUri, pickers, players, orderedOrigins, addedSources, trackingOnly]
   )
 
   const [catalogItems, setCatalogItems] = useState<ReadonlyMap<string, CatalogItem>>(() => new Map())
@@ -1103,7 +1105,7 @@ const Watch = () => {
 
   const party = useParty()
   const addable = backend === 'extension' || canAddExtension()
-  const off = (origin: string) => readDisabledSources().includes(origin)
+  const off = (origin: string) => (trackingOnly && origin === 'cr') || readDisabledSources().includes(origin)
   const ways: Ways = {
     // on the extension's terms: a stream that needs a sign in or the extension here is still the viewer's to open
     builtIn: (origin, url) => canPlay(origin, url, 'extension'),
@@ -1193,7 +1195,7 @@ const Watch = () => {
     })
     navigate(search ? `${target}?${search}` : target, { replace: true })
   }, [bareSeason, params.episodeUri, params.sourceUri, search, navigate])
-  useAutoPick(bareSeason ? undefined : pick, { ...params, guest, cannotPlay, search }, navigate)
+  useAutoPick(bareSeason ? undefined : pick, { ...params, sourceUri: selectedSourceUri, guest, cannotPlay, search }, navigate)
   const playingTitle = playing?.titles?.at(0)?.title
   const playingNumber = playingEpisode?.episodeNumber ?? (singleFilm ? 1 : undefined)
   useResume(playbackLink, selectedSourceUri, episodeHandles.map(handle => handle.uri), guest, startOf(search),

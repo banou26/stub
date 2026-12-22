@@ -62,6 +62,34 @@ const fakeFrame = (answer: { status: number, body: unknown }) => {
   return { evaluate, remove, attach, settle, deps }
 }
 
+test('the plan check returns only an advisory flag, and unreadable membership leaves the original result alone', async () => {
+  for (const [benefits, expected] of [
+    [['cr_premium'], true], [['other'], false], [[], false], [undefined, false],
+    ['cr_premium', undefined], [[null], undefined],
+  ] as const) {
+    const claims = { account_id: 'test', benefits }
+    const payload = btoa(JSON.stringify(claims)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    const send = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({
+      account_id: 'test', access_token: `test.${payload}.fixture`,
+    }) }))
+    const reply = await askForToken(TOKEN_REQUEST, send)
+    expect(reply).toEqual({ status: 200, body: null, ...expected === undefined ? {} : { hasPlan: expected } })
+    const check = expected === false ? 'no-plan' : 'signed-in'
+    expect(await checkCrunchyroll('cloud', fakeFrame(reply).deps)).toBe(check)
+    expect(await checkCrunchyroll('extension', { ...fakeFrame(reply).deps, fetch: send })).toBe(check)
+    expect(send).toHaveBeenCalledTimes(2)
+  }
+})
+
+test('a plan from a different account or an unrecognized response cannot change the source order', async () => {
+  for (const claims of [{ account_id: 'other', benefits: [] }, { benefits: 'unknown' }, {}, null]) {
+    const send = async () => ({ status: 200, ok: true, json: async () => ({
+      account_id: 'test', access_token: `test.${btoa(JSON.stringify(claims))}.fixture`,
+    }) })
+    expect(await askForToken(TOKEN_REQUEST, send)).toEqual({ status: 200, body: null })
+  }
+})
+
 test('on the cloud, asks from an empty page FKN presents at www.crunchyroll.com, on the cloud jar, loading no page of the site', async () => {
   const { evaluate, remove, attach, settle, deps } = fakeFrame({ status: 400, body: SIGNED_OUT })
 

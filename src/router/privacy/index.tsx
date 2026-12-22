@@ -104,6 +104,11 @@ const Privacy = () => (
       in your browser, and you sign in and out of them on the sites themselves.
     </p>
 
+    <p>
+      When Stub checks your sign-in, reads your watch history or updates it, Crunchyroll can also say
+      whether you have Premium. Stub uses that answer in this tab to prefer a source you can play.
+      It does not save your plan.
+    </p>
     <h2>Social</h2>
     <p>
       If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow

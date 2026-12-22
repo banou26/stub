@@ -357,6 +357,19 @@ describe("Crunchyroll's session on this device", () => {
     expect(JSON.parse(stored.get('stub.site-status')!).crunchyroll.state).toBe('signed-in')
   })
 
+  test('an existing history read supplies the plan hint in memory without a second request', async () => {
+    const { sessionResolvers } = await load()
+    const { siteStatuses, SITE_STATUS_KEY } = await import('../../../src/tracking/site-status')
+    stored.set('stub.sessions', JSON.stringify(['cr']))
+    const watched = vi.fn(async () => ({ status: 200, body: null, hasPlan: false }))
+    attach.mockResolvedValueOnce(hiddenFrame({ watched }).frame)
+    expect(await sessionResolvers.call('cr', 'watched', SEASON)).toEqual({ kind: 'response', response: { status: 200, body: null } })
+    expect(watched).toHaveBeenCalledOnce()
+    expect(attach).toHaveBeenCalledOnce()
+    expect(siteStatuses.read('crunchyroll')).toMatchObject({ state: 'signed-in', noPlan: true })
+    expect(JSON.parse(stored.get(SITE_STATUS_KEY)!)).toEqual({ crunchyroll: { state: 'signed-in', checkedAt: expect.any(Number) } })
+  })
+
   test('on the cloud its hidden frame is an empty page at www.crunchyroll.com, running the Crunchyroll page script, addressed to that origin', async () => {
     const { sessionResolvers } = await load()
     expect(await sessionResolvers.call('cr', 'watched', SEASON), 'nothing attached for a viewer stub never saw sign in').toEqual({ kind: 'not-connected' })
