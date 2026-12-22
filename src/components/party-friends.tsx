@@ -32,8 +32,9 @@ export default function PartyFriends() {
   const [busy, setBusy] = useState(false)
   useEffect(() => social.onAccess(setAccess), [])
 
-  if (!access?.ready || access.friends) return null
-  const pending = access.asked.some((kind: string) => kind === 'friends')
+  // Social's own request window handles sign-in, unlocking and choosing a name.
+  if (!access || (access.ready ? access.friends : access.reason === 'unavailable')) return null
+  const pending = access.ready && access.asked.some((kind: string) => kind === 'friends')
   const request = async () => {
     if (busy) return
     setBusy(true)
