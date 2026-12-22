@@ -40,7 +40,7 @@ const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`
 const Privacy = () => (
   <LegalDoc>
     <h1>Privacy</h1>
-    <div className="updated">Last updated 21 December 2026</div>
+    <div className="updated">Last updated 23 December 2026</div>
 
     <p>
       stub is an independent, non-commercial personal project. In short: it has no accounts and no server
@@ -149,7 +149,12 @@ const Privacy = () => (
 
     <p>
       Social saves your chosen titles with your page. The widget keeps no separate copy of your picks
-      in browser storage.
+      in browser storage. Watched and read lately shows titles from the Stub posts each visitor can see
+      on Social. It does not read your private tracker lists.
+    </p>
+    <p>
+      <a href="https://social.fkn.app/privacy" target="_blank" rel="noreferrer noopener">Social’s privacy policy</a>{' '}
+      explains who can see your posts and live activity.
     </p>
 
     <h2>Network requests &amp; third parties</h2>

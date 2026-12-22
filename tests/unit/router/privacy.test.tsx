@@ -55,6 +55,16 @@ test('the Social shelf keeps the selection without a separate copy of the artwor
   expect(page).not.toContain('When you search for an anime to add, it sends your search to')
 })
 
+test('recent titles follow the visitor’s access to Social posts, with a private link to Social’s policy', () => {
+  const { host, text: page } = text()
+  const link = host.querySelector('a[href="https://social.fkn.app/privacy"]')
+  expect(link?.textContent).toBe('Social’s privacy policy')
+  expect(link?.getAttribute('target')).toBe('_blank')
+  expect(link?.getAttribute('rel')?.split(' ')).toEqual(expect.arrayContaining(['noreferrer', 'noopener']))
+  expect(page).toContain('Watched and read lately shows titles from the Stub posts each visitor can see on Social.')
+  expect(page).toContain('It does not read your private tracker lists.')
+})
+
 // STUB-58 (publish what you watch to your Social profile)
 test('says what Post to FKN Social and watch party connections share', () => {
   const { host, text: page } = text()
