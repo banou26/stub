@@ -18,6 +18,7 @@
     "signed": true,
     "url": "https://stub.fkn.app/",
     "sources": ["npm:@banou/stub", "https:stub.fkn.app", "https:anime.fkn.app"],
+    "allow": ["display-capture"],
     "network": [
       "*.mzstatic.com",
       "*.nflxso.net",
