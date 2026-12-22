@@ -1,6 +1,5 @@
 import type { Frame, RemoteVideoElement } from '@fkn/lib'
 
-import { trackLanguage } from '../../utils/track-language'
 import { pickTrackOption, pressTrackButton, readTrackMenuOptions, seekTimeline } from './cr-page'
 
 const TRACK_BUTTON_SELECTOR = '[data-testid="track-selection-button"]'
@@ -15,7 +14,12 @@ const SETTINGS_MENU_TIMEOUT = 2_000
 const TRACK_SELECT_TIMEOUT = 20_000
 const PLAYBACK_STATE_TIMEOUT = 5_000
 const POLL_INTERVAL = 100
-const OFF_LABEL = /^(off|none|disabled)$/i
+// The menu exposes only a localized aria-label. Position alone can mistake a real track for Off.
+const OFF_LABELS = new Set([
+  'off', 'none', 'disabled', 'aus', 'désactivé', 'désactivés', 'desactivado', 'desactivados',
+  'desativado', 'desativadas', 'disattivato', 'disattivati', 'выкл.', 'выключены', 'kapalı',
+  'إيقاف', 'बंद', 'オフ', '끔', '사용 안함', '关', '关闭', '關', '關閉', 'ปิด', 'nonaktif', 'tắt',
+])
 
 const TRACK_MENU = {
   button: TRACK_BUTTON_SELECTOR,
@@ -85,16 +89,8 @@ const checkCancelled = (isCancelled: () => boolean) => {
 
 export const normalizeCrunchyrollLabel = (label: string) => label.replace(/\s+/g, ' ').trim()
 
-// The subtitles menu puts Off first. Only infer it when all the other rows
-// name languages, so an unfamiliar track in a mixed menu stays selectable.
-const offOption = (options: readonly CrunchyrollRawTrackOption[]) => {
-  const named = options.find(option => OFF_LABEL.test(option.label))
-  if (named) return named
-  const [first, ...rest] = options
-  if (!first?.label || first.disabled || !rest.length || trackLanguage(first.label)) return
-  if (/\b(auto|signs?|songs?|forced|cc|sdh|commentary|unknown)\b/i.test(first.label)) return
-  return rest.every(option => trackLanguage(option.label)) ? first : undefined
-}
+const offOption = (options: readonly CrunchyrollRawTrackOption[]) =>
+  options.find(option => OFF_LABELS.has(option.label.toLowerCase()))
 
 export const normalizeCrunchyrollTrackSelection = (
   kind: CrunchyrollTrackKind,

@@ -1,5 +1,6 @@
 import { expect } from 'chai'
 
+import { localTrack } from '../src/party/tracks'
 import {
   clampCrunchyrollTime,
   normalizeCrunchyrollLabel,
@@ -19,6 +20,7 @@ export const labels = () => {
 }
 
 export const selections = () => {
+  expect(localTrack('Japonais', undefined, { ids: ['English', 'Japanese'], selected: 'English' })).to.equal('Japanese')
   expect(normalizeCrunchyrollTrackSelection('audio', [
     option('Japanese', 'Japanese', 0, true),
     option('English#1', 'English', 1),
@@ -34,6 +36,14 @@ export const selections = () => {
 }
 
 export const subtitleOff = () => {
+  expect(normalizeCrunchyrollTrackSelection('subtitles', [
+    option('off', 'Désactivé', 0, true),
+    option('en', 'Anglais', 1),
+  ])).to.deep.equal({
+    options: [{ id: 'en', label: 'Anglais', disabled: undefined }],
+    selectedId: null,
+    offLabel: 'Désactivé',
+  })
   expect(normalizeCrunchyrollTrackSelection('subtitles', [
     option('Off', 'Off', 0, true),
     option('English', 'English', 1),

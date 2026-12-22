@@ -261,11 +261,18 @@ test.each([true, false])('the French subtitles menu discovers and picks Off, kee
   expect(remote.currentTime).toBe(612)
 })
 
-test('a special subtitle track or an ambiguous menu is not the Off control', () => {
-  for (const labels of [['Signs & Songs', 'English'], ['Auto', 'Japanese'], ['Option A', 'Option B', 'English']]) {
+test('a special track or an unrecognized language stays selectable even when listed first', () => {
+  for (const labels of [['Signs & Songs', 'English'], ['Auto', 'Japanese'], ['Option A', 'Option B', 'English'], ['Klingon', 'English'], ['Texte à l’écran', 'Anglais']]) {
     const options = labels.map((label, index) => ({ id: label, label, index, selected: !index, disabled: false }))
     const menu = normalizeCrunchyrollTrackSelection('subtitles', options)
     expect(menu?.offLabel).toBeUndefined()
     expect(menu?.selectedId).toBe(labels[0])
+  }
+})
+
+test('a translated Off row can sit beside tracks with a service-specific label', () => {
+  for (const label of ['Aus', 'Désactivé', 'Desactivados', 'オフ']) {
+    const options = [label, 'English [CC]', 'Special edition'].map((label, index) => ({ id: String(index), label, index, selected: !index, disabled: false }))
+    expect(normalizeCrunchyrollTrackSelection('subtitles', options)).toMatchObject({ offLabel: label, selectedId: null })
   }
 })

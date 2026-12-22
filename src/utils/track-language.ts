@@ -1,6 +1,6 @@
 import { languageTag } from '@banou/media-player/language'
 
-import offered from '../i18n/offered.json'
+import offered from '../i18n/offered.json' with { type: 'json' }
 
 let names: Map<string, string> | undefined
 const key = (label: string) => label.normalize('NFKC').trim().toLowerCase()
