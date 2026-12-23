@@ -920,7 +920,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
   useEffect(() => showBox(PREVIEW, scroller), [])
   const isMovie = Boolean(data?.media && isMovieMedia(data.media))
   const film = isMovie ? data?.media?.episodes.at(0) : undefined
-  const { sources, answered, ids: watched } = useWatchSources(film, media?.uri ?? '', media?.handles)
+  const { sources, answered, serviceIds } = useWatchSources(film, media?.uri ?? '', media?.handles)
   const settled = useSettledOnce(uri, current?.settled && answered)
   const movie = isMovie && data?.media
     ? { episode: film, mediaUri: data.media.uri, sources, settled, startDate: data.media.startDate, status: data.media.status }
@@ -1019,7 +1019,7 @@ const MediaModal = ({ mediaNodes, closeTo = '/' }: { mediaNodes: GetReleasingMed
       {/* 7.5's trace, behind `?trace=1`: nothing at all without the flag. The uri is the
           address the store has grown to, which is the one the graph knows this work by. */}
       <TraceLink uri={media?.uri}/>
-      <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons.filter(link => !link.reads) ?? data?.media?.streamingLinks} except={watched} taken={reading?.reader ? [reading.reader.url] : []}/>
+      <SourceLinks uri={data?.media?.uri} handles={media?.handles} links={reading?.icons.filter(link => !link.reads) ?? data?.media?.streamingLinks} except={serviceIds} taken={reading?.reader ? [reading.reader.url] : []}/>
       <ShareButton path={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })} title={title}/>
       <Link className="more" href={getRoutePath(Route.TITLE, { uri: media?.uri ?? params.uri, name: title })}>{intl.formatMessage({ id: 'More details', defaultMessage: 'More details' })}</Link>
       {current && settled && !book && <BrowseSources key={uri} media={current}/>}

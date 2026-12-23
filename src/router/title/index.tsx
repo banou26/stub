@@ -767,7 +767,7 @@ const TitlePage = () => {
   const description = media?.descriptions.map(({ description }) => description).sort((a, b) => b.length - a.length).at(0)
   const isMovie = Boolean(media && isMovieMedia(media))
   const film = isMovie ? media!.episodes.at(0) : undefined
-  const { sources, answered, ids: watched } = useWatchSources(film, media?.uri ?? '', media?.handles)
+  const { sources, answered, serviceIds } = useWatchSources(film, media?.uri ?? '', media?.handles)
   const settled = useSettledOnce(uri, current?.settled && answered)
   // the anime catalogues name the second title and the facts every anime has, AniList alone names relations, and
   // AniList joins an anime work's sources whichever catalogue the address names
@@ -881,7 +881,7 @@ const TitlePage = () => {
                       ? <Link className="icon" href={getRoutePath(Route.MEDIA, { uri: media.uri, name: title?.title })} aria-label={trailerLabel} title={trailerLabel}><Clapperboard size={20}/></Link>
                       : undefined
                   }
-                  <SourceLinks uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={watched} taken={reading?.reader ? [reading.reader.url] : []}/>
+                  <SourceLinks uri={media.uri} handles={media.handles} links={reading?.icons.filter(link => !link.reads) ?? media.streamingLinks} except={serviceIds} taken={reading?.reader ? [reading.reader.url] : []}/>
                 </div>
               )
               : <div className="buttons"><Placeholder className="play-pending"/></div>

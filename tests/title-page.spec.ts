@@ -2231,6 +2231,25 @@ const PRIME_FILM = 'ag:(anilist:900070)'
 test.describe('a viewer in Japan', () => {
   test.use({ timezoneId: 'Asia/Tokyo' })
 
+  test('an added catalogue has its own link and a separate Play card on a film and its preview', async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.addInitScript(([key, plugin]) => localStorage.setItem(key, JSON.stringify([plugin])), [ENABLED_PLUGINS_KEY, ACCOUNT_RELEASES] as const)
+    for (const [route, area, width] of [['title', '.actions', 390], ['media', '.modal .links', 1440]] as const) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.goto(`${origin}/${route}/${PRIME_FILM}`)
+      const play = page.locator('a.source[title="Spec Paid"]')
+      await expect(play).toHaveAttribute('href', /^\/watch\/.+\/spec-paid:900070-1/, { timeout: 30_000 })
+      const links = page.locator(`${area} .origins`)
+      const site = links.getByRole('link', { name: 'Spec Paid' })
+      await expect(site).toHaveAttribute('href', 'https://spec-paid.test/')
+      await expect(site.locator('.letter')).toHaveText('S')
+      await expect(site).toHaveAttribute('target', '_blank')
+      await expect(page.locator('a.source[title="Prime Video"]')).toBeVisible({ timeout: 30_000 })
+      await expect(links.getByRole('link', { name: 'Prime Video' })).toHaveCount(0)
+      expect(await overflowX(page)).toBe(0)
+    }
+  })
+
   test('a film Prime Video plays in stub has Play in the modal and its button opens the watch page; turned off, only availability remains', async ({ page }) => {
     const bar = modal(page).locator('.movie > .actions')
     const button = (name: string) => modal(page).locator('.main > .sources .source').filter({ has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) })

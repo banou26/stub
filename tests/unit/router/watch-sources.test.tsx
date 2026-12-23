@@ -62,7 +62,7 @@ test('a registered player with one release and no address links to that release'
   expect(answer?.sources.map(({ id, href, external, releases }) => ({ id, href, external, releases }))).toEqual([
     { id: 'extsrc', href: '/watch/ag:(anilist:1)/ag:(anilist:1-1)/extsrc:a', external: false, releases: undefined },
   ])
-  expect(answer?.ids, 'the origins the links beside the sources leave out').toEqual(['extsrc'])
+  expect(answer?.serviceIds, 'the player does not replace a catalogue link').toEqual([])
   expect(answer?.answered).toBe(true)
 })
 
@@ -83,7 +83,7 @@ test('a player the viewer turned off is no source with one release and no addres
   }
   hosts.push(mount(<Probe/>))
   expect(answer?.sources).toEqual([])
-  expect(answer?.ids, 'its icon stays in the row of links').toEqual([])
+  expect(answer?.serviceIds, 'its icon stays in the row of links').toEqual([])
 })
 
 test('an added source with no player is no source with one row and no address', () => {
@@ -95,7 +95,7 @@ test('an added source with no player is no source with one row and no address', 
   }
   hosts.push(mount(<Probe/>))
   expect(answer?.sources).toEqual([])
-  expect(answer?.ids).toEqual([])
+  expect(answer?.serviceIds).toEqual([])
 })
 
 test('a Prime Video episode outside Japan links to the watch page with or without the extension', async () => {

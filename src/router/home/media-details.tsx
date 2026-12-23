@@ -386,20 +386,24 @@ export const watchOriginIds = (
  * Sites that can play an episode here, followed by availability information.
  * `offers` are media-level handles for a streaming site the episode itself does not name,
  * which is where a film's offers live. Until `answered`, a source just named waits on its origin's own
- * answer, a worker round trip after the media's, and is missing from `sources`. `ids` are the origins the sources
- * are drawn from (`watchOriginIds`), for the row of links that must not repeat them.
+ * answer, a worker round trip after the media's, and is missing from `sources`. `serviceIds` keeps the link
+ * row from repeating streaming services. An added player opens a file in Stub, so its catalogue link stays separate.
  */
 export const useWatchSources = (
   episode: DetailsEpisode | undefined,
   mediaUri: string,
   offers: readonly Offer[] = []
-): { sources: WatchSource[], answered: boolean, ids: string[] } => {
+): { sources: WatchSource[], answered: boolean, serviceIds: string[] } => {
   const added = useAdded()
   const ids = watchOriginIds(episode, offers, added.players)
   const { origins, plugins, answered } = useOrigins(episode ? ids : undefined, added)
   // as the watch page's cards read it: what stub knows of the site, else what its added source declared
   const accessOf = (origin: string) => sourceAccess(origin, declaredAccess(plugins, origin))
-  return { sources: episode ? watchSources(episode, mediaUri, origins, watchLinks(offers), accessOf) : [], answered, ids }
+  return {
+    sources: episode ? watchSources(episode, mediaUri, origins, watchLinks(offers), accessOf) : [],
+    answered,
+    serviceIds: ids.filter(id => !added.players.has(id)),
+  }
 }
 
 /**
@@ -548,7 +552,7 @@ export const SourceLinks = (
   return (
     <span className="origins">
       {answered?.map(origin => {
-        if (!origin.icon || origin.isApiOnly || hidden.has(origin.id) || except.includes(origin.id)) return
+        if (origin.isApiOnly || hidden.has(origin.id) || except.includes(origin.id)) return
         // A season's own page beats the whole series, regardless of the scores ordering the handles.
         const pages = handles?.filter(handle => handle.node.origin === origin.id)
           .flatMap(handle => {

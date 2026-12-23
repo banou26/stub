@@ -26,7 +26,7 @@ vi.mock('../../../src/plugins', () => ({
 vi.mock('../../../src/utils/fkn-backend', () => ({ detectBackend: async () => fkn.backend }))
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null, Star: () => null }))
 
-const { Episodes, SourceLinks, useTrackingSummary, watchOriginIds } = await import('../../../src/router/home/media-details')
+const { Episodes, SourceLinks, useTrackingSummary, useWatchSources, watchOriginIds } = await import('../../../src/router/home/media-details')
 const { setIconShown } = await import('../../../src/sources/hidden-icons')
 const { startLanguage } = await import('../../../src/i18n')
 
@@ -905,6 +905,30 @@ describe('the streaming links after the source icons', () => {
   }
   const ANILIST = { relation: 'SAME_AS', node: { origin: 'anilist', url: 'https://anilist.co/anime/191656' } }
   const NETFLIX = { relation: 'SAME_AS', node: { origin: 'nf', url: 'https://www.netflix.com/title/82616221' } }
+
+  test('a library that plays its own file still has a separate catalogue link, even without an image or public file URL', async () => {
+    const uri = 'ag:(extsrc:omdb-tt28535715,omdb:tt28535715)'
+    const episode = {
+      uri: 'ag:(extsrc:copy)',
+      handles: [{ relation: 'SAME_AS', node: { uri: 'extsrc:copy', origin: 'extsrc', url: null } }],
+    } as DetailsEpisode
+    const library = { id: 'extsrc', name: 'ExtSource', url: 'https://library.example' }
+    const Film = () => {
+      const { serviceIds, sources } = useWatchSources(episode, uri)
+      return <>
+        <a className="play" href={sources[0]?.href}/>
+        <SourceLinks uri={uri} handles={[]} except={serviceIds}/>
+      </>
+    }
+    const host = mount(<Provider value={client([library])}><Film/></Provider>)
+    hosts.push(host)
+    expect(await drawnIn(host)).toEqual(['ExtSource https://library.example/'])
+    expect(host.querySelector('.origin .letter')?.textContent).toBe('E')
+    expect(host.querySelector('.play')?.getAttribute('href')).toBe(`/watch/${uri}/${episode.uri}/extsrc:copy`)
+    act(() => setIconShown('extsrc', false))
+    expect(await drawnIn(host)).toEqual([])
+    expect(host.querySelector('.play')?.getAttribute('href')).toContain('/extsrc:copy')
+  })
 
   // A book's address names its MyAnimeList manga id, which no source answers for: its readers drew beside no icon
   test('a book\'s pages draw though its address names its MyAnimeList manga id, and none Read on draws already', async () => {
