@@ -37,6 +37,30 @@ const render = () => {
   return host
 }
 
+// Model an attachment without Site data. FKN still allows structural checks and access to the video.
+const netflix = (html: string) => {
+  lib.extension = true
+  const page = document.createElement('div')
+  page.innerHTML = html
+  const goto = vi.fn(async () => {})
+  const videoElement = vi.fn(async () => page.querySelector('video'))
+  const denied = vi.fn(() => { throw new Error('Site data required') })
+  lib.attachFrame.mockResolvedValue({
+    goto, addStyleTag: async () => {},
+    locator: (selector: string) => {
+      if (/\[(href|action|src|aria-label|title)\s*[*^$|~]?=/i.test(selector)) return denied()
+      const find = () => page.querySelector(selector)
+      return {
+        getByText: denied,
+        exists: async () => !!find(),
+        first: () => ({ isVisible: async () => !find()?.closest('[hidden]') }),
+        videoElement,
+      }
+    },
+  })
+  return { page, goto, videoElement, denied }
+}
+
 beforeEach(() => {
   lib.extension = false
   lib.attachFrame.mockReset()
@@ -45,6 +69,7 @@ beforeEach(() => {
 
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -83,18 +108,17 @@ describe('its words over the frame', () => {
   })
 
   test('signed out, a line asking to sign in to Netflix and the button opening its login page', async () => {
-    lib.extension = true
-    lib.attachFrame.mockResolvedValue({ goto: async () => {}, addStyleTag: async () => {}, locator: (selector: string) => ({ getByText: () => ({ exists: async () => false }), exists: async () => selector.includes('/login') }) })
+    const { denied } = netflix('<a data-uia="header-signin-link"></a><video></video>')
     const host = render()
     await vi.waitFor(() => expect(host.querySelector('.overlay button')?.textContent).toBe('Open Netflix Login Page'))
     expect(host.querySelector('.overlay')?.textContent).toBe('Sign in to Netflix to watch.Open Netflix Login Page')
+    expect(denied).not.toHaveBeenCalled()
   })
 
   test('in German, the sign-in line and its button read German', async () => {
     try {
       await startLanguage({ language: 'de', languages: ['de-DE'] })
-      lib.extension = true
-      lib.attachFrame.mockResolvedValue({ goto: async () => {}, addStyleTag: async () => {}, locator: (selector: string) => ({ getByText: () => ({ exists: async () => false }), exists: async () => selector.includes('/login') }) })
+      netflix('<form><input data-uia="field-userLoginId"></form>')
       const host = render()
       await vi.waitFor(() => expect(host.querySelector('.overlay')?.textContent).toBe('Melde dich bei Netflix an, um zu schauen.Anmeldeseite von Netflix öffnen'))
     } finally {
@@ -104,27 +128,56 @@ describe('its words over the frame', () => {
 })
 
 test('a Netflix interruption takes clicks in the same frame and Sign Out returns to sign-in', async () => {
-  lib.extension = true
-  let state = 'error'
-  const goto = vi.fn(async () => {})
-  const videoElement = vi.fn()
-  lib.attachFrame.mockResolvedValue({
-    goto, addStyleTag: async () => {},
-    locator: (selector: string) => ({
-      getByText: (text: string) => ({ exists: async () => text.includes('F7111') && state === 'error' }),
-      exists: async () => selector.includes('/login') ? state === 'login' : selector.includes('watch-video'),
-      isVisible: async () => { throw new Error('No element matched') },
-      videoElement,
-    }),
-  })
+  const { page, goto, videoElement, denied } = netflix('<video></video><div data-uia="nfp-error"><button>Sign Out</button></div>')
   const host = render()
   const frame = host.querySelector('iframe')!
   await vi.waitFor(() => expect(host.querySelector('[data-netflix-error] iframe')).toBe(frame))
   expect(host.querySelector('.overlay')).toBeNull()
   expect(videoElement).not.toHaveBeenCalled()
-  state = 'login'
+  page.innerHTML = '<form><input type="password"></form>'
   await vi.waitFor(() => expect(host.querySelector('.overlay button')?.textContent).toBe('Open Netflix Login Page'), { timeout: 2500 })
   expect(host.querySelector('[data-netflix-error]')).toBeNull()
   expect(host.querySelector('iframe')).toBe(frame)
   expect(goto).toHaveBeenCalledTimes(1)
+  expect(denied).not.toHaveBeenCalled()
+})
+
+test('a hidden error does not take controls away from a working video', async () => {
+  const { videoElement, denied } = netflix('<div hidden data-uia="error-container"></div><video></video>')
+  const host = render()
+  await vi.waitFor(() => expect(videoElement).toHaveBeenCalledOnce())
+  expect(host.querySelector('[data-netflix-error], .overlay')).toBeNull()
+  expect(denied).not.toHaveBeenCalled()
+})
+
+test('when an interruption replaces a playing video, its actions are usable even without an error marker', async () => {
+  vi.useFakeTimers()
+  const { page, videoElement, denied } = netflix('<video></video>')
+  const host = render()
+  await vi.advanceTimersByTimeAsync(100)
+  expect(videoElement).toHaveBeenCalledOnce()
+  page.innerHTML = '<button>Sign Out</button>'
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(host.querySelector('[data-netflix-error] iframe')).not.toBeNull()
+  page.innerHTML = '<input data-uia="login-field">'
+  await vi.advanceTimersByTimeAsync(500)
+  expect(host.querySelector('.overlay button')?.textContent).toBe('Open Netflix Login Page')
+  expect(denied).not.toHaveBeenCalled()
+})
+
+test('an unfamiliar interruption stays usable without reading its words and a later video restores the controls', async () => {
+  vi.useFakeTimers()
+  const { page, goto, videoElement, denied } = netflix('<div class="watch-video"><button>Sign Out</button></div>')
+  const host = render()
+  const frame = host.querySelector('iframe')!
+  await vi.advanceTimersByTimeAsync(11_000)
+  expect(host.querySelector('[data-netflix-error] iframe')).toBe(frame)
+  expect(host.querySelector('.overlay')).toBeNull()
+  page.innerHTML = '<video></video>'
+  await vi.advanceTimersByTimeAsync(600)
+  expect(host.querySelector('[data-netflix-error]')).toBeNull()
+  expect(host.querySelector('iframe')).toBe(frame)
+  expect(videoElement).toHaveBeenCalledOnce()
+  expect(goto).toHaveBeenCalledOnce()
+  expect(denied).not.toHaveBeenCalled()
 })

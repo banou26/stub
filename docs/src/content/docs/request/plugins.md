@@ -594,7 +594,8 @@ credentials. The worker ignores invalid answers and answers taking over three se
 Stub opens the site's check automatically above the source list, one source at a time. The viewer
 interacts with the site directly. The frame uses `cookies: 'persistent'` to share the plugin's cloud
 session, even when the FKN extension is installed. Stub only checks whether `passed` exists. Choose
-a selector that appears on the results page only after verification.
+a structural selector such as `table.results` that appears only after verification. Avoid matching
+page text or parts of URLs and labels. FKN treats those as reads that require Site data permission.
 
 - When the selector appears, Stub removes the frame, calls `checkDone`, then repeats the open
   searches that asked this source. It waits up to three seconds for `checkDone`.

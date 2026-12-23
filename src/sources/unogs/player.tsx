@@ -90,13 +90,10 @@ const waitForContentScript = async <T,>(fn: () => Promise<T>, retries = 10, dela
 // Test the visible interruption before treating either one as proof of playback.
 const interruption = async (frame: Frame) => {
   const errors = frame.locator('[data-uia="error-container"], [data-uia="nfp-error"], .nfp-fatal-error-view')
-  // A visibility check requires a matching element. Netflix also has an older error page
-  // with the session code but no player error container.
-  return (await errors.exists() && await errors.first().isVisible())
-    || await frame.locator('body').getByText('F7111-1957-205002').exists()
+  return await errors.exists() && await errors.first().isVisible()
 }
 
-const login = '[data-uia="header"] a[href*="/login"], [data-uia="login-field"], form[action*="/login"] input[type="password"]'
+const login = '[data-uia="header-signin-link"], [data-uia="field-userLoginId"], [data-uia="login-field"], form input[type="password"]'
 
 const styles = css`
   position: relative;
@@ -219,7 +216,7 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
       let native = false
       while (!cancelled) {
         try {
-          const failed = await interruption(frame)
+          const failed = await interruption(frame) || (playing && !await frame.locator('video').exists())
           if (cancelled) return
           if (failed) {
             if (!native) {
@@ -243,9 +240,11 @@ const NetflixPlayer = ({ url }: PlayerProps) => {
               playing = true
               setInterrupted(false)
               setRemoteVideo(video)
-            } else if (!native && ++waiting >= 50 && !await frame.locator('.watch-video, [data-uia="video-canvas"]').exists()) {
-              if (!cancelled) setLoggedOut(true)
-              return
+            } else if (!native && !cancelled && ++waiting >= 50) {
+              // Older interruption pages have no error marker. Leave Netflix usable while
+              // waiting for its video or login form, without trying to read the page's text.
+              native = true
+              setInterrupted(true)
             }
           }
           failures = 0

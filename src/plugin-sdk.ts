@@ -166,7 +166,7 @@ export type CatalogItem = {
   actions?: CatalogAction[]
 }
 
-/** Where a source's site asks the viewer to pass a check, and what is on that page once they have. */
+/** The site's verification page and a structural CSS selector that appears on success, such as a results table. */
 export type SourceCheck = { url: string, passed: string }
 
 /** What a field of a plugin's settings holds. A `secret` is drawn as a password input. */
