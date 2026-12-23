@@ -1,3 +1,4 @@
+import { allowOf } from '@fkn/package-manifest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vite-plus/test'
@@ -53,6 +54,10 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     cover: expect.any(String),
     screenshots: expect.any(Array),
   })
+})
+
+test('the release validator accepts only tab capture for song recognition', () => {
+  expect(allowOf(pkg.fkn)).toEqual({ features: ['display-capture'], problems: [] })
 })
 
 test('the claim is a managed app id, and not the retired signed one', () => {

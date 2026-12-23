@@ -267,8 +267,8 @@
   },
   "devDependencies": {
     "@eddeee888/gcg-typescript-resolver-files": "^0.12.1",
-    "@fkn/package-manifest": "^0.1.19",
-    "@fkn/sign": "0.0.21",
+    "@fkn/package-manifest": "^0.1.20",
+    "@fkn/sign": "0.0.22",
     "@fontsource-variable/montserrat": "^5.3.0",
     "@formatjs/cli": "^6.16.35",
     "@graphql-codegen/cli": "^5.0.7",
