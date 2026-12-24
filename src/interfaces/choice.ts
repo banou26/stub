@@ -15,14 +15,23 @@ export const permitted = (item: Choice) => item.appId !== STUB_ID
   && /^(npm|https):\S+$/.test(item.uri)
   && !/^(npm:@banou\/stub|https:(stub|anime|movies|series)\.fkn\.app)(@|$)/i.test(item.uri)
 
-// A signed app can have more than one address. Check the actual tenant too, including
-// sibling policy origins for the same app. Only FKN's own sandbox may host a package.
+const sandbox = (page: URL) => page.protocol === 'https:' && !page.port && !page.username && !page.password
+  && /^[a-z0-9]{2,63}\.sdbx\.app$/.test(page.hostname)
+
+// FKN can load a newly installed package through its mount page on the caller's
+// tenant. Check the enclosed package before navigation and again after mounting.
 export function separateTenant(address: string, here: string) {
-  const target = new URL(address)
-  const label = target.hostname.split('.')[0]!
-  return target.protocol === 'https:' && !target.port && /^[a-z0-9]{2,63}\.sdbx\.app$/.test(target.hostname)
-    && !target.username && !target.password && target.origin !== here
-    && label.slice(1) !== '0a' + STUB_ID.slice('fkn:app:'.length)
+  let target = URL.parse(address)
+  if (!target || !sandbox(target)) return false
+  if (target.origin === here) {
+    if (target.pathname !== '/__sdbx__/mount.html') return false
+    const destinations = target.searchParams.getAll('address')
+    if (destinations.length !== 1) return false
+    target = URL.parse(destinations[0]!)
+    if (!target || !sandbox(target) || target.origin === here) return false
+  }
+  // A signed app can have sibling policy origins for the same app.
+  return target.hostname.split('.')[0]!.slice(1) !== '0a' + STUB_ID.slice('fkn:app:'.length)
 }
 
 export const canKeep = (item: Choice) => !item.temporary && !!item.version && (item === PAPER || permitted(item))
