@@ -75,6 +75,16 @@ describe("stub's app icon", () => {
     const widths = Array.from({ length: count }, (_, index) => bytes![6 + index * 16])
     expect(widths).toContain(32)
   })
+
+  test('the app and embedded player link an opaque iPhone Home Screen icon', () => {
+    for (const page of ['index.html', 'embed.html']) {
+      expect(textOf(page)).toContain('<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"')
+    }
+    const png = bytesOf('public/apple-touch-icon.png')!
+    expect(pngSizeOf(png)).toBe('180x180')
+    expect(png[25], 'RGB without alpha').toBe(2)
+    expect(png.includes('tRNS')).toBe(false)
+  })
 })
 
 type Tree = { read: (path: string) => string | undefined, list: (path: string) => string[] }
@@ -82,11 +92,13 @@ type Tree = { read: (path: string) => string | undefined, list: (path: string) =
 const treeOf = (files: Record<string, string>): Tree => ({ read: path => files[path], list: () => [] })
 
 const PACKAGE = { main: 'build/index.js', files: ['build'] }
-const HTML = '<link rel="icon" href="/favicon.ico" sizes="32x32" />\n<link rel="manifest" href="/app.webmanifest" />'
+const TOUCH_ICON = '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />'
+const HTML = '<link rel="icon" href="/favicon.ico" sizes="32x32" />\n<link rel="manifest" href="/app.webmanifest" />\n' + TOUCH_ICON
 const BUILD = {
   'build/app.webmanifest': JSON.stringify({ name: 'App', icons: [{ src: './icons/a.png', sizes: '192x192', type: 'image/png' }] }),
   'build/icons/a.png': 'png',
   'build/favicon.ico': 'ico',
+  'build/apple-touch-icon.png': 'png',
   'build/index.html': HTML,
 }
 
@@ -144,5 +156,12 @@ describe('the app icon check', () => {
   test('refuses a build with no favicon.ico', () => {
     const { 'build/favicon.ico': _, ...withoutFavicon } = BUILD
     expect(appIconProblems(PACKAGE, treeOf(withoutFavicon)).join('\n')).toContain('build/favicon.ico does not exist')
+  })
+
+  test('refuses a missing or unlinked Home Screen icon', () => {
+    const { 'build/apple-touch-icon.png': _, ...missing } = BUILD
+    expect(appIconProblems(PACKAGE, treeOf(missing)).join('\n')).toContain('apple-touch-icon.png')
+    const unlinked = { ...BUILD, 'build/index.html': HTML.replace(TOUCH_ICON, '') }
+    expect(appIconProblems(PACKAGE, treeOf(unlinked)).join('\n')).toContain('apple-touch-icon.png')
   })
 })

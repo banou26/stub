@@ -313,6 +313,13 @@ export const appIconProblems = (pkg, tree) => {
   if (!links.some(link => link.rel.includes('manifest') && link.href === `/${APP_MANIFEST}`)) {
     problems.push(`${page} does not link /${APP_MANIFEST}`)
   }
+  const touch = posix.join(dir, 'apple-touch-icon.png')
+  if (!links.some(link => link.rel.includes('apple-touch-icon') && link.href === '/apple-touch-icon.png')) {
+    problems.push(`${page} does not link /apple-touch-icon.png`)
+  }
+  if (tree.read(touch) === undefined || !publishes(pkg.files, touch)) {
+    problems.push(`${touch} must be in the build and published package`)
+  }
   const iconLinks = links.filter(link => link.rel.includes('icon'))
   if (!iconLinks.length) problems.push(`${page} links no icon`)
   for (const { href } of iconLinks) {

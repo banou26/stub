@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# Renders public/icons/icon.svg into the PNG sizes public/app.webmanifest declares, and into
-# public/favicon.ico. Needs rsvg-convert and ImageMagick 7, on NixOS:
+# Renders the manifest icons, Apple touch icon and favicon from public/icons/icon.svg.
+# Needs rsvg-convert and ImageMagick 7, on NixOS:
 #   nix shell nixpkgs#librsvg nixpkgs#imagemagick -c npm run icons:render
 set -eu
 cd "$(dirname "$0")/.."
@@ -8,6 +8,9 @@ cd "$(dirname "$0")/.."
 for size in 192 512; do
   rsvg-convert -w "$size" -h "$size" public/icons/icon.svg -o "public/icons/icon-$size.png"
 done
+
+# iOS rounds the corners itself. Extend the ticket's background to the square edges.
+rsvg-convert -w 180 -h 180 --background-color='#ff5c39' public/icons/icon.svg -o public/apple-touch-icon.png
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
