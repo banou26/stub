@@ -2590,14 +2590,18 @@ test.describe('a viewer in Japan', () => {
 
   // HOR-1024: Firefox took the player's width from its 16:9 and the column's height, so at 2000x1104 it
   // was 1838 px wide with an empty strip beside it; Chrome stretches it either way. CI installs no Firefox.
-  test('the player spans the window in Firefox too', async () => {
+  test('the player spans the window in Firefox too', async ({ locale }) => {
     const browsers = process.env.PLAYWRIGHT_BROWSERS_PATH
     const build = browsers && existsSync(browsers) ? readdirSync(browsers).find(name => name.startsWith('firefox-')) : undefined
     const executablePath = process.env.FIREFOX_PATH ?? (build && join(browsers!, build, 'firefox', 'firefox'))
     test.skip(!executablePath || !existsSync(executablePath), 'no Firefox installed')
     const browser = await firefox.launch({ executablePath, firefoxUserPrefs: { 'media.volume_scale': '0.0' } })
     try {
-      const page = await browser.newPage({ viewport: { width: 2000, height: 1104 } })
+      const page = await browser.newPage({ viewport: { width: 2000, height: 1104 }, locale })
+      await page.route(url => !url.href.startsWith(origin), route => route.abort())
+      await drawMontserrat(page)
+      // Playwright's Firefox time zone only reached the page. The catalogue worker still read UTC.
+      await page.addInitScript(() => { if (window === window.top) localStorage.setItem('stub.country', 'JP') })
       await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1/amazon:amzn1.dv.gti.900070`)
       const player = page.locator('.player-container')
       await expect(player.locator('iframe')).toBeVisible({ timeout: 30_000 })
