@@ -429,7 +429,7 @@ const TMDB: Record<string, string> = {
 // its credits. A book asked by its MyAnimeList manga id, as a manga, answers as by its AniList id.
 // AniList's browse of a season lists the works a spec wrote to the origin's storage, and answers each by id
 // (`specAnilist`); with none written it lists nothing.
-// TheTVDB's search finds none of these titles, so no ask with a body leaves the rig.
+// Empty catalogues still answer. A refused connection would cost four attempts per Kitsu page.
 // The reading platforms answer as recorded: Shonen Jump+ Chainsaw Man's two parts (so Spec Long Reader's too) and Look
 // Back, Omniscient Reader on WEBTOON in its seven editions and on Naver Webtoon, and Tapas Solo Leveling's comic; and
 // WEBTOON ten chapters' pages, a Fast Pass chapter's 404, and no other address on www.webtoons.com but those a spec
@@ -437,6 +437,10 @@ const TMDB: Record<string, string> = {
 // episode but those a spec answers itself through the page's `specTapas`.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
   if (typeof input === 'string' && input.startsWith('https://kitsu.io/api/edge/mappings?')) return Response.json({ data: [] })
+  if (typeof input === 'string' && input.startsWith('https://kitsu.io/api/edge/anime?')) return Response.json({ data: [] })
+  if (typeof input === 'string' && input.startsWith('https://uts-api.itunes.apple.com/uts/v3/search?')) {
+    return Response.json({ data: { canvas: { shelves: [] } } })
+  }
   if (input === 'https://api.simkl.com/redirect?to=simkl&anilist=900040') {
     return new Response(null, { status: 301, headers: { location: 'https://simkl.com/anime/40002/spec-rated' } })
   }

@@ -1,15 +1,23 @@
-// The browser rig's stand-in for the relay (tests/fake-fetch.ts) on WEBTOON's chapter pages: what WEBTOON answered,
-// recorded and trimmed (tests/fixtures/webtoon/pages/README.md), and nothing else on www.webtoons.com.
 import { expect, test, vi } from 'vite-plus/test'
 
+import { seasonQuery } from '../../src/sources/kitsu/season-paging'
 import { answer, fetch as relay } from '../fake-fetch'
 
 const cloud = vi.hoisted(() => vi.fn(async () => new Response(null, { status: 503 })))
 vi.mock('@fkn/lib', () => ({ cloud: { fetch: cloud } }))
 
-test('the offline catalogue has no Kitsu mapping for the fictional AniList titles', async () => {
+test('the offline catalogue answers Kitsu season and mapping queries without replacing an individual title', async () => {
   const url = 'https://kitsu.io/api/edge/mappings?filter%5BexternalSite%5D=anilist%2Fanime&filter%5BexternalId%5D=900002&include=item'
   expect(await (await answer(url))?.json()).toEqual({ data: [] })
+  const season = seasonQuery({ season: 'summer', year: 2026, page: 1 })
+  expect(await (await answer('https://kitsu.io/api/edge' + season))?.json()).toEqual({ data: [] })
+  expect(await answer('https://kitsu.io/api/edge/anime/50013')).toBeUndefined()
+})
+
+test('the offline Apple TV search has no matches and leaves detail pages to the browser', async () => {
+  const base = 'https://uts-api.itunes.apple.com/uts/v3'
+  expect(await (await answer(base + '/search?searchTerm=Spec%20Third&caller=web'))?.json()).toEqual({ data: { canvas: { shelves: [] } } })
+  expect(await answer(base + '/shows/1')).toBeUndefined()
 })
 
 test('missing relay fixtures finish locally, and only a requested loading state holds them', async () => {
