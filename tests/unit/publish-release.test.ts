@@ -4,16 +4,34 @@ import { describe, expect, test } from 'vite-plus/test'
 
 const workflow = readFileSync(fileURLToPath(new URL('../../.github/workflows/publish-lib.yml', import.meta.url)), 'utf-8')
 
-test('the pull request checks the installable build and translations once, without publishing', () => {
-  const ci = readFileSync('.github/workflows/test.yml', 'utf8')
-  const check = ci.split('\n  check:\n')[1]!.split('\n  browser:\n')[0]!
-  const scripts = [...check.matchAll(/^\s*- run: npm run (\S+)/gm)].map(match => match[1])
-  expect(scripts).toEqual(expect.arrayContaining(['build', 'lint', 'type-check', 'i18n:check', 'test:unit']))
+const ci = readFileSync('.github/workflows/test.yml', 'utf8')
+const ciJob = (name: string) => ci.split(`\n  ${name}:\n`)[1]?.split(/\n  [\w-]+:\n/)[0] ?? ''
+
+test('the pull request builds and packs once and shares that catalogue with the checks and every browser job', () => {
+  const scripts = [...ci.matchAll(/^\s*- run: npm run (\S+)/gm)].map(match => match[1])
+  expect(scripts).toEqual(expect.arrayContaining(['lint', 'type-check', 'i18n:check', 'test:unit']))
   expect(scripts.filter(step => step === 'build' || step === 'data:build' || step === 'gql-generate')).toEqual(['build'])
   const { build } = JSON.parse(readFileSync('package.json', 'utf8')).scripts
   expect(build).toContain('npm run data:build')
   expect(build).toContain('node scripts/check-npm-entry.mjs')
+  expect(ciJob('build')).toMatch(/run: npm run build[\s\S]*actions\/upload-artifact@[^\n]+\n\s+with:\n\s+name: generated\n\s+path: src\/generated\n\s+if-no-files-found: error/)
+  for (const name of ['check', 'browser']) {
+    expect(ciJob(name)).toContain('needs: build')
+    expect(ciJob(name)).toMatch(/actions\/download-artifact@[^\n]+\n\s+with:\n\s+name: generated\n\s+path: src\/generated/)
+  }
   expect(ci).not.toMatch(/\bnpm publish\b|environment: release|secrets\./)
+})
+
+test('every browser shard runs once with the same positive weights and no test filter', () => {
+  const browser = ciJob('browser')
+  const weights = browser.match(/PWTEST_SHARD_WEIGHTS: '([\d:]+)'/)?.[1]?.split(':').map(Number) ?? []
+  const shards = JSON.parse(browser.match(/shard: (\[.+\])/)?.[1] ?? '[]')
+  expect(weights.length).toBeGreaterThan(1)
+  expect(weights.every(weight => weight > 0)).toBe(true)
+  expect(shards).toEqual(weights.map((_, index) => index + 1))
+  expect(browser.split('\n').filter(line => line.includes('playwright test'))).toEqual([
+    '      - run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list',
+  ])
 })
 
 // without its comments, which describe the retry window and the timeout in prose

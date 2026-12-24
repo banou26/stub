@@ -10,9 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: type-check and unit tests
-    # not latest: ubuntu-latest is moving to 26.04, where Playwright 1.58 installed no browsers (2026-11-17)
+  build:
+    name: build and check the installable package
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -21,19 +20,12 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # the repo's own version, as Pages builds with: Node 22 has no navigator.locks, which the tracker's store takes
           node-version-file: .node-version
           cache: npm
       - run: npm ci
 
-      # The manami release the anime data is built from is fetched fresh on every build, and
-      # scripts/build-anime-data.mjs deliberately REFUSES rather than emitting a thinner artifact when
-      # it cannot reach the release and has no cache. That is right for a deploy and wrong for a gate,
-      # since a GitHub incident then reds the run over nobody's code. Carrying the script's own build
-      # cache between runs gives it the same fallback a local rebuild has. It restores AFTER npm ci
-      # because npm ci empties node_modules, and it saves at the end of the job, by which point
-      # data:build has refreshed it whenever the network was fine. Only this job saves it: the browser
-      # shards only restore, the newest entry an earlier run saved, and would otherwise race to save one key.
+      # The catalogue uses the latest upstream release, falling back to a previous
+      # download on a network failure. Restore after npm ci clears node_modules.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -42,22 +34,43 @@ jobs:
           key: stub-anime-data-${{ github.run_id }}
           restore-keys: stub-anime-data-
 
-      # The build generates the GraphQL types and catalogue needed by lint, tsc and the tests.
-      # It also checks every app and widget entry against the npm dry pack.
       - run: npm run build
+      # Use this run's catalogue and generated GraphQL types everywhere.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated
+          path: src/generated
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  check:
+    name: type-check and unit tests
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: generated
+          path: src/generated
       - run: npm run lint
       - run: npm run type-check
       - run: npm run i18n:check
       - run: npm run test:unit
 
   browser:
-    # One runner took 38 minutes for the browser suite, so it is split in shards. Playwright cuts shards by test
-    # COUNT, keeping a file's tests together unless the file runs in parallel mode, as title-page.spec.ts and
-    # sites.spec.ts do. The title page's tests are the slow ones and sort last, so the last shard is the long one
-    # and the first ones are short. One more shard is one more entry in the matrix.
     name: browser tests ${{ matrix.shard }}/${{ strategy.job-total }}
+    needs: build
     runs-on: ubuntu-24.04
-    # well over the longest shard: of 8 shards the last took 16 to 19.5 minutes on 2026-12-19, against a limit of 20
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -72,15 +85,10 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
-      # Browser tests build their own fixtures. They need only the generated catalogue and GraphQL types.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: |
-            node_modules/.cache/stub-anime-data.json
-            node_modules/.cache/stub-offline-history
-          key: stub-anime-data-${{ github.run_id }}
-          restore-keys: stub-anime-data-
-      - run: npm run data:build
+          name: generated
+          path: src/generated
 
       # chromium alone: playwright.config.ts declares no projects, so the default one is all that runs
       - run: npx playwright install --with-deps chromium
@@ -96,6 +104,11 @@ jobs:
       # run is headless, which is playwright's default and needs no display. The list reporter prints each
       # test's duration, which the dot reporter Playwright picks on CI hides.
       - run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=list
+        # The last files have the slowest cases. These are relative shares by
+        # count, from the per-test times on December 25. Playwright 1.60 keeps
+        # serial groups together and still assigns new tests automatically.
+        env:
+          PWTEST_SHARD_WEIGHTS: '115:225:70:90:164:88:48:70:47:71'
 
       # what a failed test leaves under test-results: a picture of its page and the error's context
       - if: failure()
