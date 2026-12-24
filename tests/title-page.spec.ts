@@ -1480,6 +1480,8 @@ for (const [width, late, language] of [
     if (language !== 'en') await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
     const say = (id: string) => language === 'en' ? id : catalogues()[language]![id]!
     await page.setViewportSize({ width, height: 844 })
+    // Keep the late reply separate from removing facts that no source supplied.
+    const finishSources = await holdMissingSources(page)
     await page.goto(`${origin}/title/${late}`)
     const pages = page.locator('[data-episodes] nav')
     await expect(pages).toBeVisible({ timeout: 30_000 })
@@ -1489,7 +1491,13 @@ for (const [width, late, language] of [
     await expect(page.locator('[data-relations] a.relation-card')).toHaveCount(3, { timeout: 30_000 })
     await expect(page.locator('.facts'), 'the control: with its facts').toContainText('Spec Tag 30')
     await expect(page.getByRole('button', { name: say('Expand') }), 'and its description').toBeVisible()
+    const missing = page.locator('dl.facts > .placeholder')
+    await expect(missing, 'Season and Also known as are still pending').toHaveCount(2)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
     expect(await tops()).toEqual([held])
+    await finishSources()
+    await expect(missing, 'empty rows leave once every source has answered').toHaveCount(0, { timeout: 30_000 })
+    await expect(page.locator('.facts')).toContainText('Spec Tag 30')
     expect(await page.locator('[data-franchise-open] svg').evaluate(icon => icon.getBoundingClientRect().width), 'the graph icon keeps its size').toBe(15)
     expect(await page.locator('[data-relations] > h2').evaluate(heading => Math.round(heading.querySelector('[data-franchise-open]')!.getBoundingClientRect().right - heading.getBoundingClientRect().right)), 'the graph button ends inside its heading').toBeLessThanOrEqual(0)
     if (language === 'en') expect(await page.locator('[data-franchise-open] span').evaluate(label => label.scrollWidth - label.clientWidth), 'its label whole').toBe(0)
