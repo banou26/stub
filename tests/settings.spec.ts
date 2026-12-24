@@ -92,7 +92,11 @@ const SEED = {
   'stub.apikeys': JSON.stringify({ omdb: 'a-key-for-the-spec' }),
   'stub-enabled-plugins': JSON.stringify(['npm:@banou/spec-example']),
   'stub.sessions': JSON.stringify(['anilist', 'mal']),
-  'stub.site-status': JSON.stringify({ crunchyroll: { state: 'signed-in', checkedAt: Date.now() - 2 * HOUR } }),
+  'stub.site-status': JSON.stringify({
+    crunchyroll: { state: 'signed-in', checkedAt: Date.now() - 2 * HOUR },
+    anilist: { state: 'signed-in', checkedAt: Date.now() },
+    mal: { state: 'signed-in', checkedAt: Date.now() },
+  }),
   'not-stub': 'kept',
 }
 
@@ -1156,6 +1160,9 @@ test('the cards show what stub last learned of each sign-in, with no age and not
   await expect(chip(page, 'crunchyroll')).toHaveText('Signed in')
   await expect(chip(page, 'anilist')).toHaveText('Signed out')
   await expect(chip(page, 'mal'), 'connected, and nothing learned yet').toHaveCount(0)
+  const unconfirmed = page.locator('[data-account="mal"]')
+  await expect(unconfirmed.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await expect(unconfirmed.getByRole('button', { name: 'Sign out of MyAnimeList' })).toHaveCount(0)
   await expect(panel(page)).not.toContainText(/checked|Check/)
   await expect(panel(page).getByRole('button', { name: /check/i })).toHaveCount(0)
 })
@@ -1771,7 +1778,11 @@ const drawnWords = async (page: Page, width: number) => {
     localStorage.setItem('stub-enabled-plugins', JSON.stringify(list))
     localStorage.setItem('stub.sessions', JSON.stringify(['anilist', 'mal']))
     localStorage.setItem('stub.sources.disabled', JSON.stringify(['simkl']))
-    localStorage.setItem('stub.site-status', JSON.stringify({ crunchyroll: { state: 'signed-in', checkedAt: Date.now() }, anilist: { state: 'signed-out', checkedAt: Date.now() } }))
+    localStorage.setItem('stub.site-status', JSON.stringify({
+      crunchyroll: { state: 'signed-in', checkedAt: Date.now() },
+      anilist: { state: 'signed-out', checkedAt: Date.now() },
+      mal: { state: 'signed-in', checkedAt: Date.now() },
+    }))
   }, SPEC_SOURCES)
   await page.goto(`${origin}/settings#sources`)
   await expect(page.locator('[data-account="mal"] .actions button')).toBeVisible({ timeout: 30_000 })
