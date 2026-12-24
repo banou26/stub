@@ -469,7 +469,7 @@ describe('post categories and shared exclusions', () => {
   })
 })
 
-describe('Share live activity on Discord', () => {
+describe('Share live activity', () => {
   const liveElements = (host: HTMLElement) => {
     const group = host.querySelector('[data-setting="social-live"]')!
     const toggle = group.querySelector<HTMLInputElement>('input[role="switch"]')!
@@ -486,6 +486,59 @@ describe('Share live activity on Discord', () => {
       line: () => [...group.querySelectorAll('.line')].map(node => [node.tagName, node.textContent]),
     }
   }
+
+  test('Friends on Social follows the answer in Social, including a closed popup and a change on another device', async () => {
+    social.installed = true
+    const access = { ...VIDEOS, activity: true, shownToFriends: false }
+    social.access = access
+    const { host, on } = await render()
+    const row = () => host.querySelector('[data-setting="social-live"] [role="group"][aria-label="Friends on Social"]')!
+    const action = () => row().querySelector('button')!
+    const status = () => row().querySelector('[role="status"]')!.textContent
+    expect(row()?.textContent).toContain('Friends on Social')
+    expect([status(), action().textContent, popups()]).toEqual(['Off', 'Turn on', []])
+    act(() => { action().click() })
+    expect(popups(), 'opened in the click').toEqual(['/embed/apps'])
+    await settle()
+    expect(status(), 'closed without changing Social').toBe('Off')
+    expect(action().disabled).toBe(false)
+
+    social.access = { ...access, shownToFriends: true } as Ready
+    social.tell()
+    await settle()
+    expect([status(), action().textContent]).toEqual(['On', 'Change'])
+    act(() => { action().click() })
+    expect(popups()).toEqual(['/embed/apps', '/embed/apps'])
+    await settle()
+    expect([on(), liveElements(host).on(), social.asks, social.stops]).toEqual([true, true, [], []])
+    await liveElements(host).press(false)
+    expect(row()).toBeNull()
+    expect(on()).toBe(true)
+  })
+
+  test('posts, pending access and older versions of Social never imply a friends setting', async () => {
+    social.installed = true
+    const allowed = { ...VIDEOS, activity: true, shownToFriends: true }
+    social.access = allowed
+    const { host } = await render()
+    const row = () => host.querySelector('[aria-label="Friends on Social"]')
+    for (const next of [
+      { ...VIDEOS, activity: true },
+      { ...allowed, shownToFriends: 'false' },
+      { ...allowed, activity: false, asked: ['activity'] },
+      { ready: false, reason: 'signed-out' },
+    ] as Access[]) {
+      social.access = allowed
+      social.tell()
+      await settle()
+      expect(row()).not.toBeNull()
+      social.access = next
+      social.tell()
+      await settle()
+      expect(row()).toBeNull()
+    }
+    expect([popups(), social.asks, social.stops]).toEqual([[], [], []])
+  })
 
   test('party invites are a separate opt-in after Social permits live activity', async () => {
     social.installed = true
@@ -511,7 +564,7 @@ describe('Share live activity on Discord', () => {
   test('shown off when not installed, installs Social and opens it on the ask only when pressed on, and stops when turned off', async () => {
     const { host } = await render()
     const live = liveElements(host)
-    expect(live.toggle.closest('label')!.textContent).toBe('Share live activity on Discord')
+    expect(live.toggle.closest('label')!.textContent).toBe('Share live activity')
     expect([live.on(), live.line(), social.installs, social.asks]).toEqual([false, [], 0, []])
 
     act(() => {
@@ -587,7 +640,7 @@ describe('Discord connection in Tracking', () => {
     const { host, on } = await render()
     const row = () => host.querySelector<HTMLElement>('[data-discord-state]')
     expect(on()).toBe(true)
-    expect(row()?.querySelector('[role="status"]')?.textContent).toBe('Discord sign-in expired')
+    expect(row()?.querySelector('[role="status"]')?.textContent).toBe('Sign-in expired')
     const repair = row()!.querySelector('button')!
     expect(repair.textContent).toBe('Reconnect')
     expect(popups()).toEqual([])

@@ -582,36 +582,39 @@ word a viewer types for adult content (`Erwachsene`, `アダルト`, `成人`).
 
 `Start watch parties and share invites in your live activity` is a separate, optional switch. An invitation goes wherever Social shows the live activity, including to friends if the viewer enabled that in Social. Keep the action label `Join watch together`.
 
-`Share live activity on Discord` is the Tracking toggle below Post to FKN Social. `Watch on Stub` and `Read on Stub` stay within 32 characters for Discord Rich Presence buttons, and `Paused#live activity` uses each language's video playback pause word rather than its anime list status (`Paused#list status`).
+`Share live activity` covers both destinations. `Friends on Social` shows whether friends see it in Social.
+Use `On` and `Off` for its current state, `Turn on` and `Change` for the action that opens Social's settings.
+Discord has its own connection status. `Watch on Stub` and `Read on Stub` stay within 32 characters for Discord Rich Presence
+buttons. `Paused#live activity` uses the video playback word, separate from `Paused#list status`.
 
-| | Share live activity on Discord | Watch on Stub | Read on Stub | Paused (live activity) |
-| --- | --- | --- | --- | --- |
-| `es-419` | Compartir actividad en vivo en Discord | Ver en Stub | Leer en Stub | En pausa |
-| `pt-BR` | Compartilhar atividade ao vivo no Discord | Assistir no Stub | Ler no Stub | Pausado |
-| `fr` | Partager l’activité en direct sur Discord | Regarder sur Stub | Lire sur Stub | En pause |
-| `de` | Live-Aktivität auf Discord teilen | Auf Stub ansehen | Auf Stub lesen | Pausiert |
-| `it` | Condividi l’attività in diretta su Discord | Guarda su Stub | Leggi su Stub | In pausa |
-| `ru` | Делиться текущей активностью в Discord | Смотреть в Stub | Читать в Stub | На паузе |
-| `ja` | 視聴中の作品を Discord に共有 | Stub で視聴 | Stub で読む | 一時停止中 |
-| `ko` | Discord에 실시간 활동 공유 | Stub에서 시청 | Stub에서 읽기 | 일시 중지됨 |
-| `zh-Hans` | 在 Discord 上实时分享观看状态 | 在 Stub 观看 | 在 Stub 阅读 | 已暂停 |
-| `zh-Hant` | 在 Discord 上即時分享觀看狀態 | 在 Stub 觀看 | 在 Stub 閱讀 | 已暫停 |
-| `tr` | Canlı etkinliği Discord'da paylaş | Stub'da izle | Stub'da oku | Duraklatıldı |
-| `pl` | Udostępniaj bieżącą aktywność w Discord | Oglądaj w Stub | Czytaj w Stub | Wstrzymano |
-| `ar` | مشاركة النشاط المباشر على Discord | المشاهدة على Stub | القراءة على Stub | إيقاف مؤقت |
-| `he` | שיתוף פעילות בזמן אמת ב-Discord | צפייה ב-Stub | קריאה ב-Stub | מושהה |
-| `id` | Bagikan aktivitas langsung ke Discord | Tonton di Stub | Baca di Stub | Dijeda |
-| `ms` | Kongsi aktiviti langsung ke Discord | Tonton di Stub | Baca di Stub | Dijeda |
-| `vi` | Chia sẻ hoạt động trực tiếp lên Discord | Xem trên Stub | Đọc trên Stub | Tạm dừng |
-| `th` | แชร์กิจกรรมสดไปยัง Discord | ดูบน Stub | อ่านบน Stub | หยุดชั่วคราว |
-| `hi` | Discord पर लाइव गतिविधि शेयर करें | Stub पर देखें | Stub पर पढ़ें | रुका हुआ |
-| `uk` | Ділитися поточною активністю в Discord | Дивитись у Stub | Читати у Stub | На паузі |
-| `nl` | Live-activiteit op Discord delen | Bekijken op Stub | Lezen op Stub | Gepauzeerd |
-| `sv` | Dela liveaktivitet på Discord | Titta på Stub | Läs på Stub | Pausad |
-| `cs` | Sdílet aktuální aktivitu na Discord | Sledovat na Stubu | Číst na Stubu | Pozastaveno |
-| `el` | Κοινοποίηση ζωντανής δραστηριότητας στο Discord | Παρακολούθηση στο Stub | Ανάγνωση στο Stub | Σε παύση |
-| `ro` | Distribuirea activității live pe Discord | Urmăriți pe Stub | Citiți pe Stub | În pauză |
-| `hu` | Élő tevékenység megosztása a Discordon | Megtekintés a Stubon | Olvasás a Stubon | Szüneteltetve |
+| | Share live activity | Friends on Social | Watch on Stub | Read on Stub | Paused (live activity) |
+| --- | --- | --- | --- | --- | --- |
+| `es-419` | Compartir actividad en vivo | Amigos en Social | Ver en Stub | Leer en Stub | En pausa |
+| `pt-BR` | Compartilhar atividade ao vivo | Amigos no Social | Assistir no Stub | Ler no Stub | Pausado |
+| `fr` | Partager l’activité en direct | Amis sur Social | Regarder sur Stub | Lire sur Stub | En pause |
+| `de` | Live-Aktivität teilen | Freunde auf Social | Auf Stub ansehen | Auf Stub lesen | Pausiert |
+| `it` | Condividi l’attività in tempo reale | Amici su Social | Guarda su Stub | Leggi su Stub | In pausa |
+| `ru` | Делиться текущей активностью | Друзья в Social | Смотреть в Stub | Читать в Stub | На паузе |
+| `ja` | 現在のアクティビティを共有 | Social のフレンド | Stub で視聴 | Stub で読む | 一時停止中 |
+| `ko` | 실시간 활동 공유 | Social 친구 | Stub에서 시청 | Stub에서 읽기 | 일시 중지됨 |
+| `zh-Hans` | 分享实时动态 | Social 好友 | 在 Stub 观看 | 在 Stub 阅读 | 已暂停 |
+| `zh-Hant` | 分享即時動態 | Social 好友 | 在 Stub 觀看 | 在 Stub 閱讀 | 已暫停 |
+| `tr` | Canlı etkinliği paylaş | Social'daki arkadaşlar | Stub'da izle | Stub'da oku | Duraklatıldı |
+| `pl` | Udostępniaj bieżącą aktywność | Znajomi w Social | Oglądaj w Stub | Czytaj w Stub | Wstrzymano |
+| `ar` | مشاركة النشاط المباشر | الأصدقاء على Social | المشاهدة على Stub | القراءة على Stub | إيقاف مؤقت |
+| `he` | שיתוף פעילות בזמן אמת | חברים ב־Social | צפייה ב-Stub | קריאה ב-Stub | מושהה |
+| `id` | Bagikan aktivitas langsung | Teman di Social | Tonton di Stub | Baca di Stub | Dijeda |
+| `ms` | Kongsi aktiviti langsung | Rakan di Social | Tonton di Stub | Baca di Stub | Dijeda |
+| `vi` | Chia sẻ hoạt động trực tiếp | Bạn bè trên Social | Xem trên Stub | Đọc trên Stub | Tạm dừng |
+| `th` | แชร์กิจกรรมสด | เพื่อนใน Social | ดูบน Stub | อ่านบน Stub | หยุดชั่วคราว |
+| `hi` | लाइव गतिविधि शेयर करें | Social पर दोस्त | Stub पर देखें | Stub पर पढ़ें | रुका हुआ |
+| `uk` | Ділитися поточною активністю | Друзі в Social | Дивитись у Stub | Читати у Stub | На паузі |
+| `nl` | Live-activiteit delen | Vrienden op Social | Bekijken op Stub | Lezen op Stub | Gepauzeerd |
+| `sv` | Dela liveaktivitet | Vänner på Social | Titta på Stub | Läs på Stub | Pausad |
+| `cs` | Sdílet aktuální aktivitu | Přátelé na Social | Sledovat na Stubu | Číst na Stubu | Pozastaveno |
+| `el` | Κοινοποίηση ζωντανής δραστηριότητας | Φίλοι στο Social | Παρακολούθηση στο Stub | Ανάγνωση στο Stub | Σε παύση |
+| `ro` | Distribuie activitatea în timp real | Prieteni pe Social | Urmăriți pe Stub | Citiți pe Stub | În pauză |
+| `hu` | Élő tevékenység megosztása | Ismerősök a Socialon | Megtekintés a Stubon | Olvasás a Stubon | Szüneteltetve |
 
 ## Footer, paging and errors
 

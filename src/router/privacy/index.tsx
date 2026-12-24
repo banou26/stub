@@ -122,7 +122,7 @@ const Privacy = () => (
       from the next post.
     </p>
     <p>
-      If you turn on Share live activity on Discord in <Link to="/settings#tracking">Settings, under Tracking</Link>,
+      If you turn on Share live activity in <Link to="/settings#tracking">Settings, under Tracking</Link>,
       and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it:
       the title, the episode, its picture, your playback progress and a link to the watch page. The link includes
       the selected source and the plugin addresses in your URL. A chapter you read in
@@ -131,7 +131,8 @@ const Privacy = () => (
       never where you are in the chapter. A title your choices keep out is not shared, as it would
       not be posted, and a change to them applies at once. Social can show that activity on Discord if you connected
       Discord there. If you turn on Share live activity with friends in Social, your Social friends can see this
-      activity even when Discord is paused or disconnected. It clears when playback ends or you leave the page,
+      activity even when Discord is paused or disconnected. You can change that choice from Friends on Social
+      in Tracking. Live activity clears when playback ends or you leave the page,
       and turning the switch off stops sharing.
     </p>
     <p>

@@ -1,7 +1,7 @@
 import type { Access } from '../../social'
 
 import { css } from '@emotion/react'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useId, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import FilterSelect, { chipsStyle, FilterChip } from '../../components/filter-select'
@@ -22,27 +22,52 @@ const style = css`
   /* a press that opens Social reads as the link it was */
   button.link { border: none; border-radius: 0; background: none; color: #f47521; font-weight: inherit; line-height: inherit; text-align: start; }
   button.link:hover { color: #ff8a3d; }
-  .discord {
-    display: flex;
-    flex-wrap: wrap;
+  .destination {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
     align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem 1rem;
+    gap: 1rem;
     padding-inline: 1.6rem;
+    overflow-wrap: anywhere;
     color: rgba(255, 255, 255, 0.74);
     font-size: 1.4rem;
   }
-  .discord[data-discord-state="expired"] { color: #ffbc85; }
-  .discord button.link { min-height: 3.2rem; padding: 0; font: inherit; font-weight: 600; cursor: pointer; }
-  .discord button.link:disabled { opacity: 0.7; cursor: wait; }
+  .destination > span { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
+  .destination strong { color: #fff; font-weight: 600; }
+  .destination[data-discord-state="expired"] { color: #ffbc85; }
+  .destination button.link { min-height: 3.2rem; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: end; }
+  .destination button.link:disabled { opacity: 0.7; cursor: wait; }
 `
+
+const ActivityDestination = ({ name, status, action, open, discord }: {
+  name: string
+  status: string
+  action: string
+  open: () => Promise<Access>
+  discord?: ReturnType<typeof discordState>
+}) => {
+  const id = useId()
+  const [busy, setBusy] = useState(false)
+  const press = () => {
+    setBusy(true)
+    void open().finally(() => setBusy(false))
+  }
+  return (
+    <div className="destination" role="group" aria-label={name} data-discord-state={discord}>
+      <span id={id}>
+        <strong>{name}</strong>
+        <span role="status">{status}</span>
+      </span>
+      <button type="button" className="link" aria-describedby={id} disabled={busy} onClick={press}>{action}</button>
+    </div>
+  )
+}
 
 const DiscordConnection = ({ access }: { access: Access }) => {
   const intl = useIntl()
-  const [busy, setBusy] = useState(false)
   const state = discordState(access)
   if (!state) return null
-  const status = state === 'expired' ? intl.formatMessage({ id: 'Discord sign-in expired', defaultMessage: 'Discord sign-in expired' })
+  const status = state === 'expired' ? intl.formatMessage({ id: 'Sign-in expired', defaultMessage: 'Sign-in expired' })
     : state === 'disconnected' ? intl.formatMessage({ id: 'Not connected', defaultMessage: 'Not connected' })
     : state === 'paused' ? intl.formatMessage({ id: 'Paused#live activity', defaultMessage: 'Paused', description: 'live activity' })
     : intl.formatMessage({ id: 'Connected#Discord account status', defaultMessage: 'Connected', description: 'Discord account status' })
@@ -50,16 +75,7 @@ const DiscordConnection = ({ access }: { access: Access }) => {
     : state === 'disconnected' ? intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })
     : intl.formatMessage({ id: 'Discord settings', defaultMessage: 'Discord settings' })
 
-  const open = () => {
-    setBusy(true)
-    void openDiscord(social, state).then(() => setBusy(false))
-  }
-  return (
-    <div className="discord" data-discord-state={state}>
-      <span role="status">{status}</span>
-      <button type="button" className="link" disabled={busy} onClick={open}>{action}</button>
-    </div>
-  )
+  return <ActivityDestination name="Discord" discord={state} status={status} action={action} open={() => openDiscord(social, state)}/>
 }
 
 /**
@@ -131,6 +147,8 @@ export const TrackingSection = () => {
   const unread = Boolean(ready?.posts.length && kindsAsked({ posted }).includes('read') && !ready.posts.includes('read'))
   const liveOn = livePressed ?? Boolean(ready && (ready.activity || ready.asked.includes('activity')))
   const liveAsked = Boolean(ready && !ready.activity && ready.asked.includes('activity'))
+  // Social 0.1.4 passes the hosted package's answer through without declaring this field.
+  const shown = ready?.activity && 'shownToFriends' in ready ? ready.shownToFriends : undefined
 
   return (
     <div css={[switchesStyle, style]}>
@@ -160,9 +178,21 @@ export const TrackingSection = () => {
       </div>
       <div className="group" data-setting="social-live">
         <Switch on={liveOn} set={pressLive} disabled={livePressed !== undefined}>
-          {intl.formatMessage({ id: 'Share live activity on Discord', defaultMessage: 'Share live activity on Discord' })}
+          {intl.formatMessage({ id: 'Share live activity', defaultMessage: 'Share live activity' })}
         </Switch>
         {liveAsked ? <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button> : undefined}
+        {liveOn && typeof shown === 'boolean' && (
+          <ActivityDestination
+            name={intl.formatMessage({ id: 'Friends on Social', defaultMessage: 'Friends on Social' })}
+            status={shown
+              ? intl.formatMessage({ id: 'On#live activity', defaultMessage: 'On', description: 'live activity' })
+              : intl.formatMessage({ id: 'Off#live activity', defaultMessage: 'Off', description: 'live activity' })}
+            action={shown
+              ? intl.formatMessage({ id: 'Change', defaultMessage: 'Change' })
+              : intl.formatMessage({ id: 'Turn on', defaultMessage: 'Turn on' })}
+            open={() => social.setup('apps')}
+          />
+        )}
         {liveOn && <DiscordConnection access={access}/>}
       </div>
       {liveOn && ready?.activity && (

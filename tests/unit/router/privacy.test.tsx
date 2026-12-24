@@ -69,9 +69,10 @@ test('recent titles follow the visitor’s access to Social posts, with a privat
 test('says what Post to FKN Social and watch party connections share', () => {
   const { host, text: page } = text()
   expect(page).toContain('stub posts to your Social page each time a save in a title\'s tracking row starts it, raises its episode count or completes it: the title, its cover, the episode and a link to its page on stub.')
-  expect(page).toContain('If you turn on Share live activity on Discord in Settings, under Tracking, and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it: the title, the episode, its picture, your playback progress and a link to the watch page. The link includes the selected source and the plugin addresses in your URL.')
+  expect(page).toContain('If you turn on Share live activity in Settings, under Tracking, and allow it on Social, stub sends what you are watching while it plays and for two minutes after you pause it: the title, the episode, its picture, your playback progress and a link to the watch page. The link includes the selected source and the plugin addresses in your URL.')
   expect(page).toContain('A title your choices keep out is not shared, as it would not be posted, and a change to them applies at once.')
   expect(page).toContain('If you turn on Share live activity with friends in Social, your Social friends can see this activity even when Discord is paused or disconnected.')
+  expect(page).toContain('You can change that choice from Friends on Social in Tracking.')
   expect(page).toContain('The invitation can appear on Discord and on the live activity card your friends see in Social.')
   expect(page).toContain('Stub keeps parties you start yourself private.')
   expect(page).toContain('Anyone with that link can join and follow your playback.')
