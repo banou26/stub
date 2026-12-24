@@ -23,7 +23,7 @@ import { SITE_STATUS_KEY } from '../src/tracking/site-status'
 import { ACCOUNT_RELEASES, FREE_RELEASES, SPEC_ACCOUNT_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { drawMontserrat } from './montserrat'
-import { workerFakes } from './worker-fakes'
+import { holdMissingSources, workerFakes } from './worker-fakes'
 
 // The title page as anime.fkn.app serves it, built and served the way tests/settings.spec.ts does: every
 // request that leaves this origin is refused, so the works are the season the bundled catalogue lists,
@@ -317,16 +317,19 @@ test('Back pressed as another title opened in the page draws the answer that gro
 const THIRD = 'ag:(anilist:900002)'
 
 test('a title no source lists an episode of keeps its Episodes heading, and says so once every source has answered, in the modal too', async ({ page }) => {
-  // four sources fetch what this rig refuses and never answer, so the message waits on their 30 s bound
   test.setTimeout(180_000)
+  const finishTitle = await holdMissingSources(page)
   await page.goto(`${origin}/title/${THIRD}`)
   await expect(heading(page)).toHaveText('Spec Third', { timeout: 30_000 })
   const episodes = page.locator('[data-episodes]')
   await expect(episodes.getByRole('heading', { name: 'Episodes' })).toBeVisible()
   await expect(episodes.locator('.episode.placeholder').first(), 'rows held while a source is out').toBeVisible()
+  await finishTitle()
   await expect(episodes.locator('.episodes')).toHaveText('No episodes found', { timeout: 45_000 })
+  const finishPreview = await holdMissingSources(page)
   await page.goto(`${origin}/media/${THIRD}`)
   await expect(modal(page).locator('.episode.placeholder').first()).toBeVisible({ timeout: 30_000 })
+  await finishPreview()
   await expect(modal(page).locator('.episodes')).toHaveText('No episodes found', { timeout: 45_000 })
 })
 
@@ -647,6 +650,8 @@ test('390 px wide, the title page holds its description collapsed with Expand un
 })
 
 test('in the preview, Relations and the episode list sit 4rem under what is above them, 2.5rem on a phone, held rows and drawn ones alike', async ({ page }) => {
+  // Six navigations across two sizes. Each view keeps its own readiness deadline.
+  test.setTimeout(180_000)
   // from the block above to what `selector` names, the episode rows or the rows held while a source is out
   const gap = (selector: string) => page.locator('.modal > .content').evaluate((content, selector) => {
     const target = content.querySelector(selector)!
@@ -657,9 +662,11 @@ test('in the preview, Relations and the episode list sit 4rem under what is abov
   }, selector)
   for (const [width, height, expected] of [[1440, 900, 40], [390, 844, 25]] as const) {
     await page.setViewportSize({ width, height })
+    const finishPreview = await holdMissingSources(page)
     await page.goto(`${origin}/media/${THIRD}`)
     await expect(modal(page).locator('.episode.placeholder').first()).toBeVisible({ timeout: 30_000 })
     expect((await gap('.episodes')).gap, `${width} px, held`).toBe(expected)
+    await finishPreview()
     await openModal(page)
     await expect(modal(page).locator('[data-relations]')).toBeVisible({ timeout: 30_000 })
     await expect(modal(page).locator('.episode:not(.placeholder)').first()).toBeVisible({ timeout: 30_000 })
@@ -1425,7 +1432,7 @@ test('a long list draws one page, and its controls move through it in place, at 
 
 test('paging a list that is all on screen to its short last page leaves the controls where they were', async ({ page }) => {
   for (const width of [1440, 390]) {
-    // at 390 px the controls end at 3,075 px, under the facts held for the sources this rig never answers
+    // At 390 px the controls can end at 3075 px while the facts load.
     await page.setViewportSize({ width, height: 3400 })
     await page.goto(`${origin}${LONG}`)
     const episodes = page.locator('[data-episodes]')
@@ -1620,14 +1627,14 @@ const expectPills = async (where: string, pills: Locator) => {
   expect(genre.text, `${where}: a genre's text is brighter than a tag's`).toBeGreaterThan(tag.text)
 }
 
-// STUB-359: AniList answers Spec Late five seconds after AniZip's title and episodes, and four sources fetch what this
-// rig refuses and never answer, so the marks wait on their 30 s bound. At 769 px, the widest rows still beside their
-// date, each title wraps and its content column meets the date's.
+// AniList answers Spec Late after AniZip's title and episodes. At 769 px, the widest
+// rows still beside their date, each title wraps and its content column meets the date's.
 for (const [width, height, language] of [[1280, 800, 'en'], [769, 900, 'en'], [769, 900, 'ar'], [390, 844, 'ar']] as const) {
   test(`${width} px wide in ${language}, a preview marks its sources loading, as a whole and on each episode row, until every one has answered, nothing moving as the marks go`, async ({ page }) => {
     test.setTimeout(120_000)
     await page.addInitScript(([key, value]) => localStorage.setItem(key!, value!), [LANGUAGE_KEY, language])
     await page.setViewportSize({ width, height })
+    const finishPreview = await holdMissingSources(page)
     await page.goto(`${origin}/media/${LATE}`)
     const name = language === 'en' ? 'Loading' : catalogues()[language]!['Loading']!
     const line = modal(page).locator('.hero .stack > .line')
@@ -1662,6 +1669,7 @@ for (const [width, height, language] of [[1280, 800, 'en'], [769, 900, 'en'], [7
     const held = await place()
 
     await expect(modal(page).locator('[data-relations] a.relation-card').first()).toBeVisible({ timeout: 30_000 })
+    await finishPreview()
     await expect(modal(page).getByRole('img', { name, exact: true })).toHaveCount(0, { timeout: 60_000 })
     expect(await place()).toEqual(held)
   })
@@ -1757,7 +1765,6 @@ test('a work opened from a search opens over its results, and closing it, or Bac
 })
 
 test('over a search, a picture pasted on the preview is left alone, and one pasted in the header\'s bar is one step', async ({ page }) => {
-  // the preview settles on the 30 s bound of the sources this rig refuses
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${origin}/`)
@@ -2325,7 +2332,6 @@ test.describe('a viewer in Japan', () => {
 
   // Disable the free Tubi edition to exercise the remaining Prime Video sign-in prompt.
   test('with nothing to play until the viewer signs in, the player\'s place asks, in the player\'s box on a wide window and grown to fit its rows on a phone', async ({ page }) => {
-    // asked once every source has answered, the last on its 30 s bound
     test.setTimeout(120_000)
     await page.addInitScript(key => localStorage.setItem(key, '["tubi"]'), DISABLED_SOURCES_KEY)
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -2359,7 +2365,6 @@ test.describe('a viewer in Japan', () => {
   })
 
   test('Play selects the built-in free Tubi edition before requesting a Prime sign-in', async ({ page }) => {
-    // The slowest fixture has a 30 second settlement deadline before Play can select.
     test.setTimeout(90_000)
     await page.goto(`${origin}/watch/${PRIME_FILM}/jw:900070-1`)
     await expect(page).toHaveURL(/\/jw:900070-1\/tubi:900070\.tm900070$/, { timeout: 60_000 })
@@ -2614,8 +2619,8 @@ test.describe('a viewer in Japan', () => {
   })
 })
 
-// AniList answers Spec Late Film, and JustWatch, the one source naming a place to watch it, forty seconds later, after
-// the rest have settled on their 30 s bound (tests/fake-fetch.ts); its joining turns the media unsettled again
+// JustWatch is the only place naming a source for Spec Late Film. Keep this reply
+// beyond the real 30 second deadline so the media becomes unsettled again.
 const LATE_FILM = 'ag:(anilist:900060)'
 
 test('390 px wide, a film\'s place to watch landing after its sources settled holds no place in the modal a second time', async ({ page }) => {
@@ -2646,13 +2651,14 @@ test('390 px wide, a film\'s place to watch landing after its sources settled ho
 })
 
 test('390 px wide, Relations\' held place goes once every source has answered and AniList named none', async ({ page }) => {
-  // four sources fetch what this rig refuses and never answer, so it waits on their 30 s bound
   test.setTimeout(180_000)
   await page.setViewportSize({ width: 390, height: 844 })
+  const finishTitle = await holdMissingSources(page)
   await page.goto(`${origin}/title/${THIRD}`)
   await expect(heading(page)).toHaveText('Spec Third', { timeout: 30_000 })
   const held = page.locator('.relations.placeholder')
   await expect(held, 'held while a source is out').toBeVisible()
+  await finishTitle()
   await expect(held).toHaveCount(0, { timeout: 45_000 })
   await expect(page.locator('[data-relations]')).toHaveCount(0)
   await expect(page.locator('[data-episodes] .episodes'), 'the control: every source has answered').toHaveText('No episodes found')
@@ -3413,7 +3419,7 @@ test('anime.fkn.app opens a book\'s page too, with its tracking row, and its pre
   expect(await bookRow(modal(page).locator('.tracking-compact')), 'the preview\'s row').toMatchObject({ trackers: ['anilist', 'mal', 'stub'], reading: 'Reading', words: ['Chapters'], of: '/ 232' })
 })
 
-// neither site asks AniList, so the page settles at the bound of the sources it does ask
+// Neither of these sites asks AniList.
 test('a book\'s address ends on the not-found page on movies.fkn.app and series.fkn.app', async ({ page }) => {
   test.setTimeout(180_000)
   for (const site of ['movies', 'series']) {

@@ -75,8 +75,7 @@ test.beforeEach(async ({ page }) => {
 
 const at = (host: string, path = '/') => `http://${host}:${port}${path}`
 
-// what waits on every release being known: sources this rig refuses never answer, so the season's listing settles on
-// their bound (ASK_BOUND_MS in src/worker/fanout.ts), 30 s after it is asked
+// A listing can settle only after the worker has heard from every source or reached its deadline.
 const SETTLED = { timeout: 45_000 }
 
 /** Wednesday 16 December 2026, 18:00 in Paris. */

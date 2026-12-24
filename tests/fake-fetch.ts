@@ -572,11 +572,16 @@ export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promis
 }
 
 /**
- * The relay's path in the rig, standing in for src/utils/fetch.ts: an answer above, else FKN's cloud, which every spec
- * refuses. FKN is loaded only here, so the worker's stand-in (./fake-browser-fetch.ts) reads the answers without it.
- * Every address it is asked is kept in the page's `specRelayed`, in the order asked, for a spec to read what was asked.
+ * These suites run offline. An address with no fixture has no data. Asking the absent
+ * broker for it would leave every lookup waiting for the worker's 30 second deadline.
+ * Tests of the pending state release their missing sources after checking that state.
  */
 export const fetch = async (input: RequestInfo | URL, init?: FetchInit) => {
-  ((globalThis as { specRelayed?: string[] }).specRelayed ??= []).push(input instanceof Request ? input.url : String(input))
-  return await answer(input, init) ?? (await import('@fkn/lib')).cloud.fetch(input, init)
+  const page = globalThis as { specRelayed?: string[], specMissingSources?: PromiseWithResolvers<void> }
+  const requested = page.specRelayed ??= []
+  requested.push(input instanceof Request ? input.url : String(input))
+  const response = await answer(input, init)
+  if (response) return response
+  await page.specMissingSources?.promise
+  return new Response(null, { status: 404 })
 }

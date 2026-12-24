@@ -17,7 +17,7 @@ import { DISPLAY_MODE_KEY } from '../src/router/search/display'
 import { DESKTOP, firstRowTitles } from '../scripts/capture-store'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
 import { drawMontserrat } from './montserrat'
-import { workerFakes } from './worker-fakes'
+import { holdMissingSources, workerFakes } from './worker-fakes'
 
 // One build served under four names, as Pages serves stub.fkn.app, anime.fkn.app, movies.fkn.app and
 // series.fkn.app: `*.localhost` stands in for fkn.app, and 127.0.0.1 is any other host, which shows
@@ -840,7 +840,6 @@ test('a title\'s address answers only on a site that keeps it', async ({ page })
   await expect(page.getByRole('heading', { level: 1, name: 'Squid Game' }), 'and series keeps a live-action show').toBeVisible()
   await page.goto(at('series.localhost', '/title/tmdb:209867-s1'))
   await expect(page.getByRole('textbox', { name: 'Search' }), 'the wait starts once series has drawn').toBeVisible()
-  // a source that never answers here holds the page to ASK_BOUND_MS: 30.4 s on both pages, 1 run each, 2026-10-31
   const settled = { timeout: 45_000 }
   await expect(page.getByText('404 No page found'), 'with every source answered, the wait ends').toBeVisible(settled)
   await expect(frieren).toHaveCount(0)
@@ -1732,10 +1731,11 @@ const areaDrawn = async (page: Page, width: number) => {
     await read(`${host}'s site menu`)
     await page.keyboard.press('Escape')
   }
+  const finishSearch = await holdMissingSources(page)
   await page.goto(at('stub.localhost', '/search?q=frieren&year=2026&season=FALL&status=RELEASING&category=ANIME&format=TV&format=OVA&genre=Action&genre=Science-Fiction&tag=Isekai'))
   await expect(page.locator('.heading-row .searching')).toBeVisible()
   await read('every filter, searching')
-  // a source that never answers here holds the search to ASK_BOUND_MS (30 s), as a title's 404 does above
+  await finishSearch()
   await expect(page.locator('.status')).toBeVisible({ timeout: 45_000 })
   await read('every filter')
   for (const path of ['/search', '/search?season=SPRING', '/search?year=2026', '/search?category=ANIME']) {

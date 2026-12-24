@@ -1,8 +1,33 @@
 // The browser rig's stand-in for the relay (tests/fake-fetch.ts) on WEBTOON's chapter pages: what WEBTOON answered,
 // recorded and trimmed (tests/fixtures/webtoon/pages/README.md), and nothing else on www.webtoons.com.
-import { expect, test } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 
-import { answer } from '../fake-fetch'
+import { answer, fetch as relay } from '../fake-fetch'
+
+const cloud = vi.hoisted(() => vi.fn(async () => new Response(null, { status: 503 })))
+vi.mock('@fkn/lib', () => ({ cloud: { fetch: cloud } }))
+
+test('missing relay fixtures finish locally, and only a requested loading state holds them', async () => {
+  const missing = 'https://missing.example.test/title'
+  const requests: string[] = []
+  vi.stubGlobal('specRelayed', requests)
+  try {
+    expect((await relay(missing)).status).toBe(404)
+    const wait = Promise.withResolvers<void>()
+    vi.stubGlobal('specMissingSources', wait)
+    const received = vi.fn()
+    const pending = relay(missing).then(received)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(received).not.toHaveBeenCalled()
+    expect(requests).toEqual([missing, missing])
+    wait.resolve()
+    await pending
+    expect(received).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 404 }))
+    expect(cloud).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 const READER = 'https://www.webtoons.com'
 const built = (path: string, title: number, episode: number) => `${READER}/${path}/x/x/x/viewer?title_no=${title}&episode_no=${episode}`
