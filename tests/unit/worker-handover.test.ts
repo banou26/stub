@@ -14,13 +14,19 @@ vi.stubGlobal('location', new URL('http://localhost/title/ag:(anilist:1)'))
 
 // every call the page makes on the worker's api, by name
 const handed = vi.hoisted(() => [] as [string, unknown[]][])
+const sessions = vi.hoisted(() => ({ resolvers: {}, received: [] as unknown[] }))
 vi.mock('../../src/worker/index?worker', () => ({ default: class {} }))
+vi.mock('../../src/tracking/site-sessions', () => ({ sessionResolvers: sessions.resolvers }))
 vi.mock('@fkn/lib', () => ({ relayWorker: async () => {} }))
 vi.mock('osra', () => ({
-  expose: async (_resolvers: unknown, { key }: { key: string }) => key !== 'yoga' ? undefined : new Proxy({}, {
-    // not thenable, as the awaited osra api is not
-    get: (_, name: string) => name === 'then' ? undefined : async (...args: unknown[]) => { handed.push([name, args]) },
-  }),
+  expose: async (resolvers: unknown, { key }: { key: string }) => {
+    if (key === 'sessions') sessions.received.push(resolvers)
+    if (key !== 'yoga') return
+    return new Proxy({}, {
+      // not thenable, as the awaited osra api is not
+      get: (_, name: string) => name === 'then' ? undefined : async (...args: unknown[]) => { handed.push([name, args]) },
+    })
+  },
 }))
 
 await import('../../src/worker')
@@ -29,6 +35,11 @@ const { writeMergeOrder } = await import('../../src/sources/merge-order')
 
 const languagesHanded = () => handed.filter(([name]) => name === 'setViewerLanguages').map(([, [languages]]) => languages)
 const mergeOrdersHanded = () => handed.filter(([name]) => name === 'setMergeOrder').map(([, [order]]) => order)
+
+test('the worker receives the page’s session handlers once', () => {
+  expect(sessions.received).toHaveLength(1)
+  expect(sessions.received[0]).toBe(sessions.resolvers)
+})
 
 test('the worker boots the catalogue once, with the saved merge order applied before the first pass', () => {
   const calls = handed.map(([name]) => name)

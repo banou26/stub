@@ -412,18 +412,20 @@ export const signInToTrakt = (): Promise<WindowSignIn> => {
 }
 
 type TrackerSignIns = Record<string, () => Promise<WindowSignIn>>
-const deviceSignIns: TrackerSignIns = {
+export const trackerSignIns: TrackerSignIns = {
+  anilist: signInToAniList,
   mal: signInToMyAnimeList,
   simkl: signInToSimkl,
   trakt: signInToTrakt,
   [CRUNCHYROLL_TRACKER_ID]: signInToCrunchyroll,
 }
 
-export const trackerSignIns: TrackerSignIns = { anilist: signInToAniList, ...deviceSignIns }
+// Reserve the width of the login action even while we cannot open its window.
+const pendingSignIns: Partial<TrackerSignIns> = { ...trackerSignIns, anilist: undefined }
 
 /** A title may be ready to display a Log in button before the FKN account is known. */
 export const trackerSignInChoices = {
-  read: () => links.choosing() ? deviceSignIns : trackerSignIns,
+  read: () => links.choosing() ? pendingSignIns : trackerSignIns,
   watch: links.watchChoice,
   // Existing browser and shared sign-ins stay local. A separate click opens
   // the tracker's own sign-in for FKN without disconnecting first.
@@ -535,11 +537,13 @@ export const signOutOfSite = async (site: TrackerSite, backend: FknBackend): Pro
   // A local connection can show Sign out before the account answers. Include the
   // saved sign-in here too, but never clear a different account that arrived later.
   const account = links.signal
+  const pendingLocal = site === 'anilist' && !links.ready() && localAniList()
+  if (pendingLocal) disconnectAndReload(site, { frames, connections })
   if (site === 'anilist' && !links.ready()) await links.settled()
   if (site === 'anilist' && !account.aborted && links.scope(site)) {
     // After falling back to Stub's saved session the old local marker can still
     // exist. Another app may have signed back in on the shared jar since then.
-    const clearShared = backend === 'cloud' && localAniList()
+    const clearShared = backend === 'cloud' && (pendingLocal || localAniList())
     if (connections.isConnected(site)) connections.disconnect(site)
     links.disconnect(site)
     sessionSync.post({ signedOut: site })
@@ -552,11 +556,13 @@ export const signOutOfSite = async (site: TrackerSite, backend: FknBackend): Pro
     siteStatuses.recordSignOut(site)
     return
   }
-  if (site === 'trakt') rotateTraktSessionGen()
-  await frames.ifAttached(site, async api => {
-    await (api as { clearSession?: () => Promise<void> }).clearSession?.()
-  })
-  disconnectAndReload(site, { frames, connections })
+  if (!pendingLocal) {
+    if (site === 'trakt') rotateTraktSessionGen()
+    await frames.ifAttached(site, async api => {
+      await (api as { clearSession?: () => Promise<void> }).clearSession?.()
+    })
+    disconnectAndReload(site, { frames, connections })
+  }
   if (backend !== 'cloud') return
   await clearCloudCookies(SITE_DOMAINS[site])
   siteStatuses.recordSignOut(site)

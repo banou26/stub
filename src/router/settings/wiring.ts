@@ -31,12 +31,8 @@ export const sites: AccountsProps['sites'] = {
   usesAccount: usesAccountSession,
   checkAccount: checkAccountSession,
   syncSignIn: trackerSignInChoices.sync,
-  watch: (site, listener) => {
-    const stop = watchSite(site, listener)
-    if (site !== 'anilist') return stop
-    const stopChoice = trackerSignInChoices.watch(listener)
-    return () => { stopChoice(); stop() }
-  },
+  watchSignInChoice: (site, listener) => site === 'anilist' ? trackerSignInChoices.watch(listener) : undefined,
+  watch: watchSite,
   signIn: site => site === 'tapas' ? signInToTapas() : trackerSignIns[site]!(),
   signOut: signOutOfSite,
 }

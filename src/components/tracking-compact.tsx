@@ -25,8 +25,11 @@ import OriginIcon from './origin-icon'
 import SaveProblems from './save-problems'
 import ScorePicker from './score-picker'
 
-/** The sign in a tracker offers, by tracker id. Called directly in the click, so a window can open. */
-export type SignIns = Record<string, () => Promise<WindowSignIn>>
+/**
+ * Call a tracker's sign-in action directly in the click so a window can open.
+ * A key without an action holds the button's place while the account loads.
+ */
+export type SignIns = Record<string, (() => Promise<WindowSignIn>) | undefined>
 
 const SIGN_IN_NOTES: Partial<Record<WindowSignIn, (name: string) => Said>> = {
   blocked: () => forPage.formatMessage({ id: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.', defaultMessage: 'The browser blocked the sign-in window: allow pop-ups, then press Log in again.' }),
@@ -931,12 +934,15 @@ const TrackingCompact = (
   const cannotTrack = (name: string, reason: Said) =>
     intl.formatMessage({ id: '{name} cannot track this media: {reason}', defaultMessage: '{name} cannot track this media: {reason}' }, { name, reason: wordsOf(reason) })
   const trackersLoading = intl.formatMessage({ id: 'Trackers loading', defaultMessage: 'Trackers loading' })
-  const slot = (id: string, child: ComponentChild, label?: string) => (
-    <span className={`slot${signIns[id] ? ' room' : ''}`} role={label ? 'img' : undefined} aria-label={label}>
-      {child}
-      {signIns[id] ? <span className="words" aria-hidden="true" data-reserve={intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}/> : undefined}
-    </span>
-  )
+  const slot = (id: string, child: ComponentChild, label?: string) => {
+    const room = Object.hasOwn(signIns, id)
+    return (
+      <span className={`slot${room ? ' room' : ''}`} role={label ? 'img' : undefined} aria-label={label}>
+        {child}
+        {room ? <span className="words" aria-hidden="true" data-reserve={intl.formatMessage({ id: 'Log in', defaultMessage: 'Log in' })}/> : undefined}
+      </span>
+    )
+  }
   const loadingSlot = (id: string, label?: string) => slot(id, label ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined, label)
   // what a screen reader hears once a save settles
   const heard = ({ name, outcome, fields, error }: Settled & { name: string }) =>

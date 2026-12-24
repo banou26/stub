@@ -635,6 +635,29 @@ describe('a connected tracking site whose session stub learned is signed out', (
     expect(open).not.toHaveBeenCalled()
   })
 
+  test('a local AniList card picks up the sync action when FKN finishes checking the account', () => {
+    const listeners = new Set<() => void>()
+    let ready = false
+    const sites: AccountsProps['sites'] = {
+      ...fakeSites(['anilist']),
+      syncSignIn: site => site === 'anilist' && ready ? async () => 'closed' : undefined,
+      watchSignInChoice: (site, listener) => {
+        if (site !== 'anilist') return
+        listeners.add(listener)
+        return () => { listeners.delete(listener) }
+      },
+    }
+    const { row } = render({ sites, status: signedInTo('anilist') })
+    expect(labels(row('anilist'))).toEqual(['Sign out'])
+    act(() => {
+      ready = true
+      for (const update of listeners) update()
+    })
+    expect(labels(row('anilist'))).toEqual(['Sign out', 'Sign in to sync'])
+    unmount(hosts.pop()!)
+    expect(listeners.size).toBe(0)
+  })
+
   test('Settings waits for the saved tracker check before offering a device-only sign-in', async () => {
     const checking = Promise.withResolvers<void>()
     const sites = {

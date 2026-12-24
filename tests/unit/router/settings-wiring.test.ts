@@ -46,15 +46,26 @@ const { crunchyroll, prime, sites, status } = await import('../../../src/router/
 
 beforeEach(() => { for (const call of Object.values(calls)) call.mockClear() })
 
+test('finishing the sign-in choice does not cancel a pause review or history import', () => {
+  const cancel = vi.fn()
+  const stop = sites.watch('anilist', cancel)
+  try {
+    for (const [changed] of calls.watchChoice.mock.calls) changed()
+    expect(cancel).not.toHaveBeenCalled()
+  } finally {
+    stop()
+  }
+})
+
 test('only AniList follows changes to the sign-in window while Settings is open', () => {
   const stop = vi.fn()
   calls.watchChoice.mockReturnValueOnce(stop)
   const update = vi.fn()
-  sites.watch('mal', () => {})()
-  const unwatch = sites.watch('anilist', update)
+  expect(sites.watchSignInChoice?.('mal', update)).toBeUndefined()
+  const unwatch = sites.watchSignInChoice?.('anilist', update)
   expect(calls.watchChoice).toHaveBeenCalledExactlyOnceWith(update)
   expect(stop).not.toHaveBeenCalled()
-  unwatch()
+  unwatch?.()
   expect(stop).toHaveBeenCalledOnce()
 })
 

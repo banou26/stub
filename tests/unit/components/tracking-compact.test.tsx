@@ -692,6 +692,8 @@ describe('a tracker that has not answered yet', () => {
       return words && [words.getAttribute('data-reserve'), words.getAttribute('aria-hidden')]
     }
     expect(['anilist', 'mal', 'stub'].map(id => room(chip(host, id)))).toEqual([['Log in', 'true'], ['Log in', 'true'], null])
+    const pending = render({ signIns: { ...signIns, anilist: undefined } }).host
+    expect(room(chip(pending, 'anilist')), 'still choosing the sign-in window').toEqual(['Log in', 'true'])
     expect(named(host, 'MyAnimeList loading').querySelector('[data-icon="LoaderCircle"]'), 'its spinner over them').toBeTruthy()
     expect(chip(host, 'mal').querySelector('input, button.login-button'), 'and nothing to press').toBeNull()
 

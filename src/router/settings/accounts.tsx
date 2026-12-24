@@ -42,6 +42,8 @@ export type AccountsProps = {
     checkAccount?: (site: TrackerSite) => Promise<void> | undefined
     /** A separate window when the regular action uses a local sign-in. */
     syncSignIn?: (site: TrackerSite) => (() => Promise<WindowSignIn>) | undefined
+    /** A change of available actions alone must not invalidate a review or an import. */
+    watchSignInChoice?: (site: TrackerSite, listener: () => void) => (() => void) | undefined
     watch: (site: TrackerSite, listener: () => void) => () => void
     /** Opens the sign-in window, so it is called first thing in the click. */
     signIn: (site: TrackerSite) => Promise<WindowSignIn>
@@ -271,7 +273,10 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
       void pending?.then(settled, settled)
     }
     refresh()
-    return sites.watch(site, () => { if (mounted.current) refresh() })
+    const update = () => { if (mounted.current) refresh() }
+    const stop = sites.watch(site, update)
+    const stopChoice = sites.watchSignInChoice?.(site, update)
+    return () => { stopChoice?.(); stop() }
   }, [sites, site, canConnect])
 
   const settle = () => {

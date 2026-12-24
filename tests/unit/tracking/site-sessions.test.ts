@@ -594,7 +594,7 @@ describe('FKN-managed tracker sign-ins', () => {
     const stop = trackerSignInChoices.watch(() => offered.push(!!trackerSignInChoices.read().anilist))
     switchAccount()
     await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
-    expect(trackerSignInChoices.read().anilist).toBeUndefined()
+    expect(trackerSignInChoices.read()).toHaveProperty('anilist', undefined)
     expect(trackerSignInChoices.read().mal).toBe(trackerSignIns.mal)
     switchAccount(['anilist'])
     await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(3))
@@ -621,6 +621,7 @@ describe('FKN-managed tracker sign-ins', () => {
     const clear = vi.fn(async () => {})
     attach.mockResolvedValue({ clearCookies: clear })
     const leaving = signOutOfSite('anilist', backend)
+    expect(isSiteConnected('anilist'), 'the local connection closes before the account answers').toBe(false)
     opening.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '2', sealedAt: 'now' })
     await leaving
     expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced' }))
