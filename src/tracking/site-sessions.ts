@@ -197,6 +197,8 @@ sessionSync.onMessage(site => {
   frames.reload(site)
 })
 
+const trackerConnection = () => ({ frames, connections, useExisting: isExtensionExposed() })
+
 /** Opens anilist.co's sign-in page in an FKN window. Call it directly in the click handler. */
 export const signInToAniList = (): Promise<WindowSignIn> =>
   signInAndConnect(
@@ -207,7 +209,7 @@ export const signInToAniList = (): Promise<WindowSignIn> =>
       permissions: [{ category: 'evaluation', reason: ANILIST_REASON }],
       isSignedIn: login => anilistSignedIn(login, anilistPageScript),
     }),
-    { frames, connections },
+    trackerConnection(),
   ).then(rememberSignIn(siteStatuses, 'anilist'))
 
 /** Opens myanimelist.net's sign-in page in an FKN window. Call it directly in the click handler. */
@@ -221,7 +223,7 @@ export const signInToMyAnimeList = (): Promise<WindowSignIn> =>
       width: MAL_WINDOW_WIDTH,
       isSignedIn: login => malSignedIn(login, malPageScript),
     }),
-    { frames, connections },
+    trackerConnection(),
   ).then(rememberSignIn(siteStatuses, 'mal'))
 
 /** Open Simkl's own profile link from the click that connects the tracker. */
@@ -234,7 +236,7 @@ export const signInToSimkl = (): Promise<WindowSignIn> =>
       permissions: [{ category: 'evaluation', reason: SIMKL_REASON }],
       isSignedIn: simklSignedIn,
     }),
-    { frames, connections },
+    trackerConnection(),
   ).then(rememberSignIn(siteStatuses, 'simkl'))
 
 /** Opens Crunchyroll's sign-in page in an FKN window. Call it directly in the click handler. */
@@ -247,7 +249,7 @@ export const signInToCrunchyroll = (): Promise<WindowSignIn> =>
       permissions: [{ category: 'evaluation', reason: CRUNCHYROLL_REASON }],
       isSignedIn: crunchyrollSignedIn,
     }),
-    { frames, connections },
+    trackerConnection(),
   ).then(rememberSignIn(siteStatuses, 'crunchyroll'))
 
 /** Opens app.trakt.tv in an FKN window and drives Trakt login and Google assists. Call it directly in the click handler. */
@@ -256,7 +258,7 @@ export const signInToTrakt = (): Promise<WindowSignIn> => {
   return signInAndConnect(
     'trakt',
     () => signInWithAdapter(createTraktAuthAdapter()),
-    { frames, connections },
+    trackerConnection(),
   ).then(rememberSignIn(siteStatuses, 'trakt'))
 }
 
@@ -293,7 +295,7 @@ const popupOn = (url: string): Promise<WindowSignIn> => {
  * in. Call it directly in the click handler. Throws for an id naming no episode.
  */
 export const logInToTapas = (id: string): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasLoginAdapter(id).entryUrl) : signInWithAdapter(createTapasLoginAdapter(id)), { frames, connections })
+  signInAndConnect('tapas', () => isExtensionExposed() ? popupOn(createTapasLoginAdapter(id).entryUrl) : signInWithAdapter(createTapasLoginAdapter(id)), { frames, connections, useExisting: true })
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /**
@@ -336,7 +338,7 @@ const SIGN_IN_EPISODE = 'en.solo_leveling_comic-2095753'
  * directly in the click handler.
  */
 export const signInToTapas = (): Promise<WindowSignIn> =>
-  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(SIGN_IN_EPISODE)), { frames, connections })
+  signInAndConnect('tapas', () => signInWithAdapter(createTapasLoginAdapter(SIGN_IN_EPISODE)), trackerConnection())
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /** The sites stub reaches with the viewer's own session and whose card in Settings signs in and out, by stub's name for them. */

@@ -111,6 +111,8 @@ export const signInWithAdapter = (adapter: AuthAdapter): Promise<WindowSignIn> =
       return 'unsupported'
     }
     if (outcome.status === 'not-ready') return 'unsupported'
+    // The transport can report the window closing before its closed event reaches the caller.
+    if (outcome.error instanceof Error && outcome.error.message === 'osra: connection closed') return 'closed'
     if (!opened && isTerminalError(outcome.error)) return 'closed'
     throw outcome.error
   })

@@ -138,18 +138,18 @@ export const siteSessionResolvers = (
 /**
  * A sign in through a window, and what follows it.
  *
- * Whatever the viewer did in the window, short of the browser refusing to open it, the site is
- * connected here and its session page loaded afresh, so every answer is read again: signed in when
- * they were, signed out when they closed the window first. `unsupported` connects too: the extension
- * opens no such window, and its frames run on the browser's own session for the site.
+ * A cloud tracker confirms its viewer in the window. Connect can also use a session that
+ * already exists in the browser, even when the extension cannot open a sign-in window.
  */
 export const signInAndConnect = (
   site: string,
   signIn: () => Promise<WindowSignIn>,
-  { frames, connections }: { frames: Pick<SessionFrames<unknown>, 'reload'>, connections: Connections },
+  { frames, connections, useExisting = false }: {
+    frames: Pick<SessionFrames<unknown>, 'reload'>, connections: Connections, useExisting?: boolean
+  },
 ): Promise<WindowSignIn> =>
   signIn().then(outcome => {
-    if (outcome !== 'blocked') {
+    if (outcome === 'authed' || (useExisting && outcome !== 'blocked')) {
       connections.connect(site)
       frames.reload(site)
     }

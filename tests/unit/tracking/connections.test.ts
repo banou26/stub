@@ -203,13 +203,14 @@ describe('a sign in', () => {
     expect(reload).toHaveBeenCalledWith('anilist')
   })
 
-  // a read can still be pending when the viewer closes a window they already signed in through; the
-  // extension opens no window at all and its frame runs on the browser's own session
-  test.each(['closed', 'unsupported'] as const)('connects on %s too, and the answer read next says which', async outcome => {
+  test.each(['closed', 'unsupported'] as const)('only an explicit browser connection can use an existing session on %s', async outcome => {
     const { frames, reload } = fakeFrames()
     const connections = pageConnections()
 
     await signInAndConnect('anilist', async () => outcome, { frames, connections })
+    expect(connections.isConnected('anilist')).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
+    await signInAndConnect('anilist', async () => outcome, { frames, connections, useExisting: true })
     expect(connections.isConnected('anilist')).toBe(true)
     expect(reload).toHaveBeenCalledTimes(1)
   })

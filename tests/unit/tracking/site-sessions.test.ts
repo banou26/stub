@@ -91,6 +91,13 @@ const closedWindow = () => {
   return { login: { backend: () => 'cloud' as const, goto, closed: Promise.resolve(), close: async () => {}, on: vi.fn() }, goto }
 }
 
+const confirmedAniListWindow = () => ({
+  ...closedWindow().login,
+  closed: new Promise<void>(() => {}),
+  locator: () => ({ exists: async () => true }),
+  evaluate: async () => true,
+})
+
 describe("MyAnimeList's session on this device", () => {
   test('its sign in opens myanimelist.net\'s own sign-in form in an FKN window, asking for evaluation up front', async () => {
     const { trackerSignIns } = await load()
@@ -107,7 +114,7 @@ describe("MyAnimeList's session on this device", () => {
       permissions: [{ category: 'evaluation', reason: 'Read and update your MyAnimeList list with your own myanimelist.net session' }],
     })
     expect(window.goto).toHaveBeenCalledWith('https://myanimelist.net/login.php?from=%2Fabout.php', expect.objectContaining({ waitUntil: 'commit' }))
-    expect(JSON.parse(stored.get('stub.sessions')!), 'connected here, so its answer is read').toEqual(['mal'])
+    expect(stored.has('stub.sessions')).toBe(false)
   })
 
   test('on the cloud its hidden frame is an empty page at the hover fragment, running the MyAnimeList page script, addressed to myanimelist.net', async () => {
@@ -160,7 +167,7 @@ describe("MyAnimeList's session on this device", () => {
 })
 
 describe("Simkl's session on this device", () => {
-  test('only connects from the sign-in action and asks for access to Simkl alone', async () => {
+  test('asks for access to Simkl alone and waits for confirmation before connecting', async () => {
     const { trackerSignIns, sessionResolvers } = await load()
     expect(await sessionResolvers.call('simkl', 'whoami', null)).toEqual({ kind: 'not-connected' })
     expect(attach).not.toHaveBeenCalled()
@@ -171,7 +178,7 @@ describe("Simkl's session on this device", () => {
       domains: ['simkl.com'], cookies: 'persistent', permissions: [expect.objectContaining({ category: 'evaluation' })],
     }))
     expect(window.goto).toHaveBeenCalledWith('https://simkl.com/my/', expect.objectContaining({ waitUntil: 'commit' }))
-    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['simkl'])
+    expect(stored.has('stub.sessions')).toBe(false)
   })
 
   test('keeps the profile ID out of stored status and disconnects the account on sign-out', async () => {
@@ -205,7 +212,7 @@ describe("Trakt's session on this device", () => {
       permissions: [{ category: 'interaction', reason: TRAKT_LOGIN_INTERACTION_REASON }],
     })
     expect(window.goto).toHaveBeenCalledWith('https://app.trakt.tv/', expect.objectContaining({ waitUntil: 'commit' }))
-    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['trakt'])
+    expect(stored.has('stub.sessions')).toBe(false)
   })
 
   test('its sign in clicks the homepage Login button and resolves authed via severity-0 signed-in markers', async () => {
@@ -716,8 +723,8 @@ describe('two tabs', () => {
 
   test('an AniList sign out in one reads AniList again in the other, which stops reaching it even after its own sign in', async () => {
     const [one, other] = await twoTabs()
-    attach.mockResolvedValueOnce(closedWindow().login)
-    await other.act(() => other.trackerSignIns.anilist!())
+    attach.mockResolvedValueOnce(confirmedAniListWindow())
+    expect(await other.act(() => other.trackerSignIns.anilist!())).toBe('authed')
     one.hears()
     const reread = vi.fn()
     other.sessionResolvers.watch('anilist', reread)
@@ -788,9 +795,8 @@ describe('which jar a session runs on', () => {
 
   test('the control: with no extension, both run on the cloud jar', async () => {
     const { sessionResolvers, trackerSignIns } = await load()
-    const window = closedWindow()
-    attach.mockResolvedValueOnce(window.login)
-    await trackerSignIns.anilist!()
+    attach.mockResolvedValueOnce(confirmedAniListWindow())
+    expect(await trackerSignIns.anilist!()).toBe('authed')
     expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ window: {}, cookies: 'persistent' }))
 
     const page = hiddenFrame()
@@ -866,7 +872,7 @@ describe('signing out of a site', () => {
     expect(stored.get('stub.site-status'), 'nothing remembered').toBeUndefined()
   })
 
-  test("Tapas's Sign in in Settings is its log in window, returning to a free episode, connecting Tapas; with the extension it only connects", async () => {
+  test("Tapas's Sign in in Settings is its log in window, returning to a free episode, leaving a canceled sign-in disconnected; with the extension it only connects", async () => {
     const { signInToTapas } = await load()
     const goto = vi.fn(async (_url: string, _options?: unknown) => {})
     attach.mockResolvedValueOnce({ backend: () => 'cloud' as const, goto, closed: Promise.resolve(), close: async () => {}, on: vi.fn(), locator: () => ({ exists: async () => false }) })
@@ -874,7 +880,7 @@ describe('signing out of a site', () => {
     expect(attach, 'opened in the click').toHaveBeenCalledWith({ window: {}, domains: ['tapas.io', 'www.facebook.com', 'accounts.google.com'], cookies: 'persistent' })
     expect(await ending).toBe('closed')
     expect(goto).toHaveBeenCalledWith('https://tapas.io/account/signin?from=https://tapas.io/episode/2095753', expect.objectContaining({ waitUntil: 'commit' }))
-    expect(JSON.parse(stored.get('stub.sessions')!)).toEqual(['tapas'])
+    expect(stored.has('stub.sessions')).toBe(false)
 
     stored.delete('stub.sessions')
     extension.exposed = true
@@ -942,6 +948,35 @@ describe('signing out of a site', () => {
 })
 
 describe('signing in to a site', () => {
+  test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('a closed %s login must not connect a new cloud tracker', async site => {
+    const { trackerSignIns, sessionResolvers, isSiteConnected } = await load()
+    attach.mockResolvedValueOnce(closedWindow().login)
+    expect(await trackerSignIns[site]!()).toBe('closed')
+    expect(isSiteConnected(site)).toBe(false)
+    expect(stored.has('stub.sessions')).toBe(false)
+    expect(await sessionResolvers.call(site, 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).toHaveBeenCalledOnce()
+  })
+
+  test('a refused AniList cloud window does not connect a tracker on reload', async () => {
+    const { trackerSignIns } = await load()
+    const { FrameWindowRefusedError } = await import('@fkn/lib')
+    attach.mockRejectedValueOnce(new FrameWindowRefusedError('jar-unreachable'))
+    expect(await trackerSignIns.anilist!()).toBe('unsupported')
+    expect((await load()).isSiteConnected('anilist')).toBe(false)
+  })
+
+  test('canceling a new login leaves an existing AniList viewer alone', async () => {
+    const { trackerSignIns, isSiteConnected, watchSite } = await load()
+    stored.set('stub.sessions', '["anilist"]')
+    const changed = vi.fn()
+    watchSite('anilist', changed)
+    attach.mockResolvedValueOnce(closedWindow().login)
+    expect(await trackerSignIns.anilist!()).toBe('closed')
+    expect(isSiteConnected('anilist')).toBe(true)
+    expect(changed).not.toHaveBeenCalled()
+  })
+
   test('a sign-in that ends signed in is remembered as signed in', async () => {
     const { trackerSignIns } = await load()
     const close = vi.fn(async () => {})

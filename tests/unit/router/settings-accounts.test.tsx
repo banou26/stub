@@ -86,9 +86,9 @@ const render = (overrides: Partial<AccountsProps> = {}) => {
 const chip = (row: HTMLElement) => row.querySelector('.state')?.textContent
 
 /** Stub remembers the viewer signed in to `site`, so its row offers the sign out. */
-const signedInTo = (site: StatusSite) => {
+const signedInTo = (...sites: StatusSite[]) => {
   const remembered = fakeStatus()
-  remembered.statuses.record(site, 'signed-in', NOW)
+  for (const site of sites) remembered.statuses.record(site, 'signed-in', NOW)
   return remembered.status
 }
 
@@ -254,10 +254,16 @@ test('foundSignedIn says whether stub last found the viewer signed in to a strea
 })
 
 describe('AniList and MyAnimeList', () => {
+  test('an old connection flag without a confirmed cloud login still offers Sign in', () => {
+    const { row } = render({ sites: fakeSites(['anilist']) })
+    expect(button(row('anilist'), 'Sign in')).toBeTruthy()
+    expect(button(row('anilist'), 'Sign out')).toBeFalsy()
+  })
+
   test('a site connected here offers Sign out, which disconnects it after asking', async () => {
     const sites = fakeSites(['anilist'])
-    const { row } = render({ sites })
-    expect(chip(row('anilist')), 'nothing learned yet').toBeUndefined()
+    const { row } = render({ sites, status: signedInTo('anilist') })
+    expect(chip(row('anilist'))).toBe('Signed in')
     expect(chip(row('mal'))).toBe('Not connected')
 
     await act(async () => { button(row('anilist'), 'Sign out')!.click() })
@@ -271,11 +277,14 @@ describe('AniList and MyAnimeList', () => {
 
   test('a site not connected offers Sign in, opened inside the click', async () => {
     const sites = fakeSites()
-    const { row } = render({ sites })
+    const { status, statuses } = fakeStatus()
+    const { row } = render({ sites, status })
     await act(async () => { button(row('mal'), 'Sign in')!.click() })
     expect(sites.signIn).toHaveBeenCalledWith('mal')
     await flush()
-    expect(chip(row('mal'))).toBeUndefined()
+    expect(button(row('mal'), 'Sign out')).toBeFalsy()
+    await act(async () => statuses.record('mal', 'signed-in', NOW))
+    expect(chip(row('mal'))).toBe('Signed in')
     expect(button(row('mal'), 'Sign out')).toBeTruthy()
   })
 
@@ -292,10 +301,12 @@ describe('AniList and MyAnimeList', () => {
 describe('Tapas', () => {
   test('on the cloud, not connected, offers Sign in inside the click; connected, Sign out once asked twice, which every fkn.app app follows', async () => {
     const sites = fakeSites()
-    const { row } = render({ sites })
+    const { status, statuses } = fakeStatus()
+    const { row } = render({ sites, status })
     expect(chip(row('tapas'))).toBe('Not connected')
     await act(async () => { button(row('tapas'), 'Sign in')!.click() })
     expect(sites.signIn).toHaveBeenCalledWith('tapas')
+    await act(async () => statuses.record('tapas', 'signed-in', NOW))
     await flush()
 
     await act(async () => { button(row('tapas'), 'Sign out')!.click() })
@@ -391,7 +402,7 @@ test('while it is not known yet whether the extension runs, no site offers an ac
 
 describe('for a screen reader', () => {
   test('each sign out is named for its site', () => {
-    const { row } = render({ sites: fakeSites(['anilist']), status: signedInTo('crunchyroll') })
+    const { row } = render({ sites: fakeSites(['anilist']), status: signedInTo('crunchyroll', 'anilist') })
     expect(button(row('crunchyroll'), 'Sign out')!.getAttribute('aria-label')).toBe('Sign out of Crunchyroll')
     expect(button(row('anilist'), 'Sign out')!.getAttribute('aria-label')).toBe('Sign out of AniList')
 
@@ -707,7 +718,7 @@ describe('in English, word for word', () => {
 
   test('a sign out that failed says what went wrong and what to do', async () => {
     const failing = async () => { throw new Error('FKN did not answer') }
-    const { row } = render({ status: signedInTo('crunchyroll'), crunchyroll: { signIn: async () => 'authed', signOut: failing }, sites: { ...fakeSites(['anilist']), signOut: failing } })
+    const { row } = render({ status: signedInTo('crunchyroll', 'anilist'), crunchyroll: { signIn: async () => 'authed', signOut: failing }, sites: { ...fakeSites(['anilist']), signOut: failing } })
     for (const site of ['crunchyroll', 'anilist']) {
       await act(async () => { button(row(site), 'Sign out')!.click() })
       await act(async () => { button(row(site), 'Yes, sign out')!.click() })

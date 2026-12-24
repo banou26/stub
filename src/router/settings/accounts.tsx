@@ -239,7 +239,8 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
   const [note, setNote] = useState<Note>()
   const mounted = useMounted()
   const remembered = useSiteStatus(status, site)
-  const signedIn = connected && remembered?.state !== 'signed-out'
+  // Older versions also stored a connection when a cloud login was canceled.
+  const signedIn = connected && (backend === 'cloud' ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
 
   useEffect(() => {
     setConnected(sites.isConnected(site))

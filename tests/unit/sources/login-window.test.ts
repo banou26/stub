@@ -122,6 +122,13 @@ describe('opening the window', () => {
     expect(await signIn(async () => false)).toBe('blocked')
   })
 
+  test('closing the window while the first navigation is waiting ends the sign-in cleanly', async () => {
+    const { login, goto } = fakeWindow()
+    goto.mockRejectedValue(new Error('osra: connection closed'))
+    attach.mockResolvedValue(login)
+    expect(await signIn(async () => false)).toBe('closed')
+  })
+
   test.each([
     ['the extension backend', () => new ExtensionOperationUnsupportedError('attachWindow', 3, 'window mode is served by the cloud backend')],
     ['the window itself', () => new FrameWindowRefusedError('jar-unreachable')],
