@@ -151,12 +151,17 @@ const BREAKING_BAD_ANSWER = { data: { title: { ...BREAKING_BAD_TITLE, cast: { ed
 const many = <T>(count: number, make: (number: number) => T) => Array.from({ length: count }, (_, index) => make(index + 1))
 
 const SEQUEL = { id: 900001, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Sequel' }, description: 'The journey goes on. '.repeat(100) }
-// with the description and facts only AniList gives
+// These two layout fixtures need a date as well as a title. Otherwise three
+// catalogues wait the whole 30 seconds for metadata that will never arrive.
 const LATE = {
   id: 900010, idMal: 900010, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Late', native: 'スペック・レイト' },
+  startDate: { year: 2023, month: 9, day: 29 },
   description: 'It comes late. '.repeat(60), duration: 24, source: 'MANGA', genres: ['Drama', 'Mystery', 'Psychological'], tags: many(30, number => ({ name: `Spec Tag ${number}` })),
 }
-const THIRD = { id: 900002, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Third' }, description: 'And on again. '.repeat(80) }
+const THIRD = {
+  id: 900002, type: 'ANIME', format: 'TV', status: 'FINISHED', title: { english: 'Spec Third' },
+  startDate: { year: 2025, month: 4, day: 4 }, description: 'And on again. '.repeat(80),
+}
 // short lines, so a description is as tall at any width and in any font, the two last beside sixty genres
 const lines = (count: number) => many(count, number => `Line ${number}.`).join('<br>')
 const TALL_FACTS = { genres: many(60, number => `Spec Genre ${number}`) }
@@ -431,6 +436,7 @@ const TMDB: Record<string, string> = {
 // answers itself through the page's `specWebtoon`; and Tapas four episodes' pages, a missing episode's 404, and no other
 // episode but those a spec answers itself through the page's `specTapas`.
 export const answer = async (input: RequestInfo | URL, init?: FetchInit): Promise<Response | undefined> => {
+  if (typeof input === 'string' && input.startsWith('https://kitsu.io/api/edge/mappings?')) return Response.json({ data: [] })
   if (input === 'https://api.simkl.com/redirect?to=simkl&anilist=900040') {
     return new Response(null, { status: 301, headers: { location: 'https://simkl.com/anime/40002/spec-rated' } })
   }

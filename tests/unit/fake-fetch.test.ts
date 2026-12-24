@@ -7,6 +7,11 @@ import { answer, fetch as relay } from '../fake-fetch'
 const cloud = vi.hoisted(() => vi.fn(async () => new Response(null, { status: 503 })))
 vi.mock('@fkn/lib', () => ({ cloud: { fetch: cloud } }))
 
+test('the offline catalogue has no Kitsu mapping for the fictional AniList titles', async () => {
+  const url = 'https://kitsu.io/api/edge/mappings?filter%5BexternalSite%5D=anilist%2Fanime&filter%5BexternalId%5D=900002&include=item'
+  expect(await (await answer(url))?.json()).toEqual({ data: [] })
+})
+
 test('missing relay fixtures finish locally, and only a requested loading state holds them', async () => {
   const missing = 'https://missing.example.test/title'
   const requests: string[] = []
