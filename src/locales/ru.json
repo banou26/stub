@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "Начинать совместный просмотр и делиться приглашениями в текущей активности",
   "Status": "Статус",
   "Sticker": "Стикер",
+  "Storage unavailable. Try a regular tab.": "Хранилище недоступно. Попробуйте открыть обычную вкладку.",
   "Stub: some changes have not reached your FKN account yet.": "Stub: часть изменений ещё не попала в ваш аккаунт FKN.",
   "Stub: your FKN account's list is locked on this device": "Stub: список вашего аккаунта FKN заблокирован на этом устройстве",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: на этом устройстве до входа {count, plural, one {сохранена {count} запись} few {сохранены {count} записи} many {сохранено {count} записей} other {сохранено {count} записи}}",

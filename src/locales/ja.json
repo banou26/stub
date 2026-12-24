@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "ウォッチパーティーを開始し、視聴状況に招待リンクを表示",
   "Status": "ステータス",
   "Sticker": "スタンプ",
+  "Storage unavailable. Try a regular tab.": "ストレージを使用できません。通常のタブでお試しください。",
   "Stub: some changes have not reached your FKN account yet.": "Stub：一部の変更はまだ FKN アカウントに届いていません。",
   "Stub: your FKN account's list is locked on this device": "Stub：FKN アカウントのリストはこのデバイスでロックされています",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub：サインイン前にこのデバイスに{count, plural, other {{count}件のエントリー}}を保存しました",

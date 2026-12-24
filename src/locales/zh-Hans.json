@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "发起一起看并在实时动态中分享邀请链接",
   "Status": "状态",
   "Sticker": "贴纸",
+  "Storage unavailable. Try a regular tab.": "存储空间不可用。请在普通标签页中重试。",
   "Stub: some changes have not reached your FKN account yet.": "Stub：部分更改还没有同步到你的 FKN 账号。",
   "Stub: your FKN account's list is locked on this device": "Stub：你的 FKN 账号列表在此设备上已锁定",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub：登录前在此设备上保存了{count, plural, other {{count}个条目}}",

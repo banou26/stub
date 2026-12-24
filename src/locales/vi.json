@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "Bắt đầu xem chung và chia sẻ lời mời trong hoạt động trực tiếp của bạn",
   "Status": "Trạng thái",
   "Sticker": "Nhãn dán",
+  "Storage unavailable. Try a regular tab.": "Không thể dùng bộ nhớ. Hãy thử trong thẻ thông thường.",
   "Stub: some changes have not reached your FKN account yet.": "Stub: một số thay đổi chưa đến tài khoản FKN của bạn.",
   "Stub: your FKN account's list is locked on this device": "Stub: danh sách trong tài khoản FKN của bạn đang bị khóa trên thiết bị này",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: {count, plural, one {{count} mục} other {{count} mục}} đã được lưu trên thiết bị này trước khi bạn đăng nhập",

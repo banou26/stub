@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "Rozpoczynaj wspólne oglądanie i udostępniaj zaproszenia w aktywności na żywo",
   "Status": "Status",
   "Sticker": "Naklejka",
+  "Storage unavailable. Try a regular tab.": "Pamięć jest niedostępna. Spróbuj w zwykłej karcie.",
   "Stub: some changes have not reached your FKN account yet.": "Stub: część zmian jeszcze nie trafiła na twoje konto FKN.",
   "Stub: your FKN account's list is locked on this device": "Stub: lista twojego konta FKN jest zablokowana na tym urządzeniu",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: przed zalogowaniem zapisano na tym urządzeniu {count, plural, one {{count} wpis} few {{count} wpisy} many {{count} wpisów} other {{count} wpisu}}",

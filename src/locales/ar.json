@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "بدء جلسات مشاهدة جماعية ومشاركة الدعوات في نشاطك المباشر",
   "Status": "الحالة",
   "Sticker": "ملصق",
+  "Storage unavailable. Try a regular tab.": "التخزين غير متاح. جرّب علامة تبويب عادية.",
   "Stub: some changes have not reached your FKN account yet.": "Stub: لم تصل بعض التغييرات إلى حسابك في FKN بعد.",
   "Stub: your FKN account's list is locked on this device": "Stub: قائمة حسابك في FKN مقفلة على هذا الجهاز",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: محفوظ على هذا الجهاز قبل تسجيل الدخول: {count, plural, zero {{count} إدخال} one {إدخال واحد} two {إدخالان} few {{count} إدخالات} many {{count} إدخالًا} other {{count} إدخال}}",

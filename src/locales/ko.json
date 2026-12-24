@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "함께 보기를 시작하고 실시간 활동에 초대 링크 공유",
   "Status": "상태",
   "Sticker": "스티커",
+  "Storage unavailable. Try a regular tab.": "저장소를 사용할 수 없습니다. 일반 탭에서 다시 시도하세요.",
   "Stub: some changes have not reached your FKN account yet.": "Stub: 일부 변경 사항이 아직 FKN 계정에 전달되지 않았어요.",
   "Stub: your FKN account's list is locked on this device": "Stub: FKN 계정의 목록이 이 기기에서 잠겨 있어요",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: 로그인하기 전에 이 기기에 {count, plural, other {항목 {count}개}}를 저장했어요",

@@ -6,7 +6,7 @@ import type { SessionScope } from '../../tracking/account-link'
 import type { Found, Journal, JournalEntry, Patch } from '../../tracking/journal'
 
 import { unchangedForPause } from '../../tracking/auto-pause-guard'
-import { forPage, type Said } from '../../i18n/said'
+import { forPage, saidOf, type Said } from '../../i18n/said'
 import { answerId, changes, errorAnswer } from '../../tracking/collect'
 import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { catalogFor, entryMediaUri, identify, newEntryIdentity, type CatalogLookup, type MediaIdentity } from '../../tracking/identity'
@@ -93,7 +93,7 @@ const trackingOf = (uri: string, answer: TrackerAnswer, medium?: Medium | null):
 
 const refused = (error: Said): WriteOutcome[] => [{ tracker: STUB_TRACKER_ID, outcome: 'REFUSED', entry: null, error }]
 const failed = (error: unknown): WriteOutcome[] =>
-  [{ tracker: STUB_TRACKER_ID, outcome: 'FAILED', entry: null, error: error instanceof Error ? error.message : String(error) }]
+  [{ tracker: STUB_TRACKER_ID, outcome: 'FAILED', entry: null, error: saidOf(error) }]
 
 type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
 
@@ -155,7 +155,7 @@ export const stubTrackerResolvers = (open: () => Promise<Journal>, where: () => 
           journal = await open()
           identity = identify(uri, await catalogFor(uri, ctx.catalog, medium), medium)
         } catch (error) {
-          yield { tracking: trackingOf(uri, errorAnswer(uri, stubTracker, error instanceof Error ? error.message : String(error), medium), medium) }
+          yield { tracking: trackingOf(uri, errorAnswer(uri, stubTracker, saidOf(error), medium), medium) }
           return
         }
         const answer = async () => {

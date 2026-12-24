@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "वॉच पार्टी शुरू करें और अपनी लाइव गतिविधि में न्योते शेयर करें",
   "Status": "स्थिति",
   "Sticker": "स्टिकर",
+  "Storage unavailable. Try a regular tab.": "स्टोरेज उपलब्ध नहीं है। सामान्य टैब में कोशिश करें।",
   "Stub: some changes have not reached your FKN account yet.": "Stub: कुछ बदलाव अभी आपके FKN खाते तक नहीं पहुंचे हैं।",
   "Stub: your FKN account's list is locked on this device": "Stub: आपके FKN खाते की लिस्ट इस डिवाइस पर लॉक है",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: आपके साइन इन करने से पहले इस डिवाइस पर {count, plural, one {{count} एंट्री} other {{count} एंट्री}} सेव की गई",

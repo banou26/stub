@@ -41,7 +41,8 @@ export const yoga = createYoga<Omit<ServerContext, keyof YogaInitialContext>, Us
   plugins: [
     useErrorHandler(({ errors, context }) => {
       for (const error of errors) {
-        console.error(new Error(`GQLError occurred on request: ${context.operationName}`, { cause: error }))
+        const operation = typeof context.operationName === 'string' ? context.operationName : 'unnamed'
+        console.error(new Error(`GQLError occurred on request: ${operation}`, { cause: error }))
       }
     }),
     useDeferStream(),
@@ -111,8 +112,8 @@ export const osraResolvers = {
   openRewind,
   clearTrackingHistory,
   importTrackingHistory,
-  trackerCheck: () => stubTrackerLink().then(link => link.check()),
-  trackerFocused: () => stubTrackerLink().then(link => link.focused()),
+  trackerCheck: () => stubTrackerLink().then(link => link?.check()),
+  trackerFocused: () => stubTrackerLink().then(link => link?.focused()),
   // a picture's color code to trace.moe, over the worker's fetch so ./direct-fetch.ts decides the path
   searchScene: (code: string) => searchScene(code, upstreamFetch),
   fetchPerson: (uri: string, hintTitle?: string) => fetchPerson(uri, upstreamFetch, hintTitle),

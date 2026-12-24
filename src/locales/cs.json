@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "Spouštět společné sledování a sdílet pozvánky v aktuální aktivitě",
   "Status": "Stav",
   "Sticker": "Nálepka",
+  "Storage unavailable. Try a regular tab.": "Úložiště není dostupné. Zkuste běžnou kartu.",
   "Stub: some changes have not reached your FKN account yet.": "Stub: některé změny se zatím nedostaly do vašeho účtu FKN.",
   "Stub: your FKN account's list is locked on this device": "Stub: seznam vašeho účtu FKN je na tomto zařízení zamčený",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: na tomto zařízení bylo před přihlášením uloženo {count, plural, one {{count} záznam} few {{count} záznamy} other {{count} záznamů}}",

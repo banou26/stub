@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "เริ่มปาร์ตี้รับชมและแชร์คำเชิญในกิจกรรมสดของคุณ",
   "Status": "สถานะ",
   "Sticker": "สติกเกอร์",
+  "Storage unavailable. Try a regular tab.": "พื้นที่เก็บข้อมูลไม่พร้อมใช้งาน ลองเปิดในแท็บปกติ",
   "Stub: some changes have not reached your FKN account yet.": "Stub: การเปลี่ยนแปลงบางอย่างยังไปไม่ถึงบัญชี FKN ของคุณ",
   "Stub: your FKN account's list is locked on this device": "Stub: รายการในบัญชี FKN ของคุณถูกล็อกบนอุปกรณ์นี้",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub: บันทึก {count, plural, other {{count} รายการ}} ไว้บนอุปกรณ์นี้ก่อนที่คุณจะลงชื่อเข้าใช้",

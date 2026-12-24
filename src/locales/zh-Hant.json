@@ -646,6 +646,7 @@
   "Start watch parties and share invites in your live activity": "發起一起看並在即時動態中分享邀請連結",
   "Status": "狀態",
   "Sticker": "貼圖",
+  "Storage unavailable. Try a regular tab.": "無法使用儲存空間。請在一般分頁中再試一次。",
   "Stub: some changes have not reached your FKN account yet.": "Stub：部分變更還沒有同步到你的 FKN 帳號。",
   "Stub: your FKN account's list is locked on this device": "Stub：你的 FKN 帳號清單在這部裝置上已鎖定",
   "Stub: {count, plural, one {{count} entry} other {{count} entries}} saved on this device before you signed in": "Stub：登入前在這部裝置上儲存了{count, plural, other {{count}個項目}}",
