@@ -133,6 +133,7 @@ test("a sign out removes that site's cookies, and the FKN window is the case wit
 test('distinguishes an optional saved AniList sign-in from shared and native sign-ins', () => {
   const { text: page, host } = text()
   expect(page).toContain('Sign in to sync')
+  expect(page).toContain('If you decline, the sign-in stays on this device.')
   expect(page).toContain('FKN can save an encrypted copy of your AniList sign-in for Stub')
   expect(page).toContain('Signing out in Stub ends this sign-in on this device')
   expect(host.querySelector('a[href="https://fkn.app/account#website-sign-ins"]')?.textContent).toBe('Website sign-ins')
