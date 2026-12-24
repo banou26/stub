@@ -15,7 +15,7 @@ const meta = {
   buttonLabel: 'Watch on Stub', joinLabel: 'Join watch together', pausedLabel: 'Paused', discordParty: true,
 }
 const playing = { time: 32, paused: false, rate: 1 }
-const denied = { ready: true as const, activity: false, posts: [], asked: [] }
+const denied = { ...ALLOWED, activity: false }
 const flush = () => vi.advanceTimersByTimeAsync(0)
 const setup = (kind: WatchingKind = 'watching') => {
   const source = fakeRoom({ owner: 'me', self: 'me' })

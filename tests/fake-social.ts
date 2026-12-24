@@ -1,5 +1,7 @@
 import type { Access, Capability, LiveActivity, Want } from '@banou/social'
 
+import { NO_SOCIAL_ACCESS as NOTHING } from './social-access'
+
 // What tests/settings.spec.ts and tests/read-page.spec.ts build @banou/social with in place of @fkn/lib/packages. FKN
 // never answers there, so a real connection would wait forever: here Social's package is installed for stub once
 // SPEC_SOCIAL_KEY in this browser's storage holds an access, and answers with it. An ask for posts is allowed at once;
@@ -15,8 +17,6 @@ export const SPEC_SOCIAL_KEY = 'spec.social'
 
 // a write in the page itself fires no storage event there, so a watch reads the storage again this often
 const WATCH_MS = 100
-
-const NOTHING: Access = { ready: true, posts: [], activity: false, asked: [] }
 
 const read = (): Access | null => JSON.parse(localStorage.getItem(SPEC_SOCIAL_KEY) ?? 'null')
 const write = (access: Access) => {

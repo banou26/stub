@@ -35,6 +35,7 @@ vi.mock('@fkn/lib/packages', () => ({
 vi.mock('lucide-react', () => ({ ChevronDown: () => null, ChevronUp: () => null, GripVertical: () => null }))
 
 const { default: Settings } = await import('../../../src/router/settings')
+const { social } = await import('@banou/social')
 
 const at = { hash: '' }
 const listeners = new Map<string, Set<(event?: object) => void>>()
@@ -139,6 +140,7 @@ test('#tracking keeps the Home row optional and Social switches off without Soci
     ['Pause inactive titles after one monthStub · AniList · MyAnimeList', false],
     ['Post to FKN Social', false],
     ['Share live activity', false],
+    ...('friendLinks' in social ? [['Show friends’ activity on titles', false]] : []),
   ])
   expect(host.querySelector('[data-section] p, [data-section] .line'), 'labels only').toBeNull()
 })

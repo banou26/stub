@@ -14,6 +14,7 @@ import { PLUGIN_VALUES_KEY } from '../src/plugin-list'
 import { shortenPath, SHORT_PATH } from '../src/utils/share-link'
 import { CONFIGURED_SOURCE, PANEL_SOURCE, SPEC_CONFIGURED_KEY, SPEC_NO_TEMPORARY_KEY } from './fake-plugins'
 import { catalogues, english, englishIn, LANGUAGE_KEY, offerEveryLanguage, PSEUDO } from './languages'
+import { NO_SOCIAL_ACCESS as NOTHING } from './social-access'
 import { expectNoSocialErrors } from './social-errors'
 import { websitePrompts } from './website-prompts'
 
@@ -1305,7 +1306,6 @@ test('the privacy page says what stub keeps, and its link to Sources opens that 
 
 // Social answers as tests/fake-social.ts keeps it. The category switches sit under Post to FKN Social.
 // The tag picker is shared with live activity, and the choices follow the account (src/social/choices.ts).
-const NOTHING = { ready: true, posts: [], activity: false, asked: [] }
 const ALLOWED = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 const NEVER_KEY = 'stub.social.never'
 const POST_CATEGORIES = ['Anime', 'Series', 'Movies', 'Manga', 'Webtoons']
@@ -1703,7 +1703,7 @@ test('Share live activity, pressed, is asked with a line to Social until allowed
     await expect.poll(() => popups(page), "the line opens Social on stub's asks").toEqual(['/embed/apps'])
 
     // allowed on Social, which tells the open page itself (@banou/social 0.1.2): no reload needed
-    await page.evaluate(() => localStorage.setItem('spec.social', JSON.stringify({ ready: true, posts: [], activity: true, asked: [] })))
+    await page.evaluate(next => localStorage.setItem('spec.social', JSON.stringify(next)), { ...NOTHING, activity: true })
     await expect(liveLine).toHaveCount(0)
     await expect(shareLiveActivity(page)).toBeChecked()
 

@@ -90,7 +90,7 @@ const Probe = ({ link, sourceUri, meta }: { link: PlaybackLink | undefined, sour
 }
 
 test('sets on play once Social allows it, the pause once, and ends the session on unmount', async () => {
-  fake.reset({ ready: true, posts: [], activity: false, asked: ['activity'] })
+  fake.reset({ ...ALLOWED, activity: false, asked: ['activity'] })
   const link = fakeLink(1440)
   const host = mount(<Probe link={link} sourceUri="cr:1" meta={META}/>)
   hosts.push(host)

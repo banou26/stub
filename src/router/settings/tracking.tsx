@@ -214,14 +214,6 @@ export const TrackingSection = () => {
           </Switch>
         </div>
       )}
-      {friends && (
-        <div className="group" data-setting="friend-lists">
-          <Switch on={friendsPressed ?? (granted || !!waiting)} set={pressFriends} disabled={friendsPressed !== undefined}>
-            {intl.formatMessage({ id: 'Show friends’ activity on titles', defaultMessage: 'Show friends’ activity on titles' })}
-          </Switch>
-          {waiting && <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button>}
-        </div>
-      )}
       {on || liveOn ? (
         <div className="row" data-setting="social-never">
           <FilterSelect
@@ -241,6 +233,14 @@ export const TrackingSection = () => {
           ) : undefined}
         </div>
       ) : undefined}
+      {friends && (
+        <div className="group" data-setting="friend-lists">
+          <Switch on={friendsPressed ?? (granted || !!waiting)} set={pressFriends} disabled={friendsPressed !== undefined}>
+            {intl.formatMessage({ id: 'Show friends’ activity on titles', defaultMessage: 'Show friends’ activity on titles' })}
+          </Switch>
+          {waiting && <button type="button" className="line link" onClick={() => { void social.setup('apps') }}>{askLine}</button>}
+        </div>
+      )}
     </div>
   )
 }

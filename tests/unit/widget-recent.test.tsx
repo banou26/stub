@@ -52,8 +52,9 @@ test('the widget reads only host-supplied posts, drops withdrawn titles and open
   const host: Widget = {
     watch: async fn => { update = fn }, resize: async height => height, open, save, closed: new Promise(() => {}),
   }
-  const simulate = (posts?: VisiblePost[], editing = false) => act(() => update({
-    name: 'mika', theme: {} as WidgetContext['theme'], editing, data: { posts: [first] }, posts,
+  const simulate = (posts: VisiblePost[] = [], editing = false) => act(() => update({
+    name: 'mika', theme: {} as WidgetContext['theme'], editing, data: { posts: [first] },
+    posts: posts.map(post => ({ ...post, friends: false })),
   }))
   const dispose = start(host)
   const titles = () => [...document.querySelectorAll('[data-recent] a')].map(el => el.getAttribute('title'))

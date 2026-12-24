@@ -1,7 +1,9 @@
 import type { Access, ActivitySession, LiveActivity, Social } from '@banou/social'
 
+import { NO_SOCIAL_ACCESS } from '../../social-access'
+
 /** Social answering that live activity is allowed. */
-export const ALLOWED: Access = { ready: true, posts: [], activity: true, asked: [] }
+export const ALLOWED = { ...NO_SOCIAL_ACCESS, activity: true }
 
 /**
  * Social's live activity as `@banou/social` hands it to a page, for a test to read: each set that reaches Social in

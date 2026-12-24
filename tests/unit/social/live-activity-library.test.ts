@@ -3,6 +3,7 @@ import type { Access, LiveActivity, Social } from '@banou/social'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
 import { createLiveActivitySession, PAUSED_FOR_MS, type WatchingKind, type WatchingMeta } from '../../../src/social/live-activity'
+import { ALLOWED } from './fake-live'
 
 // A session over @banou/social itself, as a page has it, the library built over a stand-in for Social's package behind
 // fkn.app's broker (@fkn/lib/packages), as tests/unit/router/settings-tracking.test.tsx builds Tracking. `reached` says
@@ -71,8 +72,7 @@ const page = Object.assign(new EventTarget(), { visibilityState: 'visible' as 'v
 vi.stubGlobal('document', page)
 vi.stubGlobal('window', new EventTarget())
 
-const ALLOWED: Access = { ready: true, posts: [], activity: true, asked: [] }
-const NOT_ALLOWED: Access = { ready: true, posts: [], activity: false, asked: ['activity'] }
+const NOT_ALLOWED: Access = { ...ALLOWED, activity: false, asked: ['activity'] }
 const ORIGIN = 'https://stub.fkn.app'
 const META: WatchingMeta = { uri: 'ag:(anilist:21)', title: 'One Piece', episodeName: 'E1015', pausedLabel: 'Paused', buttonLabel: 'Watch on Stub' }
 const START = 1_700_000_000_000

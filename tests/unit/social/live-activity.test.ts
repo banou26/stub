@@ -259,7 +259,7 @@ describe('createLiveActivitySession', () => {
     vi.useFakeTimers()
     for (const asked of [[], ['activity']] as const) {
       let now = 1_700_000_000_000
-      const fake = fakeCalls({ ready: true, posts: ['watched'], activity: false, asked: [...asked] })
+      const fake = fakeCalls({ ...ALLOWED, posts: ['watched'], activity: false, asked: [...asked] })
       const session = createLiveActivitySession(fake.calls, { origin: () => ORIGIN, now: () => now })
       session.updateMeta(BASE_META)
       for (let time = 0; time < 120; time += 5) {
@@ -272,7 +272,7 @@ describe('createLiveActivitySession', () => {
 
       fake.tell(ALLOWED)
       expect(fake.sets.map(activity => [activity?.detail, activity?.playback?.position]), asked.join()).toEqual([['E1016', 120]])
-      fake.tell({ ready: true, posts: [], activity: false, asked: [] })
+      fake.tell({ ...ALLOWED, activity: false })
       expect(fake.sets.at(-1), 'stopped on Social: it shows nothing').toBeNull()
       session.dispose()
     }

@@ -4,6 +4,8 @@ import { mount, unmount, withIntl } from '../components/dom'
 import { act } from 'preact/test-utils'
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vite-plus/test'
 
+import { NO_SOCIAL_ACCESS as NOTHING } from '../../social-access'
+
 // lucide-react is CommonJS and requires react under node; no behaviour here
 vi.mock('lucide-react', () => Object.fromEntries(['Check', 'ChevronDown', 'Search', 'X'].map(name => [name, () => null])))
 
@@ -24,7 +26,7 @@ const social = vi.hoisted(() => {
   const state = {
     installed: false,
     down: false,
-    access: { ready: true, posts: [], activity: false, asked: [] } as Access,
+    access: { ready: false, reason: 'unavailable' } as Access,
     installs: 0,
     reads: 0,
     asks: [] as object[],
@@ -77,10 +79,16 @@ vi.mock('@fkn/lib/packages', () => ({
           social.tell()
           return social.access
         },
-        stop: async (what: ('posts' | 'activity')[]) => {
+        stop: async (what: string[]) => {
           social.stops.push(what)
           const now = social.access as Ready
-          social.access = { ...now, ...what.includes('posts') ? { posts: [] } : {}, ...what.includes('activity') ? { activity: false } : {}, asked: now.asked.filter(one => !what.includes(one)) }
+          social.access = {
+            ...now,
+            ...what.includes('posts') ? { posts: [] } : {},
+            ...what.includes('activity') ? { activity: false } : {},
+            ...what.includes('friendLinks') ? { friendLinks: [] } : {},
+            asked: now.asked.filter(one => !what.includes(one)),
+          }
           social.tell()
           return social.access
         },
@@ -96,8 +104,7 @@ const { SOCIAL_CATEGORIES_KEY, SOCIAL_NEVER_KEY } = await import('../../../src/s
 const { startLanguage } = await import('../../../src/i18n')
 const { setSite } = await import('../../../src/site')
 
-const NOTHING: Access = { ready: true, posts: [], activity: false, asked: [] }
-const VIDEOS: Access = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
+const VIDEOS: Ready = { ...NOTHING, posts: ['started', 'watched', 'completed'] }
 
 // the settings that follow the account, where the switches under Post to FKN Social and the picks are kept
 const stored = new Map<string, string>()
@@ -262,7 +269,7 @@ describe('post categories and shared exclusions', () => {
     answer()
     await settle()
     expect(host.querySelector('[role="status"]')).toBeNull()
-    const toggles = [...host.querySelectorAll<HTMLInputElement>('.group > label input[role="switch"]')]
+    const toggles = [...host.querySelectorAll<HTMLInputElement>('[data-setting="social"] > label input, [data-setting="social-live"] > label input')]
     expect(toggles.map(input => (input.checked as boolean | undefined) ?? input.hasAttribute('checked'))).toEqual([true, true])
     expect(switches(host)).toHaveLength(5)
     expect([social.installs, social.asks, social.stops]).toEqual([0, [], []])
@@ -538,6 +545,48 @@ describe('Share live activity', () => {
       expect(row()).toBeNull()
     }
     expect([popups(), social.asks, social.stops]).toEqual([[], [], []])
+  })
+
+  test('reading shared lists and showing friends the current episode are independent choices', async () => {
+    social.installed = true
+    const access = { ...VIDEOS, activity: true, shownToFriends: true }
+    social.access = access
+    const { host, on } = await render()
+    const lists = host.querySelector<HTMLInputElement>('[data-setting="friend-lists"] input')
+    const status = () => host.querySelector('[aria-label="Friends on Social"] [role="status"]')?.textContent
+    expect(status()).toBe('On')
+    const { social: client } = await import('@banou/social')
+    if (!('friendLinks' in client)) {
+      expect(lists).toBeNull()
+      return
+    }
+    expect(lists).not.toBeNull()
+    const checked = () => (lists!.checked as boolean | undefined) ?? lists!.hasAttribute('checked')
+    const press = (enabled: boolean) => act(() => {
+      Object.assign(lists!, { checked: enabled })
+      lists!.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(checked()).toBe(false)
+    press(true)
+    expect(popups()).toEqual(['/embed/apps'])
+    await settle()
+    const trackers = ['anilist.co', 'trakt.tv', 'app.trakt.tv']
+    expect(social.asks).toEqual([{ friendLinks: trackers }])
+    expect(checked(), 'closing the popup grants no profile access').toBe(false)
+    const granted = { ...access, friendLinks: trackers }
+    social.access = granted
+    social.tell()
+    await settle()
+    expect([checked(), status(), on()]).toEqual([true, 'On', true])
+    press(false)
+    await settle()
+    expect(social.stops).toEqual([['friendLinks']])
+    expect([checked(), status(), on()]).toEqual([false, 'On', true])
+    social.access = granted
+    social.tell()
+    await settle()
+    await liveElements(host).press(false)
+    expect([checked(), status(), on()]).toEqual([true, undefined, true])
   })
 
   test('party invites are a separate opt-in after Social permits live activity', async () => {
