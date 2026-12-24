@@ -16,6 +16,10 @@ import { fakeBroadcastChannel } from './broadcast-channel'
 const CRUNCHYROLL_REASON = 'Read and update your Crunchyroll history, ratings and Watchlist with your crunchyroll.com session'
 const SEASON = { seriesId: 'GT00399001', seasonId: 'GS00399002' }
 
+// A test decides when the account responds. Focus and reconnect scheduling have their own tests.
+type Check = () => Promise<boolean>
+const watchAccount = vi.hoisted(() => vi.fn((_options: { check: Check, focused: Check, periodic: Check }) => {}))
+vi.mock('../../../src/tracking/account-watch', () => ({ REFRESH_MS: 180_000, watchTrackerAccount: watchAccount }))
 const attach = vi.hoisted(() => vi.fn())
 const extension = vi.hoisted(() => ({ exposed: false }))
 const cloudPermissions = vi.hoisted(() => vi.fn())
@@ -43,6 +47,8 @@ vi.stubGlobal('BroadcastChannel', fakeBroadcastChannel())
 
 // imported afresh for each test, since a sign in connects its site for the rest of the module's life
 const load = async () => {
+  // A second tab must not start the SDK's real broker on the first tab's fake document.
+  vi.stubGlobal('document', undefined)
   vi.resetModules()
   const module = await import('../../../src/tracking/site-sessions')
   // after the import: FKN's lib reads the real global as it loads, and only the hidden iframe's mount needs this one
@@ -96,6 +102,672 @@ const confirmedAniListWindow = () => ({
   closed: new Promise<void>(() => {}),
   locator: () => ({ exists: async () => true }),
   evaluate: async () => true,
+})
+
+describe('FKN-managed tracker sign-ins', () => {
+  const trial = async (names: string[] = []) => {
+    let changed!: (event: { switched: boolean }) => void
+    let refresh!: Check
+    let returnToPage!: Check
+    let tick!: Check
+    const storage = {
+      onChange: async (listener: typeof changed) => { changed = listener; return () => {} },
+      availability: async () => 'connected',
+      encryption: async () => ({ unlocked: true }),
+      readFileSealed: vi.fn(async () => ({
+        data: new TextEncoder().encode(JSON.stringify(names)), updatedAt: '1', sealedAt: 'now',
+      })),
+      write: vi.fn(async () => '2'),
+      remove: vi.fn(async () => {}),
+      signedIn: vi.fn(async (_frame: unknown) => {}),
+    }
+    vi.doMock('../../../src/tracking/account-trackers-live', () => ({ trackerLinkStorage: { ...storage, cookies: 'synced' } }))
+    watchAccount.mockImplementationOnce(({ check, focused, periodic }) => { refresh = check; returnToPage = focused; tick = periodic })
+    const app = await load()
+    await refresh()
+    return { ...app, storage, returnToPage, tick, switchAccount: (next: string[] = []) => { names = next; changed({ switched: true }) } }
+  }
+  afterEach(() => {
+    vi.doUnmock('../../../src/tracking/account-trackers-live')
+  })
+
+  test('a fresh widget reads AniList through the account frame even with the extension available', async () => {
+    extension.exposed = true
+    const { sessionResolvers, isSiteConnected, watchSite, switchAccount } = await trial(['anilist'])
+    const watch = vi.fn()
+    watchSite('anilist', watch)
+    expect(isSiteConnected('anilist')).toBe(true)
+    expect(isSiteConnected('mal')).toBe(false)
+    expect(stored.has('stub.sessions')).toBe(false)
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'response', response: 'the page answered' })
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({
+      cookies: 'synced', domains: ['anilist.co'], blank: { url: 'https://anilist.co/terms' },
+    }))
+    switchAccount()
+    expect(watch).toHaveBeenCalledOnce()
+    expect(isSiteConnected('anilist')).toBe(false)
+    expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).toHaveBeenCalledOnce()
+  })
+
+  test('a successful login records only the tracker name and sign-out clears the same jar', async () => {
+    const { signInToAniList, storage, isSiteConnected, signOutOfSite, watchSite, checkAccountSession, readSiteStatus } = await trial()
+    // Settings starts its viewer check synchronously when it hears about the new link.
+    let checking: Promise<void> | undefined
+    const stop = watchSite('anilist', () => { checking = checkAccountSession('anilist') })
+    const done = Promise.withResolvers<void>()
+    const login = {
+      ...closedWindow().login, closed: done.promise, close: async () => done.resolve(),
+      locator: () => ({ exists: async () => true }), evaluate: async () => true,
+    }
+    const verify = vi.fn(async () => ({ status: 200, body: { data: { Viewer: { id: 7 } } } }))
+    const confirmation = hiddenFrame({ graphql: verify })
+    attach.mockResolvedValueOnce(login).mockResolvedValueOnce(confirmation.frame)
+    const connecting = signInToAniList()
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'] }))
+    expect(await connecting).toBe('authed')
+    expect(checking).toBeDefined()
+    await checking
+    stop()
+    expect(readSiteStatus('anilist')?.state).toBe('signed-in')
+    // Settings may be the only page open. FKN can ask about saving only from an inline frame.
+    await vi.waitFor(() => expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(confirmation.frame), { timeout: 500 })
+    expect(verify).toHaveBeenCalledExactlyOnceWith({ query: 'query { Viewer { id } }' })
+    expect(storage.write).toHaveBeenCalledWith('tracking/linked-sites-v1.json', '["anilist"]', '1')
+    expect(stored.has('stub.sessions')).toBe(false)
+    expect(isSiteConnected('anilist')).toBe(true)
+
+    storage.readFileSealed.mockResolvedValueOnce({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '2', sealedAt: 'now' })
+    const clearCookies = vi.fn(async () => {})
+    attach.mockResolvedValueOnce({ clearCookies })
+    await signOutOfSite('anilist', 'extension')
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({
+      cookies: 'synced', domains: ['anilist.co'], blank: { url: 'https://anilist.co/terms' },
+    }))
+    expect(clearCookies).toHaveBeenCalledOnce()
+    expect(storage.remove).not.toHaveBeenCalled()
+    expect(storage.write).toHaveBeenCalledOnce()
+    expect(isSiteConnected('anilist')).toBe(false)
+  })
+
+  test('an expired account sign-in opens the same jar on Desktop, including after signing out here', async () => {
+    extension.exposed = true
+    const { signInToAniList, signOutOfSite } = await trial(['anilist'])
+    attach.mockResolvedValueOnce(closedWindow().login)
+    expect(await signInToAniList()).toBe('closed')
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    attach.mockResolvedValueOnce({ clearCookies: async () => {} })
+    await signOutOfSite('anilist', 'extension')
+    attach.mockResolvedValueOnce(closedWindow().login)
+    expect(await signInToAniList()).toBe('closed')
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced' }))
+  })
+
+  test('an existing extension connection stays native when the same tracker is in the account', async () => {
+    extension.exposed = true
+    stored.set('stub.sessions', '["anilist"]')
+    const { sessionResolvers, storage } = await trial(['anilist'])
+    attach.mockResolvedValueOnce(hiddenFrame().frame)
+    await sessionResolvers.call('anilist', 'whoami', {})
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'native' }))
+    expect(storage.write).not.toHaveBeenCalled()
+    expect(storage.signedIn).not.toHaveBeenCalled()
+  })
+
+  test('choosing sync in the extension opens an FKN window and keeps the browser connection on cancel', async () => {
+    extension.exposed = true
+    stored.set('stub.sessions', '["anilist","mal"]')
+    const { trackerSignInChoices, isSiteConnected, usesAccountSession, storage } = await trial()
+    expect(trackerSignInChoices.sync('mal')).toBeUndefined()
+    expect(attach).not.toHaveBeenCalled()
+    attach.mockResolvedValueOnce(closedWindow().login)
+    const attempt = trackerSignInChoices.sync('anilist')!()
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'] }))
+    expect(await attempt).toBe('closed')
+    expect(stored.get('stub.sessions')).toBe('["anilist","mal"]')
+    expect(usesAccountSession('anilist')).toBe(false)
+    expect(isSiteConnected('anilist')).toBe(true)
+    expect(storage.write).not.toHaveBeenCalled()
+    expect(storage.signedIn).not.toHaveBeenCalled()
+  })
+
+  test('an explicit sync login switches only AniList and asks to save from its confirmed frame', async () => {
+    extension.exposed = true
+    stored.set('stub.sessions', '["anilist","mal"]')
+    const { trackerSignInChoices, usesAccountSession, storage } = await trial()
+    const inline = hiddenFrame({ graphql: async () => ({ status: 200, body: { data: { Viewer: { id: 7 } } } }) })
+    attach.mockResolvedValueOnce(confirmedAniListWindow()).mockResolvedValueOnce(inline.frame)
+    const signIn = trackerSignInChoices.sync('anilist')!
+    expect(await signIn()).toBe('authed')
+    expect(usesAccountSession('anilist')).toBe(true)
+    expect(trackerSignInChoices.sync('anilist')).toBeUndefined()
+    expect(stored.get('stub.sessions')).toBe('["mal"]')
+    await vi.waitFor(() => expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(inline.frame))
+    expect(storage.write).toHaveBeenCalledWith('tracking/linked-sites-v1.json', '["anilist"]', '1')
+    expect(attach).toHaveBeenCalledTimes(2)
+    expect(attach.mock.calls.every(([options]) => options.cookies === 'synced')).toBe(true)
+  })
+
+  test('the offer to sync expires on an account change before or during the click', async () => {
+    extension.exposed = true
+    const { trackerSignInChoices, switchAccount, storage } = await trial()
+    const signIn = trackerSignInChoices.sync('anilist')!
+    attach.mockResolvedValueOnce(confirmedAniListWindow())
+    const attempt = signIn()
+    switchAccount()
+    expect(await attempt).toBe('closed')
+    expect(await signIn()).toBe('closed')
+    expect(attach).toHaveBeenCalledOnce()
+    expect(storage.write).not.toHaveBeenCalled()
+    expect(storage.signedIn).not.toHaveBeenCalled()
+  })
+
+  test('only a confirmed sign-out on this device lets a linked account replace its stale connection', async () => {
+    extension.exposed = true
+    stored.set('stub.sessions', '["anilist"]')
+    const { sessionResolvers, storage, usesAccountSession, watchSite, switchAccount } = await trial(['anilist'])
+    const signedIn = { status: 200, body: { data: { Viewer: { id: 7 } } } }
+    const answers = [signedIn, { status: 404 }, { status: 503 }, { status: 401 }]
+    const local = hiddenFrame({ graphql: async () => answers.shift() })
+    const restored = hiddenFrame({ graphql: async () => signedIn })
+    attach.mockResolvedValueOnce(local.frame).mockResolvedValueOnce(restored.frame)
+    const changed = vi.fn()
+    watchSite('anilist', changed)
+    const read = () => sessionResolvers.call('anilist', 'graphql', { query: 'query { Viewer { id } }' })
+    for (let i = 0; i < 3; i++) await read()
+    expect(attach).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cookies: 'native' }))
+    expect(usesAccountSession('anilist')).toBe(false)
+    expect(storage.signedIn).not.toHaveBeenCalled()
+    await read()
+    expect(changed).toHaveBeenCalledOnce()
+    expect(usesAccountSession('anilist')).toBe(true)
+    expect((await read()).kind).toBe('response')
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(restored.frame)
+    expect(stored.get('stub.sessions')).toBe('["anilist"]')
+    switchAccount()
+    expect(usesAccountSession('anilist')).toBe(false)
+    expect(storage.write).not.toHaveBeenCalled()
+  })
+
+  test('only an authenticated AniList reply confirms the sign-in to FKN, including renewals', async () => {
+    const { sessionResolvers, storage } = await trial(['anilist'])
+    const replies = [
+      { status: 401, body: { data: { Viewer: { id: 7 } } } },
+      { status: 200, body: { data: { Viewer: null } } },
+      { status: 200, body: { data: { Viewer: { id: 0 } } } },
+      { status: 200, body: { data: { Media: { id: 7 } } } },
+      { status: 200, body: { data: { Viewer: { id: 7 } } } },
+      { status: 200, body: { data: { Viewer: { id: 7 } } } },
+    ]
+    const page = hiddenFrame({ graphql: async () => replies.shift() })
+    attach.mockResolvedValueOnce(page.frame)
+    const check = () => sessionResolvers.call('anilist', 'graphql', {})
+    for (let i = 0; i < 4; i++) await check()
+    expect(storage.signedIn).not.toHaveBeenCalled()
+    storage.signedIn.mockRejectedValueOnce(new Error('Storage temporarily unavailable'))
+    expect((await check()).kind).toBe('response')
+    expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(page.frame)
+    await check()
+    expect(storage.signedIn).toHaveBeenCalledTimes(2)
+    expect(storage.write).not.toHaveBeenCalled()
+  })
+
+  test('signing out of a restored session leaves other apps alone after the shared login expired', async () => {
+    stored.set('stub.sessions', '["anilist"]')
+    const { sessionResolvers, usesAccountSession, isSiteConnected, signOutOfSite } = await trial(['anilist'])
+    const expired = hiddenFrame({ graphql: async () => ({ status: 401 }) })
+    const restored = hiddenFrame({ graphql: async () => ({ status: 200, body: { data: { Viewer: { id: 7 } } } }) })
+    attach.mockResolvedValueOnce(expired.frame).mockResolvedValueOnce(restored.frame)
+    const read = () => sessionResolvers.call('anilist', 'graphql', { query: 'query { Viewer { id } }' })
+    await read()
+    expect(usesAccountSession('anilist')).toBe(true)
+    expect((await read()).kind).toBe('response')
+    expect(attach.mock.calls.map(([options]) => options.cookies)).toEqual(['persistent', 'synced'])
+
+    const clear = vi.fn(async () => {})
+    attach.mockClear().mockResolvedValue({ clearCookies: clear })
+    await signOutOfSite('anilist', 'cloud')
+    expect(attach.mock.calls.map(([options]) => options.cookies)).toEqual(['synced'])
+    expect(clear).toHaveBeenCalledOnce()
+    expect(isSiteConnected('anilist')).toBe(false)
+    expect(JSON.parse(stored.get('stub.sessions')!)).not.toContain('anilist')
+    expect(await read()).toEqual({ kind: 'not-connected' })
+  })
+
+  test('an expired session seen by Calendar offers a new sign-in in Settings, then follows recovery', async () => {
+    const { sessionResolvers, storage } = await trial(['anilist'])
+    const replies = [
+      { status: 401 },
+      { status: 200, body: { errors: [{ status: 401 }], data: { Viewer: { id: 7 } } } },
+      { status: 200, body: { data: { Viewer: { id: 7 } } } },
+      { status: 404, body: { data: { Media: null, Viewer: null } } },
+    ]
+    const page = hiddenFrame({ graphql: async () => replies.shift() })
+    attach.mockResolvedValueOnce(page.frame)
+    const check = () => sessionResolvers.call('anilist', 'graphql', {})
+    const status = () => JSON.parse(stored.get('stub.site-status') ?? '{}').anilist?.state
+    await check()
+    expect(status()).toBe('signed-out')
+    await check()
+    expect(storage.signedIn).not.toHaveBeenCalled()
+    await check()
+    expect(status()).toBe('signed-in')
+    await check()
+    expect(status()).toBe('signed-in')
+    expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(page.frame)
+  })
+
+  test('returning to an open Calendar picks up a sign-in saved later on another device, with the same tracker name', async () => {
+    const { sessionResolvers, watchSite, returnToPage, readSiteStatus, storage } = await trial(['anilist'])
+    const answered = { status: 200, body: { data: { Viewer: { id: 7 } } } }
+    const first = hiddenFrame({ graphql: async () => ({ status: 401 }) })
+    const next = hiddenFrame({ graphql: async () => answered })
+    attach.mockResolvedValueOnce(first.frame).mockResolvedValueOnce(next.frame)
+    const read = () => sessionResolvers.call('anilist', 'graphql', { query: 'query { Viewer { id } }' })
+    await read()
+    expect(readSiteStatus('anilist')?.state).toBe('signed-out')
+    const changed = vi.fn(read)
+    const stop = watchSite('anilist', changed)
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      await returnToPage()
+      expect(changed).not.toHaveBeenCalled()
+      clock.mockReturnValue(Date.now() + 61_000)
+      storage.readFileSealed.mockRejectedValueOnce(new Error('offline'))
+      expect(await returnToPage()).toBe(false)
+      expect(changed).not.toHaveBeenCalled()
+      await Promise.all([returnToPage(), returnToPage()])
+      expect(changed).toHaveBeenCalledOnce()
+      expect(await changed.mock.results[0]!.value).toEqual({ kind: 'response', response: answered })
+      expect(readSiteStatus('anilist')?.state).toBe('signed-in')
+      clock.mockReturnValue(Date.now() + 61_000)
+      await returnToPage()
+      expect(changed).toHaveBeenCalledOnce()
+      expect(attach).toHaveBeenCalledTimes(2)
+      expect(storage.write).not.toHaveBeenCalled()
+      expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(next.frame)
+    } finally {
+      stop()
+      clock.mockRestore()
+    }
+  })
+
+  test.each(['visible', 'return'] as const)('an open Calendar refreshes a confirmed list without changing the session (%s)', async when => {
+    const { sessionResolvers, watchSite, returnToPage, tick, storage } = await trial(['anilist'])
+    const refresh = when === 'visible' ? tick : returnToPage
+    const changed = vi.fn()
+    const worker = vi.fn()
+    watchSite('anilist', changed)
+    sessionResolvers.watch('anilist', worker)
+    await refresh()
+    expect(worker).not.toHaveBeenCalled()
+    attach.mockResolvedValueOnce(hiddenFrame({ graphql: async () => ({ status: 200, body: { data: { Viewer: { id: 7 } } } }) }).frame)
+    await sessionResolvers.call('anilist', 'graphql', {})
+    storage.readFileSealed.mockRejectedValueOnce(new Error('offline'))
+    await refresh()
+    expect(worker).not.toHaveBeenCalled()
+    await refresh()
+    expect(worker).toHaveBeenCalledExactlyOnceWith('refresh')
+    expect(changed).not.toHaveBeenCalled()
+    expect(attach).toHaveBeenCalledOnce()
+  })
+
+  test('the visible Calendar timer leaves an expired sign-in alone and never reopens a sign-in prompt', async () => {
+    const { sessionResolvers, tick, storage } = await trial(['anilist'])
+    attach.mockResolvedValueOnce(hiddenFrame({ graphql: async () => ({ status: 401 }) }).frame)
+    await sessionResolvers.call('anilist', 'graphql', {})
+    const worker = vi.fn()
+    sessionResolvers.watch('anilist', worker)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 180_000)
+    try {
+      await tick()
+      expect(storage.readFileSealed).toHaveBeenCalledTimes(2)
+      expect(worker).not.toHaveBeenCalled()
+      expect(attach).toHaveBeenCalledOnce()
+      expect(storage.signedIn).not.toHaveBeenCalled()
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  test('a quick return to Calendar still picks up another device’s sign-in after the minute ends', async () => {
+    const { sessionResolvers, watchSite, returnToPage, readSiteStatus, storage } = await trial(['anilist'])
+    const viewer = { status: 200, body: { data: { Viewer: { id: 7 } } } }
+    const first = hiddenFrame({ graphql: async () => ({ status: 401 }) })
+    const next = hiddenFrame({ graphql: async () => viewer })
+    attach.mockResolvedValueOnce(first.frame).mockResolvedValueOnce(next.frame)
+    const read = () => sessionResolvers.call('anilist', 'graphql', { query: 'query { Viewer { id } }' })
+    await read()
+    const changed = vi.fn(read)
+    const stop = watchSite('anilist', changed)
+    vi.useFakeTimers({ now: readSiteStatus('anilist')!.checkedAt })
+    try {
+      await vi.advanceTimersByTimeAsync(10_000)
+      await Promise.all([returnToPage(), returnToPage()])
+      await vi.advanceTimersByTimeAsync(49_999)
+      expect(changed).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(changed).toHaveBeenCalledOnce()
+      expect(await changed.mock.results[0]!.value).toEqual({ kind: 'response', response: viewer })
+      expect(readSiteStatus('anilist')?.state).toBe('signed-in')
+      await vi.advanceTimersByTimeAsync(180_000)
+      expect(changed).toHaveBeenCalledOnce()
+      expect(attach).toHaveBeenCalledTimes(2)
+      expect(storage.write).not.toHaveBeenCalled()
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
+
+  test.each(['hidden', 'switched', 'signed out', 'offline', 'renewed'])(
+    'a deferred Calendar check leaves the current session alone when %s', async reason => {
+      const { sessionResolvers, watchSite, returnToPage, readSiteStatus, storage, switchAccount, signOutOfSite } = await trial(['anilist'])
+      const replies = [{ status: 401 }, { status: 200, body: { data: { Viewer: { id: 7 } } } }]
+      attach.mockResolvedValueOnce(hiddenFrame({ graphql: async () => replies.shift() }).frame)
+      const read = () => sessionResolvers.call('anilist', 'graphql', { query: 'query { Viewer { id } }' })
+      await read()
+      vi.useFakeTimers({ now: readSiteStatus('anilist')!.checkedAt })
+      const changed = vi.fn()
+      const stop = watchSite('anilist', changed)
+      try {
+        await returnToPage()
+        if (reason === 'hidden') Object.defineProperty(document, 'visibilityState', { value: 'hidden' })
+        if (reason === 'switched') {
+          switchAccount(['anilist'])
+          await returnToPage()
+        }
+        if (reason === 'signed out') {
+          attach.mockResolvedValueOnce({ clearCookies: async () => {} })
+          await signOutOfSite('anilist', 'cloud')
+        }
+        if (reason === 'offline') storage.readFileSealed.mockRejectedValueOnce(new Error('offline'))
+        if (reason === 'renewed') await read()
+        changed.mockClear()
+        storage.readFileSealed.mockClear()
+        await vi.advanceTimersByTimeAsync(180_000)
+        expect(changed).not.toHaveBeenCalled()
+        expect(storage.readFileSealed).toHaveBeenCalledTimes(reason === 'offline' ? 1 : 0)
+      } finally {
+        stop()
+        vi.useRealTimers()
+      }
+    })
+
+  test('a return to Calendar cannot reopen a site signed out while account storage was answering', async () => {
+    const { sessionResolvers, returnToPage, isSiteConnected, storage, signOutOfSite } = await trial(['anilist'])
+    const clearCookies = vi.fn(async () => {})
+    attach.mockResolvedValueOnce(hiddenFrame({ graphql: async () => ({ status: 401 }) }).frame)
+      .mockResolvedValueOnce({ clearCookies })
+    await sessionResolvers.call('anilist', 'graphql', {})
+    const late = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    storage.readFileSealed.mockReturnValueOnce(late.promise)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000)
+    try {
+      const returning = returnToPage()
+      await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+      await signOutOfSite('anilist', 'cloud')
+      late.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '1', sealedAt: 'now' })
+      await returning
+      await returnToPage()
+      expect(isSiteConnected('anilist')).toBe(false)
+      expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
+      expect(clearCookies).toHaveBeenCalledOnce()
+      expect(attach).toHaveBeenCalledTimes(2)
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  test('a partial answer never renews a session, and only a clear missing viewer signs it out', async () => {
+    const { sessionResolvers, readSiteStatus, storage } = await trial(['anilist'])
+    const viewer = { Viewer: { id: 7 } }
+    const replies = [
+      { status: 200, body: { data: viewer } },
+      { status: 200, body: { data: viewer, errors: [{ status: 429 }] } },
+      { status: 200, body: { data: { Viewer: null, Media: null }, errors: [{ status: 404 }] } },
+      { status: 503, body: { data: { Viewer: null } } },
+      { status: 200, body: { data: { Viewer: null } } },
+    ]
+    const page = hiddenFrame({ graphql: async () => replies.shift() })
+    attach.mockResolvedValueOnce(page.frame)
+    const states: (string | undefined)[] = []
+    for (let i = 0; i < 5; i++) {
+      await sessionResolvers.call('anilist', 'graphql', {})
+      states.push(readSiteStatus('anilist')?.state)
+    }
+    expect(states).toEqual(['signed-in', 'signed-in', 'signed-in', 'signed-in', 'signed-out'])
+    expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(page.frame)
+  })
+
+  test('Settings checks the current account once without carrying over a different viewer’s sign-in state', async () => {
+    stored.set('stub.site-status', JSON.stringify({ anilist: { state: 'signed-in', checkedAt: Date.now() } }))
+    const { readSiteStatus, checkAccountSession, switchAccount, isSiteConnected, storage } = await trial(['anilist'])
+    expect(readSiteStatus('anilist')).toBeUndefined()
+    const first = vi.fn(async () => ({ status: 401 }))
+    attach.mockResolvedValueOnce(hiddenFrame({ graphql: first }).frame)
+    await Promise.all([checkAccountSession('anilist'), checkAccountSession('anilist'), checkAccountSession('mal')])
+    expect(first).toHaveBeenCalledOnce()
+    expect(readSiteStatus('anilist')?.state).toBe('signed-out')
+    expect(storage.signedIn).not.toHaveBeenCalled()
+    switchAccount(['anilist'])
+    await vi.waitFor(() => expect(isSiteConnected('anilist')).toBe(true))
+    expect(readSiteStatus('anilist')).toBeUndefined()
+    const second = vi.fn(async () => ({ status: 200, body: { data: { Viewer: { id: 5 } } } }))
+    const fresh = hiddenFrame({ graphql: second })
+    attach.mockResolvedValueOnce(fresh.frame)
+    await checkAccountSession('anilist')
+    await checkAccountSession('anilist')
+    expect(readSiteStatus('anilist')?.state).toBe('signed-in')
+    expect(second).toHaveBeenCalledOnce()
+    expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(fresh.frame)
+    expect(attach).toHaveBeenCalledTimes(2)
+  })
+
+  test.each([false, true])('sign-in waits for a pending account check even with a previous local connection (%s)', async local => {
+    if (local) stored.set('stub.sessions', '["anilist"]')
+    const { checkAccountSession, switchAccount, usesAccountSession, storage } = await trial()
+    const opening = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    storage.readFileSealed.mockReturnValueOnce(opening.promise)
+    switchAccount(['anilist'])
+    let answered = false
+    const ready = Promise.resolve(checkAccountSession('anilist')).then(() => { answered = true })
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+    const early = answered
+    opening.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '1', sealedAt: 'now' })
+    await ready
+    expect(early).toBe(false)
+    expect(usesAccountSession('anilist')).toBe(!local)
+    expect(attach).not.toHaveBeenCalled()
+    expect(storage.readFileSealed).toHaveBeenCalledTimes(2)
+  })
+
+  test('a title cannot start a device-only login while the next account is being checked', async () => {
+    const { trackerSignInChoices, trackerSignIns, switchAccount, storage, checkAccountSession } = await trial()
+    await checkAccountSession('anilist')
+    const first = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    const second = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    storage.readFileSealed.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    const offered: boolean[] = []
+    const stop = trackerSignInChoices.watch(() => offered.push(!!trackerSignInChoices.read().anilist))
+    switchAccount()
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+    expect(trackerSignInChoices.read().anilist).toBeUndefined()
+    expect(trackerSignInChoices.read().mal).toBe(trackerSignIns.mal)
+    switchAccount(['anilist'])
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(3))
+    first.resolve({ data: new TextEncoder().encode('[]'), updatedAt: '2', sealedAt: 'now' })
+    expect(offered).toEqual([false])
+    second.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '3', sealedAt: 'now' })
+    await vi.waitFor(() => expect(trackerSignInChoices.read().anilist).toBe(trackerSignIns.anilist))
+    expect(offered).toEqual([false, true])
+    stop()
+    switchAccount()
+    await checkAccountSession('anilist')
+    expect(offered).toEqual([false, true])
+    expect(attach).not.toHaveBeenCalled()
+  })
+
+  test.each(['extension', 'cloud'] as const)('disconnecting a local %s session while the account loads also signs out the saved session here', async backend => {
+    extension.exposed = backend === 'extension'
+    stored.set('stub.sessions', '["anilist"]')
+    const { storage, switchAccount, signOutOfSite, isSiteConnected, sessionResolvers } = await trial()
+    const opening = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    storage.readFileSealed.mockReturnValueOnce(opening.promise)
+    switchAccount(['anilist'])
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+    const clear = vi.fn(async () => {})
+    attach.mockResolvedValue({ clearCookies: clear })
+    const leaving = signOutOfSite('anilist', backend)
+    opening.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '2', sealedAt: 'now' })
+    await leaving
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    if (backend === 'cloud') expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'persistent' }))
+    expect(clear).toHaveBeenCalledTimes(backend === 'extension' ? 1 : 2)
+    expect(isSiteConnected('anilist')).toBe(false)
+    expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
+    expect(storage.write).not.toHaveBeenCalled()
+    expect(storage.remove).not.toHaveBeenCalled()
+  })
+
+  test('a disconnect during startup cannot clear the next account’s sign-in', async () => {
+    extension.exposed = true
+    stored.set('stub.sessions', '["anilist"]')
+    const { storage, switchAccount, signOutOfSite, usesAccountSession } = await trial()
+    const opening = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    storage.readFileSealed.mockReturnValueOnce(opening.promise)
+    switchAccount(['anilist'])
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+    const leaving = signOutOfSite('anilist', 'extension')
+    switchAccount(['anilist'])
+    opening.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '1', sealedAt: 'now' })
+    await leaving
+    await vi.waitFor(() => expect(usesAccountSession('anilist')).toBe(true))
+    expect(attach).not.toHaveBeenCalled()
+  })
+
+  test('a reply arriving after an account switch cannot confirm a sign-in on the new account', async () => {
+    const { sessionResolvers, storage, switchAccount } = await trial(['anilist'])
+    const late = Promise.withResolvers<unknown>()
+    const started = Promise.withResolvers<void>()
+    attach.mockResolvedValueOnce(hiddenFrame({ graphql: async () => { started.resolve(); return late.promise } }).frame)
+    const checking = sessionResolvers.call('anilist', 'graphql', {})
+    await started.promise
+    switchAccount()
+    late.resolve({ status: 200, body: { data: { Viewer: { id: 7 } } } })
+    expect(await checking).toEqual({ kind: 'not-connected' })
+    expect(storage.signedIn).not.toHaveBeenCalled()
+  })
+
+  test('a different AniList viewer in another tab cuts off the old list before the account check finishes', async () => {
+    const { sessionResolvers, storage } = await trial(['anilist'])
+    const old = Promise.withResolvers<unknown>()
+    const started = Promise.withResolvers<void>()
+    const oldFrame = hiddenFrame({ graphql: async () => { started.resolve(); return old.promise } })
+    const answer = { status: 200, body: { data: { Viewer: { id: 2 } } } }
+    const nextFrame = hiddenFrame({ graphql: async () => answer })
+    attach.mockResolvedValueOnce(oldFrame.frame).mockResolvedValueOnce(nextFrame.frame)
+    const read = () => sessionResolvers.call('anilist', 'graphql', { query: 'query { Viewer { id } }' })
+    const earlier = read()
+    await started.promise
+    const slow = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    storage.readFileSealed.mockReturnValueOnce(slow.promise)
+    const other = new BroadcastChannel(CONNECTED_CHANNEL)
+    other.postMessage('anilist')
+    other.close()
+    await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
+    old.resolve({ status: 200, body: { data: { Viewer: { id: 1 } } } })
+    try {
+      expect(await earlier).toEqual({ kind: 'not-connected' })
+      expect(storage.signedIn).not.toHaveBeenCalled()
+      expect(await read()).toEqual({ kind: 'response', response: answer })
+      expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(nextFrame.frame)
+    } finally {
+      slow.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '2', sealedAt: 'now' })
+    }
+  })
+
+  test('signing back in retires an open Calendar before waiting for the tracker file', async () => {
+    const { signInToAniList, watchSite, storage } = await trial(['anilist'])
+    const changed = vi.fn()
+    watchSite('anilist', changed)
+    const done = Promise.withResolvers<void>()
+    const login = {
+      ...closedWindow().login, closed: done.promise, close: async () => done.resolve(),
+      locator: () => ({ exists: async () => true }), evaluate: async () => true,
+    }
+    const confirm = hiddenFrame({ graphql: async () => ({ status: 200, body: { data: { Viewer: { id: 2 } } } }) })
+    attach.mockResolvedValueOnce(login).mockResolvedValueOnce(confirm.frame)
+    const slow = Promise.withResolvers<Awaited<ReturnType<typeof storage.readFileSealed>>>()
+    const reading = Promise.withResolvers<void>()
+    storage.readFileSealed.mockImplementationOnce(() => { reading.resolve(); return slow.promise })
+    const signingIn = signInToAniList()
+    await reading.promise
+    const whilePending = changed.mock.calls.length
+    slow.resolve({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '2', sealedAt: 'now' })
+    expect(await signingIn).toBe('authed')
+    await vi.waitFor(() => expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(confirm.frame))
+    expect(whilePending).toBe(1)
+    expect(changed).toHaveBeenCalledOnce()
+    expect(storage.write).not.toHaveBeenCalled()
+  })
+
+  test('the AniList trial leaves all other tracker sign-ins on their current paths', async () => {
+    const { signInToMyAnimeList, storage, isSiteConnected } = await trial(['mal', 'trakt', 'simkl'])
+    expect(isSiteConnected('mal')).toBe(false)
+    expect(isSiteConnected('trakt')).toBe(false)
+    expect(isSiteConnected('simkl')).toBe(false)
+    attach.mockResolvedValueOnce(closedWindow().login)
+    await signInToMyAnimeList()
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'persistent' }))
+    expect(storage.write).not.toHaveBeenCalled()
+  })
+
+  test('closing the login window or using the native extension never adds a tracker to the account', async () => {
+    const { signInToAniList, signInToMyAnimeList, storage } = await trial()
+    attach.mockResolvedValueOnce(closedWindow().login)
+    expect(await signInToAniList()).toBe('closed')
+    extension.exposed = true
+    attach.mockResolvedValueOnce(closedWindow().login)
+    await signInToMyAnimeList()
+    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'native' }))
+    expect(storage.write).not.toHaveBeenCalled()
+  })
+
+  test('an open widget rechecks the account on a sign-in or sign-out in another tab', async () => {
+    const { isSiteConnected, watchSite, storage } = await trial()
+    const listener = vi.fn()
+    watchSite('anilist', listener)
+    const other = new BroadcastChannel(CONNECTED_CHANNEL)
+    storage.readFileSealed.mockResolvedValue({ data: new TextEncoder().encode('["anilist"]'), updatedAt: '2', sealedAt: 'now' })
+    other.postMessage('anilist')
+    await vi.waitFor(() => expect(isSiteConnected('anilist')).toBe(true), { timeout: 500 })
+    other.postMessage({ signedOut: 'anilist' })
+    await vi.waitFor(() => expect(isSiteConnected('anilist')).toBe(false), { timeout: 500 })
+    expect(listener).toHaveBeenCalledTimes(2)
+    other.postMessage('anilist')
+    await vi.waitFor(() => expect(isSiteConnected('anilist')).toBe(true), { timeout: 500 })
+    expect(storage.write).not.toHaveBeenCalled()
+    expect(stored.has('stub.sessions')).toBe(false)
+    other.close()
+  })
+
+  test('a failed sign-out closes the active frame and leaves no path to the account list', async () => {
+    const { signOutOfSite, isSiteConnected, sessionResolvers, storage } = await trial(['anilist'])
+    const clearing = Promise.withResolvers<void>()
+    attach.mockResolvedValueOnce({ clearCookies: () => clearing.promise })
+    const leaving = signOutOfSite('anilist', 'cloud')
+    const failure = expect(leaving).rejects.toThrow('unavailable')
+    await vi.waitFor(() => expect(attach).toHaveBeenCalledOnce())
+    const connected = isSiteConnected('anilist')
+    clearing.reject(new Error('unavailable'))
+    await failure
+    expect(connected).toBe(false)
+    expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
+    expect(storage.remove).not.toHaveBeenCalled()
+  })
 })
 
 describe("MyAnimeList's session on this device", () => {

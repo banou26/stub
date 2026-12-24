@@ -34,6 +34,7 @@ type Answer = (variables: Record<string, unknown>) => SessionResponse | 'not-con
 const fakeSession = (script: Record<string, Answer>) => {
   const asked: { operation: string, variables: Record<string, unknown>, query: string }[] = []
   const listeners = new Set<() => void>()
+  const returns = new Set<() => void>()
   const call = vi.fn(async (method: string, { query, variables = {} }: SessionRequest): Promise<SiteSessionResult<SessionResponse>> => {
     if (method !== 'graphql') throw new Error(`anilist.co's page serves no ${method}`)
     const operation = /(?:query|mutation) (\w+)/.exec(query)?.[1] ?? 'anonymous'
@@ -44,7 +45,18 @@ const fakeSession = (script: Record<string, Answer>) => {
   // the page attached again on the next call, as the session frame's reattach does
   const reattach = vi.fn(async () => {})
   return {
-    session: { call, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }, reattach },
+    session: {
+      call, reattach,
+      onChange: (listener: () => void, returned?: () => void) => {
+        listeners.add(listener)
+        if (returned) returns.add(returned)
+        return () => {
+          listeners.delete(listener)
+          if (returned) returns.delete(returned)
+        }
+      },
+    },
+    returned: () => { for (const listener of returns) listener() },
     reattach,
     script,
     asked,
@@ -840,6 +852,48 @@ describe('the whole list', () => {
 
     advance(1)
     expect((await once()).state).toBe('LISTED')
+    expect(operations()).toEqual(['StubViewer', 'StubList', 'StubViewer', 'StubList'])
+  })
+
+  test('an open Calendar refreshes an expired list on return without restarting the session or title', async () => {
+    let progress = 5
+    const { target, operations, advance, returned, reattach } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([{ ...AIRING_LIST_ENTRY, progress }])),
+      StubTracking: () => response(LISTED_BODY),
+    })
+    const calendar = lists(target)
+    expect(listOf(await calendar.next()).items[0].entry.progress).toBe(5)
+    const title = watch(target, 'ag:(anilist:154587)')
+    expect(answerOf(await title.next()).state).toBe('LISTED')
+    progress = 6
+    advance(LIST_MEMORY_MS - 1)
+    returned()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(operations()).toEqual(['StubViewer', 'StubList', 'StubTracking'])
+    advance(1)
+    returned()
+    returned()
+    expect(listOf(await calendar.next(1500)).items[0].entry.progress).toBe(6)
+    expect(operations()).toEqual(['StubViewer', 'StubList', 'StubTracking', 'StubViewer', 'StubList'])
+    expect(reattach).not.toHaveBeenCalled()
+  })
+
+  test('a second list reader cannot make stale Calendar rows look fresh', async () => {
+    let progress = 5
+    const { target, operations, advance, returned } = setup({
+      StubViewer: () => response(VIEWER_BODY),
+      StubList: () => response(listBody([{ ...AIRING_LIST_ENTRY, progress }])),
+    })
+    const calendar = lists(target)
+    expect(listOf(await calendar.next()).items[0].entry.progress).toBe(5)
+    advance(LIST_MEMORY_MS)
+    progress = 6
+    const second = lists(target)
+    expect(listOf(await second.next()).items[0].entry.progress).toBe(6)
+    second.close()
+    returned()
+    expect(listOf(await calendar.next(1500)).items[0].entry.progress).toBe(6)
     expect(operations()).toEqual(['StubViewer', 'StubList', 'StubViewer', 'StubList'])
   })
 

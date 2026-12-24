@@ -164,7 +164,7 @@ vi.mock('../../../../src/tracking/site-status', () => ({
   },
   recordTrackerAnswers: () => {},
 }))
-vi.mock('../../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
+vi.mock('../../../../src/tracking/site-sessions', () => ({ trackerSignInChoices: { read: () => undefined, watch: () => () => {} }, isSiteConnected: () => false }))
 // what the sources' cards in Settings reach, over `statuses`, `learned` and `before` with stub's own rule for them:
 // a streaming site's sign in answers `accounts.outcome` and, authed, remembers the site as signed in, and its sign
 // out is the viewer's own; `record` is a state stub finds, as a player does

@@ -72,7 +72,7 @@ vi.mock('../../../../src/tracking/site-status', () => ({
   siteStatuses: { read: () => ({ state: 'signed-in' }), watch: () => () => {}, record: () => {}, recordSignOut: () => {} },
   recordTrackerAnswers: () => {},
 }))
-vi.mock('../../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
+vi.mock('../../../../src/tracking/site-sessions', () => ({ trackerSignInChoices: { read: () => undefined, watch: () => () => {} }, isSiteConnected: () => false }))
 vi.mock('../../../../src/router/settings/wiring', () => ({
   crunchyroll: { signIn: async () => 'closed', signOut: async () => {} },
   prime: { signIn: async () => 'closed', signOut: async () => {} },

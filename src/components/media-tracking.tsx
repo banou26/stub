@@ -3,6 +3,7 @@ import type { ProgressLink } from '../party/bridge'
 import type { Labels } from '../social/choices'
 import type { Activity, TrackerOutcome } from '../tracking/compact'
 
+import { useSyncExternalStore } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { useMutation, useSubscription } from 'urql'
@@ -22,7 +23,7 @@ import { MEDIA_TRACKING, useMediaKey, useSaveEntry } from './media-tracking-quer
 import { viewerPrefs, watchCompactPrefs, type CompactPrefs, type CompactPrefsStore } from '../tracking/compact-prefs'
 import { trackingId } from '../tracking/aggregate'
 import { unlockTracker } from '../tracking/fkn-cloud-live'
-import { isSiteConnected, trackerSignIns } from '../tracking/site-sessions'
+import { isSiteConnected, trackerSignInChoices } from '../tracking/site-sessions'
 import { recordTrackerAnswers, siteStatuses } from '../tracking/site-status'
 import { RESUME_FROM } from '../utils/watch-positions'
 import { hideOnRemoval } from '../utils/watch-cards'
@@ -216,6 +217,7 @@ const WorkTracking = (
   const [begun] = useState(sameWork ? undefined : link)
   const watched = usePlayed(link !== begun ? link : undefined, episode)
 
+  const signIns = useSyncExternalStore(trackerSignInChoices.watch, trackerSignInChoices.read)
   const answers = data?.tracking?.answers
   useEffect(() => { if (answers) recordTrackerAnswers(answers, siteStatuses, isSiteConnected) }, [answers])
 
@@ -258,7 +260,7 @@ const WorkTracking = (
         onSaveFields={onSaveFields}
         onRemove={onRemove}
         onActivity={onActivity}
-        signIns={trackerSignIns}
+        signIns={signIns}
         prefs={prefs}
         onPrefs={onPrefs}
       />

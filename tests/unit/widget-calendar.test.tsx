@@ -66,6 +66,7 @@ test('Home uses Stub’s list and kept filter, including works outside the seaso
   }
   const titles = () => [...document.querySelectorAll('main .item .title')].map(title => title.textContent)
   try {
+    vi.stubGlobal('location', new URL('https://stub.test/'))
     vi.stubGlobal('addEventListener', vi.fn())
     await act(async () => { await import('../../src/widget-calendar') })
     expect(calls.trackerCheck).toHaveBeenCalledOnce()

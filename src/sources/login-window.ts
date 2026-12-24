@@ -46,7 +46,7 @@ export type WindowSignInOptions = {
    * 'persistent' is always stub's cloud jar, the one stub's plugins read, so a check a plugin needs passed lands there
    * even with the extension installed.
    */
-  cookies?: 'persistent'
+  cookies?: Exclude<AttachCookies, 'native' | 'ephemeral'>
   /** Cloud jar to fall back to in the same click if native window attach is unsupported by the extension. */
   fallbackCookies?: CloudCookies
   /** The window's inner width and height in CSS pixels, FKN's 500 by 700 when left out. The browser may clamp them. */

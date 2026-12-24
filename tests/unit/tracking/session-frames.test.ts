@@ -78,7 +78,8 @@ const fakeFrame = ({ serve = true, report = 'held' as GotoReport, blank = false,
   }
   const reportDocument = () => {
     order.push(`document ${document}`)
-    for (const listener of [...listeners]) listener({ type: 'document', origin: SITE.origin })
+    const current = [...listeners]
+    for (const listener of current) listener({ type: 'document', origin: SITE.origin })
   }
   const serving = () => runInPage(READ_SESSION_INSTALL, realm, SESSION_INSTALL)
 
@@ -192,6 +193,17 @@ const setup = ({ serve = true, connectTimeoutMs = 2_000, callTimeoutMs = 2_000, 
 }
 
 describe('the session frame', () => {
+  test('retiring an account during attach never retries on the next account', async () => {
+    const { frames, reached, attach } = setup()
+    const scope = new AbortController()
+    const reading = frames.use('anilist', api => api.ask('old account'), { signal: scope.signal })
+    scope.abort()
+    frames.reload('anilist')
+    await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
+    expect(attach).toHaveBeenCalledOnce()
+    expect(reached).toEqual([])
+  })
+
   test('attaches nothing until a session is used', async () => {
     const { attach, mount, ask } = setup()
     await new Promise(resolve => setTimeout(resolve, 10))
@@ -208,7 +220,7 @@ describe('the session frame', () => {
 
     expect(await ask('hello')).toBe('hello from document 0')
 
-    expect(attach).toHaveBeenCalledWith({ iframe: { index: 1 }, url: 'https://anilist.co/terms', domains: ['anilist.co'], permissions: [{ category: 'evaluation', reason: 'Read your list' }] }, expect.any(Function))
+    expect(attach).toHaveBeenCalledWith({ site: 'anilist', iframe: { index: 1 }, url: 'https://anilist.co/terms', domains: ['anilist.co'], permissions: [{ category: 'evaluation', reason: 'Read your list' }] }, expect.any(Function))
     expect(goto).toHaveBeenCalledWith('https://anilist.co/terms', { waitUntil: 'commit' })
     expect(installs()).toHaveLength(1)
     expect(evaluate).toHaveBeenCalledWith(SITE.pageScript, { kind: 'serve', appOrigin: 'https://anime.fkn.app', key: 'key-1' })
@@ -332,6 +344,22 @@ describe('the session frame', () => {
 
     await expect(ask('silent')).rejects.toThrow('https://anilist.co did not answer within 0.1 s')
     expect(reached.filter(question => question === 'silent')).toHaveLength(1)
+  })
+
+  test('a check started by a reload only hears the next session change', () => {
+    const { frames } = setup()
+    const newRead = vi.fn()
+    const removed = vi.fn()
+    frames.watch('anilist', () => {
+      stop()
+      frames.watch('anilist', newRead)
+    })
+    const stop = frames.watch('anilist', removed)
+    frames.reload('anilist')
+    expect(newRead).not.toHaveBeenCalled()
+    expect(removed).not.toHaveBeenCalled()
+    frames.reload('anilist')
+    expect(newRead).toHaveBeenCalledOnce()
   })
 
   test('reload drops the frame and tells the watchers, and the next use attaches a new one', async () => {

@@ -6,6 +6,8 @@ import { PRIME_DOMAINS, primeSignedIn } from '../../../src/sources/amazon/sessio
 import { viewerIn } from '../sources/justwatch/viewer'
 
 const calls = vi.hoisted(() => ({
+  sync: vi.fn(),
+  watchChoice: vi.fn((_listener: () => void) => () => {}),
   clearCloudCookies: vi.fn(async (_domains: string[]) => {}),
   signInThroughWindow: vi.fn(async (_options: unknown) => 'authed' as const),
   signOutOfSite: vi.fn(async (_site: string, _backend: string) => {}),
@@ -27,7 +29,11 @@ vi.mock('../../../src/sources/cloud-sign-out', () => ({ clearCloudCookies: calls
 vi.mock('../../../src/sources/login-window', () => ({ signInThroughWindow: calls.signInThroughWindow }))
 vi.mock('../../../src/tracking/site-sessions', () => ({
   isSiteConnected: () => false,
+  checkAccountSession: vi.fn(),
+  readSiteStatus: vi.fn(),
+  usesAccountSession: (site: string) => site === 'anilist',
   watchSite: () => () => {},
+  trackerSignInChoices: { watch: calls.watchChoice, sync: calls.sync },
   trackerSignIns: { mal: calls.signInToMal, simkl: calls.signInToSimkl },
   signOutOfSite: calls.signOutOfSite,
   signOutOfCrunchyroll: calls.signOutOfCrunchyroll,
@@ -39,6 +45,18 @@ const { attachFrame, fetch } = await import('@fkn/lib')
 const { crunchyroll, prime, sites, status } = await import('../../../src/router/settings/wiring')
 
 beforeEach(() => { for (const call of Object.values(calls)) call.mockClear() })
+
+test('only AniList follows changes to the sign-in window while Settings is open', () => {
+  const stop = vi.fn()
+  calls.watchChoice.mockReturnValueOnce(stop)
+  const update = vi.fn()
+  sites.watch('mal', () => {})()
+  const unwatch = sites.watch('anilist', update)
+  expect(calls.watchChoice).toHaveBeenCalledExactlyOnceWith(update)
+  expect(stop).not.toHaveBeenCalled()
+  unwatch()
+  expect(stop).toHaveBeenCalledOnce()
+})
 
 // its cookies and what it remembers are tests/unit/tracking/site-sessions.test.ts's
 test("Crunchyroll's Sign out is the one that also stops its tracker reaching it", async () => {
@@ -117,3 +135,11 @@ test("Crunchyroll's check asks on the backend the page runs on, through FKN, and
   expect(calls.record.mock.calls).toEqual([['crunchyroll', 'signed-in', expect.any(Number)]])
 })
 
+
+test('the separate sync action comes from the current tracker sign-in choices', () => {
+  const open = vi.fn()
+  calls.sync.mockReturnValueOnce(open)
+  expect(sites.syncSignIn?.('anilist')).toBe(open)
+  expect(calls.sync).toHaveBeenCalledWith('anilist')
+  expect(open).not.toHaveBeenCalled()
+})

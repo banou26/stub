@@ -12,6 +12,7 @@ import type { Said } from '../i18n/said'
 import type { JournalFile, JournalStore } from './journal'
 
 import { forPage } from '../i18n/said'
+import { REFRESH_MS } from './account-watch'
 import { emptyFile, listedCount, mergeFiles, parseJournal, type Journal } from './journal'
 
 export type SessionScope = 'device' | 'account'
@@ -127,8 +128,7 @@ export type LinkStatus = {
 // integrity failure, a retired envelope (`fkn:e2e-stale-epoch`, `-integrity`, `-retired-format`)
 const SEALED_FOR_GOOD = 'fkn:e2e-'
 
-/** How often the other devices' files may be read, at most. */
-export const REFRESH_MS = 3 * 60_000
+export { REFRESH_MS }
 const UPLOAD_DELAY_MS = 1_500
 
 type Refusal = Exclude<CloudResult<unknown>, { ok: unknown }>

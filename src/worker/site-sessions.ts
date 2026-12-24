@@ -10,7 +10,8 @@ const main = expose<SiteSessionResolvers>(
   }
 )
 
-const listeners = new Map<string, Set<() => void>>()
+type Listener = Parameters<SiteSessionResolvers['watch']>[1]
+const listeners = new Map<string, Set<Listener>>()
 
 /**
  * A site's session for the trackers, held by the main thread's hidden frame on that site, typed by the
@@ -20,16 +21,17 @@ const listeners = new Map<string, Set<() => void>>()
 export const siteSession = <Api extends PageApi>(site: string): SiteSession<Api> => ({
   call: async (method, arg, options) =>
     await (await main).call(site, method, arg, options) as Awaited<ReturnType<SiteSession<Api>['call']>>,
-  onChange: listener => {
+  onChange: (listener, refresh) => {
     let own = listeners.get(site)
     if (!own) {
-      const created = new Set<() => void>()
+      const created = new Set<Listener>()
       listeners.set(site, created)
-      void main.then(({ watch }) => watch(site, () => { for (const each of created) each() }))
+      void main.then(({ watch }) => watch(site, event => { for (const each of created) each(event) }))
       own = created
     }
-    own.add(listener)
-    return () => { own.delete(listener) }
+    const receive: Listener = event => event === 'refresh' ? refresh?.() : listener()
+    own.add(receive)
+    return () => { own.delete(receive) }
   },
   reattach: async () => { await (await main).reattach(site) },
 })

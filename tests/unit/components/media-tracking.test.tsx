@@ -60,7 +60,22 @@ vi.mock('urql', async () => {
   }
 })
 const isSiteConnected = vi.hoisted(() => () => false)
-vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected }))
+const choices = vi.hoisted(() => {
+  const local = { mal: vi.fn(async () => 'closed') }
+  const all = { ...local, anilist: vi.fn(async () => 'closed') }
+  let ready = true
+  const watchers = new Set<() => void>()
+  return {
+    all,
+    read: () => ready ? all : local,
+    watch: (listener: () => void) => {
+      watchers.add(listener)
+      return () => { watchers.delete(listener) }
+    },
+    ready: (value: boolean) => { ready = value; for (const listener of watchers) listener() },
+  }
+})
+vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: choices.all, trackerSignInChoices: choices, isSiteConnected }))
 const remembered = vi.hoisted(() => ({ recordTrackerAnswers: vi.fn(), siteStatuses: { record: () => {} } }))
 vi.mock('../../../src/tracking/site-status', () => remembered)
 // the page's worker, which Unlock asks to check the account again
@@ -107,6 +122,7 @@ const hosts: HTMLElement[] = []
 beforeEach(() => { answered.set('media:1', tracking) })
 afterEach(() => {
   while (hosts.length) unmount(hosts.pop()!)
+  choices.ready(true)
   vi.useRealTimers()
   sent.length = 0
   asked.length = 0
@@ -227,6 +243,20 @@ describe('while the media gains ids', () => {
   const SHOW = 'ag:(jw:1)'
   const SEASON = 'ag:(appletv:2-s1,jw:1-10)'
   const watching = { status: 'WATCHING', progress: 3, score: 80, episodeCount: 12 }
+
+  test('Log in on a title waits for the AniList session choice without holding other trackers', async () => {
+    answered.set(WIDE, trackingFor(WIDE, [answer('anilist', WIDE, 'SIGNED_OUT'), answer('mal', WIDE, 'SIGNED_OUT')]))
+    choices.ready(false)
+    const { host } = render({ work: WIDE, uri: WIDE })
+    const login = (name: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Log in to ${name}"]`)!
+    expect(login('mal').disabled).toBe(false)
+    expect(login('anilist').disabled).toBe(true)
+    await act(async () => { choices.ready(true) })
+    expect(login('anilist').disabled).toBe(false)
+    await act(async () => { choices.ready(false) })
+    expect(login('anilist').disabled).toBe(true)
+    expect(login('mal').disabled).toBe(false)
+  })
 
   test('no chip drops out and the row keeps its values until the trackers have answered for the grown uri', async () => {
     answered.set(NARROW, trackingFor(NARROW, [answer('anilist', NARROW, 'LISTED', watching), answer('mal', NARROW, 'NOT_LISTED'), answer('stub', NARROW, 'NOT_LISTED')], watching))

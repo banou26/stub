@@ -32,7 +32,11 @@ const counter = () => {
   return () => `n${++n}`
 }
 
-const bodyOf = (call: Call) => JSON.parse(String(call.init?.body)) as { query: string, variables: unknown }
+const bodyOf = (call: Call) => {
+  const body = call.init?.body
+  if (typeof body !== 'string') throw Error('Expected a JSON request body')
+  return JSON.parse(body) as { query: string, variables: unknown }
+}
 
 describe("the page's graphql", () => {
   test("asks the site's own endpoint the way the site's client does, with the page's token and cookies", async () => {
@@ -64,9 +68,9 @@ describe("the page's graphql", () => {
     await api.graphql({ query: 'query { Viewer { id } }' })
     await api.graphql({ query: 'query { Viewer { id } }' })
 
-    const [first, second] = calls.map(call => String(call.init?.body))
+    const [first, second] = calls.map(call => bodyOf(call).query)
     expect(first).not.toBe(second)
-    expect(bodyOf(calls[1]!).query).toBe('# stub n2\nquery { Viewer { id } }')
+    expect(second).toBe('# stub n2\nquery { Viewer { id } }')
   })
 
   test('with no token in the page, reads the one the home page renders for this session, once', async () => {
@@ -131,5 +135,20 @@ describe("the page's graphql", () => {
 
     expect(await hasViewer(api)).toBe(false)
     expect(await hasViewer(api)).toBe(true)
+  })
+
+  test('a partial or failed viewer reply cannot finish a sign-in', async () => {
+    const data = { Viewer: { id: 7 } }
+    const { fetch } = fakeFetch([
+      json({ data }, 503),
+      json({ data, errors: [{ status: 401 }] }),
+      json({ data, errors: [{ status: 429 }] }),
+      json({ data: { Viewer: { id: -1 } } }),
+      json({ data }),
+    ])
+    const api = createPageApi({ fetch, pageToken: () => TOKEN, nonce: counter() })
+    const replies: boolean[] = []
+    for (let i = 0; i < 5; i++) replies.push(await hasViewer(api))
+    expect(replies).toEqual([false, false, false, false, true])
   })
 })

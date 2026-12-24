@@ -312,11 +312,15 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
     ctx: AnilistTrackerContext, type: AnilistType,
     load: (session: Session) => Promise<T>,
     pending: (state: 'LOADING' | 'PAUSED', until?: number) => T,
+    stale?: () => boolean,
   ) {
     let session = begin(ctx)
     let retire: (() => void) | undefined
     const wakes = changes(listener => {
-      const stop = session.page.onChange(() => { retire?.(); listener() })
+      const stop = session.page.onChange(
+        () => { retire?.(); listener() },
+        () => { if (stale?.()) listener() },
+      )
       written[type].add(listener)
       return () => { stop(); written[type].delete(listener) }
     }, { signal: ctx.request.signal })
@@ -396,12 +400,19 @@ export const anilistTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?
       viewerLists: {
         subscribe: async function* (_parent: unknown, { medium }: { medium?: Medium | null }, ctx: AnilistTrackerContext) {
           const type = anilistTypeOf(medium)
+          // Another reader can renew the shared cache while this view still
+          // shows an older list. Check the age of the answer this view received.
+          let displayedAt: number | undefined
           const lists = observe(
             ctx, type,
             session => readList(session, type),
             state => ({ tracker: anilistTracker(viewer), state, items: [] }),
+            () => displayedAt !== undefined && now() - displayedAt >= LIST_MEMORY_MS,
           )
-          for await (const list of lists) yield ownList(list.tracker, list.state, list.items, medium)
+          for await (const list of lists) {
+            displayedAt = list.state === 'LISTED' ? listed.get(type)?.at : undefined
+            yield ownList(list.tracker, list.state, list.items, medium)
+          }
         },
       },
     },

@@ -27,6 +27,15 @@ test('a tracker not connected on this device says so whatever its list answers, 
   }
 })
 
+test('an expired saved sign-in links back to Stub even with the extension installed', () => {
+  const rows = trackerRows({
+    lists: [list('anilist', 'SIGNED_OUT'), list('mal', 'SIGNED_OUT')],
+    connected: connectedTo('anilist', 'mal'), simkl: false, backend: 'extension', usesAccount: id => id === 'anilist',
+  })
+  expect(rows[0]?.control).toBe('sign-in')
+  expect(rows[1]?.control).toBeUndefined()
+})
+
 test('a connected tracker stands where its list says: loading, signed out with the app card\'s Sign in on the cloud and none with the extension, unread, signed in, or its account', () => {
   const rows = trackerRows({
     lists: [list('anilist', 'LISTED', 'Hoshino Mira'), list('mal', 'SIGNED_OUT'), list('simkl', 'ERROR'), list('trakt', 'LOADING'), list('stub', 'LISTED', THIS_DEVICE)],

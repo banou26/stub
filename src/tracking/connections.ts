@@ -102,30 +102,33 @@ const isRefused = (error: unknown) => {
 export const siteSessionResolvers = (
   frames: SessionFrames<PageApi>,
   connections: Connections,
-  { off = () => false, inPage = async () => undefined }: {
+  { off = () => false, inPage = async () => undefined, account }: {
     off?: (site: string) => boolean
     inPage?: (site: string) => Promise<PageApi | undefined>
+    /** Only present for a tracker linked through this FKN account. Aborted on unlink or account change. */
+    account?: (site: string) => AbortSignal | undefined
   } = {},
 ): SiteSessionResolvers => ({
   call: async (site, method, arg, options) => {
-    if (off(site) || !connections.isConnected(site)) return { kind: 'not-connected' }
+    const scope = account?.(site)
+    if (off(site) || scope?.aborted || (!scope && !connections.isConnected(site))) return { kind: 'not-connected' }
     // Attaching a frame can wait for permission. A different person may be
     // connected by the time it answers, even if the site is connected again.
     let changed = false
     const stop = frames.watch(site, () => { changed = true })
     const called = (api: PageApi) => {
-      if (changed) return Promise.resolve(undefined)
+      if (changed || scope?.aborted) return Promise.resolve(undefined)
       const run = api[method]
       if (typeof run !== 'function') throw new Error(`The ${site} page serves no ${method}`)
       return run(arg as never)
     }
     try {
       const own = await inPage(site)
-      if (changed) return { kind: 'not-connected' }
-      const response = await (own ? called(own) : frames.use(site, called, options))
-      return changed ? { kind: 'not-connected' } : { kind: 'response', response }
+      if (changed || scope?.aborted) return { kind: 'not-connected' }
+      const response = await (own ? called(own) : frames.use(site, called, scope ? { ...options, signal: scope } : options))
+      return changed || scope?.aborted ? { kind: 'not-connected' } : { kind: 'response', response }
     } catch (error) {
-      if (isRefused(error)) return { kind: 'not-connected' }
+      if (scope?.aborted || isRefused(error)) return { kind: 'not-connected' }
       throw error
     } finally {
       stop()

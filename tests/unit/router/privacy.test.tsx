@@ -99,9 +99,10 @@ test("says which titles Post to FKN Social posts: a manga's or a webtoon's start
   expect(page).toContain('Turning the switch off stops new posts, and a change applies from the next post.')
 })
 
-test('says the site sign-ins are kept by FKN for every fkn.app app, and where to sign out', () => {
+test('names the shared session, its sign-out scope and where to sign out', () => {
   const { host, text: page } = text()
-  expect(page).toContain('every fkn.app app')
+  expect(page).toContain('For sites using the shared FKN session')
+  expect(page).toContain('for every fkn.app app on this device')
   const links = [...host.querySelectorAll('a')].map(link => link.getAttribute('href'))
   expect(links).toContain('/settings#sources')
   expect(links, 'Settings has no Accounts category').not.toContain('/settings#accounts')
@@ -127,6 +128,16 @@ test("a sign out removes that site's cookies, and the FKN window is the case wit
   const { text: page } = text()
   expect(page).toContain("Without the FKN browser extension, you sign in on each site's own page, in an FKN window")
   expect(page).toContain("removes that site's cookies from FKN")
+})
+
+test('distinguishes an optional saved AniList sign-in from shared and native sign-ins', () => {
+  const { text: page, host } = text()
+  expect(page).toContain('Sign in to sync')
+  expect(page).toContain('FKN can save an encrypted copy of your AniList sign-in for Stub')
+  expect(page).toContain('Signing out in Stub ends this sign-in on this device')
+  expect(host.querySelector('a[href="https://fkn.app/account#website-sign-ins"]')?.textContent).toBe('Website sign-ins')
+  expect(STORED.find(item => item.id === 'site-sign-ins')?.lasts).toContain('The saved copy stays in your FKN account')
+  expect(page).not.toContain('in a cookie jar every fkn.app app shares')
 })
 
 test('says the relay keeps a copy of each answer, rather than only connection metadata', () => {

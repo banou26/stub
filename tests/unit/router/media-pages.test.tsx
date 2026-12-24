@@ -53,7 +53,7 @@ vi.mock('../../../src/worker', () => ({
   trackerCheck: async () => {},
   fetchImdbTitleCredits: async () => undefined,
 }))
-vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
+vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignInChoices: { read: () => undefined, watch: () => () => {} }, isSiteConnected: () => false }))
 vi.mock('../../../src/tracking/site-status', () => ({
   recordTrackerAnswers: () => {},
   siteStatuses: { record: () => {}, read: () => undefined, watch: () => () => {} },

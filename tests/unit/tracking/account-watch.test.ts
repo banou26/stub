@@ -54,3 +54,28 @@ test('a step that fails is logged, never thrown at the page', async () => {
   stop()
   warn.mockRestore()
 })
+
+test('the regular check for linked trackers never asks a signed-out site again by itself', () => {
+  vi.useFakeTimers()
+  const page = events()
+  const doc = Object.assign(events(), { visibilityState: 'visible' })
+  const check = vi.fn(async () => {})
+  const focused = vi.fn(async () => {})
+  const periodic = vi.fn(async () => {})
+  const stop = watchTrackerAccount({ check, focused, periodic, page, document: doc, intervalMs: 100 })
+  try {
+    vi.advanceTimersByTime(300)
+    expect(periodic).toHaveBeenCalledTimes(3)
+    expect(focused).not.toHaveBeenCalled()
+    expect(check).toHaveBeenCalledOnce()
+    doc.visibilityState = 'hidden'
+    vi.advanceTimersByTime(300)
+    expect(periodic).toHaveBeenCalledTimes(3)
+    doc.visibilityState = 'visible'
+    doc.fire('visibilitychange')
+    expect(focused).toHaveBeenCalledOnce()
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})

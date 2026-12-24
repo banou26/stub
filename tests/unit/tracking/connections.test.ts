@@ -65,6 +65,50 @@ describe('the sessions the worker reaches', () => {
     expect(stop).toHaveBeenCalledOnce()
   })
 
+  test('an account-only tracker can be read without copying its name into this browser', async () => {
+    const { frames, use } = fakeFrames()
+    const device = pageConnections()
+    const session = new AbortController()
+    const resolver = siteSessionResolvers(frames, device, {
+      account: site => site === 'anilist' ? session.signal : undefined,
+    })
+    expect(await resolver.call('anilist', 'graphql', {})).toEqual({ kind: 'response', response: RESPONSE })
+    expect(device.isConnected('anilist')).toBe(false)
+    expect(await resolver.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    session.abort()
+    expect(await resolver.call('anilist', 'graphql', {})).toEqual({ kind: 'not-connected' })
+    expect(use).toHaveBeenCalledOnce()
+  })
+
+  test('a tracker answer arriving after an account switch is discarded', async () => {
+    const reply = Promise.withResolvers<unknown>()
+    const graphql = vi.fn(() => reply.promise)
+    const { frames } = fakeFrames({ anilist: { graphql } })
+    const session = new AbortController()
+    const device = pageConnections()
+    device.connect('anilist')
+    const resolver = siteSessionResolvers(frames, device, { account: () => session.signal })
+    const result = resolver.call('anilist', 'graphql', {})
+    await vi.waitFor(() => expect(graphql).toHaveBeenCalledOnce())
+    session.abort()
+    reply.resolve(RESPONSE)
+    expect(await result).toEqual({ kind: 'not-connected' })
+  })
+
+  test('a pending write cannot start on a new account after the old frame was dropped', async () => {
+    const write = vi.fn(async () => 'done')
+    const { frames } = fakeFrames({ anilist: { write } })
+    const session = new AbortController()
+    const device = pageConnections()
+    device.connect('anilist')
+    const resolver = siteSessionResolvers(frames, device, {
+      account: () => session.signal,
+      inPage: async () => { session.abort(); return undefined },
+    })
+    expect(await resolver.call('anilist', 'write', {}, { once: true })).toEqual({ kind: 'not-connected' })
+    expect(write).not.toHaveBeenCalled()
+  })
+
   test('answer not-connected, and attach nothing, until the viewer connected the site here', async () => {
     const { frames, use } = fakeFrames()
     const connections = pageConnections()

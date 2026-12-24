@@ -48,11 +48,13 @@ export type SessionFramesOptions<Api> = {
    * May put the frame on `url` itself (the cloud's blank page); a frame whose `url()` then answers it, as `new URL(url).href`, is sent no goto.
    * `onClose` drops this frame, so the next use attaches again: `attachFrame`'s `onClose` may be handed it.
    */
-  attach: (options: { iframe: HTMLIFrameElement, url: string, domains: string[], permissions: CategoryRequest[] }, onClose: () => void) => Promise<Frame>
+  attach: (options: { site: string, iframe: HTMLIFrameElement, url: string, domains: string[], permissions: CategoryRequest[] }, onClose: () => void) => Promise<Frame>
   /** A new iframe in the document, hidden, and how to take it out again. */
   mount: () => { iframe: HTMLIFrameElement, remove: () => void }
   /** The app's end of a port the page serves on, as osra connects it. */
   connect: (port: MessagePort) => PromiseLike<Api>
+  /** Called only for an answer from the current installation, before handing it to the worker. */
+  answered?: (site: string, frame: Frame, response: unknown, scope?: AbortSignal) => void
   appOrigin: string
   /** A fresh key per install, so a page answers only the port sent for its own install. */
   key: () => string
@@ -66,6 +68,8 @@ export type SessionFramesOptions<Api> = {
 
 /** How `use` may run its call. */
 export type UseOptions = {
+  /** A retired account's frame must never be reopened by a pending call, even for a retry. */
+  signal?: AbortSignal
   /**
    * Never run the call a second time: a call the page's next document cut short rejects with
    * `CallInterrupted`, and one whose fetch failed with that failure, rather than running again. For a
@@ -141,7 +145,7 @@ type Entry<Api> = {
 
 export const createSessionFrames = <Api>(
   sites: readonly SessionSite[],
-  { attach, mount, connect, appOrigin, key, connectTimeoutMs = 15_000, callTimeoutMs = 30_000, retryMs = 5_000 }: SessionFramesOptions<Api>,
+  { attach, mount, connect, answered, appOrigin, key, connectTimeoutMs = 15_000, callTimeoutMs = 30_000, retryMs = 5_000 }: SessionFramesOptions<Api>,
 ): SessionFrames<Api> => {
   const entries = new Map<string, Entry<Api>>()
   const watchers = new Map<string, Set<() => void>>()
@@ -202,7 +206,7 @@ export const createSessionFrames = <Api>(
       const { iframe, remove } = mount()
       controller.signal.addEventListener('abort', remove, { once: true })
       const frame = await attach(
-        { iframe, url: site.url, domains: site.domains, permissions: [{ category: 'evaluation', reason: site.reason }] },
+        { site: site.id, iframe, url: site.url, domains: site.domains, permissions: [{ category: 'evaluation', reason: site.reason }] },
         () => { discard(site.id, entry) },
       )
       frame.on('document', () => { void settle(entry, site, frame) }, { signal: controller.signal })
@@ -237,13 +241,15 @@ export const createSessionFrames = <Api>(
     entry.controller.abort()
   }
 
-  const use = async <T>(id: string, call: (api: Api) => Promise<T>, { once = false }: UseOptions = {}): Promise<T> => {
+  const use = async <T>(id: string, call: (api: Api) => Promise<T>, { once = false, signal }: UseOptions = {}): Promise<T> => {
     const site = siteOf(id)
     let moved = false
     let failed = false
     for (;;) {
+      signal?.throwIfAborted()
       const entry = entries.get(site.id) ?? start(site)
       const frame = await entry.frame
+      signal?.throwIfAborted()
       // reloaded while attaching: that frame is already on its way out
       if (entries.get(site.id) !== entry) {
         if (!moved) { moved = true; continue }
@@ -260,7 +266,10 @@ export const createSessionFrames = <Api>(
         throw error
       }
       try {
-        return await Promise.race([deadline(call(api), callTimeoutMs, `${site.origin} did not answer within ${callTimeoutMs / 1000} s`), current.gone])
+        signal?.throwIfAborted()
+        const response = await Promise.race([deadline(call(api), callTimeoutMs, `${site.origin} did not answer within ${callTimeoutMs / 1000} s`), current.gone])
+        if (!signal?.aborted && entry.current === current && !entry.controller.signal.aborted) answered?.(id, frame, response, signal)
+        return response
       } catch (error) {
         if (error instanceof PageGone && once) {
           throw new CallInterrupted(`${site.origin} changed while stub's call was running, so whether it arrived is not known`)
@@ -298,7 +307,12 @@ export const createSessionFrames = <Api>(
 
   const reload = (id: string) => {
     discard(id, entries.get(id))
-    for (const listener of watchers.get(id) ?? []) listener()
+    // A listener can start a read of the new session immediately. Its own
+    // listener must not cancel that read for the change that started it.
+    const set = watchers.get(id)
+    if (!set) return
+    const previous = [...set]
+    for (const listener of previous) if (set.has(listener)) listener()
   }
 
   const reattach = (id: string) => { discard(id, entries.get(id)) }

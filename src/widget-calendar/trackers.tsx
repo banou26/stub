@@ -11,31 +11,20 @@ import OriginIcon from '../components/origin-icon'
 import { wordsOf } from '../i18n'
 import { siteAsks } from '../site'
 import { readDisabledSources, watchDisabledSources } from '../sources/disabled-sources'
-import { CONNECTED_KEY, connectedSites } from '../tracking/connections'
+import { isSiteConnected, usesAccountSession, watchSite } from '../tracking/site-sessions'
 import { detectBackend } from '../utils/fkn-backend'
 import { useSetting } from '../utils/use-setting'
 import { useTrackerLists } from './tracker-lists'
-import { booksAlone, trackerRows } from './trackers-data'
+import { booksAlone, TRACKERS, trackerRows } from './trackers-data'
 
-const connectedHere = () => {
-  try {
-    return connectedSites(localStorage.getItem(CONNECTED_KEY))
-  } catch {
-    return []
-  }
+const watchConnections = (listener: () => void) => {
+  const stop = TRACKERS.map(id => watchSite(id, listener))
+  return () => stop.forEach(unsubscribe => unsubscribe())
 }
 
-/**
- * Whether the viewer connected each tracker on this device, read again as the app connects or disconnects one: the
- * widget never does, and the app's change reaches it as the storage event on stub.sessions.
- */
+/** Follow the same connections as the list reader. Only the tracker response establishes a signed-in state. */
 export const useConnected = (): (id: TrackerId) => boolean => {
-  const [sites, setSites] = useState(connectedHere)
-  useEffect(() => {
-    const listening = new AbortController()
-    addEventListener('storage', ({ key }) => { if (key === CONNECTED_KEY || key === null) setSites(connectedHere()) }, { signal: listening.signal })
-    return () => listening.abort()
-  }, [])
+  const sites = useSetting(() => TRACKERS.filter(isSiteConnected), watchConnections)
   return id => sites.includes(id)
 }
 
@@ -63,7 +52,7 @@ const useTrackerRows = (categories: readonly string[], found?: FknBackend) => {
   const lists = useTrackerLists(books)
   const connected = useConnected()
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
-  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl'), books, asks: siteAsks, backend: found })
+  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl'), books, asks: siteAsks, backend: found, usesAccount: usesAccountSession })
 }
 
 const stateWords = (intl: IntlShape, row: TrackerRow) => {

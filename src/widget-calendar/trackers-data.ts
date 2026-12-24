@@ -1,11 +1,12 @@
-// The Trackers page's rules as data: which rows it draws, what each says and which control it offers. Type imports
-// alone, so every rule is pinned under vitest.
+// The Trackers page's rules as data: which rows it draws, what each says and which control it offers.
 
 import type { Said } from '../i18n/said'
 import type { FknBackend } from '../utils/fkn-backend'
 
+import { CALENDAR_TRACKERS } from '../tracking/account-trackers'
+
 /** The trackers whose list My list reads and whose sign-in the app's Settings offers, by their id, in the page's order. */
-export const TRACKERS = ['anilist', 'mal', 'simkl', 'trakt'] as const
+export const TRACKERS = CALENDAR_TRACKERS
 
 export type TrackerId = typeof TRACKERS[number]
 
@@ -60,13 +61,12 @@ const stateOf = (list: TrackerList | undefined): TrackerState =>
  * The page's rows: AniList, MyAnimeList, Simkl where `simkl` keeps it, Trakt, each where the site `asks` it and, for a
  * calendar of `books` alone, only BOOK_TRACKERS; then Stub's own list. A tracker is not connected until `connected` says
  * so, whatever its list answers; a connected one stands where its list in `lists` says. The control follows the app's
- * card: a tracker not connected offers Sign in on the cloud and Connect with the extension, none until the `backend` is
- * known; one signed out offers Sign in on the cloud and none with the extension, whose card only links to the site; one
- * signed in, loading or unread offers none, and Stub's row never does, since signing out stays in the app.
+ * card. An FKN window offers Sign in. A browser session offers Connect until connected, then links to the site
+ * from Settings. A signed-in, loading or unread tracker and Stub's own list have no action in the widget.
  */
-export const trackerRows = ({ lists, connected, simkl, books = false, asks = () => true, backend }: {
+export const trackerRows = ({ lists, connected, simkl, books = false, asks = () => true, backend, usesAccount = () => false }: {
   lists?: readonly TrackerList[] | null, connected: (id: TrackerId) => boolean, simkl: boolean, books?: boolean,
-  asks?: (id: TrackerId) => boolean, backend?: FknBackend,
+  asks?: (id: TrackerId) => boolean, backend?: FknBackend, usesAccount?: (id: TrackerId) => boolean,
 }): TrackerRow[] => {
   const listOf = (id: string) => lists?.find(list => list.tracker.id === id)
   const row = (id: TrackerId | 'stub'): TrackerRow => {
@@ -75,14 +75,15 @@ export const trackerRows = ({ lists, connected, simkl, books = false, asks = () 
     // page opened
     const icon = list?.tracker.icon?.startsWith('data:') ? list.tracker.icon : undefined
     const named = { id, name: list?.tracker.name || NAMES[id], icon }
+    const inWindow = backend === 'cloud' || (id !== 'stub' && usesAccount(id))
     if (id !== 'stub' && !connected(id)) {
-      return { ...named, state: 'not-connected', control: backend === 'cloud' ? 'sign-in' : backend === 'extension' ? 'connect' : undefined }
+      return { ...named, state: 'not-connected', control: inWindow ? 'sign-in' : backend === 'extension' ? 'connect' : undefined }
     }
     const state = stateOf(list)
     return {
       ...named, state,
       ...state === 'account' ? { account: list!.tracker.account! } : {},
-      ...state === 'signed-out' && id !== 'stub' && backend === 'cloud' ? { control: 'sign-in' as const } : {},
+      ...state === 'signed-out' && id !== 'stub' && inWindow ? { control: 'sign-in' as const } : {},
     }
   }
   const shown = (id: TrackerId) => asks(id) && (id !== 'simkl' || simkl) && (!books || BOOK_TRACKERS.includes(id))

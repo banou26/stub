@@ -5,7 +5,7 @@ import type { TrackerSite } from '../../tracking/site-sessions'
 import type { SiteState, SiteStatus, StatusSite } from '../../tracking/site-status'
 import type { FknBackend } from '../../utils/fkn-backend'
 
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { LoaderCircle } from 'lucide-react'
 import { defineMessages, useIntl } from 'react-intl'
 
@@ -36,6 +36,12 @@ export type AccountsProps = {
   prime: StreamingAccount
   sites: {
     isConnected: (site: TrackerSite) => boolean
+    /** Whether Sign in uses an account window and Sign out affects this device alone. */
+    usesAccount?: (site: TrackerSite) => boolean
+    /** Settle the sign-in choice and check a restored viewer, if needed. */
+    checkAccount?: (site: TrackerSite) => Promise<void> | undefined
+    /** A separate window when the regular action uses a local sign-in. */
+    syncSignIn?: (site: TrackerSite) => (() => Promise<WindowSignIn>) | undefined
     watch: (site: TrackerSite, listener: () => void) => () => void
     /** Opens the sign-in window, so it is called first thing in the click. */
     signIn: (site: TrackerSite) => Promise<WindowSignIn>
@@ -71,12 +77,14 @@ const STATE_LABEL = defineMessages<SiteState>({
   'signed-out': { id: 'Signed out', defaultMessage: 'Signed out' },
 })
 
-const signOutLabels = (intl: IntlShape, name: string) => ({
+const signOutLabels = (intl: IntlShape, name: string, deviceOnly = false) => ({
   label: intl.formatMessage({ id: 'Sign out', defaultMessage: 'Sign out' }),
   name: intl.formatMessage({ id: 'Sign out of {name}', defaultMessage: 'Sign out of {name}' }, { name }),
   confirmLabel: intl.formatMessage({ id: 'Yes, sign out', defaultMessage: 'Yes, sign out' }),
   busyLabel: intl.formatMessage({ id: 'Signing out...', defaultMessage: 'Signing out...' }),
-  question: intl.formatMessage({ id: 'Sign out of {name} in every fkn.app app?', defaultMessage: 'Sign out of {name} in every fkn.app app?' }, { name }),
+  question: deviceOnly
+    ? intl.formatMessage({ id: 'Sign out of {name} on this device?', defaultMessage: 'Sign out of {name} on this device?' }, { name })
+    : intl.formatMessage({ id: 'Sign out of {name} in every fkn.app app?', defaultMessage: 'Sign out of {name} in every fkn.app app?' }, { name }),
 })
 
 const disconnectLabels = (intl: IntlShape, name: string) => ({
@@ -240,25 +248,37 @@ const TRACKER_SITES = ([
 
 const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect }: (typeof TRACKER_SITES)[number] & { heading: Heading, canConnect: boolean } & Pick<AccountsProps, 'backend' | 'sites' | 'status'>) => {
   const intl = useIntl()
-  const [connected, setConnected] = useState(() => sites.isConnected(site))
+  const connection = () => ({ connected: sites.isConnected(site), managed: sites.usesAccount?.(site) ?? false })
+  const [{ connected, managed }, setConnection] = useState(connection)
+  const inWindow = managed || backend === 'cloud'
+  const [checking, setChecking] = useState<Promise<void>>()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note>()
   const mounted = useMounted()
   const remembered = useSiteStatus(status, site)
   // Older versions also stored a connection when a cloud login was canceled.
-  const signedIn = connected && (backend === 'cloud' ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
+  const signedIn = connected && (inWindow ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
+  const sync = canConnect && !managed && (signedIn || backend === 'extension') ? sites.syncSignIn?.(site) : undefined
 
-  useEffect(() => {
-    setConnected(sites.isConnected(site))
-    return sites.watch(site, () => { if (mounted.current) setConnected(sites.isConnected(site)) })
-  }, [sites, site])
+  useLayoutEffect(() => {
+    const refresh = () => {
+      setConnection(connection())
+      const pending = canConnect ? sites.checkAccount?.(site) : undefined
+      setChecking(pending)
+      const settled = () => {
+        if (mounted.current) setChecking(current => current === pending ? undefined : current)
+      }
+      void pending?.then(settled, settled)
+    }
+    refresh()
+    return sites.watch(site, () => { if (mounted.current) refresh() })
+  }, [sites, site, canConnect])
 
   const settle = () => {
-    if (mounted.current) setConnected(sites.isConnected(site))
+    if (mounted.current) setConnection(connection())
   }
 
-  const signIn = () => {
-    const signingIn = sites.signIn(site)
+  const signIn = (signingIn: Promise<WindowSignIn>) => {
     setBusy(true)
     setNote(undefined)
     signingIn
@@ -272,7 +292,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
 
   const signOut = (current: FknBackend) => sites.signOut(site, current).then(
     () => {
-      if (mounted.current) setNote({ text: current === 'cloud' ? signedOutNote(intl) : intl.formatMessage({ id: 'Disconnected.', defaultMessage: 'Disconnected.' }) })
+      if (mounted.current) setNote({ text: inWindow ? signedOutNote(intl) : intl.formatMessage({ id: 'Disconnected.', defaultMessage: 'Disconnected.' }) })
       settle()
     },
     error => {
@@ -294,17 +314,22 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
       {backend
         ? (
           <div className="actions">
-            {signedIn || (connected && !canConnect)
-              ? <ConfirmAction {...backend === 'cloud' ? signOutLabels(intl, name) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
-              : backend === 'extension' && connected
+            {!busy && (signedIn || (connected && !canConnect))
+              ? <ConfirmAction {...inWindow ? signOutLabels(intl, name, managed) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
+              : !busy && !inWindow && connected
                 // Connect again would do nothing: the extension opens no sign-in window, the viewer signs in on the site
                 ? <a className="link" href={`https://${host}`} target="_blank" rel="noreferrer">{openLabel(intl, host)}</a>
                 : (
-                  <button type="button" disabled={busy || !canConnect} aria-busy={busy ? 'true' : undefined} onClick={signIn}>
-                    {busy ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
-                    {busy || backend === 'cloud' ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
+                  <button type="button" disabled={busy || !!checking || !canConnect} aria-busy={busy || checking ? 'true' : undefined} onClick={() => signIn(sites.signIn(site))}>
+                    {busy || checking ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
+                    {busy || inWindow ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
                   </button>
                 )}
+            {sync && !busy && (
+              <button type="button" className="sync" disabled={!!checking} onClick={() => signIn(sync())}>
+                {intl.formatMessage({ id: 'Sign in to sync', defaultMessage: 'Sign in to sync' })}
+              </button>
+            )}
           </div>
         )
         : undefined}

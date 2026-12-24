@@ -8,7 +8,7 @@ import { PRIME_DOMAINS, primeSignedIn, primeSignInUrl, primeSiteFor } from '../.
 import { viewerCountry } from '../../sources/country'
 import { checkCrunchyroll } from '../../sources/crunchyroll/sign-in-check'
 import { signInThroughWindow } from '../../sources/login-window'
-import { isSiteConnected, signInToCrunchyroll, signInToTapas, signOutOfCrunchyroll, signOutOfSite, trackerSignIns, watchSite } from '../../tracking/site-sessions'
+import { checkAccountSession, isSiteConnected, readSiteStatus, signInToCrunchyroll, signInToTapas, signOutOfCrunchyroll, signOutOfSite, trackerSignInChoices, trackerSignIns, usesAccountSession, watchSite } from '../../tracking/site-sessions'
 import { createRefresh, rememberSignIn, siteStatuses } from '../../tracking/site-status'
 import { mountHiddenFrame } from '../../utils/hidden-frame'
 
@@ -28,14 +28,22 @@ export const prime: AccountsProps['prime'] = {
 /** What the AniList, MyAnimeList, Trakt and Tapas cards in Settings reach. */
 export const sites: AccountsProps['sites'] = {
   isConnected: isSiteConnected,
-  watch: watchSite,
+  usesAccount: usesAccountSession,
+  checkAccount: checkAccountSession,
+  syncSignIn: trackerSignInChoices.sync,
+  watch: (site, listener) => {
+    const stop = watchSite(site, listener)
+    if (site !== 'anilist') return stop
+    const stopChoice = trackerSignInChoices.watch(listener)
+    return () => { stopChoice(); stop() }
+  },
   signIn: site => site === 'tapas' ? signInToTapas() : trackerSignIns[site]!(),
   signOut: signOutOfSite,
 }
 
 /** The remembered sign-in states, and Crunchyroll's check of its own. */
 export const status: AccountsProps['status'] = {
-  read: siteStatuses.read,
+  read: readSiteStatus,
   watch: siteStatuses.watch,
   refresh: createRefresh(siteStatuses, (_site, backend) =>
     checkCrunchyroll(backend, { attach: attachFrame, mount: () => mountHiddenFrame('Sign-in check'), fetch })),

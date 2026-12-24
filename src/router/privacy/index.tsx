@@ -94,14 +94,23 @@ const Privacy = () => (
     <p>
       stub plays Crunchyroll and Prime Video, opens the Tapas chapters your account can read in its reader, and tracks
       your AniList, MyAnimeList, Simkl and Trakt lists with your own accounts on those sites. Without the FKN browser extension,
-      you sign in on each site's own page, in an FKN window, and the cookies that sign-in sets are kept by FKN,
-      in a cookie jar every fkn.app app shares, and not by stub. Signing out in{' '}
-      <Link to="/settings#sources">Settings, under Sources</Link>, removes that site's cookies from FKN. The site
-      itself is not told, so its session stays valid there until it expires, held by nobody.
+      you sign in on each site's own page, in an FKN window. FKN keeps the cookies on this device. For sites
+      using the shared FKN session, signing out in{' '}
+      <Link to="/settings#sources">Settings, under Sources</Link>, removes that site's cookies from FKN
+      for every fkn.app app on this device.
     </p>
     <p>
-      With the extension, stub uses your browser's own sessions for these sites and for Netflix. Those stay
-      in your browser, and you sign in and out of them on the sites themselves.
+      If you already use a local AniList sign-in, choose <strong>Sign in to sync</strong> in Sources
+      to sign in separately through FKN. Your browser’s sign-in stays in your browser.
+      With your permission, FKN can save an encrypted copy of your AniList sign-in for Stub in your
+      FKN account. Calendar can then read your current list on another device. Signing out in Stub ends this
+      sign-in on this device. To sign out on every device, open{' '}
+      <a href="https://fkn.app/account#website-sign-ins" target="_blank" rel="noreferrer noopener">Website sign-ins</a>{' '}
+      in your FKN account and remove Stub’s saved sign-ins. Each device signs out the next time you open Stub there.
+    </p>
+    <p>
+      With the extension, Stub can use your browser's own sessions for these sites and for Netflix.
+      Those sign-ins stay in your browser. You sign in and out of them on the sites themselves.
     </p>
 
     <p>

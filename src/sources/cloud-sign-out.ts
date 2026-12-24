@@ -10,8 +10,8 @@ type Attach = (options: Pick<AttachFrameOptions, 'iframe' | 'domains' | 'cookies
 /**
  * Signs out of the sites `domains` names on the cloud: removes every cookie of theirs from the app's kept
  * cloud jar. A session signed in through an FKN window lives in that jar and nowhere in stub, so this is
- * the only way out of it. The jar is the top-level site's, so every fkn.app app is signed out with stub.
- * The site is not told, and its session stays valid there until it lapses, held by nobody.
+ * the only way out of it. By default the jar is shared by fkn.app apps.
+ * For an account sign-in, the caller attaches to Stub's own jar on this device instead.
  *
  * Cloud only: with the extension a session is the browser's own, which FKN does not clear. Rejects with
  * FKN's own error when the removal was refused or not confirmed; calling it again is safe.

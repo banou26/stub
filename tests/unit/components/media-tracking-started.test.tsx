@@ -25,7 +25,7 @@ vi.mock('urql', () => ({
 
 vi.mock('lucide-react', () => Object.fromEntries(
   ['Check', 'ChevronsLeftRight', 'ChevronsRightLeft', 'Frown', 'LoaderCircle', 'Meh', 'Minus', 'Plus', 'Smile', 'Star'].map(name => [name, () => null])))
-vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignIns: {}, isSiteConnected: () => false }))
+vi.mock('../../../src/tracking/site-sessions', () => ({ trackerSignInChoices: { read: () => undefined, watch: () => () => {} }, isSiteConnected: () => false }))
 vi.mock('../../../src/tracking/site-status', () => ({ recordTrackerAnswers: () => {}, siteStatuses: {} }))
 vi.mock('../../../src/tracking/fkn-cloud-live', () => ({ unlockTracker: async () => false }))
 vi.mock('../../../src/worker', () => ({ trackerCheck: async () => {} }))

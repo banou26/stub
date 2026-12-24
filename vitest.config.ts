@@ -91,6 +91,9 @@ export default defineConfig({
     //
     // @floating-ui/react likewise, so the tracking row's chip cards render here: externalized, its
     // `import 'react'` dies with "Cannot find package 'react'". react-intl the same.
-    server: { deps: { inline: [/graphql-yoga/, /@envelop\//, /@graphql-tools\//, /@whatwg-node\//, /@emotion\//, /wouter/, /use-sync-external-store/, /@xyflow\//, /zustand/, /classcat/, /@banou\/media-player/, /@banou\/social/, /@videojs\//, /@floating-ui\//, /react-intl/] } },
+    //
+    // The SDK now has a Node entry too. Resolve mocks and browser imports through
+    // Vite together or the real frame API runs in tests with a mock document.
+    server: { deps: { inline: ['@fkn/lib', /graphql-yoga/, /@envelop\//, /@graphql-tools\//, /@whatwg-node\//, /@emotion\//, /wouter/, /use-sync-external-store/, /@xyflow\//, /zustand/, /classcat/, /@banou\/media-player/, /@banou\/social/, /@videojs\//, /@floating-ui\//, /react-intl/] } },
   },
 })

@@ -170,6 +170,7 @@ const style = css`
   .card .account .state.on { color: #4ade80; }
   .card .account .actions { margin-inline-start: auto; }
   .card .account .actions button { display: inline-flex; align-items: center; gap: 0.6rem; }
+  .card .account .actions .confirm + .sync { display: none; }
   .card .account .spin { animation: sources-spin 1s linear infinite; }
   @keyframes sources-spin { to { transform: rotate(360deg); } }
   .card .account p { font-size: 1.3rem; }

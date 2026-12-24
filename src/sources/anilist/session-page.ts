@@ -14,6 +14,7 @@ import type { ServeArg } from '../../tracking/session-frames'
 import { forPage, saidError } from '../../i18n/said'
 import { installSessionServer, randomNonce } from '../../tracking/page-install'
 import { extractAlToken, isGateRejection, type AnilistBody } from './frontend'
+import { viewerStateOf } from './session'
 
 /**
  * AniList's rate headers, each null when the response did not carry it. `reset` is a unix time in
@@ -107,10 +108,8 @@ export const createPageApi = (
 }
 
 /** Whether the page's session has a viewer, asked of the site itself. */
-export const hasViewer = async (api: SessionPageApi): Promise<boolean> => {
-  const { body } = await api.graphql({ query: 'query { Viewer { id } }' })
-  return Boolean((body?.data as { Viewer?: { id?: number } | null } | null | undefined)?.Viewer?.id)
-}
+export const hasViewer = async (api: SessionPageApi): Promise<boolean> =>
+  viewerStateOf(await api.graphql({ query: 'query { Viewer { id } }' })) === 'signed-in'
 
 const plausibleToken = (value: unknown) =>
   typeof value === 'string' && /^[A-Za-z0-9]{20,}$/.test(value) ? value : undefined
