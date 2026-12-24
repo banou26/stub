@@ -71,7 +71,7 @@ export const askForToken = async <Read = never>(
         const payload = parts[1]!.replaceAll('-', '+').replaceAll('_', '/')
         const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(payload), c => c.charCodeAt(0))))
         const benefits: unknown = claims?.benefits
-        const sameAccount = claims?.account_id === grant.account_id
+        const sameAccount = claims?.etp_user_id === grant.account_id
         if (sameAccount && Array.isArray(benefits)) {
           // A new plan name or a missing field must never block a paying viewer.
           if (!benefits.length) answer.hasPlan = false

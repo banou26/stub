@@ -67,7 +67,7 @@ test('the plan check returns only an advisory flag, and unreadable membership le
     [['cr_premium'], true], [['other'], undefined], [[], false], [undefined, undefined],
     ['cr_premium', undefined], [[null], undefined],
   ] as const) {
-    const claims = { account_id: 'test', benefits }
+    const claims = { etp_user_id: 'test', profile_id: 'profile', benefits }
     const payload = btoa(JSON.stringify(claims)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
     const send = vi.fn(async () => ({ status: 200, ok: true, json: async () => ({
       account_id: 'test', access_token: `test.${payload}.fixture`,
@@ -82,7 +82,13 @@ test('the plan check returns only an advisory flag, and unreadable membership le
 })
 
 test('a plan from a different account or an unrecognized response cannot change the source order', async () => {
-  for (const claims of [{ account_id: 'other', benefits: [] }, { benefits: [] }, { benefits: 'unknown' }, {}, null]) {
+  for (const claims of [
+    { etp_user_id: 'other', profile_id: 'test', benefits: [] },
+    { etp_user_id: 'other', benefits: ['cr_premium'] },
+    { account_id: 'test', benefits: [] },
+    { profile_id: 'test', benefits: [] },
+    { benefits: [] }, { benefits: 'unknown' }, {}, null,
+  ]) {
     const send = async () => ({ status: 200, ok: true, json: async () => ({
       account_id: 'test', access_token: `test.${btoa(JSON.stringify(claims))}.fixture`,
     }) })
