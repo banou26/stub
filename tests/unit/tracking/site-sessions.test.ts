@@ -793,7 +793,8 @@ describe('FKN-managed tracker sign-ins', () => {
       const { storage, trackerSignIns, checkAccountSession, readSiteStatus, isSiteConnected } = await trial(['anilist'])
       const login = {
         ...confirmedAniListWindow(),
-        url: () => site === 'simkl' ? 'https://simkl.com/25/' : site === 'trakt' ? 'https://app.trakt.tv/' : 'https://myanimelist.net/about.php',
+        url: () => site === 'simkl' ? 'https://simkl.com/my/' : site === 'trakt' ? 'https://app.trakt.tv/' : 'https://myanimelist.net/about.php',
+        currentUrl: async () => 'https://simkl.com/25/',
         locator: (selector: string) => ({
           exists: async () => site === 'simkl' || selector === SIGNED_IN_MARKER, count: async () => 0,
         }),

@@ -30,10 +30,18 @@ const rig = (...answers: Response[]) => {
 }
 
 describe('the Simkl page', () => {
-  test('only the profile on Simkl can finish sign-in', async () => {
-    const frame = (url: string, shown = true) => ({ url: () => url, locator: () => ({ exists: async () => shown }) }) as unknown as Frame
+  test('only the profile Simkl redirected to can finish sign-in', async () => {
+    const frame = (shownUrl: string, shown = true) => ({
+      url: () => 'https://simkl.com/my/',
+      currentUrl: async () => shownUrl,
+      locator: () => ({ exists: async () => shown }),
+    }) as unknown as Frame
     expect(await simklSignedIn(frame('https://simkl.com/123/'))).toBe(true)
-    expect(await simklSignedIn(frame('https://simkl.com/123/', false))).toBe(false)
+    const signingIn = frame('https://passport.simkl.com/login/', false)
+    const currentUrl = vi.spyOn(signingIn, 'currentUrl')
+    expect(await simklSignedIn(signingIn)).toBe(false)
+    expect(currentUrl).not.toHaveBeenCalled()
+    expect(await simklSignedIn(frame(''))).toBe(false)
     expect(await simklSignedIn(frame('https://simkl.com/my/'))).toBe(false)
     expect(await simklSignedIn(frame('https://passport.simkl.com/123/'))).toBe(false)
   })
