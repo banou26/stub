@@ -11,7 +11,7 @@ import { useIntl } from 'react-intl'
 
 import { tellUnplayable } from '../../embed-unplayable'
 import { siteStatuses } from '../../tracking/site-status'
-import { attachCookies, detectBackend, type FknBackend } from '../../utils/fkn-backend'
+import { attachCookies, detectBackend, hasNativeWindow, type FknBackend } from '../../utils/fkn-backend'
 import { signInThroughWindow } from '../login-window'
 import HostedPlayer from '../hosted-player'
 import { findPrimeVideo, pressPrimePlay, primeQuality, readPrimePage } from './prime-page'
@@ -324,12 +324,10 @@ const PrimeVideoPlayer = ({ url, title }: PlayerProps) => {
     remountWait.current = setTimeout(() => setAttachKey(key => key + 1), Math.max(0, reaskAt.current - Date.now()))
   }, [])
 
-  // through the Sign in of the site the link is on. On the extension the frame runs on the browser's own
-  // session, which a popup signs in; on the cloud only an FKN window writes the jar the frame reads.
   const signIn = useCallback(() => {
     setBlocked(false)
     const signInUrl = primeSignInUrl(site)
-    if (mode === 'extension') {
+    if (mode === 'extension' && !hasNativeWindow()) {
       const popup = globalThis.open(signInUrl, '_blank', 'width=500,height=700')
       if (!popup) return setBlocked(true)
       setSigningIn(true)

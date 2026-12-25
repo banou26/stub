@@ -17,7 +17,7 @@ import { tellUnplayable } from '../../embed-unplayable'
 import { serveEmbedTracks } from '../../embed-tracks'
 import { CONNECTED_CHANNEL, createConnections } from '../../tracking/connections'
 import { siteStatuses } from '../../tracking/site-status'
-import { attachCookies, detectBackend, type FknBackend } from '../../utils/fkn-backend'
+import { attachCookies, detectBackend, hasNativeWindow, type FknBackend } from '../../utils/fkn-backend'
 import { signInThroughWindow } from '../login-window'
 import CrunchyrollVideoJSPlayer from './cr-videojs-player'
 import { discoverCrunchyrollTracks, selectCrunchyrollTrack } from './cr-native-controls'
@@ -497,8 +497,8 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
     [served, selectTrack],
   )
 
-  // the extension frame shares the user's real browser session, so a popup on the real site sets the cookie the frame uses
-  const openLogin = useCallback(() => {
+  // On a host without window support, a plain popup shares the player's browser session.
+  const openPopup = useCallback(() => {
     if (popupInterval.current !== null) return
     const popup = globalThis.open(LOGIN_URL, '_blank', 'width=500,height=700')
     if (!popup) {
@@ -521,8 +521,6 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
     popupInterval.current = interval
   }, [])
 
-  // the cloud frame reads this app's cloud cookie jar, which a plain popup never writes: an FKN window
-  // signs in on that jar, and the player loaded after it reads what the window committed
   const openLoginWindow = useCallback(() => {
     if (windowPending.current) return
     windowPending.current = true
@@ -535,13 +533,12 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
     setWindowOpen(true)
     signingIn
       .then(outcome => {
-        if (outcome !== 'blocked') connections.connect(CRUNCHYROLL_TRACKER_ID)
+        if (outcome === 'authed') connections.connect(CRUNCHYROLL_TRACKER_ID)
         if (!mounted.current) return
         if (outcome === 'blocked') {
           setPopupBlocked(true)
           return
         }
-        // Retry re-attaches, which moves the player to the extension if that is what refused
         if (outcome === 'unsupported') {
           setError(intl.formatMessage({ id: 'The Crunchyroll sign-in window could not be opened here.', defaultMessage: 'The Crunchyroll sign-in window could not be opened here.' }))
           return
@@ -597,15 +594,16 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
     remount()
   }, [remount])
 
+  const plainPopup = (loggedOut || popupBlocked) && mode === 'extension' && !hasNativeWindow()
   const overlay = (loading || error || popupBlocked || loggedOut || unavailable) && (
     <div className="overlay">
       {unavailable && intl.formatMessage({ id: 'This episode is not available on Crunchyroll in your region. Try another source.', defaultMessage: 'This episode is not available on Crunchyroll in your region. Try another source.' })}
       {loggedOut && !error && !popupBlocked && (
         <>
           {intl.formatMessage({ id: 'Sign in to {name} to watch.', defaultMessage: 'Sign in to {name} to watch.' }, { name: 'Crunchyroll' })}
-          {mode === 'extension'
+          {plainPopup
             ? (
-              <button className="login-button" onClick={openLogin} disabled={popupOpen}>
+              <button className="login-button" onClick={openPopup} disabled={popupOpen}>
                 {popupOpen ? intl.formatMessage({ id: 'Finish signing in the popup...', defaultMessage: 'Finish signing in the popup...' }) : intl.formatMessage({ id: 'Open {name} Login Page', defaultMessage: 'Open {name} Login Page' }, { name: 'Crunchyroll' })}
               </button>
             )
@@ -620,7 +618,7 @@ const CrunchyrollPlayer = ({ url, title, triedRelays = [], unlistedRelays, langu
       {popupBlocked && !error && (
         <>
           {intl.formatMessage({ id: 'The login popup was blocked. Allow popups for this page and try again.', defaultMessage: 'The login popup was blocked. Allow popups for this page and try again.' })}
-          <button className="login-button" onClick={mode === 'extension' ? openLogin : openLoginWindow}>{intl.formatMessage({ id: 'Open {name} Login Page', defaultMessage: 'Open {name} Login Page' }, { name: 'Crunchyroll' })}</button>
+          <button className="login-button" onClick={plainPopup ? openPopup : openLoginWindow}>{intl.formatMessage({ id: 'Open {name} Login Page', defaultMessage: 'Open {name} Login Page' }, { name: 'Crunchyroll' })}</button>
         </>
       )}
       {error && (

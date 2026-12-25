@@ -22,11 +22,12 @@ import { fakeBroadcastChannel } from '../../tracking/broadcast-channel'
 // itself is out of reach here: what is pinned is which sign-in each backend opens, that the cloud
 // window is opened INSIDE the click, and what each outcome of that window does to the player.
 
-const lib = vi.hoisted(() => ({ extension: false, attachFrame: vi.fn() }))
+const lib = vi.hoisted(() => ({ extension: false, operations: [] as string[], attachFrame: vi.fn() }))
 vi.mock('@fkn/lib', async importOriginal => ({
   ...await importOriginal<typeof import('@fkn/lib')>(),
   attachFrame: lib.attachFrame,
   isExtensionExposed: () => lib.extension,
+  readExtensionHandshake: () => ({ status: 'ok', abi: 10, operations: lib.operations }),
 }))
 
 const signIn = vi.hoisted(() => vi.fn())
@@ -121,6 +122,7 @@ beforeEach(() => {
   Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'complete' })
   frame = makeFrame()
   lib.extension = false
+  lib.operations = []
   lib.attachFrame.mockReset().mockResolvedValue(frame)
   signIn.mockReset().mockReturnValue(new Promise(() => {}))
   unplayable.mockReset()
@@ -251,19 +253,15 @@ describe('cloud backend', () => {
     expect(frame.goto).toHaveBeenLastCalledWith(EPISODE, { waitUntil: 'commit' })
   })
 
-  // 'closed' too: a window that signed in can close before its read says so
-  for (const outcome of ['authed', 'closed', 'unsupported'] as const) {
-    test(`a sign in through the window that ends ${outcome} turns Crunchyroll's tracking on in this browser, as Log in on its chip does`, async () => {
-      const ended = Promise.withResolvers<WindowSignIn>()
-      signIn.mockReturnValue(ended.promise)
-      const host = await render()
-      ;(await signedOut(host, 'Sign in to Crunchyroll')).click()
-      expect(connected(), 'not while the window is open').toEqual([])
-
-      ended.resolve(outcome)
-      await vi.waitFor(() => expect(connected()).toEqual(['cr']))
-    })
-  }
+  test('a confirmed sign-in turns Crunchyroll tracking on in this browser', async () => {
+    const ended = Promise.withResolvers<WindowSignIn>()
+    signIn.mockReturnValue(ended.promise)
+    const host = await render()
+    ;(await signedOut(host, 'Sign in to Crunchyroll')).click()
+    expect(connected(), 'not while the window is open').toEqual([])
+    ended.resolve('authed')
+    await vi.waitFor(() => expect(connected()).toEqual(['cr']))
+  })
 
   test('a window the browser blocked turns nothing on', async () => {
     signIn.mockResolvedValue('blocked' satisfies WindowSignIn)
@@ -281,6 +279,7 @@ describe('cloud backend', () => {
     await vi.waitFor(() => expect(frame.goto).toHaveBeenCalledTimes(2))
     const again = await signedOut(host, 'Sign in to Crunchyroll')
     expect(again.disabled).toBe(false)
+    expect(connected()).toEqual([])
     expect(lib.attachFrame).toHaveBeenCalledTimes(1)
   })
 
@@ -302,11 +301,30 @@ describe('cloud backend', () => {
     ;(await signedOut(host, 'Sign in to Crunchyroll')).click()
 
     await vi.waitFor(() => expect(host.textContent).toContain('The Crunchyroll sign-in window could not be opened here.'))
+    expect(connected()).toEqual([])
     expect(button(host, 'Retry')).toBeTruthy()
   })
 })
 
 describe('extension backend', () => {
+  test.each(['attachWindow', 'openWindow'])('%s follows the login through FKN, including a blocked retry and a cancellation', async operation => {
+    lib.extension = true
+    lib.operations = [operation]
+    signIn.mockResolvedValueOnce('blocked').mockResolvedValueOnce('closed').mockResolvedValueOnce('authed')
+    const host = await render()
+    await vi.waitFor(() => expect(host.textContent).toContain(SIGNED_OUT_NOTE))
+    button(host, 'Sign in to Crunchyroll')!.click()
+    expect(signIn).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(host.textContent).toContain('The login popup was blocked'))
+    button(host, 'Open Crunchyroll Login Page')!.click()
+    expect(signIn).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(frame.goto).toHaveBeenCalledTimes(2))
+    expect(connected()).toEqual([])
+    ;(await signedOut(host, 'Sign in to Crunchyroll')).click()
+    await vi.waitFor(() => expect(connected()).toEqual(['cr']))
+    expect(open).not.toHaveBeenCalled()
+  })
+
   test("attaches on the browser's own cookies, which only the extension serves, and sends the episode at commit", async () => {
     lib.extension = true
     await render()

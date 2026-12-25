@@ -349,6 +349,36 @@ describe('with the FKN extension', () => {
     delete document.documentElement.dataset.fknExtensionOps
   })
 
+  test.each(['attachWindow', 'openWindow'])('%s offers both streaming sign-ins without a cloud sign-out', async operation => {
+    Object.assign(document.documentElement.dataset, { fknExtension: 'true', fknExtensionOps: operation })
+    viewerIn('America/Toronto')
+    const { status, statuses } = fakeStatus()
+    const { row, props } = render({ backend: 'extension', status })
+    for (const [origin, site] of [['cr', 'crunchyroll'], ['amazon', 'prime']] as const) {
+      expect(offersSignIn(origin, 'extension', status)).toBe(true)
+      const login = button(row(site), 'Sign in')!
+      act(() => { login.click() })
+      expect(props[site].signIn).toHaveBeenCalledOnce()
+      await flush()
+      await act(async () => { statuses.record(site, 'signed-in', NOW) })
+      await flush()
+      expect(offersSignIn(origin, 'extension', status)).toBe(false)
+      expect(button(row(site), 'Sign in')).toBeFalsy()
+      expect(button(row(site), 'Sign out')).toBeFalsy()
+      expect(row(site).querySelector('a')?.textContent).toBe(site === 'prime' ? 'Open primevideo.com' : 'Open crunchyroll.com')
+      expect(props[site].signOut).not.toHaveBeenCalled()
+    }
+  })
+
+  test('a native sign-in that cannot open never claims a connection', async () => {
+    Object.assign(document.documentElement.dataset, { fknExtension: 'true', fknExtensionOps: 'openWindow' })
+    const { row } = render({ backend: 'extension', prime: { signIn: async () => 'unsupported', signOut: vi.fn() } })
+    await act(async () => { button(row('prime'), 'Sign in')!.click() })
+    await flush()
+    expect(row('prime').textContent).toContain('The sign-in window failed')
+    expect(button(row('prime'), 'Sign in')?.disabled).toBe(false)
+  })
+
   test.each(['attachWindow', 'openWindow'])('%s keeps Sign in available after canceling, and disconnects a confirmed browser session locally', async operation => {
     Object.assign(document.documentElement.dataset, { fknExtension: 'true', fknExtensionOps: operation })
     const sites = fakeSites()
@@ -813,7 +843,7 @@ describe('in English, word for word', () => {
     ['authed', 'Signed in to Crunchyroll.'],
     ['closed', 'The sign-in window closed.'],
     ['blocked', 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.'],
-    ['unsupported', 'Connected to Crunchyroll.'],
+    ['unsupported', 'The sign-in window failed'],
   ] as const)('a sign in ending %s says so', async (outcome, said) => {
     const { row } = render({ crunchyroll: { signIn: async () => outcome, signOut: async () => {} } })
     await act(async () => { button(row('crunchyroll'), 'Sign in')!.click() })

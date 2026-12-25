@@ -24,11 +24,12 @@ import { PRIME_PLAYER, wirePrimeControls } from './player-controls'
 // The Prime Video player over a fake amazon.co.jp: its page functions run in a page realm shaped like
 // the detail page measured in a signed-in Chrome on 2026-10-12, and the lib around it is mocked.
 
-const lib = vi.hoisted(() => ({ extension: false, attachFrame: vi.fn() }))
+const lib = vi.hoisted(() => ({ extension: false, operations: [] as string[], attachFrame: vi.fn() }))
 vi.mock('@fkn/lib', async importOriginal => ({
   ...await importOriginal<typeof import('@fkn/lib')>(),
   attachFrame: lib.attachFrame,
   isExtensionExposed: () => lib.extension,
+  readExtensionHandshake: () => ({ status: 'ok', abi: 10, operations: lib.operations }),
 }))
 
 const signIn = vi.hoisted(() => vi.fn())
@@ -175,6 +176,7 @@ const refusing = (name: string, message: string) => {
 beforeEach(() => {
   Object.defineProperty(document, 'readyState', { configurable: true, get: () => 'complete' })
   lib.extension = false
+  lib.operations = []
   lib.attachFrame.mockReset()
   signIn.mockReset().mockReturnValue(new Promise(() => {}))
   unplayable.mockReset()
@@ -565,7 +567,27 @@ describe('signed out', () => {
     })
   }
 
-  test('on the extension, signs in on amazon.co.jp in a popup, and loads the episode again once it closes', async () => {
+  test.each(['attachWindow', 'openWindow'])('%s opens Prime Video in FKN within the click and attaches afresh after sign-in', async operation => {
+    lib.extension = true
+    lib.operations = [operation]
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const login = Promise.withResolvers<WindowSignIn>()
+    signIn.mockReturnValue(login.promise)
+    lib.attachFrame.mockResolvedValue(amazon(SIGNED_OUT_PAGE).frame)
+    const host = render()
+    ;(await signedOut(host)).click()
+    expect(signIn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      url: expect.stringMatching(/^https:\/\/www\.amazon\.co\.jp\/ap\/signin\?/), domains: PRIME_DOMAINS,
+    }))
+    expect(open).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(button(host, 'Finish signing in the window...')?.disabled).toBe(true))
+    login.resolve('authed')
+    await vi.waitFor(() => expect(lib.attachFrame).toHaveBeenCalledTimes(2), { timeout: 5_000 })
+    expect(lib.attachFrame).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'native' }))
+  })
+
+  test('an older extension signs in on amazon.co.jp in a popup and loads the episode again once it closes', async () => {
     lib.extension = true
     const popup = { closed: false }
     const open = vi.fn(() => popup)

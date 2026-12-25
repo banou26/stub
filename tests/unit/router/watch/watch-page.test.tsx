@@ -153,6 +153,7 @@ vi.mock('../../../../src/social', async importOriginal => {
 // and `addable` says whether this browser can add the extension at all
 const detecting = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, installs: vi.fn(async () => true), addable: true }))
 vi.mock('../../../../src/utils/fkn-backend', () => ({
+  hasNativeWindow: () => true,
   detectBackend: async () => { await detecting.held; return backend },
   addExtension: detecting.installs,
   canAddExtension: () => detecting.addable,

@@ -70,7 +70,7 @@ const signInNote = (intl: IntlShape, name: string, outcome: WindowSignIn): Note 
     case 'authed': return { text: intl.formatMessage({ id: 'Signed in to {name}.', defaultMessage: 'Signed in to {name}.' }, { name }) }
     case 'closed': return { text: intl.formatMessage({ id: 'The sign-in window closed.', defaultMessage: 'The sign-in window closed.' }) }
     case 'blocked': return { text: intl.formatMessage({ id: 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.', defaultMessage: 'The browser blocked the sign-in window. Allow pop-ups for this page and try again.' }), error: true }
-    case 'unsupported': return { text: intl.formatMessage({ id: 'Connected to {name}.', defaultMessage: 'Connected to {name}.' }, { name }) }
+    case 'unsupported': return { text: intl.formatMessage({ id: 'The sign-in window failed', defaultMessage: 'The sign-in window failed' }), error: true }
   }
 }
 
@@ -149,10 +149,13 @@ const STREAMING_SITES = ([
   site: 'crunchyroll' | 'prime', origin: string, name: string, hostFor: (country: string) => string, signsInOnCloud: (host: string) => boolean, checked: boolean,
 }[]).filter(entry => siteAsks(entry.origin))
 
-/** Whether the source's card offers Sign in on `backend`: stub signs in to its site there, and has not learned that the viewer is signed in. */
+const canSignIn = (backend: FknBackend | undefined, onCloud: boolean) =>
+  backend === 'extension' ? hasNativeWindow() : backend === 'cloud' && onCloud
+
+/** Whether the source's card offers Sign in on this host and in this region. */
 export const offersSignIn = (origin: string, backend: FknBackend | undefined, status: Pick<AccountsProps['status'], 'read'>): boolean => {
   const entry = STREAMING_SITES.find(each => each.origin === origin)
-  return Boolean(entry && backend === 'cloud' && entry.signsInOnCloud(entry.hostFor(viewerCountry())) && status.read(entry.site)?.state !== 'signed-in')
+  return Boolean(entry && canSignIn(backend, entry.signsInOnCloud(entry.hostFor(viewerCountry()))) && status.read(entry.site)?.state !== 'signed-in')
 }
 
 /** Whether stub last found the viewer signed in to the source's site, on either backend. Never for a site stub does not check, such as Netflix. */
@@ -205,7 +208,8 @@ const Streaming = ({ site, name, hostFor, signsInOnCloud, checked, account, head
     },
   )
 
-  const cloud = backend === 'cloud' && signsInOnCloud(host)
+  const opensWindow = canSignIn(backend, signsInOnCloud(host))
+  const cloud = backend === 'cloud' && opensWindow
   // with nothing remembered it reads signed out: checking needs a permission, which Sign in asks for as it signs in
   const state = remembered?.state ?? (cloud ? 'signed-out' : undefined)
 
@@ -215,7 +219,7 @@ const Streaming = ({ site, name, hostFor, signsInOnCloud, checked, account, head
       state={state && intl.formatMessage(STATE_LABEL[state])}
       on={state === 'signed-in'}
     >
-      {cloud
+      {cloud || (opensWindow && state !== 'signed-in')
         ? (
           <div className="actions">
             {state === 'signed-in'
@@ -288,7 +292,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
     setBusy(true)
     setNote(undefined)
     signingIn
-      .then(outcome => { if (mounted.current) setNote(outcome === 'unsupported' ? undefined : signInNote(intl, name, outcome)) })
+      .then(outcome => { if (mounted.current) setNote(outcome === 'unsupported' && !opensWindow ? undefined : signInNote(intl, name, outcome)) })
       .catch(error => { if (mounted.current) setNote({ text: messageOf(error), error: true }) })
       .finally(() => {
         if (mounted.current) setBusy(false)

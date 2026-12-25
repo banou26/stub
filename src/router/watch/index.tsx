@@ -1128,9 +1128,10 @@ const Watch = () => {
     const stops = (['crunchyroll', 'prime'] as const).map(site => status.watch(site, changed))
     return () => { for (const stop of stops) stop() }
   }, [])
-  // a backend not known yet counts as the cloud, as for canPlay, so Play opens no site still to sign in to before it is known
+  // A native player can already have a browser session even before Stub has seen it.
+  // Until detection finishes, apply the cloud rules as canPlay does.
   const owes = (handle: { origin: string, url?: string | null }) =>
-    Boolean(handle.url && canPlay(handle.origin, handle.url, backend) && offersSignIn(handle.origin, backend ?? 'cloud', status))
+    Boolean(backend !== 'extension' && handle.url && canPlay(handle.origin, handle.url, backend) && offersSignIn(handle.origin, backend ?? 'cloud', status))
   // a stream that needs the extension plays nowhere on a browser that cannot add it
   const plays = (handle: { origin: string, url?: string | null }) => !owes(handle) && (addable || !extensionOnly(handle))
   // the owner, 2026-10-26: "if we know that the user has previously logged into CR, then we should ask him to
