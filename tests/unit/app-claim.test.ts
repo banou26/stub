@@ -1,4 +1,4 @@
-import { allowOf } from '@fkn/package-manifest'
+import { allowOf, notificationsOf } from '@fkn/package-manifest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vite-plus/test'
@@ -41,6 +41,7 @@ test('package.json claims the signed Stub app and names its address, sites, plug
     url: 'https://stub.fkn.app/',
     sources: ['npm:@banou/stub', 'https:stub.fkn.app', 'https:anime.fkn.app'],
     allow: ['display-capture'],
+    notifications: [{ id: 'new-episodes', title: 'New episodes' }],
     network: expect.any(Array),
     plugins: ['npm:@banou/ftube', 'https:magni.fkn.app'],
     // Only the calendar can run directly on Home.
@@ -58,6 +59,7 @@ test('package.json claims the signed Stub app and names its address, sites, plug
 
 test('the release validator accepts only tab capture for song recognition', () => {
   expect(allowOf(pkg.fkn)).toEqual({ features: ['display-capture'], problems: [] })
+  expect(notificationsOf(pkg.fkn)).toEqual({ categories: [{ id: 'new-episodes', title: 'New episodes' }], problems: [] })
 })
 
 test('the claim is a managed app id, and not the retired signed one', () => {

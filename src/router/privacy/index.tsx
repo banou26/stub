@@ -119,6 +119,16 @@ const Privacy = () => (
       whether you have Premium. Stub uses that answer in this tab to prefer a source you can play.
       It does not save your plan.
     </p>
+
+    <h2>New episode notifications</h2>
+    <p>
+      If you allow New episodes in FKN, Stub checks your watch list and release times on this device
+      while the app is open. The show name and episode number can appear on your lock screen.
+      A click opens the title in Stub. FKN uses a code on this device to avoid repeating the
+      same alert within a day. Stub keeps no extra copy of your list for alerts.
+      You can turn off New episodes in Stub’s Permissions in FKN.
+    </p>
+
     <h2>Social</h2>
     <p>
       If you turn on Post to FKN Social in <Link to="/settings#tracking">Settings, under Tracking</Link>, and allow

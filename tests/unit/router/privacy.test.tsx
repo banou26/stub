@@ -65,6 +65,13 @@ test('recent titles follow the visitor’s access to Social posts, with a privat
   expect(page).toContain('It does not read your private tracker lists.')
 })
 
+test('episode notifications name what is visible and how to turn them off', () => {
+  const { text: page } = text()
+  expect(page).toContain('The show name and episode number can appear on your lock screen.')
+  expect(page).toContain('FKN uses a code on this device to avoid repeating the same alert within a day.')
+  expect(page).toContain('You can turn off New episodes in Stub’s Permissions in FKN.')
+})
+
 // STUB-58 (publish what you watch to your Social profile)
 test('says what Post to FKN Social and watch party connections share', () => {
   const { host, text: page } = text()

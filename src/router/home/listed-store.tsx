@@ -1,4 +1,4 @@
-import type { NewEpisodesReleasesSubscription } from '../../generated/graphql'
+import type { NewEpisodesReleasesSubscription, ViewerListsSubscription } from '../../generated/graphql'
 
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { useSubscription } from 'urql'
@@ -33,6 +33,7 @@ const RELEASES = gql(`
 `)
 
 type Answer = NonNullable<NewEpisodesReleasesSubscription['media']>
+type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
 
 /** Asks stub's merged data what is out of one work, and hands each answer to `onAnswer`. */
 const StoreAsk = ({ uri, onAnswer, skip }: {
@@ -60,7 +61,7 @@ const StoreAsk = ({ uri, onAnswer, skip }: {
  * `error` the lists' subscription error, and `asking` whether an asked work has not settled yet: a reader that must not
  * wait forever builds its own deadline from them, where `reading` waits for every one.
  */
-export const useListedStore = (pause = false, include?: (row: { uri: string, type?: string | null }) => boolean, includeOlder = false) => {
+export const useListedStore = (pause = false, include?: (row: Row) => boolean, includeOlder = false) => {
   const now = new Date(useNow())
   const [{ data, error }] = useSubscription({ query: VIEWER_LISTS, pause })
   const [stored, setStored] = useState<Record<string, Answer>>({})
@@ -85,6 +86,7 @@ export const useListedStore = (pause = false, include?: (row: { uri: string, typ
   // a first answer can come before the sources that list the episodes, so an asked work is read until it settles
   const asking = asked.some(row => !stored[row.uri]?.settled)
   return {
+    now: now.getTime(),
     rows,
     stored,
     asks: asked.map(row => <StoreAsk key={row.uri} uri={row.uri} onAnswer={onAnswer} skip={row === next ? skip : undefined}/>),

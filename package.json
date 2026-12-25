@@ -19,6 +19,7 @@
     "url": "https://stub.fkn.app/",
     "sources": ["npm:@banou/stub", "https:stub.fkn.app", "https:anime.fkn.app"],
     "allow": ["display-capture"],
+    "notifications": [{ "id": "new-episodes", "title": "New episodes" }],
     "network": [
       "*.mzstatic.com",
       "*.nflxso.net",

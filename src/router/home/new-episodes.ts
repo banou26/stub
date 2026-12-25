@@ -26,7 +26,7 @@ export const MOST = 20
 const WATCHING = new Set(['WATCHING', 'REWATCHING'])
 const ENDED = new Set(['FINISHED', 'CANCELLED'])
 
-const isWatching = (work: ListedWork) => WATCHING.has(work.summary.status ?? '')
+export const isWatching = (work: ListedWork) => WATCHING.has(work.summary.status ?? '')
 const isRecent = (work: ListedWork, now: Date) => now.getTime() - Date.parse(work.summary.updatedAt ?? '') < RECENT_MS
 const airs = (work: ListedWork) => work.mediaStatus === 'RELEASING' || Boolean(work.nextAiringEpisode)
 

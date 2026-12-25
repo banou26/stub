@@ -6,6 +6,7 @@ import type { Kinded } from '../../components/kind-tag'
 import type { RowCard, RowCellProps } from './card-row'
 
 import { css } from '@emotion/react'
+import { useContext } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 import { Link } from 'wouter'
 
@@ -14,11 +15,12 @@ import { useSetting } from '../../utils/use-setting'
 import { usePositions } from '../../utils/watch-positions'
 import { useWatchCards } from '../../utils/watch-cards'
 import { WatchProgress } from '../../components/watch-progress'
-import { continueWatching } from './continue-watching'
+import { continueWatching, listedIn } from './continue-watching'
+import { followsSeries } from './episode-alerts'
+import { EpisodeHeading, EpisodeOffer } from './episode-notifications'
 import { getRoutePath, Route } from '../path'
 import KindTag, { kindOf } from '../../components/kind-tag'
 import { HomeMediaCard } from './media-section'
-import { useNow } from '../../utils/use-now'
 import RowTitle from './row-title'
 import CardRow from './card-row'
 import { DiscoveryRow } from './discovery-row'
@@ -94,16 +96,15 @@ const episodeStyle = css`
  * viewer's lists or those asks are still being read.
  */
 export const useNewEpisodes = (category: HomeTab = null) => {
-  const now = new Date(useNow())
   const includeOlder = useSetting(readAutoPause, watchAutoPause)
-  const { rows, stored, asks, reading, listsReady } = useListedStore(false, undefined, includeOlder)
+  const { rows, stored, asks, reading, listsReady, now } = useListedStore(false, undefined, includeOlder)
   const cards = useWatchCards()
   const points = usePositions()
   return {
-    episodes: continueWatching(rows, stored, cards, points, now, category, listsReady, includeOlder),
+    episodes: continueWatching(rows, stored, cards, points, new Date(now), category, listsReady, includeOlder),
     asks,
     reading,
-    schedule: { rows, stored, reading, now: now.getTime() },
+    schedule: { rows, stored, reading, now },
   }
 }
 
@@ -183,15 +184,20 @@ const Cell = ({ style, columnIndex, card, episodes }: RowCellProps<{ episodes: N
 const NewEpisodes = ({ category, season }: { category?: HomeTab, season?: readonly SeasonWork[] }) => {
   const intl = useIntl()
   const { episodes, asks, schedule } = useNewEpisodes(category)
+  const ask = useContext(EpisodeOffer)
+  const offer = ask && schedule.rows.some(row => followsSeries(row) && listedIn(row, schedule.stored[row.uri], category ?? null))
+    ? ask : undefined
   return (
     <>
       {asks}
       {
-        episodes.length
+        episodes.length || offer
           ? (
             <section css={rowStyle} className='home-row' data-continue-watching>
-              <RowTitle title={intl.formatMessage({ id: 'Continue watching', defaultMessage: 'Continue watching' })} to={getRoutePath(Route.CONTINUE)}/>
-              <CardRow name='new-episodes' count={Math.min(episodes.length, MOST)} cell={Cell} cellProps={{ episodes }}/>
+              <EpisodeHeading offer={offer}>
+                {episodes.length ? <RowTitle title={intl.formatMessage({ id: 'Continue watching', defaultMessage: 'Continue watching' })} to={getRoutePath(Route.CONTINUE)}/> : undefined}
+              </EpisodeHeading>
+              {episodes.length ? <CardRow name='new-episodes' count={Math.min(episodes.length, MOST)} cell={Cell} cellProps={{ episodes }}/> : undefined}
             </section>
           )
           : undefined

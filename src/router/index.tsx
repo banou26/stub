@@ -16,6 +16,7 @@ import Header from '../components/header'
 import Footer from '../components/footer'
 import PluginNotice from '../components/plugin-notice'
 import Home, { ReadingHome } from './home'
+import { EpisodeNotifications } from './home/episode-notifications'
 import { listsBooks } from '../site'
 import MediaModal from './home/media-modal'
 import Title from './title'
@@ -136,7 +137,7 @@ const RouterRoot = () => (
     <div css={shellStyle}>
       {/* first in stub's page, so Tab reaches it before the header: it stays until answered, and paints where it is fixed */}
       <PluginNotice/>
-      <Browsing/>
+      <EpisodeNotifications><Browsing/></EpisodeNotifications>
       <PartyNavigation/>
       <PartyChat/>
       <ScrollReset/>

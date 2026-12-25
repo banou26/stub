@@ -31,7 +31,7 @@ vi.mock('urql', () => ({
   },
 }))
 
-vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null }))
+vi.mock('lucide-react', () => ({ Bell: () => null, ChevronLeft: () => null, ChevronRight: () => null }))
 // listens on the window, which node's globalThis is not
 vi.mock('../../../src/components/draggable', () => ({ default: ({ children }: { children: unknown }) => children }))
 // every column drawn, as tests/unit/router/media-section.test.tsx draws them
@@ -47,6 +47,7 @@ vi.mock('react-window', async () => {
 
 const { MediaCategory } = await import('../../../src/generated/graphql')
 const { useListedStore } = await import('../../../src/router/home/listed-store')
+const { EpisodeOffer } = await import('../../../src/router/home/episode-notifications')
 const { default: NewEpisodes } = await import('../../../src/router/home/new-episodes-row')
 const { default: NewEpisodesPage } = await import('../../../src/router/continue')
 const { MOST } = await import('../../../src/router/home/new-episodes')
@@ -84,6 +85,40 @@ const show = (rows: unknown[] | undefined, page = false) => {
 }
 
 const posters = (host: HTMLElement) => [...host.querySelectorAll('a.card:not(.link), .category-item')]
+
+test('Notify me stays reachable for a caught-up viewer, and no empty row remains after the choice', () => {
+  const request = vi.fn()
+  const location = memoryLocation({ path: '/' })
+  const showOffer = (work: unknown, grant = false) => {
+    urql.lists = { viewerLists: { lists: [], rows: [work] } }
+    const host = mount(withIntl(
+      <Router hook={location.hook}>
+        <EpisodeOffer.Provider value={grant ? undefined : { request, busy: false }}>
+          <NewEpisodes/>
+        </EpisodeOffer.Provider>
+      </Router>,
+    ))
+    hosts.push(host)
+    return host
+  }
+  const current = {
+    ...row('anilist:1', 'Series', 'RELEASING', 7, ago(DAY)),
+    nextAiringEpisode: { episodeNumber: 8, airingAt: ago(-DAY) },
+  }
+  const caughtUp = showOffer(current)
+  expect(caughtUp.querySelector('h2')?.textContent).toBe('New episodes')
+  expect(posters(caughtUp)).toHaveLength(0)
+  const action = caughtUp.querySelector('button')!
+  expect(action.textContent).toBe('Notify me')
+  action.click()
+  expect(request).toHaveBeenCalledOnce()
+  expect(showOffer(current, true).querySelector('[data-continue-watching]')).toBeNull()
+  const behind = showOffer({ ...current, summary: { ...current.summary, progress: 4 } })
+  expect(behind.querySelector('h2 a')?.textContent).toBe('Continue watching')
+  expect(behind.querySelector('h2 a button')).toBeNull()
+  expect(behind.querySelector('button')?.textContent).toBe('Notify me')
+  expect(showOffer({ ...current, type: 'MOVIE' }).querySelector('button')).toBeNull()
+})
 const cards = (host: HTMLElement) => posters(host).map(card => [card.getAttribute('href') ?? card.querySelector('a.link')?.getAttribute('href'), card.querySelector('.title')?.textContent, card.querySelector('.facts')?.textContent])
 const tags = (host: HTMLElement) => posters(host).map(card => [card.querySelector('.title')?.textContent, card.querySelector('.kind-tag')?.textContent])
 

@@ -26,6 +26,9 @@ const categoriesOf = (work: ListRow, media?: Answer): readonly string[] => media
 const fits = (categories: readonly string[], category: HomeTab) =>
   siteLists(categories) && (!category || categories.includes(category))
 
+export const listedIn = (row: ListRow, media: Answer | undefined, category: HomeTab) =>
+  fits(categoriesOf(row, media), category)
+
 const partial = (share: number | undefined) => share !== undefined && share > 0 && share < WATCHED_AT ? share : undefined
 
 // A listed show can already have a resume point from before the player kept cards.
@@ -53,7 +56,7 @@ export const continueWatching = (
   for (const episode of newEpisodes(rows, row => releasedOf(row, stored[row.uri], now), now, includeOlder)) {
     const { work, next } = episode
     const media = stored[work.uri]
-    if (fits(categoriesOf(work, media), category)) {
+    if (listedIn(work, media, category)) {
       listed.set(work._id, { ...episode, stored: media, share: listedShare(work, next, media, points) })
     }
   }
