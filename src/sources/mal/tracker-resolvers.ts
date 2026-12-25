@@ -13,6 +13,8 @@ import { mediumOrVideo, trackingId } from '../../tracking/aggregate'
 import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../../tracking/collect'
 import { catalogFor, catalogueTargetOf } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
+import { LIST_FRESH_MS, observeList } from '../../tracking/observe-list'
+import { trackerEdit } from '../../tracking/tracker-edit'
 import {
   LIST_PAGE_SIZE, MAL_TRACKER_ID, listEntryOf, listItemOf, listsFor, listsHolding, malTracker, mismatchOf, planWrite,
   readCard, readListPage, readWhoAmI, readWriteAnswer, replaceLists, showsNoChange, upsertRows,
@@ -30,7 +32,7 @@ export type MalTrackerContext = {
 }
 
 /** How long the list read serves every media before it is read again: the original design's list TTL. */
-export const INDEX_TTL_MS = 10 * 60_000
+export const INDEX_TTL_MS = LIST_FRESH_MS
 /** How long a list over one page is kept current by its recent changes before it is read whole again, which is what finds an entry deleted on myanimelist.net. */
 export const FULL_TTL_MS = 60 * 60_000
 /** How recent the list a save is planned on has to be, so add or edit and the rewatch rules see the entry as it is. */
@@ -542,29 +544,16 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
         subscribe: async function* (_parent: unknown, args: { medium?: Medium | null }, ctx: MalTrackerContext) {
           const medium = mediumOrVideo(args.medium)
           watchSession(ctx)
-          const own = session(ctx)
-          const wakes = changes(listener => {
-            const stop = own.onChange(listener)
-            written[medium].add(listener)
-            return () => { stop(); written[medium].delete(listener) }
-          }, { signal: ctx.request.signal })
-          const next = rereads(wakes, wait)
-          let last: TrackerState | undefined
-          try {
-            for (;;) {
-              if (pacer.pausedUntil() && last !== 'PAUSED') {
-                last = 'PAUSED'
-                yield ownList(malTracker(userOf(medium)), 'PAUSED', [], medium)
-              }
-              const list = await readList(ctx, medium)
-              last = list.viewerLists.lists[0]!.state
-              yield list
-              if (last === 'PAUSED' && pacer.pausedUntil() !== undefined) continue
-              if (!await next(last === 'PAUSED' || last === 'ERROR')) return
-            }
-          } finally {
-            await wakes.return?.()
-          }
+          yield* observeList({
+            session: session(ctx), signal: ctx.request.signal, now, wait, pausedUntil: pacer.pausedUntil,
+            medium, tracker: () => malTracker(userOf(medium)),
+            read: () => readList(ctx, medium),
+            checkedAt: () => lists[medium].index?.checkedAt,
+            onWrite: wake => {
+              written[medium].add(wake)
+              return () => { written[medium].delete(wake) }
+            },
+          })
         },
       },
     },
@@ -576,11 +565,13 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
       ): Promise<WriteOutcome[]> => {
         try {
           watchSession(ctx)
-          const medium = mediumOrVideo(input.medium)
-          const target = await targetOf(input.uri, medium, ctx)
-          const why = refusalOf(target)
-          if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => save(ctx, medium, target.id, input.entry, turn, input.autoPause))
+          return await trackerEdit(ctx, MAL_TRACKER_ID, async current => {
+            const medium = mediumOrVideo(input.medium)
+            const target = await targetOf(input.uri, medium, current)
+            const why = refusalOf(target)
+            if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
+            return await saves.run(turn => save(current, medium, target.id, input.entry, turn, input.autoPause))
+          })
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }
@@ -588,11 +579,13 @@ export const malTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: ()
       deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string, medium?: Medium | null } }, ctx: MalTrackerContext): Promise<WriteOutcome[]> => {
         try {
           watchSession(ctx)
-          const medium = mediumOrVideo(input.medium)
-          const target = await targetOf(input.uri, medium, ctx)
-          const why = refusalOf(target)
-          if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => remove(ctx, medium, target.id, turn))
+          return await trackerEdit(ctx, MAL_TRACKER_ID, async current => {
+            const medium = mediumOrVideo(input.medium)
+            const target = await targetOf(input.uri, medium, current)
+            const why = refusalOf(target)
+            if (why || target.kind !== 'id') return outcome('REFUSED', why ?? null)
+            return await saves.run(turn => remove(current, medium, target.id, turn))
+          })
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }

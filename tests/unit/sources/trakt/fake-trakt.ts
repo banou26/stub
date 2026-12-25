@@ -121,6 +121,8 @@ export const fakeTrakt = ({
   const log: string[] = []
   const posts: { path: string, body: unknown, once?: boolean }[] = []
   const listeners = new Set<() => void>()
+  const refreshes = new Set<() => void>()
+  const returned = () => { for (const refresh of refreshes) refresh() }
   const held: { name: string, release: Promise<void> }[] = []
   const script: {
     get?: (path: string) => TraktPageAnswer | undefined
@@ -282,7 +284,15 @@ export const fakeTrakt = ({
     script,
     log,
     posts,
-    session: { call, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+    returned,
+    session: {
+      call,
+      onChange: (listener: () => void, refresh?: () => void) => {
+        listeners.add(listener)
+        if (refresh) refreshes.add(refresh)
+        return () => { listeners.delete(listener); if (refresh) refreshes.delete(refresh) }
+      },
+    },
     changed: () => { for (const listener of listeners) listener() },
     holdNext: (name: string) => {
       let release!: () => void

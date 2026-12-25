@@ -15,6 +15,8 @@ import { trackingId } from '../../tracking/aggregate'
 import { answerId, changes, errorAnswer, failedReadAnswer, rereads } from '../../tracking/collect'
 import { catalogFor } from '../../tracking/identity'
 import { ownList } from '../../tracking/lists'
+import { LIST_FRESH_MS, observeList } from '../../tracking/observe-list'
+import { trackerEdit } from '../../tracking/tracker-edit'
 import { fetchAnizipJsonMappings } from '../anizip/extractor'
 import { createMalPacer, createSaveQueue } from '../mal/pacing'
 import { traktApi } from './api'
@@ -36,7 +38,7 @@ export type TraktTrackerContext = {
 }
 
 /** How long the lists serve every media before `/sync/last_activities` is asked whether they changed. */
-export const INDEX_TTL_MS = 10 * 60_000
+export const INDEX_TTL_MS = LIST_FRESH_MS
 /** `/users/hidden/dropped` is paged, a low default limit when none is named. */
 export const DROPPED_PAGE_LIMIT = 100
 /** The most pages read for paginated lists, whatever page count Trakt names. */
@@ -578,29 +580,16 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       viewerLists: {
         subscribe: async function* (_parent: unknown, _args: unknown, ctx: TraktTrackerContext) {
           watchSession(ctx)
-          const own = session(ctx)
-          const wakes = changes(listener => {
-            const stop = own.onChange(listener)
-            written.add(listener)
-            return () => { stop(); written.delete(listener) }
-          }, { signal: ctx.request.signal })
-          const next = rereads(wakes, wait)
-          let last: TrackerState | undefined
-          try {
-            for (;;) {
-              if (pacer.pausedUntil() && last !== 'PAUSED') {
-                last = 'PAUSED'
-                yield ownList(traktTracker(userOf()), 'PAUSED')
-              }
-              const list = await readListPage(ctx)
-              last = list.viewerLists.lists[0]!.state
-              yield list
-              if (last === 'PAUSED' && pacer.pausedUntil() !== undefined) continue
-              if (!await next(last === 'PAUSED' || last === 'ERROR')) return
-            }
-          } finally {
-            await wakes.return?.()
-          }
+          yield* observeList({
+            session: session(ctx), signal: ctx.request.signal, now, wait, pausedUntil: pacer.pausedUntil,
+            tracker: () => traktTracker(userOf()),
+            read: () => readListPage(ctx),
+            checkedAt: () => index?.checkedAt,
+            onWrite: wake => {
+              written.add(wake)
+              return () => { written.delete(wake) }
+            },
+          })
         },
       },
     },
@@ -612,10 +601,12 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       ): Promise<WriteOutcome[]> => {
         try {
           watchSession(ctx)
-          const resolved = await resolveUri(ctx, input.uri)
-          const why = refusalOf(resolved)
-          if (why || resolved.kind !== 'target') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => save(ctx, resolved.target, input.entry, turn))
+          return await trackerEdit(ctx, TRAKT_TRACKER_ID, async current => {
+            const resolved = await resolveUri(current, input.uri)
+            const why = refusalOf(resolved)
+            if (why || resolved.kind !== 'target') return outcome('REFUSED', why ?? null)
+            return await saves.run(turn => save(current, resolved.target, input.entry, turn))
+          })
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }
@@ -623,10 +614,12 @@ export const traktTrackerResolvers = ({ now = Date.now, wait = sleep }: { now?: 
       deleteListEntry: async (_parent: unknown, { input }: { input: { uri: string } }, ctx: TraktTrackerContext): Promise<WriteOutcome[]> => {
         try {
           watchSession(ctx)
-          const resolved = await resolveUri(ctx, input.uri)
-          const why = refusalOf(resolved)
-          if (why || resolved.kind !== 'target') return outcome('REFUSED', why ?? null)
-          return await saves.run(turn => remove(ctx, resolved.target, turn))
+          return await trackerEdit(ctx, TRAKT_TRACKER_ID, async current => {
+            const resolved = await resolveUri(current, input.uri)
+            const why = refusalOf(resolved)
+            if (why || resolved.kind !== 'target') return outcome('REFUSED', why ?? null)
+            return await saves.run(turn => remove(current, resolved.target, turn))
+          })
         } catch (error) {
           return outcome('FAILED', messageOf(error))
         }

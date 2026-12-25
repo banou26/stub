@@ -85,6 +85,8 @@ export const fakeMal = ({ user = 'viewer', rows = ROWS, manga = MANGA_ROWS, page
   }
   const log: string[] = []
   const listeners = new Set<() => void>()
+  const refreshes = new Set<() => void>()
+  const returned = () => { for (const refresh of refreshes) refresh() }
   const held: { method: string, release: Promise<void> }[] = []
   /** A test's own answer for a method, used while it returns something. */
   const script: { [M in keyof Handlers]?: (arg: Parameters<Handlers[M]>[0]) => ReturnType<Handlers[M]> | undefined } = {}
@@ -177,7 +179,15 @@ export const fakeMal = ({ user = 'viewer', rows = ROWS, manga = MANGA_ROWS, page
     script,
     log,
     call,
-    session: { call, onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } } },
+    returned,
+    session: {
+      call,
+      onChange: (listener: () => void, refresh?: () => void) => {
+        listeners.add(listener)
+        if (refresh) refreshes.add(refresh)
+        return () => { listeners.delete(listener); if (refresh) refreshes.delete(refresh) }
+      },
+    },
     /** The session changed under the tracker: a sign in. */
     changed: () => { for (const listener of [...listeners]) listener() },
     /** The next call of `method` answers only once `release` is called, with what MyAnimeList held when it was asked. */

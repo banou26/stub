@@ -315,6 +315,19 @@ describe('what the MyAnimeList tracker writes', () => {
     expect(log).toEqual(READ_ALL)
   })
 
+  test.each(['save', 'remove'])('a %s cannot follow a change of viewer while identifying the account', async action => {
+    const { target, state, log, changed, holdNext } = setup()
+    const release = holdNext('whoami')
+    const result = action === 'save' ? save(target, HACK, { score: 90 }) : remove(target, HACK)
+    await vi.waitFor(() => expect(log).toContain('whoami'))
+    state.user = 'second'
+    changed()
+    release()
+    expect(await result).toMatchObject({ outcome: 'REFUSED', entry: null })
+    expect(log.some(line => line.startsWith('write'))).toBe(false)
+    expect((await first(target, HACK)).tracker.account).toBe('second')
+  })
+
   test('a save while signed out is refused, saying so, and nothing is written', async () => {
     const { target, log } = setup({ user: null })
     expect(await save(target, HACK, { progress: 1 })).toMatchObject({ outcome: 'REFUSED', error: inEnglish('Sign in to MyAnimeList to save to it') })
@@ -425,10 +438,10 @@ describe('what the MyAnimeList tracker writes', () => {
     expect(waits).toEqual([WRITE_GAP_MS])
   })
 
-  // a list read that a sign in started in the save's write gap reads its first page before the write
+  // a list read that another reader started in the save's write gap reads its first page before the write
   // and is stored after the save's own check: the save's epoch is what keeps it out of the index
   test('a list read begun before a save wrote is never kept after it, and the open answer shows the save', async () => {
-    const { target, log, waits, changed, holdNext, holdNextWait } = setup({ rows: LONG_LIST })
+    const { target, log, waits, advance, holdNext, holdNextWait } = setup({ rows: LONG_LIST })
     const tracking = watch(target, HACK)
     expect(answerOfResult(await tracking.next())).toMatchObject({ entry: { score: 70 } })
     expect(await save(target, BEBOP, { score: 90 })).toMatchObject({ outcome: 'SAVED' })
@@ -441,7 +454,8 @@ describe('what the MyAnimeList tracker writes', () => {
     const firstPage = holdNext('list')
     const secondPage = holdNext('list')
     const from = log.length
-    changed()
+    advance(FULL_TTL_MS)
+    const concurrent = watch(target, HACK)
     await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'list 7/1@0']))
     gapEnds()
     await new Promise(resolve => setTimeout(resolve, 0))
@@ -454,6 +468,7 @@ describe('what the MyAnimeList tracker writes', () => {
     expect(await saving).toMatchObject({ outcome: 'SAVED', entry: { score: 90 } })
     expect(log.slice(from, from + 5)).toEqual(['whoami', 'list 7/1@0', 'write edit', 'list 7/1@300', 'list 7/5@0'])
     expect(answerOfResult(await tracking.next())).toMatchObject({ entry: { score: 90 } })
+    expect(answerOfResult(await concurrent.next())).toMatchObject({ entry: { score: 90 } })
     expect(await first(target, HACK)).toMatchObject({ entry: { score: 90 } })
   })
 
@@ -594,6 +609,40 @@ describe('the whole list', () => {
     return subscription
   }
   const listOf = (result: any) => result.data.viewerLists.lists[0]
+
+  test('Calendar refreshes a stale list on return even if a second reader renewed the index', async () => {
+    const { target, log, row, advance, returned } = setup()
+    const calendar = lists(target)
+    const score = (result: any) => listOf(result).items.find((item: any) => item.entry.mediaUri === 'mal:48').entry.score
+    expect(score(await calendar.next())).toBe(70)
+    row(48)!.score = 9
+    advance(INDEX_TTL_MS - 1)
+    returned()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(log).toEqual(READ_ALL)
+    advance(1)
+    expect(score(await lists(target).next())).toBe(90)
+    returned()
+    returned()
+    expect(score(await calendar.next(1000))).toBe(90)
+    expect(log).toEqual([...READ_ALL, ...READ_ALL])
+  })
+
+  test('a change of account clears Calendar while a previous refresh is still pending', async () => {
+    const { target, state, changed, advance, returned, holdNext, log } = setup()
+    const calendar = lists(target)
+    expect(listOf(await calendar.next()).tracker.account).toBe('viewer')
+    const release = holdNext('list')
+    try {
+      advance(INDEX_TTL_MS)
+      returned()
+      await vi.waitFor(() => expect(log.filter(line => line === 'list 7/1@0')).toHaveLength(2))
+      state.user = 'second'
+      changed()
+      expect(listOf(await calendar.next(1000))).toMatchObject({ state: 'LOADING', items: [], tracker: { account: null } })
+    } finally { release() }
+    expect(listOf(await calendar.next()).tracker.account).toBe('second')
+  })
 
   test('is every row of the index the media are answered from, with no read of its own', async () => {
     const { target, log } = setup()
@@ -908,7 +957,7 @@ describe('a BOOK question', () => {
     ['removal', MONSTER_URI, (target: Target) => removeAs(target, MONSTER_URI, 'BOOK'), { state: 'NOT_LISTED' },
       ['write delete', 'manga list 7/1@2', 'manga list 2/1@0', 'whoami', 'manga list 7/1@0', 'manga list 7/1@1']],
   ] as const)('a manga read begun before a book %s wrote is never kept after it, and the open answer shows the write', async (_write, uri, write, shown, after) => {
-    const { target, log, waits, changed, holdNext, holdNextWait } = setup()
+    const { target, log, waits, advance, holdNext, holdNextWait } = setup()
     const tracking = watchAs(target, uri, 'BOOK')
     expect(answerOfResult(await tracking.next()).state).toBe('LISTED')
     expect(await saveAs(target, MONSTER_URI, { score: 80 }, 'BOOK')).toMatchObject({ outcome: 'SAVED' })
@@ -919,14 +968,15 @@ describe('a BOOK question', () => {
     await vi.waitFor(() => expect(waits).toEqual([WRITE_GAP_MS]))
     const firstPage = holdNext('list')
     const from = log.length
-    // a sign in lands in the write's gap, and the open answer starts a read of the manga list
-    changed()
+    advance(FULL_TTL_MS)
+    const concurrent = watchAs(target, uri, 'BOOK')
     await vi.waitFor(() => expect(log.slice(from)).toEqual(['whoami', 'manga list 7/1@0']))
     gapEnds()
     firstPage()
 
     expect(await writing).toMatchObject({ outcome: 'SAVED' })
     expect(answerOfResult(await tracking.next())).toMatchObject(shown)
+    expect(answerOfResult(await concurrent.next())).toMatchObject(shown)
     expect(log.slice(from), 'the read begun before the write ends, is dropped, and is made again').toEqual(['whoami', 'manga list 7/1@0', ...after])
   })
 

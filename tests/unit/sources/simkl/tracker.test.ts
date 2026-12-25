@@ -19,6 +19,8 @@ const uri = 'simkl:40002'
 const setup = (start: SimklRow | null = initial) => {
   const account = { connected: true, row: start, viewer: '123' }
   const listeners = new Set<() => void>()
+  const refreshes = new Set<() => void>()
+  const returned = () => { for (const refresh of refreshes) refresh() }
   const refresh = () => { for (const change of listeners) change() }
   const calls: string[] = []
   const edits: { at: number, options?: CallOptions }[] = []
@@ -57,9 +59,10 @@ const setup = (start: SimklRow | null = initial) => {
       if (method === 'write') edits.push({ at: now, options })
       return { kind: 'response', response: await api[method](arg) }
     },
-    onChange: (listener: () => void) => {
+    onChange: (listener: () => void, onReturn?: () => void) => {
       listeners.add(listener)
-      return () => { listeners.delete(listener) }
+      if (onReturn) refreshes.add(onReturn)
+      return () => { listeners.delete(listener); if (onReturn) refreshes.delete(onReturn) }
     },
   }
   const lookup = vi.fn(async () => ({ kind: 'title' as const, title: start ?? title }))
@@ -91,10 +94,31 @@ const setup = (start: SimklRow | null = initial) => {
       return list ? result.data.viewerLists.lists[0] : result.data.tracking.answers[0]
     }
   }
-  return { account, refresh, calls, edits, lookup, api, mutation, watch }
+  return { account, refresh, returned, advance: (ms: number) => { now += ms }, calls, edits, lookup, api, mutation, watch }
 }
 
 describe('Simkl through the worker GraphQL documents', () => {
+  test('Calendar refreshes only stale lists and clears them immediately on an account switch', async () => {
+    const { account, calls, refresh, returned, advance, watch } = setup()
+    const list = watch(true)
+    expect((await list()).items[0].entry.progress).toBe(3)
+    account.row = { ...initial, progress: 4 }
+    calls.length = 0
+    advance(10 * 60_000 - 1)
+    returned()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(calls).toEqual([])
+    advance(1)
+    returned()
+    returned()
+    expect((await list()).items[0].entry.progress).toBe(4)
+    expect(calls).toEqual(['whoami', 'list', 'list', 'list'])
+    account.viewer = '456'
+    refresh()
+    expect(await list()).toMatchObject({ state: 'LOADING', items: [], tracker: { account: null } })
+    expect((await list()).tracker.account).toBe('456')
+  })
+
   test('does no public lookup until connected and updates the open row on account changes', async () => {
     const { account, refresh, lookup, watch } = setup()
     account.connected = false

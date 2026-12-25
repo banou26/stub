@@ -137,6 +137,51 @@ describe('what the Trakt tracker answers', () => {
 })
 
 describe('writes, removals and viewerLists', () => {
+  test.each(['save', 'remove'])('a %s cannot follow a change of viewer during a request', async action => {
+    const { target, state, changed, holdNext, log, posts } = setup({ watchedMovies: [watchedMovieItem(486228)] })
+    const release = holdNext('/sync/last_activities')
+    const result = action === 'save' ? save(target, DUNE, { score: 90 }) : remove(target, DUNE)
+    await vi.waitFor(() => expect(log).toContain('/sync/last_activities'))
+    state.user = 'second'
+    changed()
+    release()
+    expect(await result).toMatchObject({ outcome: 'REFUSED', entry: null })
+    expect(posts).toHaveLength(0)
+    expect((await first(target, DUNE)).tracker.account).toBe('second')
+  })
+
+  test('Calendar sees a changed list after the cache expires without a new sign-in', async () => {
+    const { target, log, state, returned, advance } = setup()
+    const lists = watchLists(target)
+    expect((await lists.next()).data.viewerLists.lists[0].items).toEqual([])
+    log.length = 0
+    state.watchedMovies.push(watchedMovieItem(486228))
+    state.activity++
+    advance(INDEX_TTL_MS - 1)
+    returned()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(log).toEqual([])
+    advance(1)
+    returned()
+    returned()
+    expect((await lists.next(1000)).data.viewerLists.lists[0].items[0].entry._id).toBe('trakt:viewer:movie-486228')
+    expect(log.filter(line => line === 'whoami')).toHaveLength(1)
+  })
+
+  test('a change of account immediately empties Calendar and drops the old viewer', async () => {
+    const { target, state, changed, holdNext } = setup({ watchedMovies: [watchedMovieItem(486228)] })
+    const lists = watchLists(target)
+    expect((await lists.next()).data.viewerLists.lists[0].tracker.account).toBe('viewer')
+    const release = holdNext('whoami')
+    try {
+      state.user = 'second'
+      state.watchedMovies = []
+      changed()
+      expect((await lists.next(1000)).data.viewerLists.lists[0]).toMatchObject({ state: 'LOADING', items: [], tracker: { account: null } })
+    } finally { release() }
+    expect((await lists.next()).data.viewerLists.lists[0]).toMatchObject({ state: 'LISTED', items: [], tracker: { account: 'second' } })
+  })
+
   test('saving progress on a show adds plays once, skips reloading lists when only history changed, and notifies subscribers', async () => {
     const { target, log, posts } = setup()
     const tracking = watch(target, SECOND_RUN)

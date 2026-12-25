@@ -8,6 +8,7 @@ import { forPage, type Said } from '../../i18n/said'
 import { trackingId } from '../../tracking/aggregate'
 import { answerId, changes, rereads } from '../../tracking/collect'
 import { ownList } from '../../tracking/lists'
+import { observeList } from '../../tracking/observe-list'
 import { simklCapabilities } from './capabilities'
 import { planSimklChange, simklMatches } from './changes'
 import { simklKeys } from './identity'
@@ -203,7 +204,15 @@ export const simklTrackerResolvers = ({
       viewerLists: {
         subscribe: async function* (_: unknown, { medium }: Pick<Input, 'medium'>, ctx: SimklTrackerContext) {
           if (medium === 'BOOK') { yield ownList(tracker(), 'NO_ID', [], medium); return }
-          yield* observe(ctx, readLists, result => result.viewerLists.lists[0]!)
+          const session = ctx.session<SimklPageApi>('simkl')
+          yield* observeList({
+            session, signal: ctx.request.signal, now, wait, tracker,
+            read: () => readLists(session),
+            onWrite: (refresh, shown) => {
+              listeners.set(refresh, shown)
+              return () => { listeners.delete(refresh) }
+            },
+          })
         },
       },
     },
