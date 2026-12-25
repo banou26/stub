@@ -47,9 +47,9 @@ export const episodesOf = (card: string): number | null | undefined => {
   return /^\d+$/.test(shown) && Number(shown) > 0 ? Number(shown) : null
 }
 
-/**
- * Whether a write MyAnimeList answered was accepted: a 2xx that did not end on the sign-in page. The
- * body is never read, since what a write answers was not measured; the tracker reads the list back.
- */
+/** A redirect to the site's login page can itself return a successful HTTP status. */
+export const endedSignedOut = (url: string) => url.includes('/login.php')
+
+/** MyAnimeList confirms writes through a subsequent list read. */
 export const writeAccepted = (status: number, url: string): boolean =>
-  status >= 200 && status < 300 && !url.includes('/login.php')
+  status >= 200 && status < 300 && !endedSignedOut(url)

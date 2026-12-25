@@ -9,7 +9,7 @@ import type { MalListStatus, MalPageAnswer, MalWhoAmI, MalWrite } from './sessio
 
 import { forPage } from '../../i18n/said'
 import { isScored, nativeScore } from '../../tracking/score-scale'
-import { episodesOf, isBlockPage } from './page-text'
+import { endedSignedOut, episodesOf, isBlockPage } from './page-text'
 import { MAL_MEDIA } from './session-page'
 
 export const MAL_TRACKER_ID = 'mal'
@@ -108,8 +108,6 @@ const errorMessageOf = (body: unknown) => {
   const message = (body as { errors?: { message?: unknown }[] } | null)?.errors?.[0]?.message
   return typeof message === 'string' && message ? message : undefined
 }
-
-const endedSignedOut = (url: string) => url.includes('/login.php')
 
 const answered = (status: number) =>
   forPage.formatMessage({ id: 'MyAnimeList answered {status}', defaultMessage: 'MyAnimeList answered {status}' }, { status })

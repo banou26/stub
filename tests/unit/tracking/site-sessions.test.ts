@@ -763,6 +763,31 @@ describe('FKN-managed tracker sign-ins', () => {
     } finally { vi.useRealTimers() }
   })
 
+  test.each([
+    ['mal', 'list', { kind: 'answer', url: 'https://myanimelist.net/login.php?from=%2Fanimelist', status: 200 }],
+    ['simkl', 'list', { kind: 'signed-out' }],
+    ['trakt', 'get', { kind: 'answer', status: 401, body: null }],
+  ] as const)('%s can expire between identifying the viewer and reading the list', async (site, method, expired) => {
+    const { sessionResolvers, storage, readSiteStatus, returnToPage, watchSite } = await trial([site])
+    const { input, viewer } = calendars.find(value => value.site === site)!
+    const changed = vi.fn()
+    watchSite(site, changed)
+    const replies = [viewer, expired]
+    const frame = hiddenFrame({ whoami: async () => viewer, [method]: async () => replies.shift() })
+    attach.mockResolvedValueOnce(frame.frame)
+    await sessionResolvers.call(site, 'whoami', input)
+    await sessionResolvers.call(site, method, {})
+    expect(readSiteStatus(site)?.state).toBe('signed-in')
+    await sessionResolvers.call(site, method, {})
+    expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(frame.frame)
+    expect(readSiteStatus(site)?.state).toBe('signed-out')
+    vi.useFakeTimers({ now: readSiteStatus(site)!.checkedAt + 60_000 })
+    try {
+      await returnToPage()
+      expect(changed).toHaveBeenCalledOnce()
+    } finally { vi.useRealTimers() }
+  })
+
   for (const { site, url, domains, clear, viewer, guest, input, uncertain } of calendars) {
     test(`${site} signs in on the same FKN session it confirms, saving only the tracker name`, async () => {
       const { storage, trackerSignIns, checkAccountSession, readSiteStatus, isSiteConnected } = await trial(['anilist'])
