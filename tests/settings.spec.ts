@@ -164,6 +164,7 @@ test('clicking Playback shows Playback and hides Sources, and back, from the top
 // the owner, 2026-10-10: "display all of the native sources and make the user able to disable/enable
 // them. By default obviously all enabled."
 test('every source stub ships with is on by default, and one turned off stays off across a reload', async ({ page }) => {
+  await page.clock.install()
   await page.goto(`${origin}/settings#sources`)
   const simkl = page.getByRole('switch', { name: 'Simkl source', exact: true })
   // from the top of the page, not of the window: a click scrolls its target into view first
@@ -174,7 +175,13 @@ test('every source stub ships with is on by default, and one turned off stays of
 
   const account = page.locator('[data-account="simkl"]')
   const login = account.getByRole('button', { name: /Sign in|Connect/ }).first()
+  // This suite refuses the broker. Exercise the offline fallback without waiting
+  // eight real seconds for Stub to finish choosing the sign-in window.
+  await expect(login).toHaveAttribute('aria-busy', 'true')
+  await expect(login).toBeDisabled()
+  await page.clock.fastForward(8_000)
   await expect(login).toBeEnabled()
+  await expect(login).not.toHaveAttribute('aria-busy', 'true')
   await simkl.click()
   await expect(simkl).not.toBeChecked()
   await expect(login).toBeDisabled()

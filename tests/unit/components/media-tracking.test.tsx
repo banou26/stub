@@ -61,8 +61,9 @@ vi.mock('urql', async () => {
 })
 const isSiteConnected = vi.hoisted(() => () => false)
 const choices = vi.hoisted(() => {
-  const local = { mal: vi.fn(async () => 'closed') }
-  const all = { ...local, anilist: vi.fn(async () => 'closed') }
+  const signIn = () => vi.fn(async () => 'closed')
+  const local = { cr: signIn() }
+  const all = { ...local, anilist: signIn(), mal: signIn(), simkl: signIn(), trakt: signIn() }
   let ready = true
   const watchers = new Set<() => void>()
   return {
@@ -244,18 +245,19 @@ describe('while the media gains ids', () => {
   const SEASON = 'ag:(appletv:2-s1,jw:1-10)'
   const watching = { status: 'WATCHING', progress: 3, score: 80, episodeCount: 12 }
 
-  test('Log in on a title waits for the AniList session choice without holding other trackers', async () => {
-    answered.set(WIDE, trackingFor(WIDE, [answer('anilist', WIDE, 'SIGNED_OUT'), answer('mal', WIDE, 'SIGNED_OUT')]))
+  test('Log in on a title waits for the Calendar tracker sessions without holding Crunchyroll', async () => {
+    const sites = ['anilist', 'mal', 'simkl', 'trakt']
+    answered.set(WIDE, trackingFor(WIDE, [...sites, 'cr'].map(id => answer(id, WIDE, 'SIGNED_OUT'))))
     choices.ready(false)
     const { host } = render({ work: WIDE, uri: WIDE })
     const login = (name: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Log in to ${name}"]`)!
-    expect(login('mal').disabled).toBe(false)
-    expect(login('anilist').disabled).toBe(true)
+    expect(login('cr').disabled).toBe(false)
+    for (const id of sites) expect(login(id).disabled).toBe(true)
     await act(async () => { choices.ready(true) })
-    expect(login('anilist').disabled).toBe(false)
+    for (const id of sites) expect(login(id).disabled).toBe(false)
     await act(async () => { choices.ready(false) })
-    expect(login('anilist').disabled).toBe(true)
-    expect(login('mal').disabled).toBe(false)
+    for (const id of sites) expect(login(id).disabled).toBe(true)
+    expect(login('cr').disabled).toBe(false)
   })
 
   test('no chip drops out and the row keeps its values until the trackers have answered for the grown uri', async () => {
