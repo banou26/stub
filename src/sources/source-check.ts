@@ -1,25 +1,39 @@
 import type { SourceCheck } from '../plugin-api'
 
-import { attachFrame, isLocatorInvalid, isPermissionDenied, isTerminalError } from '@fkn/lib'
+import { attachFrame, isExtensionExposed, isLocatorInvalid, isPermissionDenied, isTerminalError } from '@fkn/lib'
+
+/** Older sources always search in the cloud, even with an extension on the watch page. */
+export const sourceCheckBackend = ({ backend }: SourceCheck) =>
+  backend === 'extension' && !isExtensionExposed() ? 'cloud' : backend
 
 /**
- * Show the site on the same persistent session its plugin uses. Only observe the result selector.
+ * Show the site on the session its plugin uses. Only observe the result selector.
  * The caller owns the iframe and removes it on cleanup. Late attachment and read results are ignored.
  */
-export const watchSourceCheck = (iframe: HTMLIFrameElement, { url, passed }: SourceCheck, onPass: () => void, onFailure: () => void) => {
+export const watchSourceCheck = (
+  iframe: HTMLIFrameElement,
+  { url, passed, backend }: SourceCheck,
+  onPass: () => void,
+  onFailure: (retryInCloud: boolean) => void,
+) => {
+  const native = backend === 'extension'
+  let attaching = true
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   const stop = () => {
     stopped = true
     clearTimeout(timer)
   }
-  const fail = () => {
+  const fail = (retryInCloud = false) => {
     if (stopped) return
     stop()
-    onFailure()
+    onFailure(retryInCloud)
   }
   const open = async () => {
-    const frame = await attachFrame({ iframe, domains: [new URL(url).hostname], cookies: 'persistent', onClose: fail })
+    const frame = await attachFrame({
+      iframe, domains: [new URL(url).hostname], cookies: native ? 'native' : 'persistent', onClose: () => fail(),
+    })
+    attaching = false
     if (stopped) return
     await frame.goto(url, { waitUntil: 'commit', timeout: 20_000 })
     if (stopped) return
@@ -39,6 +53,7 @@ export const watchSourceCheck = (iframe: HTMLIFrameElement, { url, passed }: Sou
     }
     await read()
   }
-  void open().catch(fail)
+  // Once navigation starts, retrying in another session would lose the viewer's progress.
+  void open().catch(error => fail(native && attaching && !isPermissionDenied(error)))
   return stop
 }

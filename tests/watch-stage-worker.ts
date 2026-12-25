@@ -10,10 +10,10 @@ export const selectRemoteRelease = async () => null
 export const fetchRemoteCatalogItems = async () => []
 export const runRemoteCatalogAction = async () => null
 export const remoteCheck = async (origin: string) => origin === PLUGIN_SOURCE_ORIGIN && sessionStorage.getItem('stage.check')
-  ? { url: 'https://sources.spec.test/check', passed: '#results', id: 7 }
+  ? { url: 'https://sources.spec.test/check', passed: '#results', id: 7, backend: sessionStorage.getItem('stage.check') }
   : null
-export const finishSourceCheck = async (origin: string, id: number, outcome: string) => {
-  sessionStorage.setItem('stage.outcome', JSON.stringify([origin, id, outcome]))
+export const finishSourceCheck = async (origin: string, id: number, outcome: string, backend?: string) => {
+  sessionStorage.setItem('stage.outcome', JSON.stringify([origin, id, outcome, backend]))
 }
 export const findRemoteSubtitles = async () => []
 export const loadRemoteSubtitle = async () => ''

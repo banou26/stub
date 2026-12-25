@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import OriginIcon from '../../components/origin-icon'
-import { watchSourceCheck } from '../../sources/source-check'
+import { sourceCheckBackend, watchSourceCheck } from '../../sources/source-check'
 import { finishSourceCheck, remoteCheck } from '../../worker'
 
 const style = css`
@@ -75,17 +75,21 @@ type Check = NonNullable<Awaited<ReturnType<typeof remoteCheck>>>
 const InlineCheck = ({ source, check, finish }: {
   source: Source
   check: Check
-  finish: (outcome: 'passed' | 'dismissed') => void
+  finish: (outcome: 'passed' | 'dismissed', backend?: Check['backend']) => void
 }) => {
   const intl = useIntl()
   const iframe = useRef<HTMLIFrameElement>(null)
   const [failed, setFailed] = useState(false)
+  const [backend, setBackend] = useState(() => sourceCheckBackend(check))
   const { origin, name, icon } = source
   const host = new URL(check.url).host
   useEffect(() => {
     if (failed) return
-    return watchSourceCheck(iframe.current!, check, () => finish('passed'), () => setFailed(true))
-  }, [check, failed])
+    return watchSourceCheck(iframe.current!, { ...check, backend }, () => finish('passed', backend), retryInCloud => {
+      if (retryInCloud) setBackend('cloud')
+      else setFailed(true)
+    })
+  }, [check, failed, backend])
 
   return (
     <section css={style} data-check={origin} aria-label={intl.formatMessage({ id: 'Verify', defaultMessage: 'Verify' })}>
@@ -93,9 +97,9 @@ const InlineCheck = ({ source, check, finish }: {
         <span className="icon"><OriginIcon icon={icon} name={name}/></span>
         <span className="name" id={`check-${origin}`}>{name}{host !== name && <small dir="ltr">{host}</small>}</span>
         {failed && <button type="button" onClick={() => setFailed(false)}>{intl.formatMessage({ id: 'Retry', defaultMessage: 'Retry' })}</button>}
-        <button type="button" aria-describedby={`check-${origin}`} onClick={() => finish('dismissed')}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
+        <button type="button" aria-describedby={`check-${origin}`} onClick={() => finish('dismissed', backend)}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
       </header>
-      {!failed && <iframe ref={iframe} title={name}/>}
+      {!failed && <iframe key={backend} ref={iframe} title={name}/>}
     </section>
   )
 }
@@ -133,11 +137,11 @@ const SourceChecks = ({ sources, settled }: { sources: readonly Source[], settle
   const source = sources.find(item => item.origin === active?.origin)
   if (!active || !source) return null
   const { origin, check } = active
-  const finish = (outcome: 'passed' | 'dismissed') => {
+  const finish = (outcome: 'passed' | 'dismissed', backend?: Check['backend']) => {
     if (expired.current || handled.current.has(origin)) return
     handled.current.add(origin)
     setQueue(current => current.filter(item => item.origin !== origin))
-    void finishSourceCheck(origin, check.id, outcome).catch(() => {})
+    void finishSourceCheck(origin, check.id, outcome, backend).catch(() => {})
   }
   return <InlineCheck key={origin} source={source} check={check} finish={finish}/>
 }

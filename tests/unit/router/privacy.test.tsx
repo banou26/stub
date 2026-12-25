@@ -236,6 +236,8 @@ test('names the theme catalogue, the trailer embeds and the fonts, plus SauceNAO
 test('discloses added source player frames and omits external player host lists', () => {
   const { text: page } = text()
   expect(page).toContain('Sources you add in Settings run their own code in an isolated frame.')
+  expect(page).toContain('A source can use the FKN extension to load its site and show a verification page in your browser session.')
+  expect(page).toContain('The site then sees your IP address. If the extension is unavailable, FKN can load the page through its proxy.')
   expect(page).toContain('that player or host sees your IP address and handles connections under its own privacy policy.')
   expect(page).not.toContain('VPN by default')
   expect(page).not.toContain('direct from your browser')

@@ -81,7 +81,7 @@ vi.mock('wouter', async importOriginal => ({ ...await importOriginal(), useParam
 // the worker's answer to which origins play their own releases, held until `held` settles; and each added source's
 // `account`, by origin, asked as the worker asks it, with every origin the page asked about, or with the worker
 // unreachable while `down`; and each added source's `check`, with every origin the page asked it of
-vi.mock('../../../../src/sources/source-check', () => ({ watchSourceCheck: vi.fn() }))
+vi.mock('../../../../src/sources/source-check', () => ({ sourceCheckBackend: vi.fn(), watchSourceCheck: vi.fn() }))
 const lookups = vi.hoisted(() => ({ held: Promise.resolve() as Promise<unknown>, account: {} as Record<string, () => Promise<unknown>>, asked: [] as string[], down: false, check: {} as Record<string, () => Promise<unknown>>, checked: [] as string[] }))
 const findSubtitles = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
 vi.mock('../../../../src/worker', async () => {

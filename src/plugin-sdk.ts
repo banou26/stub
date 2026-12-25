@@ -167,7 +167,12 @@ export type CatalogItem = {
 }
 
 /** The site's verification page and a structural CSS selector that appears on success, such as a results table. */
-export type SourceCheck = { url: string, passed: string }
+export type SourceCheck = {
+  url: string
+  passed: string
+  /** The search frame's backend. Omit for the shared cloud session. */
+  backend?: 'extension' | 'cloud'
+}
 
 /** What a field of a plugin's settings holds. A `secret` is drawn as a password input. */
 export type PluginSettingKind = 'text' | 'url' | 'secret'
@@ -288,8 +293,8 @@ export type StubSource<TResolvers = Record<string, unknown>> = {
   prepare?: (item: { uri: string, url?: string }) => Promise<boolean>
   /** Request an interactive browser verification check on the source's own host. */
   check?: () => Promise<SourceCheck | null>
-  /** Notify the source after the viewer completes or dismisses its verification check. */
-  checkDone?: () => Promise<void>
+  /** Called on completion or dismissal. If the check specified a backend, Stub reports which one it used. */
+  checkDone?: (backend?: SourceCheck['backend']) => Promise<void>
 }
 
 /** Package entrypoint shape exported for `attach` / `serve`: one source or a `sources` family plus settings. */

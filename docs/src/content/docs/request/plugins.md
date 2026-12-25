@@ -582,8 +582,8 @@ Two optional fields on a source, additive to `stub-source@1` (`src/plugin-api.ts
 to a browser it has not seen pass one, such as a source site's Cloudflare check (STUB-314):
 
 ```ts
-check?: () => Promise<{ url: string, passed: string } | null>
-checkDone?: () => Promise<void>
+check?: () => Promise<{ url: string, passed: string, backend?: 'extension' | 'cloud' } | null>
+checkDone?: (backend?: 'extension' | 'cloud') => Promise<void>
 ```
 
 The watch page calls `check` after an enabled source's search settles. Return `null` when there is
@@ -592,10 +592,18 @@ the source's own host or a subdomain, with the same scheme and port as `originUr
 credentials. The worker ignores invalid answers and answers taking over three seconds.
 
 Stub opens the site's check automatically above the source list, one source at a time. The viewer
-interacts with the site directly. The frame uses `cookies: 'persistent'` to share the plugin's cloud
-session, even when the FKN extension is installed. Stub only checks whether `passed` exists. Choose
+interacts with the site directly. Stub only checks whether `passed` exists. Choose
 a structural selector such as `table.results` that appears only after verification. Avoid matching
 page text or parts of URLs and labels. FKN treats those as reads that require Site data permission.
+
+For a search in an [FKN frame](https://docs.fkn.dev/guides/frames/), return the search frame's
+`backend()` as `backend`. Stub uses the browser session for `'extension'` and the shared cloud session
+for `'cloud'` or an omitted backend. If the extension is unavailable or cannot attach, Stub tries a
+fresh cloud frame before navigation. A permission refusal stops the attempt.
+
+When you supply a backend, `checkDone` receives the one Stub used. Keep the next search on that
+session. Older versions of Stub always use the shared cloud session and call `checkDone()` without
+a backend. Only the backend name travels between the source and Stub.
 
 - When the selector appears, Stub removes the frame, calls `checkDone`, then repeats the open
   searches that asked this source. It waits up to three seconds for `checkDone`.

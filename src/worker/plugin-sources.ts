@@ -190,17 +190,19 @@ const onSite = (url: string, originUrl: string) => {
 /** A source's `check` answer, or undefined for none, and for one that is late, rejected, malformed, or off the site of `originUrl`. */
 export const askCheck = (check: () => Promise<unknown>, originUrl: string): Promise<SourceCheck | undefined> =>
   Promise.race([
-    Promise.resolve().then(check).then(answer => {
+    Promise.resolve().then(check).then((answer): SourceCheck | undefined => {
       if (!isObject(answer) || typeof answer.url !== 'string' || typeof answer.passed !== 'string' || !answer.passed.trim()) return undefined
-      return onSite(answer.url, originUrl) ? { url: answer.url, passed: answer.passed } : undefined
+      if (!onSite(answer.url, originUrl)) return undefined
+      const { url, passed, backend } = answer
+      return backend === 'extension' || backend === 'cloud' ? { url, passed, backend } : { url, passed }
     }, () => undefined),
     new Promise<undefined>(resolve => setTimeout(resolve, CHECK_WAIT_MS)),
   ])
 
 /** Tells a source the viewer finished or dismissed its check, waiting CHECK_WAIT_MS at most, a rejection included. */
-export const tellCheckDone = (done: () => Promise<unknown>): Promise<void> =>
+export const tellCheckDone = (done: (backend?: SourceCheck['backend']) => Promise<unknown>, backend?: SourceCheck['backend']): Promise<void> =>
   Promise.race([
-    Promise.resolve().then(done).then(() => {}, () => {}),
+    Promise.resolve().then(() => backend ? done(backend) : done()).then(() => {}, () => {}),
     new Promise<void>(resolve => setTimeout(resolve, CHECK_WAIT_MS)),
   ])
 

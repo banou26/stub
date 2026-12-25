@@ -719,7 +719,7 @@ export const remoteAccount = async (origin: string): Promise<SourceAccount | und
 
 // A completion can arrive after the plugin reconnects under the same origin, or twice while checkDone is pending.
 let nextCheckId = 0
-const checks = new Map<string, { id: number, pluginUri: string, originUrl: string, ask: () => Promise<unknown>, done?: () => Promise<unknown> }>()
+const checks = new Map<string, { id: number, pluginUri: string, originUrl: string, ask: () => Promise<unknown>, done?: StubSource['checkDone'] }>()
 
 /** Only offer a validated check from the still-enabled connection that answered it. */
 export const remoteCheck = async (origin: string): Promise<(SourceCheck & { id: number }) | undefined> => {
@@ -731,11 +731,11 @@ export const remoteCheck = async (origin: string): Promise<(SourceCheck & { id: 
 }
 
 /** Release the source's pending check once. Only success resumes the open searches that asked it. */
-export const finishSourceCheck = async (origin: string, id: number, outcome: 'passed' | 'dismissed'): Promise<void> => {
+export const finishSourceCheck = async (origin: string, id: number, outcome: 'passed' | 'dismissed', backend?: SourceCheck['backend']): Promise<void> => {
   const check = checks.get(origin)
   if (!check || check.id !== id || disabledOrigins().has(origin)) return
   check.id = ++nextCheckId
-  if (check.done) await tellCheckDone(check.done)
+  if (check.done) await tellCheckDone(check.done, backend)
   if (outcome !== 'passed' || checks.get(origin) !== check) return
   const entry = askable(extractors).find(({ extractor }) => extractor.origin === origin)
   if (entry) await Promise.all([...fanouts].map(fanout => rejoinFanout(fanout, entry)))
@@ -933,7 +933,7 @@ export const registerRemoteExtractor = async (
       if (meta.access !== 'none' && typeof account === 'function') accounts.set(meta.origin, { pluginUri, ask: account as () => Promise<unknown> })
       const { check, checkDone } = source as { check?: unknown, checkDone?: unknown }
       if (typeof check === 'function') {
-        checks.set(meta.origin, { id: ++nextCheckId, pluginUri, originUrl: meta.originUrl, ask: check as () => Promise<unknown>, ...typeof checkDone === 'function' ? { done: checkDone as () => Promise<unknown> } : {} })
+        checks.set(meta.origin, { id: ++nextCheckId, pluginUri, originUrl: meta.originUrl, ask: check as () => Promise<unknown>, ...typeof checkDone === 'function' ? { done: checkDone as StubSource['checkDone'] } : {} })
       }
       if (find || select) {
         subtitleSources.set(meta.origin, {

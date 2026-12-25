@@ -288,7 +288,9 @@ const Privacy = () => (
       subtitle text or a link for Stub to fetch through FKN.
     </p>
     <p>
-      Sources you add in <Link to="/settings#sources">Settings</Link> run their own code in an isolated frame. When a
+      Sources you add in <Link to="/settings#sources">Settings</Link> run their own code in an isolated frame.
+      A source can use the FKN extension to load its site and show a verification page in your browser session.
+      The site then sees your IP address. If the extension is unavailable, FKN can load the page through its proxy. When a
       stream plays through an added source or third-party embed, that player or host sees your IP address and handles
       connections under its own privacy policy.
     </p>

@@ -43,8 +43,7 @@ export type WindowSignInOptions = {
   permissions?: CategoryRequest[]
   /**
    * The jar the window runs on. Left out: the browser's own cookies with the FKN extension, stub's cloud jar without it.
-   * 'persistent' is always stub's cloud jar, the one stub's plugins read, so a check a plugin needs passed lands there
-   * even with the extension installed.
+   * Use 'persistent' for the shared cloud session or 'synced' for the app's own saved sign-in.
    */
   cookies?: Exclude<AttachCookies, 'native' | 'ephemeral'>
   /** Cloud jar to fall back to in the same click if native window attach is unsupported by the extension. */

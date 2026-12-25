@@ -54,6 +54,26 @@ test('a page below the site\'s host is on its site', async () => {
   expect(await remoteCheck('spec-check')).toMatchObject({ url: 'https://www.mixsrc.example/browse/', passed: 'table' })
 })
 
+test.each(['extension', 'cloud'] as const)('passes the %s session hint to the page and the actual session back to the source', async backend => {
+  const checkDone = vi.fn(async () => {})
+  await register(source('spec-check', { check: async () => ({ ...CHECK, backend, extra: 'ignored' }), checkDone }))
+  const answer = (await remoteCheck('spec-check'))!
+  expect(answer).toEqual({ ...CHECK, backend, id: expect.any(Number) })
+  await finishSourceCheck('spec-check', answer.id, 'passed', 'cloud')
+  expect(checkDone).toHaveBeenCalledExactlyOnceWith('cloud')
+})
+
+test('unknown hints cannot select an attachment mode or change a legacy check', async () => {
+  for (const backend of [undefined, 'synced', 'native', true, { extension: true }]) {
+    const checkDone = vi.fn(async () => {})
+    await register(source('spec-check', { check: async () => ({ ...CHECK, backend, cookies: 'native' }), checkDone }))
+    const answer = (await remoteCheck('spec-check'))!
+    expect(answer).toEqual({ ...CHECK, id: expect.any(Number) })
+    await finishSourceCheck('spec-check', answer.id, 'dismissed')
+    expect(checkDone).toHaveBeenCalledExactlyOnceWith()
+  }
+})
+
 test('a check anywhere off the source\'s site is no check, so the page has nothing to open', async () => {
   for (const url of ['https://accounts.example.com/signin', 'https://mixsrc.example.example.com/', 'https://notmixsrc.example/', 'http://mixsrc.example/', 'https://mixsrc.example:8443/', 'https://name:pass@mixsrc.example/', 'javascript:alert(1)', 'not a url']) {
     await register(source('spec-check', { check: async () => ({ url, passed: 'body' }) }))

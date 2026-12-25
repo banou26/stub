@@ -11,9 +11,11 @@ vi.mock('@fkn/lib/account', () => ({ onChange: async (listen: typeof account.cha
   return () => { account.change = () => {} }
 } }))
 const attach = vi.hoisted(() => vi.fn())
+const exposed = vi.hoisted(() => vi.fn(() => false))
 vi.mock('@fkn/lib', async importOriginal => ({
   ...await importOriginal<typeof import('@fkn/lib')>(),
   attachFrame: attach,
+  isExtensionExposed: exposed,
 }))
 const worker = vi.hoisted(() => ({ remoteCheck: vi.fn(), finishSourceCheck: vi.fn() }))
 vi.mock('../../../../src/worker', () => worker)
@@ -54,6 +56,7 @@ afterEach(() => {
 })
 
 test('opens the check inline on the shared session after the search settles, even across later lookups', async () => {
+  exposed.mockReturnValue(true)
   await render([MIXSRC], false)
   expect(worker.remoteCheck).not.toHaveBeenCalled()
   await render()
@@ -69,6 +72,75 @@ test('opens the check inline on the shared session after the search settles, eve
   expect(worker.finishSourceCheck).not.toHaveBeenCalled()
 })
 
+test.each([
+  ['extension', true, 'native', 'extension'],
+  ['extension', false, 'persistent', 'cloud'],
+  ['cloud', true, 'persistent', 'cloud'],
+  ['cloud', false, 'persistent', 'cloud'],
+] as const)('%s check with extension exposed=%s uses %s and reports the session that succeeded', async (backend, available, cookies, completed) => {
+  exposed.mockReturnValue(available)
+  worker.remoteCheck.mockResolvedValueOnce({ ...CHECK, backend })
+  await render()
+  expect(attach).toHaveBeenCalledExactlyOnceWith({
+    iframe: host.querySelector('iframe'), domains: ['mixsrc.example'], cookies, onClose: expect.any(Function),
+  })
+  expect(worker.finishSourceCheck).not.toHaveBeenCalled()
+  exists.mockResolvedValue(true)
+  await flush(1000)
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'passed', completed)
+  expect(host.querySelector('iframe')).toBeNull()
+})
+
+test('a native setup failure gets one new cloud frame, and a late close cannot interrupt it', async () => {
+  exposed.mockReturnValue(true)
+  worker.remoteCheck.mockResolvedValueOnce({ ...CHECK, backend: 'extension' })
+  attach.mockRejectedValueOnce(new Error('extension unavailable'))
+  await render()
+  expect(attach.mock.calls.map(([options]) => options.cookies)).toEqual(['native', 'persistent'])
+  const first = attach.mock.calls[0]![0]
+  const current = host.querySelector('iframe')
+  expect(first.iframe.isConnected).toBe(false)
+  expect(current).toBe(attach.mock.calls[1]![0].iframe)
+  first.onClose()
+  await flush()
+  expect(host.querySelector('iframe')).toBe(current)
+  expect(go).toHaveBeenCalledOnce()
+  exists.mockResolvedValue(true)
+  await flush(1000)
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'passed', 'cloud')
+})
+
+test.each(['permission', 'navigation', 'read'])('a %s failure after selecting the extension leaves Retry and Close without switching sessions', async step => {
+  exposed.mockReturnValue(true)
+  worker.remoteCheck.mockResolvedValueOnce({ ...CHECK, backend: 'extension' })
+  const denied = Object.assign(new Error('declined'), { name: 'PermissionDeniedError' })
+  if (step === 'permission') attach.mockRejectedValueOnce(denied)
+  if (step === 'navigation') go.mockRejectedValueOnce(new Error('no page'))
+  if (step === 'read') exists.mockRejectedValueOnce(denied)
+  await render()
+  await flush(2000)
+  expect(attach.mock.calls.map(([options]) => options.cookies)).toEqual(['native'])
+  expect(button(host, 'Retry')).toBeDefined()
+  button(host, 'Close')!.click()
+  await flush()
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed', 'extension')
+})
+
+test('closing the panel while native setup is pending cancels the fallback', async () => {
+  exposed.mockReturnValue(true)
+  worker.remoteCheck.mockResolvedValueOnce({ ...CHECK, backend: 'extension' })
+  const pending = Promise.withResolvers<typeof frame>()
+  attach.mockReturnValueOnce(pending.promise)
+  await render()
+  button(host, 'Close')!.click()
+  await flush()
+  pending.reject(new Error('no extension'))
+  await flush()
+  expect(attach.mock.calls.map(([options]) => options.cookies)).toEqual(['native'])
+  expect(host.querySelector('iframe')).toBeNull()
+  expect(go).not.toHaveBeenCalled()
+})
+
 test('only the success selector resumes the search once, including after a redirect', async () => {
   exists.mockRejectedValueOnce(new Error('loading')).mockResolvedValueOnce(false).mockResolvedValue(true)
   await render()
@@ -81,7 +153,7 @@ test('only the success selector resumes the search once, including after a redir
   await render()
   await flush(3000)
   expect(attach).toHaveBeenCalledTimes(1)
-  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'passed')
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'passed', undefined)
 })
 
 test('Close dismisses a pending read without retrying it, even if the source settles again', async () => {
@@ -96,7 +168,7 @@ test('Close dismisses a pending read without retrying it, even if the source set
   await render()
   await flush(3000)
   expect(host.querySelector('iframe')).toBeNull()
-  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed')
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed', undefined)
   expect(attach).toHaveBeenCalledTimes(1)
   await render([MIXSRC], true, 2)
   expect(attach).toHaveBeenCalledTimes(2)
@@ -148,7 +220,7 @@ test('a second source waits its turn and cannot be completed by the previous fra
   expect(host.textContent).toContain('film.example')
   exists.mockResolvedValue(true)
   await flush(1000)
-  expect(worker.finishSourceCheck.mock.calls).toEqual([['mixsrc', 1, 'dismissed'], ['filmsrc', 2, 'passed']])
+  expect(worker.finishSourceCheck.mock.calls).toEqual([['mixsrc', 1, 'dismissed', undefined], ['filmsrc', 2, 'passed', undefined]])
 })
 
 test('an attachment failure or a lost broker leaves Close and an explicit Retry', async () => {
@@ -166,7 +238,7 @@ test('an attachment failure or a lost broker leaves Close and an explicit Retry'
   expect(button(host, 'Retry')).toBeDefined()
   button(host, 'Close')!.click()
   await flush()
-  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed')
+  expect(worker.finishSourceCheck).toHaveBeenCalledExactlyOnceWith('mixsrc', 1, 'dismissed', undefined)
 })
 
 test('empty and rejected answers never open a frame', async () => {
