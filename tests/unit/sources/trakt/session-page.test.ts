@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vite-plus/test'
 
 import { TRAKT_CLIENT_ID } from '../../../../src/sources/trakt/api'
-import { createTraktPage, hasViewer, run, tokenOf } from '../../../../src/sources/trakt/session-page'
+import { createTraktPage, hasViewer, run, tokenOf, type TraktPageApi } from '../../../../src/sources/trakt/session-page'
+import { SESSION_INSTALL } from '../../../../src/tracking/session-frames'
 
 const SIGNED_OUT_DATA = readFileSync(`${__dirname}/__fixtures__/tracker/data-signed-out.json`, 'utf8')
 
@@ -314,6 +315,31 @@ describe('Cloudflare challenge 403 and session cache fallback', () => {
       expect(calls).toHaveLength(1)
       expect(storage.getItem('stub.trakt-session')).not.toBeNull()
     } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  test('the account frame neither reads a previous local Trakt sign-in nor caches its own', async () => {
+    const storage = memoryStorage({
+      [`oidc.user:https://auth.trakt.tv:${TRAKT_CLIENT_ID}`]: JSON.stringify({ access_token: 'previous' }),
+    })
+    const read = vi.spyOn(storage, 'getItem')
+    const { fetch, calls } = fakeFetch([respond(challengeHtml, { status: 403 }), respond(signedInData('current')), respond(SETTINGS)])
+    const page = globalThis as typeof globalThis & Record<symbol, { api: TraktPageApi }>
+    const key = Symbol.for(SESSION_INSTALL)
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('localStorage', storage)
+    vi.stubGlobal('addEventListener', vi.fn())
+    try {
+      expect(run({ kind: 'serve', key: 'fixture', appOrigin: 'https://stub.example', sessionGen: null })).toBe('installed')
+      const { api } = page[key]!
+      expect(await api.whoami({})).toEqual({ kind: 'challenge', status: 403 })
+      expect(await api.whoami({})).toMatchObject({ kind: 'answer', status: 200, body: 'viewer' })
+      expect(headersOf(calls[2]!).authorization).toBe('Bearer current')
+      expect(read).not.toHaveBeenCalled()
+      expect(storage.map.has('stub.trakt-session')).toBe(false)
+    } finally {
+      delete page[key]
       vi.unstubAllGlobals()
     }
   })

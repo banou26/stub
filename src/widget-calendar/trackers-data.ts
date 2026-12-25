@@ -61,12 +61,12 @@ const stateOf = (list: TrackerList | undefined): TrackerState =>
  * The page's rows: AniList, MyAnimeList, Simkl where `simkl` keeps it, Trakt, each where the site `asks` it and, for a
  * calendar of `books` alone, only BOOK_TRACKERS; then Stub's own list. A tracker is not connected until `connected` says
  * so, whatever its list answers; a connected one stands where its list in `lists` says. The control follows the app's
- * card. An FKN window offers Sign in. A browser session offers Connect until connected, then links to the site
- * from Settings. A signed-in, loading or unread tracker and Stub's own list have no action in the widget.
+ * card. An FKN window offers Sign in. Older hosts without a native window offer Connect until connected.
+ * A signed-in, loading or unread tracker and Stub's own list have no action in the widget.
  */
-export const trackerRows = ({ lists, connected, simkl, books = false, asks = () => true, backend, usesAccount = () => false }: {
+export const trackerRows = ({ lists, connected, simkl, books = false, asks = () => true, backend, nativeWindow, usesAccount = () => false }: {
   lists?: readonly TrackerList[] | null, connected: (id: TrackerId) => boolean, simkl: boolean, books?: boolean,
-  asks?: (id: TrackerId) => boolean, backend?: FknBackend, usesAccount?: (id: TrackerId) => boolean,
+  asks?: (id: TrackerId) => boolean, backend?: FknBackend, nativeWindow?: boolean, usesAccount?: (id: TrackerId) => boolean,
 }): TrackerRow[] => {
   const listOf = (id: string) => lists?.find(list => list.tracker.id === id)
   const row = (id: TrackerId | 'stub'): TrackerRow => {
@@ -75,7 +75,7 @@ export const trackerRows = ({ lists, connected, simkl, books = false, asks = () 
     // page opened
     const icon = list?.tracker.icon?.startsWith('data:') ? list.tracker.icon : undefined
     const named = { id, name: list?.tracker.name || NAMES[id], icon }
-    const inWindow = backend === 'cloud' || (id !== 'stub' && usesAccount(id))
+    const inWindow = backend === 'cloud' || (backend === 'extension' && nativeWindow) || (id !== 'stub' && usesAccount(id))
     if (id !== 'stub' && !connected(id)) {
       return { ...named, state: 'not-connected', control: inWindow ? 'sign-in' : backend === 'extension' ? 'connect' : undefined }
     }

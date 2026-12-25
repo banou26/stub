@@ -146,15 +146,15 @@ export const STORED: readonly StoredItem[] = [
   {
     id: 'calendar-trackers',
     title: 'Calendar trackers',
-    what: 'When you sign in to AniList through an FKN window while connected to your FKN account, Stub remembers which tracker to ask for your live list. This file holds only the tracker names. FKN saves the sign-in separately, only if you select that option on the permission card.',
+    what: 'When you sign in to AniList, MyAnimeList, Simkl or Trakt through an FKN window while connected to your FKN account, Stub remembers which tracker to ask for your live list. This file holds only the tracker names. FKN saves the sign-in separately, only if you select that option on the permission card.',
     where: 'Your FKN account, encrypted on your device before upload. Sign-ins from your browser through the extension stay in your browser.',
-    lasts: 'Signing out of the tracker in Stub affects this device only. Removing the saved sign-in in your FKN account signs Stub out of AniList on every device as it next connects. The tracker name stays until you delete Stub’s FKN data or your account.',
+    lasts: 'Signing out of a tracker in Stub affects this device only. Removing Stub’s saved sign-ins in FKN Account clears them together across devices as Stub next connects. The tracker names stay until you delete Stub’s FKN data or your account.',
   },
   {
     id: 'site-sign-ins',
     title: 'Site sign-ins',
-    what: "Your Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt sessions, which stub plays, reads and tracks with: the cookies each site sets, and for Trakt also the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token stub keeps there while signed in.",
-    where: 'FKN keeps website sign-ins on this device. If you allow it, FKN also keeps an encrypted copy of your AniList sign-in for Stub in your account. Your browser’s own sign-ins stay in your browser.',
+    what: "Stub uses the cookies that Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt set. For a local Trakt connection, Stub can also use the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token Stub keeps there while signed in. For a saved Trakt sign-in, Stub leaves that cache unused.",
+    where: 'FKN keeps website sign-ins on this device. If you allow it, FKN also keeps an encrypted copy of that tracker’s sign-in cookies for Stub in your account. Your browser’s own sign-ins stay in your browser.',
     lasts: "The device copy lasts until you sign out or the session expires. The saved copy stays in your FKN account until you remove it, delete Stub’s data or delete the account. The site may end the session sooner. Signing out clears Trakt’s fallback copy if its session frame is open. Otherwise the session marker invalidates it immediately and Stub clears it at expiry or when you reconnect Trakt.",
   },
   {

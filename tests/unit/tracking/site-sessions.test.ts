@@ -7,8 +7,10 @@ import { afterEach, describe, expect, test, vi } from 'vite-plus/test'
 import { expose } from 'osra'
 
 import { CRUNCHYROLL_DOMAINS, CRUNCHYROLL_LOGIN_URL } from '../../../src/sources/crunchyroll/session'
+import { MAL_DOMAINS, MAL_SESSION_URL } from '../../../src/sources/mal/session'
+import { SIMKL_DOMAINS, SIMKL_SESSION_URL, SIMKL_SIGN_OUT_DOMAINS } from '../../../src/sources/simkl/session'
 import { TAPAS_REASON } from '../../../src/sources/tapas/session'
-import { SIGNED_IN_MARKER, TRAKT_LOGIN_BUTTON, TRAKT_LOGIN_DOMAINS, TRAKT_LOGIN_INTERACTION_REASON } from '../../../src/sources/trakt/session'
+import { SIGNED_IN_MARKER, TRAKT_DOMAINS, TRAKT_LOGIN_BUTTON, TRAKT_LOGIN_DOMAINS, TRAKT_LOGIN_INTERACTION_REASON, TRAKT_SESSION_URL, TRAKT_SIGN_OUT_DOMAINS } from '../../../src/sources/trakt/session'
 import { CONNECTED_CHANNEL } from '../../../src/tracking/connections'
 import { SESSION_PORT_MESSAGE } from '../../../src/tracking/session-frames'
 import { fakeBroadcastChannel } from './broadcast-channel'
@@ -223,7 +225,8 @@ describe('FKN-managed tracker sign-ins', () => {
     extension.exposed = true
     stored.set('stub.sessions', '["anilist","mal"]')
     const { trackerSignInChoices, isSiteConnected, usesAccountSession, storage } = await trial()
-    expect(trackerSignInChoices.sync('mal')).toBeUndefined()
+    expect(trackerSignInChoices.sync('mal')).toBeTypeOf('function')
+    expect(trackerSignInChoices.sync('tapas')).toBeUndefined()
     expect(attach).not.toHaveBeenCalled()
     attach.mockResolvedValueOnce(closedWindow().login)
     const attempt = trackerSignInChoices.sync('anilist')!()
@@ -599,7 +602,8 @@ describe('FKN-managed tracker sign-ins', () => {
     switchAccount()
     await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(2))
     expect(trackerSignInChoices.read()).toHaveProperty('anilist', undefined)
-    expect(trackerSignInChoices.read().mal).toBe(trackerSignIns.mal)
+    for (const site of ['mal', 'simkl', 'trakt']) expect(trackerSignInChoices.read()[site]).toBeUndefined()
+    expect(trackerSignInChoices.read().cr).toBe(trackerSignIns.cr)
     switchAccount(['anilist'])
     await vi.waitFor(() => expect(storage.readFileSealed).toHaveBeenCalledTimes(3))
     first.resolve({ data: new TextEncoder().encode('[]'), updatedAt: '2', sealedAt: 'now' })
@@ -719,16 +723,155 @@ describe('FKN-managed tracker sign-ins', () => {
     expect(storage.write).not.toHaveBeenCalled()
   })
 
-  test('the AniList trial leaves all other tracker sign-ins on their current paths', async () => {
-    const { signInToMyAnimeList, storage, isSiteConnected } = await trial(['mal', 'trakt', 'simkl'])
-    expect(isSiteConnected('mal')).toBe(false)
-    expect(isSiteConnected('trakt')).toBe(false)
-    expect(isSiteConnected('simkl')).toBe(false)
-    attach.mockResolvedValueOnce(closedWindow().login)
-    await signInToMyAnimeList()
-    expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'persistent' }))
-    expect(storage.write).not.toHaveBeenCalled()
+  const calendars = [
+    {
+      site: 'mal', url: MAL_SESSION_URL, domains: MAL_DOMAINS, clear: MAL_DOMAINS, input: {},
+      viewer: { kind: 'whoami', page: true, status: 200, blocked: false, user: 'Sample' },
+      guest: { kind: 'whoami', page: true, status: 200, blocked: false, user: null },
+      uncertain: { kind: 'whoami', page: false, status: 403, blocked: true, user: 'Sample' },
+    },
+    {
+      site: 'simkl', url: SIMKL_SESSION_URL, domains: SIMKL_DOMAINS, clear: SIMKL_SIGN_OUT_DOMAINS, input: null,
+      viewer: { kind: 'data', data: '25' }, guest: { kind: 'signed-out' }, uncertain: { kind: 'data', data: 'unknown' },
+    },
+    {
+      site: 'trakt', url: TRAKT_SESSION_URL, domains: TRAKT_DOMAINS, clear: TRAKT_SIGN_OUT_DOMAINS, input: {},
+      viewer: { kind: 'answer', status: 200, body: 'Sample' }, guest: { kind: 'signed-out' },
+      uncertain: { kind: 'answer', status: 429, body: 'later' },
+    },
+  ] as const
+
+  test('one signed-out tracker retries on return without reopening its signed-in neighbors', async () => {
+    const { sessionResolvers, readSiteStatus, returnToPage, storage } = await trial(['anilist', 'mal', 'simkl', 'trakt'])
+    const readers = new Map(calendars.map(({ site }) => [site, vi.fn()]))
+    for (const { site, input, viewer, guest } of calendars) {
+      sessionResolvers.watch(site, readers.get(site)!)
+      attach.mockResolvedValueOnce(hiddenFrame({ whoami: async () => site === 'mal' ? guest : viewer }).frame)
+      await sessionResolvers.call(site, 'whoami', input)
+    }
+    expect(storage.signedIn).toHaveBeenCalledTimes(2)
+    vi.useFakeTimers({ now: readSiteStatus('mal')!.checkedAt + 60_000 })
+    try {
+      await returnToPage()
+      expect(readers.get('mal')).toHaveBeenCalledExactlyOnceWith()
+      expect(readers.get('trakt')).toHaveBeenCalledExactlyOnceWith('refresh')
+      expect(readers.get('simkl')).toHaveBeenCalledExactlyOnceWith('refresh')
+      expect(readSiteStatus('mal')).toBeUndefined()
+      expect(readSiteStatus('trakt')?.state).toBe('signed-in')
+      expect(readSiteStatus('simkl')?.state).toBe('signed-in')
+      expect(attach).toHaveBeenCalledTimes(3)
+    } finally { vi.useRealTimers() }
   })
+
+  for (const { site, url, domains, clear, viewer, guest, input, uncertain } of calendars) {
+    test(`${site} signs in on the same FKN session it confirms, saving only the tracker name`, async () => {
+      const { storage, trackerSignIns, checkAccountSession, readSiteStatus, isSiteConnected } = await trial(['anilist'])
+      const login = {
+        ...confirmedAniListWindow(),
+        url: () => site === 'simkl' ? 'https://simkl.com/25/' : site === 'trakt' ? 'https://app.trakt.tv/' : 'https://myanimelist.net/about.php',
+        locator: (selector: string) => ({
+          exists: async () => site === 'simkl' || selector === SIGNED_IN_MARKER, count: async () => 0,
+        }),
+      }
+      const whoami = vi.fn(async () => viewer)
+      const page = hiddenFrame({ whoami })
+      attach.mockResolvedValueOnce(login).mockResolvedValueOnce(page.frame)
+      const signing = trackerSignIns[site]!()
+      expect(attach).toHaveBeenCalledWith(expect.objectContaining({
+        cookies: 'synced', window: expect.any(Object), domains: site === 'trakt' ? TRAKT_LOGIN_DOMAINS : domains,
+      }))
+      expect(await signing).toBe('authed')
+      await checkAccountSession(site)
+      expect(isSiteConnected(site)).toBe(true)
+      expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced', domains, blank: { url } }))
+      expect(whoami).toHaveBeenCalledExactlyOnceWith(input)
+      expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(page.frame)
+      expect(readSiteStatus(site)?.state).toBe('signed-in')
+      expect(storage.write).toHaveBeenCalledExactlyOnceWith('tracking/linked-sites-v1.json', JSON.stringify(['anilist', site]), '1')
+      expect(stored.has('stub.sessions')).toBe(false)
+      if (site === 'trakt') expect(page.evaluate).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sessionGen: null }))
+    })
+
+    test(`a fresh ${site} widget uses the saved connection before Stub has opened, including on the extension`, async () => {
+      extension.exposed = true
+      const { storage, sessionResolvers, isSiteConnected, usesAccountSession, readSiteStatus, tick } = await trial([site])
+      expect(isSiteConnected(site)).toBe(true)
+      expect(usesAccountSession(site)).toBe(true)
+      expect(readSiteStatus(site)).toBeUndefined()
+      const refresh = vi.fn()
+      sessionResolvers.watch(site, refresh)
+      const page = hiddenFrame({ whoami: async () => viewer })
+      attach.mockResolvedValueOnce(page.frame)
+      expect(await sessionResolvers.call(site, 'whoami', input)).toEqual({ kind: 'response', response: viewer })
+      expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains, blank: { url } }))
+      expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(page.frame)
+      await tick()
+      expect(refresh).toHaveBeenCalledExactlyOnceWith('refresh')
+      expect(storage.write).not.toHaveBeenCalled()
+      expect(stored.has('stub.sessions')).toBe(false)
+    })
+
+    test(`${site} needs a real viewer answer, and a response from an earlier account cannot confirm it`, async () => {
+      const { storage, sessionResolvers, checkAccountSession, readSiteStatus, switchAccount } = await trial([site])
+      const late = Promise.withResolvers<unknown>()
+      const whoami = vi.fn().mockResolvedValueOnce(uncertain).mockReturnValueOnce(late.promise)
+      attach.mockResolvedValueOnce(hiddenFrame({ whoami, list: async () => viewer }).frame)
+      await sessionResolvers.call(site, 'list', {})
+      await checkAccountSession(site)
+      expect(whoami).toHaveBeenCalledOnce()
+      expect(readSiteStatus(site)).toBeUndefined()
+      expect(storage.signedIn).not.toHaveBeenCalled()
+      const checking = checkAccountSession(site)
+      await vi.waitFor(() => expect(whoami).toHaveBeenCalledTimes(2))
+      switchAccount()
+      late.resolve(viewer)
+      await checking
+      expect(storage.signedIn).not.toHaveBeenCalled()
+      expect(readSiteStatus(site)).toBeUndefined()
+      expect(await sessionResolvers.call(site, 'whoami', input)).toEqual({ kind: 'not-connected' })
+    })
+
+    test(`${site} keeps the browser login on cancel and falls back only when the local viewer signs out`, async () => {
+      extension.exposed = true
+      stored.set('stub.sessions', JSON.stringify([site, 'anilist']))
+      const { trackerSignInChoices, storage, usesAccountSession, sessionResolvers } = await trial([site])
+      const sync = trackerSignInChoices.sync(site)
+      expect(sync).toBeTypeOf('function')
+      attach.mockResolvedValueOnce(closedWindow().login)
+      expect(await sync!()).toBe('closed')
+      expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced' }))
+      expect(usesAccountSession(site)).toBe(false)
+      expect(stored.get('stub.sessions')).toBe(JSON.stringify([site, 'anilist']))
+      const local = hiddenFrame({ whoami: async () => guest })
+      const saved = hiddenFrame({ whoami: async () => viewer })
+      attach.mockResolvedValueOnce(local.frame).mockResolvedValueOnce(saved.frame)
+      await sessionResolvers.call(site, 'whoami', input)
+      expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'native' }))
+      expect(storage.signedIn).not.toHaveBeenCalled()
+      expect(usesAccountSession(site)).toBe(true)
+      await sessionResolvers.call(site, 'whoami', input)
+      expect(storage.signedIn).toHaveBeenCalledExactlyOnceWith(saved.frame)
+    })
+
+    test(`signing out of ${site} clears only its device session and keeps the other names`, async () => {
+      const { storage, signOutOfSite, isSiteConnected, sessionResolvers, returnToPage, trackerSignIns } = await trial([site, 'anilist'])
+      const clearCookies = vi.fn(async () => {})
+      attach.mockResolvedValueOnce({ clearCookies })
+      await signOutOfSite(site, 'extension')
+      expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: clear, blank: { url } }))
+      expect(clearCookies).toHaveBeenCalledOnce()
+      expect(await sessionResolvers.call(site, 'whoami', input)).toEqual({ kind: 'not-connected' })
+      await returnToPage()
+      expect(isSiteConnected(site)).toBe(false)
+      expect(isSiteConnected('anilist')).toBe(true)
+      expect(storage.write).not.toHaveBeenCalled()
+      expect(storage.remove).not.toHaveBeenCalled()
+      extension.exposed = true
+      attach.mockResolvedValueOnce(closedWindow().login)
+      expect(await trackerSignIns[site]!()).toBe('closed')
+      expect(attach).toHaveBeenLastCalledWith(expect.objectContaining({ cookies: 'synced' }))
+    })
+  }
 
   test('closing the login window or using the native extension never adds a tracker to the account', async () => {
     const { signInToAniList, signInToMyAnimeList, storage } = await trial()

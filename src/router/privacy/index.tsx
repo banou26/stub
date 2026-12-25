@@ -40,7 +40,7 @@ const sentence = (text: string) => text.endsWith('.') ? text : `${text}.`
 const Privacy = () => (
   <LegalDoc>
     <h1>Privacy</h1>
-    <div className="updated">Last updated 25 December 2026</div>
+    <div className="updated">Last updated 26 December 2026</div>
 
     <p>
       stub is an independent, non-commercial personal project. In short: it has no accounts and no server
@@ -100,14 +100,16 @@ const Privacy = () => (
       for every fkn.app app on this device.
     </p>
     <p>
-      If you already use a local AniList sign-in, choose <strong>Sign in to sync</strong> in Sources
-      to sign in separately through FKN. Your browser’s sign-in stays in your browser.
-      If you select <strong>Save it to your FKN account</strong>, FKN can save an encrypted copy of your AniList sign-in for Stub.
-      Calendar can then read your current list on another device signed in to the same FKN account.
+      For AniList, MyAnimeList, Simkl and Trakt, you can save a sign-in through FKN.
+      You choose separately for each tracker. If you already use a local sign-in,
+      choose <strong>Sign in to sync</strong> in Sources and sign in once more through FKN.
+      If you select <strong>Save it to your FKN account</strong>, FKN can save an encrypted copy of that tracker’s sign-in for Stub.
+      Calendar and the Home widget can then read your current list on other devices signed in to the same FKN account.
       If you decline, the sign-in stays on this device. Signing out in Stub ends this
       sign-in on this device. To sign out on every device, open{' '}
       <a href="https://fkn.app/account#website-sign-ins" target="_blank" rel="noreferrer noopener">Website sign-ins</a>{' '}
-      in your FKN account and remove Stub’s saved sign-ins. Each device signs out the next time you open Stub there.
+      in your FKN account and remove all of Stub’s saved sign-ins together.
+      This takes effect the next time Stub connects to those trackers on each device.
     </p>
     <p>
       With the extension, Stub can use your browser's own sessions for these sites and for Netflix.

@@ -14,7 +14,7 @@ import { attachFrame, fetch as fknFetch, isExtensionExposed } from '@fkn/lib'
 import { expose } from 'osra'
 
 import anilistPageScript from '../sources/anilist/session-page.ts?page-script'
-import { ANILIST_DOMAINS, ANILIST_LOGIN_URL, ANILIST_ORIGIN, ANILIST_SESSION_URL, anilistSignedIn, viewerStateOf } from '../sources/anilist/session'
+import { ANILIST_DOMAINS, ANILIST_LOGIN_URL, ANILIST_ORIGIN, ANILIST_SESSION_URL, anilistSignedIn } from '../sources/anilist/session'
 import { clearCloudCookies } from '../sources/cloud-sign-out'
 import { readDisabledSources, watchDisabledSources } from '../sources/disabled-sources'
 import crunchyrollPageScript from '../sources/crunchyroll/session-page.ts?page-script'
@@ -42,12 +42,13 @@ import {
 } from '../sources/tapas/session'
 import { attachCookies, detectBackend, hasNativeWindow, type FknBackend } from '../utils/fkn-backend'
 import { mountHiddenFrame } from '../utils/hidden-frame'
-import { accountTrackers } from './account-trackers'
+import { accountTrackers, CALENDAR_TRACKERS, isCalendarTracker, type CalendarTracker } from './account-trackers'
 import { trackerLinkStorage } from './account-trackers-live'
 import { REFRESH_MS, watchTrackerAccount } from './account-watch'
+import { calendarViewer } from './calendar-viewer'
 import { CONNECTED_CHANNEL, CONNECTED_KEY, connectedSites, createConnections, disconnectAndReload, signInAndConnect, siteSessionResolvers } from './connections'
 import { evaluationPermissionBatch } from './permission-batch'
-import { createSessionFrames, type SessionFrames } from './session-frames'
+import { createSessionFrames, type SessionFrames, type SessionSite } from './session-frames'
 import { FRESH_MS, recordSessionAnswer, rememberSignIn, siteStatuses, type SiteState, type SiteStatus, type StatusSite } from './site-status'
 
 const ANILIST_REASON = 'Read and update your AniList list with your own anilist.co session'
@@ -56,7 +57,7 @@ const SIMKL_REASON = 'Read and update your Simkl lists, progress and ratings on 
 const TRAKT_REASON = 'Read and update your Trakt history, watchlist and ratings with your own app.trakt.tv session'
 const CRUNCHYROLL_REASON = 'Read and update your Crunchyroll history, ratings and Watchlist with your crunchyroll.com session'
 
-const SESSION_SITE_IDS = ['anilist', 'mal', 'simkl', 'trakt', CRUNCHYROLL_TRACKER_ID, 'tapas'] as const
+const SESSION_SITE_IDS = [...CALENDAR_TRACKERS, CRUNCHYROLL_TRACKER_ID, 'tapas'] as const
 
 // the reading platforms read on the viewer's session, each by its origin, which is also its session site's id
 const READING_SESSION_SITES: readonly string[] = ['tapas']
@@ -69,44 +70,46 @@ const rotateTraktSessionGen = (): void => {
   try { localStorage.setItem(TRAKT_SESSION_GEN_KEY, crypto.randomUUID()) } catch {}
 }
 
-const sessionSync = createSessionSync<string | { signedOut: 'anilist' }>({
+const sessionSync = createSessionSync<string | { signedOut: CalendarTracker }>({
   channelName: CONNECTED_CHANNEL,
   storageKeys: [CONNECTED_KEY],
 })
 const connections = createConnections(() => localStorage, { postMessage: site => sessionSync.post(site) })
 
-const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
-  [{
-    id: 'anilist',
+const calendarFrames = {
+  anilist: {
     url: ANILIST_SESSION_URL,
     origin: ANILIST_ORIGIN,
     domains: ANILIST_DOMAINS,
     reason: ANILIST_REASON,
     pageScript: anilistPageScript,
-  }, {
-    // the tracker's id and the site's are both `mal`
-    id: 'mal',
+  },
+  mal: {
     url: MAL_SESSION_URL,
     origin: MAL_ORIGIN,
     domains: MAL_DOMAINS,
     reason: MAL_REASON,
     pageScript: malPageScript,
-  }, {
-    id: 'simkl',
+  },
+  simkl: {
     url: SIMKL_SESSION_URL,
     origin: SIMKL_ORIGIN,
     domains: SIMKL_DOMAINS,
     reason: SIMKL_REASON,
     pageScript: simklPageScript,
-  }, {
-    id: 'trakt',
+  },
+  trakt: {
     url: TRAKT_SESSION_URL,
     origin: TRAKT_ORIGIN,
     domains: TRAKT_DOMAINS,
     reason: TRAKT_REASON,
     pageScript: traktPageScript,
-    sessionGen: readTraktSessionGen,
-  }, {
+    sessionGen: () => accountScope('trakt') ? null : readTraktSessionGen(),
+  },
+} satisfies Record<CalendarTracker, Omit<SessionSite, 'id'>>
+
+const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
+  [...CALENDAR_TRACKERS.map(id => ({ id, ...calendarFrames[id] })), {
     id: CRUNCHYROLL_TRACKER_ID,
     url: CRUNCHYROLL_SESSION_URL,
     origin: CRUNCHYROLL_BASE_URL,
@@ -142,21 +145,21 @@ const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
     },
     mount: () => mountHiddenFrame('Session'),
     connect: port => expose<PageApi>({}, { transport: port }),
-    answered: (site, frame, response, scope) => {
-      if (site !== 'anilist' || accountScope(site) !== scope) return
+    answered: (site, frame, method, response, scope) => {
+      if (!isCalendarTracker(site) || accountScope(site) !== scope) return
       const linked = links.scope(site)
       if (!linked) return
-      const state = viewerStateOf(response)
+      const state = calendarViewer(site, method, response)
       if (!state) return
       if (!scope) {
         // Let subscribers read on the saved session without replaying a refused request.
         if (state === 'signed-out') {
-          expiredFor = linked
+          expiredFor.set(site, linked)
           frames.reload(site)
         }
         return
       }
-      rememberViewer(scope, state)
+      rememberViewer(site, scope, state)
       if (state === 'signed-in') {
         // A failed save must not interrupt the list or repeat a successful tracker request.
         void trackerLinkStorage.signedIn(frame).catch(() => {})
@@ -168,54 +171,60 @@ const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
 )
 
 const { cookies: syncedCookies } = trackerLinkStorage
-const links = accountTrackers(trackerLinkStorage, site => {
-  if (site === 'anilist') frames.reload(site)
-})
+const links = accountTrackers(trackerLinkStorage, site => frames.reload(site))
 // A saved name alone must not replace a working local sign-in. Try the local
 // connection again after an account change or a new sign-in in another tab.
-let expiredFor: AbortSignal | undefined
-const localAniList = () => connections.isConnected('anilist') && (!expiredFor || expiredFor.aborted)
-const accountScope = (site: string) => site === 'anilist' && !localAniList() ? links.scope(site) : undefined
+const expiredFor = new Map<CalendarTracker, AbortSignal>()
+const localSession = (site: CalendarTracker) => connections.isConnected(site) && (expiredFor.get(site)?.aborted ?? true)
+const accountScope = (site: string): AbortSignal | undefined =>
+  isCalendarTracker(site) && !localSession(site) ? links.scope(site) : undefined
 
 // A remembered answer on this device can belong to a different viewer. An account
 // connection starts with only the name of the tracker to ask.
 const viewers = new WeakMap<AbortSignal, SiteStatus>()
-const rememberViewer = (scope: AbortSignal, state: SiteState) => {
+const rememberViewer = (site: CalendarTracker, scope: AbortSignal, state: SiteState) => {
   const previous = viewers.get(scope)
   const checkedAt = Date.now()
   viewers.set(scope, { state, checkedAt })
-  if (previous?.state !== state) siteStatuses.record('anilist', state, checkedAt)
+  if (previous?.state !== state) siteStatuses.record(site, state, checkedAt)
 }
 
-const listRefresh = new Set<() => void>()
+const listRefresh = new Map(CALENDAR_TRACKERS.map(site => [site, new Set<() => void>()]))
 
 // FKN restores a saved sign-in when attaching. The tracker name can arrive
 // before that sign-in, so give a signed-out page a fresh frame on return.
 // A quick return gets one retry at the end of the freshness interval. Focus
 // and visibility can both fire for that return and must share the retry.
-let retryOnReturn: ReturnType<typeof setTimeout> | undefined
+const retryOnReturn = new Map<CalendarTracker, ReturnType<typeof setTimeout>>()
 const resumeTrackers = async (reason: 'return' | 'timer' = 'return') => {
-  const scope = accountScope('anilist')
-  const previous = scope && viewers.get(scope)
+  const before = CALENDAR_TRACKERS.map(site => {
+    const scope = accountScope(site)
+    return { site, scope, previous: scope && viewers.get(scope) }
+  })
   const checked = await links.check()
-  if (!checked || !scope || !previous || document.visibilityState === 'hidden') return checked
-  const current = () => accountScope('anilist') === scope && viewers.get(scope) === previous
-  if (!current()) return checked
-  if (previous.state === 'signed-in') {
-    for (const notify of listRefresh) notify()
-    return checked
-  }
-  // Leave signed-out sites alone on a timer, including a retry already due after a return.
-  if (reason === 'timer') return checked
-  clearTimeout(retryOnReturn)
-  const remaining = FRESH_MS - (Date.now() - previous.checkedAt)
-  if (remaining > 0) {
-    retryOnReturn = setTimeout(() => {
-      if (document.visibilityState !== 'hidden' && current()) void resumeTrackers()
-    }, remaining)
-  } else {
-    viewers.delete(scope)
-    frames.reload('anilist')
+  if (!checked || document.visibilityState === 'hidden') return checked
+  for (const { site, scope, previous } of before) {
+    if (!scope || !previous) continue
+    const current = () => accountScope(site) === scope && viewers.get(scope) === previous && !turnedOff(site)
+    if (!current()) continue
+    if (previous.state === 'signed-in') {
+      for (const notify of listRefresh.get(site)!) notify()
+      continue
+    }
+    // A timer never wakes signed-out sites. Only a return can schedule a retry.
+    if (reason === 'timer') continue
+    clearTimeout(retryOnReturn.get(site))
+    retryOnReturn.delete(site)
+    const remaining = FRESH_MS - (Date.now() - previous.checkedAt)
+    if (remaining > 0) {
+      retryOnReturn.set(site, setTimeout(() => {
+        retryOnReturn.delete(site)
+        if (document.visibilityState !== 'hidden' && current()) void resumeTrackers()
+      }, remaining))
+    } else {
+      viewers.delete(scope)
+      frames.reload(site)
+    }
   }
   return checked
 }
@@ -257,7 +266,7 @@ export const sessionResolvers: SiteSessionResolvers = {
   ...resolvers,
   watch: (site, listener) => {
     resolvers.watch(site, listener)
-    if (site === 'anilist') listRefresh.add(() => listener('refresh'))
+    if (isCalendarTracker(site)) listRefresh.get(site)!.add(() => listener('refresh'))
   },
   // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
   call: async (site, method, arg, options) => {
@@ -276,7 +285,7 @@ export const sessionResolvers: SiteSessionResolvers = {
       }
     }
     if (site === 'tapas' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'tapas', result.response)
-    if (site === 'simkl' && method === 'whoami' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'simkl', result.response)
+    if (site === 'simkl' && !accountScope(site) && method === 'whoami' && result.kind === 'response') recordSessionAnswer(siteStatuses, 'simkl', result.response)
     return result
   },
 }
@@ -285,7 +294,7 @@ export const sessionResolvers: SiteSessionResolvers = {
 // in the embed's own document, and its sign in connects Crunchyroll from there
 sessionSync.onStorage(({ key, oldValue, newValue }) => {
   if (key === null) {
-    expiredFor = undefined
+    expiredFor.clear()
     for (const site of SESSION_SITE_IDS) frames.reload(site)
     return
   }
@@ -293,18 +302,18 @@ sessionSync.onStorage(({ key, oldValue, newValue }) => {
   const after = connectedSites(newValue)
   for (const site of [...before, ...after]) {
     if (before.includes(site) !== after.includes(site)) {
-      if (site === 'anilist') expiredFor = undefined
+      if (isCalendarTracker(site)) expiredFor.delete(site)
       frames.reload(site)
     }
   }
 })
 sessionSync.onMessage(message => {
   if (typeof message !== 'string') {
-    if (message?.signedOut === 'anilist') links.disconnect('anilist')
+    if (isCalendarTracker(message?.signedOut)) links.disconnect(message.signedOut)
     return
   }
-  if (message !== 'anilist') return frames.reload(message)
-  expiredFor = undefined
+  if (!isCalendarTracker(message)) return frames.reload(message)
+  expiredFor.delete(message)
   // The other tab only signals a change. Never treat a message as account authorization.
   if (!links.scope(message) && connections.isConnected(message)) frames.reload(message)
   void links.recheck(message)
@@ -317,7 +326,7 @@ const trackerConnection = () => ({ frames, connections, useExisting: isExtension
 // which can also ask FKN to save a sign-in after the window closes.
 const checking = new WeakMap<AbortSignal, Promise<void>>()
 export const checkAccountSession = (site: TrackerSite): Promise<void> | undefined => {
-  if (site !== 'anilist') return
+  if (!isCalendarTracker(site) || turnedOff(site)) return
   // The sign-in window needs the click itself. Resolve the jar before enabling that
   // click so a slow startup cannot silently send it to the device-only session.
   if (!links.ready()) return links.settled()
@@ -325,69 +334,74 @@ export const checkAccountSession = (site: TrackerSite): Promise<void> | undefine
   if (!scope || Date.now() - (viewers.get(scope)?.checkedAt ?? -Infinity) < FRESH_MS) return
   const pending = checking.get(scope)
   if (pending) return pending
-  const check = sessionResolvers.call(site, 'graphql', { query: 'query { Viewer { id } }' }, { once: true })
+  const confirmation = site === 'anilist'
+    ? sessionResolvers.call(site, 'graphql', { query: 'query { Viewer { id } }' }, { once: true })
+    : sessionResolvers.call(site, 'whoami', site === 'simkl' ? null : {}, { once: true })
+  const check = confirmation
     .then(() => {}, () => {})
     .finally(() => checking.delete(scope))
   checking.set(scope, check)
   return check
 }
 
-const openAniList = (cookies?: typeof syncedCookies) => signInThroughWindow({
-  cookies,
-  url: ANILIST_LOGIN_URL,
-  domains: ANILIST_DOMAINS,
-  permissions: [{ category: 'evaluation', reason: ANILIST_REASON }],
-  isSignedIn: login => anilistSignedIn(login, anilistPageScript),
-})
+const trackerWindows: Record<CalendarTracker, (cookies?: typeof syncedCookies) => Promise<WindowSignIn>> = {
+  anilist: cookies => signInThroughWindow({
+    cookies,
+    url: ANILIST_LOGIN_URL,
+    domains: ANILIST_DOMAINS,
+    permissions: [{ category: 'evaluation', reason: ANILIST_REASON }],
+    isSignedIn: login => anilistSignedIn(login, anilistPageScript),
+  }),
+  mal: cookies => signInThroughWindow({
+    cookies,
+    url: MAL_LOGIN_URL,
+    domains: MAL_DOMAINS,
+    permissions: [{ category: 'evaluation', reason: MAL_REASON }],
+    width: MAL_WINDOW_WIDTH,
+    isSignedIn: login => malSignedIn(login, malPageScript),
+  }),
+  simkl: cookies => signInThroughWindow({
+    cookies,
+    url: SIMKL_LOGIN_URL,
+    domains: SIMKL_DOMAINS,
+    permissions: [{ category: 'evaluation', reason: SIMKL_REASON }],
+    isSignedIn: simklSignedIn,
+  }),
+  trakt: cookies => signInWithAdapter(createTraktAuthAdapter({ cookies })),
+}
 
-const connectAccountAniList = async (): Promise<WindowSignIn> => {
-  const { signal, save } = links.begin('anilist')
-  const outcome = await openAniList(syncedCookies)
+const connectAccountTracker = async (site: CalendarTracker): Promise<WindowSignIn> => {
+  const { signal, save } = links.begin(site)
+  const outcome = await trackerWindows[site](syncedCookies)
   if (signal.aborted) return 'closed'
   if (outcome !== 'authed') return outcome
-  const existing = links.scope('anilist')
-  if (connections.isConnected('anilist')) connections.disconnect('anilist')
+  const existing = links.scope(site)
+  if (connections.isConnected(site)) {
+    if (site === 'trakt') rotateTraktSessionGen()
+    connections.disconnect(site)
+  }
   const saving = save()
-  if (existing) sessionSync.post('anilist')
-  void checkAccountSession('anilist')
+  if (existing) sessionSync.post(site)
+  void checkAccountSession(site)
   const saved = await saving
   if (signal.aborted) return 'closed'
-  if (!existing && saved) sessionSync.post('anilist')
+  if (!existing && saved) sessionSync.post(site)
   return outcome
 }
 
 /** Open the tracker window in the click handler. Only a confirmed viewer can add a tracker name. */
-export const signInToAniList = (): Promise<WindowSignIn> =>
-  (!links.ready() || (isExtensionExposed() && !usesAccountSession('anilist'))
-    ? signInAndConnect('anilist', openAniList, trackerConnection())
-    : connectAccountAniList()).then(rememberSignIn(siteStatuses, 'anilist'))
+const signInToTracker = (site: CalendarTracker): Promise<WindowSignIn> => {
+  const account = links.ready() && (!isExtensionExposed() || usesAccountSession(site))
+  if (!account && site === 'trakt') rotateTraktSessionGen()
+  return (account
+    ? connectAccountTracker(site)
+    : signInAndConnect(site, trackerWindows[site], trackerConnection())).then(rememberSignIn(siteStatuses, site))
+}
 
-/** Opens myanimelist.net's sign-in page in an FKN window. Call it directly in the click handler. */
-export const signInToMyAnimeList = (): Promise<WindowSignIn> =>
-  signInAndConnect(
-    'mal',
-    () => signInThroughWindow({
-      url: MAL_LOGIN_URL,
-      domains: MAL_DOMAINS,
-      permissions: [{ category: 'evaluation', reason: MAL_REASON }],
-      width: MAL_WINDOW_WIDTH,
-      isSignedIn: login => malSignedIn(login, malPageScript),
-    }),
-    trackerConnection(),
-  ).then(rememberSignIn(siteStatuses, 'mal'))
-
-/** Open Simkl's own profile link from the click that connects the tracker. */
-export const signInToSimkl = (): Promise<WindowSignIn> =>
-  signInAndConnect(
-    'simkl',
-    () => signInThroughWindow({
-      url: SIMKL_LOGIN_URL,
-      domains: SIMKL_DOMAINS,
-      permissions: [{ category: 'evaluation', reason: SIMKL_REASON }],
-      isSignedIn: simklSignedIn,
-    }),
-    trackerConnection(),
-  ).then(rememberSignIn(siteStatuses, 'simkl'))
+export const signInToAniList = () => signInToTracker('anilist')
+export const signInToMyAnimeList = () => signInToTracker('mal')
+export const signInToSimkl = () => signInToTracker('simkl')
+export const signInToTrakt = () => signInToTracker('trakt')
 
 /** Opens Crunchyroll's sign-in page in an FKN window. Call it directly in the click handler. */
 export const signInToCrunchyroll = (): Promise<WindowSignIn> =>
@@ -402,16 +416,6 @@ export const signInToCrunchyroll = (): Promise<WindowSignIn> =>
     trackerConnection(),
   ).then(rememberSignIn(siteStatuses, 'crunchyroll'))
 
-/** Opens app.trakt.tv in an FKN window and drives Trakt login and Google assists. Call it directly in the click handler. */
-export const signInToTrakt = (): Promise<WindowSignIn> => {
-  rotateTraktSessionGen()
-  return signInAndConnect(
-    'trakt',
-    () => signInWithAdapter(createTraktAuthAdapter()),
-    trackerConnection(),
-  ).then(rememberSignIn(siteStatuses, 'trakt'))
-}
-
 type TrackerSignIns = Record<string, () => Promise<WindowSignIn>>
 export const trackerSignIns: TrackerSignIns = {
   anilist: signInToAniList,
@@ -422,7 +426,8 @@ export const trackerSignIns: TrackerSignIns = {
 }
 
 // Reserve the width of the login action even while we cannot open its window.
-const pendingSignIns: Partial<TrackerSignIns> = { ...trackerSignIns, anilist: undefined }
+const pendingSignIns: Partial<TrackerSignIns> = { ...trackerSignIns }
+for (const site of CALENDAR_TRACKERS) pendingSignIns[site] = undefined
 
 /** A title may be ready to display a Log in button before the FKN account is known. */
 export const trackerSignInChoices = {
@@ -431,11 +436,11 @@ export const trackerSignInChoices = {
   // Existing browser and shared sign-ins stay local. A separate click opens
   // the tracker's own sign-in for FKN without disconnecting first.
   sync: (site: TrackerSite) => {
-    if (site !== 'anilist' || !links.ready() || usesAccountSession(site)) return
+    if (!isCalendarTracker(site) || !links.ready() || turnedOff(site) || usesAccountSession(site)) return
     const account = links.signal
     return async (): Promise<WindowSignIn> => {
-      if (account.aborted || usesAccountSession(site)) return 'closed'
-      return connectAccountAniList().then(rememberSignIn(siteStatuses, site))
+      if (account.aborted || turnedOff(site) || usesAccountSession(site)) return 'closed'
+      return connectAccountTracker(site).then(rememberSignIn(siteStatuses, site))
     }
   },
 }
@@ -511,7 +516,7 @@ export const signInToTapas = (): Promise<WindowSignIn> =>
     .then(rememberSignIn(siteStatuses, 'tapas'))
 
 /** The sites stub reaches with the viewer's own session and whose card in Settings signs in and out, by stub's name for them. */
-export type TrackerSite = 'anilist' | 'mal' | 'simkl' | 'trakt' | 'tapas'
+export type TrackerSite = CalendarTracker | 'tapas'
 
 const SITE_DOMAINS: Record<TrackerSite, string[]> = {
   anilist: ANILIST_DOMAINS, mal: MAL_DOMAINS, simkl: SIMKL_SIGN_OUT_DOMAINS, trakt: TRAKT_SIGN_OUT_DOMAINS, tapas: TAPAS_SIGN_OUT_DOMAINS,
@@ -523,9 +528,9 @@ const SITE_DOMAINS: Record<TrackerSite, string[]> = {
  */
 export const isSiteConnected = (site: string): boolean => !!accountScope(site) || connections.isConnected(site)
 
-/** A restored AniList sign-in uses FKN's window even on a device with a native browser session. */
+/** A restored tracker uses FKN's window even on a device with a native browser session. */
 export const usesAccountSession = (site: TrackerSite): boolean =>
-  site === 'anilist' && !localAniList() && links.usesAccount(site)
+  isCalendarTracker(site) && !localSession(site) && links.usesAccount(site)
 
 /** Called after every sign in to the site and every sign out of it. */
 export const watchSite = (site: TrackerSite, listener: () => void): (() => void) => frames.watch(site, listener)
@@ -538,32 +543,35 @@ export const signOutOfSite = async (site: TrackerSite, backend: FknBackend): Pro
   // A local connection can show Sign out before the account answers. Include the
   // saved sign-in here too, but never clear a different account that arrived later.
   const account = links.signal
-  const pendingLocal = site === 'anilist' && !links.ready() && localAniList()
-  if (pendingLocal) disconnectAndReload(site, { frames, connections })
-  if (site === 'anilist' && !links.ready()) await links.settled()
-  if (site === 'anilist' && !account.aborted && links.scope(site)) {
+  const pendingLocal = isCalendarTracker(site) && !links.ready() && localSession(site)
+  if (pendingLocal) connections.disconnect(site)
+  if (site === 'trakt' && !accountScope(site)) {
+    rotateTraktSessionGen()
+    // Clear the device cache while its page can still answer. An account frame
+    // never opens the device cache and can be released immediately.
+    await frames.ifAttached(site, async api => {
+      await (api as { clearSession?: () => Promise<void> }).clearSession?.()
+    })
+  }
+  if (pendingLocal) frames.reload(site)
+  if (isCalendarTracker(site) && !links.ready()) await links.settled()
+  if (isCalendarTracker(site) && !account.aborted && links.scope(site)) {
     // After falling back to Stub's saved session the old local marker can still
     // exist. Another app may have signed back in on the shared jar since then.
-    const clearShared = backend === 'cloud' && (pendingLocal || localAniList())
+    const clearShared = backend === 'cloud' && (pendingLocal || localSession(site))
     if (connections.isConnected(site)) connections.disconnect(site)
     links.disconnect(site)
     sessionSync.post({ signedOut: site })
     await Promise.all([
-      clearCloudCookies(ANILIST_DOMAINS, {
-        attach: options => attachFrame({ ...options, cookies: syncedCookies, blank: { url: ANILIST_SESSION_URL } }),
+      clearCloudCookies(SITE_DOMAINS[site], {
+        attach: options => attachFrame({ ...options, cookies: syncedCookies, blank: { url: calendarFrames[site].url } }),
       }),
-      clearShared && clearCloudCookies(ANILIST_DOMAINS),
+      clearShared && clearCloudCookies(SITE_DOMAINS[site]),
     ])
     siteStatuses.recordSignOut(site)
     return
   }
-  if (!pendingLocal) {
-    if (site === 'trakt') rotateTraktSessionGen()
-    await frames.ifAttached(site, async api => {
-      await (api as { clearSession?: () => Promise<void> }).clearSession?.()
-    })
-    disconnectAndReload(site, { frames, connections })
-  }
+  if (!pendingLocal) disconnectAndReload(site, { frames, connections })
   if (backend !== 'cloud') return
   await clearCloudCookies(SITE_DOMAINS[site])
   siteStatuses.recordSignOut(site)

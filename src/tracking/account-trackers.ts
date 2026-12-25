@@ -2,12 +2,12 @@ import type { CloudAvailability, SealedRead } from '@fkn/lib/cloud/fs'
 
 /** The sites whose lists Calendar reads. Other connected sources stay on the device. */
 export const CALENDAR_TRACKERS = ['anilist', 'mal', 'simkl', 'trakt'] as const
-type Tracker = typeof CALENDAR_TRACKERS[number]
+export type CalendarTracker = typeof CALENDAR_TRACKERS[number]
 
 /** Only the broker handles the website sign-in. This file names the trackers Stub should ask. */
 const PATH = 'tracking/linked-sites-v1.json'
 /** Restrict automatic attachment to Calendar's built-in trackers. */
-export const isCalendarTracker = (site: unknown): site is Tracker => CALENDAR_TRACKERS.some(id => site === id)
+export const isCalendarTracker = (site: unknown): site is CalendarTracker => CALENDAR_TRACKERS.some(id => site === id)
 
 /** All operations must come from the same FKN realm so account changes invalidate pending work. */
 export type TrackerLinkStorage = {
@@ -26,9 +26,9 @@ const read = async (store: TrackerLinkStorage) => {
     if (!sealedAt || !updatedAt || data.byteLength > 512) throw Error('Invalid tracker file')
     const sites: unknown = JSON.parse(new TextDecoder().decode(data))
     if (!Array.isArray(sites) || !sites.every(isCalendarTracker)) throw Error('Unknown tracker')
-    return { sites: new Set<Tracker>(sites), stamp: updatedAt }
+    return { sites: new Set<CalendarTracker>(sites), stamp: updatedAt }
   } catch (error) {
-    if (code(error) === 'FKN_STORAGE_NOT_FOUND') return { sites: new Set<Tracker>(), stamp: null }
+    if (code(error) === 'FKN_STORAGE_NOT_FOUND') return { sites: new Set<CalendarTracker>(), stamp: null }
     throw error
   }
 }
@@ -37,11 +37,11 @@ const read = async (store: TrackerLinkStorage) => {
  * The account's tracker names are memory-only on this device. They let Stub ask for the
  * live list, never stand in for a site's answer about the viewer or permission to write.
  */
-export const accountTrackers = (store: TrackerLinkStorage, reload: (site: Tracker) => void, timeout = 8_000) => {
-  const active = new Map<Tracker, AbortController>()
-  const attempts = new Map<Tracker, AbortController>()
-  const signedOutHere = new Set<Tracker>()
-  const unsaved = new Set<Tracker>()
+export const accountTrackers = (store: TrackerLinkStorage, reload: (site: CalendarTracker) => void, timeout = 8_000) => {
+  const active = new Map<CalendarTracker, AbortController>()
+  const attempts = new Map<CalendarTracker, AbortController>()
+  const signedOutHere = new Set<CalendarTracker>()
+  const unsaved = new Set<CalendarTracker>()
   let account = new AbortController()
   let pending = Promise.resolve()
   let queued: Promise<boolean> | undefined
@@ -53,14 +53,14 @@ export const accountTrackers = (store: TrackerLinkStorage, reload: (site: Tracke
     for (const listener of previous) if (listeners.has(listener)) listener()
   }
 
-  const replace = (site: Tracker, connected: boolean) => {
+  const replace = (site: CalendarTracker, connected: boolean) => {
     const previous = active.get(site)
     if (connected) active.set(site, new AbortController())
     else active.delete(site)
     previous?.abort()
     reload(site)
   }
-  const show = (sites: ReadonlySet<Tracker>) => {
+  const show = (sites: ReadonlySet<CalendarTracker>) => {
     for (const site of CALENDAR_TRACKERS) {
       const connected = sites.has(site) && !signedOutHere.has(site)
       if (connected !== active.has(site)) replace(site, connected)
@@ -169,7 +169,7 @@ export const accountTrackers = (store: TrackerLinkStorage, reload: (site: Tracke
     /** Refresh at startup, on focus and when back online, using the same cadence as Stub settings. */
     check,
     /** Retire a previous viewer immediately. A new connection still requires the account file. */
-    recheck: (site: Tracker) => {
+    recheck: (site: CalendarTracker) => {
       signedOutHere.delete(site)
       if (active.has(site)) replace(site, true)
       return check()
@@ -194,11 +194,11 @@ export const accountTrackers = (store: TrackerLinkStorage, reload: (site: Tracke
       return () => { listeners.delete(listener) }
     },
     /** A local sign-out keeps the next sign-in on the same FKN jar, without restoring its list. */
-    usesAccount: (site: Tracker) => ready && (active.has(site) || signedOutHere.has(site)),
+    usesAccount: (site: CalendarTracker) => ready && (active.has(site) || signedOutHere.has(site)),
     /** The lifetime of this account's connection. Local connections are separate. */
     scope: (site: string) => isCalendarTracker(site) ? active.get(site)?.signal : undefined,
     /** Capture before opening a sign-in window. A newer attempt or disconnect replaces it. */
-    begin: (site: Tracker) => {
+    begin: (site: CalendarTracker) => {
       attempts.get(site)?.abort()
       const attempt = new AbortController()
       attempts.set(site, attempt)
@@ -215,7 +215,7 @@ export const accountTrackers = (store: TrackerLinkStorage, reload: (site: Tracke
       return { signal, save }
     },
     /** FKN signs out on this device. Other devices still need the name to open their own frames. */
-    disconnect: (site: Tracker) => {
+    disconnect: (site: CalendarTracker) => {
       attempts.get(site)?.abort()
       attempts.delete(site)
       unsaved.delete(site)

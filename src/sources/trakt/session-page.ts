@@ -318,12 +318,15 @@ export const run = (arg: TraktPageArg): Promise<boolean> | 'installed' | 'reinst
     })
     return hasViewer(api)
   }
+  // A restored FKN sign-in must be confirmed from its own site session, even on a
+  // device where someone else previously used Trakt.
+  const cache = arg.sessionGen !== null
   const api = createTraktPage({
     fetch: (input, init) => page.fetch(input, init),
     nonce: randomNonce,
-    storage: readStorage(page),
-    persist: true,
-    sessionGen: arg.sessionGen,
+    storage: cache ? readStorage(page) : null,
+    persist: cache,
+    sessionGen: arg.sessionGen ?? undefined,
   })
   return installSessionServer(arg, page, api)
 }

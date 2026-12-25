@@ -12,7 +12,7 @@ import { wordsOf } from '../i18n'
 import { siteAsks } from '../site'
 import { readDisabledSources, watchDisabledSources } from '../sources/disabled-sources'
 import { isSiteConnected, usesAccountSession, watchSite } from '../tracking/site-sessions'
-import { detectBackend } from '../utils/fkn-backend'
+import { detectBackend, hasNativeWindow } from '../utils/fkn-backend'
 import { useSetting } from '../utils/use-setting'
 import { useTrackerLists } from './tracker-lists'
 import { booksAlone, TRACKERS, trackerRows } from './trackers-data'
@@ -52,7 +52,10 @@ const useTrackerRows = (categories: readonly string[], found?: FknBackend) => {
   const lists = useTrackerLists(books)
   const connected = useConnected()
   const disabled = useSetting(readDisabledSources, watchDisabledSources)
-  return trackerRows({ lists, connected, simkl: !disabled.includes('simkl'), books, asks: siteAsks, backend: found, usesAccount: usesAccountSession })
+  return trackerRows({
+    lists, connected, simkl: !disabled.includes('simkl'), books, asks: siteAsks, backend: found,
+    nativeWindow: found === 'extension' && hasNativeWindow(), usesAccount: usesAccountSession,
+  })
 }
 
 const stateWords = (intl: IntlShape, row: TrackerRow) => {

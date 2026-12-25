@@ -3,6 +3,7 @@ import type { AccountsProps } from './accounts'
 import { attachFrame, fetch } from '@fkn/lib'
 
 import { checkSettings } from '../../settings-account'
+import { isCalendarTracker } from '../../tracking/account-trackers'
 import { clearCloudCookies } from '../../sources/cloud-sign-out'
 import { PRIME_DOMAINS, primeSignedIn, primeSignInUrl, primeSiteFor } from '../../sources/amazon/session'
 import { viewerCountry } from '../../sources/country'
@@ -31,7 +32,7 @@ export const sites: AccountsProps['sites'] = {
   usesAccount: usesAccountSession,
   checkAccount: checkAccountSession,
   syncSignIn: trackerSignInChoices.sync,
-  watchSignInChoice: (site, listener) => site === 'anilist' ? trackerSignInChoices.watch(listener) : undefined,
+  watchSignInChoice: (site, listener) => isCalendarTracker(site) ? trackerSignInChoices.watch(listener) : undefined,
   watch: watchSite,
   signIn: site => site === 'tapas' ? signInToTapas() : trackerSignIns[site]!(),
   signOut: signOutOfSite,

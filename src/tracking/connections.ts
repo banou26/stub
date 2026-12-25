@@ -125,7 +125,7 @@ export const siteSessionResolvers = (
     try {
       const own = await inPage(site)
       if (changed || scope?.aborted) return { kind: 'not-connected' }
-      const response = await (own ? called(own) : frames.use(site, called, scope ? { ...options, signal: scope } : options))
+      const response = await (own ? called(own) : frames.use(site, called, { ...options, method, signal: scope }))
       return changed || scope?.aborted ? { kind: 'not-connected' } : { kind: 'response', response }
     } catch (error) {
       if (scope?.aborted || isRefused(error)) return { kind: 'not-connected' }

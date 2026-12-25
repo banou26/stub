@@ -137,12 +137,17 @@ test("a sign out removes that site's cookies, and the FKN window is the case wit
   expect(page).toContain("removes that site's cookies from FKN")
 })
 
-test('distinguishes an optional saved AniList sign-in from shared and native sign-ins', () => {
+test('explains which Calendar sign-ins travel, the choice for each site and the scope of sign-out', () => {
   const { text: page, host } = text()
   expect(page).toContain('Sign in to sync')
   expect(page).toContain('If you decline, the sign-in stays on this device.')
-  expect(page).toContain('FKN can save an encrypted copy of your AniList sign-in for Stub')
+  expect(page).toContain('AniList, MyAnimeList, Simkl and Trakt')
+  expect(page).toContain('FKN can save an encrypted copy of that tracker’s sign-in for Stub')
+  expect(page).toContain('You choose separately for each tracker.')
+  expect(STORED.find(item => item.id === 'calendar-trackers')?.what).toContain('AniList, MyAnimeList, Simkl or Trakt')
+  expect(STORED.find(item => item.id === 'site-sign-ins')?.what).toContain('For a saved Trakt sign-in, Stub leaves that cache unused.')
   expect(page).toContain('Signing out in Stub ends this sign-in on this device')
+  expect(page).toContain('remove all of Stub’s saved sign-ins together')
   expect(host.querySelector('a[href="https://fkn.app/account#website-sign-ins"]')?.textContent).toBe('Website sign-ins')
   expect(STORED.find(item => item.id === 'site-sign-ins')?.lasts).toContain('The saved copy stays in your FKN account')
   expect(page).not.toContain('in a cookie jar every fkn.app app shares')

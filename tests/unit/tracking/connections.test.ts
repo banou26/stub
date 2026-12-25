@@ -132,7 +132,7 @@ describe('the sessions the worker reaches', () => {
     const resolvers = siteSessionResolvers(frames, connections)
 
     expect(await resolvers.call('mal', 'whoami', { a: 1 }, { once: true })).toEqual({ kind: 'response', response: { answered: 'mal', arg: { a: 1 } } })
-    expect(use).toHaveBeenCalledWith('mal', expect.any(Function), { once: true })
+    expect(use).toHaveBeenCalledWith('mal', expect.any(Function), { once: true, method: 'whoami' })
     expect(graphql).not.toHaveBeenCalled()
 
     await expect(resolvers.call('anilist', 'whoami', {}), "a method the site's page does not serve").rejects.toThrow('The anilist page serves no whoami')

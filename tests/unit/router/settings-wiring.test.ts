@@ -57,12 +57,12 @@ test('finishing the sign-in choice does not cancel a pause review or history imp
   }
 })
 
-test('only AniList follows changes to the sign-in window while Settings is open', () => {
+test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('%s follows changes to the sign-in window while Settings is open', site => {
   const stop = vi.fn()
   calls.watchChoice.mockReturnValueOnce(stop)
   const update = vi.fn()
-  expect(sites.watchSignInChoice?.('mal', update)).toBeUndefined()
-  const unwatch = sites.watchSignInChoice?.('anilist', update)
+  expect(sites.watchSignInChoice?.('tapas', update)).toBeUndefined()
+  const unwatch = sites.watchSignInChoice?.(site, update)
   expect(calls.watchChoice).toHaveBeenCalledExactlyOnceWith(update)
   expect(stop).not.toHaveBeenCalled()
   unwatch?.()
@@ -147,10 +147,10 @@ test("Crunchyroll's check asks on the backend the page runs on, through FKN, and
 })
 
 
-test('the separate sync action comes from the current tracker sign-in choices', () => {
+test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('the separate sync action for %s comes from the current sign-in choices', site => {
   const open = vi.fn()
   calls.sync.mockReturnValueOnce(open)
-  expect(sites.syncSignIn?.('anilist')).toBe(open)
-  expect(calls.sync).toHaveBeenCalledWith('anilist')
+  expect(sites.syncSignIn?.(site)).toBe(open)
+  expect(calls.sync).toHaveBeenCalledWith(site)
   expect(open).not.toHaveBeenCalled()
 })

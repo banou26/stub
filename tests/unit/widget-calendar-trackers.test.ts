@@ -11,6 +11,17 @@ const list = (id: string, state: string, account: unknown = null, signedIn = sta
 const connectedTo = (...ids: TrackerId[]) => (id: TrackerId) => ids.includes(id)
 const shape = (rows: ReturnType<typeof trackerRows>) => rows.map(({ id, state, control, account }) => [id, state, control, account].filter(value => value !== undefined))
 
+test.each(TRACKERS)('%s uses Sign in for both a restored account and a supported native window', site => {
+  const input = { backend: 'extension' as const, simkl: true, lists: [list(site, 'SIGNED_OUT')] }
+  for (const connected of [connectedTo(), connectedTo(site)]) {
+    const rows = trackerRows({ ...input, connected, usesAccount: id => id === site })
+    expect(rows.find(row => row.id === site)?.control).toBe('sign-in')
+    expect(rows.find(row => row.id !== site)?.control).toBe('connect')
+    const native = trackerRows({ ...input, connected, nativeWindow: true })
+    expect(native.find(row => row.id === site)?.control).toBe('sign-in')
+  }
+})
+
 test('the rows are AniList, MyAnimeList, Simkl, Trakt and Stub, Simkl only while its source is on, and a tracker the site does not ask is left out', () => {
   const lists = [list('stub', 'LISTED', THIS_DEVICE)]
   expect(trackerRows({ lists, connected: connectedTo(), simkl: true, backend: 'cloud' }).map(row => row.id)).toEqual(['anilist', 'mal', 'simkl', 'trakt', 'stub'])

@@ -23,7 +23,7 @@ export const SESSION_INSTALL = 'stub:session-install'
 export const READ_SESSION_INSTALL = 'function (name) { const install = globalThis[Symbol.for(name)]; return install && typeof install.key === "string" ? install.key : null }'
 
 /** The arg the page script is evaluated with: serve the session over the port a message with `key` brings. */
-export type ServeArg = { kind: 'serve', appOrigin: string, key: string, sessionGen?: string }
+export type ServeArg = { kind: 'serve', appOrigin: string, key: string, sessionGen?: string | null }
 
 /** A site stub keeps one page of open, hidden, for the viewer's session on it. */
 export type SessionSite = {
@@ -39,8 +39,8 @@ export type SessionSite = {
   reason: string
   /** The page script, a function expression `evaluate` calls with a `ServeArg`, keeping its install at `SESSION_INSTALL`. */
   pageScript: string
-  /** Optional session generation token passed into `ServeArg` on each install. */
-  sessionGen?: () => string | undefined
+  /** An optional device session generation. Null means the page must not use its device cache. */
+  sessionGen?: () => string | null | undefined
 }
 
 export type SessionFramesOptions<Api> = {
@@ -54,7 +54,7 @@ export type SessionFramesOptions<Api> = {
   /** The app's end of a port the page serves on, as osra connects it. */
   connect: (port: MessagePort) => PromiseLike<Api>
   /** Called only for an answer from the current installation, before handing it to the worker. */
-  answered?: (site: string, frame: Frame, response: unknown, scope?: AbortSignal) => void
+  answered?: (site: string, frame: Frame, method: string | undefined, response: unknown, scope?: AbortSignal) => void
   appOrigin: string
   /** A fresh key per install, so a page answers only the port sent for its own install. */
   key: () => string
@@ -68,6 +68,8 @@ export type SessionFramesOptions<Api> = {
 
 /** How `use` may run its call. */
 export type UseOptions = {
+  /** Identify the reply without inferring what a call did from the data it returned. */
+  method?: string
   /** A retired account's frame must never be reopened by a pending call, even for a retry. */
   signal?: AbortSignal
   /**
@@ -241,7 +243,7 @@ export const createSessionFrames = <Api>(
     entry.controller.abort()
   }
 
-  const use = async <T>(id: string, call: (api: Api) => Promise<T>, { once = false, signal }: UseOptions = {}): Promise<T> => {
+  const use = async <T>(id: string, call: (api: Api) => Promise<T>, { once = false, signal, method }: UseOptions = {}): Promise<T> => {
     const site = siteOf(id)
     let moved = false
     let failed = false
@@ -268,7 +270,7 @@ export const createSessionFrames = <Api>(
       try {
         signal?.throwIfAborted()
         const response = await Promise.race([deadline(call(api), callTimeoutMs, `${site.origin} did not answer within ${callTimeoutMs / 1000} s`), current.gone])
-        if (!signal?.aborted && entry.current === current && !entry.controller.signal.aborted) answered?.(id, frame, response, signal)
+        if (!signal?.aborted && entry.current === current && !entry.controller.signal.aborted) answered?.(id, frame, method, response, signal)
         return response
       } catch (error) {
         if (error instanceof PageGone && once) {
