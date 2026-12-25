@@ -3,7 +3,6 @@ import type { IntlShape } from 'react-intl'
 import type { WindowSignIn } from '../../sources/login-window'
 import type { TrackerSite } from '../../tracking/site-sessions'
 import type { SiteState, SiteStatus, StatusSite } from '../../tracking/site-status'
-import type { FknBackend } from '../../utils/fkn-backend'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { LoaderCircle } from 'lucide-react'
@@ -13,6 +12,7 @@ import { siteAsks } from '../../site'
 import { ConfirmAction } from './confirm'
 import { primePlaysOnCloud, primeSiteFor } from '../../sources/amazon/session'
 import { viewerCountry } from '../../sources/country'
+import { hasNativeWindow, type FknBackend } from '../../utils/fkn-backend'
 import { useViewerCountry } from './country'
 
 export type { TrackerSite }
@@ -252,14 +252,15 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
   const intl = useIntl()
   const connection = () => ({ connected: sites.isConnected(site), managed: sites.usesAccount?.(site) ?? false })
   const [{ connected, managed }, setConnection] = useState(connection)
-  const inWindow = managed || backend === 'cloud'
+  const cloudSession = managed || backend === 'cloud'
+  const opensWindow = cloudSession || (backend === 'extension' && hasNativeWindow())
   const [checking, setChecking] = useState<Promise<void>>()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<Note>()
   const mounted = useMounted()
   const remembered = useSiteStatus(status, site)
   // Older versions also stored a connection when a cloud login was canceled.
-  const signedIn = connected && (inWindow ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
+  const signedIn = connected && (cloudSession ? remembered?.state === 'signed-in' : remembered?.state !== 'signed-out')
   const sync = canConnect && !managed && (signedIn || backend === 'extension') ? sites.syncSignIn?.(site) : undefined
 
   useLayoutEffect(() => {
@@ -297,7 +298,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
 
   const signOut = (current: FknBackend) => sites.signOut(site, current).then(
     () => {
-      if (mounted.current) setNote({ text: inWindow ? signedOutNote(intl) : intl.formatMessage({ id: 'Disconnected.', defaultMessage: 'Disconnected.' }) })
+      if (mounted.current) setNote({ text: cloudSession ? signedOutNote(intl) : intl.formatMessage({ id: 'Disconnected.', defaultMessage: 'Disconnected.' }) })
       settle()
     },
     error => {
@@ -320,14 +321,13 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
         ? (
           <div className="actions">
             {!busy && (signedIn || (connected && !canConnect))
-              ? <ConfirmAction {...inWindow ? signOutLabels(intl, name, managed) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
-              : !busy && !inWindow && connected
-                // Connect again would do nothing: the extension opens no sign-in window, the viewer signs in on the site
+              ? <ConfirmAction {...cloudSession ? signOutLabels(intl, name, managed) : disconnectLabels(intl, name)} home={heading} onConfirm={() => signOut(backend)}/>
+              : !busy && !opensWindow && connected
                 ? <a className="link" href={`https://${host}`} target="_blank" rel="noreferrer">{openLabel(intl, host)}</a>
                 : (
                   <button type="button" disabled={busy || !!checking || !canConnect} aria-busy={busy || checking ? 'true' : undefined} onClick={() => signIn(sites.signIn(site))}>
                     {busy || checking ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
-                    {busy || inWindow ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
+                    {busy || opensWindow ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
                   </button>
                 )}
             {sync && !busy && (

@@ -21,7 +21,7 @@ type Check = () => Promise<boolean>
 const watchAccount = vi.hoisted(() => vi.fn((_options: { check: Check, focused: Check, periodic: Check }) => {}))
 vi.mock('../../../src/tracking/account-watch', () => ({ REFRESH_MS: 180_000, watchTrackerAccount: watchAccount }))
 const attach = vi.hoisted(() => vi.fn())
-const extension = vi.hoisted(() => ({ exposed: false }))
+const extension = vi.hoisted(() => ({ exposed: false, operations: null as string[] | null }))
 const cloudPermissions = vi.hoisted(() => vi.fn())
 const extensionPermissions = vi.hoisted(() => vi.fn())
 const libFetch = vi.hoisted(() => vi.fn())
@@ -30,6 +30,9 @@ vi.mock('@fkn/lib', async importOriginal => ({
   attachFrame: attach,
   fetch: libFetch,
   isExtensionExposed: () => extension.exposed,
+  readExtensionHandshake: () => extension.exposed
+    ? { status: 'ok', abi: 10, operations: extension.operations }
+    : { status: 'absent' },
   cloud: { permissions: { request: cloudPermissions } },
   permissions: { request: extensionPermissions },
 }))
@@ -68,6 +71,7 @@ afterEach(() => {
   cloudPermissions.mockReset()
   extensionPermissions.mockReset()
   extension.exposed = false
+  extension.operations = null
   stored.clear()
   vi.unstubAllGlobals()
   vi.stubGlobal('localStorage', { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => { stored.set(key, value) } })
@@ -1634,6 +1638,60 @@ describe('signing out of a site', () => {
 })
 
 describe('signing in to a site', () => {
+  test.each(['attachWindow', 'openWindow'])('closing AniList on %s leaves the next title disconnected, including after reload', async operation => {
+    extension.exposed = true
+    extension.operations = ['attachFrame', operation]
+    const { signInToAniList, isSiteConnected, sessionResolvers, watchSite } = await load()
+    const changed = vi.fn()
+    watchSite('anilist', changed)
+    attach.mockResolvedValueOnce({ ...closedWindow().login, backend: () => 'extension' })
+    const pending = signInToAniList()
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ window: {}, cookies: 'native' }))
+    expect(await pending).toBe('closed')
+    expect(isSiteConnected('anilist')).toBe(false)
+    expect(changed).not.toHaveBeenCalled()
+    expect(stored.has('stub.sessions')).toBe(false)
+    expect(await sessionResolvers.call('anilist', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).toHaveBeenCalledOnce()
+    expect((await load()).isSiteConnected('anilist')).toBe(false)
+  })
+
+  test('a refused native window does not grant a connection or start a new read', async () => {
+    extension.exposed = true
+    extension.operations = ['attachWindow']
+    const { trackerSignIns, isSiteConnected } = await load()
+    const { ExtensionOperationUnsupportedError } = await import('@fkn/lib')
+    attach.mockRejectedValueOnce(new ExtensionOperationUnsupportedError('attachWindow', 10))
+    expect(await trackerSignIns.mal!()).toBe('unsupported')
+    expect(isSiteConnected('mal')).toBe(false)
+    expect(stored.has('stub.sessions')).toBe(false)
+  })
+
+  test('a confirmed native AniList login connects, then a canceled retry leaves that session alone', async () => {
+    extension.exposed = true
+    extension.operations = ['openWindow']
+    const { signInToAniList, isSiteConnected, watchSite } = await load()
+    attach.mockResolvedValueOnce({ ...confirmedAniListWindow(), backend: () => 'extension' })
+    expect(await signInToAniList()).toBe('authed')
+    expect(isSiteConnected('anilist')).toBe(true)
+    const changed = vi.fn()
+    watchSite('anilist', changed)
+    attach.mockResolvedValueOnce({ ...closedWindow().login, backend: () => 'extension' })
+    expect(await signInToAniList()).toBe('closed')
+    expect(isSiteConnected('anilist')).toBe(true)
+    expect(changed).not.toHaveBeenCalled()
+  })
+
+  test.each([{ operations: null }, { operations: ['attachFrame'] }])('an older extension keeps Connect for an existing session with operations $operations', async ({ operations }) => {
+    extension.exposed = true
+    extension.operations = operations
+    const { signInToAniList, isSiteConnected } = await load()
+    const { ExtensionOperationUnsupportedError } = await import('@fkn/lib')
+    attach.mockRejectedValueOnce(new ExtensionOperationUnsupportedError('attachWindow', 3))
+    expect(await signInToAniList()).toBe('unsupported')
+    expect(isSiteConnected('anilist')).toBe(true)
+  })
+
   test.each(['anilist', 'mal', 'simkl', 'trakt'] as const)('a closed %s login must not connect a new cloud tracker', async site => {
     const { trackerSignIns, sessionResolvers, isSiteConnected } = await load()
     attach.mockResolvedValueOnce(closedWindow().login)

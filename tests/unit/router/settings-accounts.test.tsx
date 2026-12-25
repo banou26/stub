@@ -344,6 +344,29 @@ describe('Tapas', () => {
 })
 
 describe('with the FKN extension', () => {
+  afterEach(() => {
+    delete document.documentElement.dataset.fknExtension
+    delete document.documentElement.dataset.fknExtensionOps
+  })
+
+  test.each(['attachWindow', 'openWindow'])('%s keeps Sign in available after canceling, and disconnects a confirmed browser session locally', async operation => {
+    Object.assign(document.documentElement.dataset, { fknExtension: 'true', fknExtensionOps: operation })
+    const sites = fakeSites()
+    const confirm = sites.signIn
+    sites.signIn = vi.fn(async () => 'closed' as const)
+    const { row } = render({ backend: 'extension', sites })
+    await act(async () => { button(row('anilist'), 'Sign in')!.click() })
+    await flush()
+    expect(chip(row('anilist'))).toBe('Not connected')
+    expect(button(row('anilist'), 'Sign in')).toBeTruthy()
+    expect(button(row('anilist'), 'Disconnect')).toBeFalsy()
+    sites.signIn = confirm
+    await act(async () => { button(row('anilist'), 'Sign in')!.click() })
+    await flush()
+    expect(button(row('anilist'), 'Disconnect')).toBeTruthy()
+    expect(button(row('anilist'), 'Sign out')).toBeFalsy()
+  })
+
   test("Crunchyroll runs on the browser's own session: no stub sign out, and where to end it", () => {
     const { row } = render({ backend: 'extension' })
     expect(button(row('crunchyroll'), 'Sign out')).toBeFalsy()

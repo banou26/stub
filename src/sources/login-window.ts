@@ -82,8 +82,7 @@ export const signInWithAdapter = (adapter: AuthAdapter): Promise<WindowSignIn> =
   let opened = false
   const wrapped: AuthAdapter = {
     ...adapter,
-    // with the extension, the browser's own cookies, on which the lib serves no window: that refusal is
-    // `unsupported` below, and the caller's frames then run on the browser's own session for the site
+    // Older extensions without a native window report `unsupported` below.
     cookies: () => defaultCookies(adapter.cookies),
     ...(adapter.onDocument ? { onDocument: ignoreTransientUnsupported(adapter.onDocument, undefined) } : {}),
     ...(adapter.onTick ? { onTick: ignoreTransientUnsupported(adapter.onTick, undefined) } : {}),

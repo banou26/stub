@@ -1,9 +1,15 @@
 import type { AttachCookies } from '@fkn/lib'
 
-import { isExtensionExposed, promptInstall } from '@fkn/lib'
+import { isExtensionExposed, promptInstall, readExtensionHandshake } from '@fkn/lib'
 
 /** The FKN backend an attachment runs on: the browser extension, or the cloud render proxy. */
 export type FknBackend = 'extension' | 'cloud'
+
+/** Window support must be explicit. A host without an operations list predates native windows. */
+export const hasNativeWindow = (): boolean => {
+  const handshake = readExtensionHandshake()
+  return handshake.status === 'ok' && handshake.operations?.some(op => op === 'attachWindow' || op === 'openWindow') === true
+}
 
 /**
  * The extension once it exposed itself, the cloud otherwise. Read again after the page loaded and

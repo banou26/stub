@@ -40,7 +40,7 @@ import { readEpisode } from '../sources/tapas/session-page'
 import {
   TAPAS_DOMAINS, TAPAS_ORIGIN, TAPAS_REASON, TAPAS_SESSION_URL, TAPAS_SIGN_OUT_DOMAINS, createTapasLoginAdapter, createTapasUnlockAdapter,
 } from '../sources/tapas/session'
-import { attachCookies, detectBackend, type FknBackend } from '../utils/fkn-backend'
+import { attachCookies, detectBackend, hasNativeWindow, type FknBackend } from '../utils/fkn-backend'
 import { mountHiddenFrame } from '../utils/hidden-frame'
 import { accountTrackers } from './account-trackers'
 import { trackerLinkStorage } from './account-trackers-live'
@@ -310,7 +310,8 @@ sessionSync.onMessage(message => {
   void links.recheck(message)
 })
 
-const trackerConnection = () => ({ frames, connections, useExisting: isExtensionExposed() })
+// Only the legacy Connect action can opt into a session without a confirmed login.
+const trackerConnection = () => ({ frames, connections, useExisting: isExtensionExposed() && !hasNativeWindow() })
 
 // Settings has no list subscription. Confirm the viewer on the account's inline frame,
 // which can also ask FKN to save a sign-in after the window closes.
