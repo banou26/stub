@@ -16,18 +16,16 @@ import { youtubeVideoId } from './youtube-url'
 
 // Trailer playback through FTube without any external script, by one of two ways.
 //
-// On a website of stub's own, FTube's page is framed (`https://youtube.fkn.app/embed/<id>`). An FKN sandbox tenant
+// On a website of Stub's own, FTube's page is framed (`https://ftube.fkn.app/embed/<id>`). An FKN sandbox tenant
 // enforces `script-src 'self'`, so loading `https://www.youtube.com/iframe_api` or any third-party player script in
 // this frame is refused by policy. FTube implements the same JSON-string `postMessage` widget bridge inside its own
 // cross-origin frame: post `{event: 'listening'}` until FTube answers, send `{event: 'command', func, args}` for
 // playback, and read `{event: 'onReady' | 'onStateChange' | 'onError'}` back, checking `FTUBE_ORIGIN`.
 //
-// Inside fkn.app, framing a website asks the viewer to let it reach any site ("youtube.fkn.app wants to connect to any
-// device on the internet"). So there FTube is mounted as the package it is (`packages.mount`), which reaches the sites
-// its own release names and no other: the same options go as `initial`, the same commands as calls on the connection,
-// and the same three events come back as the payload's callbacks.
+// Inside fkn.app, mount FTube as a package so its own release determines which sites it can reach.
+// The options go as `initial`, commands as calls on the connection and events as callbacks.
 
-const FTUBE_ORIGIN = 'https://youtube.fkn.app'
+const FTUBE_ORIGIN = 'https://ftube.fkn.app'
 const FTUBE_PACKAGE = 'npm:@banou/ftube'
 /** The contract shared by installation and every mounted player. */
 const FTUBE_PROTOCOL = 'ftube-embed@1'

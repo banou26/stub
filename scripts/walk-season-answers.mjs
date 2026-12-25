@@ -206,7 +206,7 @@ const serveBuild = async () => {
 
 const BLOCKED_TYPES = new Set(['image', 'media', 'font'])
 const BLOCKED_HOSTS = [
-  'www.youtube.com', 'youtube.fkn.app', 'i.ytimg.com', 'googleads.g.doubleclick.net', 'static.doubleclick.net',
+  'www.youtube.com', 'i.ytimg.com', 'googleads.g.doubleclick.net', 'static.doubleclick.net',
   'www.google.com', 'play.google.com', 'jnn-pa.googleapis.com',
 ]
 const BLOCKED_SUFFIXES = ['.googlevideo.com']
@@ -224,7 +224,7 @@ const installRoutes = async (context, appHost) => {
     const request = route.request()
     let host = ''
     try { host = new URL(request.url()).hostname } catch { host = '' }
-    if (host === 'youtube.fkn.app') {
+    if (host === 'ftube.fkn.app') {
       aborted.add(request.url())
       return route.abort()
     }

@@ -15,7 +15,7 @@ import YoutubeMinimalPlayer from '../../../src/components/yt-minimal-player'
 // `location`, so the test supplies exactly those: a fake embed behind each frame, and the linkedom
 // window as the page the embed posts to, which is what the global listener is in a browser.
 
-const FTUBE = 'https://youtube.fkn.app'
+const FTUBE = 'https://ftube.fkn.app'
 const TRAILER = 'https://www.youtube.com/watch?v=phKPnPXm74c'
 const OTHER = 'https://youtu.be/iiuRyNg3giw'
 
@@ -148,20 +148,20 @@ test('shows the trailer once the embed answers the handshake with onReady', () =
   expect(frame().getAttribute('title')).toBe('Trailer')
 })
 
-test('ignores messages from www.youtube.com', () => {
+test.each(['https://www.youtube.com', 'https://youtube.fkn.app'])('ignores player events from %s', origin => {
   const onError = vi.fn()
   const { frame, embed } = player({ url: TRAILER, onError })
-  const dispatchFromYouTube = (payload: object) => {
+  const dispatch = (payload: object) => {
     window.dispatchEvent(Object.assign(new Event('message'), {
-      origin: 'https://www.youtube.com',
+      origin,
       source: embed(),
       data: JSON.stringify(payload),
     }))
   }
 
   act(() => {
-    dispatchFromYouTube({ event: 'onReady', info: null, channel: 'widget', id: 1 })
-    dispatchFromYouTube({ event: 'onError', info: 150, channel: 'widget', id: 1 })
+    dispatch({ event: 'onReady', info: null, channel: 'widget', id: 1 })
+    dispatch({ event: 'onError', info: 150, channel: 'widget', id: 1 })
   })
 
   expect(frame().style.display).toBe('none')
@@ -350,18 +350,23 @@ test('a url that names no video is reported once per url, to the latest onError'
 // rather than the app: measured on a live embed 2026-10-09, history.length went from 2 to 3 on a
 // video change with one element, and stayed at 2 with a new element per video.
 test('a new video gets a new frame, hidden until its own embed answers', () => {
-  const { frame, embed, rerender } = player({ url: TRAILER, onError: () => {} })
+  const { frame, embed, rerender } = player({ url: TRAILER, volume: 0, onError: () => {} })
   elapse(300)
   const before = frame()
+  rerender({ url: TRAILER, volume: 0.42, onError: () => {} })
+  expect(commands(embed()).slice(-2)).toEqual(['unMute', 'setVolume'])
+  expect(embed().posted.at(-1)?.args).toEqual([42])
 
-  rerender({ url: OTHER, onError: () => {} })
+  rerender({ url: OTHER, volume: 0.42, onError: () => {} })
   expect(frame(), 'a new element, so no history entry').not.toBe(before)
-  expect(frame().getAttribute('src')).toContain('/embed/iiuRyNg3giw?')
+  expect(frame().getAttribute('src')).toContain(`${FTUBE}/embed/iiuRyNg3giw?`)
   expect(frame().style.display).toBe('none')
 
   elapse(300)
   expect(listening(embed())).toBe(1)
   expect(frame().style.display).toBe('')
+  expect(commands(embed()).slice(-3)).toEqual(['unMute', 'setVolume', 'playVideo'])
+  expect(embed().posted.find(message => message.func === 'setVolume')?.args).toEqual([42])
 })
 
 test('the trailer frame stays out of keyboard tab order', () => {

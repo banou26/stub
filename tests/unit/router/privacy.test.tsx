@@ -234,7 +234,8 @@ test('says what is entered for a source follows the FKN account, encrypted in th
 
 test('names the theme catalogue, the trailer embeds and the fonts, plus SauceNAO frame search', () => {
   const { text: page } = text()
-  for (const host of ['graphql.animethemes.moe', 'youtube.fkn.app', 'fonts.googleapis.com', 'fonts.gstatic.com', 'saucenao.com']) expect(page, host).toContain(host)
+  for (const host of ['graphql.animethemes.moe', 'ftube.fkn.app', 'fonts.googleapis.com', 'fonts.gstatic.com', 'saucenao.com']) expect(page, host).toContain(host)
+  expect(page).not.toContain('youtube.fkn.app')
   expect(page).not.toContain('v.animethemes.moe')
   expect(page).not.toContain('www.youtube.com')
   expect(page).toContain('opens SauceNAO (saucenao.com) in an attached frame and sends that picture there')

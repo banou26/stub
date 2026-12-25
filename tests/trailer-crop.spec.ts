@@ -50,7 +50,7 @@ test.afterAll(() => {
 test.beforeEach(async ({ page }) => {
   // the last route registered is asked first
   await page.route('**/*', route => route.abort())
-  await page.route('https://youtube.fkn.app/embed/**', route => route.fulfill({ contentType: 'text/html', body: EMBED }))
+  await page.route('https://ftube.fkn.app/embed/**', route => route.fulfill({ contentType: 'text/html', body: EMBED }))
   await page.route(`${ORIGIN}/**`, route => {
     const { pathname } = new URL(route.request().url())
     return pathname === '/'
@@ -67,7 +67,7 @@ for (const { name, width, height, link } of BOXES) {
     const iframe = page.locator('iframe[title="Trailer"]')
     await expect(iframe).toBeVisible()
     const src = new URL((await iframe.getAttribute('src'))!)
-    expect(src.origin).toBe('https://youtube.fkn.app')
+    expect(src.origin).toBe('https://ftube.fkn.app')
     expect(src.pathname).toBe('/embed/trailer0000')
     expect(Object.fromEntries(src.searchParams)).toEqual({
       enablejsapi: '1',

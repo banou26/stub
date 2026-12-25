@@ -21,7 +21,7 @@ console.log(`checked ${chunks.length} built chunks, none names iframe_api or www
 
 const page = (handshake) => `<!doctype html><meta charset="utf-8"><body>
 <script>
-const FTUBE = 'https://youtube.fkn.app'
+const FTUBE = 'https://ftube.fkn.app'
 const params = new URLSearchParams({
   enablejsapi: '1',
   ui: '0',

@@ -173,7 +173,7 @@ for (const [host, fixture] of [['movies.localhost', 'popular-movies'], ['series.
     await expect.poll(async () => {
       const { content, origin, clip } = await shown()
       picked = content
-      return Boolean(origin === 'https://youtube.fkn.app' && clip && clip === content?.clips[0]?.externalId)
+      return Boolean(origin === 'https://ftube.fkn.app' && clip && clip === content?.clips[0]?.externalId)
     }, { message: 'the frame is the shown title\'s first clip on FTube' }).toBe(true)
     // every off-origin request, including FTube, is aborted by beforeEach, so the frame fails about 10 s after it loads
     const played = new Set<string>()
@@ -496,7 +496,7 @@ test('reduced motion waits for Play trailer and a white frame remains bright awa
   await holdRandom(page, 0)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   let requests = 0
-  await page.route('https://youtube.fkn.app/embed/**', route => {
+  await page.route('https://ftube.fkn.app/embed/**', route => {
     requests++
     return route.fulfill({
       contentType: 'text/html',
