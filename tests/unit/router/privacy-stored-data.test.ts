@@ -45,11 +45,12 @@ const byId = (id: string) => {
 describe('what stub keeps per viewer', () => {
   test('distinguishes the tracker names from the sign-ins saved by FKN with permission', () => {
     const trackers = byId('calendar-trackers')
+    expect(trackers.what).toContain('AniList, MyAnimeList, Simkl or Trakt')
     expect(trackers.what).toContain('only the tracker names')
     expect(trackers.what).toContain('only if you select that option on the permission card')
     expect(trackers.where).toContain('encrypted on your device')
     expect(trackers.lasts).toContain('affects this device only')
-    expect(trackers.lasts).toContain('signs Stub out of AniList on every device')
+    expect(trackers.lasts).toContain('Removing Stub’s saved sign-ins in FKN Account clears them together across devices as Stub next connects')
     expect(trackers.lasts).toContain('delete Stub’s FKN data')
     expect(trackers.keys).toBeUndefined()
   })
@@ -116,7 +117,8 @@ describe('what stub keeps per viewer', () => {
     expect(byId('stub-list').where).toContain('this device')
     expect(byId('stub-list').what).toContain('Stub keeps dated progress, status, rewatch and rating changes. You can import dated AniList activity for matching Stub entries. Import never changes your lists or sends history back.')
     expect(byId('stub-list').lasts).toContain('History stays until you clear it in Settings under Tracking. Other devices apply the change when they sync.')
-    expect(byId('site-sign-ins').what).toContain('fallback copy of the access token stub keeps there while signed in')
+    expect(byId('site-sign-ins').what).toContain('fallback copy of the access token Stub keeps there while signed in')
+    expect(byId('site-sign-ins').what).toContain('For a saved Trakt sign-in, Stub leaves that cache unused.')
   })
 
   test('says the player keeps its volume and mute on the device and not its speed, and the languages last picked with the settings', () => {
@@ -224,8 +226,8 @@ describe('what stub keeps per viewer', () => {
     expect(byId('connected-sites').title).toBe('Connected sites')
     expect(byId('connected-sites').what).toBe('Which of AniList, MyAnimeList, Simkl, Trakt, Crunchyroll and Tapas you connected locally on this device, and a random session marker for Trakt so a signed-out fallback token is never reused.')
     expect(byId('site-status').what).toBe('Whether you were signed in to Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt when stub last learned it, when, and whether you were signed in to it on this browser before. Never your name there.')
-    expect(byId('site-sign-ins').what).toBe("Your Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt sessions, which stub plays, reads and tracks with: the cookies each site sets, and for Trakt also the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token stub keeps there while signed in.")
-    expect(byId('site-sign-ins').where).toContain('If you allow it, FKN also keeps an encrypted copy of your AniList sign-in for Stub in your account')
+    expect(byId('site-sign-ins').what).toBe("Stub uses the cookies that Crunchyroll, Prime Video, Tapas, AniList, MyAnimeList, Simkl and Trakt set. For a local Trakt connection, Stub can also use the sign-in Trakt's own page keeps in its storage and a fallback copy of the access token Stub keeps there while signed in. For a saved Trakt sign-in, Stub leaves that cache unused.")
+    expect(byId('site-sign-ins').where).toContain('If you allow it, FKN also keeps an encrypted copy of that tracker’s sign-in cookies for Stub in your account')
   })
 
   test('the sign-in states keep no account name', () => {
