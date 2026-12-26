@@ -12,6 +12,7 @@ import { build } from 'vite-plus'
 import { drawMontserrat } from './montserrat'
 import { expectNoSocialErrors } from './social-errors'
 import { EMAIL, loggedIn, NAME, USER_ID } from './unit/sources/tapas/made-pages'
+import { websitePrompts } from './website-prompts'
 import { workerFakes } from './worker-fakes'
 
 // Stub's reader, built and served as tests/title-page.spec.ts serves the title page, every request leaving this origin
@@ -46,7 +47,7 @@ const test = base.extend<object, { app: void }>({
       logLevel: 'error',
       worker: { plugins: workerFakes },
       build: { outDir: dir, emptyOutDir: true },
-      plugins: [{
+      plugins: [websitePrompts, {
         name: 'spec-fake-plugins',
         enforce: 'pre',
         resolveId: (source, importer) => {
