@@ -1,9 +1,10 @@
 import type { Medium } from '../generated/schema/types.generated'
 
 import { identify } from '../tracking/identity'
+import { MAL_ORIGIN } from '../sources/mal/session'
 import { TRAKT_API, TRAKT_HEADERS } from '../sources/trakt/api'
 
-type Service = 'anilist' | 'trakt'
+type Service = 'anilist' | 'mal' | 'trakt'
 type Section = 'anime' | 'manga' | 'movies' | 'shows'
 
 /** The links Social returns for one friend of the current viewer. */
@@ -37,6 +38,10 @@ export const trackerProfile = (link: string): Profile | undefined => {
     return { service: 'anilist', user, sections: !which ? both : [which === 'animelist' ? 'anime' : 'manga'] }
   }
   if (which) return
+  if (host === 'myanimelist.net') {
+    if (prefix === 'profile') return { service: 'mal', user, sections: both }
+    if (prefix === 'animelist' || prefix === 'mangalist') return { service: 'mal', user, sections: [prefix === 'animelist' ? 'anime' : 'manga'] }
+  }
   if ((host === 'trakt.tv' || host === 'app.trakt.tv') && prefix === 'users' && user.toLowerCase() !== 'me') {
     return { service: 'trakt', user, sections: ['movies', 'shows'] }
   }
@@ -50,12 +55,46 @@ const QUERY = `query FriendList($name: String!, $type: MediaType!, $chunk: Int!)
 }`
 const number = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
 
-const readList = async (profile: Profile, section: Section, direct: Read, signal: AbortSignal, limited: Set<Service>) => {
+// A public profile links to Recent Anime and Recent Manga. Only a status in that
+// feed is evidence. A title missing from these recent updates says nothing.
+const recent = (xml: string, user: string, book: boolean): Entries | undefined => {
+  if (xml.length > 256_000 || /<!DOCTYPE|<!ENTITY/i.test(xml)) return
+  const doc = new DOMParser().parseFromString(xml, 'application/xml')
+  const channel = doc.querySelector('rss > channel')
+  if (!channel || doc.documentElement.localName !== 'rss' || doc.querySelector('parsererror')) return
+  const profile = channel.querySelector(':scope > link')?.textContent?.trim().toLowerCase()
+  if (profile !== `${MAL_ORIGIN}/${book ? 'mangalist' : 'profile'}/${user.toLowerCase()}`) return
+  const entries: Entries = new Map()
+  for (const item of channel.querySelectorAll(':scope > item')) {
+    const link = item.querySelector('link')?.textContent?.trim()
+    const match = link && /^https:\/\/myanimelist\.net\/(anime|manga)\/([1-9]\d*)(?:\/[^?#\s]*)?$/.exec(link)
+    if (!match || match[1] !== (book ? 'manga' : 'anime') || !number(Number(match[2]))) continue
+    const text = item.querySelector('description')?.textContent?.trim() ?? ''
+    const status = /^(Watching|Reading|Completed) - \d+ of (?:\d+|\?) (episodes?|chapters?)$/.exec(text)
+    if (!status || status[2]!.startsWith('chapter') !== book) continue
+    if (status[1] !== 'Completed' && status[1] !== (book ? 'Reading' : 'Watching')) continue
+    entries.set(`${book ? 'malmanga' : 'mal'}:${match[2]}`, status[1] === 'Completed' ? 'finished' : 'current')
+  }
+  return entries
+}
+
+const readList = async (profile: Profile, section: Section, direct: Read, signal: AbortSignal, limited: Set<Service>, relay?: Read) => {
   const entries: Entries = new Map()
   const { user, service } = profile
   const book = section === 'manga'
   const mal = book ? 'malmanga' : 'mal'
   const options = { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store', signal } as const
+  if (service === 'mal') {
+    if (!relay || limited.has(service)) return
+    const url = `${MAL_ORIGIN}/rss.php?type=${book ? 'rm' : 'rw'}&u=${user}&_=${Date.now()}`
+    const response = await relay(url, options)
+    if (response.status !== 200 || !/^(?:application\/(?:rss\+)?xml|text\/xml)(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+      if (response.status === 429 || response.status === 202) limited.add(service)
+      await response.body?.cancel()
+      return
+    }
+    return recent(await response.text(), user, book)
+  }
   for (let page = 1; ; page++) {
     signal.throwIfAborted()
     if (limited.has(service)) return
@@ -131,7 +170,7 @@ const merge = (hits: Hits, friend: FriendMatch) => {
  */
 export const readFriendLists = async (
   people: readonly FriendLists[], sections: readonly Section[],
-  { direct, signal }: { direct: Read, signal: AbortSignal },
+  { direct, relay, signal }: { direct: Read, relay?: Read, signal: AbortSignal },
 ) => {
   const index = new Map<string, Hits>()
   const key = (medium: Medium, id: string) => `${medium}/${id}`
@@ -161,7 +200,7 @@ export const readFriendLists = async (
     for (const { profile, section, viewers } of queue) {
       if (signal.aborted) return
       const lifetime = AbortSignal.any([signal, AbortSignal.timeout(15_000)])
-      const result = await readList(profile, section, direct, lifetime, limited).catch(() => undefined)
+      const result = await readList(profile, section, direct, lifetime, limited, relay).catch(() => undefined)
       if (!result || lifetime.aborted) continue
       for (const viewer of viewers) for (const [id, status] of result) {
         add(viewer, section === 'manga' ? 'BOOK' : 'VIDEO', id, status, profile.service)

@@ -156,9 +156,11 @@ const Privacy = () => (
 
     <h2>Social</h2>
     <p>
-      If you turn on Show friends’ activity on titles and allow access in Social, Stub reads the AniList
-      and Trakt links your friends make visible to you. It asks those sites for the public lists by
-      profile name, without sending your sign-in. Stub uses the results to show who watched or read each title.
+      If you turn on Show friends’ activity on titles and allow access in Social, Stub reads the AniList,
+      MyAnimeList and Trakt links your friends make visible to you. It uses the profile name to ask
+      AniList and Trakt for public lists and MyAnimeList for recent public anime and manga updates through
+      FKN’s proxy. These requests send neither your sign-in nor the titles you browse.
+      Stub uses the results to show who watched or read each title.
       The matches stay in memory and clear when you leave the page, turn the setting off or change accounts.
       This does not share your own list.
     </p>

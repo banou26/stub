@@ -4,6 +4,7 @@ import type { FriendMatch } from '../social/friend-lists'
 import { social } from '@banou/social'
 import { css } from '@emotion/react'
 import { onChange } from '@fkn/lib/account'
+import { fetch as relay } from '@fkn/lib/cloud/fetch'
 import { Users } from 'lucide-react'
 import { useEffect, useReducer } from 'preact/hooks'
 import { useIntl } from 'react-intl'
@@ -14,12 +15,12 @@ import { friendClient, friendFeed } from '../social/friend-access'
 import { TERMS } from '../tracking/terms'
 
 const api = friendClient(social)
-const sources = { anilist: 'AniList', trakt: 'Trakt' }
+const sources = { anilist: 'AniList', mal: 'MyAnimeList', trakt: 'Trakt' }
 const feed = api && friendFeed(api, async (people, signal) => {
   const { readFriendLists } = await import('../social/friend-lists')
   return readFriendLists(people, site === 'movie' ? ['movies'] : site === 'series' ? ['shows']
     : site === 'anime' ? ['anime', 'manga'] : ['anime', 'manga', 'movies', 'shows'], {
-    signal, direct: (url, init) => fetch(url, init),
+    signal, relay, direct: (url, init) => fetch(url, init),
   })
 }, refresh => {
   const account = onChange(refresh).catch(() => undefined)

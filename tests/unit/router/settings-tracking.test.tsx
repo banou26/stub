@@ -570,7 +570,7 @@ describe('Share live activity', () => {
     press(true)
     expect(popups()).toEqual(['/embed/apps'])
     await settle()
-    const trackers = ['anilist.co', 'trakt.tv', 'app.trakt.tv']
+    const trackers = ['anilist.co', 'myanimelist.net', 'trakt.tv', 'app.trakt.tv']
     expect(social.asks).toEqual([{ friendLinks: trackers }])
     expect(checked(), 'closing the popup grants no profile access').toBe(false)
     const granted = { ...access, friendLinks: trackers }

@@ -42,7 +42,7 @@ const setup = () => {
 
 test('room permission alone allows no profile reads, and host grants must be arrays of exact hosts', () => {
   expect(allowedHosts(grant())).toEqual([])
-  expect(allowedHosts(grant(['other.test', 'anilist.co.other.test', 'myanimelist.net']))).toEqual([])
+  expect(allowedHosts(grant(['other.test', 'anilist.co.other.test', 'myanimelist.net']))).toEqual(['myanimelist.net'])
   expect(allowedHosts(grant(['app.trakt.tv', 'anilist.co']))).toEqual(['anilist.co', 'app.trakt.tv'])
   expect(allowedHosts({ ...grant(), friendLinks: 'anilist.co' as unknown as string[] })).toEqual([])
 })

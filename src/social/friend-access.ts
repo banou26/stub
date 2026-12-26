@@ -3,7 +3,7 @@ import type { Medium } from '../generated/schema/types.generated'
 import type { FriendLists, FriendMatch } from './friend-lists'
 
 /** Public tracker hosts that can be selected on the Social permission card. */
-export const FRIEND_TRACKER_HOSTS = ['anilist.co', 'trakt.tv', 'app.trakt.tv'] as const
+export const FRIEND_TRACKER_HOSTS = ['anilist.co', 'myanimelist.net', 'trakt.tv', 'app.trakt.tv'] as const
 
 type FriendAccess = Access & { friendLinks?: readonly string[] }
 type Answer = { ok: false } | { ok: true, friends: FriendLists[] }

@@ -14,8 +14,6 @@ const trakt = 'https://trakt.tv/users/test-person'
 test('only public profiles and list links on the intended hosts can start requests', () => {
   expect(trackerProfile(profile)).toEqual({ service: 'anilist', user: 'Mika', sections: ['anime', 'manga'] })
   expect(trackerProfile(profile + 'mangalist/?status=COMPLETED')?.sections).toEqual(['manga'])
-  expect(trackerProfile('https://www.myanimelist.net/animelist/lex_1?status=2')).toBeUndefined()
-  expect(trackerProfile(mal)).toBeUndefined()
   expect(trackerProfile('https://app.trakt.tv/users/test-person')?.sections).toEqual(['movies', 'shows'])
   for (const link of [
     'https://anilist.co.attacker.test/user/Mika', 'http://anilist.co/user/Mika', 'https://x@anilist.co/user/Mika',
@@ -116,7 +114,7 @@ test('no link grant means no public request, and a late reply cannot outlive the
   expect(direct).toHaveBeenCalledOnce()
 })
 
-test('an unsupported profile makes no request even if the viewer previously granted it', async () => {
+test('a MyAnimeList link never falls back to the browser when the relay is absent', async () => {
   const direct = vi.fn()
   const activity = await readFriendLists([friend([mal])], ['anime', 'manga'], { direct, signal: new AbortController().signal })
   expect(direct).not.toHaveBeenCalled()

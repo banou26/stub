@@ -3,6 +3,7 @@ import type { Access } from '@banou/social'
 
 import { act } from 'preact/test-utils'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { DOMParser } from 'linkedom'
 
 const service = vi.hoisted(() => {
   const access = (hosts: string[]) => ({ ready: true as const, activity: false, friends: true, posts: [], asked: [], friendLinks: hosts })
@@ -15,6 +16,7 @@ const service = vi.hoisted(() => {
   }
   return {
     set, listeners,
+    relay: vi.fn(),
     watchAccount: vi.fn(async (_listener: () => void) => () => {}),
     social: {
       onAccess: (callback: (value: Access) => void) => {
@@ -33,6 +35,7 @@ const service = vi.hoisted(() => {
 })
 vi.mock('@banou/social', () => ({ social: service.social }))
 vi.mock('@fkn/lib/account', () => ({ onChange: service.watchAccount }))
+vi.mock('@fkn/lib/cloud/fetch', () => ({ fetch: service.relay }))
 vi.mock('lucide-react', () => Object.fromEntries(['Users', 'Check', 'ChevronDown', 'Search', 'X'].map(name => [name, () => null])))
 
 const { MediaFriends } = await import('../../../src/components/media-friends')
@@ -43,6 +46,37 @@ afterEach(() => {
   vi.unstubAllGlobals()
   service.set([])
   vi.clearAllMocks()
+})
+
+test('a single public MyAnimeList update appears on all three views and leaves when access is removed', async () => {
+  vi.stubGlobal('DOMParser', DOMParser)
+  service.social.friendLinks.mockResolvedValueOnce({
+    ok: true, friends: [{ name: 'jo', displayName: 'Jo', links: ['https://myanimelist.net/animelist/jo'] }],
+  })
+  service.relay.mockResolvedValueOnce(new Response(
+    '<rss><channel><link>https://myanimelist.net/profile/Jo</link><item>' +
+    '<link>https://myanimelist.net/anime/10/Example</link><description>Completed - 12 of 12 episodes</description>' +
+    '</item></channel></rss>', { headers: { 'content-type': 'application/xml' } },
+  ))
+  const host = mount(withIntl(<>
+    <MediaFriends view="card" uri="ag:(mal:10)" medium="VIDEO"/>
+    <MediaFriends view="preview" uri="mal:10" medium="VIDEO"/>
+    <MediaFriends view="title" uri="mal:10" medium="VIDEO"/>
+    <MediaFriends view="title" uri="malmanga:10" medium="BOOK"/>
+  </>))
+  try {
+    expect(service.relay).not.toHaveBeenCalled()
+    await act(async () => { service.set(['myanimelist.net']) })
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-friends]')).toHaveLength(3))
+    expect(host.querySelector('[data-friends="card"]')?.textContent).toContain('1')
+    expect(host.querySelector('[data-friends="preview"]')?.textContent).toContain('Jo')
+    expect(host.querySelector('[data-friends="title"]')?.textContent).toMatch(/Jo.*MyAnimeList.*Completed/)
+    expect(service.relay).toHaveBeenCalledOnce()
+    await act(async () => { service.set([]) })
+    expect(host.querySelectorAll('[data-friends]')).toHaveLength(0)
+  } finally {
+    unmount(host)
+  }
 })
 
 test('only the separate setting asks Social, then the card, preview and title update together', async () => {
