@@ -75,7 +75,6 @@ export default defineConfig(() => ({
     target: 'esnext',
     outDir: 'build',
     rollupOptions: {
-      input: { main: resolve(__dirname, 'index.html'), alerts: resolve(__dirname, 'episode-alerts.html') },
       // The website and its lazy views share many small imports. Leave the
       // independent package entries out of this group so widgets stay small.
       output: {
@@ -117,9 +116,18 @@ export default defineConfig(() => ({
   },
   plugins: lazyPlugins(() => [
     {
-      // The extension reads the website's declaration before it can start a scheduled page.
+      // Vite merges named inputs. Supply both website pages only when the caller
+      // hasn't supplied its own entry points, such as a standalone player.
       name: 'stub-background-page',
-      apply: (config, env) => env.command === 'build' && !config.build?.lib,
+      apply: ({ build }, env) => env.command === 'build' && !build?.lib
+        && !build?.rollupOptions?.input && !build?.rolldownOptions?.input,
+      config: () => ({
+        build: {
+          rollupOptions: {
+            input: { main: resolve(__dirname, 'index.html'), alerts: resolve(__dirname, 'episode-alerts.html') },
+          },
+        },
+      }),
       generateBundle() {
         this.emitFile({
           type: 'asset', fileName: 'package.json',

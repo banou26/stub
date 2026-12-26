@@ -63,9 +63,7 @@ export default defineConfig(env => {
         // Main and the widgets have fixed addresses in package.json. The player page links its own script.
         fileName: (_format, name) => name === 'embed' ? `assets/lib-${name}-[hash].js` : `${name}.js`,
       },
-      // NOT a spread of the app's rollupOptions: its `input` names index.html, and vite lets
-      // rollupOptions.input win over lib.entry, so carrying it would build the app again under this
-      // config's output names.
+      // The signed package has its own chunk names and entry points.
       rollupOptions: {
         output: {
           // vite keeps an es library's whitespace, and with it the pure annotations a bundler reading the
