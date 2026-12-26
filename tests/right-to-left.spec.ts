@@ -162,18 +162,18 @@ for (const language of ['ar', 'he']) {
 
     test('the modal and the title page read right to left, the series graph left to right', async ({ page }) => {
       await page.setViewportSize({ width: 1280, height: 844 })
+      // A catalogue reply can replace the heading between a visibility check and its measurement.
+      const atRight = (selector: string, message: string) => expect.poll(async () => {
+        const bounds = await page.locator(selector).boundingBox()
+        return bounds ? bounds.x + bounds.width : 0
+      }, { message, timeout: 45_000 }).toBeGreaterThan(640)
       await page.goto(at(TITLE))
-      await expect(page.locator('h1')).toBeVisible({ timeout: 45_000 })
-      const title = (await page.locator('h1').boundingBox())!
-      expect(title.x + title.width, 'the title starts at the right').toBeGreaterThan(640)
+      await atRight('h1:visible', 'the title starts at the right')
       expect(await page.locator('.chips').first().evaluate(element => getComputedStyle(element).maskImage), 'the chips fade at their end, the left').toContain('to left')
 
       await page.goto(at('/media/ag:(anilist:1,mal:1)'))
-      await expect(page.locator('.modal h2.title')).toBeVisible({ timeout: 45_000 })
-      const heading = (await page.locator('.modal h2.title').boundingBox())!
-      const description = (await page.locator('.description').first().boundingBox())!
-      expect(heading.x + heading.width, 'the modal\'s title starts at the right').toBeGreaterThan(640)
-      expect(description.x + description.width, 'and so does its synopsis').toBeGreaterThan(640)
+      await atRight('.modal h2.title:visible', 'the modal\'s title starts at the right')
+      await atRight('.modal .columns > .main > .description:not(.pending):visible', 'and so does its synopsis')
       expect(await page.locator('.trailer').first().evaluate(element => getComputedStyle(element, '::after').backgroundImage), 'the picture darkens from the line\'s start').toContain('to left')
 
       await page.goto(at(SERIES))
