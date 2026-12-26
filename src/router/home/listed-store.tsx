@@ -9,7 +9,7 @@ import { useNow } from '../../utils/use-now'
 import { askedOfStore } from './new-episodes'
 
 /** What stub's merged data says is out of one work: the fields `unreleasedEpisodes` reads. */
-const RELEASES = gql(`
+export const RELEASES = gql(`
   subscription NewEpisodesReleases($input: MediaInput!) {
     media(input: $input) {
       _id

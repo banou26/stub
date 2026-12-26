@@ -580,6 +580,9 @@ word a viewer types for adult content (`Erwachsene`, `アダルト`, `成人`).
 | `ro` | Manga | Webtoonuri | Nu publicați niciodată titluri cu aceste etichete | Niciunul | 18+ | Pentru adulți |
 | `hu` | Mangák | Webtoonok | Soha ne tedd közzé az ilyen címkéjű címeket | Nincs | 18+ | Felnőtt |
 
+`Notify me` enables new episode alerts. `Notify when Stub is closed` asks separately for alerts after the last Stub tab closes.
+`Stop notifications` turns off both choices on this website. Keep the name Stub unchanged.
+
 `Start watch parties and share invites in your live activity` is a separate, optional switch. An invitation goes wherever Social shows the live activity, including to friends if the viewer enabled that in Social. Keep the action label `Join watch together`.
 
 `Share live activity` covers both destinations. `Friends on Social` shows whether friends see it in Social.

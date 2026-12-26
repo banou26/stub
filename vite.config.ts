@@ -13,7 +13,8 @@ import { widgetCatalogues } from './scripts/widget-catalogues'
 import { appWords } from './src/widget-picks/messages'
 
 // read rather than imported so the manifest does not end up in the bundle
-export const { version } = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8')) as { version: string }
+const { name, version, fkn } = JSON.parse(readFileSync(resolve(__dirname, 'package.json'), 'utf8'))
+export { version }
 
 // the header draws stub's icon inline, and vite imports nothing from public/, where the favicon and the web app
 // manifest need it
@@ -74,7 +75,7 @@ export default defineConfig(() => ({
     target: 'esnext',
     outDir: 'build',
     rollupOptions: {
-      input: { main: resolve(__dirname, 'index.html') },
+      input: { main: resolve(__dirname, 'index.html'), alerts: resolve(__dirname, 'episode-alerts.html') },
       // The website and its lazy views share many small imports. Leave the
       // independent package entries out of this group so widgets stay small.
       output: {
@@ -115,6 +116,20 @@ export default defineConfig(() => ({
     dedupe: ['react', 'react-dom', '@emotion/react', '@videojs/core', '@videojs/react'],
   },
   plugins: lazyPlugins(() => [
+    {
+      // The extension reads the website's declaration before it can start a scheduled page.
+      name: 'stub-background-page',
+      apply: (config, env) => env.command === 'build' && !config.build?.lib,
+      generateBundle() {
+        this.emitFile({
+          type: 'asset', fileName: 'package.json',
+          source: JSON.stringify({
+            name, version, main: 'index.html', keywords: ['fkn', 'fkn-type:app'],
+            fkn: { backgroundRun: fkn.backgroundRun },
+          }),
+        })
+      },
+    },
     // the shim's dual exports map bundles buffer twice unless pinned to one build, and a resolve.alias won't do it: rolldown doesn't re-alias
     {
       name: 'fkn-resolve-node-polyfill-buffer-shim',

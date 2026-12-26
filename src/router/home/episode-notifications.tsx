@@ -6,23 +6,27 @@ import { notifications } from '@fkn/lib'
 import { onChange } from '@fkn/lib/account'
 import { Bell } from 'lucide-react'
 import { createContext } from 'preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
 import { episodeAlerts, EPISODE_CATEGORY, followsSeries } from './episode-alerts'
+import { listedIn } from './continue-watching'
+import { watchWebsiteOffer, type Offer } from './episode-permissions'
+import { websiteAlerts } from './website-alerts'
 import { useListedStore } from './listed-store'
 import RowTitle from './row-title'
 
-type Offer = { request: () => void, busy: boolean }
 export const EpisodeOffer = createContext<Offer | undefined>(undefined)
 
 // The same subscriptions are shared with Home. Keep them alive across route changes
 // only after permission, including while this document is in the background.
-const Schedule = ({ alerts }: { alerts: ReturnType<typeof episodeAlerts> }) => {
-  const { rows, stored, listsReady, asks, error, now } = useListedStore(false, followsSeries)
+const Schedule = ({ alerts }: { alerts: ReturnType<typeof episodeAlerts> | ReturnType<typeof websiteAlerts> }) => {
+  const { rows, stored, listsReady, asks, error, now, asking, lists } = useListedStore(false, followsSeries)
   useEffect(() => {
-    if (!error && listsReady) void alerts.update(rows, stored, now)
-  }, [alerts, rows, stored, listsReady, error, now])
+    if (error || !listsReady) return
+    const matching = window.parent === window ? rows.filter(row => listedIn(row, stored[row.uri], null)) : rows
+    void alerts.update(matching, stored, now, asking || lists?.some(list => list.state === 'ERROR' || list.state === 'PAUSED'))
+  }, [alerts, rows, stored, listsReady, error, now, asking, lists])
   return <>{asks}</>
 }
 
@@ -30,15 +34,22 @@ export const EpisodeNotifications = ({ children }: { children: ComponentChildren
   const intl = useIntl()
   const [offer, setOffer] = useState<Offer>()
   const [active, setActive] = useState(false)
-  const alerts = useMemo(() => episodeAlerts(
-    notice => notifications.notify(notice),
-    number => intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number }),
-    () => setActive(false),
-  ), [intl])
+  const alerts = useMemo(() => {
+    const format = (number: number) => intl.formatMessage({ id: 'Episode {number}', defaultMessage: 'Episode {number}' }, { number })
+    return window.parent === window
+      ? websiteAlerts(format, async () => Notification.permission === 'granted')
+      : episodeAlerts(notice => notifications.notify(notice), format, () => setActive(false))
+  }, [intl])
 
   useEffect(() => {
-    // Only an app tab inside FKN has a broker for notifications.
-    if (window.parent === window) return
+    if (window.parent === window) {
+      const stop = watchWebsiteOffer(next => {
+        if (!next?.stop) alerts.clear()
+        setActive(!!next?.stop)
+        setOffer(next)
+      }, intl.formatMessage({ id: 'New episodes', defaultMessage: 'New episodes' }))
+      return () => { alerts.clear(); stop() }
+    }
     let generation = 0
     let closed = false
     let asking = false
@@ -79,7 +90,7 @@ export const EpisodeNotifications = ({ children }: { children: ComponentChildren
       document.removeEventListener('visibilitychange', refresh)
       void changed.then(stop => stop?.())
     }
-  }, [alerts])
+  }, [alerts, intl])
 
   return (
     <EpisodeOffer.Provider value={offer}>
@@ -102,6 +113,9 @@ const heading = css`
     align-items: center;
     gap: 0.8rem;
     min-height: 4.4rem;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    svg { flex-shrink: 0; }
     padding: 0.6rem 1.4rem;
     font: inherit;
     font-weight: 600;
@@ -112,6 +126,7 @@ const heading = css`
     border-radius: 0.8rem;
     cursor: pointer;
   }
+  [role="alert"] { font-size: 1.4rem; color: #ffbc85; }
   button:enabled:hover { background: #333; }
   button:disabled { cursor: wait; }
   button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
@@ -124,10 +139,41 @@ export const EpisodeHeading = ({ offer, children }: { offer?: Offer, children?: 
   return (
     <div css={heading}>
       {children ?? <RowTitle title={intl.formatMessage({ id: 'New episodes', defaultMessage: 'New episodes' })}/>}
-      <button type="button" disabled={offer.busy} onClick={offer.request}>
-        <Bell size={18} aria-hidden="true"/>
-        {intl.formatMessage({ id: 'Notify me', defaultMessage: 'Notify me' })}
-      </button>
+      <Actions offer={offer}/>
     </div>
   )
+}
+
+const Actions = ({ offer }: { offer: Offer }) => {
+  const intl = useIntl()
+  return (
+    <>
+      {!offer.background && (
+        <button type="button" disabled={offer.busy} onClick={offer.request}>
+          <Bell size={18} aria-hidden="true"/>
+          {offer.stop
+            ? intl.formatMessage({ id: 'Notify when Stub is closed', defaultMessage: 'Notify when Stub is closed' })
+            : intl.formatMessage({ id: 'Notify me', defaultMessage: 'Notify me' })}
+        </button>
+      )}
+      {offer.stop && (
+        <button type="button" disabled={offer.busy} onClick={offer.stop}>
+          {intl.formatMessage({ id: 'Stop notifications', defaultMessage: 'Stop notifications' })}
+        </button>
+      )}
+      {offer.failed && <span role="alert">{intl.formatMessage({ id: 'Could not change notifications. Try again.', defaultMessage: 'Could not change notifications. Try again.' })}</span>}
+    </>
+  )
+}
+
+/** Keep Stop available even after the last show leaves Continue watching. */
+export const EpisodeSettings = () => {
+  const offer = useContext(EpisodeOffer)
+  const intl = useIntl()
+  return offer?.website ? (
+    <div className="row">
+      <h3>{intl.formatMessage({ id: 'New episodes', defaultMessage: 'New episodes' })}</h3>
+      <div className="actions"><Actions offer={offer}/></div>
+    </div>
+  ) : null
 }

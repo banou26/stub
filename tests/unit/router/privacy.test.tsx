@@ -70,6 +70,10 @@ test('episode notifications name what is visible and how to turn them off', () =
   expect(page).toContain('The show name and episode number can appear on your lock screen.')
   expect(page).toContain('FKN uses a code on this device to avoid repeating the same alert within a day.')
   expect(page).toContain('You can turn off New episodes in Stub’s Permissions in FKN.')
+  expect(page).toContain('Notify when Stub is closed')
+  expect(page).toContain('once an hour while your browser runs')
+  expect(page).toContain('Stop notifications in Tracking settings')
+  expect(page).toContain('no titles, links, account details or viewing progress')
 })
 
 // STUB-58 (publish what you watch to your Social profile)

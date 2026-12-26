@@ -108,6 +108,7 @@ const calendarFrames = {
   },
 } satisfies Record<CalendarTracker, Omit<SessionSite, 'id'>>
 
+let scheduled = false
 const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
   [...CALENDAR_TRACKERS.map(id => ({ id, ...calendarFrames[id] })), {
     id: CRUNCHYROLL_TRACKER_ID,
@@ -155,7 +156,7 @@ const frames: SessionFrames<PageApi> = createSessionFrames<PageApi>(
         return
       }
       rememberViewer(site, scope, state)
-      if (state === 'signed-in') {
+      if (!scheduled && state === 'signed-in') {
         // A failed save must not interrupt the list or repeat a successful tracker request.
         void trackerLinkStorage.signedIn(frame).catch(() => {})
       }
@@ -173,6 +174,12 @@ const expiredFor = new Map<CalendarTracker, AbortSignal>()
 const localSession = (site: CalendarTracker) => connections.isConnected(site) && (expiredFor.get(site)?.aborted ?? true)
 const accountScope = (site: string): AbortSignal | undefined =>
   isCalendarTracker(site) && !localSession(site) ? links.scope(site) : undefined
+
+/** Resolve linked sites before the scheduled page takes its one snapshot. It never starts a permission card. */
+export const prepareEpisodeCheck = async () => {
+  scheduled = true
+  await links.settled()
+}
 
 /** Home asks only for trackers that can supply this viewer's lists, never for playback or reading. */
 export const startCalendarPermissions = () => firstPermissions.start('calendar', async () => {
@@ -282,6 +289,10 @@ export const sessionResolvers: SiteSessionResolvers = {
   },
   // what a read of a Tapas episode on the session says of its log in is remembered, as a tracker's answers are
   call: async (site, method, arg, options) => {
+    // Chrome's hidden frame cannot attach a native site. Leave that session for a visible tab.
+    if (scheduled && (!firstPermissions.canResume(site) || (window.parent !== window && !accountScope(site)))) {
+      return { kind: 'not-connected' }
+    }
     if (site === 'simkl' && turnedOff(site)) return { kind: 'response', response: { kind: 'disabled' } }
     const checkPlan = site === CRUNCHYROLL_TRACKER_ID && (method === 'watched' || method === 'save')
     const previous = checkPlan ? siteStatuses.read('crunchyroll')?.checkedAt : undefined

@@ -144,6 +144,15 @@ const Privacy = () => (
       same alert within a day. Stub keeps no extra copy of your list for alerts.
       You can turn off New episodes in Stub’s Permissions in FKN.
     </p>
+    <p>
+      On a Stub website with the FKN extension, Notify me enables episode alerts for this site
+      in this browser. If you also choose Notify when Stub is closed, the extension can open a
+      hidden page once an hour while your browser runs. It checks the lists and release times
+      it can read with your existing permissions. A tracker that needs a visible tab can wait
+      until you open Stub. Your browser shows the alert and opens the title when you select it.
+      Stop the background checks in the extension, or choose Stop notifications in{' '}
+      <Link to="/settings#tracking">Tracking settings</Link> to turn off both kinds of website alerts.
+    </p>
 
     <h2>Social</h2>
     <p>

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vite-plus/test'
 
 // a plain .mjs beside the other build scripts, so its exports arrive untyped
-import { embedPageProblems, MAX_PACKED_FILES, npmEntryProblems, packedFilesProblems, packedPaths, unpackedFilesProblems, widgetEntryProblems } from '../../scripts/check-npm-entry.mjs'
+import { backgroundPageProblems, embedPageProblems, MAX_PACKED_FILES, npmEntryProblems, packedFilesProblems, packedPaths, unpackedFilesProblems, widgetEntryProblems } from '../../scripts/check-npm-entry.mjs'
 import { EMBED_PAGE } from '../../scripts/embed-page'
 
 // package.json's `main` is the only thing the platform reads to load this app: the sandbox appends
@@ -38,6 +38,21 @@ const FILES = {
   'build/assets/lib-player-Cz4.js': 'const wasm = new URL(new URL("lib-jassub-worker-C7b.wasm", import.meta.url).href)\n',
   'build/assets/lib-jassub-worker-C7b.wasm': '\0asm',
 }
+
+test('the built website serves its own declaration, scheduled page, script and service worker', () => {
+  const app = JSON.parse(readFileSync('package.json', 'utf8'))
+  const files = {
+    'build/package.json': JSON.stringify({ ...app, main: 'index.html' }),
+    'build/episode-alerts.html': '<script type="module" src="/assets/alerts-123.js"></script>',
+    'build/assets/alerts-123.js': 'run()',
+    'build/episode-alerts-sw.js': 'self.addEventListener("message", receive)',
+  }
+  expect(backgroundPageProblems(app, treeOf(files))).toEqual([])
+  for (const path of Object.keys(files)) {
+    expect(backgroundPageProblems(app, treeOf({ ...files, [path]: '' })), path).not.toEqual([])
+  }
+  expect(backgroundPageProblems(app, treeOf({ ...files, 'build/package.json': files['build/package.json'].replace('everyHours', 'bad') }))).not.toEqual([])
+})
 
 describe('the npm entry check', () => {
   test('patches dependencies in source checkouts without requiring patch-package in a consumer', () => {

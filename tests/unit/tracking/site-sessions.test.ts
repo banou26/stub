@@ -137,6 +137,24 @@ describe('FKN-managed tracker sign-ins', () => {
     vi.doUnmock('../../../src/tracking/account-trackers-live')
   })
 
+  test('a scheduled frame reads a previously allowed synced list without asking to save, and leaves deferred or native sites alone', async () => {
+    stored.set('stub.website-prompts', JSON.stringify({ started: true, deferred: ['mal'] }))
+    stored.set('stub.sessions', JSON.stringify(['trakt']))
+    const { sessionResolvers, prepareEpisodeCheck, storage } = await trial(['anilist', 'mal'])
+    vi.stubGlobal('window', { parent: {} })
+    await prepareEpisodeCheck()
+    expect(await sessionResolvers.call('mal', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(await sessionResolvers.call('trakt', 'whoami', {})).toEqual({ kind: 'not-connected' })
+    expect(attach).not.toHaveBeenCalled()
+    const response = { status: 200, body: { data: { Viewer: { id: 7 } } } }
+    attach.mockResolvedValueOnce(hiddenFrame({ graphql: async () => response }).frame)
+    expect(await sessionResolvers.call('anilist', 'graphql', {})).toEqual({ kind: 'response', response })
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ cookies: 'synced', domains: ['anilist.co'] }))
+    expect(storage.signedIn).not.toHaveBeenCalled()
+    expect(cloudPermissions).not.toHaveBeenCalled()
+    expect(extensionPermissions).not.toHaveBeenCalled()
+  })
+
   test('a first visit gets ahead of connected trackers and a refusal never starts a frame on refresh', async () => {
     const { sessionResolvers, returnToPage } = await trial(['anilist', 'simkl'])
     const { firstPermissions, firstSites } = await import('../../../src/tracking/permission-batch')

@@ -1,4 +1,4 @@
-import type { Client, OperationResult, OperationResultSource } from 'urql'
+import type { Client } from 'urql'
 import type { ViewerListsSubscription } from '../generated/graphql'
 
 import { AUTO_PAUSE_MEDIA } from '../components/auto-pause-query'
@@ -7,6 +7,7 @@ import { VIEWER_LISTS } from '../components/viewer-lists-query'
 import { Medium } from '../generated/graphql'
 import { namesSameWork } from '../router/home/modal-media'
 import { listsBooks } from '../site'
+import { settled } from '../utils/settled-subscription'
 import { currentPauses, PAUSE_TIMEOUT, pauseCandidates, pauseMediaInput, pauseSnapshot, pauseTrackers, pauseVariables } from './auto-pause'
 
 type Row = NonNullable<ViewerListsSubscription['viewerLists']>['rows'][number]
@@ -14,33 +15,9 @@ type Job = { row: Row, medium: Medium }
 type Target = ReturnType<typeof currentPauses>[number] & { name: string, saved?: boolean }
 export type ReviewedTitle = Job & { title: string, targets: Target[] }
 
-/** A subscription can answer immediately from the shared cache or in several parts.
- * Detach even on cancellation, timeout or a synchronous first answer. */
-async function settled<T>(source: OperationResultSource<OperationResult<T>>, ready: (data: T) => boolean, signal: AbortSignal) {
-  signal.throwIfAborted()
-  const { promise, resolve } = Promise.withResolvers<T | undefined>()
-  const stop = () => resolve(undefined)
-  const timer = setTimeout(stop, PAUSE_TIMEOUT)
-  signal.addEventListener('abort', stop, { once: true })
-  let sub: { unsubscribe(): void } | undefined
-  try {
-    sub = source.subscribe(({ data, error }) => {
-      if (error) stop()
-      else if (data && ready(data)) resolve(data)
-    })
-    const result = await promise
-    signal.throwIfAborted()
-    return result
-  } finally {
-    sub?.unsubscribe()
-    signal.removeEventListener('abort', stop)
-    clearTimeout(timer)
-  }
-}
-
 const details = async (client: Client, { row, medium }: Job, signal: AbortSignal) => {
   const source = client.subscription(AUTO_PAUSE_MEDIA, { input: pauseMediaInput(row.uri, medium) })
-  const data = await settled(source, result => result.media === null || !!result.media?.settled, signal)
+  const data = await settled(source, result => result.media === null || !!result.media?.settled, signal, PAUSE_TIMEOUT)
   // A catalogue outage can leave only an unrelated offline identifier.
   // We cannot infer an empty check or approve a write from that result.
   return data?.media && namesSameWork(row.uri, data.media.uri) ? data.media : undefined
@@ -57,7 +34,7 @@ export const reviewPauses = async (
   for (const medium of listsBooks() ? [Medium.Video, Medium.Book] : [Medium.Video]) {
     const source = client.subscription(VIEWER_LISTS, { medium })
     const data = await settled(source, ({ viewerLists }) => !viewerLists?.lists.some(list =>
-      enabled(list.tracker.id) && list.state === 'LOADING'), signal)
+      enabled(list.tracker.id) && list.state === 'LOADING'), signal, PAUSE_TIMEOUT)
     const lists = data?.viewerLists
     if (!lists) { incomplete = true; continue }
     if (lists.lists.some(list => enabled(list.tracker.id) && (list.state === 'ERROR' || list.state === 'PAUSED'))) incomplete = true

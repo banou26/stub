@@ -17,6 +17,7 @@ import { TRAKT_SESSION_GEN_KEY } from '../../sources/trakt/session'
 import { PLAYER_VOLUME_KEY } from '../../utils/player-volume'
 import { ACCOUNT_POSITIONS_KEY, KEPT_POSITIONS, READER_POSITIONS_KEY, WATCH_POSITIONS_KEY } from '../../utils/watch-positions'
 import { RECOMMENDED_KEY } from '../home/recommended'
+import { EPISODE_ALERTS_KEY, EPISODE_TIMES_KEY } from '../home/website-alerts'
 
 export type StoredItem = {
   id: string
@@ -33,6 +34,14 @@ const SESSION = 'This tab, in its storage for stub'
 const ACCOUNT_COPY = "The account's copy is deleted with your FKN account, and this browser's copy of it when you sign out, or, on a stub site closed at that moment, the next time it opens"
 
 export const STORED: readonly StoredItem[] = [
+  {
+    id: 'episode-alerts',
+    title: 'Website episode alerts',
+    what: 'Whether you enabled alerts, plus episode codes and times for upcoming and recently announced episodes. This record contains no titles, links, account details or viewing progress.',
+    where: LOCAL,
+    lasts: 'Until you stop notifications or clear this site’s data. Stub drops old codes at the next check a day after the episode airs or the alert appears.',
+    keys: { store: 'local', names: [EPISODE_ALERTS_KEY, EPISODE_TIMES_KEY] },
+  },
   {
     id: 'website-prompts',
     title: 'Website permission prompts',

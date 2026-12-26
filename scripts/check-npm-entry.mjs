@@ -104,6 +104,24 @@ export const readTree = (root) => ({
   list: (path) => existsSync(join(root, path)) ? readdirSync(join(root, path)) : [],
 })
 
+/** The extension reads the website root directly, outside the signed package. */
+export const backgroundPageProblems = (pkg, tree) => {
+  let site
+  try { site = JSON.parse(tree.read('build/package.json')) } catch {}
+  const run = site?.fkn?.backgroundRun
+  if (!run || site.name !== pkg.name || site.version !== pkg.version || site.main !== 'index.html'
+    || !site.keywords?.includes('fkn-type:app') || run.page !== pkg.fkn.backgroundRun.page
+    || run.everyHours !== pkg.fkn.backgroundRun.everyHours) {
+    return ['The website package.json is missing the scheduled episode check']
+  }
+  const page = `build${run.page}.html`
+  const entry = tree.read(page)?.match(/<script\b[^>]*\bsrc="(\/assets\/[^"]+\.js)"/)?.[1]
+  return [
+    ...(!entry || !tree.read(`build${entry}`) ? [`${page} has no built script`] : []),
+    ...(!tree.read('build/episode-alerts-sw.js') ? ['Missing notification worker'] : []),
+  ]
+}
+
 /**
  * Every reason this package would not load as an app, worst first. An empty array is a pass.
  *
@@ -406,7 +424,7 @@ if (isMain) {
   const tree = readTree(root)
   const packed = packedPaths(JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: root, encoding: 'utf8' })))
   const languages = JSON.parse(readFileSync(join(root, 'src/i18n/offered.json'), 'utf8'))
-  const problems = [...npmEntryProblems(pkg, tree), ...embedPageProblems(pkg, tree), ...appIconProblems(pkg, tree), ...widgetEntryProblems(pkg, tree), ...packedFilesProblems(packed), ...unpackedFilesProblems(pkg, tree, packed, languages)]
+  const problems = [...npmEntryProblems(pkg, tree), ...backgroundPageProblems(pkg, tree), ...embedPageProblems(pkg, tree), ...appIconProblems(pkg, tree), ...widgetEntryProblems(pkg, tree), ...packedFilesProblems(packed), ...unpackedFilesProblems(pkg, tree, packed, languages)]
   if (problems.length) {
     console.error(`the built package cannot be loaded as an app:\n${problems.map(line => `  - ${line}`).join('\n')}`)
     process.exit(1)

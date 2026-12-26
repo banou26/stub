@@ -7,6 +7,7 @@ import { useLocationProperty } from 'wouter/use-browser-location'
 
 import { detectBackend } from '../../utils/fkn-backend'
 import { scrollToTop } from '../scroll-reset'
+import { EpisodeSettings } from '../home/episode-notifications'
 import { DiscoverySwitch } from '../home/discovery-switch'
 import { Appearance } from './appearance'
 import { LanguageSection } from './language'
@@ -110,7 +111,7 @@ const Settings = () => {
       <section css={sectionStyle} data-section={current.id} aria-labelledby="settings-section-title">
         <h2 id="settings-section-title">{intl.formatMessage(current.title)}</h2>
         {current.id === 'sources' ? <SourcesSection backend={backend} crunchyroll={crunchyroll} prime={prime} sites={sites} status={status}/>
-          : current.id === 'tracking' ? <div className="rows"><DiscoverySwitch/><ActivitySettings sites={sites}/><TrackingSection/></div>
+          : current.id === 'tracking' ? <div className="rows"><DiscoverySwitch/><EpisodeSettings/><ActivitySettings sites={sites}/><TrackingSection/></div>
           : current.id === 'playback' ? <PlaybackSection/>
           : current.id === 'appearance' ? <Appearance/>
           : <LanguageSection saved={settingsSaved}/>}

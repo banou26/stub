@@ -186,6 +186,11 @@ export const createFirstPermissions = (request: BatchRequester, storage: () => S
     },
     /** Only a website that needs access waits for the first answer. */
     active: () => !!opening,
+    /** A scheduled page can only resume visits that a visible tab did not defer. */
+    canResume: (site: string) => {
+      const answer = read()
+      return !!answer.started && !answer.deferred?.includes(site)
+    },
     before: (site: string) => {
       if (!opening || !known.has(site)) return
       return wait(site).then(() => !deferred(site))
