@@ -26,6 +26,14 @@ const simulatedSimkl = (fixture: SimklFixture['simklFixture']) => createSimklPag
     }
     if (path.startsWith('/my/') && init.method === 'HEAD') return reply('', '/456/')
     const form = new URLSearchParams(init.body as string)
+    if (form.get('action') === 'discover' && JSON.parse(form.get('state')!).section === 'list') {
+      fixture.reads++
+      if (!path.startsWith('/ajax/full/anime.php?')) return reply(`<main style="--count-after-filter-results:'0'"></main>`)
+      return reply(`<main style="--count-after-filter-results:'1'">
+        <a class="SimklItem rating-empty list-watching" href="/anime/40002/spec-rated" data-id="40002"
+          style="--title:'Simkl Example';--episodes-total-count:'26';--episodes-watched-count:'${fixture.progress}';--last-episode-watched:'${fixture.progress}'"></a>
+      </main>`)
+    }
     if (path.startsWith('/ajax/full/anime.php?') && form.get('action') === 'discover') {
       fixture.reads++
       return reply(`<a class="SimklItem rating-empty list-watching" href="/anime/40002/spec-rated" data-id="40002"

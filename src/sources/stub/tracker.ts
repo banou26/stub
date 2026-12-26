@@ -87,8 +87,8 @@ export const clearTrackingHistory = async (device: string) => {
 export const importTrackingHistory = async (device: string, records: ImportedActivity[]) =>
   (await open()).journal.importHistory(device, records)
 
-/** A private worker connection for one Rewind page. The only cross-tab signal is invalidation. */
-export const openRewind = async (invalidate: () => Promise<void>) => {
+/** Only code in this worker can select journal fields. The cross-tab signal carries no data. */
+export const openTrackingView = async (invalidate: () => Promise<void>) => {
   const [{ journal, disk, link }, { rewindSession }] = await Promise.all([open(), import('../../tracking/rewind-session')])
   const view = rewindSession({ journal, disk, link, cloud: trackerCloud }, () => { void invalidate().catch(() => {}) })
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(HISTORY_CHANNEL) : undefined
@@ -97,7 +97,13 @@ export const openRewind = async (invalidate: () => Promise<void>) => {
   return {
     // Serialize with normal tracking checks to avoid reading a session mid-switch.
     read: (year?: number) => linkLock(() => view.read(year)),
+    snapshot: <T>(select: (journal: Journal) => T) => linkLock(() => view.snapshot(select)),
     current: view.current,
-    close() { view.close(); channel?.close(); stop?.() },
+    close: () => { view.close(); channel?.close(); stop?.() },
   }
+}
+
+export const openRewind = async (invalidate: () => Promise<void>) => {
+  const { read, current, close } = await openTrackingView(invalidate)
+  return { read, current, close }
 }

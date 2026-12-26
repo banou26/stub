@@ -2,8 +2,9 @@ import { joinedPath, type AccountLink, type TrackerCloud, type TrackerDisk } fro
 import type { Journal } from './journal'
 import { rewindYear, type RewindYear } from './rewind'
 
-export type YearAnswer = { state: 'ready', data: RewindYear, revision: number }
+type Snapshot<T> = { state: 'ready', data: T, revision: number }
   | { state: 'locked' | 'unavailable' | 'stale' }
+export type YearAnswer = Snapshot<RewindYear>
 
 type Reader = {
   journal: Journal
@@ -27,7 +28,7 @@ export function rewindSession({ journal, disk, link, cloud }: Reader, invalidate
   const off = [journal.onChange(changed), link.onStatus(changed)]
   const current = (value: number) => !closed && revision === value
 
-  const read = async (year?: number): Promise<YearAnswer> => {
+  const snapshot = async <T>(select: (journal: Journal) => T): Promise<Snapshot<T>> => {
     if (closed) return { state: 'stale' }
     await journal.reload()
     const start = revision
@@ -46,11 +47,12 @@ export function rewindSession({ journal, disk, link, cloud }: Reader, invalidate
       if (!('ok' in listing) || !listing.ok.some(row => row.path === joinedPath(session.id))) return { state: 'unavailable' }
     } else if (status.signedIn === true) return { state: 'unavailable' }
     if (!current(start)) return { state: 'stale' }
-    return { state: 'ready', revision: start, data: rewindYear(journal.listEntries(), journal.history(), year) }
+    return { state: 'ready', revision: start, data: select(journal) }
   }
 
   return {
-    read, current, changed,
+    read: (year?: number) => snapshot(source => rewindYear(source.listEntries(), source.history(), year)),
+    snapshot, current, changed,
     close() {
       if (closed) return
       closed = true

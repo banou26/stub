@@ -1,6 +1,7 @@
 import { button, mount, unmount, withIntl } from '../components/dom'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
+import type { ExportResult, ExportSelection } from '../../../src/tracking/list-export'
 
 const testData = vi.hoisted(() => ({
   account: (_change: { switched: boolean }) => {},
@@ -11,13 +12,17 @@ const testData = vi.hoisted(() => ({
   clear: vi.fn(async () => {}),
   subscription: vi.fn(),
   mutation: vi.fn(),
+  download: vi.fn((_name: string, _file: Blob) => {}),
+  exportList: vi.fn(async (_choice: ExportSelection, _signal: AbortSignal): Promise<ExportResult> => ({ state: 'ready', json: '{"version":1}' })),
 }))
 vi.mock('urql', () => ({ useClient: () => testData }))
 vi.mock('../../../src/worker', () => ({
+  exportList: testData.exportList,
   trackingDevice: async () => testData.device,
   importTrackingHistory: testData.save,
   clearTrackingHistory: testData.clear,
 }))
+vi.mock('../../../src/utils/download-file', () => ({ downloadFile: testData.download }))
 vi.mock('../../../src/tracking/import-history', () => ({ readAniListHistory: testData.read }))
 vi.mock('../../../src/tracking/site-sessions', () => ({ sessionResolvers: {} }))
 vi.mock('../../../src/tracking/fkn-cloud-live', () => ({
@@ -58,6 +63,74 @@ afterEach(() => {
 })
 const open = async () => act(async () => { host = mount(withIntl(<ActivitySettings sites={sites}/>)) })
 const press = async (label: string) => act(async () => { button(host, label)!.click() })
+
+const option = (word: string) => [...host.querySelectorAll('fieldset label')]
+  .find(label => label.textContent?.trim() === word)?.querySelector('input')
+const checked = (word: string) => {
+  const input = option(word)!
+  return (input.checked as boolean | undefined) ?? input.hasAttribute('checked')
+}
+const choose = (word: string, on = true) => act(() => {
+  const input = option(word)!
+  input.checked = on
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+})
+
+test('exports only the requested lists and keeps history off until chosen', async () => {
+  await open()
+  await press('Export My list')
+  expect(testData.exportList).not.toHaveBeenCalled()
+  expect(testData.download).not.toHaveBeenCalled()
+  expect(checked('Stub')).toBe(true)
+  expect(checked('Include Stub history')).toBe(false)
+  for (const service of ['AniList', 'MyAnimeList', 'Simkl', 'Trakt']) expect(option(service)).toBeTruthy()
+  choose('Include Stub history')
+  choose('Simkl')
+  await press('Download JSON')
+  await vi.waitFor(() => expect(testData.download).toHaveBeenCalledOnce())
+  expect(testData.exportList.mock.calls[0]![0]).toEqual({ trackers: ['stub', 'simkl'], history: true })
+  const [name, file] = testData.download.mock.calls[0]!
+  expect([name, file.type, await file.text()]).toEqual(['stub-list.json', 'application/json', '{"version":1}'])
+  await press('Export My list')
+  choose('Stub', false)
+  expect(option('Include Stub history')).toBeFalsy()
+  expect(button(host, 'Download JSON')!.disabled).toBe(true)
+  choose('MyAnimeList')
+  await press('Download JSON')
+  await vi.waitFor(() => expect(testData.download).toHaveBeenCalledTimes(2))
+  expect(testData.exportList.mock.calls[1]![0]).toEqual({ trackers: ['mal'], history: false })
+  expect(testData.clear).not.toHaveBeenCalled()
+  expect(testData.save).not.toHaveBeenCalled()
+})
+
+test.each(['cancel', 'account', 'disable', 'leave'])('a pending file never downloads after %s', async action => {
+  const answer = Promise.withResolvers<ExportResult>()
+  testData.exportList.mockReturnValueOnce(answer.promise)
+  await open()
+  await press('Export My list')
+  choose('AniList')
+  await press('Download JSON')
+  await vi.waitFor(() => expect(testData.exportList).toHaveBeenCalledOnce())
+  if (action === 'cancel') await press('Cancel')
+  if (action === 'account') await act(async () => { testData.account({ switched: true }) })
+  if (action === 'disable') await act(async () => { setSourceEnabled('anilist', false) })
+  if (action === 'leave') await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+  expect(testData.exportList.mock.calls[0]![1].aborted).toBe(true)
+  await act(async () => { answer.resolve({ state: 'ready', json: 'previous' }) })
+  expect(testData.download).not.toHaveBeenCalled()
+})
+
+test('locked storage and a missing tracker do not create a misleading download', async () => {
+  testData.exportList.mockResolvedValueOnce({ state: 'locked' }).mockResolvedValueOnce({ state: 'missing', tracker: 'trakt' })
+  await open()
+  await press('Export My list')
+  await press('Download JSON')
+  await vi.waitFor(() => expect(host.textContent).toContain('locked on this device'))
+  choose('Trakt')
+  await press('Download JSON')
+  await vi.waitFor(() => expect(host.textContent).toContain('Could not read the list on Trakt'))
+  expect(testData.download).not.toHaveBeenCalled()
+})
 
 const inactive = (uri: string, title: string, trackers: string[]) => ({
   uri, summary: { title }, type: 'TV',

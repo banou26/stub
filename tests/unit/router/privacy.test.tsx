@@ -155,6 +155,14 @@ test('explains which Calendar sign-ins travel, the choice for each site and the 
   expect(page).not.toContain('in a cookie jar every fkn.app app shares')
 })
 
+test('the private list export names the exclusions and the copy left after a clear', () => {
+  const { text: page } = text()
+  expect(page).toContain('Export My list')
+  expect(page).toContain('the connected tracker lists you select')
+  expect(page).toContain('sign-ins, account identifiers, server addresses, plugin settings and links to personal files')
+  expect(page).toContain('Clearing history in Stub does not remove a downloaded copy.')
+})
+
 test('says the relay keeps a copy of each answer, rather than only connection metadata', () => {
   const { text: page } = text()
   expect(page).not.toMatch(/processes only the connection metadata/i)

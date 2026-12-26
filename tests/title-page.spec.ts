@@ -5176,6 +5176,66 @@ test('a film opens Trakt comments in place with no episode list or request befor
   expect(reads).toEqual(['/search/tmdb/900050', '/movies/91/comments/newest'])
 })
 
+test('Export My list downloads the selected device history and Simkl entries without writing to either tracker', async ({ page }) => {
+  test.setTimeout(100_000)
+  await page.setViewportSize({ width: 320, height: 780 })
+  const stub = siteOrigin('stub')
+  await page.route(url => url.href.startsWith(stub), route => route.continue())
+  await page.addInitScript(() => {
+    if (window !== window.top) return
+    localStorage.setItem('stub.sessions', JSON.stringify(['simkl']))
+    Object.assign(window, { simklFixture: { progress: 3, edits: [], reads: 0 } } satisfies SimklFixture)
+  })
+  await page.goto(`${stub}/settings?export=query#tracking`)
+  await page.waitForFunction(() => typeof window.__stubGraphQL === 'function')
+  await page.evaluate(async () => {
+    const seed = await window.__stubGraphQL!(
+      'mutation Seed($input: SaveListEntryInput!) { saveListEntry(input: $input) { outcome } }',
+      { input: {
+        uri: 'anilist:7850000', trackers: ['stub'], type: 'TV', medium: 'VIDEO', title: 'Stub Example',
+        entry: { status: 'WATCHING', progress: 4 }, cover: 'https://private.test/secret',
+      } },
+    ) as { last?: { data?: { saveListEntry: { outcome: string }[] } } }
+    if (seed.last?.data?.saveListEntry[0]?.outcome !== 'SAVED') throw Error('Missing Stub test entry')
+  })
+  const panel = page.locator('[data-setting="tracking-activity"]')
+  const open = panel.getByRole('button', { name: 'Export My list' })
+  const simkl = panel.getByRole('checkbox', { name: 'Simkl', exact: true })
+  const history = panel.getByRole('checkbox', { name: 'Include Stub history' })
+  const state = () => page.evaluate(() => (window as typeof window & SimklFixture).simklFixture)
+  const download = async () => {
+    const [file] = await Promise.all([
+      page.waitForEvent('download', { timeout: 32_000 }),
+      panel.getByRole('button', { name: 'Download JSON' }).click(),
+    ])
+    expect(file.suggestedFilename()).toBe('stub-list.json')
+    const json = readFileSync(await file.path(), 'utf8')
+    await file.delete()
+    expect(json).not.toMatch(/secret|private\.test|simkl:456:|_id|cover|account|device|session/)
+    await expect(open).toBeFocused()
+    return JSON.parse(json)
+  }
+  await open.click()
+  await expect(simkl).not.toBeChecked()
+  await expect(history).not.toBeChecked()
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  expect((await state()).reads).toBe(0)
+  const first = await download()
+  expect(first).toMatchObject({ format: 'stub-list', version: 1 })
+  expect(first).not.toHaveProperty('history')
+  expect(first.lists).toHaveLength(2)
+  expect(first.lists[0].items).toMatchObject([{ title: 'Stub Example', progress: 4 }])
+  expect((await state()).reads).toBe(0)
+  await open.click()
+  await simkl.check()
+  await history.check()
+  const all = await download()
+  expect(all.lists.slice(0, 2)).toEqual(first.lists)
+  expect(all.lists[2]).toMatchObject({ tracker: 'simkl', medium: 'VIDEO', items: [{ title: 'Simkl Example', progress: 3 }] })
+  expect(all.history).toMatchObject([{ title: 'Stub Example', changes: { progress: 4 } }])
+  expect(await state()).toMatchObject({ progress: 3, edits: [], reads: 3 })
+})
+
 test('Rewind reads only saved records, uses a local month, and clears across tabs without removing the list', async ({ page, context }) => {
   test.setTimeout(90_000)
   const stub = siteOrigin('stub')

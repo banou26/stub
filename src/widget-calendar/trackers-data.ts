@@ -3,7 +3,7 @@
 import type { Said } from '../i18n/said'
 import type { FknBackend } from '../utils/fkn-backend'
 
-import { CALENDAR_TRACKERS } from '../tracking/account-trackers'
+import { CALENDAR_TRACKERS, TRACKER_NAMES } from '../tracking/account-trackers'
 
 /** The trackers whose list My list reads and whose sign-in the app's Settings offers, by their id, in the page's order. */
 export const TRACKERS = CALENDAR_TRACKERS
@@ -21,9 +21,6 @@ export const BOOK_TRACKERS: readonly TrackerId[] = ['anilist', 'mal']
  * and Stub answer: every other tracker's row is left out then.
  */
 export const booksAlone = (categories: readonly string[]) => categories.every(category => category === 'MANGA' || category === 'WEBTOONS')
-
-/** Each tracker's name, and Stub's: a name, the same in every language, until its list answers with its own. */
-const NAMES: Record<TrackerId | 'stub', string> = { anilist: 'AniList', mal: 'MyAnimeList', simkl: 'Simkl', trakt: 'Trakt', stub: 'Stub' }
 
 /** A tracker's list as the widget's lists answer it. */
 export type TrackerList = {
@@ -74,7 +71,7 @@ export const trackerRows = ({ lists, connected, simkl, books = false, asks = () 
     // AniList's, MyAnimeList's and Simkl's icons are on their own sites: a request to each, made only because the
     // page opened
     const icon = list?.tracker.icon?.startsWith('data:') ? list.tracker.icon : undefined
-    const named = { id, name: list?.tracker.name || NAMES[id], icon }
+    const named = { id, name: list?.tracker.name || TRACKER_NAMES[id], icon }
     const inWindow = backend === 'cloud' || (backend === 'extension' && nativeWindow) || (id !== 'stub' && usesAccount(id))
     if (id !== 'stub' && !connected(id)) {
       return { ...named, state: 'not-connected', control: inWindow ? 'sign-in' : backend === 'extension' ? 'connect' : undefined }

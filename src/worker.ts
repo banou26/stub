@@ -39,7 +39,7 @@ void expose<typeof sessionResolvers>(
   }
 )
 
-const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, openRemoteSettings, closeRemoteSettings, remoteAccount, remoteCheck, remotePicker, remotePlayer, fetchRemoteChapters, finishSourceCheck, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, startGraph, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, trackingDevice, openRewind, clearTrackingHistory, importTrackingHistory, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits, readChapter } = await expose<WorkerResolvers>(
+const { handleRequest, registerRemoteSource, unregisterRemoteSource, configureRemoteSource, openRemoteSettings, closeRemoteSettings, remoteAccount, remoteCheck, remotePicker, remotePlayer, fetchRemoteChapters, finishSourceCheck, selectRemoteRelease, fetchRemoteCatalogItems, runRemoteCatalogAction, findRemoteSubtitles, loadRemoteSubtitle, selectRemoteSubtitle, exportAnswers, exportAsks, graphCounts, traceGraph, traceAnswer, startGraph, setDisabledSources, setPickedCountry, setMergeOrder, setViewerLanguages, trackerCheck, trackerFocused, trackingDevice, exportList, openRewind, clearTrackingHistory, importTrackingHistory, searchScene, fetchPerson, fetchPersonCreditsPage, fetchImdbTitleCredits, readChapter } = await expose<WorkerResolvers>(
   {},
   {
     transport: worker,
@@ -92,6 +92,7 @@ export {
   trackerCheck,
   trackerFocused,
   trackingDevice,
+  exportList,
   openRewind,
   clearTrackingHistory,
   importTrackingHistory,

@@ -11,6 +11,8 @@ rooms for watch parties, so stub has no server of its own.
 
 ## Features
 
+- **Settings > Tracking > Export My list** downloads a [private JSON file](docs/list-export.md).
+  Choose Stub or connected trackers and optionally include dated Stub history.
 - **My list > Rewind** opens your private year of watching and reading. Select a month or title to
   inspect its dated records. Episodes, films, chapters and repeats are counted separately. Progress
   jumps remain single updates. Old entries without dates cannot be assigned to a year.

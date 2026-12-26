@@ -103,7 +103,7 @@ type Writable = Extract<MediaIdentity, { kind: 'catalogue' | 'keys' }>
  * a save widened through the catalogue already. A book's are joined as the lists join books, and it names
  * every id they know, so a list can join it on any of them.
  */
-const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
+export const listItemsOf = (journal: Journal, medium: Medium): ListItem[] => {
   const entries = journal.listEntries().filter(entry => entryMediaUri(entry) && entryMedium(entry, liveValues(entry).values) === medium)
   const seen = new Set<string>()
   const groups = medium === 'BOOK'

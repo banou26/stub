@@ -3,6 +3,9 @@ import type { CloudAvailability, SealedRead } from '@fkn/lib/cloud/fs'
 /** The sites whose lists Calendar reads. Other connected sources stay on the device. */
 export const CALENDAR_TRACKERS = ['anilist', 'mal', 'simkl', 'trakt'] as const
 export type CalendarTracker = typeof CALENDAR_TRACKERS[number]
+export const TRACKER_NAMES: Record<CalendarTracker | 'stub', string> = {
+  anilist: 'AniList', mal: 'MyAnimeList', simkl: 'Simkl', trakt: 'Trakt', stub: 'Stub',
+}
 
 /** Only the broker handles the website sign-in. This file names the trackers Stub should ask. */
 const PATH = 'tracking/linked-sites-v1.json'

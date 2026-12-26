@@ -75,6 +75,13 @@ const Privacy = () => (
     </p>
 
     <p>
+      In <Link to="/settings#tracking">Settings, under Tracking</Link>, Export My list lets you download
+      your Stub list, dated history and the connected tracker lists you select. Stub reads the selected
+      lists on demand and creates the JSON file on this device. It leaves out sign-ins, account identifiers,
+      server addresses, plugin settings and links to personal files. The download stays where you save it.
+      Clearing history in Stub does not remove a downloaded copy.
+    </p>
+    <p>
       Rewind summarizes dated changes in your Stub history on this device. It uses artwork already
       available here and does not request a fresh history from another tracker. Your year, selections
       and totals stay private, including during a watch party. Clear history removes the dated records

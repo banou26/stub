@@ -7,6 +7,7 @@ import { ArrowLeft, Check, Copy, Download, ExternalLink, Info, LayoutGrid, List,
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { useIntl } from 'react-intl'
 
+import { downloadFile } from '../utils/download-file'
 import {
   buildCatalogEntries,
   DEFAULT_CATALOG_FILTERS,
@@ -555,16 +556,7 @@ const triggerDownload = (filename: string, mimeType: string | undefined, base64:
     const raw = atob(base64)
     const bytes = new Uint8Array(raw.length)
     for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i)
-    const blob = new Blob([bytes], { type: mimeType || 'application/octet-stream' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.hidden = true
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => { try { URL.revokeObjectURL(url) } catch {} }, 1_000)
+    downloadFile(filename, new Blob([bytes], { type: mimeType || 'application/octet-stream' }))
     return true
   } catch {
     return false
