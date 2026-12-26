@@ -101,11 +101,9 @@ const disconnectLabels = (intl: IntlShape, name: string) => ({
 })
 
 const openLabel = (intl: IntlShape, host: string) => intl.formatMessage({ id: 'Open {host}', defaultMessage: 'Open {host}' }, { host })
-const signInLabel = (intl: IntlShape, busy: boolean, sync = false) => busy
+const signInLabel = (intl: IntlShape, busy: boolean) => busy
   ? intl.formatMessage({ id: 'Signing in...', defaultMessage: 'Signing in...' })
-  : sync
-    ? intl.formatMessage({ id: 'Sign in to sync', defaultMessage: 'Sign in to sync' })
-    : intl.formatMessage({ id: 'Sign in', defaultMessage: 'Sign in' })
+  : intl.formatMessage({ id: 'Sign in', defaultMessage: 'Sign in' })
 const signedOutNote = (intl: IntlShape) => intl.formatMessage({ id: 'Signed out.', defaultMessage: 'Signed out.' })
 
 /** The site's remembered state, read again whenever stub records a new one. */
@@ -349,7 +347,7 @@ const Tracker = ({ site, name, host, heading, backend, sites, status, canConnect
                 : (
                   <button type="button" className={sync ? 'sync' : undefined} disabled={busy || !!checking || !canConnect} aria-busy={busy || checking ? 'true' : undefined} onClick={signIn}>
                     {busy || checking ? <LoaderCircle size={14} className="spin" aria-hidden="true"/> : undefined}
-                    {busy || opensWindow ? signInLabel(intl, busy, managed || !!sync) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
+                    {busy || opensWindow ? signInLabel(intl, busy) : intl.formatMessage({ id: 'Connect', defaultMessage: 'Connect' })}
                   </button>
                 )
             )}
