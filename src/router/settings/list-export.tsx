@@ -21,11 +21,58 @@ const style = css`
   input { width: 1.8rem; height: 1.8rem; accent-color: #f47521; }
   .history { margin-inline-start: 2.7rem; }
   .actions { margin-block-start: 1rem; }
+  textarea {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 1rem;
+    border: 1px solid #ffffff40;
+    border-radius: .5rem;
+    background: #141414;
+    color: #fff;
+    font: 1.4rem/1.5 monospace;
+    resize: vertical;
+    user-select: text;
+  }
   button { min-height: 4rem; overflow-wrap: anywhere; }
   .note { margin-block-start: .8rem; font-size: 1.4rem; }
 `
 
-/** Opening the choices reads only local connection flags. No list is requested until Download. */
+const JsonView = ({ text, close }: { text: string, close: () => void }) => {
+  const intl = useIntl()
+  const output = useRef<HTMLTextAreaElement>(null)
+  const [copied, setCopied] = useState<boolean>()
+  const select = () => {
+    output.current?.focus()
+    output.current?.select?.()
+  }
+  useLayoutEffect(select, [])
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+    } catch {
+      select()
+      setCopied(false)
+    }
+  }
+  return (
+    <>
+      <textarea aria-label={intl.formatMessage({ id: 'View JSON', defaultMessage: 'View JSON' })}
+        dir="ltr" rows={9} readOnly autoComplete="off" spellcheck={false} ref={output} value={text}/>
+      <div className="actions">
+        <button type="button" onClick={() => void copy()}>{copied
+          ? intl.formatMessage({ id: 'Copied', defaultMessage: 'Copied' })
+          : intl.formatMessage({ id: 'Copy', defaultMessage: 'Copy' })}</button>
+        <button type="button" className="secondary" onClick={close}>{intl.formatMessage({ id: 'Close', defaultMessage: 'Close' })}</button>
+      </div>
+      {copied === false && <p className="note error" role="alert">
+        {intl.formatMessage({ id: 'Could not copy text.', defaultMessage: 'Could not copy text.' })}
+      </p>}
+    </>
+  )
+}
+
+/** Opening the choices reads only local connection flags. Download and View request the same selected data. */
 export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'> & { label: string, close: () => void }) => {
   const intl = useIntl()
   const available = () => {
@@ -36,7 +83,8 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
   const [selected, setSelected] = useState<ExportTracker[]>(['stub'])
   const [history, setHistory] = useState(false)
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'download' | 'view'>()
+  const [json, setJson] = useState<string>()
   const pending = useRef<AbortController | undefined>(undefined)
   const first = useRef<HTMLInputElement>(null)
   const failed = intl.formatMessage({ id: 'Could not download file.', defaultMessage: 'Could not download file.' })
@@ -53,27 +101,31 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
       if (selected.every(keep)) return
       pending.current?.abort()
       pending.current = undefined
-      setBusy(false)
+      setBusy(undefined)
+      setJson(undefined)
       setSelected(selected.filter(keep))
       setError(failed)
     }
     const stops = CALENDAR_TRACKERS.map(id => sites.watch(id, () => update(id)))
     const stop = watchDisabledSources(() => update())
     const cancel = () => { pending.current?.abort(); close() }
+    const hide = () => { if (document.hidden && (json || busy === 'view')) cancel() }
+    document.addEventListener('visibilitychange', hide)
     window.addEventListener('pagehide', cancel)
     return () => {
+      document.removeEventListener('visibilitychange', hide)
       window.removeEventListener('pagehide', cancel)
       stop()
       for (const off of stops) off()
     }
-  }, [sites, selected])
+  }, [sites, selected, json, busy])
 
-  const save = async () => {
+  const save = async (action: 'download' | 'view') => {
     if (pending.current || !selected.length) return
     const task = new AbortController()
     pending.current = task
     const { signal } = task
-    setBusy(true)
+    setBusy(action)
     setError('')
     try {
       const { exportList } = await import('../../worker')
@@ -92,6 +144,7 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
         id: 'Could not read the list on {name}', defaultMessage: 'Could not read the list on {name}',
       }, { name: TRACKER_NAMES[result.tracker] }))
       if (result.state !== 'ready' || !usable()) return setError(failed)
+      if (action === 'view') return setJson(result.json)
       downloadFile('stub-list.json', new Blob([result.json], { type: 'application/json' }))
       close()
     } catch {
@@ -99,13 +152,13 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
     } finally {
       if (pending.current === task) {
         pending.current = undefined
-        if (!signal.aborted) setBusy(false)
+        if (!signal.aborted) setBusy(undefined)
       }
     }
   }
   const tracker = (id: ExportTracker) => (
     <label key={id}>
-      <input type="checkbox" ref={id === 'stub' ? first : undefined} checked={selected.includes(id)} disabled={busy}
+      <input type="checkbox" ref={id === 'stub' ? first : undefined} checked={selected.includes(id)} disabled={!!busy}
         onChange={event => {
           setError('')
           setSelected(event.currentTarget.checked ? [...selected, id] : selected.filter(value => value !== id))
@@ -114,19 +167,29 @@ export const ListExport = ({ sites, label, close }: Pick<AccountsProps, 'sites'>
       {TRACKER_NAMES[id]}
     </label>
   )
+  if (json) return (
+    <fieldset css={style}>
+      <legend>{label}</legend>
+      <JsonView text={json} close={close}/>
+    </fieldset>
+  )
+  const loading = intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })
   return (
     <fieldset css={style}>
       <legend>{label}</legend>
       {tracker('stub')}
       {selected.includes('stub') && <label className="history">
-        <input type="checkbox" checked={history} disabled={busy} onChange={event => setHistory(event.currentTarget.checked)}/>
+        <input type="checkbox" checked={history} disabled={!!busy} onChange={event => setHistory(event.currentTarget.checked)}/>
         {intl.formatMessage({ id: 'Include Stub history', defaultMessage: 'Include Stub history' })}
       </label>}
       {connected.map(tracker)}
       <div className="actions">
-        <button type="button" disabled={busy || !selected.length} onClick={() => void save()}>
-          {busy ? intl.formatMessage({ id: 'Loading...', defaultMessage: 'Loading...' })
+        <button type="button" disabled={!!busy || !selected.length} onClick={() => void save('download')}>
+          {busy === 'download' ? loading
             : intl.formatMessage({ id: 'Download JSON', defaultMessage: 'Download JSON' })}
+        </button>
+        <button type="button" className="secondary" disabled={!!busy || !selected.length} onClick={() => void save('view')}>
+          {busy === 'view' ? loading : intl.formatMessage({ id: 'View JSON', defaultMessage: 'View JSON' })}
         </button>
         <button type="button" className="secondary" onClick={() => { pending.current?.abort(); close() }}>
           {intl.formatMessage({ id: 'Cancel', defaultMessage: 'Cancel' })}

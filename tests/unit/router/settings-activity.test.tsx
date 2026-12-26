@@ -132,6 +132,39 @@ test('locked storage and a missing tracker do not create a misleading download',
   expect(testData.download).not.toHaveBeenCalled()
 })
 
+test('viewing JSON keeps it local until Copy, and switching accounts closes the text', async () => {
+  const writeText = vi.fn(async (_value: string) => {})
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  await open()
+  await press('Export My list')
+  choose('Simkl')
+  await press('View JSON')
+  const preview = () => host.querySelector('textarea')
+  await vi.waitFor(() => expect(preview()?.value).toBe('{"version":1}'))
+  expect(testData.exportList.mock.calls[0]![0]).toEqual({ trackers: ['stub', 'simkl'], history: false })
+  expect(testData.download).not.toHaveBeenCalled()
+  expect(writeText).not.toHaveBeenCalled()
+  await press('Copy')
+  expect(writeText).toHaveBeenCalledExactlyOnceWith('{"version":1}')
+  await act(async () => { testData.account({ switched: true }) })
+  expect(preview()).toBeNull()
+  expect(button(host, 'Export My list')).toBeTruthy()
+})
+
+test('an unavailable clipboard leaves the JSON available for manual selection until Close', async () => {
+  vi.stubGlobal('navigator', { clipboard: { writeText: async () => { throw Error('unavailable') } } })
+  await open()
+  await press('Export My list')
+  await press('View JSON')
+  await vi.waitFor(() => expect(button(host, 'Copy')).toBeTruthy())
+  await press('Copy')
+  expect(host.textContent).toContain('Could not copy text.')
+  expect(host.querySelector('textarea')?.value).toBe('{"version":1}')
+  await press('Close')
+  expect(host.querySelector('textarea')).toBeNull()
+  expect(testData.download).not.toHaveBeenCalled()
+})
+
 const inactive = (uri: string, title: string, trackers: string[]) => ({
   uri, summary: { title }, type: 'TV',
   answers: trackers.map(id => ({

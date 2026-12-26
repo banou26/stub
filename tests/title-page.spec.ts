@@ -5234,6 +5234,19 @@ test('Export My list downloads the selected device history and Simkl entries wit
   expect(all.lists[2]).toMatchObject({ tracker: 'simkl', medium: 'VIDEO', items: [{ title: 'Simkl Example', progress: 3 }] })
   expect(all.history).toMatchObject([{ title: 'Stub Example', changes: { progress: 4 } }])
   expect(await state()).toMatchObject({ progress: 3, edits: [], reads: 3 })
+  await open.click()
+  await simkl.check()
+  await history.check()
+  await panel.getByRole('button', { name: 'View JSON' }).click()
+  const text = panel.getByRole('textbox', { name: 'JSON' })
+  await expect(text).toBeFocused()
+  expect(JSON.parse(await text.inputValue())).toEqual(all)
+  expect(await text.evaluate((field: HTMLTextAreaElement) =>
+    field.readOnly && field.selectionStart === 0 && field.selectionEnd === field.value.length)).toBe(true)
+  expect(await overflowX(page)).toBeLessThanOrEqual(0)
+  await panel.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(text).toHaveCount(0)
+  await expect(open).toBeFocused()
 })
 
 test('Rewind reads only saved records, uses a local month, and clears across tabs without removing the list', async ({ page, context }) => {

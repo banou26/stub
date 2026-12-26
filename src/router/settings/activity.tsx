@@ -77,6 +77,7 @@ export const ActivitySettings = ({ sites }: Pick<AccountsProps, 'sites'>) => {
     const unsubscribe = watchDisabledSources(checkSource)
     checkSource()
     const account = onTrackerAccountChange(change => {
+      setExporting(false)
       if (change?.switched === false) return
       cancel()
       setVersion(n => n + 1)

@@ -7,6 +7,11 @@ Stub starts selected. To take only another tracker’s list, select that tracker
 The file is called `stub-list.json`. It is plain text and can reveal what you watch and read.
 Keep it somewhere private. Clearing history in Stub leaves downloaded files alone.
 
+**View JSON** displays the same export as selectable text. Choose **Copy** or copy the selection
+yourself, then save it as `stub-list.json` in a text editor. Use this option if Firefox inside FKN
+does not start a download. The download works directly on [Stub’s website](https://stub.fkn.app/settings#tracking).
+The text closes when you leave the tab. A copy on your clipboard stays there until you replace or clear it.
+
 ## Version 1
 
 ```json

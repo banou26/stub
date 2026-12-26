@@ -79,6 +79,7 @@ const Privacy = () => (
       your Stub list, dated history and the connected tracker lists you select. Stub reads the selected
       lists on demand and creates the JSON file on this device. It leaves out sign-ins, account identifiers,
       server addresses, plugin settings and links to personal files. The download stays where you save it.
+      View JSON shows the same data on screen. Copy puts it on your clipboard.
       Clearing history in Stub does not remove a downloaded copy.
     </p>
     <p>
